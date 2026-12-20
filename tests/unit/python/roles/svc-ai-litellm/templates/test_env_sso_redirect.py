@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-litellm/** tests/unit/*/roles/svc-ai-litellm/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import posixpath
@@ -63,6 +64,7 @@ def _render(sso: bool) -> dict[str, str]:
         HOST_TIMEZONE="UTC",
         LITELLM_CONFIG_PATH_DOCKER="/app/config/config.yaml",
         LITELLM_MASTER_KEY="fixture",
+        LITELLM_S1_KEY="fixture",
         LITELLM_KEYED_PROVIDERS=[],
         LITELLM_PROVIDER_KEYS={},
         LITELLM_UI_SSO=sso,

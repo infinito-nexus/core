@@ -86,6 +86,52 @@ class TestRolesOverview(unittest.TestCase):
             ["Demo role", "Demo role"],
         )
 
+    def _render(self, official: object | None) -> nodes.container:
+        with TemporaryDirectory() as td:
+            target = Path(td) / roles_overview.OVERVIEW_FILE
+            target.parent.mkdir(parents=True)
+            target.write_text(
+                json.dumps({"wiki": [_role("web-app-demo", "Demo", "")]}),
+                encoding="utf-8",
+            )
+            if official is not None:
+                (Path(td) / roles_overview.OFFICIAL_OVERVIEW_FILE).write_text(
+                    json.dumps(official), encoding="utf-8"
+                )
+            (container,) = _directive(td).run()
+        return container
+
+    def test_official_roles_render_after_the_categories(self) -> None:
+        role = {
+            "name": "web-app-quality-check",
+            "tier": "official",
+            "status": "verified",
+            "version": "v1.2.0",
+            "commit": "7dec9a5f944c6afebc088e986a6f3b3d33496c2d",
+            "core": "v17.0.0",
+            "license": "MIT",
+            "repository": "https://github.com/acme/i8-role-quality-check.git",
+            "description": "Hosted static quality scan.",
+        }
+        container = self._render([role])
+
+        official = container.children[-1]
+        self.assertEqual(official[0].astext(), roles_overview.OFFICIAL_TITLE)
+        reference = next(iter(official.findall(nodes.reference)))
+        self.assertEqual(reference["refuri"], role["repository"])
+        facts, description = (p.astext() for p in official.findall(nodes.paragraph))
+        for label, key in roles_overview.OFFICIAL_FACTS:
+            self.assertIn(f"{label}: {role[key]}", facts)
+        self.assertEqual(description, role["description"])
+
+    def test_empty_or_missing_official_roles_add_no_section(self) -> None:
+        for official in ([], None):
+            with self.subTest(official=official):
+                container = self._render(official)
+                self.assertEqual(
+                    [section[0].astext() for section in container.children], ["wiki"]
+                )
+
     def test_missing_overview_reports_an_error(self) -> None:
         with TemporaryDirectory() as td:
             (result,) = _directive(td).run()

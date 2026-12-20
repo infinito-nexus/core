@@ -1,5 +1,7 @@
 # Odoo ERP
 
+> **Prefer [ERPNext](../web-app-erpnext/README.md).** Infinito.Nexus supports Odoo only temporarily and gives no guarantee for its security. The [OCA AI policy](https://github.com/OCA/.github/blob/master/AI_POLICY.md) blocks this project from contributing AI-assisted fixes to the OCA modules this role needs ([OCA/storage#703](https://github.com/OCA/storage/pull/703)), so security fixes depend on the OCA maintainers alone. [alternatives.md](alternatives.md) explains the decision, compares both roles and maps every Odoo surface to ERPNext.
+
 ## Description
 
 Deploy and manage [Odoo](https://www.odoo.com/), a comprehensive open-source enterprise resource planning (ERP) solution within the Infinito.Nexus ecosystem. Odoo provides a fully integrated suite of business applications including CRM, sales, inventory, accounting, HR, marketing, and website tools.

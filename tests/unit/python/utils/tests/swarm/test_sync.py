@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env group_vars/all/01_modes.yml meta/distros.yml
 """The swarm role sync resolves the round inventory the matrix wrote and runs
 playbook-sync.yml with the extra vars the round deploy passed."""
 

@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/matrix_server_name.py utils/__init__.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/networks/__init__.py utils/networks/reachability.py utils/tls/__init__.py utils/tls/common.py
 """Unit tests for the matrix_server_name lookup plugin.
 
 Pins the one choice every Matrix user id depends on: which network's name the

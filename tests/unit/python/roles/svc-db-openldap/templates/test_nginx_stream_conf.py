@@ -1,3 +1,4 @@
+# covers: roles/svc-db-openldap/** tests/unit/*/roles/svc-db-openldap/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-tls/templates/ssl_credentials.j2
 """The openresty stream server that relays public LDAPS to slapd.
 
 Compose reaches the loopback port OpenLDAP publishes; swarm has no such port,

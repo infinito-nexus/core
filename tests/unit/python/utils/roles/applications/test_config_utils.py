@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import os
 import shutil
 import tempfile
@@ -198,6 +199,28 @@ class TestGetAppConf(unittest.TestCase):
                 default=None,
                 skip_missing_app=False,
             )
+
+    def test_raised_messages_name_keys_but_never_credential_values(self):
+        secret = "s3cr3t-value-never-in-logs"
+        apps = {
+            "web-app-vault": {
+                "credentials": {"seal_key": secret},
+                "tokens": [secret],
+            }
+        }
+        for config_path in (
+            "credentials.store_approle_role_id",
+            "credentials.seal_key.child",
+            "credentials[0]",
+            "tokens[5]",
+        ):
+            with self.subTest(config_path=config_path):
+                with self.assertRaises(AppConfigKeyError) as raised:
+                    get(apps, "web-app-vault", config_path, strict=True)
+                self.assertNotIn(secret, str(raised.exception))
+        with self.assertRaises(AppConfigKeyError) as raised:
+            get(apps, "web-app-vault", "credentials.missing", strict=True)
+        self.assertIn("seal_key", str(raised.exception))
 
 
 if __name__ == "__main__":

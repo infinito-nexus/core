@@ -10,6 +10,8 @@
 #   $1  the extracted production block, rewritten in place
 #
 # Env (test.env):
+#   INFINITO_GHCR_MIRROR_REPOSITORY  owner/repository of the mirror; wins over
+#                            the two GitHub variables when set
 #   GITHUB_REPOSITORY        mirror coordinates; both are empty outside CI, and
 #   GITHUB_REPOSITORY_OWNER  the replay then pulls from the upstream registries
 #                            the published block names
@@ -19,9 +21,15 @@ set -euo pipefail
 
 BLOCK="${1:?}"
 PREFIX="$(sed -n 's#^INFINITO_GHCR_MIRROR_PREFIX=##p' "${DOCS_TEST_SRC_DIR:?}/default.env")"
-OWNER="${GITHUB_REPOSITORY_OWNER:-}"
-REPOSITORY="${GITHUB_REPOSITORY:-}"
-REPOSITORY="${REPOSITORY##*/}"
+OVERRIDE="${INFINITO_GHCR_MIRROR_REPOSITORY:-}"
+if [ -n "${OVERRIDE}" ]; then
+	OWNER="${OVERRIDE%%/*}"
+	REPOSITORY="${OVERRIDE#*/}"
+else
+	OWNER="${GITHUB_REPOSITORY_OWNER:-}"
+	REPOSITORY="${GITHUB_REPOSITORY:-}"
+	REPOSITORY="${REPOSITORY##*/}"
+fi
 PROVISION="infinito administration inventory provision"
 MIRRORS='"$INVENTORY/mirrors.yml"'
 

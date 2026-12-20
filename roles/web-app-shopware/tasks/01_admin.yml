@@ -10,10 +10,11 @@
       -e ADMIN_LAST_NAME={{ DOMAIN_PRIMARY | lower | quote }}
       -e ADMIN_EMAIL={{ lookup('users', 'platform_administrator').email | quote }}
       {{ SHOPWARE_WEB_LOCAL_CID | quote }}
-      sh
+      php
     stdin: |-
       {{ lookup('users', 'platform_administrator').password }}
-      {{ lookup('ansible.builtin.file', role_path ~ '/files/shell/admin/user.sh') }}
+      {{ lookup('ansible.builtin.file', role_path ~ '/files/php/dal.php') }}
+      {{ lookup('ansible.builtin.file', role_path ~ '/files/php/admin/user.php') }}
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🛡️ Ensure the Shopware admin still holds the admin privilege"

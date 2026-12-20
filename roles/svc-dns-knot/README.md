@@ -22,7 +22,7 @@ This role deploys Knot DNS as the authoritative server of the Semaphore workspac
 - `apply` creates the hmac-sha512 TSIG key `ws-<uuid>.<subzone>.` on the primary, adds one ACL with `action: update`, `update-owner: key`, `update-owner-match: sub-or-equal` and `update-type` A, AAAA, CNAME and TXT, reloads the server, and writes `server`, `port`, `key_name`, `key_algorithm` and `key_secret` to `tenant/data/ws-<uuid>-provision/dns` through `web-app-openbao` `utils/kv.yml`. So a workspace key changes only names at or below its own name, and only the provision runner of that workspace reads it.
 - `destroy` removes the key and its ACL, reloads the server and deletes that OpenBao key.
 
-The primary keeps the workspace keys in `workspaces.json` of its instance directory, mode `0600`; `apply` keeps an existing key. The keys and the transfer secret reach `knot.conf` only, which is rendered with mode `0400` under the masking of every credential task.
+The primary keeps the workspace keys in `workspaces.json` of its instance directory, mode `0600`; `apply` keeps an existing key. The keys and the transfer secret reach `knot.conf` only, which is rendered with mode `0400` under the masking of every credential task. The server reads it through a read-only bind of the volumes directory, not as a swarm secret or a single-file bind: both keep the content of the deploy, so the reload after `apply` would miss the new key and knot would answer its updates with NOTAUTH. In swarm the bind holds because knot is pinned to the manager, the stack host that renders the file.
 
 ## Delegation
 
@@ -42,6 +42,7 @@ The swarm test lab cannot meet this: every lab node runs its own resolver on por
 ## Tests
 
 - [test_acl.py](../../tests/unit/python/roles/svc-dns-knot/test_acl.py) renders `knot.conf` for a primary and a secondary and proves the update grants, the signing and the transfer, with negative controls.
+- [test_conf_mount.py](../../tests/unit/python/roles/svc-dns-knot/test_conf_mount.py) proves that `knotc reload` rereads the `knot.conf` a workspace `apply` renders, with a secret, a single-file bind and a server path outside the bind as negative controls.
 - [test_knot_delegation.py](../../tests/unit/python/plugins/filter/test_knot_delegation.py) proves the NS, glue and DS records of the knot filters against the zone file and `keymgr` output, no AAAA while knot listens on IPv4 only, every record against the argument checks of `cloudflare_dns`, the active parent zone and the rollover, with negative controls.
 - [test_knot_flavor.py](../../tests/unit/python/roles/web-app-semaphore/test_knot_flavor.py) proves that the flavor step templates nothing of the knot group before its gates, that its filters load without this role, its clock in every controller time zone, the order of the role runs and the KSK confirmation, with negative controls.
-- [files/playwright/test-subzone.js](./files/playwright/test-subzone.js) queries every server of the group with the DNSSEC OK bit and expects the same signed canary from each.
+- [files/playwright/test-subzone.js](./files/playwright/test-subzone.js) queries every server of the group with the DNSSEC OK bit and expects a signed canary from each, the primary included; with a secondary in the group it also expects the same canary from all of them, and without one it skips only that comparison.

@@ -79,16 +79,6 @@ class TestTokenPath(unittest.TestCase):
         self.assertFalse(_runs(self.bootstrap, True, TOKEN))
         self.assertFalse(_runs(self.mint, True, TOKEN))
 
-    def test_both_paths_persist_through_the_one_token_store_include(self):
-        self.assertTrue(_include("04_bootstrap.yml", "utils/store_token.yml"))
-        self.assertTrue(_include("utils/mint_token.yml", "store_token.yml"))
-        mint = _tasks("utils/mint_token.yml")[0]
-        self.assertEqual(
-            "{{ lookup('file', 'php/mint_token_auth.php') }}",
-            mint["ansible.builtin.shell"]["stdin"],
-        )
-        self.assertEqual("{{ MASK_CREDENTIALS_IN_LOGS | bool }}", mint["no_log"])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -64,64 +64,63 @@ BASE = {
 }
 
 
-class TestSandboxRuntimeRegistration(unittest.TestCase):
-    def _render(self, **overrides):
-        env = Environment(
-            loader=FileSystemLoader(str(TEMPLATES)),
-            trim_blocks=True,
-            lstrip_blocks=False,
-            undefined=StrictUndefined,
-            autoescape=select_autoescape(),
-        )
-        env.filters["bool"] = _ansible_bool
-        env.filters["to_json"] = json.dumps
-        env.globals["lookup"] = _lookup
-        variables = {**BASE, **overrides}
-        mode = variables["DEPLOYMENT_MODE"]
-        variables["IS_COMPOSE_MODE"] = mode == "compose"
-        variables["IS_SWARM_MODE"] = mode == "swarm"
-        raw = env.get_template("daemon.json.j2").render(variables)
-        return json.loads(raw)
+def _render(**overrides):
+    env = Environment(
+        loader=FileSystemLoader(str(TEMPLATES)),
+        trim_blocks=True,
+        lstrip_blocks=False,
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(),
+    )
+    env.filters["bool"] = _ansible_bool
+    env.filters["to_json"] = json.dumps
+    env.globals["lookup"] = _lookup
+    variables = {**BASE, **overrides}
+    mode = variables["DEPLOYMENT_MODE"]
+    variables["IS_COMPOSE_MODE"] = mode == "compose"
+    variables["IS_SWARM_MODE"] = mode == "swarm"
+    raw = env.get_template("daemon.json.j2").render(variables)
+    return json.loads(raw)
 
+
+class TestSandboxRuntimeRegistration(unittest.TestCase):
     def test_absent_shim_is_never_registered(self):
-        parsed = self._render()
+        parsed = _render()
         self.assertNotIn("runtimes", parsed)
         self.assertNotIn("default-runtime", parsed)
 
     def test_a_present_nvidia_runtime_is_registered(self):
-        parsed = self._render(sys_svc_container_nvidia_shim=_shim(True))
+        parsed = _render(sys_svc_container_nvidia_shim=_shim(True))
         self.assertEqual(
             parsed["runtimes"]["nvidia"]["path"], "/usr/bin/nvidia-container-runtime"
         )
 
     def test_the_nvidia_runtime_never_becomes_the_default(self):
-        parsed = self._render(
+        parsed = _render(
             sys_svc_container_nvidia_shim=_shim(True),
             sys_svc_container_runsc_shim=_shim(True),
         )
         self.assertNotEqual(parsed.get("default-runtime"), "nvidia")
 
     def test_swarm_worker_defaults_to_the_installed_sandbox_runtime(self):
-        parsed = self._render(sys_svc_container_runsc_shim=_shim(True))
+        parsed = _render(sys_svc_container_runsc_shim=_shim(True))
         self.assertEqual(sorted(parsed["runtimes"]), ["runsc"])
         self.assertEqual(parsed["default-runtime"], "runsc")
 
     def test_stack_host_keeps_the_shared_kernel(self):
-        parsed = self._render(
-            IS_STACK_HOST=True, sys_svc_container_runsc_shim=_shim(True)
-        )
+        parsed = _render(IS_STACK_HOST=True, sys_svc_container_runsc_shim=_shim(True))
         self.assertIn("runsc", parsed["runtimes"])
         self.assertNotIn("default-runtime", parsed)
 
     def test_compose_mode_never_sets_a_default_runtime(self):
-        parsed = self._render(
+        parsed = _render(
             DEPLOYMENT_MODE="compose", sys_svc_container_runsc_shim=_shim(True)
         )
         self.assertIn("runsc", parsed["runtimes"])
         self.assertNotIn("default-runtime", parsed)
 
     def test_kata_wins_over_runsc_when_hardware_virtualization_is_present(self):
-        parsed = self._render(
+        parsed = _render(
             DOCKER_IN_CONTAINER=False,
             SANDBOX_RUNTIME="kata",
             sys_svc_container_kvm=_shim(True),
@@ -132,7 +131,7 @@ class TestSandboxRuntimeRegistration(unittest.TestCase):
         self.assertEqual(parsed["default-runtime"], "kata")
 
     def test_registration_follows_the_probe_not_the_inventory_group(self):
-        parsed = self._render(
+        parsed = _render(
             group_names=["web-app-hermes"], sys_svc_container_runsc_shim=_shim(True)
         )
         self.assertEqual(sorted(parsed["runtimes"]), ["runsc"])
@@ -141,7 +140,7 @@ class TestSandboxRuntimeRegistration(unittest.TestCase):
     def test_a_default_runtime_is_always_a_registered_one(self):
         for kata, runsc in ((False, False), (False, True), (True, True)):
             with self.subTest(kata=kata, runsc=runsc):
-                parsed = self._render(
+                parsed = _render(
                     DOCKER_IN_CONTAINER=False,
                     sys_svc_container_kvm=_shim(kata),
                     sys_svc_container_kata_shim=_shim(kata),
@@ -153,29 +152,21 @@ class TestSandboxRuntimeRegistration(unittest.TestCase):
 
 
 class TestDaemonStorageDriver(unittest.TestCase):
-    def _render(self, **overrides):
-        env = Environment(
-            loader=FileSystemLoader(str(TEMPLATES)),
-            trim_blocks=True,
-            lstrip_blocks=False,
-            undefined=StrictUndefined,
-            autoescape=select_autoescape(),
-        )
-        env.filters["bool"] = _ansible_bool
-        env.filters["to_json"] = json.dumps
-        env.globals["lookup"] = _lookup
-        variables = {**BASE, **overrides}
-        mode = variables["DEPLOYMENT_MODE"]
-        variables["IS_COMPOSE_MODE"] = mode == "compose"
-        variables["IS_SWARM_MODE"] = mode == "swarm"
-        raw = env.get_template("daemon.json.j2").render(variables)
-        return json.loads(raw)
-
     def test_docker_in_docker_overrides_the_storage_driver(self):
-        self.assertEqual(self._render()["storage-driver"], "fuse-overlayfs")
+        self.assertEqual(_render()["storage-driver"], "fuse-overlayfs")
 
     def test_a_bare_host_keeps_the_native_storage_driver(self):
-        self.assertNotIn("storage-driver", self._render(DOCKER_IN_CONTAINER=False))
+        self.assertNotIn("storage-driver", _render(DOCKER_IN_CONTAINER=False))
+
+
+class TestDaemonDataRoot(unittest.TestCase):
+    def test_a_carried_data_root_survives_the_render(self):
+        for data_root in ("/srv/docker", "/srv/docker\\backup", '/srv/"docker"'):
+            with self.subTest(data_root=data_root):
+                self.assertEqual(
+                    _render(SYS_SVC_CONTAINER_DATA_ROOT=data_root)["data-root"],
+                    data_root,
+                )
 
 
 if __name__ == "__main__":

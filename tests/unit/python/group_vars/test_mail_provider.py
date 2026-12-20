@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 import unittest
 from pathlib import Path
 from typing import Any, ClassVar
@@ -9,7 +10,7 @@ from plugins.filter.canonical_domains_map import (
     FilterModule as CanonicalDomainsFilter,
 )
 from plugins.filter.generate.all_domains import FilterModule as AllDomainsFilter
-from utils.cache.applications import get_merged_applications
+from utils.cache.applications import get_lazy_applications, get_merged_applications
 from utils.cache.domains import get_merged_domains
 from utils.cache.files import PROJECT_ROOT
 from utils.mail.provider import MAIL_WRAPPER
@@ -136,14 +137,12 @@ class TestMailProviderRendersWithoutRecursion(unittest.TestCase):
     def test_the_real_applications_payload_renders_with_the_group_var(self) -> None:
         scope = self._payload_scope()
         reset_caches(files_changed=False)
-        applications = get_merged_applications(
+        wrapper = get_lazy_applications(
             variables=scope,
             roles_dir=str(_ROLES_DIR),
             templar=Templar(loader=DataLoader()),
-        )
-        self.assertEqual(
-            _STALWART, applications[MAIL_WRAPPER]["services"]["email"]["provider"]
-        )
+        )[MAIL_WRAPPER]
+        self.assertEqual(_STALWART, wrapper["services"]["email"]["provider"])
         self.assertEqual(_STALWART, self._render(scope, scope["MAIL_PROVIDER"]))
 
 

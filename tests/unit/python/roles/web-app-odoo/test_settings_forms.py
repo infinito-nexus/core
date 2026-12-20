@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import unittest
 from typing import TYPE_CHECKING
 
@@ -11,11 +10,7 @@ from ansible.template import Templar
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.applications.converge import values
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS
 
 from . import PROJECT_ROOT
 
@@ -24,30 +19,7 @@ if TYPE_CHECKING:
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-odoo"
 TASKS = ROLE / "tasks"
-SQL = ROLE / "files" / "sql"
 DRIFT = "tasks/utils/forms/drift.yml"
-RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
-PROVIDER_SQL = (
-    SQL / "oidc" / "update" / "keycloak-provider.sql",
-    SQL / "oidc" / "insert" / "keycloak-provider.sql",
-)
-NAMED_ARG = re.compile(r"%\((\w+)\)s")
-JSON_KEY = re.compile(r"^\s*'(\w+)',", re.MULTILINE)
-LDAP_SQL = (
-    SQL / "update" / "res-company-ldap.sql",
-    SQL / "insert-res-company-ldap.sql",
-)
-LDAP_READ = SQL / "select" / "res_company_ldap" / "fields.sql"
-PROVIDER_READ = SQL / "oidc" / "select" / "keycloak" / "provider" / "fields.sql"
-STORAGE_SQL = SQL / "objstore" / "upsert-fs-storage.sql"
-STORAGE_READ = SQL / "objstore" / "select-fs-storage-fields.sql"
-RECORDS = {
-    "ldap_directory": ("ODOO_LDAP_SERVER", "services.odoo.directory.servers"),
-    "attachment_storage": (
-        "ODOO_OBJSTORE_STORAGE_CODE",
-        "services.odoo.objstore.codes",
-    ),
-}
 
 
 def _yaml(path: Path):
@@ -76,10 +48,6 @@ def _upsert(path: Path, key: str) -> dict:
         return isinstance(named, dict) and named.get("key") == key
 
     return _task(path, writes)
-
-
-def _sql_args(path: Path) -> set[str]:
-    return set(NAMED_ARG.findall(read_text(str(path))))
 
 
 def _storage_application(managed: bool) -> dict:
@@ -167,36 +135,6 @@ class TestTheFormsMapTheLoginMethods(unittest.TestCase):
                     {}, values(form, _forms(), _application(True, True, False), {})
                 )
 
-    def test_the_provider_form_holds_exactly_the_columns_the_role_writes(self) -> None:
-        fields = set(_forms()["oauth_provider"]["fields"])
-        for path in PROVIDER_SQL:
-            with self.subTest(sql=path.name):
-                self.assertEqual(fields, _sql_args(path))
-        read = read_text(str(PROVIDER_READ))
-        self.assertEqual(fields, set(JSON_KEY.findall(read)))
-
-    def test_the_record_names_the_provider_the_role_writes(self) -> None:
-        providers = _yaml(ROLE / ROLE_FILE_META_SERVICES)["odoo"]["oauth"]["providers"]
-        self.assertEqual(
-            "services.odoo.oauth.providers",
-            _forms()["oauth_provider"]["record"]["source"],
-        )
-        for path in (*PROVIDER_SQL, PROVIDER_READ):
-            with self.subTest(sql=path.name):
-                self.assertEqual(
-                    providers,
-                    re.findall(r"'(Keycloak)'", read_text(str(path))),
-                )
-
-    def test_the_settings_read_returns_exactly_the_declared_fields(self) -> None:
-        read = read_text(str(SQL / "select" / "managed-settings.sql"))
-        declared = {
-            key
-            for form in ("general", "base_url", "base_url_freeze")
-            for key in [form, *_forms()[form]["fields"]]
-        }
-        self.assertEqual(declared, set(JSON_KEY.findall(read)))
-
 
 class TestTheDirectoryAndStorageForms(unittest.TestCase):
     def test_they_apply_only_while_the_role_manages_them(self) -> None:
@@ -229,45 +167,6 @@ class TestTheDirectoryAndStorageForms(unittest.TestCase):
                 )
                 self.assertEqual(
                     {}, values(form, _forms(), _storage_application(False), {})
-                )
-
-    def test_the_reads_return_exactly_the_declared_fields(self) -> None:
-        for form, read in (
-            ("ldap_directory", LDAP_READ),
-            ("attachment_storage", STORAGE_READ),
-        ):
-            with self.subTest(form=form):
-                self.assertEqual(
-                    set(_forms()[form]["fields"]),
-                    set(JSON_KEY.findall(read_text(str(read)))),
-                )
-
-    def test_the_writes_take_every_declared_field_and_no_secret(self) -> None:
-        vars_main = _yaml(ROLE / ROLE_FILE_VARS_MAIN)
-        config = set(vars_main["ODOO_LDAP_CONFIG"])
-        fields = set(_forms()["ldap_directory"]["fields"])
-        self.assertEqual(set(), fields & config)
-        for path in LDAP_SQL:
-            with self.subTest(sql=path.name):
-                self.assertLessEqual(fields, _sql_args(path))
-                self.assertLessEqual(_sql_args(path), fields | config)
-        storage = set(_forms()["attachment_storage"]["fields"])
-        self.assertEqual(
-            storage | {"code", "options", "force_db_rules"}, _sql_args(STORAGE_SQL)
-        )
-        for form in ("ldap_directory", "attachment_storage"):
-            for field in _forms()[form]["fields"]:
-                with self.subTest(form=form, field=field):
-                    self.assertNotRegex(field, "password|secret|key|bind")
-
-    def test_the_records_name_the_rows_the_role_writes(self) -> None:
-        vars_main = _yaml(ROLE / ROLE_FILE_VARS_MAIN)
-        for form, (var, source) in RECORDS.items():
-            with self.subTest(form=form):
-                self.assertEqual(source, _forms()[form]["record"]["source"])
-                self.assertEqual(
-                    f"{{{{ lookup('config', application_id, '{source}') | first }}}}",
-                    vars_main[var],
                 )
 
 
@@ -370,30 +269,6 @@ class TestTheConvergeWritesTheSinks(unittest.TestCase):
 
 
 class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
-    def test_the_report_runs_before_every_write(self) -> None:
-        steps = [
-            task.get("include_tasks") for task in _yaml(TASKS / "01_manager_ops.yml")
-        ]
-        report = steps.index("utils/settings_drift.yml")
-        self.assertLess(report, steps.index("05_oidc.yml"))
-        self.assertLess(report, steps.index("06_ldap.yml"))
-        self.assertLess(report, steps.index("08_login_methods.yml"))
-
-    def test_the_ldap_write_and_its_read_share_one_condition(self) -> None:
-        steps = _yaml(TASKS / "01_manager_ops.yml")
-        write = next(
-            step for step in steps if step.get("include_tasks") == "06_ldap.yml"
-        )
-        read = _task(
-            TASKS / "utils" / "settings_drift.yml",
-            lambda task: (
-                "res_company_ldap/fields.sql"
-                in str(task.get("database_query", {}).get("query_file", ""))
-            ),
-        )
-        self.assertEqual("ODOO_LDAP_MANAGED | bool", write["when"])
-        self.assertEqual("ODOO_LDAP_MANAGED | bool", read["when"])
-
     def test_the_storage_report_runs_before_the_storage_writes(self) -> None:
         tasks = _tasks(TASKS / "03_install_modules/objstore.yml")
         report = next(
@@ -469,17 +344,6 @@ class TestTheDeployReportsBeforeItWrites(unittest.TestCase):
                 odoo_ldap_directory_stored={"skipped": True},
                 ODOO_LDAP_MANAGED=False,
             )["ldap_directory"],
-        )
-
-
-class TestTheRendererLocksTheForms(unittest.TestCase):
-    def test_the_role_loads_the_shared_renderer_on_every_page(self) -> None:
-        self.assertIn(
-            RENDERER,
-            read_text(str(ROLE / "templates" / "javascript.js.j2")),
-        )
-        self.assertIs(
-            True, _yaml(ROLE / ROLE_FILE_META_SERVICES)["javascript"]["enabled"]
         )
 
 

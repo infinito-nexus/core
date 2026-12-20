@@ -1,3 +1,4 @@
+# covers: group_vars/all/16_ai.yml
 import ast
 import re
 import unittest

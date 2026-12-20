@@ -1,3 +1,4 @@
+# covers: library/file_checksums.py
 from __future__ import annotations
 
 import hashlib

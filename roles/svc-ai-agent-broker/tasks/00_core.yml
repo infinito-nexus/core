@@ -64,6 +64,18 @@
         dest: "{{ [AGENT_BROKER_BUILD_DIR, 'swarm.py'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'utils/__init__.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'utils', '__init__.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'utils/docker/__init__.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'utils', 'docker', '__init__.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'utils/docker/engine.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'utils', 'docker', 'engine.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
 
 - name: "🔧 Setup container network for {{ application_id }}"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/routine.yml') }}"

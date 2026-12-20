@@ -24,6 +24,7 @@ def rendered_flags(sso: bool, ldap: bool, native: bool, registration: bool) -> s
             PENPOT_LOGIN_LDAP=ldap,
             PENPOT_LOGIN_NATIVE=native,
             PENPOT_LOGIN_REGISTRATION=registration,
+            PENPOT_TELEMETRY=False,
         )
         .strip()
     )

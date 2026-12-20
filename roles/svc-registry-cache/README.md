@@ -57,6 +57,20 @@ own fallback to `registry-1.docker.io` when the mirror is unreachable. Swarm
 deploys keep the swarm registry prefix and are not routed. With no vendor
 listed the role renders exactly what it rendered before the vendors existed.
 
+## Cache Hit Test
+
+The CLI test ([files/test/vendor_hit.py](files/test/vendor_hit.py)) proves the
+vendor caches on the deployed host. For every image `services.test.vendor_images`
+pins, one per vendor, it pulls `<front>/<vendor>/<repository>:<tag>@<digest>`,
+removes the image, and pulls it again. The second pull counts as a hit when
+the front's access log shows it requested the pinned manifest and at least one
+blob, every digest it requested answered 200, and each of those digests was
+already stored in that vendor's cache volume before the pull and was not
+stored again by it. A blob the cache fetched upstream lands as a new file, so
+it fails the test. The test prints one `vendor-cache HIT <vendor>` or
+`vendor-cache MISS <vendor>: <reasons>` line per vendor, and skips on a host
+whose cache serves no vendor.
+
 ## Features
 
 - Transparent Docker Hub mirror via `registry:3`'s built-in proxy mode.

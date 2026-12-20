@@ -18,13 +18,15 @@ The marked row carries `instructions: <mode>` in the matrix JSON, and the plan t
 
 The marker adds `web-app-docs` to that row's `apps`, so the documentation is deployed beside the role under test. Its own CLI test then reads the role's page, takes the Production block out of the rendered HTML, and runs it.
 
+Only a compose round replays. The CLI test of `web-app-docs` lists `swarm` under `cli.skip` in its `meta/tests.yml`: the replayed deploy is the same block, image and target in either round, so a swarm round would add only disk and time. A swarm round still deploys the documentation and runs its Playwright specs.
+
 One role per deploy, never a list. [guide_role.py](../../../../../plugins/lookup/guide_role.py) names it from `APP_ID`, the row's own app, which [run.py](../../../../../cli/administration/deploy/development/deploy/run.py) forwards into the infinito container where Ansible runs. A deploy that carries no `APP_ID`, or one whose app publishes no Production block, draws an invokable peer of the round at random instead.
 
 Reading the block off the page rather than out of the tree is the point: a reader copies from the site, so that is what has to work. Nothing in the repository is consulted at replay time.
 
 ## The target 🎯
 
-The replay deploys onto the stack's shared `target` service, documented in [compose/target](../../../../../compose/target/README.md): a bare systemd and sshd machine that `make compose-up` resets and every round of a development deploy resets again, compose and swarm rounds alike. Only the stack host replays: the `infinito` container in a compose round, the swarm manager in a swarm round. [replay.sh](../../../../../roles/web-app-docs/files/test/replay.sh) reads the root key's path from the `.env` of that host's checkout and the target's address from the `.address` file the last reset wrote beside the key; a missing `.env` fails the test with a pointer to `make dotenv`.
+The replay deploys onto the stack's shared `target` service, documented in [compose/target](../../../../../compose/target/README.md): a bare systemd and sshd machine that `make compose-up` resets and every round of a development deploy resets again, compose and swarm rounds alike. Only the stack host replays, the `infinito` container of the compose round. [replay.sh](../../../../../roles/web-app-docs/files/test/replay.sh) reads the root key's path from the `.env` of that host's checkout and the target's address from the `.address` file the last reset wrote beside the key; a missing `.env` fails the test with a pointer to `make dotenv`.
 
 Placeholders (`<your-domain>`, `<your-clearnet-resolver>`, `<your-country>`) are filled from the deployment's own values, and `<your-ssh-public-key>` / `<your-ssh-private-key-file>` from the two halves of the root key the last reset generated at `INFINITO_TARGET_KEY`.
 

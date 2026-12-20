@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/docker_cards.py utils/cache/base.py utils/cache/errors.py utils/cache/yaml.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/networks/__init__.py utils/networks/instances.py utils/networks/reachability.py utils/openbao_client.py utils/paths.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/dashboard.py utils/roles/applications/services/__init__.py utils/roles/applications/services/sso.py utils/tls/__init__.py utils/tls/client.py utils/tls/common.py
 import importlib.util
 import shutil
 import tempfile

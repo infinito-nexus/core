@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import base64
 import hashlib
 import unittest

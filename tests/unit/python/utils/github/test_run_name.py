@@ -1,3 +1,4 @@
+# covers: .github/workflows/entry-manual-steer.yml
 """Unit tests for utils.github.run_name: the emoji head each input's segment
 opens with, the openings that terminate a value, and the round trip through
 the declared run name."""

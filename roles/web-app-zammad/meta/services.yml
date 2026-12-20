@@ -174,7 +174,7 @@ websocket:
 # nocheck: playwright-service-flag - internal sub-component (bundled search)
 search:
   image: docker.elastic.co/elasticsearch/elasticsearch
-  version: "9.5.7"
+  version: "9.6.0"
   update:
     type: registry_tags
     image: docker.elastic.co/elasticsearch/elasticsearch
@@ -248,7 +248,7 @@ zammadmcp:
   enabled: "{{ lookup('config', 'web-app-zammad', 'mcp.enabled') | bool }}"
   shared: false
   image: python
-  version: "3.13.18-slim"
+  version: "3.14.11-slim"
   follow: requires-python
   custom: true
   name: zammadmcp

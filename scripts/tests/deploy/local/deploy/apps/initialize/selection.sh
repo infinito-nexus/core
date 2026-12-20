@@ -86,6 +86,7 @@ arch | debian | ubuntu | fedora | centos) ;;
 esac
 
 INFINITO_DEBUG="$(normalize_bool_or_default "${INFINITO_DEBUG:-}" true INFINITO_DEBUG)"
+INVENTORY_VARS="$(inventory_vars)"
 
 echo "=== local app test (no cleanup) ==="
 echo "app ids       = ${apps}"
@@ -108,13 +109,6 @@ else
 fi
 
 echo ">>> Creating inventory for app '${apps}'"
-INVENTORY_VARS='{"RUNTIME": "dev"}'
-if [[ -n "${INFINITO_INVENTORY_EXTRA_VARS:-}" ]]; then
-	INVENTORY_VARS="$("${PYTHON}" -c \
-		'import json, sys; base = json.loads(sys.argv[1]); base.update(json.loads(sys.argv[2])); print(json.dumps(base))' \
-		"${INVENTORY_VARS}" "${INFINITO_INVENTORY_EXTRA_VARS}")"
-	echo ">>> Inventory extra vars merged: ${INFINITO_INVENTORY_EXTRA_VARS}"
-fi
 
 "${PYTHON}" -m cli.administration.deploy.development init \
 	--apps "${apps}" \

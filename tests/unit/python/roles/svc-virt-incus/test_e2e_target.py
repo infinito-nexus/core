@@ -14,13 +14,16 @@ from unittest.mock import patch
 from cli.administration.deploy.development.deploy import handler
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.roles.devices import get_role_requires_devices
 from utils.roles.mapping import ROLE_FILE_META_VARIANTS
-from utils.roles.meta_lookup import get_role_requires_devices
 
 ROLE = "svc-virt-incus"
 DEVICE = "/dev/kvm"
+VSOCK = "/dev/vhost-vsock"
+DEVICES = {DEVICE, VSOCK}
 CLI = "cli.administration.deploy.development.deploy.cli"
 PROBE = ["test", "-c", DEVICE]
+VSOCK_PROBE = ["test", "-c", VSOCK]
 VARIANTS = load_yaml_any(
     str(PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_VARIANTS), default_if_missing=[]
 )
@@ -124,11 +127,23 @@ def _run_lane(devices: set[str]) -> _Lane:
 
 
 class TestE2eTarget(unittest.TestCase):
-    def test_the_role_declares_the_device_it_needs(self) -> None:
-        self.assertEqual(get_role_requires_devices(ROLE), [DEVICE])
+    def test_the_role_declares_the_devices_its_virtual_machines_need(self) -> None:
+        self.assertEqual(set(get_role_requires_devices(ROLE)), DEVICES)
+
+    def test_the_lane_stops_without_vhost_vsock(self) -> None:
+        lane = _run_lane(devices={DEVICE})
+
+        self.assertEqual(lane.rc, 0)
+        self.assertIn(VSOCK_PROBE, lane.target.probes)
+        self.assertEqual(lane.deploys, [])
+        self.assertRegex(
+            lane.out,
+            rf"requires-devices: status=declined device={VSOCK} roles={ROLE} round=1/\d+ ",
+        )
+        self.assertNotIn(f"device={DEVICE} ", lane.out)
 
     def test_the_lane_stops_without_kvm(self) -> None:
-        lane = _run_lane(devices=set())
+        lane = _run_lane(devices={VSOCK})
 
         self.assertEqual(
             lane.rc, 0, "a missing device declines the lane, it does not fail it"
@@ -145,14 +160,17 @@ class TestE2eTarget(unittest.TestCase):
         self.assertIn(f"`{DEVICE}`", lane.summary)
 
     def test_the_lane_runs_with_kvm(self) -> None:
-        lane = _run_lane(devices={DEVICE})
+        lane = _run_lane(devices=DEVICES)
 
         self.assertEqual(lane.rc, 0)
         self.assertTrue(lane.deploys)
         self.assertEqual(len(lane.resets), len(lane.deploys))
         for deploy_ids in lane.deploys:
             self.assertIn(ROLE, deploy_ids)
-        self.assertEqual(lane.target.probes, [PROBE] * len(lane.deploys))
+        self.assertEqual(
+            sorted(map(tuple, lane.target.probes)),
+            sorted(map(tuple, [PROBE, VSOCK_PROBE] * len(lane.deploys))),
+        )
         self.assertNotIn("requires-devices", lane.out)
         self.assertEqual(lane.summary, "")
 

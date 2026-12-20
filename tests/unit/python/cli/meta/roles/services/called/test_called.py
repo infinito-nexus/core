@@ -1,3 +1,4 @@
+# covers: roles/**
 """Unit tests for the `cli.meta.roles.services.called` verifier."""
 
 from __future__ import annotations

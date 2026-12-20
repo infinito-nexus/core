@@ -32,6 +32,7 @@ something else or nothing at all.
 from __future__ import annotations
 
 import re
+import sys
 from typing import TYPE_CHECKING, NamedTuple
 
 from utils.github.variant.axes import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
@@ -60,7 +61,7 @@ NETWORK_WORDS = tuple(NODE_MODES)
 
 VPN_WORDS = {"vpn": True, "direct": False}
 
-_STRIPPED_GLYPHS = ("priority", "test_host", *ENGINES)
+_STRIPPED_GLYPHS = ("priority", "test_host", "instructions", *ENGINES)
 
 _VARIATION = re.compile("[︎️]")
 
@@ -305,6 +306,20 @@ def names(pins: Iterable[Pin]) -> str:
     return " ".join(dict.fromkeys(pin.app for pin in pins))
 
 
+def _explicit_by_axes(pins: Iterable[Pin]) -> dict[tuple[Any, ...], bool]:
+    """Args:
+        pins: the tokens that select one row, in token order.
+
+    Returns:
+        one entry per distinct ``Pin.axes``, in first-seen order, True when any
+        token with those axes names a variant explicitly.
+    """
+    explicit: dict[tuple[Any, ...], bool] = {}
+    for pin in pins:
+        explicit[pin.axes] = explicit.get(pin.axes, False) or bool(pin.variants)
+    return explicit
+
+
 def apply(
     rows: Sequence[Mapping[str, Any]], pins: Sequence[Pin]
 ) -> list[dict[str, Any]]:
@@ -359,21 +374,21 @@ def apply(
             and (not pin.variants or row.get("variant") in pin.variants)
         ]
         matched.update(index for index, _pin in hits)
-        narrowing = [(index, pin) for index, pin in hits if pin.pinned]
-        seen: set[tuple[Any, ...]] = set()
-        for _index, pin in narrowing or hits[:1]:
-            if pin.axes in seen:
-                continue
-            seen.add(pin.axes)
+        narrowing = [pin for _index, pin in hits if pin.pinned]
+        chosen = narrowing or [pin for _index, pin in hits[:1]]
+        for (mode, net, distro, filesystem, arch, vpn), pinned in _explicit_by_axes(
+            chosen
+        ).items():
             kept.append(
                 {
                     **row,
-                    "pin_mode": pin.mode,
-                    "pin_network": pin.network,
-                    "pin_distro": pin.distro,
-                    "pin_filesystem": pin.filesystem,
-                    "pin_architecture": pin.architecture,
-                    "pin_vpn": pin.vpn,
+                    "pin_mode": mode,
+                    "pin_network": net,
+                    "pin_distro": distro,
+                    "pin_filesystem": filesystem,
+                    "pin_architecture": arch,
+                    "pin_vpn": vpn,
+                    "pin_explicit": pinned,
                 }
             )
     for index, pin in enumerate(pins):
@@ -383,3 +398,23 @@ def apply(
                 f"check the variant index and the run's lifecycle/mode filters"
             )
     return kept
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Print a ``whitelist``/``priority`` input in ASCII form.
+
+    Args:
+        argv: ``['<tokens>']``, each in label or ASCII form.
+
+    Returns:
+        Exit status 0; a usage error or an unparsable token exits non-zero.
+    """
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if len(argv) != 1:
+        raise SystemExit("usage: python -m utils.github.variant.selection '<tokens>'")
+    print(" ".join(describe(pin) for pin in parse_list(argv[0])))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

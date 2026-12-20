@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 """Unit tests for the bounded addon catalog discovery and its writer.
 
 Every listing is a fixture; no test touches the network.

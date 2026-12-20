@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 from __future__ import annotations
 
 import argparse
@@ -7,11 +8,6 @@ import unittest.mock
 from pathlib import Path
 
 from cli.administration.deploy.development import quality
-from utils import PROJECT_ROOT
-from utils.cache.yaml import load_yaml
-
-COMPOSE = PROJECT_ROOT / "compose.yml"
-WORKTREE_OVERRIDE = PROJECT_ROOT / "compose" / "worktree.override.yml"
 
 
 def _compose(returncode: int) -> unittest.mock.Mock:
@@ -129,29 +125,6 @@ class TestGitMounts(unittest.TestCase):
             mounts,
             [f"{origin}:{origin}:ro", f"{self.borrowed}:{self.borrowed}:ro"],
         )
-
-
-class TestQualityComposeService(unittest.TestCase):
-    def setUp(self):
-        self.service = load_yaml(COMPOSE)["services"]["quality"]
-
-    def test_the_service_only_starts_under_the_tools_profile(self):
-        self.assertEqual(self.service["profiles"], ["tools"])
-
-    def test_the_service_runs_without_network_as_nobody_on_a_read_only_tree(self):
-        self.assertEqual(self.service["network_mode"], "none")
-        self.assertIs(self.service["read_only"], True)
-        self.assertEqual(self.service["user"], "65534")
-        self.assertEqual(self.service["volumes"], [".:/src:ro"])
-
-    def test_the_image_is_pinned_by_tag_and_digest(self):  # nocheck: test.text-presence -- matches the image value of the parsed compose service  # fmt: skip
-        self.assertRegex(
-            self.service["image"],
-            r"^ghcr\.io/infinito-nexus/quality:v\d+\.\d+\.\d+@sha256:[0-9a-f]{64}$",
-        )
-
-    def test_the_worktree_override_leaves_the_git_binds_to_the_handler(self):
-        self.assertNotIn("quality", load_yaml(WORKTREE_OVERRIDE)["services"])
 
 
 if __name__ == "__main__":

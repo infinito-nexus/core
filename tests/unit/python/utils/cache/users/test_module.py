@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/distros.yml roles/**
 """Focused unit tests for ``utils.cache.users``.
 
 Pins the public API (`get_user_defaults`, `get_merged_users`) plus the
@@ -18,6 +19,8 @@ import unittest.mock as mock
 from collections import OrderedDict
 from pathlib import Path
 
+from plugins.filter.reserved_users import reserved_usernames
+from utils.cache import ROLES_DIR
 from utils.cache import base as cache_base
 from utils.cache import tokens as cache_tokens
 from utils.cache import users as cache_users
@@ -27,6 +30,7 @@ from utils.cache.carrier import (
     merged_users_cache_key,
 )
 from utils.cache.reset import _reset_cache_for_tests
+from utils.cache.users.accounts import holds_directory_only
 from utils.cache.yaml import dump_yaml_str
 from utils.domains.default_primary import default_domain_primary
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_USERS
@@ -139,6 +143,60 @@ class TestLoadUserDefs(unittest.TestCase):
                 cache_users._load_user_defs(roles)
 
 
+WWW_DATA = "www-data: {username: www-data, uid: 33, scope: container, accounts: []}\n"
+ALPINE_WWW_DATA = (
+    "www-data-alpine: {username: www-data, uid: 82, scope: container, accounts: []}\n"
+)
+
+
+class TestContainerScope(unittest.TestCase):
+    @staticmethod
+    def _defs(tmp: str, **files: str) -> OrderedDict:
+        roles = Path(tmp) / "roles"
+        for role, content in files.items():
+            _write(roles / role / ROLE_FILE_META_USERS, content)
+        return cache_users._load_user_defs(roles)
+
+    def _assert_refused(self, **files: str) -> None:
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            self._defs(tmp, **files)
+
+    def test_roles_sharing_an_image_user_declare_one_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            defs = self._defs(tmp, a=WWW_DATA, b=WWW_DATA, c="alice: {uid: 33}\n")
+            users = cache_users._build_users(
+                defs, primary_domain="x.example", start_id=1001, become_pwd="pw"
+            )
+        self.assertEqual(users["www-data"]["uid"], users["alice"]["uid"])
+
+    def test_a_shared_image_user_declared_differently_is_refused(self):
+        self._assert_refused(a=WWW_DATA, b=WWW_DATA.replace("}", ", gid: 0}"))
+
+    def test_a_key_both_image_user_and_platform_user_is_refused(self):
+        self._assert_refused(a=WWW_DATA, b="www-data: {accounts: []}\n")
+
+    def test_one_image_user_under_two_keys_is_refused(self):
+        self._assert_refused(
+            a=WWW_DATA, b=WWW_DATA.replace("www-data:", "www-data-copy:", 1)
+        )
+
+    def test_a_variant_key_needs_another_user_under_the_plain_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            defs = self._defs(tmp, a=WWW_DATA, b=ALPINE_WWW_DATA)
+        self.assertEqual(["www-data", "www-data-alpine"], sorted(defs))
+        self._assert_refused(b=ALPINE_WWW_DATA)
+
+    def test_malformed_container_users_raise(self):
+        for entry in (
+            "x: {uid: 33, scope: image, accounts: []}\n",
+            "x: {uid: 33, scope: container, accounts: [identity]}\n",
+            "x: {scope: container, accounts: []}\n",
+            WWW_DATA.replace("www-data:", "web-app-a-www-data:", 1),
+        ):
+            with self.subTest(entry=entry):
+                self._assert_refused(a=entry)
+
+
 class TestBuildUsers(unittest.TestCase):
     def test_allocates_distinct_uids_for_users_without_explicit_uid(self):
         defs: OrderedDict[str, dict] = OrderedDict(
@@ -165,6 +223,15 @@ class TestBuildUsers(unittest.TestCase):
         )
         self.assertEqual(users["alice"]["uid"], 5000)
         self.assertEqual(users["bob"]["uid"], 1001)
+
+    def test_a_retired_uid_is_never_allocated_again(self):
+        retired = min(cache_users.RETIRED_UIDS)
+        defs = OrderedDict([("alice", {}), ("bob", {})])
+        users = cache_users._build_users(
+            defs, primary_domain="x.example", start_id=retired, become_pwd="pw"
+        )
+        self.assertNotIn(retired, [users["alice"]["uid"], users["bob"]["uid"]])
+        self.assertEqual(users["alice"]["uid"], retired + 1)
 
     def test_duplicate_explicit_uid_raises(self):
         defs = OrderedDict(
@@ -219,6 +286,51 @@ class TestBuildUsers(unittest.TestCase):
         self.assertEqual(users["empty"]["accounts"], [])
         self.assertEqual(users["plain"]["forward"], "")
         self.assertEqual(users["pinned"]["forward"], "adminuser")
+
+    def test_a_directory_only_record_takes_no_uid_an_existing_record_holds(self):
+        existing = OrderedDict([("alice", {}), ("carol", {"accounts": []})])
+        added = OrderedDict(
+            [
+                ("alice", {}),
+                ("probe", {"accounts": ["directory"]}),
+                ("carol", {"accounts": []}),
+            ]
+        )
+        before = cache_users._build_users(
+            existing, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        after = cache_users._build_users(
+            added, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        self.assertEqual(
+            {key: user["uid"] for key, user in before.items()},
+            {key: after[key]["uid"] for key in before},
+        )
+        self.assertNotIn(after["probe"]["uid"], {u["uid"] for u in before.values()})
+
+    def test_the_directory_only_records_shift_no_uid_of_the_role_tree(self):
+        defs = cache_users._load_user_defs(Path(ROLES_DIR))
+        directory_only = [
+            key
+            for key, overrides in defs.items()
+            if holds_directory_only(overrides.get("accounts") or [])
+        ]
+        self.assertTrue(directory_only, "the role tree declares no directory record")
+        without = OrderedDict(
+            (key, overrides)
+            for key, overrides in defs.items()
+            if key not in directory_only
+        )
+        before = cache_users._build_users(
+            without, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        after = cache_users._build_users(
+            defs, primary_domain="x.example", start_id=1001, become_pwd="pw"
+        )
+        shifted = sorted(
+            key for key in before if before[key]["uid"] != after[key]["uid"]
+        )
+        self.assertEqual([], shifted, "adding a directory record moved these uids")
 
     def test_forward_to_an_unknown_user_raises(self):
         defs = OrderedDict([("pinned", {"accounts": [], "forward": "nobody"})])
@@ -427,6 +539,16 @@ class TestGetUserDefaults(unittest.TestCase):
             defaults = cache_users.get_user_defaults(roles_dir=roles)
             self.assertIn("mariadb", defaults)
             self.assertEqual(defaults["mariadb"]["accounts"], [])
+
+    def test_an_image_user_keyed_by_a_role_suffix_keeps_the_reservation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles = _seed_minimal_user_role(Path(tmp), "web-app-foo")
+            _write(
+                roles / "svc-db-mariadb" / ROLE_FILE_META_USERS,
+                "mariadb: {uid: 999, scope: container, accounts: []}\n",
+            )
+            defaults = cache_users.get_user_defaults(roles_dir=roles)
+        self.assertIn("mariadb", reserved_usernames(defaults))
 
 
 class TestGetMergedUsersWithOverrides(unittest.TestCase):

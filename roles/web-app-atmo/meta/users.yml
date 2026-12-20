@@ -1,2 +1,9 @@
 ---
-web-app-mobilizon-atmo-bridge: {}
+atmo-bridge: {}
+node:
+  username: node
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: User of the node image and the images built on it, addgroup/adduser 1000 in nodejs/docker-node Dockerfile

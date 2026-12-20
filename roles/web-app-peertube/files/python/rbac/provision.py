@@ -4,7 +4,9 @@ Args (module global, prepended on stdin by tasks/rbac/provision.yml):
     PAYLOAD_B64: base64 of a JSON object with
         url: PeerTube's URL inside its network namespace;
         hostname: Host header PeerTube answers to;
-        root_username, root_password: the local root account;
+        root_username, root_password: the local root account; its password
+            also confirms every creation, as PeerTube 9 demands for an
+            administrator (``currentPassword``);
         role_ids: ``{role: PeerTube role id}`` of administrator and moderator;
         members: ``{role: [{username, email, name}]}`` of administrator and moderator.
 
@@ -240,6 +242,7 @@ def create(payload, opener, token, member):
                     secrets.choice(PASSWORD_ALPHABET) for _ in range(48)
                 ),
                 "role": int(member["role"]),
+                "currentPassword": payload["root_password"],
             },
             token=token,
         )

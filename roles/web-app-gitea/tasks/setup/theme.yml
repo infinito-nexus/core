@@ -15,7 +15,7 @@
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
       container exec -i {{ GITEA_LOCAL_CID | quote }}
-      sh -c {{ lookup('file', 'shell/theme_sync.sh') | quote }} theme_sync
+      sh -c {{ lookup('file', 'shell/theme/sync.sh') | quote }} theme_sync
       {{ [GITEA_THEME_DIR, 'theme-' ~ item.item.value ~ '.css'] | path_join | quote }}
     stdin: "{{ item.stdout ~ '\n' ~ lookup('template', 'theme.css.j2') }}"
   vars:

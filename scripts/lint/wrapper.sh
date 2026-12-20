@@ -72,12 +72,19 @@ docker)
 		"${MAKE:-make}" compose-up
 	fi
 
+	# shellcheck source=scripts/meta/env/container_cpu.sh
+	source scripts/meta/env/container_cpu.sh
+	cpu_env_args=()
+	container_cpu_env_flags cpu_env_args
+	cpu_pin=()
+	container_cpu_pin cpu_pin
 	INFINITO_DISTRO="${INFINITO_DISTRO}" \
 		infinito_compose exec -T \
 		"${exec_env_args[@]}" \
+		"${cpu_env_args[@]}" \
 		--workdir "${INFINITO_SRC_DIR}" \
 		infinito \
-		bash "${INFINITO_SRC_DIR}/${target_script}" "$@"
+		"${cpu_pin[@]}" bash "${INFINITO_SRC_DIR}/${target_script}" "$@"
 	;;
 *)
 	echo "scripts/lint/wrapper.sh: unknown INFINITO_LINT_RUNNER='${INFINITO_LINT_RUNNER}' (expected: host|docker)" >&2 # nocheck: self-path-reference

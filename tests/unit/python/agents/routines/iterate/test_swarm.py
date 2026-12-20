@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 """Unit test: the swarm loop opens with the row check and the disable ask,
 re-runs a fixed role on the kept cluster, and its done stays reachable only
 through a fresh swarm-zombie without keep."""

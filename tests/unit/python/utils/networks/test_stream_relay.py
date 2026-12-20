@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 from __future__ import annotations
 
 import copy
@@ -5,6 +6,7 @@ import unittest
 import unittest.mock as mock
 from typing import ClassVar
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks import attachments
 from utils.networks.attachments import _compute_attachments, stream_relay_active
 from utils.networks.render import (
@@ -270,12 +272,11 @@ class TestTheRelayNetworkRenders(unittest.TestCase):
             self._container(PROVIDER, True),
         )
 
-    def test_both_compose_files_reference_the_relay_network_as_external(self):  # nocheck: test.text-presence -- asserts on the compose networks the renderer emits, which it runs  # fmt: skip
+    def test_both_compose_files_reference_the_relay_network_as_external(self):
         for app in (PROXY, PROVIDER):
             with self.subTest(app=app):
-                self.assertIn(
-                    "  openldap-relay:\n    external: true\n", self._compose(app, True)
-                )
+                networks = load_yaml_str(self._compose(app, True))["networks"]
+                self.assertEqual(networks["openldap-relay"], {"external": True})
 
     def test_the_switch_off_renders_no_relay_network(self):
         for app in (PROXY, PROVIDER):

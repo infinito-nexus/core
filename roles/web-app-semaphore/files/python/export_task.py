@@ -6,6 +6,7 @@ import hmac
 import json
 import re
 import smtplib
+import sys
 import urllib.parse
 from collections.abc import Callable, Mapping
 from email.message import EmailMessage
@@ -17,6 +18,7 @@ from utils.openbao_client import (
     https_connection,
     tls_context,
 )
+from utils.tls.client import checked_origin, http_connection
 
 if TYPE_CHECKING:
     import socket
@@ -98,11 +100,14 @@ def https_opener(context: ssl.SSLContext, proxy: str | None) -> Opener:
     def send(
         method: str, url: str, body: bytes | None, headers: Mapping[str, str]
     ) -> tuple[int, bytes]:
-        parts = urllib.parse.urlsplit(url)
-        if parts.scheme != "https" or not parts.hostname:
-            raise ExportRefusedError(f"{parts.path} is no https:// URL")
-        connection = https_connection(
-            parts.hostname, parts.port or 443, context, 30, proxy
+        try:
+            parts = checked_origin(url)
+        except ValueError as exc:
+            raise ExportRefusedError(str(exc)) from None
+        connection = (
+            https_connection(parts.hostname, parts.port or 443, context, 30, proxy)
+            if parts.scheme == "https"
+            else http_connection(parts.hostname, parts.port, 30, proxy)
         )
         try:
             target = parts.path + (f"?{parts.query}" if parts.query else "")
@@ -377,9 +382,8 @@ class ExportTask:
         """
         message = EmailMessage()
         message["From"] = self.env["EXPORT_MAIL_FROM"]
-        message["To"] = ", ".join(
-            str(member["email"]) for member in members if member.get("email")
-        )
+        recipients = [str(member["email"]) for member in members if member.get("email")]
+        message["To"] = ", ".join(recipients)
         message["Subject"] = subject
         message.set_content(text)
         address = (self.env["EXPORT_MAIL_HOST"], int(self.env["EXPORT_MAIL_PORT"]))
@@ -398,6 +402,11 @@ class ExportTask:
                 login = self.bao.read_all(PLATFORM_MOUNT, MAIL_LOGIN_PATH)
                 smtp.login(login["username"], login["password"])
             smtp.send_message(message)
+        domains = sorted({address.rpartition("@")[2] for address in recipients})
+        print(
+            f"export mail sent to {len(recipients)} recipient(s) at {', '.join(domains)}",
+            file=sys.stderr,
+        )
 
     def s3_credentials(self) -> dict[str, Any]:
         return self.bao.read_all(PLATFORM_MOUNT, S3_LOGIN_PATH)

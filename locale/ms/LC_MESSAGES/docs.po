@@ -98644,8 +98644,8 @@ msgid "[Ollama](https://ollama.com) is a local model server that runs open LLMs 
 msgstr "[Ollama](https://ollama.com) Wafless adalah server model lokal yang menjalankan LLM terbuka pada perangkat keras Anda dan mengekspos HTTP sederhana APIPrompts dan data tetap pada mesin Anda, menjadikannya tulang punggung untuk AI privasi pertama."
 
 # translated-by: libretranslate
-msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/extensibility/mcp/)"
-msgstr "[doc MCP WebUI Terbuka](https://docs.openwebui.com/features/extensibility/mcp/)"
+msgid "[Open WebUI MCP docs](https://docs.openwebui.com/features/tools/mcp/)"
+msgstr "[doc MCP WebUI Terbuka](https://docs.openwebui.com/features/tools/mcp/)"
 
 msgid "[Open WebUI v0.11.0](https://github.com/open-webui/open-webui/blob/v0.11.0/backend/open_webui/utils/oauth.py#L2105-L2285)"
 msgstr ""

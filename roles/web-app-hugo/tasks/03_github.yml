@@ -1,0 +1,15 @@
+---
+- name: "📁 Create the GitHub directory of '{{ application_id }}'"
+  ansible.builtin.file:
+    path: "{{ HUGO_GITHUB_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "🔍 Check for a staged repository info of '{{ application_id }}'"
+  ansible.builtin.stat:
+    path: "{{ HUGO_GITHUB_FILE }}"
+  register: hugo_github_staged
+
+- name: "⭐ Stage the GitHub repository info of '{{ application_id }}'"
+  when: HUGO_DOCS_SOURCE | bool
+  include_tasks: 04_github_stage.yml

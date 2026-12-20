@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml
 """Unit tests for utils.inventory.tools.serving."""
 
 from __future__ import annotations

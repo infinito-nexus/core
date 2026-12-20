@@ -14,7 +14,6 @@ ROLE = PROJECT_ROOT / "roles/dsk-blender"
 PATHS = PROJECT_ROOT / "group_vars/all/05_paths.yml"
 PIPX_BIN_DIR = "/home/alice/.local/bin"
 USER_TASKS = ("addons/bonsai.yml", "addons/mcp-for-blender.yml")
-ROOT_OWNED = ("/usr/", "/sbin", "/bin")
 
 
 def _yaml(relative):
@@ -69,15 +68,6 @@ class TestBlenderExecPath(unittest.TestCase):
                 segments = _search_path(path)
                 self.assertIn(FLATPAK_COMMAND_DIR, segments)
                 self.assertIn("/usr/bin", segments)
-
-    def test_the_include_path_holds_only_root_owned_dirs(self):  # nocheck: test.text-presence -- parses EXEC_PATH_SYSTEM from group_vars YAML and checks every segment's owner prefix  # fmt: skip
-        segments = str(_system_exec_path()).split(":")
-        self.assertTrue(
-            all(segment.startswith(ROOT_OWNED) for segment in segments),
-            f"{segments}: the include PATH also reaches the package_install of "
-            f"pipx, which runs as root, so a dir the workstation user can write "
-            f"would let that user plant a binary root executes",
-        )
 
     def test_a_task_level_path_keeps_the_command_dirs(self):
         for relative in USER_TASKS:

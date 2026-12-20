@@ -11,7 +11,15 @@ from . import PROJECT_ROOT
 class TestOpenTofuPins(unittest.TestCase):
     def test_opentofu_provider_pins(self) -> None:
         self.assertTrue(collect_pins(PROJECT_ROOT), "No OpenTofu provider pins found")
-        for update in find_outdated_updates(PROJECT_ROOT):
+        try:
+            updates = find_outdated_updates(PROJECT_ROOT)
+        except (OSError, ValueError) as exc:
+            warning(
+                f"provider pins unverified: {exc}",
+                title="OpenTofu registry unreadable",
+            )
+            return
+        for update in updates:
             warning(
                 f"{update.pin.role}: {update.pin.source} is pinned at "
                 f"{update.pin.version}, latest in the OpenTofu registry is "

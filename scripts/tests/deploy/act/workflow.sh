@@ -27,6 +27,8 @@ fi
 if [[ "${ACT_PLATFORM_IMAGE}" == local/act-runner-fixed:latest ]] &&
 	! docker image inspect "${ACT_PLATFORM_IMAGE}" >/dev/null 2>&1; then
 	bash "$(dirname "${BASH_SOURCE[0]}")/build_runner_image.sh"
+else
+	bash "$(dirname "${BASH_SOURCE[0]}")/pull_runner_image.sh" "${ACT_PLATFORM_IMAGE}"
 fi
 
 _act_cache_path="${ACT_ACTION_CACHE_PATH:-/tmp/actcache/act}" # nocheck: act-tool cache path, not a stack variable

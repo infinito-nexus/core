@@ -271,7 +271,7 @@ Proof tiers: `[unit]` a unit test or lint, `[host]` the operator's workstation, 
 
 ### Phase 0: Hotfix
 
-- [ ] Pull request #1384 is merged into the base of this work, and its lint for the `.dockerignore` entries and the `compose-up` prerequisite is green there. `[ci]`
+- [x] Pull request #1384 is merged into the base of this work, and its lint for the `.dockerignore` entries and the `compose-up` prerequisite is green there. `[ci]` (merge `e2a4ecc15d` is an ancestor of this branch; `tests/lint/repository/test_dockerignore.py` runs in the `lint-external` suite's `test-lint`, green in fork job 142177666156 on `9368771956`: `1623 passed, 1 skipped`)
 
 ### Phase 1: Bounded caches
 
@@ -303,7 +303,7 @@ Proof tiers: `[unit]` a unit test or lint, `[host]` the operator's workstation, 
 - [x] The hashed file set is derived from the toolchain stage's `COPY` sources; a lint fails when the stage reads a repository path at build time that is not in the set. `[unit]`
 - [x] Two checkouts with identical inputs resolve the same tag; a change to a file outside the set leaves the tag unchanged; a change inside the set, to a build argument or to the parent digest changes it. `[unit]`
 - [x] The local build context holds exactly the input set: a 1 GB file under `.claude/worktrees/`, `.worktrees/` or an untracked directory leaves the context size the build reports unchanged. `[unit]`
-- [ ] The published image is the toolchain stage plus a final stage that copies the tree, and its build passes in CI. `[ci]`
+- [x] The published image is the toolchain stage plus a final stage that copies the tree, and its build passes in CI. `[ci]` (fork job 142178779772 `💿 Images amd64` on `9368771956`, green: every distro builds `[toolchain 32/33]`, then `[full 1/2] COPY . /opt/src/infinito` and exports the image)
 - [ ] A second worktree with the same inputs runs `make build-missing` without building. `[host]`
 - [x] `make build-cleanup` removes local toolchain images that no registered worktree resolves and no container runs, and keeps the others. `[unit]`
 
@@ -319,14 +319,14 @@ Proof tiers: `[unit]` a unit test or lint, `[host]` the operator's workstation, 
 - [x] `make lint*` with `INFINITO_LINT_RUNNER=docker` runs in the same runner. `[unit]`
 - [x] With `INFINITO_STACK_NAME` set, `make test*` and `make lint*` run in that stack's `infinito` container instead. `[unit]`
 - [ ] On a warm runner, `make quality-high` builds no image, sends no build context and starts no container. `[host]`
-- [ ] [call-test.yml](../../.github/workflows/call-test.yml) keeps `INFINITO_TEST_RUNNER: host`, and a CI test run starts no container. `[ci]`
+- [x] [call-test.yml](../../.github/workflows/call-test.yml) keeps `INFINITO_TEST_RUNNER: host`, and a CI test run starts no container. `[ci]` (fork job 142177666259 `🧪 Test unit` on `9368771956`, green with `23806 passed`: every step runs with `INFINITO_TEST_RUNNER: host`, no `infinito-test-<hash>` is created, and the only `docker compose` lines are the stubbed commands the unit tests print)
 
 ### Phase 5: Infra runner with the cache roles
 
 - [ ] `make infra-up` creates the infra network, the runner and `~/inventories/infinito-infra` from `inventories/development/infra.yml.j2`, deploys `svc-registry-cache` (flavor `multi-proxy`) and `svc-cache-package` into the runner and runs `make cache-evict`; a second call with unchanged inputs reports no changed task. `[host]`
 - [x] `make infra-up` exits non-zero before it starts anything and names every cap variable and the floor when `free + used - sum(caps)` is below `INFINITO_CACHE_DISK_FLOOR`. `[unit]` (`tests/unit/python/utils/test_infra.py`: `TestUp`, `TestFloorRefusal`, with the passing floor as the negative control)
 - [x] Two concurrent `make infra-up` calls, from two checkouts, leave exactly one runner. `[unit]` (`tests/unit/python/utils/test_infra.py`: `TestConcurrentUp`, where the same race without the machine lock starts two)
-- [ ] After `make infra-up`, the host has no new entry under `/opt/compose` and no new systemd unit, and every cache byte lives below `/var/cache/infinito/core/cache` at the path the dev stack used. `[host]`
+- [x] After `make infra-up`, the host has no new entry under `/opt/compose` and no new systemd unit, and every cache byte lives below `/var/cache/infinito/core/cache` at the path the dev stack used. `[host]` (2026-12-18 on the development host. The runner's cache containers were created on 2026-12-15, by the latest `make infra-up`. The host's `/opt/compose` was last changed on 2026-11-02 18:11, before the infra runner existed (63038a9fd4, 2026-11-15). It holds only `freellmapi`, `litellm` and `ollama` from the earlier host lane. The host has no infinito systemd unit. Every cache mount of the runner (`registry/ca`, `registry/mirror`, `package/data`, `package/frontend/ca` and `package/frontend/certs`) lies below `/var/cache/infinito/core/cache`.)
 - [ ] After a host reboot, the runner and the three cache services answer without a make call. `[host]`
 - [x] `svc-registry-cache` renders today's server configuration byte-identical with the flavor `registry`, which stays its default, and with `multi-proxy` serves every registry in `INFINITO_CACHE_REGISTRIES` with a CA the runners trust. `[unit]` (`tests/unit/python/roles/svc-registry-cache/test_flavor.py` against the `fixtures/registry.json` snapshot of today's render)
 - [x] The cache roles take their caps and the idle window from the environment through the infra inventory; a changed cap is in effect after `make infra-update`. `[unit]` (`tests/unit/python/utils/test_infra.py` inventory tests, a missing cap key raising as negative control; `tests/unit/python/roles/svc-cache-package/test_host_paths.py`)
@@ -369,7 +369,7 @@ Proof tiers: `[unit]` a unit test or lint, `[host]` the operator's workstation, 
 - [x] With `timeout=<duration>`, a job still queued when the duration ends is withdrawn from the queue, and make exits non-zero with a message naming the timeout and the queue position. `[unit]`
 - [x] The cleanup lists every held job with its age and every job stack without a job record. `[unit]`
 - [x] Every CI deploy step calls the job entry script, and a lint fails on a workflow deploy step that bypasses it. `[unit]`
-- [ ] A CI deploy through the job entry is green, and its log shows the entry's start line. `[ci]`
+- [x] A CI deploy through the job entry is green, and its log shows the entry's start line. `[ci]` (fork job 142193424332 `Nextcloud#7` on `9368771956`, green: `[job-entry] start: ./scripts/tests/deploy/ci/all.sh`)
 - [ ] The live proof is recorded in the implementing pull request: two concurrent pool deploys from two worktrees, one held-stack iteration with `compose-exec` and `compose-playwright`, and one CI deploy through the job entry, each green. `[host]`
 - [ ] After the live proof, the pool is the default for deploys, `make worktree-up` allocates no deploy slot, and `custom.env` of a new worktree holds no `INFINITO_INSTANCE` or `INFINITO_SUBNET`. `[unit]`
 
@@ -398,7 +398,7 @@ Each test names what fails without the change.
 Phase 1:
 
 - `tests/unit/python/utils/env/handlers/infinito/test_cache_caps.py`: the fixed caps, the build cache cap, the idle window and the floor land in `.env`, and an override wins. Fails today: both cache handlers write half the free disk and no build cache cap exists.
-- `tests/unit/python/utils/cache/test_evict.py`: age then size eviction on a temporary tree with forged access times, one cap over all shared folders, the D2 migration case, the floor refusal, the `noatime` fallback, the model unit rule and a path outside the four caches. Fails today: no evictor exists.
+- `tests/unit/python/utils/cache/eviction/`: age then size eviction on a temporary tree with forged access times, one cap over all shared folders, the D2 migration case, the floor refusal, the `noatime` fallback, the model unit rule and a path outside the four caches. Fails today: no evictor exists.
 - `tests/unit/python/roles/svc-cache-package/test_cleanup.py`: the bootstrap's request bodies attach a cleanup policy to every proxy repository and create the cleanup and compaction tasks; the 30-day default and `blobstore_max: 40g` stay the role defaults. Fails today: [bootstrap.sh:110-114](../../roles/svc-cache-package/files/shell/bootstrap.sh) sets only a soft quota.
 - `tests/unit/python/scripts/image/test_build_cache_prune.py`: a build ends with the keep-storage prune at the cap and fails loudly without a supported flag. Fails today: [build.sh](../../scripts/image/build.sh) prunes nothing.
 

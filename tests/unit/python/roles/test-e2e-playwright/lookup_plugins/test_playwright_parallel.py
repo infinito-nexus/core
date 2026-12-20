@@ -1,3 +1,4 @@
+# covers: roles/test-e2e-playwright/** tests/unit/*/roles/test-e2e-playwright/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-nextcloud/meta/tests.yml roles/web-app-wordpress/meta/tests.yml
 import importlib.util
 import sys
 import tempfile
@@ -9,48 +10,28 @@ from ansible.errors import AnsibleError
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
+from plugins.lookup.playwright_workers import ONION_CAP, compute_workers
 from plugins.lookup.role_tests import LookupModule as RoleTestsLookup
-from utils.cache.yaml import dump_yaml, load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_TESTS, ROLE_FILE_META_VARIANTS
+from utils.cache.yaml import dump_yaml
+from utils.roles.mapping import ROLE_FILE_META_TESTS
 
 from . import PROJECT_ROOT
 
 
-def _load_module():
-    path = (
-        PROJECT_ROOT
-        / "roles"
-        / "test-e2e-playwright"
-        / "lookup_plugins"
-        / "playwright_parallel.py"
-    )
-    spec = importlib.util.spec_from_file_location("playwright_parallel_lookup", path)
+def _load_module(name: str, *parts: str):
+    path = PROJECT_ROOT.joinpath("roles", "test-e2e-playwright", *parts)
+    spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     assert spec and spec.loader
-    sys.modules["playwright_parallel_lookup"] = module
+    sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
 
 
-_plugin = _load_module()
-
-
-def declared_caps() -> dict:
-    """Collect every role's ``playwright.parallel`` entry.
-
-    Returns:
-        The declared value per role name, for the roles that declare one.
-    """
-    found = {}
-    for role in sorted(
-        path for path in (PROJECT_ROOT / "roles").iterdir() if path.is_dir()
-    ):
-        playwright = (
-            load_yaml_any(str(role / ROLE_FILE_META_TESTS), default_if_missing={}) or {}
-        ).get("playwright") or {}
-        if "parallel" in playwright:
-            found[role.name] = playwright["parallel"]
-    return found
+_plugin = _load_module(
+    "playwright_parallel_lookup", "lookup_plugins", "playwright_parallel.py"
+)
+_scheduler = _load_module("playwright_parallel_scheduler", "files", "run_parallel.py")
 
 
 class TestRowCap(unittest.TestCase):
@@ -98,6 +79,17 @@ class TestPlaywrightParallelLookup(unittest.TestCase):
         with patch.object(_plugin, "lookup_loader") as loader:
             loader.get.return_value = role_tests
             return lookup.run([], variables=variables)[0]
+
+    def test_primary_apps_term_reads_the_cli_string_and_the_list_form(self):
+        for value in ('["web-app-a","web-app-b"]', ["web-app-a", "web-app-b"]):
+            with self.subTest(value=value):
+                variables = {"PRIMARY_APPS": value}
+                templar = Templar(loader=DataLoader(), variables=variables)
+                lookup = _plugin.LookupModule(loader=DataLoader(), templar=templar)
+                self.assertEqual(
+                    lookup.run(["primary_apps"], variables=variables),
+                    [["web-app-a", "web-app-b"]],
+                )
 
     def test_a_round_without_primary_apps_runs_one_container(self):
         self.assertEqual(self._cap([], 0), 1)
@@ -148,16 +140,6 @@ class TestPlaywrightParallelLookup(unittest.TestCase):
             self.assertEqual(self._cap(["web-app-c"], 0), 1)
             display.return_value.warning.assert_called_once()
 
-    def test_every_declared_cap_list_is_valid_and_covers_every_variant(self):
-        for role, caps in declared_caps().items():
-            with self.subTest(role=role):
-                _plugin.validate_caps(role, caps)
-                variants = load_yaml_any(
-                    str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_VARIANTS),
-                    default_if_missing=[{}],
-                )
-                self.assertEqual(len(caps), len(variants))
-
     def test_the_sizing_terms_follow_playwright_workers(self):
         lookup = _plugin.LookupModule(
             loader=DataLoader(), templar=Templar(loader=DataLoader())
@@ -167,13 +149,38 @@ class TestPlaywrightParallelLookup(unittest.TestCase):
         self.assertEqual(lookup.run(["ram_fraction"]), [0.5])
         self.assertEqual(lookup.run(["onion_cap"]), [3])
 
-    def test_wordpress_opts_in_its_first_row_only(self):
-        self.assertEqual(self._cap(["web-app-wordpress"], 0, PROJECT_ROOT), 3)
-        self.assertEqual(self._cap(["web-app-wordpress"], 1, PROJECT_ROOT), 1)
-        self.assertEqual(self._cap(["web-app-wordpress"], 2, PROJECT_ROOT), 1)
 
-    def test_every_other_role_keeps_the_serial_runner(self):
-        self.assertEqual(sorted(declared_caps()), ["web-app-wordpress"])
+class TestRunWorkers(unittest.TestCase):
+    def setUp(self):
+        self.lookup = _plugin.LookupModule(
+            loader=DataLoader(), templar=Templar(loader=DataLoader())
+        )
+        self.onion = compute_workers(4, 16.0, True, onion=True)
+
+    def _reserved(self, env: str) -> int:
+        return self.lookup.run(["workers"], workers=str(self.onion), env=env)[0]
+
+    def test_a_role_capped_at_one_worker_leaves_tor_room_for_another_onion_run(self):
+        self.assertGreater(2 * self.onion, ONION_CAP)
+        reserved = self._reserved("BASE_URL=x\nPLAYWRIGHT_MAX_WORKERS=1\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            tor = _scheduler.TorReaders(Path(tmp) / "tor.lock", ONION_CAP)
+            self.addCleanup(tor.release, "capped")
+            self.addCleanup(tor.release, "uncapped")
+            self.assertTrue(tor.acquire("capped", reserved))
+            self.assertTrue(tor.acquire("uncapped", self.onion))
+
+    def test_a_template_without_a_positive_lower_cap_reserves_every_worker(self):
+        for env in (
+            "BASE_URL=x\n",
+            "PLAYWRIGHT_MAX_WORKERS=0\n",
+            "PLAYWRIGHT_MAX_WORKERS=1\nPLAYWRIGHT_MAX_WORKERS={{ cap }}\n",
+            "PLAYWRIGHT_MAX_WORKERS=1\nPLAYWRIGHT_MAX_WORKERS=0\n",
+            f"PLAYWRIGHT_MAX_WORKERS={self.onion + 1}\n",
+            "# PLAYWRIGHT_MAX_WORKERS=1\n",
+        ):
+            with self.subTest(env=env):
+                self.assertEqual(self._reserved(env), self.onion)
 
 
 if __name__ == "__main__":

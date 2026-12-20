@@ -223,7 +223,10 @@ class TestOwnerGroup(unittest.TestCase):
         with mock.patch.object(m, "ROLES", tuple(r for r in m.ROLES if r != m.OWNER)):
             code, lines = main_output(self.kc, "apply")
         self.assertEqual(code, 1)
-        self.assertEqual(lines, [f"failed the organization ws-{WS} has no Owner group"])
+        self.assertEqual(
+            lines,
+            [f"organization.py: failed the organization ws-{WS} has no Owner group"],
+        )
 
 
 class TestDestroy(unittest.TestCase):

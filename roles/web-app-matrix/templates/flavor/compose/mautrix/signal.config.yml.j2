@@ -28,8 +28,8 @@ bridge:
 database:
     type: postgres
     uri: postgres://mautrix_signal_bridge:{{ lookup('config', application_id, 'secrets.credentials.mautrix_signal_bridge_database_password') | regex_replace('/', '%2F') | regex_replace('@', '%40') | regex_replace(':', '%3A') }}@{{ MATRIX_POSTGRES_HOST }}/mautrix_signal_bridge?sslmode=disable
-    max_open_conns: 20
-    max_idle_conns: 2
+    max_open_conns: {{ MATRIX_BRIDGE_DB_MAX_OPEN }}
+    max_idle_conns: {{ MATRIX_BRIDGE_DB_MAX_IDLE }}
     max_conn_idle_time: null
     max_conn_lifetime: null
 
@@ -121,7 +121,7 @@ network:
     extev_polls: false
 
 logging:
-    min_level: debug
+    min_level: {{ MATRIX_BRIDGE_LOG_LEVEL }}
     writers:
         - type: stdout
           format: pretty-colored

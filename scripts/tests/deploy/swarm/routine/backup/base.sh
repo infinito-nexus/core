@@ -137,7 +137,10 @@ SRC_REL="$(dirname "${MARKER_REL}")"
 echo "    marker captured on ${SRC_HOST} at ${MARKER_REL}"
 VOL_MARKER_REL=""
 if [ "${SRC_HOST}" != "${MGR}" ]; then
-	_vol_marker="$(docker exec "${MGR}" find "${DIR_BACKUPS}/${MGR_MID}/${VOLUME_REPO}" -type f -name "${DR_MARKER}" -path "*/${BACKUP_NFS_VOLUME}/files/${DR_MARKER}" 2>/dev/null | sort | tail -1 || true)"
+	_vol_marker="$(docker exec "${MGR}" find "${DIR_BACKUPS}/${MGR_MID}/${VOLUME_REPO}" -type f -name "${DR_MARKER}" -path "*/${BACKUP_NFS_VOLUME}/files/${DR_MARKER}" 2>/dev/null |
+		awk -v repo="${DIR_BACKUPS}/${MGR_MID}/${VOLUME_REPO}/" -v since="${DRILL_START_TS}" \
+			'index($0, repo) == 1 { gen = substr($0, length(repo) + 1); sub(/\/.*/, "", gen); if (gen "" >= since "") print }' |
+		sort | tail -1 || true)"
 	[ -n "${_vol_marker}" ] && VOL_MARKER_REL="${_vol_marker#"${DIR_BACKUPS}"/}"
 fi
 
@@ -218,7 +221,7 @@ if ! docker exec "${BACKUP_NODE}" bash "${TRIGGER_UNITS}" 'svc-bkp-local-2-devic
 	echo "FAILURE: local-2-device unit missing or failed on ${BACKUP_NODE} (role not deployed?)"
 	exit 1
 fi
-if ! docker exec "${BACKUP_NODE}" find "${DEV_DEST}" -name "${DR_MARKER}" 2>/dev/null | grep -q .; then
+if ! docker exec "${BACKUP_NODE}" sh -c "find '${DEV_DEST}' -name '${DR_MARKER}' -print -quit 2>/dev/null | grep -q ."; then
 	echo "FAILURE: marker missing on the encrypted USB after the unit sync (expected under ${DEV_DEST})"
 	docker exec "${BACKUP_NODE}" find "${DEV_MOUNT}" -maxdepth 5 2>/dev/null || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	exit 1
@@ -226,8 +229,17 @@ fi
 echo "    marker present on encrypted USB"
 
 echo "==> [6/9] tear the stack down completely (full disaster) before recovery"
+_consumers=()
 if has_swarm_service; then
-	docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack_rm_wait.sh" "${STACK_NAME}"
+	_consumer_list="$(docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack/consumers.sh" "${STACK_NAME}")"
+	read -r -a _consumers <<<"${_consumer_list//$'\n'/ }"
+	for _stack in "${_consumers[@]}" "${STACK_NAME}"; do
+		echo "    removing stack ${_stack}"
+		docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack/rm_wait.sh" "${_stack}"
+	done
+	for _node in "${WRK1}" "${WRK2}" "${MGR}"; do
+		docker exec "${_node}" bash "${BKP_IN_NODE}/04_stack/net_gone.sh" "${STACK_NAME}"
+	done
 else
 	for _node in "${MGR}" "${WRK1}" "${WRK2}"; do
 		docker exec "${_node}" sh -c \
@@ -378,5 +390,5 @@ fi
 docker exec "${BACKUP_NODE}" rm -rf "${RESTORE_ROOT:?}"
 echo "==> recovery complete via the recover CLI: device -> nfs export, plus the volume and secrets legs reported above"
 echo "    the matrix update pass boots the stack onto the recovered export; verify_recovered_marker.sh asserts the live marker there"
-printf 'DR_TOKEN=%s\nDR_MARKER=%s\nNFS_SERVER=%s\nNFS_VOL_DIR=%s\n' \
-	"${DR_TOKEN}" "${DR_MARKER}" "${NFS_SERVER}" "${NFS_VOL_DIR}" >"${DR_VERIFY_ENV}"
+printf 'DR_TOKEN=%s\nDR_MARKER=%s\nNFS_SERVER=%s\nNFS_VOL_DIR=%s\nMGR=%s\nBKP_IN_NODE=%s\nDR_REMOVED_STACKS="%s"\n' \
+	"${DR_TOKEN}" "${DR_MARKER}" "${NFS_SERVER}" "${NFS_VOL_DIR}" "${MGR}" "${BKP_IN_NODE}" "${_consumers[*]}" >"${DR_VERIFY_ENV}"

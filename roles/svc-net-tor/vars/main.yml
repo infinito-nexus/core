@@ -24,6 +24,7 @@ TOR_EGRESS_PLAN: "{{ TOR_EGRESS_LISTS | tor_egress_plan(TOR_EGRESS_ROUTE) }}"
 # Repeats the FIREWALL_TABLE derivation of svc-net-firewall: dnsmasq is configured before that role runs, and router.yml asserts both agree.
 TOR_EGRESS_NFT_TABLE: "infinito_{{ application_id | regex_replace('[^a-zA-Z0-9]', '_') }}"
 TOR_EGRESS_SOCKET_UID: 0
+# nocheck: users-from-meta marker group the Tor container runs as so nftables can match its sockets, held by no image or host account; preflight refuses a host group with this id
 TOR_EGRESS_SOCKET_GID: 9050
 TOR_EGRESS_CT_MARK: "0x544f5200"
 TOR_EGRESS_NFTSET_TIMEOUT: "1h"
@@ -44,6 +45,7 @@ TOR_EGRESS_LOCAL_IPV6:
   - fe80::/10
   - fc00::/7
   - ff00::/8
+# nocheck: users-from-meta host account the distro dnsmasq package creates with its own uid, no container user; resolvers.yml reads its uid at run time
 TOR_DNSMASQ_USER: dnsmasq
 TOR_EGRESS_VIRTUAL_NET_IPV4: "{{ NETWORK_TOR_VIRTUAL_CIDR }}"
 TOR_TRANS_PORT: "{{ lookup('config', application_id, 'services.tor.ports.local.trans') }}"

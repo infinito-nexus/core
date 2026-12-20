@@ -57,8 +57,9 @@ ANSIBLE_APP = "ansible"
 READY_ATTEMPTS = 60
 READY_DELAY = 5
 STOP_TIMEOUT = 120
+FORCE_STOP_TIMEOUT = 30
 STOP_DELAY = 5
-FINISHED_STATUSES = ("success", "error", "stopped")
+FINISHED_STATUSES = ("success", "error", "stopped", "rejected")
 TIMEOUT = 30
 EMPTY_JSON = "{}"
 EMPTY_LIST_JSON = "[]"
@@ -86,6 +87,9 @@ WORKSPACE_RESOURCE = "workspace"
 MEMBERS_TEMPLATE = "members"
 IDENTITY_COMMAND = "workspaces-identity"
 ROTATION_COMMAND = "store-rotation-identity"
+ROTATION_RUN_COMMAND = "store-rotation-run"
+ROTATION_RUN_DELAY = 10
+ROTATION_RUN_SUCCESS = "success"
 EXPORT_SCHEDULE_COMMAND = "export-schedule-identity"
 TASK_ENTITIES_COMMAND = "task-entities-identity"
 TASK_ENTITIES_TEMPLATE = "prune task entities"
@@ -629,7 +633,8 @@ def same_template(existing, body):
     """Return whether a template already runs what ``body`` describes, locked as it is.
 
     Args:
-        existing: the template the API returned.
+        existing: the template the API returned; Semaphore leaves a flag that
+            is off out of its answer.
         body: the body from :func:`template_body`.
     """
     return (
@@ -642,7 +647,7 @@ def same_template(existing, body):
         and sorted(existing.get("environment_ids") or []) == body["environment_ids"]
         and (existing.get("type") or "") == body["type"]
         and existing.get("runner_tag") == body["runner_tag"]
-        and all(existing.get(flag) is False for flag in LOCKED_FLAGS)
+        and all(existing.get(flag, False) is False for flag in LOCKED_FLAGS)
         and _jwt(existing) == _jwt(body)
         and _survey(existing) == _survey(body)
         and (body["app"] != ANSIBLE_APP or _inventory_lock(existing) is False)
@@ -1542,35 +1547,51 @@ def find_project(api, hint, name):
     return named[0] if named else None
 
 
+def is_read_key(key):
+    """Args:
+    key: a key of a project.
+
+    Returns:
+        Whether ``key`` is an SSH key whose name starts with ``READ_KEY_PREFIX``.
+    """
+    return key["type"] == "ssh" and key["name"].startswith(READ_KEY_PREFIX)
+
+
 def ensure_read_key(api, project_ids, candidate, changes):
     """Args:
     api: the client.
-    project_ids: the projects that clone the workspace repository.
+    project_ids: the projects that clone the workspace repository, the
+        workspace's own project first; the others are platform projects that
+        hold the read keys of every workspace.
     candidate: ``private`` and ``public`` of a fresh pair, stored only when
         a project lacks the workspace's key.
     changes: the change log this call appends to.
 
     Returns:
-        ``(public, ids, stale)``: the public half the key's name carries, the
-        key id per project, and ``(project_id, key)`` of every key the caller
-        removes once no repository uses it.
+        ``(public, ids)``: the public half the key's name carries and the key
+        id per project. A key it replaces stays until
+        :func:`drop_unused_read_keys` finds the workspace's repository moved
+        off it.
     """
     held = {
         project_id: [
             key
             for key in api.call("GET", f"/project/{project_id}/keys")
-            if key["type"] == "ssh" and key["name"].startswith(READ_KEY_PREFIX)
+            if is_read_key(key)
         ]
         for project_id in project_ids
     }
-    names = {key["name"] for keys in held.values() for key in keys}
-    if len(names) == 1 and all(len(keys) == 1 for keys in held.values()):
-        name = next(iter(names))
-        return (
-            name[len(READ_KEY_PREFIX) :],
-            {project_id: keys[0]["id"] for project_id, keys in held.items()},
-            [],
-        )
+    own = held[project_ids[0]]
+    if len(own) == 1:
+        named = {
+            project_id: [key for key in keys if key["name"] == own[0]["name"]]
+            for project_id, keys in held.items()
+        }
+        if all(len(keys) == 1 for keys in named.values()):
+            return (
+                own[0]["name"][len(READ_KEY_PREFIX) :],
+                {project_id: keys[0]["id"] for project_id, keys in named.items()},
+            )
     public = " ".join(candidate["public"].split()[:2])
     key = {
         "name": READ_KEY_PREFIX + public,
@@ -1581,13 +1602,7 @@ def ensure_read_key(api, project_ids, candidate, changes):
         project_id: ensure_ssh_key(api, project_id, key, changes)
         for project_id in project_ids
     }
-    stale = [
-        (project_id, existing)
-        for project_id, keys in held.items()
-        for existing in keys
-        if existing["name"] != key["name"]
-    ]
-    return public, ids, stale
+    return public, ids
 
 
 def workspace_refs(api, project_id, spec, key_id, environment, runner_tag, changes):
@@ -1677,25 +1692,88 @@ def platform_source(api, platform_id, kind, spec, key_ids, changes):
     return local, ensure_none_key(api, platform_id, changes)
 
 
-def drop_unused_read_keys(api, project_id, changes):
+def repository_key_ids(api, project_id, name):
     """Args:
     api: the client.
-    project_id: a platform project.
+    project_id: a project.
+    name: the name of the workspace's repository there.
+
+    Returns:
+        The ids of the keys that repository reads with, empty without one.
+    """
+    return {
+        r["ssh_key_id"]
+        for r in api.call("GET", f"/project/{project_id}/repositories")
+        if r["name"] == name
+    }
+
+
+def read_key_names(api, project_id):
+    """Args:
+    api: the client.
+    project_id: the workspace's own project.
+
+    Returns:
+        The names of the read keys it holds.
+    """
+    return {
+        key["name"]
+        for key in api.call("GET", f"/project/{project_id}/keys")
+        if is_read_key(key)
+    }
+
+
+def foreign_read_key_names(api, names, own_ids):
+    """Args:
+    api: the client.
+    names: read key names a workspace's own project holds.
+    own_ids: the ids of that project and of the platform projects.
+
+    Returns:
+        The names of ``names`` a key of any other project carries.
+    """
+    if not names:
+        return set()
+    return {
+        key["name"]
+        for project in api.call("GET", "/projects")
+        if project["id"] not in own_ids
+        for key in api.call("GET", f"/project/{project['id']}/keys")
+        if key["name"] in names
+    }
+
+
+def drop_unused_read_keys(api, project_id, candidates, names, own_ids, changes):
+    """Args:
+    api: the client.
+    project_id: a project.
+    candidates: the key ids one workspace's repository there held before
+        this run, from :func:`repository_key_ids`.
+    names: :func:`read_key_names` of the workspace, which also covers a key
+        an interrupted apply stored but never bound; a name its managers
+        planted there that another workspace's key carries is spared.
+    own_ids: as for :func:`foreign_read_key_names`.
     changes: the change log this call appends to.
 
     Returns:
-        None, once no workspace read key of the project is left that no
-        repository of it uses.
+        None, once no read key of ``candidates`` or ``names`` is left that no
+        repository of the project uses.
     """
     used = {
         r["ssh_key_id"] for r in api.call("GET", f"/project/{project_id}/repositories")
     }
-    for key in api.call("GET", f"/project/{project_id}/keys"):
-        if (
-            key["type"] == "ssh"
-            and key["name"].startswith(READ_KEY_PREFIX)
-            and key["id"] not in used
-        ):
+    unused = [
+        key
+        for key in api.call("GET", f"/project/{project_id}/keys")
+        if is_read_key(key)
+        and (key["id"] in candidates or key["name"] in names)
+        and key["id"] not in used
+    ]
+    foreign = foreign_read_key_names(
+        api, {k["name"] for k in unused if k["id"] not in candidates}, own_ids
+    )
+    for key in unused:
+        if key["id"] in candidates or key["name"] not in foreign:
             delete_quietly(
                 api,
                 f"/project/{project_id}/keys/{key['id']}",
@@ -1835,6 +1913,43 @@ def store_rotation_identity(api, name):
     }
 
 
+def run_store_rotation(api, spec, sleep):
+    """Args:
+    api: the client.
+    spec: ``project``, the name of the Workspaces project, and ``timeout``,
+        the seconds the run may take.
+    sleep: ``time.sleep`` or a stand-in.
+
+    Returns:
+        The :func:`store_rotation_identity` with ``task_id`` and ``status`` of
+        the one task it started. A task that ends in another status than
+        ``success``, or is still unfinished ``timeout`` seconds later, raises
+        :class:`ApiError` naming its id and its last status.
+    """
+    identity = store_rotation_identity(api, spec["project"])
+    project_id = identity["project_id"]
+    task_id = api.call(
+        "POST",
+        f"/project/{project_id}/tasks",
+        {"template_id": identity["template_id"], "environment": EMPTY_JSON},
+    )["id"]
+    status = None
+    for attempt in range(int(spec["timeout"]) // ROTATION_RUN_DELAY + 1):
+        if attempt:
+            sleep(ROTATION_RUN_DELAY)
+        status = api.call("GET", f"/project/{project_id}/tasks/{task_id}").get("status")
+        if status in FINISHED_STATUSES:
+            break
+    if status != ROTATION_RUN_SUCCESS:
+        state = "ended" if status in FINISHED_STATUSES else "is still unfinished"
+        raise ApiError(
+            f"task {task_id} of {WORKSPACES_SCHEDULED_TEMPLATES[0]['name']} in "
+            f"project {project_id} {state} with status {status} after at most "
+            f"{spec['timeout']} seconds"
+        )
+    return {**identity, "task_id": task_id, "status": status}
+
+
 def task_entities_identity(api, name):
     """Args:
     api: the client.
@@ -1961,12 +2076,15 @@ def apply_workspace(api, spec, changes, sleep):
     platform = {
         kind: platform_project_id(api, spec[kind]["project"]) for kind in PLATFORM_KINDS
     }
-    public, key_ids, stale = ensure_read_key(
+    public, key_ids = ensure_read_key(
         api,
         [project_id, *(platform[kind] for kind in CHECKOUT_KINDS)],
         spec["read_key"],
         changes,
     )
+    owned = read_key_names(api, project_id)
+    own_ids = {project_id, *platform.values()}
+    previous = repository_key_ids(api, project_id, WORKSPACE_RESOURCE)
     refs = workspace_refs(
         api,
         project_id,
@@ -1976,6 +2094,7 @@ def apply_workspace(api, spec, changes, sleep):
         alias,
         changes,
     )
+    drop_unused_read_keys(api, project_id, previous, owned, own_ids, changes)
     runs = [
         (
             project_id,
@@ -2006,6 +2125,7 @@ def apply_workspace(api, spec, changes, sleep):
     ids = {}
     for kind, platform_id in platform.items():
         source, key_id = platform_source(api, platform_id, kind, spec, key_ids, changes)
+        previous = repository_key_ids(api, platform_id, alias)
         project_refs = workspace_refs(
             api,
             platform_id,
@@ -2015,8 +2135,7 @@ def apply_workspace(api, spec, changes, sleep):
             spec[kind]["runner_tag"],
             changes,
         )
-        if kind not in CHECKOUT_KINDS:
-            drop_unused_read_keys(api, platform_id, changes)
+        drop_unused_read_keys(api, platform_id, previous, owned, own_ids, changes)
         for entry in PLATFORM_TEMPLATES[kind]:
             template_id = ensure_template(
                 api,
@@ -2047,13 +2166,6 @@ def apply_workspace(api, spec, changes, sleep):
                 changes,
             )
         prune_workspace_templates(api, platform_id, alias, kept, changes, sleep)
-    for platform_id, key in stale:
-        delete_quietly(
-            api,
-            f"/project/{platform_id}/keys/{key['id']}",
-            f"key {key['name']} of project {platform_id}",
-            changes,
-        )
     workspaces = workspaces_identity(api, spec["workspaces"]["project"])
     return {
         "result": {
@@ -2151,34 +2263,50 @@ def workspace_templates(api, platform_ids, suffix, project):
     return held
 
 
-def wait_until_finished(api, tasks, sleep):
+def wait_until_finished(api, tasks, sleep, timeout):
     """Args:
     api: the client.
     tasks: ``(project_id, task_id)`` of every task a stop was sent to.
     sleep: ``time.sleep`` or a stand-in.
+    timeout: the seconds the tasks get to report a status of ``FINISHED_STATUSES``.
 
     Returns:
-        Once every task reports a status of ``FINISHED_STATUSES``; a task
-        still unfinished ``STOP_TIMEOUT`` seconds later raises
-        :class:`ApiError` naming its id.
+        ``(project_id, task_id, task)`` of every task still unfinished after
+        ``timeout`` seconds, with the task as last read; empty once all finished.
     """
-    pending = list(tasks)
-    for attempt in range(STOP_TIMEOUT // STOP_DELAY + 1):
+    pending = [(project_id, task_id, None) for project_id, task_id in tasks]
+    for attempt in range(timeout // STOP_DELAY + 1):
         if attempt:
             sleep(STOP_DELAY)
+        read = [
+            (
+                project_id,
+                task_id,
+                api.call("GET", f"/project/{project_id}/tasks/{task_id}"),
+            )
+            for project_id, task_id, _ in pending
+        ]
         pending = [
-            (project_id, task_id)
-            for project_id, task_id in pending
-            if api.call("GET", f"/project/{project_id}/tasks/{task_id}").get("status")
-            not in FINISHED_STATUSES
+            entry for entry in read if entry[2].get("status") not in FINISHED_STATUSES
         ]
         if not pending:
-            return
-    ids = ", ".join(str(task_id) for _, task_id in pending)
-    raise ApiError(
-        f"the tasks {ids} are still unfinished {STOP_TIMEOUT} seconds after their "
-        "stop, so the templates they run are kept"
-    )
+            break
+    return pending
+
+
+def never_started(pending):
+    """Args:
+    pending: what :func:`wait_until_finished` left unfinished.
+
+    Returns:
+        ``(project_id, task_id)`` of every task still ``stopping`` whose
+        ``start`` Semaphore never set, so no runner ever reported it running.
+    """
+    return [
+        (project_id, task_id)
+        for project_id, task_id, task in pending
+        if task.get("status") == "stopping" and task.get("start") is None
+    ]
 
 
 def stop_tasks(api, templates, changes, sleep):
@@ -2190,7 +2318,10 @@ def stop_tasks(api, templates, changes, sleep):
 
     Returns:
         How many tasks of ``templates`` it found unfinished and stopped,
-        waiting with :func:`wait_until_finished`; 0 when none was unfinished.
+        waiting ``STOP_TIMEOUT`` seconds; 0 when none was unfinished. A task
+        :func:`never_started` lists then gets a forced stop and
+        ``FORCE_STOP_TIMEOUT`` more seconds; any task still unfinished raises
+        :class:`ApiError` naming its id.
     """
     active = [
         (project_id, task["id"])
@@ -2206,7 +2337,26 @@ def stop_tasks(api, templates, changes, sleep):
             "POST", f"/project/{project_id}/tasks/{task_id}/stop", {"force": False}
         )
         changes.append(f"task {task_id} of project {project_id} stopped")
-    wait_until_finished(api, active, sleep)
+    pending = wait_until_finished(api, active, sleep, STOP_TIMEOUT)
+    forced = never_started(pending)
+    for project_id, task_id in forced:
+        api.call("POST", f"/project/{project_id}/tasks/{task_id}/stop", {"force": True})
+        changes.append(
+            f"task {task_id} of project {project_id} never started, stop forced"
+        )
+    started = [entry for entry in pending if entry[:2] not in forced]
+    stuck = wait_until_finished(api, forced, sleep, FORCE_STOP_TIMEOUT)
+    unfinished = [
+        f"the tasks {', '.join(str(task_id) for _, task_id, _ in group)} are still "
+        f"unfinished {seconds} seconds after their stop"
+        for group, seconds in (
+            (started, STOP_TIMEOUT),
+            (stuck, STOP_TIMEOUT + FORCE_STOP_TIMEOUT),
+        )
+        if group
+    ]
+    if unfinished:
+        raise ApiError(f"{'; '.join(unfinished)}, so the templates they run are kept")
     return len(active)
 
 
@@ -2259,7 +2409,10 @@ def destroy_workspace(api, spec, changes, sleep):
     suffix = f" {alias}"
     stopped = stop_workspace(api, spec, changes, sleep)
     platform_ids, project = workspace_scope(api, spec)
+    owned = set() if project is None else read_key_names(api, project["id"])
+    own_ids = set(platform_ids) if project is None else {*platform_ids, project["id"]}
     for platform_id in platform_ids:
+        previous = repository_key_ids(api, platform_id, alias)
         for template in api.call("GET", f"/project/{platform_id}/templates"):
             if template["name"].endswith(suffix):
                 delete_quietly(
@@ -2277,7 +2430,7 @@ def destroy_workspace(api, spec, changes, sleep):
                         f"{collection} {alias} of project {platform_id}",
                         changes,
                     )
-        drop_unused_read_keys(api, platform_id, changes)
+        drop_unused_read_keys(api, platform_id, previous, owned, own_ids, changes)
     if project is not None:
         delete_quietly(api, f"/project/{project['id']}", f"project {alias}", changes)
     return stopped
@@ -2318,7 +2471,10 @@ def main(argv, stdin=sys.stdin, opener=urllib.request.urlopen, sleep=time.sleep)
             print only :func:`task_entities_identity`, each of
             ``workspaces.project``, or ``[EXPORT_SCHEDULE_COMMAND]`` to print
             only :func:`export_schedule_identity` of
-            ``workspaces.export.project``, each as JSON.
+            ``workspaces.export.project``, each as JSON, or
+            ``[ROTATION_RUN_COMMAND]`` to start rotate store credentials once
+            and print what :func:`run_store_rotation` of ``workspaces``
+            returns.
         stdin: the stream carrying the input document.
         opener: ``urllib.request.urlopen`` or a stand-in.
         sleep: ``time.sleep`` or a stand-in.
@@ -2334,12 +2490,13 @@ def main(argv, stdin=sys.stdin, opener=urllib.request.urlopen, sleep=time.sleep)
         TASK_ENTITIES_COMMAND: lambda api, spec: task_entities_identity(
             api, spec["project"]
         ),
+        ROTATION_RUN_COMMAND: lambda api, spec: run_store_rotation(api, spec, sleep),
     }
     if argv != [] and (len(argv) != 1 or argv[0] not in readers):
         print(
             f"semaphore project: expects no argument or {IDENTITY_COMMAND} or "
             f"{ROTATION_COMMAND} or {EXPORT_SCHEDULE_COMMAND} or "
-            f"{TASK_ENTITIES_COMMAND}",
+            f"{TASK_ENTITIES_COMMAND} or {ROTATION_RUN_COMMAND}",
             file=sys.stderr,
         )
         return 2

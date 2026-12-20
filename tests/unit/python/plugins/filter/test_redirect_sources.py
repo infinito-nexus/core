@@ -1,3 +1,4 @@
+# covers: plugins/filter/redirect_sources.py
 import sys
 import unittest
 

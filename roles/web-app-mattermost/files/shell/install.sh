@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 # Param: $1 - Mattermost release version without the leading v, e.g. 11.11.0
+# Param: $2 - name of the runtime user
+# Param: $3 - uid of the runtime user
+# Param: $4 - gid of the runtime user
 set -euo pipefail
 
 version="${1:?Mattermost release version required}"
+run_user="${2:?runtime user name required}"
+run_uid="${3:?runtime uid required}"
+run_gid="${4:?runtime gid required}"
 arch="$(dpkg --print-architecture)"
 plugins_dir=/mattermost/prepackaged_plugins
 
-groupadd --gid 2000 mattermost
-useradd --uid 2000 --gid 2000 --comment "" --home-dir /mattermost mattermost
+groupadd --gid "${run_gid}" "${run_user}"
+useradd --uid "${run_uid}" --gid "${run_gid}" --comment "" --home-dir /mattermost "${run_user}"
 
 curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 --connect-timeout 30 --max-time 900 \
 	"https://releases.mattermost.com/${version}/mattermost-team-${version}-linux-${arch}.tar.gz" |
@@ -34,4 +40,4 @@ fi
 
 mkdir -p /mattermost/data /mattermost/logs /mattermost/plugins /mattermost/client/plugins /mattermost/.postgresql
 chmod 700 /mattermost/.postgresql
-chown -R mattermost:mattermost /mattermost
+chown -R "${run_uid}:${run_gid}" /mattermost

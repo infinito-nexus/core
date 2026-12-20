@@ -16,7 +16,10 @@ one that must not inherit the networks its provider joins as a consumer; add
 proxy's network. Pass ``internal='<name>'`` for a service whose only network is
 the role-private network ``<name>`` without a route out (``compose_networks``
 defines it), and add ``egress=True`` for the one member that also joins
-``default``.
+``default``. Pass ``serves=['<name>', ...]`` for a service its internal
+networks' members must reach: it joins them next to its role networks. Pass
+``reach=['<host>', ...]`` with ``egress=True`` for the hosts the egress forwards
+to: it also joins each role network named like one of them.
 """
 
 from __future__ import annotations
@@ -51,6 +54,16 @@ class LookupModule(LookupBase):
                 "container_networks lookup: application_id is required in variables"
             )
 
+        serves = kwargs.get("serves") or ()
+        reach = kwargs.get("reach") or ()
+        for name, value in (("serves", serves), ("reach", reach)):
+            if isinstance(value, str):
+                raise AnsibleError(
+                    f"container_networks lookup: {name} must be a list, "
+                    f"not the string {value!r}"
+                )
+        serves = tuple(serves)
+
         aliases = None
         if terms:
             path = f"services.{terms[0]}.network_aliases"
@@ -77,6 +90,8 @@ class LookupModule(LookupBase):
                 reverse_proxy=bool(kwargs.get("reverse_proxy", False)),
                 internal=kwargs.get("internal"),
                 egress=bool(kwargs.get("egress", False)),
+                serves=serves,
                 aliases=aliases,
+                reach=tuple(reach),
             )
         ]

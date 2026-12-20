@@ -46,44 +46,36 @@ exports.register = function (shared) {
         waitUntil: "domcontentloaded",
       });
 
-      // First-time editor visit shows a "Welcome to the editor" guide
-      // modal that hides the title textbox from the accessibility tree.
-      // Scope to the dialog and click its Close; a generic /close/i query
-      // also matches unrelated buttons in the editor toolbar.
-      const welcomeDialog = wpPage.getByRole("dialog", {
-        name: /welcome to the editor/i,
-      });
-      if (
-        await welcomeDialog
-          .waitFor({ state: "visible", timeout: resolveTimeout(2_000) })
-          .then(() => true)
-          .catch(() => false)
-      ) {
-        await welcomeDialog
-          .getByRole("button", { name: /^close$/i })
-          .click()
-          .catch(async () => {
-            await wpPage.keyboard.press("Escape");
-          });
+      // Modals can open over the editor at any time and hide it from the
+      // accessibility tree: the first-visit "Welcome to the editor" guide
+      // and, in December and January only, ActivityPub's "Choose a pattern"
+      // picker. A generic /close/i also matches unrelated toolbar buttons.
+      for (const name of [/welcome to the editor/i, /choose a pattern/i]) {
+        const dialog = wpPage.getByRole("dialog", { name });
+        await wpPage.addLocatorHandler(dialog, async () => {
+          await wpPage.keyboard.press("Escape");
+        });
       }
 
       // WP Gutenberg 6.3+ wraps the editor in an iframe; fall back to
       // top-level locators for older versions that don't.
-      const editorIframe = wpPage.frameLocator(
-        "iframe[name='editor-canvas']",
-      );
-      const iframedTitleBox = editorIframe
+      const editorCanvas = wpPage.locator("iframe[name='editor-canvas']");
+      const iframedTitleBox = editorCanvas
+        .contentFrame()
         .getByRole("textbox", { name: /add title/i })
         .first();
       const topLevelTitleBox = wpPage
         .getByRole("textbox", { name: /add title/i })
         .first();
-      const titleBox = (await iframedTitleBox
-        .waitFor({ state: "visible", timeout: resolveTimeout(2_000) })
-        .then(() => true)
-        .catch(() => false))
-        ? iframedTitleBox
-        : topLevelTitleBox;
+      await expect(
+        editorCanvas.or(topLevelTitleBox).first(),
+        "Expected the block editor to render"
+      ).toBeVisible({ timeout: resolveTimeout(60_000) });
+      const iframed = (await editorCanvas.count()) > 0;
+      const titleBox = iframed ? iframedTitleBox : topLevelTitleBox;
+      const bodyParagraph = (iframed ? editorCanvas.contentFrame() : wpPage)
+        .locator("p.wp-block-paragraph[contenteditable='true']")
+        .first();
       await expect(titleBox, "Expected the post title editor").toBeVisible({
         timeout: resolveTimeout(60_000),
       });
@@ -94,7 +86,12 @@ exports.register = function (shared) {
       // search instead of the post body. Pressing Enter at the end of
       // the title block splits a new paragraph below, focused.
       await titleBox.press("Enter");
-      await wpPage.keyboard.type(postBody);
+      await expect(async () => {
+        await bodyParagraph.fill(postBody);
+        await expect(bodyParagraph).toHaveText(postBody, { timeout: resolveTimeout(2_000) });
+      }, "Expected the post body in the first paragraph").toPass({
+        timeout: resolveTimeout(60_000),
+      });
       // Defensive: close the command palette if a previous keypress
       // surfaced it so it doesn't intercept later clicks.
       await wpPage.keyboard.press("Escape").catch(() => {});

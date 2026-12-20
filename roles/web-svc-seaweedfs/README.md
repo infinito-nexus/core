@@ -18,6 +18,7 @@ The browser interfaces for the filer and master are served by [web-app-seaweedfs
 A node running this role without the console keeps its object store and its S3 endpoint; it simply has no browser console.
 
 Per-consumer S3 identities are rendered into `s3.json`: each consuming role receives an access key and bucket-scoped `Read`, `Write`, `WriteAcp`, `List`, and `Tagging` actions, and consumers marked `public` additionally receive anonymous read on their bucket.
+A `public` consumer that also sets `object_acl: true` gets no anonymous read: an unsigned `GET` then succeeds only for objects the app uploaded with the `public-read` ACL, so its `private` objects stay unreadable by key.
 Consumer buckets are created through `weed shell` when a consumer role requests provisioning.
 The bucket of every consumer not marked `public` carries a bucket policy statement `DenyAnonymousRead` that denies all unsigned reads, so a `public-read` ACL set by an app never exposes an object; signed and presigned requests are unaffected.
 Every deploy of this role converges that statement on all existing consumer buckets, adding it to private buckets and removing it from public ones, and a consumer's provisioning applies it right after creating the bucket.

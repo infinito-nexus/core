@@ -1,5 +1,7 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
+import functools
 import tempfile
 import unittest
 import unittest.mock
@@ -135,6 +137,31 @@ def _trusted(value):
     return value
 
 
+@functools.cache
+def _design_variables() -> dict:
+    """Returns:
+    The defaults and vars of the design role, loaded once as templates.
+    """
+    loader = DataLoader()
+    return {
+        **loader.load_from_file(
+            str(DESIGN_DIR / ROLE_FILE_DEFAULTS_MAIN), trusted_as_template=True
+        ),
+        **loader.load_from_file(
+            str(DESIGN_DIR / ROLE_FILE_VARS_MAIN), trusted_as_template=True
+        ),
+    }
+
+
+@functools.cache
+def _xwiki_variables() -> dict:
+    """Returns:
+    The vars of ``web-app-xwiki``, loaded once as templates.
+    """
+    path = PROJECT_ROOT / "roles" / "web-app-xwiki" / ROLE_FILE_VARS_MAIN
+    return DataLoader().load_from_file(str(path), trusted_as_template=True)
+
+
 def run_tasks(tasks, app, vhost, logo, root=PROJECT_ROOT, cosmos="", sheet=False):
     """Template the set_fact arguments of both resolve tasks in order.
 
@@ -180,18 +207,9 @@ def run_tasks(tasks, app, vhost, logo, root=PROJECT_ROOT, cosmos="", sheet=False
             plugin.run = counted
         return plugin
 
-    loader = DataLoader()
-    variables = {
-        **loader.load_from_file(
-            str(DESIGN_DIR / ROLE_FILE_DEFAULTS_MAIN), trusted_as_template=True
-        ),
-        **loader.load_from_file(
-            str(DESIGN_DIR / ROLE_FILE_VARS_MAIN), trusted_as_template=True
-        ),
-    }
-    app_vars = PROJECT_ROOT / "roles" / app / ROLE_FILE_VARS_MAIN
+    variables = dict(_design_variables())
     if app == "web-app-xwiki":
-        xwiki = loader.load_from_file(str(app_vars), trusted_as_template=True)
+        xwiki = _xwiki_variables()
         variables.update(XWIKI_URL=xwiki["XWIKI_URL"], XWIKI_CORE_VERSION="0.0.0")
     variables.update(
         playbook_dir=str(root),

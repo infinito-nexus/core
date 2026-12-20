@@ -7,9 +7,14 @@ import ssl
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
-from utils.tls.client import https_connection, tls_context
+from utils.tls.client import (
+    checked_origin,
+    http_connection,
+    https_connection,
+    tls_context,
+)
 
 REFERENCE_KEY = "openbao"
 ADDR_ENV = "BAO_ADDR"
@@ -99,16 +104,18 @@ class OpenBaoClient:
     ) -> None:
         """
         Args:
-            addr: the platform's OpenBao, an ``https://`` URL.
+            addr: the platform's OpenBao, an origin ``checked_origin`` accepts.
             cafile: see ``tls_context``.
             token: the OpenBao token every read and write carries.
-            proxy: see ``https_connection``.
+            proxy: see ``https_connection`` and ``http_connection``.
         """
-        parts = urlsplit(addr)
-        if parts.scheme != "https" or not parts.hostname:
-            raise OpenBaoError(f"{ADDR_ENV} must be an https:// URL")
+        try:
+            parts = checked_origin(addr)
+        except ValueError as exc:
+            raise OpenBaoError(f"{ADDR_ENV}: {exc}") from None
         self._host = parts.hostname
-        self._port = parts.port or 443
+        self._tls = parts.scheme == "https"
+        self._port = parts.port or (443 if self._tls else None)
         self._prefix = parts.path.rstrip("/")
         self._context = tls_context(cafile)
         self._proxy = proxy
@@ -134,8 +141,12 @@ class OpenBaoClient:
         if body is not None:
             payload = json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
-        connection = https_connection(
-            self._host, self._port, self._context, TIMEOUT_SECONDS, self._proxy
+        connection = (
+            https_connection(
+                self._host, self._port, self._context, TIMEOUT_SECONDS, self._proxy
+            )
+            if self._tls
+            else http_connection(self._host, self._port, TIMEOUT_SECONDS, self._proxy)
         )
         try:
             connection.request(

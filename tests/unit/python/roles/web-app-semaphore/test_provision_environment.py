@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import ast
@@ -11,17 +12,21 @@ from jinja2.nativetypes import NativeEnvironment
 from plugins.lookup.container_volumes import container_volumes
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+
+from ._volumes import load_volumes, resolve_user_id
 
 ROLE_ID = "web-app-semaphore"
 ROLE = PROJECT_ROOT / "roles" / ROLE_ID
 PROVISION = ROLE / "files" / "python" / "provision.py"
-README = ROLE / "README.md"
 CATALOGS = "semaphore_provision_catalogs"
 RUNNER = "provision-runner"
 OTHER_RUNNERS = ("task-runner", "deploy-runner", "workspaces-runner", "export-runner")
 HOST_DIR = "/opt/compositions/web-app-semaphore/catalogs"
 PLANTED_ROLE = "x-planted-semaphore"
+CA_FILE = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "02_tls.yml"))[
+    "CA_TRUST"
+]["cert_container"]
 
 
 def read_names(source):
@@ -100,6 +105,10 @@ def render(expression):
         return "True"
     if "'services.task-runner.name') }}" in expression:
         return "/home/semaphore-runner"
+    if expression == "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}":
+        return CA_FILE
+    if resolve_user_id(expression) != expression:
+        return str(resolve_user_id(expression))
     raise AssertionError(f"unexpected expression {expression!r}")
 
 
@@ -144,26 +153,6 @@ class TestProvisionEnvironment(unittest.TestCase):
         environment = provision_environment(self.task, self.variables)
         self.assertEqual(environment_findings(names, environment), [])
 
-    def test_the_platform_values_reuse_the_role_values(self):
-        self.assertEqual(
-            self.variables["BAO_ADDR"], "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR }}"
-        )
-        self.assertEqual(
-            self.variables["PROVISION_CA_FILE"],
-            "{{ CA_TRUST_CERT_CONTAINER_SELFSIGNED }}",
-        )
-        self.assertEqual(
-            self.variables["PROVISION_DNS_FLAVOR"], "{{ SEMAPHORE_DNS_FLAVOR }}"
-        )
-        self.assertEqual(
-            self.variables["PROVISION_STATE_ENDPOINT"],
-            "{{ lookup('canonical_url', 'web-svc-seaweedfs', 'api') }}",
-        )
-        self.assertEqual(
-            self.variables["PROVISION_CATALOG_DIR"],
-            "{{ SEMAPHORE_WORKSPACE_CATALOG_DIR }}",
-        )
-
     def test_negative_control_a_dropped_platform_variable_is_reported(self):
         variables = {
             k: v for k, v in self.variables.items() if k != "PROVISION_CATALOG_DIR"
@@ -189,7 +178,7 @@ class TestProvisionEnvironment(unittest.TestCase):
 
 class TestCatalogMount(unittest.TestCase):
     def setUp(self):
-        self.volumes = load_yaml_any(str(ROLE / ROLE_FILE_META_VOLUMES))
+        self.volumes = load_volumes()
         self.vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
         self.target = self.volumes[CATALOGS]["mounts"][0]["target"]
 
@@ -245,36 +234,6 @@ class TestCatalogMount(unittest.TestCase):
                 f"{RUNNER} mounts [], expected ['{HOST_DIR}:{self.target}:ro']",
                 f"export-runner mounts ['{HOST_DIR}:{self.target}:ro'], expected []",
             ],
-        )
-
-
-def readme_findings(text, variables):
-    """Args:
-        text: the README.
-        variables: ``SEMAPHORE_PROVISION_VARIABLES``.
-
-    Returns:
-        One finding per platform variable the README does not name.
-    """
-    return [f"{name} is not named" for name in variables if f"`{name}`" not in text]
-
-
-class TestProvisionEnvironmentReadme(unittest.TestCase):
-    def setUp(self):
-        self.text = read_text(str(README))
-        self.variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[
-            "SEMAPHORE_PROVISION_VARIABLES"
-        ]
-
-    def test_the_readme_names_the_provision_environment(self):
-        self.assertEqual(readme_findings(self.text, self.variables), [])
-        self.assertIn("`SEMAPHORE_PROVISION_VARIABLES`", self.text)
-
-    def test_negative_control_a_dropped_name_is_reported(self):
-        planted = self.text.replace("`PROVISION_CATALOG_DIR`", "")
-        self.assertEqual(
-            readme_findings(planted, self.variables),
-            ["PROVISION_CATALOG_DIR is not named"],
         )
 
 

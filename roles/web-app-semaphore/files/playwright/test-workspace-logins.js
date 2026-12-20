@@ -43,7 +43,8 @@ if not addr:
 cafile = os.environ.get("BAO_CACERT") or os.environ.get("PROVISION_CA_FILE") or None
 handlers = [urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=cafile))]
 if os.environ.get("EGRESS_PROXY"):
-    handlers.append(urllib.request.ProxyHandler({"https": "http://" + os.environ["EGRESS_PROXY"]}))
+    proxy = "http://" + os.environ["EGRESS_PROXY"]
+    handlers.append(urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
 opener = urllib.request.build_opener(*handlers)
 def call(method, path, token=None, body=None):
     headers = {"Content-Type": "application/json"}
@@ -422,14 +423,16 @@ exports.register = function (shared) {
         }),
       );
       const runs = await Promise.all(
-        started.map(async ({ own, other, taskId }) => {
-          try {
-            const run = await workspaces.awaitTask(shared, own.page, own.result.project_id, taskId, RUN_MS, `${LABEL}: ${own.result.alias}`);
-            return { own, other, run };
-          } finally {
-            await shared.stopUnfinishedTask(own.page, own.result.project_id, taskId);
-          }
-        }),
+        started.map(({ own, other, taskId }) =>
+          shared.withStops(
+            async () => ({
+              own,
+              other,
+              run: await workspaces.awaitTask(shared, own.page, own.result.project_id, taskId, RUN_MS, `${LABEL}: ${own.result.alias}`),
+            }),
+            [() => shared.stopUnfinishedTask(own.page, own.result.project_id, taskId)],
+          ),
+        ),
       );
       for (const { own, other, run } of runs) {
         const what = `the concurrent task of ${own.result.alias}`;

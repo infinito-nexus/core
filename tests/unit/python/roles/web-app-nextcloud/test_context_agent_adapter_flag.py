@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The MCP adapter's build context is staged exactly when compose renders it.
 
 svc-stack stages ``<instance>/mcp`` while ``services.<mcp.endpoint.service_key>.enabled``
@@ -11,7 +12,7 @@ from __future__ import annotations
 import re
 import unittest
 
-from utils.cache.applications import get_merged_applications
+from utils.cache.applications import get_lazy_applications
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_MCP, ROLE_FILE_VARS_MAIN
@@ -35,8 +36,9 @@ def _services(applications: dict) -> dict:
     templar = Templar(loader=DataLoader(), variables=dict(variables))
     templar.available_variables = dict(variables)
     with fresh_caches(files_changed=False):
-        merged = get_merged_applications(variables=variables, templar=templar)
-    return merged[APPLICATION_ID]
+        return get_lazy_applications(variables=variables, templar=templar)[
+            APPLICATION_ID
+        ]
 
 
 def _override(context_agent: bool, mcp: bool | None = None) -> dict:

@@ -1,3 +1,4 @@
+# covers: cli/tune/logscan.py
 """Unit test: ``python -m cli.tune.logscan`` reads a fixture deploy log and
 reports the cost per task, a per-item loop by its count and the retry waits
 per retried task. ``profile_tasks`` prints a task's duration on the timestamp

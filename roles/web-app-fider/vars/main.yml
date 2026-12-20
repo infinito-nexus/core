@@ -33,7 +33,6 @@ FIDER_MCP_ENABLED: "{{ lookup('config', application_id, 'services.fidermcp.enabl
 FIDER_MCP_SERVICE_KEY: "fidermcp"
 FIDER_MCP_CONTAINER: "{{ lookup('config', application_id, 'services.fidermcp.name') }}"
 FIDER_MCP_PORT: "{{ lookup('config', application_id, 'services.fidermcp.ports.internal.http') }}"
-FIDER_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 FIDER_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
 FIDER_MCP_UPSTREAM_HOST: "{{ lookup('config', application_id, 'services.fider.name') }}"
 FIDER_MCP_UPSTREAM_PORT: "{{ FIDER_INTERNAL_PORT }}"
@@ -46,4 +45,3 @@ FIDER_MCP_CONTRACT:
   tools: "{{ lookup('file', 'mcp/tools.json') | from_json }}"
   limits: "{{ lookup('config', application_id, 'mcp.limits') }}"
   schema_sha256: "{{ lookup('config', application_id, 'mcp.tools.schema_sha256') }}"
-FIDER_MCP_UPSTREAM_KEY: ""

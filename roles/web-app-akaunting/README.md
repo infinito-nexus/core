@@ -7,8 +7,8 @@
 > can be created unattended. The default `INFINITO_LIFECYCLES` envelope keeps the
 > role out of every CI round. Use [ERPNext](../web-app-erpnext/README.md) or
 > [Odoo](../web-app-odoo/README.md) instead; both cover the same ledger,
-> invoicing and contact surfaces and pin the version they run. Deploy it at your
-> own risk and take support from [akaunting.com](https://akaunting.com).
+> invoicing and contact surfaces. Deploy it at your own risk and take support
+> from [akaunting.com](https://akaunting.com).
 
 ## Description
 

@@ -47,8 +47,8 @@ suitecrm:
     stop_required: true
   healthcheck:
     flavor: curl
-    # nocheck: healthcheck-timing-override  boots slower than the ten minute window; the value predates this default and has not been measured against it
-    start_period: 20m
+    # nocheck: healthcheck-timing-override  measured 21.5 min cold leader boot on a three-node vpn swarm (run 46505065135) plus the waiters booting one after another behind it
+    start_period: 30m
   modes:
     compose:
       enabled: true
@@ -62,7 +62,7 @@ suitecrm:
   # nocheck: docker-version
   version: 8.2-apache
   custom: true
-  app_version: 8.10.2
+  app_version: 8.10.4
   phpredis_version: 6.3.0
   update:
     - key: app_version
@@ -102,6 +102,8 @@ suitecrm:
     - web-app-email
     - web-app-matomo
   lifecycle: beta
+  upload:
+    max_size: 100M
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

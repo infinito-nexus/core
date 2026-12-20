@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory

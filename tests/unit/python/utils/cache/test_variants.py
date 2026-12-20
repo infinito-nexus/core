@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """Unit tests for the per-role `meta/variants.yml` matrix-deploy
 loader (`utils.cache.applications.get_variants`) and the variant-free
 base-config default that `get_merged_applications` falls back on when

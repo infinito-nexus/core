@@ -1,3 +1,4 @@
+# covers: cli/**
 import unittest
 
 from cli.console import navigation

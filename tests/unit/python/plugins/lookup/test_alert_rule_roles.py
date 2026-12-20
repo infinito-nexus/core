@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for plugins/lookup/alert_rule_roles.py.
 
 Mocks the Ansible-side machinery and asserts the plugin returns exactly the

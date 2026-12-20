@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import email.utils
+import http.client
 import json
 import statistics
 import time
@@ -41,6 +42,7 @@ MIRROR_LISTS = (
     ("INFINITO_APT_UBUNTU_PORTS_MIRRORS", "ports.ubuntu.com"),
 )
 FIRST_MIRROR_MAX_SECONDS = 5.0
+REMEASURE_AFTER_SECONDS = 30
 PROBES = 3
 STALE_AFTER = timedelta(hours=24)
 TIMEOUT_SECONDS = 20
@@ -93,7 +95,7 @@ def _measure(mirror: str) -> Measurement:
             seconds, body = _get(url)
             timings.append(seconds)
             released = released or _released(body)
-    except OSError as exc:
+    except (OSError, http.client.HTTPException) as exc:
         return Measurement(mirror, None, released, f"{type(exc).__name__}: {exc}")
     return Measurement(mirror, statistics.median(timings), released, url)
 
@@ -112,7 +114,7 @@ def _official_hosts() -> set[str] | None:
                         if entry.get(key)
                     )
             url = page.get("next_collection_link")
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, http.client.HTTPException) as exc:
         warnings.warn(
             f"Launchpad mirror registry unreadable, officiality unverified: {exc}",
             MirrorCheckWarning,
@@ -120,6 +122,13 @@ def _official_hosts() -> set[str] | None:
         )
         return None
     return hosts
+
+
+def _settled(first: Measurement) -> Measurement:
+    if first.seconds is not None and first.seconds <= FIRST_MIRROR_MAX_SECONDS:
+        return first
+    time.sleep(REMEASURE_AFTER_SECONDS)
+    return _measure(first.mirror)
 
 
 def _order_problems(first: Measurement, answered: list[Measurement]) -> list[str]:
@@ -214,7 +223,7 @@ class TestAptUbuntuMirrors(unittest.TestCase):
 
         problems: list[str] = []
         if mirrors[0] in measurable:
-            first = next(m for m in results if m.mirror == mirrors[0])
+            first = _settled(next(m for m in results if m.mirror == mirrors[0]))
             problems.extend(_order_problems(first, answered))
         problems.extend(_freshness_problems(answered))
         problems.extend(_registry_problems(mirrors, primary))

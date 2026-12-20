@@ -1,5 +1,7 @@
+# covers: ansible.cfg group_vars/all/** inventories/development/wireguard.yml inventories/examples/wireguard-three-meshes/wireguard.yml
 from __future__ import annotations
 
+import shutil
 import tempfile
 import unittest
 from dataclasses import replace
@@ -76,30 +78,43 @@ VAULT_PASSWORD = "mesh-test-password\n"
 class MeshOnDisk(unittest.TestCase):
     LAYOUT = LAYOUT
 
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        template = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(template.cleanup)
+        cls._template = Path(template.name)
+        host_vars = cls._template / "host_vars"
+        host_vars.mkdir()
+        cls._layout = layout_applications(cls.LAYOUT)
+        for host in HOSTS:
+            dump_yaml(str(host_vars / f"{host}.yml"), {"applications": cls._layout})
+        (cls._template / "devices.yml").write_text(
+            cls.cluster_inventory(), encoding="utf-8"
+        )
+        (cls._template / "backup.yml").write_text(BACKUP_INVENTORY, encoding="utf-8")
+        (cls._template / ".password").write_text(VAULT_PASSWORD, encoding="utf-8")
+        cls._groups = groups_of(
+            [cls._template / "devices.yml", cls._template / "backup.yml"]
+        )
+        cls._specs = specs_of(cls._layout, [])
+        cls._topology = topology_of(cls._groups, host_vars, cls._specs)
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         root = Path(self._tmp.name)
+        shutil.copytree(self._template, root, dirs_exist_ok=True)
         self.host_vars = root / "host_vars"
-        self.host_vars.mkdir()
-        self.layout = layout_applications(self.LAYOUT)
-        for host in HOSTS:
-            dump_yaml(
-                str(self.host_vars / f"{host}.yml"), {"applications": self.layout}
-            )
-
+        self.layout = self._layout
         self.cluster = root / "devices.yml"
-        self.cluster.write_text(self.cluster_inventory(), encoding="utf-8")
         self.backup = root / "backup.yml"
-        self.backup.write_text(BACKUP_INVENTORY, encoding="utf-8")
-
         self.vault_file = root / ".password"
-        self.vault_file.write_text(VAULT_PASSWORD, encoding="utf-8")
+        self.groups = self._groups
+        self.specs = list(self._specs)
+        self.topology = self._topology
 
-        self.groups = groups_of([self.cluster, self.backup])
-        self.specs = specs_of(self.layout, [])
-        self.topology = topology_of(self.groups, self.host_vars, self.specs)
-
-    def cluster_inventory(self) -> str:
+    @classmethod
+    def cluster_inventory(cls) -> str:
         return CLUSTER_INVENTORY
 
     def tearDown(self):
@@ -208,6 +223,36 @@ class TestMeshShapeOnDisk(MeshOnDisk, unittest.TestCase):
             for peer in self._entry(hub, spec.name)["peers"]:
                 with self.subTest(mesh=spec.name, peer=peer["host"]):
                     self.assertEqual(peer["host"], peer["endpoint"])
+
+    def test_an_unmarked_mesh_writes_no_underlay(self):
+        self._write_all()
+        for host in HOSTS:
+            for entry in interface_entries(self.host_vars, host):
+                with self.subTest(host=host, mesh=entry["name"]):
+                    self.assertNotIn("underlay", entry)
+
+    def test_a_mesh_marked_ipv6_carries_it_to_every_member(self):
+        self.specs = [replace(self.specs[0], underlay="ipv6"), *self.specs[1:]]
+        self._write_all()
+        marked = self.specs[0].name
+        for host in HOSTS:
+            for entry in interface_entries(self.host_vars, host):
+                with self.subTest(host=host, mesh=entry["name"]):
+                    if entry["name"] == marked:
+                        self.assertEqual("ipv6", entry["underlay"])
+                    else:
+                        self.assertNotIn("underlay", entry)
+
+    def test_unmarking_a_mesh_drops_its_underlay(self):
+        unmarked = list(self.specs)
+        self.specs = [replace(spec, underlay="ipv6") for spec in unmarked]
+        self._write_all()
+        self.specs = unmarked
+        self._write_all()
+        for host in HOSTS:
+            for entry in interface_entries(self.host_vars, host):
+                with self.subTest(host=host, mesh=entry["name"]):
+                    self.assertNotIn("underlay", entry)
 
     def test_the_hub_pins_each_spoke_to_a_single_address(self):
         self._write_all()
@@ -332,7 +377,8 @@ def _hub_routes(entries: list[dict]) -> dict[str, list[str]]:
 class TestTheLabUnderTheThreeMeshExample(MeshOnDisk, unittest.TestCase):
     LAYOUT = EXAMPLE_LAYOUT
 
-    def cluster_inventory(self) -> str:
+    @classmethod
+    def cluster_inventory(cls) -> str:
         return (
             CLUSTER_INVENTORY
             + "    svc-bkp-nfs-2-local:\n      hosts:\n        nfs-server: {}\n"

@@ -1,8 +1,12 @@
+# covers: meta/categories.yml meta/distros.yml
 from __future__ import annotations
 
+import io
 import unittest
+from contextlib import redirect_stdout
 
 from utils.github.variant import selection
+from utils.github.variant.pools import ENGINES
 from utils.symbol_glossary import to_emoji
 
 
@@ -98,6 +102,17 @@ class TestParseLabel(unittest.TestCase):
     def test_the_priority_star_is_not_part_of_the_name(self) -> None:
         pasted = f"{self._label('compose', 'tor')} {to_emoji('priority')}"
         self.assertEqual(selection.parse(pasted).app, "web-app-a")
+
+    def test_the_scanner_glyph_is_not_part_of_the_name(self) -> None:
+        for engine in ENGINES:
+            with self.subTest(engine=engine):
+                pasted = (
+                    f"{to_emoji('swarm')}{to_emoji('tor')}{to_emoji(engine)}web-app-a#2"
+                )
+                self.assertEqual(
+                    selection.parse(pasted),
+                    selection.Pin("web-app-a", (2,), "swarm", "tor"),
+                )
 
     def test_a_host_label_pins_the_mode_only(self) -> None:
         pasted = f"{to_emoji('host')}{to_emoji('test_host')}web-app-a"
@@ -196,6 +211,13 @@ class TestApply(unittest.TestCase):
         self.assertEqual(kept[0]["pin_distro"], "debian")
         self.assertEqual(kept[0]["pin_filesystem"], "zfs")
 
+    def test_only_an_explicit_variant_marks_the_row_pinned(self) -> None:
+        explicit = selection.apply(_ROWS, selection.parse_list("web-app-a#0"))
+        name_only = selection.apply(_ROWS, selection.parse_list("web-app-b"))
+        self.assertEqual(
+            [explicit[0]["pin_explicit"], name_only[0]["pin_explicit"]], [True, False]
+        )
+
     def test_the_pinned_architecture_rides_along_too(self) -> None:
         kept = selection.apply(_ROWS, selection.parse_list("web-app-a#0:arm64"))
         self.assertEqual(kept[0]["pin_architecture"], "arm64")
@@ -249,6 +271,17 @@ class TestApply(unittest.TestCase):
             [(0, "swarm"), (1, None)],
         )
 
+    def test_an_explicit_variant_survives_an_equal_role_token_before_it(
+        self,
+    ) -> None:
+        kept = selection.apply(
+            _ROWS, selection.parse_list("web-app-a@compose web-app-a#0@compose")
+        )
+        self.assertEqual(
+            [(row["variant"], row["pin_explicit"]) for row in kept],
+            [(0, True), (1, False)],
+        )
+
     def test_two_pins_on_one_role_keep_their_own_axes(self) -> None:
         kept = selection.apply(
             _ROWS, selection.parse_list("web-app-a#0@swarm web-app-a#1@compose")
@@ -270,6 +303,15 @@ class TestApply(unittest.TestCase):
         self.assertEqual(
             selection.apply(_ROWS, selection.parse_list("web-app-c#0,2")), []
         )
+
+
+class TestMain(unittest.TestCase):
+    def test_a_pasted_label_prints_in_ascii_form(self) -> None:
+        pasted = f"{to_emoji('swarm')}{to_emoji('tor')}web-app-a#2 web-app-b%debian"
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(selection.main([pasted]), 0)
+        self.assertEqual(out.getvalue(), "web-app-a#2@swarm+tor web-app-b%debian\n")
 
 
 if __name__ == "__main__":

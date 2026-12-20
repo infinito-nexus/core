@@ -1,3 +1,4 @@
+# covers: agents/routines/** agents/skills/**
 import contextlib
 import io
 import re

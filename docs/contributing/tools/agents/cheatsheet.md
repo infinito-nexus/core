@@ -12,6 +12,12 @@ or name the skill in your message to the agent. Supply the concrete target (role
 scope, requirement file, or run URL) in the same message; the skill fills the rest
 from its procedure file. Run `make install-skills` to (re)install them; `INFINITO_SKILLS_TARGETS`, `INFINITO_SKILLS_REF` and `INFINITO_SKILLS_REPOSITORY` choose the checkouts and the skills version, see [customize.md](../../customize.md).
 
+## Translation 🌐
+
+Every repository MUST translate its gettext catalogs through the shared translation gateway with core's `make i18n-translate root=<repo> domain=<domain> gateway=<url>`.
+`root` is the directory that holds the repository's `locale/`, `domain` names its catalogs, and `gateway` is the gateway's base URL, which `make infra-status` prints as `http://127.0.0.1:<INFINITO_TOOLS_TRANSLATE_PORT>` once the infra runner is up.
+The run, its stamps and the idle grace are described in the [web-svc-translate README](../../../../roles/web-svc-translate/README.md).
+
 ## Skills 🗂️
 
 | Situation | Skill |
@@ -53,6 +59,9 @@ from its procedure file. Run `make install-skills` to (re)install them; `INFINIT
 | Writing the WhatsApp channel post and personal message of a release | `i8-release-whatsapp` |
 | Writing the investor, customer and developer newsletters of a release | `i8-release-newsletter` |
 | Writing the Instagram image and caption of a release | `i8-release-instagram` |
+| Creating a role in its own `i8-role-<name>` repository, or moving an existing role there | `i8-role-create` |
+| Auditing a repository for misplaced, misnamed or drifted Infinito.Nexus roles | `i8-role-audit` |
+| Submitting a verified role repository to `meta/official_roles.yml` | `i8-role-submit` |
 | Writing a new requirement | `i8-requirement-create` |
 | Implementing an existing requirement file end to end | `i8-requirement-implement` |
 | A GitHub Actions / CI run failed and needs a grouped, root-caused fix plan | `i8-debug-ci` |

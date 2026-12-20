@@ -51,9 +51,10 @@ def render(source, **context):
     environment.filters["dotenv_quote"] = str
     environment.filters.update(SwarmFilters().filters())
     environment.globals["lookup"] = lambda *args, **kwargs: "stub"
-    text = environment.get_template("env.j2").render(
+    env_template = environment.get_template("env.j2")
+    text = env_template.render(
         {
-            "container_port": 3000,
+            "SEMAPHORE_CONTAINER_PORT": 3000,
             "SEMAPHORE_WEB_ROOT": ORIGIN,
             "SEMAPHORE_DEPLOY_ENABLED": False,
             "SEMAPHORE_LOGIN_FORM": True,

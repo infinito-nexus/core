@@ -20,5 +20,5 @@ The purpose of this role is to provide an effortless way to run a shared Typesen
 
 - **Automated Deployment:** Installs Typesense with minimal manual steps.
 - **Per-Consumer Isolation:** Issues a scoped API key per consumer, restricted to its own collection namespace.
-- **Enhanced Security:** The service is bound to `127.0.0.1:8108`, restricting access and enhancing security.
+- **Enhanced Security:** The service is bound to `127.0.0.1:8600` on the host, restricting access and enhancing security.
 - **Seamless Docker Integration:** Works harmoniously with Docker Compose and other roles in your infrastructure.

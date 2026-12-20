@@ -1,3 +1,4 @@
+# covers: utils/domains/served.py
 """Unit tests for ``utils.domains.served``."""
 
 from __future__ import annotations

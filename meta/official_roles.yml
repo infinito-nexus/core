@@ -1,0 +1,19 @@
+---
+# One entry per official role, keyed by its role name.
+#   url          https URL of the role's public repository, without credentials
+#   version      release tag the role is pulled at; never a branch or a commit
+#   commit       full 40-hex commit SHA the tag must resolve to
+#   path         role directory inside the repository, named like the role
+#   description  galaxy_info.description of the role's meta/main.yml at commit
+#   infinito     version: core release tag the role targets; commit: its 40-hex SHA
+#   license      SPDX id of meta/licenses.yml
+#   maintainer   owner of the role repository
+#   status       verified | incompatible | deprecated
+#   verified     run: https URL of the verify run; at: YYYY-MM-DD; jobs_sha256: 64-hex
+#   bundled      true: every checkout pulls it; false: listed only
+# A deprecated web-app-cst-<name> entry needs only url, version, commit and path.
+web-app-cst-cosmos:
+  url: https://github.com/kevinveenbirkenbach/cosmos.git
+  version: v0.6.4
+  commit: cd638366da288c7900fcf959cd910cea947a434f
+  path: ansible/roles/web-app-cst-cosmos

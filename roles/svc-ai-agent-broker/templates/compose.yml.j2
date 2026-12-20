@@ -10,6 +10,9 @@
       args:
         AGENT_BROKER_BASE_IMAGE: {{ AGENT_BROKER_BASE_IMAGE }}
         AGENT_BROKER_BASE_VERSION: "{{ AGENT_BROKER_BASE_VERSION }}"
+        AGENT_BROKER_USER: "{{ AGENT_BROKER_USER }}"
+        AGENT_BROKER_UID: "{{ AGENT_BROKER_UID }}"
+        AGENT_BROKER_GID: "{{ AGENT_BROKER_GID }}"
     {{ lookup('compose_only', 'container_name', AGENT_BROKER_CONTAINER) }}
     read_only: true
     cap_drop:

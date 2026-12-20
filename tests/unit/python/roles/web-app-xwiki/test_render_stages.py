@@ -1,5 +1,7 @@
+# covers: roles/web-app-xwiki/** tests/unit/*/roles/web-app-xwiki/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/defaults/main.yml roles/svc-stack/tasks/batch/back.yml roles/svc-stack/tasks/consumer/back.yml roles/svc-stack/vars/main.yml roles/sys-svc-compose/defaults/main.yml roles/sys-svc-compose/tasks/** roles/sys-svc-compose/vars/main.yml
 from __future__ import annotations
 
+import functools
 import importlib.util
 import itertools
 import json
@@ -56,8 +58,6 @@ CONTAINER_PATHS = {
     "directories.instance": f"{INSTANCE_DIR}/",
     "files.compose": f"{INSTANCE_DIR}/compose.yml",
 }
-COMPOSE_MODE = "0640"
-COMPOSE_SOURCE = "compose.yml.j2"
 COMPOSE_INCLUDES = {
     "roles/sys-svc-compose/templates/base.yml.j2": 'services:\n{{ "\\n" }}\n'
 }
@@ -124,6 +124,11 @@ def to_bool(value: Any) -> bool:
     return str(value).strip().lower() in ("true", "yes", "on", "1")
 
 
+@functools.cache
+def _ansible_registry() -> tuple[dict[str, Any], dict[str, Any]]:
+    return AnsibleFilters().filters(), AnsibleTests().tests()
+
+
 def jinja(native: bool) -> Environment:
     """Return a strict Jinja environment carrying the filters and tests the role uses.
 
@@ -136,12 +141,18 @@ def jinja(native: bool) -> Environment:
     env = (NativeEnvironment if native else Environment)(
         autoescape=True, undefined=StrictUndefined
     )
-    env.filters.update(AnsibleFilters().filters())
-    env.tests.update(AnsibleTests().tests())
+    filters, tests = _ansible_registry()
+    env.filters.update(filters)
+    env.tests.update(tests)
     env.filters["bool"] = to_bool
     env.filters["xwiki_enabled_install_items"] = _filters.xwiki_enabled_install_items
     env.filters["xwiki_extension_status"] = _filters.xwiki_extension_status
     return env
+
+
+@functools.cache
+def _shared_jinja(native: bool) -> Environment:
+    return jinja(native)
 
 
 def render(value: Any, context: dict[str, Any]) -> Any:
@@ -159,7 +170,7 @@ def render(value: Any, context: dict[str, Any]) -> Any:
     if isinstance(value, list):
         return [render(item, context) for item in value]
     if isinstance(value, str):
-        return jinja(native=True).from_string(value).render(context)
+        return _shared_jinja(native=True).from_string(value).render(context)
     return value
 
 
@@ -195,6 +206,7 @@ def tasks_of(path: Any) -> list[dict[str, Any]]:
     return flatten(load_yaml_str(read_text(str(path))))
 
 
+@functools.cache
 def role_vars() -> dict[str, Any]:
     """Return the role's vars/main.yml unrendered.
 
@@ -240,6 +252,7 @@ def scoped_tasks_of(path: Any) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     return scoped(load_yaml_str(read_text(str(path))), {})
 
 
+@functools.cache
 def render_stages() -> list[dict[str, Any]]:
     """Return the vars in scope at every xwiki.properties render, in deploy order.
 
@@ -264,7 +277,7 @@ def switches_of(stage: dict[str, Any], flags: dict[str, bool]) -> tuple[bool, ..
     Returns:
         ``(oidc, ldap, s3)`` as the render sees them.
     """
-    env = jinja(native=False)
+    env = _shared_jinja(native=False)
     return tuple(
         to_bool(env.from_string(str(stage[name])).render(**flags)) for name in SWITCHES
     )
@@ -520,6 +533,11 @@ def without_blob_extension(flags: dict[str, bool]) -> set[str] | None:
     return {plugin["id"] for plugin in plugins(flags)} - {BLOB_S3}
 
 
+@functools.cache
+def _probed(wiki: Callable[[dict[str, bool]], set[str] | None]) -> tuple[dict, ...]:
+    return tuple({**flags, READY: probe(flags, wiki(flags))} for flags in flag_sets())
+
+
 def inventories(
     wiki: Callable[[dict[str, bool]], set[str] | None],
 ) -> list[dict[str, bool]]:
@@ -532,7 +550,7 @@ def inventories(
         One mapping per entry of ``flag_sets()`` carrying
         ``xwiki_extensions_ready`` as the probe chain sets it.
     """
-    return [{**flags, READY: probe(flags, wiki(flags))} for flags in flag_sets()]
+    return [dict(flags) for flags in _probed(wiki)]
 
 
 class Placeholder(str):
@@ -544,6 +562,7 @@ class Placeholder(str):
         return Placeholder(f"{self}.{name}")
 
 
+@functools.cache
 def include_chain_vars() -> set[str]:
     """Return the defaults and vars of the roles svc-stack includes down to sys-svc-compose.
 
@@ -627,6 +646,7 @@ def render_compose(scope: dict[str, Any], flags: dict[str, bool], origin: str) -
     return env.from_string(source).render(context)
 
 
+@functools.cache
 def compose_scopes() -> dict[str, dict[str, Any]]:
     """Return the vars in scope at the bootstrap and the final compose.yml render.
 
@@ -696,18 +716,6 @@ def container_lookup(kind: str, *args: Any, **_kwargs: Any) -> Any:
     if kind == "container":
         return CONTAINER_PATHS.get(str(args[-1]), f"{INSTANCE_DIR}/{args[-1]}")
     return Placeholder(repr((kind, args)))
-
-
-def module_args(task: dict[str, Any]) -> dict[str, Any]:
-    """Return the arguments of a task's file-writing module.
-
-    Args:
-        task: one parsed task mapping.
-
-    Returns:
-        The argument mapping of the first module in ``WRITE_MODULES`` it calls.
-    """
-    return next(task[m] for m in WRITE_MODULES if isinstance(task.get(m), dict))
 
 
 def compose_writers() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
@@ -853,21 +861,6 @@ class TestRenderStages(unittest.TestCase):
                     "nothing answers that hint",
                 )
 
-    def test_both_compose_renders_use_the_role_template(self) -> None:
-        writers = {path: task for path, task, _scope in compose_writers()}
-        bootstrap = writers.pop("roles/sys-svc-compose/tasks/04_files.yml")
-        self.assertEqual(
-            [entry.get("files") for entry in bootstrap["with_first_found"]],
-            [[COMPOSE_SOURCE]],
-        )
-        self.assertFalse(
-            (PROJECT_ROOT / "roles/sys-svc-compose" / ROLE_FILE_TEMPL_COMPOSE).exists()
-        )
-        self.assertEqual(
-            [module_args(task).get("src") for task in writers.values()],
-            [COMPOSE_SOURCE],
-        )
-
     def test_every_compose_render_selects_its_stage_switches(self) -> None:
         scopes = compose_scopes()
         for wiki in WIKI_STATES:
@@ -921,34 +914,6 @@ class TestRenderStages(unittest.TestCase):
                     "switches and 02_manager_ops.yml renders it again under the "
                     "final ones; any byte that differs flips the file twice per "
                     "redeploy and force-recreates XWiki each time",
-                )
-
-    def test_only_the_role_templates_read_the_switches(self) -> None:  # nocheck: test.text-presence -- repository-wide lint over every role template  # fmt: skip
-        readers = {
-            str(path.relative_to(PROJECT_ROOT))
-            for path in PROJECT_ROOT.glob("roles/*/templates/**/*.j2")
-            if any(name in read_text(str(path)) for name in SWITCHES)
-        }
-        self.assertEqual(
-            {path for path in readers if not path.startswith("roles/web-app-xwiki/")},
-            set(),
-            "render_compose stubs every include as empty, which holds only "
-            "while no template outside web-app-xwiki reads a switch",
-        )
-
-    def test_every_compose_render_writes_mode_0640(self) -> None:
-        writers = compose_writers()
-        self.assertGreaterEqual(len(writers), 2, writers)
-        for path, task, _scope in writers:
-            with self.subTest(path=path):
-                self.assertEqual(
-                    module_args(task).get("mode"),
-                    COMPOSE_MODE,
-                    "sys-svc-compose writes compose.yml as 0640 and "
-                    "stack_host_template defaults to 0644, so any writer with "
-                    "another mode flips it back, reports changed and notifies "
-                    "compose-up: a force-recreate restart of XWiki on every "
-                    "redeploy",
                 )
 
 

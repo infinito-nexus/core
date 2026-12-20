@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/junit.py
 """Unit test: the JUnit reader returns the first failing testcase's name,
 message and system-out from a recorded report, every failing case in order, and
 nothing when all cases pass."""

@@ -1,3 +1,4 @@
+# covers: agents/routines/push_trigger_pull.py agents/routines/tools/affected.py
 """Unit test: the matrix-size predictor reads the affected-roles resolver output
 - a whitelist, variant-narrowed tokens, or the full-deploy sentinel."""
 

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/svc-ai-agent-broker/vars/main.yml roles/web-svc-translate/vars/main.yml
 import unittest
 import unittest.mock as mock
 

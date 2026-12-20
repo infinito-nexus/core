@@ -1,3 +1,4 @@
+# covers: agents/roles/translator/cron.yml
 """Unit test: the translator's night and day rules over its own cron entries,
 on a fixture clock and fixture load figures."""
 

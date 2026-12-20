@@ -51,6 +51,7 @@
   notify: compose-up
   vars:
     OPENWEBUI_MCP_GROUP_IDS: "{{ openwebui_mcp_grants.stdout_lines | last | from_json }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🚿 Restart Open WebUI so it reads the grants it was just given"
   ansible.builtin.meta: flush_handlers

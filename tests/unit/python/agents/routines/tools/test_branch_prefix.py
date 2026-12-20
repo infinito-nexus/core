@@ -1,3 +1,4 @@
+# covers: agents/routines/push_trigger_pull.py agents/routines/tools/branch_prefix.py tests/lint/repository/naming/test_branch_name.py
 """Unit test: the branch-prefix check accepts the allowed kinds and refuses the
 rest by the first path segment, applies the same list as the local branch-name
 lint, and the push routine refuses a wrong prefix before its push step."""

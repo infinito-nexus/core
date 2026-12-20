@@ -1,0 +1,6 @@
+---
+s1:
+  username: s1
+  uid: 10003
+  accounts: []
+  description: System user the System One inference server container runs as

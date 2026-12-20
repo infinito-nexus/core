@@ -1,3 +1,4 @@
+# covers: cli/meta/categories/invokable/command.py
 from __future__ import annotations
 
 import io

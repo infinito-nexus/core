@@ -1,3 +1,4 @@
+# covers: roles/sys-svc-webserver-core/** tests/unit/*/roles/sys-svc-webserver-core/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/headers/buffers.conf.j2
 """The front proxy's access log keeps no tokens from URLs."""
 
 from __future__ import annotations

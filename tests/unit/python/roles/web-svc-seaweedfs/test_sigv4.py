@@ -119,6 +119,28 @@ class TestSigV4(unittest.TestCase):
         )
         self.assertNotIn(vector["signature"], other["Authorization"])
 
+    def test_an_extra_header_is_sent_and_signed(self) -> None:
+        from datetime import datetime
+
+        vector = self.VECTORS[3]
+        headers = sigv4.sign(
+            vector["method"],
+            vector["host"],
+            vector["path"],
+            region=REGION,
+            access_key=ACCESS_KEY,
+            secret_key=SECRET_KEY,
+            payload=vector["payload"],
+            now=datetime(2013, 5, 24, tzinfo=UTC),
+            extra_headers={"X-Amz-Acl": " public-read "},
+        )
+        self.assertEqual(headers["x-amz-acl"], "public-read")
+        self.assertIn(
+            "SignedHeaders=host;x-amz-acl;x-amz-content-sha256;x-amz-date,",
+            headers["Authorization"],
+        )
+        self.assertNotIn(vector["signature"], headers["Authorization"])
+
     def test_a_space_encodes_as_percent_twenty_not_plus(self) -> None:
         self.assertEqual(sigv4.canonical_query({"c": "x y"}), "c=x%20y")
 

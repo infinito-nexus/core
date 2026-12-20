@@ -1,3 +1,4 @@
+# covers: utils/i18n/judge.py
 """The chat judge places a translation on a named level, or refuses to answer."""
 
 from __future__ import annotations

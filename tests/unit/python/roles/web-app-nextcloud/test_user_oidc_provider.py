@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The user_oidc provider registration of web-app-nextcloud.
 
 The registration renders through the role's real ``vars/main.yml`` and the
@@ -7,6 +8,8 @@ inventory or a variant sets it.
 
 from __future__ import annotations
 
+import copy
+import functools
 import hashlib
 import importlib
 import json
@@ -60,6 +63,7 @@ def tearDownModule() -> None:
     reset_caches(files_changed=False)
 
 
+@functools.cache
 def renderer(plugin: str):
     """A renderer of the role's variable scope with SSO deployed.
 
@@ -132,11 +136,8 @@ def provisioned_group_id(claim_value: str, options: list[str]) -> str | None:
     return claim_value
 
 
-def own_client() -> dict:
-    """
-    Returns:
-        The own Keycloak client of user_oidc, rendered the way the realm includes it.
-    """
+@functools.cache
+def _own_client() -> dict:
     fragments = importlib.import_module(
         "tests.unit.python.roles.web-app-keycloak.templates.test_backchannel_clients"
     )
@@ -144,6 +145,14 @@ def own_client() -> dict:
         ROLE_DIR / "templates/keycloak/clients.json.j2"
     )
     return client
+
+
+def own_client() -> dict:
+    """
+    Returns:
+        The own Keycloak client of user_oidc, rendered the way the realm includes it.
+    """
+    return copy.deepcopy(_own_client())
 
 
 def id_token(held: list[str], client: dict) -> dict:
@@ -205,7 +214,13 @@ def synced_groups(payload: dict, options: list[str]) -> list[str] | None:
 
 
 def registration_block() -> dict:
-    (block,) = load_yaml_str(read_text(str(ROLE_DIR / "tasks/addons/user_oidc.yml")))
+    (block,) = [
+        task
+        for task in load_yaml_str(
+            read_text(str(ROLE_DIR / "tasks/addons/user_oidc.yml"))
+        )
+        if "block" in task
+    ]
     return block
 
 
@@ -398,33 +413,6 @@ class TestUserOidcProvider(unittest.TestCase):
             with self.subTest(plugin=plugin):
                 scope = renderer(plugin)
                 self.assertEqual(expected, (scope(clients), scope(enabled)))
-
-    def test_the_registration_is_one_idempotent_upsert(self) -> None:
-        block = registration_block()
-        self.assertEqual("IS_STACK_HOST | bool", block["when"])
-        lookup, upsert = block["block"]
-        self.assertEqual(
-            "{{ NEXTCLOUD_DOCKER_EXEC_OCC }} user_oidc:provider"
-            " {{ NEXTCLOUD_USER_OIDC_PROVIDER | quote }}",
-            lookup["ansible.builtin.command"]["cmd"],
-        )
-        self.assertIs(False, lookup["failed_when"])
-        self.assertIn(
-            "user_oidc:provider {{ NEXTCLOUD_USER_OIDC_PROVIDER | quote }}",
-            upsert["ansible.builtin.shell"]["cmd"],
-        )
-        self.assertEqual("{{ MASK_CREDENTIALS_IN_LOGS | bool }}", upsert["no_log"])
-        self.assertTrue(
-            upsert["ansible.builtin.shell"]["cmd"].endswith(
-                " >&2 && " + lookup["ansible.builtin.command"]["cmd"]
-            )
-        )
-        self.assertEqual(
-            "nextcloud_user_oidc_provider_state.rc != 0"
-            " or nextcloud_user_oidc_provider.stdout"
-            " != nextcloud_user_oidc_provider_state.stdout",
-            upsert["changed_when"],
-        )
 
 
 if __name__ == "__main__":

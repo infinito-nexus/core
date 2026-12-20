@@ -1,6 +1,20 @@
 from __future__ import annotations
 
+import html
 import re
+
+DISTRIBUTION_FACTS = frozenset(
+    {
+        "running",
+        "job",
+        "dstate",
+        "error",
+        "ui_id",
+        "ui_version",
+        "installed_version",
+        "installed_valid",
+    }
+)
 
 
 def xwiki_extension_status(raw: str, version: str = "") -> int:
@@ -27,6 +41,57 @@ def xwiki_extension_status(raw: str, version: str = "") -> int:
     if text.startswith("INSTALLED::") and text.endswith(suffix):
         return 200
     return 404
+
+
+def _page_text(raw) -> str:
+    text = re.sub(r"<[^>]+>", "", str(raw or ""))
+    return html.unescape(text).replace(" ", " ").strip()
+
+
+def xwiki_distribution_verdict(raw: str) -> str:
+    """
+    Decide from the CheckDistribution page whether content steps may run.
+
+    Args:
+        raw: Raw HTTP body of the checker page.
+
+    Returns:
+        ``DONE`` when the distribution job ended and its default UI is
+        installed and valid, ``BUSY: <reason>`` while it runs, else
+        ``FAILED: <reason>``.
+    """
+    text = _page_text(raw)
+    match = re.search(r"DISTRIBUTION::(\S.*)", text)
+    if not match:
+        return f"FAILED: unexpected checker answer: {text[:200]}"
+    facts = dict(
+        part.split("=", 1) for part in match.group(1).split(";") if "=" in part
+    )
+    if facts.get("exception"):
+        return f"FAILED: checker raised {facts['exception']}"
+    missing = sorted(DISTRIBUTION_FACTS - facts.keys())
+    if missing:
+        return f"FAILED: checker answer lacks {', '.join(missing)}"
+    ui_id = facts["ui_id"]
+    installed = facts["installed_version"]
+    if facts["running"] == "true":
+        return f"BUSY: job {facts['job']}"
+    if facts["job"] == "WAITING":
+        return "FAILED: the distribution job waits for an answer"
+    if facts["error"]:
+        return f"FAILED: the distribution job failed: {facts['error']}"
+    if not ui_id:
+        return "DONE"
+    if not installed:
+        return f"FAILED: default UI {ui_id} is not installed"
+    if installed != facts["ui_version"]:
+        return (
+            f"FAILED: default UI {ui_id} is on {installed}, "
+            f"wanted {facts['ui_version']}"
+        )
+    if facts["installed_valid"] != "true":
+        return f"FAILED: default UI {ui_id} is installed but invalid"
+    return "DONE"
 
 
 def _is_truthy(value) -> bool:
@@ -69,5 +134,6 @@ class FilterModule:
     def filters(self):
         return {
             "xwiki_extension_status": xwiki_extension_status,
+            "xwiki_distribution_verdict": xwiki_distribution_verdict,
             "xwiki_enabled_install_items": xwiki_enabled_install_items,
         }

@@ -1,11 +1,13 @@
 ---
 galaxy_info:
-  author: [[ (title ~ " role maintainers") | yaml ]]
+  author: [[ (owner.maintainer if owner else title ~ " role maintainers") | yaml ]]
   description: [[ description | yaml ]]
-  license: [[ license | yaml ]]
+  license: [[ (owner.license if owner else license) | yaml ]]
+[% if not owner %]
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world
+[% endif %]
   galaxy_tags:
     - infinito
     - custom

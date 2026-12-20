@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """The reduction from published platforms to where a role can be placed.
 
 The intersection is the whole point: a role pins an application image beside

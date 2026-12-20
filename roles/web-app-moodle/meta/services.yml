@@ -47,8 +47,8 @@ moodle:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: true
-  app_version: 5.3.1
-  transit_version: 4.5.16
+  app_version: 5.3.2
+  transit_version: 4.5.17
   update:
     - key: app_version
       type: git_tags
@@ -69,10 +69,8 @@ moodle:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 512
-  performance:
-    php:
-      upload_max_filesize: 256M
-      post_max_size: 256M
+  timeouts:
+    max_execution_seconds: 300
   ports:
     local:
       http: 8026
@@ -109,7 +107,7 @@ moodle:
     authendpoint: "{{ OIDC.CLIENT.AUTHORIZE_URL }}"
     exchange_endpoint: "{{ OIDC.CLIENT.TOKEN_URL }}"
     username_claim: "{{ OIDC.ATTRIBUTES.USERNAME }}"
-    single_sign_off: 1
+    single_logout: 1
     logouturi: "{{ OIDC.CLIENT.LOGOUT_URL }}"
     opname: "{{ OIDC.BUTTON_TEXT }}"
     icon: "moodle:t/lock"
@@ -179,8 +177,13 @@ nginx:
     stop_required: false
   image: nginx
   version: 1.31-alpine
+  custom: moodle-nginx
   name: moodle-nginx
-  min_storage: 227MB
+  upload:
+    max_size: 256M
+  timeouts:
+    fastcgi_read_seconds: 300
+  min_storage: 512MB
   cpus: "0.2"
   mem_reservation: 128m
   mem_limit: 256m

@@ -13,7 +13,8 @@ shares them. ``make clean-cache`` removes four of these entries, not the base.
 
 Keys set here: the base, the Nexus blobstore, the frontend's CA directory and
 file, its TLS certificates, the registry mirror's data and CA, the shared
-package and tool cache folder, and the vulnerability databases.
+package and tool cache folder, the test pass ledger, the vulnerability
+databases and the container SBOMs of the runtime scan.
 """
 
 from __future__ import annotations
@@ -67,9 +68,19 @@ ENTRIES: tuple[tuple[str, tuple[str, ...], str], ...] = (
         "Host directory every compose slot, swarm lab node and GUI lane mounts at the same path for package and tool caches.",
     ),
     (
+        "INFINITO_TEST_LEDGER_DIR",
+        ("tests",),
+        "Host directory of the passledger ledger, mounted into the shared test runner; while it is missing every test runs.",
+    ),
+    (
         "INFINITO_VULNERABILITY_DB_HOST_PATH",
         ("vulnerability-db",),
         "Host directory every local stack shares for the vulnerability databases.",
+    ),
+    (
+        "INFINITO_VULNERABILITY_SBOM_HOST_PATH",
+        ("vulnerability-sbom",),
+        "Host directory every local stack and swarm lab node mounts at the same path for the container SBOMs of the runtime scan.",
     ),
 )
 

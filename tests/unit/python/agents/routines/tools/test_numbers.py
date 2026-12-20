@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/numbers.py
 """Unit test: the number-backed check flags every number absent from the run's
 evidence and leaves backed ones alone."""
 

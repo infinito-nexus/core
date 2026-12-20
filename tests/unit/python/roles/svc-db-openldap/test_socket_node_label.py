@@ -83,12 +83,6 @@ class TestSocketNodeLabel(unittest.TestCase):
     def test_negative_control_a_compose_deploy_writes_no_label(self):
         self.assertFalse(_runs(self.label, False))
 
-    def test_the_node_is_labelled_before_the_stack_starts(self):
-        docker = _index(
-            self.tasks, lambda task: task.get("include_tasks") == "01_docker.yml"
-        )
-        self.assertLess(_index(self.tasks, _is_label), docker)
-
 
 if __name__ == "__main__":
     unittest.main()

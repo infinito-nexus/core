@@ -16,13 +16,15 @@ Args:
         run's copy for it or the bounce naming it and the subject reaches the
         sender. A forward destination outside MAIL_DOMAIN counts once the
         account's active Sieve script redirects a copy to it: Stalwart sends no
-        bounce for a message a Sieve script generated. A transport error while
+        bounce for a message a Sieve script generated. A forward probe is
+        submitted authenticated as NO_REPLY_EMAIL. A transport error while
         sending or polling counts as not yet, within the same poll budget.
 
 Environment: STALWART_ADMIN_USER, STALWART_ADMIN_PASSWORD, STALWART_CONTAINER (the
 local container that runs the JMAP call), STALWART_JMAP_URL (the JMAP endpoint inside
 that container), MAIL_DOMAIN and, for routing, ADMIN_EMAIL, STALWART_ALIASES_JSON,
-STALWART_FORWARDS_JSON.
+STALWART_FORWARDS_JSON and, when forwards are declared, NO_REPLY_EMAIL and
+NO_REPLY_SMTP_PASSWORD.
 """
 
 from __future__ import annotations
@@ -44,6 +46,7 @@ from email.message import EmailMessage
 HOST = "127.0.0.1"
 IMAPS_PORT = 993
 SMTP_PORT = 25
+SMTPS_PORT = 465
 TIMEOUT = 60
 MAILBOXES = ("INBOX", "Junk Mail")
 POLL_ATTEMPTS = 36
@@ -89,11 +92,15 @@ def domain_of(address: str) -> str:
     return address.rpartition("@")[2]
 
 
-def login(address: str) -> imaplib.IMAP4_SSL:
+def local_tls() -> ssl.SSLContext:
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
-    imap = imaplib.IMAP4_SSL(HOST, IMAPS_PORT, ssl_context=context, timeout=TIMEOUT)
+    return context
+
+
+def login(address: str) -> imaplib.IMAP4_SSL:
+    imap = imaplib.IMAP4_SSL(HOST, IMAPS_PORT, ssl_context=local_tls(), timeout=TIMEOUT)
     imap._encoding = "utf-8"
     imap.login(
         f'"{address}%{env("STALWART_ADMIN_USER")}"', env("STALWART_ADMIN_PASSWORD")
@@ -238,7 +245,21 @@ def absent(kind: str, name: str) -> int:
     return 0
 
 
-def send(sender: str, recipient: str, subject: str) -> None:
+def connect(password: str) -> smtplib.SMTP:
+    if not password:
+        return smtplib.SMTP(HOST, SMTP_PORT, timeout=TIMEOUT)
+    return smtplib.SMTP_SSL(HOST, SMTPS_PORT, timeout=TIMEOUT, context=local_tls())
+
+
+def send(sender: str, recipient: str, subject: str, password: str = "") -> None:
+    """
+    Args:
+        sender: envelope and From address.
+        recipient: the only envelope recipient.
+        subject: subject that identifies the probe.
+        password: '' sends unauthenticated on SMTP_PORT; otherwise the message
+            is submitted on SMTPS_PORT after logging in as ``sender``.
+    """
     mail = EmailMessage()
     mail["From"], mail["To"], mail["Subject"] = sender, recipient, subject
     mail["Date"] = email.utils.formatdate()
@@ -246,7 +267,9 @@ def send(sender: str, recipient: str, subject: str) -> None:
     mail.set_content(f"routing probe {subject}")
     for attempt in range(1, POLL_ATTEMPTS + 1):
         try:
-            with smtplib.SMTP(HOST, SMTP_PORT, timeout=TIMEOUT) as smtp:
+            with connect(password) as smtp:
+                if password:
+                    smtp.login(sender, password)
                 smtp.send_message(mail, from_addr=sender, to_addrs=[recipient])
             break
         except TRANSIENT_ERRORS as error:
@@ -349,9 +372,15 @@ def routing() -> int:
                 True,
             )
         )
+    submitter, password = (
+        (env("NO_REPLY_EMAIL"), env("NO_REPLY_SMTP_PASSWORD")) if forwards else ("", "")
+    )
     started = time.time() - POLL_DELAY
-    for subject, recipient, _, _ in cases:
-        send(sender, recipient, subject)
+    for subject, recipient, _, forwarded in cases:
+        if forwarded:
+            send(submitter, recipient, subject, password)
+        else:
+            send(sender, recipient, subject)
     results = []
     for subject, recipient, destinations, forwarded in cases:
         for destination in destinations:

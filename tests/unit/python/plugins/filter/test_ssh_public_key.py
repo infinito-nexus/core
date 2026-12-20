@@ -1,3 +1,4 @@
+# covers: plugins/filter/ssh_public_key.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

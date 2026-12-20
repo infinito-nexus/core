@@ -38,7 +38,12 @@
     forms_drift_current:
       client: "{{ (shopware_oidc_client_stored.stdout_lines | last | from_json).settings }}"
 
-- name: "🔐 Ensure the Keycloak login provider is configured"
+- name: "🔗 Read the Keycloak user id of the Shopware admin"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-keycloak/tasks/utils/subject.yml') }}"
+  vars:
+    keycloak_subject_username: "{{ lookup('users', 'platform_administrator').username }}"
+
+- name: "🔐 Ensure the Keycloak login provider and the admin link"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
       IFS= read -r OIDC_CLIENT_SECRET && : "${OIDC_CLIENT_SECRET:?arrived empty on stdin}" && export OIDC_CLIENT_SECRET
@@ -51,13 +56,16 @@
       -e RBAC_GROUP_EDITOR={{ SHOPWARE_OIDC_EDITOR_GROUP | quote }}
       -e ACL_EDITOR_ROLE_NAME={{ SHOPWARE_ACL_EDITOR_ROLE_NAME | quote }}
       -e ACL_EDITOR_PRIVILEGES={{ SHOPWARE_ACL_EDITOR_PRIVILEGES | to_json | quote }}
+      -e ADMIN_USER={{ lookup('users', 'platform_administrator').username | quote }}
+      -e OIDC_ADMIN_SUBJECT={{ keycloak_subject | quote }}
       {{ SHOPWARE_WEB_LOCAL_CID | quote }}
       php
     stdin: |-
       {{ OIDC.CLIENT.SECRET }}
       {{ lookup('ansible.builtin.file', role_path ~ '/files/php/dal.php') }}
       {{ lookup('ansible.builtin.file', role_path ~ '/files/php/oidc/client.php') }}
-  changed_when: false
+  register: shopware_oidc_client
+  changed_when: shopware_oidc_client.stdout is search('linked|deleted unmanaged')
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "♻️ Clear the cache so the provider is discovered"

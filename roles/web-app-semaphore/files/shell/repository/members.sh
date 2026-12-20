@@ -10,8 +10,11 @@
 # Env of the Workspaces project:
 #   KC_URL, KC_REALM, KC_CLIENT_ID, KC_INVITE_CLIENT_ID, KC_RBAC_GROUP_ROOT  the Keycloak side
 #   KC_SIGN_IN_GROUP   the RBAC group a member signs in to Semaphore with, which remove takes them out of
+#   KC_EMAIL_CLAIM_SOURCE  the user attribute the realm maps the OIDC email claim from, whose
+#                      address the Semaphore mirror gives a new account
 #   KC_CLIENT_SECRET   the secret of the client workspace-members, a Semaphore secret
-#   BAO_ADDR, BAO_ROLE, BAO_CACERT  the OpenBao task-token login of invite (role members)
+#   BAO_ADDR, BAO_ROLE, BAO_CACERT  the OpenBao task-token login of invite (role members);
+#                      BAO_CACERT also verifies an https KC_URL under self_signed
 #   SEMAPHORE_JWT      the task token Semaphore hands every task
 #   SEMAPHORE_API_URL, SEMAPHORE_ADMIN_USERNAME, SEMAPHORE_API_TOKEN_NAME,
 #   SEMAPHORE_STORE_USERNAME, SEMAPHORE_DB_HOST, SEMAPHORE_DB_PORT, SEMAPHORE_DB,
@@ -61,7 +64,7 @@ if [ "${MEMBERS_ACTION}" = invite ]; then
 	python3 "${here}/../../python/bao/login.py" "${BAO_TOKEN_FILE}"
 fi
 keycloak="${INFINITO_SRC_DIR:?the runner image names no core tree}/roles/web-app-keycloak/files/python"
-export PYTHONPATH="${keycloak}:${keycloak}/workspace"
+export PYTHONPATH="${keycloak}:${keycloak}/workspace:${INFINITO_SRC_DIR}"
 
 if [ "${MEMBERS_ACTION}" = list ]; then
 	python3 "${keycloak}/workspace/members.py" list

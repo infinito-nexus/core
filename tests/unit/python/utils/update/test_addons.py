@@ -1,3 +1,4 @@
+# covers: meta/distros.yml meta/lifecycle.yml
 """Unit tests for the pure addon drift-discovery core.
 
 The live external test (`tests/external/update/addons/`) is warn-only and

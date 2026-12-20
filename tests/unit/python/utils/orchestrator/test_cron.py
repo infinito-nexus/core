@@ -1,3 +1,4 @@
+# covers: agents/roles/maintainer/agent.yml agents/roles/maintainer/cron.yml agents/roles/translator/agent.yml agents/roles/translator/cron.yml ansible.cfg
 """Unit test: the orchestrator cron runner suppresses a held or blocked routine's
 start across firings, and a gate beside a long job or a changed tree is discarded.
 """

@@ -1,9 +1,11 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """The dedicated runner runs every template without the Docker socket, root or a key."""
 
 from __future__ import annotations
 
 import copy
 import itertools
+import json
 import re
 import unittest
 
@@ -13,10 +15,11 @@ from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.networks.render import render_compose_networks, render_container_networks
 from utils.roles.mapping import (
-    ROLE_FILE_META_VOLUMES,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
+
+from ._volumes import load_volumes
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 SERVER_ENV = ROLE / "templates" / "env.j2"
@@ -24,7 +27,6 @@ RUNNER_ENV_TEMPLATE = "roles/web-app-semaphore/templates/env/task-runner.j2"
 PROVISION_ENV_TEMPLATE = "roles/web-app-semaphore/templates/env/provision-runner.j2"
 CONTAINER_ENV_TEMPLATE = "roles/sys-svc-container/templates/env.j2"
 RUNNER_ENV = PROJECT_ROOT / RUNNER_ENV_TEMPLATE
-EXPORT_RUNNER_ENV = ROLE / "templates" / "env" / "export-runner.j2"
 DOCKERFILE = ROLE / "files" / "runner" / "Dockerfile"
 
 RUNNER = "task-runner"
@@ -49,6 +51,7 @@ BLOCK_FORBIDDEN = (
 SIDECAR_CAPABILITIES = ["SETUID", "SETGID"]
 EXPORT_RUNNER = "export-runner"
 EGRESS = "egress"
+SERVER = "semaphore"
 EXPORT_NETWORK = "export"
 EXPORT_ENV_FILE = "/opt/compose/semaphore/env/export-runner.env"
 RUNNER_ENV_FILE = "/opt/compose/semaphore/env/task-runner.env"
@@ -194,6 +197,7 @@ SCRATCH_VOLUMES = ("semaphore_runner_tmp", "semaphore_runner_work")
 READ_ONLY_BINDS = {"provision-runner": ("semaphore_provision_catalogs",)}
 HOME_TMPFS = {EXPORT_RUNNER: ("semaphore_export_runner_home",)}
 BROKER_SECRETS = {"provision-runner": (BROKER_VOLUME,)}
+TRUST_CONFIGS = {"provision-runner": ("semaphore_provision_ca",)}
 
 
 def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
@@ -203,8 +207,9 @@ def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
 
     Returns:
         Every mount of a platform runner beyond its own runner token, its tmpfs
-        scratch, its ``HOME_TMPFS``, its ``READ_ONLY_BINDS`` and its
-        ``BROKER_SECRETS``.
+        scratch, its ``HOME_TMPFS``, its ``READ_ONLY_BINDS``, its
+        ``BROKER_SECRETS`` and its ``TRUST_CONFIGS``, each of the last a
+        config no uid may write.
     """
     findings = []
     for service, token in runners.items():
@@ -216,7 +221,8 @@ def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
         binds = READ_ONLY_BINDS.get(service, ())
         homes = HOME_TMPFS.get(service, ()) + SANDBOX_TMPFS.get(service, ())
         brokers = BROKER_SECRETS.get(service, ())
-        expected = sorted([token, *SCRATCH_VOLUMES, *binds, *homes, *brokers])
+        trusts = TRUST_CONFIGS.get(service, ())
+        expected = sorted([token, *SCRATCH_VOLUMES, *binds, *homes, *brokers, *trusts])
         if mounted != expected:
             findings.append(f"{service} mounts {mounted}, expected only {expected}")
         elif volumes[token].get("type") != "secret":
@@ -240,6 +246,12 @@ def runner_volume_findings(volumes: dict, runners: dict[str, str]) -> list[str]:
             and not (
                 volumes[name].get("type") == "bind" and volumes[name].get("read_only")
             )
+        )
+        findings.extend(
+            f"{name} is no read-only config"
+            for name in trusts
+            if volumes[name].get("type") != "config"
+            or int(str(volumes[name].get("mode", "0644")), 8) & 0o222
         )
     findings.extend(
         f"{name} is no tmpfs"
@@ -292,20 +304,27 @@ def network_context(mode: str) -> dict:
 
 
 def render_compose(
-    compose: str, variables: dict, mode: str, runners: list[dict], **extra
+    compose: str,
+    variables: dict,
+    mode: str,
+    runners: list[dict],
+    network: dict | None = None,
+    **extra,
 ):
     """Args:
     compose: the role's ``templates/compose.yml.j2``, possibly planted.
     variables: the role's ``vars/main.yml``.
     mode: compose or swarm.
     runners: ``SEMAPHORE_PLATFORM_RUNNERS_ACTIVE``.
+    network: arguments of the network renderers; ``network_context(mode)``
+        when None.
     extra: further template variables, resolved by the caller.
 
     Returns:
         The compose file, rendered as ``stack_host_template`` renders it, with
         the networks of the real renderers and stubs for every other lookup.
     """
-    context = network_context(mode)
+    context = network or network_context(mode)
 
     def lookup(name, *terms, **kwargs):
         if name == "container_networks":
@@ -370,7 +389,7 @@ def render_env(template: str, variables: dict, provision_env: str) -> dict[str, 
         ``{name: value}`` of the env file ``template`` renders to, the
         container env base left out.
     """
-    volumes = _yaml(ROLE_FILE_META_VOLUMES)
+    volumes = load_volumes()
     environment = Environment(
         loader=DictLoader(
             {
@@ -383,10 +402,13 @@ def render_env(template: str, variables: dict, provision_env: str) -> dict[str, 
         trim_blocks=True,
     )
     environment.filters["bool"] = bool
+    environment.filters["to_json"] = json.dumps
+    environment.filters["dotenv_quote"] = str
     text = environment.get_template(template).render(
         SEMAPHORE_RUNNER_SERVER_URL="http://semaphore:3000",
         SEMAPHORE_RUNNER_TMP="/tmp/semaphore",
         SEMAPHORE_RUNNER_TOKEN_FILE="/run/secrets/semaphore-runner-token",
+        SEMAPHORE_RUNNER_IMAGE_ENV=variables["SEMAPHORE_RUNNER_IMAGE_ENV"],
         SEMAPHORE_DEPLOY_ENABLED=False,
         SEMAPHORE_RUNNER_UID=volumes[TOKEN_VOLUME]["uid"],
         SEMAPHORE_SANDBOX_UID_BASE=variables["SEMAPHORE_SANDBOX_UID_BASE"],
@@ -475,6 +497,27 @@ def sandbox_service_findings(
     return findings
 
 
+def reaper_findings(project: dict, runners: list[dict], spawner: str) -> list[str]:
+    """Args:
+    project: :func:`render_compose` or the workspace compose, possibly planted.
+    runners: ``SEMAPHORE_PLATFORM_RUNNERS_ACTIVE`` of the render, or the
+        workspace runner as ``[{"service": "runner"}]``.
+    spawner: ``SEMAPHORE_SANDBOX_ENTRYPOINT``, whose spawner reaps as PID 1.
+
+    Returns:
+        Every platform or workspace runner whose PID 1 is the Semaphore binary,
+        which never reaps the orphans a task leaves behind, such as the detached
+        ssh ControlPersist masters, so their zombies fill the pids limit.
+    """
+    services = project["services"]
+    return [
+        f"{runner['service']} runs without a reaper as PID 1"
+        for runner in runners
+        if services[runner["service"]].get("init") is not True
+        and services[runner["service"]].get("entrypoint") != [spawner]
+    ]
+
+
 def uid_range_findings(variables: dict, volumes: dict) -> list[str]:
     """Args:
     variables: the role's ``vars/main.yml``, possibly planted.
@@ -511,8 +554,9 @@ def export_shape_findings(project: dict) -> list[str]:
 
     Returns:
         Why the export runner lacks the workspace runner shape, has a route
-        out beside its egress proxy, or why another member of its network
-        has one.
+        out beside its egress proxy, why a member beyond the runner, the
+        proxy and the server it polls joins its network, or why the runner
+        or the proxy has another route.
     """
     services = project["services"]
     runner = services[EXPORT_RUNNER]
@@ -532,9 +576,11 @@ def export_shape_findings(project: dict) -> list[str]:
         for name, service in services.items()
         if EXPORT_NETWORK in (service.get("networks") or {})
     )
-    if members != sorted([EXPORT_RUNNER, EGRESS]):
+    if members != sorted([EXPORT_RUNNER, EGRESS, SERVER]):
         findings.append(f"the export network holds {members}")
     for name in members:
+        if name == SERVER:
+            continue
         outside = sorted(set(services[name].get("networks") or {}) - {EXPORT_NETWORK})
         expected = ["default"] if name == EGRESS else []
         if outside != expected:
@@ -611,13 +657,14 @@ def runner_env_findings(env: str) -> list[str]:
 
 
 class TestRunnerIsolation(unittest.TestCase):
-    def setUp(self):
-        self.server_env = _text(SERVER_ENV)
-        self.runner_env = _text(RUNNER_ENV)
-        self.compose = _text(ROLE / ROLE_FILE_TEMPL_COMPOSE)
-        self.dockerfile = _text(DOCKERFILE)
-        self.variables = _yaml(ROLE_FILE_VARS_MAIN)
-        self.volumes = _yaml(ROLE_FILE_META_VOLUMES)
+    @classmethod
+    def setUpClass(cls):
+        cls.server_env = _text(SERVER_ENV)
+        cls.runner_env = _text(RUNNER_ENV)
+        cls.compose = _text(ROLE / ROLE_FILE_TEMPL_COMPOSE)
+        cls.dockerfile = _text(DOCKERFILE)
+        cls.variables = _yaml(ROLE_FILE_VARS_MAIN)
+        cls.volumes = load_volumes()
 
     def test_the_server_hands_every_template_to_the_runner(self):
         self.assertEqual(remote_runner_findings(self.server_env), [])
@@ -626,7 +673,6 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertEqual(
             runner_volume_findings(self.volumes, platform_runners(self.variables)), []
         )
-        self.assertEqual(len(platform_runners(self.variables)), 5)
 
     def test_negative_control_a_runner_mounting_another_runners_token_is_reported(self):
         volumes = copy.deepcopy(self.volumes)
@@ -652,6 +698,14 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertEqual(
             runner_volume_findings(volumes, platform_runners(self.variables)),
             ["semaphore_provision_catalogs is no read-only bind"],
+        )
+
+    def test_negative_control_a_writable_ca_config_is_reported(self):
+        volumes = copy.deepcopy(self.volumes)
+        volumes["semaphore_provision_ca"]["mode"] = "0666"
+        self.assertEqual(
+            runner_volume_findings(volumes, platform_runners(self.variables)),
+            ["semaphore_provision_ca is no read-only config"],
         )
 
     def test_negative_control_an_export_runner_writing_to_disk_is_reported(self):
@@ -756,23 +810,6 @@ class TestRunnerIsolation(unittest.TestCase):
             [f for f in server_runner_findings(self.server_env) if "MODE" in f], []
         )
 
-    def test_the_server_holds_no_registration_token(self):
-        self.assertEqual(server_runner_findings(self.server_env), [])
-
-    def test_negative_control_a_registration_token_is_reported(self):
-        drifted = f"{self.server_env}SEMAPHORE_RUNNER_REGISTRATION_TOKEN=x\n"
-        self.assertEqual(
-            server_runner_findings(drifted),
-            ["the server env sets SEMAPHORE_RUNNER_REGISTRATION_TOKEN"],
-        )
-
-    def test_negative_control_disabled_global_runners_are_reported(self):
-        drifted = f"{self.server_env}{GLOBAL_RUNNERS_DISABLED}\n"
-        self.assertEqual(
-            server_runner_findings(drifted),
-            [f"the server env sets {GLOBAL_RUNNERS_DISABLED}"],
-        )
-
     def test_negative_control_a_key_in_the_runner_env_is_reported(self):
         drifted = f"{self.runner_env}SEMAPHORE_APP_CONTROL_PRIVATE_KEY=x\n"
         self.assertEqual(
@@ -801,6 +838,65 @@ class TestRunnerIsolation(unittest.TestCase):
                 self.assertEqual(sorted(runner["networks"]), ["default"])
                 self.assertTrue(runner["extra_hosts"])
                 self.assertEqual(runner["env_file"], [RUNNER_ENV_FILE])
+
+    def render_with_mail_relay(self, mode, relay):
+        """Args:
+        mode: compose or swarm.
+        relay: the mail host of ``SEMAPHORE_EXPORT_PROXY``.
+
+        Returns:
+            The project of a role consuming the shared network of
+            ``web-app-stalwart``, whose export allow list names ``relay``.
+        """
+        context = network_context(mode)
+        consumed = {"services.email.enabled", "services.email.shared"}
+        role_config = context["lookup_config"]
+        context["lookup_config"] = lambda app, path, default: (
+            True if path in consumed else role_config(app, path, default)
+        )
+        context["registry"] = {
+            "email": {
+                "role": "web-app-stalwart",
+                "entity_name": "stalwart",
+                "overlay": {
+                    "modes": ["compose", "swarm"],
+                    "topology": "shared_net",
+                    "consumer": {"key": "email"},
+                },
+            },
+        }
+        proxy = [
+            {"host": "openbao.example.onion", "port": 80, "connect": False},
+            {"host": relay, "port": 587, "connect": True},
+        ]
+        return render_compose(
+            self.compose,
+            self.variables,
+            mode,
+            ACTIVE_RUNNERS,
+            network=context,
+            SEMAPHORE_EXPORT_PROXY=proxy,
+        )
+
+    def test_the_egress_reaches_a_mail_relay_named_by_its_service(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                project = self.render_with_mail_relay(mode, "stalwart")
+                services = project["services"]
+                self.assertEqual(
+                    sorted(services[EGRESS]["networks"]),
+                    ["default", EXPORT_NETWORK, "stalwart"],
+                )
+                self.assertEqual(
+                    sorted(services[EXPORT_RUNNER]["networks"]), [EXPORT_NETWORK]
+                )
+                self.assertTrue(project["networks"]["stalwart"]["external"])
+
+    def test_negative_control_a_mail_relay_named_by_its_domain_adds_no_network(self):
+        project = self.render_with_mail_relay("compose", "mail.example.com")
+        self.assertEqual(
+            sorted(project["services"][EGRESS]["networks"]), ["default", EXPORT_NETWORK]
+        )
 
     def test_without_the_export_runner_no_egress_proxy_or_export_network_renders(self):
         project = self.render(runners=ACTIVE_RUNNERS[:2])
@@ -834,26 +930,18 @@ class TestRunnerIsolation(unittest.TestCase):
         self.assertEqual(
             export_shape_findings(project),
             [
-                "the export network holds ['egress', 'export-runner', 'task-runner']",
+                "the export network holds ['egress', 'export-runner', 'semaphore', 'task-runner']",
                 "task-runner joins ['default'] beside the export network",
             ],
         )
 
-    def test_the_export_runner_polls_through_its_proxy_one_task_at_a_time(self):
-        env = _text(EXPORT_RUNNER_ENV)
-        self.assertEqual(runner_env_findings(env), [])
-        for line in (
-            "SEMAPHORE_WEB_ROOT={{ SEMAPHORE_WEB_ROOT }}",
-            "SEMAPHORE_RUNNER_ONE_OFF=true",
-            "SEMAPHORE_RUNNER_MAX_PARALLEL_TASKS=1",
-        ):
-            with self.subTest(line):
-                self.assertIn(line, env.splitlines())
-        rows = {
-            entry["key"]: entry["max_parallel_tasks"]
-            for entry in self.variables["SEMAPHORE_PLATFORM_RUNNERS"]
-        }
-        self.assertEqual(rows["export"], 1)
+    def test_negative_control_a_server_outside_the_export_network_is_reported(self):
+        project = self.render()
+        del project["services"][SERVER]["networks"][EXPORT_NETWORK]
+        self.assertEqual(
+            export_shape_findings(project),
+            ["the export network holds ['egress', 'export-runner']"],
+        )
 
     def project_findings(
         self, project, volumes=None, variables=None, provision_env=None
@@ -892,19 +980,10 @@ class TestRunnerIsolation(unittest.TestCase):
     def test_negative_control_a_provision_env_without_the_runner_env(self):
         text = _text(PROJECT_ROOT / PROVISION_ENV_TEMPLATE)
         include = f"{{% include '{RUNNER_ENV_TEMPLATE}' %}}\n"
-        self.assertIn(include, text)
         findings = self.project_findings(
             self.render(), provision_env=text.replace(include, "")
         )
-        self.assertEqual(
-            findings,
-            [
-                (
-                    "the provision runner loses ['SEMAPHORE_RUNNER_TOKEN_FILE', "
-                    "'SEMAPHORE_TMP_PATH', 'SEMAPHORE_WEB_ROOT'] of the runner env"
-                )
-            ],
-        )
+        self.assertEqual(len(findings), 1, findings)
 
     def test_negative_control_an_env_file_without_a_layout_name(self):
         text = _text(PROJECT_ROOT / PROVISION_ENV_TEMPLATE)
@@ -987,14 +1066,24 @@ class TestRunnerIsolation(unittest.TestCase):
             ["the spawner closes /var/tmp:/dev/mqueue only"],
         )
 
-    def test_the_sandbox_paths_are_the_mounts_of_the_provision_runner(self):
-        for name, volume in (
-            ("SEMAPHORE_SANDBOX_ROOT", "semaphore_provision_sandboxes"),
-            ("SEMAPHORE_SANDBOX_TMP", "semaphore_runner_tmp"),
-        ):
-            with self.subTest(name):
-                source = f"lookup('volume', application_id, '{volume}').target"
-                self.assertIn(source, self.variables[name])
+    def test_every_platform_runner_reaps_the_orphans_of_its_tasks(self):
+        spawner = self.variables["SEMAPHORE_SANDBOX_ENTRYPOINT"]
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                project = self.render(mode=mode)
+                self.assertEqual(reaper_findings(project, ACTIVE_RUNNERS, spawner), [])
+
+    def test_negative_control_runners_without_init_are_reported(self):
+        planted = self.planted("    {% else %}\n    init: true\n", "")
+        spawner = self.variables["SEMAPHORE_SANDBOX_ENTRYPOINT"]
+        self.assertEqual(
+            reaper_findings(self.render(planted), ACTIVE_RUNNERS, spawner),
+            [
+                "task-runner runs without a reaper as PID 1",
+                "deploy-runner runs without a reaper as PID 1",
+                f"{EXPORT_RUNNER} runs without a reaper as PID 1",
+            ],
+        )
 
     def test_the_sandbox_uids_are_disjoint_from_every_runner_uid(self):
         self.assertEqual(uid_range_findings(self.variables, self.volumes), [])

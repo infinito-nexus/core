@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """The cert lookup plans the certificate of every name an application serves."""
 
 from __future__ import annotations

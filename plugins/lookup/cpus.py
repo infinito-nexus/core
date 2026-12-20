@@ -2,7 +2,7 @@
 
 ``lookup('cpus', application_id[, service_name])`` reads
 ``services.<service_name>.cpus`` and resolves it through
-:func:`plugins.filter.resource_filter.resolve_cpus`. A caller neither repeats
+:func:`utils.roles.applications.services.cpus.resolve_cpus`. A caller neither repeats
 the resolution nor has to know that a percentage is read against the host's
 raw core count rather than against the fair share, which is what every
 consumer of a ``cpus`` value got wrong before this existed.

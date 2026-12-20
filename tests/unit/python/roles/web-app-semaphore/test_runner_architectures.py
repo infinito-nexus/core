@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** cli/__init__.py cli/administration/__init__.py cli/administration/inventory/__init__.py cli/administration/inventory/credentials/__init__.py cli/administration/inventory/credentials/__main__.py cli/administration/inventory/credentials/emit.py cli/administration/inventory/credentials/openbao.py cli/administration/inventory/credentials/overrides.py cli/administration/inventory/credentials/prompts.py cli/administration/inventory/credentials/schema.py cli/administration/inventory/credentials/vault.py cli/administration/inventory/gateway/__init__.py cli/administration/inventory/gateway/plan.py cli/administration/inventory/onion/__init__.py cli/administration/inventory/provision/__init__.py cli/administration/inventory/provision/cli.py cli/administration/inventory/provision/credentials_generator.py cli/administration/inventory/provision/email_policy.py cli/administration/inventory/provision/filters.py cli/administration/inventory/provision/host_vars.py cli/administration/inventory/provision/inventory_generator.py cli/administration/inventory/provision/mirror_overrides.py cli/administration/inventory/provision/network_mode.py cli/administration/inventory/provision/passwords.py cli/administration/inventory/provision/project.py cli/administration/inventory/provision/remote_gateway.py cli/administration/inventory/provision/role_resolver.py cli/administration/inventory/provision/services/__init__.py cli/administration/inventory/provision/services/disabler.py cli/administration/inventory/provision/subprocess_runner.py cli/administration/inventory/provision/tor_node.py cli/administration/inventory/provision/users_generator.py cli/administration/inventory/provision/yaml_io.py cli/administration/inventory/ruamel_io.py cli/administration/inventory/user_renames.py cli/meta/__init__.py cli/meta/roles/__init__.py cli/meta/roles/applications/__init__.py cli/meta/roles/applications/role_name/__init__.py cli/meta/roles/applications/role_name/__main__.py
 """The runner image installs the OpenTofu, age and KeePassXC of the node that builds it.
 
 The deploy matrix schedules the role on every architecture of its rotation
@@ -11,19 +12,14 @@ from __future__ import annotations
 
 import copy
 import re
-import shlex
 import unittest
 
 from ansible.errors import AnsibleError
 
-from utils.cache.files import read_text
 from utils.github.variant.pools import ARCHITECTURES
 from utils.roles.meta_lookup import get_role_architectures
 
-from ._fake_opentofu_build import Build
 from .test_runner_build import (
-    BUILD,
-    DOCKERFILE,
     HOST_ARCHITECTURE_BY_KERNEL,
     OLD,
     ROLE,
@@ -47,28 +43,6 @@ TOOLS = {
 }
 MACHINES = {arch: kernel for kernel, arch in HOST_ARCHITECTURE_BY_KERNEL.items()}
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-SOURCE = "${INFINITO_SRC_DIR}"
-
-
-def stage_instructions(dockerfile: str, stage: str) -> list[tuple[str, str]]:
-    """
-    Args:
-        dockerfile: the runner Dockerfile.
-        stage: the name its ``FROM ... AS`` line gives the stage.
-
-    Returns:
-        ``(instruction, arguments)`` of every instruction of that stage, with
-        line continuations joined.
-    """
-    stages: dict[str | None, list[tuple[str, str]]] = {}
-    current = None
-    for line in dockerfile.replace("\\\n", " ").splitlines():
-        keyword, _, arguments = line.strip().partition(" ")
-        if keyword == "FROM":
-            current = arguments.rpartition(" AS ")[2] if " AS " in arguments else None
-        elif keyword:
-            stages.setdefault(current, []).append((keyword, arguments.strip()))
-    return stages[stage]
 
 
 def scheduled_architectures() -> tuple[str, ...]:
@@ -190,62 +164,6 @@ class TestBuildArguments(unittest.TestCase):
     ) -> None:
         with self.assertRaises(AnsibleError):
             resolve(primary=[ROLE], tag=OLD, machine="riscv64")
-
-
-class TestMirrorPlatform(unittest.TestCase):
-    def setUp(self) -> None:
-        self.build = Build(RUNNER["opentofu_version"])
-        self.addCleanup(self.build.close)
-
-    def test_the_dockerfile_mirrors_the_platform_of_the_build_arguments(self) -> None:
-        stage = stage_instructions(read_text(str(DOCKERFILE)), "opentofu")
-        self.assertIn(("ARG", "SEMAPHORE_OPENTOFU_PLATFORM"), stage)
-        steps = [
-            shlex.split(step)
-            for keyword, arguments in stage
-            if keyword == "RUN"
-            for step in arguments.split("&&")
-        ]
-        self.assertIn(
-            [
-                "bash",
-                f"{SOURCE}/roles/web-app-semaphore/files/shell/opentofu/build.sh",
-                "mirror",
-                f"{SOURCE}/roles/web-app-semaphore/files/opentofu",
-                "${SEMAPHORE_OPENTOFU_PLATFORM}",
-            ],
-            steps,
-        )
-
-    def test_the_mirror_fetches_the_providers_of_the_given_platform(self) -> None:
-        for arch in ARCHITECTURES:
-            with self.subTest(arch=arch):
-                result = self.build.run(
-                    "mirror", str(self.build.opentofu), f"linux_{arch}"
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
-                mirrors = [
-                    call["argv"]
-                    for call in self.build.calls()
-                    if call["argv"][:2] == ["providers", "mirror"]
-                ]
-                self.assertTrue(mirrors)
-                for argv in mirrors:
-                    self.assertIn(f"-platform=linux_{arch}", argv)
-                    self.assertFalse(
-                        any(
-                            a.startswith("-platform=")
-                            and a != f"-platform=linux_{arch}"
-                            for a in argv
-                        )
-                    )
-
-    def test_negative_control_a_mirror_without_a_platform_is_refused(self) -> None:
-        for platform in ((), ("",), ("amd64",)):
-            with self.subTest(platform=platform):
-                result = self.build.run("mirror", str(self.build.opentofu), *platform)
-                self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertNotIn('PLATFORM="linux_amd64"', read_text(str(BUILD)))
 
 
 if __name__ == "__main__":

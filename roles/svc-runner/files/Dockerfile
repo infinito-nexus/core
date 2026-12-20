@@ -1,9 +1,9 @@
 ARG RUNNER_BASE_IMAGE
 FROM ${RUNNER_BASE_IMAGE}
 
+ARG RUNNER_USER
 ARG RUNNER_UID
 ARG RUNNER_GID
-ARG RUNNER_USER
 
 RUN rm -rf /var/lib/apt/lists/* \
     && apt-get -o Acquire::Retries=3 update \
@@ -28,7 +28,7 @@ RUN rm -rf /var/lib/apt/lists/* \
         https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
         > /etc/apt/sources.list.d/docker.list \
     && apt-get -o Acquire::Retries=3 update \
-    && apt-get -o Acquire::Retries=3 install -y --no-install-recommends docker-ce-cli docker-compose-plugin \
+    && apt-get -o Acquire::Retries=3 install -y --no-install-recommends docker-buildx-plugin docker-ce-cli docker-compose-plugin \
     && rm -rf /var/lib/apt/lists/* \
     && ln -sf python3 /usr/bin/python
 
@@ -41,5 +41,5 @@ COPY entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
 
 WORKDIR /runner
-USER ${RUNNER_USER}
+USER ${RUNNER_UID}:${RUNNER_GID}
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

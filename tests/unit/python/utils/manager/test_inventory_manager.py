@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml roles/svc-ai-litellm/meta/secrets.yml
 import base64
 import tempfile
 from pathlib import Path

@@ -20,7 +20,7 @@ compose → swarm → kubernetes
   consuming the same per-role inputs.
 
 Adding `kubernetes` MUST be additive — a new render path that consumes
-the same per-role declarations (`replicas`, `update_config`, `placement`,
+the same per-role declarations (`replicas`, `update_order`, `placement`,
 volumes, networks). It MUST NOT require touching every role.
 
 ## Mode selection trigger

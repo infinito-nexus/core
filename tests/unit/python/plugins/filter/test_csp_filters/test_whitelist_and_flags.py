@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import unittest
 
 from plugins.filter.csp_filters import FilterModule

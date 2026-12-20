@@ -25,3 +25,4 @@ require("./test-workspace-usage").register(shared);
 require("./test-provision").register(shared);
 require("./test-task-token").register(shared);
 require("./test-workspace-logins").register(shared);
+require("./test-workspace-survival").register(shared);

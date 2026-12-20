@@ -12,10 +12,13 @@ OPENPROJECT_ADDONS_ENABLED: "{{ lookup('config', application_id, 'addons') | dic
 OPENPROJECT_GITLAB_BOT: "{{ lookup('users', 'gitlab-web-app-openproject') }}"
 OPENPROJECT_GITLAB_WEBHOOK_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.gitlab_webhook_secret') }}"
 OPENPROJECT_GITLAB_TOKEN_HELD: "{{ lookup('users', 'gitlab-web-app-openproject').tokens['web-app-openproject'] | default('') | string | trim }}"
-OPENPROJECT_MIGRATION_WAIT_SECONDS: 600
-OPENPROJECT_MIGRATION_POLL_SECONDS: 10
-OPENPROJECT_DB_KEEPALIVE_IDLE_SECONDS: 60
-OPENPROJECT_DB_KEEPALIVE_INTERVAL_SECONDS: 10
+OPENPROJECT_MIGRATION_WAIT_SECONDS: "{{ lookup('config', application_id, 'services.openproject.timeouts.migration_wait_seconds') }}"
+OPENPROJECT_MIGRATION_POLL_SECONDS: "{{ lookup('config', application_id, 'services.openproject.timeouts.migration_poll_seconds') }}"
+OPENPROJECT_DB_KEEPALIVE_IDLE_SECONDS: "{{ lookup('config', application_id, 'services.openproject.timeouts.db_keepalive_idle_seconds') }}"
+OPENPROJECT_DB_KEEPALIVE_INTERVAL_SECONDS: "{{ lookup('config', application_id, 'services.openproject.timeouts.db_keepalive_interval_seconds') }}"
+OPENPROJECT_DB_TCP_USER_TIMEOUT_MS: "{{ lookup('config', application_id, 'services.openproject.timeouts.db_tcp_user_ms') }}"
+OPENPROJECT_DB_POOL_MAX_OPEN: "{{ lookup('config', application_id, 'services.openproject.database_pool.max_open') }}"
+OPENPROJECT_RAILS_MIN_THREADS: "{{ lookup('config', application_id, 'services.openproject.workers.threads_min') }}"
 OPENPROJECT_DB_KEEPALIVE_COUNT: 6
 OPENPROJECT_AWAIT_MIGRATIONS_ABS: "{{ [ lookup('container', application_id, 'directories.config'), 'await_migrations.sh'] | path_join }}"
 OPENPROJECT_AWAIT_MIGRATIONS_TARGET: "{{ (lookup('volume', application_id, 'await_migrations').mounts | first).target }}"
@@ -60,6 +63,7 @@ OPENPROJECT_ADMIN_SOURCES:
   - "{{ [role_path, 'files/ruby/apply_settings.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/ensure_admin_user.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/lock_seeded_admin.rb'] | path_join }}"
+  - "{{ [role_path, 'files/ruby/register_loopback_clients.rb'] | path_join }}"
   - "{{ [role_path, 'files/ruby/link_admin_to_ldap.rb'] | path_join }}"
 
 OPENPROJECT_CACHE_CONTAINER: "{{ lookup('config', application_id, 'services.cache.name') }}"
@@ -79,6 +83,12 @@ OPENPROJECT_RAILS_SETTINGS:
   smtp_user_name: "{{ OPENPROJECT_EMAIL.username }}"
   smtp_password: "{{ OPENPROJECT_EMAIL.password }}"
   smtp_ssl: false
+  plugin_openproject_avatars:
+    enable_gravatars: "{{ lookup('config', application_id, 'services.openproject.api.avatars.gravatar') | bool }}"
+    enable_local_avatars: "{{ lookup('config', application_id, 'services.openproject.api.avatars.local') | bool }}"
+
+OPENPROJECT_OAUTH_LOOPBACK_CLIENTS: "{{ lookup('config', application_id, 'services.openproject.oauth.loopback_clients') | openproject_loopback_clients }}"
+OPENPROJECT_OAUTH_LOOPBACK_UIDS: "{{ OPENPROJECT_OAUTH_LOOPBACK_CLIENTS | map(attribute='uid') | list }}"
 
 OPENPROJECT_SSO_PROXY_GATED: "{{ lookup('sso', application_id, 'is_proxy_gated') }}"
 OPENPROJECT_SSO_HEADER: "X-Remote-User"
@@ -101,5 +111,5 @@ OPENPROJECT_ADMIN_SPARED_LOGINS:
   - "{{ OPENPROJECT_ADMINISTRATOR_USERNAME }}"
   - "{{ OPENPROJECT_GITLAB_BOT.username }}"
 
-OPENPROJECT_DB_POOL: "{{ [POSTGRES_ALLOWED_AVG_CONNECTIONS | int, 20] | min }}"
-OPENPROJECT_RAILS_MAX_THREADS: "{{ [POSTGRES_ALLOWED_AVG_CONNECTIONS | int, 20] | min }}"
+OPENPROJECT_DB_POOL: "{{ [POSTGRES_ALLOWED_AVG_CONNECTIONS | int, OPENPROJECT_DB_POOL_MAX_OPEN | int] | min }}"
+OPENPROJECT_RAILS_MAX_THREADS: "{{ OPENPROJECT_DB_POOL }}"

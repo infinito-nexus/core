@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from utils.env.context import BuildContext, EnvBuilder
 
-STATIC_KEYS = ("INFINITO_GHCR_MIRROR_PREFIX",)
+STATIC_KEYS = ("INFINITO_GHCR_MIRROR_PREFIX", "INFINITO_GHCR_MIRROR_REPOSITORY")
 
 
 def apply(eb: EnvBuilder, ctx: BuildContext) -> None:

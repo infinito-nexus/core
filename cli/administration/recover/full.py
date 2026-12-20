@@ -40,12 +40,11 @@ def _newest_gen(root: Path, repo: str) -> Path | None:
 def plan(root: Path) -> tuple[list[tuple[str, str]], list[str]]:
     """(type, source) for each present repo, in order; volume per-volume.
 
-    The volume repo contributes a database step after its file steps: the
-    dumps have to land once the volumes are back and while the consumers are
-    still down, which is where the caller has them.
-
     Returns:
-        The steps, and the repos whose manifest could not be read. A repo that
+        The steps, with the volume repo's database step after its file steps
+        even when the generation holds no dump, since that step reports a
+        database volume of the target the generation lacks. Then the repos
+        whose manifest could not be read. A repo that
         cannot state its layout is skipped rather than guessed at, but it must
         not take the others with it: recovering two repos of three beats
         recovering none because one manifest is corrupt.
@@ -62,7 +61,7 @@ def plan(root: Path) -> tuple[list[tuple[str, str]], list[str]]:
         except ValueError as error:
             unreadable.append(f"{repo}: {error}")
             continue
-        files_glob, dump_globs = manifest.globs_of(names)
+        files_glob, _dump_globs = manifest.globs_of(names)
         files_dir = names["files_dir"]
         if ":" in str(generation / files_dir):
             unreadable.append(
@@ -82,8 +81,7 @@ def plan(root: Path) -> tuple[list[tuple[str, str]], list[str]]:
                     unreadable.append(f"{repo}: {vol} leads outside {root}")
                 else:
                     steps.append((rtype, str(vol)))
-            if any(hit for glob in dump_globs for hit in generation.glob(glob)):
-                steps.append(("database", str(generation)))
+            steps.append(("database", str(generation)))
         elif (generation / files_dir).is_dir():
             if (generation / files_dir).resolve().is_relative_to(inside):
                 steps.append((rtype, str(generation / files_dir)))
@@ -172,17 +170,32 @@ def _recover_under(
     if not steps:
         print(f"# full: no backup repos found under {root}")
         return 1
-    returncode = 2 if unreadable else 0
-    for rtype, files_dir in steps:
-        cmd = recoverers.RECOVERERS[rtype].command(
-            files_dir, service_backup=service_backup, target=target
-        )
+    try:
+        commands = [
+            (
+                rtype,
+                files_dir,
+                recoverers.RECOVERERS[rtype].command(
+                    files_dir, service_backup=service_backup, target=target
+                ),
+            )
+            for rtype, files_dir in steps
+        ]
+    except ValueError as error:
+        print(f"# full: nothing recovered, {error}", file=sys.stderr)
+        return 2
+    failed: list[tuple[str, int]] = []
+    for rtype, files_dir, cmd in commands:
         print(f"# full {rtype}  {target}: {shlex.join(cmd)}")
         if not preview:
-            failed = subprocess.run(cmd, check=False).returncode
-            if failed != 0:
-                return failed
-    return returncode
+            code = subprocess.run(cmd, check=False).returncode
+            if code != 0:
+                failed.append((f"{rtype} {files_dir}", code))
+    if failed:
+        named = "; ".join(f"{step} (exit {code})" for step, code in failed)
+        print(f"# full: FAILED {named}", file=sys.stderr)
+        return failed[0][1]
+    return 2 if unreadable else 0
 
 
 def run(source: str, target: str, *, preview: bool, service_backup: bool) -> int:

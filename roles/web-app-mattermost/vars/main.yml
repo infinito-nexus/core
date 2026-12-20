@@ -4,12 +4,17 @@ entity_name: "{{ application_id | entity_name }}"
 
 container_port: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 
-MATTERMOST_DATABASE_DSN: "{{ lookup('database', application_id, 'url_full') }}?sslmode=disable&connect_timeout=10"
+MATTERMOST_DATABASE_DSN: "{{ lookup('database', application_id, 'url_full') }}?sslmode=disable&connect_timeout={{ lookup('config', application_id, 'services.mattermost.timeouts.database_connect_seconds') }}"
+MATTERMOST_DB_MAX_OPEN: "{{ lookup('config', application_id, 'services.mattermost.database_pool.max_open') }}"
+MATTERMOST_DB_MAX_IDLE: "{{ lookup('config', application_id, 'services.mattermost.database_pool.max_idle') }}"
 
 MATTERMOST_CONTAINER: "{{ lookup('config', application_id, 'services.mattermost.name') }}"
 MATTERMOST_BASE_IMAGE: "{{ lookup('config', application_id, 'services.mattermost.image') }}"
 MATTERMOST_BASE_VERSION: "{{ lookup('config', application_id, 'services.mattermost.version') }}"
 MATTERMOST_VERSION: "{{ lookup('config', application_id, 'services.mattermost.ref') | regex_replace('^v', '') }}"
+MATTERMOST_USER: "{{ lookup('users', 'mattermost').username }}"
+MATTERMOST_UID: "{{ lookup('users', 'mattermost').uid }}"
+MATTERMOST_GID: "{{ lookup('users', 'mattermost').gid }}"
 MATTERMOST_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 MATTERMOST_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 MATTERMOST_MMCTL: "{{ lookup('config', application_id, 'services.mattermost.mmctl') }}"
@@ -70,7 +75,6 @@ MATTERMOST_MCP_PORT: "{{ lookup('config', application_id, 'services.mattermostmc
 MATTERMOST_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
 MATTERMOST_MCP_UPSTREAM_PATH: "{{ lookup('config', application_id, 'mcp.adapter.upstream_path') }}"
 MATTERMOST_MCP_UPSTREAM_URL: "http://{{ MATTERMOST_CONTAINER }}:{{ container_port }}{{ MATTERMOST_MCP_UPSTREAM_PATH }}"
-MATTERMOST_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 MATTERMOST_MCP_CONTRACT:
   upstream_kind: mcp
   provider: "{{ application_id }}"

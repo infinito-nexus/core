@@ -1,3 +1,4 @@
+# covers: group_vars/all/05_paths.yml
 from __future__ import annotations
 
 import os

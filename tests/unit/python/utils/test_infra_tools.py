@@ -1,3 +1,4 @@
+# covers: utils/infra_tools.py
 from __future__ import annotations
 
 import tempfile

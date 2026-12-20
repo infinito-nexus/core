@@ -1,3 +1,4 @@
+# covers: tests/lint/ansible/jinja/test_compose_logging_driver.py
 """Negative controls for the journald logging-driver lint."""
 
 from __future__ import annotations

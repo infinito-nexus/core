@@ -80,6 +80,13 @@ opentalk:
   mem_reservation: 128m
   mem_limit: 512m
   pids_limit: 512
+  upload:
+    api_max_size: 0
+  log_level: info
+  database_pool:
+    max_open: 100
+  timeouts:
+    websocket_read_seconds: 86400
   ports:
     local:
       http: 8073
@@ -121,7 +128,7 @@ controller:
 livekit:
   name: opentalk-livekit
   image: livekit/livekit-server
-  version: v1.13.11
+  version: v1.14.1
   min_storage: 238MB
   cpus: "2.0"
   mem_reservation: 512m
@@ -136,11 +143,6 @@ livekit:
       relay:
         start: 60000
         end: 60999
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v1.13.11"
-        until: 2026-12-31
 # nocheck: playwright-service-flag — object store, no Playwright surface; the live S3 backend is the seaweedfs block below, web-app-minio is end of life and stays off
 minio:
   enabled: false # nocheck: dynamic-flag
@@ -166,7 +168,7 @@ rabbit:
     retries: 5
   name: opentalk-rabbit
   image: rabbitmq
-  version: 4.4.1
+  version: 4.4.2
   min_storage: 314MB
   cpus: "0.5"
   mem_reservation: 256m

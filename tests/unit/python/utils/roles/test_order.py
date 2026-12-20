@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 import shutil
 import tempfile
 import unittest

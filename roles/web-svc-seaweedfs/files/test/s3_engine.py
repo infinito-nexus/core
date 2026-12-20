@@ -37,6 +37,7 @@ class Engine:
         access_key: str = "",
         secret_key: str = "",
         timeout: float | None = None,
+        extra_headers: dict[str, str] | None = None,
     ) -> tuple[int, bytes, dict[str, str]]:
         """Perform one request and return its status, body and headers.
 
@@ -48,6 +49,7 @@ class Engine:
             access_key: Identity to sign as; unsigned when empty.
             secret_key: Matching secret; never logged.
             timeout: Seconds the request may take; REQUEST_TIMEOUT when None.
+            extra_headers: Further headers, signed along when signing.
 
         Returns:
             The status code, the body and the response headers. A transport
@@ -56,7 +58,7 @@ class Engine:
         url = f"{self.scheme}://{self.host}{path}"
         if query:
             url = f"{url}?{sigv4.canonical_query(query)}"
-        headers = {"Host": self.host}
+        headers = {"Host": self.host, **(extra_headers or {})}
         if access_key:
             headers = sigv4.sign(
                 method,
@@ -67,6 +69,7 @@ class Engine:
                 secret_key=secret_key,
                 query=query,
                 payload=payload,
+                extra_headers=extra_headers,
             )
         if not url.startswith(("http://", "https://")):
             raise ValueError(f"refusing a non-HTTP S3 endpoint: {self.scheme}:")

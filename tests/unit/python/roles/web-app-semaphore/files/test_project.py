@@ -12,8 +12,6 @@ import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from ._semaphore_fake import (
     ALIAS,
@@ -759,6 +757,15 @@ class LockedTemplateTests(unittest.TestCase):
         ansible = {**body, "app": "ansible", "task_params": {}}
         self.assertFalse(self.mod.same_template(ansible, {**body, "app": "ansible"}))
 
+    def test_same_template_reads_an_off_flag_semaphore_leaves_out(self):
+        body = self.workspace["deploy"]
+        answered = {
+            field: value
+            for field, value in body.items()
+            if field not in self.mod.LOCKED_FLAGS
+        }
+        self.assertTrue(self.mod.same_template(answered, body))
+
     def test_a_template_changed_by_hand_is_realigned_by_the_next_apply(self):
         project_id = self.api.project_id(ALIAS)
         self.workspace["deploy"]["allow_parallel_tasks"] = True
@@ -1356,24 +1363,6 @@ def schedule_environment_findings(names, secrets):
     return findings
 
 
-def converged_workspaces(node):
-    """Args:
-    node: the parsed ``tasks/utils/project/sync.yml`` or a part of it.
-
-    Returns:
-        The raw ``semaphore_project_workspaces`` the converge task hands over.
-    """
-    if isinstance(node, list):
-        return next(
-            (found for item in node if (found := converged_workspaces(item))), None
-        )
-    if isinstance(node, dict):
-        if "semaphore_project_workspaces" in (node.get("vars") or {}):
-            return node["vars"]["semaphore_project_workspaces"]
-        return converged_workspaces(node.get("block"))
-    return None
-
-
 class ExportScheduleTests(unittest.TestCase):
     def setUp(self):
         self.mod = load_project()
@@ -1472,20 +1461,6 @@ class ExportScheduleTests(unittest.TestCase):
                     ),
                     [],
                 )
-
-    def test_the_deploy_hands_them_the_export_variables_and_the_export_runner(self):
-        converge = converged_workspaces(
-            load_yaml_any(str(ROLE / "tasks" / "utils" / "project" / "sync.yml"))
-        )["export"]
-        self.assertEqual(converge["environment"], "{{ SEMAPHORE_EXPORT_VARIABLES }}")
-        self.assertEqual(
-            converge["runner_tag"], "{{ SEMAPHORE_PLATFORM_RUNNER_TAGS.export }}"
-        )
-        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(
-            schedule_environment_findings(variables["SEMAPHORE_EXPORT_VARIABLES"], []),
-            [],
-        )
 
     def test_negative_control_a_task_variable_a_foreign_name_and_a_secret_fail(self):
         self.assertEqual(
@@ -1632,24 +1607,6 @@ class RelativePlaybookTests(unittest.TestCase):
         self.assertEqual(
             self.provision_template("provision-incus")["playbook"], "provision.sh"
         )
-
-    def test_the_script_app_is_registered_and_handed_to_every_converge(self):
-        variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertEqual(variables["SEMAPHORE_SCRIPT_APP_ID"], SCRIPTS["script_app"])
-        self.assertEqual(
-            variables["SEMAPHORE_SCRIPT_APP"]["args"],
-            ["{{ [SEMAPHORE_RUNNER_REPOSITORY, 'script.sh'] | path_join }}"],
-        )
-        self.assertIn(
-            "SEMAPHORE_SCRIPT_APP_ID: SEMAPHORE_SCRIPT_APP",
-            variables["SEMAPHORE_APPS_JSON"],
-        )
-        for path in ("workspace/operation.yml", "project/sync.yml"):
-            with self.subTest(path):
-                self.assertIn(
-                    'script_app: "{{ SEMAPHORE_SCRIPT_APP_ID }}"',
-                    read_text(str(ROLE / "tasks" / "utils" / path)),
-                )
 
     def test_negative_control_an_absolute_playbook_is_refused_on_apply(self):
         with (

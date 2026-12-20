@@ -52,9 +52,11 @@ docker)
 		-e GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-}"
 		-e GITHUB_REPOSITORY_OWNER="${GITHUB_REPOSITORY_OWNER:-}"
 		-e GITHUB_SHA="${GITHUB_SHA:-}"
+		-e INFINITO_TEST_LEDGER="${INFINITO_TEST_LEDGER:?source scripts/meta/env/load.sh}"
 		-e INFINITO_TEST_PATTERN="${INFINITO_TEST_PATTERN}"
 		-e INFINITO_TEST_TYPE="${INFINITO_TEST_TYPE}" # nocheck: makefile-supplied
 		-e lint_scope="${lint_scope:-}"
+		-e passledger_observe="${passledger_observe:-}"
 		-e pytest_workers="${pytest_workers:-}"
 		-e test_paths="${test_paths:-}"
 	)
@@ -71,12 +73,17 @@ docker)
 		exec {lockfd}>&-
 	fi
 
+	# shellcheck source=scripts/meta/env/container_cpu.sh
+	source scripts/meta/env/container_cpu.sh
+	container_cpu_env_flags exec_env_args
+	cpu_pin=()
+	container_cpu_pin cpu_pin
 	INFINITO_DISTRO="${INFINITO_DISTRO}" \
 		infinito_compose exec -T \
 		"${exec_env_args[@]}" \
 		--workdir "${INFINITO_SRC_DIR}" \
 		infinito \
-		bash --login "${RUN_SCRIPT_IN_CONTAINER}"
+		"${cpu_pin[@]}" bash --login "${RUN_SCRIPT_IN_CONTAINER}"
 	;;
 host)
 	echo "============================================================"

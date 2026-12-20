@@ -18,6 +18,10 @@ wireguard:
   mem_reservation: "8m"
   mem_limit: "16m"
   pids_limit: 8
+  pmtu_resolvers_ipv6:
+    - "2606:4700:4700::1111"
+    - "2001:4860:4860::8888"
+    - "2606:4700:4700::1001"
 
 # nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
 docs:

@@ -13,7 +13,7 @@ license = { file = "LICENSE.md" }
 dependencies = [
   # Pinned: utils/recovery reads the generation layout from baudolo's own
   # BackupPaths, so the version here and in svc-bkp-volume-2-local must match.
-  "backup-docker-to-local==8.0.0",
+  "backup-docker-to-local==8.0.4",
   "Babel",
   "bcrypt",
   "cryptography",
@@ -23,6 +23,7 @@ dependencies = [
   "psycopg2-binary",
   "ldap3",
   "PyYAML",
+  "requests",
   "ruamel.yaml",
 ]
 
@@ -33,13 +34,13 @@ deploy = [
   "Pillow>=10.1",
   "tld",
   "passlib",
-  "requests",
 ]
 dev = [
-  "ruff==0.17.6",
+  "ruff==0.17.7",
   "import-linter",
   "pre-commit",
   "git-maintainer-tools",
+  "passledger==0.5.0",
   "pytest>=9.1",
   "pytest-xdist",
   "myst-parser",
@@ -284,6 +285,95 @@ ignore = [
 # import-linter — architectural import contracts (run via `lint-imports`,
 # enforced by tests/lint/filesystem/python/test_import_contracts.py).
 # ---------------------------------------------------------------------------
+[tool.passledger]
+global = [
+  "pyproject.toml",
+  "phpunit.xml",
+  "composer.json",
+  "composer.lock",
+  "**/conftest.py",
+  "tests/utils/**",
+  "utils/tests/**",
+  "scripts/tests/**",
+  "ansible.cfg",
+  "default.env",
+  "meta/**",
+]
+python-roots = ["."]
+base = "origin/main"
+base-proof = "python3 -m utils.tests.base_green infinito-nexus/core {sha}"
+exempt = 'nocheck:\s*mirrored-unit-test\b[ \t\-:]*\S.{19,}'
+self-exempt = 'nocheck:\s*self-covers\b[ \t\-:]*\S.{19,}'
+baseline = "tests/unit/mirror-baseline.txt"
+salt-env = ["lint_scope"]
+
+[[tool.passledger.suite]]
+name = "unit"
+tests = ["tests/unit/**/test*.py"]
+runner-args = [
+    "--import-mode=importlib",
+    "-o", "consider_namespace_packages=true",
+    "-o", "python_functions=",
+    "-o", "python_files=test*.py",
+]
+require-covers = true
+
+[[tool.passledger.suite]]
+name = "integration"
+tests = ["tests/integration/**/test*.py"]
+
+[[tool.passledger.suite]]
+name = "lint"
+tests = ["tests/lint/**/test*.py"]
+
+[[tool.passledger.suite]]
+name = "external"
+tests = ["tests/external/**/test*.py"]
+
+[[tool.passledger.suite]]
+name = "unit-php"
+tests = ["tests/unit/php/**/*Test.php"]
+
+[[tool.passledger.suite]]
+name = "unit-javascript"
+tests = ["tests/unit/javascript/**/*.test.js"]
+
+[[tool.passledger.suite]]
+name = "unit-ruby"
+tests = ["tests/unit/ruby/**/*_test.rb"]
+
+[[tool.passledger.default]]
+test = '^tests/unit/[^/]+/roles/(?P<role>[^/]+)/'
+inputs = [
+    "roles/{role}/**",
+    "tests/unit/*/roles/{role}/**",
+    "utils/**",
+    "group_vars/**",
+    "plugins/**",
+    "library/**",
+    "templates/**",
+]
+
+[[tool.passledger.default]]
+test = '^tests/(?!unit/[^/]+/roles/[^/]+/)'
+inputs = ["**"]
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:python/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>(?!__init__)[^/]+)\.py$'
+test = "tests/unit/python/roles/{role}/files/{dir}test_{stem:snake}.py"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:php/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.php$'
+test = "tests/unit/php/roles/{role}/files/{dir}{stem:pascal}Test.php"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:javascript/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.js$'
+test = "tests/unit/javascript/roles/{role}/files/{dir}{stem}.test.js"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:ruby/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.rb$'
+test = "tests/unit/ruby/roles/{role}/files/{dir}{stem:snake}_test.rb"
+
 [tool.importlinter]
 root_package = "cli"
 

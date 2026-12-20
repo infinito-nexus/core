@@ -1,18 +1,11 @@
 const { test, expect } = require("@playwright/test");
 
-const { gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { gotoOnion } = require("./personas");
+const { adminUsername, base } = require("./_shared");
 const { skipUnlessServiceDisabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
 test.use({ ignoreHTTPSErrors: true });
-
-const base = normalizeBaseUrl(
-  requireDotenvValue(
-    process.env.OPENPROJECT_BASE_URL || process.env.APP_BASE_URL,
-    "OPENPROJECT_BASE_URL or APP_BASE_URL"
-  )
-).replace(/\/$/, "");
-const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 
 const SEEDED_LOGIN = "admin";
 const SEEDED_PUBLISHED_PASSWORD = "admin";

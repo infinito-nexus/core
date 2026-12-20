@@ -74,12 +74,22 @@ if command -v container >/dev/null 2>&1; then
             [ -z "$service_name" ] && continue
             task_states="$(container service ps --no-trunc "$service_name" --format '{{.Name}}|{{.DesiredState}}|{{.CurrentState}}' 2>/dev/null)"
             if printf '%s\n' "$task_states" | awk -F'|' '
-                !seen[$1]++ {
-                    if ($2 ~ /Running/ || $2 ~ /Ready/) pending = 1
-                    else if ($2 ~ /Shutdown/ && $3 ~ /Complete/) done_ok = 1
-                    else bad = 1
+                {
+                    n = ++seen[$1]
+                    if (n == 1) { slots[++count] = $1; desired[$1] = $2; current[$1] = $3 }
+                    else if (n == 2) clean_exit[$1] = ($2 ~ /Shutdown/ && $3 ~ /Complete/)
                 }
-                END { exit (done_ok && !pending && !bad) ? 0 : 1 }'; then
+                END {
+                    for (i = 1; i <= count; i++) {
+                        slot = slots[i]
+                        if (desired[slot] ~ /Shutdown/ && current[slot] ~ /Complete/) done_ok = 1
+                        else if (desired[slot] ~ /Running|Ready/ && clean_exit[slot] &&
+                            current[slot] ~ /^(New|Pending|Allocated|Assigned|Accepted|Preparing|Ready|Starting|Running) .*second/) done_ok = 1
+                        else if (desired[slot] ~ /Running|Ready/) pending = 1
+                        else bad = 1
+                    }
+                    exit (done_ok && !pending && !bad) ? 0 : 1
+                }'; then
                 continue
             fi
             swarm_problems="${swarm_problems:+$swarm_problems
