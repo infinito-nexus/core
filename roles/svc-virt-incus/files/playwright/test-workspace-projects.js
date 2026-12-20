@@ -221,6 +221,32 @@ async function createVm(client, scope, created) {
   return name;
 }
 
+/**
+ * Args:
+ *   workspaces: the workspaces the spec applied.
+ *   steps: function of one workspace returning its cleanup steps, async
+ *     functions run in order.
+ *
+ * Returns:
+ *   Nothing; every step of every workspace runs even after another failed,
+ *   then one AggregateError names every failure.
+ */
+async function cleanEveryWorkspace(workspaces, steps) {
+  const failures = [];
+  for (const workspace of workspaces) {
+    for (const step of steps(workspace)) {
+      try {
+        await step();
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, `${failures.length} cleanup step(s) failed:\n${failures.map((failure) => failure.message).join("\n---\n")}`);
+  }
+}
+
 async function removeVm(client, scope, name, created) {
   await expectSuccess(
     client,
@@ -470,16 +496,15 @@ test.describe.serial("incus workspaces", () => {
     test.setTimeout(resolveTimeout(3 * WORKSPACE_RUN_MS));
     const request = await playwright.request.newContext({ ignoreHTTPSErrors: true });
     try {
-      for (const workspace of applied) {
-        try {
+      await cleanEveryWorkspace(applied, (workspace) => [
+        async () => {
           const client = await clientOf(request, workspace);
           for (const entry of [...created].filter((key) => key.startsWith(`${project(workspace)}/`))) {
             await removeVm(client, project(workspace), entry.split("/")[1], created);
           }
-        } finally {
-          await expectWorkspace(request, workspace, "destroy");
-        }
-      }
+        },
+        () => expectWorkspace(request, workspace, "destroy"),
+      ]);
       expect([...created], "every instance the spec created must be removed").toEqual([]);
     } finally {
       await request.dispose();

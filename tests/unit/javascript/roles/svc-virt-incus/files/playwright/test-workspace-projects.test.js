@@ -6,6 +6,7 @@ const path = require("node:path");
 
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../../..");
 const { loadInternals } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/internals.js"));
+const { plantedCopy } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/plant.js"));
 
 const SILENCE_MS = 300;
 const MARKER = "playwrightfeedc0de";
@@ -138,18 +139,58 @@ function noNote(description) {
   assert.fail(`no address may be skipped, but the probe noted: ${description}`);
 }
 
-const { sshBannerIfAny, expectNoInstanceSsh } = loadInternals(
-  path.join(PROJECT_ROOT, "roles/svc-virt-incus/files/playwright/test-workspace-projects.js"),
-  ["sshBannerIfAny", "expectNoInstanceSsh"],
-  {
-    "node:crypto": require("node:crypto"),
-    "node:https": require("node:https"),
-    "node:net": probeNet,
-    "@playwright/test": { test: playwrightTest, expect },
-    "./timeouts": { resolveTimeout: () => SILENCE_MS },
-  },
-  { URL, Buffer },
-);
+const SPEC = path.join(PROJECT_ROOT, "roles/svc-virt-incus/files/playwright/test-workspace-projects.js");
+
+/**
+ * Args:
+ *   file: the spec file to load, the real one or a planted copy.
+ *
+ * Returns:
+ *   Its `sshBannerIfAny`, `expectNoInstanceSsh` and `cleanEveryWorkspace`.
+ */
+function loadSpec(file) {
+  return loadInternals(
+    file,
+    ["sshBannerIfAny", "expectNoInstanceSsh", "cleanEveryWorkspace"],
+    {
+      "node:crypto": require("node:crypto"),
+      "node:https": require("node:https"),
+      "node:net": probeNet,
+      "@playwright/test": { test: playwrightTest, expect },
+      "./timeouts": { resolveTimeout: () => SILENCE_MS },
+    },
+    { URL, Buffer },
+  );
+}
+
+const { sshBannerIfAny, expectNoInstanceSsh, cleanEveryWorkspace } = loadSpec(SPEC);
+
+/**
+ * Args:
+ *   clean: a `cleanEveryWorkspace` to drive.
+ *
+ * Returns:
+ *   `ran`, every step that started as `<workspace>:<step>`, and `outcome`,
+ *   what the call threw; the first workspace's destroy fails and the second's
+ *   instance removal fails.
+ */
+async function cleanTwoFailing(clean) {
+  const ran = [];
+  const step = (workspace, name, failure) => async () => {
+    ran.push(`${workspace}:${name}`);
+    if (failure) {
+      throw new Error(failure);
+    }
+  };
+  const outcome = await clean(["first", "second"], (workspace) => [
+    step(workspace, "instances", workspace === "second" ? "deleting playwright-1 must succeed" : null),
+    step(workspace, "destroy", workspace === "first" ? "workspace destroy task 5 of ws-first must succeed" : null),
+  ]).then(
+    () => null,
+    (error) => error,
+  );
+  return { ran, outcome };
+}
 
 /**
  * Args:
@@ -280,4 +321,25 @@ test("the host's own sshd and a closed host port do not count as the instance", 
   } finally {
     await hostSshd.close();
   }
+});
+
+test("a failed destroy does not stop the cleanup of the next workspace, and every failure is reported", async () => {
+  const { ran, outcome } = await cleanTwoFailing(cleanEveryWorkspace);
+  assert.deepEqual(ran, ["first:instances", "first:destroy", "second:instances", "second:destroy"]);
+  assert.equal(outcome.name, "AggregateError");
+  assert.equal(outcome.errors.length, 2);
+  assert.match(outcome.message, /workspace destroy task 5 of ws-first must succeed/);
+  assert.match(outcome.message, /deleting playwright-1 must succeed/);
+});
+
+test("a cleanup without a failure throws nothing", async () => {
+  const ran = [];
+  await cleanEveryWorkspace(["first"], (workspace) => [async () => ran.push(workspace)]);
+  assert.deepEqual(ran, ["first"]);
+});
+
+test("negative control: a cleanup that rethrows the first failure leaves the next workspace applied", async () => {
+  const { ran, outcome } = await cleanTwoFailing(loadSpec(plantedCopy(SPEC, "failures.push(error);", "throw error;")).cleanEveryWorkspace);
+  assert.deepEqual(ran, ["first:instances", "first:destroy"]);
+  assert.notEqual(outcome.name, "AggregateError");
 });
