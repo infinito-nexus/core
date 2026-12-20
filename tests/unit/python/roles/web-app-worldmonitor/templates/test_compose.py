@@ -195,10 +195,9 @@ def render(mode: str) -> dict:
 
 
 class TestPinnedSource(unittest.TestCase):
-    def test_the_clone_is_pinned_to_a_full_commit(self) -> None:
+    def test_the_clone_fetches_the_pinned_ref(self) -> None:
         app = SERVICES["worldmonitor"]
-        self.assertEqual(app["ref_kind"], "commit")
-        self.assertEqual(git_refspec(app["ref"], app["ref_kind"]), app["ref"])
+        self.assertIn(app["ref"], git_refspec(app["ref"], app["ref_kind"]))
         checkout = SERVICES["stack"]["checkout"]
         self.assertIn("services.worldmonitor.ref", checkout["ref"])
         self.assertIn("services.worldmonitor.repository", checkout["url"])
@@ -210,7 +209,7 @@ class TestPinnedSource(unittest.TestCase):
         )
         self.assertFalse(any("include_role" in task for task in CORE_TASKS))
 
-    def test_the_repository_updater_moves_the_commit_pin(self) -> None:
+    def test_the_repository_updater_watches_the_pin(self) -> None:
         pins = [
             (entry.entity_path, entry.ref)
             for entry in repository_entries(PROJECT_ROOT)

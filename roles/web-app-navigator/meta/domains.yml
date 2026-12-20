@@ -1,4 +1,4 @@
 ---
 canonical:
-  - slides.{{ DOMAIN_PRIMARY }}
+  - navigator.{{ DOMAIN_PRIMARY }}
 aliases: []
