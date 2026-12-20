@@ -3,31 +3,10 @@
 Runs at deploy time, not in Playwright: the check needs the provider's real
 credential, and a Playwright run would capture it in the trace.
 
-Over ``streamable_http`` it asserts, in order, that the endpoint
-
-1. refuses a caller presenting no credential,
-2. refuses a caller presenting a wrong one,
-3. completes an authenticated ``initialize`` handshake,
-4. advertises exactly the tools the checked-in contract names, and
-5. answers one deterministic read call without an error.
-
-Steps 1 and 2 are what separate a guarded endpoint from one that merely
-happens to be unreachable today. Step 4 is what turns "the metadata says three
-tools" into "the server serves three tools": an upstream that grew a fourth
-fails here rather than in front of a client.
-
-For a provider with no adapter in front of it, step 4 is also the only runtime
-evidence behind ``mutating_tools_enabled: false``, which nothing else enforces
-there: relaxing it to a subset would let an upstream release add a mutating
-tool while the metadata still promises none.
-
-Over ``sse`` the same five assertions hold, driven through a real session:
-the stream is the response channel and the endpoint it announces is the
-request channel.
-
-A provider whose credential is a path segment rather than a header is refused
-by presenting a wrong segment, so the negative probes attack whatever actually
-guards the endpoint.
+The tool list must match exactly, never as a subset: for a provider with no
+adapter in front of it this is the only runtime evidence behind
+``mutating_tools_enabled: false``, so a subset check would let an upstream
+release add a mutating tool while the metadata still promises none.
 
 Environment:
     MCP_URL:            endpoint to probe.

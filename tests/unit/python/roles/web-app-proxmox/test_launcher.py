@@ -5,7 +5,7 @@ import importlib.util
 import ipaddress
 import re
 import unittest
-from unittest import mock
+import unittest.mock
 
 from tests.utils.ansible_assert import assert_task, holds, message
 from utils.cache.files import read_text
@@ -353,7 +353,9 @@ class TestArchitecture(unittest.TestCase):
         self.assertEqual(pins.row_architectures(ROLE.name, ARCHITECTURES), ("amd64",))
         with self.assertRaises(SystemExit):
             pins.row_architectures(ROLE.name, ("arm64",))
-        with mock.patch.object(pins, "get_role_requires_devices", return_value=[]):
+        with unittest.mock.patch.object(
+            pins, "get_role_requires_devices", return_value=[]
+        ):
             self.assertEqual(
                 pins.row_architectures(ROLE.name, ARCHITECTURES), ("amd64",)
             )
