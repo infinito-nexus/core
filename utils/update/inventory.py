@@ -1,5 +1,3 @@
-"""Every pin an updater moves, of every kind, with the line it sits on."""
-
 from __future__ import annotations
 
 import functools
@@ -37,8 +35,7 @@ KINDS = (REPOSITORY, IMAGE, COMPOSE, SOURCE)
 
 @dataclass(frozen=True)
 class Pin:
-    """One pinned value.
-
+    """
     Args:
         kind: one of ``KINDS``.
         path: file that carries the pin.

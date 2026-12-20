@@ -3,12 +3,15 @@ from __future__ import annotations
 import argparse
 import contextlib
 import io
+import os
 import tempfile
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
+from tests.unit.python.utils.update.test_docker_compose import _registry, _write
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
-from utils.update import rolling
+from utils.update import docker, rolling
 from utils.update.docker.selection import version_lines
 from utils.update.inventory import IMAGE, REPOSITORY, SOURCE, iter_pins
 
@@ -154,6 +157,38 @@ class TestInventory(unittest.TestCase):
                 (REPOSITORY, 5, "main", True),
                 (SOURCE, 17, "v3.0.39", True),
             ],
+        )
+
+
+class TestComposeRollingSplit(unittest.TestCase):
+    def _moves(self, pins: str) -> dict[str, str]:
+        split = (
+            "services:\n"
+            "  api:\n"
+            "    image: acme/api:1.0.0 # nocheck: rolling -- follows the edge channel\n"
+            "  worker:\n"
+            "    image: acme/worker:2.0.0\n"
+        )
+        published = {
+            "acme/api": ["1.0.0", "1.0.1"],
+            "acme/worker": ["2.0.0", "2.0.1"],
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / "ops/split.yml", split)
+            with (
+                mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "2"}),
+                _registry(published),
+            ):
+                updates = docker.find_outdated_compose_updates(
+                    root, ["ops/split.yml"], pins
+                )
+        return {update.entry.service: update.latest for update in updates}
+
+    def test_each_run_moves_only_the_pins_of_its_mode(self):
+        self.assertEqual(
+            (self._moves(rolling.FIXED), self._moves(rolling.ROLLING)),
+            ({"worker": "2.0.1"}, {"api": "1.0.1"}),
         )
 
 

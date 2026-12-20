@@ -420,8 +420,7 @@ def _find_in(
 def _find(
     root: Path, ls_remote: _LsRemote, contains: _Contains | None = None
 ) -> list[RepositoryRefUpdate]:
-    """Run :func:`find_outdated_updates` of the fixed run against stand-ins.
-
+    """
     Args:
         root: the repository root holding ``roles/``.
         ls_remote: answers every ``git ls-remote``.

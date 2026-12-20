@@ -1,13 +1,3 @@
-"""Every pin whose upstream moves it is declared rolling, with a reason.
-
-A branch, ``latest`` or a commit that follows the default branch's tip has no
-release an updater could order. The fixed update run skips a pin declared
-``# nocheck: rolling`` and the nightly rolling run moves only those, so an
-undeclared one would land in a pull request labelled with a release level.
-Offline: :mod:`tests.external.update.rolling` checks the declared pins against
-their upstreams.
-"""
-
 from __future__ import annotations
 
 import unittest

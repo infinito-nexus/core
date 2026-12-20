@@ -1,15 +1,3 @@
-"""Fail when a pin declared ``# nocheck: rolling`` has a release to move to.
-
-A rolling pin is the fallback for an upstream that publishes no version an
-updater can order. Once the upstream does publish semver tags, the pin belongs
-on a release: the fixed update run then moves it with a level label the
-patch-only merge can judge, instead of the nightly rolling run moving it with
-none. A failed lookup lists no tag and never fails the test.
-
-Opt-in external test: it reads live repositories and registries and runs only
-under the external suite.
-"""
-
 from __future__ import annotations
 
 import concurrent.futures

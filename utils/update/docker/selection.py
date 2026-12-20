@@ -1,5 +1,3 @@
-"""Where a Docker pin sits, and which pins a run of the image updater moves."""
-
 from __future__ import annotations
 
 import re

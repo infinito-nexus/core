@@ -1,6 +1,3 @@
-"""Offline discovery of the ``(repository, ref)`` pins in
-``roles/*/meta/services.yml`` and ``roles/*/meta/addons/*.yml``."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -22,8 +19,7 @@ NOCHECK_MARKER = "repository-version"
 
 @dataclass(frozen=True)
 class LocatedRef:
-    """One ``(repository, ref)`` declaration and the line its ``ref:`` sits on.
-
+    """
     Args:
         entity_path: path segments of the declaring mapping.
         repository: the upstream repository.
@@ -98,13 +94,14 @@ def suppressed_ref_lines(config_path: Path) -> set[int]:
 
 
 def located_refs(config_path: Path, entity_prefix: tuple[str, ...]) -> list[LocatedRef]:
-    """Return every ``(repository, ref)`` declaration of one file whose
-    ``ref:`` line is found, refs of equal value paired in file order.
-
-    Args:
+    """Args:
         config_path: YAML file to read.
         entity_prefix: path segments prepended to the entity path, so an
             addon's entries stay distinguishable from a service's.
+
+    Returns:
+        Every declaration whose ``ref:`` line is found, refs of equal value
+        paired with their lines in file order.
     """
     data = load_yaml_any(str(config_path), default_if_missing=None)
     if not isinstance(data, dict):
@@ -125,9 +122,7 @@ def located_refs(config_path: Path, entity_prefix: tuple[str, ...]) -> list[Loca
 
 
 def ref_moves(ref: str, entity: dict) -> bool:
-    """Whether *ref* names something its upstream moves: no semver, or a
-    semver-shaped branch.
-
+    """
     Args:
         ref: the pinned ref.
         entity: the mapping that declares it.
@@ -138,9 +133,7 @@ def ref_moves(ref: str, entity: dict) -> bool:
 def iter_declaration_files(
     repo_root: Path,
 ) -> Iterator[tuple[str, Path, tuple[str, ...]]]:
-    """Yield ``(role, file, entity prefix)`` for every ``meta/services.yml``
-    and ``meta/addons/*.yml`` of a maintained role.
-
+    """
     Args:
         repo_root: repository root holding ``roles/``.
     """

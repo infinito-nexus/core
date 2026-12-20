@@ -1,16 +1,6 @@
-"""Rolling pins: pins whose value names something upstream moves under them.
-
-A branch, ``latest`` or a commit that follows the default branch's tip gets
-no release an updater could compare against. Such a pin is declared with
-``# nocheck: rolling`` plus a reason, on the pin's line or the line above. The
-updaters split their work on that declaration: the ``fixed`` run skips every
-declared pin, the ``rolling`` run moves declared pins only, so a pull request
-never mixes a release step with a rolling move.
-"""
-
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from utils.annotations.suppress import is_suppressed_at, marker_reason
 from utils.cache.files import read_text
@@ -29,9 +19,19 @@ PINS_FLAG = "--pins"
 MIN_REASON_CHARS = 10
 
 
-def is_declared(lines: Sequence[str], line: int) -> bool:
-    """Whether the pin on 1-based *line* is declared rolling.
+class LocatedPin(Protocol):
+    @property
+    def config_path(self) -> Path: ...
 
+    @property
+    def line(self) -> int: ...
+
+
+PinT = TypeVar("PinT", bound=LocatedPin)
+
+
+def is_declared(lines: Sequence[str], line: int) -> bool:
+    """
     Args:
         lines: the file's lines.
         line: 1-based line of the pin.
@@ -40,8 +40,7 @@ def is_declared(lines: Sequence[str], line: int) -> bool:
 
 
 def declared_at(path: Path, line: int) -> bool:
-    """:func:`is_declared` for a pin of the file at *path*.
-
+    """
     Args:
         path: file that carries the pin.
         line: 1-based line of the pin.
@@ -50,9 +49,7 @@ def declared_at(path: Path, line: int) -> bool:
 
 
 def declared_reason(lines: Sequence[str], line: int) -> str | None:
-    """The reason the rolling marker of the pin on 1-based *line* states.
-
-    Args:
+    """Args:
         lines: the file's lines.
         line: 1-based line of the pin.
 
@@ -73,9 +70,7 @@ def declared_reason(lines: Sequence[str], line: int) -> str | None:
 
 
 def require(pins: str) -> str:
-    """Return *pins* when it names a mode.
-
-    Args:
+    """Args:
         pins: the run's mode.
 
     Raises:
@@ -87,9 +82,7 @@ def require(pins: str) -> str:
 
 
 def selected(pins: str, declared: bool) -> bool:
-    """Whether an updater run in mode *pins* moves a pin.
-
-    Args:
+    """Args:
         pins: the run's mode, one of ``MODES``.
         declared: whether the pin is declared rolling.
 
@@ -99,9 +92,28 @@ def selected(pins: str, declared: bool) -> bool:
     return declared == (require(pins) == ROLLING)
 
 
-def release_tags(tags: Iterable[str], pinned: str) -> list[str]:
-    """Return the tags that name a release of the pin's own flavor.
+def select(entries: Iterable[PinT], pins: str) -> list[PinT]:
+    """Args:
+        entries: pins carrying their file as ``config_path`` and their
+            1-based ``line``.
+        pins: the run's mode, one of ``MODES``.
 
+    Returns:
+        The entries a run in mode *pins* moves, in their given order.
+
+    Raises:
+        ValueError: *pins* names no mode.
+    """
+    require(pins)
+    return [
+        entry
+        for entry in entries
+        if selected(pins, declared_at(entry.config_path, entry.line))
+    ]
+
+
+def release_tags(tags: Iterable[str], pinned: str) -> list[str]:
+    """
     Args:
         tags: every tag the pin's upstream publishes.
         pinned: the pinned value; one that is no version has no flavor, so
@@ -113,8 +125,7 @@ def release_tags(tags: Iterable[str], pinned: str) -> list[str]:
 
 
 def add_pins_argument(parser: argparse.ArgumentParser) -> None:
-    """Add the required mode flag every updater CLI takes.
-
+    """
     Args:
         parser: the CLI's parser.
     """

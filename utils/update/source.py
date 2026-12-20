@@ -352,15 +352,9 @@ def find_outdated_updates(repo_root: Path, pins: str) -> list[VersionSourceUpdat
     Args:
         repo_root: repository root.
         pins: the run's mode from :data:`utils.update.rolling.MODES`; only
-            the pins :func:`utils.update.rolling.selected` keeps are looked up.
+            the pins :func:`utils.update.rolling.select` keeps are looked up.
     """
-    rolling.require(pins)
-    entries = [
-        entry
-        for entry in collect_entries(repo_root)
-        if rolling.selected(pins, rolling.declared_at(entry.config_path, entry.line))
-    ]
-    return outdated(entries, repo_root)
+    return outdated(rolling.select(collect_entries(repo_root), pins), repo_root)
 
 
 def apply_updates(updates: Iterable[VersionSourceUpdate]) -> list[Path]:

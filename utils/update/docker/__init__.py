@@ -228,8 +228,7 @@ def _registry_cursor(version: str) -> str | None:
 
 
 def find_outdated_updates(repo_root: Path, pins: str) -> list[DockerImageVersionUpdate]:
-    """Return the bumps due for the role pins the run's mode selects.
-
+    """
     Args:
         repo_root: repository root holding ``roles/``.
         pins: the run's mode from :data:`utils.update.rolling.MODES`.
@@ -240,8 +239,7 @@ def find_outdated_updates(repo_root: Path, pins: str) -> list[DockerImageVersion
 def find_outdated_compose_updates(
     repo_root: Path, tracked: Iterable[str], pins: str
 ) -> list[DockerImageVersionUpdate]:
-    """Return the bumps due for the compose pins the run's mode selects.
-
+    """
     Args:
         repo_root: repository root the tracked paths are relative to.
         tracked: repository-relative paths of the tracked files.

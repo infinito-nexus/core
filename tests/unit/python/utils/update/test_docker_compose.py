@@ -359,38 +359,6 @@ class TestComposeDiscovery(unittest.TestCase):
         )
 
 
-class TestComposeRollingSplit(unittest.TestCase):
-    def _moves(self, pins: str) -> dict[str, str]:
-        split = (
-            "services:\n"
-            "  api:\n"
-            "    image: acme/api:1.0.0 # nocheck: rolling -- follows the edge channel\n"
-            "  worker:\n"
-            "    image: acme/worker:2.0.0\n"
-        )
-        published = {
-            "acme/api": ["1.0.0", "1.0.1"],
-            "acme/worker": ["2.0.0", "2.0.1"],
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write(root / "ops/split.yml", split)
-            with (
-                mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "2"}),
-                _registry(published),
-            ):
-                updates = docker.find_outdated_compose_updates(
-                    root, ["ops/split.yml"], pins
-                )
-        return {update.entry.service: update.latest for update in updates}
-
-    def test_each_run_moves_only_the_pins_of_its_mode(self):
-        self.assertEqual(
-            (self._moves(rolling.FIXED), self._moves(rolling.ROLLING)),
-            ({"worker": "2.0.1"}, {"api": "1.0.1"}),
-        )
-
-
 class TestComposeCli(unittest.TestCase):
     def _main(self, *argv: str) -> mock.Mock:
         find = mock.Mock(return_value=[])

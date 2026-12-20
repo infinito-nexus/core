@@ -331,15 +331,10 @@ def find_outdated_updates(repo_root: Path, pins: str) -> list[RepositoryRefUpdat
     Args:
         repo_root: repository root holding ``roles/``.
         pins: the run's mode from :data:`utils.update.rolling.MODES`; only
-            the entries :func:`utils.update.rolling.selected` keeps are
+            the entries :func:`utils.update.rolling.select` keeps are
             looked up.
     """
-    rolling.require(pins)
-    entries = [
-        entry
-        for entry in collect_entries(repo_root)
-        if rolling.selected(pins, rolling.declared_at(entry.config_path, entry.line))
-    ]
+    entries = rolling.select(collect_entries(repo_root), pins)
     repos = sorted({e.repository for e in entries})
     with concurrent.futures.ThreadPoolExecutor(
         max_workers=resolve_max_fetch_workers()
