@@ -19,6 +19,18 @@ if TYPE_CHECKING:
 
     from .roles import Role
 
+LOCK_OPTIONS = {
+    "etcd": ("etcd_endpoints", "etcd_user", "etcd_password_file", "key"),
+    "kubernetes": (
+        "api_server",
+        "api_token_file",
+        "api_ca_file",
+        "namespace",
+        "lease",
+        "pod",
+        "pod_selector",
+    ),
+}
 ENGINE_OPTIONS = {
     "mariadb": (
         "mariadb_defaults_file",
@@ -62,11 +74,19 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         **_from_env("PEERS"),
     )
     add("--peer-template", **_from_env("PEER_TEMPLATE"))
-    add("--etcd-endpoints", **_from_env("ETCD_ENDPOINTS"))
-    add("--etcd-user", **_from_env("ETCD_USER"))
-    add("--etcd-password-file", **_from_env("ETCD_PASSWORD_FILE"))
-    add("--etcd-ca-file", **_from_env("ETCD_CA_FILE", required=False))
-    add("--key", **_from_env("KEY"))
+    add("--lock", choices=tuple(LOCK_OPTIONS), **_from_env("LOCK"))
+    add("--etcd-endpoints", **_from_env("ETCD_ENDPOINTS", False))
+    add("--etcd-user", **_from_env("ETCD_USER", False))
+    add("--etcd-password-file", **_from_env("ETCD_PASSWORD_FILE", False))
+    add("--etcd-ca-file", **_from_env("ETCD_CA_FILE", False))
+    add("--key", **_from_env("KEY", False))
+    add("--api-server", **_from_env("API_SERVER", False))
+    add("--api-token-file", **_from_env("API_TOKEN_FILE", False))
+    add("--api-ca-file", **_from_env("API_CA_FILE", False))
+    add("--namespace", **_from_env("NAMESPACE", False))
+    add("--lease", **_from_env("LEASE", False))
+    add("--pod", **_from_env("POD", False))
+    add("--pod-selector", **_from_env("POD_SELECTOR", False))
     add("--port", type=int, **_from_env("PORT"))
     add("--mariadb-defaults-file", **_from_env("MARIADB_DEFAULTS_FILE", False))
     add("--mariadb-socket", **_from_env("MARIADB_SOCKET", False))
@@ -83,13 +103,19 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     add("--ldap-bind-dn", **_from_env("LDAP_BIND_DN", False))
     add("--ldap-bind-password-file", **_from_env("LDAP_BIND_PASSWORD_FILE", False))
     args = parser.parse_args(argv)
-    missing = [
-        "--" + option.replace("_", "-")
-        for option in ENGINE_OPTIONS[args.engine]
-        if not getattr(args, option)
-    ]
-    if missing:
-        parser.error(f"engine {args.engine} requires: {', '.join(missing)}")
+    for kind, name, known in (
+        ("engine", args.engine, ENGINE_OPTIONS),
+        ("lock", args.lock, LOCK_OPTIONS),
+    ):
+        if name not in known:
+            parser.error(f"unknown {kind} {name!r}; known: {', '.join(known)}")
+        missing = [
+            "--" + option.replace("_", "-")
+            for option in known[name]
+            if not getattr(args, option)
+        ]
+        if missing:
+            parser.error(f"{kind} {name} requires: {', '.join(missing)}")
     if args.seed_port and not args.seed_relay:
         parser.error("--seed-port requires --seed-relay")
     return args

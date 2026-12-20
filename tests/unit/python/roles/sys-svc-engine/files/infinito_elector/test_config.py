@@ -13,11 +13,24 @@ COMMON = {
     "ELECTOR_HOST_ID": "m1",
     "ELECTOR_PEERS": "m1,m2",
     "ELECTOR_PEER_TEMPLATE": "mariadb-{host}",
+    "ELECTOR_PORT": "8009",
+}
+ETCD = {
+    "ELECTOR_LOCK": "etcd",
     "ELECTOR_ETCD_ENDPOINTS": "https://etcd-m1:2379",
     "ELECTOR_ETCD_USER": "mariadb-elector",
     "ELECTOR_ETCD_PASSWORD_FILE": "/run/secrets/etcd",
     "ELECTOR_KEY": "/infinito/mariadb/writer",
-    "ELECTOR_PORT": "8009",
+}
+KUBERNETES = {
+    "ELECTOR_LOCK": "kubernetes",
+    "ELECTOR_API_SERVER": "https://kubernetes.default.svc",
+    "ELECTOR_API_TOKEN_FILE": "/run/token",
+    "ELECTOR_API_CA_FILE": "/run/ca.crt",
+    "ELECTOR_NAMESPACE": "svc-db-mariadb",
+    "ELECTOR_LEASE": "mariadb-writer",
+    "ELECTOR_POD": "mariadb-0",
+    "ELECTOR_POD_SELECTOR": "app=mariadb",
 }
 MARIADB = {
     "ELECTOR_MARIADB_DEFAULTS_FILE": "/etc/elector.cnf",
@@ -50,25 +63,25 @@ def _rejected(env) -> bool:
 
 class TestParseArgs(unittest.TestCase):
     def test_mariadb_reads_every_option_from_env(self) -> None:
-        args = _parse({**COMMON, **MARIADB})
+        args = _parse({**COMMON, **ETCD, **MARIADB})
         self.assertEqual(args.etcd_endpoints, "https://etcd-m1:2379")
         self.assertEqual(args.port, 8009)
         self.assertEqual(args.key, "/infinito/mariadb/writer")
         self.assertEqual(args.mariadb_socket, "/run/mysqld/mysqld.sock")
 
     def test_openldap_reads_every_option_from_env(self) -> None:
-        args = _parse({**COMMON, **OPENLDAP, "ELECTOR_ENGINE": "openldap"})
+        args = _parse({**COMMON, **ETCD, **OPENLDAP, "ELECTOR_ENGINE": "openldap"})
         self.assertEqual(args.ldap_database_dn, "olcDatabase={1}mdb,cn=config")
 
     def test_every_deployment_setting_is_required(self) -> None:
-        for name in (*COMMON, *MARIADB):
+        for name in (*COMMON, *ETCD, *MARIADB):
             with self.subTest(missing=name):
-                env = {**COMMON, **MARIADB}
+                env = {**COMMON, **ETCD, **MARIADB}
                 del env[name]
                 self.assertTrue(_rejected(env))
 
     def test_a_seed_port_needs_the_seed_relay(self) -> None:
-        env = {**COMMON, **MARIADB, "ELECTOR_SEED_PORT": "4444"}
+        env = {**COMMON, **ETCD, **MARIADB, "ELECTOR_SEED_PORT": "4444"}
         self.assertTrue(_rejected(env))
         relay = "/opt/db-elector/seed_relay.py"
         args = _parse({**env, "ELECTOR_SEED_RELAY": relay})
@@ -77,17 +90,24 @@ class TestParseArgs(unittest.TestCase):
     def test_openldap_settings_are_required_for_openldap(self) -> None:
         for name in OPENLDAP:
             with self.subTest(missing=name):
-                env = {**COMMON, **OPENLDAP, "ELECTOR_ENGINE": "openldap"}
+                env = {**COMMON, **ETCD, **OPENLDAP, "ELECTOR_ENGINE": "openldap"}
                 del env[name]
                 self.assertTrue(_rejected(env))
 
-    def test_no_lock_backend_choice(self) -> None:
-        with (
-            contextlib.redirect_stderr(io.StringIO()),
-            self.assertRaises(SystemExit),
-            mock.patch.dict(os.environ, {**COMMON, **MARIADB}, clear=True),
-        ):
-            parse_args(["--lock", "kubernetes"])
+    def test_the_lock_backend_has_no_default(self) -> None:
+        self.assertTrue(_rejected({**COMMON, **MARIADB}))
+        self.assertTrue(
+            _rejected({**COMMON, **ETCD, **MARIADB, "ELECTOR_LOCK": "zookeeper"})
+        )
+
+    def test_kubernetes_needs_its_own_options_and_none_of_etcd(self) -> None:
+        args = _parse({**COMMON, **KUBERNETES, **MARIADB})
+        self.assertIsNone(args.etcd_endpoints)
+        for name in KUBERNETES:
+            with self.subTest(missing=name):
+                env = {**COMMON, **KUBERNETES, **MARIADB}
+                del env[name]
+                self.assertTrue(_rejected(env))
 
 
 if __name__ == "__main__":

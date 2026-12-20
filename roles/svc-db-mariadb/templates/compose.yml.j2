@@ -24,6 +24,7 @@
       ELECTOR_HOST_ID: "{{ db_instance.host_id }}"
       ELECTOR_PEERS: "{{ _db.instances | map(attribute='host_id') | join(',') }}"
       ELECTOR_PEER_TEMPLATE: "{{ MARIADB_ELECTOR_PEER_TEMPLATE }}"
+      ELECTOR_LOCK: "etcd"
       ELECTOR_ETCD_ENDPOINTS: "{{ ETCD_CLIENT_ENDPOINTS }}"
       ELECTOR_ETCD_USER: "{{ MARIADB_ELECTOR_ETCD_USER }}"
       ELECTOR_KEY: "{{ MARIADB_ELECTOR_ETCD_KEY }}"

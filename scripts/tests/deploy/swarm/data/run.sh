@@ -88,4 +88,4 @@ ansible-playbook \
 	"${REPO_ROOT}/playbooks/failover/failover-checker.yml"
 
 read -ra only_args <<<"${FAILOVER_ONLY:-}"
-python3 -m utils.failover run --engine "${engine}" --junit "${FAILOVER_JUNIT}" ${FAILOVER_ONLY:+--only "${only_args[@]}"}
+python3 -m utils.failover run --mode swarm --engine "${engine}" --junit "${FAILOVER_JUNIT}" ${FAILOVER_ONLY:+--only "${only_args[@]}"}

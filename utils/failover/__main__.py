@@ -3,9 +3,9 @@
 ``python -m utils.failover lab-overrides --out <file>`` writes the lab-size
 inventory override, filtered to roles and services that exist.
 
-``python -m utils.failover run --engine <name> --junit <file>`` runs every
-scenario that applies to the engine against the Swarm lab named by the
-topology environment (``SWARM_LAB_MANAGERS``, ``SWARM_LAB_WORKERS``,
+``python -m utils.failover run --mode <mode> --engine <name> --junit <file>`` runs every
+scenario that applies to the engine against the lab of ``--mode``. The Swarm
+lab is named by the topology environment (``SWARM_LAB_MANAGERS``, ``SWARM_LAB_WORKERS``,
 ``SWARM_LAB_NETWORK`` and the ``INFINITO_SWARM_*_IP`` addresses exported by
 the lab topology script). The cases that redeploy find the lab inventory under
 ``INFINITO_INVENTORY_DIR``. ``--only`` restricts the run to named scenarios;
@@ -28,6 +28,7 @@ from utils.failover.procedures import Env, run_scenario
 from utils.failover.scenarios import PARTS, scenarios_for
 from utils.failover.swarm import SwarmLab, filter_lab_overrides, load_lab_sizes
 from utils.failover.targets import ENGINES, RECLONE_CEILING_S
+from utils.modes import SWARM
 from utils.tests.swarm.matrix import _DEFAULT_INVENTORY_DIR
 
 _IP_KEYS = {
@@ -45,6 +46,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     overrides = sub.add_parser("lab-overrides")
     overrides.add_argument("--out", required=True, type=Path)
     run = sub.add_parser("run")
+    run.add_argument("--mode", required=True, choices=sorted(LABS))
     run.add_argument("--engine", required=True, choices=sorted(ENGINES))
     run.add_argument("--junit", required=True, type=Path)
     run.add_argument("--duration", type=int, default=120)
@@ -83,6 +85,9 @@ def _swarm_lab(engine: str) -> SwarmLab:
     )
 
 
+LABS = {SWARM: _swarm_lab}
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     if args.command == "lab-overrides":
@@ -92,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
 
-    lab = _swarm_lab(args.engine)
+    lab = LABS[args.mode](args.engine)
     env = Env(duration_s=args.duration)
     selected = [
         s

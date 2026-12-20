@@ -4,6 +4,7 @@ import threading
 import unittest
 
 from infinito_elector_src.elector import Elector, FatalError
+from infinito_elector_src.endpoint import Endpoint
 from infinito_elector_src.lock import Lock, LockError
 from infinito_elector_src.roles import ReseedRequired, Role, RoleError
 
@@ -103,6 +104,24 @@ class FakeRole(Role):
 
     def follow(self, writer: str | None) -> None:
         self.followed = writer
+
+
+class FakeEndpoint(Endpoint):
+    def __init__(self, host: str, journal: list) -> None:
+        self.host = host
+        self.journal = journal
+        self.down = False
+
+    def _record(self, event: str) -> None:
+        if self.down:
+            raise LockError("unreachable")
+        self.journal.append((event, self.host))
+
+    def announce(self) -> None:
+        self._record("announce")
+
+    def withdraw(self) -> None:
+        self._record("withdraw")
 
 
 def _pair():
@@ -287,6 +306,44 @@ class TestElection(unittest.TestCase):
         with self.assertRaises(ReseedRequired):
             b.tick()
         self.assertEqual(b.role.followed, "a")
+
+    def _routed(self):
+        clock, store, journal, (a, b) = _pair()
+        for elector in (a, b):
+            elector.endpoint = FakeEndpoint(elector.host_id, journal)
+        return clock, store, journal, a, b
+
+    def test_the_routing_follows_the_promotion(self) -> None:
+        _, _, journal, a, b = self._routed()
+        a.tick()
+        b.tick()
+        self.assertLess(
+            journal.index(("writer", "a")), journal.index(("announce", "a"))
+        )
+        self.assertNotIn(("announce", "b"), journal)
+
+    def test_step_down_is_read_only_then_withdrawn_then_released(self) -> None:
+        _, _, journal, a, _ = self._routed()
+        a.tick()
+        a.step_down()
+        self.assertEqual(
+            journal[-3:],
+            [("read_only", "a"), ("withdraw", "a"), ("release", "a")],
+        )
+
+    def test_a_lost_api_neither_stops_the_writer_nor_the_step_down(self) -> None:
+        clock, store, journal, a, _ = self._routed()
+        a.endpoint.down = True
+        a.tick()
+        self.assertTrue(a.serving_writer())
+        a.endpoint.down = False
+        clock.now = 2
+        a.tick()
+        self.assertIn(("announce", "a"), journal)
+        a.endpoint.down = True
+        a.step_down()
+        self.assertFalse(a.role.is_writable())
+        self.assertIsNone(store.current())
 
     def test_rejects_a_deadline_that_outlives_the_lease(self) -> None:
         clock = Clock()

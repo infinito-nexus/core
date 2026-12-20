@@ -80,7 +80,7 @@ Which instance is primary changes at runtime; the diagram shows manager 1 in tha
 | Engine | Failover | Coordination |
 |---|---|---|
 | Postgres | Patroni, synchronous quorum replication | etcd |
-| MariaDB | Writer elector in [`roles/svc-dcs-etcd/files/python/infinito_elector/`](../../../roles/svc-dcs-etcd/files/python/infinito_elector/elector.py), semi-sync, ranks candidates by `@@gtid_current_pos` | etcd |
+| MariaDB | Writer elector in [`roles/sys-svc-engine/files/python/infinito_elector/`](../../../roles/sys-svc-engine/files/python/infinito_elector/elector.py), semi-sync, ranks candidates by `@@gtid_current_pos` | etcd |
 | OpenLDAP | Writer elector, multi-provider syncrepl with one writable instance | etcd |
 | Redis | Sentinel, one per instance host | Sentinel quorum |
 

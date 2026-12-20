@@ -14,6 +14,7 @@ from .roles import RoleError, choose
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from .endpoint import Endpoint
     from .lock import Lock
     from .roles import Role
 
@@ -41,6 +42,8 @@ class Elector:
         renew_deadline: seconds after the last successful renew at which the
             instance stops writing, whatever the store says.
         retry_seconds: pause between two ticks.
+        endpoint: routing to tell who the writer is; ``None`` when it asks
+            ``GET /writer`` itself.
     """
 
     def __init__(
@@ -53,6 +56,7 @@ class Elector:
         lease_seconds: float = LEASE_SECONDS,
         renew_deadline: float = RENEW_DEADLINE_SECONDS,
         retry_seconds: float = RETRY_SECONDS,
+        endpoint: Endpoint | None = None,
     ) -> None:
         if renew_deadline >= lease_seconds:
             raise ValueError("renew deadline must be shorter than the lease")
@@ -63,6 +67,8 @@ class Elector:
         self.lease_seconds = lease_seconds
         self.renew_deadline = renew_deadline
         self.retry_seconds = retry_seconds
+        self.endpoint = endpoint
+        self.announced = False
         self.holding = False
         self.renewed_at = float("-inf")
         self.writable_seen = False
@@ -88,8 +94,27 @@ class Elector:
         """
         return self.holding and self.writable_seen and self._within_deadline()
 
+    def _announce(self) -> None:
+        if self.endpoint is None or self.announced:
+            return
+        try:
+            self.endpoint.announce()
+        except LockError as error:
+            LOG.warning("clients are not routed here yet: %s", error)
+        else:
+            self.announced = True
+
+    def _withdraw(self) -> None:
+        if self.endpoint is None:
+            return
+        self.announced = False
+        try:
+            self.endpoint.withdraw()
+        except LockError as error:
+            LOG.warning("the next writer takes over the routing: %s", error)
+
     def step_down(self) -> None:
-        """Read-only first, then release.
+        """Read-only first, then withdraw the routing, then release.
 
         Raises:
             FatalError: the engine refused to turn read-only. The lease is
@@ -105,6 +130,7 @@ class Elector:
                 raise FatalError(f"cannot turn read-only: {error}") from error
             was_holding, self.holding = self.holding, False
             if was_holding:
+                self._withdraw()
                 try:
                     self.lock.release()
                 except LockError as error:
@@ -128,6 +154,7 @@ class Elector:
         if renewed:
             self.renewed_at = started
             self._observe_writable()
+            self._announce()
             return
         if renewed is False or not self._within_deadline():
             LOG.warning("lost the writer lease, turning read-only")
@@ -202,6 +229,7 @@ class Elector:
             self.step_down()
             return
         self._observe_writable()
+        self._announce()
         LOG.info("%s is the writer, ranked %s", self.host_id, ranks)
 
     def run(

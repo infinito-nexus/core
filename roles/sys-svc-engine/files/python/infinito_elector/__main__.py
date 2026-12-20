@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from . import LEASE_SECONDS, RENEW_DEADLINE_SECONDS, RETRY_SECONDS
 from .config import build_role, parse_args, read_secret
 from .elector import Elector, FatalError
+from .kubernetes import KubernetesLeaseLock, WriterLabel, api_transport
 from .lock import EtcdLeaseLock, http_transport
 from .roles import RESEED_EXIT_CODE, RESTART_EXIT_CODE, ReseedRequired, RestartRequired
 from .server import serve
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Sequence
 
+    from .endpoint import Endpoint
     from .lock import Lock
     from .roles import Role
 
@@ -42,8 +44,19 @@ def build_donor(
     ).handle
 
 
-def build_lock(args: argparse.Namespace) -> Lock:
-    return EtcdLeaseLock(
+def build_coordination(args: argparse.Namespace) -> tuple[Lock, Endpoint | None]:
+    """The lock, and the routing to tell about the writer when it cannot ask."""
+    if args.lock == "kubernetes":
+        transport = api_transport(
+            args.api_server, args.api_token_file, args.api_ca_file
+        )
+        return (
+            KubernetesLeaseLock(
+                transport, args.namespace, args.lease, args.host_id, ttl=LEASE_SECONDS
+            ),
+            WriterLabel(transport, args.namespace, args.pod_selector, args.pod),
+        )
+    lock = EtcdLeaseLock(
         http_transport(
             [url.strip() for url in args.etcd_endpoints.split(",") if url.strip()],
             ca_file=args.etcd_ca_file or None,
@@ -54,6 +67,7 @@ def build_lock(args: argparse.Namespace) -> Lock:
         user=args.etcd_user,
         password=read_secret(args.etcd_password_file),
     )
+    return lock, None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -64,13 +78,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.getLogger("infinito_elector").info(
         "writer elector for %s starting", args.host_id
     )
+    lock, endpoint = build_coordination(args)
     elector = Elector(
-        build_lock(args),
+        lock,
         build_role(args),
         args.host_id,
         lease_seconds=LEASE_SECONDS,
         renew_deadline=RENEW_DEADLINE_SECONDS,
         retry_seconds=RETRY_SECONDS,
+        endpoint=endpoint,
     )
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
