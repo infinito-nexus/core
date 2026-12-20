@@ -409,6 +409,9 @@ jobs:
     permissions:
       contents: read
       issues: write
+    concurrency:
+      group: update-runner-labels-${{ github.repository }}
+      cancel-in-progress: false
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
