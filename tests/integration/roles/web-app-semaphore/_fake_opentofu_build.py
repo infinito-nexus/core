@@ -70,11 +70,11 @@ if command == "validate":
             print(f'no file exists at "modules/dns/{{name}}"', file=sys.stderr)
             sys.exit(1)
 def required(directory):
-    found = set()
+    found = {{}}
     for path in directory.glob("*.tf.json"):
         block = json.loads(path.read_text()).get("terraform", {{}})
         for spec in block.get("required_providers", {{}}).values():
-            found.add("registry.opentofu.org/" + spec["source"])
+            found["registry.opentofu.org/" + spec["source"]] = spec.get("version")
     return found
 def locked():
     pins, current = {{}}, None
@@ -104,6 +104,14 @@ if args[:2] == ["providers", "mirror"]:
         (out / provider / "index.json").write_text("{{}}")
         with open(os.environ["FAKE_TOFU_LOG"] + ".downloads", "a") as handle:
             handle.write(f"{{provider}} {{version}} {{platform}}\\n")
+if args[:2] == ["providers", "lock"]:
+    pins, wanted, written = locked(), required(cwd), []
+    for provider, version in sorted(wanted.items()):
+        if pins.get(provider, version) != version:
+            print(f"locked provider {{provider}} {{pins[provider]}} does not match configured version constraint {{version}}", file=sys.stderr)
+            sys.exit(1)
+        written += ['provider "' + provider + '" {{', '  version     = "' + version + '"', "}}"]
+    (cwd / ".terraform.lock.hcl").write_text("\\n".join(written) + "\\n")
 if command == "init":
     config = pathlib.Path(os.environ["TF_CLI_CONFIG_FILE"]).read_text()
     mirror = pathlib.Path(re.search(r'path\\s*=\\s*"([^"]+)"', config).group(1))
