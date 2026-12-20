@@ -33,6 +33,9 @@ FROM ${MIROFISH_PYTHON_BASE} AS backend
 ARG MIROFISH_UV_VERSION
 ARG MIROFISH_GUNICORN_VERSION
 ARG MIROFISH_BACKEND_DIR
+ARG MIROFISH_BACKEND_USER
+ARG MIROFISH_BACKEND_UID
+ARG MIROFISH_BACKEND_GID
 
 COPY --from=source /app /app
 
@@ -40,12 +43,13 @@ WORKDIR ${MIROFISH_BACKEND_DIR}
 RUN pip install --no-cache-dir "uv==${MIROFISH_UV_VERSION}" && \
     uv sync --frozen --no-dev && \
     uv pip install --python .venv/bin/python "gunicorn==${MIROFISH_GUNICORN_VERSION}" && \
-    useradd --system --no-create-home --shell /usr/sbin/nologin mirofish && \
+    groupadd --system --gid "${MIROFISH_BACKEND_GID}" "${MIROFISH_BACKEND_USER}" && \
+    useradd --system --uid "${MIROFISH_BACKEND_UID}" --gid "${MIROFISH_BACKEND_GID}" --no-create-home --shell /usr/sbin/nologin "${MIROFISH_BACKEND_USER}" && \
     mkdir -p uploads && \
-    chown -R mirofish:mirofish uploads
+    chown -R "${MIROFISH_BACKEND_UID}:${MIROFISH_BACKEND_GID}" uploads
 
 ENV PATH="${MIROFISH_BACKEND_DIR}/.venv/bin:${PATH}"
-USER mirofish
+USER ${MIROFISH_BACKEND_UID}:${MIROFISH_BACKEND_GID}
 
 FROM ${MIROFISH_NGINX_BASE} AS frontend
 

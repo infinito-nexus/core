@@ -11,7 +11,7 @@
 
 - name: 🧩 Install the remote MCP renderer
   ansible.builtin.copy:
-    src: python/mcp_remote.py
+    src: python/mcp/remote.py
     dest: "{{ mcp_remote_deploy_path }}"
     owner: root
     group: root
@@ -19,7 +19,7 @@
 
 - name: 🔌 Install the MCP call helper the Pi skills run
   ansible.builtin.copy:
-    content: "{{ lookup('file', 'python/mcp_call.py') | regex_replace('^#!/usr/bin/env python3', '#!' ~ ansible_facts.python.executable) }}\n"
+    content: "{{ lookup('file', 'python/mcp/call.py') | regex_replace('^#!/usr/bin/env python3', '#!' ~ ansible_facts.python.executable) }}\n"
     dest: "{{ mcp_remote_call_path }}"
     owner: root
     group: root

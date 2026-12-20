@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm } = require("./personas");
+const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm } = require("./personas");
 
 const baseUrl = normalizeBaseUrl(process.env.APP_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -24,7 +24,7 @@ test("biber: outside administrator and mirofish-user, the gate answers 403 after
       timeout: resolveTimeout(60_000),
     });
 
-    await page.goto(`${baseUrl}/`);
+    await gotoOnion(page, `${baseUrl}/`);
     await expect
       .poll(() => page.url(), { timeout: resolveTimeout(30_000), message: "expected the Keycloak login" })
       .toContain(`${oidcIssuerUrl}/protocol/openid-connect/auth`);

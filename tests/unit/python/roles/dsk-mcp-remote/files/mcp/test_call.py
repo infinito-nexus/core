@@ -8,7 +8,9 @@ from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
 
-SOURCE = PROJECT_ROOT / "roles" / "dsk-mcp-remote" / "files" / "python" / "mcp_call.py"
+SOURCE = (
+    PROJECT_ROOT / "roles" / "dsk-mcp-remote" / "files" / "python" / "mcp" / "call.py"
+)
 SPEC = importlib.util.spec_from_file_location("mcp_call", SOURCE)
 client = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(client)

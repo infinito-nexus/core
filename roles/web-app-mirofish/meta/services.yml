@@ -40,6 +40,13 @@ backend:
   name: mirofish-backend
   uv_version: "0.9.26"
   gunicorn_version: "23.0.0"
+  update:
+    - key: uv_version
+      type: git_tags
+      repository: https://github.com/astral-sh/uv.git
+    - key: gunicorn_version
+      type: git_tags
+      repository: https://github.com/benoitc/gunicorn.git
   threads: 8
   timeout_seconds: 600
   max_rounds: 10

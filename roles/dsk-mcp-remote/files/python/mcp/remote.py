@@ -115,7 +115,8 @@ def validate(servers):
 
 
 def env_name(name):
-    return "INFINITO_MCP_" + name.upper().replace("-", "_") + "_BEARER"
+    prefix = "INFINITO_MCP_"  # nocheck: per-server agent env name, no repo key
+    return prefix + name.upper().replace("-", "_") + "_BEARER"
 
 
 def fingerprint(server):

@@ -23,6 +23,9 @@ MIROFISH_BACKEND_GUNICORN_VERSION: "{{ lookup('config', application_id, 'service
 MIROFISH_BACKEND_THREADS: "{{ lookup('config', application_id, 'services.backend.threads') }}"
 MIROFISH_BACKEND_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.backend.timeout_seconds') }}"
 MIROFISH_BACKEND_DIR: "/app/backend"
+MIROFISH_BACKEND_USER: "{{ lookup('users', 'mirofish').username }}"
+MIROFISH_BACKEND_UID: "{{ lookup('users', 'mirofish').uid }}"
+MIROFISH_BACKEND_GID: "{{ lookup('users', 'mirofish').gid }}"
 MIROFISH_FRONTEND_DIST: "/usr/share/nginx/html"
 
 MIROFISH_SECRET_KEY: "{{ lookup('config', application_id, 'secrets.credentials.secret_key') }}"
@@ -40,7 +43,6 @@ MIROFISH_MCP_SERVICE_KEY: "mirofishmcp"
 MIROFISH_MCP_CONTAINER: "{{ lookup('config', application_id, 'services.mirofishmcp.name') }}"
 MIROFISH_MCP_PORT: "{{ lookup('config', application_id, 'services.mirofishmcp.ports.internal.http') }}"
 MIROFISH_MCP_PATH: "{{ lookup('config', application_id, 'mcp.endpoint.path') }}"
-MIROFISH_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 MIROFISH_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
 MIROFISH_MCP_CONTRACT:
   provider: "{{ application_id }}"

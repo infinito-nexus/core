@@ -9,7 +9,7 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_str
 
-PYTHON_DIR = PROJECT_ROOT / "roles" / "dsk-mcp-remote" / "files" / "python"
+PYTHON_DIR = PROJECT_ROOT / "roles" / "dsk-mcp-remote" / "files" / "python" / "mcp"
 CODEX_MODE = (
     PROJECT_ROOT / "roles" / "dsk-gnt-codex" / "files" / "python" / "codex_mode.py"
 )
@@ -22,7 +22,7 @@ def _load(name, path):
     return module
 
 
-renderer = _load("mcp_remote", PYTHON_DIR / "mcp_remote.py")
+renderer = _load("mcp_remote", PYTHON_DIR / "remote.py")
 codex_mode = _load("codex_mode", CODEX_MODE)
 
 BEARER = "fixture-only-bearer-0123456789"
@@ -31,7 +31,7 @@ SERVER = {
     "url": "https://mirofish.example.org/mcp",
     "bearer": BEARER,
 }
-ENV_NAME = "INFINITO_MCP_MIROFISH_BEARER"
+ENV_NAME = "INFINITO_MCP_MIROFISH_BEARER"  # nocheck: test-fixture
 CALL_COMMAND = "/usr/local/bin/infinito-mcp-call"
 ALL_TARGETS = {"claude": True, "codex": True, "cursor": True, "pi": True}
 
@@ -355,9 +355,8 @@ class ValidationTests(unittest.TestCase):
             renderer.validate([SERVER, SERVER])
 
     def test_bearer_variable_follows_the_name(self):
-        self.assertEqual(
-            renderer.env_name("mirofish-lab"), "INFINITO_MCP_MIROFISH_LAB_BEARER"
-        )
+        expected = "INFINITO_MCP_MIROFISH_LAB_BEARER"  # nocheck: test-fixture
+        self.assertEqual(renderer.env_name("mirofish-lab"), expected)
 
 
 class CodexModeSwitchTests(unittest.TestCase):

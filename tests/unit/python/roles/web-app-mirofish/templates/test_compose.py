@@ -17,6 +17,7 @@ from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
+    ROLE_FILE_META_USERS,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
@@ -25,6 +26,10 @@ APP = "web-app-mirofish"
 ROLE = PROJECT_ROOT / "roles" / APP
 SERVICES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_SERVICES)))
 VARS = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
+USERS = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_USERS)))
+ADAPTER_USERS = load_yaml_str(
+    read_text(str(PROJECT_ROOT / "roles" / "svc-ai-mcp-adapter" / ROLE_FILE_META_USERS))
+)
 DOCKERFILE = read_text(str(ROLE / "files" / "Dockerfile"))
 BUILD_TEMPLATE = "roles/sys-svc-container/templates/build.yml.j2"
 
@@ -79,7 +84,10 @@ def render(mode: str) -> dict:
         "DEPLOYMENT_MODE": mode,
         "swarm": {"registry": REGISTRY},
     }
-    applications = {APP: {"services": SERVICES}}
+    applications = {
+        APP: {"services": SERVICES},
+        "svc-ai-mcp-adapter": {"users": ADAPTER_USERS},
+    }
     real_get = lookup_loader.get
 
     def get(name, *args, **kwargs):
@@ -119,7 +127,6 @@ def render(mode: str) -> dict:
         "MIROFISH_MCP_PORT": SERVICES["mirofishmcp"]["ports"]["internal"]["http"],
         "MIROFISH_MCP_INSTANCE_DIR": "/opt/compose/mirofish/mcp",
         "MIROFISH_MCP_CONTRACT": {"provider": APP},
-        "MIROFISH_MCP_BEARER": "bearer",
         "MIROFISH_MCP_UPSTREAM_KEY": "",
         "MIROFISH_CONTAINER": SERVICES["mirofish"]["name"],
         "MIROFISH_BACKEND_CONTAINER": SERVICES["backend"]["name"],
@@ -130,6 +137,9 @@ def render(mode: str) -> dict:
         "MIROFISH_BACKEND_UV_VERSION": SERVICES["backend"]["uv_version"],
         "MIROFISH_BACKEND_GUNICORN_VERSION": SERVICES["backend"]["gunicorn_version"],
         "MIROFISH_BACKEND_DIR": VARS["MIROFISH_BACKEND_DIR"],
+        "MIROFISH_BACKEND_USER": USERS["mirofish"]["username"],
+        "MIROFISH_BACKEND_UID": USERS["mirofish"]["uid"],
+        "MIROFISH_BACKEND_GID": USERS["mirofish"]["gid"],
         "MIROFISH_FRONTEND_DIST": VARS["MIROFISH_FRONTEND_DIST"],
         "MIROFISH_API_BASE_URL": VARS["MIROFISH_API_BASE_URL"],
         "MIROFISH_REPO_URL": SERVICES["mirofish"]["repository"],
