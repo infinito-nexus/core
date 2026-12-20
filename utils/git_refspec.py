@@ -4,6 +4,23 @@ from utils.digests import COMMIT
 
 REF_KINDS = ("tag", "branch", "commit")
 REF_KIND_KEY = "ref_kind"
+REF_COMMIT_KEY = "ref_commit"
+
+
+def full_commit(sha: str, key: str) -> str:
+    """Args:
+        sha: the declared commit.
+        key: the declaration the error message names.
+
+    Returns:
+        ``sha`` unchanged.
+
+    Raises:
+        ValueError: ``sha`` is no full lowercase 40-hex SHA.
+    """
+    if COMMIT.fullmatch(sha) is None:
+        raise ValueError(f"{key} needs a full 40-hex SHA, got {sha!r}")
+    return sha
 
 
 def git_refspec(ref: str, kind: str) -> str:
@@ -30,9 +47,5 @@ def git_refspec(ref: str, kind: str) -> str:
     if kind == "branch":
         return ""
     if kind == "commit":
-        if COMMIT.fullmatch(ref) is None:
-            raise ValueError(
-                f"{REF_KIND_KEY} 'commit' needs a full 40-hex SHA, got {ref!r}"
-            )
-        return ref
+        return full_commit(ref, f"{REF_KIND_KEY} 'commit'")
     return f"+refs/tags/{ref}:refs/tags/{ref}"

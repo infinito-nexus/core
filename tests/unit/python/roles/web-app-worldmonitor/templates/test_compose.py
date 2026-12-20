@@ -197,7 +197,11 @@ def render(mode: str) -> dict:
 class TestPinnedSource(unittest.TestCase):
     def test_the_clone_fetches_the_pinned_ref(self) -> None:
         app = SERVICES["worldmonitor"]
-        self.assertIn(app["ref"], git_refspec(app["ref"], app["ref_kind"]))
+        self.assertEqual(app["ref_kind"], "tag")
+        self.assertEqual(
+            git_refspec(app["ref"], app["ref_kind"]),
+            f"+refs/tags/{app['ref']}:refs/tags/{app['ref']}",
+        )
         checkout = SERVICES["stack"]["checkout"]
         self.assertIn("services.worldmonitor.ref", checkout["ref"])
         self.assertIn("services.worldmonitor.repository", checkout["url"])
