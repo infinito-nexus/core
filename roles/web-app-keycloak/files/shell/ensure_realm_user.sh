@@ -53,9 +53,18 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   MANAGED="$9"
   CREDENTIAL="$(cat)"
 
+  UUID="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+  LOWER_USERNAME="$(printf "%s" "$USERNAME" | tr "[:upper:]" "[:lower:]")"
+
   find_user() {
     $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email,emailVerified --format csv --noquotes \
-      | awk -F, -v u="$USERNAME" "!found && tolower(\$1) ~ /^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+\$/ && tolower(\$2) == tolower(u) { print; found = 1 }"
+      | sed -En "/^$UUID,/p" \
+      | while IFS=, read -r ROW_ID ROW_NAME ROW_REST || [ -n "$ROW_ID" ]; do
+          if [ -z "${FOUND:-}" ] && [ "$(printf "%s" "$ROW_NAME" | tr "[:upper:]" "[:lower:]")" = "$LOWER_USERNAME" ]; then
+            FOUND=1
+            printf "%s,%s,%s\n" "$ROW_ID" "$ROW_NAME" "$ROW_REST"
+          fi
+        done
   }
 
   ROW="$(find_user)"
@@ -106,11 +115,16 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
     printf "%s" "$CREDENTIAL" \
       | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
     FACTORS="$($KCADM get "users/$USER_ID/credentials" -r "$REALM" --fields id,type --format csv --noquotes \
-      | awk -F, "\$2 != \"password\" && \$1 ~ /^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+\$/ { print \$1 }")"
+      | sed -En "/^$UUID,/p" \
+      | while IFS=, read -r FACTOR_ID FACTOR_TYPE FACTOR_REST || [ -n "$FACTOR_ID" ]; do
+          if [ "$FACTOR_TYPE" != password ]; then
+            printf "%s\n" "$FACTOR_ID"
+          fi
+        done)"
     for FACTOR in $FACTORS; do
       $KCADM delete "users/$USER_ID/credentials/$FACTOR" -r "$REALM"
     done
-    PROVIDERS="$($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes | awk "!/^\[/")"
+    PROVIDERS="$($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes | sed "/^\[/d")"
     for PROVIDER in $PROVIDERS; do
       $KCADM delete "users/$USER_ID/federated-identity/$PROVIDER" -r "$REALM"
     done

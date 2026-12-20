@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -14,6 +15,19 @@ BIBER_ID = "11111111-1111-1111-1111-111111111111"
 ABIBER_ID = "00000000-0000-0000-0000-000000000000"
 NEW_ID = "22222222-2222-2222-2222-222222222222"
 MARK = "infinito_managed"
+KEYCLOAK_IMAGE_TOOLS = (
+    "bash",
+    "cat",
+    "cut",
+    "env",
+    "grep",
+    "head",
+    "id",
+    "sed",
+    "sh",
+    "tail",
+    "tr",
+)
 PASSWORD_ID = "33333333-3333-3333-3333-333333333333"
 OTP_ID = "44444444-4444-4444-4444-444444444444"
 
@@ -88,10 +102,23 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
             stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
             state = Path(tmp) / "state.json"
             state.write_text(json.dumps({"users": users, "calls": []}))
+            tools = Path(tmp) / "bin"
+            tools.mkdir()
+            for tool in KEYCLOAK_IMAGE_TOOLS:
+                (tools / tool).symlink_to(shutil.which(tool))
+            container = Path(tmp) / "container"
+            container.write_text(
+                f"#!{shutil.which('sh')}\n"
+                f"PATH={tools}\n"
+                "export PATH\n"
+                "shift 2\n"
+                'exec sh -c "$@"\n'
+            )
+            container.chmod(container.stat().st_mode | stat.S_IXUSR)
             env = {
                 **os.environ,
                 "STUB_STATE": str(state),
-                "KEYCLOAK_EXEC_CONTAINER": "env",
+                "KEYCLOAK_EXEC_CONTAINER": str(container),
                 "KEYCLOAK_KCADM": str(stub),
                 "KEYCLOAK_REALM": "r",
                 "KEYCLOAK_USERNAME": "biber",
