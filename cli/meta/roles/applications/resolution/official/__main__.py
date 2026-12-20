@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     parser.add_argument("--base", required=True, help="Base revision of the diff.")
-    parser.add_argument("--head", default="HEAD", help="Head revision of the diff.")
+    parser.add_argument("--head", required=True, help="Head revision of the diff.")
     args = parser.parse_args(argv)
     try:
         base = parse_registry(_manifest_at(args.base))

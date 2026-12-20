@@ -114,7 +114,7 @@ done
 
 if ((official_changed)); then
 	official_roles="$(
-		"${PYTHON}" -m cli.meta.roles.applications.resolution.official --base "${base}"
+		"${PYTHON}" -m cli.meta.roles.applications.resolution.official --base "${base}" --head HEAD
 	)" || emit_all
 	for role in ${official_roles}; do
 		seed_roles["${role}"]=1
