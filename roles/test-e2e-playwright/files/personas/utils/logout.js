@@ -129,30 +129,47 @@ async function waitForAnyLogoutCandidate(page, timeoutMs = resolveTimeout(30_000
   return false;
 }
 
-async function tryLogoutViaMenus(page) {
-  // Try every visible trigger — the first match is not necessarily the
-  // one wrapping the logout entry (Bootstrap navbars often render
-  // multiple dropdown toggles).
-  const tried = new Set();
+async function tryLogoutViaMenus(page, tried) {
   for (const triggerLoc of menuTriggerCandidatesOn(page)) {
     const count = await triggerLoc.count().catch(() => 0);
     for (let i = 0; i < count; i++) {
-      const trigger = triggerLoc.nth(i);
-      if (!(await trigger.isVisible().catch(() => false))) continue;
+      const candidate = triggerLoc.nth(i);
+      if (!(await candidate.isVisible().catch(() => false))) continue;
+      const trigger = await candidate.elementHandle({ timeout: resolveTimeout(2_000) }).catch(() => null);
+      if (!trigger) continue;
       const key = await trigger.evaluate((el) => el.outerHTML.slice(0, 200)).catch(() => "");
       if (key && tried.has(key)) continue;
       tried.add(key);
       await trigger.click({ timeout: resolveTimeout(5_000) }).catch(() => {});
-      // Give the dropdown / popover time to render its items.
       await waitForLogoutControl(page, resolveTimeout(1_500));
       if (await tryLogoutFrom(page)) {
         await page.waitForLoadState("domcontentloaded", { timeout: resolveTimeout(30_000) }).catch(() => {});
         return true;
       }
-      // Close again before trying the next trigger so overlay menus do
-      // not stack and hide each other.
       await trigger.click({ timeout: resolveTimeout(2_000) }).catch(() => {});
     }
+  }
+  return false;
+}
+
+/**
+ * Args:
+ *   page: Playwright page on the authenticated surface.
+ *   timeoutMs: hard cap for the whole scan.
+ *   quietMs: the scan stops once no new menu trigger rendered for this long.
+ *
+ * Returns:
+ *   true once a menu revealed a logout control that was clicked.
+ */
+async function tryLogoutViaMenusUntilSettled(page, timeoutMs, quietMs) {
+  const tried = new Set();
+  const deadline = Date.now() + timeoutMs;
+  let quietUntil = Date.now() + quietMs;
+  while (Date.now() < Math.min(deadline, quietUntil)) {
+    const before = tried.size;
+    if (await tryLogoutViaMenus(page, tried)) return true;
+    if (tried.size > before) quietUntil = Date.now() + quietMs;
+    await page.waitForTimeout(POLL_INTERVAL_MS);
   }
   return false;
 }
@@ -214,7 +231,7 @@ async function inAppLogout(page) {
     return;
   }
 
-  if (await tryLogoutViaMenus(page)) {
+  if (await tryLogoutViaMenusUntilSettled(page, resolveTimeout(15_000), resolveTimeout(5_000))) {
     await confirmKeycloakLogoutIfPrompted(page);
     return;
   }
@@ -226,7 +243,7 @@ async function inAppLogout(page) {
       await confirmKeycloakLogoutIfPrompted(page);
       return;
     }
-    if (await tryLogoutViaMenus(page)) {
+    if (await tryLogoutViaMenus(page, new Set())) {
       await confirmKeycloakLogoutIfPrompted(page);
       return;
     }
@@ -256,4 +273,9 @@ async function inAppLogout(page) {
   expect.soft(false, "no in-app logout control reachable on the current authenticated surface").toBe(true);
 }
 
-module.exports = { inAppLogout, confirmKeycloakLogoutIfPrompted, waitForLogoutControl };
+module.exports = {
+  inAppLogout,
+  confirmKeycloakLogoutIfPrompted,
+  waitForLogoutControl,
+  tryLogoutViaMenusUntilSettled,
+};

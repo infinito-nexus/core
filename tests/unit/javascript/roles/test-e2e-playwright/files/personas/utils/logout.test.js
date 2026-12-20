@@ -10,7 +10,7 @@ Module._load = function (request, ...rest) {
 };
 
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../../../..");
-const { confirmKeycloakLogoutIfPrompted, waitForLogoutControl } = require(
+const { confirmKeycloakLogoutIfPrompted, waitForLogoutControl, tryLogoutViaMenusUntilSettled } = require(
   path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/personas/utils/logout.js"),
 );
 
@@ -130,4 +130,60 @@ test("confirm helper returns once Keycloak redirects away without a prompt", asy
   const elapsed = Date.now() - started;
   assert.equal(page.clicks, 0);
   assert.ok(elapsed < 1_000, `must not wait out the confirm window after the redirect, waited ${elapsed}ms`);
+});
+
+function lateAvatarPage({ avatarAfterMs }) {
+  const start = Date.now();
+  const state = { opened: null, loggedOut: false };
+  const toggle = (name) => {
+    state.opened = state.opened === name ? null : name;
+  };
+  const toggleLocator = (name) => ({
+    isVisible: async () => name === "help" || Date.now() - start >= avatarAfterMs,
+    elementHandle: async () => ({
+      evaluate: async () => name,
+      click: async () => toggle(name),
+    }),
+  });
+  const toggles = () => (Date.now() - start >= avatarAfterMs ? ["avatar", "help"] : ["help"]);
+  const menu = {
+    count: async () => toggles().length,
+    nth: (i) => toggleLocator(toggles()[i]),
+  };
+  const none = { count: async () => 0, nth: () => ({}), filter: () => none };
+  const logout = {
+    count: async () => 1,
+    nth: () => ({
+      isVisible: async () => state.opened === "avatar",
+      click: async () => { state.loggedOut = true; },
+    }),
+  };
+  return {
+    state,
+    locator: (selector) => (selector.includes("#user-icon-btn") ? menu : none),
+    getByRole: (role, { name }) => (role === "menuitem" && name.test("Log out") ? logout : none),
+    waitForTimeout: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    waitForLoadState: async () => {},
+  };
+}
+
+test("menu scan finds the account menu whose toggle renders after the help toggle", async () => {
+  const page = lateAvatarPage({ avatarAfterMs: 400 });
+  assert.equal(await tryLogoutViaMenusUntilSettled(page, 10_000, 3_000), true);
+  assert.equal(page.state.loggedOut, true);
+});
+
+test("menu scan keeps waiting for an account toggle that renders after the help menu was tried", async () => {
+  const page = lateAvatarPage({ avatarAfterMs: 2_500 });
+  assert.equal(await tryLogoutViaMenusUntilSettled(page, 10_000, 3_000), true);
+  assert.equal(page.state.loggedOut, true);
+});
+
+test("menu scan gives up once no new toggle renders within the quiet window", async () => {
+  const page = lateAvatarPage({ avatarAfterMs: Infinity });
+  const started = Date.now();
+  assert.equal(await tryLogoutViaMenusUntilSettled(page, 10_000, 1_000), false);
+  const elapsed = Date.now() - started;
+  assert.equal(page.state.loggedOut, false);
+  assert.ok(elapsed < 4_000, `must stop after the quiet window, not the deadline, took ${elapsed}ms`);
 });
