@@ -9,7 +9,7 @@ from cli.meta.roles.applications.resolution.priority.__main__ import (
     priority_roles,
     seed_roles,
 )
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_TASKS_MAIN, ROLE_FILE_VARS_MAIN
 
 
 class TestPriorityRoles(unittest.TestCase):
@@ -32,7 +32,7 @@ class TestPriorityRoles(unittest.TestCase):
     def test_changed_and_new_roles_are_merged_sorted(self) -> None:
         self.roles("web-app-b", "web-app-a")
         result = priority_roles(
-            ["roles/web-app-b/tasks/main.yml"], ["web-app-a"], self.roles_dir
+            [f"roles/web-app-b/{ROLE_FILE_TASKS_MAIN}"], ["web-app-a"], self.roles_dir
         )
         self.assertEqual(result, ["web-app-a", "web-app-b"])
 
@@ -52,13 +52,16 @@ class TestPriorityRoles(unittest.TestCase):
         library_vars = self.roles_dir / "svc-lib" / ROLE_FILE_VARS_MAIN
         library_vars.parent.mkdir(parents=True)
         library_vars.write_text("other: 1\n", encoding="utf-8")
-        paths = ["roles/svc-lib/tasks/main.yml", "roles/gone/tasks/main.yml"]
+        paths = [
+            f"roles/svc-lib/{ROLE_FILE_TASKS_MAIN}",
+            f"roles/gone/{ROLE_FILE_TASKS_MAIN}",
+        ]
         self.assertEqual(priority_roles(paths, [], self.roles_dir), [])
 
     def test_union_above_cap_falls_back_to_new_roles_only(self) -> None:
         names = [f"web-app-r{i:02d}" for i in range(PRIORITY_CAP)]
         self.roles(*names, "web-app-new")
-        paths = [f"roles/{name}/tasks/main.yml" for name in names]
+        paths = [f"roles/{name}/{ROLE_FILE_TASKS_MAIN}" for name in names]
         self.assertEqual(
             priority_roles(paths, ["web-app-new"], self.roles_dir), ["web-app-new"]
         )
@@ -66,7 +69,7 @@ class TestPriorityRoles(unittest.TestCase):
     def test_union_at_cap_keeps_everything(self) -> None:
         names = [f"web-app-r{i:02d}" for i in range(PRIORITY_CAP - 1)]
         self.roles(*names, "web-app-new")
-        paths = [f"roles/{name}/tasks/main.yml" for name in names]
+        paths = [f"roles/{name}/{ROLE_FILE_TASKS_MAIN}" for name in names]
         result = priority_roles(paths, ["web-app-new"], self.roles_dir)
         self.assertEqual(len(result), PRIORITY_CAP)
 
