@@ -26,7 +26,12 @@ fields = dict(a.split("=", 1) for a in args if "=" in a)
 if os.environ.get("STUB_FAIL_QUERY") and args[:2] == ["get", "users"] and "q" in fields:
     json.dump(state, open(state_path, "w"))
     sys.exit(1)
-marks = {{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
+if os.environ.get("STUB_FAIL_LINKS") and args[0] == "get" and args[1].endswith(
+    "/federated-identity"
+):
+    json.dump(state, open(state_path, "w"))
+    sys.exit(1)
+marks ={{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
 path = args[1].split("/")
 owner = next((u for u in state["users"] if len(path) > 2 and u["id"] == path[1]), None)
 if owner is not None and path[2] == "logout":
@@ -184,6 +189,22 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.users[0]["sessions"], 2)
         self.assertEqual(self.users[0]["links"], ["github"])
+        self.assertEqual(self._touched(calls), [])
+
+    def test_a_failing_link_listing_aborts_before_marking_the_account(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "sessions": 2,
+                "links": ["github"],
+            }
+        ]
+        result, calls = self._run(users, STUB_FAIL_LINKS="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.users[0]["links"], ["github"])
+        self.assertFalse(self._marked(BIBER_ID))
         self.assertEqual(self._touched(calls), [])
 
     def test_squatted_account_with_foreign_email_is_refused(self) -> None:

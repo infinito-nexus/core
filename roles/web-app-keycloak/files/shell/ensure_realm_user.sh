@@ -96,7 +96,8 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
 
   if [ "$ADOPTED" = true ]; then
     $KCADM create "users/$USER_ID/logout" -r "$REALM"
-    for PROVIDER in $($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes); do
+    PROVIDERS="$($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes)"
+    for PROVIDER in $PROVIDERS; do
       $KCADM delete "users/$USER_ID/federated-identity/$PROVIDER" -r "$REALM"
     done
     echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): sessions ended, linked identity providers removed"
