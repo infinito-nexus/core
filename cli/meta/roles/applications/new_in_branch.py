@@ -1,10 +1,9 @@
-"""Print application roles new on this branch (in its Git tree, staged or untracked but not ignored, and absent under roles/ at a ref, default origin/main); empty when the ref is unresolvable."""
+"""Application roles new on this branch (in its Git tree, staged or untracked but not ignored, and absent under roles/ at a ref); empty when the ref is unresolvable."""
 
 from __future__ import annotations
 
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 from utils.cache.files import read_text
@@ -84,14 +83,3 @@ def new_application_roles(roles_dir: Path, ref: str = "origin/main") -> list[str
     return sorted(
         name for name in branch - present if declares_application_id(roles_dir / name)
     )
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    ref = args[0] if args else "origin/main"
-    print(" ".join(new_application_roles(Path("roles"), ref)))
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

@@ -124,25 +124,11 @@ jobs:
         run: bash scripts/github/resolve/pr_affected_roles.sh
 
   resolve-priority:
-    name: ⭐ Resolve changed and new role priority
     needs:
       - detect-pr-scope
       - validation
     if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
-    runs-on: ubuntu-26.04
-    outputs:
-      priority: ${{ steps.resolve.outputs.priority }}
-    steps:
-      - name: ⬇️ Checkout (full history)
-        uses: actions/checkout@v7.0.0
-        with:
-          fetch-depth: 0
-
-      - id: resolve
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "priority=$(bash scripts/meta/resolve/diff/priority_roles.sh)" >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/call-resolve-priority.yml
 
   ci-orchestrator:
     needs:
