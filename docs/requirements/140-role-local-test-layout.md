@@ -15,7 +15,7 @@ As a contributor changing one role, I want every test that concerns only that ro
 ## Decisions (operator-confirmed 2026-12-06; do not re-litigate)
 
 1. **Kind, then language.** `roles/<role>/tests/{unit,integration,lint,e2e}/<lang>/`. Rejected: language first, because gates and budgets are per kind; flat with name suffixes, because runners would filter by name and the folder lint fires early.
-2. **Every single-role test moves, of every kind.** A test belongs to a role if and only if everything it covers lies inside `roles/<role>/`. Cross-role tests (`tests/integration/roles/meta/`, `naming/`, `when/`, repository lints) stay under `tests/`. Rejected: unit tests only, and unit plus integration with lints kept central, because both leave ownership split.
+2. **Every single-role test moves, of every kind.** A test belongs to the role whose folder under `tests/` holds it; `covers:` values in other roles are dependencies on their interfaces and do not keep it under `tests/` (operator pick on decision 8cc937eb, 2026-12-20). Python shared by several roles moves out of one role's `files/` under [160](160-shared-role-code-in-one-module.md). Cross-role tests (`tests/integration/roles/meta/`, `naming/`, `when/`, repository lints) stay under `tests/`. Rejected: unit tests only, and unit plus integration with lints kept central, because both leave ownership split.
 3. **Unit-test duty for `py`, `php`, `js`, `rb`, `sh` and script templates `*.<ext>.j2`, existing gaps on a shrink-only baseline.** Shell is tested through pytest with a subprocess. Rejected: excluding templates, a hard fail without baseline, bats for shell.
 4. **E2E moves to `tests/e2e/playwright/` and `tests/e2e/cli/`.** Rejected: keeping them under `files/`, which splits a role's tests across two places.
 5. **Selector first, then `git mv` per kind.** The move lands after [141](141-fingerprint-test-selection-with-passledger.md) is integrated. Rejected: moving first, role by role, big bang in one commit.
@@ -79,7 +79,7 @@ flowchart TD
 
 - [ ] `tests/lint/filesystem/test_mirrored_unit_tests.py` maps `roles/<role>/files/<rel>` to `roles/<role>/tests/unit/<lang>/files/<rel>`, keeps the `nocheck: mirrored-unit-test` exemption, and still fails a file that carries both a test and an exemption.
 - [ ] The unit-test duty covers `*.py`, `*.php`, `*.js`, `*.rb`, `*.sh` and `*.<ext>.j2` script templates; existing gaps are listed in a baseline file the lint fails on when an entry is added or when a listed file gained a test.
-- [ ] A layout lint fails a test under `tests/` whose path names a single existing role, and a test under `roles/<role>/tests/` that names a file of another role in its `covers:` header.
+- [ ] A layout lint fails a test under `tests/` whose path names a single existing role and names its role-local path, a path under `roles/<role>/tests/` outside the kind and language grammar, and a reference to an old test location outside the requirement history.
 - [ ] `tests/lint/filesystem/test_init_files.py` and `tests/lint/repository/structure/test_prefix_grouped_files.py` pass on the new layout.
 
 ### Hand-over

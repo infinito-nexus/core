@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
+KEEP_MARKER = "nocheck: test-layout"
 KINDS = ("unit", "integration", "lint", "external", "e2e")
 LANGUAGES = {
     "python": (".py",),
@@ -115,7 +116,12 @@ def _name_error(language: str, name: str) -> str | None:
     if language not in TEST_NAMES:
         return None
     for other, suffixes in LANGUAGES.items():
-        if other != language and name.endswith(suffixes) and _is_test_name(other, name):
+        if (
+            other != language
+            and other in TEST_NAMES
+            and name.endswith(suffixes)
+            and _is_test_name(other, name)
+        ):
             return f"a {other} test belongs below {other}/, not {language}/"
     return None
 

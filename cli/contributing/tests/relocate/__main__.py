@@ -3,9 +3,10 @@ from __future__ import annotations
 import argparse
 from typing import TYPE_CHECKING
 
-from cli.contributing.tests.relocate.plan import deepen, depth, moves, retarget
+from cli.contributing.tests.relocate.plan import deepen, depth, moves, retargeter
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import repository_files
+from utils.tests.layout import KEEP_MARKER
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -56,14 +57,15 @@ def main(argv: list[str] | None = None) -> int:
             if deeper != text:
                 target.write_text(deeper, encoding="utf-8")
     moved = set(plan.values())
+    rewrite = retargeter(plan)
     for rel in sorted({plan.get(rel, rel) for rel in rels}):
         if rel.startswith(HISTORY):
             continue
         path = PROJECT_ROOT / rel
         text = _text(path) if path.is_file() else None
-        if text is None:
+        if text is None or KEEP_MARKER in text:
             continue
-        rewritten = retarget(text, plan)
+        rewritten = rewrite(text)
         if rewritten != text:
             path.write_text(rewritten, encoding="utf-8")
     print(f"moved {len(moved)} files")

@@ -1,3 +1,4 @@
+# nocheck: test-layout -- fixtures spell old test locations on purpose
 import unittest
 
 from utils.tests.layout import layout_error, misplaced, relocation
@@ -91,6 +92,9 @@ class TestLayoutError(unittest.TestCase):
 
     def test_a_fixture_of_another_language_passes(self):
         self.assertIsNone(layout_error("roles/r/tests/unit/python/fixtures/panel.js"))
+
+    def test_a_shell_fixture_beside_python_tests_passes(self):
+        self.assertIsNone(layout_error("roles/r/tests/unit/python/files/run.sh"))
 
     def test_paths_outside_role_tests_are_ignored(self):
         self.assertIsNone(layout_error("roles/r/files/python/a.py"))

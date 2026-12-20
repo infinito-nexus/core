@@ -1,3 +1,4 @@
+# nocheck: test-layout -- fixtures spell old test locations on purpose
 import unittest
 
 from cli.contributing.tests.relocate.plan import (
@@ -5,7 +6,7 @@ from cli.contributing.tests.relocate.plan import (
     deepen,
     depth,
     moves,
-    retarget,
+    retargeter,
 )
 
 ROLES = frozenset({"svc-net-tor", "web-app-keycloak"})
@@ -72,29 +73,33 @@ class TestDeepen(unittest.TestCase):
 
 class TestRetarget(unittest.TestCase):
     def setUp(self):
-        self.plan = {
-            "tests/integration/roles/svc-net-tor/sub/test_a.py": "roles/svc-net-tor/tests/integration/python/sub/test_a.py",
-            "roles/web-app-keycloak/files/playwright/spec.js": "roles/web-app-keycloak/tests/e2e/playwright/spec.js",
-        }
+        self.rewrite = retargeter(
+            {
+                "tests/integration/roles/svc-net-tor/sub/test_a.py": "roles/svc-net-tor/tests/integration/python/sub/test_a.py",
+                "roles/web-app-keycloak/files/playwright/spec.js": "roles/web-app-keycloak/tests/e2e/playwright/spec.js",
+            }
+        )
 
     def test_rewrites_a_directory_reference(self):
         self.assertEqual(
-            retarget(
-                "make test test_paths=tests/integration/roles/svc-net-tor/sub",
-                self.plan,
+            self.rewrite(
+                "make test test_paths=tests/integration/roles/svc-net-tor/sub"
             ),
             "make test test_paths=roles/svc-net-tor/tests/integration/python/sub",
         )
 
     def test_rewrites_a_file_reference(self):
         self.assertEqual(
-            retarget("see roles/web-app-keycloak/files/playwright/spec.js", self.plan),
+            self.rewrite("see roles/web-app-keycloak/files/playwright/spec.js"),
             "see roles/web-app-keycloak/tests/e2e/playwright/spec.js",
         )
 
     def test_leaves_a_longer_role_name_alone(self):
         text = "tests/integration/roles/svc-net-tor-bridge/sub/test_b.py"
-        self.assertEqual(retarget(text, self.plan), text)
+        self.assertEqual(self.rewrite(text), text)
+
+    def test_an_empty_plan_keeps_the_text(self):
+        self.assertEqual(retargeter({})("tests/lint/roles/x"), "tests/lint/roles/x")
 
 
 if __name__ == "__main__":

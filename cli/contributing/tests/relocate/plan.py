@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from utils.tests.layout import LANGUAGES, misplaced
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
 
 _PARENTS = re.compile(r"(Path\(__file__\)(?:\.resolve\(\))?\.parents\[)(\d+)(\])")
 _PHP_DIRNAME = re.compile(r"(dirname\(__DIR__,\s*)(\d+)(\))")
@@ -80,20 +80,23 @@ def deepen(text: str, suffix: str, delta: int) -> str:
     return text
 
 
-def retarget(text: str, plan: Mapping[str, str]) -> str:
+def retargeter(plan: Mapping[str, str]) -> Callable[[str], str]:
     """
     Args:
-        text: any tracked text file.
         plan: the moves of :func:`moves`.
 
     Returns:
-        the text with every directory prefix of a moved test rewritten to its
-        role-local directory, longest prefix first.
+        a function that rewrites every directory prefix of a moved test in a
+        text to its role-local directory, longest prefix first.
     """
-    for old, new in _prefixes(plan):
-        if old in text:
-            text = re.sub(rf"{re.escape(old)}(?=[/\s'\"`)\]:,]|$)", new, text)
-    return text
+    pairs = dict(_prefixes(plan))
+    if not pairs:
+        return lambda text: text
+    pattern = re.compile(
+        "(" + "|".join(re.escape(old) for old in pairs) + r")(?=[/\s'\"`)\]:,]|$)",
+        re.MULTILINE,
+    )
+    return lambda text: pattern.sub(lambda match: pairs[match[1]], text)
 
 
 def _prefixes(plan: Mapping[str, str]) -> list[tuple[str, str]]:

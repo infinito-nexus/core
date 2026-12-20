@@ -1,10 +1,11 @@
+# nocheck: test-layout -- the reference pattern spells the old test locations
 from __future__ import annotations
 
 import re
 import unittest
 
 from utils.cache.files import read_text, repository_files
-from utils.tests.layout import LANGUAGES, layout_error, misplaced
+from utils.tests.layout import KEEP_MARKER, layout_error, misplaced
 
 from . import PROJECT_ROOT
 
@@ -25,9 +26,6 @@ REFERENCE_SUFFIXES = (
     ".ini",
     ".md",
 )
-SOURCE_SUFFIXES = tuple(
-    suffix for suffixes in LANGUAGES.values() for suffix in suffixes
-)
 REFERENCE_NAMES = frozenset({"Makefile"})
 HISTORY = ("docs/requirements/", "docs/architecture/decisions/", "CHANGELOG")
 _ROLE_ALTERNATION = "|".join(
@@ -37,8 +35,6 @@ _OLD_REFERENCE = re.compile(
     rf"tests/(?:unit/(?:python|php|javascript|ruby)/|integration/|lint/)roles/(?:{_ROLE_ALTERNATION})\b"
     r"|files/playwright\b|files/test/"
 )
-_COVERS = re.compile(r"^\s*(?:#|//|\*)\s*covers:\s*(?P<values>.*)$", re.MULTILINE)
-_COVERED_ROLE = re.compile(r"(?:^|\s)roles/(?P<role>[^/\s]+)/")
 
 
 def _references(rel: str) -> bool:
@@ -78,7 +74,7 @@ class TestRoleLocalTests(unittest.TestCase):
             if rel.startswith(HISTORY) or not _references(rel):
                 continue
             text = read_text(str(PROJECT_ROOT / rel))
-            if "roles/" not in text and "files/" not in text:
+            if ("roles/" not in text and "files/" not in text) or KEEP_MARKER in text:
                 continue
             hits.extend(
                 f"{rel}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}"
@@ -87,32 +83,6 @@ class TestRoleLocalTests(unittest.TestCase):
         self.assertFalse(
             hits,
             "these name a test location that no longer exists:\n  " + "\n  ".join(hits),
-        )
-
-    def test_a_role_local_test_covers_only_its_role(self) -> None:
-        foreign = []
-        for rel in repository_files():
-            parts = rel.split("/")
-            if (
-                len(parts) < 4
-                or parts[0] != "roles"
-                or parts[2] != "tests"
-                or not rel.endswith(SOURCE_SUFFIXES)
-            ):
-                continue
-            role = parts[1]
-            for match in _COVERS.finditer(read_text(str(PROJECT_ROOT / rel))):
-                others = {
-                    hit.group("role")
-                    for hit in _COVERED_ROLE.finditer(match.group("values"))
-                } - {role}
-                foreign.extend(
-                    f"{rel} covers roles/{other}/" for other in sorted(others)
-                )
-        self.assertFalse(
-            foreign,
-            "a test covering more than its own role is cross-role and lives under tests/:\n  "
-            + "\n  ".join(foreign),
         )
 
 
