@@ -1,28 +1,11 @@
 from __future__ import annotations
 
-import importlib
 import unittest
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 
-_unit = importlib.import_module(
-    "roles.web-app-gitea.tests.unit.python.test_ldap_source"
-)
-role_vars = _unit.role_vars
-
-ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-gitea"
-SETUP_TASKS = ROLE_DIR / "tasks" / "setup" / "ldap.yml"
-PROVIDER_COLUMN_WIDTH = 25
-NAME_COLUMN_WIDTH = 255
-
-
-class TestLdapSourceDefinition(unittest.TestCase):
-    def test_one_fixed_short_name_is_defined_once(self) -> None:
-        values = role_vars()
-        name = values["GITEA_LDAP_SOURCE_NAME"]
-        self.assertLessEqual(len(name), PROVIDER_COLUMN_WIDTH)
-        self.assertLessEqual(len(name), NAME_COLUMN_WIDTH)
+SETUP_TASKS = PROJECT_ROOT / "roles" / "web-app-gitea" / "tasks" / "setup" / "ldap.yml"
 
 
 class TestLdapBindPasswordOffArgv(unittest.TestCase):

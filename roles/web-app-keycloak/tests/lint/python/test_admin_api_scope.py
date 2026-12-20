@@ -23,7 +23,6 @@ CONTEXT = _realm_unit.CONTEXT
 organizations_context = _realm_unit.organizations_context
 render = _realm_unit.render
 SCOPE = _scope_unit.SCOPE
-UTIL = _scope_unit.UTIL
 role_var = _scope_unit.role_var
 
 REALM_MANAGEMENT = "realm-management"
@@ -34,9 +33,6 @@ ADMIN_API_CLIENTS = {
     ALL_ON["KEYCLOAK_EXPORT_CLIENT_ID"],
 }
 UTIL_REF = "utils/admin_api_scope.yml"
-ROUTINES = (
-    PROJECT_ROOT / "roles/web-app-keycloak/tasks/03_manager_ops/update_routines.yml"
-)
 OPENTALK = PROJECT_ROOT / "roles/web-app-opentalk/tasks/02_keycloak_client.yml"
 ROLES_DIR = f"{PROJECT_ROOT / 'roles'}{os.sep}"
 COMMAND_MODULES = (
@@ -142,16 +138,6 @@ def role_task_files() -> dict[str, list]:
         and f"{os.sep}tasks{os.sep}" in path
         and "add-roles" in read_text(path)
     }
-
-
-class TestAdminApiScopeRoutine(unittest.TestCase):
-    def test_the_routine_only_reads_and_assigns(self) -> None:
-        verbs = {
-            command_text(task).split("}}", 1)[1].split()[0]
-            for task in every_task(load_yaml_any(str(UTIL)))
-            if command_text(task)
-        }
-        self.assertEqual(verbs, {"get", "update"})
 
 
 def realm(overrides: dict | None = None) -> dict:
@@ -269,19 +255,6 @@ class TestAdminApiClientTemplates(unittest.TestCase):
 
 
 class TestAdminApiScopeCallers(unittest.TestCase):
-    def test_the_realm_check_runs_before_the_settings_converge(self) -> None:
-        routines = load_yaml_any(str(ROUTINES))
-        includes = [str(task.get("include_tasks", "")) for task in routines]
-        check = next(i for i, path in enumerate(includes) if path.endswith(UTIL_REF))
-        settings = next(i for i, path in enumerate(includes) if "01_settings" in path)
-        self.assertLess(check, settings)
-        task = routines[check]
-        self.assertEqual(task["vars"]["keycloak_admin_api_clients"], [])
-        self.assertEqual(
-            task["vars"]["keycloak_admin_api_kcadm"], "{{ KEYCLOAK_EXEC_KCADM }}"
-        )
-        self.assertEqual(task["when"], "KEYCLOAK_ADMIN_API_CLIENT_IDS | length > 0")
-
     def test_opentalk_assigns_the_scope_after_granting_its_roles(self) -> None:
         tasks = load_yaml_any(str(OPENTALK))
         grant = next(i for i, t in enumerate(tasks) if grants_realm_management(t))

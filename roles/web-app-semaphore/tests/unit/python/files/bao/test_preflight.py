@@ -4,16 +4,31 @@ import contextlib
 import importlib
 import importlib.util
 import io
+import shutil
 import sys
+import tempfile
 import types
 import unittest
 import unittest.mock as mock
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from utils.cache.files import PROJECT_ROOT
 
 PYTHON_DIR = importlib.import_module(
     "roles.web-app-semaphore.tests.unit.python.files._semaphore_fake"
 ).PYTHON_DIR
+fake = importlib.import_module(
+    "roles.web-app-semaphore.tests.unit.python.files.provision._fake_provision"
+)
 PACKAGE = ("cli", "administration", "deploy", "dedicated")
 PLAY = ["python", "-c", "play", "--limit", "host"]
+ERASED = f"tenant/{fake.WORKSPACE}/users/erika"
+PERSON = {
+    "email": "erika.mustermann@example.org",
+    "firstname": "Erika",
+    "lastname": "Mustermann",
+}
 
 
 class OpenBaoPreflightError(Exception):
@@ -84,6 +99,63 @@ class BaoPreflightTests(unittest.TestCase):
         real = importlib.import_module(".".join((*PACKAGE, "openbao")))
         self.assertTrue(callable(real.prepare))
         self.assertTrue(issubclass(real.OpenBaoPreflightError, Exception))
+
+
+class ErasedUserTests(unittest.TestCase):
+    def setUp(self):
+        mount, path = ERASED.split("/", 1)
+        self.platform = fake.FakePlatform({f"{mount}/data/{path}": dict(PERSON)}, {})
+        self.addCleanup(self.platform.stop)
+        directory = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, directory)
+        self.inventory = directory / "inventory.yml"
+        fields = "".join(
+            f"          {field}: {{openbao: '{ERASED}#{field}'}}\n" for field in PERSON
+        )
+        self.inventory.write_text(
+            "all:\n  hosts:\n    host: {}\n  vars:\n    users:\n      erika:\n"
+            + fields,
+            encoding="utf-8",
+        )
+        self.played = []
+
+    def deploy(self):
+        """Returns:
+        The exit code of the pre-flight at the pinned inventory and every
+        line it printed, against the real pre-flight of the core tree and
+        a fake OpenBao.
+        """
+        env = {
+            "INFINITO_SRC_DIR": str(PROJECT_ROOT),
+            "BAO_ADDR": self.platform.origin,
+            "SEMAPHORE_JWT": fake.JWT,
+            "BAO_ROLE": fake.ROLES[0],
+        }
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(sys, "path", list(sys.path)),
+            mock.patch("utils.openbao_client.checked_origin", urlsplit),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = load_preflight().main(
+                [str(self.inventory), *PLAY],
+                env,
+                run=lambda _program, argv, _env: self.played.append(argv),
+            )
+        return code, out.getvalue() + err.getvalue()
+
+    def test_an_erased_user_stops_a_pinned_deploy_naming_the_path_only(self):
+        before, before_output = self.deploy()
+        self.assertEqual(before, 0, before_output)
+        mount, path = ERASED.split("/", 1)
+        del self.platform.secrets[f"{mount}/data/{path}"]
+        code, output = self.deploy()
+        self.assertEqual(code, 1)
+        self.assertEqual(self.played, [PLAY])
+        self.assertIn(ERASED, output)
+        logged = before_output + output
+        self.assertEqual([value for value in PERSON.values() if value in logged], [])
 
 
 if __name__ == "__main__":

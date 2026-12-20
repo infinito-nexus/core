@@ -5,10 +5,13 @@ import importlib.util
 import ipaddress
 import re
 import unittest
+import unittest.mock
 
 from tests.utils.ansible_assert import assert_task, holds, message
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.github.variant import pins
+from utils.github.variant.pools import ARCHITECTURES
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 from ._render import (
@@ -345,6 +348,19 @@ class TestCiRow(unittest.TestCase):
         self.assertFalse(holds(refusal, facts))
         self.assertIn("/dev/kvm", message(refusal, facts))
         self.assertIn("{{ PROXMOX_KVM_GID }}", COMPOSE)
+
+
+class TestArchitecture(unittest.TestCase):
+    def test_the_role_runs_on_amd64_only(self):
+        self.assertEqual(pins.row_architectures(ROLE.name, ARCHITECTURES), ("amd64",))
+        with self.assertRaises(SystemExit):
+            pins.row_architectures(ROLE.name, ("arm64",))
+        with unittest.mock.patch.object(
+            pins, "get_role_requires_devices", return_value=[]
+        ):
+            self.assertEqual(
+                pins.row_architectures(ROLE.name, ARCHITECTURES), ("amd64",)
+            )
 
 
 if __name__ == "__main__":

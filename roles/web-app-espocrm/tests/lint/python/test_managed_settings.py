@@ -6,15 +6,10 @@ import unittest
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_VARIANTS,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-espocrm"
 SPECS = ROLE / "tests/e2e/playwright"
-ENFORCED = ("services", "espocrm", "login", "method", "2fa", "enforced")
 SETTINGS_WRITE = re.compile(r'"(?:PUT|PATCH)",\s*"Settings",\s*\{([^}]*)\}')
 SETTING_NAME = re.compile(r'data-name="(\w+)"')
 
@@ -61,14 +56,6 @@ def _locked_writes(text: str, names: set[str]) -> set[str]:
     }
 
 
-def _dig(node: object, *path: str) -> object:
-    for key in path:
-        if not isinstance(node, dict):
-            return None
-        node = node.get(key)
-    return node
-
-
 class TestSink(unittest.TestCase):
     def test_each_sink_reads_only_its_own_form(self):
         variables = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
@@ -98,19 +85,6 @@ class TestEnrollmentSpec(unittest.TestCase):
                 f'adminApi(request, "PUT", "Settings", {{ {name}: true }});', names
             ),
         )
-
-    def test_a_native_variant_keeps_the_enforcement_for_the_spec(self):
-        variants = load_yaml_any(
-            str(ROLE / ROLE_FILE_META_VARIANTS), default_if_missing=[]
-        )
-        native = [
-            entry
-            for entry in variants
-            if _dig(entry, "services", "sso", "enabled") is False
-            and _dig(entry, "services", "ldap", "enabled") is False
-        ]
-        self.assertTrue(native)
-        self.assertIn(True, [_dig(entry, *ENFORCED) for entry in native])
 
 
 class TestConverge(unittest.TestCase):

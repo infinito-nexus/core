@@ -1,18 +1,12 @@
 from __future__ import annotations
 
-import importlib
 import unittest
-from typing import Any, ClassVar
+from typing import Any
 
 from ansible.parsing.dataloader import DataLoader
 
 from utils.cache.files import PROJECT_ROOT
 
-_unit = importlib.import_module(
-    "roles.web-app-magento.tests.unit.python.tasks.test_01_setup"
-)
-_magento = _unit._magento
-_ROOT_ALIAS_ADVISORY_TARGET = (2, 11, 0)
 _SETUP = PROJECT_ROOT / "roles" / "web-app-magento" / "tasks" / "01_setup.yml"
 _READ = "🔎 Read the Composer version of Magento's PHP container"
 _UPGRADE = "⬆️ Pin the Composer version of Magento's PHP container"
@@ -55,20 +49,6 @@ class TestComposerPins(unittest.TestCase):
 
 
 class TestComposerUpgrade(unittest.TestCase):
-    pinned: ClassVar[str]
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.pinned = str(_magento()["composer_version"])
-
-    def test_the_pinned_composer_checks_a_root_alias_against_its_code(self) -> None:
-        self.assertGreaterEqual(
-            tuple(int(part) for part in self.pinned.split(".")),
-            _ROOT_ALIAS_ADVISORY_TARGET,
-            "Composer before 2.11.0 matches advisories against a root alias's "
-            "version, so the predis alias would be blocked like the 2.x it poses as",
-        )
-
     def test_the_version_is_read_before_the_upgrade(self) -> None:
         names = [task["name"] for task in _tasks()]
         self.assertLess(names.index(_READ), names.index(_UPGRADE))

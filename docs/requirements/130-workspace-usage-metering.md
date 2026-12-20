@@ -67,7 +67,7 @@ With `letsencrypt` the `cafile` is empty and the count likely works. The defect 
 
 - [ ] On a self-signed workspace, `usage: counts the active people of the instance` in `test-workspace-usage.js` passes in compose and swarm, each on clearnet and Tor.
 - [ ] The count targets the workspace's own Keycloak, not the platform's. Unit: a `DOMAIN_PRIMARY` outside `ws-<id>.<zone>` is refused before any call (`test_a_domain_primary_outside_the_workspace_is_refused_with_its_reason` and its control in `tests/unit/python/roles/web-app-keycloak/files/test_usage.py`); every call tunnels to the pinned address with the instance name as SNI and `Host` (`test_the_count_tunnels_to_the_pinned_address_with_the_instance_name` and its control); the live proof is the spec above.
-- [ ] The `usage` run opens no SSH connection, as the [web-app-semaphore README](../../roles/web-app-semaphore/README.md) designs it.
+- [x] The `usage` run opens no SSH connection, as the [web-app-semaphore README](../../roles/web-app-semaphore/README.md) designs it.
 - [ ] With `letsencrypt` the `usage` run behaves as before.
 - [ ] A failing count names its reason in the spec's error. Unit: a missing staged CA, a refused tunnel and a refused certificate each end with their reason on standard error (`test_a_self_signed_host_without_a_staged_ca_is_refused_with_its_reason`, `test_negative_control_a_tunnel_to_the_instance_name_is_refused_with_its_reason`, `test_negative_control_without_the_staged_ca_the_certificate_is_refused`).
 
