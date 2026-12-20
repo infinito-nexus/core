@@ -1,0 +1,69 @@
+---
+state:
+  type: volume
+  name: git_webhook_state
+  backup: false
+  nfs: false
+  mounts:
+    - service: git-webhook
+      target: /data
+
+receiver:
+  type: config
+  source: "{{ [lookup('container', 'web-svc-git-webhook', 'directories.instance'), 'receiver.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: git-webhook
+      target: /app/receiver.py
+
+replay_store:
+  type: config
+  source: "{{ [lookup('container', 'web-svc-git-webhook', 'directories.instance'), 'replay_store.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: git-webhook
+      target: /app/replay_store.py
+
+receiver_statements:
+  type: config
+  source: "{{ [lookup('container', 'web-svc-git-webhook', 'directories.instance'), 'receiver.sql'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: git-webhook
+      target: /app/receiver.sql
+
+# nocheck: config-volume-producer tasks/00_core.yml includes sys-ctl-hlth-git-settings/tasks/utils/clients.yml, which copies this module into the instance's git_forge/ directory
+git_core:
+  type: config
+  source: "{{ [lookup('container', 'web-svc-git-webhook', 'directories.instance'), 'git_forge', 'core.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: git-webhook
+      target: /app/git_forge/core.py
+
+# nocheck: config-volume-producer tasks/00_core.yml includes sys-ctl-hlth-git-settings/tasks/utils/clients.yml, which copies this module into the instance's git_forge/ directory
+git_github:
+  type: config
+  source: "{{ [lookup('container', 'web-svc-git-webhook', 'directories.instance'), 'git_forge', 'github.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: git-webhook
+      target: /app/git_forge/github.py
+
+# nocheck: config-volume-producer tasks/00_core.yml includes sys-ctl-hlth-git-settings/tasks/utils/clients.yml, which copies this module into the instance's git_forge/ directory
+git_gitea:
+  type: config
+  source: "{{ [lookup('container', 'web-svc-git-webhook', 'directories.instance'), 'git_forge', 'gitea.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: git-webhook
+      target: /app/git_forge/gitea.py
+
+# nocheck: config-volume-producer tasks/00_core.yml includes sys-ctl-hlth-git-settings/tasks/utils/clients.yml, which copies this module into the instance's git_forge/ directory
+git_gitlab:
+  type: config
+  source: "{{ [lookup('container', 'web-svc-git-webhook', 'directories.instance'), 'git_forge', 'gitlab.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: git-webhook
+      target: /app/git_forge/gitlab.py

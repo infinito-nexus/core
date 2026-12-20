@@ -6,6 +6,8 @@ data:
   backup: false
   # nocheck: nfs-false-data-loss  Reason: every blob is a proxy copy of an upstream artefact, so a drain costs a re-fetch and loses nothing; the service is pinned to the manager and disabled in swarm
   nfs: false
+  log_files:
+    - log/request.log
   mounts:
     - service: package
       target: &nexus_data /nexus-data

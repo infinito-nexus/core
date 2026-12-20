@@ -1,0 +1,35 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🧩 Load docker and proxy for '{{ application_id }}'"
+  include_role:
+    name: svc-stack
+    tasks_from: consumer.yml
+
+- name: "📋 Put the receiver and its git provider package on the stack host"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "📋 Copy the webhook receiver, its replay store and SQL statements"
+      ansible.builtin.copy: # nocheck: stack-host-consumer (gated by the block's `when: IS_STACK_HOST | bool`)
+        src: "{{ item.value }}"
+        dest: "{{ [GIT_WEBHOOK_INSTANCE_DIR, item.value | basename] | path_join }}"
+        mode: "0444"
+      loop: "{{ GIT_WEBHOOK_APP_FILES | dict2items }}"
+      loop_control:
+        label: "{{ item.value }}"
+      notify: compose-up
+
+    - name: "📋 Copy the git provider package the receiver imports"
+      include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-hlth-git-settings/tasks/utils/clients.yml') }}"
+      vars:
+        git_clients_dest: "{{ GIT_WEBHOOK_INSTANCE_DIR }}"
+        git_clients_notify: [compose-up]
+
+- meta: flush_handlers
+
+- name: "📂 Include the GitHub settings check"
+  include_role:
+    name: sys-ctl-hlth-git-settings
+  when:
+    - IS_STACK_HOST | bool
+    - run_once_sys_ctl_hlth_git_settings is not defined

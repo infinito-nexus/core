@@ -1,0 +1,6 @@
+<decoder name="openresty-access">
+  <parent>infinito-openresty</parent>
+  <prematch type="pcre2">^\S+ - \S+ \[</prematch>
+  <regex type="pcre2">^(?|(\S+) - - |\S+ - (\S+) )\[[^\]]+\] "(\S+) (\S+) [^"]*" (\d{3}) \d+ .*"([^"]*)"$</regex>
+  <order>srcip, px_method, px_path, px_status, px_app</order>
+</decoder>

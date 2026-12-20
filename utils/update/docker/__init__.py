@@ -19,6 +19,7 @@ A ``version`` that names its own upstream in an ``update:`` block belongs to
 from __future__ import annotations
 
 import concurrent.futures
+import importlib
 import re
 import sys
 from collections import defaultdict
@@ -68,8 +69,10 @@ from utils.update.docker.tags import (
 from utils.update.follow import followed_tags
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from pathlib import Path
+
+BUMP_HOOK_KEY = "on_bump"
 
 _KEY_RE = re.compile(r"^(?P<indent>\s*)(?P<key>[A-Za-z0-9_-]+):(?P<rest>.*)$")
 _VERSION_VALUE_RE = re.compile(
@@ -451,7 +454,28 @@ def update_config_versions(config_path: Path, service_versions: dict[str, str]) 
     return bool(moved)
 
 
+def _bump_hook(
+    entry: DockerImageVersionEntry,
+) -> Callable[[Path, str], Path | None] | None:
+    config = _follow_config(entry)
+    if not isinstance(config, dict) or BUMP_HOOK_KEY not in config:
+        return None
+    module, _, name = str(config[BUMP_HOOK_KEY]).partition(":")
+    return getattr(importlib.import_module(module), name)
+
+
 def apply_updates(updates: list[DockerImageVersionUpdate]) -> list[Path]:
+    """
+    Args:
+        updates: the version bumps to write.
+
+    Returns:
+        Every file written: first whatever the ``on_bump`` hook of a bumped
+        entry writes, a ``module:function`` called with the entry's
+        ``meta/services.yml`` and the new version before any version is
+        written, so a failing hook writes nothing; then each rewritten
+        config.
+    """
     grouped: dict[tuple[Path, str], dict[str, str]] = {}
     for update in updates:
         entry = update.entry
@@ -460,6 +484,12 @@ def apply_updates(updates: list[DockerImageVersionUpdate]) -> list[Path]:
         )
 
     changed_paths: list[Path] = []
+    for update in updates:
+        hook = _bump_hook(update.entry)
+        if hook is not None:
+            written = hook(update.entry.config_path, update.latest)
+            if written is not None:
+                changed_paths.append(written)
     for (config_path, role), service_versions in sorted(grouped.items()):
         rewrite = (
             update_compose_images if role == RUNNER_ROLE else update_config_versions

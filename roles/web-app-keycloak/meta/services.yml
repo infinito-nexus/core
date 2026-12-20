@@ -204,3 +204,5 @@ openresty:
   bond: 1
   enabled: true
   shared: true
+wazuh:
+  rule_block: 101200

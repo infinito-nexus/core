@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -1079,6 +1079,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "通用角色安装 doli CLI 并应用其他角色传递的 dotfile 符号链接映射"
 
+msgctxt "role:web-svc-git-webhook:description"
+msgid "GitHub webhook receiver that verifies each delivery and hands repository security events to Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -1179,6 +1183,14 @@ msgstr "主机级角色提供根 RSA 4096- 用于安全自动化行政访问的 
 
 msgctxt "role:sys-svc-app-control:description"
 msgid "Host-side pause and resume of Semaphore-controlled applications with their state marker, SSH account and paused page"
+msgstr ""
+
+msgctxt "role:sys-ctl-hlth-git-settings:description"
+msgid "Hourly check of GitHub organization and repository settings against their expected state, reported to Wazuh"
+msgstr ""
+
+msgctxt "role:sys-ctl-hlth-deployed-code:description"
+msgid "Hourly check that each deployed Git checkout is a clean, signed commit on its default branch, reported to Wazuh"
 msgstr ""
 
 # translated-by: libretranslate
@@ -2121,6 +2133,10 @@ msgctxt "role:sys-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
 msgstr "对文件系统磁盘的使用进行排定的健康检查,在任何挂载超过警告阈值时提醒"
 
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Scheduled health check for the Wazuh agent and, on the manager host, every registered agent, alerting outside Wazuh"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
@@ -2816,6 +2832,10 @@ msgstr ""
 msgctxt "role:dsk-git:description"
 msgid "Version-control client for personal workstations, preconfigured with identity, signing, and merge defaults"
 msgstr "个人工作站的版本控制客户端, 预先配置身份, 签名, 并合并默认"
+
+msgctxt "role:sys-svc-wazuh-agent:description"
+msgid "Version-pinned Wazuh host agent forwarding journald logs of every role that does not opt out to the manager"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-svc-cdn:description"

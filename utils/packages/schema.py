@@ -97,6 +97,26 @@ which counts as covered; a *missing* key is a coverage gap.
 through an RPM ``Provides`` rather than a package of that name, so an index
 lookup by name legitimately finds nothing while the install works.
 
+``version`` pins the one name of a ``repo`` entry to an exact version, as a
+literal or a Jinja expression that ``package_install`` renders with the
+calling task's variables::
+
+    wazuh-agent:
+      Debian:
+        names: [wazuh-agent]
+        version: "{{ lookup('config', 'web-app-wazuh', 'services.manager.version') }}-1"
+        repo:
+          managed_externally: ...
+
+Like every meta file, the expression may not use role variables (they are not
+bound when meta is read); config lookups are fine. The rendered value is the package manager's full version string
+(``4.14.6-1``), installed as ``name=version`` by apt and ``name-version`` by
+dnf. An exact pin overrides the role's own hold or exclude for that one
+install: apt runs it with ``allow_change_held_packages``, and on the dnf
+family the role passes its repository id as ``package_install``'s
+``disable_excludes``, which lifts only that repository's excludes. The role
+keeps setting the hold or exclude itself.
+
 Every id is installed by the one ``package_install`` run the constructor
 starts each deploy with, for every role that deploy may run. ``batch: false``
 on the id, next to its distro keys, takes it out of that run; the role's own
@@ -194,6 +214,7 @@ ENTRY_KEYS: frozenset[str] = frozenset(
         "download",
         "flatpak",
         "architectures",
+        "version",
     }
 )
 """Every key a distro entry may carry. Anything else is refused rather than
@@ -222,6 +243,7 @@ class PackageSpec:
     flatpak: dict[str, Any] | None = None
     download: dict[str, Any] | None = None
     architectures: tuple[str, ...] = ARCHITECTURES
+    version: str | None = None
 
 
 def _validate_architectures(
@@ -237,6 +259,21 @@ def _validate_architectures(
             f"list drawn from {ARCHITECTURES}, got {architectures!r}. An "
             f"unknown token would match no host and refuse the package "
             f"everywhere."
+        )
+
+
+def _validate_version(where: str, version: Any, names: list[str], source: str) -> None:
+    if not isinstance(version, str) or not version.strip():
+        raise PackagesShapeError(
+            f"{where}.version must be a non-empty string when set."
+        )
+    if len(names) != 1:
+        raise PackagesShapeError(
+            f"{where}.version pins exactly one name, got {len(names)}."
+        )
+    if source != SOURCE_REPO:
+        raise PackagesShapeError(
+            f"{where}.version needs source '{SOURCE_REPO}', got {source!r}."
         )
 
 
@@ -339,55 +376,59 @@ def _validate_flatpak(
         )
 
 
-def normalize_entry(package_id: str, key: str, value: Any, path: Path) -> PackageSpec:
-    """Turn a bare list or a spec mapping into a :class:`PackageSpec`."""
+def _entry_mapping(where: str, value: Any) -> dict[str, Any]:
     if isinstance(value, list):
-        value = {"names": value}
+        return {"names": value}
     if not isinstance(value, dict):
         raise PackagesShapeError(
-            f"{path}: {package_id}.{key} must be a list of names or a mapping, "
-            f"got {type(value).__name__}."
+            f"{where} must be a list of names or a mapping, got {type(value).__name__}."
         )
     unknown = sorted(set(value) - ENTRY_KEYS)
     if unknown:
         raise PackagesShapeError(
-            f"{path}: {package_id}.{key} has unknown key(s) {unknown}; an entry "
+            f"{where} has unknown key(s) {unknown}; an entry "
             f"may carry {sorted(ENTRY_KEYS)}."
         )
+    return value
 
-    names = value.get("names")
+
+def _validate_core(where: str, names: Any, source: Any, virtual: Any) -> None:
     if not isinstance(names, list) or any(not isinstance(n, str) for n in names):
-        raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.names must be a list of strings."
-        )
-
-    source = value.get("source", SOURCE_REPO)
+        raise PackagesShapeError(f"{where}.names must be a list of strings.")
     if source not in SOURCES:
-        raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.source {source!r} is not one of {SOURCES}."
-        )
+        raise PackagesShapeError(f"{where}.source {source!r} is not one of {SOURCES}.")
+    if not isinstance(virtual, bool):
+        raise PackagesShapeError(f"{where}.virtual must be a boolean when set.")
 
+
+def normalize_entry(package_id: str, key: str, value: Any, path: Path) -> PackageSpec:
+    """
+    Args:
+        package_id: the logical package id.
+        key: the distribution key the entry sits under.
+        value: a bare list of names or a spec mapping.
+        path: the ``meta/packages.yml`` the entry comes from.
+    """
+    where = f"{path}: {package_id}.{key}"
+    value = _entry_mapping(where, value)
+    names = value.get("names")
+    source = value.get("source", SOURCE_REPO)
+    virtual = value.get("virtual", False)
+    _validate_core(where, names, source, virtual)
     repo = value.get("repo")
     if repo is not None:
         _validate_repo(package_id, key, repo, path)
-
-    virtual = value.get("virtual", False)
-    if not isinstance(virtual, bool):
-        raise PackagesShapeError(
-            f"{path}: {package_id}.{key}.virtual must be a boolean when set."
-        )
-
     build = value.get("build")
     _validate_build(package_id, key, source, build, path)
-
     download = value.get("download")
     _validate_download(package_id, key, source, download, path)
-
     flatpak = value.get("flatpak")
     _validate_flatpak(package_id, key, source, flatpak, path)
-
     architectures = value.get("architectures", list(ARCHITECTURES))
     _validate_architectures(package_id, key, architectures, path)
+    version = value.get("version")
+    if version is not None:
+        _validate_version(where, version, names, source)
 
     return PackageSpec(
         tuple(names),
@@ -398,4 +439,5 @@ def normalize_entry(package_id: str, key: str, value: Any, path: Path) -> Packag
         flatpak,
         download,
         tuple(architectures),
+        version=version,
     )

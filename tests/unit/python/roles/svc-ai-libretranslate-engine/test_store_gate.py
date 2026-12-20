@@ -11,6 +11,7 @@ from ansible.plugins.test.core import TestModule
 from jinja2 import BaseLoader, Environment, meta
 from jinja2.nativetypes import NativeEnvironment
 
+from plugins.filter.dotenv import dotenv_quote
 from plugins.filter.libretranslate_store import FROM_SOURCE, MINISBD_ROOT
 from plugins.filter.libretranslate_store import FilterModule as StoreFilters
 from plugins.lookup.cache_artefacts import LookupModule as CacheArtefacts
@@ -181,6 +182,7 @@ def _render(text: str, values: dict) -> str:
         [],
         "",
     )
+    env.filters["dotenv_quote"] = dotenv_quote
 
     def lookup(name: str, *args, **kwargs):
         if kwargs.get("extra_volumes"):

@@ -1,5 +1,4 @@
-"""Grant one Wazuh API role to the platform backend roles that hold it.
-
+"""
 Environment:
     API_USERNAME: Wazuh API account name, set in the wazuh.manager container.
     API_PASSWORD: Wazuh API account password, set in the wazuh.manager container.
@@ -7,7 +6,8 @@ Environment:
     WAZUH_RBAC_BACKEND_ROLES: JSON list of backend roles that receive the API role.
     WAZUH_RBAC_API_ROLE: Name of the Wazuh API role the rule is linked to.
 
-Prints CHANGED when the rule or its link to the API role was written, OK otherwise.
+Outputs:
+    CHANGED when the rule or its link to the API role was written, OK otherwise.
 """
 
 import base64

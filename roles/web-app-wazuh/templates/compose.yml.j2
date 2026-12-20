@@ -1,10 +1,8 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
-{# Exception: swarm ignores depends_on, so in swarm tasks/certs/swarm.yml generates the certs before the stack deploys. #}
 {% set certs_generator_dependency = {'certs_generator': {'condition': 'service_completed_successfully'}} if IS_COMPOSE_MODE else {} %}
   {% if IS_COMPOSE_MODE %}
   {% set service_name = 'certs_generator' %}
   {% set docker_restart_policy = 'no' %}
-  {% set docker_compose_env = WAZUH_CERTS_GENERATOR_ENV_FILE %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'certs_generator') }}
@@ -15,12 +13,13 @@
   {% endif %}
   {% set service_name = 'manager' %}
   {% set docker_restart_policy = DOCKER_RESTART_POLICY %}
-  {% set docker_compose_env = WAZUH_MANAGER_ENV_FILE %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'manager') }}
     {{ lookup('compose_only', 'container_name', WAZUH_MANAGER_CONTAINER) }}
     hostname: "{{ WAZUH_MANAGER_CONTAINER }}"
+    {# nocheck: swarm-loopback-port open  the host agent of sys-svc-wazuh-agent dials the manager on this published local port (WAZUH_AGENT_MANAGER_PORT), which swarm drops; 074 :27 tracks it #}
+    {{ lookup('container_ports', ['manager', 'agent', DOCKER_BIND_HOST]) | indent(4) }}
     ulimits:
       nofile:
         soft: {{ lookup('config', application_id, 'services.manager.nofile') }}
@@ -30,7 +29,6 @@
     {{ lookup('container_depends_on', application_id, extra=certs_generator_dependency) | indent(4) }}
 
   {% set service_name = 'indexer' %}
-  {% set docker_compose_env = WAZUH_INDEXER_ENV_FILE %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'indexer') }}
@@ -51,9 +49,15 @@
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
 
   {% set service_name = 'dashboard' %}
-  {% set docker_compose_env = WAZUH_DASHBOARD_ENV_FILE %}
+  {% if WAZUH_DASHBOARD_RECOVERY | bool %}{# nocheck: service-guard-spot  the recovery switch keeps a deployed dashboard down, it does not enable a service #}
+  {% set service_replicas_forced = 0 %}
+  {% endif %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
+    {% if (WAZUH_DASHBOARD_RECOVERY | bool) and IS_COMPOSE_MODE %}{# nocheck: service-guard-spot  same recovery switch #}
+    profiles:
+      - "{{ WAZUH_DASHBOARD_RECOVERY_PROFILE }}"
+    {% endif %}
     {{ lookup('container_image', application_id, 'console') }}
     {{ lookup('compose_only', 'container_name', WAZUH_DASHBOARD_CONTAINER) }}
     hostname: "{{ WAZUH_DASHBOARD_CONTAINER }}"

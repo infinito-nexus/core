@@ -10,7 +10,7 @@ from utils.cache import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_str
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-wazuh"
-TEMPLATES = ROLE / "templates"
+TEMPLATES = ROLE / "templates" / "config"
 FILTER = ROLE / "filter_plugins" / "wazuh_rendered.py"
 RENDERED = ("roles_mapping.yml", "opensearch_dashboards.yml", "wazuh.yml")
 SINKS = {

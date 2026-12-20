@@ -59,9 +59,11 @@ import re
 import unittest
 from typing import TYPE_CHECKING
 
+from tests.utils.host_agent import HostAgentExemptionCases
 from utils.annotations.suppress import line_has_rule
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.roles.applications.wazuh.host_agent import is_host_agent_service
 from utils.roles.guide import GUIDE_SERVICE_KEY
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -113,6 +115,91 @@ def _suppressed_top_level_keys(file_path: Path) -> set[str]:
     return exceptions
 
 
+def _is_gateable(role_name: str, service_key, entry, exempt: set[str]) -> bool:
+    """
+    Args:
+        role_name: the role the service belongs to.
+        service_key: the entry's key.
+        entry: the entry's value.
+        exempt: service keys marked ``# nocheck: playwright-service-flag``.
+
+    Returns:
+        Whether the services.yml entry needs an env flag.
+    """
+    if not (
+        isinstance(service_key, str) and isinstance(entry, dict) and "enabled" in entry
+    ):
+        return False
+    if (
+        service_key == GUIDE_SERVICE_KEY
+        or service_key in exempt
+        or is_host_agent_service(service_key)
+    ):
+        return False
+    return (
+        service_key not in _SPOT_OWNED_SERVICES or role_name == f"web-app-{service_key}"
+    )
+
+
+def _role_missing_flags(role_dir: Path) -> list[str]:
+    """
+    Args:
+        role_dir: the role's directory.
+
+    Returns:
+        The missing env flags of the role directory.
+    """
+    role_name = role_dir.name
+    env_path = role_dir / _ENV_TEMPLATE_REL
+    services_path = role_dir / ROLE_FILE_META_SERVICES
+    if not (env_path.is_file() and services_path.is_file()):
+        return []
+    try:
+        services = load_yaml_any(services_path, default_if_missing={}) or {}
+    except Exception as exc:
+        return [f"{role_name}: services.yml parse error: {exc}"]
+    if not isinstance(services, dict):
+        return []
+    return missing_flags(
+        role_name,
+        services,
+        _suppressed_top_level_keys(services_path),
+        _env_keys_declared(read_text(str(env_path))),
+    )
+
+
+def missing_flags(
+    role_name: str, services: dict, exempt: set[str], declared_keys: set[str]
+) -> list[str]:
+    """
+    Args:
+        role_name: the role the services belong to.
+        services: the parsed meta/services.yml mapping.
+        exempt: service keys marked ``# nocheck: playwright-service-flag``.
+        declared_keys: the ``KEY=`` names in the role's playwright.env.j2.
+
+    Returns:
+        One message per gateable service without its env flag.
+    """
+    offenders = []
+    for service_key, entry in services.items():
+        if not _is_gateable(role_name, service_key, entry, exempt):
+            continue
+        expected_flag = _service_to_env_key(service_key)
+        if expected_flag in declared_keys:
+            continue
+
+        offenders.append(
+            f"{role_name}: meta/services.yml declares '{service_key}' "
+            f"with `enabled:` but {_ENV_TEMPLATE_REL} has no "
+            f"`{expected_flag}=...` line. Add the flag (e.g. "
+            f"`{expected_flag}={{{{ ... }}}}`) or mark the service "
+            f"with `# nocheck: {_RULE}` above its key in "
+            f"meta/services.yml."
+        )
+    return offenders
+
+
 def _env_keys_declared(env_text: str) -> set[str]:
     """Return every ``KEY=`` left-hand-side declared in a
     ``playwright.env.j2`` body. The same scan as
@@ -124,56 +211,8 @@ def _env_keys_declared(env_text: str) -> set[str]:
 class TestPlaywrightEnvServicesMatch(unittest.TestCase):
     def test_every_services_yml_entry_has_a_service_flag(self):
         offenders: list[str] = []
-
         for role_dir in sorted(p for p in ROLES_DIR.iterdir() if p.is_dir()):
-            role_name = role_dir.name
-            env_path = role_dir / _ENV_TEMPLATE_REL
-            if not env_path.is_file():
-                continue
-            services_path = role_dir / ROLE_FILE_META_SERVICES
-            if not services_path.is_file():
-                continue
-
-            try:
-                services = load_yaml_any(services_path, default_if_missing={}) or {}
-            except Exception as exc:
-                offenders.append(f"{role_name}: services.yml parse error: {exc}")
-                continue
-            if not isinstance(services, dict):
-                continue
-
-            exempt = _suppressed_top_level_keys(services_path)
-            declared_keys = _env_keys_declared(read_text(str(env_path)))
-
-            for service_key, entry in services.items():
-                if not isinstance(service_key, str):
-                    continue
-                if not isinstance(entry, dict):
-                    continue
-                if "enabled" not in entry:
-                    continue
-                if service_key == GUIDE_SERVICE_KEY:
-                    continue
-                if service_key in exempt:
-                    continue
-                if (
-                    service_key in _SPOT_OWNED_SERVICES
-                    and role_name != f"web-app-{service_key}"
-                ):
-                    continue
-
-                expected_flag = _service_to_env_key(service_key)
-                if expected_flag in declared_keys:
-                    continue
-
-                offenders.append(
-                    f"{role_name}: meta/services.yml declares '{service_key}' "
-                    f"with `enabled:` but {_ENV_TEMPLATE_REL} has no "
-                    f"`{expected_flag}=...` line. Add the flag (e.g. "
-                    f"`{expected_flag}={{{{ ... }}}}`) or mark the service "
-                    f"with `# nocheck: {_RULE}` above its key in "
-                    f"meta/services.yml."
-                )
+            offenders.extend(_role_missing_flags(role_dir))
 
         if offenders:
             self.fail(
@@ -181,6 +220,11 @@ class TestPlaywrightEnvServicesMatch(unittest.TestCase):
                 "as `<NAME>_SERVICE_ENABLED=` in playwright.env.j2:\n"
                 + "\n".join(f"  - {o}" for o in offenders)
             )
+
+
+class TestHostAgentExemption(HostAgentExemptionCases, unittest.TestCase):
+    def findings(self, services: dict) -> list[str]:
+        return missing_flags("web-app-pixelfed", services, set(), set())
 
 
 if __name__ == "__main__":  # pragma: no cover

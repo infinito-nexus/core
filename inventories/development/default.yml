@@ -66,6 +66,15 @@ applications:
       runtime:
         severity:
           CRITICAL: warn
+  sys-ctl-hlth-deployed-code:
+    services:
+      deployed-code:
+        proof_checkout: &deployed_code_proof "/opt/deployed-code-proof/core"
+        deployed:
+          record: false
+        checkouts:
+          - path: *deployed_code_proof
+            provider: github
 
 service_provider:
   company:

@@ -99,17 +99,36 @@ class LookupModule(LookupBase):
                 f"role_templates_expanded: role_templates must be a list, got {type(entries)}"
             )
 
-        out: list[dict] = []
-        for entry in entries:
-            if not isinstance(entry, dict):
-                raise AnsibleError(
-                    f"role_templates_expanded: every entry must be a dict, got {type(entry)}"
-                )
-            if "src_glob" in entry:
-                out.extend(_expand_glob_entry(entry, application_id))
-                continue
-            item = dict(entry)
-            for key, value in DEFAULTS.items():
-                item.setdefault(key, value)
-            out.append(item)
+        out = [
+            item for entry in entries for item in _expand_entry(entry, application_id)
+        ]
+        for item in out:
+            _require_resolved_dest(item)
         return [out]
+
+
+def _expand_entry(entry: Any, application_id: str) -> list[dict]:
+    if not isinstance(entry, dict):
+        raise AnsibleError(
+            f"role_templates_expanded: every entry must be a dict, got {type(entry)}"
+        )
+    if "src_glob" in entry:
+        return _expand_glob_entry(entry, application_id)
+    return [{**DEFAULTS, **entry}]
+
+
+def _require_resolved_dest(item: dict) -> None:
+    """
+    Args:
+        item: one expanded template spec.
+
+    Raises:
+        AnsibleError: the dest would make the render create or write a path
+            other than the intended absolute file.
+    """
+    dest = item.get("dest")
+    if not isinstance(dest, str) or not dest.startswith("/") or "{{" in dest:
+        raise AnsibleError(
+            "role_templates_expanded: every dest must be a rendered absolute "
+            f"path, got {dest!r} for src {item.get('src')!r}"
+        )

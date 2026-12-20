@@ -30,49 +30,14 @@ counts the tasks carrying desired-state=running rather than reading that column.
 
 from __future__ import annotations
 
-import os
-import subprocess
-import tempfile
-import time
 import unittest
-from pathlib import Path
+from typing import TYPE_CHECKING
 
-from utils.cache.files import PROJECT_ROOT
+from ._stack_ready_stub import run_gate
 
-GATE = (
-    PROJECT_ROOT
-    / "roles"
-    / "sys-svc-compose"
-    / "files"
-    / "shell"
-    / "swarm"
-    / "stack_ready.sh"
-)
-STUB = """#!/usr/bin/env bash
-case "$1 $2" in
-"stack services") printf '%s' "${STACK_SERVICES}" ;;
-"service inspect")
-	case "$4" in
-	*UpdatedAt*) printf '%s' "${SERVICE_UPDATED_AT}" ;;
-	*StartedAt*)
-		[ -n "${INSPECT_STARTEDAT_FAILS}" ] && exit 1
-		printf '%s' "${SERVICE_INSPECT}"
-		;;
-	*) printf '%s' "${SERVICE_INSPECT_PLAIN:-${SERVICE_INSPECT}}" ;;
-	esac
-	;;
-"service ps")
-	case "$*" in
-	*'desired-state=running'*)
-		printf '%s' "${SERVICE_RUNNING}" | awk -F'|' -v s="$3" '$1 == s { print $2 }'
-		;;
-	*'{{.Name}}|{{.CurrentState}}|{{.Error}}'*) printf '%s' "${SERVICE_ERRORS}" ;;
-	*) printf '%s' "${SERVICE_PS}" ;;
-	esac
-	;;
-esac
-exit 0
-"""
+if TYPE_CHECKING:
+    import subprocess
+
 WEB_THREE_RUNNING = (
     "demo_web|Running 2 minutes ago\n"
     "demo_web|Running 2 minutes ago\n"
@@ -81,74 +46,7 @@ WEB_THREE_RUNNING = (
 
 
 class TestStackReady(unittest.TestCase):
-    def _run(
-        self,
-        services: str,
-        service_ps: str = "",
-        service_errors: str = "",
-        service_inspect: str = "",
-        service_running: str = "",
-        churning: int = 0,
-        updated_at: str | None = None,
-        deploy_since: str = "",
-        deployed_services: str = "",
-        inspect_startedat_fails: bool = False,
-        service_inspect_plain: str = "",
-    ) -> subprocess.CompletedProcess:
-        """Poll the gate once, ``churning`` seconds into a non-converged deploy.
-
-        Args:
-            services: ``docker stack services`` table the stub returns.
-            service_ps: verbose ``docker service ps`` table for the report.
-            service_errors: ``name|current state|error`` rows, newest first.
-            service_inspect: ``name update-state`` rows for the latched check.
-            service_running: ``service|current state`` rows carrying
-                desired-state=running, one per task of the current spec.
-            churning: seconds since the deploy bumped the service ``UpdatedAt``.
-            updated_at: raw ``UpdatedAt`` epoch, overriding ``churning``.
-            deploy_since: epoch seconds the deploy stamped before it ran.
-            deployed_services: space-separated services the deploy reported
-                creating or updating.
-            inspect_startedat_fails: reject the StartedAt format, as an older
-                docker would.
-            service_inspect_plain: rows the fallback format returns.
-        """
-        if updated_at is None:
-            updated_at = str(int(time.time()) - churning)
-        with tempfile.TemporaryDirectory() as tmp:
-            stub_bin = Path(tmp) / "bin"
-            stub_bin.mkdir()
-            docker = stub_bin / "docker"
-            docker.write_text(STUB)
-            docker.chmod(0o755)
-            timeout = stub_bin / "timeout"
-            timeout.write_text('#!/usr/bin/env bash\nshift\nexec "$@"\n')
-            timeout.chmod(0o755)
-
-            env = dict(os.environ)
-            env.update(
-                STACK="demo",
-                FATAL_GRACE="180",
-                STACK_SERVICES=services,
-                SERVICE_PS=service_ps,
-                SERVICE_ERRORS=service_errors,
-                SERVICE_INSPECT=service_inspect,
-                SERVICE_RUNNING=service_running,
-                SERVICE_UPDATED_AT=updated_at,
-                DEPLOY_SINCE=deploy_since,
-                DEPLOYED_SERVICES=deployed_services,
-                INSPECT_STARTEDAT_FAILS="1" if inspect_startedat_fails else "",
-                SERVICE_INSPECT_PLAIN=service_inspect_plain,
-                PATH=f"{stub_bin}:{env['PATH']}",
-                BASH_ENV="",
-            )
-            return subprocess.run(
-                ["bash", str(GATE)],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
+    _run = staticmethod(run_gate)
 
     def test_a_service_with_no_update_in_flight_converges(self) -> None:
         proc = self._run(
@@ -394,6 +292,61 @@ class TestStackReady(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 2)
         self.assertIn("stuck: demo_flap", proc.stderr)
+
+    def _flapping(self, **kwargs) -> subprocess.CompletedProcess:
+        return self._run(
+            "demo_flap 0/1\n",
+            "demo_flap.1 desired=Running current=Starting error=\n",
+            "demo_flap.1|Ready 1 second ago|\n"
+            "demo_flap.1|Failed 2 seconds ago|task: non-zero exit (1)\n"
+            "demo_flap.1|Failed 8 seconds ago|task: non-zero exit (1)\n"
+            "demo_flap.1|Failed 14 seconds ago|task: non-zero exit (1)\n",
+            **kwargs,
+        )
+
+    def test_a_stuck_service_prints_its_last_log_lines(self) -> None:
+        proc = self._flapping(
+            churning=600,
+            service_logs="demo_flap.1.abc@node | ModuleNotFoundError: No module named 'git'\n",
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("last 50 log lines of demo_flap:", proc.stderr)
+        self.assertIn("ModuleNotFoundError: No module named 'git'", proc.stderr)
+
+    def test_a_stuck_service_prints_its_journald_lines_when_its_tasks_log_there(
+        self,
+    ) -> None:
+        proc = self._flapping(
+            churning=600,
+            task_containers="demo_flap.1.abc\n",
+            journal="2026-12-14T10:00:00+0000 host web-app-demo[1]: ModuleNotFoundError\n",
+            service_logs="should not appear\n",
+        )
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("last 50 journald lines of demo_flap:", proc.stderr)
+        self.assertIn("ModuleNotFoundError", proc.stderr)
+        self.assertNotIn("should not appear", proc.stderr)
+
+    def test_an_empty_journal_falls_back_to_docker_service_logs(self) -> None:
+        proc = self._flapping(
+            churning=600,
+            task_containers="demo_flap.1.abc\n",
+            service_logs="demo_flap.1.abc@node | from docker\n",
+        )
+        self.assertIn("last 50 log lines of demo_flap:", proc.stderr)
+        self.assertIn("from docker", proc.stderr)
+
+    def test_a_service_still_in_its_grace_window_prints_no_logs(self) -> None:
+        proc = self._flapping(churning=0, service_logs="should not appear\n")
+        self.assertEqual(proc.returncode, 1)
+        self.assertNotIn("should not appear", proc.stderr)
+
+    def test_unreadable_logs_are_reported_without_changing_the_verdict(self) -> None:
+        proc = self._flapping(churning=600, service_logs_fails=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn(
+            "demo_flap: docker service logs failed: logs unavailable", proc.stderr
+        )
 
     def test_three_attempts_inside_the_grace_window_still_wait(self) -> None:
         proc = self._run(

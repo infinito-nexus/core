@@ -1,0 +1,21 @@
+---
+- log: '2026-12-14 10:00:00,123 INFO  [org.keycloak.services] (main) Keycloak started'
+  rule: 101200
+  level: 0
+- log: '2026-12-14 10:00:00,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+  rule: 101201
+  level: 5
+- log:
+    - '2026-12-14 10:00:00,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+    - '2026-12-14 10:00:01,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+    - '2026-12-14 10:00:02,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+    - '2026-12-14 10:00:03,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+    - '2026-12-14 10:00:04,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+    - '2026-12-14 10:00:05,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+    - '2026-12-14 10:00:06,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+    - '2026-12-14 10:00:07,123 WARN  [org.keycloak.events] (executor-thread-1) type="LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_user_credentials", auth_method="openid-connect", username="alice"'
+  rule: 101202
+  level: 10
+- log: '2026-12-14 10:00:00,123 WARN  [org.keycloak.events] (executor-thread-1) type="CLIENT_LOGIN_ERROR", realmId="5d1c", realmName="infinito", clientId="web-app-pixelfed", userId="null", sessionId="null", ipAddress="203.0.113.5", error="invalid_client_credentials", auth_method="openid-connect", username="alice"'
+  rule: 101203
+  level: 5

@@ -16,6 +16,7 @@ from typing import Any
 from humanfriendly import parse_size
 
 from utils.roles.applications.topics import apply_topic
+from utils.roles.applications.wazuh.host_agent import is_host_agent_service
 from utils.roles.entity.name import entity_name
 
 _RESOURCE_KEYS = ("mem_reservation", "mem_limit", "pids_limit", "cpus")
@@ -144,6 +145,28 @@ def _row_for_service(
     }
 
 
+def _is_counted(
+    service_key: str, service_conf: dict[str, Any], dynamic_enabled: bool
+) -> bool:
+    """
+    Args:
+        service_key: the service the entry configures.
+        service_conf: the service entry of the role.
+        dynamic_enabled: how a templated ``enabled`` flag resolves.
+
+    Returns:
+        Whether the service counts toward the role's resources: it is enabled,
+        and a host agent counts only where the role shares it.
+    """
+    if not _is_enabled(
+        service_conf,
+        default_enabled=_looks_like_container(service_conf),
+        dynamic_enabled=dynamic_enabled,
+    ):
+        return False
+    return not is_host_agent_service(service_key) or _is_shared(service_conf)
+
+
 def collect_role_resources(
     role_name: str,
     applications: dict[str, dict[str, Any]],
@@ -193,11 +216,7 @@ def collect_role_resources(
         if not service_conf:
             continue
 
-        if not _is_enabled(
-            service_conf,
-            default_enabled=_looks_like_container(service_conf),
-            dynamic_enabled=dynamic_enabled,
-        ):
+        if not _is_counted(service_key, service_conf, dynamic_enabled):
             continue
 
         provider = _as_mapping(service_registry.get(service_key))

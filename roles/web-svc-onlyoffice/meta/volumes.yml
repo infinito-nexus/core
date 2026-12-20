@@ -8,6 +8,8 @@ data:
 logs:
   type: volume
   name: onlyoffice_logs
+  log_files:
+    - documentserver/nginx.access.log
   mounts:
     - service: onlyoffice
       target: /var/log/onlyoffice

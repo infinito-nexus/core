@@ -49,10 +49,8 @@
       include_role:
         name: sys-service-terminator
 
-    - name: 🧪 Run CLI tests for deployed roles
-      include_role:
-        name: test-e2e-cli
-      when: lookup('e2e_cli').runs
+    - name: "🔎 Check the deployed apps"
+      include_tasks: ./tasks/utils/hooks/destructor.yml
   always:
     - name: "⏳ Await the services started in the background, then unlock the timers"
       block:

@@ -118,3 +118,5 @@ semaphore:
   shared: "{{ 'web-app-semaphore' in group_names }}"
   control: false # nocheck: semaphore-contract  package cache the other roles' builds pull through, so pausing it would break their deploys
   status: started
+wazuh:
+  rule_block: 106600

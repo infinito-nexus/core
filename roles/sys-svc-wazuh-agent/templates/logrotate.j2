@@ -1,0 +1,13 @@
+{% for location in WAZUH_AGENT_LOG_ROTATE_FILES %}
+{{ location }}
+{% endfor %}
+{
+    {{ WAZUH_AGENT_LOG_ROTATE.frequency }}
+    rotate {{ WAZUH_AGENT_LOG_ROTATE.keep }}
+    maxsize {{ WAZUH_AGENT_LOG_ROTATE.max_size }}
+    copytruncate
+    compress
+    delaycompress
+    missingok
+    notifempty
+}

@@ -44,6 +44,25 @@
     owner: root
     group: root
 
+- name: 📦 Install the diagnose entrypoint (stuck swarm task logs from journald)
+  become: true
+  ansible.builtin.copy:
+    src: "shell/diagnose.sh"
+    dest: "{{ BIN_DIAGNOSE }}"
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: 🔧 Configure the diagnose entrypoint
+  become: true
+  ansible.builtin.template: # nocheck: stack-host-template (per-host helper config, every node runs swarm tasks)
+    src: diagnose.env.j2
+    dest: "{{ BIN_DIAGNOSE }}.env"
+    mode: "0644"
+    owner: root
+    group: root
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
 - name: "🛡️ Assert the NFS client mount is active on this swarm node"
   ansible.builtin.command: "mountpoint -q {{ DIR_VAR_LIB }}"
   changed_when: false

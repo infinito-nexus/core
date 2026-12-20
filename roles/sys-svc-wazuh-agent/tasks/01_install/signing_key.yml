@@ -1,0 +1,10 @@
+---
+- name: "🔑 Install the Wazuh package signing key after its fingerprint check"
+  block:
+    - name: "🔑 Fetch, verify and install the Wazuh package signing key"
+      ansible.builtin.include_tasks: signing_key/verify.yml
+  always:
+    - name: "🧹 Remove the staged Wazuh signing key download"
+      ansible.builtin.file:
+        path: "{{ wazuh_agent_key_dest }}.download"
+        state: absent

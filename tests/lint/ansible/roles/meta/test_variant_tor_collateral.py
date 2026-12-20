@@ -32,6 +32,7 @@ from utils.cache.files import read_text
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
 )
+from utils.roles.applications.wazuh.host_agent import is_host_agent_service
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
 
 from . import ROLES_DIR, load_role_meta, pin_line, role_dirs, variant_spans
@@ -65,11 +66,33 @@ def _collateral(
     return sorted(
         key
         for key, entry in services.items()
-        if isinstance(entry, dict)
-        and entry.get("enabled") is True
-        and (registry.get(key) or {}).get("service_type") == "frontend"
-        and (registry.get(key) or {}).get("role") not in incapable
-        and (registry.get(key) or {}).get("role") != role
+        if _is_collateral(key, entry, role, registry, incapable)
+    )
+
+
+def _is_collateral(
+    key: str, entry, role: str, registry: dict, incapable: set[str]
+) -> bool:
+    """
+    Args:
+        key: the service key.
+        entry: the service's merged entry.
+        role: the role the variant belongs to.
+        registry: service key to registry entry.
+        incapable: roles that refuse the onion outright.
+
+    Returns:
+        Whether the enabled service is an onion-capable frontend partner.
+    """
+    if not isinstance(entry, dict) or entry.get("enabled") is not True:
+        return False
+    if is_host_agent_service(key) and entry.get("shared") is not True:
+        return False
+    provider = registry.get(key) or {}
+    return (
+        provider.get("service_type") == "frontend"
+        and provider.get("role") not in incapable
+        and provider.get("role") != role
     )
 
 

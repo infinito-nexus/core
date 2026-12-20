@@ -8,6 +8,7 @@ from pathlib import Path
 
 from jinja2 import BaseLoader, Environment, StrictUndefined, select_autoescape
 
+from plugins.filter.dotenv import dotenv_quote
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
@@ -153,10 +154,12 @@ def _title_findings(template: str, design_enabled: bool, title) -> list[str]:
 
     env = _environment()
     env.filters["bool"] = bool
+    env.filters["dotenv_quote"] = dotenv_quote
     env.globals["lookup"] = lookup
     try:
         rendered = env.from_string(template).render(
             application_id=ENGINE,
+            GUNICORN_ACCESS_LOG_ARGS="--access-logfile -",
             LIBRETRANSLATE_ENGINE_LOAD_ONLY="",
             LIBRETRANSLATE_ENGINE_STORED=False,
             LIBRETRANSLATE_ENGINE_THREADS=1,

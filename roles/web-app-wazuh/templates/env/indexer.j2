@@ -1,0 +1,3 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
+OPENSEARCH_JAVA_OPTS=-Xms{{ WAZUH_INDEXER_HEAP }} -Xmx{{ WAZUH_INDEXER_HEAP }}

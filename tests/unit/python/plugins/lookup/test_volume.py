@@ -149,6 +149,18 @@ class TestVolumeLookup(unittest.TestCase):
         self.assertEqual(shared["semantic_name"], "shared")
         self.assertIs(shared["nfs"], True)
 
+    def test_a_jinja_source_is_rendered_before_it_is_returned(self):
+        canonical = {"vhost": {"type": "config", "source": "{{ BASE }}/vhost.conf"}}
+        lookup = LookupModule()
+        lookup._templar = Templar(loader=DataLoader(), variables={"BASE": "/opt/x"})
+        with (
+            patch(
+                "plugins.lookup.volume.get_canonical_volumes", return_value=canonical
+            ),
+            patch("plugins.lookup.volume.get_application_defaults"),
+        ):
+            result = lookup.run(["web-app-demo", "vhost"], variables={})[0]
+        self.assertEqual(result["source"], "/opt/x/vhost.conf")
     def test_owner_is_returned_only_when_declared(self):
         canonical = {
             "token": {

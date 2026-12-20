@@ -38,6 +38,10 @@ def journal_section() -> configparser.SectionProxy:
         SYS_SVC_JOURNALCTL_SYSTEM_MAX_USE_PERCENT=configured("system_max_use_percent"),
         SYS_SVC_JOURNALCTL_SYSTEM_KEEP_FREE=configured("system_keep_free"),
         SYS_SVC_JOURNALCTL_MAX_RETENTION_SEC=configured("max_retention_sec"),
+        SYS_SVC_JOURNALCTL_RATE_LIMIT_INTERVAL_SEC=configured("rate_limit")[
+            "interval_sec"
+        ],
+        SYS_SVC_JOURNALCTL_RATE_LIMIT_BURST=configured("rate_limit")["burst"],
     )
     parser = configparser.ConfigParser(interpolation=None)
     parser.optionxform = str

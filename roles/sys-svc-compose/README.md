@@ -25,3 +25,11 @@ To offer a centralized, extensible system for managing containerized application
 - **Build Base Guard:** A role that also passes `compose_repository_dockerfiles` (service to Dockerfile path inside the clone) and `compose_repository_bases` (base entity to `FROM` reference) gets every listed Dockerfile read right after the clone, before any build, and the deploy fails on a `FROM` outside the declared bases, naming the offender. Stages a file names itself and `scratch` never offend. [svc-stack](../svc-stack/README.md) passes both from `services.stack.checkout.build`.
 - **Template-ready Service Files:** Predefined service base and health check templates.
 - **Integration Support:** Compatible with `sys-svc-proxy` and other Infinito.Nexus service roles.
+
+## Diagnostics
+
+`diagnose` ([files/shell/diagnose.sh](files/shell/diagnose.sh), installed as `BIN_DIAGNOSE` on every host that runs compose, with `diagnose.env` next to it from [templates/diagnose.env.j2](templates/diagnose.env.j2)) is the single entrypoint for diagnostics on a host; gates and operators call it instead of reading logs on their own.
+
+- `diagnose service-logs <service>` prints the last `swarm_stack_stuck_log_lines` lines of a swarm service's task containers. It reads them from journald (`CONTAINER_NAME` of each task container), where every container logs, and falls back to `docker service logs` when this node's journal holds none of them, for example for a task on another node.
+
+The swarm convergence gate [files/shell/swarm/stack_ready.sh](files/shell/swarm/stack_ready.sh) calls it for every stuck service, so the dump still prints inline in the deploy and CI log.

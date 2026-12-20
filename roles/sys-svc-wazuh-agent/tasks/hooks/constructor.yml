@@ -1,0 +1,13 @@
+---
+- name: "🚩 Mark the deploy start"
+  include_tasks: "{{ role_path }}/tasks/utils/deploy_marker.yml"
+  vars:
+    deploy_marker_phase: start
+  when: WAZUH_AGENT_ON_HOST | bool
+
+- name: "🛡️ Load the Wazuh agent of this swarm node"
+  include_tasks: "{{ role_path }}/tasks/main.yml"
+  when:
+    - WAZUH_AGENT_SWARM_NODE | bool
+    - not (WAZUH_AGENT_MANAGER_LOCAL | bool)
+    - run_once_sys_svc_wazuh_agent is not defined

@@ -153,6 +153,7 @@ def render_env(gate_apps: list[str]) -> dict[str, str]:
         .render(
             container_port=8080,
             HOST_TIMEZONE="UTC",
+            GUNICORN_ACCESS_LOG_ARGS="--access-logfile -",
             OIDC=OIDC,
             LOGOUT_GATE_APPS=gate_apps,
         )

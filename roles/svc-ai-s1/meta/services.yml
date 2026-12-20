@@ -60,3 +60,5 @@ semaphore:
   shared: "{{ 'web-app-semaphore' in group_names }}"
   control: false # nocheck: semaphore-contract  shared provider other roles consume, so pausing it would take its consumers down with it
   status: started
+wazuh:
+  rule_block: 105000

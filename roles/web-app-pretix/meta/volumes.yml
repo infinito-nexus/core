@@ -11,3 +11,13 @@ config:
   mounts:
     - service: pretix
       target: /etc/pretix
+logs:
+  type: volume
+  name: pretix_logs
+  backup: false
+  log_rotate: true
+  log_files:
+    - access.log
+  mounts:
+    - service: pretix
+      target: /var/log/nginx

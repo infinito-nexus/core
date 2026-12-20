@@ -34,6 +34,11 @@
     name: sys-service
   when: run_once_sys_service is not defined
 
+- name: "🪝 Run the constructor hooks"
+  ansible.builtin.include_tasks: ./tasks/utils/hooks/run.yml
+  vars:
+    stage_hook_point: constructor
+
 - name: 🎬 init root user
   ansible.builtin.include_role:
     name: user-root

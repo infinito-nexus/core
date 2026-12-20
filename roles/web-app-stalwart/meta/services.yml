@@ -43,6 +43,9 @@ stalwart:
   shared: true
   covers:
     - email
+  log:
+    prefix: stalwart.log
+    rotate: never
   modes:
     compose:
       enabled: true

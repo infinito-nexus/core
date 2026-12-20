@@ -61,3 +61,5 @@ semaphore:
   shared: "{{ 'web-app-semaphore' in group_names }}"
   control: false
   status: started
+wazuh:
+  rule_block: 101300

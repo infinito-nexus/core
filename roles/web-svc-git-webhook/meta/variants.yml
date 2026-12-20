@@ -1,0 +1,30 @@
+---
+- services:
+    container_backup:
+      enabled: true
+    docs:
+      enabled: false
+      shared: false
+    prometheus:
+      enabled: true
+      shared: true
+    wazuh:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+- services:
+    container_backup:
+      enabled: false
+      shared: false # nocheck: variants-static-override backup shared stays literally true
+    docs:
+      enabled: true
+      shared: true
+    prometheus:
+      enabled: false
+      shared: false
+    wazuh:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true

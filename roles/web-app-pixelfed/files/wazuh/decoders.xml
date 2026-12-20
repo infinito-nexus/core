@@ -1,0 +1,12 @@
+<decoder name="pixelfed-laravel">
+  <parent>infinito-pixelfed</parent>
+  <prematch type="pcre2">^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] \w+\.[A-Z]+: </prematch>
+  <regex type="pcre2">^\[[^\]]+\] (\w+)\.([A-Z]+): </regex>
+  <order>laravel_env, laravel_level</order>
+</decoder>
+
+<decoder name="pixelfed-access">
+  <parent>infinito-pixelfed</parent>
+  <prematch type="pcre2">^\{"level":"\w+","ts":[\d.eE+-]+,"logger":"http\.log\.access\b</prematch>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
+</decoder>

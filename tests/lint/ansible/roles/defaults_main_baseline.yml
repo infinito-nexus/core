@@ -1,0 +1,44 @@
+---
+# nocheck: comments-valid  baseline contract: this list may only shrink; a PR that removes a role's defaults/main.yml removes its entry here in the same PR, and no role is ever added; tracked in #4132
+roles:
+  - dev-nix
+  - dev-npm
+  - dsk-dotlinker
+  - pkgmgr-install
+  - svc-db-elasticsearch
+  - svc-db-mariadb
+  - svc-db-memcached
+  - svc-db-postgres
+  - svc-db-qdrant
+  - svc-db-rabbitmq
+  - svc-db-redis
+  - svc-db-typesense
+  - svc-dns-unbound
+  - svc-runner
+  - svc-stack
+  - svc-storage-nfs-server
+  - sys-ctl-alm-telegram
+  - sys-ctl-cln-bkps
+  - sys-ctl-cln-faild-bkps
+  - sys-ctl-hlth-csp
+  - sys-daemon
+  - sys-dns-cloudflare-records
+  - sys-dns-hetzner-rdns
+  - sys-dns-wildcards
+  - sys-front-inj-design
+  - sys-front-tls-selfsigned
+  - sys-pip-install
+  - sys-service
+  - sys-service-terminator
+  - sys-svc-compose
+  - sys-svc-container
+  - sys-svc-sshd
+  - sys-sysctl
+  - sys-token-store
+  - sys-util-git-pull
+  - test-e2e-cli
+  - test-e2e-playwright
+  - web-app-minio
+  - web-opt-rdr-domains
+  - web-svc-design
+  - web-svc-seaweedfs

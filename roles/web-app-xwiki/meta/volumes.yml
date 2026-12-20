@@ -6,6 +6,16 @@ data:
     - service: xwiki
       target: /usr/local/xwiki
 
+logs:
+  type: volume
+  name: xwiki_logs
+  backup: false
+  log_files:
+    - localhost_access_log.*.txt
+  mounts:
+    - service: xwiki
+      target: /usr/local/tomcat/logs
+
 properties:
   type: secret
   source: "{{ [lookup('container', 'web-app-xwiki', 'directories.config'), 'xwiki.properties'] | path_join }}"
