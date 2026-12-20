@@ -1,4 +1,4 @@
-name: "🧹 Update: Garbage-collect failed update PRs"
+name: "🧹 Close failed update PRs"
 run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🧹 Update garbage collector${{ inputs.dry_run && ' (dry run)' || '' }}"
 
 on:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Print what would be closed and change nothing"
+        description: "🔍 Print what would be closed and change nothing"
         type: boolean
         required: true
         default: false
