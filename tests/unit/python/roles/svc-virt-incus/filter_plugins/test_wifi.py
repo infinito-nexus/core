@@ -1,25 +1,13 @@
 from __future__ import annotations
 
-import importlib.util
 import unittest
-from pathlib import Path
 
 from ansible.errors import AnsibleFilterError
 
 from tests.utils.ansible_assert import assert_task
 from utils.cache.yaml import load_yaml_any
 
-_SPEC = importlib.util.spec_from_file_location(
-    "svc_virt_incus_test_helpers", Path(__file__).parents[1] / "_incus.py"
-)
-INCUS_HELPERS = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(INCUS_HELPERS)
-INCUS = INCUS_HELPERS.INCUS
-PI = INCUS_HELPERS.PI
-ROLE = INCUS_HELPERS.ROLE
-WIFI_FILTERS = INCUS_HELPERS.WIFI_FILTERS
-evaluate = INCUS_HELPERS.evaluate
-holds = INCUS_HELPERS.holds
+from .._incus import INCUS, PI, ROLE, WIFI_FILTERS, evaluate, holds
 
 INVALID = assert_task(
     ROLE / "tasks" / "00_core.yml", "🛑 Refuse an invalid persistent instance"

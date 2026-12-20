@@ -9,7 +9,8 @@ from pathlib import Path
 TOOL_NAME = "browser_vault_sync"
 TOOLSET = "infinito_vault"
 ACTIONS = ("sync", "register")
-STORE_PATH = "INFINITO_VAULT_STORE"
+STORE_PLUGIN = "infinito-vault"
+STORE_FILE = "credential_store.py"
 
 
 def _load(name: str, path: Path) -> object:
@@ -25,10 +26,8 @@ def _sync_module() -> object:
 
 
 def _credential_store() -> object:
-    path = os.environ.get(STORE_PATH) or str(
-        Path(__file__).resolve().parent.parent / "infinito-vault" / "credential_store.py"
-    )
-    return _load("infinito_credential_store", Path(path))
+    plugin = Path(__file__).resolve().parent.with_name(STORE_PLUGIN)
+    return _load("infinito_credential_store", plugin / STORE_FILE)
 
 
 def _request(args: dict) -> tuple[str, str]:

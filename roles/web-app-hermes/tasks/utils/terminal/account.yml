@@ -37,7 +37,7 @@
     group: root
     mode: "0644"
 
-- name: "🔐 Let sshd accept the agent's passed-through variables for '{{ HERMES_TERMINAL_USER }}'"
+- name: "🔐 Let sshd accept passed-through variables of '{{ HERMES_TERMINAL_USER }}'"
   ansible.builtin.template: # nocheck: stack-host-template (per-host sshd drop-in)
     src: terminal/sshd_env.conf.j2
     dest: "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
@@ -48,7 +48,7 @@
   notify: sshd-restart
   when: HERMES_TERMINAL_PASSTHROUGH | length > 0
 
-- name: "🗑️ Drop the sshd variable grant of '{{ HERMES_TERMINAL_USER }}' without passed-through variables"
+- name: "🗑️ Drop the unused sshd variable grant of '{{ HERMES_TERMINAL_USER }}'"
   ansible.builtin.file:
     path: "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
     state: absent

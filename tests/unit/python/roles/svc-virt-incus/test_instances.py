@@ -18,6 +18,7 @@ from ._incus import (
     ROLE,
     ROUTING,
     SCRIPTLET,
+    SNAPSHOT_FILTERS,
     TABLE,
     UPLINK,
     VARS,
@@ -515,7 +516,7 @@ class TestSnapshotGrants(unittest.TestCase):
             entry("d", name="ws-x"),
             entry("e", description="added by the operator"),
         ]
-        grants = INSTANCE_FILTERS.incus_snapshot_grants(
+        grants = SNAPSHOT_FILTERS.incus_snapshot_grants(
             ["pi"], certificates, "home-", "snap-", marker
         )
         self.assertEqual(

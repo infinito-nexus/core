@@ -61,6 +61,11 @@ _HOTPLUG_SPEC = importlib.util.spec_from_file_location(
 )
 HOTPLUG_FILTERS = importlib.util.module_from_spec(_HOTPLUG_SPEC)
 _HOTPLUG_SPEC.loader.exec_module(HOTPLUG_FILTERS)
+_SNAPSHOT_SPEC = importlib.util.spec_from_file_location(
+    "incus_snapshot_filters", ROLE / "filter_plugins" / "snapshot.py"
+)
+SNAPSHOT_FILTERS = importlib.util.module_from_spec(_SNAPSHOT_SPEC)
+_SNAPSHOT_SPEC.loader.exec_module(SNAPSHOT_FILTERS)
 LISTENER = api_listener
 SOURCES_SETTING = "services.incus.api.allowed_sources"
 LISTEN_SETTING = "services.incus.api.listen"
@@ -76,6 +81,7 @@ def environment() -> Environment:
     env.filters.update(PROXY_FILTERS.FilterModule().filters())
     env.filters.update(WIFI_FILTERS.FilterModule().filters())
     env.filters.update(HOTPLUG_FILTERS.FilterModule().filters())
+    env.filters.update(SNAPSHOT_FILTERS.FilterModule().filters())
     env.filters.update(LISTENER.FilterModule().filters())
     env.filters["combine"] = combine
     env.filters["dict2items"] = dict_to_list_of_dict_key_value_elements

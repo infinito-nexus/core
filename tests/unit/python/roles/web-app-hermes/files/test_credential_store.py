@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import shutil
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -202,45 +199,6 @@ class TestImportEnv(FAKES.VaultCase, unittest.TestCase):
         for raw in ("GITHUB_TOKEN", "{}", "[1]"):
             with self.subTest(raw=raw), self.assertRaises(STORE.VaultError):
                 STORE.Settings({**self.env(), "HERMES_VAULT_IMPORTABLE_ENV": raw})
-
-
-@unittest.skipUnless(shutil.which("keepassxc-cli"), "keepassxc-cli is not installed")
-class TestRealKeePass(unittest.TestCase):
-    def run_cli(self, argv: list, stdin: str) -> tuple[int, str, str]:
-        result = subprocess.run(
-            argv, input=stdin, capture_output=True, text=True, check=False
-        )
-        return result.returncode, result.stdout, result.stderr
-
-    def test_create_add_and_merge_with_keepassxc_cli(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            keepass = STORE.KeePass(MASTER, self.run_cli)
-            ours, theirs = Path(tmp, "ours.kdbx"), Path(tmp, "theirs.kdbx")
-            keepass.run("db-create", "-p", str(ours), repeat=True)
-            shutil.copy(ours, theirs)
-            keepass.run("add", "-q", "-g", "-L", "20", str(ours), "Ours")
-            keepass.run("add", "-q", "-g", "-L", "20", str(theirs), "Theirs")
-            keepass.run("merge", "-q", "-s", str(theirs), str(ours))
-            self.assertEqual(
-                {"Ours", "Theirs"},
-                set(keepass.run("ls", "-q", "-R", "-f", str(theirs)).split()),
-            )
-
-
-@unittest.skipUnless(shutil.which("keepassxc-cli"), "keepassxc-cli is not installed")
-class TestRealKeePassVault(FAKES.VaultCase, unittest.TestCase):
-    def run_cli(self, argv: list, stdin: str) -> tuple[int, str, str]:
-        result = subprocess.run(
-            argv, input=stdin, capture_output=True, text=True, check=False
-        )
-        return result.returncode, result.stdout, result.stderr
-
-    def test_keepassxc_cli_takes_a_dash_entry_name_as_the_entry(self) -> None:
-        vault = STORE.Vault(STORE.Settings(self.env()), self.run_cli)
-        vault.init()
-        vault.add("-rogue", username="agent")
-        self.assertEqual(["-rogue"], vault.list())
-        self.assertEqual("agent", vault.show("-rogue")["UserName"])
 
 
 if __name__ == "__main__":

@@ -122,7 +122,10 @@
     id: incus
 
 - name: "📡 Prepare the WiFi radios the persistent instances take"
-  ansible.builtin.include_tasks: instances/wifi.yml
+  ansible.builtin.include_tasks:
+    file: instances/wifi.yml
+    apply:
+      become: true
   when: INCUS_WIFI_INTERFACES | length > 0
 
 - name: "🔍 Look for a running Incus daemon on {{ inventory_hostname }}"
