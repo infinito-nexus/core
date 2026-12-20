@@ -343,7 +343,10 @@ prints the networks of the inner Docker, or of every swarm node, before and
 after, and fails when a named volume of the release is gone or carries another
 creation time afterwards, or when the sync pass of the commit under test
 changes a rendered file beyond the subnet moves and the
-[parity allowlist](../../cli/meta/ci/upgrade/parity/allow.yml). A row needs exactly
+[parity allowlist](../../cli/meta/ci/upgrade/parity/allow.yml). Swarm rewrites
+every stack file after rendering it, so a swarm row compares the stack files of
+each node as the release and the commit under test left them, both parsed and
+dumped alike, instead of their `--diff`. A row needs exactly
 one pinned variant, because a later round purges the entities of the first,
 and it skips the recover drill, on a swarm row the backup drill of the commit
 under test, whose restore recreates the volumes the check compares. A swarm
