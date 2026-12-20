@@ -2,7 +2,7 @@
 # @param $1 mode: routine | pressure
 #
 # Required environment:
-#   GARBAGE_COLLECTOR_ADDRESS                  container address, resolved by the sys-ctl-cln-apps dispatcher
+#   GARBAGE_COLLECTOR_ADDRESS                  container address, resolved by the svc-ctl-cln-apps dispatcher
 #   GARBAGE_COLLECTOR_APP_TIMEOUT              seconds the in-container tootctl may run, set by the dispatcher
 #   MASTODON_GARBAGE_COLLECTOR_DAYS_ROUTINE    age in days of cached remote media the routine pass removes
 #   MASTODON_GARBAGE_COLLECTOR_DAYS_PRESSURE   age in days of cached remote media the pressure pass removes

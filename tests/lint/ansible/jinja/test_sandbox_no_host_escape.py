@@ -13,6 +13,8 @@ isolation while leaving the promise in place:
   ``userns_mode: host`` put the workload back into a host namespace.
 * mounting ``/var/run/docker.sock`` hands the workload the host engine,
   which is a root shell in one API call.
+* ``device_cgroup_rules`` admits every node of a major number, present or
+  future, which turns a device allowlist into a class-wide grant.
 
 An unenforced isolation claim is the defect this tier already shipped
 once: three agent replicas ran under the shared kernel while every test
@@ -48,6 +50,7 @@ _ESCAPES = (
     (re.compile(r"^\s*ipc:\s*[\"']?host[\"']?"), "ipc: host"),
     (re.compile(r"^\s*userns_mode:\s*[\"']?host[\"']?"), "userns_mode: host"),
     (re.compile(r"docker\.sock"), "host docker socket bind"),
+    (re.compile(r"^\s*device_cgroup_rules:"), "device_cgroup_rules"),
 )
 
 

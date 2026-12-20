@@ -41,9 +41,9 @@
 - name: "🛑 Refuse an invalid persistent instance"
   ansible.builtin.assert:
     that:
-      - ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors)) | length == 0
+      - ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors) + (INCUS_INSTANCES | incus_wifi_errors) + (INCUS_INSTANCES | incus_hotplug_errors)) | length == 0
     fail_msg: >-
-      {{ ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors)) | join('; ') }}
+      {{ ((INCUS_INSTANCES | incus_instance_errors) + (INCUS_INSTANCES | incus_proxy_errors) + (INCUS_INSTANCES | incus_wifi_errors) + (INCUS_INSTANCES | incus_hotplug_errors)) | join('; ') }}
     quiet: true
 
 - name: "🔍 Look for the shared directories of the persistent instances"
@@ -121,6 +121,13 @@
   package_install: # nocheck: package-install waits for the Zabbly repository the role adds first
     id: incus
 
+- name: "📡 Prepare the WiFi radios the persistent instances take"
+  ansible.builtin.include_tasks:
+    file: instances/wifi.yml
+    apply:
+      become: true
+  when: INCUS_WIFI_INTERFACES | length > 0
+
 - name: "🔍 Look for a running Incus daemon on {{ inventory_hostname }}"
   ansible.builtin.stat:
     path: "{{ INCUS_STORAGE_PATH }}/unix.socket"
@@ -167,11 +174,14 @@
     vm_capacity_limits: {}
   when: INCUS_AGENTS.enabled | bool
 
-- name: "🚀 Start the Incus daemon"
+- name: "🚀 Start the Incus daemon at every boot"
   ansible.builtin.systemd_service:
-    name: incus.socket
+    name: "{{ item }}"
     enabled: true
     state: started
+  loop:
+    - incus.socket
+    - incus.service
   become: true
 
 - name: "🔍 Read the Incus configuration before the preseed"

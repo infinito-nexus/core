@@ -17,6 +17,9 @@ HERMES_SSO_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled')
 HERMES_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') }}"
 HERMES_LITELLM_API_KEY: "{{ lookup('litellm_api_key', application_id) }}"
 HERMES_MODEL: "{{ lookup('config', application_id, 'services.hermes.model') or LITELLM_CHAT_MODEL }}"
+HERMES_CODEX_ENABLED: "{{ lookup('config', application_id, 'services.hermes.codex.enabled') | bool }}"
+HERMES_CODEX_MODEL: "{{ lookup('config', application_id, 'services.hermes.codex.model') }}"
+HERMES_BOT_DESKTOP_LOCATION: "{{ lookup('config', application_id, 'services.hermes.bot_desktop.location') }}"
 HERMES_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'config.yaml' ] | path_join }}"
 HERMES_CONFIG_CONTAINER_PATH: "{{ [ lookup('volume', application_id, 'hermes_data').target, 'config.yaml' ] | path_join }}"
 HERMES_DASHBOARD_CONFIG: "{{ lookup('form_values', application_id, 'dashboard') }}"
@@ -28,7 +31,6 @@ HERMES_DOCKER_USER_ID: "{{ lookup('users', 'hermes-container').uid }}"
 HERMES_DOCKER_GROUP_ID: "{{ lookup('users', 'hermes-container').gid }}"
 HERMES_MCP_CONFIG: "{{ lookup('form_values', application_id, 'mcp') }}"
 HERMES_MCP_SERVERS: "{{ (HERMES_MCP_CONFIG.servers | mcp_with_credentials(MCP_DISCOVERED_SERVERS)) if 'servers' in HERMES_MCP_CONFIG else [] }}"
-HERMES_BOT_DESKTOP_LOCATION: "{{ lookup('config', application_id, 'services.hermes.bot_desktop.location') }}"
 
 HERMES_TERMINAL: "{{ lookup('config', application_id, 'services.hermes.terminal') }}"
 HERMES_TERMINAL_MODE: "{{ HERMES_TERMINAL.mode }}"
@@ -43,7 +45,10 @@ HERMES_TERMINAL_PRIVATE_KEY: "{{ lookup('config', application_id, 'secrets.crede
 HERMES_TERMINAL_AUTHORIZED_KEY: "{{ HERMES_TERMINAL_PRIVATE_KEY | ssh_public_key }} {{ HERMES_TERMINAL_USER }}@{{ application_id }}"
 HERMES_TERMINAL_CONFIG: >-
   {{ HERMES_TERMINAL_MODE | hermes_terminal_config({'host': HERMES_TERMINAL.host, 'port': HERMES_TERMINAL.port, 'user': HERMES_TERMINAL_USER,
-     'key': lookup('volume', application_id, 'hermes_terminal_key').target, 'cwd': HERMES_TERMINAL.local_dir}) }}
+     'key': lookup('volume', application_id, 'hermes_terminal_key').target, 'cwd': HERMES_TERMINAL.local_dir,
+     'env': HERMES_TERMINAL_PASSTHROUGH}) }}
+HERMES_TERMINAL_PASSTHROUGH: "{{ ['GITHUB_TOKEN'] if HERMES_GITHUB_TOKEN | length > 0 else [] }}"
+HERMES_TERMINAL_SSHD_DROPIN: "{{ [DIR_SSHD_DROPINS, application_id ~ '-terminal-env.conf'] | path_join }}"
 HERMES_SNAPSHOT: "{{ HERMES_TERMINAL.snapshot }}"
 HERMES_SNAPSHOT_ENABLED: "{{ HERMES_TERMINAL_ENABLED | bool and HERMES_SNAPSHOT.api | length > 0 }}"
 HERMES_SNAPSHOT_CERT_DIR: "/etc/infinito/incus-snapshot"
@@ -51,8 +56,12 @@ HERMES_SNAPSHOT_ARGS: >-
   {{ ['--api', HERMES_SNAPSHOT.api, '--instance', HERMES_SNAPSHOT.instance, '--project', HERMES_SNAPSHOT.project,
       '--cert-dir', HERMES_SNAPSHOT_CERT_DIR, '--server-certificate', HERMES_SNAPSHOT.server_certificate, '--prefix', application_id] }}
 
+HERMES_APPROVALS: "{{ lookup('config', application_id, 'services.hermes.approvals') }}"
+
 HERMES_VAULT: "{{ lookup('config', application_id, 'services.hermes.vault') }}"
 HERMES_VAULT_ENABLED: "{{ HERMES_VAULT.enabled | bool }}"
+HERMES_VAULT_REGISTER: "{{ HERMES_VAULT_ENABLED | bool and HERMES_VAULT.register | bool }}"
+HERMES_VAULT_MIRROR_NAME: "vault-mirror"
 HERMES_VAULT_USER: "{{ HERMES_VAULT.user or lookup('users', 'hermes').username }}"
 HERMES_VAULT_PATH: "{{ HERMES_VAULT.path or ('/Credentials/' ~ HERMES_VAULT_USER ~ '.kdbx') }}"
 HERMES_VAULT_PLUGIN_NAME: "infinito-vault"
@@ -81,6 +90,7 @@ HERMES_TELEGRAM_SETTINGS: >-
   {{ HERMES_TELEGRAM | combine({'enabled': HERMES_TELEGRAM.enabled | bool,
                                 'token': lookup('config', application_id, 'secrets.credentials.telegram_bot_token')}) }}
 HERMES_CHAT_ENV: "{{ HERMES_MATRIX_SETTINGS | hermes_chat_env(HERMES_TELEGRAM_SETTINGS) }}"
+HERMES_GITHUB_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.github_token') }}"
 
 HERMES_HOME: "{{ lookup('volume', application_id, 'hermes_data').target }}"
 HERMES_CHARTER: "{{ lookup('config', application_id, 'services.hermes.charter') }}"
@@ -96,4 +106,5 @@ HERMES_REFUSALS: >-
      | hermes_refusals(ansible_facts,
                        {'enabled': HERMES_VAULT_ENABLED | bool, 'url': HERMES_VAULT.url, 'credentials': HERMES_VAULT_BOOTSTRAP},
                        HERMES_MATRIX_SETTINGS, HERMES_TELEGRAM_SETTINGS)
-     + (HERMES_CHARTER | combine({'enabled': HERMES_CHARTER_ENABLED | bool}) | hermes_charter_refusals) }}
+     + (HERMES_CHARTER | combine({'enabled': HERMES_CHARTER_ENABLED | bool}) | hermes_charter_refusals)
+     + (HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals) }}

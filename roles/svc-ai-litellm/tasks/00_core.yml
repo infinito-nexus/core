@@ -133,6 +133,26 @@
     - compose-up
     - container-recreate
 
+- name: "🔑 Stage the key state filter and the directory the key watcher writes"
+  when: IS_COMPOSE_MODE | bool
+  block:
+    - name: "📁 Create the key state directory the gateway mounts read-only"
+      ansible.builtin.file:
+        path: "{{ LITELLM_KEY_STATE_DIR_HOST }}"
+        state: directory
+        mode: "0755"
+      delegate_to: "{{ STACK_HOST }}"
+      run_once: true
+
+    - name: "🧹 Stage the deployment filter that reads the key state"
+      stack_host_copy:
+        src: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/files/python/key_state_filter.py') }}"
+        dest: "{{ LITELLM_KEY_STATE_FILTER_PATH_HOST }}"
+        mode: "0444"
+      notify:
+        - compose-up
+        - container-recreate
+
 - name: "📄 Render LiteLLM gateway config (local + swarm peers)"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
@@ -179,6 +199,12 @@
       when:
         - LITELLM_VALIDATION_ENABLED | bool
         - LITELLM_FREELLMAPI_BACKEND | bool
+
+- name: "👀 Watch the provider keys and route around dead ones"
+  ansible.builtin.include_tasks: 03_key_watch.yml
+  when:
+    - IS_STACK_HOST | bool
+    - LITELLM_KEY_WATCH_ENABLED | bool
 
 - name: "🔁 Publish the current gateway models in Open WebUI"
   ansible.builtin.include_role:

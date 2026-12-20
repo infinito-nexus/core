@@ -1,0 +1,5 @@
+---
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_alm_email is not defined
+    - lookup('service', 'svc-ctl-alm-email').required

@@ -75,7 +75,7 @@ class TestDomainFilters(unittest.TestCase):
         declare an explicit canonical domain should be skipped entirely.
         """
         apps = {
-            "sys-ctl-foo": {},
+            "svc-ctl-foo": {},
             "service-app-app2": {},
         }
         result = self.filter_module.canonical_domains_map(apps, self.primary)
@@ -103,7 +103,7 @@ class TestDomainFilters(unittest.TestCase):
         apps = {
             "db-app-app1": {"domains": {"canonical": ["db.example.com"]}},
             "web-app-app1": {},
-            "sys-ctl-noop": {},
+            "svc-ctl-noop": {},
         }
         expected = {
             "db-app-app1": ["db.example.com"],

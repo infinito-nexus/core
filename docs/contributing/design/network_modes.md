@@ -77,8 +77,8 @@ A value that names an own or peer host MUST point to the network of the vhost th
 
 ## Checks 🩺
 
-- [sys-ctl-hlth-webserver](../../../roles/sys-ctl-hlth-webserver/) probes every vhost with that vhost's scheme.
-- [sys-ctl-hlth-csp](../../../roles/sys-ctl-hlth-csp/) crawls the `http` and the `https` vhosts in one run; hosts under the Tor suffix go through the Tor SOCKS proxy.
+- [svc-ctl-hlth-webserver](../../../roles/svc-ctl-hlth-webserver/) probes every vhost with that vhost's scheme.
+- [svc-ctl-hlth-csp](../../../roles/svc-ctl-hlth-csp/) crawls the `http` and the `https` vhosts in one run; hosts under the Tor suffix go through the Tor SOCKS proxy.
 
 ## CI 🚀
 

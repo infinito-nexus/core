@@ -4,7 +4,7 @@ Every such deploy runs Syft and one drawn engine, plus Grype over the
 source-built runtimes. A CI deploy job pins the engine its matrix row drew in
 ``INFINITO_VULNERABILITY_ENGINE`` and provides the databases; a local deploy
 draws one at random. Only production hosts run every engine of
-``sys-ctl-hlth-runtime``.
+``svc-ctl-hlth-runtime``.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import random
 
-ROLE = "sys-ctl-hlth-runtime"
+ROLE = "svc-ctl-hlth-runtime"
 SCANNERS = ("trivy", "grype", "osv")
 SBOM_BUILDER = "syft"
 RUNTIME_ENGINE = "grype"
@@ -70,7 +70,7 @@ def deploy_overrides(engine: str, database_dir: str, sbom_dir: str) -> dict:
         sbom_dir: where every node of the deploy shares the container SBOMs.
 
     Returns:
-        The override of ``sys-ctl-hlth-runtime``'s ``runtime`` service.
+        The override of ``svc-ctl-hlth-runtime``'s ``runtime`` service.
     """
     return {
         ROLE: {

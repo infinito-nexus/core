@@ -91,10 +91,9 @@ msgctxt "role:dsk-gnome:description"
 msgid "Aggregate desktop environment bundling caffeine, shell extensions, and terminal into a complete GNOME setup on Linux"
 msgstr "Ogody Aggregate desktop environment bundling kafeina, ekstensi shell, dan terminal ke dalam setup GNOME lengkap pada Linux"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.alm:title"
+msgctxt "category:svc.ctl.alm:title"
 msgid "Alerting"
-msgstr "Waspada"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-stalwart:description"
@@ -151,30 +150,27 @@ msgctxt "role:svc-dns-knot:description"
 msgid "Authoritative Knot DNS for the Semaphore workspace subzone, a DNSSEC-signing primary with TSIG-fed secondaries"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-rpr-container-soft:description"
+msgctxt "role:svc-ctl-rpr-container-soft:description"
 msgid "Automated recovery service restarting exited or unhealthy Docker Compose stacks and resolving port conflicts"
-msgstr "Layanan pemulihan terotomatisasi memulai ulang layanan keluar atau tidak sehat Docker Compose susun dan pecahkan konflik port"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-dns-hetzner-rdns:description"
 msgid "Automation role for reverse DNS (PTR) records on Hetzner Cloud servers, primary IPs, floating IPs, and load balancers"
 msgstr "Peran automasi untuk DNS terbalik (PTR) Catatan rekor dalam server Hetzner Cloud, IP primer, IP apung, dan penyeimbang beban"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.bkp:title"
+msgctxt "category:svc.ctl.bkp:title"
 msgid "Backup & Restore"
-msgstr "Pulihan Backup &"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:svc.bkp:title"
 msgid "Backup Services"
 msgstr "Layanan Sandar Kelayan"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.bkp:description"
+msgctxt "category:svc.ctl.bkp:description"
 msgid "Backup strategies & restore procedures"
-msgstr "Strategi backup dan pemulihan prosedur"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dev-core:description"
@@ -489,20 +485,18 @@ msgctxt "rbac:web-app-pretix:checkin:description"
 msgid "Checks attendees in at every event of each Pretix organizer through the \"Check-in (SSO)\" team, without access to orders or settings"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.cln:title"
+msgctxt "category:svc.ctl.cln:title"
 msgid "Cleanup"
-msgstr "Pembersihan"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-svc-cln-domains:description"
 msgid "Cleanup routine for deprecated domains, removing Nginx configs and revoking their Certbot certificates"
 msgstr "Rutin pembersihan untuk domain usang, membuang konfigurasi Nginx dan mencabut sertifikat Certbot mereka"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-disc-space:description"
+msgctxt "role:svc-ctl-cln-disc-space:description"
 msgid "Cleanup routine for reclaiming disk space from temp files, package caches, optional Docker data and old backups"
-msgstr "Rutin pembersihan untuk merebut kembali ruang disk dari berkas sementara, cache paket, data Docker opsional dan backup lama"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-storage-nfs-client:description"
@@ -644,15 +638,13 @@ msgctxt "role:svc-ai-models:description"
 msgid "Content-addressed store that holds every pinned model artefact of a host once"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl:title"
+msgctxt "category:svc.ctl:title"
 msgid "Control"
-msgstr "Kendali"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl:description"
+msgctxt "category:svc.ctl:description"
 msgid "Control layer for system lifecycle management—handling cleanup, monitoring, backups, alerting, maintenance, and repair tasks."
-msgstr "Lapisan kontrol untuk manajemen daur hidup sistem—mengendalikan pembersihan, pemantauan, backup, peringatan, pemeliharaan, dan perbaikan tugas."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:svc.ai:description"
@@ -847,7 +839,7 @@ msgctxt "menu:Development:description"
 msgid "Development and CI/CD tools"
 msgstr "Peralatan pengembangan dan CI/CD"
 
-msgctxt "role:sys-ctl-cln-apps:description"
+msgctxt "role:svc-ctl-cln-apps:description"
 msgid "Dispatcher for the garbage collectors of deployed application roles, daily and under disc pressure"
 msgstr ""
 
@@ -1111,10 +1103,9 @@ msgctxt "role:svc-ai-lmstudio:description"
 msgid "Headless local model server for open LLMs with an OpenAI-compatible API on the container network"
 msgstr "Server model lokal tanpa kepala untuk LLM terbuka dengan API kompatibel OpenAI pada jaringan kontainer"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-volumes:description"
+msgctxt "role:svc-ctl-hlth-volumes:description"
 msgid "Health check for orphaned anonymous Docker volumes unbound to containers, with whitelist and alerting"
-msgstr "Pemeriksaan kesehatan untuk anak yatim piatu Docker tak terikat pada kontainer, dengan daftar putih dan peringatan"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "menu:Help:title"
@@ -1397,7 +1388,7 @@ msgctxt "role:web-svc-loki:description"
 msgid "Log store with an authenticated, redacting ingest gateway, retention per log class and a ruler for log alerts"
 msgstr ""
 
-msgctxt "role:sys-ctl-mtn-mailbox-watch:description"
+msgctxt "role:svc-ctl-mtn-mailbox-watch:description"
 msgid "Long-running service that gives every directory account its mailbox address the moment OpenLDAP reports it"
 msgstr ""
 
@@ -1428,15 +1419,13 @@ msgctxt "rbac:web-app-mailu:domain-manager:description"
 msgid "Mailu domain manager of the mail domain (manages its users, aliases and relays)"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.mtn:title"
+msgctxt "category:svc.ctl.mtn:title"
 msgid "Maintenance"
-msgstr "Pemeliharaan"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.mtn:description"
+msgctxt "category:svc.ctl.mtn:description"
 msgid "Maintenance roles for certificates, system upkeep, and recurring operational tasks."
-msgstr "Peranan pemeliharaan yang dilakukan untuk sertifikat, perbaikan sistem, dan tugas operasional yang berulang."
+msgstr ""
 
 msgctxt "profile_lock:managed"
 msgid "Managed by the deployment, which overwrites changes made here. Change it in the inventory at"
@@ -1514,10 +1503,9 @@ msgctxt "rbac:web-app-mobilizon:moderator:description"
 msgid "Mobilizon moderator (handles reports, suspends profiles and groups, and reviews the instance moderation log)"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.hlth:title"
+msgctxt "category:svc.ctl.hlth:title"
 msgid "Monitoring"
-msgstr "Monitoring"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:gen-hunspell:description"
@@ -1612,10 +1600,9 @@ msgctxt "role:dev-npm:description"
 msgid "Node.js package-manager setup installing npm and optionally running 'npm ci' inside a project directory"
 msgstr "Node.js manajemen-paket Ubuntu memasang npm dan secara pilihan menjalankan 'npm ci' di dalam direktori projek"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.alm:description"
+msgctxt "category:svc.ctl.alm:description"
 msgid "Notification handlers for system events"
-msgstr "Pengendali notifikasi bagan untuk acara sistem"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:update:description"
@@ -1826,10 +1813,9 @@ msgctxt "role:svc-ai-agent-broker:description"
 msgid "Per-user Hermes and OpenClaw agents started on demand behind an OpenAI-compatible endpoint"
 msgstr "Per-user Hermes dan OpenClaw agen mulai diundang pada permintaan di belakang titik pad terpasukan dengan OpenAI"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-msmtp:description"
+msgctxt "role:svc-ctl-hlth-msmtp:description"
 msgid "Periodic health check for outbound mail delivery, sending a test message via msmtp and alerting on failure"
-msgstr "Periksa kesehatan berkala untuk pengiriman surat outbound, mengirim pesan tes melalui msmtp dan peringatan kegagalan"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dsk-ssh:description"
@@ -1994,15 +1980,13 @@ msgctxt "role:sys-lint:description"
 msgid "Release pins for the GitHub-release lint tools the toolchain installs"
 msgstr "Pin pelepasan licutan gitHub-release alat-alat pemasangan toolchain"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.rpr:title"
+msgctxt "category:svc.ctl.rpr:title"
 msgid "Repair"
-msgstr "Baiki"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.rpr:description"
+msgctxt "category:svc.ctl.rpr:description"
 msgid "Repair and recovery roles—handling hard/soft recovery of Docker, Btrfs balancers, and other low-level system fixes."
-msgstr "Perbaiki dan pemulihan peran—mengendalikan pemulihan keras/soft Docker, Btrfs penyeimbang, dan perbaikan sistem tingkat rendah lainnya."
+msgstr ""
 
 msgctxt "access_request:forbidden_action"
 msgid "Request access"
@@ -2053,10 +2037,9 @@ msgctxt "access_request:form_roles"
 msgid "Roles"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.cln:description"
+msgctxt "category:svc.ctl.cln:description"
 msgid "Roles for cleaning up various system resources—old backups, unused certificates, temporary files, Docker volumes, disk caches, deprecated domains, and more."
-msgstr "Peranan OFN untuk membersihkan berbagai sumber daya sistem— backup lama, sertifikat tak terpakai, berkas sementara, volume Docker, cache disk, domain usang, dan masih banyak lagi."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:drv:description"
@@ -2068,10 +2051,9 @@ msgctxt "category:web:description"
 msgid "Roles for managing web infrastructure—covering static content services and deployable web applications."
 msgstr "Peranan untuk mengelola infrastruktur web—memulihkan layanan konten statik dan aplikasi web yang dapat dikerahkan."
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.hlth:description"
+msgctxt "category:svc.ctl.hlth:description"
 msgid "Roles for system monitoring and health checks—encompassing bot-style automated checks and core low-level monitors for logs, containers, disk usage, and more."
-msgstr "Peranan untuk pemantauan sistem dan pemeriksaan kesehatan—melewati pengecekan otomatis gaya bot dan monitor level rendah inti untuk log, kontainer, penggunaan disk, dan masih banyak lagi."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-front-tls-selfsigned:description"
@@ -2093,10 +2075,9 @@ msgctxt "role:svc-bkp-nfs-2-local:description"
 msgid "Scheduled backup job for hard-linked differential rsync snapshots of an NFS export into the local backup tree"
 msgstr "Pekerjaan cadangan terjadwal untuk snapshot diferensial rsync dislink keras dari ekspor NFS ke pohon cadangan lokal"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-certs:description"
+msgctxt "role:svc-ctl-cln-certs:description"
 msgid "Scheduled cleanup tool for revoking and deleting unused Let's Encrypt certificates"
-msgstr "Alat pembersihan terjadwal untuk mencabut dan menghapus sertifikat Let's Encrypt"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-bkp-secrets-2-local:description"
@@ -2108,60 +2089,50 @@ msgctxt "role:svc-bkp-volume-2-local:description"
 msgid "Scheduled deduplicating backup system for Docker container volumes to a local directory, with consistent SQL dumps"
 msgstr "Sistem cadangan deduplikasi terjadwal untuk volume kontainer Docker ke direktori lokal, dengan dump SQL konsisten"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-csp:description"
+msgctxt "role:svc-ctl-hlth-csp:description"
 msgid "Scheduled health check crawling configured domains for CSP-blocked resources via a Puppeteer-based Node.js checker"
-msgstr "Cek kesehatan terjadwal cracked domain terkonfigur untuk CSP-blok sumber daya melalui berbasis boneka Node.js Pemeriksa"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-btrfs:description"
+msgctxt "role:svc-ctl-hlth-btrfs:description"
 msgid "Scheduled health check for Btrfs filesystems that alerts on non-zero device error counters"
-msgstr "Pemeriksaan kesehatan terjadwal untuk sistem berkas Btrfs yang memberikan peringatan pada penghitung kesalahan perangkat bukan nol"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-disc-space:description"
+msgctxt "role:svc-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
-msgstr "Pemeriksaan kesehatan yang dijadwalkan untuk penggunaan disk sistem berkas, memperingatkan ketika setiap mount melebihi batas peringatannya"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-journalctl:description"
+msgctxt "role:svc-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
-msgstr "Pemeriksaan kesehatan terjadwal yang memindai jurnal sistem untuk kesalahan harian dan peringatan pada korek api"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-webserver:description"
+msgctxt "role:svc-ctl-hlth-webserver:description"
 msgid "Scheduled health check verifying each NGINX domain returns its expected HTTP status and alerting on deviations"
-msgstr "Pemeriksaan kesehatan berjadududual memastikan setiap domain NGINX mengembalikan status HTTP yang diharapkan dan waspada terhadap penyimpangan"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-faild-bkps:description"
+msgctxt "role:svc-ctl-cln-faild-bkps:description"
 msgid "Scheduled maintenance service for detecting and removing failed Docker backups while keeping recent sets intact"
-msgstr "Layanan penyelenggaraan yang dijadwalkan untuk mendeteksi dan menghapus backup Docker yang gagal saat menjaga set terbaru tetap utuh"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-anon-volumes:description"
+msgctxt "role:svc-ctl-cln-anon-volumes:description"
 msgid "Scheduled maintenance task for reclaiming disk space by removing unused anonymous Docker volumes and their symlinks"
-msgstr "Tugas pemeliharaan terjadwal untuk merebut kembali ruang disk dengan menghapus volume Docker anonim yang tidak digunakan dan symlink mereka"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-bkp-remote-2-local:description"
 msgid "Scheduled pull-style backup replicating remote hosts onto this host over SSH and rsync as hard-linked snapshots"
 msgstr "Sandup gaya tarik berjadual mereplikasi remote host ke host ini atas SSH dan rsync sebagai snapshot berlink-keras"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-bkps:description"
+msgctxt "role:svc-ctl-cln-bkps:description"
 msgid "Scheduled systemd maintenance service for pruning outdated backup versions when disk usage exceeds a threshold"
-msgstr "Layanan pemeliharaan sistem terjadwal untuk pruning versi backup usang ketika penggunaan disk melebihi ambang"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-rpr-btrfs-balancer:description"
+msgctxt "role:svc-ctl-rpr-btrfs-balancer:description"
 msgid "Scheduled systemd service and timer for rebalancing Btrfs file systems to keep storage allocation optimal"
-msgstr "Layanan dan timer sistem terjadwal untuk menyeimbangkan ulang sistem berkas Btrfs untuk menjaga alokasi penyimpanan tetap optimal"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-mtn-cert-renew:description"
+msgctxt "role:svc-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
-msgstr "job scheded-timer terjadwal sistem perbarui Mari enkripsi sertifikat SSL/TLS melalui Certbot dan mengisi ulang NGINX sesudahnya"
+msgstr ""
 
 msgctxt "role:svc-ai-freellmapi:description"
 msgid "Selectable FreeLLMAPI gateway for provider routing with OpenAI and Anthropic compatible APIs"
@@ -2622,7 +2593,7 @@ msgctxt "role:sys-ctl-mtn-cert-deploy:description"
 msgid "Systemd service and timer for syncing Let's Encrypt certificates into Docker Compose NGINX stacks with hot-reload"
 msgstr "Layanan sistem dan pengatur waktu untuk sinkronisasi Mari kita enkripsi sertifikat ke Docker Compose tumpukan NGINX dengan reload panas"
 
-msgctxt "role:sys-ctl-mtn-rbac-sync:description"
+msgctxt "role:svc-ctl-mtn-rbac-sync:description"
 msgid "Systemd timer that reconciles each application's role mapping with the current members of its role groups"
 msgstr ""
 
@@ -2631,29 +2602,25 @@ msgctxt "role:sys-timer:description"
 msgid "Systemd timer unit for starting a service on a recurring calendar schedule for automated task execution"
 msgstr "Unit penghitung waktu sistem untuk memulai layanan pada jadwal kalender berulang untuk eksekusi tugas otomatis"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-docker:description"
+msgctxt "role:svc-ctl-cln-docker:description"
 msgid "Systemd-driven cleanup service pruning anonymous Docker volumes plus images, containers, networks, and build cache"
-msgstr "Layanan pembersihan yang digiring-sistem-driven pembersihan prunting volume Docker anonim ditambah gambar, kontainer, jaringan, dan build cache"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-container:description"
+msgctxt "role:svc-ctl-hlth-container:description"
 msgid "Systemd-timed monitor for detecting unhealthy or non-zero-exited Docker containers and raising failure alerts"
-msgstr "Pemantau sistem-waktu untuk mendeteksi kontainer Docker yang tidak sehat atau tidak-sifar-keluar dan meningkatkan peringatan kegagalan"
+msgstr ""
 
-msgctxt "role:sys-ctl-hlth-runtime:description"
+msgctxt "role:svc-ctl-hlth-runtime:description"
 msgid "Systemd-timed vulnerability scan of the node and its containers, plus the shared PHP hardening check"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-alm-email:description"
+msgctxt "role:svc-ctl-alm-email:description"
 msgid "Systemd-triggered msmtp notifier for emailing operators when a monitored service unit fails"
-msgstr "Pemaklum notifier msgtp sistemd-triggered untuk operator email ketika unit layanan yang dipantau gagal"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-alm-telegram:description"
+msgctxt "role:svc-ctl-alm-telegram:description"
 msgid "Systemd-triggered notifier for delivering service-failure alerts to a Telegram chat"
-msgstr "Sistem-sistem-pengirim pemberitahuan untuk memberikan peringatan kegagalan layanan ke obrolan Telegram"
+msgstr ""
 
 msgctxt "access_request:form_reason_required"
 msgid "Tell the approvers why you need these roles."
@@ -2785,10 +2752,9 @@ msgctxt "role:dsk-virtualbox:description"
 msgid "Type-2 hypervisor for virtual machines on Pacman workstations, with kernel modules and extension pack"
 msgstr "Type-2 Hypervisor untuk mesin virtual pada workstation Pacman, dengan modul kernel dan ekstensi pack"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-alm-compose:description"
+msgctxt "role:svc-ctl-alm-compose:description"
 msgid "Unified systemd notification service dispatching service-failure alerts through both Telegram and email channels"
-msgstr "Layanan notifikasi sistem terpadu Unified mengirimkan peringatan kegagalan layanan melalui saluran Telegram maupun email"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:update:title"

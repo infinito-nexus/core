@@ -20,7 +20,7 @@ LABEL = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "12_ldap.yml"))[
     "SERVER"
 ]["NODE_LABEL"]
 RBAC_SYNC_VARS = load_yaml_any(
-    str(PROJECT_ROOT / "roles" / "sys-ctl-mtn-rbac-sync" / ROLE_FILE_VARS_MAIN)
+    str(PROJECT_ROOT / "roles" / "svc-ctl-mtn-rbac-sync" / ROLE_FILE_VARS_MAIN)
 )
 CRON = VARS["NEXTCLOUD_CRON_SERVICE"]
 APP = entity_name(APPLICATION_ID)

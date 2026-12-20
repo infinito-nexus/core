@@ -131,6 +131,7 @@ else
 	done
 	if [ "${#autostarted[@]}" -gt 0 ]; then
 		reboot_ok=1
+		systemctl is-enabled --quiet incus.service || { fail "incus.service is not enabled, so after a host boot no daemon starts the autostart instances"; reboot_ok=0; }
 		incus admin shutdown || { fail "incus admin shutdown failed"; reboot_ok=0; }
 		systemctl start incus.service || { fail "the Incus daemon did not start again"; reboot_ok=0; }
 		for record in "${autostarted[@]}"; do

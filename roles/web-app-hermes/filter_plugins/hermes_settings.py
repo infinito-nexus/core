@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-BOT_DESKTOP_LOCATIONS = ("auto", "terminal", "gateway")
 TERMINAL_MODES = ("sandbox", "user", "root")
 INCUS_GUEST_TYPES = ("lxc", "kvm")
 SSH_BACKEND = "ssh"
+BOT_DESKTOP_LOCATIONS = ("auto", "terminal", "gateway")
 VAULT_CREDENTIALS = {
     "vault_nextcloud_app_password": "vault_nextcloud_app_password or secrets.credentials.account_password",
     "vault_master_password": "vault_master_password",
@@ -117,6 +117,22 @@ def hermes_charter_refusals(charter: dict) -> list[str]:
     ]
 
 
+def hermes_bot_desktop_refusals(location: str) -> list[str]:
+    """Args:
+        location: services.hermes.bot_desktop.location.
+
+    Returns:
+        One refusal naming the accepted values when the location is none of
+        them; empty otherwise.
+    """
+    if location in BOT_DESKTOP_LOCATIONS:
+        return []
+    allowed = ", ".join(BOT_DESKTOP_LOCATIONS)
+    return [
+        f"services.hermes.bot_desktop.location {location!r} must be one of {allowed}"
+    ]
+
+
 def hermes_refusals(
     terminal: dict, facts: dict, vault: dict, matrix: dict, telegram: dict
 ) -> list[str]:
@@ -185,7 +201,8 @@ def hermes_terminal_config(mode: str, ssh: dict) -> dict:
     """Args:
         mode: services.hermes.terminal.mode.
         ssh: ``host``, ``port``, ``user``, ``key`` and ``cwd`` of the SSH
-            backend.
+            backend, and ``env``, the names of the agent's environment
+            variables the terminal receives over ``SendEnv``.
 
     Returns:
         The ``terminal`` section of the agent's config.yaml; empty in sandbox
@@ -200,23 +217,8 @@ def hermes_terminal_config(mode: str, ssh: dict) -> dict:
         "ssh_user": ssh["user"],
         "ssh_key": ssh["key"],
         "cwd": ssh["cwd"],
+        "env_passthrough": list(ssh["env"]),
     }
-
-
-def hermes_bot_desktop_refusals(location: str) -> list[str]:
-    """Args:
-        location: services.hermes.bot_desktop.location.
-
-    Returns:
-        One refusal naming the accepted values when the location is none of
-        them; empty otherwise.
-    """
-    if location in BOT_DESKTOP_LOCATIONS:
-        return []
-    allowed = ", ".join(BOT_DESKTOP_LOCATIONS)
-    return [
-        f"services.hermes.bot_desktop.location {location!r} must be one of {allowed}"
-    ]
 
 
 class FilterModule:

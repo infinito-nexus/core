@@ -64,10 +64,17 @@ def _mcp_sink(mcp: bool) -> dict:
 AGENT_DEFAULTS = {
     "HERMES_TERMINAL_CONFIG": {},
     "HERMES_VAULT_ENABLED": False,
+    "HERMES_VAULT_REGISTER": False,
     "HERMES_VAULT_PLUGIN_NAME": "sample-plugin",
+    "HERMES_VAULT_MIRROR_NAME": "sample-mirror",
     "HERMES_VAULT_TOOL": "/opt/sample/vault.py",
     "HERMES_VAULT_SECRET_TIMEOUT": 60,
+    "HERMES_APPROVALS": {"mode": "manual", "cron_mode": "deny"},
+    "HERMES_CODEX_ENABLED": False,
+    "HERMES_CODEX_MODEL": "",
+    "HERMES_BOT_DESKTOP_LOCATION": "auto",
 }
+CODEX_ON = {"HERMES_CODEX_ENABLED": True, "HERMES_CODEX_MODEL": "sample-codex"}
 
 
 def _rendered(
@@ -93,7 +100,6 @@ def _rendered(
         NETWORK_TRUSTED_PROXY_CIDRS=UNMANAGED,
         HERMES_LITELLM_ENABLED=litellm,
         HERMES_MODEL=model,
-        HERMES_BOT_DESKTOP_LOCATION="auto",
         **{**AGENT_DEFAULTS, **(agent or {})},
     )
     return {"document": document, "parsed": load_yaml_str(document)}
@@ -234,6 +240,70 @@ class TestDefaultModel(unittest.TestCase):
             with self.subTest(litellm=litellm, model=model):
                 parsed = _rendered(False, {}, [], litellm=litellm, model=model)
                 self.assertNotIn("model", parsed["parsed"])
+
+    def test_codex_leads_and_the_gateway_model_becomes_its_fallback(self) -> None:
+        parsed = _rendered(
+            False,
+            {},
+            [],
+            litellm=True,
+            model=self.MODEL,
+            agent=CODEX_ON,
+        )["parsed"]
+        self.assertEqual(
+            {"provider": "openai-codex", "default": "sample-codex"}, parsed["model"]
+        )
+        self.assertEqual(
+            [{"provider": "ollama-cloud", "model": self.MODEL}],
+            parsed["fallback_providers"],
+        )
+
+    def test_codex_without_the_gateway_has_no_fallback(self) -> None:
+        parsed = _rendered(False, {}, [], agent=CODEX_ON)["parsed"]
+        self.assertEqual("openai-codex", parsed["model"]["provider"])
+        self.assertNotIn("fallback_providers", parsed)
+
+    def test_a_codex_model_stays_unused_while_codex_is_off(self) -> None:
+        parsed = _rendered(
+            False,
+            {},
+            [],
+            litellm=True,
+            model=self.MODEL,
+            agent={"HERMES_CODEX_MODEL": "sample-codex"},
+        )["parsed"]
+        self.assertEqual("ollama-cloud", parsed["model"]["provider"])
+        self.assertNotIn("fallback_providers", parsed)
+
+    def test_the_declared_approvals_reach_the_agent_with_and_without_the_vault(
+        self,
+    ) -> None:
+        approvals = {"mode": "off", "cron_mode": "approve"}
+        for vault in (False, True):
+            with self.subTest(vault=vault):
+                agent = {"HERMES_APPROVALS": approvals, "HERMES_VAULT_ENABLED": vault}
+                parsed = _rendered(False, {}, [], agent=agent)["parsed"]
+                self.assertEqual(approvals, parsed["approvals"])
+
+    def test_the_mirror_plugin_loads_only_while_register_is_on(self) -> None:
+        for register, enabled in (
+            (False, ["sample-plugin"]),
+            (True, ["sample-plugin", "sample-mirror"]),
+        ):
+            with self.subTest(register=register):
+                agent = {
+                    "HERMES_VAULT_ENABLED": True,
+                    "HERMES_VAULT_REGISTER": register,
+                }
+                parsed = _rendered(False, {}, [], agent=agent)["parsed"]
+                self.assertEqual(enabled, parsed["plugins"]["enabled"])
+
+    def test_the_declared_desktop_location_reaches_the_agent(self) -> None:
+        for location in ("auto", "terminal", "gateway"):
+            with self.subTest(location=location):
+                agent = {"HERMES_BOT_DESKTOP_LOCATION": location}
+                parsed = _rendered(False, {}, [], agent=agent)["parsed"]
+                self.assertEqual({"placement": location}, parsed["bot_desktop"])
 
 
 if __name__ == "__main__":

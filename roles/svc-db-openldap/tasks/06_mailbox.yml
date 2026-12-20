@@ -68,7 +68,7 @@
 
 - name: ⏱️ Let the RBAC sync timer seed the mailbox of accounts created at runtime
   ansible.builtin.include_role:
-    name: sys-ctl-mtn-rbac-sync
+    name: svc-ctl-mtn-rbac-sync
     tasks_from: mailbox.yml
   vars:
     rbac_sync_mailbox_enabled: true

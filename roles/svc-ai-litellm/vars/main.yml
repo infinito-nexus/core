@@ -57,6 +57,30 @@ LITELLM_KEY_PLAN: >-
   {{ LITELLM_QUOTAS | litellm_key_plan(LITELLM_PROVIDER_KEY_COUNTS, now(utc=true, fmt='%Y-%m-%d'),
      lookup('config', application_id, 'services.litellm.rates'), LITELLM_ROUTING.chain) }}
 
+LITELLM_KEY_WATCH: "{{ lookup('config', application_id, 'services.litellm.key_watch') }}"
+LITELLM_KEY_WATCH_PROVIDERS: "{{ LITELLM_KEYED_PROVIDERS | select('in', LITELLM_KEY_WATCH.probes) | list }}"
+LITELLM_KEY_WATCH_ENABLED: "{{ (LITELLM_KEY_WATCH.enabled | bool) and (IS_COMPOSE_MODE | bool) and (LITELLM_KEY_WATCH_PROVIDERS | length > 0) }}"
+LITELLM_KEY_STATE_DIR_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'key_state' ] | path_join }}"
+LITELLM_KEY_STATE_FILTER_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'key_state_filter.py' ] | path_join }}"
+LITELLM_KEY_WATCH_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'key_watch.json' ] | path_join }}"
+LITELLM_KEY_WATCH_SCRIPT_DIR: "{{ [ DIR_SCRIPTS_SYSTEMCTL, application_id ] | path_join }}"
+LITELLM_KEY_WATCH_MODULES:
+  - { src: plugins/filter/litellm/quota_plan.py, dest: quota_plan.py }
+  - { src: roles/svc-ai-litellm/files/python/probe.py, dest: probe.py }
+LITELLM_KEY_WATCH_SETTINGS:
+  container: "{{ LITELLM_CONTAINER }}"
+  state_dir: "{{ LITELLM_KEY_STATE_DIR_HOST }}"
+  stale_after: "{{ LITELLM_KEY_WATCH.stale_after | int }}"
+  dead_probe_interval: "{{ LITELLM_KEY_WATCH.dead_probe_interval | int }}"
+  timeout: "{{ LITELLM_KEY_WATCH.timeout | int }}"
+  alarm_unit_prefix: "{{ lookup('unit_name', 'svc-ctl-alm-compose@', suffix=False) }}"
+  probes: "{{ LITELLM_KEY_WATCH.probes }}"
+  quotas: "{{ LITELLM_QUOTAS }}"
+  key_counts: "{{ LITELLM_PROVIDER_KEY_COUNTS | dict2items | selectattr('key', 'in', LITELLM_KEY_WATCH_PROVIDERS) | items2dict }}"
+  keys: "{{ LITELLM_PROVIDER_KEY_COUNTS | litellm_key_watch_keys(LITELLM_QUOTAS, LITELLM_KEY_WATCH_PROVIDERS) }}"
+  rates: "{{ lookup('config', application_id, 'services.litellm.rates') }}"
+  chain: "{{ LITELLM_ROUTING.chain }}"
+
 LITELLM_SERVED_PROVIDERS: "{{ LITELLM_KEYED_PROVIDERS + [AI_MOCK_PROVIDER] }}"
 LITELLM_UNRANKED_ALIASES: "{{ ([LITELLM_ROUTER_ALIAS] + (AI_FREELLMAPI_MODELS | map(attribute='alias') | list) + (LITELLM_REMOTE_MODELS | selectattr('provider', 'equalto',
   AI_MOCK_PROVIDER) | map(attribute='alias') | list) + LITELLM_AUDIO_ALIASES) | join(',') }}"

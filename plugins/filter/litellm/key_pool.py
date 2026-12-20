@@ -118,9 +118,42 @@ def litellm_key_retry_policies(models, key_counts):
     }
 
 
+def litellm_key_watch_keys(key_counts, quotas, providers):
+    """
+    Args:
+        key_counts: provider -> number of keys in its pool.
+        quotas: provider -> quota entries aligned with the pool, as
+            ``litellm_key_plan`` reads them; an entry's ``label`` names the key.
+        providers: the providers the watcher has a probe for.
+
+    Returns:
+        One ``{provider, index, env, label}`` per key of those providers; a key
+        without a label is named ``<provider> key <n>``. No key value appears.
+    """
+    keys = []
+    for provider in providers:
+        if provider not in key_counts:
+            continue
+        entries = list((quotas or {}).get(provider) or [])
+        for index in range(key_counts[provider]):
+            entry = entries[index] if index < len(entries) else {}
+            unlabelled = f"{provider} key {index + 1}"
+            label = entry.get("label") or unlabelled
+            keys.append(
+                {
+                    "provider": provider,
+                    "index": index,
+                    "env": litellm_key_env(provider, index),
+                    "label": str(label),
+                }
+            )
+    return keys
+
+
 class FilterModule:
     def filters(self):
         return {
+            "litellm_key_watch_keys": litellm_key_watch_keys,
             "litellm_key_env": litellm_key_env,
             "litellm_key_pools": litellm_key_pools,
             "litellm_key_counts": litellm_key_counts,

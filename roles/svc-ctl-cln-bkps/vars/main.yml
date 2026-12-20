@@ -1,0 +1,5 @@
+---
+application_id: "svc-ctl-cln-bkps"
+system_service_id: "svc-ctl-cln-bkps"
+svc_ctl_cln_bkps_container_debug: "{{ (DOCKER_IN_CONTAINER | bool) and (lookup('debug', 'svc-ctl-cln-bkps') | bool) }}"
+svc_ctl_cln_bkps_lock_timeout: "{{ '60s' if (svc_ctl_cln_bkps_container_debug | bool) else SYS_TIMEOUT_BACKUP_SERVICES }}"

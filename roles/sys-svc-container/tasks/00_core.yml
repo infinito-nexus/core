@@ -149,7 +149,7 @@
     tasks_from: list_or_shoot.yml
   vars:
     list_or_shoot_roles:
-      - sys-ctl-cln-docker
-      - sys-ctl-hlth-container
-      - sys-ctl-hlth-runtime
-      - sys-ctl-hlth-volumes
+      - svc-ctl-cln-docker
+      - svc-ctl-hlth-container
+      - svc-ctl-hlth-runtime
+      - svc-ctl-hlth-volumes

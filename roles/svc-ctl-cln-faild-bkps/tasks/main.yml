@@ -1,0 +1,6 @@
+---
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_cln_faild_bkps is not defined
+    - lookup('service', 'svc-ctl-cln-faild-bkps').required
+    - IS_BACKUP_HOST | bool

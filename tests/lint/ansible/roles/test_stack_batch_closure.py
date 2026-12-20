@@ -47,9 +47,9 @@ EXPANSIONS: dict[tuple[str, str], tuple[str, ...]] = {
         "{{ [role_path, 'tasks/flavors', CERTBOT_FLAVOR ~'.yml'] | path_join }}",
     ): ("roles/sys-svc-certs/tasks/flavors/*.yml",),
     (
-        "roles/sys-ctl-alm-compose/tasks/00_core.yml",
-        "{{ sys_ctl_alm_compose_dependency }}",
-    ): ("sys-ctl-alm-email", "sys-ctl-alm-telegram"),
+        "roles/svc-ctl-alm-compose/tasks/00_core.yml",
+        "{{ svc_ctl_alm_compose_dependency }}",
+    ): ("svc-ctl-alm-email", "svc-ctl-alm-telegram"),
 }
 ACCUMULATORS = frozenset(
     {

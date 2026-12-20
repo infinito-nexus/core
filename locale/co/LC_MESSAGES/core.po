@@ -90,10 +90,9 @@ msgctxt "role:dsk-gnome:description"
 msgid "Aggregate desktop environment bundling caffeine, shell extensions, and terminal into a complete GNOME setup on Linux"
 msgstr "Entombamento de entorno de escritorio desktop agrupando café, extensões de shell e terminal em uma configuração completa de GNOME em Linux"
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.alm:title"
+msgctxt "category:svc.ctl.alm:title"
 msgid "Alerting"
-msgstr "Alertado"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:web-app-stalwart:description"
@@ -149,8 +148,7 @@ msgctxt "role:svc-dns-knot:description"
 msgid "Authoritative Knot DNS for the Semaphore workspace subzone, a DNSSEC-signing primary with TSIG-fed secondaries"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-rpr-container-soft:description"
+msgctxt "role:svc-ctl-rpr-container-soft:description"
 msgid "Automated recovery service restarting exited or unhealthy Docker Compose stacks and resolving port conflicts"
 msgstr ""
 
@@ -159,20 +157,18 @@ msgctxt "role:sys-dns-hetzner-rdns:description"
 msgid "Automation role for reverse DNS (PTR) records on Hetzner Cloud servers, primary IPs, floating IPs, and load balancers"
 msgstr "Automation role para records PTR reverse DNS (PTR) para servidores Hetzner Cloud, IPs primários, IPs flutuantes e balancers"
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.bkp:title"
+msgctxt "category:svc.ctl.bkp:title"
 msgid "Backup & Restore"
-msgstr "Backup & Restaurar"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "category:svc.bkp:title"
 msgid "Backup Services"
 msgstr "Serviços de Backup"
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.bkp:description"
+msgctxt "category:svc.ctl.bkp:description"
 msgid "Backup strategies & restore procedures"
-msgstr "Estrategias de recuperación y procedimientos de restauración"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:dev-core:description"
@@ -487,19 +483,17 @@ msgctxt "rbac:web-app-pretix:checkin:description"
 msgid "Checks attendees in at every event of each Pretix organizer through the \"Check-in (SSO)\" team, without access to orders or settings"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.cln:title"
+msgctxt "category:svc.ctl.cln:title"
 msgid "Cleanup"
-msgstr "Borrachía"
+msgstr ""
 
 msgctxt "role:sys-svc-cln-domains:description"
 msgid "Cleanup routine for deprecated domains, removing Nginx configs and revoking their Certbot certificates"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-cln-disc-space:description"
+msgctxt "role:svc-ctl-cln-disc-space:description"
 msgid "Cleanup routine for reclaiming disk space from temp files, package caches, optional Docker data and old backups"
-msgstr "Routine de limpieza para recuperar espacio en disco desde archivos temporales, cachés de paquetes, datos opcionales de Docker y copias antiguas"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:svc-storage-nfs-client:description"
@@ -637,15 +631,13 @@ msgctxt "role:svc-ai-models:description"
 msgid "Content-addressed store that holds every pinned model artefact of a host once"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl:title"
+msgctxt "category:svc.ctl:title"
 msgid "Control"
-msgstr "Klubko"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl:description"
+msgctxt "category:svc.ctl:description"
 msgid "Control layer for system lifecycle management—handling cleanup, monitoring, backups, alerting, maintenance, and repair tasks."
-msgstr "Llano de control para la gestión de la vida ciclo del sistema—tratando de limpieza, monitoreo, respaldos, alertas, tareas de mantenimiento y reparación."
+msgstr ""
 
 # translated-by: ollama
 msgctxt "category:svc.ai:description"
@@ -838,7 +830,7 @@ msgctxt "menu:Development:description"
 msgid "Development and CI/CD tools"
 msgstr "Desenvolvimento e ferramentas CI/CD"
 
-msgctxt "role:sys-ctl-cln-apps:description"
+msgctxt "role:svc-ctl-cln-apps:description"
 msgid "Dispatcher for the garbage collectors of deployed application roles, daily and under disc pressure"
 msgstr ""
 
@@ -1102,10 +1094,9 @@ msgctxt "role:svc-ai-lmstudio:description"
 msgid "Headless local model server for open LLMs with an OpenAI-compatible API on the container network"
 msgstr "Headless local model server para modelos LLM abiertos con una interfaz de OpenAI compatible API en la red del contenedor"
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-hlth-volumes:description"
+msgctxt "role:svc-ctl-hlth-volumes:description"
 msgid "Health check for orphaned anonymous Docker volumes unbound to containers, with whitelist and alerting"
-msgstr "Control chek por volumen anonimous orphanat unbound al contatori, con el control list e l'allerta"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "menu:Help:title"
@@ -1391,7 +1382,7 @@ msgctxt "role:web-svc-loki:description"
 msgid "Log store with an authenticated, redacting ingest gateway, retention per log class and a ruler for log alerts"
 msgstr ""
 
-msgctxt "role:sys-ctl-mtn-mailbox-watch:description"
+msgctxt "role:svc-ctl-mtn-mailbox-watch:description"
 msgid "Long-running service that gives every directory account its mailbox address the moment OpenLDAP reports it"
 msgstr ""
 
@@ -1422,15 +1413,13 @@ msgctxt "rbac:web-app-mailu:domain-manager:description"
 msgid "Mailu domain manager of the mail domain (manages its users, aliases and relays)"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.mtn:title"
+msgctxt "category:svc.ctl.mtn:title"
 msgid "Maintenance"
-msgstr "Mantenimiento"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.mtn:description"
+msgctxt "category:svc.ctl.mtn:description"
 msgid "Maintenance roles for certificates, system upkeep, and recurring operational tasks."
-msgstr "Rolos de mantenimiento para certificados, mantenimiento del sistema y tareas operativas recurrentes."
+msgstr ""
 
 msgctxt "profile_lock:managed"
 msgid "Managed by the deployment, which overwrites changes made here. Change it in the inventory at"
@@ -1507,10 +1496,9 @@ msgctxt "rbac:web-app-mobilizon:moderator:description"
 msgid "Mobilizon moderator (handles reports, suspends profiles and groups, and reviews the instance moderation log)"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.hlth:title"
+msgctxt "category:svc.ctl.hlth:title"
 msgid "Monitoring"
-msgstr "Monitor"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:gen-hunspell:description"
@@ -1603,10 +1591,9 @@ msgctxt "role:dev-npm:description"
 msgid "Node.js package-manager setup installing npm and optionally running 'npm ci' inside a project directory"
 msgstr "Node.js package-manager setup installing npm yin tambien ejecutando 'npm ci' dentro del directorio de un proyecto"
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.alm:description"
+msgctxt "category:svc.ctl.alm:description"
 msgid "Notification handlers for system events"
-msgstr "Notify_handler_les_événements_sys"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "category:update:description"
@@ -1819,10 +1806,9 @@ msgctxt "role:svc-ai-agent-broker:description"
 msgid "Per-user Hermes and OpenClaw agents started on demand behind an OpenAI-compatible endpoint"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-hlth-msmtp:description"
+msgctxt "role:svc-ctl-hlth-msmtp:description"
 msgid "Periodic health check for outbound mail delivery, sending a test message via msmtp and alerting on failure"
-msgstr "Checkuān jìnzhèng biéxīn, jiāngxósōu yíxiào yǔmsmt, jièzhào páihuì fáiquán"
+msgstr ""
 
 msgctxt "role:dsk-ssh:description"
 msgid "Persistent systemd user-service SSH agent for Wayland desktops, with the .ssh config synced from Git"
@@ -1988,15 +1974,13 @@ msgctxt "role:sys-lint:description"
 msgid "Release pins for the GitHub-release lint tools the toolchain installs"
 msgstr "Karies pin tol GitHub-release lint tools karies chain installe"
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.rpr:title"
+msgctxt "category:svc.ctl.rpr:title"
 msgid "Repair"
-msgstr "Korsokko"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.rpr:description"
+msgctxt "category:svc.ctl.rpr:description"
 msgid "Repair and recovery roles—handling hard/soft recovery of Docker, Btrfs balancers, and other low-level system fixes."
-msgstr "Reparo e recupero ruoli—gestione ripristino duro/leggero di Docker, balanzeri Btrfs e altre correzioni a livello di sistema basso."
+msgstr ""
 
 msgctxt "access_request:forbidden_action"
 msgid "Request access"
@@ -2047,10 +2031,9 @@ msgctxt "access_request:form_roles"
 msgid "Roles"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.cln:description"
+msgctxt "category:svc.ctl.cln:description"
 msgid "Roles for cleaning up various system resources—old backups, unused certificates, temporary files, Docker volumes, disk caches, deprecated domains, and more."
-msgstr "Roles para limpiar recursos de varios sistemas—copia de seguridad vieja, certificados no utilizados, archivos temporales, volúmenes Docker, caché de disco, dominios obsoletos, y más."
+msgstr ""
 
 # translated-by: ollama
 msgctxt "category:drv:description"
@@ -2062,10 +2045,9 @@ msgctxt "category:web:description"
 msgid "Roles for managing web infrastructure—covering static content services and deployable web applications."
 msgstr "Rollos para gerir estrutura web—incluyendo servicos de contingut estatòtic i aplicacions d'esdeveniment web tractables."
 
-# translated-by: ollama
-msgctxt "category:sys.ctl.hlth:description"
+msgctxt "category:svc.ctl.hlth:description"
 msgid "Roles for system monitoring and health checks—encompassing bot-style automated checks and core low-level monitors for logs, containers, disk usage, and more."
-msgstr "Rolos para supervisón del sistema y chequeos de salud —incluyendo chequeos automatizados estilo bot y monitores de nivel bajo nivel para registros, contenedores, uso del disco y más."
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:sys-front-tls-selfsigned:description"
@@ -2087,10 +2069,9 @@ msgctxt "role:svc-bkp-nfs-2-local:description"
 msgid "Scheduled backup job for hard-linked differential rsync snapshots of an NFS export into the local backup tree"
 msgstr "Job de copias de seguridad programadas para copias de seguridad diferencial de hard-link de copias de seguridad rsync de una exportación NFS en el árbol de copias de seguridad local"
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-cln-certs:description"
+msgctxt "role:svc-ctl-cln-certs:description"
 msgid "Scheduled cleanup tool for revoking and deleting unused Let's Encrypt certificates"
-msgstr "Sarasa gremio tool para revocar e eliminar certificados Let's Encrypt obsoletos"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:svc-bkp-secrets-2-local:description"
@@ -2102,58 +2083,48 @@ msgctxt "role:svc-bkp-volume-2-local:description"
 msgid "Scheduled deduplicating backup system for Docker container volumes to a local directory, with consistent SQL dumps"
 msgstr "Sistemi deduplicaciñal tansfer de volúmenes de contenedores Docker a una carpeta local, con bases de datos SQL consistentes"
 
-msgctxt "role:sys-ctl-hlth-csp:description"
+msgctxt "role:svc-ctl-hlth-csp:description"
 msgid "Scheduled health check crawling configured domains for CSP-blocked resources via a Puppeteer-based Node.js checker"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-hlth-btrfs:description"
+msgctxt "role:svc-ctl-hlth-btrfs:description"
 msgid "Scheduled health check for Btrfs filesystems that alerts on non-zero device error counters"
-msgstr "Check sahtahk saatifikmilsil futsisafut lopel tekkerrar da wertel a gahayyar kalmah a ndejeran dar ceddar"
+msgstr ""
 
-# alerta kundi yanti kofi yiri diagoali threshold diagoali diagoali diagoali
-# diagoali diagoali diagoali diagoali diagoali diagoali diagoali diagoali
-# diagoali diagoali diagoali diagoali diagoali diagoali di
-msgctxt "role:sys-ctl-hlth-disc-space:description"
+msgctxt "role:svc-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-hlth-journalctl:description"
+msgctxt "role:svc-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
-msgstr "Check sanjaren te systemd jeurno torar torar aruar"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-hlth-webserver:description"
+msgctxt "role:svc-ctl-hlth-webserver:description"
 msgid "Scheduled health check verifying each NGINX domain returns its expected HTTP status and alerting on deviations"
-msgstr "Tesk biye chek biyu taareeyar taareeyar domain ta sannad NGX wanda aksar xamaymaci HTTP amsalmiya waxa la aksiya xaqi diinta waxa nileeyas."
+msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-cln-faild-bkps:description"
+msgctxt "role:svc-ctl-cln-faild-bkps:description"
 msgid "Scheduled maintenance service for detecting and removing failed Docker backups while keeping recent sets intact"
-msgstr "Gua hua yi xie ban jian ci chu qu, shi jian ji chu xian zai yu jian ci jin jian, wo qu qu zhe ji xian bao cheng, wo qu qu zhe ji xian ji chu"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-cln-anon-volumes:description"
+msgctxt "role:svc-ctl-cln-anon-volumes:description"
 msgid "Scheduled maintenance task for reclaiming disk space by removing unused anonymous Docker volumes and their symlinks"
-msgstr "Tesk di reclaiming espacio de disco por la eliminación de volúmenes de Docker no anónimos y sus enlaces simbólicos que no se usan"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "role:svc-bkp-remote-2-local:description"
 msgid "Scheduled pull-style backup replicating remote hosts onto this host over SSH and rsync as hard-linked snapshots"
 msgstr "Tahrifaduqanatulmunahkumanjarjar ayaqalayajali ayaqalayiqamahon ayaqalayawali qaybuna qadimilayyun na al-yaqalayin bayn al-amalilun un bayanidun waqti wajibiyin nafsiyin qadimilayyun na al-yaqalayin wa ssh un bayani ayaqalayin wa rsync amma ay yadlinu."
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-cln-bkps:description"
+msgctxt "role:svc-ctl-cln-bkps:description"
 msgid "Scheduled systemd maintenance service for pruning outdated backup versions when disk usage exceeds a threshold"
-msgstr "Servicio systemd programatizado para la limpieza de versiones de copia de seguridad obsoletas cuando el uso del disco excede un umbral"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-rpr-btrfs-balancer:description"
+msgctxt "role:svc-ctl-rpr-btrfs-balancer:description"
 msgid "Scheduled systemd service and timer for rebalancing Btrfs file systems to keep storage allocation optimal"
-msgstr "Planificación de servicio y temporizador systemd para rebalanceo de archivos Btrfs para mantener la asignación de almacenamiento óptima"
+msgstr ""
 
-msgctxt "role:sys-ctl-mtn-cert-renew:description"
+msgctxt "role:svc-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
 msgstr ""
 
@@ -2610,7 +2581,7 @@ msgctxt "role:sys-ctl-mtn-cert-deploy:description"
 msgid "Systemd service and timer for syncing Let's Encrypt certificates into Docker Compose NGINX stacks with hot-reload"
 msgstr "Systemd service and timer para sincronizar certificados Let's Encrypt com as stack NGINX em Docker Compose com reload quente"
 
-msgctxt "role:sys-ctl-mtn-rbac-sync:description"
+msgctxt "role:svc-ctl-mtn-rbac-sync:description"
 msgid "Systemd timer that reconciles each application's role mapping with the current members of its role groups"
 msgstr ""
 
@@ -2619,29 +2590,25 @@ msgctxt "role:sys-timer:description"
 msgid "Systemd timer unit for starting a service on a recurring calendar schedule for automated task execution"
 msgstr "Systemd timal unit para koma start kore ase ase jibron kalendar kseminar poriborte joto joto taalikar torkhon task taakal"
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-cln-docker:description"
+msgctxt "role:svc-ctl-cln-docker:description"
 msgid "Systemd-driven cleanup service pruning anonymous Docker volumes plus images, containers, networks, and build cache"
-msgstr "Systemd-forçat servici de curatărie eliminând volumi anonimi Docker, plus imagini, contnururi, rețele și cache de construcție"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-hlth-container:description"
+msgctxt "role:svc-ctl-hlth-container:description"
 msgid "Systemd-timed monitor for detecting unhealthy or non-zero-exited Docker containers and raising failure alerts"
-msgstr "Systemd-timed monitor para detectar contenedores Docker que estén desfuncionales o que hayan salido con estado de salidad diferente a cero y levantar alertas de fallo"
+msgstr ""
 
-msgctxt "role:sys-ctl-hlth-runtime:description"
+msgctxt "role:svc-ctl-hlth-runtime:description"
 msgid "Systemd-timed vulnerability scan of the node and its containers, plus the shared PHP hardening check"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-alm-email:description"
+msgctxt "role:svc-ctl-alm-email:description"
 msgid "Systemd-triggered msmtp notifier for emailing operators when a monitored service unit fails"
-msgstr "Systemd-triggeado notificador msmtp para el envío de operadores por correo electrónico cuando falla una unidad de servicio monitoreado"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-alm-telegram:description"
+msgctxt "role:svc-ctl-alm-telegram:description"
 msgid "Systemd-triggered notifier for delivering service-failure alerts to a Telegram chat"
-msgstr "Systemd-triggeid-notifier-para-levantar-alertas-de-falhas-da-serviço-para-chat-do-Telegram"
+msgstr ""
 
 msgctxt "access_request:form_reason_required"
 msgid "Tell the approvers why you need these roles."
@@ -2770,10 +2737,9 @@ msgctxt "role:dsk-virtualbox:description"
 msgid "Type-2 hypervisor for virtual machines on Pacman workstations, with kernel modules and extension pack"
 msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-alm-compose:description"
+msgctxt "role:svc-ctl-alm-compose:description"
 msgid "Unified systemd notification service dispatching service-failure alerts through both Telegram and email channels"
-msgstr "Sistema de notificación systemd de unificado envía alertas de servicio fallido a través de ambos canales de Telegram y correo electrónico"
+msgstr ""
 
 # translated-by: ollama
 msgctxt "category:update:title"

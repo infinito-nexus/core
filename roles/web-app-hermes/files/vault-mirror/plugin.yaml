@@ -1,0 +1,3 @@
+name: vault-mirror
+version: "1.0.0"
+description: Mirrors KeePass logins of the agent into the Hermes browser vault so it can sign in and register without a human prompt

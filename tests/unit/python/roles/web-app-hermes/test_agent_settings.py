@@ -39,6 +39,7 @@ SSH = {
     "user": "hermes",
     "key": "/run/secrets/key",
     "cwd": "/srv/local",
+    "env": ["GITHUB_TOKEN"],
 }
 USER = "hermes"
 LOG_DIR = "/var/log/sudo-io"
@@ -381,6 +382,7 @@ class TestTerminalRendering(unittest.TestCase):
                         "ssh_user": USER,
                         "ssh_key": SSH["key"],
                         "cwd": SSH["cwd"],
+                        "env_passthrough": ["GITHUB_TOKEN"],
                     },
                     self._parsed(mode)["terminal"],
                 )

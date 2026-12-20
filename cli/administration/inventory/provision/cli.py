@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from cli.administration.inventory.migrations import MIGRATIONS, run_migrations
 from cli.administration.inventory.user_renames import (
     RENAMED_USER_KEYS,
     migrate_user_keys,
@@ -321,6 +322,14 @@ def main(argv: list[str] | None = None) -> int:
 
     for old_key in migrate_user_keys(host_vars_file):
         print(f"[INFO] Moved users.{old_key} to users.{RENAMED_USER_KEYS[old_key]}")
+
+    for migration_id in run_migrations(
+        inventory_file=inventory_file,
+        host_vars_file=host_vars_file,
+        host=args.host,
+        migrations=MIGRATIONS,
+    ):
+        print(f"[INFO] Applied inventory migration {migration_id}")
 
     print(
         f"[INFO] Pinning a password for every user the {len(application_ids)} "

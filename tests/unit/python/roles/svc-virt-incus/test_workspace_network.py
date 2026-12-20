@@ -156,7 +156,8 @@ class TestWorkspaceNetwork(unittest.TestCase):
             for task in load_yaml_any(str(CORE), default_if_missing=[])
         ]
         self.assertLess(
-            names.index(GUARD["name"]), names.index("🚀 Start the Incus daemon")
+            names.index(GUARD["name"]),
+            names.index("🚀 Start the Incus daemon at every boot"),
         )
         check = TASKS[0]["ansible.builtin.assert"]["that"]
         self.assertIn("INCUS_WORKSPACES.subnet.ipv4 | length > 0", check)

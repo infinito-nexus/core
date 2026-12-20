@@ -9,11 +9,15 @@
   ansible.builtin.set_fact:
     svc_virt_incus_home_project_config: >-
       {{ svc_virt_incus_home_name | incus_instance_project(svc_virt_incus_instance.value, INCUS_INSTANCE_NETWORK)
-         | combine(svc_virt_incus_home_name | incus_proxy_project(svc_virt_incus_instance.value)) }}
+         | combine(svc_virt_incus_home_name | incus_proxy_project(svc_virt_incus_instance.value))
+         | combine(svc_virt_incus_home_name | incus_wifi_project(svc_virt_incus_instance.value, INCUS_INSTANCE_NETWORK))
+         | combine(svc_virt_incus_home_name | incus_hotplug_project(svc_virt_incus_instance.value)) }}
     svc_virt_incus_home_config: "{{ svc_virt_incus_home_name | incus_instance_config(svc_virt_incus_instance.value) }}"
     svc_virt_incus_home_devices: >-
       {{ svc_virt_incus_home_name | incus_instance_devices(svc_virt_incus_instance.value, INCUS_INSTANCE_NETWORK, INCUS_STORAGE_POOL.name)
-         | combine(svc_virt_incus_home_name | incus_proxy_devices(svc_virt_incus_instance.value)) }}
+         | combine(svc_virt_incus_home_name | incus_proxy_devices(svc_virt_incus_instance.value))
+         | combine(svc_virt_incus_home_name | incus_wifi_devices(svc_virt_incus_instance.value))
+         | combine(svc_virt_incus_home_name | incus_hotplug_devices(svc_virt_incus_instance.value)) }}
     svc_virt_incus_home_project_current: >-
       {{ (svc_virt_incus_home_projects | items2dict(key_name='name', value_name='config'))
          .get(svc_virt_incus_home_project, {}) }}

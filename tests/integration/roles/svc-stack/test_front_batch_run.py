@@ -31,7 +31,7 @@ WARM = (
     ("sys-svc-container", "main.yml"),
     ("sys-svc-webserver-core", "main.yml"),
     ("sys-svc-certs", "once.yml"),
-    ("sys-ctl-mtn-cert-renew", "main.yml"),
+    ("svc-ctl-mtn-cert-renew", "main.yml"),
     ("sys-svc-nss", "main.yml"),
     ("sys-stk-front-base", "once.yml"),
 )

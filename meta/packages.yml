@@ -201,6 +201,15 @@ iputils-ping:
     - iputils
   batch: false
 
+iw:
+  Archlinux:
+    - iw
+  Debian:
+    - iw
+  RedHat:
+    - iw
+  batch: false
+
 java-jdk:
   Archlinux:
     - jdk11-openjdk
@@ -299,6 +308,15 @@ retext:
       - me.mitya57.ReText
     flatpak:
       command: retext
+
+rfkill:
+  Archlinux:
+    - util-linux
+  Debian:
+    - rfkill
+  RedHat:
+    - util-linux
+  batch: false
 
 sauerbraten:
   Archlinux:

@@ -28,9 +28,6 @@ WITHDRAW = {
 PATHS = "restricted.devices.disk.paths"
 TASKS = ROLE / "tasks" / "00_core.yml"
 TASK_LIST = load_yaml_any(str(TASKS), default_if_missing=[])
-AGENT_TASK_LIST = load_yaml_any(
-    str(ROLE / "tasks" / "agents.yml"), default_if_missing=[]
-)
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN), default_if_missing={})
 SERVICES = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES), default_if_missing={})
 DRIVER = assert_task(TASKS, "🛑 Refuse a storage driver without copy-on-write clones")
@@ -39,7 +36,7 @@ INSTANCE_BRIDGE = SERVICES["incus"]["instance_network"]["name"]
 
 
 def _task_with(text: str) -> dict:
-    for task in TASK_LIST + AGENT_TASK_LIST:
+    for task in TASK_LIST:
         if text in str(task) and "block" not in task:
             return task
     raise AssertionError(f"no task mentions {text}")

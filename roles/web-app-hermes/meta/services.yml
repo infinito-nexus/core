@@ -24,6 +24,9 @@ hermes:
     name: hermes
     host: broker
   model: ""
+  codex:
+    enabled: false
+    model: ""
   min_context: 64000
   min_storage: 1146MB
   bot_desktop:
@@ -67,12 +70,19 @@ hermes:
       project: "home-{{ inventory_hostname }}"
       server_certificate: ""
       schedule: "*-*-* 03:30:00"
+  approvals:
+    mode: manual
+    cron_mode: deny
   vault:
     enabled: false
+    register: false
     url: ""
     user: ""
     path: ""
     exports: {}
+    importable_env:
+      - GITHUB_TOKEN
+    shareable_paths: []
   matrix:
     enabled: false
     homeserver: ""

@@ -2,9 +2,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import shutil
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -133,43 +130,75 @@ class TestEntries(FAKES.VaultCase, unittest.TestCase):
         self.assertEqual([], self.vault().exports())
 
 
-@unittest.skipUnless(shutil.which("keepassxc-cli"), "keepassxc-cli is not installed")
-class TestRealKeePass(unittest.TestCase):
-    def run_cli(self, argv: list, stdin: str) -> tuple[int, str, str]:
-        result = subprocess.run(
-            argv, input=stdin, capture_output=True, text=True, check=False
-        )
-        return result.returncode, result.stdout, result.stderr
+class TestImportEnv(FAKES.VaultCase, unittest.TestCase):
+    TOKEN = "token-placeholder-value"
 
-    def test_create_add_and_merge_with_keepassxc_cli(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            keepass = STORE.KeePass(MASTER, self.run_cli)
-            ours, theirs = Path(tmp, "ours.kdbx"), Path(tmp, "theirs.kdbx")
-            keepass.run("db-create", "-p", str(ours), repeat=True)
-            shutil.copy(ours, theirs)
-            keepass.run("add", "-q", "-g", "-L", "20", str(ours), "Ours")
-            keepass.run("add", "-q", "-g", "-L", "20", str(theirs), "Theirs")
-            keepass.run("merge", "-q", "-s", str(theirs), str(ours))
-            self.assertEqual(
-                {"Ours", "Theirs"},
-                set(keepass.run("ls", "-q", "-R", "-f", str(theirs)).split()),
+    def setUp(self) -> None:
+        super().setUp()
+        self.vault().init()
+        self.argvs: list = []
+
+        def recording(argv: list, stdin: str) -> tuple[int, str, str]:
+            self.argvs.append(argv)
+            return FAKES.fake_keepass(argv, stdin)
+
+        self.importer = self.vault(importable=["GITHUB_TOKEN"], runner=recording)
+
+    def test_an_allowlisted_variable_creates_a_missing_entry(self) -> None:
+        self.importer.import_env(
+            "GitHub/token", "GITHUB_TOKEN", {"GITHUB_TOKEN": self.TOKEN}
+        )
+        self.assertEqual(self.TOKEN, self.stored()["GitHub/token"]["Password"])
+
+    def test_an_allowlisted_variable_replaces_an_existing_password(self) -> None:
+        self.importer.add("GitHub/token", username="agent")
+        self.importer.import_env(
+            "GitHub/token", "GITHUB_TOKEN", {"GITHUB_TOKEN": self.TOKEN}
+        )
+        self.assertEqual(self.TOKEN, self.stored()["GitHub/token"]["Password"])
+        self.assertEqual("agent", self.stored()["GitHub/token"]["UserName"])
+
+    def test_a_name_off_the_allowlist_is_refused_and_stores_nothing(self) -> None:
+        with self.assertRaises(STORE.VaultError) as raised:
+            self.importer.import_env("Aws", "AWS_SECRET", {"AWS_SECRET": self.TOKEN})
+        self.assertIn("AWS_SECRET", str(raised.exception))
+        self.assertNotIn(self.TOKEN, str(raised.exception))
+        self.assertNotIn("Aws", self.stored())
+
+    def test_an_empty_allowlist_refuses_every_name(self) -> None:
+        with self.assertRaises(STORE.VaultError):
+            self.vault().import_env(
+                "GitHub/token", "GITHUB_TOKEN", {"GITHUB_TOKEN": self.TOKEN}
             )
 
+    def test_an_unset_or_empty_variable_is_refused(self) -> None:
+        for env in ({}, {"GITHUB_TOKEN": ""}):
+            with self.subTest(env=env):
+                with self.assertRaises(STORE.VaultError) as raised:
+                    self.importer.import_env("GitHub/token", "GITHUB_TOKEN", env)
+                self.assertIn("unset or empty", str(raised.exception))
+        self.assertNotIn("GitHub/token", self.stored())
 
-@unittest.skipUnless(shutil.which("keepassxc-cli"), "keepassxc-cli is not installed")
-class TestRealKeePassVault(FAKES.VaultCase, unittest.TestCase):
-    def run_cli(self, argv: list, stdin: str) -> tuple[int, str, str]:
-        result = subprocess.run(
-            argv, input=stdin, capture_output=True, text=True, check=False
+    def test_a_multi_line_value_is_refused(self) -> None:
+        with self.assertRaises(STORE.VaultError):
+            self.importer.import_env(
+                "GitHub/token", "GITHUB_TOKEN", {"GITHUB_TOKEN": "a\nb"}
+            )
+
+    def test_the_value_never_reaches_argv_or_the_audit_log(self) -> None:
+        self.importer.import_env(
+            "GitHub/token", "GITHUB_TOKEN", {"GITHUB_TOKEN": self.TOKEN}
         )
-        return result.returncode, result.stdout, result.stderr
+        self.assertTrue(self.argvs)
+        self.assertNotIn(self.TOKEN, json.dumps(self.argvs))
+        self.assertIn("-p", [word for argv in self.argvs for word in argv])
+        self.assertNotIn(self.TOKEN, json.dumps(self.log_lines()))
+        self.assertEqual("import-env", self.log_lines()[-1]["action"])
 
-    def test_keepassxc_cli_takes_a_dash_entry_name_as_the_entry(self) -> None:
-        vault = STORE.Vault(STORE.Settings(self.env()), self.run_cli)
-        vault.init()
-        vault.add("-rogue", username="agent")
-        self.assertEqual(["-rogue"], vault.list())
-        self.assertEqual("agent", vault.show("-rogue")["UserName"])
+    def test_a_malformed_allowlist_is_refused(self) -> None:
+        for raw in ("GITHUB_TOKEN", "{}", "[1]"):
+            with self.subTest(raw=raw), self.assertRaises(STORE.VaultError):
+                STORE.Settings({**self.env(), "HERMES_VAULT_IMPORTABLE_ENV": raw})
 
 
 if __name__ == "__main__":

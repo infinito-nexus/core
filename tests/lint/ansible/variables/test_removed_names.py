@@ -23,10 +23,10 @@ each guard fails on it instead.
     a Debian entry also needs a distribution other than ``UNRELEASED``.
 
 ``ContainerHardRepair`` (sunset 2027-02-05)
-    ``sys-ctl-rpr-container-hard`` ran ``compose down`` and ``up -d`` on every
+    ``svc-ctl-rpr-container-hard`` ran ``compose down`` and ``up -d`` on every
     instance below ``DIR_COMPOSITIONS`` each Sunday, so every application went
     down once a week and running CI jobs died with it.
-    ``sys-ctl-rpr-container-soft`` restarts a project once one of its containers
+    ``svc-ctl-rpr-container-soft`` restarts a project once one of its containers
     is unhealthy or exited, so the role, its units and its service, schedule and
     timeout variables are gone. A leftover ``roles/`` directory puts its unit
     back into ``SYS_SERVICE_GROUP_REPAIR``. The retirement in
@@ -259,7 +259,7 @@ class ModeNames:
 
 
 class ContainerHardRepair:
-    ROLE = "sys-ctl-rpr-container-hard"
+    ROLE = "svc-ctl-rpr-container-hard"
     NAMES = (
         "rpr-container-hard",
         "rpr_container_hard",
@@ -432,7 +432,7 @@ class TestRemovedNames(unittest.TestCase):
             found,
             [],
             f"{guard.ROLE} was removed: its weekly compose down and up took every "
-            "application down, and sys-ctl-rpr-container-soft restarts a "
+            "application down, and svc-ctl-rpr-container-soft restarts a "
             "project with an unhealthy or exited container instead:\n"
             + "\n".join(found),
         )

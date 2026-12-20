@@ -219,6 +219,16 @@ Builds the current-play application set including:
 - transitive shared service dependencies
 - meta dependencies
 
+## Optional System Services 🎛️
+
+The `svc-ctl-*` roles are host control services: health checks, alarms, cleanups, repairs and maintenance timers. Each one is optional per host.
+
+- **Host opt-in:** a host runs a `svc-ctl-*` role only while it is a member of the inventory group named after the role. Leaving the host out of the group switches the service off for that host. Every entry point of such a role is gated by `lookup('service', '<role>').required`.
+- **Migration:** inventories provisioned before `17.1.0` get the groups through the inventory migration `optional-system-services` ([optional_system_services.py](../../../../../cli/administration/inventory/migrations/optional_system_services.py)). It runs once per inventory and records itself under `_INFINITO_MIGRATIONS` in `host_vars`; a group the operator removes afterwards stays removed.
+- **Per-app override:** only the keys in `PER_APP_SERVICE_KEYS` of [opt_out.py](../../../../../utils/roles/applications/services/opt_out.py) can be switched off for a single application: `alm_compose`, `cln_apps`, `hlth_container`, `hlth_csp`, `hlth_webserver`, `mtn_rbac_sync`, `rpr_container_soft`. An application that declares the key itself without `enabled` and `shared` both true drops out of the provider's lists: its domains, containers, compose projects, garbage collector manifest, RBAC hook or `OnFailure` alarm. The `service_opt_outs` filter returns those applications. The nearest declaring role decides for its own key; the host keeps the service for every other application.
+- **Host-only keys:** every other key a `svc-ctl-*` role provides is switched off through the host inventory only. [test_optional_system_services.py](../../../../../tests/lint/ansible/roles/test_optional_system_services.py) rejects a literal `enabled: false` on such a key in a role's `meta/services.yml` or in a variant of its `meta/variants.yml`.
+- **Callers fail loudly:** a role that needs a system service the host switched off MUST assert it and fail with a message naming the group, instead of silently running without it. [register.yml](../../../../../tasks/utils/rbac/sync/register.yml) does this for `svc-ctl-mtn-rbac-sync`, [require.yml](../../../../../roles/svc-ctl-mtn-cert-renew/tasks/utils/require.yml) for `svc-ctl-mtn-cert-renew` in Let's Encrypt mode.
+
 ## Database Services 🗄️
 
 Relational databases are regular services:

@@ -153,7 +153,7 @@ class TestSnapshot(unittest.TestCase):
     def test_main_alerts_instead_of_snapshotting_without_a_server_certificate(
         self,
     ) -> None:
-        argv = ARGV[:-1] + [""]
+        argv = [*ARGV[:-1], ""]
         stderr = io.StringIO()
         with (
             contextlib.redirect_stdout(io.StringIO()),

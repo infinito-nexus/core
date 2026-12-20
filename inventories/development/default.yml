@@ -61,7 +61,7 @@ applications:
       keycloak:
         realm:
           totp_enforced: false
-  sys-ctl-hlth-runtime:
+  svc-ctl-hlth-runtime:
     services:
       runtime:
         severity:

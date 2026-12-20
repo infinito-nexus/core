@@ -1,0 +1,3 @@
+- rule: clean.folder-items
+  paths: ["docs/requirements"]
+  reason: docs/contributing/requirements.md fixes one flat NNN-topic.md file per requirement directly under docs/requirements, numbered in sequence, so every new requirement adds an item and none can move into a subfolder (operator decision 1adb616b, 2026-12-17)

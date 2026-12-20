@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import argparse
+import glob
+import json
 import os
 import shlex
+import stat
 import sys
 from pathlib import Path
 
@@ -21,19 +24,27 @@ def detect_env_file(project_dir: Path) -> Path | None:
     return None
 
 
-def _yaml_services(path: Path) -> set[str]:
-    """Return the top-level `services:` keys declared in a compose YAML file."""
+def _yaml_service_map(path: Path) -> dict:
+    """Args:
+        path: a compose YAML file.
+
+    Returns:
+        Its `services:` mapping; empty when the file is unreadable or has none.
+    """
     try:
         with path.open() as f:
             doc = yaml.safe_load(f)  # nocheck: direct-yaml
     except (OSError, yaml.YAMLError):
-        return set()
+        return {}
     if not isinstance(doc, dict):
-        return set()
+        return {}
     services = doc.get("services")
-    if not isinstance(services, dict):
-        return set()
-    return set(services.keys())
+    return services if isinstance(services, dict) else {}
+
+
+def _yaml_services(path: Path) -> set[str]:
+    """Return the top-level `services:` keys declared in a compose YAML file."""
+    return set(_yaml_service_map(path).keys())
 
 
 def ca_override_is_stale(base_compose: Path, ca_override: Path) -> bool:
@@ -73,7 +84,93 @@ def detect_compose_files(project_dir: Path) -> list[Path]:
     if cache_override is not None:
         files.append(cache_override)
 
+    device_override = generate_device_override(project_dir, base)
+    if device_override is not None:
+        files.append(device_override)
+
     return files
+
+
+_HOTPLUG_KEY = "x-infinito-hotplug"
+_DEVICE_OVERRIDE = "compose.devices.override.yml"
+
+
+def _hotplug_node_matches(node: str, spec: dict) -> bool:
+    """Args:
+        node: a path the glob of ``spec`` matched.
+        spec: a hotplug class with ``glob``, ``major`` and ``bus``.
+
+    Returns:
+        True for a character device, never a symlink, with the class's major
+        number whose sysfs device sits on the class's bus.
+    """
+    try:
+        st = os.lstat(node)
+    except OSError:
+        return False
+    if not stat.S_ISCHR(st.st_mode) or os.major(st.st_rdev) != int(spec["major"]):
+        return False
+    sysfs = os.path.realpath(
+        f"/sys/dev/char/{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}"
+    )
+    return f"/{spec['bus']}" in sysfs
+
+
+def _present_hotplug_nodes(specs: list[dict]) -> list[str]:
+    """Args:
+        specs: the hotplug classes one service declares.
+
+    Returns:
+        The sorted device nodes present now that match one of them.
+    """
+    return sorted(
+        {
+            node
+            for spec in specs
+            for node in glob.glob(spec["glob"])
+            if _hotplug_node_matches(node, spec)
+        }
+    )
+
+
+def generate_device_override(project_dir: Path, base_compose: Path) -> Path | None:
+    """Args:
+        project_dir: the compose project directory the override is written to.
+        base_compose: the project's compose.yml.
+
+    Returns:
+        The override granting each hotplug service the nodes present now; None,
+        after removing a stale override, when no service declares hotplug classes.
+    """
+    out = project_dir / _DEVICE_OVERRIDE
+    hotplug = {
+        name: service[_HOTPLUG_KEY]
+        for name, service in _yaml_service_map(base_compose).items()
+        if isinstance(service, dict) and service.get(_HOTPLUG_KEY)
+    }
+    if not hotplug:
+        out.unlink(missing_ok=True)
+        return None
+
+    override_doc = {
+        "services": {
+            name: {"devices": _present_hotplug_nodes(specs)}
+            for name, specs in hotplug.items()
+        }
+    }
+    return _write_override(out, override_doc)
+
+
+def _write_override(out: Path, doc: dict) -> Path:
+    """Args:
+        out: the override file.
+        doc: its compose document.
+
+    Returns:
+        ``out`` after writing ``doc`` to it as JSON, which compose reads as YAML.
+    """
+    out.write_text(json.dumps(doc, indent=2, sort_keys=True), encoding="utf-8")
+    return out
 
 
 _CACHE_HOSTS_KEY = "INFINITO_CACHE_HOSTS"
@@ -178,10 +275,7 @@ def generate_cache_override(project_dir: Path, base_compose: Path) -> Path | Non
         }
     }
 
-    out = project_dir / "compose.cache.override.yml"
-    with Path(out).open("w") as f:
-        yaml.safe_dump(override_doc, f, sort_keys=True)  # nocheck: direct-yaml
-    return out
+    return _write_override(project_dir / "compose.cache.override.yml", override_doc)
 
 
 def resolve_files(project_dir: Path, files: list[str]) -> list[Path]:

@@ -7,7 +7,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 
 ## Open
 
-- [070 - sys-ctl-hlth-runtime: Vulnerability Engines Instead of Version Floors](070-hlth-runtime-vulnerability-engines.md)
+- [070 - svc-ctl-hlth-runtime: Vulnerability Engines Instead of Version Floors](070-hlth-runtime-vulnerability-engines.md)
 - [073 - Private Custom Roles in the Public CI](073-ci-private-custom-roles.md)
 - [140 - Role-local Test Layout](140-role-local-test-layout.md)
 - [141 - Fingerprint-based Test Selection with passledger](141-fingerprint-test-selection-with-passledger.md)

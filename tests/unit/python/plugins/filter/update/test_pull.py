@@ -20,7 +20,7 @@ MIRROR = "ghcr.io/kevinveenbirkenbach/infinito-nexus-core/mirror/docker.io"
 DEPLOYED = [
     "svc-db-postgres",
     "svc-db-redis",
-    "sys-ctl-x",
+    "svc-ctl-x",
     "web-app-nextcloud",
     "web-app-wordpress",
 ]

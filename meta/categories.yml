@@ -8,7 +8,7 @@
 # it replaced, at six.
 #
 # Examples:
-#   sys-ctl-cln-docker -> 𓈖docker
+#   svc-ctl-cln-docker -> 𓈖docker
 #   web-app-nextcloud  -> 𓏛Nextcloud
 #   svc-ai-ollama      -> 𓅝ollama
 #
@@ -36,57 +36,6 @@ roles:
     description: "System near components. Will be automaticly called if necessary from other roles."
     stage: server
     invokable: false
-
-    ctl:
-      title: "Control"
-      glyph: "𓌀"
-      description: "Control layer for system lifecycle management—handling cleanup, monitoring, backups, alerting, maintenance, and repair tasks."
-      icon: "fas fa-cogs"
-      invokable: false
-
-      cln:
-        title: "Cleanup"
-        glyph: "𓈖"
-        description: "Roles for cleaning up various system resources—old backups, unused certificates, temporary files, Docker volumes, disk caches, deprecated domains,
-          and more."
-        icon: "fas fa-trash-alt"
-        invokable: false
-
-      hlth:
-        title: "Monitoring"
-        glyph: "𓁹"
-        description: "Roles for system monitoring and health checks—encompassing bot-style automated checks and core low-level monitors for logs, containers, disk
-          usage, and more."
-        icon: "fas fa-chart-area"
-        invokable: false
-
-      bkp:
-        title: "Backup & Restore"
-        glyph: "𓎟"
-        description: "Backup strategies & restore procedures"
-        icon: "fas fa-hdd"
-        invokable: false
-
-      alm:
-        title: "Alerting"
-        glyph: "𓌉"
-        description: "Notification handlers for system events"
-        icon: "fas fa-bell"
-        invokable: false
-
-      mtn:
-        title: "Maintenance"
-        glyph: "𓍋"
-        description: "Maintenance roles for certificates, system upkeep, and recurring operational tasks."
-        icon: "fas fa-tools"
-        invokable: false
-
-      rpr:
-        title: "Repair"
-        glyph: "𓋹"
-        description: "Repair and recovery roles—handling hard/soft recovery of Docker, Btrfs balancers, and other low-level system fixes."
-        icon: "fas fa-wrench"
-        invokable: false
 
     dns:
       title: "DNS Automation"
@@ -205,6 +154,53 @@ roles:
     description: "Infrastructure services like databases"
     stage: constructor
     invokable: false
+
+    ctl:
+      title: "Control"
+      glyph: "𓌀"
+      description: "Control layer for system lifecycle management—handling cleanup, monitoring, backups, alerting, maintenance, and repair tasks."
+      icon: "fas fa-cogs"
+      stage: server
+      run_after: [web-opt]
+      invokable: true
+
+      cln:
+        title: "Cleanup"
+        glyph: "𓈖"
+        description: "Roles for cleaning up various system resources—old backups, unused certificates, temporary files, Docker volumes, disk caches, deprecated domains,
+          and more."
+        icon: "fas fa-trash-alt"
+
+      hlth:
+        title: "Monitoring"
+        glyph: "𓁹"
+        description: "Roles for system monitoring and health checks—encompassing bot-style automated checks and core low-level monitors for logs, containers, disk
+          usage, and more."
+        icon: "fas fa-chart-area"
+
+      bkp:
+        title: "Backup & Restore"
+        glyph: "𓎟"
+        description: "Backup strategies & restore procedures"
+        icon: "fas fa-hdd"
+
+      alm:
+        title: "Alerting"
+        glyph: "𓌉"
+        description: "Notification handlers for system events"
+        icon: "fas fa-bell"
+
+      mtn:
+        title: "Maintenance"
+        glyph: "𓍋"
+        description: "Maintenance roles for certificates, system upkeep, and recurring operational tasks."
+        icon: "fas fa-tools"
+
+      rpr:
+        title: "Repair"
+        glyph: "𓋹"
+        description: "Repair and recovery roles—handling hard/soft recovery of Docker, Btrfs balancers, and other low-level system fixes."
+        icon: "fas fa-wrench"
 
     db:
       title: "Databases"

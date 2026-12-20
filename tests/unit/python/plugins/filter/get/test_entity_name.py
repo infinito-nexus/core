@@ -61,12 +61,12 @@ class TestGetEntityNameFilter(unittest.TestCase):
 
     def test_entity_name_sys_bkp(self):
         self.assertEqual(
-            self.entity_name("sys-ctl-bkp-directory-validator"),
+            self.entity_name("svc-ctl-bkp-directory-validator"),
             "directory-validator",
         )
 
     def test_entity_name_sys_hlth(self):
-        self.assertEqual(self.entity_name("sys-ctl-hlth-btrfs"), "btrfs")
+        self.assertEqual(self.entity_name("svc-ctl-hlth-btrfs"), "btrfs")
 
     def test_no_category_match(self):
         self.assertEqual(self.entity_name("foobar-role"), "foobar-role")

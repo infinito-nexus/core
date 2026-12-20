@@ -37,7 +37,7 @@ serve.yml then runs [tasks/batch/run.yml](tasks/batch/run.yml) for a non-empty p
 
 | Stage | Does |
 |---|---|
-| P1 | Warms up the host-wide front dependencies in a fixed order before any vhost renders: `sys-svc-webserver-https`, `sys-svc-container`, `sys-svc-webserver-core`, the `once.yml` of `sys-svc-certs` and `sys-ctl-mtn-cert-renew` when a planned role uses `letsencrypt`, `sys-svc-nss`, and the `once.yml` of `sys-stk-front-base` with the redirect domains. Each may flush here, while no vhost is rendered yet. |
+| P1 | Warms up the host-wide front dependencies in a fixed order before any vhost renders: `sys-svc-webserver-https`, `sys-svc-container`, `sys-svc-webserver-core`, the `once.yml` of `sys-svc-certs` and `svc-ctl-mtn-cert-renew` when a planned role uses `letsencrypt`, `sys-svc-nss`, and the `once.yml` of `sys-stk-front-base` with the redirect domains. Each may flush here, while no vhost is rendered yet. |
 | P2 | Renders the vhosts of every planned role through its bridge with `stack_batch_stage: front` and the role's plan phase as `stack_front_phase`. Each render only notifies the reload and records its vhost with its consumer in `front_proxy_batch_vhosts`. |
 | P3 | Runs one `openresty -t` and fails, naming every role whose vhost file the error cites, before any reload, so the live config stays. Then it flushes once: the only vhost reload of the batch. |
 | P4 | Probes every vhost whose config changed and restarts OpenResty once when one answers like a stale config. It never fails the deploy; the deferred probe stays the judgement. |

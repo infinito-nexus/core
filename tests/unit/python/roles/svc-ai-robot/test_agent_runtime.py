@@ -6,13 +6,17 @@ from jinja2 import DictLoader, Environment, select_autoescape
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
+from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 AGENTS = {"web-app-hermes": "hermes", "web-app-openclaw": "openclaw"}
 COMPOSE_BASE = "roles/sys-svc-compose/templates/base.yml.j2"
 CONTAINER_BASE = "roles/sys-svc-container/templates/base.yml.j2"
 DEVICES = ["/dev/ttyUSB0", "/dev/video0"]
+HOTPLUG_CLASSES = load_yaml_any(
+    str(PROJECT_ROOT / "roles" / "svc-ai-robot" / ROLE_FILE_VARS_MAIN),
+    default_if_missing={},
+)["ROBOT_HOTPLUG_CLASSES"]
 
 
 def _lookup(name: str, *args, **_kwargs):
@@ -25,7 +29,13 @@ def _lookup(name: str, *args, **_kwargs):
     return ""
 
 
-def _service(template: str, role: str, flavor: str, lookup=_lookup) -> dict:
+def _service(
+    template: str,
+    role: str,
+    flavor: str,
+    lookup=_lookup,
+    **robot: list,
+) -> dict:
     env = Environment(
         loader=DictLoader(
             {"compose": template, COMPOSE_BASE: "services:\n", CONTAINER_BASE: ""}
@@ -38,7 +48,8 @@ def _service(template: str, role: str, flavor: str, lookup=_lookup) -> dict:
     rendered = env.get_template("compose").render(
         application_id=role,
         group_names=["svc-ai-robot", role],
-        ROBOT_DEVICE_ALLOWLIST=DEVICES,
+        **{"ROBOT_DEVICE_ALLOWLIST": DEVICES, "ROBOT_DEVICE_HOTPLUG": [], **robot},
+        ROBOT_HOTPLUG_CLASSES=HOTPLUG_CLASSES,
         ROBOT_ISOLATION=flavor,
         SANDBOX_RUNTIME="kata",
         lookup=lookup,
@@ -73,6 +84,25 @@ class TestAgentRuntime(unittest.TestCase):
 
         with self.assertRaises(AssertionError):
             _check(self, without_runtime)
+
+    def test_a_hotplug_only_agent_carries_its_classes_and_no_devices(self):
+        for role, template in TEMPLATES.items():
+            hotplug = _service(
+                template,
+                role,
+                "incus-container",
+                ROBOT_DEVICE_ALLOWLIST=[],
+                ROBOT_DEVICE_HOTPLUG=["video4linux"],
+            )
+            self.assertNotIn("devices", hotplug, role)
+            self.assertEqual(
+                hotplug.get("x-infinito-hotplug"),
+                [{"glob": "/dev/video*", "major": 81, "bus": "usb"}],
+                role,
+            )
+            static = _service(template, role, "incus-container")
+            self.assertNotIn("x-infinito-hotplug", static, role)
+            self.assertEqual(static.get("devices"), DEVICES, role)
 
 
 if __name__ == "__main__":

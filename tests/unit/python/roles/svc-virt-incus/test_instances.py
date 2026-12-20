@@ -18,6 +18,7 @@ from ._incus import (
     ROLE,
     ROUTING,
     SCRIPTLET,
+    SNAPSHOT_FILTERS,
     TABLE,
     UPLINK,
     VARS,
@@ -105,8 +106,12 @@ def _check_devices(case: unittest.TestCase, render_devices) -> None:
         [{"type": "disk", "source": "/srv/pi", "path": "/mnt/pi", "readonly": "true"}],
     )
     case.assertEqual(
-        {d["path"] for d in devices.values() if d["type"] == "unix-char"},
-        {"/dev/ttyUSB0", "/dev/video0"},
+        {
+            (d["path"], d["required"])
+            for d in devices.values()
+            if d["type"] == "unix-char"
+        },
+        {("/dev/ttyUSB0", "false"), ("/dev/video0", "false")},
     )
     case.assertEqual(
         [
@@ -511,7 +516,7 @@ class TestSnapshotGrants(unittest.TestCase):
             entry("d", name="ws-x"),
             entry("e", description="added by the operator"),
         ]
-        grants = INSTANCE_FILTERS.incus_snapshot_grants(
+        grants = SNAPSHOT_FILTERS.incus_snapshot_grants(
             ["pi"], certificates, "home-", "snap-", marker
         )
         self.assertEqual(

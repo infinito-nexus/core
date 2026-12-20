@@ -125,6 +125,53 @@ class TestTool(FAKES.VaultCase, unittest.TestCase):
         )
         self.assertEqual("renamed", self.stored()["Mail/agent"]["UserName"])
 
+    def test_import_env_stores_the_variable_and_answers_without_its_value(
+        self,
+    ) -> None:
+        token = "token-placeholder-value"
+        answer = json.loads(
+            VAULT.handle(
+                {
+                    "action": "import_env",
+                    "entry": "GitHub/token",
+                    "variable": "GITHUB_TOKEN",
+                },
+                lambda: self.vault(importable=["GITHUB_TOKEN"]),
+                {"GITHUB_TOKEN": token},
+            )
+        )
+        self.assertEqual(
+            {"entry": "GitHub/token", "variable": "GITHUB_TOKEN", "result": "stored"},
+            answer,
+        )
+        self.assertEqual(token, self.stored()["GitHub/token"]["Password"])
+        self.assertNotIn(token, json.dumps(answer))
+
+    def test_import_env_refuses_a_name_off_the_allowlist_and_an_empty_value(
+        self,
+    ) -> None:
+        for variable, env in (
+            ("AWS_SECRET", {"AWS_SECRET": "x"}),
+            ("GITHUB_TOKEN", {}),
+        ):
+            with self.subTest(variable=variable):
+                answer = json.loads(
+                    VAULT.handle(
+                        {"action": "import_env", "entry": "Aws", "variable": variable},
+                        lambda: self.vault(importable=["GITHUB_TOKEN"]),
+                        env,
+                    )
+                )
+                self.assertIn("error", answer)
+                self.assertNotIn("Aws", self.stored())
+
+    def test_import_env_needs_no_approval_like_add_and_edit(self) -> None:
+        self.assertIsNone(
+            VAULT.approval_gate(
+                VAULT.TOOL_NAME, {"action": "import_env", "entry": "GitHub/token"}
+            )
+        )
+
     def test_a_delete_the_gate_let_through_removes_the_entry(self) -> None:
         self.call(action="add", entry="Mail/agent")
         self.assertEqual(
