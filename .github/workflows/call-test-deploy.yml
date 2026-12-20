@@ -250,6 +250,11 @@ jobs:
           client-id: ${{ secrets.CUSTOM_ROLES_APP_CLIENT_ID }}
           private-key: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
+      - name: 📥 Place the official roles
+        if: ${{ inputs.whitelist != '' && inputs.whitelist != '__ALL__' }}
+        shell: bash
+        run: make roles-pull
+
       - name: 🔍 Resolve effective whitelist (diff vs origin/main)
         id: resolve_wl
         shell: bash

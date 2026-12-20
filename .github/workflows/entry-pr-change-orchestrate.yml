@@ -115,6 +115,10 @@ jobs:
         shell: bash
         run: make install
 
+      - name: 📥 Place the official roles
+        shell: bash
+        run: make roles-pull
+
       - name: 🔍 Resolve affected roles
         id: resolve
         shell: bash

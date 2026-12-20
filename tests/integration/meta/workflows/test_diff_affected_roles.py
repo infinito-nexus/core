@@ -2,11 +2,13 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
 
+from utils.roles.custom import MANIFEST_FILE
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 from . import PROJECT_ROOT
@@ -14,8 +16,23 @@ from . import PROJECT_ROOT
 SCRIPT_REL = Path("scripts/meta/resolve/diff/affected_roles.sh")
 SCRIPT_PATH = PROJECT_ROOT / SCRIPT_REL
 BASELINE_REL = Path("scripts/meta/resolve/baseline_remote.sh")
+OFFICIAL_MODULE = "cli.meta.roles.applications.resolution.official"
 
 ROLE_TASKS_MAIN_REL = f"roles/web-app-foo/{ROLE_FILE_TASKS_MAIN}"
+
+
+def _manifest(entries: dict[str, str]) -> str:
+    return "".join(
+        f"{role}:\n"
+        f"  url: https://example.org/{role}.git\n"
+        f"  version: {version}\n"
+        f"  commit: {'a' * 40}\n"
+        f"  path: roles/{role}\n"
+        for role, version in entries.items()
+    )
+
+
+BASE_MANIFEST = _manifest({"web-app-cst-alpha": "v1.0.0", "web-app-cst-beta": "v1.0.0"})
 
 
 @unittest.skipUnless(shutil.which("git"), "git is required for this test")
@@ -87,6 +104,9 @@ class TestDiffAffectedRoles(unittest.TestCase):
             textwrap.dedent(
                 f"""\
                 #!/usr/bin/env bash
+                if [[ "$2" == {OFFICIAL_MODULE} ]]; then
+                    PYTHONPATH={shlex.quote(str(PROJECT_ROOT))} exec {shlex.quote(sys.executable)} "$@"
+                fi
                 printf '%s\\n' {output}
                 """
             ),
@@ -219,6 +239,67 @@ class TestDiffAffectedRoles(unittest.TestCase):
             fake_resolver_stdout="web-app-foo",
         )
         self.assertEqual(self._run_script(repo, env), "web-app-foo")
+
+    def test_changed_official_entry_seeds_only_its_role(self):
+        repo, env = self._setup_repo(
+            base_files={MANIFEST_FILE: BASE_MANIFEST},
+            feature_files={
+                MANIFEST_FILE: _manifest(
+                    {"web-app-cst-alpha": "v1.1.0", "web-app-cst-beta": "v1.0.0"}
+                )
+            },
+            echo_seeds=True,
+        )
+        self.assertEqual(self._run_script(repo, env), "web-app-cst-alpha")
+
+    def test_added_official_entry_seeds_beside_a_changed_role(self):
+        repo, env = self._setup_repo(
+            base_files={
+                MANIFEST_FILE: BASE_MANIFEST,
+                ROLE_TASKS_MAIN_REL: "- debug: msg=v1\n",
+            },
+            feature_files={
+                MANIFEST_FILE: BASE_MANIFEST
+                + _manifest({"web-app-cst-gamma": "v0.1.0"}),
+                ROLE_TASKS_MAIN_REL: "- debug: msg=v2\n",
+            },
+            echo_seeds=True,
+        )
+        self.assertEqual(self._run_script(repo, env), "web-app-cst-gamma web-app-foo")
+
+    def test_removed_official_entry_falls_back_to_all(self):
+        repo, env = self._setup_repo(
+            base_files={MANIFEST_FILE: BASE_MANIFEST},
+            feature_files={MANIFEST_FILE: _manifest({"web-app-cst-alpha": "v1.1.0"})},
+            echo_seeds=True,
+        )
+        self.assertEqual(self._run_script(repo, env), "__ALL__")
+
+    def test_negative_control_manifest_change_without_entry_change_seeds_nothing(
+        self,
+    ):
+        repo, env = self._setup_repo(
+            base_files={MANIFEST_FILE: BASE_MANIFEST},
+            feature_files={MANIFEST_FILE: "---\n" + BASE_MANIFEST},
+            echo_seeds=True,
+        )
+        self.assertEqual(self._run_script(repo, env), "__ALL__")
+
+    def test_negative_control_other_meta_file_still_triggers_all(self):
+        repo, env = self._setup_repo(
+            base_files={
+                MANIFEST_FILE: BASE_MANIFEST,
+                "meta/categories.yml": "a: 1\n",
+            },
+            feature_files={
+                MANIFEST_FILE: _manifest(
+                    {"web-app-cst-alpha": "v1.1.0", "web-app-cst-beta": "v1.0.0"}
+                ),
+                "meta/categories.yml": "a: 2\n",
+            },
+            echo_seeds=True,
+        )
+        self.assertEqual(self._run_script(repo, env), "__ALL__")
 
 
 if __name__ == "__main__":

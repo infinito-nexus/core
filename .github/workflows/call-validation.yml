@@ -180,6 +180,12 @@ jobs:
           private-key: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
           working-directory: pr-head
 
+      - name: 📥 Place the official roles
+        if: ${{ (inputs.whitelist != '' && inputs.whitelist != '__ALL__') || inputs.priority != '' }}
+        working-directory: pr-head
+        shell: bash
+        run: make roles-pull
+
       - name: 🎯 Validate the selection against this branch
         if: ${{ inputs.whitelist != '' || inputs.priority != '' }}
         working-directory: pr-head

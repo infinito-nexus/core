@@ -9,13 +9,24 @@
 #                                        (the `.md`/`.rst` skip-list mirrors
 #                                        scripts/meta/resolve/pr/scope.sh's
 #                                        `is_markdown_or_rst`) nor under
-#                                        tests/, OR
+#                                        tests/ or meta/official_roles.yml, OR
+#                                      * meta/official_roles.yml drops an
+#                                        entry or cannot be read (the
+#                                        cli.meta.roles.applications.resolution.official
+#                                        module exits non-zero), OR
 #                                      * the diff contains only such
 #                                        skipped paths and no role seeds
 #                                        could be derived (a path under
 #                                        tests/ seeds the role of its first
 #                                        roles/<role>/ segment when
-#                                        roles/<role> exists), OR
+#                                        roles/<role> exists; a changed
+#                                        meta/official_roles.yml seeds the
+#                                        roles whose entry it adds or
+#                                        changes), OR
+#                                      * a seed is no directory under roles/
+#                                        (resolver exit 1; an official seed
+#                                        is one until `make roles-pull`
+#                                        placed it), OR
 #                                      * any seed role is non-modellable
 #                                        in the reverse resolver
 #                                        (resolver exit 2), OR
@@ -31,6 +42,9 @@
 #   - The host Python interpreter referenced by ${PYTHON:-python3} has the
 #     project's resolver deps installed (e.g. via `make install`).
 #   - `git fetch origin main` is reachable (caller already did checkout).
+#   - The official roles meta/official_roles.yml bundles are placed under
+#     roles/ (`make roles-pull`), so an official seed and the roles that
+#     consume one enter the closure.
 #
 # Exit codes:
 #   0 in all defined output cases (including the fail-safe __ALL__).
@@ -59,20 +73,23 @@ baseline_remote="$(./scripts/meta/resolve/baseline_remote.sh)"
 git fetch --quiet --no-tags --depth=50 "${baseline_remote}" main:refs/remotes/origin/main --force >/dev/null 2>&1 ||
 	git fetch --quiet --no-tags "${baseline_remote}" main:refs/remotes/origin/main --force
 
-if base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
-	mapfile -t changed_paths < <(git diff --name-only "${base}" HEAD --)
-else
-	mapfile -t changed_paths < <(git diff --name-only origin/main HEAD --)
-fi
+base="$(git merge-base origin/main HEAD 2>/dev/null)" || base="origin/main"
+mapfile -t changed_paths < <(git diff --name-only "${base}" HEAD --)
 
 if ((${#changed_paths[@]} == 0)); then
 	emit_all
 fi
 
 declare -A seed_roles=()
+official_manifest="meta/official_roles.yml"
+official_changed=0
 
 for path in "${changed_paths[@]}"; do
 	[[ -z "${path}" ]] && continue
+	if [[ "${path}" == "${official_manifest}" ]]; then
+		official_changed=1
+		continue
+	fi
 	if [[ "${path}" == tests/* ]]; then
 		rest="${path#*/roles/}"
 		role="${rest%%/*}"
@@ -94,6 +111,15 @@ for path in "${changed_paths[@]}"; do
 	[[ -z "${role}" ]] && emit_all
 	seed_roles["${role}"]=1
 done
+
+if ((official_changed)); then
+	official_roles="$(
+		"${PYTHON}" -m cli.meta.roles.applications.resolution.official --base "${base}"
+	)" || emit_all
+	for role in ${official_roles}; do
+		seed_roles["${role}"]=1
+	done
+fi
 
 if ((${#seed_roles[@]} == 0)); then
 	emit_all
