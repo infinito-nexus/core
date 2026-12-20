@@ -6,7 +6,7 @@
 
 ## Overview
 
-This role runs the self-hosted stack of the pinned upstream commit (`ref` in [`meta/services.yml`](./meta/services.yml)) behind the platform proxy:
+This role runs the self-hosted stack of the pinned upstream release (`ref` in [`meta/services.yml`](./meta/services.yml)) behind the platform proxy:
 
 - **worldmonitor:** the dashboard SPA served by nginx together with the Node API that answers `/api/*`.
 - **ais-relay:** the WebSocket relay for live vessel positions and other streaming feeds.
@@ -14,7 +14,7 @@ This role runs the self-hosted stack of the pinned upstream commit (`ref` in [`m
 - **cache:** Redis with a password, memory-capped with an LRU policy. The entity is named `cache` because the shared compose base already names its embedded service `redis`.
 - **seeder:** runs the upstream `scripts/run-seeders.sh` in a loop inside the stack, so fresh data arrives without any command on the host.
 
-Every image is built from the pinned upstream clone. The image published on GHCR serves only the frontend and proxies `/api/*` to `api.worldmonitor.app`, so it cannot run self-contained; building the API, relay, REST bridge and seeders from the same commit keeps all traffic inside the stack.
+Every image is built from the pinned upstream clone. The image published on GHCR serves only the frontend and proxies `/api/*` to `api.worldmonitor.app`, so it cannot run self-contained; building the API, relay, REST bridge and seeders from the same release keeps all traffic inside the stack.
 
 ### Single sign-on
 
