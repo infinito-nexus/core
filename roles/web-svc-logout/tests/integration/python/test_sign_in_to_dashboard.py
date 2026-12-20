@@ -14,7 +14,8 @@ LOGOUT_FLOW = (
     PROJECT_ROOT
     / "roles"
     / "web-svc-logout"
-    / "files"
+    / "tests"
+    / "e2e"
     / "playwright"
     / "logout-flow.js"
 )

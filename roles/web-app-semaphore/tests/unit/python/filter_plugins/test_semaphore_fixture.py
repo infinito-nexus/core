@@ -25,7 +25,8 @@ FIXTURE_JS = (
     PROJECT_ROOT
     / "roles"
     / "web-app-semaphore"
-    / "files"
+    / "tests"
+    / "e2e"
     / "playwright"
     / "workspace-fixture.js"
 )

@@ -15,7 +15,8 @@ SPEC = (
     PROJECT_ROOT
     / "roles"
     / "web-app-nextcloud"
-    / "files"
+    / "tests"
+    / "e2e"
     / "playwright"
     / "addons"
     / "integration_mattermost.spec.js"

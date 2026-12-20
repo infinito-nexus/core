@@ -82,6 +82,15 @@ class TestPullRequestScope(unittest.TestCase):
         self.assertEqual(outputs["run_ci_orchestrator"], "true")
         self.assertEqual(outputs["deploy"], "false")
 
+    def test_a_role_end_to_end_test_change_keeps_the_deploy(self):
+        files_json = """\
+[
+  {"filename":"roles/web-app-foo/tests/e2e/playwright/playwright.spec.js"}
+]
+"""
+        _, outputs = self._run_script(files_json=files_json)
+        self.assertEqual(outputs["deploy"], "true")
+
     def test_a_role_change_beside_a_test_change_keeps_the_deploy(self):
         files_json = """\
 [

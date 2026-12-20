@@ -35,7 +35,8 @@ class TestAddonsPlaywrightSpec(unittest.TestCase):
             spec_path = (
                 roles_root
                 / role
-                / "files"
+                / "tests"
+                / "e2e"
                 / "playwright"
                 / "addons"
                 / f"{addon_id}.spec.js"

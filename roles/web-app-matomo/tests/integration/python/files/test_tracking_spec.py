@@ -15,7 +15,8 @@ SPEC = (
     PROJECT_ROOT
     / "roles"
     / "web-app-matomo"
-    / "files"
+    / "tests"
+    / "e2e"
     / "playwright"
     / "tracking.spec.js"
 )

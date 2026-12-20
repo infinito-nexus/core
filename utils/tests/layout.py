@@ -7,7 +7,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 KEEP_MARKER = "nocheck: test-layout"
-HISTORY = ("docs/requirements/", "docs/architecture/decisions/", "CHANGELOG")
+HISTORY = ("docs/requirements/", "docs/architecture/decisions/", "CHANGELOG", "locale/")
 KINDS = ("unit", "integration", "lint", "external", "e2e")
 LANGUAGES = {
     "python": (".py",),
@@ -17,7 +17,6 @@ LANGUAGES = {
     "shell": (".sh",),
 }
 E2E_RUNNERS = {"playwright": "playwright", "test": "cli"}
-_SEGMENT_SEPARATORS = ('" / "', '", "')
 _END = r"(?=[/\s'\"`)\]:,.]|$)"
 TEST_NAMES = {
     "python": ("test_", ".py"),
@@ -107,7 +106,8 @@ def old_reference(roles: frozenset[str]) -> re.Pattern[str]:
         language may be a ``*`` or ``**`` glob and whose role may be spelled
         with ``_`` for ``-``, a
         role-relative ``files/{playwright,test}``, and that directory spelled
-        as quoted path segments such as ``"files" / "test"``.
+        as quoted path segments such as ``"files" / "test"`` or
+        ``"files", "test"``, also across lines.
         :func:`role_local` turns a match into its role-local spelling.
     """
     spellings = roles | {name.replace("-", "_") for name in roles}
@@ -118,10 +118,7 @@ def old_reference(roles: frozenset[str]) -> re.Pattern[str]:
         rf"roles(?P=sep)(?P<role>{role}){_END}"
     )
     runners = "|".join(E2E_RUNNERS)
-    segments = "|".join(
-        re.escape(f'"files{separator}') + rf"(?P<segment{index}>{runners})\""
-        for index, separator in enumerate(_SEGMENT_SEPARATORS)
-    )
+    segments = rf'"files"(?P<segsep>\s*[/,]\s*)"(?P<segment>{runners})"'
     return re.compile(
         rf"{tree}|files/(?P<runner>{runners})(?=[/\s'\"`)\]:,]|$)|{segments}"
     )
@@ -148,9 +145,9 @@ def role_local(match: re.Match[str]) -> str:
         )
     if match["runner"]:
         return f"tests/e2e/{E2E_RUNNERS[match['runner']]}"
-    for index, separator in enumerate(_SEGMENT_SEPARATORS):
-        if runner := match[f"segment{index}"]:
-            return '"' + separator.join(("tests", "e2e", E2E_RUNNERS[runner])) + '"'
+    if runner := match["segment"]:
+        quoted = ("tests", "e2e", E2E_RUNNERS[runner])
+        return match["segsep"].join(f'"{part}"' for part in quoted)
     raise ValueError(match[0])
 
 

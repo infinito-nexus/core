@@ -7,7 +7,8 @@ SPEC = (
     PROJECT_ROOT
     / "roles"
     / "web-app-gitlab"
-    / "files"
+    / "tests"
+    / "e2e"
     / "playwright"
     / "test-2fa-enrollment.js"
 )

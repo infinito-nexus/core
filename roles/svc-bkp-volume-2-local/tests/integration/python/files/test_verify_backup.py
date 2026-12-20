@@ -26,8 +26,9 @@ SCRIPT = (
     PROJECT_ROOT
     / "roles"
     / "svc-bkp-volume-2-local"
-    / "files"
-    / "test"
+    / "tests"
+    / "e2e"
+    / "cli"
     / "verify"
     / "backup.sh"
 )

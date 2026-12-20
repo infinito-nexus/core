@@ -9,7 +9,8 @@ SPEC = (
     PROJECT_ROOT
     / "roles"
     / "web-app-gitea"
-    / "files"
+    / "tests"
+    / "e2e"
     / "playwright"
     / "test-workspaces.js"
 )

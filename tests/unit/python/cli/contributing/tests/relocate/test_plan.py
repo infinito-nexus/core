@@ -142,6 +142,12 @@ class TestRetarget(unittest.TestCase):
             'import_module("roles.svc-net-tor.tests.unit.python.files.test_a")',
         )
 
+    def test_rewrites_segments_spread_over_lines(self):
+        self.assertEqual(
+            self.rewrite('ROLE\n    / "files"\n    / "test"\n    / "verify"'),
+            'ROLE\n    / "tests"\n    / "e2e"\n    / "cli"\n    / "verify"',
+        )
+
     def test_rewrites_e2e_dirs_spelled_as_segments(self):
         self.assertEqual(
             self.rewrite(

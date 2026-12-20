@@ -14,8 +14,9 @@ def load_target_module():
         PROJECT_ROOT
         / "roles"
         / "svc-bkp-volume-2-local"
-        / "files"
-        / "test"
+        / "tests"
+        / "e2e"
+        / "cli"
         / "seed"
         / "marker.py"
     )
