@@ -19,7 +19,7 @@ from utils.roles.mapping import (
     ROLE_FILE_VARS_MAIN,
 )
 
-ROLES = ("role-a", "role-b", "role-c", "sys-ctl-hlth-x", "sys-ctl-hlth-y")
+ROLES = ("role-a", "role-b", "role-c", "svc-ctl-hlth-x", "svc-ctl-hlth-y")
 NESTED_CALL_GATE = (
     "'role-b' | application_allowed(group_names, lookup('deployment').whitelist)"
 )
@@ -71,8 +71,8 @@ class TestRoleInvocations(_TreeMixin, unittest.TestCase):
         self.assertEqual(self._invoked(tasks), {"role-b", "role-c"})
 
     def test_a_template_with_a_literal_part_matches_a_glob(self):
-        tasks = [{"include_role": {"name": "sys-ctl-hlth-{{ kind }}"}}]
-        self.assertEqual(self._invoked(tasks), {"sys-ctl-hlth-x", "sys-ctl-hlth-y"})
+        tasks = [{"include_role": {"name": "svc-ctl-hlth-{{ kind }}"}}]
+        self.assertEqual(self._invoked(tasks), {"svc-ctl-hlth-x", "svc-ctl-hlth-y"})
 
     def test_a_role_name_handed_over_as_a_var_is_an_edge(self):
         tasks = [
@@ -152,7 +152,7 @@ class TestRoleIncludes(_TreeMixin, unittest.TestCase):
         return role_includes(str(self.root / "roles"), "role-a")
 
     def test_a_template_with_a_literal_part_names_no_role(self):
-        tasks = [{"include_role": {"name": "sys-ctl-hlth-{{ kind }}"}}]
+        tasks = [{"include_role": {"name": "svc-ctl-hlth-{{ kind }}"}}]
         self.assertEqual(self._includes(tasks), frozenset())
 
     def test_literal_names_and_literal_loop_items_are_included(self):

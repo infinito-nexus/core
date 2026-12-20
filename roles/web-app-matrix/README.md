@@ -29,7 +29,7 @@ The compose flavor is **deprecated**. New deployments should use the ansible fla
   - `registration`: Synapse `enable_registration` (with an email 3PID required, so it needs the email service) and Element's `UIFeature.registration` setting default, which hides the Create account entry.
   - Synapse has no second factor of its own, so `2fa` is not declared.
 - **Break-glass:** With SSO on, the platform administrator signs in with the local password through the Synapse client API (`POST /_matrix/client/v3/login`, `m.login.password`), or in Element through `#/login?sso_redirect=false`: Element runs its SSO redirect only when it boots on exactly `#/login` or `#/welcome`.
-- **Server administrators:** [files/python/rbac_sync.py](./files/python/rbac_sync.py) sets the Synapse admin flag from the `web-app-matrix` `administrator` role through the Synapse admin API, as a host hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer. Members are promoted, every other admin is demoted. The platform administrator and the role's bot accounts keep the flag.
+- **Server administrators:** [files/python/rbac_sync.py](./files/python/rbac_sync.py) sets the Synapse admin flag from the `web-app-matrix` `administrator` role through the Synapse admin API, as a host hook of [svc-ctl-mtn-rbac-sync](../svc-ctl-mtn-rbac-sync/) at every deploy and on its timer. Members are promoted, every other admin is demoted. The platform administrator and the role's bot accounts keep the flag.
 
 ## Flavors
 

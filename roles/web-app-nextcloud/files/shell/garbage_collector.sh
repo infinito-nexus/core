@@ -2,7 +2,7 @@
 # @param $1 mode: routine | pressure
 #
 # Required environment:
-#   GARBAGE_COLLECTOR_ADDRESS          container address, resolved by the sys-ctl-cln-apps dispatcher
+#   GARBAGE_COLLECTOR_ADDRESS          container address, resolved by the svc-ctl-cln-apps dispatcher
 #   GARBAGE_COLLECTOR_APP_TIMEOUT      seconds each in-container occ command may run, set by the dispatcher
 #   NEXTCLOUD_GARBAGE_COLLECTOR_USER   user occ runs as inside the container
 #   NEXTCLOUD_GARBAGE_COLLECTOR_OCC    path of occ inside the container

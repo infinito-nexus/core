@@ -5,7 +5,7 @@
 #
 # Examples:
 #   lookup('unit_name', 'svc-foo')                       -> svc-foo.1.2.3.infinito.nexus.service
-#   lookup('unit_name', 'sys-ctl-cln-bkps')              -> cln-bkps.1.2.3.infinito.nexus.service
+#   lookup('unit_name', 'svc-ctl-cln-bkps')              -> cln-bkps.1.2.3.infinito.nexus.service
 #   lookup('unit_name', 'svc-foo', suffix='.timer')      -> svc-foo.1.2.3.infinito.nexus.timer
 #   lookup('unit_name', 'alarm@')                        -> alarm.1.2.3.infinito.nexus@.service
 #
@@ -13,6 +13,8 @@
 # - SYS_SERVICE_VERSION_SUFFIX (group_vars/all/06_daemons.yml) must be available in vars.
 
 from __future__ import annotations
+
+import re
 
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
@@ -80,15 +82,15 @@ def _lower_required(value, name: str) -> str:
     return sval.lower()
 
 
-def _strip_sys_ctl_prefix(systemctl_id: str) -> str:
-    prefix = "sys-ctl-"
-    if systemctl_id.startswith(prefix):
-        return systemctl_id[len(prefix) :]
-    return systemctl_id
+_CONTROL_PREFIX = re.compile(r"^(svc|sys)-ctl-")
+
+
+def _strip_control_prefix(systemctl_id: str) -> str:
+    return _CONTROL_PREFIX.sub("", systemctl_id, count=1)
 
 
 def _build_unit_name(systemctl_id: str, version_suffix: str, suffix) -> str:
-    sid = _strip_sys_ctl_prefix(_lower_required(systemctl_id, "systemctl_id"))
+    sid = _strip_control_prefix(_lower_required(systemctl_id, "systemctl_id"))
     if not sid:
         raise AnsibleError(
             "unit_name lookup: normalized systemctl_id is empty after stripping prefix."

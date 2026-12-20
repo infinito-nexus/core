@@ -348,7 +348,7 @@ Setting `enabled: false` on a host that ran the provider stops and disables the 
 - A host whose package cache injects its own CA file into containers binds a path outside the allowlist, so a scoped role there is refused.
 - On a cgroup v1 host containers share the host's cgroup namespace by default, and a daemon with `default-ipc-mode: shareable` shares IPC, so a scoped role there is refused.
 - Both rendered checks trust `compose config`: a `compose` wrapper that adds files at `up` but not at `config` would escape them, and the check right after the start still catches the result.
-- A start that another starter (`playbooks/compose/up.yml`, the `sys-svc-app-control` resume, the `sys-ctl-rpr-container-soft` repair) runs from a checked file gets no check right after it until the next provider deploy.
+- A start that another starter (`playbooks/compose/up.yml`, the `sys-svc-app-control` resume, the `svc-ctl-rpr-container-soft` repair) runs from a checked file gets no check right after it until the next provider deploy.
 - A scoped role reaches no service of the host itself.
 - When the disable path fails to delete the table, its files are already gone, so the table stays loaded, keeping the scope closed, until a reboot.
 - A host that leaves the `svc-net-wireguard` group is not torn down; deploy it with `enabled: false` first.

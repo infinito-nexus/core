@@ -72,7 +72,7 @@ Verified on the PR 414 worktree; build on these.
 | The CSP header is built per app without the vhost domain | [content_security_policy.conf.j2](../../roles/sys-svc-proxy/templates/headers/content_security_policy.conf.j2), [csp_filters.py](../../plugins/filter/csp_filters.py) |
 | Keycloak redirect URIs already cover every domain of every SSO consumer with a per-domain scheme | [redirect_uris.py](../../plugins/lookup/redirect_uris.py) |
 | Keycloak pins its issuer to `KC_HOSTNAME={{ OIDC.URL }}`; on a Tor node that is `http://auth.<onion>` | [env.j2](../../roles/web-app-keycloak/templates/env.j2), [11_oidc.yml](../../group_vars/all/11_oidc.yml) |
-| The web health check uses one global protocol from `DOMAIN_PRIMARY`; the CSP crawler scans either `servers/http` or `servers/https` | [00_core.yml](../../roles/sys-ctl-hlth-webserver/tasks/00_core.yml), [00_core.yml](../../roles/sys-ctl-hlth-csp/tasks/00_core.yml) |
+| The web health check uses one global protocol from `DOMAIN_PRIMARY`; the CSP crawler scans either `servers/http` or `servers/https` | [00_core.yml](../../roles/svc-ctl-hlth-webserver/tasks/00_core.yml), [00_core.yml](../../roles/svc-ctl-hlth-csp/tasks/00_core.yml) |
 | Redirect vhosts use the source domain's scheme, and the node-onion apex redirects to the canonical homepage | [redirect-domain.conf.j2](../../roles/web-opt-rdr-domains/templates/redirect-domain.conf.j2), [current_play_redirect_domains.py](../../plugins/lookup/current_play_redirect_domains.py) |
 | The CI network axis knows two states from `INFINITO_TOR` (`auto`, `enforced`, `exclusive`, `disabled`); the only deploy difference is `disable=tor` | `tor.py`, now [network.py](../../utils/github/variant/network.py), [axes.py](../../utils/github/variant/axes.py), [disabler.py](../../cli/administration/inventory/provision/services/disabler.py) |
 | Playwright runs one pass per role against `lookup('tls', application_id, 'url.base')` and reaches onion through the Tor SOCKS proxy | [02_run_one.yml](../../roles/test-e2e-playwright/tasks/02_run_one.yml), [main.yml](../../roles/test-e2e-playwright/vars/main.yml) |
@@ -127,8 +127,8 @@ Verified on the PR 414 worktree; build on these.
 
 ### Checks
 
-- [x] `sys-ctl-hlth-webserver` probes every vhost of every effective network with that vhost's scheme, and no global protocol flag remains.
-- [x] `sys-ctl-hlth-csp` crawls the http and the https vhosts in one run.
+- [x] `svc-ctl-hlth-webserver` probes every vhost of every effective network with that vhost's scheme, and no global protocol flag remains.
+- [x] `svc-ctl-hlth-csp` crawls the http and the https vhosts in one run.
 
 ### CI
 

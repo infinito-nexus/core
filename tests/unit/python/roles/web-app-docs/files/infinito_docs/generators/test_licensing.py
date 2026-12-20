@@ -116,9 +116,9 @@ class TestLicensingGenerator(unittest.TestCase):
         self.assertNotIn("Not yet determined", page)
 
     def test_a_non_invokable_role_is_left_off_the_page(self):
-        page = _render({"web-app-alpha": _MIT, "sys-ctl-cln-gamma": _MIT})
+        page = _render({"web-app-alpha": _MIT, "svc-ctl-cln-gamma": _MIT})
         self.assertIn("web-app-alpha", page)
-        self.assertNotIn("sys-ctl-cln-gamma", page)
+        self.assertNotIn("svc-ctl-cln-gamma", page)
 
 
 if __name__ == "__main__":

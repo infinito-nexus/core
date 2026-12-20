@@ -16,6 +16,8 @@ from utils.roles.applications.services.registry import (
     equivalent_service_keys,
 )
 
+OVERRIDABLE_PROVIDER_PREFIX = "svc-ctl-"
+
 
 def _get_service_flag(
     applications: dict[str, Any],
@@ -59,6 +61,31 @@ def _get_enabled_service_keys(
     ]
 
 
+def _declares_service(
+    applications: dict[str, Any],
+    app_id: str,
+    service_keys: list[str],
+) -> bool:
+    services = get(
+        applications=applications,
+        application_id=app_id,
+        config_path="services",
+        strict=False,
+        default={},
+        skip_missing_app=True,
+    )
+    return isinstance(services, dict) and any(
+        isinstance(services.get(key), dict) and "enabled" in services[key]
+        for key in service_keys
+    )
+
+
+def _overridable(service_registry: dict[str, Any], service_key: str) -> bool:
+    entry = service_registry.get(service_key)
+    role = entry.get("role") if isinstance(entry, dict) else None
+    return isinstance(role, str) and role.startswith(OVERRIDABLE_PROVIDER_PREFIX)
+
+
 def _resolve_service_provider_app_id(
     applications: dict[str, Any],
     service_registry: dict[str, Any],
@@ -81,12 +108,17 @@ def _is_service_required(
     service_key: str,
     visited: set[str],
 ) -> bool:
-    """
-    Return True if app_id directly or transitively (via its enabled services)
-    has service_key with both enabled: true AND shared: true.
-    Uses visited to prevent infinite loops.
+    """Args:
+        applications: the play's application configs.
+        service_registry: service key -> provider entry.
+        app_id: the application to resolve.
+        service_key: the canonical key asked for.
+        visited: applications already walked, guarding against cycles.
 
-    Exposed via the ``required`` flag on the ``service`` lookup result.
+    Returns:
+        Whether app_id has service_key enabled and shared, directly or through
+        its enabled services. When the provider is a ``svc-ctl-`` role and
+        app_id declares the key itself, its own flags decide alone.
     """
     if app_id in visited:
         return False
@@ -97,6 +129,10 @@ def _is_service_required(
     shared = _get_service_flag(applications, app_id, service_keys, "shared")
     if enabled and shared:
         return True
+    if _overridable(service_registry, service_key) and _declares_service(
+        applications, app_id, service_keys
+    ):
+        return False
 
     for svc in _get_enabled_service_keys(applications, app_id):
         if svc == service_key:

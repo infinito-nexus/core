@@ -2,7 +2,7 @@
 
 This page covers the role-local garbage collector and the `garbage_collector` declaration every invokable role carries.
 Use this page for the declaration, the script contract, its registration and the lint.
-The dispatcher that runs the scripts is [sys-ctl-cln-apps](../../../../../roles/sys-ctl-cln-apps/README.md).
+The dispatcher that runs the scripts is [svc-ctl-cln-apps](../../../../../roles/svc-ctl-cln-apps/README.md).
 
 ## Declaration 🏷️
 
@@ -50,7 +50,7 @@ mastodon:
 
   ```yaml
   - name: "🧹 Register the garbage collector of {{ application_id }}"
-    include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+    include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-cln-apps/tasks/utils/install.yml') }}"
     vars:
       garbage_collector_service_key: mastodon
       garbage_collector_environment:

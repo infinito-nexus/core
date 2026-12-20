@@ -41,8 +41,8 @@ class TestCategoriesOf(unittest.TestCase):
     def test_svc_db(self) -> None:
         self.assertEqual(categories_of("svc-db-postgres"), {"svc", "svc-db"})
 
-    def test_sys_ctl(self) -> None:
-        self.assertEqual(categories_of("sys-ctl-hlth-csp"), {"sys", "sys-ctl"})
+    def test_svc_ctl(self) -> None:
+        self.assertEqual(categories_of("svc-ctl-hlth-csp"), {"svc", "svc-ctl"})
 
     def test_single_segment(self) -> None:
         self.assertEqual(categories_of("dsk"), {"dsk"})
@@ -166,7 +166,7 @@ class TestRequiredRoleIds(unittest.TestCase):
 
     def test_mode_scoped_required_by_compose_only(self) -> None:
         _write_services_yml(
-            self.roles_dir / "sys-ctl-rpr-container-soft",
+            self.roles_dir / "svc-ctl-rpr-container-soft",
             """
             ---
             container-soft:
@@ -179,7 +179,7 @@ class TestRequiredRoleIds(unittest.TestCase):
             required_role_ids(
                 roles_dir=self.roles_dir, deployed_role_ids=["web-app-yourls"]
             ),
-            {"sys-ctl-rpr-container-soft"},
+            {"svc-ctl-rpr-container-soft"},
         )
         self.assertEqual(
             required_role_ids(
@@ -231,7 +231,7 @@ class TestRequiredRoleIds(unittest.TestCase):
 
     def test_explicit_role_match(self) -> None:
         _write_services_yml(
-            self.roles_dir / "sys-ctl-mtn-cert-deploy",
+            self.roles_dir / "svc-ctl-mtn-cert-deploy",
             """
             ---
             cert-deploy:
@@ -242,7 +242,7 @@ class TestRequiredRoleIds(unittest.TestCase):
         result = required_role_ids(
             roles_dir=self.roles_dir, deployed_role_ids=["web-app-mailu"]
         )
-        self.assertEqual(result, {"sys-ctl-mtn-cert-deploy"})
+        self.assertEqual(result, {"svc-ctl-mtn-cert-deploy"})
 
     def test_no_required_by_skipped(self) -> None:
         _write_services_yml(
@@ -395,7 +395,7 @@ class TestVerifyEndToEnd(unittest.TestCase):
 
     def test_required_role_skipped_reports_missing(self) -> None:
         _write_services_yml(
-            self.roles_dir / "sys-ctl-hlth-csp",
+            self.roles_dir / "svc-ctl-hlth-csp",
             """
             ---
             csp:
@@ -404,7 +404,7 @@ class TestVerifyEndToEnd(unittest.TestCase):
             """,
         )
         self._set_log(
-            "TASK [sys-ctl-hlth-csp : include_tasks] ****\nskipping: [localhost]\n"
+            "TASK [svc-ctl-hlth-csp : include_tasks] ****\nskipping: [localhost]\n"
         )
         ok, missing = verify(
             roles_dir=self.roles_dir,
@@ -412,7 +412,7 @@ class TestVerifyEndToEnd(unittest.TestCase):
             deployed_role_ids=["web-app-yourls"],
         )
         self.assertFalse(ok)
-        self.assertEqual(missing, ["sys-ctl-hlth-csp"])
+        self.assertEqual(missing, ["svc-ctl-hlth-csp"])
 
     def test_missing_log_reports_all_required_missing(self) -> None:
         _write_services_yml(
@@ -549,12 +549,12 @@ class TestCLIMain(unittest.TestCase):
 
     @patch("cli.meta.roles.services.called.__main__.verify")
     def test_missing_returns_1_and_lists_roles(self, mock_verify) -> None:
-        mock_verify.return_value = (False, ["sys-ctl-hlth-csp", "sys-svc-mail"])
+        mock_verify.return_value = (False, ["svc-ctl-hlth-csp", "sys-svc-mail"])
         code, _, err = self._run(
             ["--logfile", "/tmp/dummy.log", "--apps", "web-app-yourls"]
         )
         self.assertEqual(code, 1)
-        self.assertIn("sys-ctl-hlth-csp", err)
+        self.assertIn("svc-ctl-hlth-csp", err)
         self.assertIn("sys-svc-mail", err)
         self.assertIn("required_by", err)
 

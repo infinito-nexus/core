@@ -208,6 +208,57 @@ class TestServiceTransitive(unittest.TestCase):
         self.assertFalse(result["required"])
 
 
+_SYSTEM_REGISTRY = {
+    "stack": {"role": "svc-stack"},
+    "hlth_container": {"role": "svc-ctl-hlth-container"},
+    "matomo": {"role": "web-app-matomo"},
+}
+
+
+def _stack_app(own: dict) -> dict:
+    return {
+        "web-app-gitea": {"services": {"stack": {"enabled": True}, **own}},
+        "svc-stack": {
+            "services": {
+                "hlth_container": {"enabled": True, "shared": True},
+                "matomo": {"enabled": True, "shared": True},
+            }
+        },
+    }
+
+
+class TestServiceOptionalSystemOverride(unittest.TestCase):
+    def _required(self, key: str, applications: dict) -> bool:
+        return _run(
+            [key],
+            applications,
+            ["web-app-gitea"],
+            service_registry=_SYSTEM_REGISTRY,
+        )[0]["required"]
+
+    def test_an_app_inherits_a_system_service_through_its_hub(self):
+        self.assertTrue(self._required("hlth_container", _stack_app({})))
+
+    def test_an_app_that_switches_a_system_service_off_is_not_required(self):
+        own = {"hlth_container": {"enabled": False}}
+        self.assertFalse(self._required("hlth_container", _stack_app(own)))
+
+    def test_switching_off_any_other_service_keeps_the_transitive_rule(self):
+        own = {"matomo": {"enabled": False}}
+        self.assertTrue(self._required("matomo", _stack_app(own)))
+
+    def test_another_app_still_requires_the_service_it_does_not_switch_off(self):
+        applications = _stack_app({"hlth_container": {"enabled": False}})
+        applications["web-app-wiki"] = {"services": {"stack": {"enabled": True}}}
+        result = _run(
+            ["hlth_container"],
+            applications,
+            ["web-app-gitea", "web-app-wiki"],
+            service_registry=_SYSTEM_REGISTRY,
+        )[0]
+        self.assertTrue(result["required"])
+
+
 class TestServiceDiscoveryWithoutExplicitRegistry(unittest.TestCase):
     def test_role_local_provider_metadata_is_discovered_from_applications(self):
         applications = {

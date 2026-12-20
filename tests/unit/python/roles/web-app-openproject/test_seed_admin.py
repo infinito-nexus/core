@@ -34,7 +34,7 @@ class TestSeedAdmin(unittest.TestCase):
         self.assertNotEqual(
             self.settings.get("seed_admin_user_locked", "false"),
             "true",
-            "every seeder run, also a compose restart by sys-ctl-rpr-container-soft, "
+            "every seeder run, also a compose restart by svc-ctl-rpr-container-soft, "
             "locks the lowest-id admin, which is the platform administrator once the "
             "role demotes the seeded one",
         )

@@ -31,4 +31,4 @@ galaxy_info:
     - automation
   issue_tracker_url: https://s.infinito.nexus/issues
 dependencies:
-  - sys-ctl-cln-faild-bkps
+  - svc-ctl-cln-faild-bkps

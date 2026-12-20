@@ -1,0 +1,6 @@
+---
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_rpr_container_soft is not defined
+    - lookup('service', 'svc-ctl-rpr-container-soft').required
+    - IS_COMPOSE_MODE

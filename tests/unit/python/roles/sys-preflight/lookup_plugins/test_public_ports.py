@@ -33,7 +33,7 @@ APPLICATIONS = {
     "web-app-other": {
         "services": {"other": {"ports": {"public": {"smtp": 25, "flag": True}}}}
     },
-    "sys-ctl-hlth-csp": {},
+    "svc-ctl-hlth-csp": {},
 }
 
 

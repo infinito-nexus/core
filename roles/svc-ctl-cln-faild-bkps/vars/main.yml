@@ -1,0 +1,6 @@
+---
+application_id: "svc-ctl-cln-faild-bkps"
+system_service_id: svc-ctl-cln-faild-bkps
+
+CLEANUP_FAILED_BACKUPS_COMMAND: cleanback
+CLEANUP_FAILED_BACKUPS_PKG: "{{ CLEANUP_FAILED_BACKUPS_COMMAND }}==1.3.0"

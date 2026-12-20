@@ -1,4 +1,4 @@
-# covers: roles/sys-ctl-hlth-runtime/files/python/script.py roles/sys-ctl-hlth-runtime/meta/services.yml
+# covers: roles/svc-ctl-hlth-runtime/files/python/script.py roles/svc-ctl-hlth-runtime/meta/services.yml
 from __future__ import annotations
 
 import http.client

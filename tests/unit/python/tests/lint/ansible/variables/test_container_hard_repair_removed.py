@@ -10,10 +10,10 @@ from tests.lint.ansible.variables import test_removed_names
 
 lint = test_removed_names.ContainerHardRepair
 
-OTHER = "roles/sys-ctl-hlth-container/tasks/00_core.yml"
+OTHER = "roles/svc-ctl-hlth-container/tasks/00_core.yml"
 UNIT_STEM, FLAG_STEM, *VARIABLES = lint.NAMES
 RETIREMENT_LINE = f'{lint.RETIREMENT_KEY} "{lint.ROLE}"\n'
-REMOVED_NOTE = f"- *{lint.ROLE}*, superseded by *sys-ctl-rpr-container-soft*.\n"
+REMOVED_NOTE = f"- *{lint.ROLE}*, superseded by *svc-ctl-rpr-container-soft*.\n"
 
 
 class TestNamed(unittest.TestCase):
@@ -26,7 +26,7 @@ class TestNamed(unittest.TestCase):
         self.assertEqual([(1, UNIT_STEM)], lint.named(OTHER, text))
 
     def test_the_run_once_flag_is_found(self) -> None:
-        text = f"when: run_once_sys_ctl_{FLAG_STEM} is not defined\n"
+        text = f"when: run_once_svc_ctl_{FLAG_STEM} is not defined\n"
         self.assertEqual([(1, FLAG_STEM)], lint.named(OTHER, text))
 
     def test_every_removed_variable_is_found(self) -> None:
@@ -41,7 +41,7 @@ class TestNamed(unittest.TestCase):
         text = (
             "SYS_SERVICE_REPAIR_CONTAINER_SOFT: x\n"
             "SYS_TIMEOUT_CONTAINER_RPR_SOFT: 10min\n"
-            "name: sys-ctl-rpr-container-soft\n"
+            "name: svc-ctl-rpr-container-soft\n"
         )
         self.assertEqual([], lint.named(OTHER, text))
 

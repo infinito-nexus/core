@@ -2,10 +2,19 @@
 # Param rbac_sync_*: the parameters of tasks/utils/rbac/sync.yml.
 # Output rbac_sync_run: the deploy-time run; its stdout carries CHANGED when the hook wrote something.
 
+- name: "🛑 Require the RBAC sync service for {{ rbac_sync_application_id }}"
+  ansible.builtin.assert:
+    that: lookup('service', 'svc-ctl-mtn-rbac-sync').required
+    fail_msg: >-
+      {{ rbac_sync_application_id }} maps its roles through svc-ctl-mtn-rbac-sync,
+      which this host switches off; add the host to the svc-ctl-mtn-rbac-sync group
+      or disable rbac sync for {{ rbac_sync_application_id }}.
+    quiet: true
+
 - name: "⏱️ Load the RBAC sync runner"
   ansible.builtin.include_role:
-    name: sys-ctl-mtn-rbac-sync
-  when: run_once_sys_ctl_mtn_rbac_sync is not defined
+    name: svc-ctl-mtn-rbac-sync
+  when: run_once_svc_ctl_mtn_rbac_sync is not defined
 
 - name: "🔧 Name the swarm service the hook of {{ rbac_sync_application_id }} acts on"
   ansible.builtin.set_fact:
@@ -99,7 +108,7 @@
   ansible.builtin.command:
     argv:
       - "{{ ansible_python_interpreter }}"
-      - "{{ 'sys-ctl-mtn-rbac-sync' | get_service_script_path('py') }}"
+      - "{{ 'svc-ctl-mtn-rbac-sync' | get_service_script_path('py') }}"
       - --directory
       - "{{ DIR_RBAC_SYNC }}"
       - --only

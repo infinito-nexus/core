@@ -13,8 +13,8 @@ UNIT_NAME = re.compile(r"(?m)^(\w+):\s*\"\{\{\s*lookup\('unit_name',\s*'([\w-]+)
 TIMER_ON = re.compile(r"(?m)^\s*system_service_timer_enabled:\s*true\b")
 HOST_TIMER_REMOVERS = {
     "svc-bkp-volume-2-local",
-    "sys-ctl-cln-docker",
-    "sys-ctl-rpr-container-soft",
+    "svc-ctl-cln-docker",
+    "svc-ctl-rpr-container-soft",
 }
 ROLE_SUFFIXES = (".py", ".sh", ".j2")
 CUSTOM_ROLE = "web-app-cst-"
@@ -24,8 +24,8 @@ ROLE_REMOVAL = re.compile(
 )
 ROLE_REMOVERS = {
     "svc-bkp-volume-2-local",
-    "sys-ctl-cln-docker",
-    "sys-ctl-rpr-container-soft",
+    "svc-ctl-cln-docker",
+    "svc-ctl-rpr-container-soft",
     "sys-svc-compose",
 }
 

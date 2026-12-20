@@ -78,13 +78,13 @@ class TestRoleResolver(unittest.TestCase):
             tmp = Path(tmpdir)
             roles_dir = tmp / "roles"
             roles_dir.mkdir()
-            (roles_dir / "sys-ctl-hlth-csp").mkdir()
+            (roles_dir / "svc-ctl-hlth-csp").mkdir()
 
             with patch(
                 "cli.administration.inventory.provision.role_resolver.run_subprocess",
                 return_value=_Result("", EXIT_NO_SUCH_APPLICATION_ROLE),
             ) as rs:
-                p = resolve_role_path("sys-ctl-hlth-csp", roles_dir, tmp, env=None)
+                p = resolve_role_path("svc-ctl-hlth-csp", roles_dir, tmp, env=None)
 
             self.assertIsNone(p)
             self.assertIn(

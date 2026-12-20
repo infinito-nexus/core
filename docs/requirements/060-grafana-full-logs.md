@@ -11,7 +11,7 @@ As a platform operator, I want the complete logs of every deployed Infinito.Nexu
 3. **A collector on every server host.** A host-level `sys-*` collector role runs in the server stage loop (`tasks/stages/02_server.yml`) on every server host, including the NFS and backup hosts, reads journald and pushes to Loki through an authenticated endpoint with a tenant header. The ingest endpoint is never served on an onion address. The containers of the collector, Loki and Grafana are not ingested again.
 4. **Storage follows the object store.** Loki stores its chunks in S3 through the shared object-store lookup when the object store is deployed (decided by `group_names`, like every other object-store consumer), and on a node-local volume with `placement: manager` and `nfs: false` otherwise. Log chunks are not backed up; the Grafana database declares `backup.stop_required: true`.
 5. **Access through native OIDC.** Grafana signs in through Keycloak with `auth.generic_oauth`. The role group `administrator` maps to the Grafana Admin role and a new role group `auditor` maps to Viewer; every other account is refused. A local admin exists only as break-glass access.
-6. **Retention and redaction.** Retention is an inventory parameter per log class with a default of 7 days. Secrets are redacted at the source where an application emits them and again in a central pipeline stage; a canary test proves that a synthetic secret never reaches Loki. The 200-line log excerpt that `sys-ctl-hlth-container` sends with its alerts is redacted by the same rules.
+6. **Retention and redaction.** Retention is an inventory parameter per log class with a default of 7 days. Secrets are redacted at the source where an application emits them and again in a central pipeline stage; a canary test proves that a synthetic secret never reaches Loki. The 200-line log excerpt that `svc-ctl-hlth-container` sends with its alerts is redacted by the same rules.
 7. **Grafana's scope.** Loki and Prometheus are provisioned datasources. Grafana provisions one central dashboard with a log view per application, and alerting on log content runs through the Loki ruler and Grafana alerting. Per-role dashboards are a follow-up requirement.
 
 ## Acceptance Criteria
@@ -44,7 +44,7 @@ As a platform operator, I want the complete logs of every deployed Infinito.Nexu
 
 - [ ] Retention is an inventory parameter per log class with a default of 7 days, and Loki deletes lines older than the configured retention.
 - [ ] A canary test emits synthetic passwords and tokens through an application log and asserts that none of them is stored in Loki.
-- [x] The log excerpt in `sys-ctl-hlth-container` alerts passes through the same redaction rules.
+- [x] The log excerpt in `svc-ctl-hlth-container` alerts passes through the same redaction rules.
 
 ### Verification
 

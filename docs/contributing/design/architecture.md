@@ -32,7 +32,7 @@ A role usually owns one capability:
 - `dsk-*` for workstation setup
 - `web-svc-*` and `web-opt-*` for web-facing helpers and redirects
 
-For example, `web-app-nextcloud` owns the Nextcloud deployment, `sys-svc-webserver-https` owns the HTTPS plumbing, and `sys-ctl-cln-docker` handles Docker cleanup.
+For example, `web-app-nextcloud` owns the Nextcloud deployment, `sys-svc-webserver-https` owns the HTTPS plumbing, and `svc-ctl-cln-docker` handles Docker cleanup.
 
 A role MUST be able to answer four questions clearly:
 

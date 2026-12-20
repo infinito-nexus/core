@@ -2,7 +2,7 @@
 # @param $1 mode: routine | pressure
 #
 # Required environment:
-#   GARBAGE_COLLECTOR_ADDRESS                  container address, resolved by the sys-ctl-cln-apps dispatcher
+#   GARBAGE_COLLECTOR_ADDRESS                  container address, resolved by the svc-ctl-cln-apps dispatcher
 #   GARBAGE_COLLECTOR_APP_TIMEOUT              seconds the in-container find may run, set by the dispatcher
 #   GITEA_GARBAGE_COLLECTOR_USER               user the in-container find runs as
 #   GITEA_GARBAGE_COLLECTOR_MINUTES_ROUTINE    minimum age in minutes of a leftover the routine pass removes

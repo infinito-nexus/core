@@ -98,7 +98,7 @@ def _check(state, rc=0):
         "web-app-nextcloud",
         "web-app-wordpress",
         "web-app-broken",
-        "sys-ctl-x",
+        "svc-ctl-x",
     ]
     return update_check(
         state,
@@ -234,7 +234,7 @@ class TestUpdateCheck(unittest.TestCase):
                     NOW + 3 * DAY,
                     "example.org,*.cloud.example.org",
                 ),
-                ("failedunit", "sys-ctl-hlth-msmtp.service"),
+                ("failedunit", "svc-ctl-hlth-msmtp.service"),
                 (
                     "backup",
                     "/Backups/abc/backup-docker-to-local",
@@ -340,7 +340,7 @@ class TestUpdateCheck(unittest.TestCase):
         )
 
     def test_operations(self):
-        self.assertTrue(_has(self.result, WARN, "sys-ctl-hlth-msmtp.service"))
+        self.assertTrue(_has(self.result, WARN, "svc-ctl-hlth-msmtp.service"))
         self.assertTrue(_has(self.result, FAIL, "backup-docker-to-local", "240 hours"))
         self.assertTrue(_has(self.result, WARN, "empty", "empty"))
         self.assertTrue(_has(self.result, FAIL, "/: 96% used"))

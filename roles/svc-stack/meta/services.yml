@@ -5,6 +5,11 @@ stack:
   enabled: true
   shared: true
   run_after:
+    - svc-ctl-alm-compose
+    - svc-ctl-alm-email
+    - svc-ctl-alm-telegram
+    - svc-ctl-cln-certs
+    - svc-ctl-mtn-cert-renew
     - svc-prx-openresty
   required_by:
     compose:

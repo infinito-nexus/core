@@ -30,9 +30,9 @@
   changed_when: false
   when: lookup('debug', 'sys-ctl-mtn-cert-deploy') | bool
 
-- name: 📂 Include dependency 'sys-ctl-alm-compose'
+- name: 📂 Include dependency 'svc-ctl-alm-compose'
   include_role:
-    name: sys-ctl-alm-compose
-  when: run_once_sys_ctl_alm_compose is not defined
+    name: svc-ctl-alm-compose
+  when: run_once_svc_ctl_alm_compose is not defined
 
 - include_tasks: utils/once/flag.yml
