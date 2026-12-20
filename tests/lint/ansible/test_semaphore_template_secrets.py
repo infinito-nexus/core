@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from unittest.mock import patch
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
@@ -245,6 +247,26 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
                 f"export survey: API_KEY_SECRET is the credential {owners}:api_key_secret",
             ],
         )
+
+    def test_credentials_lists_every_role_declaring_a_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            declarations = {
+                "web-app-a": "credentials:\n  Api_Key_Secret: {}\n  only_a: {}\n",
+                "web-app-b": "credentials:\n  api_key_secret: {}\n",
+                "web-app-c": "{}\n",
+            }
+            for role, text in declarations.items():
+                path = Path(tmp, "roles", role, ROLE_FILE_META_SECRETS)
+                path.parent.mkdir(parents=True)
+                path.write_text(text, encoding="utf-8")
+            with patch(f"{__name__}.PROJECT_ROOT", Path(tmp)):
+                self.assertEqual(
+                    credentials(),
+                    {
+                        "api_key_secret": ["web-app-a", "web-app-b"],
+                        "only_a": ["web-app-a"],
+                    },
+                )
 
     def test_a_credential_name_two_roles_declare_names_both_owners(self):
         self.assertEqual(
