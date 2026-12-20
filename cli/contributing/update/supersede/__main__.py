@@ -55,6 +55,20 @@ class Note:
     commits: list[str]
 
 
+@dataclass(frozen=True)
+class Newest:
+    """
+    Args:
+        number: the newest pull request of an update stream.
+        stream: the update stream.
+        paths: the files it changes.
+    """
+
+    number: int
+    stream: str
+    paths: set[str]
+
+
 def stream(branch: str) -> str | None:
     """
     Args:
@@ -304,28 +318,84 @@ def sweep(gh: Gh, repo: str, author: str, dry_run: bool) -> list[int]:
     closed: list[int] = []
     for key, prs in streams(open_prs, repo, author).items():
         newest = prs[-1]["number"]
-        newest_paths = paths(gh, repo, newest)
-        for older in prs[:-1]:
-            number = older["number"]
-            if not paths(gh, repo, number) <= newest_paths:
-                print(f"#{number} stays open: it changes files #{newest} does not.")
-                continue
-            if not only_failed_runs(gh, repo, older["head"]["sha"]):
-                print(f"#{number} stays open: its CI is not entirely failed.")
-                continue
-            extra = foreign_commits(gh, repo, number, author)
-            if extra:
-                post_note(gh, repo, Note(newest, number, key, extra), dry_run)
-                continue
-            closed.append(number)
-            if dry_run:
-                print(f"#{number} would be closed: superseded by #{newest}.")
-                continue
-            comment_and_close(
-                gh, repo, number, SWEEP_BODY.format(newest=newest, stream=key)
-            )
-            print(f"#{number} closed: superseded by #{newest}.")
+        target = Newest(newest, key, paths(gh, repo, newest))
+        closed.extend(
+            older["number"]
+            for older in prs[:-1]
+            if sweep_older(gh, repo, author, target, older["number"], dry_run)
+        )
     return closed
+
+
+def current_head(gh: Gh, repo: str, number: int) -> str | None:
+    """
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        number: the pull request to look up afresh.
+
+    Returns:
+        its head commit right now, or ``None`` when it is no longer open.
+    """
+    pr = branch_github.pull_request(gh, repo, number)
+    return pr["head"]["sha"] if pr["state"] == "open" else None
+
+
+def head_moved(gh: Gh, repo: str, number: int, head: str) -> bool:
+    """
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        number: the pull request about to be changed.
+        head: the head commit its CI was checked against.
+
+    Returns:
+        ``True`` when it is no longer open at *head*; the reason is printed.
+    """
+    if current_head(gh, repo, number) == head:
+        return False
+    print(f"#{number} stays open: its head moved during the check.")
+    return True
+
+
+def sweep_older(
+    gh: Gh, repo: str, author: str, newest: Newest, number: int, dry_run: bool
+) -> bool:
+    """
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        author: the login of the updater app.
+        newest: the newest pull request of the stream.
+        number: the older pull request of the stream to judge.
+        dry_run: print what would happen and change nothing.
+
+    Returns:
+        ``True`` when it was closed, or would be in a dry run.
+    """
+    head = current_head(gh, repo, number)
+    if head is None:
+        print(f"#{number} stays open: it is no longer open.")
+        return False
+    if not paths(gh, repo, number) <= newest.paths:
+        print(f"#{number} stays open: it changes files #{newest.number} does not.")
+        return False
+    if not only_failed_runs(gh, repo, head):
+        print(f"#{number} stays open: its CI is not entirely failed.")
+        return False
+    extra = foreign_commits(gh, repo, number, author)
+    if head_moved(gh, repo, number, head):
+        return False
+    if extra:
+        post_note(gh, repo, Note(newest.number, number, newest.stream, extra), dry_run)
+        return False
+    if dry_run:
+        print(f"#{number} would be closed: superseded by #{newest.number}.")
+        return True
+    body = SWEEP_BODY.format(newest=newest.number, stream=newest.stream)
+    comment_and_close(gh, repo, number, body)
+    print(f"#{number} closed: superseded by #{newest.number}.")
+    return True
 
 
 def main(argv: Sequence[str] | None = None) -> int:

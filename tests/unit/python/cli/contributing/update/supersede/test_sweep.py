@@ -58,14 +58,31 @@ class FakeGh:
         self.runs = runs
         self.commits = {pr["number"]: [(BOT, "update")] for pr in prs}
         self.comments = {}
+        self.fresh = {}
         self.writes = []
 
     def __call__(self, args):
         if "--method" in args:
             self.writes.append(list(args))
             return b"{}"
+        if len(args) == 2:
+            return json.dumps(self.fresh_pull(number_of(args[1]))).encode()
         rows = self.rows(args[2])
         return "\n".join(json.dumps(row) for row in rows).encode()
+
+    def fresh_pull(self, number):
+        """
+        Returns:
+            the pull request as GitHub serves it now: ``fresh[number]`` holds
+            ``(state, sha)`` pairs, one consumed per lookup, the last one
+            repeating; without an entry it is open at its listed head.
+        """
+        states = self.fresh.get(number)
+        if not states:
+            listed = next(pr for pr in self.prs if pr["number"] == number)
+            return {"state": "open", "head": {"sha": listed["head"]["sha"]}}
+        state, sha = states.pop(0) if len(states) > 1 else states[0]
+        return {"state": state, "head": {"sha": sha}}
 
     def rows(self, path):
         if path.startswith(f"repos/{REPO}/pulls?"):
@@ -213,6 +230,40 @@ class TestSweep(unittest.TestCase):
             {"sha1": FAILED, "sha3": FAILED},
         )
         self.assertEqual(sweep(gh, False), [1, 3])
+
+
+class TestFreshHead(unittest.TestCase):
+    def test_ci_is_checked_against_the_fresh_head_not_the_listed_one(self):
+        gh = failed_pair(runs={"sha1": FAILED, "sha1b": [("queued", None, CI)]})
+        gh.fresh = {1: [("open", "sha1b")]}
+        self.assertEqual(sweep(gh, False), [])
+        self.assertEqual(gh.writes, [])
+
+    def test_a_fresh_head_with_failed_runs_closes_even_if_the_listed_one_has_none(
+        self,
+    ):
+        gh = failed_pair(runs={"sha1b": FAILED})
+        gh.fresh = {1: [("open", "sha1b")]}
+        self.assertEqual(sweep(gh, False), [1])
+        self.assertEqual(gh.closed(), [1])
+
+    def test_a_head_that_moves_between_check_and_close_is_not_closed(self):
+        gh = failed_pair()
+        gh.fresh = {1: [("open", "sha1"), ("open", "sha1b")]}
+        self.assertEqual(sweep(gh, False), [])
+        self.assertEqual(gh.writes, [])
+
+    def test_a_head_that_moves_before_a_note_is_not_noted(self):
+        gh = failed_pair(commits={1: [("octocat", "hand fix")]})
+        gh.fresh = {1: [("open", "sha1"), ("open", "sha1b")]}
+        self.assertEqual(sweep(gh, False), [])
+        self.assertEqual(gh.writes, [])
+
+    def test_a_pr_that_is_no_longer_open_is_skipped(self):
+        gh = failed_pair()
+        gh.fresh = {1: [("closed", "sha1")]}
+        self.assertEqual(sweep(gh, False), [])
+        self.assertEqual(gh.writes, [])
 
 
 class TestForeignCommits(unittest.TestCase):
