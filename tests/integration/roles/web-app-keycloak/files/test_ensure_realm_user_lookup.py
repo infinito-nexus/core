@@ -105,10 +105,12 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
             tools = Path(tmp) / "bin"
             tools.mkdir()
             for tool in KEYCLOAK_IMAGE_TOOLS:
-                (tools / tool).symlink_to(shutil.which(tool))
+                (tools / tool).symlink_to(
+                    shutil.which("bash" if tool == "sh" else tool)
+                )
             container = Path(tmp) / "container"
             container.write_text(
-                f"#!{shutil.which('sh')}\n"
+                f"#!{shutil.which('bash')}\n"
                 f"PATH={tools}\n"
                 "export PATH\n"
                 "shift 2\n"
