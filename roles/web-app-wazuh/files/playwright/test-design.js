@@ -117,7 +117,7 @@ function appViews() {
     app("mitre-attack", "/app/mitre-attack", "text=Framework"),
     app("vulnerability-detection", "/app/vulnerability-detection", "text=Inventory"),
     app("ruleset-test", "/app/ruleset-test", "text=Clear session"),
-    app("wazuh-security", "/app/security", ".euiTableRow:has-text('wazuh-wui') .euiBadge"),
+    app("wazuh-security", "/app/security", ".euiTableRow:has-text('wazuh-internal-client') .euiBadge"),
     app("app-settings", "/app/app-settings", "text=App current settings"),
     app("about", "/app/about", "text=App version"),
     app("discover", "/app/discover#/", "text=Available fields"),
