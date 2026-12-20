@@ -120,7 +120,8 @@ def _shipped_scripts():
 
 
 def _tested(language: str, expected) -> bool:
-    """
+    """Report whether a script's mirrored test exists.
+
     :param language: directory name under ``files/`` and ``tests/unit/``
     :param expected: the mirrored unit test path
     :return: ``True`` when the unit test, or for Python its integration twin, exists
