@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import http.client
+import io
 import lzma
+import tarfile
 import unittest
 import unittest.mock
 import urllib.parse
@@ -106,6 +108,62 @@ class TestUbuntuIndexMirrorFallback(unittest.TestCase):
         self.assertIs(outcome.available, False, outcome.detail)
         self.assertIn(FIRST, outcome.detail)
         self.assertEqual({_host(url) for url in requested}, {FIRST})
+
+
+ARCH_FIRST, ARCH_SECOND = (_host(mirror) for mirror in probes.ARCH_MIRRORS[:2])
+
+
+def _arch_db(*names: str) -> tuple[int, bytes]:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name in names:
+            desc = f"%NAME%\n{name}\n\n%PROVIDES%\n{name}-virtual=1\n".encode()
+            member = tarfile.TarInfo(f"{name}-1-1/desc")
+            member.size = len(desc)
+            archive.addfile(member, io.BytesIO(desc))
+    return 200, buffer.getvalue()
+
+
+def _probe_arch(name: str, answer: Answer) -> tuple[probes.Outcome, list[str]]:
+    with unittest.mock.patch.object(probes, "_ARCH_INDEX_CACHE", []):
+        return _probe("arch", name, answer)
+
+
+class TestArchIndexMirrorFallback(unittest.TestCase):
+    def test_a_404_on_the_first_mirror_falls_back_to_the_second(self) -> None:
+        outcome, requested = _probe_arch(
+            "git",
+            lambda url: _arch_db("git") if _host(url) == ARCH_SECOND else (404, b""),
+        )
+
+        self.assertIs(outcome.available, True, outcome.detail)
+        self.assertIn(ARCH_SECOND, outcome.detail)
+        self.assertEqual(_host(requested[0]), ARCH_FIRST)
+
+    def test_a_provided_name_counts_as_available(self) -> None:
+        outcome, _ = _probe_arch("git-virtual", lambda url: _arch_db("git"))
+
+        self.assertIs(outcome.available, True, outcome.detail)
+
+    def test_every_mirror_failing_leaves_availability_unknown(self) -> None:
+        outcome, _ = _probe_arch("git", lambda url: None)
+
+        self.assertIsNone(outcome.available)
+        self.assertEqual(
+            [part.split(":")[0] for part in outcome.detail.split("; ")],
+            [_host(mirror) for mirror in probes.ARCH_MIRRORS],
+        )
+
+    def test_a_corrupt_database_moves_the_whole_index_on(self) -> None:
+        def answer(url: str) -> tuple[int, bytes]:
+            if _host(url) == ARCH_FIRST:
+                return 200, b"not a tar"
+            return _arch_db("git")
+
+        outcome, _ = _probe_arch("git", answer)
+
+        self.assertIs(outcome.available, True, outcome.detail)
+        self.assertIn(ARCH_SECOND, outcome.detail)
 
 
 class TestDebianIndex(unittest.TestCase):
