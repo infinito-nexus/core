@@ -1,0 +1,7 @@
+---
+required: false
+enabled: false
+mechanism: extension
+source: upstream
+config:
+  extension_id: pomdtr.excalidraw-editor
