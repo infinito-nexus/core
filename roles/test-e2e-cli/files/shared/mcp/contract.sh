@@ -18,7 +18,7 @@ set -euo pipefail
 : "${MCP_READ_ARGUMENTS:?}"
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export MCP_PATH_KEY MCP_AUTH_HEADER
+export MCP_PATH_KEY MCP_AUTH_HEADER MCP_BASE_AUTH_HEADER MCP_CORRELATION_ID
 
 container run --rm -i \
     --network "${MCP_TEST_NETWORK}" \
@@ -26,6 +26,8 @@ container run --rm -i \
     -e "MCP_TRANSPORT=${MCP_TRANSPORT}" \
     -e MCP_PATH_KEY \
     -e MCP_AUTH_HEADER \
+    -e MCP_BASE_AUTH_HEADER \
+    -e MCP_CORRELATION_ID \
     -e "MCP_EXPECTED_TOOLS=${MCP_EXPECTED_TOOLS}" \
     -e "MCP_UPSTREAM_SERVES=${MCP_UPSTREAM_SERVES}" \
     -e "MCP_READ_TOOL=${MCP_READ_TOOL}" \

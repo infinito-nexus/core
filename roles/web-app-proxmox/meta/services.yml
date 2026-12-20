@@ -15,7 +15,7 @@ proxmox:
   backup:
     stop_required: true
   image: debian
-  version: 13.7-slim
+  version: 13.8-slim
   custom: true
   name: proxmox
   guide_companions:

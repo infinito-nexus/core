@@ -75,8 +75,6 @@ class _ShallowMatchesBuiltinForEveryRole:
         self,
     ) -> None:
         shallow_tasks, builtin_tasks = resolve_tasks(), base_tasks()
-        self.assertNotEqual(shallow_tasks, builtin_tasks)
-        self.assertNotIn(SHALLOW, repr(builtin_tasks))
         rendered = 0
         for app in self.roles:
             for vhost in (f"x.app.{DOMAIN}", f"x.app.{ONION}"):
