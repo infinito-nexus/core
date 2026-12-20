@@ -14,8 +14,10 @@ from utils.networks.audit import (
     schema_errors,
     text_findings,
 )
+from utils.roles import lifecycle
 from utils.roles.mapping import (
     ROLE_FILE_META_NETWORKS,
+    ROLE_FILE_META_SERVICES,
     ROLE_FILE_TASKS_MAIN,
     ROLE_FILE_VARS_MAIN,
 )
@@ -48,14 +50,14 @@ class TestSchemaErrors(unittest.TestCase):
             ["ipv6.note is not a known key"],
         )
 
-    def test_unsupported_needs_the_upstream_issue_and_pull_request(self):
+    def test_unsupported_needs_the_upstream_issue(self):
         self.assertEqual(
-            schema_errors({"state": "unsupported"}),
-            [
-                "ipv6.issue is required for unsupported",
-                "ipv6.pr is required for unsupported",
-            ],
+            schema_errors({"state": "unsupported", "pr": _PR}),
+            ["ipv6.issue is required for unsupported"],
         )
+
+    def test_unsupported_takes_the_upstream_pull_request_where_one_exists(self):
+        self.assertEqual(schema_errors({"state": "unsupported", "issue": _ISSUE}), [])
         self.assertEqual(
             schema_errors({"state": "unsupported", "issue": _ISSUE, "pr": _PR}), []
         )
@@ -314,6 +316,16 @@ class TestAuditRole(_RoleTree):
         row = audit_role(self.role)
         self.assertEqual(row.state, UNDECLARED)
         self.assertEqual(row.schema, ("ipv6.state is missing",))
+
+    def test_a_retired_role_needs_no_block_and_reports_no_findings(self):
+        stage = min(lifecycle.load().with_flag(lifecycle.RETIRED))
+        self.write(ROLE_FILE_META_SERVICES, f"demo:\n  lifecycle: {stage}\n")
+        self.write(ROLE_FILE_META_NETWORKS, "local:\n  index: 3\n")
+        self.write("templates/app.conf.j2", "bind 0.0.0.0\n")
+        row = audit_role(self.role)
+        self.assertEqual(
+            (row.state, row.findings, row.schema), (lifecycle.RETIRED, (), ())
+        )
 
 
 if __name__ == "__main__":
