@@ -182,6 +182,92 @@ class TestTranslate(unittest.TestCase):
             scheme.translate("allow 192.168.31.0/16", [MOVE]), "allow 10.192.31.0/16"
         )
 
+    def test_the_address_regex_of_a_moved_subnet_becomes_the_new_ones(self):
+        self.assertEqual(
+            scheme.translate(r"match-address:192\.168\.31\.\d+", [MOVE]),
+            r"match-address:10\.192\.31\.\d+",
+        )
+
+    def test_the_address_regex_of_another_subnet_stays(self):
+        self.assertEqual(
+            scheme.translate(r"match-address:192\.168\.3\.\d+", [MOVE]),
+            r"match-address:192\.168\.3\.\d+",
+        )
+
+
+STACK_RELEASE = """services:
+  matomo:
+    image: registry:5000/matomo:6.0.0
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+    networks:
+      openresty: {}
+      default: null
+"""
+STACK_COMMIT = """services:
+
+  matomo:
+    image: "registry:5000/matomo:6.0.0"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+    networks:
+      openresty:
+        {}
+      default:
+"""
+
+
+class TestStackFiles(unittest.TestCase):
+    def _tree(self, root: str, node: str, text: str) -> None:
+        stack = Path(root) / node / "opt/compose/matomo"
+        stack.mkdir(parents=True)
+        (stack / "compose.yml").write_text(text, encoding="utf-8")
+
+    def _compare(self, release: str, commit: str) -> dict:
+        logged = diffs.FileChange()
+        logged.record("-", "    - default: null", 1)
+        logged.record("+", "    - default:", 2)
+        other = diffs.FileChange()
+        other.record("+", "TOKEN=1", 3)
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(f"{tmp}/before", "mgr", release)
+            self._tree(f"{tmp}/after", "mgr", commit)
+            (Path(tmp) / "before/wrk").mkdir()
+            return diffs.with_stack_files(
+                {
+                    "/opt/compose/matomo/compose.yml": logged,
+                    "/opt/compose/m/.env/b.env": other,
+                },
+                Path(tmp) / "before",
+                Path(tmp) / "after",
+            )
+
+    def test_a_stack_file_that_only_swarm_rewrote_drops_out(self):
+        changes = self._compare(STACK_RELEASE, STACK_COMMIT)
+        self.assertEqual(list(changes), ["/opt/compose/m/.env/b.env"])
+
+    def test_a_real_stack_change_is_kept_by_its_dumped_lines(self):
+        changes = self._compare(
+            STACK_RELEASE, STACK_COMMIT.replace("matomo:6.0.0", "matomo:6.0.1")
+        )
+        stack = changes["/opt/compose/matomo/compose.yml"]
+        self.assertEqual(
+            [(sign, text.strip()) for sign, text, _n in stack.remaining()],
+            [
+                ("-", "image: registry:5000/matomo:6.0.0"),
+                ("+", "image: registry:5000/matomo:6.0.1"),
+            ],
+        )
+        self.assertEqual(stack.where, "lines of the dumped stack file")
+
+    def test_a_file_without_both_snapshots_keeps_its_logged_change(self):
+        changes = self._compare(STACK_RELEASE, STACK_COMMIT)
+        self.assertEqual(changes["/opt/compose/m/.env/b.env"].where, "log lines")
+
 
 class TestMoves(unittest.TestCase):
     def test_networks_on_a_new_subnet_move(self):
@@ -308,6 +394,48 @@ class TestAllow(unittest.TestCase):
             )
         )
 
+    def test_the_shipped_tor_smtp_bind_is_allowed_only_with_the_hardcoded_address(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        env = "/opt/compose/tor-smtp/.env/env"
+        gateway = "/opt/compose/tor-smtp/tor_smtp_gateway.py"
+        self.assertEqual(
+            allow.allowance_for(env, "+", "TOR_SMTP_LISTEN_HOST=0.0.0.0", shipped).kind,
+            "bind",
+        )
+        self.assertIsNone(
+            allow.allowance_for(env, "+", "TOR_SMTP_LISTEN_HOST=::", shipped)
+        )
+        self.assertEqual(
+            allow.allowance_for(
+                gateway,
+                "+",
+                'LISTEN_HOST = os.environ["TOR_SMTP_LISTEN_HOST"]',
+                shipped,
+            ).kind,
+            "bind",
+        )
+        self.assertIsNone(
+            allow.allowance_for(gateway, "+", 'LISTEN_HOST = "::"', shipped)
+        )
+
+    def test_the_shipped_swarm_stamps_are_redeploys(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        probe = "/run/svc-storage-nfs-client/probe/.svc-storage-nfs-client-probe.mgr"
+        self.assertEqual(
+            allow.allowance_for(
+                probe, "+", "probed-at=2026-12-19T11:53:35Z", shipped
+            ).kind,
+            "redeploy",
+        )
+        self.assertIsNone(allow.allowance_for(probe, "+", "probed-by=wrk", shipped))
+        label = "      infinito.image-id: sha256:" + "a" * 64
+        self.assertEqual(
+            allow.allowance_for(
+                "/opt/compose/matomo/compose.yml", "-", label, shipped
+            ).kind,
+            "redeploy",
+        )
+
     def test_a_mapping_root_is_refused(self):
         with self.assertRaises(TypeError):
             self._read("kind: redeploy\n")
@@ -388,6 +516,23 @@ class TestMain(unittest.TestCase):
         rc, out = self._run(COMPOSE_DIFF)
         self.assertEqual(rc, 1)
         self.assertIn("holds no sync pass", out)
+
+    def test_one_stack_snapshot_alone_is_refused(self):
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            main(
+                [
+                    "--log",
+                    "l",
+                    "--networks-before",
+                    "n",
+                    "--networks-after",
+                    "n",
+                    "--allow",
+                    "a",
+                    "--stacks-before",
+                    "s",
+                ]
+            )
 
 
 if __name__ == "__main__":
