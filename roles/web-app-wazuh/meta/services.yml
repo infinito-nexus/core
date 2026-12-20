@@ -80,6 +80,7 @@ wazuh:
 certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"
+  certs_tool_version: "4.14"
   name: wazuh-certs-generator
   cpus: "0.2"
   mem_reservation: 64m
