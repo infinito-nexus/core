@@ -350,6 +350,22 @@ class TestOpenTofuLayer(unittest.TestCase):
         steps = [call["argv"][:2] for call in self.build.calls()]
         self.assertEqual(steps, [["get"], ["providers", "lock"]])
 
+    def test_the_lock_takes_a_bumped_pin_over_the_committed_lock(self) -> None:
+        root = self.build.opentofu / "roots" / "hetzner"
+        versions = root / "versions.tf.json"
+        config = json.loads(read_text(str(versions)))
+        config["terraform"]["required_providers"]["cloudflare"]["version"] = "5.30.0"
+        versions.write_text(json.dumps(config), encoding="utf-8")
+        result = self.build.run(
+            "lock", str(self.build.opentofu), str(root), "linux_amd64"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            'provider "registry.opentofu.org/cloudflare/cloudflare" {\n'
+            '  version     = "5.30.0"',
+            read_text(str(root / ".terraform.lock.hcl")),
+        )
+
     def test_negative_control_a_mirror_without_the_module_tree_fails(self) -> None:
         script = read_text(str(BUILD))
         step = '  install_modules "$1"\n'

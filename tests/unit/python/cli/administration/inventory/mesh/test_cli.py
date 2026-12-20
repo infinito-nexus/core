@@ -9,7 +9,9 @@ from pathlib import Path
 
 from cli.administration.inventory.mesh.__main__ import main
 from cli.administration.inventory.mesh.keys import generate_private_key, public_key_of
+from cli.administration.inventory.ruamel_io import dump_document, load_document
 from utils.cache.yaml import dump_yaml
+from utils.networks.mesh import APPLICATION_ID, INTERFACES_KEY, ROAMING_KEY
 
 from .test_write import (
     BACKUP_INVENTORY,
@@ -132,28 +134,28 @@ class TestMeshCli(unittest.TestCase):
         )
 
     def test_a_rerun_without_endpoint_keeps_the_stored_one(self):
-        argv = self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")
+        argv = self._argv("--endpoint", "swarm-mgr-01=192.0.2.1")
         self.assertEqual(main(argv), 0)
         self.assertEqual(main(self._argv()), 0)
         for spoke in ("swarm-wrk-01", "swarm-wrk-02"):
             with self.subTest(spoke=spoke):
-                self.assertEqual("2001:db8::1", self._hub_endpoint_seen_by(spoke))
+                self.assertEqual("192.0.2.1", self._hub_endpoint_seen_by(spoke))
 
     def test_a_new_endpoint_replaces_the_stored_one(self):
-        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
-        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
-        self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by("swarm-wrk-01"))
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=192.0.2.1")), 0)
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=192.0.2.2")), 0)
+        self.assertEqual("192.0.2.2", self._hub_endpoint_seen_by("swarm-wrk-01"))
 
     def _diverge_one_copy(self, replacement: str) -> None:
-        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=192.0.2.1")), 0)
         path = self.host_vars / "swarm-wrk-02.yml"
         path.write_text(
-            self._text("swarm-wrk-02").replace("2001:db8::1", replacement),
+            self._text("swarm-wrk-02").replace("192.0.2.1", replacement),
             encoding="utf-8",
         )
 
     def test_conflicting_stored_endpoints_are_refused_without_an_override(self):
-        self._diverge_one_copy("2001:db8::9")
+        self._diverge_one_copy("192.0.2.9")
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             self.assertEqual(main(self._argv()), 1)
@@ -166,21 +168,65 @@ class TestMeshCli(unittest.TestCase):
             self.assertEqual(main(self._argv()), 1)
 
     def test_an_explicit_endpoint_settles_conflicting_stored_copies(self):
-        self._diverge_one_copy("2001:db8::9")
-        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
+        self._diverge_one_copy("192.0.2.9")
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=192.0.2.2")), 0)
         for spoke in ("swarm-wrk-01", "swarm-wrk-02"):
             with self.subTest(spoke=spoke):
-                self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by(spoke))
+                self.assertEqual("192.0.2.2", self._hub_endpoint_seen_by(spoke))
+
+    def _add_peer_copy(self, host: str, peer_host: str, endpoint: str) -> None:
+        path = self.host_vars / f"{host}.yml"
+        document = load_document(path)
+        listed = document["applications"][APPLICATION_ID]["networks"][INTERFACES_KEY]
+        entry = next(item for item in listed if item["name"] == "swarm")
+        entry["peers"].append({"host": peer_host, "endpoint": endpoint})
+        dump_document(path, document)
+
+    def _mark_roaming(self, host: str) -> None:
+        path = self.host_vars / f"{host}.yml"
+        document = load_document(path)
+        document["applications"][APPLICATION_ID]["networks"][ROAMING_KEY] = True
+        dump_document(path, document)
+
+    def test_conflicting_copies_of_a_departed_peer_do_not_block_a_rerun(self):
+        self.assertEqual(main(self._argv()), 0)
+        self._add_peer_copy("swarm-wrk-01", "swarm-gone-01", "192.0.2.7")
+        self._add_peer_copy("swarm-wrk-02", "swarm-gone-01", "192.0.2.8")
+
+        self.assertEqual(main(self._argv()), 0)
+        for spoke in ("swarm-wrk-01", "swarm-wrk-02"):
+            with self.subTest(spoke=spoke):
+                self.assertNotIn("swarm-gone-01", self._text(spoke))
+
+    def test_conflicting_copies_of_a_spoke_turned_roaming_do_not_block_a_rerun(
+        self,
+    ):
+        self.assertEqual(main(self._argv()), 0)
+        self._add_peer_copy("swarm-wrk-01", "swarm-wrk-02", "192.0.2.5")
+        self._mark_roaming("swarm-wrk-02")
+
+        self.assertEqual(main(self._argv()), 0)
+        hub_view = next(
+            peer
+            for entry in interface_entries(self.host_vars, "swarm-mgr-01")
+            if entry["name"] == "swarm"
+            for peer in entry["peers"]
+            if peer["host"] == "swarm-wrk-02"
+        )
+        self.assertNotIn("endpoint", hub_view)
 
     def test_a_former_members_snapshot_does_not_restore_an_old_endpoint(self):
-        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::1")), 0)
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=192.0.2.1")), 0)
         snapshot = self._text("swarm-wrk-01")
-        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=2001:db8::2")), 0)
+        self.assertEqual(main(self._argv("--endpoint", "swarm-mgr-01=192.0.2.2")), 0)
         self.assertNotIn("swarm", self._mesh_names("swarm-bkp-01"))
-        (self.host_vars / "swarm-bkp-01.yml").write_text(snapshot, encoding="utf-8")
+        (self.host_vars / "swarm-bkp-01.yml").write_text(
+            snapshot.replace("host: swarm-wrk-01", "host: swarm-bkp-01"),
+            encoding="utf-8",
+        )
 
         self.assertEqual(main(self._argv("--mesh", "swarm")), 0)
-        self.assertEqual("2001:db8::2", self._hub_endpoint_seen_by("swarm-wrk-01"))
+        self.assertEqual("192.0.2.2", self._hub_endpoint_seen_by("swarm-wrk-01"))
 
     def test_a_broken_key_outside_the_planned_mesh_does_not_block_it(self):
         self.assertEqual(main(self._argv()), 0)
