@@ -94,14 +94,16 @@ class TestOfficialSeeds(unittest.TestCase):
         texts = {"base": BASE, "HEAD": "web-app-cst-alpha: [\n"}
         with patch.object(official, "_manifest_at", texts.__getitem__):
             self.assertEqual(
-                official.main(["--base", "base", "--head", "HEAD"]), official.EXIT_INVALID_MANIFEST
+                official.main(["--base", "base", "--head", "HEAD"]),
+                official.EXIT_INVALID_MANIFEST,
             )
 
     def test_main_exits_two_on_a_removed_entry(self) -> None:
         texts = {"base": BASE, "HEAD": f"{ALPHA}:\n{_entry('v1.0.0')}"}
         with patch.object(official, "_manifest_at", texts.__getitem__):
             self.assertEqual(
-                official.main(["--base", "base", "--head", "HEAD"]), official.EXIT_REMOVED_ENTRY
+                official.main(["--base", "base", "--head", "HEAD"]),
+                official.EXIT_REMOVED_ENTRY,
             )
 
 

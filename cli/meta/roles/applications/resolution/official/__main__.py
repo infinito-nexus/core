@@ -2,7 +2,7 @@
 Seed the affected resolver with the official roles a manifest change touches.
 
 Usage:
-  python -m cli.meta.roles.applications.resolution.official --base REV [--head REV]
+  python -m cli.meta.roles.applications.resolution.official --base REV --head REV
 
 Output:
   Whitespace-separated, sorted names (single line) of every role whose
