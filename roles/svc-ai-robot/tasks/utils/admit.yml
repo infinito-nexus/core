@@ -8,20 +8,40 @@
 - name: "🛑 Refuse a blanket device grant"
   ansible.builtin.assert:
     that:
-      - ROBOT_DEVICE_ALLOWLIST | length > 0
+      - (ROBOT_DEVICE_ALLOWLIST | length > 0) or (ROBOT_DEVICE_HOTPLUG | length > 0)
     fail_msg: >-
-      svc-ai-robot: ROBOT_DEVICE_ALLOWLIST is empty. Privileged mode is opt-in and explicit:
-      list every device the agent may drive (e.g. /dev/gpiomem, /dev/i2c-1, /dev/video0).
-      An empty list means deny-all, so there is nothing to deploy.
+      svc-ai-robot: ROBOT_DEVICE_ALLOWLIST and ROBOT_DEVICE_HOTPLUG are both empty. Privileged
+      mode is opt-in and explicit: list every device the agent may drive (e.g. /dev/gpiomem,
+      /dev/i2c-1) or every hotplug class it may receive (e.g. video4linux). Empty lists mean
+      deny-all, so there is nothing to deploy.
 
 - name: "🔍 Load the isolation flavors of svc-ai-robot"
   ansible.builtin.include_vars:
     file: "{{ lookup('path_absolute', 'roles/svc-ai-robot/vars/main.yml') }}"
     name: admit_robot
 
-- name: "🧭 Publish the isolation flavor to {{ admit_agent_role }}"
+- name: "🧭 Publish the isolation flavor and hotplug classes to {{ admit_agent_role }}"
   ansible.builtin.set_fact:
     ROBOT_ISOLATION: "{{ admit_robot.ROBOT_ISOLATION }}"
+    ROBOT_HOTPLUG_CLASSES: "{{ admit_robot.ROBOT_HOTPLUG_CLASSES }}"
+
+- name: "🛑 Refuse an unknown hotplug class"
+  ansible.builtin.assert:
+    that:
+      - ROBOT_DEVICE_HOTPLUG | reject('in', ROBOT_HOTPLUG_CLASSES) | list | length == 0
+    fail_msg: >-
+      svc-ai-robot: ROBOT_DEVICE_HOTPLUG lists
+      {{ ROBOT_DEVICE_HOTPLUG | reject('in', ROBOT_HOTPLUG_CLASSES) | join(', ') }}. Pick from
+      {{ ROBOT_HOTPLUG_CLASSES | join(', ') }}; a class cannot be widened from the inventory.
+
+- name: "🛑 Refuse hotplug devices in the kata flavor"
+  ansible.builtin.assert:
+    that:
+      - ROBOT_ISOLATION != 'kata' or (ROBOT_DEVICE_HOTPLUG | length == 0)
+    fail_msg: >-
+      svc-ai-robot: the kata flavor runs {{ admit_agent_role }} in a micro-VM, whose guest has no
+      driver for a host node passed by major and minor number, so ROBOT_DEVICE_HOTPLUG must stay
+      empty there. Pick incus-container for hotplug devices.
 
 - name: "🔍 Collect the applications sharing this device"
   ansible.builtin.set_fact:

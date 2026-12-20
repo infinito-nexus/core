@@ -196,6 +196,23 @@ def paused(project_path: str, state_file: str) -> bool:
         return handle.read().strip() == "stopped"
 
 
+DEVICE_OVERRIDE = "compose.devices.override.yml"
+
+
+def recovery_subcommand(project_path: str) -> str:
+    """Args:
+        project_path: the compose project directory.
+
+    Returns:
+        The compose subcommand that recovers the project: a recreate for a
+        project with hotplug devices, so it starts with the nodes present now,
+        else a restart.
+    """
+    if os.path.isfile(os.path.join(project_path, DEVICE_OVERRIDE)):
+        return "up -d --no-build --force-recreate"
+    return "restart"
+
+
 def main(
     base_directory: str,
     manipulation_services: list[str],
@@ -258,10 +275,11 @@ def _recover(container: str, state_file: str, skip_projects: list[str]) -> int:
     if paused(project_path, state_file):
         print(f"Skipping {project}: paused by app-control.")
         return 0
+    subcmd = recovery_subcommand(project_path)
     try:
-        print("Restarting unhealthy/exited container via project:", compose_file_path)
-        log_kill("compose restart", project)
-        print_bash(compose_cmd("restart", project_path, project))
+        print("Recovering unhealthy/exited container via project:", compose_file_path)
+        log_kill(f"compose {subcmd}", project)
+        print_bash(compose_cmd(subcmd, project_path, project))
     except Exception as e:
         if "port is already allocated" not in str(e):
             print("Unhandled exception during restart:", e)

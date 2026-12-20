@@ -76,6 +76,7 @@ def _admitted(tasks: list, flavor: str, scope: dict) -> bool:
 def _scope(**overrides) -> dict:
     scope = {
         "ROBOT_DEVICE_ALLOWLIST": ["/dev/ttyUSB0"],
+        "ROBOT_DEVICE_HOTPLUG": [],
         "group_names": ["svc-ai-robot", "web-app-hermes", "web-app-nextcloud"],
         "admit_agent_role": "web-app-hermes",
         "groups": {},
@@ -168,6 +169,33 @@ CASES = (
     ),
     ("unknown flavor", "chroot", _scope(group_names=ALONE), False),
     (
+        "hotplug camera without static devices",
+        "incus-container",
+        _incus_scope(
+            "container",
+            group_names=ALONE,
+            ROBOT_DEVICE_ALLOWLIST=[],
+            ROBOT_DEVICE_HOTPLUG=["video4linux"],
+        ),
+        True,
+    ),
+    (
+        "unknown hotplug class",
+        "incus-container",
+        _incus_scope("container", group_names=ALONE, ROBOT_DEVICE_HOTPLUG=["ttyUSB"]),
+        False,
+    ),
+    (
+        "kata with a hotplug class",
+        "kata",
+        _scope(
+            group_names=KATA,
+            SANDBOX_RUNTIME="kata",
+            ROBOT_DEVICE_HOTPLUG=["video4linux"],
+        ),
+        False,
+    ),
+    (
         "multi-node swarm",
         "incus-vm",
         _incus_scope(
@@ -213,6 +241,27 @@ class TestAdmit(unittest.TestCase):
             "virtual-machine", group_names=ALONE, ROBOT_DEVICE_ALLOWLIST=[]
         )
         self.assertFalse(_admitted(TASKS, "incus-vm", scope))
+
+    def test_admitting_hotplug_under_kata_fails_the_check(self):
+        broken = [
+            task
+            for task in copy.deepcopy(TASKS)
+            if "kata' or (ROBOT_DEVICE_HOTPLUG"
+            not in str(task.get("ansible.builtin.assert", {}).get("that", []))
+        ]
+        self.assertLess(len(broken), len(TASKS))
+        with self.assertRaises(AssertionError):
+            _check(self, broken)
+
+    def test_admitting_any_hotplug_class_fails_the_check(self):
+        broken = copy.deepcopy(TASKS)
+        for task in broken:
+            if "ROBOT_HOTPLUG_CLASSES" in task.get("ansible.builtin.set_fact", {}):
+                task["ansible.builtin.set_fact"]["ROBOT_HOTPLUG_CLASSES"] = (
+                    "{{ {'video4linux': {}, 'sound': {}, 'ttyUSB': {}} }}"
+                )
+        with self.assertRaises(AssertionError):
+            _check(self, broken)
 
 
 if __name__ == "__main__":

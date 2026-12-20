@@ -6,10 +6,20 @@
     {{ lookup('container_image', application_id, 'openclaw') }}
     {{ lookup('compose_only', 'container_name', OPENCLAW_CONTAINER) }}
     {% if 'svc-ai-robot' in group_names %}
+    {% if ROBOT_DEVICE_ALLOWLIST | length > 0 %}
     devices:
       {% for device in ROBOT_DEVICE_ALLOWLIST %}
       - {{ device }}
       {% endfor %}
+    {% endif %}
+    {% if ROBOT_DEVICE_HOTPLUG | length > 0 %}
+    x-infinito-hotplug:
+      {% for class in ROBOT_DEVICE_HOTPLUG %}
+      - glob: "{{ ROBOT_HOTPLUG_CLASSES[class].glob }}"
+        major: {{ ROBOT_HOTPLUG_CLASSES[class].major }}
+        bus: {{ ROBOT_HOTPLUG_CLASSES[class].bus }}
+      {% endfor %}
+    {% endif %}
     {% if ROBOT_ISOLATION == 'kata' %}
     {{ lookup('compose_only', 'runtime', SANDBOX_RUNTIME) }}
     {% endif %}

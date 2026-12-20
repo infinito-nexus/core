@@ -8,7 +8,7 @@
 
 ## Overview
 
-Adding this role to a device switches the agent from isolated to embodied. The agent then receives exactly the devices listed in `ROBOT_DEVICE_ALLOWLIST` and nothing else: the container is not privileged, so a device that is not on the list is not reachable, and a lint keeps it that way. A directory entry such as `/dev/snd` passes every node in it when the container is created, so a sound card whose number moves (`controlC2` today, `controlC3` after a replug) needs no inventory change; Docker still refuses to start the agent while a listed path is missing. How far the agent is isolated from the rest of the device follows the isolation flavor below.
+Adding this role to a device switches the agent from isolated to embodied. The agent then receives exactly the devices listed in `ROBOT_DEVICE_ALLOWLIST` and nothing else: the container is not privileged, so a device that is not on the list is not reachable, and a lint keeps it that way. A directory entry such as `/dev/snd` passes every node in it when the container is created, so a sound card whose number moves (`controlC2` today, `controlC3` after a replug) needs no inventory change. A path on `ROBOT_DEVICE_ALLOWLIST` must exist, because Docker refuses to create or start the agent while it is missing; a device that comes and goes, such as a USB camera, belongs in `ROBOT_DEVICE_HOTPLUG` instead (see [Hotplug Devices](#hotplug-devices)). How far the agent is isolated from the rest of the device follows the isolation flavor below.
 
 ## Isolation Flavors
 
@@ -31,11 +31,24 @@ The `kata` flavor passes devices into a lightweight VM, not a namespace: whether
 
 **Migration:** the default changed from a plain container to `incus-vm`. An inventory that ran an embodied agent before keeps its behaviour with `applications.svc-ai-robot.services.robot.isolation: docker`; the admission guard names that key when it refuses an Incus flavor.
 
+## Hotplug Devices
+
+`ROBOT_DEVICE_HOTPLUG` lists device classes from `ROBOT_HOTPLUG_CLASSES` in `vars/main.yml`; `video4linux` holds the USB cameras (`/dev/video*`, major 81, on the USB bus) and `sound` the USB sound cards such as a camera's microphone (`/dev/snd/*`, major 116, on the USB bus; built-in HDMI cards and `/dev/snd/timer` stay on `ROBOT_DEVICE_ALLOWLIST`). The class definition lives in the role, so an inventory can pick a class but never widen one.
+
+- The compose wrapper resolves the classes each time it runs: it grants the agent every node that exists right then as a character device (never a symlink) of the class's major number on the class's bus, and nothing else.
+- A camera that is absent when the agent is created leaves it started without the camera, instead of blocking the start.
+- A camera plugged in later reaches the agent only after it is recreated (`compose up -d` in the agent's project directory); a restart keeps the old device list.
+- The soft repair recreates an exited or unhealthy agent instead of restarting it, so an agent that a reboot left exited because its camera was gone comes back with the devices present now.
+- The `kata` flavor refuses hotplug classes: a host node passed by major and minor number has no driver in the Kata guest.
+
+`ROBOT_DEVICE_ALLOWLIST` may stay empty when `ROBOT_DEVICE_HOTPLUG` is set.
+
 ## Admission Guard
 
 `tasks/utils/admit.yml` refuses, before the agent deploys:
 
-- an empty `ROBOT_DEVICE_ALLOWLIST`;
+- an empty `ROBOT_DEVICE_ALLOWLIST` together with an empty `ROBOT_DEVICE_HOTPLUG`;
+- a hotplug class outside `ROBOT_HOTPLUG_CLASSES`, and any hotplug class in the `kata` flavor;
 - a swarm of more than one node;
 - a flavor outside `ROBOT_ISOLATION_FLAVORS`;
 - every flavor but `kata` on a host that also runs another `web-app-*`; for an Incus flavor that host is the instance, so web apps on the Incus host itself stay allowed;

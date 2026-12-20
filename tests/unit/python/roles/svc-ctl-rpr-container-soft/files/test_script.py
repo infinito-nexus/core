@@ -291,6 +291,59 @@ class TestRepairDockerSoft(unittest.TestCase):
         self.assertFalse([c for c in restarts if '--project "app1"' in c])
         self.assertTrue([c for c in restarts if '--project "db"' in c])
 
+    def test_a_hotplug_project_is_recreated_while_the_others_restart(self):
+        s = self.script
+        cmd_log = []
+        with tempfile.TemporaryDirectory() as base:
+            for name in ("robot", "db"):
+                (Path(base) / name).mkdir()
+                (Path(base) / name / "compose.yml").write_text("services: {}\n")
+            (Path(base) / "robot" / "compose.devices.override.yml").write_text(
+                "services: {}\n"
+            )
+
+            def fake_print_bash(cmd):
+                cmd_log.append(cmd)
+                if "health=unhealthy" in cmd:
+                    return []
+                if "status=exited" in cmd:
+                    return [
+                        "robot-hermes-1\tExited (255) 2 minutes ago",
+                        "db-db-1\tExited (1) 2 minutes ago",
+                    ]
+                project = cmd.split()[-1].split("-", 1)[0]
+                if "com.docker.compose.project.working_dir" in cmd:
+                    return [f"{base}/{project}"]
+                if "com.docker.compose.project" in cmd:
+                    return [project]
+                return []
+
+            old_print_bash = s.print_bash
+            try:
+                s.print_bash = fake_print_bash
+                errors = s.main(
+                    base,
+                    manipulation_services=[],
+                    timeout=None,
+                    state_file=".app-control-state",
+                    skip_projects=[],
+                )
+            finally:
+                s.print_bash = old_print_bash
+
+        compose = [c for c in cmd_log if c.startswith("compose ")]
+        self.assertEqual(errors, 0)
+        self.assertEqual(
+            compose,
+            [
+                (
+                    f'compose --chdir "{base}/robot" --project "robot" '
+                    "up -d --no-build --force-recreate"
+                ),
+                f'compose --chdir "{base}/db" --project "db" restart',
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,3 +16,12 @@ ROBOT_INCUS_INSTANCE_TYPES:
   incus-vm: virtual-machine
   incus-container: container
 ROBOT_ISOLATION: "{{ lookup('config', 'svc-ai-robot', 'services.robot.isolation') }}"
+ROBOT_HOTPLUG_CLASSES:
+  video4linux:
+    glob: "/dev/video*"
+    major: 81
+    bus: usb
+  sound:
+    glob: "/dev/snd/*"
+    major: 116
+    bus: usb
