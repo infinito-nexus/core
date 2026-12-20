@@ -52,10 +52,7 @@ class LookupModule(LookupBase):
         if not self._tls():
             protocols = [p for p in protocols if p not in IMPLICIT_TLS]
 
-        bind = self._var("DOCKER_BIND_HOST")
-        public = self._lookup("public_bind_hosts").run(
-            [self._var("application_id")], variables=self._vars
-        )[0]
+        bind, public = self._var("DOCKER_BIND_HOST"), self._var("MAILU_IP4_PUBLIC")
         return self._lookup("container_ports").run(
             [
                 [SERVICE, protocol, bind if protocol in LOOPBACK else public]
