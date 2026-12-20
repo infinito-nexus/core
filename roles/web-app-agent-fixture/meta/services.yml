@@ -36,7 +36,7 @@ agent-fixture:
     swarm:
       enabled: true
   image: nginx
-  version: 1.31.8-alpine
+  version: 1.31.11-alpine
   custom: true
   min_storage: 120MB
   cpus: "0.5"
