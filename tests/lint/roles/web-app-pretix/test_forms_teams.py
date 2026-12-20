@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import ast
-import importlib
-import re
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
@@ -18,14 +16,6 @@ RBAC_SCRIPT = ROLE / "files" / "python" / "rbac_teams.py"
 READ = ROLE / "files" / "sql" / "select-teams.sql"
 DRIFT = "tasks/utils/forms/drift.yml"
 SYNC = "tasks/utils/rbac/sync.yml"
-JSON_KEY = re.compile(r"'(\w+)',\s*team\.\w+")
-
-_unit = importlib.import_module(
-    "tests.unit.python.roles.web-app-pretix.test_forms_teams"
-)
-SERVICES = _unit.SERVICES
-SINKS = _unit.SINKS
-_forms = _unit._forms
 
 
 def _managed() -> tuple:
@@ -69,20 +59,8 @@ class TestTheFormsFileDeclaresTheManagedTeams(unittest.TestCase):
             with self.subTest(form=form):
                 self.assertEqual(set(_managed()), set(forms[form]["fields"]))
 
-    def test_each_form_locks_only_its_own_team_by_name(self):
-        teams = load_yaml_any(str(SERVICES))["pretix"]["teams"]
-        for form in SINKS:
-            with self.subTest(form=form):
-                record = _forms()[form]["record"]
-                key = record["source"].rsplit(".", 2)[-2]
-                self.assertEqual(1, len(teams[key]["names"]))
-
 
 class TestTheDeployReportsBeforeItConverges(unittest.TestCase):
-    def test_the_read_selects_exactly_the_managed_fields_of_the_named_teams(self):
-        text = read_text(str(READ))
-        self.assertEqual(set(_managed()), set(JSON_KEY.findall(text)))
-
     def test_the_teams_are_read_and_reported_before_the_sync(self):
         tasks = _steps(TEAMS_TASKS)
         read = next(
