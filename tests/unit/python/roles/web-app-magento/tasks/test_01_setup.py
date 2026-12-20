@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 import shlex
-import unittest
+import unittest.mock
 from typing import Any, ClassVar
 
 from ansible.parsing.dataloader import DataLoader
@@ -239,11 +239,14 @@ class TestLaminasFilterPin(unittest.TestCase):
         )
 
     def test_the_updater_tracks_the_laminas_filter_pin(self) -> None:
-        tracked = {
-            entry.key
-            for entry in collect_entries(PROJECT_ROOT)
-            if entry.role == _ROLE.name
-        }
+        with unittest.mock.patch(
+            "utils.update.source.is_maintained", return_value=True
+        ):
+            tracked = {
+                entry.key
+                for entry in collect_entries(PROJECT_ROOT)
+                if entry.role == _ROLE.name
+            }
         self.assertIn(_LAMINAS_FILTER_VERSION_KEY, tracked)
 
     def test_an_updated_laminas_filter_pin_reaches_composer(self) -> None:

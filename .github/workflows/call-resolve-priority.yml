@@ -1,0 +1,30 @@
+name: "⭐ Resolve: Role priority"
+
+on:
+  workflow_call:
+    outputs:
+      priority:
+        description: "Space-separated application ids this branch changes or adds, for the orchestrator's priority line; empty when none or above the cap."
+        value: ${{ jobs.resolve.outputs.priority }}
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: ⭐ Resolve changed and new role priority
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      priority: ${{ steps.resolve.outputs.priority }}
+    steps:
+      - name: ⬇️ Checkout (full history)
+        uses: actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+
+      - id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "priority=$(bash scripts/meta/resolve/diff/priority_roles.sh)" >> "$GITHUB_OUTPUT"
