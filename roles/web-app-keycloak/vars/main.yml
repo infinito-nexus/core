@@ -382,6 +382,7 @@ KEYCLOAK_EXPORT_CLIENT_LOGIN:
     client_secret: "{{ KEYCLOAK_EXPORT_CLIENT_SECRET }}"
 KEYCLOAK_EXPORT_RECIPIENT_ATTRIBUTE: "export_recipient"
 KEYCLOAK_EXPORT_RECIPIENT_PATTERN: "^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$"
+KEYCLOAK_MANAGED_ATTRIBUTE: "infinito_managed"
 KEYCLOAK_STORE_FIXTURE_CLIENT_ID: "workspace-store-fixture"
 KEYCLOAK_STORE_FIXTURE_CLIENT_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.store_fixture_client_secret') }}"
 KEYCLOAK_STORE_FIXTURE_ENABLED: >-

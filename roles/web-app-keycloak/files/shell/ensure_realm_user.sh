@@ -11,7 +11,8 @@ set -euo pipefail
 #   KEYCLOAK_KCADM
 #   KEYCLOAK_REALM
 #   KEYCLOAK_USERNAME
-#   KEYCLOAK_EMAIL          set on create; an existing user with another email aborts
+#   KEYCLOAK_EMAIL          set on create; an existing unmarked user with another email aborts
+#   KEYCLOAK_MANAGED_ATTRIBUTE  admin-only attribute marking accounts this script provisioned
 #
 # REQUIRED on stdin (first line):
 #   the serialized Keycloak CredentialRepresentation
@@ -28,6 +29,7 @@ set -euo pipefail
 : "${KEYCLOAK_REALM:?missing KEYCLOAK_REALM}"
 : "${KEYCLOAK_USERNAME:?missing KEYCLOAK_USERNAME}"
 : "${KEYCLOAK_EMAIL:?missing KEYCLOAK_EMAIL}"
+: "${KEYCLOAK_MANAGED_ATTRIBUTE:?missing KEYCLOAK_MANAGED_ATTRIBUTE}"
 IFS= read -r KEYCLOAK_CREDENTIAL_JSON || : # nocheck: shell-or-true -- read returns 1 on a last line without a newline; the next line rejects an empty value
 : "${KEYCLOAK_CREDENTIAL_JSON:?missing the credential on stdin}"
 
@@ -48,10 +50,11 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   ENABLED="$6"
   KCADM="$7"
   UIDNUMBER="$8"
+  MANAGED="$9"
   CREDENTIAL="$(cat)"
 
   find_user() {
-    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" --fields id,username,email --format csv --noquotes 2>&1 \
+    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email --format csv --noquotes 2>&1 \
       | grep -Ei "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}," \
       | awk -F, -v u="$USERNAME" "tolower(\$2) == tolower(u) { print; exit }" || true
   }
@@ -60,10 +63,10 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   USER_ID="$(printf "%s" "$ROW" | cut -d, -f1)"
 
   CREATED=false
-  if [ -n "$USER_ID" ]; then
+  if [ -n "$USER_ID" ] && [ "$(find_user -q "q=$MANAGED:true" | cut -d, -f1)" != "$USER_ID" ]; then
     EXISTING_EMAIL="$(printf "%s" "$ROW" | cut -d, -f3)"
     if [ "$(printf "%s" "$EXISTING_EMAIL" | tr "[:upper:]" "[:lower:]")" != "$(printf "%s" "$EMAIL" | tr "[:upper:]" "[:lower:]")" ]; then
-      echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: its email does not match the inventory email" >&2
+      echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: it lacks the $MANAGED marker and its email does not match the inventory email" >&2
       exit 1
     fi
   fi
@@ -73,7 +76,8 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
       -s "enabled=$ENABLED" \
       -s "email=$EMAIL" \
       -s "firstName=$FIRSTNAME" \
-      -s "lastName=$LASTNAME"
+      -s "lastName=$LASTNAME" \
+      -s "attributes.$MANAGED=true"
     CREATED=true
 
     ROW="$(find_user)"
@@ -88,7 +92,8 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   $KCADM update users/$USER_ID -r "$REALM" \
     -s "enabled=$ENABLED" \
     -s "firstName=$FIRSTNAME" \
-    -s "lastName=$LASTNAME"
+    -s "lastName=$LASTNAME" \
+    -s "attributes.$MANAGED=true"
 
   if [ -n "$UIDNUMBER" ]; then
     $KCADM update users/$USER_ID -r "$REALM" -s "attributes.uidNumber=$UIDNUMBER"
@@ -110,4 +115,5 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   "${KEYCLOAK_LASTNAME}" \
   "${KEYCLOAK_USER_ENABLED}" \
   "${KEYCLOAK_KCADM}" \
-  "${KEYCLOAK_UIDNUMBER}"
+  "${KEYCLOAK_UIDNUMBER}" \
+  "${KEYCLOAK_MANAGED_ATTRIBUTE}"

@@ -13,6 +13,7 @@ SCRIPT = PROJECT_ROOT / "roles/web-app-keycloak/files/shell/ensure_realm_user.sh
 BIBER_ID = "11111111-1111-1111-1111-111111111111"
 ABIBER_ID = "00000000-0000-0000-0000-000000000000"
 NEW_ID = "22222222-2222-2222-2222-222222222222"
+MARK = "infinito_managed"
 
 STUB = f"""#!{sys.executable}
 import json, os, sys
@@ -21,17 +22,27 @@ state_path = os.environ["STUB_STATE"]
 state = json.load(open(state_path))
 args = sys.argv[1:]
 state["calls"].append(args)
+fields = dict(a.split("=", 1) for a in args if "=" in a)
+marks = {{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
 if args[:2] == ["get", "users"]:
     exact = "exact=true" in args
-    name = next(a.split("=", 1)[1] for a in args if a.startswith("username="))
+    name = fields["username"]
+    wanted = dict([fields["q"].split(":", 1)]) if "q" in fields else {{}}
     for user in state["users"]:
-        if (user["username"] == name) if exact else (name in user["username"]):
+        held = user.get("attributes", {{}})
+        if all(held.get(k) == v for k, v in wanted.items()) and (
+            (user["username"] == name) if exact else (name in user["username"])
+        ):
             print(",".join([user["id"], user["username"], user["email"]]))
 elif args[:2] == ["create", "users"]:
-    fields = dict(a.split("=", 1) for a in args if "=" in a and a != "-r")
     state["users"].append(
-        {{"id": "{NEW_ID}", "username": fields["username"], "email": fields["email"]}}
+        {{"id": "{NEW_ID}", "username": fields["username"], "email": fields["email"],
+          "attributes": marks}}
     )
+elif args[0] == "update" and marks:
+    for user in state["users"]:
+        if user["id"] == args[1].split("/")[1]:
+            user.setdefault("attributes", {{}}).update(marks)
 json.dump(state, open(state_path, "w"))
 """
 
@@ -52,6 +63,7 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 "KEYCLOAK_REALM": "r",
                 "KEYCLOAK_USERNAME": "biber",
                 "KEYCLOAK_EMAIL": "b@x.org",
+                "KEYCLOAK_MANAGED_ATTRIBUTE": MARK,
             }
             result = subprocess.run(
                 ["bash", str(SCRIPT)],
@@ -61,7 +73,13 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 text=True,
                 check=False,
             )
-            return result, json.loads(state.read_text())["calls"]
+            final = json.loads(state.read_text())
+            self.users = final["users"]
+            return result, final["calls"]
+
+    def _marked(self, user_id: str) -> bool:
+        user = next(u for u in self.users if u["id"] == user_id)
+        return user.get("attributes", {}).get(MARK) == "true"
 
     @staticmethod
     def _touched(calls: list) -> list:
@@ -76,6 +94,8 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         self.assertTrue(all(ABIBER_ID not in path for path in touched))
         self.assertTrue(any(c[:2] == ["create", "users"] for c in calls))
         self.assertTrue(all(NEW_ID in path for path in touched))
+        self.assertTrue(self._marked(NEW_ID))
+        self.assertFalse(self._marked(ABIBER_ID))
 
     def test_exact_match_with_inventory_email_is_updated_case_insensitively(
         self,
@@ -88,6 +108,22 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
         self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
+        self.assertTrue(self._marked(BIBER_ID))
+
+    def test_marked_account_keeps_a_confirmed_new_email(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "new@x.org",
+                "attributes": {MARK: "true"},
+            }
+        ]
+        result, calls = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
+        self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
+        self.assertEqual(self.users[0]["email"], "new@x.org")
 
     def test_squatted_account_with_foreign_email_is_refused(self) -> None:
         users = [{"id": BIBER_ID, "username": "biber", "email": "evil@x.org"}]
