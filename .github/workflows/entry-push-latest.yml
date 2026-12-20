@@ -111,7 +111,7 @@ jobs:
 
   resolve-priority:
     if: needs.run-policy.outputs.should_run == 'true'
-    name: ⭐ Resolve new-role priority
+    name: ⭐ Resolve changed and new role priority
     needs: run-policy
     runs-on: ubuntu-26.04
     outputs:
@@ -126,7 +126,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "priority=$(bash scripts/meta/resolve/diff/new_roles.sh)" >> "$GITHUB_OUTPUT"
+          echo "priority=$(bash scripts/meta/resolve/diff/priority_roles.sh)" >> "$GITHUB_OUTPUT"
 
   ci-orchestrator:
     if: needs.run-policy.outputs.should_run == 'true'
