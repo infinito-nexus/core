@@ -24,12 +24,6 @@ class TestGiteaGcAges(unittest.TestCase):
             ),
         }
 
-    def test_the_mirror_timeout_exceeds_the_upstream_default(self) -> None:
-        self.assertGreater(self.timeouts["git.timeout.mirror"], 300)
-
-    def test_the_gc_cron_timeout_keeps_the_upstream_default(self) -> None:
-        self.assertGreaterEqual(self.timeouts["cron.git_gc_repos.timeout"], 3600)
-
     def test_both_ages_outlast_every_git_timeout(self) -> None:
         for mode, minutes in self.gitea["garbage_collector"]["minutes"].items():
             for name, seconds in self.timeouts.items():

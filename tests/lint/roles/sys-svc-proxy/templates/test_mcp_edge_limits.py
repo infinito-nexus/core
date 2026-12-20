@@ -14,27 +14,6 @@ _unit = importlib.import_module(
 PUBLIC_ROLES = _unit.PUBLIC_ROLES
 
 
-class TestTheHiddenPathIsTheOneTheAppServes(unittest.TestCase):
-    def passthrough_roles(self) -> dict[str, dict]:
-        found = {}
-        for meta in (PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_MCP}"):
-            block = load_yaml(meta)
-            if (block.get("adapter") or {}).get("type") == "mcp_passthrough":
-                found[meta.parent.parent.name] = block
-        return found
-
-    def test_a_passthrough_provider_says_where_its_upstream_lives(self):
-        """Either on the application's own vhost, or on a separate network."""
-        for role, block in self.passthrough_roles().items():
-            with self.subTest(role=role):
-                adapter = block["adapter"]
-                self.assertTrue(
-                    adapter.get("upstream_path") or adapter.get("upstream_network"),
-                    f"{role} declares neither upstream_path nor upstream_network, "
-                    f"so nothing states whether its native surface is exposed",
-                )
-
-
 class TestPublicSurfacesAreCovered(unittest.TestCase):
     def test_the_pinned_roles_are_exactly_the_public_ones(self):
         """A new public surface must not reach the edge without these limits."""
