@@ -117,6 +117,39 @@ class TestAddressPersistence(unittest.TestCase):
         self.assertEqual(len(addresses), len(set(addresses)))
 
 
+class TestAddressPool(unittest.TestCase):
+    TINY = MeshSpec(name="tiny", subnet="10.0.0.0/28", listen_port=51830)
+
+    def _topology(self, spoke_count: int) -> Topology:
+        return Topology(
+            hub="hub", spokes={"tiny": tuple(f"s{i}" for i in range(spoke_count))}
+        )
+
+    def test_the_pool_fills_up_to_the_address_below_broadcast(self):
+        mesh = plan_mesh(self.TINY, self._topology(4))
+        self.assertEqual(
+            ["10.0.0.11", "10.0.0.12", "10.0.0.13", "10.0.0.14"],
+            [spoke.address for spoke in mesh.spokes],
+        )
+
+    def test_a_spoke_past_the_pool_is_refused_rather_than_given_broadcast(self):
+        with self.assertRaises(ValueError) as raised:
+            plan_mesh(self.TINY, self._topology(5))
+        self.assertIn("tiny", str(raised.exception))
+
+    def test_a_subnet_too_small_for_the_first_spoke_names_the_mesh(self):
+        small = MeshSpec(name="small", subnet="10.0.0.0/29", listen_port=51831)
+        with self.assertRaises(ValueError) as raised:
+            plan_mesh(small, Topology(hub="hub", spokes={"small": ("s0",)}))
+        self.assertIn("small", str(raised.exception))
+
+    def test_a_subnet_without_a_hub_address_names_the_mesh(self):
+        pair = MeshSpec(name="pair", subnet="10.0.0.0/31", listen_port=51832)
+        with self.assertRaises(ValueError) as raised:
+            plan_mesh(pair, Topology(hub="hub", spokes={}))
+        self.assertIn("mesh 'pair'", str(raised.exception))
+
+
 class TestPeering(unittest.TestCase):
     def test_the_hub_peers_with_every_spoke(self):
         mesh = plan_mesh(SWARM, TOPOLOGY)

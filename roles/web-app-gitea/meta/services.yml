@@ -61,7 +61,7 @@ gitea:
   version: 28.5.0
   custom: true
   builder_image: golang
-  builder_version: 1.27.3-alpine
+  builder_version: 1.27.5-alpine
   source_url: &gitea_source_url "https://dl.gitea.com/gitea/{version}/gitea-src-{version}.tar.gz"
   source_sha256: a607b4d3d08913d5e2000e646b0310edc1d62934a181d5443907aac4164cab9a
   update:

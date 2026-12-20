@@ -145,6 +145,7 @@ function startProxyBroker(socialAppPort) {
   return spawnBroker({
     SOCIAL_APP_URL: `http://127.0.0.1:${socialAppPort}`,
     PDS_URL: "http://127.0.0.1:9",
+    PDS_ADMIN_PASSWORD: ADMIN_PASSWORD,
     BLUESKY_BRIDGE_ENCRYPTION_KEY: encryptionKey(KEY),
     BROKER_STORE_PATH: tempStorePath(),
   });

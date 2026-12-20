@@ -3,6 +3,8 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING
 
+from utils.networks.mesh import IPV4_FAMILY, IPV6_FAMILY
+
 from .keys import generate_private_key, public_key_of
 from .model import Mesh, MeshMember
 
@@ -53,12 +55,14 @@ def primary_meshes(
     return primary
 
 
-def _address(subnet: str, offset: int) -> str:
+def _address(mesh: str, subnet: str, offset: int) -> str:
     network = ipaddress.ip_network(subnet, strict=True)
-    address = network.network_address + offset
-    if address not in network:
-        raise ValueError(f"offset {offset} falls outside {subnet}")
-    return str(address)
+    if not 0 < offset < network.num_addresses - 1:
+        raise ValueError(
+            f"mesh '{mesh}': offset {offset} is no host address of {subnet}; "
+            "widen the subnet"
+        )
+    return str(network.network_address + offset)
 
 
 def _offset_of(subnet: str, address: str) -> int | None:
@@ -73,16 +77,36 @@ def _offset_of(subnet: str, address: str) -> int | None:
     return offset if offset > HUB_OFFSET else None
 
 
-def _spoke_offsets(
-    subnet: str, spokes: list[str], stored: dict[str, str]
-) -> dict[str, int]:
-    """Hostname to its offset, keeping every address a spoke already holds.
+def _travels(endpoint: str, underlay: str) -> bool:
+    try:
+        version = ipaddress.ip_address(endpoint).version
+    except ValueError:
+        return True
+    return version == (IPV6_FAMILY if underlay else IPV4_FAMILY)
 
+
+def _travelling(stored: dict[str, str] | None, underlay: str) -> dict[str, str]:
+    return {
+        host: endpoint
+        for host, endpoint in (stored or {}).items()
+        if _travels(endpoint, underlay)
+    }
+
+
+def _spoke_offsets(
+    spec: MeshSpec, spokes: list[str], stored: dict[str, str]
+) -> dict[str, int]:
+    """
     Args:
-        subnet: the mesh subnet offsets are taken in.
+        spec: the mesh whose subnet offsets are taken in.
         spokes: every spoke of the mesh, in the order they were resolved.
         stored: hostname to the address it already holds on this mesh.
+
+    Raises:
+        ValueError: the subnet has no host address left for a spoke.
     """
+    subnet = spec.subnet
+    broadcast = ipaddress.ip_network(subnet, strict=True).num_addresses - 1
     taken = {HUB_OFFSET}
     offsets: dict[str, int] = {}
     for host in spokes:
@@ -98,6 +122,12 @@ def _spoke_offsets(
             continue
         while cursor in taken:
             cursor += 1
+        if cursor >= broadcast:
+            raise ValueError(
+                f"mesh '{spec.name}': subnet {subnet} has no host address left "
+                f"for spoke {host}, spokes start at offset {SPOKE_OFFSET + 1}; "
+                "widen the subnet"
+            )
         offsets[host] = cursor
         taken.add(cursor)
     return offsets
@@ -112,9 +142,9 @@ def plan_mesh(
     controller: str | None = None,
     endpoints: dict[str, str] | None = None,
     addresses: dict[str, str] | None = None,
+    stored_endpoints: dict[str, str] | None = None,
 ) -> Mesh:
-    """Resolve ``spec`` into a mesh whose members are addressed and keyed.
-
+    """
     Args:
         spec: the mesh to resolve.
         topology: who the inventory puts into each mesh.
@@ -122,13 +152,21 @@ def plan_mesh(
         rotate: mint a fresh keypair for every member.
         controller: host to admit as an extra spoke.
         endpoints: hostname to the underlay address its peers dial; a host
-            left out is dialled by its hostname, a roaming spoke takes none.
+            left out keeps its stored endpoint, else is dialled by its
+            hostname, a roaming spoke takes none.
         addresses: hostname to the mesh address it already holds, kept across
             a rotation.
+        stored_endpoints: hostname to the underlay address its peers already
+            dial, outranked by ``endpoints``; an address literal of the
+            family ``spec.underlay`` no longer travels falls back to the
+            hostname.
     """
     held = {} if rotate else dict(existing_public_keys or {})
     underlay = dict(endpoints or {})
     hub, spokes = members_of(spec, topology, controller)
+    dial = {host: host for host in (hub, *spokes)}
+    dial.update(_travelling(stored_endpoints, spec.underlay))
+    dial.update(underlay)
     roaming = {host for host in spokes if host in topology.roaming}
     dialled_roamers = sorted(roaming & set(underlay))
     if dialled_roamers:
@@ -136,11 +174,11 @@ def plan_mesh(
             f"{', '.join(dialled_roamers)} roam(s), so no peer dials them: "
             "drop their --endpoint"
         )
-    offsets = _spoke_offsets(spec.subnet, spokes, dict(addresses or {}))
+    offsets = _spoke_offsets(spec, spokes, dict(addresses or {}))
 
     def member(host: str, offset: int, is_hub: bool) -> MeshMember:
-        address = _address(spec.subnet, offset)
-        endpoint = "" if host in roaming else underlay.get(host, host)
+        address = _address(spec.name, spec.subnet, offset)
+        endpoint = "" if host in roaming else dial[host]
         if host in held:
             return MeshMember(
                 host=host,

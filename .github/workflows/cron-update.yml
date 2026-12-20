@@ -214,6 +214,7 @@ jobs:
     name: 🏗️ Update pinned OpenTofu providers
     if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
     runs-on: ubuntu-26.04
+    environment: updater
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -309,6 +310,7 @@ jobs:
     name: 🧩 Update pinned custom roles
     if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
     runs-on: ubuntu-26.04
+    environment: updater
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
