@@ -111,11 +111,13 @@ class TestRunnerSources(unittest.TestCase):
 
     def test_every_build_stage_mount_is_a_role_directory_at_its_own_path(self) -> None:
         self.assertEqual(mount_findings(self.dockerfile), [])
-        sources = [source for source, _ in MOUNT.findall(self.dockerfile)]
         files = packed(role_files(), self.skip)
-        for source in sources:
-            with self.subTest(source=source):
-                self.assertTrue(any(path.startswith(f"{source}/") for path in files))
+        unpacked = [
+            source
+            for source, _ in MOUNT.findall(self.dockerfile)
+            if not any(path.startswith(f"{source}/") for path in files)
+        ]
+        self.assertEqual(unpacked, [])
 
     def test_every_script_a_build_stage_runs_comes_from_a_mounted_directory(
         self,

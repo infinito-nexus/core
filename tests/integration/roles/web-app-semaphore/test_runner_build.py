@@ -97,13 +97,13 @@ class TestRunnerScript(unittest.TestCase):
         command = read_text(str(self.entry)).splitlines()[1].split()
         self.assertEqual(
             Path(command[command.index("-s") + 1]),
-            RUNNER_SCRIPT.parents[2] / "python" / "sandbox" / "spawner.py",
+            PROJECT_ROOT / "roles/web-app-semaphore/files/python/sandbox/spawner.py",
         )
 
     def test_negative_control_sources_without_the_spawner_fail(self) -> None:
         script = self.empty / "shell" / "runner" / "build.sh"
         script.parent.mkdir(parents=True)
-        script.write_bytes(RUNNER_SCRIPT.read_bytes())
+        script.write_text(read_text(str(RUNNER_SCRIPT)), encoding="utf-8")
         result = run_script(script, "sandbox", str(self.entry), src=str(PROJECT_ROOT))
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.entry.exists())
