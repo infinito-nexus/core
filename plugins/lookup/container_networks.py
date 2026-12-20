@@ -13,7 +13,9 @@ the rendering role. Pass ``provider_self_alias=False`` for a sidecar service
 that must not carry the provider's own alias, and ``own_network_only=True`` for
 one that must not inherit the networks its provider joins as a consumer.
 Pass ``ipv4_address`` to pin the service to a fixed address on the role's own
-network in compose mode; swarm ignores the pin.
+network in compose mode; swarm ignores the pin. A service of a role that is
+not ``verified`` and joins a dual-stack network also gets the ``sysctls:``
+block that keeps its IPv6 off.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.networks.lookup_context import build_context, resolve_var
+from utils.networks.lookup_context import build_context, context_subnet6, resolve_var
 from utils.networks.render import render_container_networks
 from utils.roles.entity.name import entity_name
 
@@ -73,5 +75,6 @@ class LookupModule(LookupBase):
                 own_network_only=bool(kwargs.get("own_network_only", False)),
                 aliases=aliases,
                 ipv4_address=str(kwargs.get("ipv4_address") or ""),
+                subnet6_of=lambda role, mode: context_subnet6(ctx, role, mode),
             )
         ]
