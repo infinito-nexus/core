@@ -1,3 +1,4 @@
+# covers: plugins/lookup/mcp_adapter_env.py utils/__init__.py utils/cache/__init__.py utils/cache/yaml.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/mcp.py utils/roles/applications/mcp_adapter.py utils/roles/applications/mcp_bearer.py utils/roles/categories.py utils/roles/e2e_cli.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py
 from __future__ import annotations
 
 import importlib.util
