@@ -123,12 +123,20 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: bash scripts/github/resolve/pr_affected_roles.sh
 
+  resolve-priority:
+    needs:
+      - detect-pr-scope
+      - validation
+    if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
+    uses: ./.github/workflows/call-resolve-priority.yml
+
   ci-orchestrator:
     needs:
       - detect-pr-scope
       - validation
       - detect-affected-roles
       - detect-role-skeleton-scope
+      - resolve-priority
     if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
     permissions:
       actions: read
@@ -140,6 +148,7 @@ jobs:
     with:
       distros: "arch debian ubuntu fedora centos"
       whitelist: ${{ needs.detect-affected-roles.outputs.whitelist }}
+      priority: ${{ needs.resolve-priority.outputs.priority }}
       role_skeleton: ${{ needs.detect-role-skeleton-scope.outputs.affected == 'true' }}
       chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
       deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
