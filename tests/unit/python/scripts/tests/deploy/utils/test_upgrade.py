@@ -1,4 +1,4 @@
-"""The upgrade leg of a deploy: release checkout, volume and network snapshots."""
+"""The upgrade leg of a deploy: release checkout, volume, network and stack file snapshots."""
 
 from __future__ import annotations
 
@@ -32,6 +32,13 @@ case "$1 $2" in
 "network inspect") printf 'ingress 10.0.0.0/24 \\nlocal_%s 172.18.0.0/16 \\n' "${NODE}" ;;
 *) exit 9 ;;
 esac
+"""
+
+STACK_DOCKER = """\
+#!/bin/sh
+[ "$1" = exec ] && [ "$3" = sh ] && [ "$4" = -c ] || exit 9
+NODE="$2"
+exec sh -c "$(printf '%s' "$5" | sed "s|^cd / |cd ${FAKE_ROOT}/${NODE} |")"
 """
 
 RELEASE_SCRIPT = 'echo "a line of the release script, which bash must not read"\n' * 40
@@ -200,6 +207,51 @@ class UpgradeTests(unittest.TestCase):
                 "node-c data_node-c 2026-12-07",
             ],
         )
+
+    def test_the_swarm_stack_snapshot_copies_each_nodes_stack_files_only(
+        self,
+    ) -> None:
+        (self.root / "bin").mkdir()
+        docker = self.root / "bin" / "docker"
+        docker.write_text(STACK_DOCKER)
+        docker.chmod(0o755)
+        nodes = self.root / "nodes"
+        for relative in (
+            "node-c/opt/compose/matomo/compose.yml",
+            "node-c/opt/compose/matomo/.env/env",
+            "node-c/opt/compose/matomo/sub/compose.yml",
+            "node-b/opt/compose/redis/compose.yml",
+        ):
+            (nodes / relative).parent.mkdir(parents=True, exist_ok=True)
+            (nodes / relative).write_text(relative)
+        (nodes / "node-a").mkdir()
+        target = self.root / "stacks"
+        subprocess.run(
+            [
+                "bash",
+                "-c",
+                'set -euo pipefail; . "$1"; upgrade_swarm_stack_files "$2"',
+                "_",
+                str(HELPER),
+                str(target),
+            ],
+            env={
+                **self.env,
+                "FAKE_ROOT": str(nodes),
+                "MGR": "node-c",
+                "WRK1": "node-a",
+                "WRK2": "node-b",
+            },
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        stacks = target / "node-c/opt/compose/matomo"
+        self.assertEqual(
+            sorted(entry.name for entry in stacks.iterdir()), ["compose.yml"]
+        )
+        self.assertTrue((target / "node-b/opt/compose/redis/compose.yml").is_file())
+        self.assertEqual(list((target / "node-a").iterdir()), [])
 
     def test_the_swarm_network_listing_holds_every_node_in_order(self) -> None:
         self.assertEqual(
