@@ -64,9 +64,12 @@ flowchart TD
 - [x] Resolution against the extra bases, `_basedirs` and the missing-file branch still run on every call.
 - [x] Module resolution, `Tree.resolve`, binary lookups and disk-only lookups are memoized in plain dictionaries on the `ImportGraph` and `Tree` instances. Nothing of it outlives one `select` or `record` run, and the worktree and base sides never share a memo.
 - [ ] A differential test compares the 0.1.2 `ImportGraph` with the new one. It runs on the same worktree `Tree` and on the base `Tree` from `commit_blobs`, over fixture repositories with a conftest, `pytest_plugins`, a star import, a root `__init__.py`, symlinks and binary modules. It asserts equal `direct`, `closure`, `unparsed` and `Inputs.of` results.
+  - Superseded (operator decision ff68a0d4): since 0.2.0 links, generated sources, the environment and the pytest configuration are inputs on purpose, so equality with 0.1.2 no longer holds; `tests/test_imports.py` compares a warm graph with a fresh one per query instead.
 - [ ] The same comparison over every Python file of core's IAM tree finds no difference.
+  - Superseded (operator decision ff68a0d4): see the differential test above.
 - [ ] For every core suite, the plan JSON of `select` before and after the change is identical once the `always-` tokens are masked.
-- [ ] On the same host, `passledger select --suite unit` on core's IAM tree takes at most a quarter of the 0.1.2 wall time. Both runs are logged side by side.
+  - Superseded (operator decision ff68a0d4): see the differential test above.
+- [x] On the same host, `passledger select --suite unit` on core's IAM tree takes at most a quarter of the 0.1.2 wall time. Both runs are logged side by side.
 
 ### Spike
 
@@ -90,7 +93,7 @@ flowchart TD
 
 - [x] A `covers:` line may end in `reason: <text>`. The values stop at the `reason:` token in every comment syntax the directive accepts. An XML file holding `<!-- covers: x reason: y -->` still parses.
 - [x] A per-suite key `require-covers = true` makes `passledger lint` fail every test file of that suite whose effective inputs select every file, unless it has a `covers:` line with a `reason:`. Effective inputs are the default rule or `covers:`, without the import closure and the global inputs. A mirror rule counts only together with a narrower default or `covers:`.
-- [ ] "Selects every file" is judged on the real file set with a check that stops at the first unmatched file, memoized per distinct tuple of values. `passledger lint` over all core suites finishes within 30 s.
+- [x] "Selects every file" is judged on the real file set with a check that stops at the first unmatched file, memoized per distinct tuple of values. `passledger lint` over all core suites finishes within 30 s.
 - [x] An unknown key in `[tool.passledger]` or in a suite table fails the configuration with exit status 2 and names the key.
 - [x] `passledger lint` fails a test file whose `covers:` values match nothing beyond the test's own inputs (its path, the links it passes and the file it reaches), unless the `self-exempt` expression matches its text; `observe` proposes such a test the repository modules its own import statements name.
 - [x] Quality runs `passledger lint` through an adapter when the checked repository has a `[tool.passledger]` table, and reports its findings as Quality findings. Quality's package metadata names no dependency on `passledger`.
@@ -129,11 +132,12 @@ flowchart TD
 
 - **Unit**
   - [ ] `passledger` has the differential `ImportGraph` test of the Speed section.
+    - Superseded (operator decision ff68a0d4): see the differential test of the Speed section.
   - [x] `passledger` has a test per recorder rule: a `.pyc` mapped to its source, a changed directory, a widened listing, an event without a repository frame ignored, and each unrecordable class.
   - [x] `passledger` has grammar tests for `reason:` in every accepted comment syntax, including an XML file that still parses.
   - [x] `passledger` has `require-covers` tests for a mirror, for `**`, `**/*`, `re:.*` and `re:^` counting as every file, for a reasoned `covers: **`, and for an unknown key.
 - **Integration**
   - [x] `passledger observe` on a fixture repository proposes the source of a module that a test loads by path while a warm `.pyc` cache exists.
-  - [ ] The spike script runs on a fixture repository with three commits and reports both medians.
+  - [x] The spike script runs on a fixture repository with three commits and reports both medians.
 - **E2E**
   - n/a: selection decides which unit, integration and lint tests run locally; deploy-based end-to-end tests stay outside the ledger.

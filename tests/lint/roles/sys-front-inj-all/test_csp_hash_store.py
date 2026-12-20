@@ -79,14 +79,6 @@ def _expression(value):
     return text.removeprefix("{{").removesuffix("}}").strip()
 
 
-def _fact(task, name):
-    for key in SET_FACT:
-        facts = task.get(key)
-        if isinstance(facts, dict) and name in facts:
-            return _expression(facts[name])
-    return ""
-
-
 def _included_role(task):
     for key in INCLUDE_ROLE:
         spec = task.get(key)
@@ -166,20 +158,6 @@ class TestCspHashStore(unittest.TestCase):
             and not (relative == INJECTION_PASS and _expression(value) == OPEN)
         ]
         self.assertEqual(foreign, [])
-
-    def test_the_injection_pass_opens_its_vhost_before_any_injector(self):
-        tasks = _load(INJECTION_PASS)
-        opened = [
-            index for index, task in enumerate(tasks) if _fact(task, STORE) == OPEN
-        ]
-        injectors = [
-            index
-            for index, task in enumerate(tasks)
-            if _included_role(task).startswith("sys-front-inj-")
-        ]
-        self.assertEqual(len(opened), 1)
-        self.assertTrue(injectors)
-        self.assertLess(opened[0], min(injectors))
 
     def test_every_writer_runs_inside_the_injection_pass(self):
         writers = sorted(

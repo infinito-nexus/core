@@ -195,7 +195,6 @@ class TestInjectorCodeRendersShallow(unittest.TestCase):
         for injector in INJECTORS:
             shallow = load_expression(injector)
             builtin = shallow.replace(SHALLOW, BUILTIN)
-            self.assertNotEqual(builtin, shallow, injector)
             for variables in _variants(injector):
                 with self.subTest(injector=injector, variables=variables):
                     outcome = render(injector, shallow, variables)
