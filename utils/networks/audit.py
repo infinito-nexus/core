@@ -4,6 +4,8 @@ Every ``roles/*/meta/networks.yml`` carries an ``ipv6`` block whose ``state``
 gates dual-stack for the role's networks. This module validates that block,
 collects the static findings that keep a role from ``verified``, and tells a
 role without ``meta/networks.yml`` whether it has a network surface at all.
+A role whose lifecycle is ``retired`` sits outside the rollout: it needs no
+``ipv6`` block and is reported as ``retired`` without findings.
 
 Used by the lints under ``tests/lint/ansible/roles/meta/`` and by
 ``cli contributing network ipv6 audit``.
@@ -17,7 +19,9 @@ from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
+from utils.roles.lifecycle import RETIRED, retired
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS
+from utils.roles.meta_lookup import get_role_lifecycle
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -91,7 +95,8 @@ class RoleAudit:
     Args:
         role: the role directory name.
         state: an ``ipv6.state``, ``UNDECLARED`` for a role with a network
-            surface but no ``meta/networks.yml``, or ``NO_SURFACE``.
+            surface but no ``meta/networks.yml``, ``NO_SURFACE``, or
+            ``RETIRED`` for a role whose lifecycle is retired.
         findings: the static findings, as ``<path>:<line>: <kind>``.
         schema: the schema errors of the ``ipv6`` block.
     """
@@ -121,15 +126,16 @@ def schema_errors(block: object) -> list[str]:
         errors.append("ipv6.state is missing")
     elif state not in STATES:
         errors.append(f"ipv6.state {state!r} is not one of {', '.join(STATES)}")
+    if state == STATE_UNSUPPORTED and block.get("issue") is None:
+        errors.append(f"ipv6.issue is required for {STATE_UNSUPPORTED}")
     for key, pattern, what in (
         ("issue", _UPSTREAM_ISSUE, "an upstream issue URL"),
         ("pr", _UPSTREAM_PR, "an upstream pull request URL"),
     ):
         value = block.get(key)
-        if value is None:
-            if state == STATE_UNSUPPORTED:
-                errors.append(f"ipv6.{key} is required for {STATE_UNSUPPORTED}")
-        elif not (isinstance(value, str) and pattern.fullmatch(value)):
+        if value is not None and not (
+            isinstance(value, str) and pattern.fullmatch(value)
+        ):
             errors.append(f"ipv6.{key} {value!r} is not {what}")
     if "workaround" in block:
         workarounds = block["workaround"]
@@ -305,6 +311,8 @@ def audit_role(role_dir: Path) -> RoleAudit:
     Args:
         role_dir: the role directory.
     """
+    if retired(get_role_lifecycle(role_dir)):
+        return RoleAudit(role_dir.name, RETIRED, (), ())
     declared, block = ipv6_block(role_dir)
     findings = tuple(role_findings(role_dir))
     if not declared:
