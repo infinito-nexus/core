@@ -40,7 +40,8 @@ def unforwarded(script: str) -> list[str]:
 
 @functools.cache
 def helper_texts() -> dict[str, str]:
-    """
+    """Read every file that starts a helper of the role with ``python3``.
+
     Returns:
         The text of each role task file, of ``vars/main.yml`` and of
         ``rerun-spec.sh`` by path, scanned once; copy it before changing it.

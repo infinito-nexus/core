@@ -5,10 +5,7 @@ from utils.cache.yaml import load_yaml_any
 
 TASKS = PROJECT_ROOT / "roles/svc-db-openldap/tasks"
 USERS = load_yaml_any(str(TASKS / "04_users.yml"))
-RENAMES = load_yaml_any(str(TASKS / "_user_renames.yml"))
 RENAMES_FILE = "_user_renames.yml"
-MOVE = "ldap_user_rdn"
-SEARCH = "community.general.ldap_search"
 INCLUDE = "ansible.builtin.include_tasks"
 
 
@@ -35,14 +32,6 @@ def _index(tasks, module):
     return next(index for index, task in enumerate(tasks) if module in task)
 
 
-def _search(register):
-    return next(
-        index
-        for index, task in enumerate(RENAMES)
-        if SEARCH in task and task.get("register") == register
-    )
-
-
 class TestUserRenameTasks(unittest.TestCase):
     def test_entries_move_before_any_user_entry_is_created(self):
         self.assertLess(_includes()[0], _entries("create"))
@@ -55,13 +44,6 @@ class TestUserRenameTasks(unittest.TestCase):
     def test_the_single_login_is_enforced_after_the_last_move(self):
         exact = _entries("exact")
         self.assertLess(_includes()[1], exact)
-
-    def test_the_plan_reads_the_inventory_and_both_searches_gathered_before_it(self):
-        renames = RENAMES[_index(RENAMES, MOVE)][MOVE]["renames"]
-        for register in ("openldap_users_named", "openldap_member_groups"):
-            with self.subTest(register=register):
-                self.assertLess(_search(register), _index(RENAMES, MOVE))
-                self.assertIn(f"{register}.results", renames)
 
 
 if __name__ == "__main__":

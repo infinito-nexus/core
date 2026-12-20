@@ -154,10 +154,20 @@ class UpdateCase(unittest.TestCase):
 
 
 class TestBump(UpdateCase):
+    def test_the_opentofu_updater_bumps_every_pin(self):
+        self.assertEqual(self.repository.main(), 0)
+        for root in ("roots/a", "records"):
+            self.assertEqual(self.repository.pin(self.repository.role, root), "3.7.0")
+
     def test_a_pre_release_is_ignored(self):
         self.assertEqual(
             opentofu.latest_release("hashicorp/dns", self.repository.get), "3.7.0"
         )
+
+    def test_an_eol_role_is_untouched(self):
+        self.repository.main()
+        for root in ("roots/a", "records"):
+            self.assertEqual(self.repository.pin(self.repository.eol, root), "3.6.2")
 
     def test_a_dry_run_writes_nothing(self):
         self.assertEqual(self.repository.main("--dry-run"), 0)
@@ -167,6 +177,16 @@ class TestBump(UpdateCase):
 
 
 class TestLock(UpdateCase):
+    def test_the_lock_files_follow_the_pins(self):
+        self.repository.main()
+        locks = [c for c in self.repository.calls() if c[:2] == ["providers", "lock"]]
+        self.assertEqual(len(locks), 2)
+        for call in locks:
+            self.assertEqual(
+                call[2:], ["-platform=linux_amd64", "-platform=linux_arm64"]
+            )
+        self.assertEqual(opentofu.stale_locks(self.repository.root), [])
+
     def test_negative_control_without_the_lock_step_the_lock_is_stale(self):
         updates = opentofu.find_outdated_updates(
             self.repository.root, self.repository.get
@@ -187,6 +207,12 @@ class TestHostArchitecture(unittest.TestCase):
         self.addCleanup(shutil.rmtree, repository.root, True)
         repository.main()
         return [url for url in repository.fetched if "tofu_" in url]
+
+    def test_each_host_fetches_the_tofu_of_its_own_architecture(self):
+        for architecture, url in URLS.items():
+            with self.subTest(architecture=architecture):
+                fetched = self.run_on(architecture, SUMS)
+                self.assertEqual(set(fetched), {url.format(version="1.13.9")})
 
     def test_negative_control_a_wrong_sum_of_the_host_architecture_is_refused(self):
         for architecture in URLS:
