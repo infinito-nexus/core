@@ -36,7 +36,6 @@ class NetworkLookupContext:
     templar: Any
     deployment_mode: str
     registry: dict[str, dict[str, Any]]
-    application_ids: tuple[str, ...]
     lookup_config: Callable[[str, str, Any], Any]
     lookup_database: Callable[[str, str], Any]
 
@@ -82,7 +81,6 @@ def build_context(
         templar=templar,
         deployment_mode=deployment_mode,
         registry=build_service_registry_from_applications(applications),
-        application_ids=tuple(sorted(applications)),
         lookup_config=_lookup_config,
         lookup_database=_lookup_database,
     )
@@ -128,8 +126,5 @@ def context_subnet6(
         ipv6_active="ipv6" in families,
         ula_prefix=ula_prefix,
         deployment_mode=deployment_mode,
-        registry=ctx.registry,
-        application_ids=ctx.application_ids,
         lookup_config=ctx.lookup_config,
-        lookup_database=ctx.lookup_database,
     )
