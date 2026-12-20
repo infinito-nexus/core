@@ -166,7 +166,10 @@ def _plan_meshes(
             endpoints=endpoints,
             addresses=existing_addresses(host_vars_dir, all_hosts, spec.name),
             stored_endpoints=existing_endpoints(
-                host_vars_dir, current, spec.name, frozenset(endpoints)
+                host_vars_dir,
+                current,
+                spec.name,
+                frozenset(endpoints) | (frozenset(spokes) & topology.roaming),
             ),
         )
         keyed_here.update({member.host: member.public_key for member in mesh.members})
