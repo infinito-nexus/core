@@ -95,12 +95,15 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   fi
 
   if [ "$ADOPTED" = true ]; then
-    $KCADM create "users/$USER_ID/logout" -r "$REALM"
+    $KCADM update "users/$USER_ID" -r "$REALM" -s "enabled=false"
+    printf "%s" "$CREDENTIAL" \
+      | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
     PROVIDERS="$($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes)"
     for PROVIDER in $PROVIDERS; do
       $KCADM delete "users/$USER_ID/federated-identity/$PROVIDER" -r "$REALM"
     done
-    echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): sessions ended, linked identity providers removed"
+    $KCADM create "users/$USER_ID/logout" -r "$REALM"
+    echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): password replaced, linked identity providers removed, sessions ended"
   fi
 
   $KCADM update users/$USER_ID -r "$REALM" \
@@ -113,8 +116,10 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
     $KCADM update users/$USER_ID -r "$REALM" -s "attributes.uidNumber=$UIDNUMBER"
   fi
 
-  printf "%s" "$CREDENTIAL" \
-    | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
+  if [ "$ADOPTED" != true ]; then
+    printf "%s" "$CREDENTIAL" \
+      | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
+  fi
 
   if [ "$CREATED" = true ]; then
     echo "[keycloak][user] created: $USERNAME ($USER_ID)"

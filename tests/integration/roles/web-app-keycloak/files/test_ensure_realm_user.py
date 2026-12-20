@@ -52,6 +52,7 @@ class TestEnsureRealmUser(unittest.TestCase):
 
     def _run_password(self, password: str) -> subprocess.CompletedProcess:
         (self.root / "argv").unlink(missing_ok=True)
+        (self.root / "credential").unlink(missing_ok=True)
         credential = json.dumps(
             {"type": "password", "value": password, "temporary": False}
         )

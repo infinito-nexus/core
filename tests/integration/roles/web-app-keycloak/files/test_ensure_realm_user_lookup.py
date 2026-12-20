@@ -31,6 +31,9 @@ if os.environ.get("STUB_FAIL_LINKS") and args[0] == "get" and args[1].endswith(
 ):
     json.dump(state, open(state_path, "w"))
     sys.exit(1)
+if os.environ.get("STUB_FAIL_RESET") and args[1].endswith("/reset-password"):
+    json.dump(state, open(state_path, "w"))
+    sys.exit(1)
 marks ={{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
 path = args[1].split("/")
 owner = next((u for u in state["users"] if len(path) > 2 and u["id"] == path[1]), None)
@@ -55,10 +58,12 @@ elif args[:2] == ["create", "users"]:
         {{"id": "{NEW_ID}", "username": fields["username"], "email": fields["email"],
           "attributes": marks}}
     )
-elif args[0] == "update" and marks:
+elif args[0] == "update" and len(path) == 2:
     for user in state["users"]:
-        if user["id"] == args[1].split("/")[1]:
+        if user["id"] == path[1]:
             user.setdefault("attributes", {{}}).update(marks)
+            if "enabled" in fields:
+                user["enabled"] = fields["enabled"]
 json.dump(state, open(state_path, "w"))
 """
 
@@ -107,7 +112,9 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         result, calls = self._run(users)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse(any(c[:2] == ["create", "users"] for c in calls))
-        self.assertTrue(all(BIBER_ID in path for path in self._touched(calls)))
+        touched = self._touched(calls)
+        self.assertTrue(touched)
+        self.assertTrue(all(BIBER_ID in path for path in touched))
 
     def test_substring_match_is_never_adopted(self) -> None:
         other = {"id": ABIBER_ID, "username": "abiber", "email": "b@x.org"}
@@ -202,11 +209,61 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 "links": ["github"],
             }
         ]
-        result, calls = self._run(users, STUB_FAIL_LINKS="1")
+        result, _ = self._run(users, STUB_FAIL_LINKS="1")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(self.users[0]["links"], ["github"])
         self.assertFalse(self._marked(BIBER_ID))
-        self.assertEqual(self._touched(calls), [])
+        self.assertEqual(self.users[0]["enabled"], "false")
+
+    def test_adoption_locks_the_account_before_ending_its_sessions(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "sessions": 2,
+                "links": ["github"],
+            }
+        ]
+        result, calls = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        steps = [
+            " ".join(
+                c[:2] + [a for a in c if a.startswith(("enabled=", "attributes."))]
+            )
+            for c in calls
+        ]
+
+        def first(prefix: str) -> int:
+            return next(i for i, s in enumerate(steps) if s.startswith(prefix))
+
+        disable = first(f"update users/{BIBER_ID} enabled=false")
+        reset = first(f"update users/{BIBER_ID}/reset-password")
+        unlink = first(f"delete users/{BIBER_ID}/federated-identity/github")
+        logout = first(f"create users/{BIBER_ID}/logout")
+        mark = first(f"update users/{BIBER_ID} enabled=true")
+        self.assertEqual(
+            sorted([disable, reset, unlink, logout, mark]),
+            [disable, reset, unlink, logout, mark],
+        )
+        self.assertIn(f"attributes.{MARK}=true", steps[mark])
+
+    def test_a_failing_password_reset_leaves_the_adopted_account_locked(
+        self,
+    ) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "sessions": 2,
+                "links": ["github"],
+            }
+        ]
+        result, _ = self._run(users, STUB_FAIL_RESET="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.users[0]["enabled"], "false")
+        self.assertFalse(self._marked(BIBER_ID))
 
     def test_squatted_account_with_foreign_email_is_refused(self) -> None:
         users = [{"id": BIBER_ID, "username": "biber", "email": "evil@x.org"}]
