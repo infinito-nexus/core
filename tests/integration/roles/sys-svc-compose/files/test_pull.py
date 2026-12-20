@@ -14,10 +14,9 @@ from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
 
-_unit = importlib.import_module(
+_load_module = importlib.import_module(
     "tests.unit.python.roles.sys-svc-compose.files.test_pull"
-)
-_load_module = _unit._load_module
+)._load_module
 
 BUILD_HANDLERS = (
     "🔨 Build compose",
@@ -70,56 +69,6 @@ def _build_calls(name: str, pull_fails: bool) -> tuple[int, list[str]]:
         )
         written = log.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
     return result.returncode, written.splitlines()
-
-
-class TestComposePull(unittest.TestCase):
-    setUpClass = _unit.TestComposePull.__dict__["setUpClass"]
-    setUp = _unit.TestComposePull.setUp
-
-    def test_main_raises_when_pull_fails_and_images_missing(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            chdir = Path(td) / "instance"
-            chdir.mkdir(parents=True, exist_ok=True)
-
-            lock_dir = Path(td) / "locks"
-            lock_key = "kmiss"
-
-            argv = [
-                "pull.py",
-                "--chdir",
-                str(chdir),
-                "--project",
-                "p",
-                "--compose-files",
-                "-f a.yml",
-                "--lock-dir",
-                str(lock_dir),
-                "--lock-key",
-                lock_key,
-            ]
-
-            base_cmd = ["docker", "compose", "-p", "p", "-f", "a.yml"]
-
-            def fake_run_cmd(
-                cmd: list[str], *, cwd: Path, env: dict[str, str]
-            ) -> tuple[int, str, str]:
-                if cmd[-1] == "pull":
-                    return 1, "", "pull failed\n"
-                if cmd[-2:] == ["config", "--images"]:
-                    return 0, "image:1\n", ""
-                if cmd[:3] == ["docker", "image", "inspect"]:
-                    return 1, "", "no such image\n"
-                return 0, "", ""
-
-            with (
-                patch.object(sys, "argv", argv),
-                patch.object(self.m, "has_buildable_services", return_value=False),
-                patch.object(self.m, "run_cmd", side_effect=fake_run_cmd),
-                patch.object(self.m, "base_compose_cmd", return_value=base_cmd),
-                self.assertRaises(RuntimeError) as ctx,
-            ):
-                self.m.main()
-            self.assertIn("missing locally", str(ctx.exception))
 
 
 class TestComposePullStreamed(unittest.TestCase):

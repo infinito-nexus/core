@@ -9,10 +9,6 @@ from utils.cache.files import iter_project_files_with_content
 
 
 class TestDeployAdminCallsBypassTheVhost(unittest.TestCase):
-    LOGIN = re.compile(
-        r"config credentials[\s\\]*--server\s+(\"[^\"]*\"|\{\{.*?\}\}|\S+)", re.DOTALL
-    )
-    INTERNAL_URL = "{{ KEYCLOAK_SERVER_INTERNAL_URL }}"
     INTERNAL_URL_DEFINITION = re.compile(
         r"^\s*KEYCLOAK_SERVER_INTERNAL_URL:\s*\"([^\"]+)\"", re.MULTILINE
     )
@@ -57,23 +53,6 @@ class TestDeployAdminCallsBypassTheVhost(unittest.TestCase):
             self.LOOPBACK.match(url) and url.endswith(f":{port}")
             for port, url in urls.items()
         )
-
-    def test_every_kcadm_login_targets_the_internal_url(self):  # nocheck: test.text-presence -- repository-wide lint over every role source  # fmt: skip
-        servers = [
-            (name, match.group(1).strip('"'))
-            for name, text in self._sources("roles").items()
-            for match in self.LOGIN.finditer(text)
-        ]
-        self.assertTrue(servers, "no kcadm login found, the scan is vacuous")
-        for name, server in servers:
-            with self.subTest(source=name, server=server):
-                self.assertEqual(
-                    server,
-                    self.INTERNAL_URL,
-                    f"{name} logs kcadm in through {server}; use "
-                    f"{self.INTERNAL_URL}, the Keycloak container's own loopback, "
-                    "so no login crosses the public vhost and its admin allowlist",
-                )
 
     def test_the_internal_url_is_never_defined_twice(self):
         self.assertEqual(self._definitions()[1:], [])

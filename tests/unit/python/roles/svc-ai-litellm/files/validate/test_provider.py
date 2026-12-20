@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import logging
+import os
 import subprocess
 import sys
 import threading
@@ -15,6 +16,7 @@ from unittest.mock import Mock, patch
 from ansible.plugins.filter.core import FilterModule
 from jinja2 import Environment
 
+from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 
 from . import PROJECT_ROOT
@@ -312,6 +314,22 @@ class TestValidateProvider(unittest.TestCase):
             result = validation.validate_all(payload, 60)
         self.assertFalse(result["ok"])
         self.assertNotIn(self.key, json.dumps(result))
+
+    def test_real_worker_process_executes_sdk_probe_in_isolation(self):
+        payload = {
+            "workers": 2,
+            "models": [self.declaration, dict(self.declaration, alias="second")],
+            "worker_source": read_text(
+                str(ROLE / "files/python/validate/provider.py")
+            ).replace(
+                "from __future__ import annotations",
+                'from __future__ import annotations\nimport sys,types\nsys.modules["litellm"] = types.SimpleNamespace(completion=lambda **kw: types.SimpleNamespace(choices=[types.SimpleNamespace(message=types.SimpleNamespace(content="OK"))]))',
+            ),
+        }
+        with patch.dict(os.environ, {"LITELLM_TIMEOUT": "60"}):
+            result = validation.validate_all(payload, 60)
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["checks"]), 2)
 
 
 if __name__ == "__main__":

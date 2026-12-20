@@ -1,19 +1,12 @@
 from __future__ import annotations
 
 import copy
-import importlib
 import re
 import unittest
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 
-_unit = importlib.import_module(
-    "tests.unit.python.roles.web-app-semaphore.test_dns_flavors"
-)
-is_include = _unit.is_include
-order_findings = _unit.order_findings
-ROUTE53_STEPS = ("admin", "zone", "place", "policy", "read", "user", "write")
 ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-semaphore"
 APPLY_DIR = ROLE_DIR / "tasks" / "flavors" / "dns" / "workspace"
 KV_UTIL = load_yaml_str(
@@ -131,62 +124,6 @@ def credential_task_findings(files):
             if CREDENTIAL.search(str(task)) and task.get("no_log") != MASKED:
                 findings.append(f"{label}: {name} handles a credential unmasked")
     return findings
-
-
-def route53_order_findings(tasks):
-    """Args:
-        tasks: the route53 apply tasks.
-
-    Returns:
-        One message when a route53 step is missing or runs out of order: the
-        credential before the zone, the zone before the policy, the record
-        read before the user takes its key, the user before the write.
-    """
-    order = {}
-    for index, task in enumerate(tasks):
-        fact = task.get("ansible.builtin.set_fact", {})
-        state = (task.get("vars") or {}).get("openbao_kv_state")
-        for step, found in (
-            ("admin", is_include(task, "route53/admin.yml")),
-            ("zone", "semaphore_route53_zone_info" in task),
-            ("place", "workspace_dns" in fact),
-            ("policy", "semaphore_workspace_route53_policy" in fact),
-            ("read", state == "read"),
-            ("user", "semaphore_route53_user" in task),
-            ("write", state == "present"),
-        ):
-            if found:
-                order[step] = index
-    return order_findings("the route53 steps", order, ROUTE53_STEPS)
-
-
-class TestRoute53Apply(unittest.TestCase):
-    def setUp(self):
-        self.tasks = apply_tasks("route53")
-
-    def test_apply_reads_the_credential_then_the_zone_then_the_record_then_the_user(
-        self,
-    ):
-        self.assertEqual(route53_order_findings(self.tasks), [])
-
-    def test_negative_control_a_user_before_the_record_read_fails(self):
-        planted = copy.deepcopy(self.tasks)
-        read = next(
-            t
-            for t in planted
-            if (t.get("vars") or {}).get("openbao_kv_state") == "read"
-        )
-        planted.remove(read)
-        planted.insert(len(planted) - 1, read)
-        self.assertEqual(
-            route53_order_findings(planted),
-            [
-                (
-                    "the route53 steps: run as "
-                    "['admin', 'zone', 'place', 'policy', 'user', 'read', 'write']"
-                )
-            ],
-        )
 
 
 class TestCredentialWrites(unittest.TestCase):

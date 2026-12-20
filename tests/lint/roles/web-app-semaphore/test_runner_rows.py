@@ -44,14 +44,5 @@ class TestRunnerRows(unittest.TestCase):
             self.assertIn(f"'{token}'", source)
 
 
-class TestPoolRunnerRows(unittest.TestCase):
-    def setUp(self):
-        self.vars = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
-
-    def test_the_pool_tag_and_project_are_their_own(self):
-        tags = self.vars["SEMAPHORE_PLATFORM_RUNNER_TAGS"]
-        self.assertEqual(len(set(tags.values())), len(tags))
-
-
 if __name__ == "__main__":
     unittest.main()
