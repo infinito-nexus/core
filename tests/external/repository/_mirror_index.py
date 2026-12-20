@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import http.client
 import io
+import lzma
 import tarfile
 import urllib.parse
+import zlib
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -78,6 +80,6 @@ def read_arch_mirror(mirror: str, get: Callable[[str], tuple[int, bytes]]) -> Na
                     )
                     if handle is not None:
                         names |= _desc_names(handle.read().decode("utf-8", "replace"))
-        except tarfile.TarError as exc:
+        except (tarfile.TarError, EOFError, OSError, zlib.error, lzma.LZMAError) as exc:
             return None, f"{host}: {exc} for {url}"
     return names, f"{host} core+extra+multilib"

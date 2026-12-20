@@ -165,6 +165,19 @@ class TestArchIndexMirrorFallback(unittest.TestCase):
         self.assertIs(outcome.available, True, outcome.detail)
         self.assertIn(ARCH_SECOND, outcome.detail)
 
+    def test_a_truncated_database_moves_the_whole_index_on(self) -> None:
+        status, whole = _arch_db("git")
+
+        def answer(url: str) -> tuple[int, bytes]:
+            if _host(url) == ARCH_FIRST:
+                return status, whole[: len(whole) // 2]
+            return status, whole
+
+        outcome, _ = _probe_arch("git", answer)
+
+        self.assertIs(outcome.available, True, outcome.detail)
+        self.assertIn(ARCH_SECOND, outcome.detail)
+
 
 class TestDebianIndex(unittest.TestCase):
     def test_debian_reads_deb_debian_org(self) -> None:
