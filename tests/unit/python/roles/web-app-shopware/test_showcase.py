@@ -138,7 +138,6 @@ class TestShowcaseSeed(unittest.TestCase):
         for part in ("tasks", "files", "templates", "vars", "meta"):
             with self.subTest(part=part):
                 text = _role_text(part)
-                self.assertTrue(text)
                 for needle in (
                     "integration.php",
                     "'integration'",

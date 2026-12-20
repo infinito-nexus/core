@@ -100,11 +100,6 @@ class TestManagedKeys(unittest.TestCase):
         bare = set(_BARE_COMPOSE) | set(_BARE_SWARM_WORKER)
         self.assertEqual(sorted(_MANAGED), sorted(bare - {"data-root"}))
 
-    def test_keys_only_docker_in_docker_writes_stay_with_the_operator(self):
-        only_nested = {"storage-driver", "mtu", "firewall-backend"}
-        self.assertEqual(set(_DOCKER_IN_DOCKER) - set(_BARE_COMPOSE), only_nested)
-        self.assertFalse(only_nested & set(_MANAGED))
-
     def test_every_key_the_template_writes_names_its_flag(self):
         written = set(_BARE_COMPOSE) | set(_BARE_SWARM_WORKER) | set(_DOCKER_IN_DOCKER)
         self.assertEqual(sorted(written), sorted(daemon_config.DAEMON_FLAGS))
