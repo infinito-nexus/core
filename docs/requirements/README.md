@@ -9,11 +9,11 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 
 - [070 - sys-ctl-hlth-runtime: Vulnerability Engines Instead of Version Floors](070-hlth-runtime-vulnerability-engines.md)
 - [073 - Private Custom Roles in the Public CI](073-ci-private-custom-roles.md)
-- [139 - Sellbird Outreach Agent on Workstations](139-sellbird-outreach-workstation.md)
 - [140 - Role-local Test Layout](140-role-local-test-layout.md)
 - [141 - Fingerprint-based Test Selection with passledger](141-fingerprint-test-selection-with-passledger.md)
 - [142 - Official Roles: External `i8-role-<name>` Repositories, Verification and Catalog](142-official-roles.md)
 - [148 - Faster and More Specific Test Selection with passledger](148-faster-and-more-specific-test-selection-with-passledger.md)
+- [158 - Sellbird Outreach Agent on Workstations](158-sellbird-outreach-workstation.md)
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
 
 ## Archive

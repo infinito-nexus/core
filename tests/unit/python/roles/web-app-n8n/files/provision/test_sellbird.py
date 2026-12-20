@@ -50,7 +50,7 @@ sellbird = _load()
 
 
 def template(crm):
-    return json.loads(read_text(str(ROLE / f"files/workflows/sellbird-{crm}.json")))
+    return json.loads(read_text(str(ROLE / f"files/workflows/sellbird/{crm}.json")))
 
 
 def run_node(code, items):

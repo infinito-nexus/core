@@ -131,7 +131,7 @@ def compose(template, modules, config, base_url, credential):
     """Return a checked-in bridge workflow with its runtime parts filled in.
 
     Args:
-        template: the decoded ``files/workflows/sellbird-<crm>.json``.
+        template: the decoded ``files/workflows/sellbird/<crm>.json``.
         modules: ``{"bridge": source, "optout": source}`` of the Code nodes.
         config: the CONFIG :func:`bridge_config` built for this CRM.
         base_url: origin of the CRM API, reachable from n8n.

@@ -1,6 +1,6 @@
 """Answer a workstation's opt-out pull for its Sellbird bridge user.
 
-The Authorize and Format Code nodes of ``files/workflows/sellbird-*.json``
+The Authorize and Format Code nodes of ``files/workflows/sellbird/*.json``
 run this module; the provisioner prepends its source to their glue, so it
 imports only the standard library.
 """

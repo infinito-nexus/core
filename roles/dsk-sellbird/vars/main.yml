@@ -42,9 +42,9 @@ sellbird_pi_skill_dir: "{{ [sellbird_user_home, '.pi', 'agent', 'skills', 'sellb
 sellbird_systemd_dir: "{{ [sellbird_user_home, '.config', 'systemd', 'user'] | path_join }}"
 sellbird_runtime_dir: "/run/user/{{ sellbird_uid.stdout }}"
 sellbird_units:
-  - sellbird-dashboard.service
-  - sellbird-optout.service
-  - sellbird-optout.timer
+  - dashboard.service
+  - optout.service
+  - optout.timer
 sellbird_mcp_entry:
   command: "{{ sellbird_python }}"
   args: ["-P", "-m", "sellbird", "mcp"]

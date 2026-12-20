@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: Kevin Veen-Birkenbach
-  description: Sellbird outreach agent per workstation user, wired to the local coding agents and bridged to the platform CRM through n8n
+  description: Sellbird outreach agent per workstation user, wired to local coding agents and bridged to the platform CRM through n8n
   license: Infinito.Nexus Community License (Non-Commercial)
   company: |
     Kevin Veen-Birkenbach

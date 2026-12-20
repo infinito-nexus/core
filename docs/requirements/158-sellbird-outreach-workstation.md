@@ -1,4 +1,4 @@
-# 139 - Sellbird Outreach Agent on Workstations
+# 158 - Sellbird Outreach Agent on Workstations
 
 ## User Story
 
@@ -41,7 +41,7 @@ As a workstation user of an Infinito.Nexus deployment, I want the Sellbird outre
 ```mermaid
 flowchart TD
     subgraph P["🧭 0 · Preparation"]
-        P1["📋 Requirement 139"] --> P2{"✅ Operator go?"}
+        P1["📋 Requirement 158"] --> P2{"✅ Operator go?"}
         P2 -- "✏️ corrections" --> P1
     end
     P2 -- "🤖 go" --> A1
@@ -104,7 +104,7 @@ flowchart TD
 
 ### CRM bridge
 
-- [ ] `roles/web-app-n8n/files/workflows/` holds `sellbird-espocrm.json` and `sellbird-suitecrm.json`, each carrying the ownership marker ADR 0003 requires. Both are imported only when the matching CRM role is deployed.
+- [ ] `roles/web-app-n8n/files/workflows/sellbird/` holds `espocrm.json` and `suitecrm.json`, each carrying the ownership marker ADR 0003 requires. Both are imported only when the matching CRM role is deployed.
 - [ ] A webhook POST whose `Sellbird-Signature` fails the HMAC check, or is older than 300 s, answers 401 and writes nothing to the CRM.
 - [ ] A repeated `Sellbird-Delivery` id answers 2xx and creates no second record.
 - [ ] More than `services.sellbird_bridge.rate_limit` events per minute from one user answer 429.

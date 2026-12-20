@@ -42,6 +42,9 @@ ENV = {
     "N8N_MCP_TOKEN": "t" * 48,
     "N8N_MCP_WORKFLOW": "infinito:mcp-server",
     "N8N_MCP_CREDENTIAL": "infinito:mcp-bearer",
+    "N8N_MCP_HEALTH": read_text(
+        str(PROJECT_ROOT / "roles/web-app-n8n/files/mcp/health-tool.json")
+    ),
 }
 
 REFERENCE = {"id": "c1", "name": "infinito:mcp-bearer"}

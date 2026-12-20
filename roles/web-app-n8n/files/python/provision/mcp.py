@@ -11,6 +11,8 @@ Environment:
     N8N_MCP_TOKEN:       bearer the trigger requires from clients.
     N8N_MCP_WORKFLOW:    deterministic name of the managed workflow.
     N8N_MCP_CREDENTIAL:  deterministic name of the managed bearer credential.
+    N8N_MCP_HEALTH:      JSON ``files/mcp/health-tool.json``, the tool every
+                         deployment serves.
     N8N_MCP_SELLBIRD:    JSON ``files/mcp/sellbird-tools.json`` plus ``crm``,
                          ``base_url`` and ``credential`` of the CRM the Sellbird
                          bridge writes to; ``crm`` empty serves empty answers.
@@ -33,6 +35,7 @@ MCP_PATH = os.environ.get("N8N_MCP_PATH", "")
 MCP_TOKEN = os.environ.get("N8N_MCP_TOKEN", "")
 WORKFLOW_NAME = os.environ.get("N8N_MCP_WORKFLOW", "")
 CREDENTIAL_NAME = os.environ.get("N8N_MCP_CREDENTIAL", "")
+HEALTH = json.loads(os.environ["N8N_MCP_HEALTH"])
 SELLBIRD = json.loads(os.environ.get("N8N_MCP_SELLBIRD") or "{}")
 
 REST = "/rest"
@@ -46,29 +49,7 @@ CREDENTIAL_TYPE = "httpBearerAuth"
 
 TOOL_TYPE = "@n8n/n8n-nodes-langchain.toolCode"
 TOOL_VERSION = 1.2
-TOOL_NAME = "infinito_health"
 TOOL_CONNECTION = "ai_tool"
-TOOL_DESCRIPTION = (
-    "Report that the managed MCP server is reachable and echo the caller's text "
-    "back. Reads nothing: it reaches no application, database, or network."
-)
-TOOL_CODE = (
-    'return JSON.stringify({status: "ok", echo: query.echo, '
-    "checked_at: new Date().toISOString()});"
-)
-TOOL_SCHEMA = json.dumps(
-    {
-        "type": "object",
-        "properties": {
-            "echo": {
-                "type": "string",
-                "description": "Text returned unchanged, to prove the round trip.",
-            }
-        },
-        "required": ["echo"],
-        "additionalProperties": False,
-    }
-)
 
 READ_TOOL_TYPE = "@n8n/n8n-nodes-langchain.toolHttpRequest"
 READ_TOOL_VERSION = 1.1
@@ -389,17 +370,17 @@ def workflow_body(credential, sellbird=None):
     tools = [
         {
             "id": "infinito-mcp-health",
-            "name": TOOL_NAME,
+            "name": HEALTH["name"],
             "type": TOOL_TYPE,
             "typeVersion": TOOL_VERSION,
             "position": [0, 220],
             "parameters": {
-                "description": TOOL_DESCRIPTION,
+                "description": HEALTH["description"],
                 "language": "javaScript",
-                "jsCode": TOOL_CODE,
+                "jsCode": HEALTH["code"],
                 "specifyInputSchema": True,
                 "schemaType": "manual",
-                "inputSchema": TOOL_SCHEMA,
+                "inputSchema": json.dumps(HEALTH["input_schema"]),
             },
         },
         *sellbird_tool_nodes(sellbird),

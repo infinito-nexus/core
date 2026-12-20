@@ -84,10 +84,10 @@ N8N_SELLBIRD_PAYLOAD:
   bridges: >-
     {{ N8N_SELLBIRD_ACTIVE_CRMS | map('extract', {
          'espocrm': {'crm': 'espocrm', 'base_url': N8N_SELLBIRD_BASE_URLS.espocrm,
-                     'template': lookup('file', 'workflows/sellbird-espocrm.json') | from_json,
+                     'template': lookup('file', 'workflows/sellbird/espocrm.json') | from_json,
                      'credential': N8N_SELLBIRD_CREDENTIALS.espocrm},
          'suitecrm': {'crm': 'suitecrm', 'base_url': N8N_SELLBIRD_BASE_URLS.suitecrm,
-                      'template': lookup('file', 'workflows/sellbird-suitecrm.json') | from_json,
+                      'template': lookup('file', 'workflows/sellbird/suitecrm.json') | from_json,
                       'credential': N8N_SELLBIRD_CREDENTIALS.suitecrm}
        }) | list }}
   retired: "{{ ['espocrm', 'suitecrm'] | reject('in', N8N_SELLBIRD_ACTIVE_CRMS) | map('regex_replace', '^', 'infinito:sellbird-') | list }}"

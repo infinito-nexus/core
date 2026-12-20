@@ -1,6 +1,6 @@
 """Decide what one signed Sellbird webhook delivery does to the CRM.
 
-The Verify Code node of ``files/workflows/sellbird-*.json`` runs this module.
+The Verify Code node of ``files/workflows/sellbird/*.json`` runs this module.
 The provisioner prepends its source to the node's glue, so it imports only the
 standard library and keeps every name it defines prefixed or public on purpose.
 

@@ -43,6 +43,10 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         "🔌 Reconcile the managed agent over every discovered MCP provider",
     ): "runs its own python script",
     (
+        "roles/web-app-n8n/tasks/utils/sellbird.yml",
+        "🔗 Provision the Sellbird CRM bridge workflows",
+    ): "runs its own python script",
+    (
         "roles/web-app-peertube/tasks/design/apply.yml",
         "📤 PEERTUBE | Upload the corporate logos over fallback or own upload",
     ): "runs its own upload_logo.py",

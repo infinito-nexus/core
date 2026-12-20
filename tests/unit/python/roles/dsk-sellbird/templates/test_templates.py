@@ -15,6 +15,7 @@ ROLE = PROJECT_ROOT / "roles/dsk-sellbird"
 ROLE_VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 HOME = "/home/ada/.local/share/sellbird"
 CONTEXT = {
+    "HOST_TIMEZONE": "Europe/Berlin",
     "sellbird_home": HOME,
     "sellbird_bin": f"{HOME}/venv/bin/sellbird",
     "sellbird_python": f"{HOME}/venv/bin/python",
@@ -59,7 +60,7 @@ def render(name: str, **overrides) -> str:
         The rendered template.
     """
     environment = Environment(
-        loader=FileSystemLoader(str(ROLE / "templates")),
+        loader=FileSystemLoader([str(ROLE / "templates"), str(PROJECT_ROOT)]),
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
         keep_trailing_newline=True,
@@ -138,7 +139,7 @@ class TestSellbirdYaml(unittest.TestCase):
 
 class TestUnits(unittest.TestCase):
     def test_the_dashboard_binds_only_to_loopback_5555(self) -> None:
-        unit = render("systemd/sellbird-dashboard.service.j2")
+        unit = render("systemd/sellbird/dashboard.service.j2")
         self.assertEqual(
             set(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", unit)), {"127.0.0.1"}
         )
@@ -149,18 +150,18 @@ class TestUnits(unittest.TestCase):
         gateway = f"EnvironmentFile={CONTEXT['sellbird_claude_gateway_env']}"
         self.assertIn(
             gateway,
-            render("systemd/sellbird-dashboard.service.j2", sellbird_gateway=True),
+            render("systemd/sellbird/dashboard.service.j2", sellbird_gateway=True),
         )
         self.assertNotIn(
             gateway,
-            render("systemd/sellbird-dashboard.service.j2", sellbird_gateway=False),
+            render("systemd/sellbird/dashboard.service.j2", sellbird_gateway=False),
         )
 
     def test_the_timer_runs_every_15_minutes(self) -> None:
-        self.assertIn("OnCalendar=*:0/15", render("systemd/sellbird-optout.timer.j2"))
+        self.assertIn("OnCalendar=*:0/15", render("systemd/sellbird/optout.timer.j2"))
 
     def test_the_optout_unit_reads_the_bearer_from_the_env_file_only(self) -> None:
-        unit = render("systemd/sellbird-optout.service.j2")
+        unit = render("systemd/sellbird/optout.service.j2")
         self.assertIn(f"EnvironmentFile={CONTEXT['sellbird_env_path']}", unit)
         self.assertNotIn(CONTEXT["sellbird_bridge_bearer"], unit)
         self.assertIn(" optout ", unit)
