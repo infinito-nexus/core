@@ -66,7 +66,6 @@ from utils.update.repository.ref_commit import (
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
-    from concurrent.futures import Executor
     from pathlib import Path
 
 _NOCHECK_MARKER = "repository-version"
@@ -394,7 +393,7 @@ def _target_ref(
 def _released_pins(
     entries: list[RepositoryRefEntry],
     repo_tags: dict[str, list[str]],
-    pool: Executor,
+    pool: concurrent.futures.Executor,
 ) -> dict[tuple[str, str], str]:
     candidates = sorted(
         {
@@ -416,7 +415,7 @@ def _released_pins(
 def _sha_heads(
     entries: list[RepositoryRefEntry],
     released: dict[tuple[str, str], str],
-    pool: Executor,
+    pool: concurrent.futures.Executor,
 ) -> dict[str, str | None]:
     sha_repos = sorted(
         {

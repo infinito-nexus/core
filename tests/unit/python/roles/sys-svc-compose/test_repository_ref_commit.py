@@ -16,18 +16,24 @@ HEAD = "compose_repository_head"
 DECLARED = "COMPOSE_REPOSITORY_REF_COMMIT"
 BOUND = "b" * 40
 MOVED = "c" * 40
-READ = next(index for index, task in enumerate(TASKS) if task.get("register") == HEAD)
-CHECK = next(
+BINDING = next(
     index
     for index, task in enumerate(TASKS)
-    if ASSERT in task and HEAD in str(task[ASSERT]["that"])
+    if any(step.get("register") == HEAD for step in task.get("block", []))
+)
+STEPS = TASKS[BINDING]["block"]
+READ = next(index for index, step in enumerate(STEPS) if step.get("register") == HEAD)
+CHECK = next(
+    index
+    for index, step in enumerate(STEPS)
+    if ASSERT in step and HEAD in str(step[ASSERT]["that"])
 )
 
 
 def _passes(checked_out: str, declared: str) -> bool:
     return bool(
         _evaluate(
-            TASKS[CHECK][ASSERT]["that"],
+            STEPS[CHECK][ASSERT]["that"],
             **{HEAD: {"stdout": f"{checked_out}\n"}, DECLARED: declared},
         )
     )
@@ -35,25 +41,23 @@ def _passes(checked_out: str, declared: str) -> bool:
 
 class TestRepositoryRefCommit(unittest.TestCase):
     def test_the_commit_is_checked_after_the_pull_before_the_build_reads_it(self):
-        self.assertLess(_index("git"), READ)
+        self.assertLess(_index("git"), BINDING)
         self.assertLess(READ, CHECK)
-        self.assertLess(CHECK, _index(SLURP))
-        read = TASKS[READ]["ansible.builtin.command"]
+        self.assertLess(BINDING, _index(SLURP))
+        read = STEPS[READ]["ansible.builtin.command"]
         self.assertEqual(_evaluate(read["chdir"], compose_repository_path=CLONE), CLONE)
 
     def test_only_a_declared_binding_is_checked(self):
-        for index in (READ, CHECK):
-            when = TASKS[index]["when"]
-            with self.subTest(task=TASKS[index]["name"]):
-                self.assertFalse(_evaluate(when, **{DECLARED: ""}))
-                self.assertTrue(_evaluate(when, **{DECLARED: BOUND}))
+        when = TASKS[BINDING]["when"]
+        self.assertFalse(_evaluate(when, **{DECLARED: ""}))
+        self.assertTrue(_evaluate(when, **{DECLARED: BOUND}))
 
     def test_the_check_passes_only_on_the_declared_commit(self):
         self.assertTrue(_passes(BOUND, BOUND))
         self.assertFalse(_passes(MOVED, BOUND))
 
     def test_the_failure_names_role_ref_and_both_commits(self):
-        message = _environment().from_string(TASKS[CHECK][ASSERT]["fail_msg"])
+        message = _environment().from_string(STEPS[CHECK][ASSERT]["fail_msg"])
         rendered = message.render(
             application_id="web-app-worldmonitor",
             compose_repository_ref="v2.11.11",
