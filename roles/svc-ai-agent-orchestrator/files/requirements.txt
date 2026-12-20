@@ -1,2 +1,2 @@
-langgraph==1.0.0
+langgraph==1.0.10
 PyYAML==6.0.2
