@@ -51,12 +51,14 @@
       - "-Eplugins.security.allow_default_init_securityindex=true"
       - "-Eplugins.security.cache.ttl_minutes=0"
       - "-Eplugins.security.restapi.roles_enabled=all_access,security_rest_api_access"
+    {# nocheck: swarm-loopback-port overlay  the manager and the dashboard reach the indexer at WAZUH_INDEXER_URL by container name and internal port; host tasks query it from inside the container #}
     {{ lookup('container_ports', ['indexer', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     ulimits:
       nofile:
         soft: {{ lookup('config', application_id, 'services.indexer.nofile') }}
         hard: {{ lookup('config', application_id, 'services.indexer.nofile') }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
+    {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_depends_on', application_id, extra=certs_generator_dependency) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
@@ -72,6 +74,7 @@
     command: ["opensearch-dashboards"]
     {{ lookup('container_ports', ['console', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
+    {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_depends_on', application_id, extra={
   'indexer': {'condition': 'service_healthy'},

@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 """Immutable tags the updater could not order before.
 
 Two shapes reach the repository that name a fixed release yet failed the semver

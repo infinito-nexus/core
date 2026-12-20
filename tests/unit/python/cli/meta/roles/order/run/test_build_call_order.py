@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml
 """The group-agnostic call order = preload services first (registry run_after
 order), then the remaining invokable roles in run_after topological order,
 with every prerequisite before its dependents."""

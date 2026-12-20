@@ -1,16 +1,19 @@
 ---
 all_access:
+  reserved: true
   backend_roles:
-    - "{{ WAZUH_RBAC_ADMIN_GROUP }}"
+    - "{{ WAZUH_SECURITY.admin_group }}"
     - "{{ WAZUH_RBAC_ADMIN_LDAP_CN }}"
     - "admin"
 
 security_analyst:
+  reserved: true
   backend_roles:
-    - "{{ WAZUH_RBAC_ANALYST_GROUP }}"
+    - "{{ WAZUH_SECURITY.analyst_group }}"
     - "{{ WAZUH_RBAC_ANALYST_LDAP_CN }}"
 
 readonly_auditor:
+  reserved: true
   backend_roles:
-    - "{{ WAZUH_RBAC_READONLY_GROUP }}"
+    - "{{ WAZUH_SECURITY.readonly_group }}"
     - "{{ WAZUH_RBAC_READONLY_LDAP_CN }}"

@@ -7,15 +7,15 @@ opensearch.ssl.verificationMode: full
 opensearch.ssl.certificateAuthorities: ["{{ WAZUH_DASHBOARD_ROOT_CA }}"]
 opensearch.requestHeadersAllowlist: ["securitytenant", "Authorization"]
 opensearch_security.multitenancy.enabled: false
-uiSettings.overrides.defaultRoute: /app/wz-home
+uiSettings.overrides.defaultRoute: {{ WAZUH_DASHBOARD.default_route }}
 opensearch_security.cookie.ttl: 900000
 opensearch_security.session.ttl: 900000
 opensearch_security.session.keepalive: true
 wazuh_core.hosts:
-  default:
-    url: https://{{ WAZUH_MANAGER_CONTAINER }}
-    port: {{ WAZUH_MANAGER_API_PORT }}
-    username: {{ WAZUH_WUI_USERNAME }}
+  {{ WAZUH_API_HOST_ID }}:
+    url: {{ WAZUH_DASHBOARD.api_url }}
+    port: {{ WAZUH_DASHBOARD.api_port }}
+    username: {{ WAZUH_DASHBOARD.api_username }}
     run_as: true
     ca: '{{ WAZUH_DASHBOARD_ROOT_CA }}'
 {% if WAZUH_DESIGN_ENABLED %}

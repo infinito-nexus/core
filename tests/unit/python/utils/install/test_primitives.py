@@ -1,3 +1,4 @@
+# covers: utils/install/primitives.py
 """Unit tests for :mod:`utils.install.primitives`."""
 
 from __future__ import annotations

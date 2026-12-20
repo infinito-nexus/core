@@ -1,5 +1,6 @@
 ---
 security_analyst:
+  reserved: true
   description: "Security Analyst: read events, findings, states and dashboards, no security-config or RBAC-management access."
   cluster_permissions:
     - "cluster_composite_ops_ro"
@@ -25,6 +26,7 @@ security_analyst:
         - "kibana_all_read"
 
 readonly_auditor:
+  reserved: true
   description: "Read-only Auditor: read-only access to dashboards and every Wazuh index, no agent/rule/configuration actions."
   cluster_permissions:
     - "cluster_composite_ops_ro"

@@ -1,3 +1,4 @@
+# covers: cli/meta/roles/applications/resolution/combined/repo_paths.py utils/roles/mapping.py
 from __future__ import annotations
 
 import unittest

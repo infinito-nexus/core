@@ -126,6 +126,17 @@ platform_administrator:
 - The lookup does not require a `mailbox` account on the named user, because it cannot tell whether the host runs a mail provider. The mail provider requires it.
 - [Stalwart](../../../../../../roles/web-app-stalwart/README.md#aliases-and-forwards) honours the forward of every user it provisions an account for: the account keeps the mail and the named user's `email` receives a copy. Its deploy fails when the named user carries no `mailbox` account. A user without a Stalwart account gets no forward from Stalwart.
 
+## Directory-Only Principals 🗂️
+
+`accounts: [directory]` declares a principal an application's LDAP realm can find but nobody can sign in as:
+
+- [`svc-db-openldap`](../../../../../../roles/svc-db-openldap/README.md) creates its entry under the users OU and sets no `userPassword`, so no bind succeeds as it.
+- The entry gets none of the auxiliary object classes, so Keycloak's LDAP federation, which only imports entries holding all of its user object classes, never imports it.
+- Keycloak's realm seeding skips it, and its username stays in the reserved deny pattern, so nobody can register it.
+- Inventory provisioning pins no password for it, and `inventory validate` requires none.
+- It is allocated its uid after every other record, so declaring one never moves an existing user's uid.
+- `identity` together with `directory` is an ordinary `identity` account.
+
 ## What Not To Do 🚫
 
 - You MUST NOT create `group_vars/all/04_users.yml` or any similar generated users dictionary.

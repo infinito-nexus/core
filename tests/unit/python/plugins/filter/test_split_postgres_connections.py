@@ -1,3 +1,4 @@
+# covers: plugins/filter/split_postgres_connections.py utils/__init__.py utils/cache/__init__.py utils/cache/yaml.py utils/roles/__init__.py utils/roles/mapping.py
 import importlib.util
 import shutil
 import tempfile

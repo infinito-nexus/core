@@ -1,53 +1,51 @@
 ---
 - name: "🔐 Write the Wazuh RBAC roles into the indexer security config"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_SECURITY_API_URL }}/roles/{{ item.key }}"
-    method: PUT
-    user: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
-    password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
-    force_basic_auth: true
-    validate_certs: false
-    body_format: json
-    body: "{{ item.value }}"
-    status_code: [200, 201]
+  ansible.builtin.shell:
+    cmd: >-
+      {{ WAZUH_INDEXER_SECURITY_CURL }} -X PUT --data-binary @-
+      {{ (WAZUH_INDEXER_SECURITY_API_URL ~ '/roles/' ~ item.key) | quote }}
+    stdin: "{{ item.value | to_json }}"
   loop: "{{ lookup('file', 'roles.yml') | from_yaml | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
   register: wazuh_security_roles
-  changed_when: wazuh_security_roles.status == 201
+  until: wazuh_security_roles.stdout[-3:] in ['200', '201']
+  retries: 5
+  delay: 5
+  changed_when: wazuh_security_roles.stdout[-3:] == '201'
+  failed_when: wazuh_security_roles.stdout[-3:] not in ['200', '201']
 
 - name: "🔐 Map the RBAC groups onto the Wazuh indexer roles"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_SECURITY_API_URL }}/rolesmapping/{{ item.key }}"
-    method: PUT
-    user: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
-    password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
-    force_basic_auth: true
-    validate_certs: false
-    body_format: json
-    body: "{{ item.value }}"
-    status_code: [200, 201]
+  ansible.builtin.shell:
+    cmd: >-
+      {{ WAZUH_INDEXER_SECURITY_CURL }} -X PUT --data-binary @-
+      {{ (WAZUH_INDEXER_SECURITY_API_URL ~ '/rolesmapping/' ~ item.key) | quote }}
+    stdin: "{{ item.value | to_json }}"
   loop: "{{ lookup('template', 'roles_mapping.yml.j2') | from_yaml | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
   register: wazuh_security_mappings
-  changed_when: wazuh_security_mappings.status == 201
+  until: wazuh_security_mappings.stdout[-3:] in ['200', '201']
+  retries: 5
+  delay: 5
+  changed_when: wazuh_security_mappings.stdout[-3:] == '201'
+  failed_when: wazuh_security_mappings.stdout[-3:] not in ['200', '201']
 
 - name: "👤 Create the platform admin's basic-auth login (SSO off)"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_SECURITY_API_URL }}/internalusers/{{ WAZUH_PLATFORM_ADMIN_USERNAME }}"
-    method: PUT
-    user: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
-    password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
-    force_basic_auth: true
-    validate_certs: false
-    body_format: json
-    body:
-      hash: "{{ WAZUH_PLATFORM_ADMIN_HASH }}"
-      backend_roles:
-        - "admin"
-      description: "Platform administrator, signs in with HTTP basic auth while single sign-on is off."
-    status_code: [200, 201]
+  ansible.builtin.shell:
+    cmd: >-
+      {{ WAZUH_INDEXER_SECURITY_CURL }} -X PUT --data-binary @-
+      {{ (WAZUH_INDEXER_SECURITY_API_URL ~ '/internalusers/' ~ WAZUH_PLATFORM_ADMIN_USERNAME) | quote }}
+    stdin: >-
+      {{ {
+        'hash': WAZUH_PLATFORM_ADMIN_HASH,
+        'backend_roles': ['admin'],
+        'description': 'Platform administrator, signs in with HTTP basic auth while single sign-on is off.'
+      } | to_json }}
   register: wazuh_platform_admin
-  changed_when: wazuh_platform_admin.status == 201
+  until: wazuh_platform_admin.stdout[-3:] in ['200', '201']
+  retries: 5
+  delay: 5
+  changed_when: wazuh_platform_admin.stdout[-3:] == '201'
+  failed_when: wazuh_platform_admin.stdout[-3:] not in ['200', '201']
   when: not (WAZUH_OIDC_ENABLED | bool)

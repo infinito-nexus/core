@@ -12,9 +12,10 @@ the architecture on both lines.
 Two spellings are accepted, so an operator can either type the token or paste
 back the job title of the run they want repeated:
 
-* the job label CI emits (``🐝🧅🚇🌀🦓🦾𓏴𓏛Nextcloud#2``) -- the glyphs carry
+* the job label CI emits (``🐝🧅🚇🌀🦓🦾🔺𓏛Nextcloud#2``) -- the glyphs carry
   mode, network mode, mesh state, distro, filesystem and architecture, the
-  ``#`` shard the variants;
+  ``#`` shard the variants; the engine glyph is dropped, since the engine
+  rotates and no token pins it;
 * an ASCII form (``web-app-nextcloud#0,2@swarm+tor%debian/zfs:arm64&vpn``).
 
 The network mode spells out as ``+clearnet``/``+tor``/``+multi`` rather than
@@ -162,11 +163,16 @@ def describe(pin: Pin) -> str:
     )
 
 
+def _bare(word: str) -> str:
+    """The glyph of *word* without the variation selector :func:`parse` strips."""
+    return _VARIATION.sub("", to_emoji(word))
+
+
 def _word_glyph(text: str, words: Iterable[str]) -> tuple[str, str | None]:
     """Strip whichever of *words* the text carries as a glyph, and name it."""
     found: str | None = None
     for word in words:
-        glyph = to_emoji(word)
+        glyph = _bare(word)
         if glyph in text:
             found, text = word, text.replace(glyph, "")
     return text, found
@@ -185,7 +191,7 @@ def _glyphs(
     text, architecture = _word_glyph(text, ARCHITECTURES)
     text, mesh = _word_glyph(text, VPN_WORDS)
     for word in _STRIPPED_GLYPHS:
-        text = text.replace(to_emoji(word), "")
+        text = text.replace(_bare(word), "")
     return (
         text.strip(),
         mode,
@@ -300,6 +306,20 @@ def names(pins: Iterable[Pin]) -> str:
     return " ".join(dict.fromkeys(pin.app for pin in pins))
 
 
+def _explicit_by_axes(pins: Iterable[Pin]) -> dict[tuple[Any, ...], bool]:
+    """Args:
+        pins: the tokens that select one row, in token order.
+
+    Returns:
+        one entry per distinct ``Pin.axes``, in first-seen order, True when any
+        token with those axes names a variant explicitly.
+    """
+    explicit: dict[tuple[Any, ...], bool] = {}
+    for pin in pins:
+        explicit[pin.axes] = explicit.get(pin.axes, False) or bool(pin.variants)
+    return explicit
+
+
 def apply(
     rows: Sequence[Mapping[str, Any]], pins: Sequence[Pin]
 ) -> list[dict[str, Any]]:
@@ -354,21 +374,21 @@ def apply(
             and (not pin.variants or row.get("variant") in pin.variants)
         ]
         matched.update(index for index, _pin in hits)
-        narrowing = [(index, pin) for index, pin in hits if pin.pinned]
-        seen: set[tuple[Any, ...]] = set()
-        for _index, pin in narrowing or hits[:1]:
-            if pin.axes in seen:
-                continue
-            seen.add(pin.axes)
+        narrowing = [pin for _index, pin in hits if pin.pinned]
+        chosen = narrowing or [pin for _index, pin in hits[:1]]
+        for (mode, net, distro, filesystem, arch, vpn), pinned in _explicit_by_axes(
+            chosen
+        ).items():
             kept.append(
                 {
                     **row,
-                    "pin_mode": pin.mode,
-                    "pin_network": pin.network,
-                    "pin_distro": pin.distro,
-                    "pin_filesystem": pin.filesystem,
-                    "pin_architecture": pin.architecture,
-                    "pin_vpn": pin.vpn,
+                    "pin_mode": mode,
+                    "pin_network": net,
+                    "pin_distro": distro,
+                    "pin_filesystem": filesystem,
+                    "pin_architecture": arch,
+                    "pin_vpn": vpn,
+                    "pin_explicit": pinned,
                 }
             )
     for index, pin in enumerate(pins):

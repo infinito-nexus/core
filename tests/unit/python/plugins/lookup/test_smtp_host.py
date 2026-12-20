@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/distros.yml plugins/lookup/smtp_host.py utils/cache/yaml.py utils/distros.py utils/github/__init__.py utils/github/variant/__init__.py utils/github/variant/pools.py utils/networks/__init__.py utils/networks/lookup_context.py utils/roles/applications/__init__.py utils/roles/applications/services/__init__.py utils/roles/applications/services/registry.py utils/roles/categories.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/roles/meta_lookup.py utils/roles/validation/__init__.py utils/roles/validation/invokable.py utils/security/__init__.py utils/security/engine.py utils/templating/__init__.py utils/templating/vars.py utils/yaml_bootstrap.py
 """Unit tests for the smtp_host lookup plugin.
 
 Pins the SMTP endpoint matrix msmtp relays through: the configured relay in

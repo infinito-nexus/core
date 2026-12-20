@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
 import importlib.metadata
@@ -70,9 +71,9 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
         )
 
         modes: dict[str, Any] = {
-            "MODE_CLEANUP": True,
-            "MODE_ASSERT": True,
-            "MODE_DEBUG": True,
+            "CLEANUP": True,
+            "VALIDATE": True,
+            "DEBUG": True,
         }
 
         inventory_path = "/etc/inventories/github-ci/devices.yml"
@@ -80,9 +81,15 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
         allowed_apps = ["web-app-foo", "web-app-bar"]
         password_file = "/etc/inventories/github-ci/.password"
 
-        with unittest.mock.patch(
-            "cli.administration.deploy.dedicated.runner.assert_services_disabled_inventory_consistency_from_env"
-        ) as mock_services_disabled_guard:
+        with (
+            unittest.mock.patch(
+                "cli.administration.deploy.dedicated.runner.assert_services_disabled_inventory_consistency_from_env"
+            ) as mock_services_disabled_guard,
+            unittest.mock.patch(
+                "cli.administration.deploy.dedicated.runner.check_enabled",
+                return_value=True,
+            ),
+        ):
             runner.run_ansible_playbook(
                 repo_root=repo_root,
                 playbook_path=playbook_path,
@@ -105,7 +112,7 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
 
         self.assertFalse(
             was_called(["make", "clean"]),
-            "MODE_CLEANUP tidies the deployed system, so it must not git-clean "
+            "CLEANUP tidies the deployed system, so it must not git-clean "
             "the control checkout and delete the inventory being deployed",
         )
         self.assertTrue(was_called(["make", "setup"]), "Expected 'make setup'")
@@ -128,8 +135,11 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
             inv_calls,
             "Expected inventory validation call (... validate/__main__.py ...)",
         )
-        for _call_cmd, kw in inv_calls:
+        for call_cmd, kw in inv_calls:
             self.assertEqual(kw.get("cwd"), repo_root)
+            self.assertEqual(
+                call_cmd[call_cmd.index("--inventory-file") + 1], inventory_path
+            )
 
         self.assertGreaterEqual(len(calls), 1)
         last_cmd, last_kw = calls[-1]
@@ -151,7 +161,7 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
         modes_index = len(last_cmd) - 1 - last_cmd[::-1].index("-e")
         self.assertEqual(
             json.loads(last_cmd[modes_index + 1]),
-            {"MODE_CLEANUP": True, "MODE_ASSERT": True, "MODE_DEBUG": True},
+            {"CLEANUP": True, "VALIDATE": True, "DEBUG": True},
         )
 
         self.assertIn("--vault-password-file", last_cmd)
@@ -161,7 +171,7 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
 
         self.assertTrue(
             any(arg.startswith("-vvv") for arg in last_cmd),
-            "Expected at least -vvv because MODE_DEBUG=True",
+            "Expected at least -vvv because DEBUG=True",
         )
 
         self.assertNotIn("text", last_kw)
@@ -181,9 +191,9 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
         )
 
         modes: dict[str, Any] = {
-            "MODE_CLEANUP": False,
-            "MODE_ASSERT": False,
-            "MODE_DEBUG": False,
+            "CLEANUP": False,
+            "VALIDATE": False,
+            "DEBUG": False,
         }
 
         inventory_path = "/etc/inventories/github-ci/devices.yml"
@@ -194,7 +204,7 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
             "-e",
             "APPLICATIONS_WHITELIST=override-app",
             "-e",
-            "MODE_DEBUG=true",
+            "DEBUG=true",
         ]
 
         with unittest.mock.patch(
@@ -239,9 +249,9 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
         )
 
         modes: dict[str, Any] = {
-            "MODE_CLEANUP": False,
-            "MODE_ASSERT": False,
-            "MODE_DEBUG": False,
+            "CLEANUP": False,
+            "VALIDATE": False,
+            "DEBUG": False,
         }
 
         with (
@@ -281,7 +291,7 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
                 any("validate/__main__.py" in part for part in call_cmd)
                 for call_cmd, _kw in calls
             ),
-            "Inventory validation should be skipped when MODE_ASSERT is False",
+            "Inventory validation should be skipped when VALIDATE is False",
         )
 
     @unittest.mock.patch("subprocess.run")
@@ -304,9 +314,9 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
                 inventory_validator_path="/repo/cli/administration/inventory/validate/__main__.py",
                 inventory="/etc/inventories/github-ci/devices.yml",
                 modes={
-                    "MODE_CLEANUP": False,
-                    "MODE_ASSERT": True,
-                    "MODE_DEBUG": False,
+                    "CLEANUP": False,
+                    "VALIDATE": True,
+                    "DEBUG": False,
                 },
                 limit=None,
                 allowed_applications=None,
@@ -411,7 +421,7 @@ class TestDeployAnsiblePlaybook(unittest.TestCase):
                 playbook_path=f"{repo_root}/playbook.yml",
                 inventory_validator_path=f"{repo_root}/validate/__main__.py",
                 inventory=f"{repo_root}/devices.yml",
-                modes={"MODE_ASSERT": True},
+                modes={"VALIDATE": True},
                 skip_build=False,
             )
         self.assertEqual(ctx.exception.code, 1)

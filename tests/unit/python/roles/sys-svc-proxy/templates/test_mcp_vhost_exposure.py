@@ -1,3 +1,4 @@
+# covers: roles/sys-svc-proxy/** tests/unit/*/roles/sys-svc-proxy/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-nextcloud/meta/mcp.yml
 """An internal MCP surface is withdrawn from the edge under every spelling.
 
 The adapter exists to narrow an upstream's tool set, so a publicly routed

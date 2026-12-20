@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for the pure-Python networks renderer that backs the
 ``compose_networks`` and ``container_networks`` lookup plugins.
 
@@ -12,6 +13,7 @@ from __future__ import annotations
 
 import unittest
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks.render import render_compose_networks, render_container_networks
 
 from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
@@ -34,10 +36,9 @@ class TestRenderComposeNetworks(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("networks:", rendered)
-        self.assertIn("default:", rendered)
-        self.assertIn("driver: overlay", rendered)
-        self.assertNotIn("openresty:\n    external", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["default"]["driver"], "overlay")
+        self.assertNotIn("external", networks.get("openresty", {}))
 
     def test_provider_compose_falls_back_to_bridge(self):
         registry = {
@@ -57,8 +58,9 @@ class TestRenderComposeNetworks(unittest.TestCase):
             ),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("driver: bridge", rendered)
-        self.assertIn("subnet: 10.0.0.0/24", rendered)
+        default = load_yaml_str(rendered)["networks"]["default"]
+        self.assertEqual(default["driver"], "bridge")
+        self.assertEqual(default["ipam"]["config"], [{"subnet": "10.0.0.0/24"}])
 
     def test_svc_db_provider_suppresses_default_block(self):
         registry = {
@@ -76,9 +78,9 @@ class TestRenderComposeNetworks(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("mariadb:", rendered)
-        self.assertIn("external: true", rendered)
-        self.assertNotIn("default:", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["mariadb"], {"external": True})
+        self.assertNotIn("default", networks)
 
     def test_empty_own_entity_swarm_omits_name(self):
         rendered = render_compose_networks(
@@ -89,8 +91,9 @@ class TestRenderComposeNetworks(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("driver: overlay", rendered)
-        self.assertNotIn("name:", rendered)
+        default = load_yaml_str(rendered)["networks"]["default"]
+        self.assertEqual(default["driver"], "overlay")
+        self.assertNotIn("name", default)
 
     def test_node_local_swarm_container_networks_compose_shape(self):
         rendered = render_container_networks(
@@ -201,6 +204,61 @@ class TestRenderComposeNetworks(unittest.TestCase):
             "a bare 'networks:' key is not a list and compose refuses the file",
         )
 
+    def _proxied_sidecar(self, deployment_mode, **kwargs):
+        registry = {
+            "openresty": {
+                "role": "svc-prx-openresty",
+                "entity_name": "openresty",
+                "overlay": {
+                    "modes": ["swarm"],
+                    "topology": "shared_net",
+                    "consumer": {"kind": "web_facing"},
+                },
+            },
+            "loki": {
+                "role": "web-svc-loki",
+                "entity_name": "loki",
+                "overlay": {"modes": ["compose", "swarm"], "topology": "shared_net"},
+            },
+            "seaweedfs": {
+                "role": "web-svc-seaweedfs",
+                "entity_name": "seaweedfs",
+                "overlay": {"modes": ["compose", "swarm"], "topology": "shared_net"},
+            },
+        }
+        return render_container_networks(
+            application_id="web-svc-loki",
+            deployment_mode=deployment_mode,
+            registry=registry,
+            entity_name=_entity_name,
+            lookup_config=_const_lookup_config(
+                **{
+                    "services.seaweedfs.enabled": True,
+                    "services.seaweedfs.shared": True,
+                }
+            ),
+            lookup_database=_const_lookup_database(),
+            own_network_only=True,
+            provider_self_alias=False,
+            **kwargs,
+        )
+
+    def test_reverse_proxy_keeps_the_proxy_network_under_own_network_only(self):
+        rendered = self._proxied_sidecar("swarm", reverse_proxy=True)
+        self.assertIn("loki:", rendered)
+        self.assertIn("openresty:", rendered)
+        self.assertNotIn("seaweedfs:", rendered)
+        self.assertNotIn("aliases:", rendered)
+
+    def test_negative_control_own_network_only_drops_the_proxy_network(self):
+        self.assertNotIn("openresty:", self._proxied_sidecar("swarm"))
+
+    def test_reverse_proxy_adds_nothing_where_the_proxy_has_no_overlay(self):
+        self.assertEqual(
+            self._proxied_sidecar("compose", reverse_proxy=True),
+            self._proxied_sidecar("compose"),
+        )
+
     def test_node_local_swarm_renders_bridge(self):
         rendered = render_compose_networks(
             application_id="svc-runner",
@@ -227,9 +285,10 @@ class TestRenderComposeNetworks(unittest.TestCase):
             ),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("driver: bridge", rendered)
-        self.assertIn("subnet: 10.0.0.0/24", rendered)
-        self.assertNotIn("name:", rendered)
+        default = load_yaml_str(rendered)["networks"]["default"]
+        self.assertEqual(default["driver"], "bridge")
+        self.assertEqual(default["ipam"]["config"], [{"subnet": "10.0.0.0/24"}])
+        self.assertNotIn("name", default)
 
 
 if __name__ == "__main__":

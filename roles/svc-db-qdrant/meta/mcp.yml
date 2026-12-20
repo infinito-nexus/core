@@ -21,6 +21,8 @@ adapter:
   upstream_api_version: v1
   specification_path: roles/svc-db-qdrant/files/mcp/tools.json
   specification_sha256: sha256:5b813b2bd0f45749df501584d7db4c5cff5d3d188fcd0998e160521a654022f5
+  environment:
+    ADAPTER_UPSTREAM_KEY: read_only_api_key
 limits:
   request_bytes: 65536
   response_bytes: 1048576

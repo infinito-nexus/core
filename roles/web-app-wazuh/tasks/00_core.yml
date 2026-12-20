@@ -3,9 +3,8 @@
 
 - name: "🧩 load docker for {{ application_id }}"
   include_role:
-    name: sys-stk-backend
-  vars:
-    compose_handlers_flush: false
+    name: svc-stack
+    tasks_from: consumer/back.yml
 
 - name: "📁 Ensure {{ WAZUH_CERTS_DIR_HOST }} exists for the cert-generator bind mount"
   ansible.builtin.file:
@@ -20,6 +19,23 @@
     mode: "0644"
   notify: compose-up
 
+- name: "📥 Read the security and dashboard files a previous deploy left"
+  ansible.builtin.slurp: # nocheck: stack-host-consumer (delegated to STACK_HOST with run_once)
+    src: "{{ [WAZUH_INSTANCE_DIR, item] | path_join }}"
+  loop:
+    - roles_mapping.yml
+    - opensearch_dashboards.yml
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  register: wazuh_rendered_held
+  failed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📣 Report the managed security and dashboard settings the render overwrites"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/forms/drift.yml') }}"
+  vars:
+    forms_drift_current: "{{ wazuh_rendered_held.results | wazuh_rendered }}"
+
 - name: "📄 Render the Wazuh indexer security config and dashboard config"
   stack_host_template:
     src: "{{ item }}.j2"
@@ -29,6 +45,12 @@
     - config.yml
     - opensearch_dashboards.yml
   notify: compose-up
+
+- name: "📄 Record the applied role mappings for the next drift report"
+  stack_host_template:
+    src: roles_mapping.yml.j2
+    dest: "{{ [ WAZUH_INSTANCE_DIR, 'roles_mapping.yml' ] | path_join }}"
+    mode: "0600"
 
 - name: "📄 Render the per-service env files of Wazuh"
   stack_host_template:
@@ -44,6 +66,7 @@
   loop_control:
     label: "{{ item.src }}"
   notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📋 Copy the static Wazuh assets onto the stack host"
   when: IS_STACK_HOST | bool
@@ -67,45 +90,47 @@
     - IS_SWARM_MODE
 
 - name: "🔧 Set vm.max_map_count for the Wazuh indexer (OpenSearch requirement)"
-  ansible.posix.sysctl:
-    name: vm.max_map_count
-    value: "262144"
-    state: present
-    reload: true
-    sysctl_file: "{{ WAZUH_SYSCTL_CONF }}"
-  when: not (DOCKER_IN_CONTAINER | bool)
+  ansible.builtin.include_role:
+    name: sys-sysctl
+  vars:
+    sys_sysctl_owner: "{{ WAZUH_SYSCTL_OWNER }}"
+    sys_sysctl_parameters: "{{ WAZUH_SYSCTL_PARAMETERS }}"
 
 - name: "🔄 Flush compose-up before front-proxy can shadow application_id"
   ansible.builtin.meta: flush_handlers
 
 - name: "📂 Include front proxy for {{ application_id }}"
   include_role:
-    name: sys-stk-front-proxy
+    name: svc-stack
+    tasks_from: consumer/front.yml
+
+- name: "🔍 Resolve the Wazuh indexer hosting node + container id"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
   vars:
-    http_port: "{{ WAZUH_DASHBOARD_HTTP_PORT }}"
-    webserver_proxy_service_key: "{{ 'dashboard' if IS_SWARM_MODE else (application_id | entity_name) }}"
-    proxy_internal_port: "{{ WAZUH_DASHBOARD_INTERNAL_PORT if IS_SWARM_MODE else '' }}"
+    resolve_service_key: indexer
+    resolve_output_prefix: WAZUH_INDEXER
+    resolve_compose_cid: "{{ WAZUH_INDEXER_CONTAINER }}"
 
 - name: "⏳ Wait for Wazuh indexer to answer HTTPS requests (security plugin loaded)"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_cluster/health"
-    method: GET
-    validate_certs: false
-    status_code: [200, 401]
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  WAZUH_INDEXER_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+      container exec {{ WAZUH_INDEXER_LOCAL_CID | quote }}
+      {{ lookup('timeout', 30) | curl }} -k -o /dev/null -w '%{http_code}'
+      {{ (WAZUH_INDEXER_INTERNAL_API_URL ~ '/_cluster/health') | quote }}
   register: wazuh_indexer_ready
-  until: wazuh_indexer_ready is succeeded
+  until: (wazuh_indexer_ready.stdout | trim) in ['200', '401']
   retries: 60
   delay: 5
+  changed_when: false
+  delegate_to: "{{ WAZUH_INDEXER_HOST_NODE }}"
 
 - name: "🔍 Probe each Wazuh indexer account for a stale stored password"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_plugins/_security/authinfo"
-    method: GET
-    user: "{{ item.username }}"
-    password: "{{ item.password }}"
-    force_basic_auth: true
-    validate_certs: false
-    status_code: [200, 401]
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
+      {{ lookup('timeout', 30) | curl }} -k -o /dev/null -w '%{http_code}' -K -
+      {{ (WAZUH_INDEXER_INTERNAL_API_URL ~ '/_plugins/_security/authinfo') | quote }}
+    stdin: "user = {{ (item.username ~ ':' ~ item.password) | to_json(ensure_ascii=False) }}"
   loop:
     - username: "{{ WAZUH_INDEXER_MANAGER_USERNAME }}"
       password: "{{ WAZUH_INDEXER_MANAGER_PASSWORD }}"
@@ -116,8 +141,10 @@
   loop_control:
     label: "{{ item.username }}"
   register: wazuh_indexer_account_probe
+  until: (wazuh_indexer_account_probe.stdout | trim) in ['200', '401']
   retries: 30
   delay: 5
+  changed_when: false
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔑 Reconcile the stored password of every stale Wazuh indexer internal account"
@@ -127,7 +154,7 @@
       {{ WAZUH_INDEXER_PASSWORD_TOOL_PATH | quote }} --user {{ item.item.username | quote }} --stdin
       >/dev/null
     stdin: "{{ item.item.password }}"
-  loop: "{{ wazuh_indexer_account_probe.results | selectattr('status', 'equalto', 401) | list }}"
+  loop: "{{ wazuh_indexer_account_probe.results | selectattr('stdout', 'equalto', '401') | list }}"
   loop_control:
     label: "{{ item.item.username }}"
   register: wazuh_indexer_password_reconcile
@@ -138,34 +165,33 @@
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "✅ Confirm the indexer admin credentials of the inventory are live"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_cluster/health"
-    method: GET
-    user: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
-    password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
-    force_basic_auth: true
-    validate_certs: false
-    status_code: 200
-    return_content: true
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  WAZUH_INDEXER_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+      container exec -i {{ WAZUH_INDEXER_LOCAL_CID | quote }}
+      {{ lookup('timeout', 30) | curl }} -fS -k -H @-
+      {{ (WAZUH_INDEXER_INTERNAL_API_URL ~ '/_cluster/health') | quote }}
+    stdin: "Authorization: Basic {{ (WAZUH_INDEXER_ADMIN_USERNAME ~ ':' ~ WAZUH_INDEXER_ADMIN_PASSWORD) | b64encode }}"
   register: wazuh_indexer_health
   until: >-
-    wazuh_indexer_health.json is defined and
-    wazuh_indexer_health.json.status in ['green', 'yellow']
+    wazuh_indexer_health.rc == 0 and
+    (wazuh_indexer_health.stdout | from_json).status in ['green', 'yellow']
   retries: 30
   delay: 5
+  changed_when: false
+  delegate_to: "{{ WAZUH_INDEXER_HOST_NODE }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "👤 Remove the platform admin's basic-auth login before SSO takes over (SSO on)"
-  uri_retry:
-    url: "{{ WAZUH_INDEXER_SECURITY_API_URL }}/internalusers/{{ WAZUH_PLATFORM_ADMIN_USERNAME }}"
-    method: DELETE
-    user: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
-    password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
-    force_basic_auth: true
-    validate_certs: false
-    status_code: [200, 404]
+  ansible.builtin.shell:
+    cmd: >-
+      {{ WAZUH_INDEXER_SECURITY_CURL }} -X DELETE
+      {{ (WAZUH_INDEXER_SECURITY_API_URL ~ '/internalusers/' ~ WAZUH_PLATFORM_ADMIN_USERNAME) | quote }}
   register: wazuh_platform_admin_removed
-  changed_when: wazuh_platform_admin_removed.status == 200
+  until: wazuh_platform_admin_removed.stdout[-3:] in ['200', '404']
+  retries: 5
+  delay: 5
+  changed_when: wazuh_platform_admin_removed.stdout[-3:] == '200'
+  failed_when: wazuh_platform_admin_removed.stdout[-3:] not in ['200', '404']
   when: WAZUH_OIDC_ENABLED | bool
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
@@ -204,16 +230,17 @@
     msg: "{{ wazuh_api_passwords.stderr }}"
   when: wazuh_api_passwords.rc != 0
 
-- name: "🔐 Map the platform administrators onto the Wazuh API administrator role"
+- name: "🔐 Map the platform role groups onto the Wazuh API roles"
   include_tasks: 03_api_administrators.yml
 
 - name: "⏳ Wait for the Wazuh dashboard to finish its startup health checks"
-  uri_retry:
-    url: "http://{{ DOCKER_REACH_HOST }}:{{ WAZUH_DASHBOARD_HTTP_PORT }}/"
-    method: GET
-    follow_redirects: none
-    status_code: "{{ range(100, 500) | list }}"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
+      {{ lookup('timeout', 30) | curl }} -o /dev/null -w '%{http_code}'
+      {{ ('http://' ~ WAZUH_DASHBOARD_CONTAINER ~ ':' ~ WAZUH_DASHBOARD_INTERNAL_PORT ~ '/') | quote }}
   register: wazuh_dashboard_ready
-  until: wazuh_dashboard_ready is succeeded
+  until: (wazuh_dashboard_ready.stdout | trim | int) in range(100, 500)
   retries: 120
   delay: 5
+  changed_when: false

@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/filter/__init__.py plugins/filter/role_path_by_app_id.py plugins/lookup/compose_file_args.py utils/__init__.py utils/cache/__init__.py utils/cache/yaml.py utils/docker/__init__.py utils/docker/paths_utils.py utils/roles/__init__.py utils/roles/categories.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/templating/__init__.py utils/templating/jinja.py
 import importlib.util
 import tempfile
 import unittest
