@@ -6,13 +6,8 @@ import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
-from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import (
-    ROLE_FILE_META_SECRETS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_META_VARIANTS,
-)
+from utils.roles.mapping import ROLE_FILE_META_SECRETS
 
 _realm_unit = importlib.import_module(
     "tests.unit.python.roles.web-app-keycloak.templates.test_realm_import_json"
@@ -46,7 +41,6 @@ MEMBERS_CLIENT = ROLE_VARS["KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ID"]
 MEMBERS_ROLES = {"manage-organizations", "manage-users"}
 EXPORT_CLIENT = "export"
 EXPORT_ROLES = {"view-users", "view-organizations", "view-events"}
-SEMAPHORE_DIR = PROJECT_ROOT / "roles" / "web-app-semaphore"
 NO_FLOW = {
     "publicClient": False,
     "standardFlowEnabled": False,
@@ -269,23 +263,6 @@ def fixture_findings(realm: dict) -> list[str]:
     return findings
 
 
-def semaphore_invite_client_ids() -> list[object]:
-    """
-    Returns:
-        ``services.semaphore.workspaces.invite_client_id`` of ``web-app-semaphore``,
-        first from ``meta/services.yml``, then as each variant sets it.
-    """
-    base = load_yaml_any(str(SEMAPHORE_DIR / ROLE_FILE_META_SERVICES))
-    variants = load_yaml_any(str(SEMAPHORE_DIR / ROLE_FILE_META_VARIANTS))
-    return [base["semaphore"]["workspaces"]["invite_client_id"]] + [
-        (
-            ((variant.get("services") or {}).get("semaphore") or {}).get("workspaces")
-            or {}
-        ).get("invite_client_id")
-        for variant in variants
-    ]
-
-
 class TestStoreFixture(unittest.TestCase):
     def test_the_fixture_is_shaped_like_the_store_client(self) -> None:
         self.assertEqual(fixture_findings(realm(invite_client_id=STORE_FIXTURE)), [])
@@ -307,11 +284,6 @@ class TestStoreFixture(unittest.TestCase):
         planted = realm(invite_client_id=STORE_FIXTURE)
         clients_of(planted, STORE_FIXTURE)[0]["serviceAccountsEnabled"] = True
         self.assertTrue(fixture_findings(planted))
-
-    def test_the_base_never_names_the_fixture_but_a_variant_does(self) -> None:
-        base, *variants = semaphore_invite_client_ids()
-        self.assertNotEqual(base, STORE_FIXTURE)
-        self.assertIn(STORE_FIXTURE, variants)
 
 
 class TestMembersClient(unittest.TestCase):

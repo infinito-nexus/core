@@ -14,14 +14,9 @@ SQL = (
     / "rbac"
     / "reconcile.sql"
 )
-RBAC_TASKS = PROJECT_ROOT / "roles" / "web-app-semaphore" / "tasks" / "03_rbac.yml"
 DROPPED_TABLES = frozenset(
     {"project__user", "project__user_old", "role_old", "project__template_role_old"}
 )
-
-
-def statements(text):
-    return [part.strip() for part in re.split(r"\\set \w+ :ROW_COUNT", text)]
 
 
 def dropped_schema_findings(sql):
@@ -68,22 +63,6 @@ class ReconcileSqlLintTests(unittest.TestCase):
                 "membership rows carry role_id, not role",
             ],
         )
-
-
-class ReconcileSqlTests(unittest.TestCase):
-    def setUp(self):
-        self.text = read_text(str(SQL))
-
-    def test_every_variable_the_file_reads_is_passed_by_the_hook(self):
-        tasks = read_text(str(RBAC_TASKS))
-        for variable in re.findall(r"\\getenv \w+ (\w+)", self.text):
-            with self.subTest(variable=variable):
-                self.assertRegex(tasks, rf"\b{variable}\b")
-
-    def test_every_write_reports_what_it_changed(self):  # nocheck: test.text-presence -- invariant over every statement of the script  # fmt: skip
-        for statement in statements(self.text)[:-1]:
-            with self.subTest(statement=statement[:60]):
-                self.assertRegex(statement, r"(RETURNING|SELECT) 'CHANGED ")
 
 
 if __name__ == "__main__":

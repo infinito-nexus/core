@@ -46,14 +46,12 @@ statuses:
     description: "The role is on the roadmap without a working tasks tree, so nothing deploys it and no consumer can bind it yet."
     actions:
       - image-mirror
-      - version-update
   pre-alpha:
     description: "The role has scaffolding that may still break in obvious ways, so CI does not deploy it and consumers must not rely on it."
     predecessors:
       - planned
     actions:
       - image-mirror
-      - version-update
   alpha:
     description: "The role deploys end-to-end with at least a smoke-level Playwright spec, but neither the deploy nor the spec is production-grade."
     predecessors:

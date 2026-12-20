@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Swarm service logs need a manager. On a worker this reports that it cannot
+# measure and returns success, because the manager in the same round does.
+#
+# Args:
+#   $1                      seconds left to wait for the record to reach the log
+# Env (rendered into test.env from test-e2e-cli/templates/mcp/test.env.j2):
+#   MCP_SIDECAR_SERVICE     swarm service name, or compose container name
+#   MCP_DEPLOYMENT_MODE     compose | swarm
+#   MCP_AUDIT_CONSUMER      the consumer the audit record must name
+#   MCP_READ_TOOL           the tool the contract probe called, empty for none
+#   MCP_CORRELATION_ID      the X-Correlation-Id the contract probe sent (run.sh)
+set -euo pipefail
+
+budget="${1:?}"
+: "${MCP_SIDECAR_SERVICE:?}"
+: "${MCP_DEPLOYMENT_MODE:?}"
+: "${MCP_AUDIT_CONSUMER:?}"
+: "${MCP_READ_TOOL?}"
+: "${MCP_CORRELATION_ID:?}"
+
+SLEEP_SECONDS=5
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ -z "${MCP_READ_TOOL}" ]]; then
+    echo "SKIP: no read probe is declared, so the contract probe made no audited call"
+    exit 0
+fi
+
+sidecar_log() {
+    if [[ "${MCP_DEPLOYMENT_MODE}" == "swarm" ]]; then
+        container service logs --raw "${MCP_SIDECAR_SERVICE}" 2>/dev/null
+    else
+        container logs "${MCP_SIDECAR_SERVICE}" 2>/dev/null
+    fi
+}
+
+if [[ "${MCP_DEPLOYMENT_MODE}" == "swarm" ]] && ! container node ls >/dev/null 2>&1; then
+    echo "SKIP: not a swarm manager, the manager of this round reads the audit log instead"
+    exit 0
+fi
+
+while :; do
+    if out="$(sidecar_log | python3 "${here}/audit.py" 2>&1)"; then
+        echo "${out}"
+        exit 0
+    fi
+    if [[ "${out}" == *REJECTED* || ${SECONDS} -ge ${budget} ]]; then
+        echo "${out}" >&2
+        exit 1
+    fi
+    sleep "${SLEEP_SECONDS}"
+done
