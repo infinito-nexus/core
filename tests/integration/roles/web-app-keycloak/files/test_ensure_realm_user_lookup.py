@@ -14,6 +14,8 @@ BIBER_ID = "11111111-1111-1111-1111-111111111111"
 ABIBER_ID = "00000000-0000-0000-0000-000000000000"
 NEW_ID = "22222222-2222-2222-2222-222222222222"
 MARK = "infinito_managed"
+PASSWORD_ID = "33333333-3333-3333-3333-333333333333"
+OTP_ID = "44444444-4444-4444-4444-444444444444"
 
 STUB = f"""#!{sys.executable}
 import json, os, sys
@@ -37,10 +39,17 @@ if os.environ.get("STUB_FAIL_RESET") and args[1].endswith("/reset-password"):
 marks = {{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
 path = args[1].split("/")
 owner = next((u for u in state["users"] if len(path) > 2 and u["id"] == path[1]), None)
+if os.environ.get("STUB_NOISE") and args[0] == "get":
+    print("[0.001s][warning][os,thread] Failed to start the native thread")
 if args[0] == "get" and path[0] == "realms":
     print(os.environ.get("STUB_REGISTRATION", "false"))
 elif owner is not None and path[2] == "logout":
     owner["sessions"] = 0
+elif owner is not None and path[2] == "credentials" and args[0] == "get":
+    for factor in owner.get("credentials", []):
+        print(",".join([factor["id"], factor["type"]]))
+elif owner is not None and path[2] == "credentials" and args[0] == "delete":
+    owner["credentials"].remove(next(c for c in owner["credentials"] if c["id"] == path[3]))
 elif owner is not None and path[2] == "federated-identity" and args[0] == "get":
     print("\\n".join(owner.get("links", [])))
 elif owner is not None and path[2] == "federated-identity" and args[0] == "delete":
@@ -251,6 +260,40 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         )
         self.assertIn(f"attributes.{MARK}=true", steps[mark])
         self.assertEqual(sum("reset-password" in s for s in steps), 1)
+
+    def test_adoption_removes_every_credential_but_the_password(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "credentials": [
+                    {"id": PASSWORD_ID, "type": "password"},
+                    {"id": OTP_ID, "type": "otp"},
+                ],
+            }
+        ]
+        result, _ = self._run(users)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.users[0]["credentials"], [{"id": PASSWORD_ID, "type": "password"}]
+        )
+
+    def test_kcadm_noise_does_not_block_adoption_in_a_closed_realm(self) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "links": ["github"],
+                "credentials": [{"id": OTP_ID, "type": "otp"}],
+            }
+        ]
+        result, _ = self._run(users, STUB_NOISE="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.users[0]["links"], [])
+        self.assertEqual(self.users[0]["credentials"], [])
+        self.assertTrue(self._marked(BIBER_ID))
 
     def test_an_unverified_account_is_refused_while_registration_is_open(
         self,

@@ -74,7 +74,7 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
       exit 1
     fi
     if [ "$(printf "%s" "$ROW" | cut -d, -f4)" != true ]; then
-      REGISTRATION="$($KCADM get "realms/$REALM" --fields registrationAllowed --format csv --noquotes)"
+      REGISTRATION="$($KCADM get "realms/$REALM" --fields registrationAllowed --format csv --noquotes | tail -n 1)"
       if [ "$REGISTRATION" != false ]; then
         echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: its email is unverified and the realm allows self-registration; verify the account and set $MANAGED=true on it, or delete it" >&2
         exit 1
@@ -105,12 +105,17 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
     $KCADM update "users/$USER_ID" -r "$REALM" -s "enabled=false"
     printf "%s" "$CREDENTIAL" \
       | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
-    PROVIDERS="$($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes)"
+    FACTORS="$($KCADM get "users/$USER_ID/credentials" -r "$REALM" --fields id,type --format csv --noquotes \
+      | awk -F, "\$2 != \"password\" && \$1 ~ /^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+\$/ { print \$1 }")"
+    for FACTOR in $FACTORS; do
+      $KCADM delete "users/$USER_ID/credentials/$FACTOR" -r "$REALM"
+    done
+    PROVIDERS="$($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes | awk "!/^\[/")"
     for PROVIDER in $PROVIDERS; do
       $KCADM delete "users/$USER_ID/federated-identity/$PROVIDER" -r "$REALM"
     done
     $KCADM create "users/$USER_ID/logout" -r "$REALM"
-    echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): password replaced, linked identity providers removed, sessions ended"
+    echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): password replaced, other credentials and linked identity providers removed, sessions ended"
   fi
 
   $KCADM update users/$USER_ID -r "$REALM" \
