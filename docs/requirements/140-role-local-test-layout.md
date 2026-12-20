@@ -19,8 +19,8 @@ As a contributor changing one role, I want every test that concerns only that ro
 3. **Unit-test duty for `py`, `php`, `js`, `rb`, `sh` and script templates `*.<ext>.j2`, existing gaps on a shrink-only baseline.** Shell is tested through pytest with a subprocess. Rejected: excluding templates, a hard fail without baseline, bats for shell.
 4. **E2E moves to `tests/e2e/playwright/` and `tests/e2e/cli/`.** Rejected: keeping them under `files/`, which splits a role's tests across two places.
 5. **Selector first, then `git mv` per kind.** The move lands after [141](141-fingerprint-test-selection-with-passledger.md) is integrated. Rejected: moving first, role by role, big bang in one commit.
-6. **Hard cut without a freeze.** The move lands and the lint forbidding the old locations is active at once; open branches resolve their conflicts at their next merge. Rejected: a transition period collecting both locations, a freeze window.
-7. **Delivery as patches on the IAM head to Stage 2.0.** Work happens in the side clone `feature/tests-role-local-passledger` on `feature/iam-profile-rbac`; no own branch is pushed. Rejected: an own branch with a PR against IAM, waiting for IAM to reach main.
+6. **Hard cut without a freeze, guarded by permanent layout tests written first.** The move lands and the lints are active at once; open branches resolve their conflicts at their next merge. A test another branch adds at an old location after the move raises no git conflict, so permanent lints catch it and name the new path (operator pick on decision 8f3690e7, 2026-12-20). The lints cover every rule that stays fast: old locations, the kind and language grammar below `roles/<role>/tests/`, references to old paths, and `covers:` lines naming another role. Rejected: a transition period collecting both locations, a freeze window, transition lints removed after a deadline.
+7. **Delivery as one collective pull request against `main`.** Work happens in the side clone `feature/tests-role-local` on `main`; one commit per step (layout tests, move, runners, lints) keeps the review and `git log --follow` readable (operator pick on decision fd738b2a, 2026-12-20). Rejected: patches to Stage 2.0 on the IAM head, which reached `main`; one pull request per kind.
 
 ## Approach
 
@@ -53,7 +53,7 @@ flowchart TD
     end
     LF -- "👍 fits" --> D1
     subgraph D["🏁 4 · Hand-over"]
-        D1["🧹 kvb-code-clean, review, make quality-high via queue"] --> D2["📨 Patch bundle to Stage 2.0 by radio call"]
+        D1["🧹 kvb-code-clean, review, make quality-high via queue"] --> D2["📨 One collective pull request against main"]
         D2 --> D3["📢 Newsletter to all agents: old test paths are gone"]
     end
 ```
@@ -85,7 +85,7 @@ flowchart TD
 ### Hand-over
 
 - [ ] `make quality-high` is green on the exact sidetree head, run through `queue.py hold`.
-- [ ] Stage 2.0 confirmed by radio that the patch bundle is on `feature/iam-profile-rbac`.
+- [ ] One pull request against `main` carries the whole move, and its CI is green.
 - [ ] A radio newsletter told every agent the old paths and the new ones on the day the move landed.
 
 ### Tests
@@ -94,6 +94,6 @@ flowchart TD
   - [ ] The move script's classifier has a test with one single-role path, one cross-role path and one path whose segment names no existing role.
   - [ ] The layout lint has a test with a fixture tree holding one misplaced single-role test and one misplaced cross-role test, and fails on each.
 - **Integration**
-  - [ ] `make test` on the sidetree head is green with the moved tree, and the per-suite collected counts equal those of the base `354dbe50313071efc8f5205a3d68ce8af7fb9981`.
+  - [ ] `make test` on the sidetree head is green with the moved tree, and the per-suite collected counts equal those of the base `7403fdf3fec1b9270537e87cb657e35145a88d8a`, the `main` commit the move starts from.
 - **E2E**
   - [ ] The fork CI run of the delivered IAM head shows a Playwright spec of one moved role with a `✓` line, read from `tests/e2e/playwright/`.

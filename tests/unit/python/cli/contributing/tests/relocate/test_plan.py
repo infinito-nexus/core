@@ -1,0 +1,101 @@
+import unittest
+
+from cli.contributing.tests.relocate.plan import (
+    CollisionError,
+    deepen,
+    depth,
+    moves,
+    retarget,
+)
+
+ROLES = frozenset({"svc-net-tor", "web-app-keycloak"})
+
+
+class TestMoves(unittest.TestCase):
+    def test_moves_single_role_tests_and_leaves_cross_role_ones(self):
+        plan = moves(
+            [
+                "tests/integration/roles/svc-net-tor/test_torrc.py",
+                "tests/integration/roles/meta/test_naming.py",
+                "roles/web-app-keycloak/files/playwright/playwright.spec.js",
+            ],
+            ROLES,
+        )
+        self.assertEqual(
+            plan,
+            {
+                "tests/integration/roles/svc-net-tor/test_torrc.py": "roles/svc-net-tor/tests/integration/python/test_torrc.py",
+                "roles/web-app-keycloak/files/playwright/playwright.spec.js": "roles/web-app-keycloak/tests/e2e/playwright/playwright.spec.js",
+            },
+        )
+
+    def test_a_target_that_exists_is_a_collision(self):
+        with self.assertRaises(CollisionError):
+            moves(
+                [
+                    "tests/lint/roles/svc-net-tor/test_a.py",
+                    "roles/svc-net-tor/tests/lint/python/test_a.py",
+                ],
+                ROLES,
+            )
+
+
+class TestDeepen(unittest.TestCase):
+    def test_depth_counts_the_extra_levels(self):
+        self.assertEqual(
+            depth(
+                "tests/lint/roles/r/test_a.py", "roles/r/tests/lint/python/test_a.py"
+            ),
+            1,
+        )
+
+    def test_python_root_climb_grows(self):
+        self.assertEqual(
+            deepen("ROOT = Path(__file__).resolve().parents[4]\n", ".py", 1),
+            "ROOT = Path(__file__).resolve().parents[5]\n",
+        )
+
+    def test_php_root_climb_grows(self):
+        self.assertEqual(
+            deepen("dirname(__DIR__, 6)", ".php", 1), "dirname(__DIR__, 7)"
+        )
+
+    def test_javascript_root_climb_grows(self):
+        self.assertEqual(
+            deepen('path.resolve(__dirname, "../../roles")', ".js", 1),
+            'path.resolve(__dirname, "../../../roles")',
+        )
+
+    def test_no_move_down_keeps_the_text(self):
+        self.assertEqual(deepen("parents[4]", ".py", 0), "parents[4]")
+
+
+class TestRetarget(unittest.TestCase):
+    def setUp(self):
+        self.plan = {
+            "tests/integration/roles/svc-net-tor/sub/test_a.py": "roles/svc-net-tor/tests/integration/python/sub/test_a.py",
+            "roles/web-app-keycloak/files/playwright/spec.js": "roles/web-app-keycloak/tests/e2e/playwright/spec.js",
+        }
+
+    def test_rewrites_a_directory_reference(self):
+        self.assertEqual(
+            retarget(
+                "make test test_paths=tests/integration/roles/svc-net-tor/sub",
+                self.plan,
+            ),
+            "make test test_paths=roles/svc-net-tor/tests/integration/python/sub",
+        )
+
+    def test_rewrites_a_file_reference(self):
+        self.assertEqual(
+            retarget("see roles/web-app-keycloak/files/playwright/spec.js", self.plan),
+            "see roles/web-app-keycloak/tests/e2e/playwright/spec.js",
+        )
+
+    def test_leaves_a_longer_role_name_alone(self):
+        text = "tests/integration/roles/svc-net-tor-bridge/sub/test_b.py"
+        self.assertEqual(retarget(text, self.plan), text)
+
+
+if __name__ == "__main__":
+    unittest.main()
