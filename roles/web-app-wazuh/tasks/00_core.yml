@@ -207,16 +207,19 @@
 - name: "🔑 Reconcile the stored Server API password of every Wazuh API user"
   ansible.builtin.shell:
     cmd: >-
+      IFS= read -r WAZUH_API_USERS
+      || { echo '[FAIL] no Wazuh API user line arrived on stdin.' >&2; exit 1; };
+      : "${WAZUH_API_USERS:?arrived empty on stdin}" && export WAZUH_API_USERS &&
       container exec -i
       -e WAZUH_API_CA
       -e WAZUH_API_USERS
       {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
       {{ WAZUH_MANAGER_PYTHON }} -
-    stdin: "{{ lookup('file', 'python/rbac_passwords.py') }}"
+    stdin: |-
+      {{ {WAZUH_API_USERNAME: WAZUH_API_PASSWORD, WAZUH_WUI_USERNAME: WAZUH_WUI_PASSWORD} | to_json }}
+      {{ lookup('file', 'python/rbac_passwords.py') }}
   environment:
     WAZUH_API_CA: "{{ WAZUH_MANAGER_API_CA }}"
-    WAZUH_API_USERS: >-
-      {{ {WAZUH_API_USERNAME: WAZUH_API_PASSWORD, WAZUH_WUI_USERNAME: WAZUH_WUI_PASSWORD} | to_json }}
   register: wazuh_api_passwords
   changed_when: wazuh_api_passwords.stdout == 'CHANGED'
   failed_when: false

@@ -2,6 +2,9 @@
 - name: "🔐 Grant the Wazuh API role '{{ item.api_role }}' to its platform backend roles"
   ansible.builtin.shell:
     cmd: >-
+      IFS= read -r API_PASSWORD
+      || { echo '[FAIL] no Wazuh API password line arrived on stdin.' >&2; exit 1; };
+      : "${API_PASSWORD:?arrived empty on stdin}" && export API_PASSWORD &&
       container exec -i
       -e API_USERNAME
       -e API_PASSWORD
@@ -11,10 +14,11 @@
       -e WAZUH_RBAC_API_ROLE
       {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
       {{ WAZUH_MANAGER_PYTHON }} -
-    stdin: "{{ lookup('file', 'python/api_administrators.py') }}"
+    stdin: |-
+      {{ WAZUH_API_PASSWORD }}
+      {{ lookup('file', 'python/api_administrators.py') }}
   environment:
     API_USERNAME: "{{ WAZUH_API_USERNAME }}"
-    API_PASSWORD: "{{ WAZUH_API_PASSWORD }}"
     WAZUH_API_CA: "{{ WAZUH_MANAGER_API_CA }}"
     WAZUH_RBAC_RULE_NAME: "{{ item.rule }}"
     WAZUH_RBAC_BACKEND_ROLES: "{{ item.backend_roles | to_json }}"
