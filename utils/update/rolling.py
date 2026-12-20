@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from utils.annotations.suppress import is_suppressed_at, marker_reason
@@ -17,14 +18,23 @@ ROLLING = "rolling"
 MODES = (FIXED, ROLLING)
 PINS_FLAG = "--pins"
 MIN_REASON_CHARS = 10
+_COMMIT_PART = re.compile(r"(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}")
 
 
 class LocatedPin(Protocol):
     @property
-    def config_path(self) -> Path: ...
+    def config_path(self) -> Path:
+        """
+        Returns:
+            the file that carries the pin.
+        """
 
     @property
-    def line(self) -> int: ...
+    def line(self) -> int:
+        """
+        Returns:
+            the 1-based line of the pin.
+        """
 
 
 PinT = TypeVar("PinT", bound=LocatedPin)
@@ -112,16 +122,25 @@ def select(entries: Iterable[PinT], pins: str) -> list[PinT]:
     ]
 
 
+def _names_a_commit(tag: str) -> bool:
+    return any(_COMMIT_PART.fullmatch(part) for part in tag.split("-"))
+
+
 def release_tags(tags: Iterable[str], pinned: str) -> list[str]:
     """
     Args:
-        tags: every tag the pin's upstream publishes.
-        pinned: the pinned value; one that is no version has no flavor, so
-            only plain release numbers count for it, never a channel- or
-            commit-shaped tag such as ``sha-7883e13`` or ``rust-26.04-dev``.
+        tags: every tag the pin's upstream publishes; one naming a commit,
+            such as ``sha-7883e13``, is a build and never a release.
+        pinned: the pinned value; one that is no version or names a commit
+            has no flavor, so only plain release numbers count for it, never
+            a channel-shaped tag such as ``rust-26.04-dev``.
     """
-    flavor = version_flavor(pinned)
-    return [tag for tag in tags if is_semver(tag) and version_flavor(tag) == flavor]
+    flavor = "" if _names_a_commit(pinned) else version_flavor(pinned)
+    return [
+        tag
+        for tag in tags
+        if is_semver(tag) and not _names_a_commit(tag) and version_flavor(tag) == flavor
+    ]
 
 
 def add_pins_argument(parser: argparse.ArgumentParser) -> None:

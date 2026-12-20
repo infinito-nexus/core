@@ -45,7 +45,7 @@ bigbluebutton:
   enabled: true
   shared: true
   repository: https://github.com/bigbluebutton/docker.git
-  ref: v3.0.39 # nocheck: rolling -- branch checkout named after the release, follows the branch tip
+  ref: v3.0.39
   ref_kind: branch
   update:
     key: ref

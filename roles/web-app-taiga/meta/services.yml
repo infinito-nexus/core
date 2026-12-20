@@ -52,9 +52,9 @@ taiga:
   # nocheck: default-placement-manager  embedded rabbitmq engine state; node-local in swarm
   placement: manager
   repository: https://github.com/taigaio/taiga-docker
-  ref: main # nocheck: rolling -- branch checkout of taiga-docker, follows the branch tip
-  ref_kind: branch
-  version: latest # nocheck: rolling -- tag of the taiga images the taiga-docker main branch runs
+  ref: 6.9.0
+  ref_kind: tag
+  version: latest # nocheck: rolling -- tag of the taiga images the taiga-docker checkout runs
   min_storage: 10GB
   cpus: "1.0"
   mem_reservation: 1g

@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import yaml
+
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -93,6 +95,28 @@ def suppressed_ref_lines(config_path: Path) -> set[int]:
     return suppressed
 
 
+def _ref_key_lines(
+    node: yaml.Node, path: tuple[str, ...]
+) -> Iterator[tuple[tuple[str, ...], int]]:
+    """Args:
+        node: a composed YAML node.
+        path: path segments of *node*, built like :func:`_walk` builds them.
+
+    Yields:
+        ``(entity_path, 1-indexed line of its ref: key)`` for every mapping
+        under *node* that has a ``ref`` key.
+    """
+    if isinstance(node, yaml.MappingNode):
+        for key, value in node.value:
+            if key.value == "ref":
+                yield (path, key.start_mark.line + 1)
+            elif key.value != "repository":
+                yield from _ref_key_lines(value, (*path, str(key.value)))
+    elif isinstance(node, yaml.SequenceNode):
+        for index, item in enumerate(node.value):
+            yield from _ref_key_lines(item, (*path, f"[{index}]"))
+
+
 def located_refs(config_path: Path, entity_prefix: tuple[str, ...]) -> list[LocatedRef]:
     """Args:
         config_path: YAML file to read.
@@ -100,25 +124,19 @@ def located_refs(config_path: Path, entity_prefix: tuple[str, ...]) -> list[Loca
             addon's entries stay distinguishable from a service's.
 
     Returns:
-        Every declaration whose ``ref:`` line is found, refs of equal value
-        paired with their lines in file order.
+        Every declaration, each with the line of its own ``ref:`` key.
     """
     data = load_yaml_any(str(config_path), default_if_missing=None)
     if not isinstance(data, dict):
         return []
 
-    ref_line_index: dict[str, list[int]] = {}
-    for line_no, ref_value in _ref_lines(read_text(str(config_path)).splitlines()):
-        ref_line_index.setdefault(ref_value, []).append(line_no)
-
-    located: list[LocatedRef] = []
-    for entity_path, repo, ref, entity in _walk(data, entity_prefix):
-        candidates = ref_line_index.get(ref) or []
-        if candidates:
-            located.append(
-                LocatedRef(entity_path, repo, ref, entity, candidates.pop(0))
-            )
-    return located
+    root = yaml.compose(read_text(str(config_path)), Loader=yaml.SafeLoader)
+    lines = dict(_ref_key_lines(root, entity_prefix))
+    return [
+        LocatedRef(entity_path, repo, ref, entity, lines[entity_path])
+        for entity_path, repo, ref, entity in _walk(data, entity_prefix)
+        if entity_path in lines
+    ]
 
 
 def ref_moves(ref: str, entity: dict) -> bool:

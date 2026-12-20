@@ -5,12 +5,11 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml
 from utils.docker.image.discovery import iter_compose_images, iter_role_images
 from utils.docker.image.pin import REF, pin_class
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.update import source
-from utils.update.base import declares_source
+from utils.update.base import declares_source, is_semver
 from utils.update.docker import (
     _entry_image,
     compose_files,
@@ -20,7 +19,12 @@ from utils.update.docker import (
 from utils.update.docker.compose import _compose_image_lines
 from utils.update.docker.selection import version_lines
 from utils.update.ref_pins import iter_declaration_files, located_refs, ref_moves
-from utils.update.repository import git_ls_remote_tags
+from utils.update.repository import (
+    git_ls_remote_tags,
+    is_commit_sha,
+    latest_release,
+    release_contains,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -44,8 +48,8 @@ class Pin:
         moving: whether the value names something its upstream moves under
             it: no semver, a branch, or an image tag that is neither a
             version nor a digest.
-        tags: lists the versions the pin's upstream publishes; it reads the
-            network.
+        tags: lists the versions the pin's upstream publishes, for a commit
+            only a release that contains it; it reads the network.
     """
 
     kind: str
@@ -59,6 +63,19 @@ class Pin:
 def _is_template(value: str) -> bool:
     stripped = value.strip()
     return stripped.startswith("{{") and stripped.endswith("}}")
+
+
+def releases_containing(url: str, sha: str) -> list[str]:
+    """Args:
+        url: the upstream repository.
+        sha: the pinned commit.
+
+    Returns:
+        The upstream's newest release when it contains *sha*, else nothing,
+        so a commit ahead of every release has no release to move to.
+    """
+    newest = latest_release(git_ls_remote_tags(url))
+    return [newest] if newest and release_contains(url, sha, newest) else []
 
 
 def repository_pins(repo_root: Path) -> list[Pin]:
@@ -75,6 +92,11 @@ def repository_pins(repo_root: Path) -> list[Pin]:
         for ref in located_refs(config_path, prefix):
             if _is_template(ref.ref) or declares_source(ref.entity, "ref"):
                 continue
+            tags = (
+                functools.partial(releases_containing, ref.repository, ref.ref)
+                if is_commit_sha(ref.ref)
+                else functools.partial(git_ls_remote_tags, ref.repository)
+            )
             pins.append(
                 Pin(
                     kind=REPOSITORY,
@@ -82,7 +104,7 @@ def repository_pins(repo_root: Path) -> list[Pin]:
                     line=ref.line,
                     value=ref.ref,
                     moving=ref_moves(ref.ref, ref.entity),
-                    tags=functools.partial(git_ls_remote_tags, ref.repository),
+                    tags=tags,
                 )
             )
     return pins
@@ -150,20 +172,14 @@ def compose_pins(repo_root: Path, tracked: Iterable[str]) -> list[Pin]:
     return pins
 
 
-def _source_moves(entry: source.VersionSourceEntry) -> bool:
-    entity: object = {}
-    if not entry.addon and entry.key == source.REF_KEY:
-        entity = (load_yaml(str(entry.config_path)) or {}).get(entry.entity)
-    return ref_moves(entry.current, entity if isinstance(entity, dict) else {})
-
-
 def source_pins(repo_root: Path) -> list[Pin]:
     """Args:
         repo_root: repository root holding ``roles/``.
 
     Returns:
-        Every pin that names its upstream in an ``update:`` block; a ``ref``
-        of a branch moves like a repository pin.
+        Every pin that names its upstream in an ``update:`` block. Its source
+        writes the value, so a release number stays fixed even on a branch
+        named after it and moves with the pins sharing that source.
     """
     return [
         Pin(
@@ -171,7 +187,7 @@ def source_pins(repo_root: Path) -> list[Pin]:
             path=entry.config_path,
             line=entry.line,
             value=entry.current,
-            moving=_source_moves(entry),
+            moving=not is_semver(entry.current),
             tags=functools.partial(source.candidates, entry, repo_root),
         )
         for entry in source.collect_entries(repo_root)

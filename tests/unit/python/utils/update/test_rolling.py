@@ -11,7 +11,7 @@ from pathlib import Path
 
 from tests.unit.python.utils.update.test_docker_compose import _registry, _write
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
-from utils.update import docker, rolling
+from utils.update import docker, inventory, rolling
 from utils.update.docker.selection import version_lines
 from utils.update.inventory import IMAGE, REPOSITORY, SOURCE, iter_pins
 
@@ -132,10 +132,29 @@ class TestReleaseTags(unittest.TestCase):
             ),
         )
 
+    def test_a_commit_build_is_no_release_even_for_a_commit_pin(self) -> None:
+        self.assertEqual(
+            (
+                rolling.release_tags(["sha-7883e13", "sha-1abdca4"], "sha-7883e13"),
+                rolling.release_tags(["sha-1abdca4", "0.3.3"], "sha-7883e13"),
+            ),
+            ([], ["0.3.3"]),
+        )
+
 
 class TestVersionLines(unittest.TestCase):
     def test_only_a_service_level_version_key_is_found(self) -> None:
         self.assertEqual(version_lines(SERVICES.splitlines()), {"app": 3, "db": 12})
+
+    def test_a_service_indented_by_four_spaces_is_found_too(self) -> None:
+        lines = [
+            "app:",
+            "    image: nginx",
+            "    multi_proxy:",
+            "      version: 9.9.9",
+            "    version: latest",
+        ]
+        self.assertEqual(version_lines(lines), {"app": 5})
 
 
 class TestInventory(unittest.TestCase):
@@ -155,8 +174,41 @@ class TestInventory(unittest.TestCase):
                 (IMAGE, 3, "latest", True),
                 (IMAGE, 12, "16.4", False),
                 (REPOSITORY, 5, "main", True),
-                (SOURCE, 17, "v3.0.39", True),
+                (SOURCE, 17, "v3.0.39", False),
             ],
+        )
+
+    def _commit_pin_tags(self, contains: bool) -> list[str]:
+        sha = "9776c1d021696e5bfdb8857093b8434063bc6ae1"
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            config = root / "roles" / "web-app-example" / ROLE_FILE_META_SERVICES
+            config.parent.mkdir(parents=True)
+            config.write_text(
+                f"app:\n  repository: https://example.test/app.git\n  ref: {sha}\n",
+                encoding="utf-8",
+            )
+            with (
+                mock.patch.object(
+                    inventory,
+                    "git_ls_remote_tags",
+                    return_value=["v0.7.0", "v0.8.0", "v0.9.0-rc.1"],
+                ),
+                mock.patch.object(
+                    inventory, "release_contains", return_value=contains
+                ) as release_contains,
+            ):
+                (pin,) = iter_pins(root, [])
+                tags = pin.tags()
+        release_contains.assert_called_once_with(
+            "https://example.test/app.git", sha, "v0.8.0"
+        )
+        return tags
+
+    def test_a_commit_pin_counts_only_a_release_that_contains_it(self) -> None:
+        self.assertEqual(
+            (self._commit_pin_tags(True), self._commit_pin_tags(False)),
+            (["v0.8.0"], []),
         )
 
 

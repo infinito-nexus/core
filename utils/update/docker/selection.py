@@ -22,18 +22,24 @@ def version_lines(lines: Sequence[str]) -> dict[str, int]:
 
     Returns:
         Each top-level service mapped to the 1-indexed line of its own
-        ``version:`` key.
+        ``version:`` key, at whatever indent the service's first key sets.
     """
     found: dict[str, int] = {}
     service: str | None = None
+    field_indent: int | None = None
     for number, line in enumerate(lines, start=1):
         match = KEY_RE.match(line)
         if match is None:
             continue
         indent = len(match.group("indent"))
         if indent == 0:
-            service = match.group("key")
-        elif service is not None and indent == 2 and match.group("key") == "version":
+            service, field_indent = match.group("key"), None
+            continue
+        if service is None:
+            continue
+        if field_indent is None:
+            field_indent = indent
+        if indent == field_indent and match.group("key") == "version":
             found.setdefault(service, number)
     return found
 

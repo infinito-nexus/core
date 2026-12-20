@@ -12,8 +12,6 @@ from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_META_SERVICES
 from utils.update import repository as module
 from utils.update import rolling
 from utils.update.ref_pins import (
-    located_refs,
-    ref_moves,
     suppressed_ref_lines,
     walk_repo_ref_pairs,
 )
@@ -789,33 +787,6 @@ class TestRollingSplit(unittest.TestCase):
             _write_role(root, ROLLING_AND_FIXED)
             with self.assertRaises(ValueError):
                 _find_in(root, _LsRemote(), _Contains(answer=None), "nightly")
-
-
-class TestLocatedRefs(unittest.TestCase):
-    def test_branches_and_moving_refs_are_located_with_their_line(self) -> None:
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = Path(tmpdir)
-            config = _write_role(
-                root,
-                "branch:\n"
-                "  repository: https://example.test/branch.git\n"
-                "  ref: main\n"
-                "release:\n"
-                "  repository: https://example.test/release.git\n"
-                "  ref: v3.0.39\n"
-                "  ref_kind: branch\n"
-                "tag:\n"
-                "  repository: https://example.test/tag.git\n"
-                "  ref: v1.0.0\n",
-            )
-            found = [
-                (ref.entity_path, ref.line, ref_moves(ref.ref, ref.entity))
-                for ref in located_refs(config, ())
-            ]
-        self.assertEqual(
-            found,
-            [(("branch",), 3, True), (("release",), 6, True), (("tag",), 10, False)],
-        )
 
 
 if __name__ == "__main__":
