@@ -1,3 +1,4 @@
+# covers: plugins/filter/has/domain.py
 import unittest
 
 from plugins.filter.has.domain import FilterModule

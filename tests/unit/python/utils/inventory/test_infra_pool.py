@@ -1,3 +1,4 @@
+# covers: cli/administration/infra/image_load.sh group_vars/all/00_general.yml inventories/development/infra.yml.j2 meta/languages.yml
 from __future__ import annotations
 
 import dataclasses
@@ -194,11 +195,9 @@ class TestTheInfraDeploy(unittest.TestCase):
         self,
     ) -> None:
         command = cli.image_load(["compose"], IMAGE)
-        self.assertEqual(command[:2], ["bash", "-c"])
-        self.assertEqual(command[3:5], ["image-load", IMAGE])
-        self.assertEqual(command[5:], cli.inner_docker(["compose"], []))
-        self.assertIn("image inspect", command[2])
-        self.assertIn('docker save "$image" | "$@" load', command[2])
+        self.assertEqual(command[:3], ["bash", str(cli.IMAGE_LOAD), IMAGE])
+        self.assertEqual(command[3:], cli.inner_docker(["compose"], []))
+        self.assertTrue(cli.IMAGE_LOAD.is_file())
 
     def test_without_the_flag_nothing_is_sized_and_no_runner_deploys(self) -> None:
         commands, rendered = _installs("false", AssertionError("sized"))

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 from __future__ import annotations
 
 import contextlib
@@ -177,6 +178,7 @@ def _registry(tags: dict[str, list[str]]):
         fetch_ghcr_tags=mock.Mock(side_effect=_tags),
         fetch_mcr_tags=mock.Mock(side_effect=_tags),
         fetch_registry_tags=mock.Mock(side_effect=_tags),
+        publishes_every_platform=mock.Mock(return_value=True),
     )
 
 

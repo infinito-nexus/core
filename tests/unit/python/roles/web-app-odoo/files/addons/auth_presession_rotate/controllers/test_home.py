@@ -18,7 +18,7 @@ REDIRECT = "/web/login/totp?redirect=/odoo"
 
 class Session(dict):
     """Args:
-        uid: the signed-in user id; None while a second factor is owed.
+    uid: the signed-in user id; None while a second factor is owed.
     """
 
     def __init__(self, uid: int | None = None):
@@ -29,8 +29,8 @@ class Session(dict):
 
 class UpstreamHome:
     """Args:
-        outcome: ``mfa`` holds the sign-in at the second factor, ``done``
-            finishes it, ``wrong`` refuses the password.
+    outcome: ``mfa`` holds the sign-in at the second factor, ``done``
+        finishes it, ``wrong`` refuses the password.
     """
 
     outcome = "mfa"

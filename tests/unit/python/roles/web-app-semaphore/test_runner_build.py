@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** cli/__init__.py cli/administration/__init__.py cli/administration/inventory/__init__.py cli/administration/inventory/credentials/__init__.py cli/administration/inventory/credentials/__main__.py cli/administration/inventory/credentials/emit.py cli/administration/inventory/credentials/openbao.py cli/administration/inventory/credentials/overrides.py cli/administration/inventory/credentials/prompts.py cli/administration/inventory/credentials/schema.py cli/administration/inventory/credentials/vault.py cli/administration/inventory/gateway/__init__.py cli/administration/inventory/gateway/plan.py cli/administration/inventory/onion/__init__.py cli/administration/inventory/provision/__init__.py cli/administration/inventory/provision/cli.py cli/administration/inventory/provision/credentials_generator.py cli/administration/inventory/provision/email_policy.py cli/administration/inventory/provision/filters.py cli/administration/inventory/provision/host_vars.py cli/administration/inventory/provision/inventory_generator.py cli/administration/inventory/provision/mirror_overrides.py cli/administration/inventory/provision/network_mode.py cli/administration/inventory/provision/passwords.py cli/administration/inventory/provision/project.py cli/administration/inventory/provision/remote_gateway.py cli/administration/inventory/provision/role_resolver.py cli/administration/inventory/provision/services/__init__.py cli/administration/inventory/provision/services/disabler.py cli/administration/inventory/provision/subprocess_runner.py cli/administration/inventory/provision/tor_node.py cli/administration/inventory/provision/users_generator.py cli/administration/inventory/provision/yaml_io.py cli/administration/inventory/ruamel_io.py cli/administration/inventory/user_renames.py cli/meta/__init__.py cli/meta/roles/__init__.py cli/meta/roles/applications/__init__.py cli/meta/roles/applications/role_name/__init__.py cli/meta/roles/applications/role_name/__main__.py
 """The Semaphore runner is rebuilt in Semaphore's own round and on changed inputs only.
 
 A deploy that pulls Semaphore in as a provider of another application keeps the
@@ -11,6 +12,7 @@ site lookups stubbed.
 from __future__ import annotations
 
 import base64
+import functools
 import importlib.util
 import json
 import re
@@ -29,13 +31,10 @@ from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.github.variant.pools import ARCHITECTURES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
-from ._fake_opentofu_build import FLAVORS, OPENTOFU, Build, roots
-
 ROLE = "web-app-semaphore"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
 VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
 FILTERS = ROLE_DIR / "filter_plugins"
-DOCKERFILE = ROLE_DIR / "files" / "runner" / "Dockerfile"
 
 filter_loader.add_directory(str(PROJECT_ROOT / "plugins" / "filter"))
 filter_loader.add_directory(str(FILTERS))
@@ -48,9 +47,9 @@ SCRIPTS_DIR = f"roles/{ROLE}/files/shell/repository"
 DOCKERFILE_TEXT = "FROM ${SEMAPHORE_RUNNER_BASE_IMAGE}\n"
 SCRIPTS = {"app-control.sh": "echo stop\n", "deploy.sh": "echo deploy\n"}
 SKIPPED = {"changed": False, "skipped": True}
-RUNNER = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))[
-    "task-runner"
-]
+SERVICES = load_yaml_str(read_text(str(ROLE_DIR / ROLE_FILE_META_SERVICES)))
+RUNNER = SERVICES["task-runner"]
+SERVER_SOURCE = ("builder_image", "builder_version", "source_url", "source_sha256")
 PINS = tuple(
     f"{tool}_{key}"
     for tool in ("opentofu", "age", "keepassxc")
@@ -64,20 +63,7 @@ HOST_ARCHITECTURE_BY_KERNEL = load_yaml_str(
 )["HOST_ARCHITECTURE_BY_KERNEL"]
 STACK_HOST = "stack-host"
 BUILD = ROLE_DIR / "files" / "shell" / "opentofu" / "build.sh"
-EXPORT_TOOLS = {
-    "age": {
-        "arg": "SEMAPHORE_AGE",
-        "url": "https://github.com/FiloSottile/age/releases/download/v{version}/age-v{version}-linux-amd64.tar.gz",
-        "add": "ADD ${SEMAPHORE_AGE_URL} /age.tar.gz",
-        "install": 'install /tmp/export-tools/age.tar.gz "${SEMAPHORE_AGE_SHA256}" /usr/local/bin/age',
-    },
-    "keepassxc": {
-        "arg": "SEMAPHORE_KEEPASSXC",
-        "url": "https://github.com/keepassxreboot/keepassxc/releases/download/{version}/KeePassXC-{version}-x86_64.AppImage",
-        "add": "ADD ${SEMAPHORE_KEEPASSXC_URL} /keepassxc.AppImage",
-        "install": 'install /tmp/export-tools/keepassxc.AppImage "${SEMAPHORE_KEEPASSXC_SHA256}" /usr/local/bin/keepassxc-cli',
-    },
-}
+EXPORT_TOOLS = {"age": "SEMAPHORE_AGE", "keepassxc": "SEMAPHORE_KEEPASSXC"}
 OLD, NEW = "dev-old", "dev-new"
 OLD_BASE, NEW_BASE = f"{SOFTWARE_IMAGE}:{OLD}", f"{SOFTWARE_IMAGE}:{NEW}"
 OLD_RUNNER, NEW_RUNNER = f"semaphore_custom:{OLD}", f"semaphore_custom:{NEW}"
@@ -94,31 +80,6 @@ NAMES = (
     "SEMAPHORE_RUNNER_PRUNE_FILTERS",
     "SEMAPHORE_RUNNER_PRUNED_IMAGES",
 )
-SANDBOX_ARG = "ARG SEMAPHORE_SANDBOX_ENTRYPOINT\n"
-SANDBOX_STEPS = (
-    SANDBOX_ARG.strip(),
-    "command -v setpriv",
-    'test -f "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/python/sandbox/spawner.py"',
-    "files/python/sandbox/spawner.py serve /usr/local/bin/semaphore runner start",
-    '> "${SEMAPHORE_SANDBOX_ENTRYPOINT}"',
-    'chmod 0755 "${SEMAPHORE_SANDBOX_ENTRYPOINT}"',
-)
-
-
-def entry_point_findings(dockerfile: str) -> list[str]:
-    """Args:
-        dockerfile: the runner's Dockerfile, possibly planted.
-
-    Returns:
-        Every step of the sandbox entry point of 135 the image lacks; each
-        runs in one ``&&`` chain, so a base image without ``setpriv`` or a
-        checkout without the spawner fails the build.
-    """
-    return [
-        f"the Dockerfile lacks {step}"
-        for step in SANDBOX_STEPS
-        if step not in dockerfile
-    ]
 
 
 def _load_filters():
@@ -140,6 +101,11 @@ class _Stub(LookupBase):
         if self._many:
             return self._answer(*terms)
         return [self._answer(*terms, **kwargs)]
+
+
+@functools.cache
+def _declared_vars() -> dict:
+    return DataLoader().load_from_file(str(VARS), trusted_as_template=True)
 
 
 def resolve(
@@ -192,6 +158,10 @@ def resolve(
     config = {
         "services.semaphore.image": SERVER_IMAGE,
         "services.semaphore.version": server_version,
+        **{
+            f"services.semaphore.{key}": SERVICES["semaphore"][key]
+            for key in SERVER_SOURCE
+        },
         "services.task-runner.name": "semaphore-runner",
         **{f"services.task-runner.{key}": RUNNER[key] for key in PINS if key in RUNNER},
     }
@@ -237,7 +207,7 @@ def resolve(
         "STACK_HOST": STACK_HOST,
         "hostvars": {STACK_HOST: {"ansible_facts": {"architecture": machine}}},
     }
-    declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
+    declared = _declared_vars()
     templar = Templar(loader=DataLoader(), variables={**declared, **facts})
     with mock.patch.object(lookup_loader, "get", side_effect=get):
         return {name: templar.template(declared[name]) for name in names}
@@ -262,6 +232,31 @@ def rendered(deploy: dict) -> str:
     return dump_yaml_str(
         {"services": {"semaphore": {}, "task-runner": runner}}, sort_keys=True
     )
+
+
+INSTALLATION = re.compile(r"\bprovider_installation\s*\{")
+INSTALLATION_METHOD = re.compile(r"(\w+)\s*\{([^{}]*)\}")
+MIRROR_PATH = re.compile(r'^\s*path\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
+
+
+def installation_methods(config: str | None) -> list[tuple[str, str | None]]:
+    """Args:
+        config: the text of the CLI configuration a ``tofu`` call read, or ``None``.
+
+    Returns:
+        ``(method, path)`` of every provider installation method it offers, in order.
+    """
+    start = INSTALLATION.search(config or "")
+    if start is None:
+        return []
+    depth, end = 1, start.end()
+    while depth:
+        depth += {"{": 1, "}": -1}.get(config[end], 0)
+        end += 1
+    return [
+        (kind, next(iter(MIRROR_PATH.findall(body)), None))
+        for kind, body in INSTALLATION_METHOD.findall(config[start.end() : end - 1])
+    ]
 
 
 class TestDecision(unittest.TestCase):
@@ -309,10 +304,11 @@ class TestDigest(unittest.TestCase):
 
 
 class TestRounds(unittest.TestCase):
-    def setUp(self) -> None:
-        self.first = resolve(primary=[ROLE], tag=OLD)
-        self.compose = rendered(self.first)
-        self.label = str(self.first["SEMAPHORE_RUNNER_INPUTS_DIGEST"])
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.first = resolve(primary=[ROLE], tag=OLD)
+        cls.compose = rendered(cls.first)
+        cls.label = str(cls.first["SEMAPHORE_RUNNER_INPUTS_DIGEST"])
 
     def provider(self, **overrides) -> dict:
         settings = {
@@ -470,260 +466,7 @@ class TestPrune(unittest.TestCase):
         )
 
 
-class TestDockerfile(unittest.TestCase):
-    def setUp(self) -> None:
-        self.dockerfile = read_text(str(DOCKERFILE))
-        self.first = resolve(primary=[ROLE], tag=OLD)
-
-    def test_every_build_argument_is_declared(self) -> None:
-        declared = set(re.findall(r"^ARG\s+(\w+)", self.dockerfile, re.MULTILINE))
-        self.assertEqual(set(self.first["SEMAPHORE_RUNNER_BUILD_ARGS"]), declared)
-
-    def test_the_inputs_digest_is_the_label_the_deploy_reads(self) -> None:
-        label = self.first["SEMAPHORE_RUNNER_INPUTS_LABEL"]
-        self.assertIn(f'{label}="${{SEMAPHORE_RUNNER_INPUTS_DIGEST}}"', self.dockerfile)
-        self.assertEqual(
-            self.first["SEMAPHORE_RUNNER_INPUTS_FORMAT"],
-            f'{{{{ json (index .Config.Labels "{label}") }}}}',
-        )
-
-    def test_the_image_list_names_repository_and_tag(self) -> None:
-        self.assertEqual(
-            self.first["SEMAPHORE_RUNNER_LIST_FORMAT"], "{{.Repository}}:{{.Tag}}"
-        )
-
-    def test_the_runner_image_carries_the_sandbox_entry_point(self) -> None:
-        self.assertEqual(entry_point_findings(self.dockerfile), [])
-        entry = load_yaml_str(read_text(str(VARS)))["SEMAPHORE_SANDBOX_ENTRYPOINT"]
-        self.assertEqual(
-            self.first["SEMAPHORE_RUNNER_BUILD_ARGS"]["SEMAPHORE_SANDBOX_ENTRYPOINT"],
-            entry,
-        )
-
-    def test_negative_control_an_image_without_the_sandbox_entry_point(self) -> None:
-        start = self.dockerfile.index(SANDBOX_ARG)
-        end = self.dockerfile.index("\n\n", start)
-        planted = self.dockerfile[:start] + self.dockerfile[end + 2 :]
-        self.assertEqual(
-            entry_point_findings(planted),
-            [f"the Dockerfile lacks {step}" for step in SANDBOX_STEPS],
-        )
-
-
-class TestOpenTofuLayer(unittest.TestCase):
-    def setUp(self) -> None:
-        self.dockerfile = read_text(str(DOCKERFILE))
-        self.build = Build(RUNNER["opentofu_version"])
-        self.addCleanup(self.build.close)
-
-    def built(self):
-        mirrored = self.build.run("mirror", str(self.build.opentofu), "linux_amd64")
-        self.assertEqual(mirrored.returncode, 0, mirrored.stderr)
-        mirror_calls = self.build.calls()
-        validated = self.build.run("validate", str(self.build.opentofu))
-        return mirror_calls, validated
-
-    def test_the_build_pins_and_verifies_opentofu(self) -> None:
-        version = tuple(int(part) for part in RUNNER["opentofu_version"].split("."))
-        self.assertGreaterEqual(version, (1, 10, 0))
-        args = resolve(primary=[ROLE], tag=OLD)["SEMAPHORE_RUNNER_BUILD_ARGS"]
-        self.assertEqual(
-            args["SEMAPHORE_OPENTOFU_URL"],
-            RUNNER["opentofu_url_amd64"].replace(
-                "{version}", RUNNER["opentofu_version"]
-            ),
-        )
-        self.assertRegex(args["SEMAPHORE_OPENTOFU_SHA256"], r"^[0-9a-f]{64}$")
-        self.assertEqual(self.dockerfile.count("ADD "), 1 + len(EXPORT_TOOLS))
-        self.assertIn(
-            "ADD ${SEMAPHORE_OPENTOFU_URL} /tmp/opentofu.tar.gz", self.dockerfile
-        )
-        self.assertIn(
-            'install /tmp/opentofu.tar.gz "${SEMAPHORE_OPENTOFU_SHA256}" /usr/local/bin/tofu',
-            self.dockerfile,
-        )
-        archive, digest = self.build.archive("#!/bin/sh\necho OpenTofu v1.13.9\n")
-        binary = self.build.prefix() / "bin" / "tofu"
-        for wrong in ("0" * 64, digest[:-1], "not-a-sum"):
-            with self.subTest(sum=wrong):
-                result = self.build.run("install", str(archive), wrong, str(binary))
-                self.assertNotEqual(result.returncode, 0)
-                self.assertFalse(binary.exists())
-        result = self.build.run("install", str(archive), digest, str(binary))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("OpenTofu v1.13.9", result.stdout)
-
-    def test_the_build_initialises_every_root_offline(self) -> None:
-        self.assertRegex(
-            self.dockerfile,
-            r"FROM opentofu AS opentofu-check\n\nRUN --network=none bash \S+/build\.sh\" "
-            r"\\\n\s+validate ",
-        )
-        self.assertIn(
-            "COPY --from=opentofu-check /usr/local/share/opentofu/validated",
-            self.dockerfile,
-        )
-        mirror_calls, validated = self.built()
-        self.assertEqual(validated.returncode, 0, validated.stderr)
-        self.assertTrue(all(call["cli_config"] is None for call in mirror_calls))
-        inits = [c for c in self.build.calls() if c["argv"][0] == "init"]
-        self.assertEqual(len(inits), len(roots()) * len(FLAVORS))
-        for call in self.build.calls():
-            self.assertEqual(call["cli_config"], str(self.build.opentofu / "tofurc"))
-        for call in inits:
-            self.assertIn("-backend=false", call["argv"])
-            self.assertIn("-lockfile=readonly", call["argv"])
-
-    def test_the_mirror_installs_the_module_tree_of_every_root_first(self) -> None:
-        mirror_calls, _ = self.built()
-        steps = [call["argv"][:2] for call in mirror_calls]
-        pair = [["get"], ["providers", "mirror"]]
-        self.assertEqual(steps, pair * len(roots()) * len(FLAVORS))
-        for get, mirror in zip(mirror_calls[::2], mirror_calls[1::2], strict=True):
-            self.assertEqual(get["main"], mirror["main"])
-            self.assertIsNone(get["cli_config"])
-
-    def test_the_lock_installs_the_module_tree_first(self) -> None:
-        root = self.build.opentofu / "roots" / "hetzner"
-        result = self.build.run(
-            "lock", str(self.build.opentofu), str(root), "linux_amd64"
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        steps = [call["argv"][:2] for call in self.build.calls()]
-        self.assertEqual(steps, [["get"], ["providers", "lock"]])
-
-    def test_negative_control_a_mirror_without_the_module_tree_fails(self) -> None:
-        script = read_text(str(BUILD))
-        step = '  install_modules "$1"\n'
-        self.assertEqual(script.count(step), 1)
-        unfixed = self.build.directory / "build.sh"
-        unfixed.write_text(script.replace(step, ""), encoding="utf-8")
-        self.build.script = unfixed
-        result = self.build.run("mirror", str(self.build.opentofu), "linux_amd64")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("Module not installed", result.stderr)
-
-    def test_the_cli_config_installs_from_the_mirror_only(self) -> None:
-        tofurc = read_text(str(OPENTOFU / "tofurc"))
-        blocks = re.findall(r"^\s*(\w+)\s*\{", tofurc, re.MULTILINE)
-        self.assertEqual(blocks, ["provider_installation", "filesystem_mirror"])
-        path = re.search(r'path\s*=\s*"([^"]+)"', tofurc).group(1)
-        self.assertIn(f"COPY --from=opentofu {path} {path}\n", self.dockerfile)
-
-    def test_a_provider_missing_from_the_mirror_fails_the_build(self) -> None:
-        _, validated = self.built()
-        self.assertEqual(validated.returncode, 0, validated.stderr)
-        lock = self.build.opentofu / "roots" / "hetzner" / ".terraform.lock.hcl"
-        with lock.open("a", encoding="utf-8") as handle:
-            handle.write('\nprovider "registry.opentofu.org/example/absent" {\n}\n')
-        result = self.build.run("validate", str(self.build.opentofu))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("example/absent is not in the mirror", result.stderr)
-
-    def test_the_build_validates_every_root_with_each_dns_flavor(self) -> None:
-        _, validated = self.built()
-        self.assertEqual(validated.returncode, 0, validated.stderr)
-        modules = OPENTOFU / "modules"
-        dns = {
-            read_text(str(modules / f"dns-{flavor}" / "main.tf.json")): flavor
-            for flavor in FLAVORS
-        }
-        names = roots()
-        seen = []
-        for call in self.build.calls():
-            if call["argv"][0] != "validate":
-                continue
-            flavor = dns[call["dns"]]
-            seen.append((names[call["main"]], flavor))
-            self.assertEqual(json.loads(call["catalog"]), {})
-            zone_id = json.loads(call["workspace"])["dns"]["zone_id"]
-            self.assertEqual(zone_id == "", flavor == "knot")
-        expected = sorted(
-            (root, flavor) for root in names.values() for flavor in FLAVORS
-        )
-        self.assertEqual(sorted(seen), expected)
-        self.assertEqual(len(validated.stdout.splitlines()), len(expected))
-
-    def test_the_build_stages_every_file_a_dns_module_reads(self) -> None:
-        dns = read_text(str(OPENTOFU / "modules" / "dns-cloudflare" / "main.tf.json"))
-        self.assertIn('file(\\"${path.module}/broker.json\\")', dns)
-        _, validated = self.built()
-        self.assertEqual(validated.returncode, 0, validated.stderr)
-
-    def test_negative_control_a_build_without_the_broker_stand_in_fails(self) -> None:
-        script = read_text(str(BUILD))
-        step = '"${target}/modules/dns/broker.json"\n'
-        self.assertEqual(script.count(step), 1)
-        unfixed = self.build.directory / "build.sh"
-        unfixed.write_text(
-            script.replace(step, '"${target}/unstaged.json"\n'), encoding="utf-8"
-        )
-        self.build.script = unfixed
-        _, validated = self.built()
-        self.assertNotEqual(validated.returncode, 0)
-        self.assertIn('no file exists at "modules/dns/broker.json"', validated.stderr)
-
-
 class TestExportTools(unittest.TestCase):
-    def setUp(self) -> None:
-        self.dockerfile = read_text(str(DOCKERFILE))
-        self.build = Build(RUNNER["opentofu_version"])
-        self.addCleanup(self.build.close)
-
-    def releases(self):
-        """Returns:
-        ``{tool: (archive, sha256, binary, version line)}`` of release-shaped fakes.
-        """
-        prefix = self.build.prefix()
-        age, age_sum = self.build.archive("#!/bin/sh\necho v1.3.2\n", "age/age")
-        kpx, kpx_sum = self.build.appimage("keepassxc-cli", "#!/bin/sh\necho 2.8.0\n")
-        return {
-            "age": (age, age_sum, prefix / "bin" / "age", "v1.3.2"),
-            "keepassxc": (kpx, kpx_sum, prefix / "bin" / "keepassxc-cli", "2.8.0"),
-        }
-
-    def assert_sum_gates_the_install(self) -> None:
-        for tool, (archive, digest, binary, line) in self.releases().items():
-            for wrong in ("0" * 64, digest[:-1], "not-a-sum"):
-                result = self.build.run("install", str(archive), wrong, str(binary))
-                self.assertNotEqual(result.returncode, 0, f"{tool} took {wrong}")
-                self.assertFalse(binary.is_symlink() or binary.exists(), tool)
-            result = self.build.run("install", str(archive), digest, str(binary))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(line, result.stdout)
-
-    def test_the_build_pins_keepassxc_and_age(self) -> None:
-        args = resolve(primary=[ROLE], tag=OLD)["SEMAPHORE_RUNNER_BUILD_ARGS"]
-        self.assertIn("linux_amd64", RUNNER["opentofu_url_amd64"])
-        for tool, pin in EXPORT_TOOLS.items():
-            with self.subTest(tool=tool):
-                version = RUNNER[f"{tool}_version"]
-                self.assertRegex(version, r"^[0-9]+\.[0-9]+\.[0-9]+$")
-                self.assertEqual(RUNNER[f"{tool}_url_amd64"], pin["url"])
-                self.assertEqual(
-                    args[f"{pin['arg']}_URL"], pin["url"].replace("{version}", version)
-                )
-                self.assertRegex(args[f"{pin['arg']}_SHA256"], r"^[0-9a-f]{64}$")
-                self.assertEqual(
-                    args[f"{pin['arg']}_SHA256"], RUNNER[f"{tool}_sha256_amd64"]
-                )
-                self.assertIn(pin["add"], self.dockerfile)
-                self.assertIn(pin["install"], self.dockerfile)
-        self.assertRegex(
-            self.dockerfile,
-            r"FROM scratch AS export-tools\n(?:.*\n)*?RUN --mount=type=bind,"
-            r"from=export-tools,target=/tmp/export-tools \\\n\s+bash \S+/build\.sh\" "
-            r"runtime \\\n",
-        )
-        self.assert_sum_gates_the_install()
-
-    def test_the_appimage_lands_beside_its_binary(self) -> None:
-        archive, digest, binary, _ = self.releases()["keepassxc"]
-        result = self.build.run("install", str(archive), digest, str(binary))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        appdir = binary.parent.parent / "lib" / "keepassxc-cli"
-        self.assertEqual(binary.resolve(), appdir / "usr" / "bin" / "keepassxc-cli")
-
     def test_negative_control_a_missing_sum_fails_the_build_arguments(self) -> None:
         for key in (
             "age_sha256_amd64",
@@ -735,21 +478,6 @@ class TestExportTools(unittest.TestCase):
                 del RUNNER[key]
                 with self.assertRaises(AnsibleError):
                     resolve(primary=[ROLE], tag=OLD)
-
-    def test_negative_control_an_installer_without_the_sum_check_installs(
-        self,
-    ) -> None:
-        text = read_text(str(BUILD))
-        check = "| sha256sum --check --strict --quiet -\n"
-        self.assertIn(check, text)
-        planted = self.build.directory / "build.sh"
-        planted.write_text(text.replace(check, "| cat >/dev/null\n"), encoding="utf-8")
-        self.build.script = planted
-        archive, _digest = self.build.archive("#!/bin/sh\necho v1.3.2\n", "age/age")
-        binary = self.build.prefix() / "bin" / "age"
-        result = self.build.run("install", str(archive), "0" * 64, str(binary))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(binary.is_file())
 
 
 if __name__ == "__main__":

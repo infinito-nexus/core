@@ -6,7 +6,10 @@ WORKDIR /opt/provisioner
 COPY server.py /opt/provisioner/
 COPY utils /opt/provisioner/utils
 
-RUN adduser --system --no-create-home --disabled-login provisioner
-USER provisioner
+ARG AGENT_PROVISIONER_USER
+ARG AGENT_PROVISIONER_UID
+ARG AGENT_PROVISIONER_GID
+RUN adduser --system --no-create-home --disabled-login --uid "${AGENT_PROVISIONER_UID}" --gid "${AGENT_PROVISIONER_GID}" "${AGENT_PROVISIONER_USER}"
+USER ${AGENT_PROVISIONER_UID}:${AGENT_PROVISIONER_GID}
 
 ENTRYPOINT ["python3", "/opt/provisioner/server.py"]

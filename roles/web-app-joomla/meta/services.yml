@@ -52,7 +52,7 @@ joomla:
     swarm:
       enabled: true
   image: joomla
-  version: 6.2.0-php8.3-apache
+  version: 6.2.2-php8.3-apache
   upgrade:
     bridges:
       - version: 5.4.9
@@ -66,7 +66,9 @@ joomla:
   backup:
     stop_required: false
   upload:
-    size_mb: 100
+    max_size: 120M
+  timeouts:
+    init_lock_stale_seconds: 180
   autocreate_users: true
   login:
     method:

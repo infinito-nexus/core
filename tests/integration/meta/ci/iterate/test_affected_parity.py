@@ -45,14 +45,7 @@ SCRIPTS = (
     "scripts/meta/resolve/diff/affected_roles.sh",
     "scripts/meta/resolve/baseline_remote.sh",
 )
-STUB = """#!/usr/bin/env bash
-case "$1" in
-fetch) exit 0 ;;
-merge-base) printf '%s\\n' "$STUB_BASE" ;;
-diff) cat "$STUB_PATHS" ;;
-*) exec {git} "$@" ;;
-esac
-"""
+STUB = Path(__file__).parent / "fixtures" / "git.sh"
 CONTROLLED = (TESTS_ONLY, ROLE_ONLY, *WIDENS)
 PLAN_BUCKETS = (
     CONTROLLED,
@@ -76,11 +69,11 @@ class _Script:
         (root / "roles").symlink_to(PROJECT_ROOT / "roles")
         stub = root / "bin" / "git"
         stub.parent.mkdir()
-        stub.write_text(STUB.format(git=shutil.which("git")), encoding="utf-8")
-        stub.chmod(0o755)
+        stub.symlink_to(STUB)
         self.env = {k: v for k, v in os.environ.items() if k != "GITHUB_REPOSITORY"}
         self.env.update(
             PATH=f"{stub.parent}{os.pathsep}{os.environ['PATH']}",
+            STUB_GIT=shutil.which("git"),
             PYTHON=sys.executable,
             PYTHONPATH=str(PROJECT_ROOT),
         )
@@ -160,7 +153,7 @@ class TestRealPathsReachTheirConsumers(unittest.TestCase):
     def test_script_a_test_builds_from_segments_runs_that_test(self) -> None:
         change = self._classify("scripts/github/split_runner_apps.sh", "a\n", "b\n")
         self.assertIn(
-            "tests/unit/python/cli/gha/test_split_runner_apps.py", change.tests
+            "tests/integration/cli/gha/test_split_runner_apps.py", change.tests
         )
 
     def test_negative_control_respaced_role_value_is_format_only(self) -> None:

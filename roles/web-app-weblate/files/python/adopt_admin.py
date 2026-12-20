@@ -6,6 +6,11 @@ administrator's e-mail. Renaming keeps the account, and with it the API
 token the deploy reads back; creating a second superuser would leave that
 token behind.
 
+``createadmin`` inserts the user first and grants superuser in its last
+save, which writes every field from its own copy. A rename between the two
+is overwritten back to ``admin``, so the bootstrap user is only adopted once
+it is a superuser; before that the run exits non-zero and the task retries.
+
 Since Weblate 2026.11 ``weblate.accounts.pipeline.associate_by_email``
 refuses a signed-out OIDC sign-in whose e-mail already belongs to a local
 account (``email_in_use``) unless ``REGISTRATION_REBIND`` is on, and that
@@ -47,6 +52,11 @@ changed = False
 if bootstrap != target:
     stale = User.objects.filter(username=bootstrap).first()
     if stale is not None:
+        if not stale.is_superuser:
+            raise SystemExit(
+                f"'{bootstrap}' exists but createadmin has not made it a superuser yet; "
+                "retrying once its bootstrap is finished"
+            )
         stale.username = target
         stale.save(update_fields=["username"])
         changed = True

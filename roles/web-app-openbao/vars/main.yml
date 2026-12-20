@@ -136,6 +136,27 @@ OPENBAO_EXPORT_SCHEDULE_ROLES:
   prune-exports: "prune exports"
 OPENBAO_STORE_SEMAPHORE_PATH: "store/semaphore"
 OPENBAO_STORE_GITEA_PATH: "store/gitea"
+OPENBAO_STORE_CREDENTIAL_PATHS:
+  - "{{ OPENBAO_STORE_SEMAPHORE_PATH }}"
+  - "{{ OPENBAO_STORE_GITEA_PATH }}"
+OPENBAO_STORE_CREDENTIALS_MISSING: >-
+  {%- set _seed = namespace(missing=[]) -%}
+  {%- for _read in openbao_store_credentials_read.results -%}
+  {%- set _held = (_read.stdout | from_json).data if _read.rc == 0 else {} -%}
+  {%- set _current = (_held.versions | default({})).get(_held.current_version | default(0) | string, {}) -%}
+  {%- if _current.deletion_time | default('unset') != '' or _current.destroyed | default(true) -%}
+  {%- set _seed.missing = _seed.missing + [_read.item] -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ _seed.missing }}
+OPENBAO_STORE_GITEA_HOST: "{{ (groups['web-app-gitea'] | default([]) + [''])[0] }}"
+OPENBAO_STORE_GITEA_READY: >-
+  {{ OPENBAO_STORE_GITEA_HOST | length > 0
+     and (hostvars[OPENBAO_STORE_GITEA_HOST].run_once_web_app_gitea is defined
+          or OPENBAO_STORE_GITEA_HOST not in ansible_play_hosts_all
+          or (lookup('deployment').whitelist | length > 0
+              and 'web-app-gitea' not in (hostvars[OPENBAO_STORE_GITEA_HOST]._preload_closure
+                                          | default(lookup('deployment').whitelist)))) }}
 OPENBAO_STORE_APPROLE: "store"
 OPENBAO_STORE_APPROLE_CONFIG: "{{ lookup('config', application_id, 'services.openbao.workspaces.store') }}"
 OPENBAO_STORE_ROLE_ID: "{{ lookup('config', application_id, 'secrets.credentials.store_approle_role_id') }}"
@@ -148,8 +169,8 @@ OPENBAO_PLAYWRIGHT_ROLE_ID: "{{ lookup('config', application_id, 'secrets.creden
 OPENBAO_PLAYWRIGHT_SECRET_ID: "{{ lookup('config', application_id, 'secrets.credentials.playwright_approle_secret_id') }}"
 OPENBAO_PLAYWRIGHT_LOGINS:
   semaphore:
-    username: "{{ lookup('users', 'web-app-semaphore-breakglass').username }}"
-    password: "{{ lookup('users', 'web-app-semaphore-breakglass').password }}"
+    username: "{{ lookup('users', 'breakglass-admin').username }}"
+    password: "{{ lookup('users', 'breakglass-admin').password }}"
   store:
     role_id: "{{ OPENBAO_STORE_ROLE_ID }}"
     secret_id: "{{ OPENBAO_STORE_SECRET_ID }}"
@@ -157,7 +178,8 @@ OPENBAO_DNS_BROKER_APPROLE: "dns-broker"
 OPENBAO_DNS_BROKER_CONFIG: "{{ lookup('config', application_id, 'services.openbao.workspaces.dns_broker') }}"
 OPENBAO_DNS_BROKER_ROLE_ID: "{{ lookup('config', application_id, 'secrets.credentials.dns_broker_approle_role_id') }}"
 OPENBAO_DNS_BROKER_SECRET_ID: "{{ lookup('config', application_id, 'secrets.credentials.dns_broker_approle_secret_id') }}"
-OPENBAO_RAFT_SNAPSHOT_DIR: "{{ [DIR_BACKUPS, application_id, 'raft'] | path_join }}"
+OPENBAO_RAFT_SNAPSHOT_ROOT: "{{ DIR_BACKUPS }}"
+OPENBAO_MACHINE_ID_FILE: "/etc/machine-id"
 OPENBAO_RAFT_SNAPSHOT_KEEP: "{{ lookup('config', application_id, 'services.openbao.workspaces.raft_snapshots') }}"
 OPENBAO_TRANSIT_RECORD_PREFIX: "provision/transit"
 OPENBAO_ZONE_TOKEN_PATH: "provision/cloudflare-zones"

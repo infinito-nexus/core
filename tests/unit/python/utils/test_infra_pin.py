@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml roles/svc-cache-package/meta/services.yml scripts/system/cache/apply.sh
 from __future__ import annotations
 
 import io

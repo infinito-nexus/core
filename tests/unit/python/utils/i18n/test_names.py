@@ -1,3 +1,4 @@
+# covers: meta/languages.yml roles/**
 """Unit tests for :mod:`utils.i18n.names` and the span merge that consumes it.
 
 The cases use names the repository really ships, so a renamed role shows up here

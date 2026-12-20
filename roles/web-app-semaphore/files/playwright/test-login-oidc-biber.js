@@ -2,6 +2,8 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { performKeycloakLoginForm } = require("./personas");
 
+const OIDC_CALLBACK_PATH = /\/api\/auth\/oidc\/[^/]+\/redirect(\/|$)/;
+
 exports.register = function (shared) {
   test("biber: Semaphore OIDC login refuses biber without a Semaphore role group", async ({ page }) => {
     shared.skipUnlessServiceEnabled("sso");
@@ -23,14 +25,17 @@ exports.register = function (shared) {
       .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected redirect to Keycloak OIDC auth" })
       .toContain(`${shared.env.oidcIssuerUrl}/protocol/openid-connect/auth`);
 
+    const callback = page.waitForResponse(
+      (response) => response.request().isNavigationRequest() && OIDC_CALLBACK_PATH.test(new URL(response.url()).pathname),
+      { timeout: resolveTimeout(60_000) },
+    );
     await performKeycloakLoginForm(page, shared.env.biberUsername, shared.env.biberPassword);
 
-    await expect
-      .poll(() => shared.onLoginPage(page) && !page.url().includes("/protocol/openid-connect/"), {
-        timeout: resolveTimeout(60_000),
-        message: "the email claim template yields no email for biber, so Semaphore MUST send the callback back to its login page",
-      })
-      .toBe(true);
+    const refusal = await callback;
+    expect(
+      refusal.status(),
+      "the email claim template yields no email for biber, so Semaphore MUST answer its OIDC callback with its claim-refusal 502 instead of a redirect into the app",
+    ).toBe(502);
     const account = await page.request.get(`${shared.env.semaphoreBaseUrl}/api/user`, {
       failOnStatusCode: false,
       timeout: resolveTimeout(30_000),

@@ -16,8 +16,8 @@ Args:
         holds and writes the task output to ``output``.
     state <workspace> ...: prints, as one JSON object, what the restore must
         bring back: OpenBao's seal state, the Gitea repositories, the Keycloak
-        organizations and groups, and the object versions of the SeaweedFS
-        buckets of those workspaces.
+        organizations and groups, and the sha256 of every object version the
+        SeaweedFS buckets of those workspaces serve, each version downloaded.
     sealed: prints OpenBao's ``sealed`` flag, ``null`` when it does not
         answer.
     check <before> <after>: prints one line per proof and exits 1 when one
@@ -38,6 +38,8 @@ Env:
 from __future__ import annotations
 
 import base64
+import hashlib
+import html
 import http.client
 import json
 import os
@@ -54,7 +56,7 @@ from drill_check import check
 from drill_order import DrillError, order_values, public_key
 
 POLL_SECONDS = 5
-TERMINAL = ("success", "error", "stopped")
+TERMINAL = ("success", "error", "stopped", "rejected")
 WORKSPACE_TEMPLATE = "workspace"
 PAGE = 50
 
@@ -391,26 +393,31 @@ def versions(workspaces):
         status, _, raw = request("GET", f"https://{base.netloc}{path}{suffix}", headers)
         if status != 200:
             raise DrillError(f"SeaweedFS answered {path} with {status}")
-        return raw.decode("utf-8")
+        return raw
 
-    buckets = re.findall(r"<Name>([^<]+)</Name>", s3("/"))
+    buckets = re.findall(r"<Name>([^<]+)</Name>", s3("/").decode("utf-8"))
     state = {}
     for ws in workspaces:
         state[ws] = {}
         for bucket in (name for name in buckets if ws in name):
-            listing = s3(f"/{bucket}", {"versions": ""})
+            listing = s3(f"/{bucket}", {"versions": ""}).decode("utf-8")
             if "<IsTruncated>true</IsTruncated>" in listing:
                 raise DrillError(
                     f"bucket {bucket} holds more versions than one listing"
                 )
-            state[ws][bucket] = sorted(
-                f"{key}@{version}"
+            state[ws][bucket] = {
+                f"{key}@{version}": hashlib.sha256(
+                    s3(
+                        f"/{bucket}/{urllib.parse.quote(html.unescape(key))}",
+                        {"versionId": version},
+                    )
+                ).hexdigest()
                 for key, version in re.findall(
                     r"<Version>.*?<Key>([^<]+)</Key>.*?<VersionId>([^<]+)</VersionId>.*?</Version>",
                     listing,
                     re.DOTALL,
                 )
-            )
+            }
     return state
 
 

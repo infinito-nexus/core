@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 PARAM_HEADER = re.compile(r"^#\s*Param:?\s+([A-Za-z_]\w*)", re.MULTILINE)
 VARS_BLOCK = re.compile(r"^(?:\s*[-]\s*)?vars\s*:\s*(?:&[\w-]+\s*)?$")
 RESULT_NAME = re.compile(r"^\s*(?:register|netns_request_result)\s*:\s*([a-zA-Z_]\w*)")
+LOOP_NAME = re.compile(r"^\s*(?:loop_var|index_var)\s*:\s*([a-zA-Z_]\w*)")
 
 
 def param_names(content: str) -> set[str]:
@@ -35,7 +36,7 @@ class TestVariableDefinitions(unittest.TestCase):
     """
     Ensures that every Jinja2 variable used in templates/playbooks is defined
     somewhere in the repository (direct var files, the shipped inventories,
-    set_fact/vars blocks, loop_var/register names, Jinja set/for definitions,
+    set_fact/vars blocks, loop_var/index_var/register names, Jinja set/for definitions,
     and Jinja macro parameters).
 
     The inventories count because the deploy CLI bakes them into host_vars, so
@@ -98,7 +99,7 @@ class TestVariableDefinitions(unittest.TestCase):
             r"^(?:\s*-\s*)?(?:ansible\.builtin\.)?set_fact\s*:\s*(\{[^}]*\})?\s*$"
         )
         self.ansible_vars_block = VARS_BLOCK
-        self.ansible_loop_var = re.compile(r"^\s*loop_var\s*:\s*([a-zA-Z_]\w*)")
+        self.ansible_loop_var = LOOP_NAME
         self.mapping_key = re.compile(r"^\s*([a-zA-Z_]\w*)\s*:\s*")
         self.register_pat = RESULT_NAME
 
@@ -401,6 +402,16 @@ class TestDefinitionSources(unittest.TestCase):
         for line in ("    netns_request_url: app_answer", "    result: app_answer"):
             with self.subTest(line=line):
                 self.assertIsNone(RESULT_NAME.match(line))
+
+    def test_a_loop_or_index_var_names_its_loop_variable(self) -> None:
+        for line in ("    loop_var: app_item", "    index_var: app_item"):
+            with self.subTest(line=line):
+                self.assertEqual(LOOP_NAME.match(line).group(1), "app_item")
+
+    def test_negative_control_other_loop_control_keys_name_no_variable(self) -> None:
+        for line in ("    index_variable: app_item", "    label: app_item"):
+            with self.subTest(line=line):
+                self.assertIsNone(LOOP_NAME.match(line))
 
 
 if __name__ == "__main__":

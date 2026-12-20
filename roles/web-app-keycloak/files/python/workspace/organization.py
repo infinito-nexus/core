@@ -11,8 +11,8 @@ Env:
 
 Output: one ``<outcome> <kind> <name>`` line per organization, group, client role
 and mapping, for ``apply`` then ``owner_group <id>``, the Keycloak id of the
-organization's ``Owner`` group, then one ``summary`` line; ``failed <error>`` on
-a failure.
+organization's ``Owner`` group, then one ``summary`` line; ``organization.py:
+failed <error>`` on a failure.
 Exit: 0 converged, 1 otherwise.
 """
 
@@ -386,7 +386,7 @@ def main() -> int:
         if action == "apply":
             lines.append(f"{OWNER_LINE} {owner_group(kc, workspace)}")
     except ERRORS as error:
-        print(f"failed {error}")
+        print(f"organization.py: failed {error}")
         return 1
     for line in lines:
         print(line)

@@ -1,3 +1,4 @@
+# covers: utils/install/lint/playwright.py
 """Unit tests for :mod:`utils.install.lint.playwright`."""
 
 from __future__ import annotations

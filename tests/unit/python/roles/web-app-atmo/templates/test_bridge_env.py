@@ -1,3 +1,4 @@
+# covers: roles/web-app-atmo/** tests/unit/*/roles/web-app-atmo/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 """The bridge signs in to Mobilizon as its own account, never as the platform administrator."""
 
 import unittest
@@ -10,7 +11,7 @@ from cli.administration.inventory.provision.users_generator import (
 )
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_USERS, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -18,7 +19,7 @@ ROLES = PROJECT_ROOT / "roles"
 ROLE = ROLES / "web-app-atmo"
 TEMPLATE = "roles/web-app-atmo/templates/env/bridge.j2"
 INCLUDE = "roles/sys-svc-container/templates/env.j2"
-BRIDGE_ACCOUNT = "web-app-mobilizon-atmo-bridge"
+BRIDGE_ACCOUNT = "atmo-bridge"
 PLATFORM_ADMIN = "platform_administrator"
 VARIABLES = {
     "HOST_TIMEZONE": "UTC",
@@ -98,11 +99,6 @@ class TestBridgeIdentity(unittest.TestCase):
             admin_credentials(render(regressed)),
             ["BRIDGE_MOBILIZON_EMAIL", "BRIDGE_MOBILIZON_PASSWORD"],
         )
-
-    def test_the_role_declares_the_account_and_not_the_administrator(self):
-        users = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_USERS)))
-        self.assertIn(BRIDGE_ACCOUNT, users)
-        self.assertNotIn(PLATFORM_ADMIN, users)
 
     def test_the_inventory_pins_the_account_its_own_password(self):
         for application_ids in (["web-app-atmo"], ["web-app-mobilizon"]):

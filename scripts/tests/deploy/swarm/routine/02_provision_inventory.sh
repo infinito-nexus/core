@@ -30,10 +30,9 @@ if [[ -n "${INFINITO_APP_VARIANTS:-}" ]]; then
 fi
 if [[ "${INFINITO_GHCR_MIRROR:?INFINITO_GHCR_MIRROR must be set}" == "true" ]]; then
 	: "${INFINITO_GHCR_MIRROR_PREFIX:?required when INFINITO_GHCR_MIRROR=true}"
-	: "${GITHUB_REPOSITORY_OWNER:?required when INFINITO_GHCR_MIRROR=true}"
-	: "${GITHUB_REPOSITORY:?required when INFINITO_GHCR_MIRROR=true}"
-	ghcr_namespace="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
-	ghcr_repository="$(echo "${GITHUB_REPOSITORY}" | cut -d/ -f2- | tr '[:upper:]' '[:lower:]')"
+	coordinates="$(python3 -c 'from utils.docker.mirror import ghcr_coordinates; print(*(ghcr_coordinates() or ()))')" || exit 1
+	read -r ghcr_namespace ghcr_repository <<<"${coordinates}"
+	: "${ghcr_repository:?no GHCR mirror repository: set INFINITO_GHCR_MIRROR_REPOSITORY or GITHUB_REPOSITORY}"
 	mirrors_file="${INV_DIR}/mirrors.yml"
 	python3 -m cli.contributing.mirror.resolver \
 		--repo-root . \

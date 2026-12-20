@@ -1,3 +1,4 @@
+# covers: agents/routines/hacker_scan.py
 """Unit test: the hacker routine starts no scan without configured targets, and
 every scan path passes the owner's production approval first."""
 

@@ -1,3 +1,4 @@
+# covers: utils/annotations/summarize.py utils/cache/files.py
 from __future__ import annotations
 
 import os

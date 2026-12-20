@@ -32,13 +32,20 @@ runner:
   operator_gid: ""
   healthcheck:
     test: ["NONE"]
+  runner_version: "2.339.1"
+  update:
+    - key: runner_version
+      type: git_tags
+      repository: https://github.com/actions/runner.git
+      match: "v"
+      strip: true
 
 # nocheck: dynamic-flag
 buildkit:
   enabled: false
   shared: false
   image: moby/buildkit
-  version: "v0.35.1"
+  version: "v0.35.2"
 # nocheck: dynamic-flag
 act-runner:
   enabled: false

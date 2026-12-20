@@ -120,7 +120,7 @@ async function chatReady(page) {
 }
 
 async function loaded(page) {
-  await expect(page.locator("svg:has(.spinner_ajPY):visible")).toHaveCount(0, { timeout: resolveTimeout(10_000) });
+  await expect(page.locator("svg:not(#sidebar-chats-content svg):has(.spinner_ajPY):visible")).toHaveCount(0, { timeout: resolveTimeout(10_000) });
   await animationsSettled(page);
 }
 

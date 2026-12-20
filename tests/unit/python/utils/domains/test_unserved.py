@@ -1,3 +1,4 @@
+# covers: default.env
 """Which domains of one application it serves itself."""
 
 from __future__ import annotations

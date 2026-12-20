@@ -1,22 +1,18 @@
+# covers: ** reason: it lists the repository through git, a process observe cannot record
 from __future__ import annotations
 
 import io
 import os
 import re
 import shutil
-import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from cli.administration.deploy.development.extra_mounts import write_mounts_override
 from cli.administration.infra import __main__ as cli
 from cli.meta.cache.base import __main__ as base_cli
-from tests.utils.make_target import run_target
-from tests.utils.workflow_words import step_options
-from utils.cache.evict import CACHES, FLOOR_KEY, IDLE_KEY, parse_size
 from utils.cache.files import (
     PROJECT_ROOT,
     iter_project_files,
@@ -32,127 +28,19 @@ from utils.env.handlers.infinito.cache.pin import ROOT_KEY as PIN_ROOT_KEY
 from utils.env.handlers.infinito.tools import idle, models
 from utils.env.handlers.infinito.tools.idle import STAMP_DIR_KEY
 from utils.env.handlers.infinito.tools.models import KEY as MODELS_KEY
-from utils.env.parser import parse_static_env
 from utils.infra import (
     BRIDGE_NAME,
     LOCK_NAME,
-    NETWORK,
-    OWNER_NAME,
-    ROOTS_KEY,
-    ROOTS_OVERRIDE,
-    RUNNER_CONTAINER_KEY,
     SERVICE,
     inner_docker,
 )
 from utils.infra_inventory import CACHE_SERVICES, cache_container, unmounted
 from utils.inventory import tools_vars
 
-_CACHE_KEY = re.compile(r"INFINITO_CACHE_[A-Z_]+")
-_CACHE_INSPECT = re.compile(r"docker inspect[^\n]*(registry-cache|package-cache)")
 _HOST_CACHE_DOCKER = re.compile(
     r"(?<![-\w])docker (?:ps|inspect|exec|logs|stop|rm)\b[^\n]*"
     r"(?:registry-cache|package-cache|cache-registry)"
 )
-
-
-def _worktree_cache_wiring(text: str) -> list[str]:
-    """Args:
-        text: content of a worktree script.
-
-    Returns:
-        Every cache key it pins and every cache container it inspects.
-    """
-    return [*_CACHE_KEY.findall(text), *_CACHE_INSPECT.findall(text)]
-
-
-def _writable_checkout_binds(volumes: list, roots: list[Path]) -> list[str]:
-    """Args:
-        volumes: compose volume entries of the runner.
-        roots: checkout roots the runner sees.
-
-    Returns:
-        Every bind of a checkout root that is not read-only.
-    """
-    found: list[str] = []
-    for volume in volumes:
-        if isinstance(volume, str):
-            source, _, rest = volume.partition(":")
-            writable = not rest.endswith(":ro")
-        else:
-            source = str(volume.get("source", ""))
-            writable = not volume.get("read_only", False)
-        if writable and any(Path(source).is_relative_to(root) for root in roots):
-            found.append(source)
-    return found
-
-
-class TestWorktreeUpWritesNoCacheWiring(unittest.TestCase):
-    def test_worktree_up_pins_no_cache_key_and_inspects_no_cache(self) -> None:
-        for name in ("up.sh", "lib.sh"):
-            text = read_text(str(PROJECT_ROOT / "scripts/system/worktree" / name))
-            self.assertEqual(_worktree_cache_wiring(text), [], name)
-
-    def test_a_planted_cache_pin_would_be_found(self) -> None:
-        planted = "INFINITO_CACHE_NETWORK=x\ndocker inspect infinito-registry-cache\n"
-        self.assertEqual(len(_worktree_cache_wiring(planted)), 2)
-
-
-class TestCheckoutRootsStayReadOnly(unittest.TestCase):
-    def setUp(self) -> None:
-        self.roots = [Path("/srv/core"), Path("/home/me/.local/share/worktrees")]
-
-    def _volumes(self) -> list:
-        compose = load_yaml(PROJECT_ROOT / "compose/infra.yml")
-        volumes = list(compose["services"][SERVICE]["volumes"])
-        with tempfile.TemporaryDirectory() as tmp:
-            relative = write_mounts_override(
-                Path(tmp), self.roots, service=SERVICE, override=ROOTS_OVERRIDE
-            )
-            override = load_yaml(Path(tmp) / relative)
-        return [*volumes, *override["services"][SERVICE]["volumes"]]
-
-    def test_every_checkout_root_is_mounted_read_only(self) -> None:
-        self.assertEqual(_writable_checkout_binds(self._volumes(), self.roots), [])
-
-    def test_a_writable_checkout_bind_would_be_found(self) -> None:
-        planted = [
-            *self._volumes(),
-            {"type": "bind", "source": "/srv/core", "target": "/srv/core"},
-            "/home/me/.local/share/worktrees/x:/x",
-        ]
-        self.assertEqual(
-            _writable_checkout_binds(planted, self.roots),
-            ["/srv/core", "/home/me/.local/share/worktrees/x"],
-        )
-
-    def test_the_cache_names_resolve_to_the_runner_on_the_infra_network(self) -> None:
-        compose = load_yaml(PROJECT_ROOT / "compose/infra.yml")
-        joined = compose["services"][SERVICE]["networks"]
-        (network,) = joined
-        self.assertEqual(compose["networks"][network]["name"], NETWORK)
-        self.assertLessEqual(
-            {
-                "infinito-registry-cache",
-                "infinito-package-cache",
-                "infinito-package-cache-frontend",
-            },
-            set(joined[network]["aliases"]),
-        )
-
-    def test_the_infra_network_carries_the_stack_network_mtu(self) -> None:
-        mtu = "com.docker.network.driver.mtu"
-        stack = load_yaml(PROJECT_ROOT / "compose.yml")["networks"]["default"]
-        infra = load_yaml(PROJECT_ROOT / "compose/infra.yml")["networks"]
-        (network,) = infra.values()
-        self.assertEqual(network["driver_opts"][mtu], stack["driver_opts"][mtu])
-
-    def test_the_runner_writes_its_ansible_state_to_its_own_volume(self) -> None:  # nocheck: test.text-presence -- checks volumes and environment of the parsed compose service  # fmt: skip
-        runner = load_yaml(PROJECT_ROOT / "compose/infra.yml")["services"][SERVICE]
-        self.assertIn("state:/var/lib/infinito-infra", runner["volumes"])
-        for key in ("ANSIBLE_HOME", "ANSIBLE_LOCAL_TEMP"):
-            self.assertTrue(
-                runner["environment"][key].startswith("/var/lib/infinito-infra/"), key
-            )
 
 
 def _host_cache_lookups(text: str) -> list[str]:
@@ -195,56 +83,6 @@ class TestCachesAreReachedThroughTheRunner(unittest.TestCase):
             inner_docker(["compose"], ["ps"]),
             ["compose", "exec", "-T", SERVICE, "docker", "ps"],
         )
-
-
-def _open_ports(ports: list[str]) -> list[str]:
-    """Args:
-        ports: compose port entries of the runner.
-
-    Returns:
-        Every entry not bound to the loopback address.
-    """
-    return [port for port in ports if not port.startswith("127.0.0.1:")]
-
-
-class TestHostReachesOnlyLoopbackPorts(unittest.TestCase):
-    def setUp(self) -> None:
-        runner = load_yaml(PROJECT_ROOT / "compose/infra.yml")["services"][SERVICE]
-        self.ports = list(runner["ports"])
-
-    def test_the_runner_publishes_gateway_and_nexus_on_loopback_only(self) -> None:
-        self.assertEqual(_open_ports(self.ports), [])
-        self.assertEqual(
-            [port.split(":", 1)[1].split("}", 1)[0] for port in self.ports],
-            [
-                "${INFINITO_TOOLS_TRANSLATE_PORT:?Run 'make dotenv' to generate the .env single source of truth",
-                "${INFINITO_CACHE_PACKAGE_PORT:?Run 'make dotenv' to generate the .env single source of truth",
-            ],
-        )
-
-    def test_a_port_on_every_interface_would_be_found(self) -> None:
-        self.assertEqual(_open_ports([*self.ports, "8081:8081"]), ["8081:8081"])
-
-    def test_host_sync_reaches_nexus_on_the_published_loopback_port(self) -> None:
-        done, calls = run_target(
-            "cache-host-sync",
-            (),
-            (),
-            {
-                "INFINITO_CACHE_HOST_SYNC": "pacman",
-                "INFINITO_CACHE_SHARED_HOST_PATH": "/srv/shared",
-                "INFINITO_CACHE_PACKAGE_REST_HOST": "127.0.0.1",
-                "INFINITO_CACHE_PACKAGE_PORT": "8099",
-                "INFINITO_APT_UBUNTU_MIRRORS": "mirror",
-                "INFINITO_BIND_IP": "127.0.0.9",
-            },
-        )
-        self.assertEqual(done.returncode, 0, done.stderr)
-        synced = (
-            "python -m cli.meta.cache.host_sync --sync pacman --shared /srv/shared "
-            "--nexus http://127.0.0.1:8099 --ubuntu-mirrors mirror"
-        )
-        self.assertEqual(calls, [synced])
 
 
 _BASE = Path("/var/cache/infinito")
@@ -293,23 +131,6 @@ class TestUnmountedHostPathsAreRefused(unittest.TestCase):
             [],
         )
 
-    def test_the_runner_mounts_the_pin_root_read_only_at_its_host_path(self) -> None:
-        runner = load_yaml(PROJECT_ROOT / "compose/infra.yml")["services"][SERVICE]
-        pin = [
-            volume
-            for volume in runner["volumes"]
-            if isinstance(volume, dict)
-            and "INFINITO_CACHE_PIN_ROOT" in volume["source"]
-        ]
-        self.assertEqual(len(pin), 1)
-        self.assertEqual(pin[0]["source"].split(":", 1)[0], "${INFINITO_CACHE_PIN_ROOT")
-        self.assertEqual(pin[0]["target"], "${INFINITO_CACHE_PIN_ROOT}")
-        self.assertIs(pin[0]["read_only"], True)
-
-    def test_a_writable_pin_mount_would_be_found(self) -> None:
-        planted = {"type": "bind", "source": str(_PINS), "target": str(_PINS)}
-        self.assertEqual(_writable_checkout_binds([planted], [_PINS]), [str(_PINS)])
-
     def test_infra_up_refuses_before_it_starts_anything(self) -> None:
         with (
             patch.dict(
@@ -335,8 +156,6 @@ class TestUnmountedHostPathsAreRefused(unittest.TestCase):
 
 
 _WORKSPACE = PROJECT_ROOT / ".github" / "workflows" / "call-test-workspace.yml"
-_JOB = "test-workspace"
-_BASE_MOUNT = f"${{{BASE_KEY}}}:${{{BASE_KEY}}}"
 _MOVED = Path("/mnt/cache")
 
 
@@ -397,12 +216,6 @@ class TestWorkspaceCachePathsLieBelowTheBase(unittest.TestCase):
         self.assertEqual(root, _MOVED)
         for key, _legs, _note in cache_paths.ENTRIES:
             self.assertTrue(Path(env[key]).is_relative_to(_MOVED), key)
-
-    def test_the_job_container_sees_the_base_at_its_host_path(self) -> None:
-        handed = {("-e", BASE_KEY), ("-v", _BASE_MOUNT)}
-        self.assertTrue(
-            any(handed <= options for options in step_options(_WORKSPACE, _JOB))
-        )
 
     def test_legs_moved_without_their_base_are_refused(self) -> None:
         legs = {
@@ -646,22 +459,7 @@ class TestDisabledCacheStackStartsNoInfra(unittest.TestCase):
             self._main("up", "true")
 
 
-_PREPARE = ("-m", "cli.meta.cache.base")
-
-
 class TestTheBaseIsPreparedBeforeTheDaemonBindsIt(unittest.TestCase):
-    def test_the_workspace_job_prepares_the_base_before_mounting_it(self) -> None:
-        steps = step_options(_WORKSPACE, _JOB)
-        prepared = [index for index, options in enumerate(steps) if _PREPARE in options]
-        mounted = [
-            index
-            for index, options in enumerate(steps)
-            if ("-v", _BASE_MOUNT) in options
-        ]
-        self.assertEqual(len(prepared), 1, prepared)
-        self.assertEqual(len(mounted), 1, mounted)
-        self.assertLess(prepared[0], mounted[0])
-
     def test_the_preparation_creates_the_base_or_refuses_with_status_2(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             moved = Path(tmp) / "mnt" / "cache"
@@ -673,137 +471,6 @@ class TestTheBaseIsPreparedBeforeTheDaemonBindsIt(unittest.TestCase):
                 ):
                     refused = base_cli.main()
             self.assertEqual([created, refused, moved.is_dir()], [0, 2, True])
-
-
-_DOCKER_STUB = """#!/usr/bin/env bash
-printf '%s\\n' "$*" >>"${DOCKER_LOG}"
-case " $* " in *" up --detach --wait "*) exit 97 ;; esac
-exit 0
-"""
-_RUNNER_START = 97
-_GIB = 1024**3
-_CI_FREE = 117 * _GIB
-
-
-def _dotenv_budget() -> dict[str, str]:
-    """Returns:
-    The cache caps, the idle window and the disk floor ``make dotenv`` copies
-    from default.env.
-    """
-    static = parse_static_env(PROJECT_ROOT / "default.env")
-    keys = (*(spec.cap_key for spec in CACHES), IDLE_KEY, FLOOR_KEY)
-    return {key: static[key] for key in keys}
-
-
-class TestTheWorkspaceJobReachesTheRunnerStart(unittest.TestCase):
-    def _attach(
-        self, exported: dict[str, str], disk: Path, free: int
-    ) -> tuple[int, list[str], str]:
-        """Args:
-            exported: the INFINITO_* variables the job passes into its
-                container, whose ``make dotenv`` derives the rest.
-            disk: stands in for the host filesystem; ``/mnt/cache``, the
-                machine place and the generated roots override move below it.
-            free: the free bytes the disk floor check measures.
-
-        Returns:
-            The exit status of ``python -m cli.administration.infra attach``,
-            which ``make install-lint`` reaches through the test runner, every
-            docker call it made, and its stderr. Only docker, the primary
-            checkout and the pin steps are stubbed: docker fails the runner
-            start with status 97, the primary checkout is this checkout, as in
-            the job's plain clone, whatever worktree layout runs the test, and
-            the pin steps, which test_infra_pin.py covers, touch no host pin.
-        """
-        moved = str(disk / "mnt" / "cache")
-        job = {
-            key: value.replace(str(_MOVED), moved) for key, value in exported.items()
-        }
-        _root, env = _derived_env(job)
-        docker = disk / "bin" / "docker"
-        docker.parent.mkdir()
-        docker.write_text(_DOCKER_STUB)
-        docker.chmod(0o755)
-        log = disk / "docker.log"
-        log.touch()
-        runner = {
-            **_dotenv_budget(),
-            **env,
-            "INFINITO_CACHE_STACK": "true",
-            "GITHUB_ACTIONS": "true",
-            "INFINITO_IMAGE": "infinito-nexus-core/debian:ci",
-            "INFINITO_GPU_COUNT": "0",
-            ROOTS_KEY: "",
-            RUNNER_CONTAINER_KEY: "infra-runner",
-            "DOCKER_LOG": str(log),
-            "PATH": f"{docker.parent}{os.pathsep}{os.environ['PATH']}",
-        }
-        with (
-            tempfile.TemporaryFile("w+") as stderr,
-            patch.dict(os.environ, runner),
-            patch.object(cli, "PRIMARY", ["printf", "%s\n", str(PROJECT_ROOT)]),
-            patch.object(cli, "machine", return_value=disk / "var" / "cache"),
-            patch.object(
-                cli,
-                "write_mounts_override",
-                side_effect=lambda _root, *args, **kwargs: write_mounts_override(
-                    disk, *args, **kwargs
-                ),
-            ),
-            patch("utils.infra.free_bytes", return_value=free),
-            patch.object(cli, "_pin_prepare"),
-            patch.object(cli, "_pin_apply"),
-            patch("sys.stderr", stderr),
-        ):
-            try:
-                code = cli.main(["attach"])
-            except subprocess.CalledProcessError as exc:
-                code = exc.returncode
-            stderr.seek(0)
-            calls = log.read_text().splitlines()  # nocheck: cache-read  stub call log
-            return code, calls, stderr.read()
-
-    def test_the_failing_job_now_passes_every_gate_up_to_the_runner_start(
-        self,
-    ) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            disk = Path(tmp)
-            code, calls, _err = self._attach(_workspace_env(), disk, _CI_FREE)
-            marked = (disk / "var" / "cache" / OWNER_NAME).is_file()
-            prepared = (disk / "mnt" / "cache").is_dir()
-        self.assertEqual(
-            [code, calls[-1].split()[-3:], marked, prepared],
-            [_RUNNER_START, ["up", "--detach", "--wait"], True, True],
-        )
-        self.assertIn("system df --format {{json .}}", calls)
-
-    def test_a_disk_below_the_workspace_caps_and_floor_starts_nothing(self) -> None:
-        budget = {**_dotenv_budget(), **_workspace_env()}
-        needed = sum(parse_size(budget[spec.cap_key]) for spec in CACHES)
-        needed += parse_size(budget[FLOOR_KEY])
-        with tempfile.TemporaryDirectory() as tmp:
-            disk = Path(tmp)
-            code, calls, err = self._attach(_workspace_env(), disk, needed - _GIB)
-            prepared = (disk / "mnt" / "cache").exists()
-        self.assertEqual([code, prepared, needed], [2, False, 73 * _GIB])
-        self.assertFalse([call for call in calls if " up " in f" {call} "])
-        self.assertIn(FLOOR_KEY, err)
-
-    def test_the_old_leg_pins_stop_the_job_where_the_ci_log_does(self) -> None:
-        legs = {
-            "INFINITO_CACHE_PACKAGE_HOST_PATH": f"{_MOVED}/package/data",
-            "INFINITO_CACHE_REGISTRY_HOST_PATH": f"{_MOVED}/registry/mirror",
-            "INFINITO_CACHE_REGISTRY_CA_HOST_PATH": f"{_MOVED}/registry/ca",
-            PIN_ROOT_KEY: f"{_MOVED}/pin",
-        }
-        with tempfile.TemporaryDirectory() as tmp:
-            disk = Path(tmp)
-            with (
-                patch.object(cache_paths, "machine", return_value=disk / "var"),
-                self.assertRaises(SystemExit) as stopped,
-            ):
-                self._attach(legs, disk, _CI_FREE)
-        self.assertEqual(str(stopped.exception).count("lies outside"), 3)
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -506,6 +506,18 @@ class TestOversizedPrompt(unittest.TestCase):
         _, needed = probe.oversized_prompt(4096, SHIPPED_MIN_CHARS_PER_TOKEN)
         self.assertGreater(needed, 4096)
 
+    def test_no_shorter_prompt_still_clears_the_window(self) -> None:
+        for chars_per_token in (SHIPPED_MIN_CHARS_PER_TOKEN, 3):
+            prompt, needed = probe.oversized_prompt(4096, chars_per_token)
+            self.assertGreater(needed, 4096)
+            self.assertLessEqual(
+                (len(prompt) - 2) // chars_per_token,
+                4096,
+                "every token past the window is CPU prefill the routed model "
+                "pays; at twice the window an arm64 swarm runner ran out the "
+                "CLI deadline before the answer came back",
+            )
+
     def test_the_demand_stays_inside_the_next_window_up(self) -> None:
         _, needed = probe.oversized_prompt(4096, SHIPPED_MIN_CHARS_PER_TOKEN)
         self.assertLess(needed, 65536)

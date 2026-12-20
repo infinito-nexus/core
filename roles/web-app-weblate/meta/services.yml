@@ -65,7 +65,7 @@ weblate:
     host:
       enabled: false
   image: weblate/weblate
-  version: "2026.11"
+  version: "2026.12"
   min_storage: 1GB
   ports:
     local:
@@ -88,6 +88,7 @@ weblate:
         enforced: true
       registration:
         enabled: "{{ lookup('login_method', 'web-app-weblate', 'registration') }}"
+  log_level: info
   site_title: Infinito.Nexus Translations
 # nocheck: playwright-service-flag — no browser surface; it runs Django's migrate and the beat scheduler
 beat:
@@ -103,7 +104,7 @@ beat:
     host:
       enabled: false
   image: weblate/weblate
-  version: "2026.11"
+  version: "2026.12"
   min_storage: 1GB
   lifecycle: beta
   # nocheck: single-replica weblate-beat. It is the only task upstream lets run Django's migrate, and the beat scheduler itself must stay singular or every periodic task fires once per replica.
@@ -126,7 +127,7 @@ worker:
     host:
       enabled: false
   image: weblate/weblate
-  version: "2026.11"
+  version: "2026.12"
   min_storage: 1GB
   lifecycle: beta
   cpus: "1.0"

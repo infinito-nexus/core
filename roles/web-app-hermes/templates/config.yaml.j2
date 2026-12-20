@@ -15,6 +15,13 @@ mcp_servers:{{ ' {}' if renderable | length == 0 else '' }}
 {% set callable_tools = server.tools | reject('in', server.mutating | default([])) | list %}
       include: {{ callable_tools | to_json }}
 {% endfor %}
+{% if HERMES_LITELLM_ENABLED | bool and HERMES_MODEL | length > 0 %}
+model:
+  provider: ollama-cloud
+  default: {{ HERMES_MODEL | to_json }}
+{% endif %}
+bot_desktop:
+  placement: {{ HERMES_BOT_DESKTOP_LOCATION | to_json }}
 {% if HERMES_WEBUI_ENABLED | bool %}
 dashboard:
 {% if 'theme' in HERMES_DASHBOARD_CONFIG %}

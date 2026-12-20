@@ -33,7 +33,7 @@ ldap:
       type: text
       label: Search user DN
     uid:
-      source: services.kix.ldap.uid
+      source: services.kix.ldap.user_attribute
       when: services.ldap.enabled
       mode: enforced
       selector: textarea.input-style

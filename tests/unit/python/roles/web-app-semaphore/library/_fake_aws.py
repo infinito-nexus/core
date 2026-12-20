@@ -4,6 +4,7 @@ import importlib.util
 import json
 import re
 import sys
+from unittest import mock
 from urllib.parse import parse_qsl, quote, urlsplit
 
 from utils import aws_api
@@ -36,12 +37,12 @@ def load(name):
         The loaded module, with ``ansible.module_utils.aws_api`` served from
         ``utils/aws_api.py`` as Ansible bundles it.
     """
-    sys.modules.setdefault("ansible.module_utils.aws_api", aws_api)
     spec = importlib.util.spec_from_file_location(
         f"web_app_semaphore_{name}", str(LIBRARY / f"{name}.py")
     )
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    with mock.patch.dict(sys.modules, {"ansible.module_utils.aws_api": aws_api}):
+        spec.loader.exec_module(module)
     return module
 
 

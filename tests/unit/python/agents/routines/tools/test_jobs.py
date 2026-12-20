@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/jobs.py
 """Unit test: the failed-job reader keeps only the failed jobs of a recorded
 gh-api jobs response, as id/name pairs, and ignores running and passed ones."""
 

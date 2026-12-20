@@ -54,7 +54,7 @@ def conditions(host: Load, lane: Load, *, accelerated: bool) -> frozenset[str]:
         host: the whole host's sample.
         lane: the translation lane's own sample, taken at the same tick.
         accelerated: whether the host hands a GPU to the lane, as
-            ``utils.i18n.libretranslate.accelerated`` reports it.
+            ``utils.docker.gpu.accelerated`` reports it.
     """
     rest = rest_of_system(host, lane)
     gpu_idle = not accelerated or rest.gpu < START_BELOW_PERCENT

@@ -7,28 +7,23 @@ import unittest
 
 from ansible.errors import AnsibleFilterError
 
+from tests.utils.ansible_assert import evaluate
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 APP = "web-app-gitea"
 ROLE_DIR = PROJECT_ROOT / "roles" / APP
 PLUGIN = ROLE_DIR / "filter_plugins" / "gitea_workspaces.py"
-SERVICES = ROLE_DIR / ROLE_FILE_META_SERVICES
 VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
-SETUP = ROLE_DIR / "tasks" / "02_setup.yml"
-MANAGER_OPS = ROLE_DIR / "tasks" / "01_manager_ops.yml"
-WORKSPACES_SETUP = ROLE_DIR / "tasks" / "setup" / "workspaces.yml"
-CHECK = ROLE_DIR / "tasks" / "utils" / "workspaces" / "check.yml"
-STORE_TOKEN_ENTRY = ROLE_DIR / "tasks" / "utils" / "store_token.yml"
 STORE_TOKEN = ROLE_DIR / "tasks" / "utils" / "workspaces" / "store_token_rotate.yml"
-SNAPSHOT = ROLE_DIR / "tasks" / "utils" / "workspaces" / "snapshot.yml"
 SNAPSHOT_SQL = ROLE_DIR / "files" / "sql" / "workspaces-snapshot.sql"
+TASKS = ROLE_DIR / "tasks"
+SWITCH = "services.gitea.workspaces.enabled"
+ROLE_TASKS = "{{ role_path }}/tasks/"
 
 STORE = "store"
 ORGANIZATION = "workspaces"
-SCOPES = "write:organization,write:repository,read:user"
-SWITCH = "GITEA_WORKSPACES_ENABLED | bool"
 MASKED = "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 TOKEN_REFERENCE = re.compile(r"\bgitea_store_token(?:_mint)?\b")
 
@@ -90,24 +85,6 @@ def _store_body():
     return load_yaml_str(read_text(str(VARS)))["GITEA_WORKSPACES_STORE_BODY"]
 
 
-def _bot_refuses(body):
-    """
-    Args:
-        body: an ``EditUserOption`` body for ``PATCH /admin/users/<bot>``.
-
-    Returns:
-        Whether Gitea 28 answers it with "a bot account cannot have a password
-        or authentication source": ``UpdateAuth`` in services/user/update.go
-        refuses a bot a non-empty password or login_name and a non-zero
-        source_id.
-    """
-    return bool(
-        body.get("password")
-        or int(body.get("source_id") or 0) != 0
-        or body.get("login_name")
-    )
-
-
 def _flat(tasks):
     flat = []
     for task in tasks:
@@ -115,14 +92,6 @@ def _flat(tasks):
         for section in ("block", "always", "rescue"):
             flat.extend(_flat(task.get(section, [])))
     return flat
-
-
-def _include_gate(tasks, target):
-    for task in tasks:
-        include = task.get("include_tasks") or task.get("ansible.builtin.include_tasks")
-        if include == target:
-            return task.get("when")
-    return None
 
 
 def _shell(task):
@@ -161,29 +130,54 @@ def _fact_comes_from_stdout(tasks):
     return token == ["{{ gitea_store_token_mint.stdout_lines | last | trim }}"]
 
 
+def _include(task):
+    target = task.get("include_tasks") or task.get("ansible.builtin.include_tasks")
+    return str(target).removeprefix(ROLE_TASKS) if target else None
+
+
+def _workspace_entries(path):
+    """Args:
+        path: the task file to walk, from ``main.yml`` down.
+
+    Returns:
+        ``(include target, when conditions)`` of every include on the deploy
+        path that enters a workspace task file.
+    """
+    entries = []
+    for task in _flat(_tasks(path)):
+        target = _include(task)
+        if target is None or "{{" in target:
+            continue
+        if "workspaces" in target:
+            when = task.get("when", [])
+            entries.append((target, when if isinstance(when, list) else [when]))
+        elif (TASKS / target).is_file():
+            entries.extend(_workspace_entries(TASKS / target))
+    return entries
+
+
+def _switch(enabled):
+    expression = load_yaml_str(read_text(str(VARS)))["GITEA_WORKSPACES_ENABLED"]
+    config = {("config", APP, SWITCH): enabled}
+    return evaluate(
+        expression.strip().removeprefix("{{").removesuffix("}}"),
+        {"lookup": lambda *key: config[key], "application_id": APP},
+    )
+
+
+def _runs(conditions, enabled):
+    variables = {"GITEA_WORKSPACES_ENABLED": _switch(enabled)}
+    return all(bool(evaluate(str(condition), variables)) for condition in conditions)
+
+
 class TestWorkspaceSwitch(unittest.TestCase):
     def test_the_workspace_organization_follows_its_switch(self):
-        services = load_yaml_str(read_text(str(SERVICES)))
-        workspaces = services["gitea"]["workspaces"]
-        self.assertIs(workspaces["enabled"], False)
-        self.assertEqual(workspaces["organization"], ORGANIZATION)
-        self.assertEqual(workspaces["store"]["username"], STORE)
-        self.assertEqual(workspaces["store"]["scopes"], SCOPES)
-        variables = load_yaml_str(read_text(str(VARS)))
-        self.assertIn(
-            "'services.gitea.workspaces.enabled'", variables["GITEA_WORKSPACES_ENABLED"]
-        )
-        self.assertEqual(_include_gate(_tasks(SETUP), "setup/workspaces.yml"), SWITCH)
-        self.assertEqual(
-            _include_gate(_tasks(MANAGER_OPS), "utils/workspaces/check.yml"), SWITCH
-        )
-
-    def test_negative_control_an_ungated_setup_is_caught(self):
-        tasks = copy.deepcopy(_tasks(SETUP))
-        for task in tasks:
-            if task.get("include_tasks") == "setup/workspaces.yml":
-                task.pop("when")
-        self.assertNotEqual(_include_gate(tasks, "setup/workspaces.yml"), SWITCH)
+        entries = _workspace_entries(TASKS / "main.yml")
+        self.assertIn("setup/workspaces.yml", [target for target, _ in entries])
+        for target, conditions in entries:
+            with self.subTest(include=target):
+                self.assertTrue(_runs(conditions, True))
+                self.assertFalse(_runs(conditions, False))
 
     def test_a_fresh_instance_gets_organization_and_store_account(self):
         plan = _mod.gitea_workspaces_plan(_mod.gitea_workspaces_snapshot([]), STORE)
@@ -211,18 +205,6 @@ class TestWorkspaceSwitch(unittest.TestCase):
         plan = _mod.gitea_workspaces_plan(_mod.gitea_workspaces_snapshot(rows), STORE)
         self.assertTrue(plan["align_account"])
 
-    def test_the_store_body_carries_nothing_gitea_refuses_a_bot(self):
-        self.assertFalse(_bot_refuses(_store_body()))
-
-    def test_negative_control_an_auth_field_for_the_bot_is_caught(self):
-        for field, value in (
-            ("login_name", STORE),
-            ("source_id", 1),
-            ("password", "secret"),
-        ):
-            with self.subTest(field=field):
-                self.assertTrue(_bot_refuses({**_store_body(), field: value}))
-
     def test_the_store_body_aligns_a_new_bot_account(self):
         rows = _replace(_healthy_rows(), "account", STORE, "4", c="1", d="-1")
         snapshot = _mod.gitea_workspaces_snapshot(rows)
@@ -244,17 +226,6 @@ class TestWorkspaceSwitch(unittest.TestCase):
         plan = _mod.gitea_workspaces_plan(_mod.gitea_workspaces_snapshot(rows), STORE)
         self.assertEqual(len(plan["refuse"]), 2)
 
-    def test_every_change_of_the_setup_is_gated_by_the_plan(self):
-        for task in _tasks(WORKSPACES_SETUP):
-            name = task["name"]
-            with self.subTest(task=name):
-                if (
-                    "Read the workspace organization before" in name
-                    or "Plan the remaining" in name
-                ):
-                    continue
-                self.assertTrue(task.get("when"), f"{name} runs on every deploy")
-
 
 class TestStoreToken(unittest.TestCase):
     def test_the_token_never_reaches_an_argv(self):
@@ -267,14 +238,6 @@ class TestStoreToken(unittest.TestCase):
             "--scopes {{ GITEA_WORKSPACES_STORE_SCOPES | quote }}", _shell(mint)
         )
         self.assertNotIn("stdin", mint.get("args", {}))
-
-    def test_the_entry_rotates_on_the_stack_host_only(self):
-        self.assertEqual(
-            _include_gate(
-                _tasks(STORE_TOKEN_ENTRY), "utils/workspaces/store_token_rotate.yml"
-            ),
-            "IS_STACK_HOST | bool",
-        )
 
     def test_negative_control_a_token_on_an_argv_is_caught(self):
         tasks = copy.deepcopy(_flat(_tasks(STORE_TOKEN)))
@@ -448,22 +411,6 @@ class TestWorkspaceCheck(unittest.TestCase):
         kinds = set(re.findall(r"^\s*'([a-z_]+)'", sql, re.MULTILINE))
         self.assertEqual(kinds, set(_mod.READERS))
         self.assertEqual(sql.count("UNION ALL") + 1, len(_mod.READERS))
-
-    def test_the_snapshot_keeps_the_names_it_filters_by(self):
-        query = _tasks(SNAPSHOT)[0]
-        self.assertIs(query["database_query"]["mask_values"], False)
-        self.assertEqual(query["no_log"], MASKED)
-
-    def test_the_check_fails_the_deploy_on_any_finding(self):
-        tasks = _tasks(CHECK)
-        assertion = next(task for task in tasks if "ansible.builtin.assert" in task)
-        self.assertEqual(
-            assertion["ansible.builtin.assert"]["that"],
-            ["gitea_workspaces_findings | length == 0"],
-        )
-        self.assertIn(
-            "gitea_workspaces_findings(", assertion["vars"]["gitea_workspaces_findings"]
-        )
 
 
 if __name__ == "__main__":

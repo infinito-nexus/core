@@ -49,6 +49,32 @@ def read_settings(path):
     return result
 
 
+def read_optional_settings(path):
+    try:
+        return read_settings(path)
+    except (ValueError, TypeError):
+        return {}
+
+
+def merge_cli_settings(current, owned, released):
+    """Args:
+        current: settings already in ~/.claude/settings.json.
+        owned: values the role sets; its env is merged per key.
+        released: owned keys the role no longer sets and removes.
+
+    Returns:
+        The current settings with only the owned keys replaced or removed.
+    """
+    merged = {key: value for key, value in current.items() if key not in released}
+    environment = merged.get("env")
+    merged.update(owned)
+    merged["env"] = {
+        **(environment if isinstance(environment, dict) else {}),
+        **owned["env"],
+    }
+    return merged
+
+
 def merge(settings, enforced):
     merged = dict(settings)
     for key, value in enforced.items():
@@ -262,6 +288,13 @@ def configure_unified(home, user_data_dir, payload, mode=None):
         if not unified["subscription_model"]:
             raise ValueError("Unified subscription_model must be configured explicitly")
         settings["model"] = unified["subscription_model"]
+    previous = stored.get("payload", {}).get("unified", {}).get("settings", {})
+    cli_path = home / ".claude/settings.json"
+    cli_settings = merge_cli_settings(
+        read_optional_settings(cli_path),
+        settings,
+        (set(previous) | {"modelPicker"}) - set(settings),
+    )
 
     storage_path = user_data_dir / "User/globalStorage/storage.json"
     storage = read_settings(storage_path)
@@ -298,7 +331,7 @@ def configure_unified(home, user_data_dir, payload, mode=None):
                 associations[kind][resource] = location
     config = {"mode": mode, "user_data_dir": str(user_data_dir), "payload": payload}
     writes = [
-        (home / ".claude/settings.json", settings),
+        (cli_path, cli_settings),
         (user_data_dir / "User/settings.json", payload["code_settings"]),
         (path, dict(payload["code_settings"], **managed)),
         (storage_path, storage),

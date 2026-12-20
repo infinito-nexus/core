@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import functools
 import re
 
 import jinja2
@@ -92,6 +93,7 @@ ARGV_VARS = {
     "TEST_E2E_PLAYWRIGHT_IS_ONION": False,
     "_playwright_stage_dir": STAGE_DIR,
     "_playwright_pass_reports_dir": REPORTS_DIR,
+    "_playwright_last_failed_narrowed": False,
     "TEST_E2E_PLAYWRIGHT_MASKER": MASKER,
     "TEST_E2E_PLAYWRIGHT_TOOLS_DIR": "/tools",
     "_playwright_ca_required": False,
@@ -240,8 +242,9 @@ def prune_violations(orchestrate: list[dict]) -> list[str]:
     return problems
 
 
+@functools.cache
 def environment(native: bool = False, strict: bool = False) -> jinja2.Environment:
-    """Build a Jinja environment with Ansible's filters and tests.
+    """Build a Jinja environment with Ansible's filters and tests, once per flavor.
 
     Args:
         native: whether templates render to Python values instead of text.

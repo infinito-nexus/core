@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """The coverage cut's view of a round: the networks a row takes and the roles
 its round still runs once each network's ``disable`` is applied."""
 

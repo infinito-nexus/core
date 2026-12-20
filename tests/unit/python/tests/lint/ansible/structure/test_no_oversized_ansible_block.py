@@ -1,3 +1,4 @@
+# covers: tests/lint/ansible/structure/test_no_oversized_ansible_block.py
 from __future__ import annotations
 
 import unittest

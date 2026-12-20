@@ -43,9 +43,7 @@ def main():
 main()
 """
 
-FAKE_CERTBOT = """#!/bin/sh
-printf '%s\\n' "$*" >> "$CERTBOT_LOG"
-"""
+FAKE_CERTBOT = Path(__file__).parent / "fixtures" / "certbot.sh"
 
 PLAYBOOK = """---
 - name: Enter sys-svc-certs once per arriving domain
@@ -120,8 +118,8 @@ def requested_certificates(
         _write(workdir / "lookup/users.py", STUB_USERS_LOOKUP)
         _write(workdir / "library/cert_check_exists.py", STUB_CERT_CHECK)
         certbot = workdir / "bin/certbot"
-        _write(certbot, FAKE_CERTBOT)
-        certbot.chmod(0o755)
+        certbot.parent.mkdir(parents=True, exist_ok=True)
+        certbot.symlink_to(FAKE_CERTBOT)
         _write(workdir / "play.yml", PLAYBOOK)
         log, report = workdir / "certbot.log", workdir / "report.txt"
         env = {

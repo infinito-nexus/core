@@ -27,6 +27,12 @@ x-node: &node
       read_only: true
       bind:
         create_host_path: true
+    - &vulnerability-sbom
+      type: bind
+      source: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?run make dotenv first}
+      target: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?run make dotenv first}
+      bind:
+        create_host_path: true
   extra_hosts:
     - "${MGR:?run utils/topology/export.sh first}:${INFINITO_SWARM_MGR_IP:?run utils/topology/export.sh first}"
     - "${WRK1:?run utils/topology/export.sh first}:${INFINITO_SWARM_WRK1_IP:?run utils/topology/export.sh first}"
@@ -44,6 +50,7 @@ services:
       - /sys/fs/cgroup:/sys/fs/cgroup:rw
       - /lib/modules:/lib/modules:ro
       - *vulnerability-db
+      - *vulnerability-sbom
       - "nfs-export:${NFS_EXPORT_BASE:?run utils/topology/export.sh first}"
     networks:
       lab:

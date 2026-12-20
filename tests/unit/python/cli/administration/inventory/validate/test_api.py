@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/18_api.yml meta/distros.yml
 import shutil
 import tempfile
 import unittest

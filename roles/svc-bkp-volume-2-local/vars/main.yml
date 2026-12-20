@@ -14,6 +14,7 @@
 # - BKP_VOLUME_2_LOCAL_STOPPING:         Application ids whose services declare backup.stop_required true (for --stopping)
 # - BKP_VOLUME_2_LOCAL_MAINTENANCE_CLEAR: Command that rewrites the signal with no application once the run ended
 # - BKP_VOLUME_2_LOCAL_VOLUMES_CODE_DERIVED: Docker volume names declaring derived: code; the restore drill keeps them instead of emptying them
+# - BKP_VOLUME_2_LOCAL_TEST_SRC_DIR:     Repository checkout on the CLI test host the drill imports utils and the recover CLI from; swarm CI overrides it with the node checkout
 # baudolo matches --images-* exactly, so the refs carry the swarm registry prefix.
 # CLI-ready variables render these lists as argument strings.
 
@@ -31,6 +32,7 @@ BKP_VOLUME_2_LOCAL_SUBVOLUME_BIN: "{{ [ DIR_BIN, 'baudolo-subject-subvolume' ] |
 BKP_VOLUME_2_LOCAL_MAINTENANCE_BIN: "{{ [ DIR_BIN, 'baudolo-maintenance' ] | path_join }}"
 BKP_VOLUME_2_LOCAL_MAINTENANCE_TMPFILES: /etc/tmpfiles.d/infinito-maintenance.conf
 BKP_VOLUME_2_LOCAL_MAINTENANCE_CLEAR: "{{ BKP_VOLUME_2_LOCAL_MAINTENANCE_BIN }} clear --file {{ FILE_MAINTENANCE_BACKUP }}"
+BKP_VOLUME_2_LOCAL_TEST_SRC_DIR: "{{ lookup('path_absolute') }}"
 
 BKP_VOLUME_2_LOCAL_SNAPSHOT_MODES:
   - auto

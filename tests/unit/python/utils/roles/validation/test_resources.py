@@ -1,3 +1,4 @@
+# covers: utils/roles/mapping.py utils/roles/validation/resources.py
 from __future__ import annotations
 
 import io

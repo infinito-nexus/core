@@ -1,8 +1,9 @@
+import contextlib
 import importlib.util
+import io
 import json
 import os
-import shutil
-import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
@@ -40,6 +41,22 @@ class CodexModeTests(unittest.TestCase):
         return tomllib.loads(
             (self.home / ".codex/config.toml").read_text()  # nocheck: cache-read
         )
+
+    def cli(self, mode):
+        """
+        Args:
+            mode: the mode argument handed to ``codex-mode``.
+
+        Returns:
+            What the entry point wrote to stdout.
+        """
+        out = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["codex-mode", mode]),
+            contextlib.redirect_stdout(out),
+        ):
+            manager.main()
+        return out.getvalue()
 
     def test_gateway_uses_responses_and_private_helper(self):
         manager.configure(self.home, self.payload)
@@ -153,20 +170,10 @@ class CodexModeTests(unittest.TestCase):
             os.environ, HOME=str(self.home), CODEX_HOME=str(self.home / ".codex")
         )
         with patch.dict(os.environ, environment, clear=True):
-            result = subprocess.run(
-                [shutil.which("python3"), str(SOURCE), "api"],
-                capture_output=True,
-                text=True,
-                check=True,
+            self.assertNotIn(self.payload["gateway_key"], self.cli("api"))
+            self.assertEqual(
+                self.cli("credential").strip(), self.payload["gateway_key"]
             )
-            self.assertNotIn(self.payload["gateway_key"], result.stdout)
-            result = subprocess.run(
-                [shutil.which("python3"), str(SOURCE), "credential"],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-            self.assertEqual(result.stdout.strip(), self.payload["gateway_key"])
         self.assertEqual(
             json.loads(
                 (

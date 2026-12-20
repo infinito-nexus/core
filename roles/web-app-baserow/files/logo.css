@@ -4,8 +4,14 @@
 .auth__logo {
   height: 32px;
 }
-.sidebar--collapsed .sidebar__logo .logo > img {
+.sidebar--collapsed .sidebar__logo .logo > img,
+.sidebar--collapsed .sidebar__brand > img {
   content: var(--design-url-symbol-svg);
   width: 16px;
   height: 16px;
+}
+.sidebar__workspace-home-icon,
+.sidebar__workspace-home:hover .sidebar__workspace-home-icon {
+  background: var(--design-url-symbol-svg) center / contain no-repeat;
+  mask: none;
 }

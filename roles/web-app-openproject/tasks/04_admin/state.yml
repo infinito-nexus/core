@@ -7,6 +7,7 @@
       login: "{{ OPENPROJECT_ADMINISTRATOR_USERNAME }}"
       ldap_name: "{{ OPENPROJECT_ADMIN_LDAP_NAME }}"
       settings: "{{ OPENPROJECT_RAILS_SETTINGS | list | to_json }}"
+      loopback_uids: "{{ OPENPROJECT_OAUTH_LOOPBACK_UIDS | to_json }}"
     expect_rows: true
     mask_values: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: openproject_admin_state
@@ -23,8 +24,9 @@
            'version': OPENPROJECT_VERSION,
            'login': OPENPROJECT_ADMINISTRATOR_USERNAME,
            'email': OPENPROJECT_ADMINISTRATOR_EMAIL,
-           'password': OPENPROJECT_ADMINISTRATOR_PASSWORD | hash('sha256'),
+           'admin_pw_sha256': OPENPROJECT_ADMINISTRATOR_PASSWORD | hash('sha256'),
            'settings': OPENPROJECT_RAILS_SETTINGS | to_json(sort_keys=true) | hash('sha256'),
            'ldap_name': OPENPROJECT_ADMIN_LDAP_NAME,
+           'loopback_clients': OPENPROJECT_OAUTH_LOOPBACK_CLIENTS,
            'state': openproject_admin_state.rows
          } | to_json(sort_keys=true) | hash('sha256') }}

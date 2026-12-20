@@ -5,6 +5,8 @@ declare(strict_types=1);
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
+require_once dirname(__DIR__) . '/shopware_script.php';
+
 final class ClientTest extends TestCase
 {
     private const DAL = '/roles/web-app-shopware/files/php/dal.php';
@@ -22,6 +24,16 @@ final class ClientTest extends TestCase
     private const PLANTED = 'b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2';
 
     private const FOREIGN = 'c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3';
+
+    private const USER_KEY = 'heptacom_admin_open_auth_user_key';
+
+    private const ADMIN_ID = 'e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4';
+
+    private const OTHER_ID = 'f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5';
+
+    private const SUBJECT = '0f0e0d0c-0b0a-4908-8706-050403020100';
+
+    private const OTHER_SUBJECT = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 
     private const STUB = <<<'PHP'
         <?php
@@ -66,10 +78,55 @@ final class ClientTest extends TestCase
             'RBAC_GROUP_EDITOR' => '/roles/web-app-shopware/editor',
             'ACL_EDITOR_ROLE_NAME' => 'Editor',
             'ACL_EDITOR_PRIVILEGES' => (string) json_encode(['product:read', 'product:update', 'product:read']),
+            'ADMIN_USER' => 'administrator',
+            'OIDC_ADMIN_SUBJECT' => self::SUBJECT,
         ];
         unset($environment['OIDC_CLIENT_MODE']);
 
         return $environment;
+    }
+
+    /**
+     * @param list<list<array<string, mixed>>> $responses the client, condition and rule searches of the write
+     * @param list<array<string, mixed>> $admins the users the search for ADMIN_USER returns
+     * @param list<array<string, mixed>> $adminKeys the Keycloak links the admin holds
+     * @param list<array<string, mixed>> $subjectKeys the Keycloak links of OIDC_ADMIN_SUBJECT
+     * @return list<list<array<string, mixed>>> every search answer of one write run, in call order
+     */
+    private static function linking(
+        array $responses,
+        ?array $admins = null,
+        array $adminKeys = [],
+        array $subjectKeys = []
+    ): array {
+        return [
+            ...array_pad($responses, 4, []),
+            $admins ?? [['id' => self::ADMIN_ID, 'username' => 'administrator']],
+            $adminKeys,
+            $subjectKeys,
+        ];
+    }
+
+    /**
+     * @param string $userId the linked Shopware user
+     * @param string $subject the linked Keycloak user id
+     * @return array<string, string> a stored link as the DAL search returns it
+     */
+    private static function userKey(string $userId, string $subject): array
+    {
+        return ['id' => md5("{$userId}:{$subject}"), 'userId' => $userId, 'primaryKey' => $subject];
+    }
+
+    /**
+     * @param list<array{0: string, 1: string, 2: array<string, mixed>}> $calls the recorded DAL calls
+     * @return list<array{0: string, 1: string, 2: array<string, mixed>}> the writes to the user links
+     */
+    private static function linkWrites(array $calls): array
+    {
+        return array_values(array_filter(
+            $calls,
+            static fn (array $call): bool => $call[0] !== 'search' && $call[1] === self::USER_KEY
+        ));
     }
 
     /**
@@ -90,42 +147,34 @@ final class ClientTest extends TestCase
      */
     private function runScript(array $environment, array $responses): array
     {
-        $root = sys_get_temp_dir() . '/shopware-client-' . bin2hex(random_bytes(8));
-        mkdir($root);
-        file_put_contents("$root/stub.php", self::STUB);
+        $source = ShopwareScript::dal(dirname(__DIR__, 7) . self::DAL, ['dal', 'container'])
+            . "\n" . (string) file_get_contents(dirname(__DIR__, 7) . self::SCRIPT);
 
-        $head = rtrim((string) file_get_contents(dirname(__DIR__, 7) . self::DAL));
-        foreach (['dal', 'container'] as $function) {
-            $head = str_replace("function {$function}(", "function unused_{$function}(", $head, $replaced);
-            $this->assertSame(1, $replaced, "dal.php MUST reach Shopware through exactly one {$function}() function");
-        }
-        $source = $head . "\n" . (string) file_get_contents(dirname(__DIR__, 7) . self::SCRIPT);
-
-        $process = proc_open(
-            [PHP_BINARY, '-d', "auto_prepend_file=$root/stub.php"],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            $environment + [
-                'STUB_RESPONSES' => json_encode($responses),
-                'STUB_LOG' => "$root/log.json",
-                'PATH' => (string) getenv('PATH'),
-            ]
+        return ShopwareScript::stubbed(
+            'client',
+            self::STUB,
+            $source,
+            $environment + ['STUB_RESPONSES' => json_encode($responses)]
         );
-        fwrite($pipes[0], $source);
-        fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $code = proc_close($process);
+    }
 
-        $calls = json_decode((string) file_get_contents("$root/log.json"), true);
-        unlink("$root/log.json");
-        unlink("$root/stub.php");
-        rmdir($root);
+    /**
+     * @param list<list<array<string, mixed>>> $responses the rows of the four client, rule and condition searches
+     * @param list<array<string, mixed>>|null $admins the Shopware users named ADMIN_USER; null is the one admin
+     * @param list<array<string, mixed>> $adminKeys the Keycloak links the admin holds
+     * @param list<array<string, mixed>> $subjectKeys the Keycloak links of OIDC_ADMIN_SUBJECT
+     * @return array{0: string, 1: string, 2: list<array{0: string, 1: string, 2: array<string, mixed>}>} stdout,
+     *         stderr and the recorded DAL calls of a write run that exited 0
+     */
+    private function write(array $responses, ?array $admins = null, array $adminKeys = [], array $subjectKeys = []): array
+    {
+        [$stdout, $stderr, $code, $calls] = $this->runScript(
+            self::writeEnvironment(),
+            self::linking($responses, $admins, $adminKeys, $subjectKeys)
+        );
+        $this->assertSame(0, $code, $stderr);
 
-        return [$stdout, $stderr, $code, $calls];
+        return [$stdout, $stderr, $calls];
     }
 
     /**
@@ -157,21 +206,13 @@ final class ClientTest extends TestCase
 
     public function testUnmanagedClientsOfAnyProviderSurviveTheWrite(): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(
-            self::writeEnvironment(),
+        [, , $calls] = $this->write([
             [
-                [
-                    self::client(self::FOREIGN, 'microsoft_azure_oidc'),
-                    self::client(self::MANAGED, 'open_id_connect'),
-                    self::client(self::PLANTED, 'open_id_connect'),
-                ],
-                [],
-                [],
-                [],
-            ]
-        );
-
-        $this->assertSame(0, $code, $stderr);
+                self::client(self::FOREIGN, 'microsoft_azure_oidc'),
+                self::client(self::MANAGED, 'open_id_connect'),
+                self::client(self::PLANTED, 'open_id_connect'),
+            ],
+        ]);
         $writes = self::writes($calls);
         $this->assertSame('update ' . self::CLIENT . ' ' . self::MANAGED, $writes[0]);
         $this->assertSame([], array_values(array_filter($writes, static fn (string $write): bool => str_starts_with($write, 'delete ' . self::CLIENT . ' '))));
@@ -181,22 +222,19 @@ final class ClientTest extends TestCase
     public function testNegativeControlTheManagedClientsPlantedRuleAndConditionAreDeleted(): void
     {
         $rules = [['id' => 'feedfeedfeedfeedfeedfeedfeedfeed', 'clientId' => self::MANAGED]];
-        [, $stderr, $code, $calls] = $this->runScript(
-            self::writeEnvironment(),
-            [
-                [self::client(self::FOREIGN, 'microsoft_azure_oidc'), self::client(self::MANAGED, 'open_id_connect')],
-                [['id' => 'dddddddddddddddddddddddddddddddd']],
-                [],
-                $rules,
-            ]
-        );
-
-        $this->assertSame(0, $code, $stderr);
+        [$stdout, , $calls] = $this->write([
+            [self::client(self::FOREIGN, 'microsoft_azure_oidc'), self::client(self::MANAGED, 'open_id_connect')],
+            [['id' => 'dddddddddddddddddddddddddddddddd']],
+            [],
+            $rules,
+        ]);
         $writes = self::writes($calls);
         $this->assertSame('update ' . self::CLIENT . ' ' . self::MANAGED, $writes[0]);
         $this->assertNotContains('delete ' . self::CLIENT . ' ' . self::FOREIGN, $writes);
         $this->assertContains('delete ' . self::CONDITION . ' dddddddddddddddddddddddddddddddd', $writes);
         $this->assertContains('delete ' . self::RULE . ' feedfeedfeedfeedfeedfeedfeedfeed', $writes);
+        $this->assertStringContainsString('deleted unmanaged ' . self::CONDITION . ' dddddddddddddddddddddddddddddddd', $stdout);
+        $this->assertStringContainsString('deleted unmanaged ' . self::RULE . ' feedfeedfeedfeedfeedfeedfeedfeed', $stdout);
         $upserted = array_values(array_filter($calls, static fn (array $call): bool => $call[0] === 'upsert' && $call[1] === self::RULE));
         $this->assertCount(2, $upserted);
         foreach ($upserted as $call) {
@@ -209,10 +247,8 @@ final class ClientTest extends TestCase
 
     public function testTheEditorAclRoleIsEnsuredUnderAStableIdWithDeduplicatedPrivileges(): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), [[], []]);
-
-        $this->assertSame(0, $code, $stderr);
-        $roles = array_values(array_filter($calls, static fn (array $call): bool => $call[1] === 'acl_role'));
+        [, , $calls] = $this->write([]);
+        $roles =array_values(array_filter($calls, static fn (array $call): bool => $call[1] === 'acl_role'));
         $this->assertCount(1, $roles);
         $this->assertSame('upsert', $roles[0][0]);
         $this->assertSame(md5('web-app-shopware:acl-role:editor'), $roles[0][2]['id']);
@@ -222,9 +258,7 @@ final class ClientTest extends TestCase
 
     public function testNegativeControlAnInstallWithoutAnyClientCreatesOneAndDeletesNothing(): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), [[], []]);
-
-        $this->assertSame(0, $code, $stderr);
+        [, , $calls] = $this->write([]);
         $writes = self::writes($calls);
         $this->assertSame(
             ['create ' . self::CLIENT . ' ' . md5('web-app-shopware:client')],
@@ -251,9 +285,7 @@ final class ClientTest extends TestCase
     #[DataProvider('storedClients')]
     public function testTheClientIsCreatedOrUpdatedButNeverUpserted(array $responses, string $expected): void
     {
-        [, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), $responses);
-
-        $this->assertSame(0, $code, $stderr);
+        [, , $calls] = $this->write($responses);
         $clientWrites = array_values(array_filter(self::writes($calls), static fn (string $write): bool => str_contains($write, ' ' . self::CLIENT . ' ')));
         $this->assertSame([str_replace(' ', ' ' . self::CLIENT . ' ', $expected)], $clientWrites);
         $this->assertSame('open_id_connect', $calls[1][2]['provider']);
@@ -261,9 +293,7 @@ final class ClientTest extends TestCase
 
     public function testTheClientSecretOnlyReachesTheClientConfig(): void
     {
-        [$stdout, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), [[], []]);
-
-        $this->assertSame(0, $code, $stderr);
+        [$stdout, $stderr, $calls] = $this->write([]);
         $this->assertSame('keycloak-client-secret', $calls[1][2]['config']['clientSecret']);
         $this->assertStringNotContainsString('keycloak-client-secret', $stdout . $stderr);
     }
@@ -289,6 +319,62 @@ final class ClientTest extends TestCase
         $this->assertSame(1, $code);
         $this->assertStringContainsString('ACL_EDITOR_PRIVILEGES must be a non-empty JSON list', $stderr);
         $this->assertSame([], self::writes($calls));
+    }
+
+    public function testAnUnlinkedAdminIsLinkedToItsKeycloakUser(): void
+    {
+        [$stdout, , $calls] = $this->write([]);
+        $links = self::linkWrites($calls);
+        $this->assertCount(1, $links);
+        $this->assertSame('create', $links[0][0]);
+        $this->assertSame(
+            ['clientId' => md5('web-app-shopware:client'), 'userId' => self::ADMIN_ID, 'primaryKey' => self::SUBJECT],
+            array_diff_key($links[0][2], ['id' => true])
+        );
+        $this->assertStringContainsString('linked administrator', $stdout);
+    }
+
+    public function testASecondRunWritesNoLink(): void
+    {
+        $link = self::userKey(self::ADMIN_ID, self::SUBJECT);
+        [$stdout, , $calls] = $this->write([], null, [$link], [$link]);
+        $this->assertSame([], self::linkWrites($calls));
+        $this->assertStringNotContainsString('linked', $stdout);
+    }
+
+    public function testTheKeycloakUserOfTheAdminIsTakenFromAnyOtherAccount(): void
+    {
+        $foreign = self::userKey(self::OTHER_ID, self::SUBJECT);
+        [$stdout, , $calls] = $this->write([], null, [], [$foreign]);
+        $this->assertStringContainsString('unlinked the Keycloak user of administrator from user ' . self::OTHER_ID, $stdout);
+        $this->assertSame(
+            ['delete ' . $foreign['id'], 'create ' . self::ADMIN_ID],
+            array_map(
+                static fn (array $call): string => $call[0] . ' ' . ($call[0] === 'delete' ? $call[2]['id'] : $call[2]['userId']),
+                self::linkWrites($calls)
+            )
+        );
+    }
+
+    public function testNegativeControlAnAdminLinkedToAnotherKeycloakUserIsRefusedWithoutALinkWrite(): void
+    {
+        [, $stderr, $code, $calls] = $this->runScript(
+            self::writeEnvironment(),
+            self::linking([], null, [self::userKey(self::ADMIN_ID, self::OTHER_SUBJECT)])
+        );
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('linked to another Keycloak user', $stderr);
+        $this->assertSame([], self::linkWrites($calls));
+    }
+
+    public function testNegativeControlAMissingAdminIsRefused(): void
+    {
+        [, $stderr, $code, $calls] = $this->runScript(self::writeEnvironment(), self::linking([], []));
+
+        $this->assertSame(1, $code);
+        $this->assertStringContainsString('no Shopware user named administrator', $stderr);
+        $this->assertSame([], self::linkWrites($calls));
     }
 
     public function testTheScriptsHoldNoApiCredentialAndNoHttpClient(): void

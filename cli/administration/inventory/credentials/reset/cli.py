@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
+import stat
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -26,10 +28,14 @@ from cli.administration.inventory.provision.reset import reset_credentials
 from cli.administration.inventory.ruamel_io import (
     dump_document,
     load_document,
+    sync_directory,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+LEAK_FLAG = "CREDENTIALS_LEAKED"
+BACKUP_MODE = 0o600
 
 
 def _parse_app_variants(raw: str | None) -> dict[str, int]:
@@ -67,9 +73,41 @@ def _backup(host_vars_file: Path) -> Path:
     loading, which only reads YAML extensions.
     """
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    copy = host_vars_file.with_name(f"{host_vars_file.name}.{stamp}.backup")
-    shutil.copyfile(host_vars_file, copy)
-    return copy
+    mode = stat.S_IMODE(host_vars_file.stat().st_mode) & BACKUP_MODE
+    attempt = 0
+    while True:
+        suffix = f"{stamp}-{attempt}" if attempt else stamp
+        copy = host_vars_file.with_name(f"{host_vars_file.name}.{suffix}.backup")
+        try:
+            descriptor = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+        except FileExistsError:
+            attempt += 1
+            continue
+        try:
+            with (
+                os.fdopen(descriptor, "wb") as target,
+                host_vars_file.open("rb") as source,
+            ):
+                shutil.copyfileobj(source, target)
+                target.flush()
+                os.fsync(target.fileno())
+        except BaseException:
+            copy.unlink(missing_ok=True)
+            raise
+        sync_directory(copy.parent)
+        return copy
+
+
+def _record_leak(host_vars_file: Path, leaked: bool) -> None:
+    """Record whether this rotation answers a leak, for the deploy that follows.
+
+    Args:
+        host_vars_file: the rotated inventory file.
+        leaked: the replaced secrets leaked, so no grace window may keep them.
+    """
+    document = load_document(host_vars_file)
+    document[LEAK_FLAG] = leaked
+    dump_document(host_vars_file, document)
 
 
 def _subtree(document: Any, path: str) -> Any:
@@ -120,13 +158,14 @@ def _mirror_host_vars(
             if keep and candidate.exists()
             else {}
         )
-        shutil.copyfile(source, candidate)
         preserved = {path: node for path, node in preserved.items() if node is not None}
         if preserved:
-            document = load_document(candidate)
+            document = load_document(source)
             for path, node in preserved.items():
                 _restore(document, path, node)
             dump_document(candidate, document)
+        else:
+            shutil.copyfile(source, candidate)
         mirrored.append(candidate.stem)
     return mirrored
 
@@ -201,6 +240,15 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Keep the pre-rotation host_vars as <file>.YYYYMMDDTHHMMSSZ.backup.",
     )
+    parser.add_argument(
+        "--leaked",
+        action="store_true",
+        help=(
+            "The replaced secrets leaked: the next deploy stops accepting them "
+            "at once instead of keeping them for a grace window until every "
+            "consumer redeployed."
+        ),
+    )
     args = parser.parse_args(argv)
 
     if not args.schema and not args.users:
@@ -259,6 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         app_variants=_parse_app_variants(args.app_variants),
     )
     print(f"[INFO] Rotated {rotated} value(s)")
+    _record_leak(host_vars_file, args.leaked)
 
     if args.mirror:
         mirrored = _mirror_host_vars(

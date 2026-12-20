@@ -17,10 +17,10 @@ class LookupModule(LookupBase):
         {{ lookup('users_non_reserved') }}
         {{ lookup('users_non_reserved', pinned_only=true) }}
 
-    Returns the users an identity directory provisions -- those carrying
-    ``identity`` in ``accounts`` -- as the same dict shape ``lookup('users')``
-    yields. Every consumer that provisions or references directory users must
-    read this, so no two of them can disagree about who exists.
+    Returns the users that can sign in -- those carrying ``identity`` in
+    ``accounts`` -- as the same dict shape ``lookup('users')`` yields. Every
+    consumer that provisions or references login accounts must read this, so
+    no two of them can disagree about who exists.
 
     Args:
         pinned_only: keep only users whose password the inventory ``users``

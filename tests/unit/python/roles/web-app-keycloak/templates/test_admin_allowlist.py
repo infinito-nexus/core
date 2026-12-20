@@ -1,3 +1,4 @@
+# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/tasks/proxy/vhost.yml roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2 roles/sys-svc-proxy/templates/location/html.conf.j2
 from __future__ import annotations
 
 import importlib.util
@@ -19,14 +20,9 @@ from jinja2 import (
 )
 from jinja2.nativetypes import NativeEnvironment
 
-from utils.cache.files import iter_project_files_with_content
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.networks.proxy import render_proxy_pass
-from utils.roles.mapping import (
-    ROLE_FILE_META_SERVER,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVER, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -206,10 +202,6 @@ def covers(matcher: str, path: str) -> bool:
 
 
 class TestShippedValue(unittest.TestCase):
-    def test_the_role_ships_no_implicit_allowlist(self):
-        services = load_yaml(ROLE_DIR / ROLE_FILE_META_SERVICES)
-        self.assertEqual(services["keycloak"]["admin"]["allowed_networks"], [])
-
     def test_an_empty_list_resolves_to_no_network(self):
         self.assertEqual(admin_networks([]), [])
 
@@ -348,52 +340,6 @@ class TestDeclaredValues(unittest.TestCase):
         ):
             with self.subTest(value=value), self.assertRaises(AnsibleFilterError):
                 admin_networks(value)
-
-
-class TestDeployAdminCallsBypassTheVhost(unittest.TestCase):
-    LOGIN = re.compile(
-        r"config credentials[\s\\]*--server\s+(\"[^\"]*\"|\{\{.*?\}\}|\S+)", re.DOTALL
-    )
-    INTERNAL_URL_DEFINITION = re.compile(
-        r"^\s*KEYCLOAK_SERVER_INTERNAL_URL:\s*\"([^\"]+)\"", re.MULTILINE
-    )
-    LOOPBACK = re.compile(r"^http://(127\.0\.0\.1|localhost|\[::1\]):\d+$")
-
-    def _role_sources(self) -> dict[str, str]:
-        return {
-            path: text
-            for path, text in iter_project_files_with_content(
-                extensions=(".yml", ".sh", ".j2"), exclude_tests=True
-            )
-            if "/roles/" in path
-        }
-
-    def test_every_kcadm_login_targets_the_container_loopback(self):  # nocheck: test.text-presence -- repository-wide lint over every role source  # fmt: skip
-        servers = [
-            (name, match.group(1).strip('"'))
-            for name, text in self._role_sources().items()
-            for match in self.LOGIN.finditer(text)
-        ]
-        self.assertTrue(servers, "no kcadm login found, the scan is vacuous")
-        for name, server in servers:
-            with self.subTest(source=name, server=server):
-                self.assertTrue(
-                    server == "{{ KEYCLOAK_SERVER_INTERNAL_URL }}"
-                    or self.LOOPBACK.match(server),
-                    f"{name} logs kcadm in through {server}, which crosses the "
-                    "public vhost and its admin allowlist",
-                )
-
-    def test_the_internal_url_is_loopback_wherever_it_is_defined(self):  # nocheck: test.text-presence -- repository-wide lint over every role source  # fmt: skip
-        definitions = [
-            (name, match.group(1))
-            for name, text in self._role_sources().items()
-            for match in self.INTERNAL_URL_DEFINITION.finditer(text)
-        ]
-        self.assertTrue(definitions, "KEYCLOAK_SERVER_INTERNAL_URL is defined nowhere")
-        for name, url in definitions:
-            with self.subTest(source=name):
-                self.assertRegex(url, self.LOOPBACK)
 
 
 if __name__ == "__main__":

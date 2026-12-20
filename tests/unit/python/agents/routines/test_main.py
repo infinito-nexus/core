@@ -1,3 +1,4 @@
+# covers: agents/routines/** utils/roles/mapping.py
 """Unit test: ``python -m agents.routines decide`` runs one decision step of a
 routine over a JSON state file, refuses a missing state file without
 ``--init`` and a mistyped state key by name, lists the state keys in its help,

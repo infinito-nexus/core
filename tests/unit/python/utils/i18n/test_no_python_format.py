@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml
 """A percent sign in prose must not make a catalog uncompilable.
 
 xgettext counts a space as a format flag, so ``95% confidence`` parses as the

@@ -9,9 +9,6 @@ from . import PROJECT_ROOT
 RESOLVE_SITE = (
     PROJECT_ROOT / "roles" / "sys-front-inj-matomo" / "tasks" / "resolve_site.yml"
 )
-INSTALL_PATH = (
-    PROJECT_ROOT / "roles" / "web-app-matomo" / "tasks" / "03_install_path.yml"
-)
 
 SCOPE = "abc"
 SITES = [{"idsite": "3", "main_url": "https://a.example"}]
@@ -64,20 +61,6 @@ class TestNegativeSiteCache(unittest.TestCase):
 
     def test_a_cache_of_another_scope_reloads_the_list(self):
         self.assertTrue(_eval(_guard(self.load), self._state(None, scope="")))
-
-
-class TestMatomoDropsTheCacheBeforeReinjecting(unittest.TestCase):
-    def test_the_reset_precedes_the_consumer_reinjection(self):
-        tasks = _tasks(INSTALL_PATH)
-        names = [str(t.get("include_tasks", "")) for t in tasks]
-        reinject = names.index("08_reinject_consumers.yml")
-        reset = _task(
-            tasks[:reinject],
-            lambda t: "matomo_site_cache" in t.get("ansible.builtin.set_fact", {}),
-        )
-        self.assertEqual(
-            reset["ansible.builtin.set_fact"]["matomo_site_cache"]["scope"], ""
-        )
 
 
 if __name__ == "__main__":

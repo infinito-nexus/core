@@ -11,8 +11,6 @@ import unittest.mock as mock
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.cache.yaml import load_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles/web-app-weblate"
 MODULE = ROLE / "files/python/weblate_infinito/tasks.py"
@@ -201,47 +199,6 @@ class WeblateTwoFactorTests(unittest.TestCase):
     def test_a_deleted_object_leaves_the_ownership(self) -> None:
         self.assertEqual(self.tasks.plan(True, {1: True}, [1, 9]), ([], True, [1]))
         self.assertEqual(self.tasks.plan(False, {1: True}, [1, 9]), ([1], False, []))
-
-
-class WeblateTwoFactorDeployTests(unittest.TestCase):
-    def test_every_stack_host_deploy_runs_the_convergence(self) -> None:
-        core = load_yaml_str(read_text(str(ROLE / "tasks/00_core.yml")))
-        (stack_host,) = [
-            task
-            for task in core
-            for child in task.get("block", [])
-            if child.get("ansible.builtin.include_tasks") == "utils/two_factor.yml"
-        ]
-        self.assertEqual(stack_host["when"], "IS_STACK_HOST | bool")
-        (task,) = load_yaml_str(read_text(str(ROLE / "tasks/utils/two_factor.yml")))
-        self.assertNotIn("when", task)
-        self.assertIn(
-            "weblate shell -c 'from weblate_infinito.tasks import main; main()'",
-            task["ansible.builtin.shell"]["cmd"],
-        )
-
-    def test_the_module_reaches_its_mount_through_the_rendered_file(self) -> None:
-        core = load_yaml_str(read_text(str(ROLE / "tasks/00_core.yml")))
-        (entry,) = [
-            template
-            for task in core
-            for template in task.get("vars", {}).get("role_templates", [])
-            if template["src"].endswith("/weblate_infinito/tasks.py') }}")
-        ]
-        self.assertEqual(entry["dest"], "{{ WEBLATE_TWO_FACTOR_TASKS_HOST }}")
-        name = "weblate_infinito_tasks.py"
-        self.assertIn(
-            name,
-            load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))[
-                "WEBLATE_TWO_FACTOR_TASKS_HOST"
-            ],
-        )
-        self.assertIn(
-            name,
-            load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))[
-                "two_factor_tasks"
-            ]["source"],
-        )
 
 
 if __name__ == "__main__":

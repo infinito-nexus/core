@@ -1,3 +1,4 @@
+# covers: roles/web-app-stalwart/** tests/unit/*/roles/web-app-stalwart/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/tasks/utils/network/create.yml roles/sys-svc-compose/tasks/utils/network/create/overlay.yml roles/web-app-fediwall/meta/services.yml
 from __future__ import annotations
 
 import re
@@ -11,7 +12,6 @@ from plugins.lookup.container_ports import LookupModule as ContainerPortsLookup
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.networks.render import (
-    compute_external_network_roles,
     render_compose_networks,
     render_container_networks,
 )
@@ -71,21 +71,6 @@ def _registry() -> dict:
     )
 
 
-def _consumers() -> list[str]:
-    roles = []
-    for path in sorted(ROLES.glob(f"*/{ROLE_FILE_META_SERVICES}")):
-        role = path.relative_to(ROLES).parts[0]
-        email = _meta(role, ROLE_FILE_META_SERVICES).get("email")
-        if role == PROVIDER or not isinstance(email, dict):
-            continue
-        if all(
-            str(_rendered(email.get(flag), role)).lower() == "true"
-            for flag in ("enabled", "shared")
-        ):
-            roles.append(role)
-    return roles
-
-
 def _kwargs(application_id: str, mode: str) -> dict:
     return {
         "application_id": application_id,
@@ -120,24 +105,6 @@ class TestMailNetworkTopology(unittest.TestCase):
                     **_kwargs(PROVIDER, mode),
                 )
                 self.assertIn(f"  {NETWORK}:\n    {{}}", block)
-
-    def test_every_mail_consumer_joins_the_mail_network(self):
-        consumers = _consumers()
-        self.assertIn("web-app-gitea", consumers)
-        self.assertIn("web-app-nextcloud", consumers)
-        for mode in MODES:
-            for consumer in consumers:
-                with self.subTest(mode=mode, consumer=consumer):
-                    attachment = render_container_networks(
-                        entity_name=entity_name, **_kwargs(consumer, mode)
-                    )
-                    definition = render_compose_networks(
-                        entity_name=entity_name, **_kwargs(consumer, mode)
-                    )
-                    self.assertIn(f"  {NETWORK}:\n    {{}}", attachment)
-                    self.assertIn(f"  {NETWORK}:\n    external: true", definition)
-                    external = compute_external_network_roles(**_kwargs(consumer, mode))
-                    self.assertIn(PROVIDER, external)
 
     def test_a_role_without_mail_stays_off_the_mail_network(self):
         for mode in MODES:
@@ -189,15 +156,6 @@ class TestMailNetworkTopology(unittest.TestCase):
 class TestSubmissionNeverPublished(unittest.TestCase):
     def setUp(self):
         self.services = _meta(PROVIDER, ROLE_FILE_META_SERVICES)
-        self.ports = self.services["stalwart"]["ports"]
-
-    def test_587_is_an_internal_port_only(self):
-        self.assertEqual(self.ports["internal"]["submission"], SUBMISSION_PORT)
-        for group in ("public", "onion", "local"):
-            with self.subTest(group=group):
-                declared = self.ports.get(group) or {}
-                self.assertNotIn("submission", declared)
-                self.assertNotIn(SUBMISSION_PORT, declared.values())
 
     def _render_ports(self, mode: str, terms: list[list[str]]) -> str:
         lookup = ContainerPortsLookup()

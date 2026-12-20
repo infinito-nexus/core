@@ -98,7 +98,8 @@ LOOKUPS = {
     "domains": "terms[1]",
     "network_siblings": "[terms[0]]",
     "nginx": (
-        "variables['lua_dir'] + '/' + terms[1] "
+        "'0600' if terms[0] == 'modes.server' "
+        "else variables['lua_dir'] + '/' + terms[1] "
         "+ ('.lua' if terms[0] == 'files.lua' else '.conf')"
     ),
     "tls": (

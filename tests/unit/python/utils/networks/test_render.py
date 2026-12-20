@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for the pure-Python networks renderer that backs the
 ``compose_networks`` and ``container_networks`` lookup plugins.
 
@@ -12,13 +13,14 @@ from __future__ import annotations
 
 import unittest
 
+from utils.cache.yaml import load_yaml_str
 from utils.networks.render import render_compose_networks, render_container_networks
 
 from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
 
 
 class TestRenderComposeNetworks(unittest.TestCase):
-    def test_provider_swarm_emits_only_default(self):  # nocheck: test.text-presence -- asserts on the output of render_compose_networks, which it runs  # fmt: skip
+    def test_provider_swarm_emits_only_default(self):
         registry = {
             "openresty": {
                 "role": "svc-prx-openresty",
@@ -34,12 +36,11 @@ class TestRenderComposeNetworks(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("networks:", rendered)
-        self.assertIn("default:", rendered)
-        self.assertIn("driver: overlay", rendered)
-        self.assertNotIn("openresty:\n    external", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["default"]["driver"], "overlay")
+        self.assertNotIn("external", networks.get("openresty", {}))
 
-    def test_provider_compose_falls_back_to_bridge(self):  # nocheck: test.text-presence -- asserts on the output of render_compose_networks, which it runs  # fmt: skip
+    def test_provider_compose_falls_back_to_bridge(self):
         registry = {
             "openresty": {
                 "role": "svc-prx-openresty",
@@ -57,10 +58,11 @@ class TestRenderComposeNetworks(unittest.TestCase):
             ),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("driver: bridge", rendered)
-        self.assertIn("subnet: 10.0.0.0/24", rendered)
+        default = load_yaml_str(rendered)["networks"]["default"]
+        self.assertEqual(default["driver"], "bridge")
+        self.assertEqual(default["ipam"]["config"], [{"subnet": "10.0.0.0/24"}])
 
-    def test_svc_db_provider_suppresses_default_block(self):  # nocheck: test.text-presence -- asserts on the output of render_compose_networks, which it runs  # fmt: skip
+    def test_svc_db_provider_suppresses_default_block(self):
         registry = {
             "mariadb": {
                 "role": "svc-db-mariadb",
@@ -76,11 +78,11 @@ class TestRenderComposeNetworks(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("mariadb:", rendered)
-        self.assertIn("external: true", rendered)
-        self.assertNotIn("default:", rendered)
+        networks = load_yaml_str(rendered)["networks"]
+        self.assertEqual(networks["mariadb"], {"external": True})
+        self.assertNotIn("default", networks)
 
-    def test_empty_own_entity_swarm_omits_name(self):  # nocheck: test.text-presence -- asserts on the output of render_compose_networks, which it runs  # fmt: skip
+    def test_empty_own_entity_swarm_omits_name(self):
         rendered = render_compose_networks(
             application_id="svc-runner",
             deployment_mode="swarm",
@@ -89,8 +91,9 @@ class TestRenderComposeNetworks(unittest.TestCase):
             lookup_config=_const_lookup_config(),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("driver: overlay", rendered)
-        self.assertNotIn("name:", rendered)
+        default = load_yaml_str(rendered)["networks"]["default"]
+        self.assertEqual(default["driver"], "overlay")
+        self.assertNotIn("name", default)
 
     def test_node_local_swarm_container_networks_compose_shape(self):
         rendered = render_container_networks(
@@ -271,7 +274,7 @@ class TestRenderComposeNetworks(unittest.TestCase):
         self.assertNotIn("overlay", rendered)
         self.assertIn("driver: bridge", rendered)
 
-    def test_empty_own_entity_compose_omits_name(self):  # nocheck: test.text-presence -- asserts on the output of render_compose_networks, which it runs  # fmt: skip
+    def test_empty_own_entity_compose_omits_name(self):
         rendered = render_compose_networks(
             application_id="svc-runner",
             deployment_mode="compose",
@@ -282,9 +285,10 @@ class TestRenderComposeNetworks(unittest.TestCase):
             ),
             lookup_database=_const_lookup_database(),
         )
-        self.assertIn("driver: bridge", rendered)
-        self.assertIn("subnet: 10.0.0.0/24", rendered)
-        self.assertNotIn("name:", rendered)
+        default = load_yaml_str(rendered)["networks"]["default"]
+        self.assertEqual(default["driver"], "bridge")
+        self.assertEqual(default["ipam"]["config"], [{"subnet": "10.0.0.0/24"}])
+        self.assertNotIn("name", default)
 
 
 if __name__ == "__main__":

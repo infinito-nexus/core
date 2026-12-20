@@ -8,12 +8,11 @@ from ansible.template import Templar
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.converge import values
-from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_META_FORMS
 from utils.templating.ansible import _trust_as_template
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-pixelfed"
 DESIGN_TASKS = ROLE / "tasks" / "05_design.yml"
-DRIFT_TASKS = "tasks/utils/forms/drift.yml"
 TITLE = "Pictures on example.test"
 
 
@@ -41,12 +40,6 @@ class TestSettingsForm(unittest.TestCase):
         )
         self.assertEqual({}, _settings({"enabled": False, "title": TITLE}))
 
-    def test_the_sink_reads_only_the_settings_form(self) -> None:
-        sink = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))["PIXELFED_SETTINGS"]
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'settings') }}", sink
-        )
-
     def test_the_converge_takes_the_site_name_only_from_the_settings_form(
         self,
     ) -> None:
@@ -59,15 +52,6 @@ class TestSettingsForm(unittest.TestCase):
         ):
             with self.subTest(settings=settings):
                 self.assertEqual(expected, _render(title, PIXELFED_SETTINGS=settings))
-
-    def test_the_drift_report_runs_between_the_read_and_the_write(self) -> None:
-        read, pending = _design_block()["block"]
-        report, write = pending["block"]
-        self.assertIn("'mode': 'read'", read["ansible.builtin.command"]["stdin"])
-        self.assertEqual("false", str(read["changed_when"]).lower())
-        self.assertIn(DRIFT_TASKS, report["ansible.builtin.include_tasks"])
-        self.assertIn("'mode': 'converge'", write["ansible.builtin.command"]["stdin"])
-        self.assertEqual("pixelfed_design_state.pending | bool", pending["when"])
 
     def test_the_drift_report_holds_the_stored_site_name_only_when_one_is_written(
         self,

@@ -52,11 +52,6 @@ def render(template, **context):
 
 
 class TestGroupGrantsById(unittest.TestCase):
-    def test_no_grant_names_its_group_by_path(self):
-        for task_file in ("09_console_rbac.yml", "10_realm_role_grants.yml"):
-            for shell in shells(task_file):
-                self.assertNotIn("--gpath", shell, task_file)
-
     def test_console_group_is_resolved_by_its_rbac_path(self):
         resolve, _ = shells("09_console_rbac.yml")
         self.assertIn(

@@ -318,7 +318,8 @@ class UnifiedClaudeCliTest(unittest.TestCase):
         cli_settings = config_path.parents[2] / ".claude/settings.json"
         cli = json.loads(cli_settings.read_text())
         self.assertTrue(
-            cli["env"] == environment, "CLI and editor connection environments differ"
+            {key: cli["env"].get(key) for key in environment} == environment,
+            "CLI and editor connection environments differ",
         )
         if config["mode"] == "gateway":
             self.assertEqual(

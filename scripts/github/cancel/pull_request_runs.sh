@@ -13,7 +13,7 @@ KEEP_NEWEST_PER="${KEEP_NEWEST_PER:-}"
 FORCE_CANCEL_AFTER_SECONDS="${FORCE_CANCEL_AFTER_SECONDS:-}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=scripts/github/cancel/lib.sh
+# shellcheck source=SCRIPTDIR/lib.sh
 source "${SCRIPT_DIR}/lib.sh"
 
 require_tools
@@ -69,54 +69,43 @@ disable_ambiguous_branch_fallback
 
 runs="$(collect_runs)"
 
+filter="$(
+	cat <<'JQ'
+def labeled_run: (.display_title // "") | test(" / labeled / ");
+
+select(.event == "pull_request" or .event == "pull_request_target")
+| select($keep_newest == "" or (labeled_run | not))
+| select(
+    any(.pull_requests[]?; (.number // -1) == $pr_number)
+    or (
+      $pr_head_sha != ""
+      and (.head_sha // "") == $pr_head_sha
+      and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
+      and (
+        (.head_repository.full_name // "") == $pr_head_repository
+        or ((.display_title // "") | test("PR #\($pr_number)( |$)"))
+      )
+    )
+    or (
+      $pr_head_ref != ""
+      and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
+      and (.head_branch // "") == $pr_head_ref
+      and (
+        $pr_head_repository == ""
+        or (.head_repository.full_name // "") == $pr_head_repository
+        or (.head_repository.full_name // "") == ""
+      )
+    )
+  )
+JQ
+)"
+
 run_ids="$(
-	printf '%s\n' "${runs}" | jq -s -r \
+	superseded_run_ids "${runs}" "${filter}" \
 		--argjson pr_number "${PR_NUMBER}" \
-		--arg current_run_id "${CURRENT_RUN_ID}" \
 		--arg pr_head_ref "${PR_HEAD_REF}" \
 		--arg pr_head_sha "${PR_HEAD_SHA}" \
-		--arg pr_head_repository "${PR_HEAD_REPOSITORY}" \
-		--arg include_paths "${INCLUDE_PATHS}" \
-		--arg keep_newest "${KEEP_NEWEST_PER}" '
-      def drop_newest: sort_by([(.run_started_at // .created_at), .id]) | .[:-1];
-      def allowlist:
-        $include_paths | split("\n") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0));
-
-      allowlist as $paths
-      | unique_by(.id)
-      | map(
-          select($current_run_id == "" or (.id | tostring) != $current_run_id)
-          | select($include_paths == "" or ((.path // "") | IN($paths[])))
-          | select(.event == "pull_request" or .event == "pull_request_target")
-          | select(
-              any(.pull_requests[]?; (.number // -1) == $pr_number)
-              or (
-                $pr_head_sha != ""
-                and (.head_sha // "") == $pr_head_sha
-                and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
-                and (
-                  (.head_repository.full_name // "") == $pr_head_repository
-                  or ((.display_title // "") | test("PR #\($pr_number)( |$)"))
-                )
-              )
-              or (
-                $pr_head_ref != ""
-                and all(.pull_requests[]?; (.number // $pr_number) == $pr_number)
-                and (.head_branch // "") == $pr_head_ref
-                and (
-                  $pr_head_repository == ""
-                  or (.head_repository.full_name // "") == $pr_head_repository
-                  or (.head_repository.full_name // "") == ""
-                )
-              )
-            )
-        )
-      | (if $keep_newest == "all" then drop_newest
-         elif $keep_newest == "event" then
-           group_by(.event // "") | map(drop_newest) | flatten
-         else . end)
-      | .[].id
-    '
+		--arg pr_head_repository "${PR_HEAD_REPOSITORY}"
 )"
 
 cancel_all "${run_ids}"

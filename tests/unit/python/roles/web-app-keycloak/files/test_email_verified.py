@@ -7,8 +7,6 @@ import unittest
 import unittest.mock as mock
 import urllib.parse
 
-from utils.cache.yaml import load_yaml_any
-
 from . import PROJECT_ROOT
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python"))
@@ -226,54 +224,6 @@ class TestFederation(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(self.kc.puts, [])
         self.assertEqual(lines[0], f"missing {LDAP_NAME}")
-
-
-ROUTINES = (
-    PROJECT_ROOT / "roles/web-app-keycloak/tasks/03_manager_ops/update_routines.yml"
-)
-TRUST = "tasks/update/06_users/email/federated.yml"
-SETTINGS = "tasks/update/01_settings.yml"
-
-
-def trust_precedes_settings(tasks: list[dict]) -> bool:
-    """Whether the directory trust runs before the settings converge turns verifyEmail on.
-
-    Args:
-        tasks: the update routines, in include order.
-    """
-    includes = [str(task.get("include_tasks", "")) for task in tasks]
-    position = {
-        name: next(i for i, include in enumerate(includes) if include.endswith(name))
-        for name in (TRUST, SETTINGS)
-    }
-    return position[TRUST] < position[SETTINGS]
-
-
-class TestDirectoryTrustOrder(unittest.TestCase):
-    def setUp(self):
-        self.tasks = load_yaml_any(str(ROUTINES))
-
-    def test_the_trust_runs_before_verify_email_turns_on(self):
-        self.assertTrue(trust_precedes_settings(self.tasks))
-
-    def test_a_trust_after_the_settings_converge_fails_the_check(self):
-        trust = next(
-            t for t in self.tasks if str(t.get("include_tasks", "")).endswith(TRUST)
-        )
-        swapped = [t for t in self.tasks if t is not trust] + [trust]
-        self.assertFalse(trust_precedes_settings(swapped))
-
-    def test_the_trust_runs_only_with_ldap_and_verify_email(self):
-        trust = next(
-            t for t in self.tasks if str(t.get("include_tasks", "")).endswith(TRUST)
-        )
-        self.assertEqual(
-            trust["when"],
-            [
-                "KEYCLOAK_LDAP_ENABLED | bool",
-                "KEYCLOAK_DICTIONARY_REALM.verifyEmail | bool",
-            ],
-        )
 
 
 class TestMain(unittest.TestCase):

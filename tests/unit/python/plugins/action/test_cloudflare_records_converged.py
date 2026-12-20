@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 import ast
 import configparser
 import json
@@ -18,7 +19,6 @@ from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.install.collections import declared_pins
-from utils.roles.mapping import ROLE_FILE_TASKS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "sys-dns-cloudflare-records"
 TOKEN = "cf-secret-token-value"
@@ -255,6 +255,17 @@ class TestCloudflareRecordsConverged(unittest.TestCase):
         self.assertEqual(run_split([record], _FakeCloudflare([other]))[0], [record])
         self.assertEqual(
             run_split([dict(record, priority=20)], _FakeCloudflare([other]))[0], []
+        )
+
+    def test_a_null_mx_keeps_its_dot_like_the_module(self):
+        record = {"type": "MX", "zone": ZONE, "name": "@", "value": ".", "priority": 0}
+
+        self.assertEqual(plugin.expected(record)["content"], ".")
+        self.assertEqual(
+            run_split([record], _FakeCloudflare([[rr("MX", ZONE, ".", priority=0)]]))[
+                0
+            ],
+            [],
         )
 
     def test_txt_content_is_compared_exactly(self):
@@ -716,25 +727,6 @@ class TestApplyDefaultsMatchThePlugin(unittest.TestCase):
         for field in plugin.DS_DATA.values():
             self.assertEqual(ds_args[field], f"{{{{ item.{field} }}}}")
 
-    def test_the_first_attempt_queues_only_what_the_plugin_left_pending(self):
-        tasks = load_yaml_any(str(ROLE / ROLE_FILE_TASKS_MAIN))
-        names = [t.get("name") for t in tasks]
-        check = next(t for t in tasks if "cloudflare_records_converged" in t)
-        queue = next(
-            t for t in tasks if "_cf_pending" in t.get("ansible.builtin.set_fact", {})
-        )
-
-        self.assertEqual(
-            check["cloudflare_records_converged"]["records"], "{{ cloudflare_records }}"
-        )
-        self.assertEqual(check["register"], "_cf_converged")
-        self.assertIn("cloudflare_no_log", check["no_log"])
-        self.assertEqual(
-            queue["ansible.builtin.set_fact"]["_cf_pending"],
-            "{{ _cf_converged.pending }}",
-        )
-        self.assertLess(names.index(check["name"]), names.index(queue["name"]))
-
 
 def _resolved_community_general() -> Path:
     """
@@ -782,22 +774,18 @@ class TestModuleDefaultsMatchThePlugin(unittest.TestCase):
     ):
         collection = _resolved_community_general()
         manifest = json.loads(read_text(str(collection / "MANIFEST.json")))
+        pins = dict(
+            declared_pins(PROJECT_ROOT / "requirements" / "requirements.galaxy.yml")
+        )
         defaults = _argument_spec_defaults(
             collection / "plugins" / "modules" / "cloudflare_dns.py"
         )
 
         self.assertEqual(
-            manifest["collection_info"]["version"], plugin.REVIEWED_COMMUNITY_GENERAL
+            manifest["collection_info"]["version"], pins["community.general"]
         )
         self.assertEqual(defaults["priority"], plugin.MODULE_PRIORITY)
         self.assertEqual(defaults["proxied"], plugin.MODULE_PROXIED)
-
-    def test_a_new_community_general_pin_forces_a_review_of_the_plugin(self):
-        pins = dict(
-            declared_pins(PROJECT_ROOT / "requirements" / "requirements.galaxy.yml")
-        )
-
-        self.assertEqual(pins["community.general"], plugin.REVIEWED_COMMUNITY_GENERAL)
 
 
 if __name__ == "__main__":

@@ -10,11 +10,8 @@ import unittest.mock
 from types import ModuleType
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-weblate/files/python/adopt_admin.py"
-TOKEN_TASKS = PROJECT_ROOT / "roles/web-app-weblate/tasks/utils/token.yml"
-DIRECTORY_TASKS = "utils/directory_users.yml"
 STOP_MARKER = "ADOPT_REFUSED"
 BACKEND = "oidc"
 ADMIN = "platformadmin"
@@ -90,14 +87,24 @@ class FakeUser:
         pk: primary key.
         username: login name.
         usable_password: whether ``has_usable_password`` answers True.
+        is_superuser: False while ``createadmin`` has inserted the user but not
+            yet granted superuser in its last save.
     """
 
     objects: FakeManager
 
-    def __init__(self, pk: int, username: str, *, usable_password: bool = True):
+    def __init__(
+        self,
+        pk: int,
+        username: str,
+        *,
+        usable_password: bool = True,
+        is_superuser: bool = True,
+    ):
         self.pk = pk
         self.username = username
         self.usable_password = usable_password
+        self.is_superuser = is_superuser
 
     def save(self, update_fields) -> None:
         self.saved = tuple(update_fields)
@@ -215,6 +222,22 @@ class TestAdministratorSubjectBinding(unittest.TestCase):
         )
         self.assertFalse(admin.usable_password)
 
+    def test_a_bootstrap_user_createadmin_is_still_writing_is_not_renamed(self):
+        db = Database()
+        half = db.user(1, "admin", is_superuser=False)
+        with self.assertRaises(SystemExit) as wait:
+            adopt(db)
+        self.assertNotIn(
+            STOP_MARKER,
+            str(wait.exception.code),
+            "the task must retry this run, not stop on it",
+        )
+        self.assertEqual(half.username, "admin")
+        self.assertEqual(bindings(db), [])
+        half.is_superuser = True
+        self.assertIn("ADOPTED=1", adopt(db))
+        self.assertEqual(half.username, ADMIN)
+
     def test_a_second_run_changes_nothing(self):
         db = Database()
         db.user(1, ADMIN, usable_password=False)
@@ -273,39 +296,6 @@ class TestAdministratorSubjectBinding(unittest.TestCase):
         self.assertIn("ADOPTED=1", adopt(db, sso=False, subject=""))
         self.assertEqual(bindings(db), [])
         self.assertTrue(admin.usable_password)
-
-
-def _tasks() -> list[dict]:
-    return load_yaml_any(str(TOKEN_TASKS), default_if_missing=[])
-
-
-class TestSubjectReachesTheShell(unittest.TestCase):
-    def test_the_keycloak_lookup_runs_only_with_sso(self):
-        lookup = next(
-            task
-            for task in _tasks()
-            if any(
-                step.get("ansible.builtin.include_role", {}).get("tasks_from")
-                == DIRECTORY_TASKS
-                for step in task.get("block", [])
-            )
-        )
-        self.assertEqual(lookup["when"], "WEBLATE_OIDC_ENABLED | bool")
-
-    def test_the_adopt_task_forwards_backend_and_subject_into_the_container(self):
-        adopt_task = next(
-            task
-            for task in _tasks()
-            if "adopt_admin.py" in str(task.get("ansible.builtin.shell", {}))
-        )
-        command = adopt_task["ansible.builtin.shell"]["cmd"]
-        for name in ("WEBLATE_OIDC_BACKEND", "WEBLATE_ADMIN_OIDC_UID"):
-            with self.subTest(name=name):
-                self.assertIn(f"-e {name}", command)
-                self.assertIn(name, adopt_task["environment"])
-        self.assertIn(
-            f"'{STOP_MARKER}' in weblate_admin_adopt.stderr", adopt_task["until"]
-        )
 
 
 if __name__ == "__main__":

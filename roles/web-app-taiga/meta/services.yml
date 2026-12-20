@@ -37,6 +37,7 @@ postgres:
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-postgres' in group_names }}"
 taiga:
+  telemetry: false
   # nocheck: architecture-pin  Reason: every tag of taiga-back, taiga-front, taiga-events and taiga-protected answers with a single linux/amd64 manifest, so arm64 would mean building all four of the stack's images from source rather than one
   architectures:
     - amd64
@@ -111,7 +112,11 @@ gateway:
     internal:
       http: 80
   image: nginx
-  version: 1.31.10-alpine
+  version: 1.31.11-alpine
+  upload:
+    max_size: 100M
+  timeouts:
+    events_proxy: 7d
   cpus: "0.3"
   mem_reservation: 256m
   mem_limit: 512m

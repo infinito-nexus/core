@@ -10,12 +10,16 @@
 - name: "🛑 Refuse to destroy ws-{{ WORKSPACE }} while it holds an instance"
   ansible.builtin.assert:
     that:
-      - svc_virt_incus_ws_instances is skipped or (svc_virt_incus_ws_instances.stdout | from_json | length == 0)
+      - svc_virt_incus_ws_instance_names | length == 0
     fail_msg: >-
       ws-{{ WORKSPACE }} still holds the instances
-      {{ svc_virt_incus_ws_instances.stdout | from_json | map(attribute='name') | join(', ') }}.
+      {{ svc_virt_incus_ws_instance_names | join(', ') }}.
       Destroy them through the provision run first.
     quiet: true
+  vars:
+    svc_virt_incus_ws_instance_names: >-
+      {{ [] if svc_virt_incus_ws_instances is skipped
+      else svc_virt_incus_ws_instances.stdout | from_json | map(attribute='name') | list }}
 
 - name: "🗑️ Remove the trust entries of ws-{{ WORKSPACE }}"
   ansible.builtin.command:
@@ -23,6 +27,13 @@
   loop: "{{ svc_virt_incus_ws_trust }}"
   loop_control:
     label: "{{ item.fingerprint }}"
+  changed_when: true
+  become: true
+
+- name: "🗑️ Remove the images, profiles and volumes ws-{{ WORKSPACE }} still holds"
+  ansible.builtin.command:
+    argv: [incus, query, --wait, -X, DELETE, "{{ item }}"]
+  loop: "{{ svc_virt_incus_ws_project | incus_workspace_leftovers(svc_virt_incus_ws_projects) }}"
   changed_when: true
   become: true
 

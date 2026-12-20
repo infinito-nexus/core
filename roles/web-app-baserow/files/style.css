@@ -979,6 +979,48 @@ strong {
 .sidebar__new {
   color: var(--design-text-muted);
 }
+.sidebar__brand,
+.sidebar__workspace-breadcrumb,
+.sidebar__workspace-home-slot {
+  border-bottom-color: var(--design-border);
+}
+.sidebar__foot {
+  border-top-color: var(--design-border);
+}
+.sidebar__workspace-breadcrumb-separator {
+  border-left-color: var(--design-border-strong);
+}
+.sidebar__workspace-trigger,
+.sidebar__account-trigger {
+  color: var(--design-text);
+}
+.sidebar__workspace-home,
+.sidebar__workspace-trigger-icon,
+.sidebar-account-menu .context__menu-item-icon,
+.sidebar-account-menu__chevron,
+.sidebar-admin-menu .tree__heading {
+  color: var(--design-text-muted);
+}
+.sidebar__workspace-home:hover,
+.sidebar__workspace-trigger:hover,
+.sidebar__workspace-trigger[aria-expanded="true"],
+.sidebar__workspace-trigger:focus-visible,
+.sidebar__account-trigger:hover,
+.sidebar__account-trigger[aria-expanded="true"] {
+  background-color: rgba(var(--design-text-rgb), 0.04);
+}
+.sidebar-account-menu .context__menu-item-link {
+  color: var(--design-text);
+}
+.sidebar-account-menu .context__menu-item-link:hover,
+.sidebar-account-menu .context__menu-item-link[aria-expanded="true"] {
+  color: var(--design-text);
+  background-color: var(--design-surface-hover);
+}
+.sidebar-account-menu .context__menu-item-link:hover .context__menu-item-icon,
+.sidebar-account-menu .context__menu-item-link[aria-expanded="true"] .context__menu-item-icon {
+  color: var(--design-text);
+}
 .sidebar__user {
   background-color: var(--design-surface-3);
   border-top-color: var(--design-border);

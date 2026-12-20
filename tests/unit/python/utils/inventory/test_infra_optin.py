@@ -1,3 +1,4 @@
+# covers: default.env group_vars/all/00_general.yml meta/languages.yml
 from __future__ import annotations
 
 import io

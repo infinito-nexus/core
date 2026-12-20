@@ -59,6 +59,8 @@
       - bash
       - "{{ lookup('path_absolute', 'scripts/image/build.sh') }}"
       - --missing
+      - --target
+      - full
       - --tag
       - "{{ SEMAPHORE_RUNNER_BASE_IMAGE }}"
       - --label
@@ -128,6 +130,7 @@
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
   vars:
     semaphore_workspace_platform: "{{ SEMAPHORE_EXPORT_PROXY }}"
+    semaphore_workspace_pins: "{{ SEMAPHORE_EXPORT_PINS }}"
     semaphore_workspace_targets: []
     semaphore_workspace_closed: "{{ SEMAPHORE_EGRESS_CLOSED }}"
     role_templates:

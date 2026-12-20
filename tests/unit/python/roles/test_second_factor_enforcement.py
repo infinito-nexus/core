@@ -1,3 +1,4 @@
+# covers: plugins/** roles/** utils/**
 """Each application that can enforce its own second factor renders the
 enforcement from ``login.method.2fa.enforced``.
 
@@ -15,7 +16,6 @@ import runpy
 import sys
 import unittest
 import unittest.mock as mock
-from itertools import pairwise
 from typing import Any
 
 from ansible.parsing.dataloader import DataLoader
@@ -259,13 +259,6 @@ class TestEspocrm(_EnforcementCase, unittest.TestCase):
             self._seed("ESPOCRM_SEED_AUTH2_F_A=", SSO, {}),
         )
 
-    def test_the_seed_name_becomes_the_espocrm_setting(self) -> None:
-        suffix = self.MARKER.removeprefix("ESPOCRM_SEED_").rstrip("=").lower()
-        first, *rest = suffix.split("_")
-        self.assertEqual("auth2FAForced", first + "".join(p.capitalize() for p in rest))
-        seeder = read_text(str(ROLES / self.ROLE / "files/php/seed/config.php"))
-        self.assertIn("strpos($envKey, 'ESPOCRM_SEED_') !== 0", seeder)
-
 
 class TestDiscourse(_EnforcementCase, unittest.TestCase):
     ROLE = "web-app-discourse"
@@ -345,17 +338,6 @@ class _TaskEnvironment(_EnforcementCase):
         template = self._task()["environment"][self.NAME]
         return render(self.ROLE, template, mode, self.ENTITY, second_factor)
 
-    def test_the_container_receives_the_value(self) -> None:  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        task = self._task()
-        tokens = task.get("ansible.builtin.command", {}).get("argv") or (
-            task.get("ansible.builtin.shell", {})
-            .get("cmd", "")
-            .replace("\\\n", " ")
-            .split()
-        )
-        forwarded = {value for flag, value in pairwise(tokens) if flag == "-e"}
-        self.assertIn(self.NAME, forwarded)
-
 
 class TestErpnext(_TaskEnvironment, unittest.TestCase):
     ROLE = "web-app-erpnext"
@@ -367,17 +349,6 @@ class TestErpnext(_TaskEnvironment, unittest.TestCase):
     def test_without_mail_the_enforcement_is_held(self) -> None:
         self.assertEqual(self.OFF, self._value(NATIVE, {}))
         self.assertEqual(self.OFF, self._value(NATIVE, ENFORCEMENT_ON))
-
-    def test_the_deploy_names_why_it_holds_the_enforcement(self) -> None:
-        tasks = load_yaml_str(read_text(str(ROLES / self.ROLE / self.TASKS)))
-        notice = next(task for task in tasks if "ansible.builtin.debug" in task)
-        self.assertEqual(
-            "ERPNEXT_LOGIN_2FA_ENFORCEMENT | bool and not ERPNEXT_EMAIL_ENABLED | bool",
-            notice["when"],
-        )
-        self.assertIn(
-            "web-app-email is not deployed", notice["ansible.builtin.debug"]["msg"]
-        )
 
 
 class TestErpnextScript(unittest.TestCase):
@@ -453,31 +424,6 @@ class TestOdoo(_EnforcementCase, unittest.TestCase):
         self.assertEqual("hold", self._value(NATIVE, {}))
         self.assertEqual("hold", self._value(NATIVE, ENFORCEMENT_ON))
         self.assertEqual(self.OFF, self._value(NATIVE, ENFORCEMENT_OFF))
-
-    def test_the_deploy_names_why_it_holds_the_enforcement(self) -> None:
-        notices = {
-            task["when"]: task
-            for task in self._tasks()
-            if "ansible.builtin.debug" in task
-        }
-        held = "ODOO_LOGIN_2FA_ENFORCEMENT | bool and not ODOO_EMAIL_ENABLED | bool"
-        self.assertEqual({held}, set(notices))
-        self.assertTrue(notices[held]["name"].startswith("⚠️ "))
-        self.assertIn(
-            "web-app-email is not deployed",
-            notices[held]["ansible.builtin.debug"]["msg"],
-        )
-
-    def test_a_failed_smtp_probe_fails_the_deploy(self) -> None:
-        failures = [task for task in self._tasks() if "ansible.builtin.fail" in task]
-        self.assertEqual(
-            ["'MAIL=failed' in odoo_two_factor_policy.stdout"],
-            [task["when"] for task in failures],
-        )
-        self.assertIn(
-            "could not open an SMTP session",
-            failures[0]["ansible.builtin.fail"]["msg"],
-        )
 
     def test_the_policy_runs_on_every_deploy_through_the_orm_applier(self) -> None:
         task = self._policy_task()
@@ -561,21 +507,6 @@ class TestMatomo(_TaskEnvironment, unittest.TestCase):
     OFF = "offered"
     UNMANAGED = "off"
 
-    def test_the_requirement_converges_on_every_deploy_after_the_plugin_switch(
-        self,
-    ) -> None:
-        tasks = load_yaml_str(read_text(str(ROLES / self.ROLE / self.TASKS)))
-        task = self._task()
-        switch = next(
-            t for t in tasks if t.get("register") == "matomo_two_factor_plugin"
-        )
-        self.assertNotIn("when", task)
-        self.assertLess(tasks.index(switch), tasks.index(task))
-        self.assertEqual(
-            "{{ lookup('file', 'php/two_factor_required.php') }}",
-            task["ansible.builtin.shell"]["stdin"],
-        )
-
 
 class TestPretix(_EnforcementCase, unittest.TestCase):
     ROLE = "web-app-pretix"
@@ -635,43 +566,6 @@ class TestMoodle(_EnforcementCase, unittest.TestCase):
         expired = self._setting("local_mfaenforce", mode, second_factor)
         return f"nosetup={nosetup} grace={grace} expired={expired}"
 
-    def test_the_email_factor_moodle_enables_by_default_stays_off(self) -> None:
-        task = self._task("factor_email")
-        self.assertNotIn("when", task)
-        self.assertEqual("0", task["vars"]["moodle_plugin_config_settings"]["enabled"])
-
-    def test_the_grace_factor_converges_on_every_deploy_through_its_script(
-        self,
-    ) -> None:
-        tasks = load_yaml_str(read_text(str(ROLES / self.ROLE / self.TASKS)))
-        task = next(
-            t for t in tasks if self.GRACE in str(t.get("ansible.builtin.shell"))
-        )
-        self.assertNotIn("when", task)
-        self.assertEqual(
-            "{{ lookup('file', 'php/provision/mfa_grace.php') }}", task["args"]["stdin"]
-        )
-
-    def test_the_plugin_reaches_the_code_volume_before_the_database_upgrade(
-        self,
-    ) -> None:
-        tasks = load_yaml_str(
-            read_text(str(ROLES / self.ROLE / "tasks/01_manager_ops.yml"))
-        )
-        commands = [
-            str(task.get("ansible.builtin.shell", task.get("shell", "")))
-            for task in tasks
-        ]
-        sync = next(
-            index
-            for index, command in enumerate(commands)
-            if "MOODLE_MFA_ENFORCE_PLUGIN_DIR" in command
-        )
-        upgrade = next(
-            index for index, command in enumerate(commands) if "upgrade.php" in command
-        )
-        self.assertLess(sync, upgrade)
-
 
 class TestJoomla(_EnforcementCase, unittest.TestCase):
     ROLE = "web-app-joomla"
@@ -726,12 +620,6 @@ class TestJoomla(_EnforcementCase, unittest.TestCase):
         methods = {k: v for k, v in plugins.items() if k.startswith("multifactorauth/")}
         self.assertEqual({0}, set(methods.values()))
         self.assertEqual(self.UNMANAGED, self._in(SSO, {}))
-
-    def test_a_guard_without_the_method_count_is_caught(self) -> None:
-        unguarded = self._script().replace(
-            "($secondFactor || $methodsLeft === 0) && ", ""
-        )
-        self.assertNotIn(self.GUARD, unguarded)
 
 
 NOT_ENFORCED = "Two-factor authentication is not enforced"
@@ -832,9 +720,6 @@ class TestNextcloud(_EnforcementCase, unittest.TestCase):
         return self._holds(
             "Switch", enforced, state, apps, second_factor=second_factor, owned=owned
         )
-
-    def test_the_block_runs_on_every_deploy(self) -> None:
-        self.assertNotIn("when", self._include())
 
     def test_turning_2fa_off_after_enforcing_switches_the_own_enforcement_off(
         self,

@@ -1,3 +1,4 @@
+# covers: utils/templating/vars.py
 import unittest
 
 from utils.templating.vars import resolve_var

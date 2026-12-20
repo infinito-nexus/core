@@ -1,3 +1,4 @@
+# covers: roles/**
 import unittest
 
 from utils.tests.swarm.lab_ports import (

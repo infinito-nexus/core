@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ipaddress
 import json
+import os
 import re
 import ssl
 import sys
@@ -9,6 +11,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+# nocheck: project-root-import  the role starts this script by path with ansible_playbook_python, so only its own folder is on sys.path; the origin policy lives in utils.tls.client of the core tree, four folders up
+sys.path.insert(1, str(Path(__file__).resolve().parents[4]))
+
+from utils.tls.client import checked_origin, pinned_connection
+
 TIMEOUT = 30
 PAGE = 100
 REQUEST_KEYS = frozenset(
@@ -16,11 +23,14 @@ REQUEST_KEYS = frozenset(
         "enabled",
         "host",
         "url",
+        "domain",
+        "workspace_domain",
         "realm",
         "client_id",
         "secret",
         "admin",
-        "cafile",
+        "self_signed",
+        "ca",
         "result_dir",
     }
 )
@@ -49,19 +59,54 @@ def opener(*handlers: urllib.request.BaseHandler) -> urllib.request.OpenerDirect
     return director
 
 
-def tls_opener(cafile: str) -> urllib.request.OpenerDirector:
+class PinnedHandler(urllib.request.AbstractHTTPHandler):
     """
     Args:
-        cafile: the deployment CA trusted instead of the system store, or empty.
+        origin: the Keycloak origin, one ``checked_origin`` accepts.
+        connect: takes the socket timeout and returns a connection to ``origin``.
+    """
+
+    def __init__(self, origin: str, connect) -> None:
+        super().__init__()
+        self.origin = origin.rstrip("/")
+        self.connect = connect
+
+    def pinned_open(self, req: urllib.request.Request):
+        parts = urllib.parse.urlsplit(req.full_url)
+        if f"{parts.scheme}://{parts.netloc}" != self.origin:
+            raise UsageError(f"{parts.netloc} lies outside the Keycloak origin")
+        return self.do_open(lambda host, timeout: self.connect(timeout), req)
+
+    http_open = https_open = pinned_open
+    http_request = https_request = urllib.request.AbstractHTTPHandler.do_request_
+
+
+def origin_opener(request: dict) -> urllib.request.OpenerDirector:
+    """
+    Args:
+        request: the validated request; ``url`` is the Keycloak origin,
+            ``host`` the pinned address of its server and ``ca`` the PEM of
+            the target CA trusted instead of the system store, or empty.
 
     Returns:
-        An https-only opener through the proxy of the environment, verifying
-        certificate and host name, TLS 1.2 or newer.
+        An opener whose every request runs through a ``CONNECT`` tunnel of
+        ``EGRESS_PROXY`` to ``host``, with the origin's name as ``Host`` and,
+        for https, as SNI and certificate name, TLS 1.2 or newer. Plain http
+        opens only for the http origin of a network without TLS.
     """
-    context = ssl.create_default_context(cafile=cafile or None)
+    proxy = os.environ.get("EGRESS_PROXY", "")
+    if not proxy:
+        raise UsageError("EGRESS_PROXY names no egress proxy of the workspace")
+    context = ssl.create_default_context(cadata=request["ca"] or None)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
+    origin = request["url"]
     return opener(
-        urllib.request.ProxyHandler(), urllib.request.HTTPSHandler(context=context)
+        PinnedHandler(
+            origin,
+            lambda timeout: pinned_connection(
+                origin, request["host"], proxy, context, timeout
+            ),
+        )
     )
 
 
@@ -161,9 +206,95 @@ def validated(raw: str) -> dict:
     if not HOST.match(str(request["host"])):
         raise UsageError("the host is malformed")
     request["enabled"] = str(request["enabled"]).lower() == "true"
-    if request["enabled"] and not str(request["url"]).startswith("https://"):
-        raise UsageError("the Keycloak origin is no https origin")
+    request["self_signed"] = str(request["self_signed"]).lower() == "true"
+    if request["enabled"]:
+        require_origin(request)
+        require_pinned_address(request)
+        require_workspace_domain(request)
+        require_staged_ca(request)
     return request
+
+
+def require_origin(request: dict) -> None:
+    """
+    Args:
+        request: the request of an enabled host.
+
+    Raises:
+        UsageError: ``url`` is no origin ``checked_origin`` accepts.
+    """
+    try:
+        checked_origin(str(request["url"]))
+    except ValueError:
+        raise UsageError(
+            "the Keycloak origin is no https origin and no http origin "
+            "of a network without TLS"
+        ) from None
+
+
+def require_pinned_address(request: dict) -> None:
+    """
+    Args:
+        request: the request of an enabled host.
+
+    Raises:
+        UsageError: ``host`` is a name, not the pinned address of a target.
+    """
+    try:
+        ipaddress.ip_address(str(request["host"]))
+    except ValueError:
+        raise UsageError("the host is no pinned address of WORKSPACE_TARGETS") from None
+
+
+def require_workspace_domain(request: dict) -> None:
+    """
+    Args:
+        request: the request of an enabled host.
+
+    Raises:
+        UsageError: the staged ``domain`` does not lie under ``workspace_domain``.
+    """
+    workspace_domain = str(request["workspace_domain"]).lower()
+    if not workspace_domain or not str(request["domain"]).lower().endswith(
+        f".{workspace_domain}"
+    ):
+        raise UsageError(
+            f"the workspace inventory stages no DOMAIN_PRIMARY under "
+            f"{workspace_domain} for this host"
+        )
+
+
+def require_staged_ca(request: dict) -> None:
+    """
+    Args:
+        request: the request of an enabled host.
+
+    Raises:
+        UsageError: a self-signed host comes without a staged ``ca``.
+    """
+    if request["self_signed"] and not str(request["ca"]).strip():
+        raise UsageError(
+            "the workspace inventory stages no WORKSPACE_TARGET_CA "
+            "for this self-signed host"
+        )
+
+
+def reason_of(error: Exception) -> str:
+    """
+    Args:
+        error: what ended the count.
+
+    Returns:
+        Its reason without a request value: a refusal as it reads, a network
+        or TLS failure with its class and the socket's own message, any other
+        error by its class alone.
+    """
+    if isinstance(error, UsageError):
+        return str(error)
+    if isinstance(error, OSError):
+        detail = getattr(error, "reason", None) or error.strerror or error
+        return f"{type(error).__name__}: {detail}"
+    return type(error).__name__
 
 
 def main(argv: list[str], stdin=sys.stdin) -> int:
@@ -171,11 +302,18 @@ def main(argv: list[str], stdin=sys.stdin) -> int:
     Args:
         argv: the command line; takes no argument.
         stdin: one JSON object: ``enabled`` (the host's usage client switch),
-            ``host`` (the inventory host), ``url`` (the https origin of
-            Keycloak), ``realm`` (the application realm), ``client_id`` and
-            ``secret`` (the usage client, the secret empty while it is off),
-            ``admin`` (the master realm's technical administrator),
-            ``cafile`` (the deployment CA, or empty) and ``result_dir``.
+            ``host`` (the inventory host, the pinned address of a
+            ``WORKSPACE_TARGETS`` pair), ``url`` (the origin of Keycloak,
+            one ``checked_origin`` accepts), ``domain`` (the host's staged
+            ``DOMAIN_PRIMARY``), ``workspace_domain`` (``ws-<id>.<zone>``,
+            which ``domain`` has to lie under), ``realm`` (the application
+            realm), ``client_id`` and ``secret`` (the usage client, the
+            secret empty while it is off), ``admin`` (the master realm's
+            technical administrator), ``self_signed`` (the host's
+            ``TLS_MODE`` is ``self_signed``), ``ca`` (the PEM of the staged
+            target CA, required while ``self_signed``, else empty) and
+            ``result_dir``. ``EGRESS_PROXY`` of the environment names the
+            proxy every call tunnels through.
 
     Returns:
         The exit code; 0 after ``<result_dir>/<host>.json`` received
@@ -189,13 +327,10 @@ def main(argv: list[str], stdin=sys.stdin) -> int:
     try:
         request = validated(stdin.read())
         active_users = (
-            count(request, tls_opener(request["cafile"]))
-            if request["enabled"]
-            else None
+            count(request, origin_opener(request)) if request["enabled"] else None
         )
     except (UsageError, OSError, ValueError, KeyError, TypeError) as error:
-        reason = error if isinstance(error, UsageError) else type(error).__name__
-        print(f"usage.py: {reason}", file=sys.stderr)
+        print(f"usage.py: {reason_of(error)}", file=sys.stderr)
         return 1
     result = {
         "host": request["host"],

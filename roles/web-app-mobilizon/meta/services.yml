@@ -45,6 +45,10 @@ mobilizon:
   version: 5.3.0
   custom: true
   min_storage: 825MB
+  registration_open: true
+  log_level: error
+  database_pool:
+    max_open: 10
   ports:
     local:
       http: 8043

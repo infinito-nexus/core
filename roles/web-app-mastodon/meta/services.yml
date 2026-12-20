@@ -69,6 +69,9 @@ mastodon:
         enabled: "{{ lookup('login_method', 'web-app-mastodon', 'registration') }}"
   site_title: "{{ lookup('design', 'web-app-mastodon').label }}"
   single_user_mode: false
+  log_level: info
+  upload:
+    max_size: 80M
   ports:
     local:
       websocket: 4001
@@ -146,6 +149,7 @@ seaweedfs:
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
   public: true
+  object_acl: true
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

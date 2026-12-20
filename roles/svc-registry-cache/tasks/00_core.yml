@@ -33,20 +33,8 @@
       vars:
         handler_role_name: "sys-svc-compose"
 
-    - name: "📁 Create the multi-proxy config, mirror and CA directories"
-      ansible.builtin.file:
-        path: "{{ item }}"
-        state: directory
-        mode: "0755"
-      loop: "{{ REGISTRY_CACHE_MULTI_PROXY_DIRS }}"
-
-    - name: "📄 Copy the multi-proxy entrypoint and stale manifest config"
-      ansible.builtin.copy:
-        src: "{{ item.src }}"
-        dest: "{{ item.dest }}"
-        mode: "{{ item.mode }}"
-      loop: "{{ REGISTRY_CACHE_MULTI_PROXY_FILES }}"
-      notify: compose-up
+    - name: "📄 Ship the multi-proxy directories and files"
+      ansible.builtin.include_tasks: utils/multi_proxy.yml
 
 - include_role:
     name: sys-svc-compose

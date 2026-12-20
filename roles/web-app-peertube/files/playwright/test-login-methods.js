@@ -12,7 +12,9 @@ function register(shared) {
     skipUnlessServiceEnabled("sso");
     const base = shared.env.peertubeBaseUrl.replace(/\/$/, "");
 
-    const config = await (await apiGetOnion(page.request, `${base}/api/v1/config`)).json();
+    const response = await apiGetOnion(page.request, `${base}/api/v1/config`);
+    expect(response.ok(), `GET /api/v1/config answered ${response.status()}`).toBe(true);
+    const config = await response.json();
     expect(config.signup.allowed, "PEERTUBE_SIGNUP_ENABLED must follow the registration method").toBe(registrationOffered);
     expect(
       config.client.menu.login.redirectOnSingleExternalAuth,

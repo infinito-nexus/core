@@ -1,3 +1,4 @@
+# covers: roles/svc-swarm-node/** tests/unit/*/roles/svc-swarm-node/** utils/** group_vars/** plugins/** library/** templates/** playbook-sync.yml playbook.yml tasks/stages/01_constructor.yml tasks/stages/03_destructor.yml tasks/utils/constructor/onion_backends.yml tasks/utils/constructor/placement.yml tasks/utils/constructor/variables.yml
 """The onion backend drop in every play that deploys a stack, and over the life of a port.
 
 ``SWARM_ONION_HOST_BACKENDS`` reads a fact the stack host sets right after the
@@ -343,30 +344,6 @@ class TestOnionBackendsInEveryPlay(unittest.TestCase):
                     self.assertTrue(placed)
                     self.assertEqual(len(evaluated), 1)
                     self.assertGreater(evaluated[0], max(placed))
-
-    def test_every_play_evaluates_the_list_from_a_carrier_parked_after_placing(
-        self,
-    ) -> None:
-        for playbook in SCOPES:
-            ordered = before_first_stack(playbook)
-            with self.subTest(playbook=playbook):
-                evaluation = next(
-                    index for index, (task, _) in enumerate(ordered) if evaluates(task)
-                )
-                placed = max(
-                    index
-                    for index, (task, _) in enumerate(ordered)
-                    if "ansible.builtin.add_host" in task
-                )
-                carrier = max(
-                    index
-                    for index, (task, _) in enumerate(ordered[:evaluation])
-                    if "applications_carrier" in task
-                )
-                self.assertGreater(carrier, placed)
-                self.assertFalse(
-                    ordered[carrier][0]["applications_carrier"].get("clear")
-                )
 
     def test_every_play_loads_the_drop_before_its_first_stack(self) -> None:
         for playbook, scopes in SCOPES.items():

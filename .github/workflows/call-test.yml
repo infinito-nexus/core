@@ -64,6 +64,11 @@ jobs:
             test-reports-${{ matrix.suite }}-${{ github.head_ref || github.ref_name }}-
             test-reports-${{ matrix.suite }}-main-
 
+      - name: 🧰 Provision the interpreters the unit and integration suites run on
+        if: ${{ matrix.suite == 'unit' || matrix.suite == 'integration' }}
+        shell: bash
+        run: bash scripts/install/interpreters.sh
+
       - name: ▶️ Run the suite's share of make test
         timeout-minutes: 38
         shell: bash
@@ -75,7 +80,7 @@ jobs:
           vmstat -w 15 &
           monitor_pid=$!
           trap 'kill "${monitor_pid}" 2>/dev/null || :' EXIT
-          make test targets="${TEST_TARGETS}" 2>&1 | tee /tmp/test-output.txt
+          make test targets="${TEST_TARGETS}" ledger=off 2>&1 | tee /tmp/test-output.txt
 
       - name: 🗑️ Drop restored junit reports this run did not rewrite
         if: ${{ always() && hashFiles('build/test-reports/*.xml') != '' }}

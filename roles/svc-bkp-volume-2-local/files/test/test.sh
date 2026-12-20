@@ -156,11 +156,10 @@ count_generations
 export NEWEST_GENERATION="${GENERATIONS[-1]}"
 
 subjects() {
-    find "$1" -mindepth 2 -maxdepth 2 -type d \( -name files -o -name sql \) -printf '%h\n' |
-        xargs -rn1 basename | sort -u
+    find "$1" -mindepth 2 -maxdepth 2 -type d \( -name files -o -name sql \) -printf '%P\n' | sort -u
 }
 if ! diff <(subjects "${SEEDED_GENERATION}") <(subjects "${REPO_DIR}/${NEWEST_GENERATION}"); then
-    echo "FAIL: the generation under test covers different subjects than the one the marker was seeded from; the drill would prove only their intersection"
+    echo "FAIL: the generation under test covers different subjects, or stores one as files instead of a dump or vice versa, than the one the marker was seeded from; the drill would prove only their intersection"
     exit 1
 fi
 
@@ -168,6 +167,9 @@ fi
 
 if swarm_node; then
     echo "SKIP: swarm node; the restore half needs compose lifecycle control, so it is drilled by scripts/tests/deploy/swarm/routine/backup"
+    trap - EXIT
+    rm -rf -- "${SEEDED_GENERATION:?}" "${REPO_DIR:?}/${NEWEST_GENERATION:?}"
+    echo "OK: dropped the generations ${SEEDED_GENERATION##*/} and ${NEWEST_GENERATION} this drill forced, so the swarm DR drill gets back their disk"
     echo "FIRST PASS COMPLETE: backup verified and proven to carry the live payload"
     exit 0
 fi

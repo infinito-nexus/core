@@ -1,0 +1,24 @@
+---
+- name: "⏳ Check whether the volume holds WordPress core"
+  include_tasks: wait.yml
+
+- name: "⬆️ Bring an older core in the volume up to the image pin"
+  when: wp_core_present.rc == 0
+  block:
+    - name: "🔢 Read the core versions of the image and the volume"
+      ansible.builtin.shell:
+        cmd: >-
+          container exec -i {{ WORDPRESS_CONTAINER_ADDRESS }}
+          php -- {{ WORDPRESS_DOCKER_IMAGE_CORE_PATH | quote }} {{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+        stdin: "{{ lookup('file', 'php/core_versions.php') }}"
+      register: wordpress_core_versions
+      changed_when: false
+
+    - name: "⬆️ Copy the core of the pinned image over an older core in the volume"
+      when: wordpress_core_versions.stdout_lines[0] is version(wordpress_core_versions.stdout_lines[1], '>')
+      ansible.builtin.shell:
+        cmd: >-
+          container exec -i -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+          sh -s -- {{ WORDPRESS_DOCKER_IMAGE_CORE_PATH | quote }} {{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+        stdin: "{{ lookup('file', 'shell/core/copy.sh') }}"
+      changed_when: true

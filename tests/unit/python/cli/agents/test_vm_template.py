@@ -1,3 +1,4 @@
+# covers: roles/dsk-gnt-claude/meta/services.yml roles/dsk-gnt-codex/meta/services.yml roles/dsk-gnt-pi/meta/services.yml roles/svc-ai-agent-broker/files/shell/vm-template/mkosi.finalize.sh roles/svc-ai-agent-broker/files/shell/vm-template/mkosi.postinst.chroot.sh roles/svc-ai-agent-broker/files/vm-template/**
 from __future__ import annotations
 
 import contextlib

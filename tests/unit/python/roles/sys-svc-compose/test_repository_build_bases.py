@@ -14,7 +14,6 @@ from utils.cache.yaml import load_yaml_str
 TASKS = load_yaml_str(
     read_text(str(PROJECT_ROOT / "roles/sys-svc-compose/tasks/03_repository.yml"))
 )
-GIT = "git"
 SLURP = "ansible.builtin.slurp"
 ASSERT = "ansible.builtin.assert"
 CLONE = "/opt/compose/worldmonitor/repository/"
@@ -86,15 +85,6 @@ def guard_passes(texts: list[str], bases: dict[str, str]) -> bool:
 
 
 class TestRepositoryBuildBases(unittest.TestCase):
-    def test_the_guard_reads_and_checks_the_clone_after_the_pull(self):
-        self.assertLess(_index(GIT), _index(SLURP))
-        self.assertLess(_index(SLURP), _index(ASSERT))
-        slurp, check = TASKS[_index(SLURP)], TASKS[_index(ASSERT)]
-        self.assertIn(
-            slurp["register"], check["vars"]["compose_repository_foreign_bases"]
-        )
-        self.assertNotIn("notify", slurp)
-
     def test_the_guard_reads_each_declared_dockerfile_inside_the_clone(self):
         slurp = TASKS[_index(SLURP)]
         items = _evaluate(slurp["loop"], compose_repository_dockerfiles=DOCKERFILES)

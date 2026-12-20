@@ -11,6 +11,8 @@ TEST_E2E_PLAYWRIGHT_REPORTS_BASE_DIR: "{{ [DIR_VAR_LIB, 'logs', 'test-e2e-playwr
 
 TEST_E2E_PLAYWRIGHT_ARGUMENTS: ["--max-failures=5"]
 TEST_E2E_PLAYWRIGHT_COMMAND: "npx --no-install playwright test {{ TEST_E2E_PLAYWRIGHT_ARGUMENTS | map('quote') | join(' ') }}"
+TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE: "last-failed.json"
+TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS: ["--last-failed", "--last-failed-file=/e2e/{{ TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE }}"]
 
 TEST_E2E_PLAYWRIGHT_FULLY_PARALLEL: false
 

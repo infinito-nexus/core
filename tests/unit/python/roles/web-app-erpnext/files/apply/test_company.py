@@ -1,3 +1,4 @@
+# covers: ** reason: it loads a library through ctypes, which observe cannot record
 from __future__ import annotations
 
 import datetime as dt
@@ -6,7 +7,14 @@ import unittest
 from types import SimpleNamespace
 
 from . import PROJECT_ROOT
-from ._fake_frappe import FakeFrappe, LinkValidationError, run_script
+from ._fake_frappe import (
+    DEFAULT_ADDRESS_TEMPLATE,
+    REGIONAL_ADDRESS_TEMPLATES,
+    WIZARD_DATA,
+    FakeFrappe,
+    LinkValidationError,
+    run_script,
+)
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-erpnext/files/python/apply/company.py"
 COMPANY = "Infinito.Nexus"
@@ -79,6 +87,51 @@ class TestCompany(unittest.TestCase):
         self.assertEqual(records["Territory"]["All Territories"]["is_group"], 1)
         self.assertIn("Unit", records["UOM"])
         self.assertIn("Sales", records["Opportunity Type"])
+
+    def test_creates_every_sales_stage_the_wizard_data_lists(self) -> None:
+        result = self._run()
+
+        stages = WIZARD_DATA["sales_stage.txt"]
+        self.assertEqual(sorted(self.frappe.records["Sales Stage"]), sorted(stages))
+        for stage in stages:
+            self.assertIn(f"Sales Stage: {stage}", result["created"])
+
+    def test_creates_the_party_types_an_invoice_needs(self) -> None:
+        result = self._run()
+
+        party_types = self.frappe.records["Party Type"]
+        self.assertEqual(party_types["Customer"]["account_type"], "Receivable")
+        self.assertEqual(party_types["Supplier"]["account_type"], "Payable")
+        self.assertIn("Party Type: Customer", result["created"])
+
+    def test_creates_every_record_of_the_wizard_data_lists(self) -> None:
+        self._run()
+
+        records = self.frappe.records
+        self.assertIn("CEO", records["Designation"])
+        self.assertIn("Software", records["Industry Type"])
+        self.assertIn("Campaign", records["UTM Source"])
+        self.assertIn("Reseller", records["Sales Partner Type"])
+        self.assertIn("Germany", records["Territory"])
+
+    def test_a_wizard_record_that_cannot_be_inserted_stops_the_run(self) -> None:
+        self.frappe.failing_inserts.add(("Party Type", "Customer"))
+
+        with self.assertRaises(SystemExit) as stopped:
+            self._run()
+
+        self.assertIn("Party Type: Customer", str(stopped.exception))
+        self.assertNotIn("Company", self.frappe.records)
+
+    def test_keeps_a_sales_stage_the_site_already_has(self) -> None:
+        self.frappe.seed(
+            "Sales Stage", "Prospecting", stage_name="Prospecting", custom=1
+        )
+
+        result = self._run()
+
+        self.assertEqual(self.frappe.records["Sales Stage"]["Prospecting"]["custom"], 1)
+        self.assertNotIn("Sales Stage: Prospecting", result["created"])
 
     def test_creates_the_tree_roots_the_skipped_setup_wizard_would(self) -> None:
         self._run()
@@ -203,6 +256,40 @@ class TestCompany(unittest.TestCase):
         self.assertEqual(
             self.frappe.singles["Global Defaults"],
             {"default_company": "Other", "default_currency": "USD"},
+        )
+
+    def test_installs_the_regional_address_template_as_default(self) -> None:
+        result = self._run()
+
+        template = self.frappe.records["Address Template"]["Germany"]
+        self.assertEqual(template["is_default"], 1)
+        self.assertEqual(template["template"], REGIONAL_ADDRESS_TEMPLATES["Germany"])
+        self.assertIn("Address Template: Germany", result["created"])
+
+    def test_country_without_regional_template_gets_frappes_default(self) -> None:
+        _seed_company(self.frappe, COMPANY, "XY", default_cash_account="Cash - XY")
+
+        self._run()
+
+        template = self.frappe.records["Address Template"]["United States"]
+        self.assertEqual(template["is_default"], 1)
+        self.assertEqual(template["template"], DEFAULT_ADDRESS_TEMPLATE)
+
+    def test_keeps_an_existing_default_address_template(self) -> None:
+        self.frappe.seed("Address Template", "Austria", country="Austria", is_default=1)
+
+        result = self._run()
+
+        self.assertEqual(list(self.frappe.records["Address Template"]), ["Austria"])
+        self.assertFalse([c for c in result["created"] if "Address Template" in c])
+
+    def test_promotes_the_company_countrys_template_without_a_default(self) -> None:
+        self.frappe.seed("Address Template", "Germany", country="Germany", is_default=0)
+
+        self._run()
+
+        self.assertEqual(
+            self.frappe.records["Address Template"]["Germany"]["is_default"], 1
         )
 
     def test_second_run_creates_nothing(self) -> None:

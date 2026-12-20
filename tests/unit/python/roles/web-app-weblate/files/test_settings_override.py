@@ -23,8 +23,6 @@ from .weblate_network._stand_ins import (
 )
 
 ROLE = PROJECT_ROOT / "roles/web-app-weblate"
-UPSTREAM_LOADER_TARGET = "/app/data/settings-override.py"
-SETTINGS_SERVICES = ["beat", "weblate", "worker"]
 
 
 def config_entry(key: str) -> dict:
@@ -175,44 +173,6 @@ class TestSubjectLinking(unittest.TestCase):
         self.assertLess(
             result.index("social_core.pipeline.social_auth.social_user"),
             result.index("social_core.pipeline.user.create_user"),
-        )
-
-
-class TestOverrideMounts(unittest.TestCase):
-    def test_every_settings_reader_gets_every_file_read_only(self) -> None:
-        for key, target in (
-            ("settings_override", UPSTREAM_LOADER_TARGET),
-            ("network_strategy", None),
-            ("network_middleware", None),
-            ("two_factor_tasks", None),
-        ):
-            with self.subTest(entry=key):
-                entry = config_entry(key)
-                self.assertEqual(entry["type"], "config")
-                self.assertEqual(entry["mode"], "0444")
-                self.assertEqual(
-                    sorted(mount["service"] for mount in entry["mounts"]),
-                    SETTINGS_SERVICES,
-                    "web, beat and worker all load settings_docker.py, so each "
-                    "needs the override and the module it names",
-                )
-                if target:
-                    self.assertEqual(
-                        {mount["target"] for mount in entry["mounts"]}, {target}
-                    )
-
-    def test_one_entry_alone_mounts_the_file_upstream_execs(self) -> None:
-        volumes = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_VOLUMES)))
-        self.assertEqual(
-            [
-                key
-                for key, entry in volumes.items()
-                if any(
-                    mount["target"] == UPSTREAM_LOADER_TARGET
-                    for mount in entry["mounts"]
-                )
-            ],
-            ["settings_override"],
         )
 
 

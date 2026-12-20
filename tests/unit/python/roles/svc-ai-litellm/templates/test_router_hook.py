@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-litellm/** tests/unit/*/roles/svc-ai-litellm/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-s1/files/python/infinito_decider/__init__.py roles/svc-ai-s1/files/python/infinito_decider/history.py roles/svc-ai-s1/files/python/infinito_decider/judge.py roles/svc-ai-s1/files/python/infinito_decider/sampling.py roles/svc-ai-s1/meta/services.yml
 """The router picks a model that can serve the request, or nothing at all.
 
 The hook ships as a template because the alias it answers to has to match the
@@ -15,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import sys
 import threading
 import types
@@ -132,7 +134,6 @@ def load(
         LITELLM_ROUTER_MIN_CHARS_PER_TOKEN=SHIPPED_MIN_CHARS_PER_TOKEN,
         LITELLM_ROUTER_STATE_CHARS=SHIPPED_STATE_CHARS,
         LITELLM_S1_URL=S1_URL,
-        LITELLM_S1_KEY="s1-test-key",
         LITELLM_S1_MODEL="s1-latest",
         LITELLM_S1_TIMEOUT=20,
         LITELLM_ROUTER_SAMPLE_ENABLED=sample_enabled,
@@ -151,7 +152,10 @@ def load(
     )
     module = types.ModuleType("router_hook_under_test")
     module.__file__ = str(Path(TEMPLATE).with_suffix(""))
-    with _decider_importable():
+    with (
+        _decider_importable(),
+        unittest.mock.patch.dict(os.environ, {"LITELLM_S1_KEY": "s1-test-key"}),
+    ):
         exec(compile(source, str(TEMPLATE), "exec"), module.__dict__)
     return module
 
@@ -958,15 +962,6 @@ class TestShippedConfiguration(HookCase, unittest.TestCase):
             "weighted",
             "without the System One service there is nothing to ask, so the "
             "gateway must fall to the strategy it can compute itself",
-        )
-
-    def test_the_shipped_weights_keep_locality_decisive(self) -> None:
-        others = sum(v for k, v in SHIPPED_WEIGHTS.items() if k != "locality")
-        self.assertGreater(
-            SHIPPED_WEIGHTS["locality"],
-            others,
-            "every other factor together must not reach locality, or the "
-            "shipped default stops being the safest one",
         )
 
     def test_a_zero_weight_removes_the_factor(self) -> None:

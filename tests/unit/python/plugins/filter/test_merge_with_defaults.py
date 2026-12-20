@@ -1,3 +1,4 @@
+# covers: plugins/filter/merge/__init__.py plugins/filter/merge/with_defaults.py
 import sys
 import unittest
 from pathlib import Path

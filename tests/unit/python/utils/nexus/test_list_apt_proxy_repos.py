@@ -1,3 +1,4 @@
+# covers: utils/nexus/list_apt_proxy_repos.py
 from __future__ import annotations
 
 import io

@@ -154,11 +154,13 @@ incus:
     - incus
     - qemu-base
   Debian:
+    - dnsmasq-base
     - incus
     - ovmf
     - qemu-system-x86
   RedHat:
     - incus
+  batch: false
   centos:
     source: copr
     names:

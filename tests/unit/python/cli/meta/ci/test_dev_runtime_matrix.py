@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/dev_runtime.py utils/symbol_glossary.py
 """Contract of the workspace track split."""
 
 from __future__ import annotations

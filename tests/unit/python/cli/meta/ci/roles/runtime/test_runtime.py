@@ -1,3 +1,4 @@
+# covers: meta/distros.yml roles/**
 import io
 import json
 import os

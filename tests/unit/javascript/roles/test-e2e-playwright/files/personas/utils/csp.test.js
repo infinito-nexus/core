@@ -19,7 +19,12 @@ Module._load = function (request, ...rest) {
 };
 
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../../../..");
-const { assertCspInjections, expectNoCspViolations, installCspHeaderRecorder } = require(
+const {
+  assertCspInjections,
+  attachDiagnostics,
+  expectNoCspViolations,
+  installCspHeaderRecorder,
+} = require(
   path.join(
     PROJECT_ROOT,
     "roles/test-e2e-playwright/files/personas/utils/csp.js",
@@ -382,4 +387,37 @@ test("without the fourth argument every violation fails as before", async () => 
     /console\/pageerror/,
   );
   await checkViolations([], []);
+});
+
+/**
+ * Feed console and pageerror texts through attachDiagnostics.
+ *
+ * @param {string[]} consoleTexts - console messages of type error
+ * @param {string[]} pageErrors - uncaught page error messages
+ * @returns {object[]} the cspRelated entries it collected
+ */
+function cspRelatedOf(consoleTexts, pageErrors = []) {
+  const handlers = {};
+  const diagnostics = attachDiagnostics({ on: (event, handler) => (handlers[event] = handler) });
+  consoleTexts.forEach((text) => handlers.console({ type: () => "error", text: () => text }));
+  pageErrors.forEach((text) => handlers.pageerror(new Error(text)));
+  return diagnostics.cspRelated;
+}
+
+const ONION_FONT_WARNING =
+  "Slow network is detected. Fallback font will be used while loading: " +
+  "http://auth.cmx3qrxxcsps6abcdefghijklmnopqrstuvwxyz234567abcdefghijk.onion/fa-solid-900.woff2";
+
+test("an onion host containing csp is not a CSP message", () => {
+  assert.deepEqual(cspRelatedOf([ONION_FONT_WARNING], [ONION_FONT_WARNING]), []);
+});
+
+test("CSP violations are still collected from console and page errors", () => {
+  const refused =
+    "Refused to load the script 'https://evil.test/x.js' because it violates the following Content Security Policy directive";
+  const related = cspRelatedOf([refused, "[Report Only] CSP blocked inline style"], ["CSP: eval blocked"]);
+  assert.deepEqual(
+    related.map((entry) => entry.source),
+    ["console", "console", "pageerror"],
+  );
 });

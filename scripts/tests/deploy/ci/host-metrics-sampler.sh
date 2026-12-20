@@ -1,9 +1,11 @@
 #!/bin/sh
 # Param: $1  log file the blocks are appended to
+# Output: stdout gets one summary line per sample (mem, psi memory, top RSS)
 set -u
 
 INTERVAL_SECONDS=60
 TOP_PROCESSES=10
+SUMMARY_TOP_PROCESSES=3
 
 memory_fields() {
 	awk '$1 ~ /^(MemTotal|MemAvailable|SwapTotal|SwapFree):$/ {sub(/:$/, "", $1); printf " %s_kB=%s", $1, $2}' "${1}"
@@ -37,11 +39,19 @@ sample_once() {
 	ps -eo pid=,rss=,comm= --sort=-rss | top_rows "${stamp}"
 }
 
+summary_line() {
+	awk -v limit="${SUMMARY_TOP_PROCESSES}" '
+		{stamp = $1}
+		$2 == "mem" || ($2 == "psi" && $3 == "memory") {sub(/^[^ ]+ /, ""); body = body " " $0; next}
+		$2 == "top" && ++shown <= limit {sub(/^rss_kB=/, "", $4); sub(/^exe=/, "", $5); tops = tops " " $5 "=" $4}
+		END {printf "%s host-metrics%s top_rss_kB%s\n", stamp, body, tops}'
+}
+
 [ "${HOST_METRICS_SAMPLER_LIB:-}" = "1" ] && return 0
 
 : "${1:?usage: host-metrics-sampler.sh <log file>}"
 mkdir -p "$(dirname "${1}")"
 while :; do
-	sample_once /proc >>"${1}"
+	sample_once /proc | tee -a "${1}" | summary_line
 	sleep "${INTERVAL_SECONDS}"
 done

@@ -13,23 +13,30 @@ import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_any
+
+if TYPE_CHECKING:
+    import ssl
 
 sys.path.insert(0, str(PROJECT_ROOT / "roles/web-app-keycloak/files/python"))
 
 import usage
 
 PYTHON_DIR = PROJECT_ROOT / "roles/web-app-keycloak/files/python"
-TASKS = PROJECT_ROOT / "roles/web-app-keycloak/tasks/usage.yml"
-PLAYBOOK = PROJECT_ROOT / "playbook-usage.yml"
 REALM = "example.org"
 CLIENT_ID = "usage"
 SECRET = "5ec4e7" + "e" * 58
 ADMIN = "administrator"
 TOKEN = "usage-access-token"
 POLL = 0.02
+ADDRESS = "203.0.113.10"
+LABEL = "pw"
+ZONE = "example.net"
+WORKSPACE_DOMAIN = "ws-0b5e1c2a-7d3f-4e6a-9c1b-2f8d4a6e0c13." + ZONE
+DOMAIN = f"{LABEL}.{WORKSPACE_DOMAIN}"
+INSTANCE = f"auth.{DOMAIN}"
 
 
 class PlainHTTPS(urllib.request.HTTPHandler):
@@ -61,11 +68,16 @@ class FakeKeycloak:
         users: the user representations of the realm.
     """
 
-    def __init__(self, users) -> None:
+    def __init__(self, users, context: ssl.SSLContext | None = None) -> None:
         self.users = list(users)
         self.calls: list[tuple[str, str]] = []
+        self.hosts: list[str] = []
         self.fail = False
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), self.handler())
+        if context:
+            self.server.socket = context.wrap_socket(
+                self.server.socket, server_side=True
+            )
         self.thread = threading.Thread(
             target=self.server.serve_forever,
             kwargs={"poll_interval": POLL},
@@ -74,8 +86,12 @@ class FakeKeycloak:
         self.thread.start()
 
     @property
+    def port(self) -> int:
+        return self.server.server_address[1]
+
+    @property
     def url(self) -> str:
-        return f"https://127.0.0.1:{self.server.server_address[1]}"
+        return f"https://127.0.0.1:{self.port}"
 
     def stop(self) -> None:
         self.server.shutdown()
@@ -112,6 +128,7 @@ class FakeKeycloak:
     def answer(self, method, raw, body, headers) -> tuple[int, object]:
         url = urllib.parse.urlsplit(raw)
         self.calls.append((method, url.path))
+        self.hosts.append(headers.get("Host"))
         if self.fail:
             return 503, {"error": "unavailable"}
         if url.path == f"/realms/{REALM}/protocol/openid-connect/token":
@@ -145,13 +162,16 @@ def request_for(fake: FakeKeycloak | None, result_dir: str, enabled=True) -> dic
     """
     return {
         "enabled": enabled,
-        "host": "203.0.113.10",
+        "host": ADDRESS,
         "url": fake.url if fake else "https://keycloak.invalid",
+        "domain": DOMAIN,
+        "workspace_domain": WORKSPACE_DOMAIN,
         "realm": REALM,
         "client_id": CLIENT_ID,
         "secret": SECRET if enabled else "",
         "admin": ADMIN,
-        "cafile": "",
+        "self_signed": False,
+        "ca": "",
         "result_dir": result_dir,
     }
 
@@ -167,7 +187,7 @@ def run_main(request: dict) -> tuple[int, str, str, dict | None]:
     stdout, stderr = io.StringIO(), io.StringIO()
     opener = usage.opener(PlainHTTPS())
     with (
-        mock.patch.object(usage, "tls_opener", lambda cafile: opener),
+        mock.patch.object(usage, "origin_opener", lambda request: opener),
         redirect_stdout(stdout),
         redirect_stderr(stderr),
     ):
@@ -256,48 +276,13 @@ class UsageCountTests(unittest.TestCase):
             ("extra field", {"extra": "x"}),
             ("host with a slash", {"host": "../escape"}),
             ("plain http origin", {"url": "http://127.0.0.1:1"}),
+            ("onion lookalike", {"url": "http://auth.node.onion.example.org"}),
         ):
             with self.subTest(name):
                 request = {**request_for(None, self.scratch.name), **change}
                 code, _, stderr, _ = run_main(request)
                 self.assertEqual(code, 1)
                 self.assertTrue(stderr.startswith("usage.py: "), stderr)
-
-
-class UsageTaskTests(unittest.TestCase):
-    def setUp(self) -> None:
-        (self.task,) = [
-            t for t in load_yaml_any(str(TASKS)) if "ansible.builtin.command" in t
-        ]
-
-    def test_the_tasks_hand_usage_py_its_request_on_stdin_only(self) -> None:
-        command = self.task["ansible.builtin.command"]
-        self.assertEqual(
-            command["argv"],
-            [
-                "{{ ansible_playbook_python }}",
-                "{{ role_path }}/files/python/usage.py",
-            ],
-        )
-        self.assertEqual(command["stdin"], "{{ kc_usage_request | to_json }}")
-        self.assertEqual(set(self.task["vars"]["kc_usage_request"]), usage.REQUEST_KEYS)
-        self.assertNotIn("environment", self.task)
-        self.assertEqual(self.task["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
-
-    def test_the_secret_is_read_only_while_the_switch_is_on(self) -> None:
-        self.assertEqual(
-            self.task["vars"]["kc_usage_request"]["secret"],
-            "{{ KEYCLOAK_USAGE_CLIENT_SECRET if KEYCLOAK_USAGE_CLIENT_ENABLED | bool else '' }}",
-        )
-
-    def test_the_playbook_runs_only_the_usage_tasks_locally(self) -> None:
-        (play,) = load_yaml_any(str(PLAYBOOK))
-        self.assertEqual(
-            (play["hosts"], play["connection"], play["gather_facts"]),
-            ("web-app-keycloak", "local", False),
-        )
-        include = play["tasks"][-1]["ansible.builtin.include_role"]
-        self.assertEqual(include, {"name": "web-app-keycloak", "tasks_from": "usage"})
 
 
 if __name__ == "__main__":

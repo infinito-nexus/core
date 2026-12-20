@@ -1,3 +1,4 @@
+# covers: group_vars/all/16_ai.yml
 """The group_vars that point every consumer at the gateway, local or remote.
 
 A host that names another host's gateway in

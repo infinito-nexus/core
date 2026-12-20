@@ -28,11 +28,19 @@ ghcr.io/{namespace}/{repository}/mirror/{registry}/{name}:{version}
 
 Example: `ghcr.io/kevinveenbirkenbach/infinito-nexus-core/mirror/docker.io/nextcloud:production-fpm-alpine`
 
+`utils/docker/mirror.py` resolves `namespace` and `repository` in this order:
+
+1. `INFINITO_GHCR_MIRROR_REPOSITORY`, written as `owner/repository`.
+2. `GITHUB_REPOSITORY`, with `GITHUB_REPOSITORY_OWNER` taking precedence for the owner.
+3. The URL of the git remote the checkout pushes to (`remote.pushDefault`, else `origin`).
+
+Set `INFINITO_GHCR_MIRROR_REPOSITORY` when another repository checks out core and runs its tests. There, `GITHUB_REPOSITORY` names the calling repository, which hosts no mirror, and GitHub ignores workflow overrides of `GITHUB_*` variables. The owner MUST consist of letters, digits and inner hyphens. The repository MUST be an OCI path component: runs of letters and digits joined by a single `.`, a single `_`, `__` or one or more hyphens. Any other non-empty value fails the run instead of silently pulling from the upstream registry: Python raises a `ValueError` naming the variable, [service_ref.sh](../../../../scripts/meta/resolve/image/service_ref.sh) exits 1 with the same message. Its default in [default.env](../../../../default.env) is empty.
+
 ## Components 🧩
 
 ### Image Discovery 🔍
 
-`utils/docker/image/discovery.py` discovers the role images via `iter_role_images()`. It leaves out every role whose lifecycle is `eol` (`is_maintained()` in `utils/update/base.py`), so neither the mirror nor `mirrors.yml` covers those images. See [origin.md](origin.md) for the declaration format and supported registries.
+`utils/docker/image/discovery.py` discovers the role images via `iter_role_images()`. It leaves out every role whose lifecycle status in [meta/lifecycle.yml](../../../../meta/lifecycle.yml) lacks the `version-update` action (`is_maintained()` in `utils/update/base.py`) or the `image-mirror` action, so neither the mirror nor `mirrors.yml` covers those images. See [origin.md](origin.md) for the declaration format and supported registries.
 
 ### GHCRProvider 🐳
 
@@ -73,7 +81,7 @@ The mirror workflow runs as stage 8 of the CI pipeline. See [ci.md](../git/pipel
 4. Inventory generation writes the resulting mirror refs from `mirrors.yml` back into host vars.
 5. Deploy and test jobs resolve images from `ghcr.io/{namespace}/{repository}/mirror/...` instead of pulling directly from Docker Hub, MCR, or other upstream registries.
 
-`INFINITO_GHCR_MIRROR` decides whether a run uses the mirror. The generated `.env` sets it to `true` on a real GitHub runner and to `false` everywhere else, act included. A non-empty exported value overrides that for one run. [call-test-workspace.yml](../../../../.github/workflows/call-test-workspace.yml) exports `true`, so the workspace suite runs like a local setup and still pulls from GHCR, in its compose drills and, through `make swarm-zombie`, in its swarm drills.
+`INFINITO_GHCR_MIRROR` decides whether a run uses the mirror. The generated `.env` sets it to `true` on a real GitHub runner and to `false` everywhere else, act included. A non-empty exported value overrides that for one run. [call-test-workspace.yml](../../../../.github/workflows/call-test-workspace.yml) exports `true`, so the workspace suite runs like a local setup and still pulls from GHCR, in its compose drills and, through `make swarm-zombie`, in its swarm drills. With the mirror on, [pull_runner_image.sh](../../../../scripts/tests/deploy/act/pull_runner_image.sh) pulls act's platform image from GHCR and tags it with its upstream ref before act starts, so act finds it locally and never asks Docker Hub; without a mirror tag act pulls upstream as before.
 
 The mirrors file is generated into the inventory directory.
 The inventory creator applies mirror image overrides to host variables via `cli/administration/inventory/provision/mirror_overrides.py`, which reads `mirrors.yml.applications` and writes `applications.{role}.services.{service}.image` (and `.version`) into host vars subject to the per-service `mirror_policy`.

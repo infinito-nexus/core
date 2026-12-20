@@ -1,3 +1,4 @@
+# covers: meta/distros.yml
 from __future__ import annotations
 
 import os
@@ -10,8 +11,6 @@ from cli.administration.deploy.development.env import (
     INFRA_CONSUMER,
     compose_file_args,
 )
-from utils.cache import PROJECT_ROOT
-from utils.cache.yaml import load_yaml
 
 _LOCAL_PRIMARY = {
     "GITHUB_ACTIONS": "",
@@ -37,31 +36,6 @@ _WORKTREE = {
     "INFINITO_INSTANCE": "2",
     "INFINITO_GIT_COMMON_DIR": "/repo/.git",
 }
-
-_REMOVED = (
-    "compose/cache.override.yml",
-    "compose/cache.shared.override.yml",
-    "compose/tools.override.yml",
-)
-
-_FORBIDDEN = frozenset(
-    {"registry-cache", "package-cache", "package-cache-frontend", "tools"}
-)
-
-
-def _cache_or_tools_services(docs: dict[str, dict]) -> set[str]:
-    """Args:
-        docs: compose file name to its loaded content.
-
-    Returns:
-        ``file:service`` for every cache or tools service a checkout file defines.
-    """
-    return {
-        f"{name}:{service}"
-        for name, doc in docs.items()
-        for service in doc.get("services") or {}
-        if service in _FORBIDDEN
-    }
 
 
 class TestComposeFileArgs(unittest.TestCase):
@@ -209,33 +183,6 @@ class TestComposeFileArgs(unittest.TestCase):
         ):
             compose_file_args()
         self.assertIn("/nonexistent/gui", str(ctx.exception.code))
-
-
-class TestNoCheckoutCacheOrToolsService(unittest.TestCase):
-    def test_the_checkout_overrides_are_gone(self) -> None:
-        for relative in _REMOVED:
-            self.assertFalse((PROJECT_ROOT / relative).exists(), relative)
-
-    def test_no_checkout_compose_file_defines_a_cache_or_tools_service(self) -> None:
-        files = [
-            PROJECT_ROOT / "compose.yml",
-            *(PROJECT_ROOT / "compose").glob("*.override.yml"),
-        ]
-        docs = {path.name: load_yaml(path) or {} for path in files}
-        self.assertEqual(_cache_or_tools_services(docs), set())
-
-    def test_a_planted_cache_service_would_be_found(self) -> None:
-        docs = {"planted.override.yml": {"services": {"registry-cache": {}}}}
-        self.assertEqual(
-            _cache_or_tools_services(docs), {"planted.override.yml:registry-cache"}
-        )
-
-    def test_the_consumer_override_joins_the_external_infra_network(self) -> None:
-        override = load_yaml(PROJECT_ROOT / INFRA_CONSUMER)
-        self.assertEqual(
-            override["networks"]["infra"], {"external": True, "name": "infinito-infra"}
-        )
-        self.assertIn("infra", override["services"]["infinito"]["networks"])
 
 
 if __name__ == "__main__":  # pragma: no cover

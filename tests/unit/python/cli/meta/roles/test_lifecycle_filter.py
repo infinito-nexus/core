@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 # test/unit/cli/meta/roles/test_lifecycle_filter.py
 from __future__ import annotations
 

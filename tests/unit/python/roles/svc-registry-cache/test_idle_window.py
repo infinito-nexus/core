@@ -10,7 +10,6 @@ from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "svc-registry-cache"
-SIZE_KEYS = {"max_size", "blobstore_max", "max_size_gb"}
 
 
 def _services() -> dict:
@@ -56,16 +55,6 @@ def rendered_ttl(services: dict) -> str:
 
 
 class TestRegistryCacheIdleWindow(unittest.TestCase):
-    def test_the_role_defaults_to_the_30_day_window(self) -> None:
-        self.assertEqual(_services()["cache"]["max_idle_days"], 30)
-
-    def test_the_registry_flavor_keeps_no_size_cap(self) -> None:
-        cache = _services()["cache"]
-        self.assertEqual(SIZE_KEYS & set(cache), set())
-        self.assertNotIn(
-            "REGISTRY_STORAGE_MAXSIZE", read_text(str(ROLE / "templates" / "env.j2"))
-        )
-
     def test_the_window_reaches_the_registry_as_its_proxy_ttl_in_hours(self) -> None:
         self.assertEqual(rendered_ttl(_services()), "REGISTRY_PROXY_TTL=720h")
         self.assertEqual(

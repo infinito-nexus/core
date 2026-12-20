@@ -43,7 +43,12 @@ and the named Claude profile from the inventory. `services.code.settings` owns
 the general editor settings, including `window.autoDetectColorScheme` and the
 preferred light/dark themes. `unified.settings` owns other Claude settings;
 `env`, `model`, `modelPicker`, and `apiKeyHelper` are reserved for the connection switch.
-Manual settings in these managed files are replaced without backups. Saved
+Manual settings in the managed editor files are replaced without backups. In
+`~/.claude/settings.json` the role sets only the keys of `unified.settings`,
+`model`, `modelPicker`, `apiKeyHelper` and its own `env` variables; other keys
+and other `env` variables, such as hooks and permissions, are kept. Subscription
+mode removes `modelPicker`, and keys dropped from `unified.settings` are removed
+on the next deploy. An unreadable file is replaced. Saved
 OAuth credentials, sessions, memories, and other user data are not settings and
 are retained. Retired profiles disappear from the profile registry, and their
 workspace associations move to the unified profile. The built-in Code Default

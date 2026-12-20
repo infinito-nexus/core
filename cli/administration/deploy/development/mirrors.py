@@ -4,6 +4,8 @@ import os
 import shlex
 from pathlib import Path
 
+from utils.docker.mirror import ghcr_coordinates
+
 
 def _require_env(name: str) -> str:
     val = os.environ.get(name)
@@ -52,8 +54,10 @@ def generate_ci_mirrors_file(compose, *, inventory_dir: str) -> str:
         raise RuntimeError("inventory_dir must not be empty")
 
     env = _exec_env()
-    ghcr_namespace = env["GITHUB_REPOSITORY_OWNER"].lower()
-    ghcr_repository = env["GITHUB_REPOSITORY"].split("/", 1)[-1].lower()
+    coordinates = ghcr_coordinates()
+    if coordinates is None:
+        raise RuntimeError("the GHCR mirror namespace is not resolvable")
+    ghcr_namespace, ghcr_repository = coordinates
     ghcr_prefix = env["INFINITO_GHCR_MIRROR_PREFIX"].strip().strip("/")
     if not ghcr_prefix:
         raise RuntimeError("INFINITO_GHCR_MIRROR_PREFIX must not be empty")

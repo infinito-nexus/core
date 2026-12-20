@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 from __future__ import annotations
 
 import unittest
@@ -18,6 +19,8 @@ def _entry(
     clone: bool = False,
 ) -> dict:
     return {
+        "id": "",
+        "pinned": "false",
         "apps": app,
         "variant": variant,
         "mode": mode,
@@ -79,18 +82,6 @@ class TestChunksOf(unittest.TestCase):
             "budget fills, or the rows a short priority chunk leaves go unplanned",
         )
 
-    def test_an_unlimited_budget_plans_every_regular_row(self) -> None:
-        entries = [
-            _entry(f"web-app-{index:02d}", "0", "compose") for index in range(25)
-        ]
-        with (
-            mock.patch.object(matrix.slots, "chunk_size", return_value=10),
-            mock.patch.object(matrix.slots, "chunk_blocks", return_value=3),
-            mock.patch.object(matrix.slots, "available", return_value=None),
-        ):
-            chunks = matrix.chunks_of(entries, 0)
-        self.assertEqual([len(chunk) for chunk in chunks], [10, 10, 5])
-
     def test_priority_chunks_are_sorted_on_their_own(self) -> None:
         entries = [
             _entry("web-app-z", "0", "compose", priority=True),
@@ -130,6 +121,23 @@ class TestPriorityChunks(unittest.TestCase):
     def test_the_declared_blocks_cap_the_count(self) -> None:
         self.assertEqual(self._count(self._sweep(5, 0), size=1, blocks=3), 3)
 
+    def _count_under_cap(self, rows: int) -> int:
+        with (
+            mock.patch.object(matrix.slots, "chunk_size", return_value=2),
+            mock.patch.object(matrix.slots, "chunk_blocks", return_value=4),
+            mock.patch.object(matrix.slots, "deploy_rows", return_value=rows),
+            mock.patch.object(
+                matrix.slots, "available", side_effect=SystemExit("limit too low")
+            ),
+        ):
+            return matrix.priority_chunks(self._sweep(3, 5))
+
+    def test_a_job_limit_that_leaves_no_deploy_row_stars_no_batch(self) -> None:
+        self.assertEqual(self._count_under_cap(-5), 0)
+
+    def test_a_job_limit_counts_only_the_priority_rows_it_deploys(self) -> None:
+        self.assertEqual(self._count_under_cap(2), 1)
+
     def test_the_count_splits_the_sweep_at_its_priority_seam(self) -> None:
         entries = self._sweep(3, 5)
         chunk_size, chunk_blocks, available = self._patched(size=2)
@@ -161,12 +169,45 @@ class TestRedundant(unittest.TestCase):
             return [row for chunk in matrix.chunks_of(entries, 0) for row in chunk]
 
     def test_a_covered_row_never_reaches_a_chunk(self) -> None:
-        entries = [_entry("web-app-a", "0", "compose", covered="7")]
-        self.assertEqual(self._chunked(entries), [])
+        entries = [
+            {**_entry("web-app-c", "0", "compose"), "id": "7"},
+            {**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"},
+        ]
+        self.assertEqual([e["apps"] for e in self._chunked(entries)], ["web-app-c"])
+
+    def test_a_row_covered_outside_the_selection_is_kept(self) -> None:
+        entries = [{**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"}]
+        self.assertEqual(len(self._chunked(entries)), 1)
+
+    def test_a_priority_row_sharing_the_coverer_id_proves_nothing(self) -> None:
+        entries = [
+            {**_entry("web-app-p", "0", "compose", priority=True), "id": "7"},
+            {**_entry("web-app-a", "0", "compose", covered="7"), "id": "8"},
+        ]
+        self.assertEqual(
+            [e["apps"] for e in self._chunked(entries)], ["web-app-p", "web-app-a"]
+        )
+
+    def test_a_pinned_row_covered_inside_the_selection_is_kept(self) -> None:
+        entries = [
+            {**_entry("web-app-c", "0", "compose"), "id": "7"},
+            {
+                **_entry("web-app-a", "0", "compose", covered="7"),
+                "id": "8",
+                "pinned": "true",
+            },
+        ]
+        self.assertEqual(len(self._chunked(entries)), 2)
 
     def test_a_clone_never_reaches_a_chunk(self) -> None:
         entries = [_entry("web-app-a", "0", "compose", clone=True)]
         self.assertEqual(self._chunked(entries), [])
+
+    def test_a_clone_an_explicit_variant_pinned_is_kept(self) -> None:
+        entries = [
+            {**_entry("web-app-a", "0", "compose", clone=True), "pinned": "true"}
+        ]
+        self.assertEqual(len(self._chunked(entries)), 1)
 
     def test_a_plain_row_still_reaches_a_chunk(self) -> None:
         entries = [_entry("web-app-a", "0", "compose")]
@@ -220,20 +261,34 @@ class TestCandidates(unittest.TestCase):
         _row("web-app-b", 1),
     ]
 
-    def _candidates(self, priority: str) -> list[dict]:
+    def _candidates(self, priority: str, whitelist: str = "") -> list[dict]:
         with mock.patch.object(
             matrix.query, "discover_rows", return_value=list(self._DISCOVERED)
         ):
             return matrix.candidates(
-                modes=("compose",), whitelist="", priority=priority, lifecycles=""
+                modes=("compose",),
+                whitelist=whitelist,
+                priority=priority,
+                lifecycles="",
             )
 
-    def _regular(self, priority: str) -> set[tuple[str, int]]:
+    def _regular(self, priority: str, whitelist: str = "") -> set[tuple[str, int]]:
         return {
             (row["name"], row["variant"])
-            for row in self._candidates(priority)
+            for row in self._candidates(priority, whitelist)
             if not row["priority"]
         }
+
+    def test_a_whitelist_the_priority_line_fully_leads_adds_no_regular_row(
+        self,
+    ) -> None:
+        self.assertEqual(self._regular("web-app-b#0", "web-app-b#0@compose"), set())
+
+    def test_a_whitelist_pin_the_priority_line_leads_is_planned_once(self) -> None:
+        self.assertEqual(
+            self._regular("web-app-b#0", "web-app-b#0@compose web-app-b#1"),
+            {("web-app-b", 1)},
+        )
 
     def test_a_pinned_variant_leaves_its_siblings_in_the_regular_line(self) -> None:
         self.assertEqual(

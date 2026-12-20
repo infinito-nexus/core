@@ -78,6 +78,7 @@ kix:
   image: docker-registry.kixdesk.com/public/proxy
   version: stable # nocheck: docker-version  docker-registry.kixdesk.com is a Harbor that answers 403 to anonymous tag listing and KIX publishes only the stable channel, so no version exists to pin
   min_storage: 227MB
+  log_level: info
   proxy:
     service_key: proxy
   ports:
@@ -92,7 +93,7 @@ kix:
     port: "{{ LDAP.SERVER.PORT | int }}"
     base_dn: "{{ LDAP.DN.OU.USERS }}"
     search_user_dn: "{{ LDAP.DN.ADMINISTRATOR.DATA }}"
-    uid: "{{ LDAP.USER.ATTRIBUTES.ID }}"
+    user_attribute: "{{ LDAP.USER.ATTRIBUTES.ID }}"
     access_attr: "{{ LDAP.RBAC.MEMBER_ATTRIBUTE }}"
     administrator_group_dn: "cn=web-app-kix-administrator,{{ LDAP.DN.OU.ROLES }}"
     user_group_dn: "cn=web-app-kix-user,{{ LDAP.DN.OU.ROLES }}"
@@ -119,6 +120,11 @@ kix:
   pids_limit: 512
 proxy:
   name: kix-proxy
+  upload:
+    max_size: 100M
+  timeouts:
+    read: 300s
+    send: 300s
   cpus: "0.5"
   mem_reservation: 64m
   mem_limit: 512m
@@ -132,6 +138,8 @@ backend:
   image: docker-registry.kixdesk.com/public/backend
   version: stable # nocheck: docker-version  docker-registry.kixdesk.com is a Harbor that answers 403 to anonymous tag listing and KIX publishes only the stable channel, so no version exists to pin
   min_storage: 409MB
+  timeouts:
+    ldap_seconds: 10
   ports:
     internal:
       http: 8080

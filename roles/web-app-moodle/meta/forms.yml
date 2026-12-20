@@ -40,11 +40,11 @@ auth_oidc:
       mode: enforced
       selector: "#id_s_auth_oidc_bindingusernameclaim"
       type: select
-    single_sign_off:
-      source: services.moodle.auth_oidc.single_sign_off
+    single_logout:
+      source: services.moodle.auth_oidc.single_logout
       when: services.sso.enabled
       mode: enforced
-      selector: "#id_s_auth_oidc_single_sign_off"
+      selector: "#id_s_auth_oidc_single_logout"
       type: checkbox
     logouturi:
       source: services.moodle.auth_oidc.logouturi

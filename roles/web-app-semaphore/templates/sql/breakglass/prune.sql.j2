@@ -1,0 +1,10 @@
+{# Param SEMAPHORE_ADMIN_USERNAME: the break-glass account whose E2E tokens go. #}
+{# Param SEMAPHORE_BREAKGLASS_TOKEN_NAME: the name every E2E break-glass token carries. #}
+\set admin '{{ SEMAPHORE_ADMIN_USERNAME | replace("'", "''") }}'
+\set token_name '{{ SEMAPHORE_BREAKGLASS_TOKEN_NAME | replace("'", "''") }}'
+DELETE FROM public.user__token AS token
+USING public."user" AS account
+WHERE token.user_id = account.id
+  AND account.username = :'admin'
+  AND token.name = :'token_name'
+RETURNING 'PRUNED';

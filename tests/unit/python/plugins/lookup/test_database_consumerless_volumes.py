@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/database_consumerless_volumes.py utils/__init__.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/services/__init__.py utils/roles/applications/services/database.py
 """Unit tests for ``plugins/lookup/database_consumerless_volumes.py``.
 
 Pins the consumer predicate: a deployed role consumes a provider when it

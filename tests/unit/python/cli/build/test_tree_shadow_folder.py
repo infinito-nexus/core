@@ -1,3 +1,4 @@
+# covers: ** reason: cli.build.tree builds in a process pool whose reads observe cannot record
 import os
 import sys
 import json

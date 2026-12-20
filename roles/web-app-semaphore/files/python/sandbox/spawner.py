@@ -37,6 +37,8 @@ from pathlib import Path
 
 # nocheck: project-root-import  the runner image starts this script and its helpers by path with python3 -E -s, so only its own folder is on sys.path; the provision package lies one folder up in files/python
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+# nocheck: project-root-import  the same start by path leaves the core tree off sys.path; provision/remote.py takes its origin policy from utils.tls.client there, five folders up
+sys.path.insert(1, str(Path(__file__).resolve().parents[5]))
 
 from provision import admission, hardening, privileged, sandbox, session
 from provision.dns import broker as dns_broker

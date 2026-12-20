@@ -1,3 +1,4 @@
+# covers: ansible.cfg default.env meta/categories.yml meta/distros.yml roles/**
 """Every deployment host a vhost's CSP names lies in that vhost's network,
 except the one SSO issuer."""
 

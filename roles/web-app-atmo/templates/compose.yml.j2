@@ -9,6 +9,8 @@
         ATMO_SIGNUP_PDS: "{{ ATMO_SIGNUP_PDS }}"
         ATMO_DATA_DIR: "{{ ATMO_DATA_DIR }}"
         ATMO_BRIDGE_STATE_DIR: "{{ ATMO_BRIDGE_STATE_DIR }}"
+        ATMO_UID: "{{ ATMO_UID }}"
+        ATMO_GID: "{{ ATMO_GID }}"
     {{ lookup('container_image', application_id, service_name) }}
     {{ lookup('compose_only', 'container_name', ATMO_CONTAINER) }}
     hostname: "{{ container_hostname }}"

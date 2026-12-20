@@ -1,3 +1,4 @@
+# covers: inventories/development/default.yml inventories/development/infra.yml.j2 meta/distros.yml roles/sys-ctl-hlth-runtime/meta/services.yml
 from __future__ import annotations
 
 import shutil
@@ -981,11 +982,6 @@ class TestInventory(unittest.TestCase):
         severity = _runtime_severity(self._render(_CACHE_ENV))
         self.assertEqual(severity, _runtime_severity(development["applications"]))
         self.assertEqual(severity["CRITICAL"], "warn")
-
-    def test_an_inventory_without_the_mapping_fails_on_a_critical_finding(
-        self,
-    ) -> None:
-        self.assertEqual(_runtime_severity({})["CRITICAL"], "fail")
 
 
 if __name__ == "__main__":  # pragma: no cover

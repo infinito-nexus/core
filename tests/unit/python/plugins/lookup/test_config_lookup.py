@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 # tests/unit/python/plugins/lookup/test_config_lookup_unittest.py
 from __future__ import annotations
 

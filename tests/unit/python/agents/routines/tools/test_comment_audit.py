@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/comment_audit.py
 """Unit test: the diff audit flags narration comments and em-dash lines on a
 recorded unified diff while leaving nocheck, shebang and param-doc comments and
 plain code alone."""

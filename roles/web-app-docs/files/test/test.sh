@@ -2,7 +2,10 @@
 # shellcheck shell=bash
 #
 # Env (templates/test.env.j2):
-#   DOCS_TEST_BASE_URL    documentation service on this host
+#   DOCS_TEST_BASE_URL    documentation service: its published local port in
+#                         compose, its vhost in swarm
+#   DOCS_TEST_CA_FILE     CA that signs the vhost certificate, empty for the
+#                         default trust
 #   DOCS_TEST_ROLE        role whose page carries the instructions
 #   DOCS_TEST_STACK_HOST  true on the stack host, the one host of a deploy that
 #                         replays
@@ -11,6 +14,7 @@
 set -euo pipefail
 
 : "${DOCS_TEST_BASE_URL:?}"
+: "${DOCS_TEST_CA_FILE?}"
 : "${DOCS_TEST_ROLE:?}"
 : "${DOCS_TEST_STACK_HOST:?}"
 : "${DOCS_TEST_TIMEOUT:?}"
@@ -26,7 +30,7 @@ BLOCK="${STAGE}/block.sh"
 
 echo "=== Reading the published instructions for ${DOCS_TEST_ROLE} ==="
 python3 "${STAGE}/extract.py" "${DOCS_TEST_BASE_URL}" "${DOCS_TEST_ROLE}" \
-	--timeout "${DOCS_TEST_TIMEOUT}" >"${BLOCK}"
+	--timeout "${DOCS_TEST_TIMEOUT}" --cafile "${DOCS_TEST_CA_FILE}" >"${BLOCK}"
 
 if [ ! -s "${BLOCK}" ]; then
 	echo "ERROR: the page for ${DOCS_TEST_ROLE} shows an empty Production block." >&2

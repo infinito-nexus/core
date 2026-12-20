@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import unittest
 
 from plugins.lookup.playwright_workers import LookupModule, compute_workers

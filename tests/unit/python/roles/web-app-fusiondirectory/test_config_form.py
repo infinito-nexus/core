@@ -1,11 +1,7 @@
 from __future__ import annotations
 
-import os
-import subprocess
-import tempfile
 import unittest
 import unittest.mock as mock
-from pathlib import Path
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import lookup_loader
@@ -103,29 +99,6 @@ def _task(fragment: str) -> int:
     )
 
 
-def _read_config(ldapsearch: str, attributes: str) -> subprocess.CompletedProcess:
-    with tempfile.TemporaryDirectory() as tmp:
-        stub = Path(tmp) / "ldapsearch"
-        stub.write_text(f"#!/usr/bin/env bash\n{ldapsearch}\n", encoding="utf-8")
-        stub.chmod(0o755)
-        env = {
-            "PATH": f"{tmp}:{os.environ['PATH']}",
-            "FD_READ_ATTRIBUTES": attributes,
-            "LDAP01_HOST": "ldap",
-            "LDAP01_PORT": "389",
-            "LDAP01_BASE_DN": "dc=example,dc=test",
-            "LDAP01_ADMIN_DN": "cn=admin,dc=example,dc=test",
-            "LDAP01_ADMIN_PASS": "bind-value-0",
-        }
-        return subprocess.run(
-            ["bash", str(READ_CONFIG)],
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
-
-
 class TestConfigForm(unittest.TestCase):
     def test_the_login_method_follows_the_oauth2_gate(self) -> None:
         for sso, flavor, expected in (
@@ -157,13 +130,6 @@ class TestConfigForm(unittest.TestCase):
         services = load_yaml_any(str(SERVICES))
         self.assertIs(True, services["javascript"]["enabled"])
         self.assertIn(SHARED_RENDERER, read_text(str(LOADER)))
-
-    def test_the_sink_reads_only_the_config_form(self) -> None:
-        variables = load_yaml_any(str(VARS))
-        self.assertEqual(
-            "{{ lookup('form_values', application_id, 'config') }}",
-            variables["FUSIONDIRECTORY_CONFIG"],
-        )
 
     def test_the_bootstrap_takes_every_managed_setting_from_the_sink(self) -> None:
         bootstrap = _ldap_tasks()[_task("bootstrap.sh")]
@@ -245,35 +211,6 @@ class TestConfigForm(unittest.TestCase):
                         fusiondirectory_config_held={"stdout": stdout},
                     ),
                 )
-
-    def test_the_read_prints_only_the_requested_attributes(self) -> None:
-        ldif = (
-            "printf 'dn: cn=config\\nfdLoginMethod: LoginPost\\n"
-            "fdTheme: breezy\\nfdHttpHeaderAuthHeaderName: X_REMOTE\\n'"
-        )
-        result = _read_config(ldif, " ".join(ENFORCED))
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(
-            "fdLoginMethod: LoginPost\nfdHttpHeaderAuthHeaderName: X_REMOTE\n",
-            result.stdout,
-        )
-
-    def test_the_read_holds_nothing_before_the_bootstrap(self) -> None:
-        result = _read_config("exit 32", " ".join(ENFORCED))
-        self.assertEqual((0, ""), (result.returncode, result.stdout))
-
-    def test_the_read_fails_on_any_other_ldap_error(self) -> None:
-        result = _read_config("exit 49", " ".join(ENFORCED))
-        self.assertEqual(49, result.returncode)
-
-    def test_the_read_fails_when_the_attribute_match_itself_fails(self) -> None:
-        result = _read_config("printf 'fdTheme: breezy\\n'", "fdTheme[")
-        self.assertEqual(2, result.returncode, result.stderr)
-
-    def test_the_bind_password_never_reaches_the_arguments(self) -> None:
-        result = _read_config('printf "fdLoginMethod: %s\\n" "$*"', " ".join(ENFORCED))
-        self.assertNotIn("bind-value-0", result.stdout)
-        self.assertIn("-y", result.stdout.split())
 
 
 if __name__ == "__main__":

@@ -20,6 +20,8 @@ RUN printf '%s\n' 'int sigaltstack(const stack_t *ss, stack_t *old) { return sys
     gcc -D_GNU_SOURCE -include signal.h -include sys/syscall.h -include unistd.h -O2 -shared -fPIC -o /tmp/libsigaltstack.so /tmp/sigaltstack.c
 
 FROM ${MOBILIZON_IMAGE}:${MOBILIZON_VERSION}
+ARG MOBILIZON_UID
+ARG MOBILIZON_GID
 ENV LD_PRELOAD=/usr/local/lib/libsigaltstack.so
 COPY --from=sigaltstack /tmp/libsigaltstack.so ${LD_PRELOAD}
-USER nobody
+USER ${MOBILIZON_UID}:${MOBILIZON_GID}

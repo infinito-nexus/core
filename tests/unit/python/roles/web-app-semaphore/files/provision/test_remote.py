@@ -23,6 +23,7 @@ class TestRequest(unittest.TestCase):
         for url in (
             "http://192.0.2.1/v1/x",
             "http://bao.example.org/v1/x",
+            "http://bao.node.onion.example.org/v1/x",
             "ftp://[::1]/x",
         ):
             with (
@@ -30,6 +31,22 @@ class TestRequest(unittest.TestCase):
                 self.assertRaisesRegex(remote.RemoteError, "no https origin"),
             ):
                 remote.request(url, "GET", {}, None, "")
+
+    def test_an_onion_origin_is_dialled_as_plain_http(self):
+        plain = mock.Mock()
+        answer = plain.return_value.getresponse.return_value
+        answer.status = 200
+        answer.getheaders.return_value = []
+        answer.read.return_value = b"{}"
+        with mock.patch.object(remote, "http_connection", plain):
+            self.assertEqual(
+                remote.request("http://bao.node.onion/v1/x?a=1", "GET", {}, None, ""),
+                (200, b"{}"),
+            )
+        plain.assert_called_once_with("bao.node.onion", None, remote.TIMEOUT)
+        plain.return_value.request.assert_called_once_with(
+            "GET", "/v1/x?a=1", body=None, headers={}
+        )
 
 
 class PlatformCase(unittest.TestCase):

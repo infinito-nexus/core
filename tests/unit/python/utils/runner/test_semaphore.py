@@ -1,3 +1,4 @@
+# covers: utils/runner/semaphore.py utils/runner/store.py
 from __future__ import annotations
 
 import hashlib
