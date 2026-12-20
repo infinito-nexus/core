@@ -9,7 +9,7 @@ worldmonitor:
       enabled: true
   custom: true
   repository: https://github.com/koala73/worldmonitor.git
-  ref: 29da6a31bd235d37a90bccfa396665ced36c96e0
+  ref: 358645d8f7bd33adfe039a411cc88f56add22185
   ref_kind: commit
   name: worldmonitor
   healthcheck:
