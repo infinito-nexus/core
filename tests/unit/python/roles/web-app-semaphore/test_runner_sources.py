@@ -18,7 +18,6 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 DOCKERFILE = ROLE / "files" / "runner" / "Dockerfile"
 MOUNT = re.compile(r"--mount=type=bind,from=sources,source=(\S+?),target=(\S+)")
 ADDED = re.compile(r"^ADD\s+(\S+)\s+/\s*$", re.MULTILINE)
-MOUNT_ROOT = "/tmp/sources"
 BUILD_DIR = "/opt/compose/semaphore/runner"
 
 
@@ -51,15 +50,40 @@ def mount_findings(dockerfile: str) -> list[str]:
 
     Returns:
         Every bind mount of the packed role that names no directory of the role
-        or lands elsewhere than its own path below ``MOUNT_ROOT``, where the
-        build scripts find their sibling files.
+        or lands elsewhere than its own path below the root of the first mount,
+        where the build scripts find their sibling files.
     """
+    mounts = MOUNT.findall(dockerfile)
+    if not mounts:
+        return ["no bind mount of the packed role"]
+    source, target = mounts[0]
+    root = target.removesuffix("/" + source)
     return [
         f"{source} -> {target}"
-        for source, target in MOUNT.findall(dockerfile)
-        if not (ROLE / source).is_dir()
-        or target != posixpath.join(MOUNT_ROOT, source)
+        for source, target in mounts
+        if not (ROLE / source).is_dir() or target != posixpath.join(root, source)
     ]
+
+
+def script_findings(dockerfile: str) -> list[str]:
+    """Args:
+        dockerfile: the text of the runner Dockerfile, possibly planted.
+
+    Returns:
+        Every script a ``RUN`` line starts from the mounted role that is no file
+        of the role or lies in no mounted directory.
+    """
+    mounts = MOUNT.findall(dockerfile)
+    source, target = mounts[0]
+    root = target.removesuffix("/" + source)
+    mounted = [source for source, _ in mounts]
+    scripts = re.findall(rf"bash {re.escape(root)}/(\S+)", dockerfile)
+    return [
+        script
+        for script in scripts
+        if not (ROLE / script).is_file()
+        or not any(script.startswith(f"{source}/") for source in mounted)
+    ] + ([] if scripts else ["no script run from the mounted role"])
 
 
 class TestRunnerSources(unittest.TestCase):
@@ -88,15 +112,26 @@ class TestRunnerSources(unittest.TestCase):
         self.assertNotEqual(packed(files, r"\.py$"), sorted(files))
 
     def test_every_build_stage_mount_is_a_role_directory_at_its_own_path(self) -> None:
-        self.assertTrue(MOUNT.findall(self.dockerfile))
         self.assertEqual(mount_findings(self.dockerfile), [])
 
+    def test_every_script_a_build_stage_runs_comes_from_a_mounted_directory(
+        self,
+    ) -> None:
+        self.assertEqual(script_findings(self.dockerfile), [])
+
     def test_negative_control_a_mount_beside_its_role_path_is_reported(self) -> None:
-        moved = f"{MOUNT_ROOT}/runner/patch"
+        source, target = MOUNT.findall(self.dockerfile)[1]
+        moved = posixpath.join(posixpath.dirname(target), "elsewhere")
+        planted = self.dockerfile.replace(f"target={target}", f"target={moved}", 1)
+        self.assertEqual(mount_findings(planted), [f"{source} -> {moved}"])
+
+    def test_negative_control_a_script_outside_the_mounts_is_reported(self) -> None:
+        source, target = MOUNT.findall(self.dockerfile)[0]
+        root = target.removesuffix("/" + source)
         planted = self.dockerfile.replace(
-            f"target={MOUNT_ROOT}/files/runner/patch", f"target={moved}", 1
+            f"bash {root}/", f"bash {root}/files/missing/", 1
         )
-        self.assertEqual(mount_findings(planted), [f"files/runner/patch -> {moved}"])
+        self.assertEqual(len(script_findings(planted)), 1)
 
     def test_the_build_unpacks_the_archive_the_deploy_stages(self) -> None:
         environment = Environment(

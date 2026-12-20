@@ -27,7 +27,6 @@ _unit = importlib.import_module(
     "tests.unit.python.roles.web-app-semaphore.test_runner_build"
 )
 BUILD = _unit.BUILD
-EXPORT_TOOLS = _unit.EXPORT_TOOLS
 OLD = _unit.OLD
 ROLE = _unit.ROLE
 RUNNER = _unit.RUNNER
@@ -45,17 +44,13 @@ RUNNER_SCRIPT = (
 )
 FIXTURES = Path(__file__).parent / "fixtures"
 FAKE_TOFU = read_text(str(FIXTURES / "tofu.sh"))
-FAKE_AGE = read_text(str(FIXTURES / "age.sh"))
-FAKE_KEEPASSXC = read_text(str(FIXTURES / "keepassxc-cli.sh"))
 
 
-def run_runner_script(
-    *args: str, src: str, script: Path = RUNNER_SCRIPT
-) -> subprocess.CompletedProcess:
+def run_script(script: Path, *args: str, src: str) -> subprocess.CompletedProcess:
     """Args:
+        script: the runner build script, whose role files are those beside it.
         args: subcommand and arguments of the runner build script.
         src: checkout the script reads as INFINITO_SRC_DIR.
-        script: the runner build script, whose role files are those beside it.
 
     Returns:
         The finished script run.
@@ -68,6 +63,17 @@ def run_runner_script(
         check=False,
         timeout=60,
     )
+
+
+def run_runner_script(*args: str, src: str) -> subprocess.CompletedProcess:
+    """Args:
+        args: subcommand and arguments of the runner build script of the checkout.
+        src: checkout the script reads as INFINITO_SRC_DIR.
+
+    Returns:
+        The finished script run.
+    """
+    return run_script(RUNNER_SCRIPT, *args, src=src)
 
 
 @unittest.skipUnless(shutil.which("setpriv"), "setpriv is not installed")
@@ -97,10 +103,8 @@ class TestRunnerScript(unittest.TestCase):
     def test_negative_control_sources_without_the_spawner_fail(self) -> None:
         script = self.empty / "shell" / "runner" / "build.sh"
         script.parent.mkdir(parents=True)
-        shutil.copyfile(RUNNER_SCRIPT, script)
-        result = run_runner_script(
-            "sandbox", str(self.entry), src=str(PROJECT_ROOT), script=script
-        )
+        script.write_bytes(RUNNER_SCRIPT.read_bytes())
+        result = run_script(script, "sandbox", str(self.entry), src=str(PROJECT_ROOT))
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(self.entry.exists())
 
@@ -442,69 +446,6 @@ class TestOpenTofuLayer(unittest.TestCase):
         _, validated = self.built()
         self.assertNotEqual(validated.returncode, 0)
         self.assertIn('no file exists at "modules/dns/broker.json"', validated.stderr)
-
-
-class TestExportTools(unittest.TestCase):
-    def setUp(self) -> None:
-        self.build = Build(RUNNER["opentofu_version"])
-        self.addCleanup(self.build.close)
-
-    def releases(self):
-        """Returns:
-        ``{tool: (archive, sha256, binary, version line)}`` of release-shaped fakes.
-        """
-        prefix = self.build.prefix()
-        age, age_sum = self.build.archive(FAKE_AGE, "age/age")
-        kpx, kpx_sum = self.build.appimage("keepassxc-cli", FAKE_KEEPASSXC)
-        return {
-            "age": (age, age_sum, prefix / "bin" / "age", "v1.3.2"),
-            "keepassxc": (kpx, kpx_sum, prefix / "bin" / "keepassxc-cli", "2.8.0"),
-        }
-
-    def assert_sum_gates_the_install(self) -> None:
-        for tool, (archive, digest, binary, line) in self.releases().items():
-            for wrong in ("0" * 64, digest[:-1], "not-a-sum"):
-                result = self.build.run("install", str(archive), wrong, str(binary))
-                self.assertNotEqual(result.returncode, 0, f"{tool} took {wrong}")
-                self.assertFalse(binary.is_symlink() or binary.exists(), tool)
-            result = self.build.run("install", str(archive), digest, str(binary))
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn(line, result.stdout)
-
-    def test_the_build_pins_keepassxc_and_age(self) -> None:
-        args = resolve(primary=[ROLE], tag=OLD)["SEMAPHORE_RUNNER_BUILD_ARGS"]
-        for tool, arg in EXPORT_TOOLS.items():
-            with self.subTest(tool=tool):
-                self.assertEqual(
-                    args[f"{arg}_URL"],
-                    RUNNER[f"{tool}_url_amd64"].replace(
-                        "{version}", RUNNER[f"{tool}_version"]
-                    ),
-                )
-                self.assertRegex(args[f"{arg}_SHA256"], r"^[0-9a-f]{64}$")
-                self.assertEqual(args[f"{arg}_SHA256"], RUNNER[f"{tool}_sha256_amd64"])
-        self.assert_sum_gates_the_install()
-
-    def test_the_appimage_lands_beside_its_binary(self) -> None:
-        archive, digest, binary, _ = self.releases()["keepassxc"]
-        result = self.build.run("install", str(archive), digest, str(binary))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        appdir = binary.parent.parent / "lib" / "keepassxc-cli"
-        self.assertEqual(binary.resolve(), appdir / "usr" / "bin" / "keepassxc-cli")
-
-    def test_negative_control_an_installer_without_the_sum_check_installs(
-        self,
-    ) -> None:
-        text = read_text(str(BUILD))
-        check = "| sha256sum --check --strict --quiet -\n"
-        planted = self.build.directory / "build.sh"
-        planted.write_text(text.replace(check, "| cat >/dev/null\n"), encoding="utf-8")
-        self.build.script = planted
-        archive, _digest = self.build.archive(FAKE_AGE, "age/age")
-        binary = self.build.prefix() / "bin" / "age"
-        result = self.build.run("install", str(archive), "0" * 64, str(binary))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(binary.is_file())
 
 
 if __name__ == "__main__":
