@@ -224,6 +224,54 @@ def environment_findings(environment, argv, options, plan):
     return findings
 
 
+def hardened_shared(declared):
+    """Args:
+        declared: the shared writable directories the role names, in the
+            form of ``SEMAPHORE_SANDBOX_SHARED``.
+
+    Returns:
+        ``{path: (owner, group, mode)}`` of every directory of :data:`SHARED`,
+        each created world-writable and sticky where the walk of the
+        container misses it, once the spawner hardened that container with
+        ``declared`` rendered as the role's env renders it.
+    """
+    base = harness_directory()
+    try:
+        top = base / "walked"
+        mounted = {path: base / "mounted" / path.relative_to("/") for path in SHARED}
+        for directory in (top / "tmp", top / "root", *mounted.values()):
+            directory.mkdir(parents=True)
+        for directory in mounted.values():
+            directory.chmod(0o1777)
+        rendered = ":".join(str(mounted[PurePosixPath(path)]) for path in declared)
+        container = hardening.layout(
+            dict.fromkeys(hardening.LAYOUT, "unused")
+            | {
+                hardening.RUNNER_UID: str(RUNNER),
+                hardening.UID_BASE: str(VARIABLES["SEMAPHORE_SANDBOX_UID_BASE"]),
+                hardening.UID_COUNT: str(VARIABLES["SEMAPHORE_SANDBOX_UID_COUNT"]),
+                hardening.BROKER_UID: str(RUNNER + 1),
+                hardening.ROOT: str(top / "root"),
+                hardening.TMP: str(top / "tmp"),
+                hardening.SHARED: rendered,
+            }
+        )
+        hardening.harden(
+            os.getuid(),
+            os.getgid(),
+            container["root"],
+            container["tmp"],
+            container["shared"],
+            top,
+        ).close()
+        return {
+            path: (0, 0, stat.S_IMODE(directory.stat().st_mode))
+            for path, directory in mounted.items()
+        }
+    finally:
+        shutil.rmtree(base)
+
+
 class TestTheSandboxReach(unittest.TestCase):
     def setUp(self):
         self.environment = {"PATH": "/usr/bin", "BAO_TOKEN": "transit-child"}
@@ -268,6 +316,20 @@ class TestTheSandboxReach(unittest.TestCase):
         self.assertEqual(
             environment_findings(self.environment, self.argv, self.options, planted),
             ["the sandbox gets ['EXTRA'] beyond Session.environment"],
+        )
+
+    def test_the_role_closes_every_shared_writable_directory(self):
+        hardened = hardened_shared(VARIABLES["SEMAPHORE_SANDBOX_SHARED"])
+        self.assertEqual(reach_findings(tree() | hardened, self.argv), [])
+
+    def test_negative_control_a_shared_directory_the_role_leaves_out_stays_open(
+        self,
+    ):
+        left_out = min(SHARED)
+        hardened = hardened_shared([str(path) for path in SHARED - {left_out}])
+        self.assertEqual(
+            reach_findings(tree() | hardened, self.argv),
+            [f"the sandbox reaches {left_out} with {READ | WRITE}, not {READ}"],
         )
 
     def test_tofu_init_may_replace_the_lock_file_the_runner_staged(self):

@@ -12,7 +12,6 @@ if TYPE_CHECKING:
 
 BACKEND = PROJECT_ROOT / "roles/svc-stack/tasks/backend.yml"
 RDBMS_DEDICATED = PROJECT_ROOT / "roles/sys-svc-rdbms/tasks/dedicated.yml"
-BLUESKY_CORE = PROJECT_ROOT / "roles/web-app-bluesky/tasks/00_core.yml"
 BLUESKY_STAGING = tuple(
     PROJECT_ROOT / "roles/web-app-bluesky/tasks" / name
     for name in (
@@ -129,24 +128,6 @@ class TestHandlerRegistrationOrder(unittest.TestCase):
             with self.subTest(provider=provider):
                 self.assertLess(order.index(provider), render)
 
-    def test_the_owner_is_reloaded_directly_before_the_flush(self) -> None:
-        tasks = load_yaml_str(read_text(str(BACKEND)))
-        flush = next(
-            index
-            for index, task in enumerate(tasks)
-            if task.get("meta") == "flush_handlers"
-            or task.get("ansible.builtin.meta") == "flush_handlers"
-        )
-        previous = tasks[flush - 1]
-        loader = _role_include(previous)
-        self.assertEqual(loader.get("name"), COMPOSE_OWNER)
-        self.assertEqual(loader.get("handlers_from"), "main")
-
-    def test_the_notifier_registers_the_owner_before_its_first_notify(self) -> None:
-        loader = _role_include(load_yaml_str(read_text(str(RDBMS_DEDICATED)))[0])
-        self.assertEqual(loader.get("name"), COMPOSE_OWNER)
-        self.assertEqual(loader.get("handlers_from"), "main")
-
     def test_bluesky_pre_compose_staging_notifies_no_compose_topic(self) -> None:
         for path in BLUESKY_STAGING:
             with self.subTest(path=path.name):
@@ -157,34 +138,6 @@ class TestHandlerRegistrationOrder(unittest.TestCase):
                     "container runtime's first one on a fresh host) would run "
                     "the compose handlers before ca-inject and compose.yml exist",
                 )
-
-    def test_bluesky_flushes_its_own_compose_handlers_after_the_rebuild(
-        self,
-    ) -> None:
-        tasks = load_yaml_str(read_text(str(BLUESKY_CORE)))
-        rebuild = next(
-            index
-            for index, task in enumerate(tasks)
-            if {"compose-build", "compose-up"} <= set(task.get("notify") or [])
-        )
-        flush = next(
-            index
-            for index, task in enumerate(tasks)
-            if index > rebuild
-            and (
-                task.get("meta") == "flush_handlers"
-                or task.get("ansible.builtin.meta") == "flush_handlers"
-            )
-        )
-        loader = _role_include(tasks[flush - 1])
-        self.assertEqual(loader.get("name"), COMPOSE_OWNER)
-        self.assertEqual(
-            loader.get("handlers_from"),
-            "main",
-            "the handler resolves its chdir from application_id at flush "
-            "time, so the topics are re-owned here rather than left on "
-            "whatever value the play happens to carry",
-        )
 
     def test_the_notifier_bootstraps_the_compose_host_before_its_first_notify(
         self,

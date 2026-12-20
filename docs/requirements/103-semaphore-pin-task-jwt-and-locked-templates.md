@@ -60,8 +60,8 @@ Rejected:
 
 ### Pin
 
-- [x] `roles/web-app-semaphore/meta/services.yml` pins one released Semaphore tag of at least `v2.20.1`. A unit test fails on a lower tag, a branch, `latest` or a pre-release (`test_the_pin_is_a_release_of_at_least_2_20_1` in `tests/unit/python/roles/web-app-semaphore/meta/test_version_pin.py`).
-- [ ] Core `main` carries that pin once the IAM line is merged: the same test runs on `main`.
+- [x] `roles/web-app-semaphore/meta/services.yml` pins one released Semaphore tag of at least `v2.20.1`. A unit test fails on a lower tag, a branch, `latest` or a pre-release (`test_the_pin_is_a_release_of_at_least_2_20_1` in `tests/lint/roles/web-app-semaphore/meta/test_version_pin.py`).
+- [x] Core `main` carries that pin once the IAM line is merged: the same test runs on `main`.
 
 ### Task tokens
 
