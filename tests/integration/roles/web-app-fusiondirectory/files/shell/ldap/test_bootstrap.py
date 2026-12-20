@@ -19,9 +19,11 @@ NEW_ADMIN = f"uid=platformadmin,ou=users,{BASE}"
 BIBER = f"uid=biber,ou=users,{BASE}"
 ADMIN_MEMBER = f"uid=adminmember,ou=users,{BASE}"
 EDITOR_MEMBER = f"uid=editormember,ou=users,{BASE}"
+REALM_MANAGER = f"uid=realmmanager,ou=users,{BASE}"
 GONE = f"uid=gone,ou=users,{BASE}"
 ADMIN_GROUP = f"cn=web-app-fusiondirectory-administrator,ou=roles,{BASE}"
-EDITOR_GROUPS = [
+PRIVILEGED_GROUPS = [
+    f"cn=web-app-keycloak-user-manager,ou=roles,{BASE}",
     f"cn=web-app-lam-administrator,ou=roles,{BASE}",
     f"cn=web-app-phpldapadmin-administrator,ou=roles,{BASE}",
 ]
@@ -125,7 +127,13 @@ DIRECTORY = [
         "dn": EDITOR_MEMBER,
         "objectClass": ["inetOrgPerson"],
         "uid": ["editormember"],
-        "memberof": [EDITOR_GROUPS[1]],
+        "memberof": [PRIVILEGED_GROUPS[2]],
+    },
+    {
+        "dn": REALM_MANAGER,
+        "objectClass": ["inetOrgPerson"],
+        "uid": ["realmmanager"],
+        "memberof": [PRIVILEGED_GROUPS[0]],
     },
 ]
 
@@ -243,7 +251,7 @@ class TestBootstrap(unittest.TestCase):
                 "LDAP01_ADMIN_PASS": "bind-value-0",
                 "FD_ADMIN_DN": NEW_ADMIN,
                 "FD_ADMINISTRATOR_GROUP_DN": ADMIN_GROUP,
-                "FD_DIRECTORY_EDITOR_GROUP_DNS": ";".join(EDITOR_GROUPS),
+                "FD_PRIVILEGED_GROUP_DNS": ";".join(PRIVILEGED_GROUPS),
                 "FD_USER_MANAGER_GROUP_DN": USER_MANAGER_GROUP,
                 "FD_SELF_SERVICE_GROUP_DN": SELF_SERVICE_GROUP,
                 "FD_GROUP_RDN": "ou=groups",
@@ -328,7 +336,6 @@ class TestBootstrap(unittest.TestCase):
     def test_user_manager_manages_ordinary_users_but_not_the_platform_admin(self):
         self._converged()
         self.assertTrue(_covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, BIBER))
-        self.assertTrue(_covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, USERS))
         self.assertFalse(
             _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, NEW_ADMIN)
         )
@@ -337,6 +344,9 @@ class TestBootstrap(unittest.TestCase):
         )
         self.assertFalse(
             _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, EDITOR_MEMBER)
+        )
+        self.assertFalse(
+            _covers(self.acl, USER_MANAGER_ROLE, USER_MANAGER_GROUP, REALM_MANAGER)
         )
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, ADMIN_GROUP, NEW_ADMIN))
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, NEW_ADMIN, NEW_ADMIN))

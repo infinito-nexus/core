@@ -29,6 +29,7 @@ silently dropped during sync. This filter therefore:
 """
 
 from plugins.filter.ldap.user_dn import ldap_user_dn
+from utils.roles.rbac.catalogue import role_group_cn
 from utils.roles.rbac.scoped import granted_roles
 
 _ENTRY_KIND_GROUP = "group"
@@ -196,7 +197,7 @@ def build_ldap_role_entries(applications, users, ldap, group_names=None):
                     member_uids.append(user_config["username"])
 
             if effective_scope == _SCOPE_GLOBAL:
-                role_cn = f"{application_id}-{role_name}"
+                role_cn = role_group_cn(application_id, "", role_name)
                 role_dn = f"cn={role_cn},{role_dn_base}"
                 role_groups_to_emit.append(
                     (role_cn, role_dn, role_name, member_uids, member_dns)
@@ -204,7 +205,7 @@ def build_ldap_role_entries(applications, users, ldap, group_names=None):
                 app_child_dns.append(role_dn)
             else:
                 for tenant in tenants:
-                    role_cn = f"{application_id}-{tenant}-{role_name}"
+                    role_cn = role_group_cn(application_id, tenant, role_name)
                     role_dn = f"cn={role_cn},{role_dn_base}"
                     role_groups_to_emit.append(
                         (role_cn, role_dn, role_name, member_uids, member_dns)
