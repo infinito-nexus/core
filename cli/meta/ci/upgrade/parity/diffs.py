@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from cli.meta.ci.roles.runtime.logparse import ANSI_RE, RUNNER_TS_RE, SEGMENT_RE
+from utils.cache.yaml import dump_yaml_str, load_yaml_any
 
 BEFORE_RE = re.compile(r"^--- before(?:: (?P<path>.+?)(?: \((?P<aspect>[^)]*)\))?)?$")
 
@@ -13,6 +15,7 @@ BEFORE_RE = re.compile(r"^--- before(?:: (?P<path>.+?)(?: \((?P<aspect>[^)]*)\))
 class FileChange:
     removed: dict[str, list[int]] = field(default_factory=dict)
     added: dict[str, list[int]] = field(default_factory=dict)
+    where: str = "log lines"
 
     def record(self, sign: str, text: str, number: int) -> None:
         side = self.removed if sign == "-" else self.added
@@ -106,3 +109,66 @@ def read_changes(log: str | Path) -> dict[str, FileChange] | None:
         else:
             path = None
     return changes
+
+
+def _dumped(path: Path) -> list[str]:
+    return dump_yaml_str(load_yaml_any(str(path))).splitlines()
+
+
+def stack_change(before: Path, after: Path) -> FileChange:
+    """Args:
+        before: a stack file as the release left it on a node.
+        after: the same file as this commit's deploy left it.
+
+    Returns:
+        the lines in which both differ once each is parsed and dumped alike,
+        numbered by line of that dump.
+    """
+    old, new = _dumped(before), _dumped(after)
+    change = FileChange(where="lines of the dumped stack file")
+    matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
+    for tag, old_start, old_end, new_start, new_end in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        for index in range(old_start, old_end):
+            change.record("-", old[index], index + 1)
+        for index in range(new_start, new_end):
+            change.record("+", new[index], index + 1)
+    return change
+
+
+def with_stack_files(
+    changes: dict[str, FileChange], before: Path, after: Path
+) -> dict[str, FileChange]:
+    """Swarm rewrites a stack file after rendering it, so its ``--diff`` compares
+    that rewrite with the template.
+
+    Args:
+        changes: the changed lines per rendered file, from `read_changes`.
+        before: one directory per node, holding its stack files under their
+            absolute paths as the release left them.
+        after: the same after this commit's deploy.
+
+    Returns:
+        ``changes`` with every file some node holds in both replaced by the
+        `stack_change` of each such node; a file whose dumps agree drops out.
+    """
+    result = {}
+    for path, change in changes.items():
+        relative = path.lstrip("/")
+        nodes = [
+            node.name
+            for node in sorted(before.iterdir())
+            if (node / relative).is_file() and (after / node.name / relative).is_file()
+        ]
+        if not nodes:
+            result[path] = change
+            continue
+        merged = FileChange(where="lines of the dumped stack file")
+        for node in nodes:
+            each = stack_change(before / node / relative, after / node / relative)
+            for sign, text, number in each.remaining():
+                merged.record(sign, text, number)
+        if merged.removed or merged.added:
+            result[path] = merged
+    return result
