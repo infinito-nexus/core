@@ -14,6 +14,7 @@ from pathlib import Path
 
 from tests.utils.openbao_stub import OpenBaoStub
 from utils import openbao_client
+from utils.cache.files import read_text
 from utils.openbao_client import OpenBaoClient, OpenBaoError
 
 from ._semaphore_fake import PYTHON_DIR, FakeSemaphore, load_project, platform_spec
@@ -123,9 +124,10 @@ class FakeDatabase:
 
 
 class FakeDatabaseError(Exception):
-    """Args:
-    message: the server's message, as psycopg2 renders it.
-    pgcode: the SQLSTATE of the refusal.
+    """
+    Args:
+        message: the server's message, as psycopg2 renders it.
+        pgcode: the SQLSTATE of the refusal.
     """
 
     def __init__(self, message, pgcode):
@@ -361,8 +363,7 @@ class TestAFailedOpenBaoWrite(RotationCase):
                 spec, self.client, self.database, STORE, lambda size: SEMAPHORE_TOKEN
             )
         handover = Path(spec["gitea_store_token_file"])
-        held = handover.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
-        self.assertEqual(held.strip(), GITEA_TOKEN)
+        self.assertEqual(read_text(str(handover)).strip(), GITEA_TOKEN)
         self.assertEqual(self.database.tokens, [])
 
     def test_a_refused_semaphore_write_deletes_the_minted_token_and_no_other(self):

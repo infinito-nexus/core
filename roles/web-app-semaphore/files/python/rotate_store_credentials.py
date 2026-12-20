@@ -189,10 +189,11 @@ def mint_semaphore(connection, username, name, refused_after, token):
 
 
 def delete_minted(connection, username, token_id):
-    """Args:
-    connection: the Semaphore database connection.
-    username: the store's account.
-    token_id: the id :func:`mint_semaphore` returned.
+    """
+    Args:
+        connection: the Semaphore database connection.
+        username: the store's account.
+        token_id: the id :func:`mint_semaphore` returned.
     """
     with connection, connection.cursor() as cursor:
         cursor.execute(
@@ -334,8 +335,8 @@ def main(argv, env, clock=lambda: datetime.now(UTC)):
     except (RotationError, module.OpenBaoError) as error:
         print(f"rotate_store_credentials.py: {error}", file=sys.stderr)
         return 1
-    # psycopg2 messages quote the failing row, the new token included;
-    # connection.Error is psycopg2.Error, exposed per PEP 249.
+    # Exception: psycopg2 messages quote the failing row, the new token
+    # included, so only the SQLSTATE of connection.Error is printed.
     except connection.Error as error:
         print(
             f"rotate_store_credentials.py: the Semaphore database refused with "

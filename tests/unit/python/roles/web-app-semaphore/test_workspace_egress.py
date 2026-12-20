@@ -440,12 +440,13 @@ def order_findings(config):
 
 
 def bump_action(config, host, port, sni):
-    """Args:
-    config: a rendered ``squid.conf``.
-    host: the host of the ``CONNECT`` request.
-    port: its port.
-    sni: the server name of the TLS client hello inside the tunnel, None for
-        a client hello without one or a protocol that sends none.
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+        host: the host of the ``CONNECT`` request.
+        port: its port.
+        sni: the server name of the TLS client hello inside the tunnel, None
+            for a client hello without one or a protocol that sends none.
 
     Returns:
         What the ``ssl_bump`` rules do with the tunnel, ``splice`` or
@@ -496,9 +497,10 @@ def bump_action(config, host, port, sni):
 
 
 def sni_findings(config, platform):
-    """Args:
-    config: a rendered ``squid.conf``.
-    platform: the platform services it was rendered for.
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+        platform: the platform services it was rendered for.
 
     Returns:
         Every tunnel to a ``tls`` pair Squid splices although the client hello
@@ -527,9 +529,10 @@ def sni_findings(config, platform):
 
 
 def image_findings(dockerfile, config):
-    """Args:
-    dockerfile: the text of ``files/egress/Dockerfile``.
-    config: a rendered ``squid.conf``.
+    """
+    Args:
+        dockerfile: the text of ``files/egress/Dockerfile``.
+        config: a rendered ``squid.conf``.
 
     Returns:
         Why the image runs no Squid built against OpenSSL, the build whose

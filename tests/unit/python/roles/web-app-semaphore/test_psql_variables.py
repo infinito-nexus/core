@@ -83,8 +83,9 @@ def load(path):
 
 
 def runner_token(value):
-    """Args:
-    value: the runner token as the token file holds it.
+    """
+    Args:
+        value: the runner token as the token file holds it.
 
     Returns:
         The ``slurp`` result ``runner.yml`` reads the token from.
@@ -93,11 +94,13 @@ def runner_token(value):
 
 
 def sources():
-    """Returns:
-    The variables the render sites read, each as its source yields it:
-    the declarations of ``vars/main.yml`` and ``group_vars``, the username of
-    ``meta/users.yml``, a token shaped like the mint query builds it and a
-    runner token shaped like the ``password`` lookup of ``prepare.yml`` writes it.
+    """
+    Returns:
+        The variables the render sites read, each as its source yields it:
+        the declarations of ``vars/main.yml`` and ``group_vars``, the username
+        of ``meta/users.yml``, a token shaped like the mint query builds it and
+        a runner token shaped like the ``password`` lookup of ``prepare.yml``
+        writes it.
     """
     general = load(GENERAL)
     users = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_USERS)))
@@ -124,9 +127,10 @@ def sources():
 
 
 def steps(tasks, inherited=None):
-    """Args:
-    tasks: parsed tasks.
-    inherited: the vars of the enclosing blocks.
+    """
+    Args:
+        tasks: parsed tasks.
+        inherited: the vars of the enclosing blocks.
 
     Yields:
         ``(task, vars)`` of every leaf task in run order, blocks unfolded.
@@ -141,8 +145,9 @@ def steps(tasks, inherited=None):
 
 
 def unchecked(tasks):
-    """Args:
-    tasks: parsed tasks.
+    """
+    Args:
+        tasks: parsed tasks.
 
     Returns:
         A copy without any assert task.
@@ -159,11 +164,12 @@ def unchecked(tasks):
 
 
 def render_site(site, values, tasks=None, source=None):
-    """Args:
-    site: the task file and the template it renders.
-    values: variables over those of :func:`sources`.
-    tasks: the parsed task file, the real one when None.
-    source: the template text, that of ``site.template`` when None.
+    """
+    Args:
+        site: the task file and the template it renders.
+        values: variables over those of :func:`sources`.
+        tasks: the parsed task file, the real one when None.
+        source: the template text, that of ``site.template`` when None.
 
     Returns:
         ``(refused, sql)``: every assert clause before the render that fails,
@@ -195,8 +201,9 @@ def render_site(site, values, tasks=None, source=None):
 
 
 def revoke_findings(tasks):
-    """Args:
-    tasks: ``tasks/utils/admin.yml``.
+    """
+    Args:
+        tasks: ``tasks/utils/admin.yml``.
 
     Returns:
         One message unless the check of the minted token runs inside the block
@@ -211,8 +218,9 @@ def revoke_findings(tasks):
 
 
 def workspace_clause(path):
-    """Args:
-    path: ``tasks/workspace.yml`` or ``tasks/workspace_stop.yml``.
+    """
+    Args:
+        path: ``tasks/workspace.yml`` or ``tasks/workspace_stop.yml``.
 
     Returns:
         The assert clause that checks ``WORKSPACE``.
@@ -227,9 +235,10 @@ def workspace_clause(path):
 
 
 def workspace_refusals(clause, value):
-    """Args:
-    clause: see :func:`workspace_clause`.
-    value: the ``WORKSPACE`` survey value.
+    """
+    Args:
+        clause: see :func:`workspace_clause`.
+        value: the ``WORKSPACE`` survey value.
 
     Returns:
         The clause when it refuses the value, else nothing.
@@ -243,8 +252,9 @@ def hostile(name, value):
 
 
 def breakouts(sql):
-    """Args:
-    sql: a rendered query as psql reads it.
+    """
+    Args:
+        sql: a rendered query as psql reads it.
 
     Returns:
         Every line that starts a psql meta-command other than a ``\\set`` of

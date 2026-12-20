@@ -30,7 +30,8 @@ def read_script() -> str:
     return next(
         task["vars"]["openbao_kv_script"]
         for entry in load_yaml_any(str(KV_TASKS))
-        for task in entry.get("block", [entry])
+        if "block" in entry
+        for task in entry["block"]
         if task.get("ansible.builtin.shell", {})
         .get("cmd", "")
         .startswith("{{ openbao_kv_exec }} read ")
@@ -106,7 +107,9 @@ class TestKvCall(unittest.TestCase):
                     {
                         "MASK_CREDENTIALS_IN_LOGS": False,
                         "DEPLOYMENT_MODE": "compose",
-                        "BIN_RESOLVE_CONTAINER_ID": str(stub_bin / "resolve-container-id"),
+                        "BIN_RESOLVE_CONTAINER_ID": str(
+                            stub_bin / "resolve-container-id"
+                        ),
                         "openbao_kv_login": {"role_id": "role", "secret_id": "secret"},
                         "openbao_kv_state": state,
                         "openbao_kv_mount": "tenant",
@@ -173,7 +176,9 @@ class TestKvCall(unittest.TestCase):
     def changed(self, result: subprocess.CompletedProcess[str]) -> int:
         return int(re.search(r"\bchanged=(\d+)", result.stdout).group(1))
 
-    def assert_held_secret_hidden(self, result: subprocess.CompletedProcess[str]) -> None:
+    def assert_held_secret_hidden(
+        self, result: subprocess.CompletedProcess[str]
+    ) -> None:
         self.assertNotIn(HELD["secret"], result.stdout + result.stderr)
 
     def test_present_with_the_held_fields_writes_nothing(self) -> None:

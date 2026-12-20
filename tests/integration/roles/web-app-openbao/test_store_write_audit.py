@@ -222,7 +222,9 @@ class TestTheProbeScript(unittest.TestCase):
         self.assertEqual(calls[-1], REVOKE)
 
     def test_a_failed_login_destroys_the_unused_secret_id(self) -> None:
-        completed, calls, _ = self.run_probe(fail="|write -format=json auth/approle/login")
+        completed, calls, _ = self.run_probe(
+            fail="|write -format=json auth/approle/login"
+        )
         self.assertNotEqual(completed.returncode, 0)
         self.assertTrue(calls[-1].startswith(DESTROY), calls)
         self.assertFalse([line for line in calls if "token revoke" in line])

@@ -95,7 +95,10 @@ def _flush() -> dict:
 def _include_per_host() -> dict:
     return {
         **_include("utils/kv_handoff.yml"),
-        "vars": {**KV_VARS, "openbao_kv_data": "{{ handoff_by_host[inventory_hostname] }}"},
+        "vars": {
+            **KV_VARS,
+            "openbao_kv_data": "{{ handoff_by_host[inventory_hostname] }}",
+        },
     }
 
 

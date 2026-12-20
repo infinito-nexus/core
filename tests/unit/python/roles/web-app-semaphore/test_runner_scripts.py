@@ -64,8 +64,9 @@ def covered(globs: list[str]) -> set[str]:
 
 
 def egress_files(variables: dict) -> set[str]:
-    """Args:
-    variables: the parsed ``vars/main.yml``.
+    """
+    Args:
+        variables: the parsed ``vars/main.yml``.
 
     Returns:
         The files the egress image bakes and its own digest reads, relative to
@@ -110,8 +111,9 @@ class TestRunnerSourcesDigest(unittest.TestCase):
     def test_negative_control_an_egress_file_outside_both_digests_is_reported(
         self,
     ) -> None:
-        self.assertIn(
-            "shell/egress/entrypoint.sh", uncovered_files(self.globs, set())
+        dropped = "shell/egress/entrypoint.sh"
+        self.assertEqual(
+            uncovered_files(self.globs, self.egress - {dropped}), [dropped]
         )
 
     def test_negative_control_flat_globs_miss_packages_and_lock_files(self) -> None:

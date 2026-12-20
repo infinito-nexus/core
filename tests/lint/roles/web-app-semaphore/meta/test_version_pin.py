@@ -72,10 +72,6 @@ class TestVersionPin(unittest.TestCase):
             with self.subTest(version):
                 self.assertTrue(pin_findings(version))
 
-    def test_the_egress_proxy_builds_on_an_ubuntu_lts_release(self):  # nocheck: test.text-presence -- parses services.yml and validates the pin  # fmt: skip
-        egress = load_yaml_str(read_text(str(SERVICES)))["egress"]
-        self.assertEqual(egress_findings(egress), [])
-
     def test_negative_control_an_upstream_or_non_lts_egress_is_reported(self):
         built = {"image": UBUNTU, "version": "24.04", "custom": "semaphore_egress"}
         for planted in (

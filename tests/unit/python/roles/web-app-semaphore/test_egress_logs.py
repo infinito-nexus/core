@@ -37,10 +37,11 @@ VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 COMPOSE = read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))
 
 
-def image_exec(instruction, dockerfile=EGRESS_DOCKERFILE):
-    """Args:
-    instruction: ``ENTRYPOINT`` or ``CMD``.
-    dockerfile: the egress Dockerfile, possibly planted.
+def image_exec(instruction, dockerfile):
+    """
+    Args:
+        instruction: ``ENTRYPOINT`` or ``CMD``.
+        dockerfile: the egress Dockerfile, possibly planted.
 
     Returns:
         The exec-form argv of the last such instruction.
@@ -52,14 +53,15 @@ def image_exec(instruction, dockerfile=EGRESS_DOCKERFILE):
     )
 
 
-IMAGE_ENTRYPOINT = image_exec("ENTRYPOINT")
-IMAGE_COMMAND = image_exec("CMD")
+IMAGE_ENTRYPOINT = image_exec("ENTRYPOINT", EGRESS_DOCKERFILE)
+IMAGE_COMMAND = image_exec("CMD", EGRESS_DOCKERFILE)
 
 
-def journal_findings(config, entrypoint=EGRESS_ENTRYPOINT):
-    """Args:
-    config: a rendered ``squid.conf``.
-    entrypoint: the egress image's ``entrypoint.sh``, possibly planted.
+def journal_findings(config, entrypoint):
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+        entrypoint: the egress image's ``entrypoint.sh``, possibly planted.
 
     Returns:
         Every log Squid writes whose lines the entrypoint does not follow onto
@@ -323,7 +325,9 @@ class TestEgressLogs(unittest.TestCase):
         self.assertEqual(role_variable("SEMAPHORE_EGRESS_CONF_FILE"), IMAGE_COMMAND[1])
 
     def test_the_image_entrypoint_follows_every_squid_log_into_the_journal(self):
-        self.assertEqual(journal_findings(render("squid.conf", [])), [])
+        self.assertEqual(
+            journal_findings(render("squid.conf", []), EGRESS_ENTRYPOINT), []
+        )
 
     def test_negative_control_an_unfollowed_access_log_is_reported(self):
         config = render("squid.conf", [])
