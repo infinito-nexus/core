@@ -1,6 +1,7 @@
 # covers: ansible.cfg default.env inventories/development/swarm.yml meta/distros.yml
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import os
@@ -15,6 +16,7 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml_any
 from utils.tests.swarm import deploy as swarm_deploy
 from utils.tests.swarm import matrix as swarm_matrix
+from utils.tests.swarm import mesh as swarm_mesh
 
 DEPLOY_IMAGE_TAG = "cli.administration.deploy.development.deploy.run.deploy_image_tag"
 TOPOLOGY = {
@@ -235,6 +237,112 @@ class TestSwarmProvisionPayload(unittest.TestCase):
             list(payload["applications"]["web-app-multi"]["domains"]["canonical"]),
             ["web", "provider"],
         )
+
+
+MATRIX_STEPS = (
+    "_carry",
+    "_provision",
+    "_force_shared_db",
+    "_extend_inventory",
+    "_write_extras",
+    "bootstrap_mesh",
+    "lab_sudo_without_prompt",
+    "_reset_credentials",
+    "converge_mesh",
+    "mesh_controller",
+    "switch_to_mesh_transport",
+    "deploy_round",
+    "deploy_proxmox_host",
+    "_converge_and_verify",
+    "_verify_recovered_marker",
+)
+MATRIX_DATA = {
+    "mesh_enabled": True,
+    "deploy_inventory_overrides": {},
+    "ensure_swarm_keypairs": {},
+    "layout_applications": {},
+    "lab_port_overrides": {},
+    "upgrade_applications": {},
+    "host_storage_constrained": False,
+    "variant_scope": [],
+    "_drill_is_coming": False,
+}
+INVENTORY_MODULE = "cli.administration.deploy.development.inventory"
+
+
+class TestMeshKeysPerPass(unittest.TestCase):
+    def _mesh_commands(self, *argv: str) -> list[list[str]]:
+        mesh_run = unittest.mock.Mock(return_value=0)
+        plan = [(0, "/inv-0", {"web-app-docs": 0}, ("web-app-docs",), ())]
+        with contextlib.ExitStack() as stack:
+            enter = stack.enter_context
+            enter(unittest.mock.patch.dict(os.environ, {"MGR_IP": "a", "NFS_IP": "b"}))
+            for name in MATRIX_STEPS:
+                enter(unittest.mock.patch.object(swarm_matrix, name, return_value=0))
+            for name, value in MATRIX_DATA.items():
+                enter(
+                    unittest.mock.patch.object(swarm_matrix, name, return_value=value)
+                )
+            enter(
+                unittest.mock.patch.object(
+                    swarm_matrix, "with_extra_vars", side_effect=lambda value: value
+                )
+            )
+            enter(unittest.mock.patch.object(swarm_mesh, "run_step", mesh_run))
+            enter(
+                unittest.mock.patch.object(
+                    swarm_mesh, "mesh_enabled", return_value=True
+                )
+            )
+            enter(
+                unittest.mock.patch.object(
+                    swarm_mesh, "transport_mesh", return_value="swarm"
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    f"{INVENTORY_MODULE}.plan_dev_inventory_matrix", return_value=plan
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    f"{INVENTORY_MODULE}._resolve_variant_payloads", return_value={}
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    f"{INVENTORY_MODULE}._bake_overrides", return_value={}
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    "cli.administration.deploy.development.variant_select.apply_variant_filter",
+                    side_effect=lambda plan, _args: plan,
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    "utils.tests.swarm.backup_repos.backup_provider_ips",
+                    return_value=[],
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    "utils.tests.swarm.write.extras.backup_applications_overrides",
+                    return_value={},
+                )
+            )
+            self.assertEqual(swarm_matrix.main(["--id", "web-app-docs", *argv]), 0)
+        return [call.args[0] for call in mesh_run.call_args_list]
+
+    def test_the_upgrade_pass_keeps_the_carried_mesh_keys(self):
+        commands = self._mesh_commands("--migration-upgrade")
+        self.assertTrue(commands)
+        self.assertFalse(any("--rotate" in command for command in commands))
+
+    def test_negative_control_a_fresh_round_rotates_the_mesh_keys(self):
+        commands = self._mesh_commands()
+        self.assertEqual(sum("--rotate" in command for command in commands), 1)
 
 
 if __name__ == "__main__":

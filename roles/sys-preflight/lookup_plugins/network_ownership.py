@@ -1,5 +1,5 @@
 """Lookup ``network_ownership``: the docker networks of a host that do not
-belong to their entity.
+belong to their entity, and the own networks the pre-flight recreates.
 
     {{ lookup('network_ownership', probe, group_names) }}
 
@@ -8,10 +8,13 @@ Args:
     group_names: every group of the host, after the swarm auto-placement.
 
 Returns:
-    The messages of :func:`utils.preflight.networks.ownership_errors` for
-    every role the deploy may run on the host
+    ``{"errors": [...], "recreatable": [{"name": ..., "owners": [...]}]}``
+    over every role the deploy may run on the host
     (:func:`utils.roles.invocations.deploy_closure`) that declares
-    ``networks.local.subnet``.
+    ``networks.local.subnet``: ``recreatable`` lists
+    :func:`utils.preflight.networks.recreatable_networks`, and ``errors``
+    holds the messages of :func:`utils.preflight.networks.ownership_errors`
+    for every other network.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils import PROJECT_ROOT
-from utils.preflight.networks import ownership_errors
+from utils.preflight.networks import ownership_errors, recreatable_networks
 from utils.roles.entity.name import entity_name
 from utils.roles.invocations import deploy_closure
 from utils.roles.validation.invokable import types_from_group_names
@@ -38,7 +41,7 @@ class LookupModule(LookupBase):
         terms: list[Any] | None,
         variables: dict[str, Any] | None = None,
         **kwargs: Any,
-    ) -> list[list[str]]:
+    ) -> list[dict[str, Any]]:
         if not terms or len(terms) != 2:
             raise AnsibleError(
                 "lookup('network_ownership', probe, group_names) expects exactly 2 terms"
@@ -76,4 +79,18 @@ class LookupModule(LookupBase):
             ).strip()
             if subnet:
                 declared.setdefault(entity_name(role), []).append((role, subnet))
-        return [ownership_errors(networks, declared)]
+        recreatable = recreatable_networks(networks, declared)
+        kept = [
+            network
+            for network in networks
+            if str(network.get("Name", "")) not in recreatable
+        ]
+        return [
+            {
+                "errors": ownership_errors(kept, declared),
+                "recreatable": [
+                    {"name": name, "owners": owners}
+                    for name, owners in sorted(recreatable.items())
+                ],
+            }
+        ]

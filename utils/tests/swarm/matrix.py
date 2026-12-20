@@ -189,13 +189,19 @@ def _verify_recovered_marker(*, app_id: str) -> int:
     )
 
 
-def _mesh_prologue(*, app_id: str, inv_dir: str, round_variants: dict[str, int]) -> int:
+def _mesh_prologue(
+    *, app_id: str, inv_dir: str, round_variants: dict[str, int], rotate: bool
+) -> int:
     """Put every node and the controller on the mesh, then move the transport.
 
     Args:
         app_id: primary application of the round.
         inv_dir: inventory directory of the round.
         round_variants: the round's ``{app_id: variant_index}`` map.
+        rotate: mint fresh mesh keys before the converge. False for the
+            upgrade pass of a migration row: its carried inventory already
+            reaches the nodes over the mesh, and a node converged onto new
+            keys drops the controller, which still holds the old ones.
     """
     rc = bootstrap_mesh(inv_dir=inv_dir)
     if rc == 0:
@@ -205,7 +211,7 @@ def _mesh_prologue(*, app_id: str, inv_dir: str, round_variants: dict[str, int])
             app_id=app_id, inv_dir=inv_dir, round_variants=round_variants
         )
     if rc == 0:
-        rc = write_mesh(inv_dir=inv_dir, rotate=True)
+        rc = write_mesh(inv_dir=inv_dir, rotate=rotate)
     if rc == 0:
         rc = converge_mesh(inv_dir=inv_dir)
     if rc == 0:
@@ -403,7 +409,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         if rc == 0 and meshed:
             rc = _mesh_prologue(
-                app_id=app_id, inv_dir=inv_root, round_variants=round_variants
+                app_id=app_id,
+                inv_dir=inv_root,
+                round_variants=round_variants,
+                rotate=not args.migration_upgrade,
             )
         proxmox_args = {
             "app_id": app_id,

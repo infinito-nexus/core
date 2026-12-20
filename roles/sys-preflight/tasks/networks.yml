@@ -12,6 +12,26 @@
   register: preflight_networks
   changed_when: false
 
+- name: "🔍 Match the docker networks against their entities"
+  ansible.builtin.set_fact:
+    preflight_network_ownership: "{{ lookup('network_ownership', preflight_networks, group_names) }}"
+
+- name: "🔍 List the containers on each own network that drifted off its subnet"
+  ansible.builtin.command:
+    argv:
+      - container
+      - ps
+      - --all
+      - --filter
+      - "network={{ item.name }}"
+      - --format
+      - "{{ '{{.Names}}\t{{.Label \"com.docker.compose.project\"}}\t{{.Label \"com.docker.stack.namespace\"}}' }}"
+  loop: "{{ preflight_network_ownership.recreatable }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: preflight_network_members
+  changed_when: false
+
 - name: "🛑 Fail when a docker network does not belong to its entity"
   ansible.builtin.assert:
     that: preflight_network_errors | length == 0
@@ -21,4 +41,20 @@
       Stop the containers on each listed network and remove or re-address it,
       then deploy again; the deploy recreates its own networks.
   vars:
-    preflight_network_errors: "{{ lookup('network_ownership', preflight_networks, group_names) }}"
+    preflight_network_errors: >-
+      {{ preflight_network_ownership.errors
+         + (preflight_network_members.results | preflight_network_strangers) }}
+
+- name: "♻️ Remove the containers on each drifted own network; the deploy recreates them"
+  ansible.builtin.command:
+    argv: "{{ ['container', 'rm', '--force'] + preflight_network_containers }}"
+  vars:
+    preflight_network_containers: "{{ preflight_network_members.results | preflight_network_containers }}"
+  when: preflight_network_containers | length > 0
+  changed_when: true
+
+- name: "♻️ Remove each drifted own network; the deploy recreates it on its subnet"
+  ansible.builtin.command:
+    argv: "{{ ['container', 'network', 'rm'] + (preflight_network_ownership.recreatable | map(attribute='name') | list) }}"
+  when: preflight_network_ownership.recreatable | length > 0
+  changed_when: true
