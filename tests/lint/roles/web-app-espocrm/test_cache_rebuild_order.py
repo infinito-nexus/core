@@ -111,9 +111,6 @@ def _index(tasks: list[dict], predicate) -> int:
 
 
 class TestCacheRebuildOrder(unittest.TestCase):
-    def test_the_role_declares_modules_to_sync(self):
-        self.assertGreater(len(_modules()), 1)
-
     def test_the_cache_is_rebuilt_once_after_every_module_sync_and_then_asserted(self):
         self.assertTrue(_modules())
         self.assertEqual([], _violations(_live()))

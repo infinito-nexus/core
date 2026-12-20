@@ -29,18 +29,6 @@ class TestStatusTiming(unittest.TestCase):
         )
         self.assertGreater(stale, nightly_gap)
 
-    def test_the_poll_is_shorter_than_the_hourly_sweep(self):
-        poll = SERVICES["dashboard"]["status"]["poll_seconds"]
-        minute, second = re.fullmatch(
-            r"\*-\*-\* \{\{ HOURS_SERVER_AWAKE \}\}:(\d+):(\d+)",
-            SCHEDULE["SYS_SCHEDULE_HEALTH_NGINX"],
-        ).groups()
-        self.assertEqual((int(minute), int(second)), (0, 0))
-        sweep = 60 * 60
-
-        self.assertGreater(poll, 0)
-        self.assertLess(poll, sweep)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 ---
 # Param: semaphore_project_token - an admin API token that stays valid while this file runs
-# Param: SEMAPHORE_LOCAL_CID     - the Semaphore container, from resolve_host_cid.yml
-# Param: SEMAPHORE_HOST_NODE     - the node that runs it, from resolve_host_cid.yml
+# Param: SEMAPHORE_LOCAL_CID     - the Semaphore container, from resolve/host_cid.yml
+# Param: SEMAPHORE_HOST_NODE     - the node that runs it, from resolve/host_cid.yml
 # Sets: semaphore_store_rotation_run - the run of project.py; its stdout holds project_id, template_id, task_id and status
 - name: "🌱 Start rotate store credentials once and wait until it finishes"
   ansible.builtin.command:

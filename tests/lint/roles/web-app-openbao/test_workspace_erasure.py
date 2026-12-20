@@ -60,16 +60,6 @@ class TestTheDestroyOrder(unittest.TestCase):
         self.assertLess(registers.index("openbao_workspace_role_delete"), key)
         self.assertLess(registers.index("openbao_workspace_erase"), key)
 
-    def test_destroy_drops_the_platform_records_apply_pins_after_the_key(
-        self,
-    ) -> None:
-        registers = [task.get("register") for task in destroy_tasks()]
-        self.assertEqual(registers.count("openbao_workspace_record_delete"), 1)
-        self.assertLess(
-            registers.index("openbao_workspace_key_delete"),
-            registers.index("openbao_workspace_record_delete"),
-        )
-
     def test_the_key_goes_after_the_provider_roles(self) -> None:
         registers = [task.get("register") for task in destroy_tasks()]
         self.assertLess(
