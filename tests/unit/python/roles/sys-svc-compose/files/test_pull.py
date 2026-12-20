@@ -541,6 +541,51 @@ services:
                 "lock should still be written when pull fails but images are local",
             )
 
+    def test_main_raises_when_pull_fails_and_images_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            chdir = Path(td) / "instance"
+            chdir.mkdir(parents=True, exist_ok=True)
+
+            lock_dir = Path(td) / "locks"
+            lock_key = "kmiss"
+
+            argv = [
+                "pull.py",
+                "--chdir",
+                str(chdir),
+                "--project",
+                "p",
+                "--compose-files",
+                "-f a.yml",
+                "--lock-dir",
+                str(lock_dir),
+                "--lock-key",
+                lock_key,
+            ]
+
+            base_cmd = ["docker", "compose", "-p", "p", "-f", "a.yml"]
+
+            def fake_run_cmd(
+                cmd: list[str], *, cwd: Path, env: dict[str, str]
+            ) -> tuple[int, str, str]:
+                if cmd[-1] == "pull":
+                    return 1, "", "pull failed\n"
+                if cmd[-2:] == ["config", "--images"]:
+                    return 0, "image:1\n", ""
+                if cmd[:3] == ["docker", "image", "inspect"]:
+                    return 1, "", "no such image\n"
+                return 0, "", ""
+
+            with (
+                patch.object(sys, "argv", argv),
+                patch.object(self.m, "has_buildable_services", return_value=False),
+                patch.object(self.m, "run_cmd", side_effect=fake_run_cmd),
+                patch.object(self.m, "base_compose_cmd", return_value=base_cmd),
+                self.assertRaises(RuntimeError) as ctx,
+            ):
+                self.m.main()
+            self.assertIn("missing locally", str(ctx.exception))
+
 
 class TestPullHandlerStopsOnALostDaemon(unittest.TestCase):
     @classmethod
