@@ -1,3 +1,4 @@
+# covers: roles/web-app-keycloak/** tests/unit/*/roles/web-app-keycloak/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-dashboard/meta/domains.yml roles/web-app-dashboard/meta/services.yml roles/web-app-dashboard/templates/keycloak/clients.json.j2
 from __future__ import annotations
 
 import json

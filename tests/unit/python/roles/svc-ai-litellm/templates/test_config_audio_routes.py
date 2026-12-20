@@ -1,3 +1,4 @@
+# covers: roles/svc-ai-litellm/** tests/unit/*/roles/svc-ai-litellm/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-ai-speech/meta/services.yml roles/svc-ai-speech/vars/main.yml roles/web-app-openwebui/files/python/agent_model_grants.py
 from __future__ import annotations
 
 import ast

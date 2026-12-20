@@ -1,4 +1,4 @@
-Gitea 28.2.0 with ACCOUNT_LINKING=auto links an OAuth2 sign-in whose account
+Gitea 28.5.0 with ACCOUNT_LINKING=auto links an OAuth2 sign-in whose account
 creation collides with an existing user first by name and then by primary email
 (createUserInContext in routers/web/auth/auth.go). The email step hands any
 account to whoever holds its address at the identity provider, and the OIDC
@@ -10,13 +10,13 @@ user change (editUsernameAllowed false). Any other collision is refused with
 Gitea's own "email already used" or "username taken" message on the sign-in
 page.
 
-Generated with `diff -u` against the gitea-src-28.2.0 tarball and applied with
+Generated with `diff -u` against the gitea-src-28.5.0 tarball and applied with
 `git apply`, which allows no fuzz, so the build fails instead of landing a hunk
 somewhere upstream moved it to.
 
 --- a/routers/web/auth/auth.go
 +++ b/routers/web/auth/auth.go
-@@ -630,21 +630,20 @@
+@@ -638,21 +638,20 @@
  		if possibleLinkAccountData != nil && (user_model.IsErrUserAlreadyExist(err) || user_model.IsErrEmailAlreadyUsed(err)) {
  			switch setting.OAuth2Client.AccountLinking {
  			case setting.OAuth2AccountLinkingAuto:
@@ -43,5 +43,5 @@ somewhere upstream moved it to.
 +					ctx.Redirect(setting.AppSubURL + "/user/login")
 +					return false
  				}
- 				// TODO: probably we should respect 'remember' user's choice...
- 				oauth2LinkAccount(ctx, user, possibleLinkAccountData, true)
+ 				if !oauth2IdentityMatchesUser(&possibleLinkAccountData.GothUser, user) {
+ 					break // name or email came from the sign-up form, report the conflict instead of linking

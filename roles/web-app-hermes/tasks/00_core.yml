@@ -8,6 +8,12 @@
     fail_msg: "{{ HERMES_REFUSALS | join('; ') }}"
     quiet: true
 
+- name: "🖥️ Refuse an unknown bot desktop location for {{ application_id }}"
+  ansible.builtin.assert:
+    that: (HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals) | length == 0
+    fail_msg: "{{ HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals | join('; ') }}"
+    quiet: true
+
 - name: "🖥️ Reconcile the terminal account of {{ application_id }}"
   ansible.builtin.include_tasks: utils/terminal.yml
 

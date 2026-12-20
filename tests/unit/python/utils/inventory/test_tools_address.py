@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml meta/languages.yml roles/web-svc-translate/meta/services.yml
 from __future__ import annotations
 
 import unittest

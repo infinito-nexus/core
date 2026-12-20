@@ -3,7 +3,7 @@
 `auth_subject: user` and `auth: oidc` claim that an MCP call executes with the
 requesting end user's permissions. A `delegation:` block records the audit that
 backs the claim; without it,
-[`test_mcp_schema.py`](../../../../../../tests/lint/ansible/services/test_mcp_schema.py)
+[`test_mcp_schema.py`](../../../../../../tests/lint/ansible/services/mcp/server/test_mcp_schema.py)
 rejects the role.
 
 ## Declaring it

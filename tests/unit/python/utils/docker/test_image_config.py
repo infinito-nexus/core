@@ -1,3 +1,4 @@
+# covers: utils/docker/image/config.py utils/docker/registry.py
 """A config-blob read must separate "declares none" from "could not tell".
 
 A sweep that reads an indeterminate answer as an absent probe reports every

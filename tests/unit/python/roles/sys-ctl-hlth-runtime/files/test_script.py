@@ -1,3 +1,4 @@
+# covers: ** reason: it opens SQLite, whose file reads observe cannot record
 from __future__ import annotations
 
 import contextlib
@@ -13,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase, main, mock
@@ -400,6 +402,7 @@ def _config(**overrides):
         "mem_limit": "4g",
         "db_update": True,
         "trivy_unmatched_os": [],
+        "osv_db_max_age_hours": 6,
     }
     raw.update(overrides)
     return SCRIPT.scan_config(raw)
@@ -506,7 +509,7 @@ class TestNegativeControl(TestCase):
         self.assertEqual(
             failures,
             [
-                "trivy host node: CVE-2021-44906 CRITICAL minimist 1.2.0 (fixed in 1.2.6, 0.2.4)"
+                "trivy host node: CVE-2021-44906 CRITICAL minimist 1.2.0 (fixed in 1.2.6, 0.2.4) at Node.js"
             ],
         )
 
@@ -648,8 +651,8 @@ class TestScanConfig(TestCase):
             ):
                 _config(cpus=cpus)
 
-    def test_a_missing_cap_is_rejected(self):
-        for key in ("cpus", "mem_limit"):
+    def test_a_missing_key_is_named_with_where_to_set_it(self):
+        for key in ("cpus", "mem_limit", "osv_db_max_age_hours"):
             raw = {
                 "targets": ["host"],
                 "engines": ["grype"],
@@ -660,13 +663,24 @@ class TestScanConfig(TestCase):
                 "mem_limit": "1g",
                 "db_update": True,
                 "trivy_unmatched_os": [],
+                "osv_db_max_age_hours": 6,
             }
             del raw[key]
             with (
                 self.subTest(key=key),
-                self.assertRaisesRegex(SCRIPT.ConfigError, f"lacks {key}"),
+                self.assertRaisesRegex(
+                    SCRIPT.ConfigError, f"lacks {key}; set it in the --scan JSON"
+                ),
             ):
                 SCRIPT.scan_config(raw)
+
+    def test_an_osv_database_age_that_is_no_positive_number_is_rejected(self):
+        for hours in (0, -6, True, "6", None):
+            with (
+                self.subTest(hours=hours),
+                self.assertRaisesRegex(SCRIPT.ConfigError, "osv_db_max_age_hours"),
+            ):
+                _config(osv_db_max_age_hours=hours)
 
     def test_a_memory_cap_that_is_no_positive_size_is_rejected(self):
         for mem_limit in ("0g", "0", "4", "4gb", "-1g", "", 4, True):
@@ -840,6 +854,73 @@ class TestParsers(TestCase):
         SCRIPT.parse_osv(OSV_HOST, lambda path: seen.append(path) or "host")
         self.assertEqual(seen, [OSV_SOURCE])
 
+    def _detail(self, finding):
+        return SCRIPT.Verdict(
+            finding,
+            SCRIPT.host_target("node"),
+            (None, None),
+            None,
+            False,
+            "fail",
+        ).detail()
+
+    def test_trivy_location_is_the_pkg_path_before_the_result_target(self):
+        report = {
+            "Results": [
+                {
+                    "Target": "Go",
+                    "Vulnerabilities": [
+                        {
+                            "VulnerabilityID": "CVE-2026-1",
+                            "PkgName": "stdlib",
+                            "InstalledVersion": "1.23.0",
+                            "Severity": "HIGH",
+                            "PkgPath": "usr/bin/echo",
+                        },
+                        {
+                            "VulnerabilityID": "CVE-2026-2",
+                            "PkgName": "grpc",
+                            "InstalledVersion": "1.59.0",
+                            "Severity": "HIGH",
+                        },
+                    ],
+                }
+            ]
+        }
+        with_path, without_path = SCRIPT.parse_trivy(report, "host")
+        self.assertTrue(self._detail(with_path).endswith(" at usr/bin/echo"))
+        self.assertTrue(self._detail(without_path).endswith(" at Go"))
+
+    def test_grype_location_is_the_first_artifact_location(self):
+        report = json.loads(json.dumps(GRYPE_HOST))
+        report["matches"][0]["artifact"]["locations"] = [
+            {"path": "/usr/lib64/libssl.so.3"},
+            {"path": "/other"},
+        ]
+        finding = SCRIPT.parse_grype(report, "host")[0]
+        self.assertTrue(self._detail(finding).endswith(" at /usr/lib64/libssl.so.3"))
+
+    def test_osv_location_is_the_source_path(self):
+        finding = SCRIPT.parse_osv(OSV_HOST, lambda _path: "host")[0]
+        self.assertTrue(self._detail(finding).endswith(f" at {OSV_SOURCE}"))
+
+    def test_a_finding_without_a_location_has_no_at_suffix(self):
+        self.assertNotIn(" at ", self._detail(_finding()))
+
+    def test_findings_differing_only_in_location_dedupe_to_one(self):
+        first = _finding(location="/usr/bin/a")
+        second = _finding(location="/usr/bin/b")
+        self.assertEqual(first, second)
+        self.assertEqual(len({first, second}), 1)
+        judged = SCRIPT.verdicts(
+            [first, second],
+            {"host": SCRIPT.host_target("node")},
+            _config(),
+            _suppressions(),
+            TODAY,
+        )
+        self.assertEqual(len(judged), 1)
+
 
 class TestCvssSeverity(TestCase):
     def test_boundaries(self):
@@ -858,9 +939,83 @@ class TestCvssSeverity(TestCase):
                 self.assertEqual(SCRIPT.cvss_severity(score), severity)
 
 
+def _python_component(name, syft_id):
+    purl = f"pkg:pypi/{name}@1.0"
+    return {
+        "type": "library",
+        "name": name,
+        "purl": purl,
+        "bom-ref": f"{purl}?package-id={syft_id}",
+    }
+
+
+DISTRO_BUILD = "1.0-5+deb13u4"
+
+
+def _owned_by(parent_type, parent_version):
+    return {
+        "artifacts": [
+            {"id": "parent", "type": parent_type, "version": parent_version},
+            {"id": "pil", "type": "python", "version": "1.0"},
+            {"id": "wheel", "type": "python", "version": "1.0"},
+        ],
+        "artifactRelationships": [
+            {"parent": "parent", "child": "pil", "type": "ownership-by-file-overlap"},
+            {"parent": "parent", "child": "wheel", "type": "dependency-of"},
+        ],
+    }
+
+
+PYTHON_CYCLONEDX = {
+    "components": [
+        _python_component("pillow", "pil"),
+        _python_component("wheel", "wheel"),
+    ]
+}
+
+
+class TestOsvSbomOwnership(TestCase):
+    def _names(self, syft):
+        return [
+            c["name"] for c in SCRIPT.osv_sbom(PYTHON_CYCLONEDX, syft)["components"]
+        ]
+
+    def test_a_package_a_distro_package_owns_is_dropped(self):
+        for parent_type in ("deb", "rpm", "apk"):
+            with self.subTest(parent_type):
+                self.assertEqual(
+                    self._names(_owned_by(parent_type, DISTRO_BUILD)), ["wheel"]
+                )
+
+    def test_ownership_by_a_language_package_keeps_it(self):
+        self.assertEqual(
+            self._names(_owned_by("python", DISTRO_BUILD)), ["pillow", "wheel"]
+        )
+
+    def test_a_copy_vendored_at_its_own_version_is_kept(self):
+        self.assertEqual(
+            self._names(_owned_by("deb", "78.1.1-0.1")), ["pillow", "wheel"]
+        )
+
+    def test_a_bare_bom_ref_is_the_syft_id(self):
+        cdx = {
+            "components": [
+                {"name": "pillow", "purl": "pkg:pypi/pillow@1.0", "bom-ref": "pil"}
+            ]
+        }
+        self.assertEqual(
+            SCRIPT.osv_sbom(cdx, _owned_by("deb", DISTRO_BUILD))["components"], []
+        )
+
+    def test_an_owned_package_without_a_version_is_kept(self):
+        syft = _owned_by("deb", DISTRO_BUILD)
+        syft["artifacts"][1]["version"] = ""
+        self.assertEqual(self._names(syft), ["pillow", "wheel"])
+
+
 class TestOsvSbom(TestCase):
     def _purls(self):
-        return [c.get("purl") for c in SCRIPT.osv_sbom(CYCLONEDX)["components"]]
+        return [c.get("purl") for c in SCRIPT.osv_sbom(CYCLONEDX, {})["components"]]
 
     def test_a_deb_purl_names_the_source_package(self):
         self.assertTrue(
@@ -879,7 +1034,7 @@ class TestOsvSbom(TestCase):
         self.assertEqual(self._purls()[0], "pkg:npm/lodash@4.17.15")
 
     def test_the_input_is_not_changed(self):
-        SCRIPT.osv_sbom(CYCLONEDX)
+        SCRIPT.osv_sbom(CYCLONEDX, {})
         self.assertIn("libssl3@", CYCLONEDX["components"][1]["purl"])
 
     def test_only_components_osv_can_match_are_kept(self):
@@ -890,7 +1045,7 @@ class TestOsvSbom(TestCase):
         cpe_only = {"type": "library", "name": "zlib", "cpe": "cpe:2.3:a:zlib:zlib"}
         document = {**CYCLONEDX, "components": [*CYCLONEDX["components"], *files]}
         document["components"].append(cpe_only)
-        kept = SCRIPT.osv_sbom(document)["components"]
+        kept = SCRIPT.osv_sbom(document, {})["components"]
         self.assertEqual(
             [c["name"] for c in kept],
             [c["name"] for c in document["components"] if "purl" in c or "cpe" in c],
@@ -904,7 +1059,7 @@ class TestOsvSbom(TestCase):
             "purl": "pkg:npm/app@1.0.0",
             "components": [{"type": "file", "name": "/srv/app/index.js"}],
         }
-        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        kept = SCRIPT.osv_sbom({"components": [parent]}, {})["components"]
         self.assertEqual([c["name"] for c in kept], ["app"])
         self.assertNotIn("components", kept[0])
 
@@ -923,11 +1078,11 @@ class TestOsvSbom(TestCase):
                 {"type": "file", "name": "/srv/app/lib", "components": [grandchild]},
             ],
         }
-        kept = SCRIPT.osv_sbom({"components": [parent]})["components"]
+        kept = SCRIPT.osv_sbom({"components": [parent]}, {})["components"]
         self.assertEqual(kept, [child, grandchild])
 
     def test_a_document_without_components_stays_without(self):
-        self.assertNotIn("components", SCRIPT.osv_sbom({"bomFormat": "CycloneDX"}))
+        self.assertNotIn("components", SCRIPT.osv_sbom({"bomFormat": "CycloneDX"}, {}))
 
 
 class TestThreshold(TestCase):
@@ -2425,7 +2580,7 @@ class TestCommands(TestCase):
             SCRIPT.trivy_step(self.layout, "trivy:1", self.container, _config(), []),
             SCRIPT.grype_step(self.layout, "grype:1", self.container, _config()),
             SCRIPT.runtime_step(self.layout, "grype:1", self.container),
-            SCRIPT.osv_sbom_step(self.layout, "osv:1", [self.container], _config()),
+            SCRIPT.osv_sbom_step(self.layout, "osv:1", [self.container], True),
             *SCRIPT.db_steps("grype", self.layout, "grype:1"),
         ]
         scratches = [step.scratch for step in steps]
@@ -2449,10 +2604,10 @@ class TestCommands(TestCase):
                 self.layout, "grype:1", self.container, without_syft
             ),
             "osv export": SCRIPT.osv_image_steps(
-                self.layout, "osv:1", self.container, without_syft
+                self.layout, "osv:1", self.container, True
             )[0],
             "osv archive": SCRIPT.osv_image_steps(
-                self.layout, "osv:1", self.container, without_syft
+                self.layout, "osv:1", self.container, True
             )[1],
         }
         self.assertEqual(
@@ -2496,10 +2651,7 @@ class TestCommands(TestCase):
 
     def test_osv_exports_into_the_scratch_its_scan_reads(self):
         export, scan = SCRIPT.osv_image_steps(
-            self.layout,
-            "osv:1",
-            self.container,
-            _config(engines=["osv", "grype"], targets=["container"]),
+            self.layout, "osv:1", self.container, True
         )
         self.assertEqual(export.scratch, scan.scratch)
         self.assertIn(str(self.layout.work / export.scratch / "image.tar"), export.argv)
@@ -2620,24 +2772,35 @@ class TestCommands(TestCase):
         self.assertIn("docker:sha256:abc", step.argv)
 
     def test_osv_without_syft_exports_the_image(self):
-        steps = SCRIPT.osv_image_steps(
-            self.layout,
-            "osv:1",
-            self.container,
-            _config(engines=["osv", "grype"], targets=["container"]),
-        )
+        steps = SCRIPT.osv_image_steps(self.layout, "osv:1", self.container, False)
         self.assertEqual(steps[0].argv[:2], ("container", "save"))
 
-    def test_osv_downloads_its_databases_only_when_asked(self):
-        self.assertIn(
-            "--download-offline-databases", SCRIPT.osv_args(_config(), "/work/osv.json")
-        )
-        self.assertNotIn(
-            "--download-offline-databases",
-            SCRIPT.osv_args(
-                _config(db_update=False, engines=["syft", "osv"]), "/work/osv.json"
-            ),
-        )
+    def _osv_downloads(self, config, age_hours):
+        with tempfile.TemporaryDirectory() as tmp:
+            databases = Path(tmp)
+            if age_hours is not None:
+                path = databases / "osv" / SCRIPT.OSV_DB_LAYOUT / "npm.zip"
+                path.parent.mkdir(parents=True)
+                path.write_text("db", encoding="utf-8")
+                stamp = time.time() - age_hours * 3600
+                os.utime(path, (stamp, stamp))
+            return SCRIPT.OSV_DOWNLOAD in SCRIPT.osv_args(
+                SCRIPT.osv_downloads(databases, config), "/work/osv.json"
+            )
+
+    def test_osv_downloads_a_missing_or_stale_database_when_asked(self):
+        for age_hours in (None, 7):
+            with self.subTest(age_hours=age_hours):
+                self.assertTrue(self._osv_downloads(_config(), age_hours))
+
+    def test_osv_keeps_a_database_younger_than_its_max_age(self):
+        self.assertFalse(self._osv_downloads(_config(), 1))
+
+    def test_osv_never_downloads_without_db_update(self):
+        config = _config(db_update=False, engines=["syft", "osv"])
+        for age_hours in (None, 1, 7):
+            with self.subTest(age_hours=age_hours):
+                self.assertFalse(self._osv_downloads(config, age_hours))
 
 
 class TestParseProbe(TestCase):
@@ -3267,6 +3430,7 @@ MAIN_SCAN = {
     "mem_limit": "1g",
     "db_update": True,
     "trivy_unmatched_os": [],
+    "osv_db_max_age_hours": 6,
 }
 SHIPPED_SCAN = {
     **MAIN_SCAN,

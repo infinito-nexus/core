@@ -504,6 +504,67 @@ class TestProbeContract(unittest.TestCase):
             module.main()
         self.assertIn("REJECTED", stderr.getvalue())
 
+    def test_an_adapter_refusing_its_base_bearer_with_401_passes(self):
+        module = load({"MCP_BASE_AUTH_HEADER": "Bearer base"})
+        presented = []
+        honest = ok()
+
+        def rpc(method, params=None, authorization=None, url=None, notification=False):
+            presented.append(authorization)
+            return honest(method, params, authorization)
+
+        with patch.object(module, "rpc", rpc):
+            module.main()
+        self.assertIn("Bearer base", presented)
+
+    def test_an_adapter_accepting_its_base_bearer_fails(self):
+        module = load({"MCP_BASE_AUTH_HEADER": "Bearer base"})
+        honest = ok()
+
+        def rpc(method, params=None, authorization=None, url=None, notification=False):
+            if authorization == "Bearer base":
+                authorization = "Bearer real"
+            return honest(method, params, authorization)
+
+        with patch.object(module, "rpc", rpc), self.assertRaises(SystemExit):
+            module.main()
+
+    def test_a_base_bearer_refused_with_another_status_fails(self):
+        module = load({"MCP_BASE_AUTH_HEADER": "Bearer base"})
+        honest = ok()
+
+        def rpc(method, params=None, authorization=None, url=None, notification=False):
+            if authorization == "Bearer base":
+                return 403, json.dumps({"error": {"code": -32600, "message": "no"}})
+            return honest(method, params, authorization)
+
+        with patch.object(module, "rpc", rpc), self.assertRaises(SystemExit):
+            module.main()
+
+    def test_every_request_carries_the_correlation_id(self):
+        module = load({"MCP_CORRELATION_ID": "probe-1"})
+        sent = []
+
+        def urlopen(request, timeout=None):
+            sent.append(request.get_header("X-correlation-id"))
+            raise OSError("offline")
+
+        with patch.object(module.urllib.request, "urlopen", urlopen):
+            module.rpc("tools/call", {"name": "a_list"}, authorization="Bearer real")
+        self.assertEqual(["probe-1"], sent)
+
+    def test_no_correlation_id_is_sent_without_one(self):
+        module = load({"MCP_CORRELATION_ID": ""})
+        sent = []
+
+        def urlopen(request, timeout=None):
+            sent.append(request.get_header("X-correlation-id"))
+            raise OSError("offline")
+
+        with patch.object(module.urllib.request, "urlopen", urlopen):
+            module.rpc("tools/call", {"name": "a_list"}, authorization="Bearer real")
+        self.assertEqual([None], sent)
+
     def test_the_session_id_is_carried_after_initialize(self):
         module = load()
         module.SESSION["id"] = ""

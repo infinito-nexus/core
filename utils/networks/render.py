@@ -358,6 +358,7 @@ def render_container_networks(
     egress: bool = False,
     serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
+    reach: tuple[str, ...] = (),
     default_gateway: bool = False,
 ) -> str:
     """
@@ -380,6 +381,10 @@ def render_container_networks(
         serves: role-private internal networks the service joins next to
             its role networks, so their members reach it by service name.
         aliases: extra names of the service on the role's default network.
+        reach: with ``egress``, the hosts the egress forwards to; it also
+            joins each role network named like one of them, so it reaches a
+            provider by its service name. Hosts naming no role network are
+            reached through ``default``.
         default_gateway: route the service out only through the role's
             default network, with ``gw_priority`` above every other network
             it joins.
@@ -393,14 +398,30 @@ def render_container_networks(
             role that is its own shared_net provider.
     """
     gateway = [f"    gw_priority: {OWN_GATEWAY_PRIORITY}"] if default_gateway else []
+    if node_local:
+        deployment_mode = "compose"
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]
         if egress:
             lines.extend(["  default:", *gateway] if gateway else ["  default: {}"])
+            if reach:
+                attachments, _ = _compute_attachments(
+                    registry,
+                    application_id,
+                    deployment_mode,
+                    lookup_config,
+                    lookup_database,
+                )
+                joined = {
+                    att.get("network") or entity_name(att["role"])
+                    for att in attachments
+                    if not (att["is_provider"] and att["topology"] == "default_net")
+                }
+                lines.extend(
+                    f"  {host}: {{}}" for host in dict.fromkeys(reach) if host in joined
+                )
         return "\n" + "\n".join(lines)
-    if node_local:
-        deployment_mode = "compose"
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )

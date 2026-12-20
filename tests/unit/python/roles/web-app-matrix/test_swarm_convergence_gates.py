@@ -61,6 +61,7 @@ def services(*, chatgpt: bool = False, token: str = "") -> dict:
         MATRIX_SYNAPSE_GID=991,
         MATRIX_SYNAPSE_LOCAL_URL="http://synapse:8008",
         MATRIX_SYNAPSE_NAME="matrix-synapse",
+        MATRIX_SYNAPSE_REPORT_STATS="no",
         MATRIX_SYNAPSE_UID=991,
     )
     return load_yaml_str(rendered)["services"]

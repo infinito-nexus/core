@@ -1,3 +1,4 @@
+# covers: plugins/filter/curl.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

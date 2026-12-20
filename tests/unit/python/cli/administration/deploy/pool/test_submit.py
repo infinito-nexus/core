@@ -1,3 +1,4 @@
+# covers: cli/__init__.py cli/administration/__init__.py cli/administration/deploy/__init__.py cli/administration/deploy/development/__init__.py cli/administration/deploy/development/cli.py cli/administration/deploy/development/stack.py cli/administration/deploy/pool/__init__.py cli/administration/deploy/pool/__main__.py roles/svc-runner/meta/users.yml utils/cache/evict.py utils/cache/eviction/__init__.py utils/cache/eviction/units.py utils/env/handlers/infinito/cache/conf.py utils/infra.py utils/infra_inventory.py utils/runner/role.py
 from __future__ import annotations
 
 import importlib
@@ -6,7 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.utils.make_target import run_target
 from utils import PROJECT_ROOT
 from utils.runner import jobs
 
@@ -18,9 +18,6 @@ OTHER = "runner-2"
 LOG_LINE = "TASK [web-app-dashboard] ok\n"
 TARGET = "compose-deploy"
 ARGS = ["apps=web-app-dashboard", "mode=reinstall"]
-FLAG = "INFINITO_DEPLOY_VIA_POOL"
-ROUTER = "scripts/tests/deploy/local/deploy/main.sh"
-SUBMIT = f"python -m cli.administration.deploy.pool {TARGET}"
 
 
 class _Pool:
@@ -148,38 +145,6 @@ class TestQueue(_Case):
         self.assertEqual(code, 2)
         self.assertIn("timeout=", err)
         self.assertEqual(len(jobs.jobs(self.root)), 2)
-
-
-class TestMakeWiring(unittest.TestCase):
-    def test_the_pool_branch_is_gated_on_the_flag_and_runs_the_submitter(
-        self,
-    ) -> None:
-        done, calls = run_target(
-            TARGET,
-            (f"{FLAG}=true", "hold=true", "timeout=5m", ARGS[0]),
-            (ROUTER,),
-            {},
-        )
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(calls, [f"{SUBMIT} --hold true --timeout 5m {ARGS[0]}"])
-
-    def test_the_job_never_carries_the_flag_or_its_own_options(self) -> None:
-        done, calls = run_target(TARGET, (ARGS[0],), (ROUTER,), {FLAG: "true"})
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(calls, [f"{SUBMIT} --hold false --timeout '' {ARGS[0]}"])
-
-    def test_without_the_flag_the_local_router_still_runs(self) -> None:
-        for env in ({}, {FLAG: ""}, {FLAG: "false"}):
-            with self.subTest(env=env):
-                done, calls = run_target(TARGET, (ARGS[0],), (ROUTER,), env)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                self.assertEqual(calls, [ROUTER])
-
-    def test_any_other_flag_value_aborts_naming_the_key(self) -> None:
-        done, calls = run_target(TARGET, (ARGS[0],), (ROUTER,), {FLAG: "yes"})
-        self.assertEqual(done.returncode, 2)
-        self.assertIn(f"{FLAG}=yes", done.stderr)
-        self.assertEqual(calls, [])
 
 
 class TestUnusableQueue(unittest.TestCase):

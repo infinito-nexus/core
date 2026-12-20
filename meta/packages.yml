@@ -168,6 +168,7 @@ incus:
     - incus
     - qemu-base
   Debian:
+    - dnsmasq-base
     - incus
     - ovmf
     - qemu-system-x86

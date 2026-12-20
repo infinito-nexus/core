@@ -1,3 +1,4 @@
+# covers: group_vars/all/** inventories/examples/wireguard-three-meshes/inventory.yml inventories/examples/wireguard-three-meshes/wireguard.yml
 from __future__ import annotations
 
 import tempfile

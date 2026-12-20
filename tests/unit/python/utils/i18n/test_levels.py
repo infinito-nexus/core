@@ -1,3 +1,4 @@
+# covers: utils/i18n/judge.py utils/i18n/levels.py
 """Unit test: a language whose sampled chat-judge level falls below its last
 accepted level gets no pull request, and a judge reply without a level aborts
 its verification instead of being scored."""

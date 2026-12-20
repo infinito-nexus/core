@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-webserver/** tests/unit/*/roles/sys-ctl-hlth-webserver/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import importlib.util
 import unittest
 from pathlib import Path

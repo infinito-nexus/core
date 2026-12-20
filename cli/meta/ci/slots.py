@@ -15,10 +15,14 @@ independent ceilings bound it, and the smaller one wins:
   deliberately pessimistic -- no job can outlast it -- so the drain estimate
   can only overshoot, never undershoot.
 
-* **Run job cap.** GitHub caps a workflow run at ``INFINITO_CI_JOB_LIMIT``
-  matrix jobs, counted across the whole run. Every non-deploy job the
-  orchestrator chain spawns eats into that budget, so this module statically
-  and CONSERVATIVELY counts them:
+* **Matrix cap.** GitHub generates at most ``MATRIX_JOB_CAP`` jobs from one
+  job matrix, so no chunk holds more rows, whatever the runner count.
+
+* **Run job cap.** ``INFINITO_CI_JOB_LIMIT`` optionally caps the jobs of a
+  whole run; ``0`` sets no cap, and the declared chunk blocks bound the sweep
+  alone. A set cap is spent on the deploy rows only after every non-deploy job
+  the orchestrator chain spawns, so this module statically and CONSERVATIVELY
+  counts them:
 
   - every orchestrator job reserves its full job count -- reusable workflows
     are opened and summed, static matrices multiplied out, dynamic
@@ -30,17 +34,13 @@ independent ceilings bound it, and the smaller one wins:
   The worst entry point (``entry-*.yml``) adds its own jobs to the same run
   before calling the orchestrator; that overhead is subtracted too.
 
-  ``INFINITO_CI_JOB_LIMIT=0`` lifts this cap: :func:`available` is then
-  ``None`` and every row of the job list is planned.
-
 What is left is :func:`available`, the rows one sweep can deploy. It is spent
 by :func:`chunk_count` blocks of :func:`chunk_size` rows. Because the
 orchestrator cannot generate a variable number of jobs, the block count is
 also capped by ``INFINITO_CI_MAX_CHUNKS``, the number of chunk blocks the
 workflow YAML actually declares (:func:`chunk_blocks`); a sweep that would
 need more rows than those blocks hold leaves the rest to the next sweep's
-offset, or, with the cap lifted, fails the plan
-(:func:`cli.meta.ci.chunks.plan`) naming the block count it needs.
+offset.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ _DEPLOY_WORKFLOW = ".github/workflows/call-test-deploy.yml"
 _DEPLOY_JOB = "deploy"
 _CHUNK_JOB_PREFIX = "test-deploy-chunk-"
 _DYNAMIC_MATRIX_ESTIMATE = 5
-MATRIX_CAP = 256
+MATRIX_JOB_CAP = 256
 
 
 def setting(key: str) -> int:
@@ -151,12 +151,14 @@ def chunk_size(repo_root: Path | None = None) -> int:
 
     ``INFINITO_CI_CHUNK_SIZE`` takes precedence when set; 0 derives the value
     from the runner slots a chunk may assume and the waves the queue window
-    affords. Either way the result stops at ``MATRIX_CAP``.
+    affords. Either way a chunk is one job matrix, so ``MATRIX_JOB_CAP``
+    bounds it.
     """
     override = setting("INFINITO_CI_CHUNK_SIZE")
     if override > 0:
-        return min(override, MATRIX_CAP)
-    return min(setting("INFINITO_CI_CONCURRENCY") * waves(repo_root), MATRIX_CAP)
+        return min(override, MATRIX_JOB_CAP)
+    derived = setting("INFINITO_CI_CONCURRENCY") * waves(repo_root)
+    return min(derived, MATRIX_JOB_CAP)
 
 
 def reserved_breakdown(repo_root: Path | None = None) -> list[tuple[str, int]]:
@@ -198,13 +200,37 @@ def entry_overhead(repo_root: Path | None = None) -> int:
     return max(totals)
 
 
-def available(repo_root: Path | None = None) -> int | None:
-    """Deploy rows one run may spend across all its chunks; ``None`` when
-    ``INFINITO_CI_JOB_LIMIT`` is 0, which sets no such limit."""
+def deploy_rows(repo_root: Path | None = None) -> int:
+    """
+    Returns:
+        The deploy rows the run job cap leaves: every declared block full
+        without a cap, else the cap minus the jobs every run reserves, zero
+        or less when the cap does not cover them.
+    """
     limit = setting("INFINITO_CI_JOB_LIMIT")
     if limit == 0:
-        return None
-    return max(limit - reserved_slots(repo_root) - entry_overhead(repo_root), 1)
+        return chunk_blocks() * chunk_size(repo_root)
+    return limit - reserved_slots(repo_root) - entry_overhead(repo_root)
+
+
+def available(repo_root: Path | None = None) -> int:
+    """
+    Returns:
+        The deploy rows one run may spend across all its chunks.
+
+    Raises:
+        SystemExit: The run job cap leaves no deploy row.
+    """
+    rows = deploy_rows(repo_root)
+    if rows > 0:
+        return rows
+    limit = setting("INFINITO_CI_JOB_LIMIT")
+    reserved = limit - rows
+    raise SystemExit(
+        f"INFINITO_CI_JOB_LIMIT={limit} leaves no deploy row after the "
+        f"{reserved} jobs every run reserves; set the repository variable "
+        f"CI_JOB_LIMIT above {reserved}, or to 0 for no cap."
+    )
 
 
 def chunk_blocks() -> int:
@@ -213,25 +239,19 @@ def chunk_blocks() -> int:
 
 
 def chunk_count(repo_root: Path | None = None) -> int:
-    """Chunk blocks a sweep fills, capped by the blocks the YAML declares.
-    Without a job limit a sweep may fill every declared block."""
-    rows = available(repo_root)
-    if rows is None:
-        return chunk_blocks()
-    needed = math.ceil(rows / chunk_size(repo_root))
+    """Chunk blocks a sweep fills, capped by the blocks the YAML declares."""
+    needed = math.ceil(available(repo_root) / chunk_size(repo_root))
     return max(min(needed, chunk_blocks()), 1)
 
 
 def rows_per_sweep(repo_root: Path | None = None) -> int:
-    """Rows one sweep covers: the chunk blocks it fills, bounded by the run
-    job cap. Rows beyond this roll into the next sweep via its offset, or,
-    without a job limit, fail the plan."""
-    capacity = chunk_count(repo_root) * chunk_size(repo_root)
-    rows = available(repo_root)
-    return capacity if rows is None else min(capacity, rows)
+    """Most rows one sweep may deploy: the chunk blocks it fills, bounded by
+    the run job cap. A priority chunk shorter than a block leaves part of
+    this ceiling unused."""
+    return min(chunk_count(repo_root) * chunk_size(repo_root), available(repo_root))
 
 
-def budget(repo_root: Path | None = None) -> dict[str, int | None]:
+def budget(repo_root: Path | None = None) -> dict[str, int]:
     return {
         "reserved": reserved_slots(repo_root),
         "entry_overhead": entry_overhead(repo_root),
@@ -267,16 +287,8 @@ def render_matrix() -> str:
     lines = [f"{'job':<{width}}  jobs", f"{'-' * width}  ----"]
     lines += [f"{name:<{width}}  {count:>4}" for name, count in breakdown]
     lines.append(f"{'-' * width}  ----")
-    lines += [
-        f"{name:<{width}}  {describe(count):>4}"
-        for name, count in rows[len(breakdown) :]
-    ]
+    lines += [f"{name:<{width}}  {count:>4}" for name, count in rows[len(breakdown) :]]
     return "\n".join(lines)
-
-
-def describe(count: int | None) -> str:
-    """A budget figure as text, ``None`` reading as ``unlimited``."""
-    return "unlimited" if count is None else str(count)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -297,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     values = budget()
     if args.field:
-        print(describe(values[args.field]))
+        print(values[args.field])
         return 0
     print(json.dumps(values) if args.fmt == "json" else json.dumps(values, indent=2))
     return 0

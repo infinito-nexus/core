@@ -1,0 +1,19 @@
+---
+name: "✅ Verify"
+
+on:
+  push:
+  pull_request:
+  repository_dispatch:
+    types: [infinito-core-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  verify:
+    uses: [[ core_slug ]]/.github/workflows/[[ verify_workflow ]]@[[ core_commit ]] # [[ core_version ]]
+    with:
+      role: [[ role ]]

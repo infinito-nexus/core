@@ -275,7 +275,7 @@
   {% if NEXTCLOUD_MCP_ENABLED | bool %}
   {% set service_name = NEXTCLOUD_MCP_ADAPTER_SERVICE %}
   {% set container_port = NEXTCLOUD_MCP_ADAPTER_PORT %}
-  {% set docker_compose_env = [NEXTCLOUD_MCP_ADAPTER_INSTANCE_DIR, 'upstream.env'] | path_join %}
+  {% set docker_compose_env = [[NEXTCLOUD_MCP_ADAPTER_INSTANCE_DIR, 'upstream.env'] | path_join, [NEXTCLOUD_MCP_ADAPTER_INSTANCE_DIR, 'adapter.env'] | path_join] %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, NEXTCLOUD_MCP_ADAPTER_SERVICE) }}
@@ -296,7 +296,6 @@
       - no-new-privileges:true
     {% set mcp_adapter = {
          'ADAPTER_CONTRACT': NEXTCLOUD_MCP_ADAPTER_CONTRACT,
-         'ADAPTER_BEARER': NEXTCLOUD_MCP_ADAPTER_BEARER,
          'ADAPTER_PORT': container_port,
        } %}
     {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}

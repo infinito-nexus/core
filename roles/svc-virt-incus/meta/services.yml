@@ -10,6 +10,7 @@ incus:
       enabled: false
   requires_devices:
     - /dev/kvm
+    - /dev/vhost-vsock
   bond: 1
   enabled: true
   shared: true

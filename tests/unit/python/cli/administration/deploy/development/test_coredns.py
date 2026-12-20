@@ -1,3 +1,4 @@
+# covers: compose/coredns/Corefile.tmpl default.env
 from __future__ import annotations
 
 import re

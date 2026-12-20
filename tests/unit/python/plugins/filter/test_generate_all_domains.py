@@ -1,3 +1,4 @@
+# covers: plugins/filter/generate/all_domains.py
 import unittest
 
 from plugins.filter.generate.all_domains import FilterModule

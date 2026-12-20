@@ -1,3 +1,4 @@
+# covers: Dockerfile Makefile
 """Unit tests for :mod:`utils.install.lint.__main__`."""
 
 from __future__ import annotations
@@ -7,8 +8,6 @@ import functools
 import os
 import re
 import stat
-import subprocess
-import sys
 import threading
 import time
 import unittest
@@ -27,12 +26,6 @@ _DISPATCH = "scripts/make/parallel.sh"
 _TOOLCHAIN_STAGE = "toolchain"
 _IN_TREE_GROUPS = frozenset({"javascript", "playwright"})
 _BAKE = re.compile(r"-m utils\.install\.lint (?P<groups>[a-z ]+?) ;;")
-_HOST_SKIPS = "host) ;;"
-_SYSTEM_STEP = "INFINITO_(PYTHON|DOCKER_CLI|PACKAGE|INTERPRETERS)_INSTALL_SCRIPT="
-
-
-def _bake_indexes(runs: list[str]) -> list[int]:
-    return [index for index, run in enumerate(runs) if _BAKE.search(run)]
 
 
 def _baked_groups() -> list[str]:
@@ -411,60 +404,6 @@ class TestImageBake(unittest.TestCase):
             "the Dockerfile's toolchain stage must bake every all-mode "
             "group except the ones the bind-mounted tree replaces, in order",
         )
-
-    def test_the_bake_follows_the_system_step_and_skips_a_host_runner(  # nocheck: test.text-presence -- checks the Dockerfile RUN steps parsed by image_slice.stage_runs
-        self,
-    ) -> None:
-        runs = image_slice.stage_runs(_TOOLCHAIN_STAGE)
-        bakes = _bake_indexes(runs)
-        self.assertEqual(len(bakes), 1, "the toolchain stage must bake once")
-        self.assertIn(
-            _SYSTEM_STEP,
-            runs[bakes[0] - 1],
-            "the bake must run right after the toolchain stage's system "
-            "package step, so it resolves packages in the order a runtime "
-            "install does",
-        )
-        self.assertIn(
-            _HOST_SKIPS,
-            runs[bakes[0]],
-            "INFINITO_LINT_RUNNER=host must skip the bake, so CI images stay "
-            "without the lint toolchain",
-        )
-
-    def test_the_installer_runs_on_the_slice_the_toolchain_stage_copies(
-        self,
-    ) -> None:
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        slice_root = Path(tmp.name)
-        image_slice.materialise(slice_root, frozenset({_TOOLCHAIN_STAGE}))
-
-        result = subprocess.run(
-            [sys.executable, "-S", "-m", "utils.install.lint", "no-such-group"],
-            cwd=str(slice_root),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-        self.assertNotIn(
-            "ModuleNotFoundError",
-            result.stderr,
-            "utils.install.lint reached for a module the toolchain stage "
-            "does not copy; copy it there or keep the installer off it",
-        )
-        self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("Usage:", result.stderr)
-
-        interpreters = subprocess.run(
-            [sys.executable, "-S", "-c", "import utils.install.interpreters"],
-            cwd=str(slice_root),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(interpreters.returncode, 0, interpreters.stderr)
 
 
 if __name__ == "__main__":

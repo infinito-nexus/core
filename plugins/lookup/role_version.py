@@ -1,7 +1,7 @@
-"""lookup('role_version', 'web-app-cst-<name>')
+"""lookup('role_version', '<application_id>')
 
 Args:
-    application_id: a custom role the pull placed under ``roles/``.
+    application_id: a role the pull placed under ``roles/``.
 
 Returns:
     The version the pull read from ``Cargo.toml``, ``pyproject.toml`` or
@@ -9,7 +9,7 @@ Returns:
     as recorded in the role's pull marker, e.g. ``0.4.3``.
 """
 
-# nocheck: lookup-external-consumer -- called by pulled web-app-cst-* roles
+# nocheck: lookup-external-consumer -- called by pulled external roles
 
 from __future__ import annotations
 

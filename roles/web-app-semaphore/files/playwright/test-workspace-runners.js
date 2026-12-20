@@ -25,6 +25,10 @@ const {
 const {
   DEPLOY_ORDER,
   DEPLOY_RUN_MS,
+  ROTATION_RUN_MS,
+  ROTATION_TEMPLATE,
+  STORE_GITEA_PATH,
+  STORE_SEMAPHORE_PATH,
   bare,
   commitInventory,
   corePicks,
@@ -41,12 +45,13 @@ const {
   skipWithoutPlatformHost,
   stageCredentials,
   stageWorkspaceKey,
+  storeSemaphoreToken,
   storeVaultToken,
   throwawaySshKey,
   vaultRead,
   withWorkspace,
 } = require("./workspace-fixture");
-const { BANNER, safeLines } = require("./task-lines");
+const { BANNER, safeLines } = require("./lib/task-lines");
 
 const LABEL = "workspace-runners";
 const SIGN_IN_MS = 2 * 60_000;
@@ -72,10 +77,6 @@ const ZERO_COMMIT = "0".repeat(40);
 const TOKEN_PREFIX_LENGTH = 8;
 const MEMBER_BRANCH = "member";
 const PLATFORM_MOUNT = "platform";
-const STORE_SEMAPHORE_PATH = "store/semaphore";
-const STORE_GITEA_PATH = "store/gitea";
-const ROTATION_TEMPLATE = "rotate store credentials";
-const ROTATION_TASK_MS = 10 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
 const REVOKE_AFTER_MS = 14 * DAY_MS;
 const SEMAPHORE_LIFETIME_MS = 30 * DAY_MS;
@@ -166,12 +167,16 @@ const EGRESS_SCRIPT = [
   '  target="${target//GATEWAY/${gateway}}"',
   '  if [ "${via}" = proxy ]; then',
   "    code=\"$(curl -s -o /dev/null -w '%{http_connect}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" --proxytunnel \"telnet://${target}\" </dev/null 2>/dev/null)\"",
-  "    expected=200",
+  "    rc=$? expected=200",
+  '  elif [ "${via}" = forward ]; then',
+  "    code=\"$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" \"http://${target}/v1/sys/health?standbyok=true\" </dev/null 2>/dev/null)\"",
+  "    rc=$? expected=200",
   "  else",
   "    code=\"$(curl -s -o /dev/null -w '%{num_connects}' --connect-timeout 5 --max-time 5 --noproxy '*' \"telnet://${target}\" </dev/null 2>/dev/null)\"",
   "    expected=1",
   "  fi",
   '  if [ "${code}" = "${expected}" ]; then verdict=allowed; else verdict=refused; fi',
+  '  if [ "${code:-000}" = 000 ] && { [ "${via}" = proxy ] || [ "${via}" = forward ]; }; then code="000 curl=${rc} proxy=${EGRESS_PROXY:-unset}"; fi',
   "  printf 'PROBE egress %s-%s %s %s\\n' \"${via}\" \"${check}\" \"${verdict}\" \"${code:-000}\"",
   "done",
   "",
@@ -1071,15 +1076,6 @@ exports.register = function (shared) {
     };
   }
 
-  async function storeSemaphoreToken(context) {
-    const { semaphore } = await storeEntries(context);
-    expect(
-      Boolean(semaphore && semaphore.token),
-      `${LABEL}: OpenBao must hold the store's Semaphore token at ${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`,
-    ).toBe(true);
-    return semaphore.token;
-  }
-
   async function giteaWithToken(request, token, method, route) {
     const baseUrl = normalizeBaseUrl(
       requireDotenvValue(process.env.SEMAPHORE_WORKSPACES_GITEA_URL, "SEMAPHORE_WORKSPACES_GITEA_URL"),
@@ -1171,7 +1167,7 @@ exports.register = function (shared) {
       if (open === null || sharedWorkspace.done.has(open.workspace)) {
         return;
       }
-      test.setTimeout(resolveTimeout(SIGN_IN_MS + WORKSPACE_TASK_MS));
+      test.setTimeout(resolveTimeout(SIGN_IN_MS + WORKSPACE_TASK_MS + shared.STOP_WORST_MS));
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
         const page = await context.newPage();
@@ -1266,7 +1262,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: apply creates project, runner row and runner", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
       await signIn(page);
       const { workspace, run, result } = await appliedOnce(page);
@@ -1285,7 +1281,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: apply hands over the read key's public half", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
       await signIn(page);
       const { workspace, result } = await appliedOnce(page);
@@ -1317,7 +1313,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: destroy leaves nothing of the runner", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
       await signIn(page);
       const { ops, workspace } = await appliedOnce(page);
@@ -1334,7 +1330,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a second apply changes nothing", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + RUNNER_ONLINE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1365,7 +1361,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a stopped destroy finishes when run again", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1403,7 +1399,7 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: each workspace runs its selected core version", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("6");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * RUNNER_ONLINE_MS + 6 * WORKSPACE_TASK_MS));
       const picks = corePicks();
       expect(
@@ -1432,7 +1428,7 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: a task finds nothing the previous task wrote", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 2 * PROBE_TASK_MS));
       await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
         const nonce = crypto.randomBytes(8).toString("hex");
@@ -1457,7 +1453,7 @@ exports.register = function (shared) {
     });
 
     test("workspace runner: an unpinned host key stops every host template", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("1");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1477,7 +1473,7 @@ exports.register = function (shared) {
     });
 
     test("workspace egress: only the listed targets answer", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       const listed = `${address}:${SSH_PORT}`;
@@ -1489,7 +1485,7 @@ exports.register = function (shared) {
     });
 
     test("workspace egress: metadata address and host gateway stay closed", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const hosts = decodeDotenvJsonList(
         process.env.SEMAPHORE_WORKSPACE_HOST_ADDRESSES_JSON,
@@ -1504,8 +1500,11 @@ exports.register = function (shared) {
           ...hosts.flatMap((address) => GATEWAY_PORTS.map((port) => `host-${address}-${port}=${hostPort(address, port)}`)),
         ];
         const entries = ["proxy", "direct"].flatMap((via) => closed.map((check) => `${via}:${check}`));
-        const verdicts = await egressVerdicts(fixture, [`proxy:openbao=${openbao.hostname}:${openbao.port || 443}`, ...entries]);
-        expect(verdicts["proxy-openbao"], `${LABEL}: the proxy must pass OpenBao, so its refusals below mean something`).toBe(
+        const tunnel = openbao.protocol === "https:";
+        const baoVia = tunnel ? "proxy" : "forward";
+        const baoPort = openbao.port || (tunnel ? 443 : 80);
+        const verdicts = await egressVerdicts(fixture, [`${baoVia}:openbao=${openbao.hostname}:${baoPort}`, ...entries]);
+        expect(verdicts[`${baoVia}-openbao`], `${LABEL}: the proxy must pass OpenBao, so its refusals below mean something`).toBe(
           "allowed 200",
         );
         for (const entry of entries) {
@@ -1516,7 +1515,7 @@ exports.register = function (shared) {
     });
 
     test("workspace isolation: a task of one workspace reads nothing of another", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * PROBE_TASK_MS));
       const state = new URL(requireDotenvValue(process.env.PROVISION_STATE_ENDPOINT, "PROVISION_STATE_ENDPOINT")).origin;
       const tokenFile = requireDotenvValue(process.env.SEMAPHORE_RUNNER_TOKEN_FILE, "SEMAPHORE_RUNNER_TOKEN_FILE");
@@ -1581,7 +1580,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: no vault password and no vault block", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1604,7 +1603,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: SSH key and host keys come from OpenBao", async ({ browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("2");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1623,7 +1622,7 @@ exports.register = function (shared) {
     });
 
     test("members: sync mirrors the organization", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 4 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1661,7 +1660,7 @@ exports.register = function (shared) {
     });
 
     test("members: a new member holds the role at the first login", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1697,7 +1696,7 @@ exports.register = function (shared) {
     });
 
     test("members: remove revokes in one task", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1736,7 +1735,7 @@ exports.register = function (shared) {
     });
 
     test("members: a sync never waits for an apply", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + TASK_START_MS + 3 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1768,7 +1767,7 @@ exports.register = function (shared) {
     });
 
     test("members: a suspended workspace runs no member task", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(
         resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS + HOST_TEMPLATES.length * PROBE_TASK_MS + 2 * SIGN_IN_MS),
       );
@@ -1816,7 +1815,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: destroy deletes the organization last", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("3");
       test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1862,7 +1861,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: destroy retried after the organization is gone succeeds", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1889,7 +1888,7 @@ exports.register = function (shared) {
     });
 
     test("members: a retried remove finishes", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("5");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 6 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1944,7 +1943,7 @@ exports.register = function (shared) {
     });
 
     test("inventory commit: a task runs exactly the given commit", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const address = privateTargetAddress();
       await signIn(page);
@@ -1998,7 +1997,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: the store account manages workspace projects only", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2037,8 +2036,8 @@ exports.register = function (shared) {
     });
 
     test("workspace: the store starts only workspace, members and user", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const grants = {};
@@ -2056,7 +2055,7 @@ exports.register = function (shared) {
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const token = await storeSemaphoreToken(store);
+        const token = await storeSemaphoreToken(shared, page, store, LABEL);
         const refused = {
           [ops.workspace]: ["workspace", { WORKSPACE: REFUSED_INPUT, WORKSPACE_ACTION: "apply" }, WORKSPACE_TASK_MS],
           [ops.members]: [
@@ -2088,8 +2087,8 @@ exports.register = function (shared) {
     });
 
     test("workspace: the store account changes no project member", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       await withWorkspaces(page, ops, 1, async ({ workspaces: [workspace], cleanup }) => {
@@ -2105,7 +2104,7 @@ exports.register = function (shared) {
         const before = await roster();
         const store = await browser.newContext({ ignoreHTTPSErrors: true });
         cleanup(() => store.close());
-        const token = await storeSemaphoreToken(store);
+        const token = await storeSemaphoreToken(shared, page, store, LABEL);
         const attempts = [
           ["adding", "POST", path, { user_id: admin.id, role: "owner" }],
           ["changing", "PUT", `${path}/${account.id}`, { user_id: account.id, role: "owner" }],
@@ -2123,7 +2122,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: no admin token outlives its task", async ({ page }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2160,7 +2159,7 @@ exports.register = function (shared) {
     });
 
     test("workspace roles: a task runner runs templates and changes nothing", async ({ page, browser }) => {
-      requireWorkspaces();
+      requireWorkspaces("4");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + PROBE_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2211,8 +2210,8 @@ exports.register = function (shared) {
     });
 
     test("rotation: store tokens are replaced and old ones revoked", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * ROTATION_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + 2 * ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const schedules = (await shared.api(page, "GET", `/project/${ops.projectId}/schedules`)).filter(
@@ -2225,7 +2224,7 @@ exports.register = function (shared) {
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const first = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, ROTATION_TEMPLATE);
+        const first = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, ROTATION_TEMPLATE);
         expectStatus(first, "success");
         const earlier = await storeEntries(store);
         expectStoreEntry(earlier.semaphore, first, `${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`);
@@ -2259,7 +2258,7 @@ exports.register = function (shared) {
           await gitea(page.request, "POST", `/users/${login}/tokens`, { name: giteaPassed, scopes: ["read:user"] }, [201])
         ).sha1;
         cleanup(() => gitea(page.request, "DELETE", `/users/${login}/tokens/${encodeURIComponent(giteaPassed)}`, undefined, [204, 404]));
-        const second = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, `the manual ${ROTATION_TEMPLATE}`);
+        const second = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, `the manual ${ROTATION_TEMPLATE}`);
         expectStatus(second, "success");
         expectLine(second, `revoked semaphore token ${semaphorePassed}`);
         const later = await storeEntries(store);
@@ -2290,14 +2289,14 @@ exports.register = function (shared) {
     });
 
     test("rotation: the semaphore token expires on its own", async ({ page, browser }) => {
-      requireWorkspaces();
-      test.setTimeout(resolveTimeout(BASE_MS + ROTATION_TASK_MS));
+      requireWorkspaces("4");
+      test.setTimeout(resolveTimeout(BASE_MS + ROTATION_RUN_MS));
       await signIn(page);
       const ops = await operations(page);
       const store = await browser.newContext({ ignoreHTTPSErrors: true });
       await withCleanup(async (cleanup) => {
         cleanup(() => store.close());
-        const run = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_TASK_MS, ROTATION_TEMPLATE);
+        const run = await runTask(page, ops.projectId, ops.rotation, {}, {}, ROTATION_RUN_MS, ROTATION_TEMPLATE);
         expectStatus(run, "success");
         const { semaphore } = await storeEntries(store);
         expectStoreEntry(semaphore, run, `${PLATFORM_MOUNT}/${STORE_SEMAPHORE_PATH}`);

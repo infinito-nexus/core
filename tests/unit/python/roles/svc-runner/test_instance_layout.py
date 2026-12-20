@@ -1,3 +1,4 @@
+# covers: roles/svc-runner/** tests/unit/*/roles/svc-runner/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/defaults/main.yml roles/sys-svc-compose/templates/base.yml.j2 roles/sys-svc-compose/vars/main.yml roles/sys-svc-container/templates/build.yml.j2 roles/sys-svc-container/templates/logging.yml.j2 roles/sys-sysctl/vars/main.yml
 import importlib
 import posixpath
 import re

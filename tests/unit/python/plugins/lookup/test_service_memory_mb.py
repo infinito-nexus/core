@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/**
 from __future__ import annotations
 
 import unittest

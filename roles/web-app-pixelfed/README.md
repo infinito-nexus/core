@@ -20,6 +20,17 @@ This Docker Compose deployment automates the installation and operation of a Pix
 - **Break-glass path:** `/login?fallback=local` keeps the password form while `native` is off, so the administrator created through artisan signs in with its e-mail address and password when Keycloak is unavailable.
 - **Admin Flag From RBAC:** [files/python/rbac_sync.py](./files/python/rbac_sync.py) sets the Pixelfed admin flag on the members of the `administrator` role group, matched by username, e-mail or OIDC mapping, and clears it on every other account. It runs as a host hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) against the database container at every deploy and on its timer. With `sso`, the listener [files/php/rbac/oidc_login.php](./files/php/rbac/oidc_login.php), mounted into `app/Listeners` where Laravel's event discovery registers it, applies the same flag at every OIDC sign-in from the `administrator` group in the groups claim, which [files/php/rbac/userinfo_client.php](./files/php/rbac/userinfo_client.php) reads off the userinfo response on its way through `UserOidcService`; a group change therefore reaches the account at its next sign-in, and a new member holds the flag from its first one. The administrator created through artisan keeps the flag.
 
+## Access Log
+
+The image serves through FrankenPHP (Caddy), which writes one JSON access record per request to stdout. Caddy redacts `Cookie`, `Set-Cookie` and `Authorization` on its own, but it keeps the query string, the token path segments and the `Referer`, so a reset link or an API token would reach every log consumer. [files/caddy/access-log.caddyfile](./files/caddy/access-log.caddyfile) filters the record before it is written:
+
+- It replaces the value of every `access_token`, `authorization`, `code`, `token` and `signature` query parameter with `REDACTED`, repeated ones included, and keeps the parameter names, so the record still shows which secret a request carried.
+- It also replaces the value of every query parameter whose name contains any percent-encoded unreserved character (RFC 3986: a letter, a digit, `-`, `.`, `_` or `~`), such as `%61uthorization` or `access%5Ftoken`, because the application decodes the name to a secret one while the raw URI hides it from the patterns above.
+- It replaces the token segment of `/password/reset/{token}`, `/i/confirm-email/{userToken}/{randomToken}`, `/auth/pci/{id}/{code}` and `/auth/invite/a/{code}` with `REDACTED`.
+- It deletes the `Referer` request header, which carries those URLs from the previous page.
+
+Method, the rest of the path, status and `User-Agent` stay, so the record still tells what was requested and by which client. A percent-encoded token path such as `/password/%72eset/{token}` is not blanked: Pixelfed's links and browsers never percent-encode ASCII letters in a path, so only a hand-crafted request carries one, and whoever crafts it already holds the token. The role mounts the filter as the image's log format `infinito` and selects it with `CADDY_LOG_FORMAT` in [templates/env.j2](./templates/env.j2).
+
 ## Further Resources
 
 - [Official Pixelfed website](https://pixelfed.org/)

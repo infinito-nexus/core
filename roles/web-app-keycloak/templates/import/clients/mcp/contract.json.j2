@@ -6,6 +6,7 @@
   "enabled": true,
   "alwaysDisplayInConsole": false,
   "clientAuthenticatorType": "client-secret",
+{# nocheck: mcp-secret-not-in-rendered-config -- the realm import is the only channel that hands Keycloak a client secret, as for every other client #}
   "secret": {{ KEYCLOAK_MCP_CONTRACT_CLIENT_SECRET | to_json }},
   "redirectUris": [],
   "webOrigins": [],

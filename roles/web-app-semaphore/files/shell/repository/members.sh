@@ -10,6 +10,8 @@
 # Env of the Workspaces project:
 #   KC_URL, KC_REALM, KC_CLIENT_ID, KC_INVITE_CLIENT_ID, KC_RBAC_GROUP_ROOT  the Keycloak side
 #   KC_SIGN_IN_GROUP   the RBAC group a member signs in to Semaphore with, which remove takes them out of
+#   KC_EMAIL_CLAIM_SOURCE  the user attribute the realm maps the OIDC email claim from, whose
+#                      address the Semaphore mirror gives a new account
 #   KC_CLIENT_SECRET   the secret of the client workspace-members, a Semaphore secret
 #   BAO_ADDR, BAO_ROLE, BAO_CACERT  the OpenBao task-token login of invite (role members);
 #                      BAO_CACERT also verifies an https KC_URL under self_signed

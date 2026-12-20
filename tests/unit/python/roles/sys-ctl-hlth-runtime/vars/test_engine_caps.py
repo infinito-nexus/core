@@ -1,3 +1,4 @@
+# covers: roles/sys-ctl-hlth-runtime/** tests/unit/*/roles/sys-ctl-hlth-runtime/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import json
@@ -74,6 +75,7 @@ def _argv(caps: dict[str, Any], host_cpus: int) -> tuple[str, ...]:
             "workers": runtime["workers"],
             "db_update": runtime["db_update"],
             "trivy_unmatched_os": [],
+            "osv_db_max_age_hours": role_services()["osv"]["db_max_age_hours"],
             **caps,
         }
     )

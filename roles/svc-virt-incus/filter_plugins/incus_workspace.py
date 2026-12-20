@@ -3,6 +3,7 @@ from __future__ import annotations
 import ipaddress
 import re
 from typing import TYPE_CHECKING
+from urllib.parse import parse_qs, urlsplit
 
 from ansible.errors import AnsibleFilterError
 
@@ -74,6 +75,40 @@ def incus_workspace_bridges(workspace: str, networks: list) -> list[str]:
         for network in networks or []
         if (network.get("config") or {}).get(MARKER) == workspace
     ]
+
+
+def incus_workspace_leftovers(project: str, projects: list) -> list[str]:
+    """Args:
+        project: the workspace project, ``ws-<id>``.
+        projects: ``incus query /1.0/projects?recursion=1`` of the host.
+
+    Returns:
+        The API paths of everything the project still holds but its default
+        profile, such as cached images, profiles and custom volumes, profiles
+        first so no volume is deleted while a profile attaches it.
+
+    Raises:
+        AnsibleFilterError: a path does not name the project in its
+            ``?project=`` query, so its removal could reach another project.
+    """
+    used_by = next(
+        (
+            entry.get("used_by") or []
+            for entry in projects or []
+            if entry.get("name") == project
+        ),
+        [],
+    )
+    leftovers = []
+    for path in used_by:
+        parts = urlsplit(path)
+        if parse_qs(parts.query).get("project") != [project]:
+            raise AnsibleFilterError(
+                f"{project} lists {path!r}, which does not name {project} as its project"
+            )
+        if parts.path != "/1.0/profiles/default":
+            leftovers.append(path)
+    return sorted(leftovers, key=lambda path: not path.startswith("/1.0/profiles/"))
 
 
 def incus_workspace_network(workspace: str, workspaces: dict, networks: list) -> dict:
@@ -202,6 +237,7 @@ class FilterModule:
     def filters(self):
         return {
             "incus_workspace_bridges": incus_workspace_bridges,
+            "incus_workspace_leftovers": incus_workspace_leftovers,
             "incus_workspace_network": incus_workspace_network,
             "incus_workspace_project": incus_workspace_project,
             "incus_workspace_profile": incus_workspace_profile,

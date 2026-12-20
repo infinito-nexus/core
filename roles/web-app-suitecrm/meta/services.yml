@@ -62,7 +62,7 @@ suitecrm:
   # nocheck: docker-version
   version: 8.2-apache
   custom: true
-  app_version: 8.10.2
+  app_version: 8.10.4
   phpredis_version: 6.3.0
   update:
     - key: app_version
@@ -102,6 +102,8 @@ suitecrm:
     - web-app-email
     - web-app-matomo
   lifecycle: beta
+  upload:
+    max_size: 100M
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

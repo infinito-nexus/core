@@ -1,3 +1,4 @@
+# covers: meta/distros.yml roles/sys-ctl-hlth-runtime/files/python/script.py roles/sys-ctl-hlth-runtime/meta/services.yml
 from __future__ import annotations
 
 import contextlib
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 from unittest import TestCase, main, mock
 
 import cli.contributing.security.scan.__main__ as scan_main
+from utils.cache.files import read_text
 from utils.docker.image.discovery import ImageRef
 from utils.security.pipeline import pipeline
 
@@ -313,7 +315,11 @@ class TestEngineCaps(TestCase):
 
 
 class TestScanTree(TestCase):
-    def _scan_tree(self, cyclonedx, config):
+    def _scan_tree(self, cyclonedx, config, syft=None):
+        calls, _ = self._scan_tree_with_osv_input(cyclonedx, config, syft or {})
+        return calls
+
+    def _scan_tree_with_osv_input(self, cyclonedx, config, syft):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for name in ("db", "sbom", "run"):
@@ -336,7 +342,9 @@ class TestScanTree(TestCase):
                 (("r", "s"),),
                 ((("r", "s"), "latest"),),
             )
-            (root / "sbom" / "abc.syft.json").write_text("{}", encoding="utf-8")
+            (root / "sbom" / "abc.syft.json").write_text(
+                json.dumps(syft), encoding="utf-8"
+            )
             (root / "sbom" / "abc.cdx.json").write_text(
                 json.dumps(cyclonedx), encoding="utf-8"
             )
@@ -350,7 +358,40 @@ class TestScanTree(TestCase):
                 scan_main.scan_tree(
                     P, [target], {"sha256:abc": "m"}, config, layout, runner
                 )
-        return calls
+            osv_input = root / "run" / "abc.osv.cdx.json"
+            written = (
+                json.loads(read_text(str(osv_input))) if osv_input.is_file() else None
+            )
+        return calls, written
+
+    def test_osv_scans_without_the_packages_a_distro_package_owns(self):
+        syft = {
+            "artifacts": [
+                {"id": "deb", "type": "deb", "version": "11.1.0-5"},
+                {"id": "pil", "type": "python", "version": "11.1.0"},
+            ],
+            "artifactRelationships": [
+                {"parent": "deb", "child": "pil", "type": "ownership-by-file-overlap"}
+            ],
+        }
+        cyclonedx = {
+            "components": [
+                {
+                    "name": "pillow",
+                    "purl": "pkg:pypi/pillow@11.1.0",
+                    "bom-ref": "pkg:pypi/pillow@11.1.0?package-id=pil",
+                },
+                {
+                    "name": "wheel",
+                    "purl": "pkg:pypi/wheel@0.46.1",
+                    "bom-ref": "pkg:pypi/wheel@0.46.1?package-id=whl",
+                },
+            ]
+        }
+        _, written = self._scan_tree_with_osv_input(
+            cyclonedx, scan_main.scan_config(P, 1), syft
+        )
+        self.assertEqual([c["name"] for c in written["components"]], ["wheel"])
 
     def test_a_cached_sbom_is_not_rebuilt(self):
         calls = self._scan_tree({"components": []}, scan_main.scan_config(P, 1))
@@ -372,6 +413,7 @@ class TestScanTree(TestCase):
                 "trivy_unmatched_os": [
                     {"name": "centos", "version": "10", "until": "9999-12-31"}
                 ],
+                "osv_db_max_age_hours": 6,
             }
         )
         cyclonedx = {

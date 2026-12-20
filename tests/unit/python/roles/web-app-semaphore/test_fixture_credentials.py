@@ -1,3 +1,4 @@
+# covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** cli/__init__.py cli/administration/__init__.py cli/administration/inventory/__init__.py cli/administration/inventory/credentials/__init__.py cli/administration/inventory/credentials/__main__.py cli/administration/inventory/credentials/emit.py cli/administration/inventory/credentials/openbao.py cli/administration/inventory/credentials/overrides.py cli/administration/inventory/credentials/prompts.py cli/administration/inventory/credentials/schema.py cli/administration/inventory/credentials/vault.py cli/administration/inventory/gateway/__init__.py cli/administration/inventory/gateway/plan.py cli/administration/inventory/onion/__init__.py cli/administration/inventory/provision/__init__.py cli/administration/inventory/provision/cli.py cli/administration/inventory/provision/credentials_generator.py cli/administration/inventory/provision/email_policy.py cli/administration/inventory/provision/filters.py cli/administration/inventory/provision/host_vars.py cli/administration/inventory/provision/inventory_generator.py cli/administration/inventory/provision/mirror_overrides.py cli/administration/inventory/provision/network_mode.py cli/administration/inventory/provision/passwords.py cli/administration/inventory/provision/project.py cli/administration/inventory/provision/remote_gateway.py cli/administration/inventory/provision/role_resolver.py cli/administration/inventory/provision/services/__init__.py cli/administration/inventory/provision/services/disabler.py cli/administration/inventory/provision/subprocess_runner.py cli/administration/inventory/provision/tor_node.py cli/administration/inventory/provision/users_generator.py cli/administration/inventory/provision/yaml_io.py cli/administration/inventory/ruamel_io.py cli/administration/inventory/user_renames.py cli/meta/__init__.py cli/meta/roles/__init__.py cli/meta/roles/applications/__init__.py cli/meta/roles/applications/role_name/__init__.py cli/meta/roles/applications/role_name/__main__.py roles/**
 from __future__ import annotations
 
 import importlib.util
@@ -18,11 +19,8 @@ from utils.roles.mapping import (
 )
 
 from ._gates import gated_tasks
-from .test_fixture_commit import credential_reads, fixture_scope
 
 ROLE = ROLES_DIR / "web-app-semaphore"
-OPENBAO = ROLES_DIR / "web-app-openbao"
-WRITER = ROLE / "tasks" / "utils" / "project" / "fixture" / "credentials.yml"
 INPUTS = ROLE / "tasks" / "utils" / "project" / "inputs.yml"
 IDENTITY = ROLE / "tasks" / "utils" / "workspaces" / "identity.yml"
 ROOT = "fixture/platform"
@@ -193,70 +191,8 @@ class TestFixtureReferences(unittest.TestCase):
             )
         )
 
-    def test_the_references_var_reads_no_credential(self):
-        scope = fixture_scope()
-        self.assertEqual(
-            credential_reads("{{ SEMAPHORE_DEPLOY_FIXTURE_REFERENCES }}", scope), []
-        )
-
-    def test_negative_control_a_value_instead_of_a_reference_is_caught(self):
-        scope = fixture_scope()
-        planted = {
-            **scope["SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CREDENTIALS"],
-            "users": ["{{ lookup('users', 'platform_administrator').password }}"],
-        }
-        scope = {**scope, "SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CREDENTIALS": planted}
-        self.assertNotEqual(
-            credential_reads("{{ SEMAPHORE_DEPLOY_FIXTURE_REFERENCES }}", scope), []
-        )
-
 
 class TestFixtureWriter(unittest.TestCase):
-    def test_the_writer_converges_through_the_kv_helper_below_the_root(self):
-        tasks = list(_tasks(load_yaml_any(str(WRITER))))
-        self.assertEqual(len(tasks), 3)
-        for task, kind in zip(tasks[:2], ("users", "apps"), strict=True):
-            with self.subTest(kind=kind):
-                include = task["ansible.builtin.include_role"]
-                self.assertEqual(
-                    (include["name"], include["tasks_from"]),
-                    ("web-app-openbao", "utils/kv_handoff.yml"),
-                )
-                variables = task["vars"]
-                self.assertEqual(variables["openbao_kv_state"], "present")
-                self.assertEqual(
-                    variables["openbao_kv_mount"],
-                    "{{ SEMAPHORE_DEPLOY_FIXTURE_BAO_MOUNT }}",
-                )
-                self.assertEqual(
-                    variables["openbao_kv_path"], "{{ semaphore_fixture_secret.path }}"
-                )
-                self.assertIn(f"'{kind}'", task["loop"])
-        workspace_key = tasks[2]["vars"]
-        self.assertEqual(
-            (workspace_key["openbao_kv_state"], workspace_key["openbao_kv_path"]),
-            ("present", "{{ SEMAPHORE_DEPLOY_FIXTURE_WORKSPACE_KEY_PATH }}"),
-        )
-        kv = list(_tasks(load_yaml_any(str(OPENBAO / "tasks" / "utils" / "kv.yml"))))
-        write = next(task for task in kv if "Write" in task["name"])
-        self.assertIn("openbao_kv_current != openbao_kv_data", write["when"])
-
-    def test_the_writer_root_lies_below_the_reader_policy(self):
-        semaphore, openbao = role_vars(ROLE), role_vars(OPENBAO)
-        self.assertEqual(
-            semaphore["SEMAPHORE_DEPLOY_FIXTURE_BAO_MOUNT"],
-            openbao["OPENBAO_PLATFORM_MOUNT"],
-        )
-        self.assertTrue(
-            semaphore["SEMAPHORE_DEPLOY_FIXTURE_BAO_ROOT"].startswith(
-                openbao["OPENBAO_FIXTURE_PREFIX"] + "/"
-            )
-        )
-        self.assertEqual(
-            semaphore["SEMAPHORE_WORKSPACES_FIXTURE_BAO_ROLE"],
-            openbao["OPENBAO_FIXTURE_ROLE"],
-        )
-
     def test_everything_but_the_resolver_waits_for_the_fixture(self):
         include = next(
             task

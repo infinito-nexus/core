@@ -1,3 +1,4 @@
+# covers: meta/categories.yml roles/sys-preflight/meta/services.yml roles/sys-preflight/vars/main.yml
 import tempfile
 import unittest
 from pathlib import Path

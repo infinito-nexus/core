@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/svc-db-postgres/vars/main.yml roles/svc-db-redis/vars/main.yml roles/svc-registry-cache/vars/main.yml roles/web-app-matrix/vars/main.yml roles/web-app-nextcloud/vars/main.yml roles/web-app-wordpress/vars/main.yml
 from __future__ import annotations
 
 import unittest

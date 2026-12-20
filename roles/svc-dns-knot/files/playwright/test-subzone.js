@@ -93,19 +93,37 @@ function query(server, name, type) {
   });
 }
 
-test("dns: the subzone is signed and transferred", async () => {
+/**
+ * Args:
+ *   server: one { host, port } of KNOT_SERVERS.
+ *
+ * Returns:
+ *   The subzone canary the server answers with NOERROR, alone and signed.
+ */
+async function canary(server) {
+  const answer = await query(server, `_canary.${zone}`, TXT);
+  expect(answer.rcode, `${server.host} must answer NOERROR`).toBe(0);
+  const texts = answer.records.filter((record) => record.type === TXT).map(text);
+  expect(texts, `${server.host} must hold one canary`).toHaveLength(1);
+  expect(
+    answer.records.some((record) => record.type === RRSIG),
+    `${server.host} must answer with an RRSIG`,
+  ).toBe(true);
+  return texts[0];
+}
+
+test("dns: every server answers the subzone signed", async () => {
   expect(servers.length, "KNOT_SERVERS must name the primary").toBeGreaterThan(0);
+  for (const server of servers) {
+    await canary(server);
+  }
+});
+
+test("dns: every secondary holds the primary's subzone canary", async () => {
+  test.skip(servers.length < 2, "KNOT_SERVERS names only the primary: without a secondary no transfer of the subzone is proven");
   const canaries = [];
   for (const server of servers) {
-    const answer = await query(server, `_canary.${zone}`, TXT);
-    expect(answer.rcode, `${server.host} must answer NOERROR`).toBe(0);
-    const texts = answer.records.filter((record) => record.type === TXT).map(text);
-    expect(texts, `${server.host} must hold one canary`).toHaveLength(1);
-    expect(
-      answer.records.some((record) => record.type === RRSIG),
-      `${server.host} must answer with an RRSIG`,
-    ).toBe(true);
-    canaries.push(texts[0]);
+    canaries.push(await canary(server));
   }
   expect(new Set(canaries).size, "every secondary must hold the primary's canary").toBe(1);
 });

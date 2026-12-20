@@ -3,31 +3,10 @@
 Runs at deploy time, not in Playwright: the check needs the provider's real
 credential, and a Playwright run would capture it in the trace.
 
-Over ``streamable_http`` it asserts, in order, that the endpoint
-
-1. refuses a caller presenting no credential,
-2. refuses a caller presenting a wrong one,
-3. completes an authenticated ``initialize`` handshake,
-4. advertises exactly the tools the checked-in contract names, and
-5. answers one deterministic read call without an error.
-
-Steps 1 and 2 are what separate a guarded endpoint from one that merely
-happens to be unreachable today. Step 4 is what turns "the metadata says three
-tools" into "the server serves three tools": an upstream that grew a fourth
-fails here rather than in front of a client.
-
-For a provider with no adapter in front of it, step 4 is also the only runtime
-evidence behind ``mutating_tools_enabled: false``, which nothing else enforces
-there: relaxing it to a subset would let an upstream release add a mutating
-tool while the metadata still promises none.
-
-Over ``sse`` the same five assertions hold, driven through a real session:
-the stream is the response channel and the endpoint it announces is the
-request channel.
-
-A provider whose credential is a path segment rather than a header is refused
-by presenting a wrong segment, so the negative probes attack whatever actually
-guards the endpoint.
+The tool list must match exactly, never as a subset: for a provider with no
+adapter in front of it this is the only runtime evidence behind
+``mutating_tools_enabled: false``, so a subset check would let an upstream
+release add a mutating tool while the metadata still promises none.
 
 Environment:
     MCP_URL:            endpoint to probe.
@@ -48,6 +27,10 @@ Environment:
     MCP_READ_TOOL:      tool to invoke for the deterministic read.
     MCP_READ_ARGUMENTS: JSON object of arguments for that tool.
     MCP_HOST_HEADER:    vhost to address a host-routed provider by, or "".
+    MCP_BASE_AUTH_HEADER: the adapter's base bearer as an Authorization value,
+        which it must answer with exactly 401; "" for a provider without one.
+    MCP_CORRELATION_ID: sent as ``X-Correlation-Id`` so the adapter's audit
+        record of the read call can be found again; "" to send none.
 """
 
 from __future__ import annotations
@@ -75,6 +58,8 @@ UPSTREAM_SERVES = sorted(json.loads(os.environ.get("MCP_UPSTREAM_SERVES", "[]"))
 READ_TOOL = os.environ.get("MCP_READ_TOOL", "")
 READ_ARGUMENTS = json.loads(os.environ.get("MCP_READ_ARGUMENTS", "{}"))
 HOST_HEADER = os.environ.get("MCP_HOST_HEADER", "")
+BASE_AUTH = os.environ.get("MCP_BASE_AUTH_HEADER", "")
+CORRELATION_ID = os.environ.get("MCP_CORRELATION_ID", "")
 
 PROTOCOL_VERSION = "2025-06-18"
 INITIALIZE = {
@@ -128,6 +113,8 @@ def rpc(method, params=None, authorization=None, url=None, notification=False):
         request.add_header("Host", HOST_HEADER)
     if authorization:
         request.add_header("Authorization", authorization)
+    if CORRELATION_ID:
+        request.add_header("X-Correlation-Id", CORRELATION_ID)
     if SESSION["id"]:
         request.add_header(SESSION_HEADER, SESSION["id"])
     if SESSION["protocol"]:
@@ -236,13 +223,15 @@ def refused(status, body):
     return status >= 400 or bool(rpc_error(body))
 
 
-def assert_refused(label, authorization, url=None):
+def assert_refused(label, authorization, url=None, required_status=None):
     """Prove one credential is refused, retrying while the endpoint is unserved.
 
     Args:
         label: which credential is being presented, for the failure message.
         authorization: the header value to present, or None.
         url: endpoint to probe, defaulting to the module's URL.
+        required_status: the one HTTP status the refusal must carry, or None
+            to accept any refusal.
     """
     session_before = SESSION["id"]
     try:
@@ -259,6 +248,8 @@ def assert_refused(label, authorization, url=None):
         )
     if not refused(status, body):
         reject(f"{label} probe answered {status}: {body[:200]}")
+    if required_status and status != required_status:
+        reject(f"{label} probe answered {status}, not {required_status}: {body[:200]}")
     if '"tools"' in body:
         reject(f"{label} probe disclosed the tool inventory")
 
@@ -388,6 +379,8 @@ def main():
     guarded = unguarded_url()
     assert_refused("unauthenticated", None, guarded)
     assert_refused("wrong-credential", WRONG_CREDENTIAL, guarded)
+    if BASE_AUTH:
+        assert_refused("base-bearer", BASE_AUTH, required_status=401)
 
     authorization = AUTH
     if AUTH_MODE == "oidc":

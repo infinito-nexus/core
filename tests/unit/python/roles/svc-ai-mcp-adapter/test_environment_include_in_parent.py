@@ -39,6 +39,7 @@ PARENT = f"""services:
 """
 GATE = "{% if mcp_adapter_oidc %}\n"
 TAIL = '{% endif %}\n{{ "\\n" }}\n'
+UPSTREAM = "ADAPTER_UPSTREAM_AUTH_HEADER"
 NONE_GUARD = (
     "(mcp_adapter[mcp_adapter_upstream] if mcp_adapter[mcp_adapter_upstream] is not"
     " none else undef()) | mandatory(msg='mcp_adapter.' ~ mcp_adapter_upstream ~ '"
@@ -163,11 +164,11 @@ class TestIncludeInParent(unittest.TestCase):
                     self.assertTrue(service is None or "expose" not in service)
 
     def test_a_none_upstream_value_fails_the_render(self) -> None:
-        values = {**PROVIDER_VALUES, "ADAPTER_UPSTREAM_KEY": None}
+        values = {**PROVIDER_VALUES, UPSTREAM: None}
         for mode in ("bearer", "oidc"):
             with (
                 self.subTest(mode=mode),
-                self.assertRaisesRegex(AnsibleError, "ADAPTER_UPSTREAM_KEY is None"),
+                self.assertRaisesRegex(AnsibleError, f"{UPSTREAM} is None"),
             ):
                 adapter_service(mode, "https://auth.example", values=values)
 
@@ -175,13 +176,13 @@ class TestIncludeInParent(unittest.TestCase):
         source = read_text(str(PROJECT_ROOT / INCLUDE))
         unguarded = source.replace(NONE_GUARD, "mcp_adapter[mcp_adapter_upstream]")
         self.assertNotEqual(source, unguarded)
-        values = {**PROVIDER_VALUES, "ADAPTER_UPSTREAM_KEY": None}
+        values = {**PROVIDER_VALUES, UPSTREAM: None}
         with tempfile.TemporaryDirectory() as root:
             write_include(Path(root), unguarded)
             service = adapter_service(
                 "bearer", "https://auth.example", Path(root), values
             )
-        self.assertEqual("None", service["environment"]["ADAPTER_UPSTREAM_KEY"])
+        self.assertEqual("None", service["environment"][UPSTREAM])
 
 
 if __name__ == "__main__":

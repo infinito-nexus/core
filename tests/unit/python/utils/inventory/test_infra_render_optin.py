@@ -1,3 +1,4 @@
+# covers: inventories/development/infra.yml.j2
 from __future__ import annotations
 
 import tempfile

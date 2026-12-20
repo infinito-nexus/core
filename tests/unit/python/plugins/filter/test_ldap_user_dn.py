@@ -1,3 +1,4 @@
+# covers: plugins/filter/ldap/user_dn.py
 import unittest
 
 from plugins.filter.ldap.user_dn import FilterModule, ldap_user_dn

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml plugins/filter/merge/__init__.py plugins/filter/merge/with_defaults.py plugins/lookup/** roles/** utils/cache/addons.py utils/cache/applications.py utils/cache/carrier.py utils/cache/domains.py utils/cache/reset.py utils/cache/role_config.py utils/cache/schema_credentials.py utils/cache/tokens.py utils/cache/users/__init__.py utils/cache/users/accounts.py utils/cache/users/email_policy.py utils/cache/users/forwards.py utils/cache/users/placeholders.py utils/cache/users/reservations.py utils/cache/users/scope.py utils/cache/variants.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/mail/__init__.py utils/mail/policy.py utils/mail/provider.py utils/manager/credential_key.py utils/roles/applications/mcp.py utils/roles/applications/services/database.py
 """Unit tests for plugins/lookup/compose_networks.py.
 
 Mocks the Ansible-side machinery (loader, lookup_loader, templar,

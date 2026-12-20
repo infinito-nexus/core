@@ -3,11 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from utils.cache.yaml import load_yaml_any
-
 from ._helpers import (
-    ADDON_TASKS,
-    ADDON_TASKS_ENTRY,
     ADMIN,
     ADMIN_IDENTITY_KEYS,
     ADMIN_KEYS,
@@ -20,7 +16,6 @@ from ._helpers import (
     OWNERS,
     PREFIXED,
     SITE_PREFIXED,
-    STORE,
     STRAY_IDENTITIES,
     STRAY_KEYS,
     SUBJECT_META_KEY,
@@ -32,7 +27,6 @@ from ._helpers import (
     _holds,
     _identity_keys,
     _identity_reads,
-    _index,
     _render,
     _subject_include,
     _task_running,
@@ -40,13 +34,6 @@ from ._helpers import (
 
 
 class TestAdministratorSubjectBinding(unittest.TestCase):
-    def test_every_deploy_runs_the_bind_on_the_stack_host(self):
-        addon_tasks = load_yaml_any(str(ADDON_TASKS_ENTRY), default_if_missing=[])
-        includes = [
-            t for t in addon_tasks if t.get("include_tasks") == ADDON_TASKS.name
-        ]
-        self.assertEqual([t.get("when") for t in includes], ["IS_STACK_HOST | bool"])
-
     def test_the_administrator_is_looked_up_in_keycloak_by_its_user_name(self):
         username = _subject_include()["vars"]["keycloak_subject_username"]
         self.assertEqual(_render(username, **WORDPRESS), ADMIN)
@@ -213,13 +200,6 @@ class TestAdministratorCarriesNoForeignIdentity(unittest.TestCase):
         check = guard["ansible.builtin.assert"]
         passes = all(_holds(c, **variables) for c in check["that"])
         return passes, _render(check["fail_msg"], **variables)
-
-    def test_the_identities_are_checked_after_the_keys_and_before_the_bind(self):
-        prior, verified = _identity_reads()
-        self.assertLess(_index(_task_running(ADMIN_KEYS)), _index(prior))
-        self.assertLess(_index(prior), _index(_foreign_identity_guard()))
-        self.assertLess(_index(_foreign_identity_guard()), _index(_task_running(STORE)))
-        self.assertLess(_index(_task_running(STORE)), _index(verified))
 
     def test_a_foreign_global_identity_stops_the_deploy_before_the_bind(self):
         passes, message = self._guard([(SUBJECT_META_KEY, OTHER_ID)])

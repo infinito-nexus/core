@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import importlib
 import json
 import unittest
 
@@ -11,12 +12,15 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from .test_realm_import_json import (
-    CLIENT_APPS,
     CONTEXT,
     PROJECT_ROOT,
     fake_lookup,
     render,
 )
+
+CLIENT_APPS = importlib.import_module(
+    "tests.lint.roles.web-app-keycloak.templates.test_realm_import_json"
+).CLIENT_APPS
 
 BROKER = "agent-broker"
 ADAPTER = "mcp-adapter"

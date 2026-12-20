@@ -24,6 +24,7 @@ Run integration tests with `make test-integration`.
 - You SHOULD keep each test focused on one integration boundary.
 - You SHOULD test realistic inputs that match what Ansible would pass at runtime.
 - You MAY use `unittest.mock` to stub out external services or filesystem state that is genuinely outside the integration scope.
+- A helper that renders through Ansible's templar SHOULD build the `applications` variable once per process, in a `functools.cache` function that already carries the fixture values of every application. `utils/cache/applications.py` keys its rendered payload by the content of `applications`, so a value injected for one application at render time changes the key and renders every role again.
 
 ## How to Create 🛠️
 

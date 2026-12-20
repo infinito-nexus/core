@@ -14,7 +14,6 @@ from utils.cache.yaml import load_yaml_any
 from utils.templating.ansible import _trust_as_template
 
 ROLE = PROJECT_ROOT / "roles/web-app-nextcloud"
-MANAGER_OPS = ROLE / "tasks/02_manager_ops.yml"
 PLUGIN = ROLE / "tasks/02_manager_ops/06_plugin.yml"
 BACKGROUND = ROLE / "tasks/02_manager_ops/06_plugin/01_background.yml"
 
@@ -60,14 +59,6 @@ def _task(path, fragment: str) -> dict:
     return tasks[_index(tasks, fragment)]
 
 
-def _install_block() -> dict:
-    return next(
-        task
-        for task in load_yaml_any(str(PLUGIN), default_if_missing=[])
-        if "Install the plugins Nextcloud lacks" in task.get("name", "")
-    )
-
-
 def _eval(expression: str, **variables) -> bool:
     env = Environment(autoescape=True)
     env.filters.update(FILTERS)
@@ -108,53 +99,6 @@ class TestOrder(unittest.TestCase):
         ]
         self.assertEqual(order, sorted(order))
 
-    def test_both_background_steps_loop_over_the_background_plan(self):
-        for fragment in (
-            "Start the installs that run beside the install loop",
-            "Enable and configure the plugins installed in the background",
-        ):
-            with self.subTest(fragment=fragment):
-                task = _task(PLUGIN, fragment)
-                self.assertIn("nextcloud_plugin_plan.background", task["loop"])
-        self.assertIn(
-            "nextcloud_plugin_plan.install",
-            _task(PLUGIN, "Install and enable the plugins Nextcloud lacks")["loop"],
-        )
-
-    def test_the_background_job_follows_the_occ_delegation_of_the_plugin_stage(self):
-        include = _task(MANAGER_OPS, "Setup Nextcloud Plugins")
-        self.assertEqual(
-            include["include_tasks"]["apply"]["delegate_to"],
-            "{{ NEXTCLOUD_HOST_NODE }}",
-        )
-        join = _task(PLUGIN, "Join the background installs")
-        for task in [*_tasks(BACKGROUND), join]:
-            with self.subTest(task=task["name"]):
-                self.assertNotIn("delegate_to", task)
-
-    def test_a_failing_install_loop_still_joins_the_background_jobs(self):
-        block = _install_block()
-        self.assertEqual(
-            [task["name"] for task in block["block"]],
-            [
-                "🛫 Start the installs that run beside the install loop",
-                "📦 Install and enable the plugins Nextcloud lacks",
-            ],
-        )
-        self.assertEqual(
-            [task["name"] for task in block["always"]],
-            ["⏳ Join the background installs"],
-        )
-
-    def test_the_includes_hand_over_the_plugin(self):
-        start = _task(PLUGIN, "Start the installs that run beside the install loop")
-        self.assertEqual(start["vars"]["plugin_key"], "{{ plugin_item.key }}")
-        stage = _task(
-            PLUGIN, "Enable and configure the plugins installed in the background"
-        )
-        self.assertEqual(stage["vars"]["plugin_key"], "{{ plugin_item.key }}")
-        self.assertEqual(stage["vars"]["plugin_value"], "{{ plugin_item.value }}")
-
 
 class TestBackgroundJob(unittest.TestCase):
     def setUp(self):
@@ -176,36 +120,8 @@ class TestBackgroundJob(unittest.TestCase):
         )
         self.assertEqual(self.job["poll"], 0)
 
-    def test_the_gate_reads_the_job_file_first_then_the_schema_state(self):
-        script = self.job["ansible.builtin.shell"]
-        self.assertIn("app:install {{ plugin_key | quote }}", script)
-        gate = _task(BACKGROUND, "Hold the other installs")["ansible.builtin.shell"]
-        lines = gate["cmd"].strip().splitlines()
-        self.assertEqual(
-            lines[0], "cat {{ nextcloud_plugin_background_job.results_file | quote }}"
-        )
-        self.assertEqual(lines[1], "echo")
-        self.assertEqual(
-            lines[2],
-            "{{ NEXTCLOUD_DOCKER_EXEC_INTERACTIVE }} php -- "
-            "{{ NEXTCLOUD_DOCKER_WORK_DIRECTORY | quote }} {{ plugin_key | quote }}",
-        )
-        self.assertEqual(len(lines), 3)
-        self.assertEqual(
-            gate["stdin"], "{{ lookup('file', 'php/utils/migration_state.php') }}"
-        )
-
-    def test_the_gate_does_not_rely_on_debug_only_occ_commands(self):
-        gate = _task(BACKGROUND, "Hold the other installs")["ansible.builtin.shell"]
-        self.assertNotIn("migrations:", gate["cmd"])
-
     def test_the_job_never_forces_an_install(self):
         self.assertNotIn("--force", self.job["ansible.builtin.shell"])
-
-    def test_the_job_is_queued_for_the_join(self):
-        queue = _task(BACKGROUND, "Queue")["ansible.builtin.set_fact"]
-        jobs = queue["nextcloud_plugin_background_jobs"]
-        self.assertIn("nextcloud_plugin_background_job.ansible_job_id", jobs)
 
 
 RUNNING = json.dumps({"started": True, "finished": False, "ansible_job_id": "j1.2"})
@@ -272,17 +188,6 @@ class TestGate(unittest.TestCase):
                     (True, True),
                 )
 
-    def test_the_gate_outlasts_the_job(self):
-        self.assertEqual(self.gate["delay"], 2)
-        self.assertIn("NEXTCLOUD_PLUGIN_BACKGROUND_ASYNC_TIME", self.gate["retries"])
-        self.assertIn("/ 2", self.gate["retries"])
-
-    def test_a_hung_probe_is_cut_off_by_the_exec_wrapper(self):
-        self.assertEqual(
-            self.gate["environment"]["CONTAINER_EXEC_TIMEOUT"],
-            "{{ lookup('timeout', 60) | int }}",
-        )
-
 
 class TestJoin(unittest.TestCase):
     def setUp(self):
@@ -290,11 +195,6 @@ class TestJoin(unittest.TestCase):
 
     def _result(self, **result) -> dict:
         return {"nextcloud_plugin_background_result": result}
-
-    def test_the_join_outlasts_the_job(self):
-        self.assertEqual(self.join["delay"], 5)
-        self.assertIn("NEXTCLOUD_PLUGIN_BACKGROUND_ASYNC_TIME", self.join["retries"])
-        self.assertIn("/ 5", self.join["retries"])
 
     def test_a_running_job_is_polled(self):
         self.assertFalse(

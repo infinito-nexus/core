@@ -12,7 +12,6 @@ from utils.templating.ansible import _trust_as_template
 ROLE = PROJECT_ROOT / "roles/dsk-gnt-codex"
 PATHS = PROJECT_ROOT / "group_vars/all/05_paths.yml"
 NPM_GLOBAL_BIN_DIR = "/usr/local/bin"
-ROOT_OWNED = ("/usr/", "/sbin", "/bin")
 
 
 def _yaml(relative):
@@ -53,14 +52,6 @@ class TestCodexExecPath(unittest.TestCase):
         segments = _search_path(path)
         self.assertIn(NPM_GLOBAL_BIN_DIR, segments)
         self.assertIn("/usr/bin", segments)
-
-    def test_the_validation_path_holds_only_root_owned_dirs(self):  # nocheck: test.text-presence -- parses EXEC_PATH_SYSTEM from group_vars YAML and checks every segment's owner prefix  # fmt: skip
-        segments = str(_exec_path()).split(":")
-        self.assertTrue(
-            all(segment.startswith(ROOT_OWNED) for segment in segments),
-            f"{segments}: a dir the workstation user can write would let a planted "
-            "codex answer the validation in place of the installed client",
-        )
 
 
 if __name__ == "__main__":

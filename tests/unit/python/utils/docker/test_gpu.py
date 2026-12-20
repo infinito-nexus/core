@@ -1,3 +1,4 @@
+# covers: utils/docker/gpu.py
 import os
 import subprocess
 import unittest

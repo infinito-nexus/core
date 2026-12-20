@@ -1,3 +1,4 @@
+# covers: cli/core/git.py
 import unittest
 from unittest.mock import patch
 

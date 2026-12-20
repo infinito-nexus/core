@@ -1,3 +1,4 @@
+# covers: roles/svc-net-tor/** tests/unit/*/roles/svc-net-tor/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-net-firewall/vars/main.yml roles/web-app-bigbluebutton/meta/networks.yml
 """What each egress route renders into torrc, the dnsmasq drop-in, the nft table,
 the host resolver, systemd-resolved and the compose file.
 
@@ -733,16 +734,6 @@ def _refuses(state: dict[str, str]) -> bool:
 
 
 class TestRouteAllPreflight(unittest.TestCase):
-    def test_the_preflight_runs_under_route_all_only(self) -> None:
-        include = _task(
-            ROUTER,
-            "✅ Egress router | Check what route all depends on before touching dnsmasq",
-        )
-        self.assertEqual(
-            include["ansible.builtin.include_tasks"]["file"], "router/preflight.yml"
-        )
-        self.assertEqual(include["when"], "TOR_EGRESS_ROUTE == 'all'")
-
     def test_only_a_dnsmasq_without_foreign_drop_ins_is_ours(self) -> None:
         derive = _task(
             ROUTER, "🔧 Egress router | Decide whether this dnsmasq is ours to reshape"

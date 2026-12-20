@@ -116,7 +116,8 @@ permissions:
   contents: read
 
 env:
-  INFINITO_CI_CONCURRENCY: ${{ vars.INFINITO_CI_CONCURRENCY }}
+  INFINITO_CI_CONCURRENCY: ${{ vars.CI_CONCURRENCY }}
+  INFINITO_CI_JOB_LIMIT: ${{ vars.CI_JOB_LIMIT }}
 
 jobs:
   validation:

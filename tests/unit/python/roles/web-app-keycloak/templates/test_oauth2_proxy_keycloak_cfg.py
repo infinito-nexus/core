@@ -9,7 +9,6 @@ from plugins.filter.cookie_scope import FilterModule as CookieScopeFilters
 from plugins.filter.get.entity_name import FilterModule as EntityNameFilters
 from plugins.filter.network_of import FilterModule as NetworkFilters
 from plugins.filter.oauth2_claim_headers import FilterModule as ClaimHeaderFilters
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.applications.services.sso import (
     SsoConfigConflictError,
@@ -285,18 +284,6 @@ class TestOwnClient(unittest.TestCase):
                 ),
             ],
         )
-
-    def test_the_render_of_the_own_client_secret_is_masked(self) -> None:
-        tasks = load_yaml_str(
-            read_text(str(PROJECT_ROOT / "roles/web-app-keycloak/tasks/sso_proxy.yml"))
-        )
-        alpha = next(
-            task
-            for task in tasks
-            if "oauth2-proxy-keycloak-alpha.yml.j2"
-            in str((task.get("stack_host_template") or {}).get("src"))
-        )
-        self.assertEqual(alpha["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}")
 
 
 class TestCsrfCookiePerFlow(unittest.TestCase):

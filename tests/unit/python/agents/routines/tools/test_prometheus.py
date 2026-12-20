@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/prometheus.py
 """Unit test: the Prometheus reader returns probe_success and the HTTP status
 for the series matching an app, by instance substring or app label, and reports
 a false success with no status when nothing matches."""

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml roles/**
 """Tests for the proxy_pass lookup wiring (DEPLOYMENT_MODE + overrides)."""
 
 from __future__ import annotations

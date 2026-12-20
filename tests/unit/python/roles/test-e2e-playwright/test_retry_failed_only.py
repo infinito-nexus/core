@@ -1,14 +1,11 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 from __future__ import annotations
 
 import base64
+import functools
 import json
-import shutil
-import tempfile
 import unittest
-from pathlib import Path
 from typing import Any
-
-from utils.cache.files import read_text
 
 from . import role_task
 from ._spec_secrets_wiring import (
@@ -26,16 +23,8 @@ from ._spec_secrets_wiring import (
     role_vars,
     run_argv,
 )
-from .test_spec_secrets_capture import CONFIG, node
 
 RECORD_FILE = role_vars()["TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE"]
-RETRY_ARGUMENTS = [
-    environment()
-    .from_string(word)
-    .render(TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE=RECORD_FILE)
-    for word in role_vars()["TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS"]
-]
-NARROWED_TAIL = [*PLAIN_TAIL[:2], " ".join([PLAIN_TAIL[2], *RETRY_ARGUMENTS])]
 STAGED = {"changed": True, "dest": f"{STAGE_DIR}/{RECORD_FILE}"}
 SKIPPED = {"changed": False, "skipped": True}
 RECORD = {"status": "failed", "failedTests": ["a1b2-c3d4"]}
@@ -48,30 +37,31 @@ SHOW = "💬 Show whether the retry"
 CLEAR = "🧹 Remove the outputs"
 RETRY_INCLUDE = "🔁 Retry failed roles"
 NARROWED_CONDITION = "if (_playwright_last_failed_narrowed | bool) else ''"
-FIXTURES = Path(__file__).parent / "fixtures"
-NETWORK = CONFIG.parent / "personas" / "utils" / "network.js"
 SET_FACT = "ansible.builtin.set_fact"
 INCLUDE = "ansible.builtin.include_tasks"
 SLURP = "ansible.builtin.slurp"
 
 
-def record_file() -> str:
-    with tempfile.TemporaryDirectory() as tmp:
-        stub = Path(tmp) / "node_modules" / "@playwright" / "test"
-        stub.mkdir(parents=True)
-        shutil.copyfile(FIXTURES / "playwright_test_stub.js", stub / "index.js")
-        utils = Path(tmp) / "tests" / "personas" / "utils"
-        utils.mkdir(parents=True)
-        shutil.copyfile(NETWORK, utils / NETWORK.name)
-        config = Path(tmp) / CONFIG.name
-        config.write_text(read_text(str(CONFIG)))
-        timeouts = {
-            f"PLAYWRIGHT_{name}_TIMEOUT": "1"
-            for name in ("TEST", "EXPECT", "NAVIGATION", "ACTION")
-        }
-        return node(
-            read_text(str(FIXTURES / "show_record_file.js")), str(config), **timeouts
-        )
+@functools.cache
+def retry_arguments() -> list[str]:
+    """
+    Returns:
+        The role's retry arguments, rendered for ``RECORD_FILE`` once.
+    """
+    return [
+        environment()
+        .from_string(word)
+        .render(TEST_E2E_PLAYWRIGHT_LAST_FAILED_FILE=RECORD_FILE)
+        for word in role_vars()["TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS"]
+    ]
+
+
+def narrowed_tail() -> list[str]:
+    """
+    Returns:
+        The command tail of a retry narrowed to the recorded tests.
+    """
+    return [*PLAIN_TAIL[:2], " ".join([PLAIN_TAIL[2], *retry_arguments()])]
 
 
 def slurped(record: Any) -> dict:
@@ -146,6 +136,7 @@ def pass_scope(
     retry: bool = True,
     earlier: dict | None = None,
     main: list[dict] | None = None,
+    command: str = ARGV_VARS["TEST_E2E_PLAYWRIGHT_COMMAND"],
 ) -> dict:
     """Args:
         record: the first attempt's record as ``slurped`` takes it.
@@ -153,11 +144,13 @@ def pass_scope(
         retry: whether the pass belongs to the retry.
         earlier: the facts an earlier pass or role left, none when None.
         main: the tasks of ``03_run_pass.yml``, the role's own when None.
+        command: the rendered ``TEST_E2E_PLAYWRIGHT_COMMAND``.
 
     Returns:
         The variables and facts the tasks after the narrowing see.
     """
     variables = {
+        "TEST_E2E_PLAYWRIGHT_COMMAND": command,
         "_playwright_retry": retry,
         "_playwright_secrets_template_stat": {"stat": {"exists": secrets}},
         "_playwright_stage_dir": STAGE_DIR,
@@ -185,7 +178,7 @@ def command_tail(scope: dict, argv: str | None = None) -> list:
         argv or run_argv(),
         **{
             **ARGV_VARS,
-            "TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS": RETRY_ARGUMENTS,
+            "TEST_E2E_PLAYWRIGHT_RETRY_ARGUMENTS": retry_arguments(),
             "TEST_E2E_PLAYWRIGHT_MASK_ARGV": [],
             PATH_FACT: SECRETS_DIR,
             **scope,
@@ -229,7 +222,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         self,
     ) -> None:
         for case, record, secrets, tail in (
-            ("failed tests recorded", RECORD, False, NARROWED_TAIL),
+            ("failed tests recorded", RECORD, False, narrowed_tail()),
             ("no record: crashed before results", None, False, PLAIN_TAIL),
             ("record lists no test", {"failedTests": []}, False, PLAIN_TAIL),
             ("record without the key", {"status": "interrupted"}, False, PLAIN_TAIL),
@@ -241,6 +234,23 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
             with self.subTest(case=case):
                 self.assertEqual(
                     command_tail(pass_scope(record, secrets=secrets)), tail
+                )
+
+    def test_a_command_with_shell_separator_characters_reruns_the_whole_suite(
+        self,
+    ) -> None:
+        for chained in (
+            'npx playwright test; rc=$?; exit "$rc"',
+            "npx playwright test && true",
+            "npx playwright test || true",
+            "npx playwright test | tee /reports/out.txt",
+            "npx playwright test\nexit 0",
+            "npx playwright test --grep 'a|b'",
+        ):
+            with self.subTest(command=chained):
+                self.assertEqual(
+                    command_tail(pass_scope(RECORD, command=chained)),
+                    [*PLAIN_TAIL[:2], chained],
                 )
 
     def test_a_first_attempt_runs_the_whole_suite_whatever_the_record(self) -> None:
@@ -258,7 +268,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         self,
     ) -> None:
         earlier = pass_scope(RECORD)
-        self.assertEqual(command_tail(earlier), NARROWED_TAIL)
+        self.assertEqual(command_tail(earlier), narrowed_tail())
         for case, record, retry in (
             ("first attempt", RECORD, False),
             ("retry without a record", None, True),
@@ -280,7 +290,7 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         host, container = mount("/e2e")
         read = next(
             word.split("=", 1)[1]
-            for word in RETRY_ARGUMENTS
+            for word in retry_arguments()
             if word.startswith("--last-failed-file=")
         )
         self.assertEqual(read, dest.replace(host, container, 1))
@@ -290,15 +300,20 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
         record = {"status": "failed", "failedTests": ["a", "b", "c"]}
         env = environment()
         by_reason: dict[str, set[str]] = {}
-        for reason, found, secrets in (
-            ("narrowed", record, False),
-            ("crashed", None, False),
-            ("empty", {"failedTests": []}, False),
-            ("empty", {"failedTests": "a"}, False),
-            ("secrets", record, True),
+        plain = ARGV_VARS["TEST_E2E_PLAYWRIGHT_COMMAND"]
+        for reason, found, secrets, command in (
+            ("narrowed", record, False, plain),
+            ("crashed", None, False, plain),
+            ("empty", {"failedTests": []}, False, plain),
+            ("empty", {"failedTests": "a"}, False, plain),
+            ("empty", {"failedTests": []}, False, f"{plain}; exit 0"),
+            ("secrets", record, True, plain),
+            ("chained", record, False, f"{plain}; exit 0"),
         ):
             by_reason.setdefault(reason, set()).add(
-                env.from_string(msg).render(**pass_scope(found, secrets=secrets))
+                env.from_string(msg).render(
+                    **pass_scope(found, secrets=secrets, command=command)
+                )
             )
         self.assertEqual([len(m) for m in by_reason.values()], [1] * len(by_reason))
         self.assertEqual(len(set().union(*by_reason.values())), len(by_reason))
@@ -320,14 +335,6 @@ class TestRetryRerunsOnlyTheUnfinishedTests(unittest.TestCase):
             [name for name, on in enabled.items() if on],
             [next(n for n in enabled if n.startswith(RETRY_INCLUDE))],
         )
-
-    @unittest.skipUnless(shutil.which("node"), "node is not installed")
-    def test_the_config_writes_the_record_where_the_retry_reads_it(self) -> None:
-        host, container = mount("/reports")
-        written = record_file()
-        slurp = role_task(NARROW_FILE, "📖 Read the tests")
-        read = environment().from_string(slurp[SLURP]["src"]).render(**pass_scope(None))
-        self.assertEqual(written.replace(container, host, 1), read)
 
     def test_the_retry_reads_the_record_before_every_pass_removes_it(self) -> None:
         tasks = role_tasks(MAIN)
@@ -357,6 +364,14 @@ class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
         ]
         self.assertTrue(holds(when, **pass_scope({"failedTests": []})))
 
+    def test_a_staging_condition_without_the_separator_check_is_caught(self) -> None:
+        when = [
+            item
+            for item in role_task(NARROW_FILE, STAGE)["when"]
+            if "TEST_E2E_PLAYWRIGHT_COMMAND" not in item
+        ]
+        self.assertTrue(holds(when, **pass_scope(RECORD, command="npx x; exit 0")))
+
     def test_a_run_pass_without_the_reset_is_caught(self) -> None:
         earlier = pass_scope(RECORD)
         unreset = [t for t in role_tasks(MAIN) if not t["name"].startswith(RESET)]
@@ -364,7 +379,7 @@ class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
             command_tail(
                 pass_scope(RECORD, retry=False, earlier=earlier, main=unreset)
             ),
-            NARROWED_TAIL,
+            narrowed_tail(),
         )
 
     def test_a_reset_gated_on_the_retry_is_caught(self) -> None:
@@ -376,7 +391,7 @@ class TestRetryRerunsOnlyTheUnfinishedTestsNegativeControls(unittest.TestCase):
         ]
         self.assertEqual(
             command_tail(pass_scope(RECORD, retry=False, earlier=earlier, main=gated)),
-            NARROWED_TAIL,
+            narrowed_tail(),
         )
 
 

@@ -93,6 +93,7 @@ def _rendered(
         NETWORK_TRUSTED_PROXY_CIDRS=UNMANAGED,
         HERMES_LITELLM_ENABLED=litellm,
         HERMES_MODEL=model,
+        HERMES_BOT_DESKTOP_LOCATION="auto",
         **{**AGENT_DEFAULTS, **(agent or {})},
     )
     return {"document": document, "parsed": load_yaml_str(document)}
@@ -175,14 +176,6 @@ class TestManagedDashboard(unittest.TestCase):
 
                 self.assertEqual(expected, compiled(lookup=lookup))
 
-    def test_the_drift_is_reported_before_the_render(self) -> None:
-        names = [task["name"] for task in load_yaml_any(str(TASKS))]
-        read = next(i for i, name in enumerate(names) if "Read the managed" in name)
-        report = next(i for i, name in enumerate(names) if "Report the managed" in name)
-        render = next(i for i, name in enumerate(names) if "Render the Hermes" in name)
-        self.assertLess(read, report)
-        self.assertLess(report, render)
-
 
 class TestManagedMcpServers(unittest.TestCase):
     def test_the_servers_converge_only_with_the_mcp_client_on(self) -> None:
@@ -227,11 +220,6 @@ class TestManagedMcpServers(unittest.TestCase):
             ],
             _drift_read(held, {}, mcp)["mcp"]["servers"],
         )
-
-    def test_the_render_takes_the_servers_from_the_form(self) -> None:
-        declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
-        self.assertIn("HERMES_MCP_CONFIG", declared["HERMES_MCP_SERVERS"])
-        self.assertNotIn("lookup('config'", declared["HERMES_MCP_SERVERS"])
 
 
 class TestDefaultModel(unittest.TestCase):

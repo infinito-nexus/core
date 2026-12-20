@@ -1,3 +1,4 @@
+# covers: roles/svc-storage-nfs-server/meta/services.yml
 """Unit tests for cli.administration.recover.recoverers."""
 
 from __future__ import annotations

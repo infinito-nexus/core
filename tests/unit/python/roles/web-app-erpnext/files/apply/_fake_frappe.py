@@ -49,21 +49,88 @@ DIRECTORY_FIELDS = {
 }
 CHILD_TABLES = {"Fiscal Year": ("companies",), "User": ("roles", "social_logins")}
 REGIONAL_ADDRESS_TEMPLATES = {"Germany": "{{ address_line1 }} (de)"}
+WIZARD_DATA = {
+    "designation.txt": ["CEO"],
+    "sales_stage.txt": ["Prospecting", "Qualification"],
+    "industry_type.txt": ["Software"],
+    "marketing_source.txt": ["Campaign"],
+    "sales_partner_type.txt": ["Reseller"],
+}
 DEFAULT_ADDRESS_TEMPLATE = "{{ address_line1 }} (frappe)"
 NAME_FIELDS = {
     "Address Template": "country",
     "Company": "company_name",
     "Customer Group": "customer_group_name",
+    "Designation": "designation_name",
     "Email Account": "email_account_name",
     "Fiscal Year": "year",
+    "Industry Type": "industry",
     "Item Group": "item_group_name",
+    "Opportunity Type": "name",
+    "Party Type": "party_type",
     "Price List": "price_list_name",
     "Role": "role_name",
+    "Sales Partner Type": "sales_partner_type",
+    "Sales Stage": "stage_name",
     "Supplier Group": "supplier_group_name",
     "Territory": "territory_name",
     "UOM": "uom_name",
     "User": "email",
+    "UTM Source": "name",
+    "Warehouse Type": "name",
 }
+
+
+def preset_records(country):
+    """Mirror the slice of ``install_fixtures.get_preset_records`` the tests need.
+
+    Args:
+        country: country the home territory is named after.
+
+    Returns:
+        The wizard's preset records, its empty address template first.
+    """
+    return [
+        {"doctype": "Address Template", "country": country},
+        {
+            "doctype": "Item Group",
+            "item_group_name": "All Item Groups",
+            "is_group": 1,
+            "parent_item_group": "",
+        },
+        {
+            "doctype": "Territory",
+            "territory_name": "All Territories",
+            "is_group": 1,
+            "parent_territory": "",
+        },
+        {
+            "doctype": "Territory",
+            "territory_name": country,
+            "is_group": 0,
+            "parent_territory": "All Territories",
+        },
+        {
+            "doctype": "Customer Group",
+            "customer_group_name": "All Customer Groups",
+            "is_group": 1,
+            "parent_customer_group": "",
+        },
+        {
+            "doctype": "Supplier Group",
+            "supplier_group_name": "All Supplier Groups",
+            "is_group": 1,
+            "parent_supplier_group": "",
+        },
+        {
+            "doctype": "Party Type",
+            "party_type": "Customer",
+            "account_type": "Receivable",
+        },
+        {"doctype": "Party Type", "party_type": "Supplier", "account_type": "Payable"},
+        {"doctype": "Opportunity Type", "name": "Sales"},
+        {"doctype": "Warehouse Type", "name": "Transit"},
+    ]
 
 
 class LinkValidationError(Exception):
@@ -291,7 +358,23 @@ class FakeFrappe:
         self.outage = False
         self.unbinds = 0
         self.logged = []
+        self.failing_inserts = set()
         self.db = FakeDb(self)
+
+    def make_records(self, records):
+        """Mirror ``frappe.desk.page.setup_wizard.setup_wizard.make_records``.
+
+        Args:
+            records: records to insert; one that fails is skipped, as Frappe
+                logs and skips it.
+        """
+        for record in records:
+            values = dict(record)
+            doctype = values.pop("doctype")
+            try:
+                self.insert(doctype, values)
+            except Exception:
+                continue
 
     def seed(self, doctype, name, **values):
         self.records.setdefault(doctype, {})[name] = {**values, "name": name}
@@ -398,6 +481,8 @@ class FakeFrappe:
         name = stored.pop("__newname", None) or self._name_of(doctype, stored)
         if name in self.db._table(doctype):
             raise DuplicateEntryError(f"{doctype} {name} exists")
+        if (doctype, name) in self.failing_inserts:
+            raise LinkValidationError(f"{doctype} {name} cannot be inserted")
         if doctype == "Company":
             self._validate_company(stored)
         if doctype == "Account" and not self.db.exists(
@@ -471,15 +556,28 @@ class FakeFrappe:
         regional_setup.get_address_templates = lambda: list(
             REGIONAL_ADDRESS_TEMPLATES.items()
         )
+        install_fixtures = ModuleType(
+            "erpnext.setup.setup_wizard.operations.install_fixtures"
+        )
+        install_fixtures.read_lines = lambda filename: list(WIZARD_DATA[filename])
+        install_fixtures.get_preset_records = preset_records
+        setup_wizard = ModuleType("frappe.desk.page.setup_wizard.setup_wizard")
+        setup_wizard.make_records = self.make_records
         packages = {
             name: ModuleType(name)
             for name in (
                 "frappe.contacts",
                 "frappe.contacts.doctype",
                 "frappe.contacts.doctype.address_template",
+                "frappe.desk",
+                "frappe.desk.page",
+                "frappe.desk.page.setup_wizard",
                 "erpnext",
                 "erpnext.regional",
                 "erpnext.regional.address_template",
+                "erpnext.setup",
+                "erpnext.setup.setup_wizard",
+                "erpnext.setup.setup_wizard.operations",
             )
         }
         return {
@@ -493,7 +591,11 @@ class FakeFrappe:
             "frappe.contacts.doctype.address_template.address_template": (
                 address_template
             ),
+            "frappe.desk.page.setup_wizard.setup_wizard": setup_wizard,
             "erpnext.regional.address_template.setup": regional_setup,
+            "erpnext.setup.setup_wizard.operations.install_fixtures": (
+                install_fixtures
+            ),
             **app_modules(self),
         }
 

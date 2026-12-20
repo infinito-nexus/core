@@ -1,3 +1,4 @@
+# covers: plugins/filter/litellm/model_routes.py
 from __future__ import annotations
 
 import unittest

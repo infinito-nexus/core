@@ -1,3 +1,4 @@
+# covers: utils/tests/swarm/watchdog.py
 """The host sample is the only in-band evidence a lost runner leaves.
 
 Two jobs of a swarm round died with "the hosted runner lost communication

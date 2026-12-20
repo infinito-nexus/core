@@ -35,6 +35,11 @@ NEXTCLOUD_PINNED_PLUGINS: >-
      | map(attribute='key') | list
      + (['user_oidc'] if lookup('sso_oidc_plugin') == 'user_oidc' else []) }}
 NEXTCLOUD_PLUGINS_PINNED: "{{ NEXTCLOUD_PINNED_PLUGINS | length > 0 }}"
+NEXTCLOUD_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.proxy.upload.max_size') }}"
+NEXTCLOUD_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.nextcloud.log_level') }}"
+NEXTCLOUD_KEEPALIVE_TIMEOUT: "{{ lookup('config', application_id, 'services.nextcloud.timeouts.keepalive') }}"
+NEXTCLOUD_FASTCGI_TIMEOUT: "{{ lookup('config', application_id, 'services.nextcloud.timeouts.fastcgi') }}"
+NEXTCLOUD_WEBSOCKET_READ_TIMEOUT: "{{ lookup('config', application_id, 'services.nextcloud.timeouts.websocket_read') }}"
 NEXTCLOUD_PLUGINS_ENABLED: "{{ lookup('config', application_id, 'services.nextcloud.plugins_enabled') }}"
 NEXTCLOUD_LOGIN_2FA: "{{ lookup('config', application_id, 'services.nextcloud.login.method.2fa.enabled') | bool }}"
 NEXTCLOUD_LOGIN_2FA_ENFORCED: "{{ NEXTCLOUD_LOGIN_2FA | bool and lookup('config', application_id, 'services.nextcloud.login.method.2fa.enforced') | bool }}"
@@ -161,7 +166,6 @@ NEXTCLOUD_MCP_ADAPTER_SERVICE: "contextagentmcp"
 NEXTCLOUD_MCP_ADAPTER_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ NEXTCLOUD_MCP_ADAPTER_SERVICE ~ '.name') }}"
 NEXTCLOUD_MCP_ADAPTER_PORT: "{{ lookup('config', application_id, 'services.' ~ NEXTCLOUD_MCP_ADAPTER_SERVICE ~ '.ports.internal.http') }}"
 NEXTCLOUD_MCP_ADAPTER_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
-NEXTCLOUD_MCP_ADAPTER_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 NEXTCLOUD_MCP_ADAPTER_UPSTREAM_URL: "http://{{ NEXTCLOUD_PROXY_DNS_NAME }}:{{ container_port }}{{ lookup('config', application_id, 'mcp.adapter.upstream_path') }}"
 NEXTCLOUD_MCP_ADAPTER_UPSTREAM_ENV: "{{ [NEXTCLOUD_MCP_ADAPTER_INSTANCE_DIR, 'upstream.env'] | path_join }}"
 NEXTCLOUD_MCP_ADAPTER_CONTRACT:

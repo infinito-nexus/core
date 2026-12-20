@@ -1,3 +1,4 @@
+# covers: plugins/filter/docker/network_noop.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

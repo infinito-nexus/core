@@ -1,3 +1,4 @@
+# covers: utils/manager/value_generator.py
 import base64
 import re
 import unittest

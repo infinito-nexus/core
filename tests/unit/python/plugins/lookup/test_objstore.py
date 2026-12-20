@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml plugins/lookup/minio.py plugins/lookup/objstore.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py utils/tls/common.py
 """Unit tests for ``plugins/lookup/objstore.py``.
 
 The lookup branches on which object-store engine (seaweedfs|minio) the

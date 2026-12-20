@@ -1,5 +1,5 @@
 ---
-# nocheck: variant-limit: all workspace specs in one round outran the CI job budget, so variant 0 runs provision alone, variant 3 workspace-runners and partners, variant 4 the other workspace suites
+# nocheck: variant-limit: all workspace specs in one round outran the CI job budget, so variant 0 runs provision alone, as the svc-virt-incus and web-app-proxmox rounds run it too, and variants 3 to 20 each run one share of the other suites
 - services:
     docs:
       enabled: false
@@ -232,8 +232,711 @@
           - "10.160.0.0/16"
         invite_client_id: workspace-store-fixture
         suites:
-          - workspace-runners
-          - partners
+          - partners-keycloak
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-export-expiry
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-logins
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - provision-1
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - provision-2
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - provision-3
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - provision-4
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - provision-5
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-runners-1
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-runners-2
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-runners-3
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-runners-4
 
 - services:
     docs:
@@ -298,6 +1001,327 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-export
-          - workspace-logins
           - workspace-usage
           - task-token
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - partners-seaweedfs
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - partners-gitea
+          - partners-openbao
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - foreign-deploy
+          - workspace-survival
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-runners-5
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    design:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    ldap:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    postgres:
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    gitea:
+      enabled: true
+      shared: true
+    openbao:
+      enabled: true
+      shared: true
+    knot:
+      enabled: true
+      shared: true
+    lam:
+      enabled: true
+      shared: true
+    semaphore:
+      deploy:
+        repository:
+          url: >-
+            ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh')
+            }}/{{ lookup('users', 'platform_administrator').username }}/target-inventory.git
+          branch: main
+          key: "{{ lookup('config', 'web-app-semaphore', 'secrets.credentials.deploy_ssh_key') }}"
+        vault_password: "VeryUnsafeTargetInventoryPassword!1"
+      workspaces:
+        private_targets:
+          - "172.30.0.0/16"
+          - "192.168.244.0/24"
+          - "10.160.0.0/16"
+        invite_client_id: workspace-store-fixture
+        suites:
+          - workspace-runners-6

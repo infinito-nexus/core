@@ -17,7 +17,9 @@ proxy's network. Pass ``internal='<name>'`` for a service whose only network is
 the role-private network ``<name>`` without a route out (``compose_networks``
 defines it), and add ``egress=True`` for the one member that also joins
 ``default``. Pass ``serves=['<name>', ...]`` for a service its internal
-networks' members must reach: it joins them next to its role networks.
+networks' members must reach: it joins them next to its role networks. Pass
+``reach=['<host>', ...]`` with ``egress=True`` for the hosts the egress forwards
+to: it also joins each role network named like one of them.
 """
 
 from __future__ import annotations
@@ -57,11 +59,13 @@ class LookupModule(LookupBase):
             )
 
         serves = kwargs.get("serves") or ()
-        if isinstance(serves, str):
-            raise AnsibleError(
-                "container_networks lookup: serves must list network names, "
-                f"not the string {serves!r}"
-            )
+        reach = kwargs.get("reach") or ()
+        for name, value in (("serves", serves), ("reach", reach)):
+            if isinstance(value, str):
+                raise AnsibleError(
+                    f"container_networks lookup: {name} must be a list, "
+                    f"not the string {value!r}"
+                )
         serves = tuple(serves)
 
         aliases = None
@@ -94,6 +98,7 @@ class LookupModule(LookupBase):
                 egress=bool(kwargs.get("egress", False)),
                 serves=serves,
                 aliases=aliases,
+                reach=tuple(reach),
                 default_gateway=bool(bridge_name),
             )
         ]

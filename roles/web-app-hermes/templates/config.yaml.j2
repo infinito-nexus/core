@@ -20,6 +20,8 @@ model:
   provider: ollama-cloud
   default: {{ HERMES_MODEL | to_json }}
 {% endif %}
+bot_desktop:
+  placement: {{ HERMES_BOT_DESKTOP_LOCATION | to_json }}
 {% if HERMES_TERMINAL_CONFIG | length > 0 %}
 terminal: {{ HERMES_TERMINAL_CONFIG | to_json }}
 {% endif %}

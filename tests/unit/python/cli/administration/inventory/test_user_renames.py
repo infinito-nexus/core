@@ -1,3 +1,4 @@
+# covers: cli/administration/inventory/ruamel_io.py cli/administration/inventory/user_renames.py
 from __future__ import annotations
 
 import io

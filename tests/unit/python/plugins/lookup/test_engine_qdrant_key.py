@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/lookup/__init__.py plugins/lookup/engine.py utils/__init__.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/networks/__init__.py utils/networks/reachability.py utils/openbao_client.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/engines.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/tls/__init__.py utils/tls/client.py
 """The read-only qdrant key never leaves the MCP adapter.
 
 qdrant authenticates with two engine-wide keys and has no per-consumer

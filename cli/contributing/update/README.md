@@ -44,9 +44,9 @@ The lock files then follow the pins. For every root whose pins changed, the upda
 
 `python -m cli.contributing.update.models` moves the model pins of `roles/*/meta/models.yml` and the `cache.artefacts` bound to them to the newest version of the same family upstream; [models.md](../../../docs/contributing/design/role/models.md#updater-) lists the source and the bump of each kind. Every upstream answer goes to `--cache-dir` (`~/.cache/infinito-model-updater`), together with the planned bumps. `--breaking` applies the planned major bumps, `--floor` rewrites the `svc-ai-models` store floor and prints the file it moved, and `--gate` fails on a pin upstream has had a newer version for longer than `MAX_AGE_DAYS`. `scripts/github/update/model/pins.sh` runs it, and the `update-model-pins` job of `.github/workflows/cron-update.yml` opens one PR per changed role, and a separate breaking PR per role for a new generation.
 
-## Pinned custom roles
+## Official roles
 
-`python -m cli.contributing.update.custom_roles` bumps every role [custom_roles.yml](../../../meta/custom_roles.yml) pins: `version` moves to the newest release tag `vX.Y.Z` or `X.Y.Z` of its repository (`git ls-remote --tags`), and `commit` to the commit that tag peels to. A moving tag such as `latest` and a prerelease are never picked, a pin is never moved backwards, and a failed query leaves its pin untouched. The `update-custom-roles` job of `.github/workflows/cron-update.yml` opens the PR; the manifest itself is described in [deploy.md](../../../docs/administration/deploy.md).
+`python -m cli.contributing.update.custom_roles` bumps every role [official_roles.yml](../../../meta/official_roles.yml) lists: its top-level `version` moves to the newest release tag `vX.Y.Z` or `X.Y.Z` of its repository (`git ls-remote --tags`), and `commit` to the commit that tag peels to. A moving tag such as `latest` and a prerelease are never picked, a pin is never moved backwards, and a failed query leaves its pin untouched. The `update-custom-roles` job of `.github/workflows/cron-update.yml` opens the PR; the registry itself is described in [deploy.md](../../../docs/administration/deploy.md).
 
 ## Declared version sources
 

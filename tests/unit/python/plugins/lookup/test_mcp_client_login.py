@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/__init__.py plugins/lookup/__init__.py plugins/lookup/mcp_client_bearer.py plugins/lookup/mcp_client_login.py utils/__init__.py utils/cache/__init__.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/mcp.py utils/roles/applications/mcp_bearer.py utils/roles/categories.py utils/roles/e2e_cli.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py
 """Unit tests for ``plugins/lookup/mcp_client_login.py``.
 
 The sub-lookups are stubbed so the tests stay hermetic: what matters is that

@@ -88,6 +88,14 @@ def _includes_contract(role: Path) -> bool:
 
 
 class TestLitellmConsumerContract(unittest.TestCase):
+    def test_the_back_unit_checks_the_contract_before_the_backend(self) -> None:
+        includes = [
+            str(task.get("ansible.builtin.include_tasks"))
+            for task in load_yaml_any(str(Path(PROJECT_ROOT, _BACK_UNIT)))
+        ]
+        contract = next(i for i, name in enumerate(includes) if _CONTRACT in name)
+        self.assertLess(contract, includes.index("backend.yml"))
+
     def test_every_consumer_mints_its_own_virtual_key(self) -> None:
         missing = [
             f"{role.name}: declares services.{_SERVICE} but no "

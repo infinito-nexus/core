@@ -1,3 +1,4 @@
+# covers: agents/routines/contract.py agents/routines/perf_sweep.py utils/orchestrator/locks.py
 """Unit test: the tuner routine's guard step discards a disturbed comparison
 and an unjustified language change, and keeps a clean one; the bench step
 records the machine's other jobs from its locks on both sides; the cost step

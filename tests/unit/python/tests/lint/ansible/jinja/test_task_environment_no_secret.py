@@ -1,3 +1,4 @@
+# covers: tests/lint/ansible/jinja/test_task_environment_no_secret.py
 """Negative controls for the task-environment credential lint."""
 
 from __future__ import annotations

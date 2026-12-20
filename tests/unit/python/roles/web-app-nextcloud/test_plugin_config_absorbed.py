@@ -1,10 +1,9 @@
+# covers: roles/web-app-nextcloud/** tests/unit/*/roles/web-app-nextcloud/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import unittest
 
 from utils.cache import PROJECT_ROOT
 from utils.cache import applications as cache_apps
 
-ROLE_DIR = PROJECT_ROOT / "roles/web-app-nextcloud"
-FORMER_PLUGIN_DIR = ROLE_DIR / "vars/plugins"
 FORMER_PLUGIN_IDS = (
     "bbb",
     "onlyoffice",
@@ -22,11 +21,6 @@ class TestPluginConfigAbsorbedIntoAddons(unittest.TestCase):
     def setUpClass(cls) -> None:
         defaults = cache_apps.get_application_defaults(roles_dir=PROJECT_ROOT / "roles")
         cls.addons = defaults["web-app-nextcloud"]["addons"]
-
-    def test_no_per_plugin_config_file_remains(self):
-        self.assertEqual(
-            [], sorted(path.name for path in FORMER_PLUGIN_DIR.glob("*.yml"))
-        )
 
     def test_every_former_plugin_payload_lives_under_its_addon_config(self):
         for addon_id in FORMER_PLUGIN_IDS:

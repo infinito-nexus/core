@@ -9,6 +9,8 @@ KEYCLOAK_URL: "{{ lookup('tls', application_id, 'url.origin') }}"
 KEYCLOAK_REALM_URL: "{{ KEYCLOAK_URL }}/realms/{{ KEYCLOAK_REALM }}"
 KEYCLOAK_DEBUG_ENABLED: "{{ lookup('debug') | bool }}"
 KEYCLOAK_VALIDATE_ENABLED: "{{ lookup('validate') | bool }}"
+KEYCLOAK_LOG_LEVEL: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.log_level') }}"
+KEYCLOAK_LOG_LEVEL_LDAP: "{{ 'debug' if KEYCLOAK_DEBUG_ENABLED | bool else KEYCLOAK_LOG_LEVEL }}"
 KEYCLOAK_CLIENT_ID: "{{ OIDC.CLIENT.ID }}"
 
 KEYCLOAK_RBAC_GROUP_CLAIM: "{{ RBAC.GROUP.CLAIM }}"
@@ -213,7 +215,7 @@ KEYCLOAK_EMAIL_INVENTORY_SECONDARIES: >-
   {{ lookup('users_non_reserved') | dict2items | map(attribute='value')
      | items2dict(key_name='username', value_name='secondary_email') }}
 KEYCLOAK_RECONCILED_REQUIRED_ACTIONS: ["UPDATE_EMAIL", "CONFIGURE_TOTP"]
-KEYCLOAK_REGISTRATION_ALLOWED: false
+KEYCLOAK_REGISTRATION_ALLOWED: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.registration_open') | bool }}"
 
 KEYCLOAK_MOODLE_ENABLED: "{{ 'web-app-moodle' in group_names }}"
 KEYCLOAK_AGENT_IDENTITY_ENABLED: "{{ (groups['svc-ai-agent-broker'] | default([]) | length) > 0 }}"

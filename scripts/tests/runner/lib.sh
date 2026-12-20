@@ -102,10 +102,15 @@ infinito_test_runner_network() {
 }
 
 _infinito_test_runner_wait_booted() {
-	local name="$1"
-	if ! docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}" \
-		systemctl is-system-running --wait >/dev/null 2>&1; then
-		echo ">>> ${name}: systemd booted degraded or not within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
+	local name="$1" state="" deadline
+	deadline=$((SECONDS + ${INFINITO_WAIT_HEALTH_TIMEOUT_S:?source scripts/meta/env/load.sh}))
+	until state="$(docker exec "${name}" timeout "${INFINITO_WAIT_HEALTH_TIMEOUT_S}" \
+		systemctl is-system-running --wait 2>/dev/null)" ||
+		[[ -n "${state}" && "${state}" != offline ]] || ((SECONDS >= deadline)); do
+		sleep 1
+	done
+	if [[ "${state}" != running ]]; then
+		echo ">>> ${name}: systemd is ${state:-unreachable} instead of running within INFINITO_WAIT_HEALTH_TIMEOUT_S" >&2
 	fi
 }
 
@@ -127,7 +132,7 @@ infinito_test_runner_up() {
 			mounts+=(-v "${root}:${root}")
 			roots="${roots:+${roots}:}${root}"
 		done < <(infinito_test_runner_roots)
-		if [[ "${INFINITO_TEST_LEDGER:?source scripts/meta/env/load.sh}" == "true" ]] && infinito_test_ledger_local && mkdir -p "${INFINITO_TEST_LEDGER_DIR:?source scripts/meta/env/load.sh}"; then
+		if infinito_test_ledger_local && mkdir -p "${INFINITO_TEST_LEDGER_DIR:?source scripts/meta/env/load.sh}"; then
 			mounts+=(-v "${INFINITO_TEST_LEDGER_DIR}:${INFINITO_TEST_LEDGER_DIR}")
 		fi
 		network="$(infinito_test_runner_network)"
@@ -183,6 +188,10 @@ infinito_test_runner_exec() {
 		return 2
 	fi
 	infinito_test_runner_up "${image}" "${name}"
+	if [[ "${INFINITO_TEST_LEDGER:?source scripts/meta/env/load.sh}" == "true" ]] && infinito_test_ledger_local &&
+		! docker inspect --format '{{range .Mounts}}{{println .Destination}}{{end}}' "${name}" | grep -Fxq "${INFINITO_TEST_LEDGER_DIR:?source scripts/meta/env/load.sh}"; then
+		echo "passledger: ${name} does not mount ${INFINITO_TEST_LEDGER_DIR}, so every test runs; run '${_infinito_test_runner_down_target}' once no job uses ${name}, and the next test call recreates it with the ledger." >&2
+	fi
 	tmpdir="/tmp/infinito-test/$(printf '%s' "${checkout}" | sha256sum | cut -c1-16)"
 	docker exec "${name}" mkdir -p "${tmpdir}"
 	container_cpu_env_flags cpu_env

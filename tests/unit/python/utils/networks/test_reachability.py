@@ -1,3 +1,4 @@
+# covers: default.env
 """Contract of the network registry and the per-role reachability resolution."""
 
 from __future__ import annotations

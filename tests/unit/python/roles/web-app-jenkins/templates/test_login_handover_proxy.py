@@ -1,3 +1,4 @@
+# covers: roles/web-app-jenkins/** tests/unit/*/roles/web-app-jenkins/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/location/html.conf.j2
 from __future__ import annotations
 
 import re
@@ -23,7 +24,7 @@ METRICS_PATH = "/prometheus"
 HANDOVER = "return 302 /securityRealm/commenceLogin$is_args$args;"
 CONFIG = {
     "addons.prometheus.config.metrics_path": METRICS_PATH,
-    "server.client_max_body_size": "100m",
+    "services.jenkins.upload.max_size": "100m",
 }
 STUBBED_INCLUDES = {
     "roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2": "IDENTITY_STRIPS;\n",

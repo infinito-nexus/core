@@ -1,3 +1,4 @@
+# covers: plugins/filter/docker/architecture_tag.py utils/docker/image/architecture_tags.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

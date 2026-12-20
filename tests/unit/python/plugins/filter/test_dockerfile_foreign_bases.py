@@ -1,3 +1,4 @@
+# covers: plugins/filter/dockerfile_foreign_bases.py
 from __future__ import annotations
 
 import unittest

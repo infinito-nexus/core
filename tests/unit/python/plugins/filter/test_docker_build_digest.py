@@ -1,3 +1,4 @@
+# covers: plugins/filter/docker/build_digest.py
 import unittest
 
 from plugins.filter.docker.build_digest import docker_build_digest

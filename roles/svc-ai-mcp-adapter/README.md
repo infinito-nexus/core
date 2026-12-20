@@ -82,6 +82,10 @@ An empty `ADAPTER_UPSTREAM_KEY` sends no header at all.
 
 The svc-stack backend [tasks/backend.yml](../svc-stack/tasks/backend.yml) stages [tasks/instance.yml](tasks/instance.yml) into `<instance>/mcp` before compose, for every consumer whose `meta/mcp.yml` declares `implementation: adapter` and whose `services.<endpoint.service_key>.enabled` holds. `adapter.upstream_credential: true` in that file also creates the empty `upstream.env` the sidecar reads a captured credential from. A role outside the svc-stack backend, such as svc-db-qdrant, still includes `tasks/instance.yml` itself.
 
+## Secrets
+
+The staging passes the adapter's secrets as `mcp_adapter_env` to `tasks/instance.yml`, which writes them to `adapter.env` in the instance directory with mode `0600`. The value is `lookup('mcp_adapter_env', <provider>)`: `ADAPTER_BEARER` read from the `secrets.credentials` key `mcp.credential.key` names, plus each entry of `mcp.adapter.environment` in `meta/mcp.yml`, which maps `ADAPTER_UPSTREAM_KEY` or `ADAPTER_UPSTREAM_PATH_KEY` to the credential key it is read from. A provider whose upstream needs no key declares no `environment`; the sidecar then sends no upstream credential header. The adapter service lists that file in its `env_file`, so the rendered compose file carries only non-secret keys such as `ADAPTER_CONTRACT`, `ADAPTER_CLIENTS` and `ADAPTER_PORT`.
+
 ## Image
 
 Self-built and stdlib-only: the served surface is three JSON-RPC methods, and a dependency-free image has no transitive supply chain to audit per release. The container runs as a non-root user with a read-only root filesystem and all Linux capabilities dropped.

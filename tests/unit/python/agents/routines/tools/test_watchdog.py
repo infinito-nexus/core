@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/watchdog.py
 from __future__ import annotations
 
 import inspect

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml roles/**
 import importlib.util
 import re
 import shutil

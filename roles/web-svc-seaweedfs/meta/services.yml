@@ -21,13 +21,16 @@ seaweedfs:
   placement: manager
   # nocheck: single-replica
   replicas: 1
+  update_order: stop-first
   bond: 1
   enabled: true
   shared: true
   image: chrislusf/seaweedfs
-  version: "4.57"
+  version: "4.58"
   name: seaweedfs
   api_port: 8333
+  upload:
+    max_size: 0
   region: us-east-1
   workspaces:
     max: 50

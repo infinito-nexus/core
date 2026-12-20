@@ -29,18 +29,63 @@ view without subprocessing.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
+import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from utils.roles.custom import is_custom_path
+from utils.roles.custom import is_custom_path, is_external
 
 from . import PROJECT_ROOT
 from .gitignore import is_path_gitignored, load_gitignore_patterns
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator
+
+GLOB_EVENT = "passledger.glob"
+GLOB_END_EVENT = "passledger.glob.end"
+EVERY_FILE: tuple[str, ...] = ("**",)
+
+
+def glob_regex(pattern: str) -> re.Pattern[str]:
+    """
+    Args:
+        pattern: a repository-relative glob in passledger's ``covers:``
+            syntax; ``**`` crosses directories, ``*`` and ``?`` do not,
+            ``[`` is a literal character, and a trailing ``/**`` also
+            matches the path before it; a run of trailing ``/**`` counts
+            as one.
+
+    Returns:
+        The compiled, case-sensitive expression matching a whole path.
+    """
+    while pattern.endswith("/**/**"):
+        pattern = pattern[:-3]
+    out = []
+    i = 0
+    while i < len(pattern):
+        if i > 0 and pattern[i:] == "/**":
+            out.append("(?:/.*)?")
+            i += 3
+        elif pattern.startswith("**/", i):
+            out.append("(?:.*/)?")
+            i += 3
+        elif pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile(r"\A" + "".join(out) + r"\Z", re.DOTALL)
+
 
 _DEFAULT_SKIP_DIRS: frozenset[str] = frozenset(
     {
@@ -109,6 +154,7 @@ def iter_project_files(
     extensions: Iterable[str] | None = None,
     exclude_tests: bool = False,
     exclude_dirs: Iterable[str] | None = None,
+    globs: Iterable[str] = EVERY_FILE,  # nocheck: clean.default-value -- callers at **
 ) -> Iterator[str]:
     """Yield absolute paths of project files matching the filter.
 
@@ -120,12 +166,53 @@ def iter_project_files(
             Matched by path-component containment, not by prefix. E.g.
             ``exclude_dirs=("docs",)`` skips any file whose path contains a
             ``docs`` segment.
+        globs: repository-relative globs in passledger's ``covers:`` syntax
+            (:func:`glob_regex`) a path must match before
+            the other filters narrow it; announced to ``passledger observe``
+            around the walk, so a test using only these files is proposed
+            the globs instead of the whole tree.
     """
-    yield from _filtered(
-        _all_project_files(str(PROJECT_ROOT)),
+    yield from _announced(
+        tuple(globs),
+        lambda: _all_project_files(str(PROJECT_ROOT)),
         extensions=extensions,
         exclude_tests=exclude_tests,
         exclude_dirs=exclude_dirs,
+    )
+
+
+def _announced(
+    globs: tuple[str, ...],
+    walk: Callable[[], tuple[str, ...]],
+    *,
+    extensions: Iterable[str] | None,
+    exclude_tests: bool,
+    exclude_dirs: Iterable[str] | None,
+) -> Iterator[str]:
+    sys.audit(GLOB_EVENT, globs)
+    try:
+        yield from _filtered(
+            _selected(walk(), globs),
+            extensions=extensions,
+            exclude_tests=exclude_tests,
+            exclude_dirs=exclude_dirs,
+        )
+    finally:
+        sys.audit(GLOB_END_EVENT)
+
+
+def _selected(paths: tuple[str, ...], globs: tuple[str, ...]) -> Iterable[str]:
+    if "**" in globs:
+        return paths
+    root = str(PROJECT_ROOT)
+    compiled = [glob_regex(glob) for glob in globs]
+    return (
+        path
+        for path in paths
+        if any(
+            regex.match(os.path.relpath(path, root).replace(os.sep, "/"))
+            for regex in compiled
+        )
     )
 
 
@@ -221,6 +308,7 @@ def iter_project_files_with_content(
     exclude_tests: bool = False,
     exclude_dirs: Iterable[str] | None = None,
     include_catalogs: bool = False,
+    globs: Iterable[str] = EVERY_FILE,  # nocheck: clean.default-value -- callers at **
 ) -> Iterator[tuple[str, str]]:
     """Yield ``(path, content)`` for matching files; content is cached.
 
@@ -235,12 +323,14 @@ def iter_project_files_with_content(
             (:func:`is_translation_catalog`). They hold 1.2 GiB that
             ``read_text`` never caches, so every scan reading them re-reads
             all of it; only a scan whose rule concerns them opts in.
+        globs: see :func:`iter_project_files`.
     """
     root_prefix = str(PROJECT_ROOT) + os.sep
     for path in iter_project_files(
         extensions=extensions,
         exclude_tests=exclude_tests,
         exclude_dirs=exclude_dirs,
+        globs=globs,
     ):
         if (
             not include_catalogs
@@ -261,6 +351,7 @@ def iter_non_ignored_files(
     exclude_tests: bool = False,
     exclude_dirs: Iterable[str] | None = None,
     root: str | None = None,
+    globs: Iterable[str] = EVERY_FILE,  # nocheck: clean.default-value -- callers at **
 ) -> Iterator[str]:
     """Yield project files filtered through ``.gitignore``.
 
@@ -271,11 +362,15 @@ def iter_non_ignored_files(
     A path is yielded iff it survives both the in-process skip-dir
     pruning of :func:`iter_project_files` and the ``.gitignore`` match.
     The ``.gitignore`` match runs once per process over the whole walk and
-    is shared by every caller.
+    is shared by every caller. ``globs`` selects and is announced as in
+    :func:`iter_project_files`, relative to :data:`PROJECT_ROOT`.
     """
     base = str(Path(root) if root else PROJECT_ROOT)
-    yield from _filtered(
-        _non_ignored_files(str(PROJECT_ROOT), base, load_gitignore_patterns(base)),
+    yield from _announced(
+        tuple(globs),
+        lambda: _non_ignored_files(
+            str(PROJECT_ROOT), base, load_gitignore_patterns(base)
+        ),
         extensions=extensions,
         exclude_tests=exclude_tests,
         exclude_dirs=exclude_dirs,
@@ -311,9 +406,9 @@ def _non_ignored_files(
 def repository_files(*, untracked: bool = True) -> tuple[str, ...]:
     """Repository-relative POSIX paths of every file ``git ls-files`` lists.
 
-    A tracked file deleted in the worktree is left out. Git ignores the custom
-    roles an inventory pulls into ``roles/``, yet every scan checks them like
-    in-tree roles, so their files are listed as well.
+    A tracked file deleted in the worktree is left out. Git ignores the
+    external roles a pull places into ``roles/``, yet every scan checks them
+    like in-tree roles, so their files are listed as well.
 
     Args:
         untracked: also list the untracked files ``.gitignore`` does not
@@ -327,11 +422,19 @@ def repository_files(*, untracked: bool = True) -> tuple[str, ...]:
     rels = _git_files() - _git_files("--deleted")
     if untracked:
         rels.update(untracked_files())
-    rels.update(
-        rel
-        for path in iter_project_files()
-        if is_custom_path(rel := os.path.relpath(path, root).replace(os.sep, "/"))
+    roles = PROJECT_ROOT / "roles"
+    external = (
+        {entry.name for entry in roles.iterdir() if is_external(entry)}
+        if roles.is_dir()
+        else set()
     )
+    for path in iter_project_files():
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        parts = rel.split("/")
+        if is_custom_path(rel) or (
+            len(parts) > 1 and parts[0] == "roles" and parts[1] in external
+        ):
+            rels.add(rel)
     return tuple(sorted(rels))
 
 

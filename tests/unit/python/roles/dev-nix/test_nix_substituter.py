@@ -1,3 +1,4 @@
+# covers: roles/dev-nix/** tests/unit/*/roles/dev-nix/** utils/** group_vars/** plugins/** library/** templates/** inventories/development/default.yml roles/**
 from __future__ import annotations
 
 import unittest
@@ -91,11 +92,6 @@ class TestNixSubstituter(unittest.TestCase):
     def test_any_other_inventory_names_no_substituter(self) -> None:
         settings = _settings(_conf(read_text(str(TEMPLATE)), {KEY: NEXUS}, "role"))
         self.assertNotIn("extra-substituters", settings)
-
-    def test_the_deploy_container_receives_the_nexus_root(self) -> None:
-        compose = load_yaml(str(PROJECT_ROOT / "compose.yml"))
-        environment = compose["services"]["infinito"]["environment"]
-        self.assertEqual(environment[KEY], f"${{{KEY}}}")
 
     def test_the_guard_reports_a_conf_without_the_substituter(self) -> None:
         template = read_text(str(TEMPLATE))

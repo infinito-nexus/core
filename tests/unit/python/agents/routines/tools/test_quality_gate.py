@@ -1,3 +1,4 @@
+# covers: agents/routines/tools/quality_gate.py
 """Unit test: the gate verdict reads the FAILED TARGETS line of a recorded gate
 log and ignores the exit status the tee pipe reports."""
 

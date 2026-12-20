@@ -1,3 +1,4 @@
+# covers: plugins/filter/application_allowed.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

@@ -14,6 +14,25 @@ def _free_disk(mounts: list[dict], path: str) -> int:
     return int(best["size_available"]) if best else 0
 
 
+def df_mounts(output: str) -> list[dict]:
+    """``ansible_facts.mounts`` drops every filesystem whose device is no path,
+    an overlay or ZFS root among them, so a container target looked as if it
+    had no free disk at all; ``df`` lists them.
+
+    Args:
+        output: stdout of ``df -B1 --output=avail,target``, header line first.
+
+    Returns:
+        One ``mount`` and ``size_available`` mapping per filesystem.
+    """
+    mounts = []
+    for line in output.splitlines()[1:]:
+        fields = line.split(None, 1)
+        if len(fields) == 2 and fields[0].isdigit():
+            mounts.append({"mount": fields[1], "size_available": int(fields[0])})
+    return mounts
+
+
 def _on_host(raw: object, kind: str, host: str) -> bool:
     return (
         isinstance(raw, dict) and raw.get("kind") == kind and raw.get("target") == host
@@ -132,7 +151,7 @@ def agent_vm_capacity(
         free_memory: the host's free memory in bytes.
         running_memory: memory in bytes the role's own running VMs hold now;
             a redeploy gets it back, so it counts as free.
-        mounts: ``ansible_facts.mounts``.
+        mounts: the host's filesystems as ``df_mounts`` lists them.
         storage_path: the path the VM disks live under.
         pool_size: the fixed size of the storage pool the VM disks live in,
             which must hold the demand alone, as the reserve stays with
@@ -183,4 +202,5 @@ class FilterModule:
             "agent_vm_capacity": agent_vm_capacity,
             "agent_vm_problems": agent_vm_problems,
             "agent_vm_stray_targets": agent_vm_stray_targets,
+            "df_mounts": df_mounts,
         }

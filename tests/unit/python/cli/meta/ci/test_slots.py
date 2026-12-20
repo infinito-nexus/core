@@ -1,3 +1,4 @@
+# covers: default.env
 # nocheck: workflow-references  synthetic fixture workflows, not repository files
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import unittest.mock as mock
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from cli.meta.ci import chunks, slots
+from cli.meta.ci import slots
 from utils.cache.files import PROJECT_ROOT
 from utils.env.parser import parse_static_env
 
@@ -182,36 +183,27 @@ class TestChunkArithmetic(unittest.TestCase):
             self.assertEqual(slots.chunk_count(root), 1)
             self.assertEqual(slots.rows_per_sweep(root), slots.available(root))
 
+    def test_a_job_cap_below_the_reservations_fails_loudly(self) -> None:
+        with (
+            _tree() as tmp,
+            mock.patch.dict("os.environ", {**_SETTINGS, "INFINITO_CI_JOB_LIMIT": "1"}),
+            self.assertRaises(SystemExit),
+        ):
+            slots.available(Path(tmp))
+
+    def test_deploy_rows_reports_a_cap_below_the_reservations_without_aborting(
+        self,
+    ) -> None:
+        with (
+            _tree() as tmp,
+            mock.patch.dict("os.environ", {**_SETTINGS, "INFINITO_CI_JOB_LIMIT": "1"}),
+        ):
+            self.assertLessEqual(slots.deploy_rows(Path(tmp)), 0)
+
     def test_rows_per_sweep_never_exceeds_the_run_job_cap(self) -> None:
         with _tree() as tmp, mock.patch.dict("os.environ", _SETTINGS):
             root = Path(tmp)
             self.assertLessEqual(slots.rows_per_sweep(root), slots.available(root))
-
-    def test_a_job_limit_leaves_what_the_chain_does_not_reserve(self) -> None:
-        with _tree() as tmp, mock.patch.dict("os.environ", _SETTINGS):
-            root = Path(tmp)
-            self.assertEqual(
-                slots.available(root),
-                256 - slots.reserved_slots(root) - slots.entry_overhead(root),
-            )
-
-    def test_a_derived_chunk_stops_at_the_matrix_cap(self) -> None:
-        with (
-            _tree() as tmp,
-            mock.patch.dict(
-                "os.environ", {**_SETTINGS, "INFINITO_CI_CONCURRENCY": "100"}
-            ),
-        ):
-            self.assertEqual(slots.chunk_size(Path(tmp)), slots.MATRIX_CAP)
-
-    def test_an_explicit_chunk_size_stops_at_the_matrix_cap(self) -> None:
-        with (
-            _tree() as tmp,
-            mock.patch.dict(
-                "os.environ", {**_SETTINGS, "INFINITO_CI_CHUNK_SIZE": "300"}
-            ),
-        ):
-            self.assertEqual(slots.chunk_size(Path(tmp)), slots.MATRIX_CAP)
 
     def test_enterprise_concurrency_leaves_the_job_cap_as_the_only_limit(
         self,
@@ -232,64 +224,47 @@ class TestChunkArithmetic(unittest.TestCase):
             self.assertEqual(slots.chunk_count(root), 1)
             self.assertEqual(slots.rows_per_sweep(root), slots.available(root))
 
+    def test_no_chunk_outgrows_one_job_matrix(self) -> None:
+        for override in ("0", str(slots.MATRIX_JOB_CAP * 4)):
+            with (
+                self.subTest(override=override),
+                _tree() as tmp,
+                mock.patch.dict(
+                    "os.environ",
+                    {
+                        **_SETTINGS,
+                        "INFINITO_CI_CONCURRENCY": "500",
+                        "INFINITO_CI_CHUNK_SIZE": override,
+                    },
+                ),
+            ):
+                self.assertEqual(slots.chunk_size(Path(tmp)), slots.MATRIX_JOB_CAP)
 
-_UNLIMITED = {**_SETTINGS, "INFINITO_CI_JOB_LIMIT": "0"}
+    def test_a_chunk_size_override_never_reads_the_deploy_timeout(self) -> None:
+        with (
+            mock.patch.dict(
+                "os.environ", {**_SETTINGS, "INFINITO_CI_CHUNK_SIZE": "40"}
+            ),
+            mock.patch.object(slots, "waves", side_effect=SystemExit("no timeout")),
+        ):
+            self.assertEqual(slots.chunk_size(), 40)
 
-
-class TestUnlimitedBudget(unittest.TestCase):
-    def test_a_zero_job_limit_sets_no_budget(self) -> None:
-        with _tree() as tmp, mock.patch.dict("os.environ", _UNLIMITED):
-            self.assertIsNone(slots.available(Path(tmp)))
-
-    def test_every_declared_block_may_fill(self) -> None:
-        with _tree() as tmp, mock.patch.dict("os.environ", _UNLIMITED):
-            root = Path(tmp)
-            self.assertEqual(slots.chunk_count(root), slots.chunk_blocks())
-            self.assertEqual(
-                slots.rows_per_sweep(root),
-                slots.chunk_blocks() * slots.chunk_size(root),
-            )
-
-    def test_every_row_lands_in_a_chunk_within_the_matrix_cap(self) -> None:
+    def test_no_run_job_cap_fills_every_declared_block(self) -> None:
         with (
             _tree() as tmp,
             mock.patch.dict(
-                "os.environ", {**_UNLIMITED, "INFINITO_CI_CHUNK_SIZE": "300"}
+                "os.environ",
+                {
+                    **_SETTINGS,
+                    "INFINITO_CI_JOB_LIMIT": "0",
+                    "INFINITO_CI_CONCURRENCY": "500",
+                    "INFINITO_CI_CHUNK_SIZE": "0",
+                },
             ),
         ):
             root = Path(tmp)
-            plan = chunks.plan(
-                [],
-                list(range(700)),
-                size=slots.chunk_size(root),
-                blocks=slots.chunk_blocks(),
-                budget=slots.available(root),
-            )
-        self.assertEqual(sum(len(chunk) for chunk in plan), 700)
-        self.assertLessEqual(max(len(chunk) for chunk in plan), slots.MATRIX_CAP)
-
-    def test_rows_beyond_the_declared_blocks_fail_the_plan(self) -> None:
-        with _tree() as tmp, mock.patch.dict("os.environ", _UNLIMITED):
-            root = Path(tmp)
-            with self.assertRaises(SystemExit) as raised:
-                chunks.plan(
-                    [],
-                    list(range(241)),
-                    size=slots.chunk_size(root),
-                    blocks=slots.chunk_blocks(),
-                    budget=slots.available(root),
-                )
-        self.assertIn("needs 4 chunk blocks", str(raised.exception))
-
-    def test_the_table_reads_unlimited(self) -> None:
-        with (
-            _tree() as tmp,
-            mock.patch.object(slots, "PROJECT_ROOT", Path(tmp)),
-            mock.patch.dict("os.environ", _UNLIMITED),
-        ):
-            table = slots.render_matrix()
-        self.assertRegex(table, r"available\s+unlimited\n")
-        self.assertRegex(table, r"job limit \(INFINITO_CI_JOB_LIMIT\)\s+0\n")
+            self.assertEqual(slots.chunk_count(root), 3)
+            self.assertEqual(slots.rows_per_sweep(root), 3 * slots.MATRIX_JOB_CAP)
 
 
 class TestConcurrencySetting(unittest.TestCase):

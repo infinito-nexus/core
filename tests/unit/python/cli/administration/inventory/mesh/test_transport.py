@@ -1,3 +1,4 @@
+# covers: ansible.cfg group_vars/all/** inventories/development/wireguard.yml
 from __future__ import annotations
 
 import tempfile

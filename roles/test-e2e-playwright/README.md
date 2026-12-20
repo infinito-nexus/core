@@ -77,7 +77,7 @@ A tested role declares its Playwright settings under `playwright:` in its own `m
 | `timeout` | Seconds for the role's pass, for specs that legitimately outlast `test_e2e_playwright_run_timeout` |
 | `run_after` | Role names whose passes run before this role's pass. Names outside the round constrain nothing; a name that is no role, the role itself, or a cycle fails the run. |
 
-Passes run the `provides: sso` role first, then in deploy order. `lookup('playwright_order', ...)` then moves a role with `run_after` behind the roles it names and leaves every other role in place.
+Passes run the `provides: sso` role first, then in deploy order. `lookup('playwright_order', ...)` then moves a role with `run_after` behind the roles it names and leaves every other role in place. A parallel round stages in that order with one change, `lead=` the round's `PRIMARY_APPS`: the primary apps and every role they run after move right behind the first role, so the suite of the role under test, often the longest, starts once its own dependencies finished and the shorter suites fill the other slots beside it.
 
 A role whose specs wait on a long background build names every invokable role except itself, so its pass runs last and the earlier passes overlap the build:
 

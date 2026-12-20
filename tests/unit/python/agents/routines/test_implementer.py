@@ -1,3 +1,4 @@
+# covers: agents/routines/implementer.py agents/routines/tools/affected.py tests/unit/python/agents/routines/test_maintainer.py
 """Unit test: the implementer routine predicts the CI matrix size before its
 push and keeps it for the pull request text."""
 

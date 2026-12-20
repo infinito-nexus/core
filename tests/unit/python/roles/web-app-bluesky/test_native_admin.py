@@ -1,3 +1,4 @@
+# covers: roles/web-app-bluesky/** tests/unit/*/roles/web-app-bluesky/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-compose/tasks/utils/netns_request.yml
 from __future__ import annotations
 
 import json
