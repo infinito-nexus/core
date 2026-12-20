@@ -9,11 +9,15 @@
   <testsuites>
     <testsuite name="unit">
       <directory>tests/unit/php</directory>
+      <directory>roles/*/tests/unit/php</directory>
     </testsuite>
   </testsuites>
   <source>
     <include>
       <directory suffix=".php">roles</directory>
     </include>
+    <exclude>
+      <directory>roles/*/tests</directory>
+    </exclude>
   </source>
 </phpunit>

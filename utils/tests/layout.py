@@ -118,7 +118,13 @@ def role_local(match: re.Match[str]) -> str:
     if match["role"]:
         sep = match["sep"]
         return sep.join(
-            ("roles", match["role"], "tests", match["kind"], match["language"] or "python")
+            (
+                "roles",
+                match["role"],
+                "tests",
+                match["kind"],
+                match["language"] or "python",
+            )
         )
     if match["runner"]:
         return f"tests/e2e/{E2E_RUNNERS[match['runner']]}"

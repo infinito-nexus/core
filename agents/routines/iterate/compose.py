@@ -66,7 +66,7 @@ _OUTSIDE_SYNC_FILES = frozenset(
         "templates/test.env.j2",
     }
 )
-_OUTSIDE_SYNC_DIRS = ("files/test/",)
+_OUTSIDE_SYNC_DIRS = ("tests/e2e/cli/",)
 
 
 def redeploy_target(role: str, changed_paths: list[str]) -> str:

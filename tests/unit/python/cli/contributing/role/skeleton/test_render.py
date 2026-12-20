@@ -44,7 +44,7 @@ from utils.software import SOFTWARE_NAME
 
 BASE_FILES = {
     ROLE_FILE_README,
-    "files/playwright/.nocheck",
+    "tests/e2e/playwright/.nocheck",
     ROLE_FILE_PLAYWRIGHT_SPEC,
     ROLE_FILE_META_CSP,
     ROLE_FILE_META_DOMAINS,
@@ -96,7 +96,7 @@ CATALOGUE_LOOP = [
 ]
 STATIC_FILES = {
     ROLE_FILE_README,
-    "files/playwright/.nocheck",
+    "tests/e2e/playwright/.nocheck",
     ROLE_FILE_PLAYWRIGHT_SPEC,
     "files/site/style.css",
     STATIC_SOURCE,

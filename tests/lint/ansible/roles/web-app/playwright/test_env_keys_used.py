@@ -4,7 +4,7 @@ is actually consumed by at least one Playwright JS file.
 Two failure modes are collected and reported as one aggregated list:
 
 * A role ships ``templates/playwright.env.j2`` but no
-  ``files/playwright/playwright.spec.js`` next to it. The env file would render
+  ``tests/e2e/playwright/playwright.spec.js`` next to it. The env file would render
   variables that nothing in the role's spec can read — likely a
   half-finished port.
 * A specific ``KEY=`` declaration in the env file is never referenced

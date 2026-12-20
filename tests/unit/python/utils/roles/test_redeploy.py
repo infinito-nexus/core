@@ -24,7 +24,7 @@ class TestComposeRedeploy(unittest.TestCase):
                     )
 
     def test_every_shared_meta_and_test_file_takes_an_update(self) -> None:
-        for rel in [*sorted(redeploy.OUTSIDE_SYNC_FILES), "files/test/x.py"]:
+        for rel in [*sorted(redeploy.OUTSIDE_SYNC_FILES), "tests/e2e/cli/x.py"]:
             with self.subTest(rel=rel):
                 self.assertEqual(
                     redeploy.compose_redeploy(ROLE, [_path(ROLE, rel)]),
@@ -74,7 +74,7 @@ class TestSpecOnly(unittest.TestCase):
             redeploy.spec_only(
                 [
                     _path(ROLE, ROLE_FILE_PLAYWRIGHT_SPEC),
-                    _path(ROLE, "files/playwright/a.js"),
+                    _path(ROLE, "tests/e2e/playwright/a.js"),
                 ]
             )
         )

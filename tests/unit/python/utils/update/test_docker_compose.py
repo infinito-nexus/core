@@ -132,7 +132,7 @@ TRACKED = {
     "ci/registry.stack.yaml": STACK,
     f"roles/svc-x/{ROLE_FILE_META_SERVICES}": SERVICES,
     f"roles/svc-x/{ROLE_FILE_TEMPL_COMPOSE}": TEMPLATE,
-    "roles/svc-x/files/test/compose.yml": HARNESS,
+    "roles/svc-x/tests/e2e/cli/compose.yml": HARNESS,
     "roles/svc-x/files/docker-compose.yaml": HARNESS,
     "roles/svc-x/files/session.yaml": SYMFONY,
     "tests/fixtures/stack.yml": STACK,

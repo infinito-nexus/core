@@ -84,7 +84,7 @@ module.exports = [
   },
   {
     files: [
-      "roles/**/files/playwright/**/*.js",
+      "roles/**/tests/e2e/playwright/**/*.js",
       "roles/test-e2e-playwright/files/personas/**/*.js",
     ],
     plugins: { playwright },

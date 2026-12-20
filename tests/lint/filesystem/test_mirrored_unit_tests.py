@@ -1,22 +1,22 @@
 """Lint: every script a role ships has a unit test at the mirrored path.
 
 ``roles/<role>/files/<rel>`` is tested by
-``tests/unit/<lang>/roles/<role>/files/<rel>``, renamed to that language's
+``roles/<role>/tests/unit/<lang>/files/<rel>``, renamed to that language's
 framework convention. The language is read from the file's suffix, not from
 its directory, so a tree that role-files-layout exempts from ``files/<lang>/``
 - an app with its own entry point, a plugin whose import paths are fixed from
 outside - still owes a test. A ``files/<lang>/`` segment is dropped from the
 mirrored path, because ``tests/unit/python/`` already says what the file is.
 A Python test that starts a process sits at the same path below
-``tests/integration/`` instead, and counts as the mirrored test.
+``tests/integration/python/`` instead, and counts as the mirrored test.
 
 ::
 
     roles/web-app-keycloak/files/javascript/logout-panel.js
-    tests/unit/javascript/roles/web-app-keycloak/files/logout-panel.test.js
+    roles/web-app-keycloak/tests/unit/javascript/files/logout-panel.test.js
 
     roles/svc-bkp-remote-2-local/files/python/pull_specific_host.py
-    tests/unit/python/roles/svc-bkp-remote-2-local/files/test_pull_specific_host.py
+    roles/svc-bkp-remote-2-local/tests/unit/python/files/test_pull_specific_host.py
 
 Without a fixed mapping a shipped script is tested wherever its author
 happened to look, and the next person cannot tell an untested file from one
@@ -38,9 +38,8 @@ in whatever comment syntax its language uses::
 A file that has both a mirrored test and an exemption fails: the exemption
 outlived its reason and reads as "untested" to everyone after you.
 
-Test code itself is out of scope, not exempted: a ``test-*`` role, a
-``files/playwright/`` spec suite and a ``files/test/`` fixture tree are the
-tests, so requiring a test of them is circular.
+Test code itself is out of scope, not exempted: a ``test-*`` role is the
+tests, so requiring a test of it is circular.
 
 Find every exemption with::
 
@@ -55,8 +54,6 @@ import unittest
 from utils.cache.files import PROJECT_ROOT, read_text
 
 ROLES = PROJECT_ROOT / "roles"
-UNIT = PROJECT_ROOT / "tests" / "unit"
-INTEGRATION = PROJECT_ROOT / "tests" / "integration"
 RULE = "mirrored-unit-test"
 MIN_RATIONALE = 20
 
@@ -68,7 +65,6 @@ LANGUAGES = {
 }
 
 _MARKER = re.compile(rf"nocheck:\s*{RULE}\b[ \t\-:]*(?P<why>.*)")
-_TEST_TREES = frozenset({"playwright", "test"})
 
 
 def _test_name(language: str, stem: str) -> str:
@@ -88,16 +84,6 @@ def _test_name(language: str, stem: str) -> str:
     return f"{pascal}Test.php"
 
 
-def _is_test_code(role: str, directories: tuple[str, ...]) -> bool:
-    """Report whether a shipped path is itself test code.
-
-    :param role: the role directory name
-    :param directories: path segments below ``files/``, excluding the file
-    :return: ``True`` when requiring a unit test of it would be circular
-    """
-    return role.startswith("test-") or bool(_TEST_TREES.intersection(directories))
-
-
 def _shipped_scripts():
     """Yield ``(source, language, expected_test)`` for every governed script.
 
@@ -109,12 +95,12 @@ def _shipped_scripts():
                 continue
             parts = source.relative_to(ROLES).parts
             role, rel = parts[0], parts[2:]
-            if _is_test_code(role, rel[:-1]):
+            if role.startswith("test-"):
                 continue
             if rel[0] == language:
                 rel = rel[1:]
-            expected = UNIT.joinpath(
-                language, "roles", role, "files", *rel[:-1]
+            expected = ROLES.joinpath(
+                role, "tests", "unit", language, "files", *rel[:-1]
             ) / _test_name(language, source.stem)
             yield source, language, expected
 
@@ -127,7 +113,8 @@ def _tested(language: str, expected) -> bool:
     """
     if expected.is_file() or language != "python":
         return expected.is_file()
-    return (INTEGRATION / expected.relative_to(UNIT / "python")).is_file()
+    role, _, _, _, *rest = expected.relative_to(ROLES).parts
+    return ROLES.joinpath(role, "tests", "integration", "python", *rest).is_file()
 
 
 def _exemption(source):

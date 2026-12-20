@@ -131,7 +131,9 @@ class TestRetarget(unittest.TestCase):
 
     def test_rewrites_e2e_dirs_spelled_as_segments(self):
         self.assertEqual(
-            self.rewrite('ROOT / "files" / "test" / "probe.py", ("files", "playwright")'),
+            self.rewrite(
+                'ROOT / "files" / "test" / "probe.py", ("files", "playwright")'
+            ),
             'ROOT / "tests" / "e2e" / "cli" / "probe.py", ("tests", "e2e", "playwright")',
         )
 

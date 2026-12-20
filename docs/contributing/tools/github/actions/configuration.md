@@ -35,7 +35,7 @@ printed by a task that echoes its own arguments.
 
 An unset key is not an error. The provider's route stays unpublished, the
 gateway serves whatever local backend the round deploys, and
-[the litellm CLI test](../../../../../roles/svc-ai-litellm/files/test/probe.py)
+[the litellm CLI test](../../../../../roles/svc-ai-litellm/tests/e2e/cli/probe.py)
 asserts the absence rather than skipping.
 
 They travel as `INFINITO_API_OPENAI_KEY`, `INFINITO_API_ANTHROPIC_KEY` and

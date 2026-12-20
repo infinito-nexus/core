@@ -38,7 +38,7 @@ _SANCTIONED = frozenset(
         ("utils/i18n/extract.py", "role_messages"),
         ("utils/i18n/extract.py", "rbac_messages"),
         (
-            "tests/unit/python/roles/web-svc-logout/test_readme_backchannel_table.py",
+            "roles/web-svc-logout/tests/unit/python/test_readme_backchannel_table.py",
             "setUp",
         ),
     }

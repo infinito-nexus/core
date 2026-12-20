@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
-SPEC_GLOB = "*/files/playwright/*.js"
+SPEC_GLOB = "*/tests/e2e/playwright/*.js"
 
 
 class Triggered(NamedTuple):

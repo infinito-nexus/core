@@ -73,7 +73,7 @@ class TestPullRequestScope(unittest.TestCase):
     def test_static_test_change_runs_ci_without_deploy(self):
         files_json = """\
 [
-  {"filename":"tests/unit/python/roles/test-e2e-playwright/test_spec_secrets_masking.py"},
+  {"filename":"roles/test-e2e-playwright/tests/unit/python/test_spec_secrets_masking.py"},
   {"filename":"tests/lint/README.md"}
 ]
 """

@@ -92,9 +92,9 @@ DECLARATION_KEY = "header_trust"
 DECLARATION_FIELDS: frozenset[str] = frozenset({"proxy_secret", "switch", "files"})
 
 _RULE = "header-trust"
-_SKIPPED_PARTS = ("/files/playwright/", "/__pycache__/")
+_SKIPPED_PARTS = ("/tests/e2e/playwright/", "/__pycache__/")
 _SKIPPED_NAMES = frozenset({"playwright.env.j2"})
-_NON_TRUSTING_PARTS = ("/files/playwright/", "/test/", "/tests/")
+_NON_TRUSTING_PARTS = ("/tests/e2e/playwright/", "/test/", "/tests/")
 _COMMENT_LINE = re.compile(r"^\s*(?:#|//|/\*|\*|\{#|<!--|;)")
 _BLANKING = re.compile(r"proxy_set_header\s+\S+\s+\"\"\s*;")
 

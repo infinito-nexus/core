@@ -53,7 +53,7 @@ _OUTSIDE_SYNC_FILES = {
     ROLE_FILE_META_TESTS,
     "templates/test.env.j2",
 }
-_OUTSIDE_SYNC_DIRS = ("files/test/",)
+_OUTSIDE_SYNC_DIRS = ("tests/e2e/cli/",)
 _ROLE_LOCAL = (
     _ROLE_TASKS_MAIN,
     f"roles/{_ROLE}/templates/app.ini.j2",

@@ -56,7 +56,7 @@ The role deploys end-to-end on the project's reference distribution and is cover
 A role tagged `alpha`:
 
 - MUST deploy cleanly via `make compose-deploy mode=reinstall` against the reference distribution.
-- MUST ship `templates/playwright.env.j2` and `files/playwright/playwright.spec.js`, with at least one assertion that covers the role's canonical landing surface.
+- MUST ship `templates/playwright.env.j2` and `tests/e2e/playwright/playwright.spec.js`, with at least one assertion that covers the role's canonical landing surface.
 - MUST be exercised by the matrix-deploy on every run outside upstream `main` under the default envelope; upstream `main` deploys only the production stages by default.
 - MAY have known minor issues documented in its `README.md` or in an open issue.
 

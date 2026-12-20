@@ -239,7 +239,7 @@ design:
   enabled: "{{ 'web-svc-design' in group_names }}"
   shared: "{{ 'web-svc-design' in group_names }}"
 # nocheck: dynamic-flag
-# nocheck: playwright-service-flag - carries the login-method script of templates/javascript.js.j2, whose effect files/playwright/test-login-methods.js asserts
+# nocheck: playwright-service-flag - carries the login-method script of templates/javascript.js.j2, whose effect tests/e2e/playwright/test-login-methods.js asserts
 javascript:
   bond: 1
   enabled: true # nocheck: dynamic-flag

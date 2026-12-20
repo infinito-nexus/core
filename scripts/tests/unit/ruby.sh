@@ -14,10 +14,10 @@ bash scripts/install/ruby.sh
 
 suite="tests/unit/ruby"
 
-mapfile -t tests < <(find "${suite}" -name '*_test.rb' | sort)
+mapfile -t tests < <(find "${suite}" roles -name '*_test.rb' \( -path "${suite}/*" -o -path 'roles/*/tests/unit/ruby/*' \) | sort)
 
 if ((${#tests[@]} == 0)); then
-	printf 'ERROR test-unit-ruby: no Ruby unit tests in %s\n' "${suite}" >&2
+	printf 'ERROR test-unit-ruby: no Ruby unit tests in %s or roles/*/tests/unit/ruby\n' "${suite}" >&2
 	exit 1
 fi
 

@@ -61,7 +61,7 @@ OUTSIDE_SYNC_FILES = frozenset(
         TEST_ENV_TEMPLATE,
     }
 )
-OUTSIDE_SYNC_DIRS = ("files/test/",)
+OUTSIDE_SYNC_DIRS = ("tests/e2e/cli/",)
 NO_DEPLOY_PREFIXES = ("tests/",)
 NO_DEPLOY_SUFFIXES = (".md", ".rst")
 SPEC_DIRS = (ROLE_FILE_PLAYWRIGHT_SPEC.rpartition("/")[0] + "/",)

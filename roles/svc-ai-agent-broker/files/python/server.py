@@ -1,4 +1,4 @@
-# nocheck: mirrored-unit-test - builds its engine, agents and access clients from the environment at import and is exercised end to end by files/test/test.sh
+# nocheck: mirrored-unit-test - builds its engine, agents and access clients from the environment at import and is exercised end to end by tests/e2e/cli/test.sh
 """
 Environment:
     BROKER_PORT:              port to listen on.

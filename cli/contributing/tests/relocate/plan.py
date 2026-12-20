@@ -94,5 +94,3 @@ def retargeter(roles: frozenset[str]) -> Callable[[str], str]:
     """
     pattern = old_reference(roles)
     return lambda text: pattern.sub(role_local, text)
-
-
