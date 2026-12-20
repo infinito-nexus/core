@@ -37,6 +37,7 @@ A role tagged `planned`:
 - MUST appear in [docs/](../..) or in a referenced requirement so the intent is discoverable.
 - MUST NOT have a working `tasks/` tree.
 - MAY have stub `meta/` files.
+- Is skipped by the version updaters: CI never deploys it, so no update PR could prove a bump (see [cli/contributing/update](../../../../../cli/contributing/update/README.md)).
 
 ### pre-alpha 🧪
 
@@ -48,6 +49,7 @@ A role tagged `pre-alpha`:
 - MUST have a `tasks/main.yml` and the minimum role-meta layout from [layout.md](layout.md).
 - MAY ship without `templates/playwright.env.j2`.
 - MUST NOT be added to any deploy matrix that gates a release.
+- Is skipped by the version updaters: CI never deploys it, so no update PR could prove a bump. Its pins move again once it reaches `alpha`.
 
 ### alpha 🐣
 
