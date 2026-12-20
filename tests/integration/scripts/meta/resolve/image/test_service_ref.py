@@ -21,11 +21,13 @@ STRIPPED = (
     "GITHUB_REPOSITORY",
     "REPO_PREFIX",
     "INFINITO_IMAGE_REPOSITORY",
+    "INFINITO_GHCR_MIRROR_REPOSITORY",
 )
 GITHUB = {
     "GITHUB_REPOSITORY": "Acme/Core",
     "GITHUB_REPOSITORY_OWNER": "Acme",
     "INFINITO_GHCR_MIRROR_PREFIX": "mirror",
+    "INFINITO_GHCR_MIRROR_REPOSITORY": "",
 }
 FAKE_DOCKER = Path(__file__).parent / "fixtures" / "docker.sh"
 

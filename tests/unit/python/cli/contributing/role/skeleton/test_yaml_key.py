@@ -1,3 +1,4 @@
+# covers: cli/contributing/role/skeleton/render.py utils/cache/yaml.py
 from __future__ import annotations
 
 import unittest
