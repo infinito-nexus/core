@@ -34,10 +34,12 @@ if os.environ.get("STUB_FAIL_LINKS") and args[0] == "get" and args[1].endswith(
 if os.environ.get("STUB_FAIL_RESET") and args[1].endswith("/reset-password"):
     json.dump(state, open(state_path, "w"))
     sys.exit(1)
-marks ={{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
+marks = {{k.split(".", 1)[1]: v for k, v in fields.items() if k.startswith("attributes.")}}
 path = args[1].split("/")
 owner = next((u for u in state["users"] if len(path) > 2 and u["id"] == path[1]), None)
-if owner is not None and path[2] == "logout":
+if args[0] == "get" and path[0] == "realms":
+    print(os.environ.get("STUB_REGISTRATION", "false"))
+elif owner is not None and path[2] == "logout":
     owner["sessions"] = 0
 elif owner is not None and path[2] == "federated-identity" and args[0] == "get":
     print("\\n".join(owner.get("links", [])))
@@ -52,7 +54,8 @@ elif args[:2] == ["get", "users"]:
         if all(held.get(k) == v for k, v in wanted.items()) and (
             (user["username"] == name) if exact else (name in user["username"])
         ):
-            print(",".join([user["id"], user["username"], user["email"]]))
+            verified = str(user.get("emailVerified", False)).lower()
+            print(",".join([user["id"], user["username"], user["email"], verified]))
 elif args[:2] == ["create", "users"]:
     state["users"].append(
         {{"id": "{NEW_ID}", "username": fields["username"], "email": fields["email"],
@@ -247,6 +250,44 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
             [disable, reset, unlink, logout, mark],
         )
         self.assertIn(f"attributes.{MARK}=true", steps[mark])
+        self.assertEqual(sum("reset-password" in s for s in steps), 1)
+
+    def test_an_unverified_account_is_refused_while_registration_is_open(
+        self,
+    ) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "sessions": 2,
+                "links": ["github"],
+            }
+        ]
+        result, calls = self._run(users, STUB_REGISTRATION="true")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing to adopt", result.stderr)
+        self.assertEqual(self._touched(calls), [])
+        self.assertEqual(self.users[0]["links"], ["github"])
+        self.assertFalse(self._marked(BIBER_ID))
+
+    def test_a_verified_account_is_adopted_while_registration_is_open(
+        self,
+    ) -> None:
+        users = [
+            {
+                "id": BIBER_ID,
+                "username": "biber",
+                "email": "b@x.org",
+                "emailVerified": True,
+                "sessions": 2,
+                "links": ["github"],
+            }
+        ]
+        result, _ = self._run(users, STUB_REGISTRATION="true")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.users[0]["links"], [])
+        self.assertTrue(self._marked(BIBER_ID))
 
     def test_a_failing_password_reset_leaves_the_adopted_account_locked(
         self,

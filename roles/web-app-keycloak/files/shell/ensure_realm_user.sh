@@ -54,7 +54,7 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   CREDENTIAL="$(cat)"
 
   find_user() {
-    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email --format csv --noquotes \
+    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email,emailVerified --format csv --noquotes \
       | awk -F, -v u="$USERNAME" "!found && tolower(\$1) ~ /^[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+-[0-9a-f]+\$/ && tolower(\$2) == tolower(u) { print; found = 1 }"
   }
 
@@ -72,6 +72,13 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
     if [ "$(printf "%s" "$EXISTING_EMAIL" | tr "[:upper:]" "[:lower:]")" != "$(printf "%s" "$EMAIL" | tr "[:upper:]" "[:lower:]")" ]; then
       echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: it lacks the $MANAGED marker and its email does not match the inventory email" >&2
       exit 1
+    fi
+    if [ "$(printf "%s" "$ROW" | cut -d, -f4)" != true ]; then
+      REGISTRATION="$($KCADM get "realms/$REALM" --fields registrationAllowed --format csv --noquotes)"
+      if [ "$REGISTRATION" != false ]; then
+        echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: its email is unverified and the realm allows self-registration; verify the account and set $MANAGED=true on it, or delete it" >&2
+        exit 1
+      fi
     fi
     ADOPTED=true
   fi
