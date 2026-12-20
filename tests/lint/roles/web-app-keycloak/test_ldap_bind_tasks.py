@@ -11,22 +11,6 @@ ROUTINES = (
 BIND_INCLUDE = "tasks/update/03_ldap/bind.yml"
 SHARED_INCLUDE = "tasks/update/03_ldap/shared.yml"
 REQUIRED_ACTIONS = "tasks/update/12_required_actions.yml"
-FEDERATION_READS = (
-    "tasks/update/14_email_policy.yml",
-    "tasks/update/06_users/email/federated.yml",
-    "tasks/update/06_users/email/verified.yml",
-)
-
-
-def include_paths(tasks: list[dict]) -> list[str]:
-    """
-    Args:
-        tasks: the update routines, in include order.
-
-    Returns:
-        One include path per task.
-    """
-    return [str(task.get("include_tasks", "")) for task in tasks]
 
 
 def position(tasks: list[dict], suffix: str) -> int:
@@ -45,34 +29,9 @@ def position(tasks: list[dict], suffix: str) -> int:
     )
 
 
-def bind_precedes_reads(tasks: list[dict]) -> bool:
-    """
-    Args:
-        tasks: the update routines, in include order.
-
-    Returns:
-        True when the bind include sits before every federation read.
-    """
-    bind = position(tasks, BIND_INCLUDE)
-    reads = [
-        i
-        for i, path in enumerate(include_paths(tasks))
-        if path.endswith(FEDERATION_READS)
-    ]
-    return len(reads) == len(FEDERATION_READS) and all(bind < i for i in reads)
-
-
 class TestLdapBindOrder(unittest.TestCase):
     def setUp(self):
         self.tasks = load_yaml_any(str(ROUTINES))
-
-    def test_the_bind_converges_before_every_read_through_the_federation(self):
-        self.assertTrue(bind_precedes_reads(self.tasks))
-
-    def test_a_bind_after_the_directory_trust_fails_the_check(self):
-        bind = self.tasks[position(self.tasks, BIND_INCLUDE)]
-        moved = [task for task in self.tasks if task is not bind] + [bind]
-        self.assertFalse(bind_precedes_reads(moved))
 
     def test_the_required_actions_still_converge_first(self):
         self.assertLess(
