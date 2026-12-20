@@ -36,14 +36,7 @@ is_markdown_or_rst() {
 }
 
 is_static_test_path() {
-	case "$1" in
-	tests/* | roles/*/tests/unit/* | roles/*/tests/integration/* | roles/*/tests/lint/* | roles/*/tests/external/*)
-		return 0
-		;;
-	*)
-		return 1
-		;;
-	esac
+	[[ $1 =~ ^(tests|roles/[^/]+/tests/(unit|integration|lint|external))/ ]]
 }
 
 scope="full"

@@ -91,6 +91,16 @@ class TestPullRequestScope(unittest.TestCase):
         _, outputs = self._run_script(files_json=files_json)
         self.assertEqual(outputs["deploy"], "true")
 
+    def test_a_role_file_under_a_nested_tests_folder_keeps_the_deploy(self):
+        for path in (
+            "roles/web-app-foo/templates/tests/unit/app.conf.j2",
+            "roles/web-app-foo/files/tests/integration/hook.sh",
+            "roles/web-app-foo/tests/e2e/tests/unit/spec.js",
+        ):
+            with self.subTest(path=path):
+                _, outputs = self._run_script(files_json=f'[{{"filename":"{path}"}}]')
+                self.assertEqual(outputs["deploy"], "true")
+
     def test_a_role_change_beside_a_test_change_keeps_the_deploy(self):
         files_json = """\
 [
