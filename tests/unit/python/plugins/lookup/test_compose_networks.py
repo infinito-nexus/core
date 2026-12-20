@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml plugins/filter/merge/__init__.py plugins/filter/merge/with_defaults.py plugins/lookup/** roles/** utils/cache/addons.py utils/cache/applications.py utils/cache/carrier.py utils/cache/domains.py utils/cache/reset.py utils/cache/role_config.py utils/cache/schema_credentials.py utils/cache/tokens.py utils/cache/users/__init__.py utils/cache/users/accounts.py utils/cache/users/email_policy.py utils/cache/users/forwards.py utils/cache/users/placeholders.py utils/cache/users/reservations.py utils/cache/users/scope.py utils/cache/variants.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/mail/__init__.py utils/mail/policy.py utils/mail/provider.py utils/manager/credential_key.py utils/roles/applications/mcp.py utils/roles/applications/services/database.py
 """Unit tests for plugins/lookup/compose_networks.py.
 
 Mocks the Ansible-side machinery (loader, lookup_loader, templar,
@@ -179,6 +180,42 @@ class TestComposeNetworksLookup(unittest.TestCase):
             self.assertRaisesRegex(AnsibleError, "NETWORK_ULA_PREFIX"),
         ):
             lm.run([], variables=vars_)
+
+    def test_the_daemon_mtu_reaches_the_renderer(self):
+        for daemon_mtu, expected in (
+            ("1400", 1400),
+            (1400, 1400),
+            (None, None),
+            (0, None),
+        ):
+            vars_ = {
+                "application_id": "web-app-x",
+                "DEPLOYMENT_MODE": "compose",
+                "NETWORK_IP_FAMILIES": ["ipv4"],
+                "NETWORK_ULA_PREFIX": "",
+            }
+            if daemon_mtu is not None:
+                vars_["SYS_DOCKER_DAEMONM_MTU"] = daemon_mtu
+            lm = _make_lookup(vars_)
+            with (
+                self.subTest(daemon_mtu=daemon_mtu),
+                mock.patch(
+                    "utils.networks.lookup_context.build_service_registry_from_applications",
+                    return_value={},
+                ),
+                mock.patch(
+                    "utils.networks.lookup_context.lookup_loader"
+                ) as loader_mock,
+                mock.patch(
+                    "plugins.lookup.compose_networks.render_compose_networks",
+                    return_value="RENDERED",
+                ) as render_mock,
+            ):
+                loader_mock.get.return_value = mock.MagicMock(
+                    run=lambda *_a, **_k: [""]
+                )
+                lm.run([], variables=vars_)
+                self.assertEqual(render_mock.call_args.kwargs["bridge_mtu"], expected)
 
     def test_lookup_closures_pass_arguments_in_expected_order(self):
         """config_lookup.run([app, path, default]) and

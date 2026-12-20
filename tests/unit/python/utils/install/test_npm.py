@@ -1,3 +1,4 @@
+# covers: utils/install/npm.py
 """Unit tests for :mod:`utils.install.npm`."""
 
 from __future__ import annotations

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 import unittest.mock
@@ -35,6 +36,25 @@ class TestOverTheRelease(unittest.TestCase):
             run.call_args.args[0], ["python3", "-m", "utils.tests.swarm.write.extras"]
         )
         self.assertEqual(run.call_args.kwargs["env"]["OUT_PATH"], "/tmp/x.yml")
+
+
+class TestSwarmProvisionPayload(unittest.TestCase):
+    @unittest.mock.patch.object(prepare, "run_step", return_value=0)
+    def test_the_vars_payload_keeps_its_declared_key_order(self, run):
+        canonical = {"web": "multi.example", "provider": "provider.multi.example"}
+        prepare._provision(
+            app_id="web-app-multi",
+            inv_dir="/inv",
+            round_variants={"web-app-multi": 1},
+            vars_payload={
+                "applications": {"web-app-multi": {"domains": {"canonical": canonical}}}
+            },
+        )
+        payload = json.loads(run.call_args.kwargs["env"]["INFINITO_VARS_PAYLOAD"])
+        self.assertEqual(
+            list(payload["applications"]["web-app-multi"]["domains"]["canonical"]),
+            ["web", "provider"],
+        )
 
 
 if __name__ == "__main__":

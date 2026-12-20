@@ -73,7 +73,7 @@ def swarm_networks(
     Args:
         networks: ``docker network inspect`` objects of every network on the host.
         relocatable: the networks
-            :func:`utils.networks.ownership.relocatable_networks` returns for
+            :func:`utils.preflight.networks.relocatable_networks` returns for
             the host.
         replace_gateway: whether the host's ``docker_gwbridge`` is removed,
             which needs every container on a swarm network of the host gone.

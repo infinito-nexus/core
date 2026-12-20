@@ -4,6 +4,7 @@ import importlib.util
 import socket
 import threading
 import unittest
+import unittest.mock as mock
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
@@ -63,6 +64,29 @@ class TestServer(unittest.TestCase):
         except OSError as exc:
             self.skipTest(f"no IPv6 loopback here: {exc}")
         self.assertEqual(ipv6, 204)
+
+
+class TestServe(unittest.TestCase):
+    def test_serve_binds_the_address_and_port_the_environment_names(self):
+        module = load()
+        env = {"ADAPTER_HOST": "::", "ADAPTER_PORT": "8080"}
+        with (
+            mock.patch.dict("os.environ", env),
+            mock.patch.object(module, "Server") as server,
+        ):
+            module.serve(_Ok)
+        server.assert_called_once_with("::", 8080, _Ok)
+        server.return_value.serve_forever.assert_called_once_with()
+
+    def test_serve_refuses_a_missing_bind_address(self):
+        module = load()
+        with (
+            mock.patch.dict("os.environ", {"ADAPTER_PORT": "8080"}, clear=True),
+            mock.patch.object(module, "Server") as server,
+            self.assertRaises(KeyError),
+        ):
+            module.serve(_Ok)
+        server.assert_not_called()
 
 
 if __name__ == "__main__":

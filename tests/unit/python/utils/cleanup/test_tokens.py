@@ -1,3 +1,4 @@
+# covers: utils/cache/yaml.py utils/cleanup/tokens.py
 """Unit tests for `utils.cleanup.tokens` (token-store wipe helper)."""
 
 from __future__ import annotations

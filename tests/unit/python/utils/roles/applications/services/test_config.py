@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 """Unit tests for resolve_service_config (consumer-override -> provider-native)."""
 
 from __future__ import annotations

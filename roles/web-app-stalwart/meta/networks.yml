@@ -2,5 +2,10 @@
 meshes: []
 local:
   index: 223
+overlay:
+  modes: [compose, swarm]
+  topology: shared_net
+  consumer:
+    key: email
 ipv6:
   state: verified

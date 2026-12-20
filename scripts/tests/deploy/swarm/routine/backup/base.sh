@@ -137,7 +137,10 @@ SRC_REL="$(dirname "${MARKER_REL}")"
 echo "    marker captured on ${SRC_HOST} at ${MARKER_REL}"
 VOL_MARKER_REL=""
 if [ "${SRC_HOST}" != "${MGR}" ]; then
-	_vol_marker="$(docker exec "${MGR}" find "${DIR_BACKUPS}/${MGR_MID}/${VOLUME_REPO}" -type f -name "${DR_MARKER}" -path "*/${BACKUP_NFS_VOLUME}/files/${DR_MARKER}" 2>/dev/null | sort | tail -1 || true)"
+	_vol_marker="$(docker exec "${MGR}" find "${DIR_BACKUPS}/${MGR_MID}/${VOLUME_REPO}" -type f -name "${DR_MARKER}" -path "*/${BACKUP_NFS_VOLUME}/files/${DR_MARKER}" 2>/dev/null |
+		awk -v repo="${DIR_BACKUPS}/${MGR_MID}/${VOLUME_REPO}/" -v since="${DRILL_START_TS}" \
+			'index($0, repo) == 1 { gen = substr($0, length(repo) + 1); sub(/\/.*/, "", gen); if (gen "" >= since "") print }' |
+		sort | tail -1 || true)"
 	[ -n "${_vol_marker}" ] && VOL_MARKER_REL="${_vol_marker#"${DIR_BACKUPS}"/}"
 fi
 
@@ -218,7 +221,7 @@ if ! docker exec "${BACKUP_NODE}" bash "${TRIGGER_UNITS}" 'svc-bkp-local-2-devic
 	echo "FAILURE: local-2-device unit missing or failed on ${BACKUP_NODE} (role not deployed?)"
 	exit 1
 fi
-if ! docker exec "${BACKUP_NODE}" find "${DEV_DEST}" -name "${DR_MARKER}" 2>/dev/null | grep -q .; then
+if ! docker exec "${BACKUP_NODE}" sh -c "find '${DEV_DEST}' -name '${DR_MARKER}' -print -quit 2>/dev/null | grep -q ."; then
 	echo "FAILURE: marker missing on the encrypted USB after the unit sync (expected under ${DEV_DEST})"
 	docker exec "${BACKUP_NODE}" find "${DEV_MOUNT}" -maxdepth 5 2>/dev/null || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 	exit 1

@@ -1,0 +1,5 @@
+---
+local:
+  index: 245
+ipv6:
+  state: pending

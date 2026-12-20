@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 # tests/unit/python/cli/meta/roles/applications/resolution/combined/test_tree.py
 from __future__ import annotations
 

@@ -5,7 +5,6 @@ entity_name: "{{ application_id | entity_name }}"
 container_port: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 
 MATTERMOST_DATABASE_DSN: "{{ lookup('database', application_id, 'url_full') }}?sslmode=disable&connect_timeout={{ lookup('config', application_id, 'services.mattermost.timeouts.database_connect_seconds') }}"
-MATTERMOST_LOG_LEVEL: "{{ 'DEBUG' if MODE_DEBUG | bool else lookup('config', application_id, 'services.mattermost.log_level') | upper }}"
 MATTERMOST_DB_MAX_OPEN: "{{ lookup('config', application_id, 'services.mattermost.database_pool.max_open') }}"
 MATTERMOST_DB_MAX_IDLE: "{{ lookup('config', application_id, 'services.mattermost.database_pool.max_idle') }}"
 
@@ -20,18 +19,18 @@ MATTERMOST_BUILD_DIR: "{{ lookup('container', application_id, 'directories.insta
 MATTERMOST_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 MATTERMOST_MMCTL: "{{ lookup('config', application_id, 'services.mattermost.mmctl') }}"
 
-MATTERMOST_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') }}"
+MATTERMOST_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.mattermost.login.method.sso.enabled') | bool }}"
+MATTERMOST_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.mattermost.login.method.native.enabled') | bool }}"
+MATTERMOST_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.mattermost.login.method.registration.enabled') | bool }}"
 
 MATTERMOST_ADDONS_ENABLED: "{{ lookup('config', application_id, 'addons') | dict2items | selectattr('value.enabled', 'true') | list }}"
 
-MATTERMOST_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
-MATTERMOST_SITE_NAME_MAX_LENGTH: 30
-MATTERMOST_DESIGN_TITLE: "{{ lookup('design', application_id).title[:MATTERMOST_SITE_NAME_MAX_LENGTH] if MATTERMOST_DESIGN_ENABLED | bool and lookup('design', application_id).title
-  is string else '' }}"
+MATTERMOST_SETTINGS: "{{ lookup('form_values', application_id, 'settings') }}"
+MATTERMOST_DESIGN_TITLE: "{{ MATTERMOST_SETTINGS.mm_teamsettings_sitename | default('') }}"
 
 MATTERMOST_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') | bool }}"
 MATTERMOST_LITELLM_BASE_URL: "{{ LITELLM_OPENAI_BASE_LOCAL_URL }}"
-MATTERMOST_LITELLM_API_KEY: "{{ lookup('config', application_id, 'secrets.credentials.litellm_api_key') }}"
+MATTERMOST_LITELLM_API_KEY: "{{ lookup('litellm_api_key', application_id) }}"
 MATTERMOST_LITELLM_SERVICE_ID: infinito-litellm
 MATTERMOST_LITELLM_BOT_ID: infinito-litellm-agent
 MATTERMOST_LITELLM_BOT_NAME: agent
@@ -76,7 +75,6 @@ MATTERMOST_MCP_PORT: "{{ lookup('config', application_id, 'services.mattermostmc
 MATTERMOST_MCP_INSTANCE_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'mcp'] | path_join }}"
 MATTERMOST_MCP_UPSTREAM_PATH: "{{ lookup('config', application_id, 'mcp.adapter.upstream_path') }}"
 MATTERMOST_MCP_UPSTREAM_URL: "http://{{ MATTERMOST_CONTAINER }}:{{ container_port }}{{ MATTERMOST_MCP_UPSTREAM_PATH }}"
-MATTERMOST_MCP_BEARER: "{{ lookup('config', application_id, 'secrets.credentials.mcp_bearer') }}"
 MATTERMOST_MCP_CONTRACT:
   upstream_kind: mcp
   provider: "{{ application_id }}"

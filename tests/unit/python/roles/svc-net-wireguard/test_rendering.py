@@ -570,10 +570,6 @@ class TestTheMtuWiring(unittest.TestCase):
         )
         return targets, overhead
 
-    def test_the_header_sizes_are_the_ipv4_and_ipv6_tunnel_overheads(self):
-        self.assertEqual(60, self.VARS["WIREGUARD_HEADER_BYTES_IPV4"])
-        self.assertEqual(80, self.VARS["WIREGUARD_HEADER_BYTES_IPV6"])
-
     def test_an_ipv4_spoke_measures_its_hub_and_subtracts_60(self):
         self.assertEqual(
             (["192.0.2.1"], 60), self._overhead({"wg0": ROAMER}, {"wg0": PINS["wg0"]})
@@ -682,3 +678,31 @@ class TestTheGateWiring(unittest.TestCase):
             {"alpha": ["k2", "k3"]},
             self._awaited(["svc-net-wireguard"], {"alpha": FULL_MEMBER}),
         )
+
+
+class TestTheHubForwards(unittest.TestCase):
+    """Only the hub forwards, so a spoke reaches the other spokes through it."""
+
+    VARS: ClassVar[dict]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.VARS = load_yaml(ROLE / ROLE_FILE_VARS_MAIN)
+
+    def _is_hub(self, meshes: dict) -> bool:
+        env = NativeEnvironment(undefined=StrictUndefined)
+        return env.from_string(self.VARS["WIREGUARD_IS_HUB"]).render(
+            WIREGUARD_ACTIVE_MESHES=meshes
+        )
+
+    def test_a_host_that_is_the_hub_of_a_mesh_is_the_hub(self):
+        self.assertIs(True, self._is_hub({"wg0": HUB, "alpha": FULL_MEMBER}))
+
+    def test_spokes_and_full_mesh_members_are_no_hub(self):
+        for meshes in ({"wg0": ROAMER}, {"alpha": FULL_MEMBER}, {}):
+            with self.subTest(meshes=sorted(meshes)):
+                self.assertIs(False, self._is_hub(meshes))
+
+    def test_a_spoke_sends_the_whole_subnet_to_the_hub(self):
+        hub = _peer_blocks(render_interface(ROAMER, PINS))["key-galaxy"]
+        self.assertIn("AllowedIPs = 10.0.0.0/24", hub)

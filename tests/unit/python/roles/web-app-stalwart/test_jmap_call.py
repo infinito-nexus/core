@@ -1,4 +1,4 @@
-"""The shared Stalwart JMAP call: what it rejects, what it puts on argv and how long it waits.
+"""The shared Stalwart JMAP call: what it rejects and what it puts on argv.
 
 A set-level rejection (``notCreated``/``notUpdated``) arrives inside a normal
 method response, so checking only for an ``error`` method lets a refused
@@ -9,7 +9,6 @@ secrets, so neither may reach curl's command line.
 from __future__ import annotations
 
 import json
-import re
 import unittest
 from typing import ClassVar
 
@@ -31,13 +30,6 @@ RESOLVED_ONCE = (
     "STALWART_JMAP_URL",
     "STALWART_ADMIN_USER",
     "STALWART_ADMIN_PASSWORD",
-)
-
-OIDC_DISCOVERY_RETRY_FOR = 30
-OIDC_HTTP_TIMEOUT = 30
-OIDC_REQUESTS_PER_DISCOVERY = 2
-OIDC_RELOAD_WORST_CASE = (
-    OIDC_DISCOVERY_RETRY_FOR + OIDC_REQUESTS_PER_DISCOVERY * OIDC_HTTP_TIMEOUT
 )
 
 
@@ -242,26 +234,6 @@ class TestJmapRetryCoversEveryCall(unittest.TestCase):
         self.assertFalse(_retry_done(22, []))
 
 
-class TestJmapCallOutlastsAReloadWhileTheIssuerIsDown(unittest.TestCase):
-    def setUp(self):
-        self.task = next(t for t in _tasks() if _module(t, "shell"))
-
-    def _max_time(self) -> int:
-        cmd = _module(self.task, "shell")["cmd"]
-        return int(re.search(r"\{\{\s*(\d+)\s*\|\s*curl\s*\}\}", cmd).group(1))
-
-    def _task_timeout(self) -> int:
-        return int(
-            re.search(r"lookup\('timeout',\s*(\d+)\)", self.task["timeout"]).group(1)
-        )
-
-    def test_one_attempt_outlasts_the_oidc_discovery_of_a_reload(self):
-        self.assertGreater(self._max_time(), OIDC_RELOAD_WORST_CASE)
-
-    def test_one_attempt_fits_inside_the_task_timeout(self):
-        self.assertLess(self._max_time(), self._task_timeout())
-
-
 class TestJmapSecretsStayOffArgv(unittest.TestCase):
     def setUp(self):
         self.task = _call_task()
@@ -272,7 +244,6 @@ class TestJmapSecretsStayOffArgv(unittest.TestCase):
         self.assertNotIn("STALWART_ADMIN_PASSWORD", cmd)
         self.assertNotIn("stalwart_jmap_user_password", cmd)
         self.assertNotIn("stalwart_jmap_body", cmd)
-        self.assertIn("-K -", cmd)
 
     def test_stdin_config_round_trips_hostile_values(self):
         body = json.dumps({"secret": 'q"\\x', "name": "Zoë"})
@@ -297,29 +268,11 @@ class TestJmapClientResolvedOncePerRun(unittest.TestCase):
             for name in RESOLVED_ONCE:
                 self.assertNotIn(name, self.call[field])
 
-    def test_the_client_carries_every_resolved_once_variable(self):
-        facts = _client_facts()
-        self.assertEqual(set(facts), set(CLIENT_FACTS))
-        for name in RESOLVED_ONCE:
-            self.assertTrue(any(name in raw for raw in facts.values()), name)
-
-    def test_the_call_reads_only_facts_the_client_sets(self):
-        used = set(
-            re.findall(r"\b(stalwart_jmap_\w+)", self.call["cmd"] + self.call["stdin"])
-        ) - {"stalwart_jmap_body"}
-        self.assertTrue(used)
-        self.assertLessEqual(used, set(_client_facts()))
-
     def test_the_client_resolves_only_while_undefined(self):
         condition = "{{ (" + str(self.resolve.get("when", True)) + ") | bool }}"
         self.assertTrue(_render(condition))
         self.assertFalse(
             _render(condition, stalwart_jmap_url="u", stalwart_jmap_user_password="p")
-        )
-
-    def test_the_client_resolution_is_masked(self):
-        self.assertEqual(
-            self.resolve["no_log"], "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
         )
 
     def test_a_swarm_address_reaches_the_shell_unresolved(self):

@@ -3,7 +3,7 @@ server {
 {% if NETWORK_IPV6_ACTIVE | bool %}
     listen {{ lookup('bind_any', 'svc-db-openldap', lookup('config', 'svc-db-openldap', 'services.openldap.ports.public.ldaps'), always=True) }} ssl;
 {% endif %}
-    proxy_pass 127.0.0.1:{{ lookup('config', 'svc-db-openldap', 'services.openldap.ports.local.ldap') }};
+    {{ lookup('proxy_pass', 'svc-db-openldap', 'openldap', 'ldap', stream=True) }}
     
     {% include 'roles/sys-front-tls/templates/ssl_credentials.j2' %}
 }

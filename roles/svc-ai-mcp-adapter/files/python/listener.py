@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 from http.server import ThreadingHTTPServer
 
@@ -24,3 +25,17 @@ class Server(ThreadingHTTPServer):
         if self.address_family == socket.AF_INET6:
             self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
         super().server_bind()
+
+
+def serve(handler):
+    """Serve ``handler`` forever on the address the environment names.
+
+    Args:
+        handler: the request handler class.
+
+    Environment:
+        ADAPTER_HOST: address to listen on, see :class:`Server`.
+        ADAPTER_PORT: port to listen on.
+    """
+    host, port = os.environ["ADAPTER_HOST"], int(os.environ["ADAPTER_PORT"])
+    Server(host, port, handler).serve_forever()

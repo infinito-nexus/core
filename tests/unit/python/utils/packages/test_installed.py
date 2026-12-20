@@ -1,3 +1,4 @@
+# covers: utils/packages/calls.py utils/packages/installed.py
 import unittest
 
 from utils.packages.calls import (

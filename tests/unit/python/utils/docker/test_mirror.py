@@ -1,3 +1,4 @@
+# covers: utils/docker/mirror.py
 from __future__ import annotations
 
 import tempfile

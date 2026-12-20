@@ -1,3 +1,4 @@
+# covers: cli/contributing/network/address/suggest/__main__.py
 """Unit tests for `cli contributing network address suggest`."""
 
 from __future__ import annotations

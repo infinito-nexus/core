@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Drain the worker running the app and force a reschedule. The cluster runs
-# without a registry and deploys with --resolve-image never, so a role that
-# ships a build: context produces its <ENTITY>_custom:<tag> image only on the
-# manager; mirror it onto each worker first so swarm can re-schedule there.
-# Roles without a custom build use an upstream image present on every worker.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,19 +13,22 @@ skip_chaos_if_manager_pinned
 	exit 1
 }
 
-echo "==> Distributing ${CUSTOM_IMAGE_REPO} image to swarm workers"
-IMAGE_TAG=$(docker exec "${MGR}" docker images --format '{{.Repository}}:{{.Tag}}' |
-	grep "^${CUSTOM_IMAGE_REPO}:" | head -1 || true)
-if [ -z "${IMAGE_TAG}" ]; then
-	echo "    no '${CUSTOM_IMAGE_REPO}:*' image on manager — role uses an upstream image; skipping distribution"
-else
-	echo "    image: ${IMAGE_TAG}"
-	for worker in "${WRK1}" "${WRK2}"; do
-		echo "    -> ${worker}"
-		docker exec "${MGR}" docker save "${IMAGE_TAG}" |
-			docker exec -i "${worker}" docker load
-	done
-fi
+# Param: $1 node to stage on, $2 image reference
+stage_image() {
+	docker exec "$1" docker image inspect "$2" >/dev/null 2>&1 && return 0
+	docker exec "$1" docker pull --quiet "$2" >/dev/null 2>&1 && return 0
+	docker exec "${INITIAL_NODE}" docker save "$2" |
+		docker exec -i "$1" docker load >/dev/null
+}
+
+IMAGE=$(docker exec "${MGR}" docker service inspect \
+	--format '{{.Spec.TaskTemplate.ContainerSpec.Image}}' "${SERVICE_NAME}")
+echo "==> Staging ${IMAGE} on the nodes ${ENTITY} can move to"
+for node in "${MGR}" "${WRK1}" "${WRK2}"; do
+	[ "${node}" != "${INITIAL_NODE}" ] || continue
+	echo "    -> ${node}"
+	stage_image "${node}" "${IMAGE}"
+done
 
 docker exec "${MGR}" docker node update --availability drain "${INITIAL_NODE}"
 

@@ -1,3 +1,4 @@
+# covers: compose/coredns/Corefile.tmpl default.env
 from __future__ import annotations
 
 import os
@@ -14,6 +15,7 @@ from utils.domains.default_primary import default_domain_primary
 TEMPLATE = "compose/coredns/Corefile.tmpl"
 DOMAIN = default_domain_primary()
 STACK_IP6 = "fd53:73a7:1db0::10"
+TARGET_IP = "172.30.0.20"
 
 
 def _render(flavor: str = "legacy", dotenv_flavor: str = "legacy") -> str:
@@ -26,6 +28,7 @@ def _render(flavor: str = "legacy", dotenv_flavor: str = "legacy") -> str:
             f"INFINITO_DOMAIN={DOMAIN}\n"
             'INFINITO_IP4="172.30.0.10"\n'
             f"INFINITO_IP6_STACK={STACK_IP6}\n"
+            f"INFINITO_TARGET_IP={TARGET_IP}\n"
             f"INFINITO_IP_FLAVOR={dotenv_flavor}\n",
             encoding="utf-8",
         )
@@ -97,6 +100,9 @@ class TestCoreDNSCorefileRenderer(unittest.TestCase):
             "caching resolver in front then denies every type of that name, "
             "including the A record the deployment depends on",
         )
+
+    def test_the_shared_target_answers_to_its_hostname(self) -> None:
+        self.assertIn(f"    {TARGET_IP} target\n", _render())
 
 
 if __name__ == "__main__":

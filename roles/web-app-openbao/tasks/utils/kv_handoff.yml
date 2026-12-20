@@ -1,0 +1,33 @@
+---
+# Param openbao_kv_state: present writes openbao_kv_data, absent deletes the key with every version, as in utils/kv.yml.
+# Param openbao_kv_mount: KV v2 mount of the key, such as platform or tenant.
+# Param openbao_kv_path: key below the mount.
+# Param openbao_kv_data: mapping of the key's fields for state present, {} for absent.
+# Output openbao_kv_handoff: the writes this host queued for the web-app-openbao run later in this play, which writes and clears them.
+- name: "🛑 Refuse a handed-off OpenBao key call this deployment cannot serve"
+  ansible.builtin.assert:
+    that:
+      - (groups.get('web-app-openbao') or []) | length > 0
+      - openbao_kv_state in ['present', 'absent']
+      - openbao_kv_mount | length > 0
+      - openbao_kv_path | length > 0
+    fail_msg: >-
+      {{ openbao_kv_state }} of {{ openbao_kv_mount }}/{{ openbao_kv_path }} needs a
+      web-app-openbao host in the inventory and a state of present or absent.
+    quiet: true
+
+- name: "🔐 Write {{ openbao_kv_mount }}/{{ openbao_kv_path }} to the running OpenBao"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/kv.yml"
+  when: not (OPENBAO_KV_HANDOFF_PENDING | bool)
+
+- name: "📮 Queue {{ openbao_kv_mount }}/{{ openbao_kv_path }} for a later OpenBao run"
+  ansible.builtin.set_fact:
+    openbao_kv_handoff: >-
+      {{ (openbao_kv_handoff | default([])) + [{
+           'state': openbao_kv_state,
+           'mount': openbao_kv_mount,
+           'path': openbao_kv_path,
+           'data': openbao_kv_data,
+         }] }}
+  when: OPENBAO_KV_HANDOFF_PENDING | bool
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

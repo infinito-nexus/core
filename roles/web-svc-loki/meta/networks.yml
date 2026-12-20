@@ -1,0 +1,13 @@
+---
+meshes: []
+local:
+  index: 85
+overlay:
+  modes: [compose, swarm]
+  topology: shared_net
+  consumer:
+    key: loki
+reachability:
+  modes: [clearnet] # nocheck: network-reachability  the authenticated log ingest endpoint must never be served on an onion address
+ipv6:
+  state: pending

@@ -3,6 +3,7 @@ meshes: []
 local:
   index: 41
   turn_peer_host: 250
+  notify_push_host: 254
 overlay:
   modes: [compose, swarm]
   topology: shared_net

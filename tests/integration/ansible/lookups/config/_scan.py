@@ -27,11 +27,11 @@ from pathlib import Path
 from typing import Any
 
 from utils.annotations.suppress import is_suppressed_at
-from utils.cache.applications import derive_local_networks, get_application_defaults
+from utils.cache.applications import get_application_defaults
 from utils.cache.files import iter_project_files_with_content
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml_any
-from utils.networks.plan import role_index_pool
+from utils.networks.plan import derive_local_networks, role_index_pool
 from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT

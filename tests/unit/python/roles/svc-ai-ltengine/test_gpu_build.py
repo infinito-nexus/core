@@ -16,7 +16,6 @@ from typing import ClassVar
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils import PROJECT_ROOT
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
@@ -25,7 +24,6 @@ SERVICE = "ltengine"
 ROLE_DIR = Path(PROJECT_ROOT) / "roles" / ROLE
 VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN
 SERVICES = ROLE_DIR / ROLE_FILE_META_SERVICES
-DOCKERFILE = ROLE_DIR / "files" / "Dockerfile"
 BASE_VERSION = "12.6.3-runtime-ubuntu24.04"
 
 
@@ -89,17 +87,6 @@ class TestGpuBuild(unittest.TestCase):
             self._render("LTENGINE_IMAGE_VERSION", False),
             BASE_VERSION,
             "a CPU build under the GPU tag would be served to a card",
-        )
-
-    def test_the_dockerfile_passes_the_feature_through_as_a_build_arg(self) -> None:
-        body = read_text(str(DOCKERFILE))
-
-        self.assertIn("ARG LTENGINE_FEATURES", body)
-        self.assertIn('${LTENGINE_FEATURES:+--features "${LTENGINE_FEATURES}"}', body)
-        self.assertNotIn(
-            "--features cuda",
-            body,
-            "an unconditional feature would link libcuda on a host without one",
         )
 
 

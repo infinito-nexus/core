@@ -25,6 +25,11 @@ services:
       lab:
         ipv6_address: "${INFINITO_SWARM_BACKUP_IP6:?run utils/topology/export.sh first}"
 
+  proxmox-host:
+    networks:
+      lab:
+        ipv6_address: "${INFINITO_SWARM_PROXMOX_IP6:?run utils/topology/export.sh first}"
+
 networks:
   lab:
     enable_ipv6: true

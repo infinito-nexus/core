@@ -1,3 +1,4 @@
+# covers: ** reason: it loads a library through ctypes, which observe cannot record
 from __future__ import annotations
 
 import datetime as dt
@@ -94,6 +95,33 @@ class TestCompany(unittest.TestCase):
         self.assertEqual(sorted(self.frappe.records["Sales Stage"]), sorted(stages))
         for stage in stages:
             self.assertIn(f"Sales Stage: {stage}", result["created"])
+
+    def test_creates_the_party_types_an_invoice_needs(self) -> None:
+        result = self._run()
+
+        party_types = self.frappe.records["Party Type"]
+        self.assertEqual(party_types["Customer"]["account_type"], "Receivable")
+        self.assertEqual(party_types["Supplier"]["account_type"], "Payable")
+        self.assertIn("Party Type: Customer", result["created"])
+
+    def test_creates_every_record_of_the_wizard_data_lists(self) -> None:
+        self._run()
+
+        records = self.frappe.records
+        self.assertIn("CEO", records["Designation"])
+        self.assertIn("Software", records["Industry Type"])
+        self.assertIn("Campaign", records["UTM Source"])
+        self.assertIn("Reseller", records["Sales Partner Type"])
+        self.assertIn("Germany", records["Territory"])
+
+    def test_a_wizard_record_that_cannot_be_inserted_stops_the_run(self) -> None:
+        self.frappe.failing_inserts.add(("Party Type", "Customer"))
+
+        with self.assertRaises(SystemExit) as stopped:
+            self._run()
+
+        self.assertIn("Party Type: Customer", str(stopped.exception))
+        self.assertNotIn("Company", self.frappe.records)
 
     def test_keeps_a_sales_stage_the_site_already_has(self) -> None:
         self.frappe.seed(

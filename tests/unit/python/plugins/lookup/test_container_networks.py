@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml plugins/filter/merge/__init__.py plugins/filter/merge/with_defaults.py plugins/lookup/** roles/** utils/cache/addons.py utils/cache/applications.py utils/cache/carrier.py utils/cache/domains.py utils/cache/reset.py utils/cache/role_config.py utils/cache/schema_credentials.py utils/cache/tokens.py utils/cache/users/__init__.py utils/cache/users/accounts.py utils/cache/users/email_policy.py utils/cache/users/forwards.py utils/cache/users/placeholders.py utils/cache/users/reservations.py utils/cache/users/scope.py utils/cache/variants.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/mail/__init__.py utils/mail/policy.py utils/mail/provider.py utils/manager/credential_key.py utils/roles/applications/mcp.py utils/roles/applications/services/database.py
 """Unit tests for plugins/lookup/container_networks.py.
 
 Mocks the Ansible-side machinery and asserts that the plugin glue
@@ -70,6 +71,28 @@ class TestContainerNetworksLookup(unittest.TestCase):
         kwargs = render_mock.call_args.kwargs
         self.assertEqual(kwargs["application_id"], "web-app-baserow")
         self.assertEqual(kwargs["deployment_mode"], "compose")
+        self.assertFalse(kwargs["reverse_proxy"])
+
+    def test_passes_reverse_proxy_through(self):
+        vars_ = {"application_id": "web-svc-loki", "DEPLOYMENT_MODE": "swarm"}
+        lm = _make_lookup(vars_)
+
+        with (
+            mock.patch(
+                "utils.networks.lookup_context.build_service_registry_from_applications",
+                return_value={},
+            ),
+            mock.patch("utils.networks.lookup_context.lookup_loader") as loader_mock,
+            mock.patch(
+                "plugins.lookup.container_networks.render_container_networks",
+                return_value="RENDERED",
+            ) as render_mock,
+        ):
+            loader_mock.get.return_value = mock.MagicMock(run=lambda *_a, **_k: [{}])
+
+            lm.run([], variables=vars_, own_network_only=True, reverse_proxy=True)
+
+        self.assertTrue(render_mock.call_args.kwargs["reverse_proxy"])
 
     def test_subnet6_of_asks_the_play_gate_per_role_and_mode(self):
         vars_ = {"application_id": "web-app-x", "DEPLOYMENT_MODE": "compose"}

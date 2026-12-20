@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 import unittest
 
 from plugins.lookup.path_absolute import LookupModule

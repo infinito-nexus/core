@@ -14,7 +14,8 @@ discovered into the service_registry by ``discover_role_services``. Keys:
 * ``aliases``: list of DNS aliases. Default: ``[entity_name]`` for shared_net, ``[]`` for default_net
 * ``consumer``: optional override
    * ``kind``: ``services_flags`` (default) | ``database`` | ``mcp_client``
-     | ``web_facing`` | ``onion_sso``. ``mcp_client`` admits a role only when
+     | ``web_facing``, or a list of them.
+     ``mcp_client`` admits a role only when
      its ``mcp.direction`` is ``client`` or ``both`` AND it declares
      ``services.<own-entity>.mcp_consumer: true`` without the provider
      refusing it through ``mcp_consumer: false`` on that same entry, so a
@@ -25,9 +26,19 @@ discovered into the service_registry by ``discover_role_services``. Keys:
    * ``key``: services.<key>.* lookup base. Default: provides or entity_name
    * ``flags``: list of flags to AND. Default: ``[enabled, shared]``
       (``services_flags`` only)
-   * ``provider`` / ``provider_key``: for ``onion_sso``, the app whose
-      ``services.<provider_key>.enabled`` must also hold. Default provider_key
-      ``tor``
+* ``stream_relay``: ``switch`` (a config path on the provider), ``ports``
+   (the ``ports.public`` protocols the reverse proxy listens on and publishes
+   in host mode, through ``lookup('stream_relay_ports')``) and ``index`` (the
+   relay network's slot in the role index pool, narrowed by ``prefixlen``
+   like ``local``). All three are required.
+   While the switch is true and the reverse proxy's own overlay applies in the
+   mode, the provider and the reverse proxy join ``<entity>-relay`` and no
+   other role does, independent of ``modes`` and ``topology``. The provider
+   carries its entity name as alias there. That network is not a role network:
+   :func:`compute_external_network_roles` leaves it out, so neither the
+   pre-created role overlays nor ``proxy_hops`` change with the switch. A
+   switch that is on in a mode of ``UNPROVEN_STREAM_RELAY_MODES`` fails every
+   network lookup of the provider and the reverse proxy.
 * ``proxy_resolvable``: beacon flag - the harvested aliases get attached to
    every ``default_net`` provider and every ``collect_proxy_resolvable``
    provider in the same mode.
@@ -45,6 +56,7 @@ if TYPE_CHECKING:
 
 
 from utils.networks.attachments import (
+    STREAM_RELAY,
     _coerce_bool,
     _compute_attachments,
     _drops_default,
@@ -53,9 +65,15 @@ from utils.networks.attachments import (
     _shared_network_key,
     _suppress_default,
 )
-from utils.networks.dual_stack import IPV6_OFF_SYSCTL, ipv6_off
+from utils.networks.dual_stack import ipv6_off_lines
+from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
+
+BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
+BRIDGE_GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
+ISOLATED_GATEWAY_MODE = "isolated"
 
 __all__ = [
+    "BRIDGE_MTU_OPTION",
     "_coerce_bool",
     "_compute_attachments",
     "_is_consumer",
@@ -126,6 +144,8 @@ def compute_external_network_roles(
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
             continue
+        if att["topology"] == STREAM_RELAY:
+            continue
         role = att["role"]
         if role not in roles:
             roles.append(role)
@@ -165,6 +185,64 @@ def _ipam_lines(
     return lines
 
 
+def _bridge_mtu_lines(bridge_mtu: int | None) -> list[str]:
+    """
+    Args:
+        bridge_mtu: MTU of the bridge network being rendered, or None.
+
+    Returns:
+        Its ``driver_opts`` lines, or none when ``bridge_mtu`` is None.
+    """
+    if bridge_mtu is None:
+        return []
+    return ["    driver_opts:", f'      {BRIDGE_MTU_OPTION}: "{bridge_mtu}"']
+
+
+def _close_networks(
+    lines: list[str],
+    internal: tuple[str, ...],
+    deployment_mode: str,
+    swarm_encrypted: bool,
+    bridge_mtu: int | None = None,
+) -> str:
+    """
+    Args:
+        lines: the ``networks:`` block rendered so far.
+        internal: role-private networks to define after it, each without a
+            route out; a bridge also without an address on the host, so its
+            members cannot reach a host service at the bridge gateway.
+        deployment_mode: compose or swarm.
+        swarm_encrypted: encrypt the overlay of each internal network.
+        bridge_mtu: MTU each internal bridge carries; None leaves Docker's
+            1500.
+
+    Returns:
+        The whole block, or ``""`` when it defines no network.
+    """
+    for name in internal:
+        _check_internal_name(name)
+        lines.append(f"  {name}:")
+        if deployment_mode == "swarm":
+            lines.append("    driver: overlay")
+            lines.append("    driver_opts:")
+            lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
+        else:
+            lines.append("    driver: bridge")
+            lines.extend(_bridge_mtu_lines(bridge_mtu) or ["    driver_opts:"])
+            lines.append(
+                f'      {BRIDGE_GATEWAY_MODE_OPTION}: "{ISOLATED_GATEWAY_MODE}"'
+            )
+        lines.append("    internal: true")
+    if len(lines) == 1:
+        return ""
+    return "\n".join(lines) + "\n"
+
+
+def _check_internal_name(name: str) -> None:
+    if not name or name == "default" or not name.replace("-", "").isalnum():
+        raise ValueError(f"no valid internal network name: {name!r}")
+
+
 def render_compose_networks(
     *,
     application_id: str,
@@ -176,9 +254,44 @@ def render_compose_networks(
     swarm_encrypted: bool = True,
     node_local: bool = False,
     subnet6: str = "",
+    internal: tuple[str, ...] = (),
+    internal_only: bool = False,
+    bridge_mtu: int | None = None,
 ) -> str:
+    """
+    Args:
+        application_id: role the compose file belongs to.
+        deployment_mode: compose or swarm.
+        registry: service registry built from the merged applications.
+        entity_name: role id to entity name.
+        lookup_config: config value accessor.
+        lookup_database: database value accessor.
+        swarm_encrypted: encrypt the swarm overlays.
+        node_local: render as compose regardless of deployment_mode.
+        subnet6: what :func:`utils.networks.dual_stack.role_subnet6` returns
+            for ``application_id``; set, the role's own network is
+            dual-stack.
+        internal: role-private networks without a route out, defined after
+            the role's own networks.
+        internal_only: define the ``internal`` networks alone, for a compose
+            project of its own whose ``default`` network compose creates.
+        bridge_mtu: MTU every bridge network carries, ``default`` and
+            ``internal`` alike, the nested daemon's MTU under
+            Docker-in-Docker; None leaves Docker's 1500.
+
+    Returns:
+        The top-level ``networks:`` block, or ``""`` when it holds none.
+    """
     if node_local:
         deployment_mode = "compose"
+    if internal_only:
+        lines = ["networks:"]
+        if deployment_mode != "swarm" and bridge_mtu is not None:
+            lines.append("  default:")
+            lines.extend(_bridge_mtu_lines(bridge_mtu))
+        return _close_networks(
+            lines, tuple(internal), deployment_mode, swarm_encrypted, bridge_mtu
+        )
     attachments, _ = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )
@@ -186,7 +299,7 @@ def render_compose_networks(
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
             continue
-        lines.append(f"  {entity_name(att['role'])}:")
+        lines.append(f"  {att.get('network') or entity_name(att['role'])}:")
         lines.append("    external: true")
 
     own_entity = entity_name(application_id)
@@ -204,20 +317,21 @@ def render_compose_networks(
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
             if not is_own_shared_net_provider:
                 lines.extend(_ipam_lines(application_id, lookup_config, subnet6))
-        elif is_own_shared_net_provider:
-            lines.append("    driver: bridge")
         else:
-            ipam = _ipam_lines(application_id, lookup_config, subnet6)
-            if ipam:
-                if own_entity:
-                    lines.append(f"    name: {own_entity}")
+            if is_own_shared_net_provider:
                 lines.append("    driver: bridge")
-                lines.extend(ipam)
+            else:
+                ipam = _ipam_lines(application_id, lookup_config, subnet6)
+                if ipam:
+                    if own_entity:
+                        lines.append(f"    name: {own_entity}")
+                    lines.append("    driver: bridge")
+                    lines.extend(ipam)
+            lines.extend(_bridge_mtu_lines(bridge_mtu))
 
-    if len(lines) == 1:
-        return ""
-
-    return "\n".join(lines) + "\n"
+    return _close_networks(
+        lines, tuple(internal), deployment_mode, swarm_encrypted, bridge_mtu
+    )
 
 
 def render_container_networks(
@@ -231,35 +345,90 @@ def render_container_networks(
     provider_self_alias: bool = True,
     node_local: bool = False,
     own_network_only: bool = False,
+    reverse_proxy: bool = False,
+    internal: str | None = None,
+    egress: bool = False,
+    serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
+    reach: tuple[str, ...] = (),
     ipv4_address: str = "",
     subnet6_of: Callable[[str, str], str] | None = None,
+    ipv6: bool = True,
 ) -> str:
-    """The ``networks:`` attachment of one service, 4-space indented by the caller.
-
+    """
     Args:
-        application_id: the role whose service is rendered.
+        application_id: role the service belongs to.
         deployment_mode: compose or swarm.
         registry: service registry built from the merged applications.
-        entity_name: maps a role to its network's entity name.
+        entity_name: role id to entity name.
         lookup_config: config value accessor.
         lookup_database: database value accessor.
-        provider_self_alias: whether the provider's own alias lands on its network.
-        node_local: render the compose shape in swarm.
-        own_network_only: drop the networks the role joins as a consumer.
-        aliases: extra names on the role's default network.
+        provider_self_alias: carry the provider's own alias.
+        node_local: render as compose regardless of deployment_mode.
+        own_network_only: join only the networks the role provides.
+        reverse_proxy: with ``own_network_only``, also join the reverse
+            proxy's network, for a service a vhost forwards to.
+        internal: a role-private network without a route out, which the
+            service then joins in place of every role network.
+        egress: with ``internal``, also join ``default``, without an alias,
+            as the one route out of the internal network's members.
+        serves: role-private internal networks the service joins next to
+            its role networks, so their members reach it by service name.
+        aliases: extra names of the service on the role's default network.
+        reach: with ``egress``, the hosts the egress forwards to; it also
+            joins each role network named like one of them, so it reaches a
+            provider by its service name. Hosts naming no role network are
+            reached through ``default``.
         ipv4_address: fixed address on the role's own network, compose only.
         subnet6_of: what :func:`utils.networks.dual_stack.role_subnet6` returns
             for a role and a deployment mode; given, a service that
             :func:`utils.networks.dual_stack.ipv6_off` names also gets the
             ``sysctls:`` block that keeps its IPv6 off.
+        ipv6: False keeps the service's IPv6 off on every dual-stack network
+            it joins, also in a ``verified`` role, for a service whose peers
+            trust only its pinned IPv4.
 
     Returns:
-        The block, starting with a newline; empty when the service joins no
-        network.
+        The per-service ``networks:`` attachment, starting with a newline and
+        4-space indented by the caller, or ``""`` for none.
     """
     if node_local:
         deployment_mode = "compose"
+    if internal is not None:
+        _check_internal_name(internal)
+        lines = ["networks:", f"  {internal}: {{}}"]
+        reached: list[str] = []
+        if egress:
+            lines.append("  default: {}")
+            if reach:
+                attachments, _ = _compute_attachments(
+                    registry,
+                    application_id,
+                    deployment_mode,
+                    lookup_config,
+                    lookup_database,
+                )
+                networks = {
+                    att.get("network") or entity_name(att["role"]): att
+                    for att in attachments
+                    if not (att["is_provider"] and att["topology"] == "default_net")
+                }
+                for host in dict.fromkeys(reach):
+                    if host in networks:
+                        lines.append(f"  {host}: {{}}")
+                        if networks[host]["topology"] != STREAM_RELAY:
+                            reached.append(networks[host]["role"])
+        lines.extend(
+            ipv6_off_lines(
+                application_id,
+                reached,
+                deployment_mode,
+                subnet6_of,
+                lookup_config,
+                ipv6,
+            )
+        )
+        return "\n" + "\n".join(lines)
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )
@@ -272,10 +441,15 @@ def render_container_networks(
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
             continue
-        if own_network_only and not att["is_provider"]:
+        if (
+            own_network_only
+            and not att["is_provider"]
+            and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
+        ):
             continue
-        joined.append(att["role"])
-        lines.append(f"  {entity_name(att['role'])}:")
+        if att["topology"] != STREAM_RELAY:
+            joined.append(att["role"])
+        lines.append(f"  {att.get('network') or entity_name(att['role'])}:")
         aliases = att["aliases"]
         if att["is_provider"] and not provider_self_alias:
             aliases = []
@@ -293,6 +467,12 @@ def render_container_networks(
             "and the service joins none"
         )
 
+    if isinstance(serves, str):
+        raise TypeError(f"serves must list network names, not the string {serves!r}")
+    for name in serves:
+        _check_internal_name(name)
+        lines.append(f"  {name}: {{}}")
+
     if not own_network_only and not _drops_default(
         application_id, attachments, lookup_database
     ):
@@ -307,12 +487,9 @@ def render_container_networks(
     if len(lines) == 1:
         return ""
 
-    if subnet6_of is not None and ipv6_off(
-        application_id,
-        joined,
-        subnet6_of=lambda role: subnet6_of(role, deployment_mode),
-        lookup_config=lookup_config,
-    ):
-        lines.extend(["sysctls:", f'  {IPV6_OFF_SYSCTL}: "1"'])
-
+    lines.extend(
+        ipv6_off_lines(
+            application_id, joined, deployment_mode, subnet6_of, lookup_config, ipv6
+        )
+    )
     return "\n" + "\n".join(lines)

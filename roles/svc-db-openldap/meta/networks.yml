@@ -5,5 +5,10 @@ local:
 overlay:
   modes: [compose, swarm]
   topology: shared_net
+  stream_relay:
+    switch: services.openldap.network.public
+    ports: [ldaps]
+    index: 112
+    prefixlen: 28
 ipv6:
   state: verified

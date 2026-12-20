@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml plugins/lookup/network_driver.py roles/web-app-n8n/vars/main.yml utils/__init__.py utils/cache/__init__.py utils/cache/yaml.py utils/roles/__init__.py utils/roles/categories.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py
 from __future__ import annotations
 
 import importlib.util

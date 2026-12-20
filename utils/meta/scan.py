@@ -14,6 +14,7 @@ import ipaddress
 from typing import TYPE_CHECKING
 
 from utils.cache.yaml import load_yaml_any
+from utils.networks import STREAM_RELAY
 from utils.networks.plan import local_subnet, role_index_pool
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_META_SERVICES
 
@@ -98,31 +99,53 @@ def iter_relay_ranges() -> Iterable[tuple[str, str, int, int]]:
                 yield (role_dir.name, entity_name, start, end)
 
 
-def iter_subnets() -> Iterable[tuple[str, ipaddress.IPv4Network]]:
-    """Yield ``(role, subnet)`` for every role with a literal or indexed subnet."""
-    pool = role_index_pool()
+def _mapping_at(node: object, *keys: str) -> dict | None:
+    for key in keys:
+        if not isinstance(node, dict):
+            return None
+        node = node.get(key)
+    return node if isinstance(node, dict) else None
+
+
+def _owned_networks(role: str, networks: object) -> Iterable[tuple[str, dict]]:
+    for owner, keys in (
+        (role, ("local",)),
+        (f"{role}:{STREAM_RELAY}", ("overlay", STREAM_RELAY)),
+    ):
+        mapping = _mapping_at(networks, *keys)
+        if mapping is not None:
+            yield owner, mapping
+
+
+def iter_owned_networks() -> Iterable[tuple[str, dict]]:
+    """Yield ``(owner, mapping)`` for every role network a ``meta/networks.yml``
+    declares: ``owner`` is the role for its ``local`` network and
+    ``<role>:stream_relay`` for its stream relay network."""
     for role_dir in iter_role_dirs():
         networks = _load_yaml(role_dir / ROLE_FILE_META_NETWORKS)
-        if not isinstance(networks, dict):
-            continue
-        local = networks.get("local")
-        if not isinstance(local, dict):
-            continue
+        yield from _owned_networks(role_dir.name, networks)
+
+
+def iter_subnets() -> Iterable[tuple[str, ipaddress.IPv4Network]]:
+    """Yield ``(owner, subnet)`` for every subnet a role pins or indexes,
+    owned as in :func:`iter_owned_networks`, so the allocator and the pool
+    lint see both."""
+    pool = role_index_pool()
+    for owner, mapping in iter_owned_networks():
         try:
-            subnet_str = local_subnet(local, pool)
+            subnet_str = local_subnet(mapping, pool)
             if subnet_str:
-                yield role_dir.name, ipaddress.IPv4Network(subnet_str)
+                yield owner, ipaddress.IPv4Network(subnet_str)
         except (ipaddress.AddressValueError, TypeError, ValueError):
             continue
 
 
 def iter_indexes() -> Iterable[tuple[str, object]]:
-    """Yield ``(role, index)`` for every role that declares ``local.index``."""
-    for role_dir in iter_role_dirs():
-        networks = _load_yaml(role_dir / ROLE_FILE_META_NETWORKS)
-        local = networks.get("local") if isinstance(networks, dict) else None
-        if isinstance(local, dict) and "index" in local:
-            yield role_dir.name, local["index"]
+    """Yield ``(owner, index)`` for every ``index`` a role declares, owned as
+    in :func:`iter_owned_networks`."""
+    for owner, mapping in iter_owned_networks():
+        if "index" in mapping:
+            yield owner, mapping["index"]
 
 
 def iter_outside_pool_roles() -> Iterable[str]:

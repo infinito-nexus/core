@@ -1,0 +1,17 @@
+---
+# include-gated: when: preflight_container_cli.stat.exists
+- name: "🔍 Probe the docker networks"
+  ansible.builtin.include_tasks: networks/probe.yml
+
+- name: "🛑 Fail when a docker network does not belong to its entity"
+  ansible.builtin.assert:
+    that: preflight_network_errors | length == 0
+    quiet: true
+    fail_msg: >-
+      Pre-flight: {{ preflight_network_errors | join('; ') }}.
+      Stop the containers on each listed network and remove or re-address it,
+      then deploy again; the deploy recreates its own networks. A deploy with
+      --migrate does that for every network that only left its subnet and
+      keeps the volumes.
+  vars:
+    preflight_network_errors: "{{ lookup('network_ownership', preflight_networks, group_names).errors }}"

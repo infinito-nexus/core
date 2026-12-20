@@ -1,3 +1,4 @@
+# covers: roles/web-app-stalwart/tasks/mx_strategy.yml roles/web-app-stalwart/tasks/manager_ops.yml roles/web-app-stalwart/tasks/utils/stack/guard.yml roles/web-app-stalwart/tasks/13_production_facts.yml roles/web-app-stalwart/vars/main.yml group_vars/all/00_general.yml
 from __future__ import annotations
 
 import json
@@ -18,7 +19,9 @@ TASKS = load_yaml_any(str(ROLE / "tasks" / "mx_strategy.yml"), default_if_missin
 MANAGER_OPS = load_yaml_any(
     str(ROLE / "tasks" / "manager_ops.yml"), default_if_missing=[]
 )
-CORE = load_yaml_any(str(ROLE / "tasks" / "00_core.yml"), default_if_missing=[])
+GUARD = load_yaml_any(
+    str(ROLE / "tasks" / "utils" / "stack" / "guard.yml"), default_if_missing=[]
+)
 FACTS = load_yaml_any(
     str(ROLE / "tasks" / "13_production_facts.yml"), default_if_missing=[]
 )
@@ -74,7 +77,7 @@ def _block() -> list[dict]:
 def _flag_assertion() -> list[str]:
     return next(
         task["ansible.builtin.assert"]["that"]
-        for task in CORE
+        for task in GUARD
         if "MAIL_OUTBOUND_IPV6" in str(task.get("ansible.builtin.assert", ""))
     )
 

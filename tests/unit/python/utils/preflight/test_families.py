@@ -1,3 +1,4 @@
+# covers: roles/sys-preflight/tasks/families.yml
 import unittest
 
 from utils import PROJECT_ROOT
@@ -208,7 +209,7 @@ class TestFamilyErrors(unittest.TestCase):
 class TestFamilyPreflightTasks(unittest.TestCase):
     def setUp(self):
         self.tasks = load_yaml_any(
-            PROJECT_ROOT / "tasks/utils/constructor/preflight/families.yml"
+            PROJECT_ROOT / "roles/sys-preflight/tasks/families.yml"
         )
 
     def _index(self, module):

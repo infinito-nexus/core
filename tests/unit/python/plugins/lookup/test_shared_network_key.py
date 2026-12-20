@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 """Unit tests for plugins/lookup/shared_network_key.py.
 
 Mocks the Ansible-side machinery and asserts that the plugin glue resolves the

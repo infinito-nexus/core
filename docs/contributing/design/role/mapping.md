@@ -52,5 +52,5 @@ python -m cli.meta.roles.mapping markers --format json
 
 Two integration tests consume `ROLE_FILES` directly so adding or moving a file in the schema propagates the constraint without further edits:
 
-- [test_mapping.py](../../../../tests/integration/roles/meta/test_mapping.py) iterates every role and every entry in `ROLE_FILES`, then reports forbidden files, missing mandatory files, forbidden entries, and missing mandatory entries in one structured fail report.
+- [test_mapping.py](../../../../tests/integration/roles/meta/test_mapping.py) runs [the mapping validator](../../../../utils/roles/validation/mapping.py) over every role, then reports forbidden files, missing mandatory files, forbidden entries, and missing mandatory entries in one structured fail report. The tests of the role repository generator run the same validator on every role type it renders.
 - [test_coverage.py](../../../../tests/integration/roles/meta/variants/test_coverage.py) consults `get_role_types` so the variant-coverage requirement only applies to roles that include `ROLE_TYPE_APPLICATION` in their type set.

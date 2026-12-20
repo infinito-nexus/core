@@ -11,7 +11,9 @@ from utils import PROJECT_ROOT
 from utils.cache import ROLES_DIR
 from utils.storage.constrained import host_storage_constrained
 from utils.tests.swarm.derive_includes import variant_scope
+from utils.tests.swarm.extend_inventory import SWARM_NODES
 from utils.tests.swarm.extra_vars import with_extra_vars, with_ip_flavor
+from utils.tests.swarm.lab_ports import lab_port_overrides
 from utils.tests.swarm.mesh import layout_applications, write_mesh
 from utils.tests.swarm.run import run_step
 from utils.tests.swarm.write.extras import ensure_swarm_keypairs
@@ -34,7 +36,7 @@ def _provision(
     env["APP_ID"] = app_id
     env["INFINITO_INVENTORY_DIR"] = inv_dir
     env["INFINITO_APP_VARIANTS"] = json.dumps(round_variants, sort_keys=True)
-    env["INFINITO_VARS_PAYLOAD"] = json.dumps(vars_payload, sort_keys=True)
+    env["INFINITO_VARS_PAYLOAD"] = json.dumps(vars_payload)
     return run_step(
         ["bash", str(_PROVISION_SCRIPT)],
         env=env,
@@ -82,6 +84,7 @@ def prepare_round(
     inv_dir: str,
     round_index: int,
     round_variants: dict[str, int],
+    round_include: list[str],
     extras_path: str,
     meshed: bool,
     scan_pin: dict,
@@ -93,6 +96,7 @@ def prepare_round(
         inv_dir: inventory directory of the round.
         round_index: variant index of the round.
         round_variants: the round's ``{app_id: variant_index}`` map.
+        round_include: the applications the round deploys.
         extras_path: where the runtime extras land.
         meshed: the round deploys the WireGuard mesh.
         scan_pin: inventory overrides of the deploy's vulnerability scan.
@@ -128,11 +132,15 @@ def prepare_round(
     if meshed:
         applications = merge_with_defaults(applications, layout_applications())
     applications = merge_with_defaults(applications, scan_pin)
+    applications = merge_with_defaults(applications, lab_port_overrides(round_include))
     base_overrides = {
         "applications": applications,
         "users": {name: {"authorized_keys": [key]} for name, key in pubkeys.items()},
         "STORAGE_CONSTRAINED": host_storage_constrained(
-            [app_id], round_variants, local_vantage="/"
+            [app_id],
+            round_variants,
+            local_vantage="/",
+            store_nodes=len(SWARM_NODES),
         ),
     }
     vars_payload = _bake_overrides(

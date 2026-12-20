@@ -1,3 +1,4 @@
+# covers: cli/contributing/changelog/archive/versioning.py
 """Unit tests for ``cli.contributing.changelog.archive.versioning``."""
 
 from __future__ import annotations

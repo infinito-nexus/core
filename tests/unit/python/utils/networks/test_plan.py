@@ -3,6 +3,7 @@ import unittest
 import unittest.mock as mock
 
 from utils.networks.plan import (
+    derive_local_networks,
     local_subnet,
     next_free_index,
     overlaps,
@@ -42,6 +43,46 @@ class TestLocalSubnet(unittest.TestCase):
     def test_an_index_outside_the_pool_raises(self):
         with self.assertRaises(ValueError):
             local_subnet({"index": 4096}, POOL)
+
+
+class TestDeriveLocalNetworks(unittest.TestCase):
+    def test_an_index_gains_its_subnet_and_named_hosts(self):
+        shared = {"local": {"index": 41, "dns_resolver_host": 250}}
+        applications = {"web-app-x": {"networks": shared}}
+        derive_local_networks(applications, POOL)
+        self.assertEqual(
+            applications["web-app-x"]["networks"]["local"],
+            {
+                "index": 41,
+                "dns_resolver_host": 250,
+                "subnet": "10.192.41.0/24",
+                "dns_resolver": "10.192.41.250",
+            },
+        )
+        self.assertEqual(shared, {"local": {"index": 41, "dns_resolver_host": 250}})
+
+    def test_a_stream_relay_index_gains_its_subnet(self):
+        relay = {"index": 112, "prefixlen": 28}
+        applications = {"web-app-x": {"networks": {"overlay": {"stream_relay": relay}}}}
+        derive_local_networks(applications, POOL)
+        self.assertEqual(
+            applications["web-app-x"]["networks"]["overlay"]["stream_relay"]["subnet"],
+            "10.192.112.0/28",
+        )
+
+    def test_a_network_without_an_index_is_left_as_it_is(self):
+        networks = {"local": {"subnet": "10.7.7.0/24"}}
+        applications = {"web-app-x": {"networks": networks}, "web-app-y": {}}
+        derive_local_networks(applications, POOL)
+        self.assertIs(applications["web-app-x"]["networks"], networks)
+        self.assertEqual(applications["web-app-y"], {})
+
+    def test_a_host_outside_the_slot_names_the_role(self):
+        applications = {
+            "web-app-x": {"networks": {"local": {"index": 41, "a_host": 1}}}
+        }
+        with self.assertRaisesRegex(ValueError, "^web-app-x networks.local: "):
+            derive_local_networks(applications, POOL)
 
 
 class TestPlayRoleIndexPool(unittest.TestCase):

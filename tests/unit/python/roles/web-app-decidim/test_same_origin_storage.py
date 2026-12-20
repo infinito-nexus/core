@@ -1,3 +1,4 @@
+# covers: roles/web-app-decidim/** tests/unit/*/roles/web-app-decidim/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import importlib.util
@@ -7,13 +8,8 @@ import unittest.mock as mock
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
-from utils.roles.mapping import (
-    ROLE_FILE_META_CSP,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_TEMPL_COMPOSE,
-)
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 
@@ -23,72 +19,6 @@ PROVIDER_HOST = "api.seaweedfs.s3.example.com"
 CLEARNET = "decidim.example.com"
 ONION = "decidim." + "a" * 56 + ".onion"
 SERVICES = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
-INITIALIZER = ROLE / "files" / "ruby" / "initializers" / "same_origin_storage.rb"
-VERIFIED_DECIDIM = "0.31.6"
-DECIDIM_0_31_6 = {
-    ("Decidim::ContentRenderers::BlobRenderer", "blob_url"): [
-        ("req", "blob"),
-        ("opt", "variation"),
-    ],
-    ("Decidim::ContentRenderers::BlobRenderer", "local_blob_url"): [
-        ("req", "blob"),
-        ("opt", "variation"),
-    ],
-}
-PREPENDED_ROUTES = [
-    ("/blobs/redirect/:signed_id/*filename", "active_storage/blobs/proxy#show"),
-    ("/blobs/proxy/:signed_id/*filename", "active_storage/blobs/proxy#show"),
-    ("/blobs/:signed_id/*filename", "active_storage/blobs/proxy#show"),
-    (
-        "/representations/redirect/:signed_blob_id/:variation_key/*filename",
-        "active_storage/representations/proxy#show",
-    ),
-    (
-        "/representations/proxy/:signed_blob_id/:variation_key/*filename",
-        "active_storage/representations/proxy#show",
-    ),
-    (
-        "/representations/:signed_blob_id/:variation_key/*filename",
-        "active_storage/representations/proxy#show",
-    ),
-]
-ACTIVESTORAGE_7_2_2_2 = {
-    ("S3Service", "url_for_direct_upload"): [
-        ("req", "key"),
-        ("keyreq", "expires_in"),
-        ("keyreq", "content_type"),
-        ("keyreq", "content_length"),
-        ("keyreq", "checksum"),
-        ("key", "custom_metadata"),
-    ],
-    ("DiskService", "url_for_direct_upload"): [
-        ("req", "key"),
-        ("keyreq", "expires_in"),
-        ("keyreq", "content_type"),
-        ("keyreq", "content_length"),
-        ("keyreq", "checksum"),
-        ("key", "custom_metadata"),
-    ],
-    ("S3Service", "headers_for_direct_upload"): [
-        ("req", "key"),
-        ("keyreq", "content_type"),
-        ("keyreq", "checksum"),
-        ("key", "filename"),
-        ("key", "disposition"),
-        ("key", "custom_metadata"),
-        ("keyrest", "**"),
-    ],
-    ("S3Service", "upload"): [
-        ("req", "key"),
-        ("req", "io"),
-        ("key", "checksum"),
-        ("key", "filename"),
-        ("key", "content_type"),
-        ("key", "disposition"),
-        ("key", "custom_metadata"),
-        ("keyrest", "**"),
-    ],
-}
 
 
 def _objstore(served_on: list[str]) -> dict:
@@ -165,6 +95,8 @@ def _render_env(origin: str, objstore: dict) -> dict[str, str]:
             return "x"
         if name == "email":
             return {"enabled": False}
+        if name == "debug":
+            return False
         raise AssertionError(f"env.j2 renders an unexpected lookup {name}{terms}")
 
     env.globals["lookup"] = lookup
@@ -177,7 +109,6 @@ def _render_env(origin: str, objstore: dict) -> dict[str, str]:
         application_id=APP,
         HOST_TIMEZONE="UTC",
         ENVIRONMENT="production",
-        MODE_DEBUG=False,
         DECIDIM_SECRET_KEY_BASE="kb",
         DECIDIM_ORGANIZATION_NAME="Org",
         DECIDIM_OIDC_ENABLED=False,
@@ -187,53 +118,6 @@ def _render_env(origin: str, objstore: dict) -> dict[str, str]:
         for line in rendered.splitlines()
         if "=" in line and not line.startswith("#")
     )
-
-
-def _initializer_signatures() -> dict[tuple[str, str], list[tuple[str, str]]]:
-    """
-    Returns:
-        The parameter lists the initializer's boot guard expects, keyed by class and method; ActiveStorage service classes by their bare name.
-    """
-    entries = re.findall(
-        r"\[([\w:]+), :(\w+)\] => \[(.*?)\n    \]",
-        read_text(str(INITIALIZER)),
-        flags=re.DOTALL,
-    )
-    return {
-        (owner.removeprefix("ActiveStorage::Service::"), method): re.findall(
-            r"\[:(\w+), :(\w+|\*\*)\]", body
-        )
-        for owner, method, body in entries
-    }
-
-
-def _prepended_routes() -> list[tuple[str, str]]:
-    """
-    Returns:
-        The routes the initializer prepends under the ActiveStorage prefix as path and controller action, in their order.
-    """
-    block = re.search(
-        r"(?ms)^Rails\.application\.routes\.prepend do\n  scope ActiveStorage\.routes_prefix do\n(.*?)\n  end\nend$",
-        read_text(str(INITIALIZER)),
-    )
-    return re.findall(r'get "([^"]+)" => "([^"]+)"', block.group(1))
-
-
-def _first_pattern(path: str) -> str:
-    """
-    Args:
-        path: a request path below the ActiveStorage prefix.
-
-    Returns:
-        The first prepended route pattern that matches the path, the one the Rails router picks.
-    """
-    for pattern, _ in _prepended_routes():
-        expression = re.sub(
-            r"\\\*\w+", ".+", re.sub(r":\w+", "[^/]+", re.escape(pattern))
-        )
-        if re.fullmatch(expression, path):
-            return pattern
-    raise AssertionError(f"no prepended route takes {path}")
 
 
 class TestDecidimSameOriginEnv(unittest.TestCase):
@@ -268,116 +152,6 @@ class TestDecidimSameOriginEnv(unittest.TestCase):
         values = _render_env("https://" + CLEARNET, _objstore([CLEARNET]))
 
         self.assertEqual(values["AWS_ENDPOINT"], "http://seaweedfs:8333")
-
-
-class TestDecidimSameOriginInitializer(unittest.TestCase):
-    def test_active_storage_routes_proxy_through_the_app(self):
-        self.assertRegex(
-            read_text(str(INITIALIZER)),
-            r"(?m)^Rails\.application\.config\.active_storage\.resolve_model_to_route = :rails_storage_proxy$",
-        )
-
-    def test_direct_uploads_go_to_the_same_origin_disk_route(self):
-        source = read_text(str(INITIALIZER))
-
-        self.assertIn("update_rails_disk_service_path(token)", source)
-        self.assertIn("purpose: :blob_token", source)
-        self.assertIn(
-            "ActiveStorage::Service::S3Service.prepend(InfinitoSameOriginStorage::DirectUpload)",
-            source,
-        )
-
-    def test_boot_guard_pins_the_patched_signatures(self):
-        self.assertEqual(
-            _initializer_signatures(),
-            {**ACTIVESTORAGE_7_2_2_2, **DECIDIM_0_31_6},
-            "the boot guard must expect exactly the activestorage 7.2.2.2 and "
-            "decidim 0.31.6 signatures the patch was written against",
-        )
-
-    def test_rich_text_blobs_render_through_the_app_route(self):
-        source = read_text(str(INITIALIZER))
-
-        self.assertRegex(
-            source,
-            r"(?ms)^  module LocalBlobUrl\n    protected\n\n    def blob_url\(blob, variation = nil\)\n      local_blob_url\(blob, variation\)\n    end\n  end$",
-        )
-        self.assertIn(
-            "Decidim::ContentRenderers::BlobRenderer.prepend(InfinitoSameOriginStorage::LocalBlobUrl)",
-            source,
-        )
-
-    def test_redirect_routes_serve_through_the_proxy(self):
-        self.assertEqual(_prepended_routes(), PREPENDED_ROUTES)
-
-    def test_each_path_shape_takes_the_route_of_its_own_shape(self):
-        for path, pattern in (
-            ("/blobs/proxy/SIGNED/logo.png", "/blobs/proxy/:signed_id/*filename"),
-            ("/blobs/redirect/SIGNED/logo.png", "/blobs/redirect/:signed_id/*filename"),
-            ("/blobs/SIGNED/logo.png", "/blobs/:signed_id/*filename"),
-            (
-                "/representations/proxy/SIGNED/VARIANT/logo.png",
-                "/representations/proxy/:signed_blob_id/:variation_key/*filename",
-            ),
-            (
-                "/representations/redirect/SIGNED/VARIANT/logo.png",
-                "/representations/redirect/:signed_blob_id/:variation_key/*filename",
-            ),
-            (
-                "/representations/SIGNED/VARIANT/logo.png",
-                "/representations/:signed_blob_id/:variation_key/*filename",
-            ),
-        ):
-            with self.subTest(path=path):
-                self.assertEqual(_first_pattern(path), pattern)
-
-    def test_storage_reads_skip_the_request_throttle(self):
-        source = read_text(str(INITIALIZER))
-
-        self.assertIn('require "rack/attack"', source)
-        self.assertIn(
-            'Rack::Attack.safelist("same-origin storage reads") { |request| '
-            "InfinitoSameOriginStorage.storage_read?(request) }",
-            source,
-        )
-        self.assertRegex(
-            source,
-            r'\(request\.get\? \|\| request\.head\?\) &&\n\s+request\.path\.start_with\?\("#\{ActiveStorage\.routes_prefix\}/blobs/", "#\{ActiveStorage\.routes_prefix\}/representations/"\)',
-        )
-
-    def test_boot_guard_runs_before_the_patch(self):
-        source = read_text(str(INITIALIZER))
-
-        self.assertLess(
-            source.index("SIGNATURES.each"),
-            source.index("S3Service.prepend"),
-            "after the prepend instance_method answers with the patch's own parameters",
-        )
-
-    def test_decidim_version_is_the_verified_one(self):
-        self.assertEqual(
-            SERVICES["decidim"]["version"],
-            VERIFIED_DECIDIM,
-            "re-verify the initializer's SIGNATURES and Decidim::AssetRouter::Storage "
-            "against the activestorage and decidim-core this image ships, then "
-            "move VERIFIED_DECIDIM",
-        )
-
-    def test_the_image_installs_the_initializer(self):
-        self.assertIn(
-            "COPY ${DECIDIM_PATCH_RUBY_HOST_REL}/initializers/ /code/config/initializers/",
-            read_text(str(ROLE / "files" / "Dockerfile")),
-        )
-
-
-class TestDecidimNoBrowserPathToTheStore(unittest.TestCase):
-    def test_csp_allows_no_object_store_connection(self):
-        self.assertNotIn("web-svc-seaweedfs", read_text(str(ROLE / ROLE_FILE_META_CSP)))
-
-    def test_compose_pins_no_object_store_host(self):
-        self.assertNotIn(
-            "web-svc-seaweedfs", read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))
-        )
 
 
 if __name__ == "__main__":

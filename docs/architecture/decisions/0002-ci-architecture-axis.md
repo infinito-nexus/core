@@ -59,7 +59,10 @@ machine, not just a value the job applies to itself.
   state a capability rather than a testing preference. The row draws from the
   intersection of the run's pool with the declarations of the role and of every
   role the deploy planner brings up for that variant, because the deploy pulls
-  those in too; an empty intersection aborts the matrix.
+  those in too; an empty intersection aborts the matrix. A role's
+  `requires_devices` narrows the row the same way, through
+  `DEVICE_ARCHITECTURES` in `utils/github/variant/pools.py` (`/dev/kvm` is
+  amd64 only, because GitHub's arm64 runners expose no KVM).
 
 - **A package may narrow one distro and architecture pair.** A distro entry in
   `meta/packages.yml` may declare `architectures` when its source publishes

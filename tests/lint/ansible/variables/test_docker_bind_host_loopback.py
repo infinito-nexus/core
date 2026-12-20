@@ -6,8 +6,10 @@ import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
+from utils import infra_inventory
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml, load_yaml_tagged
+from utils.inventory import tools_vars
 
 from . import PROJECT_ROOT
 from .test_play_environment_sources_not_overridden import _target_files, scan
@@ -15,10 +17,13 @@ from .test_play_environment_sources_not_overridden import _target_files, scan
 GENERAL_VARS = PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"
 NAME = "DOCKER_BIND_HOST"
 KEY = re.compile(rf"^\s*{NAME}\s*:", re.MULTILINE)
-TOOLS_RENDERED = "inventories/development/tools.rendered.yml"
-NESTED_DOCKER_INVENTORIES = frozenset(
-    {"inventories/development/tools.yml.j2", TOOLS_RENDERED}
+RENDERED_INVENTORIES = frozenset(
+    {tools_vars.RENDERED.as_posix(), infra_inventory.INVENTORY_RENDERED.as_posix()}
 )
+NESTED_DOCKER_INVENTORIES = RENDERED_INVENTORIES | {
+    tools_vars.TEMPLATE.as_posix(),
+    infra_inventory.INVENTORY_TEMPLATE.as_posix(),
+}
 
 
 def _render(docker_in_container: bool) -> str:
@@ -80,7 +85,7 @@ class TestDockerBindHostLoopback(unittest.TestCase):
         )
 
     def test_nested_docker_inventories_exist(self) -> None:
-        for relative in NESTED_DOCKER_INVENTORIES - {TOOLS_RENDERED}:
+        for relative in NESTED_DOCKER_INVENTORIES - RENDERED_INVENTORIES:
             with self.subTest(path=relative):
                 self.assertIn(f"{NAME}:", read_text(str(PROJECT_ROOT / relative)))
 

@@ -1,3 +1,4 @@
+# covers: roles/web-app-weblate/** tests/unit/*/roles/web-app-weblate/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/env.j2
 from __future__ import annotations
 
 import unittest
@@ -64,6 +65,8 @@ def render_env(siblings: list[str]) -> dict[str, str]:
         WEBLATE_SITE_TITLE="Translations",
         WEBLATE_REGISTRATION_OPEN=False,
         WEBLATE_LOG_LEVEL="info",
+        WEBLATE_LOGIN_NATIVE=True,
+        WEBLATE_LOGIN_2FA_ENFORCED=False,
         WEBLATE_ADMIN_PASSWORD=PLACEHOLDER,
         WEBLATE_DATABASE_HOST="db",
         WEBLATE_DATABASE_PORT=5432,

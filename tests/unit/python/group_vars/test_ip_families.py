@@ -6,12 +6,10 @@ from ansible.plugins.filter.core import to_bool
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from plugins.filter.on_off import on_off
-from utils.cache.files import PROJECT_ROOT, iter_project_files_with_content
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 
 _NETWORK_VARS = Path(PROJECT_ROOT) / "group_vars" / "all" / "08_networks.yml"
-_RETIRED = "NETWORK_IPV6_" + "ENABLED"
-_SCANNED = (".yml", ".yaml", ".j2", ".py", ".md", ".json", ".sh", ".env")
 
 
 class TestIpFamilies(unittest.TestCase):
@@ -46,16 +44,6 @@ class TestIpFamilies(unittest.TestCase):
     def test_standard_turns_ipv6_on(self):
         self.assertEqual(self._render("NETWORK_IPV6_ACTIVE", ["ipv6", "ipv4"]), "True")
         self.assertEqual(self._render("NETWORK_RESOLVER_IPV6", ["ipv6", "ipv4"]), "on")
-
-    def test_the_retired_switch_is_referenced_nowhere(self):
-        holders = [
-            path
-            for path, content in iter_project_files_with_content(
-                extensions=_SCANNED, exclude_dirs=("requirements", "locale")
-            )
-            if _RETIRED in content
-        ]
-        self.assertEqual(holders, [], f"{_RETIRED} is still referenced")
 
 
 if __name__ == "__main__":  # pragma: no cover

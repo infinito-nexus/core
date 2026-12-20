@@ -59,7 +59,9 @@ class LookupModule(LookupBase):
         ).run([], variables=vars_)[0]
         if terms:
             peers = [declared_peer(applications, str(term)) for term in terms]
-            missing = [str(term) for term, peer in zip(terms, peers, strict=True) if not peer]
+            missing = [
+                str(term) for term, peer in zip(terms, peers, strict=True) if not peer
+            ]
             if missing:
                 raise AnsibleError(
                     f"turn_peers: {', '.join(missing)} declare no "

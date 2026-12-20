@@ -27,5 +27,5 @@
   when: svc_swarm_node_gwbridge_action == 'replace'
 
 - name: "🌉 Create the IPv6 {{ SWARM_GWBRIDGE }} before the node joins"
-  ansible.builtin.include_tasks: utils/gwbridge/create.yml
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/network/swarm_gwbridge.yml') }}"
   when: svc_swarm_node_gwbridge_action == 'create'

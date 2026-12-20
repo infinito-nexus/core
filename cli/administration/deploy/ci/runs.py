@@ -467,13 +467,16 @@ def dispatch_workflow(
     priority: str = "",
     config: dict[str, str] | None = None,
     repo: str | None = None,
-) -> None:
+) -> str:
     """Dispatch *workflow*, carrying *config* (see :func:`config_from_title`)
     over verbatim. An input left out keeps the workflow's own default.
 
     The role selections go out as display names (``utils.roles.display``), so
     the run title reads them back the way the deploy jobs are titled. The
     workflow decodes them again before any consumer sees a role id.
+
+    Returns:
+        what ``gh workflow run`` printed, the new run's URL when gh names it.
     """
     codec = display_names()
     args = ["workflow", "run", workflow, "--ref", ref]
@@ -487,4 +490,4 @@ def dispatch_workflow(
         if value
         for arg in ("-f", f"{name}={value}")
     ]
-    _gh(args, repo=repo)
+    return _gh(args, repo=repo)

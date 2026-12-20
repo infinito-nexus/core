@@ -1,3 +1,4 @@
+# covers: roles/web-app-weblate/** tests/unit/*/roles/web-app-weblate/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 from __future__ import annotations
 
 import unittest

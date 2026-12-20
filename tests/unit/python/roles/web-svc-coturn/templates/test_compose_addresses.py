@@ -17,6 +17,7 @@ ownership check or a gate that leaks into bridge or swarm mode fails here.
 
 from __future__ import annotations
 
+import functools
 import ipaddress
 import re
 import unittest
@@ -34,10 +35,6 @@ from . import PROJECT_ROOT
 ROLE = PROJECT_ROOT / "roles/web-svc-coturn"
 TEMPLATE = ROLE / ROLE_FILE_TEMPL_COMPOSE
 VARS = ROLE / ROLE_FILE_VARS_MAIN
-NETWORK_VARS = DataLoader().load_from_file(
-    str(PROJECT_ROOT / "group_vars/all/08_networks.yml"), trusted_as_template=True
-)
-NETWORK_DEFAULTS = NETWORK_VARS["defaults_networks"]
 NETWORK_CIDR_VARS = (
     "NETWORK_LOOPBACK_CIDR",
     "NETWORK_LOOPBACK_IPV6_CIDR",
@@ -47,7 +44,6 @@ NETWORK_CIDR_VARS = (
     "NETWORK_SPECIAL_PURPOSE_CIDRS",
     "NETWORK_NON_PUBLIC_CIDRS",
 )
-PLACEHOLDER_IP6 = NETWORK_DEFAULTS["internet"]["ip6"]
 
 IP4 = "198.51.100.7"
 IP6 = "2001:db8:1::2"
@@ -93,6 +89,26 @@ INCLUDES = {
 _HEALTHCHECK = re.compile(r"turnutils_stunclient -p \d+ (\S+) \|\| nc -z (\S+) \d+")
 
 
+@functools.cache
+def _network_vars() -> dict:
+    """
+    Returns:
+        The variables of ``group_vars/all/08_networks.yml``, loaded once and
+        never mutated.
+    """
+    return DataLoader().load_from_file(
+        str(PROJECT_ROOT / "group_vars/all/08_networks.yml"), trusted_as_template=True
+    )
+
+
+def _network_defaults() -> dict:
+    """
+    Returns:
+        The ``defaults_networks`` of ``group_vars/all/08_networks.yml``.
+    """
+    return _network_vars()["defaults_networks"]
+
+
 def render(
     *,
     ip4: str = IP4,
@@ -114,7 +130,7 @@ def render(
     """
     inputs = {
         "networks": {"internet": {"ip4": ip4, "ip6": ip6, "dns": ""}},
-        "defaults_networks": NETWORK_DEFAULTS,
+        "defaults_networks": _network_defaults(),
         "ansible_facts": OWNED if facts is None else facts,
         "DEPLOYMENT_MODE": mode,
         "IS_COMPOSE_MODE": mode == "compose",
@@ -122,7 +138,7 @@ def render(
         "COTURN_ALLOWED_PEER_IPS": list(peers),
     }
     declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
-    networks = {name: NETWORK_VARS[name] for name in NETWORK_CIDR_VARS}
+    networks = {name: _network_vars()[name] for name in NETWORK_CIDR_VARS}
     templar = Templar(loader=DataLoader(), variables={**networks, **declared, **inputs})
     values = {name: templar.template(declared[name]) for name in RESOLVED}
 
@@ -254,7 +270,7 @@ class TestOwnedAddressesArePinned(unittest.TestCase):
 
 class TestAnUnsetIpv6IsLeftOut(unittest.TestCase):
     def test_the_placeholder_is_left_out(self) -> None:
-        rendered = render(ip6=PLACEHOLDER_IP6)
+        rendered = render(ip6=_network_defaults()["internet"]["ip6"])
         self.assertEqual(
             (listening(rendered), relay(rendered)), ([IP4, LOOPBACK], [IP4])
         )
@@ -266,7 +282,7 @@ class TestAnUnsetIpv6IsLeftOut(unittest.TestCase):
         )
 
     def test_an_unset_ipv6_is_never_advertised(self) -> None:
-        for ip6 in ("", PLACEHOLDER_IP6):
+        for ip6 in ("", _network_defaults()["internet"]["ip6"]):
             with self.subTest(ip6=ip6):
                 self.assertEqual(
                     external(render(ip6=ip6)),

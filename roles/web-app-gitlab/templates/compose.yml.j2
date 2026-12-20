@@ -1,4 +1,5 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = GITLAB_WEBSERVICE_SERVICE_NAME %}
   {{ service_name }}:
     {{ lookup('compose_only', 'container_name', GITLAB_WEBSERVICE_CONTAINER) }}
@@ -128,6 +129,7 @@
       - no-new-privileges:true
     environment: # nocheck: compose-environment-from-env-file the adapter's secrets live in adapter.env; the keys left here are not secret, and ADAPTER_CONTRACT carries compose $$ escaping that an env_file would not unescape
       ADAPTER_CONTRACT: {{ GITLAB_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ GITLAB_MCP_PORT }}"
       ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
     expose:

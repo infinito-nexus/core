@@ -68,8 +68,8 @@ if [[ -n "${INFINITO_IP_FLAVOR_FROM}${INFINITO_IP_FLAVOR_TO}" ]]; then
 fi
 
 case "${_first_flavor}" in
-legacy) _init_vars='{"ASYNC_ENABLED": false}' ;;
-standard) _init_vars='{"ASYNC_ENABLED": false, "NETWORK_IP_FAMILIES": ["ipv6", "ipv4"]}' ;;
+legacy) _init_vars='{}' ;;
+standard) _init_vars='{"NETWORK_IP_FAMILIES": ["ipv6", "ipv4"]}' ;;
 *)
 	echo "[ERROR] INFINITO_IP_FLAVOR_FROM must be legacy or standard, not '${_first_flavor}'" >&2
 	exit 2
@@ -365,13 +365,13 @@ if [[ "${INFINITO_TIMEOUT_MULTIPLIER}" -gt 1 ]]; then
 fi
 
 if [[ -z "${INFINITO_UPGRADE_FROM}" && -z "${INFINITO_IP_FLAVOR_TO}" ]]; then
-	echo ">>> init inventory (${_init_vars} baked into host_vars)"
+	echo ">>> init inventory (${_first_flavor} flavor)"
 	"${PYTHON}" -m cli.administration.deploy.development init \
 		"${_init_args[@]}" \
 		--vars "${_init_vars}"
 fi
 
-echo ">>> deploy (PASS 1 sync + PASS 2 async per variant, --full-cycle)"
+echo ">>> deploy (PASS 1 + PASS 2 update per variant, --full-cycle)"
 if [[ -n "${INFINITO_UPGRADE_FROM}" ]]; then
 	"${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle "${_deploy_passthrough[@]}" |
 		tee "${_parity_dir}/deploy.log"

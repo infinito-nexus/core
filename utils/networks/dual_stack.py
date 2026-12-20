@@ -99,3 +99,41 @@ def ipv6_off(
     if _verified(application_id, lookup_config):
         return False
     return any(subnet6_of(role) for role in joined)
+
+
+def ipv6_off_lines(
+    application_id: str,
+    joined: list[str],
+    deployment_mode: str,
+    subnet6_of: Callable[[str, str], str] | None,
+    lookup_config: Callable[[str, str, Any], Any],
+    ipv6: bool,
+) -> list[str]:
+    """
+    Args:
+        application_id: the role whose service is rendered.
+        joined: the roles whose networks the service joins.
+        deployment_mode: compose or swarm.
+        subnet6_of: what :func:`role_subnet6` returns for a role and a
+            deployment mode, or None.
+        lookup_config: config value accessor.
+        ipv6: False keeps the service's IPv6 off on a dual-stack network even
+            in a ``verified`` role.
+
+    Returns:
+        The ``sysctls:`` block that keeps the service's IPv6 off where
+        :func:`ipv6_off` or ``ipv6`` asks for it, else none.
+    """
+    if subnet6_of is None:
+        return []
+
+    def subnet6(role: str) -> str:
+        return subnet6_of(role, deployment_mode)
+
+    if ipv6:
+        off = ipv6_off(
+            application_id, joined, subnet6_of=subnet6, lookup_config=lookup_config
+        )
+    else:
+        off = any(subnet6(role) for role in joined)
+    return ["sysctls:", f'  {IPV6_OFF_SYSCTL}: "1"'] if off else []

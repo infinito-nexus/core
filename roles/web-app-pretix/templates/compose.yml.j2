@@ -1,9 +1,10 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = 'pretix' %}
   {{ service_name }}:
     {{ lookup('compose_only', 'pull_policy', 'never') }}
     build:
-      context: "{{ PRETIX_SOURCE_DIR }}"
+      context: "{{ compose_repository_path }}"
       dockerfile: "{{ PRETIX_SOURCE_DOCKERFILE_NAME }}"
       args:
         PRETIX_BASE_IMAGE: "{{ PRETIX_BASE_IMAGE }}"
@@ -48,6 +49,7 @@
       - no-new-privileges:true
     environment: # nocheck: compose-environment-from-env-file the adapter's secrets live in adapter.env; the keys left here are not secret, and ADAPTER_CONTRACT carries compose $$ escaping that an env_file would not unescape
       ADAPTER_CONTRACT: {{ PRETIX_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
+      {{ adapter_clients() }}
       ADAPTER_PORT: "{{ PRETIX_MCP_PORT }}"
       ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ PRETIX_MCP_UPSTREAM_AUTH_HEADER | to_json }}

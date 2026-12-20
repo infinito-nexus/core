@@ -1,3 +1,4 @@
+# covers: ansible.cfg plugins/lookup/compose_only.py
 """Unit tests for the compose_only lookup plugin.
 
 Pins the contract for the generic SPOT lookup that gates compose-only

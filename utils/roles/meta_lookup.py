@@ -177,6 +177,26 @@ def get_role_lifecycle(role: PathLike, *, role_name: str | None = None) -> str |
     return str(raw).strip().lower() if isinstance(raw, str) else None
 
 
+def get_role_garbage_collector(
+    role: PathLike, *, role_name: str | None = None
+) -> object:
+    """Return the role's raw ``garbage_collector`` declaration, or ``None`` when absent.
+
+    Args:
+        role: role name below ``roles/`` or a role directory.
+        role_name: canonical role name when ``role`` is an arbitrary path.
+
+    Returns:
+        The value of ``meta/services.yml.<primary_entity>.garbage_collector`` unvalidated;
+        :mod:`utils.roles.garbage_collector` owns its schema.
+    """
+    role_dir, name = _resolve_role(role, role_name)
+    primary = _primary_entry(name, _read_meta_services(role_dir))
+    if primary is None:
+        return None
+    return primary.get("garbage_collector")
+
+
 def services_lifecycle(services: dict) -> str:
     """
     Args:
@@ -296,24 +316,42 @@ def get_role_skip(role: PathLike, *, role_name: str | None = None) -> list[str]:
     ]
 
 
-def get_role_test_skips(role: PathLike, *, role_name: str | None = None) -> list[str]:
-    """Return the deploy modes deactivated for test-deploy discovery via
-    ``meta/tests.yml`` ``skip``, or ``[]`` when absent.
+def get_role_test_skips(
+    role: PathLike, *, role_name: str | None = None, kind: str | None = None
+) -> list[str]:
+    """
+    Args:
+        role: role name or role directory.
+        role_name: canonical name when ``role`` is a path with another basename.
+        kind: a test kind block of ``meta/tests.yml`` (e.g. ``cli``) whose own
+            ``skip`` names the outer deploy modes that kind of test does not
+            run in, each drawn from ``DEPLOY_MODES``; ``None`` reads the
+            role-level ``skip``, each drawn from ``MODES``.
 
-    ``modes`` in ``meta/services.yml`` states where a role RUNS;
-    ``skip`` in ``meta/tests.yml`` deactivates TESTING a mode without
-    touching that capability."""
+    Returns:
+        The modes whose TESTING ``skip`` deactivates, ``[]`` when absent;
+        ``modes`` in ``meta/services.yml`` still states where the role RUNS."""
     role_dir, name = _resolve_role(role, role_name)
     tests = _read_meta_tests(role_dir)
     if tests is None:
         return []
-    raw = tests.get("skip")
+    where = "skip" if kind is None else f"{kind}.skip"
+    allowed = MODES if kind is None else DEPLOY_MODES
+    section = tests if kind is None else tests.get(kind)
+    if section is None:
+        return []
+    if not isinstance(section, dict):
+        raise MetaServicesShapeError(
+            f"Invalid {kind} in meta/tests.yml for role '{name}': "
+            f"expected mapping, got {type(section).__name__}."
+        )
+    raw = section.get("skip")
     if raw is None:
         return []
-    if not isinstance(raw, list) or any(m not in MODES for m in raw):
+    if not isinstance(raw, list) or any(m not in allowed for m in raw):
         raise MetaServicesShapeError(
-            f"Invalid skip in meta/tests.yml for role '{name}': {raw!r} "
-            f"(expected a list drawn from {MODES})."
+            f"Invalid {where} in meta/tests.yml for role '{name}': {raw!r} "
+            f"(expected a list drawn from {allowed})."
         )
     return [str(m) for m in raw]
 
@@ -353,6 +391,28 @@ def get_role_architectures(
             f"{raw!r} (expected a non-empty list drawn from {ARCHITECTURES})."
         )
     return [str(value) for value in raw]
+
+
+def get_role_built_services(
+    role: PathLike, *, role_name: str | None = None
+) -> list[str]:
+    """Args:
+        role: the role directory or name.
+        role_name: the role name when ``role`` is a directory under another name.
+
+    Returns:
+        The sorted keys of ``meta/services.yml`` whose image the role builds
+        itself (``custom``). Their pinned image is only the build's base, so its
+        published architectures bound, but do not state, where the built image
+        runs.
+    """
+    role_dir, _name = _resolve_role(role, role_name)
+    services = _read_meta_services(role_dir) or {}
+    return sorted(
+        str(key)
+        for key, entry in services.items()
+        if isinstance(entry, dict) and entry.get("custom")
+    )
 
 
 def get_role_placement(role: PathLike, *, role_name: str | None = None) -> str | None:

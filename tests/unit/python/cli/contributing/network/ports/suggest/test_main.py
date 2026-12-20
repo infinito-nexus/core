@@ -1,3 +1,4 @@
+# covers: cli/contributing/network/ports/suggest/__main__.py
 """Unit tests for `cli contributing network ports suggest`.
 
 Covers gap-first / increment-fallback behaviour against synthetic

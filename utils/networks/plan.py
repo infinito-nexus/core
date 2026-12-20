@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING, Any
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.networks import STREAM_RELAY
+from utils.networks.address import subnet_host
 from utils.networks.ula import ula_prefix_error
 
 if TYPE_CHECKING:
@@ -24,6 +26,7 @@ NETWORKS_FILE = Path(PROJECT_ROOT) / "group_vars" / "all" / "08_networks.yml"
 POOL_VARIABLE = "NETWORK_ROLE_INDEX_POOL"
 IPV4_SLOT_PREFIX = 24
 IPV6_SLOT_PREFIX = 64
+HOST_SUFFIX = "_host"
 ROLE_BLOCK = "role"
 SWARM_BLOCK = "swarm"
 ULA_BLOCKS: dict[str, tuple[int, int]] = {
@@ -170,6 +173,55 @@ def local_subnet(local: Mapping[str, Any], pool: str) -> str:
     if "index" not in local:
         return ""
     return role_ipv4_network(pool, local["index"], local.get("prefixlen"))
+
+
+def derive_local_networks(applications: dict[str, Any], pool: str) -> None:
+    """Give every indexed ``networks.local`` and ``networks.overlay.stream_relay``
+    the IPv4 ``subnet`` its slot of ``pool`` holds, and every local
+    ``<name>_host`` the ``<name>`` address it names there, such as
+    ``dns_resolver`` for ``dns_resolver_host``.
+
+    Args:
+        applications: the merged payload; each changed ``networks`` mapping is
+            replaced by a copy, because the inventory overrides share them.
+        pool: the play's ``NETWORK_ROLE_INDEX_POOL``.
+
+    Raises:
+        ValueError: a role's index, prefix length or host number does not
+            fit its slot.
+    """
+    for application_id, config in applications.items():
+        networks = config.get("networks") if isinstance(config, dict) else None
+        if not isinstance(networks, dict):
+            continue
+        resolved = networks
+        local = networks.get("local")
+        if isinstance(local, dict) and "index" in local:
+            try:
+                derived = {**local, "subnet": local_subnet(local, pool)}
+                for key, host in local.items():
+                    if key.endswith(HOST_SUFFIX):
+                        derived[key.removesuffix(HOST_SUFFIX)] = subnet_host(
+                            derived["subnet"], host
+                        )
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{application_id} networks.local: {exc}") from exc
+            resolved = {**resolved, "local": derived}
+        overlay = networks.get("overlay")
+        relay = overlay.get(STREAM_RELAY) if isinstance(overlay, dict) else None
+        if isinstance(relay, dict) and "index" in relay:
+            try:
+                subnet = local_subnet(relay, pool)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"{application_id} networks.overlay.{STREAM_RELAY}: {exc}"
+                ) from exc
+            resolved = {
+                **resolved,
+                "overlay": {**overlay, STREAM_RELAY: {**relay, "subnet": subnet}},
+            }
+        if resolved is not networks:
+            config["networks"] = resolved
 
 
 def role_ipv6_network(ula_prefix: str, index: int) -> str:

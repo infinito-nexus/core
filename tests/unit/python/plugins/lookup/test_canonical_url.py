@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 import unittest
 from unittest.mock import MagicMock, patch
 

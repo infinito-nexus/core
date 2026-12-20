@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/deployed_services.py
 """Only the service lines of a stack deploy may reach the convergence gate."""
 
 from __future__ import annotations

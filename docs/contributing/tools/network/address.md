@@ -19,6 +19,12 @@ A deployment whose LAN overlaps the pool moves every role network at once by set
 | `--clients N` | yes      | Minimum number of usable client IPs the role's IPv4 network MUST hold, at most 254.          |
 | `--count K`   | yes      | How many free indexes to return.                                                             |
 
+### Counting `--clients` for a swarm role 🐝
+
+A swarm overlay spends one VIP per service, one address per task and one load-balancer attachment per node, and a service without explicit `replicas` runs one task per host of the role.
+`--clients` MUST cover that sum on the target swarm plus room for rolling updates and reschedules, not the container count of a compose deploy.
+[test_role_subnet_swarm_capacity.py](../../../../tests/lint/ansible/roles/meta/test_role_subnet_swarm_capacity.py) fails every swarm role whose subnet holds fewer addresses than [swarm_capacity.py](../../../../utils/networks/swarm_capacity.py) computes as a lower bound: one VIP and its replicas per literally enabled `meta/services.yml` entry with `mem_limit`, plus one attachment per host, on the swarm lab of `default.env` (the manager plus one node per `INFINITO_SWARM_WRK<N>_NAME`; one host for a role placed on the manager).
+
 ## Behaviour 🧮
 
 1. Translate `--clients N` to the longest prefix that fits inside one slot (≤14 → `/28`, ≤30 → `/27`, ≤62 → `/26`, ≤126 → `/25`, ≤254 → `/24`).

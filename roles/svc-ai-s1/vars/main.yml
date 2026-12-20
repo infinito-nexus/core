@@ -18,16 +18,27 @@ S1_GPU: "{{ lookup('gpu', application_id, 's1') }}"
 S1_LAYA_DEVICE: "{{ 'cuda' if S1_GPU | bool else 'cpu' }}"
 
 S1_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
+S1_CACHE_CA_FILE: /opt/package-frontend-ca.crt
+S1_CACHE_CA_INSTALLER: roles/svc-cache-package/files/shell/ca.sh
 S1_MODELS_DIR: "{{ lookup('config', application_id, 'services.s1.models_dir') }}"
 S1_MODEL_ROOT: "{{ lookup('volume', application_id, 'models').target }}"
 S1_IMAGE_MODEL_ROOT: /opt/s1/image-models
 S1_HF_HOME: "{{ [S1_IMAGE_MODEL_ROOT, 'huggingface'] | path_join }}"
 
+S1_LAYA_REPO: "{{ lookup('config', application_id, 'services.s1.laya.repo') }}"
 S1_LAYA_CHECKPOINTS: "{{ lookup('config', application_id, 'services.s1.laya.checkpoints') }}"
-S1_LAYA_REPOS: "{{ S1_LAYA_CHECKPOINTS | map(attribute='repo') | join(',') }}"
 
 S1_JEFF_REPOSITORY: "{{ lookup('config', application_id, 'services.s1.jeff.repository') }}"
 S1_JEFF_REF: "{{ lookup('config', application_id, 'services.s1.jeff.ref') }}"
 S1_JEFF_MODEL_REPO: "{{ lookup('config', application_id, 'services.s1.jeff.model_repo') }}"
 S1_JEFF_MODEL_PATH: "{{ [S1_MODEL_ROOT, S1_JEFF_MODEL_REPO | basename] | path_join }}"
-S1_JEFF_IMAGE_MODEL_PATH: "{{ [S1_IMAGE_MODEL_ROOT, S1_JEFF_MODEL_REPO | basename] | path_join }}"
+S1_MODEL_REPO: "{{ S1_LAYA_REPO if S1_FLAVOR == 'laya' else S1_JEFF_MODEL_REPO }}"
+S1_ARTEFACTS: "{{ lookup('cache_artefacts', application_id).values() | s1_model_artefacts(S1_MODEL_REPO) | list }}"
+S1_STORED: "{{ S1_ARTEFACTS | length > 0 }}"
+S1_JEFF_MODEL_SOURCE: >-
+  {{ ([AI_MODELS_STORE_PATH, (S1_ARTEFACTS | first).root] | path_join)
+     if (S1_STORED | bool) else S1_JEFF_MODEL_PATH }}
+S1_LAYA_STORE: "{{ S1_ARTEFACTS | s1_laya_checkpoints(S1_LAYA_CHECKPOINTS, AI_MODELS_STORE_PATH) }}"
+S1_LAYA_REVISION: "{{ (S1_ARTEFACTS | first).revision }}"
+S1_STORE_MOUNTS: "{{ [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] if (S1_STORED | bool) else [] }}"
+S1_JEFF_ONNX_PATH: "{{ [S1_MODEL_ROOT, 'onnx', 'encoder.int8.onnx'] | path_join }}"

@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/categories.yml meta/distros.yml plugins/filter/** plugins/lookup/** roles/** utils/agents/__init__.py utils/agents/budget.py utils/agents/vm_template.py utils/agents/workspace.py utils/cache/artefact_urls.py utils/cache/artefacts.py utils/cache/hosts.py utils/cache/records.py utils/csp/__init__.py utils/csp/tokens.py utils/csp/vhost_hashes.py utils/digests.py utils/docker/__init__.py utils/docker/image/__init__.py utils/docker/image/architecture_tags.py utils/docker/image/custom.py utils/docker/image/pin.py utils/docker/image/ref.py utils/docker/image/toolchain.py utils/docker/paths_utils.py utils/domains/unserved.py utils/env/__init__.py utils/env/context.py utils/env/handlers/__init__.py utils/env/handlers/act_platform_image.py utils/env/handlers/docker_platform.py utils/env/handlers/gha_passthrough.py utils/env/handlers/github_repository_owner.py utils/env/handlers/infinito/__init__.py utils/env/handlers/infinito/build.py utils/env/handlers/infinito/ca/__init__.py utils/env/handlers/infinito/ca/bundle_candidates.py utils/env/handlers/infinito/ca/cert_host.py utils/env/handlers/infinito/cache/__init__.py utils/env/handlers/infinito/cache/artefact_base.py utils/env/handlers/infinito/cache/host/__init__.py utils/env/handlers/infinito/cache/host/pacman_path.py utils/env/handlers/infinito/cache/host/sync.py utils/env/handlers/infinito/cache/hosts.py utils/env/handlers/infinito/cache/http_hosts.py utils/env/handlers/infinito/cache/paths.py utils/env/handlers/infinito/cache/pin.py utils/env/handlers/infinito/cache/registries.py utils/env/handlers/infinito/cache/stack.py utils/env/handlers/infinito/cache/tls.py utils/env/handlers/infinito/cache/upstreams.py utils/env/handlers/infinito/container.py utils/env/handlers/infinito/dir/__init__.py utils/env/handlers/infinito/dir/backups.py utils/env/handlers/infinito/dir/secrets.py utils/env/handlers/infinito/dir/var_lib.py utils/env/handlers/infinito/distro.py utils/env/handlers/infinito/distros.py utils/env/handlers/infinito/docker/__init__.py utils/env/handlers/infinito/docker/embedded_dns.py utils/env/handlers/infinito/docker/volume.py utils/env/handlers/infinito/domain.py utils/env/handlers/infinito/fork/__init__.py utils/env/handlers/infinito/fork/account.py utils/env/handlers/infinito/fork/repository_url.py utils/env/handlers/infinito/ghcr_mirror.py utils/env/handlers/infinito/git_identity.py utils/env/handlers/infinito/gpu/__init__.py utils/env/handlers/infinito/gpu/count.py utils/env/handlers/infinito/gpu/only_tests.py utils/env/handlers/infinito/i18n/__init__.py utils/env/handlers/infinito/i18n/tuning.py utils/env/handlers/infinito/image.py utils/env/handlers/infinito/image_repository.py utils/env/handlers/infinito/infra.py utils/env/handlers/infinito/inventory.py utils/env/handlers/infinito/ip_range.py utils/env/handlers/infinito/is_wsl2.py utils/env/handlers/infinito/lifecycles.py utils/env/handlers/infinito/lint_runner.py utils/env/handlers/infinito/memory.py utils/env/handlers/infinito/outer_network_mtu.py utils/env/handlers/infinito/package_cache/__init__.py utils/env/handlers/infinito/package_cache/admin_password.py utils/env/handlers/infinito/package_cache/direct_mem.py utils/env/handlers/infinito/package_cache/heap.py utils/env/handlers/infinito/package_cache/url.py utils/env/handlers/infinito/parent_image.py utils/env/handlers/infinito/playwright/__init__.py utils/env/handlers/infinito/playwright/reports_base_dir.py utils/env/handlers/infinito/playwright/stage_base_dir.py utils/env/handlers/infinito/pull_policy.py utils/env/handlers/infinito/rescue/__init__.py utils/env/handlers/infinito/rescue/diagnostics_dir.py utils/env/handlers/infinito/rescue/dns53_sampler_log.py utils/env/handlers/infinito/rescue/local_dumps_dir.py utils/env/handlers/infinito/running_on/__init__.py utils/env/handlers/infinito/running_on/act.py utils/env/handlers/infinito/running_on/github.py utils/env/handlers/infinito/swarm_nfs/__init__.py utils/env/handlers/infinito/swarm_nfs/export_base.py utils/env/handlers/infinito/swarm_nfs/state_path.py utils/env/handlers/infinito/target_ip.py utils/env/handlers/infinito/tools/__init__.py utils/env/handlers/infinito/tools/idle.py utils/env/handlers/infinito/tools/libretranslate.py utils/env/handlers/infinito/tools/litellm.py utils/env/handlers/infinito/tools/models.py utils/env/handlers/infinito/tools/s1.py utils/env/handlers/infinito/tools/translate.py utils/env/handlers/infinito/tor_socks_port.py utils/env/handlers/infinito/worker/__init__.py utils/env/handlers/infinito/worker/cpu.py utils/env/handlers/infinito/worker/fetch.py utils/env/handlers/nix_config.py utils/env/handlers/passthrough.py utils/env/parser.py utils/env/runtime.py utils/get_url.py utils/i18n/__init__.py utils/i18n/limits.py utils/kcadm_json.py utils/networks/infra.py utils/networks/instances.py utils/roles/applications/form_schema.py utils/roles/applications/forms.py utils/roles/applications/mounts.py utils/roles/applications/security_headers.py utils/roles/applications/services/cpus.py utils/roles/applications/services/preload.py utils/roles/applications/source_kinds.py utils/roles/applications/status_codes.py utils/roles/lifecycle.py utils/roles/rbac/__init__.py utils/roles/rbac/catalogue.py utils/roles/rbac/scoped.py utils/runner/__init__.py utils/runner/semaphore.py utils/runner/store.py utils/sizes.py utils/storage/__init__.py utils/storage/nfs.py utils/templating/vars.py utils/update/__init__.py utils/update/base.py utils/update_check/__init__.py utils/update_check/common.py utils/update_check/network.py utils/update_check/storage.py
 # nocheck: comments-valid  explanatory WHY-comments predate the stricter lint
 from __future__ import annotations
 
@@ -18,7 +19,11 @@ from utils.cache import tokens as cache_tokens
 from utils.cache.carrier import APPLICATIONS_RENDERED_FACT, PROVIDER_VIEW_RENDERED_FACT
 from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import dump_yaml_str
-from utils.roles.mapping import ROLE_FILE_META_DOMAINS, ROLE_FILE_META_SERVICES
+from utils.roles.mapping import (
+    ROLE_FILE_META_DOMAINS,
+    ROLE_FILE_META_NETWORKS,
+    ROLE_FILE_META_SERVICES,
+)
 
 
 def _write_role_config(base_dir: Path, role_name: str, payload: dict) -> None:
@@ -355,6 +360,143 @@ class TestEmailLookup(unittest.TestCase):
         self.assertTrue(result["auth"])
         self.assertEqual(result["auth_mechanism"], "plain")
 
+    def _seed_internal_submission(self, *, consumer_shared: bool) -> str:
+        """
+        Args:
+            consumer_shared: the consumer's ``services.email.shared`` flag.
+
+        Returns:
+            The roles directory.
+        """
+        _write_role_config(
+            self._tmp,
+            "web-app-mailprov",
+            {
+                "mailprov": {
+                    "shared": True,
+                    "covers": ["email"],
+                    "ports": {
+                        "public": {"smtp": 25, "smtps": 465},
+                        "internal": {"smtp": 25, "smtps": 465, "submission": 587},
+                    },
+                },
+                "email": {"enabled": True, "shared": True},
+            },
+        )
+        networks = self._tmp / "roles" / "web-app-mailprov" / ROLE_FILE_META_NETWORKS
+        networks.write_text(
+            dump_yaml_str(
+                {
+                    "overlay": {
+                        "modes": ["compose", "swarm"],
+                        "topology": "shared_net",
+                        "consumer": {"key": "email"},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        _write_role_config(
+            self._tmp,
+            "web-app-x",
+            {"email": {"enabled": True, "shared": consumer_shared}},
+        )
+        return str(self._tmp / "roles")
+
+    def _internal_variables(self, host: str, tls_enabled: bool) -> dict:
+        return {
+            "MAIL_PROVIDER": "web-app-mailprov",
+            "group_names": ["web-app-mailprov", "web-app-x"],
+            "groups": {"web-app-mailprov": ["host1"]},
+            "SYSTEM_EMAIL_HOST": host,
+            "TLS_ENABLED": tls_enabled,
+            "DOMAIN_PRIMARY": host.split(".", 1)[1],
+            "inventory_hostname": "host1",
+        }
+
+    def _assert_each_key_matches_the_full_run(
+        self, variables: dict, roles_dir: str, keys
+    ) -> dict:
+        full = self.lookup.run(["web-app-x"], variables=variables, roles_dir=roles_dir)[
+            0
+        ]
+        for short_key in keys:
+            with self.subTest(key=short_key):
+                value = self.lookup.run(
+                    ["web-app-x"],
+                    variables=variables,
+                    roles_dir=roles_dir,
+                    key=short_key,
+                )[0]
+                self.assertEqual(value, full[short_key])
+        return full
+
+    def test_a_network_member_submits_to_the_provider_service_on_tls_off(
+        self,
+    ) -> None:
+        roles_dir = self._seed_internal_submission(consumer_shared=True)
+        for host, tls_enabled in (("mail.x.onion", True), ("mail.x.test", False)):
+            with self.subTest(host=host, tls=tls_enabled):
+                result = self.lookup.run(
+                    ["web-app-x"],
+                    variables=self._internal_variables(host, tls_enabled),
+                    roles_dir=roles_dir,
+                )[0]
+                self.assertEqual(result["host"], "mailprov")
+                self.assertEqual(result["port"], 587)
+                self.assertTrue(result["auth"])
+                self.assertEqual(result["auth_mechanism"], "plain")
+                self.assertFalse(result["tls"])
+                self.assertFalse(result["start_tls"])
+
+    def test_a_network_member_never_falls_back_to_the_mx(self) -> None:
+        roles_dir = self._seed_internal_submission(consumer_shared=True)
+        variables = self._internal_variables("mail.x.onion", True)
+
+        member = self.lookup.run(
+            ["web-app-x"], variables=variables, roles_dir=roles_dir
+        )[0]
+        host_level = self.lookup.run([], variables=variables, roles_dir=roles_dir)[0]
+
+        self.assertEqual((host_level["port"], host_level["auth"]), (25, False))
+        self.assertNotEqual((member["port"], member["auth"]), (25, False))
+        self.assertNotEqual(member["host"], host_level["host"])
+
+    def test_a_network_member_keeps_smtps_when_tls_is_on(self) -> None:
+        roles_dir = self._seed_internal_submission(consumer_shared=True)
+        result = self.lookup.run(
+            ["web-app-x"],
+            variables=self._internal_variables("mail.x.test", True),
+            roles_dir=roles_dir,
+        )[0]
+        self.assertEqual(result["host"], "mail.x.test")
+        self.assertEqual(result["port"], 465)
+        self.assertTrue(result["tls"])
+        self.assertTrue(result["auth"])
+        self.assertEqual(result["auth_mechanism"], "on")
+
+    def test_the_internal_endpoint_needs_membership_of_the_provider_network(
+        self,
+    ) -> None:
+        roles_dir = self._seed_internal_submission(consumer_shared=False)
+        variables = self._internal_variables("mail.x.onion", True)
+        for application_id in ("web-app-x", "web-app-mailprov"):
+            with self.subTest(application_id=application_id):
+                result = self.lookup.run(
+                    [application_id], variables=variables, roles_dir=roles_dir
+                )[0]
+                self.assertEqual(result["host"], "mail.x.onion")
+                self.assertEqual(result["port"], 25)
+
+    def test_key_returns_the_internal_endpoint_the_full_mapping_carries(
+        self,
+    ) -> None:
+        roles_dir = self._seed_internal_submission(consumer_shared=True)
+        variables = self._internal_variables("mail.x.onion", True)
+        self._assert_each_key_matches_the_full_run(
+            variables, roles_dir, RESOLUTION_ORDER
+        )
+
     def test_computed_defaults_are_templated(self) -> None:
         self.lookup._templar = _DummyTemplar(
             {"DOMAIN_PRIMARY_RESOLVED": "mail.example.org"}
@@ -418,18 +560,9 @@ class TestEmailLookup(unittest.TestCase):
             "inventory_hostname": "host1",
         }
         roles_dir = str(self._tmp / "roles")
-        full = self.lookup.run(["web-app-x"], variables=variables, roles_dir=roles_dir)[
-            0
-        ]
-        for short_key in ("host", "port", "external", "from"):
-            with self.subTest(key=short_key):
-                value = self.lookup.run(
-                    ["web-app-x"],
-                    variables=variables,
-                    roles_dir=roles_dir,
-                    key=short_key,
-                )[0]
-                self.assertEqual(value, full[short_key])
+        full = self._assert_each_key_matches_the_full_run(
+            variables, roles_dir, ("host", "port", "external", "from")
+        )
         self.assertEqual(full["host"], "smtp.app.org")
         self.assertEqual(full["port"], 587)
 
@@ -627,6 +760,16 @@ class TestProviderOnionIsClusterWide(unittest.TestCase):
         return worker
 
     def _run_counting_renders(self, worker: dict) -> tuple[dict, int]:
+        """Run the lookup and count the applications payload renders.
+
+        Args:
+            worker: the variables the lookup runs with.
+
+        Returns:
+            The lookup result and how often the payload rendered. A payload
+            render renders every application once, so the renders of the
+            mail provider's own entry count the payload renders.
+        """
         _reset_cache_for_tests()
         with patch.object(
             cache_applications,
@@ -634,7 +777,12 @@ class TestProviderOnionIsClusterWide(unittest.TestCase):
             wraps=cache_applications._render_with_templar,
         ) as render:
             result = self._run(worker)
-        return result, render.call_count
+        provider = worker["MAIL_PROVIDER"]
+        payload_renders = sum(
+            call.kwargs["variables"].get("application_id") == provider
+            for call in render.call_args_list
+        )
+        return result, payload_renders
 
     def test_worker_reads_the_provider_view_from_the_provider_carrier(self) -> None:
         self._seed(ports=self.STALWART_PORTS)
