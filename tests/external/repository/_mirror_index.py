@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import http.client
 import io
 import lzma
@@ -50,6 +51,48 @@ def _desc_names(desc: str) -> set[str]:
     return names
 
 
+_TAR_END = bytes(1024)
+
+
+def _complete_tar(body: bytes) -> bytes:
+    """
+    Args:
+        body: a repo database as served, gzip, xz or plain tar.
+
+    Returns:
+        The tar bytes, after the compressed stream proved complete; raises on
+        a stream cut short.
+    """
+    if body.startswith(b"\x1f\x8b"):
+        return gzip.decompress(body)
+    if body.startswith(b"\xfd7zXZ\x00"):
+        return lzma.decompress(body)
+    return body
+
+
+def _tar_desc_names(raw: bytes) -> set[str]:
+    """
+    Args:
+        raw: an uncompressed repo database.
+
+    Returns:
+        The names of every desc member; raises tarfile.ReadError when the
+        archive lacks its end-of-archive blocks, so a tar cut at a member
+        boundary never passes as a short index.
+    """
+    names: set[str] = set()
+    with tarfile.open(fileobj=io.BytesIO(raw), mode="r:") as archive:
+        for member in archive:
+            handle = (
+                archive.extractfile(member) if member.name.endswith("/desc") else None
+            )
+            if handle is not None:
+                names |= _desc_names(handle.read().decode("utf-8", "replace"))
+        if raw[archive.offset : archive.offset + len(_TAR_END)] != _TAR_END:
+            raise tarfile.ReadError("archive ends before its end-of-archive blocks")
+    return names
+
+
 def read_arch_mirror(mirror: str, get: Callable[[str], tuple[int, bytes]]) -> Names:
     """
     Args:
@@ -71,15 +114,7 @@ def read_arch_mirror(mirror: str, get: Callable[[str], tuple[int, bytes]]) -> Na
         if status != 200:
             return None, f"{host} returned HTTP {status} for {url}"
         try:
-            with tarfile.open(fileobj=io.BytesIO(body), mode="r:*") as archive:
-                for member in archive:
-                    handle = (
-                        archive.extractfile(member)
-                        if member.name.endswith("/desc")
-                        else None
-                    )
-                    if handle is not None:
-                        names |= _desc_names(handle.read().decode("utf-8", "replace"))
+            names |= _tar_desc_names(_complete_tar(body))
         except (tarfile.TarError, EOFError, OSError, zlib.error, lzma.LZMAError) as exc:
             return None, f"{host}: {exc} for {url}"
     return names, f"{host} core+extra+multilib"

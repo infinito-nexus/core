@@ -26,6 +26,10 @@ SUPPORT_FILES = (
 DISTRO = "debian"
 PARENT_IMAGE = "ghcr.io/example/pkgmgr-debian:stable"
 LOADED_FILE_KEY = "INFINITO_ENV_LOADED_FILE"  # nocheck: env-loader-internal-guard
+MIRROR_ARGS = {
+    "INFINITO_APT_UBUNTU_MIRRORS": "http://primary.invalid/ubuntu/",
+    "INFINITO_APT_UBUNTU_PORTS_MIRRORS": "http://ports.invalid/ubuntu-ports/",
+}
 
 DOCKER_STUB = Path(__file__).parent / "fixtures" / "checkout-docker.sh"
 
@@ -113,6 +117,7 @@ def loaded_env(base: Path, **overrides: str) -> dict[str, str]:
             "INFINITO_PACKAGE_INSTALL_SCRIPT": "scripts/install/package.sh",
             "INFINITO_PYTHON_INSTALL_SCRIPT": "roles/dev-python/files/shell/install.sh",
             "INFINITO_DOCKER_CLI_INSTALL_SCRIPT": "roles/sys-svc-container/files/shell/install-cli.sh",
+            **MIRROR_ARGS,
             "INFINITO_BUILD_CACHE_MAX_SIZE": "20g",
             "INFINITO_LINT_RUNNER": "docker",
             "STUB_PARENT_ID": "sha256:parent-a",
