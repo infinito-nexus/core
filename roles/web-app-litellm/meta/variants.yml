@@ -12,6 +12,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     prometheus:
       enabled: true
       shared: true
@@ -29,6 +32,9 @@
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
     design:
+      enabled: false
+      shared: false
+    menu:
       enabled: false
       shared: false
     prometheus:

@@ -92,6 +92,7 @@ LOOKUPS = {
     "roles_with_service": f"[{{'id': {WEB_SVC!r}}}, {{'id': {UNSITED!r}}}]",
     "config": (
         "'sub' if terms[1].endswith('tracking.scope') "
+        "else 'full' if terms[1].endswith('_consent') "
         "else (True if terms[1].startswith('services.openresty.') else terms[2])"
     ),
     "domain": f"{ ({**DOMAINS, WEB_SVC: WEB_SVC_DOMAIN})!r}.get(terms[0], 'matomo.example')",
@@ -230,6 +231,75 @@ def _build(workdir: Path) -> None:
     _write(workdir / "play.yml", PLAYBOOK)
 
 
+def _extra_vars(lua_dir: Path, first_dir: Path, report: Path) -> dict:
+    return {
+        "IS_STACK_HOST": True,
+        "MASK_CREDENTIALS_IN_LOGS": False,
+        "DOMAIN_PRIMARY": "example",
+        "LEGAL_CONSENT_COOKIE": "infinito_consent",
+        "lua_dir": str(lua_dir),
+        "first_dir": str(first_dir),
+        "consumer_domains": sorted(DOMAINS.values()),
+        "web_svc_domain": WEB_SVC_DOMAIN,
+        "earlier_play": EARLIER_PLAY,
+        "site_ids": SITE_IDS,
+        "report_out": str(report),
+    }
+
+
+def _environment(workdir: Path) -> dict:
+    return {
+        **os.environ,
+        "PYTHONPATH": str(PROJECT_ROOT),
+        "ANSIBLE_ROLES_PATH": str(workdir / "roles"),
+        "ANSIBLE_LOOKUP_PLUGINS": f"{workdir / 'lookup'}:{PROJECT_ROOT / 'plugins/lookup'}",
+        "ANSIBLE_FILTER_PLUGINS": ":".join(
+            str(PROJECT_ROOT / path)
+            for path in (
+                "roles/sys-front-inj-all/filter_plugins",
+                "roles/svc-stack/filter_plugins",
+                "plugins/filter",
+            )
+        ),
+        "ANSIBLE_ACTION_PLUGINS": str(workdir / "action"),
+        "ANSIBLE_LIBRARY": str(workdir / "library"),
+    }
+
+
+def _play(workdir: Path) -> None:
+    result = subprocess.run(
+        [
+            "ansible-playbook",
+            "-i",
+            "localhost,",
+            str(workdir / "play.yml"),
+            "-e",
+            f"@{workdir / 'extra.json'}",
+        ],
+        cwd=str(workdir),
+        env=_environment(workdir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"ansible-playbook failed\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
+        )
+
+
+def _observe(report: Path, lua_dir: Path, first_dir: Path) -> dict:
+    observed = json.loads(read_text(str(report)))
+    for name, folder in (("first", first_dir), ("lua", lua_dir)):
+        observed[name] = {
+            domain: read_text(str(folder / f"{domain}.lua"))
+            for domain in DOMAINS.values()
+        }
+    observed["web_svc"] = read_text(str(lua_dir / f"{WEB_SVC_DOMAIN}.lua"))
+    observed["lua_files"] = sorted(path.name for path in lua_dir.glob("*.lua"))
+    return observed
+
+
 def run_fronts() -> dict:
     """Returns:
         the CSP snippets the fronts registered, the record they left, the
@@ -248,65 +318,10 @@ def run_fronts() -> dict:
         report = workdir / "report.json"
         _write(
             workdir / "extra.json",
-            json.dumps(
-                {
-                    "IS_STACK_HOST": True,
-                    "MASK_CREDENTIALS_IN_LOGS": False,
-                    "DOMAIN_PRIMARY": "example",
-                    "lua_dir": str(lua_dir),
-                    "first_dir": str(first_dir),
-                    "consumer_domains": sorted(DOMAINS.values()),
-                    "web_svc_domain": WEB_SVC_DOMAIN,
-                    "earlier_play": EARLIER_PLAY,
-                    "site_ids": SITE_IDS,
-                    "report_out": str(report),
-                }
-            ),
+            json.dumps(_extra_vars(lua_dir, first_dir, report)),
         )
-        env = {
-            **os.environ,
-            "PYTHONPATH": str(PROJECT_ROOT),
-            "ANSIBLE_ROLES_PATH": str(workdir / "roles"),
-            "ANSIBLE_LOOKUP_PLUGINS": f"{workdir / 'lookup'}:{PROJECT_ROOT / 'plugins/lookup'}",
-            "ANSIBLE_FILTER_PLUGINS": ":".join(
-                str(PROJECT_ROOT / path)
-                for path in (
-                    "roles/sys-front-inj-all/filter_plugins",
-                    "roles/svc-stack/filter_plugins",
-                    "plugins/filter",
-                )
-            ),
-            "ANSIBLE_ACTION_PLUGINS": str(workdir / "action"),
-            "ANSIBLE_LIBRARY": str(workdir / "library"),
-        }
-        result = subprocess.run(
-            [
-                "ansible-playbook",
-                "-i",
-                "localhost,",
-                str(workdir / "play.yml"),
-                "-e",
-                f"@{workdir / 'extra.json'}",
-            ],
-            cwd=str(workdir),
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            raise RuntimeError(
-                f"ansible-playbook failed\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}"
-            )
-        observed = json.loads(read_text(str(report)))
-        for name, folder in (("first", first_dir), ("lua", lua_dir)):
-            observed[name] = {
-                domain: read_text(str(folder / f"{domain}.lua"))
-                for domain in DOMAINS.values()
-            }
-        observed["web_svc"] = read_text(str(lua_dir / f"{WEB_SVC_DOMAIN}.lua"))
-        observed["lua_files"] = sorted(path.name for path in lua_dir.glob("*.lua"))
-        return observed
+        _play(workdir)
+        return _observe(report, lua_dir, first_dir)
 
 
 @unittest.skipUnless(shutil.which("ansible-playbook"), "ansible-playbook not found")

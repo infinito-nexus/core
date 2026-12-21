@@ -1,0 +1,76 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+
+const bar = require(path.resolve(__dirname, "../../../../../../roles/web-svc-menu/files/javascript/bar.js"));
+
+const LABELS = {
+  en: { home: "Home", legal_group: "Legal", dir: "ltr" },
+  de: { home: "Startseite", dir: "ltr" },
+};
+
+function memoryStorage(initial) {
+  const items = new Map(Object.entries(initial));
+  return {
+    getItem: (key) => (items.has(key) ? items.get(key) : null),
+    setItem: (key, value) => items.set(key, String(value)),
+    items,
+  };
+}
+
+test("the first preferred language with labels wins, English otherwise", () => {
+  assert.equal(bar.pickLanguage(LABELS, ["fr-FR", "de-AT", "en"]), "de");
+  assert.equal(bar.pickLanguage(LABELS, ["fr"]), "en");
+  assert.equal(bar.pickLanguage(LABELS, []), "en");
+});
+
+test("a label missing in the language falls back to English", () => {
+  const translate = bar.makeTranslator(LABELS, "de");
+  assert.equal(translate("home"), "Startseite");
+  assert.equal(translate("legal_group"), "Legal");
+  assert.equal(bar.entryText({ name: "Chess" }, translate), "Chess");
+});
+
+test("an entry anchored to the site points at this site's section", () => {
+  const privacy = { url: "https://html.example/privacy.html", anchor: "site" };
+  assert.equal(bar.entryHref(privacy, "cloud.example"), "https://html.example/privacy.html#cloud.example");
+  assert.equal(bar.entryHref({ url: "https://docs.example" }, "cloud.example"), "https://docs.example");
+  assert.equal(bar.entryHref({}, "cloud.example"), "");
+});
+
+test("the legal group is split from the other entries", () => {
+  const { legal, rest } = bar.splitEntries([{ id: "home" }, { id: "legal" }, { id: "contact" }]);
+  assert.deepEqual(legal.map((entry) => entry.id), ["legal"]);
+  assert.deepEqual(rest.map((entry) => entry.id), ["home", "contact"]);
+});
+
+test("the stored fold state outranks the role's start, which applies only without one", () => {
+  assert.equal(bar.startFolded(memoryStorage({}), true), true);
+  assert.equal(bar.startFolded(memoryStorage({}), false), false);
+  assert.equal(bar.startFolded(memoryStorage({ [bar.FOLD_KEY]: "0" }), true), false);
+  assert.equal(bar.startFolded(memoryStorage({ [bar.FOLD_KEY]: "1" }), false), true);
+});
+
+test("remembering the fold state writes only the bar's own key", () => {
+  const storage = memoryStorage({});
+  assert.equal(bar.rememberFolded(storage, true), true);
+  assert.deepEqual([...storage.items.entries()], [[bar.FOLD_KEY, "1"]]);
+});
+
+test("a blocked storage neither breaks the start nor the toggle", () => {
+  const blocked = {
+    getItem() {
+      throw new Error("denied");
+    },
+    setItem() {
+      throw new Error("denied");
+    },
+  };
+  assert.equal(bar.startFolded(blocked, true), true);
+  assert.equal(bar.rememberFolded(blocked, false), false);
+});
+
+test("a known icon class maps to its own path, an unknown one to the dot", () => {
+  assert.notEqual(bar.iconPath("fa-solid fa-house"), bar.iconPath("fa-solid fa-unknown"));
+  assert.equal(bar.iconPath("fa-solid fa-unknown"), bar.iconPath(""));
+});

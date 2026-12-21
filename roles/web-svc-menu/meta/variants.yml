@@ -1,0 +1,18 @@
+---
+# Matrix-deploy variant overrides for web-svc-menu.
+# See docs/contributing/artefact/files/role/variants.md for the file format.
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true
+- services:
+    docs:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    # variant-pin: web-svc-html#without-menu
+    html: {}

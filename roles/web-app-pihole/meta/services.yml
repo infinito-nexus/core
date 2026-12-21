@@ -47,6 +47,11 @@ design:
     logo:
       width: 256
       height: 256
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 sso:
   bond: 1
   enabled: "{{ 'web-app-keycloak' in group_names }}"

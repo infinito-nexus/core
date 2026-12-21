@@ -135,6 +135,7 @@ element:
   image: vectorim/element-web
   name: matrix-element
   force_verification: true
+  map_style_url: ""
   ports:
     local:
       http: 8022
@@ -173,6 +174,11 @@ design:
     logo:
       width: 512
       height: 512
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

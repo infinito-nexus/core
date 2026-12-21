@@ -1,0 +1,6 @@
+  location = {{ LEGAL_CONSENT_ENDPOINT }}
+  {
+    # Exception: this access_log replaces the server's one, so the request is logged without IP address and user agent.
+    access_log /dev/stdout legal_consent;
+    return 204;
+  }

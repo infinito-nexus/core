@@ -45,6 +45,8 @@ matomo:
   pids_limit: 512
   tracking:
     scope: sub
+    before_consent: none
+    after_consent: full
   token:
     description: Created by {{ SOFTWARE_NAME }}
   excluded_ips: "{{ networks.internet.values() | list }}"
@@ -126,6 +128,11 @@ design:
     favicon:
       width: 256
       height: 256
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

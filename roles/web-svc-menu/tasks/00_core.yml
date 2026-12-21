@@ -1,0 +1,31 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "📂 Ensure the CDN directories of '{{ application_id }}'"
+  include_role:
+    name: sys-svc-cdn
+
+- name: "📄 Load the folder tree of the Apps menu"
+  include_vars:
+    file: "{{ MENU_CATEGORIES_FILE }}"
+
+- name: "📄 Write one menu file per network"
+  include_tasks: _menu_file.yml
+  loop: "{{ MENU_NETWORKS }}"
+  loop_control:
+    loop_var: menu_network
+    label: "{{ menu_network.network }}"
+  vars:
+    domain: "{{ lookup('domains')[MENU_NETWORK_ANCHOR] | domain_strings | in_network(menu_network.network) | first }}"
+
+- name: "🧭 Deploy the bar script"
+  stack_host_copy:
+    src: "javascript/{{ MENU_BAR_SCRIPT_NAME }}"
+    dest: "{{ [MENU_JS_DIR, MENU_BAR_SCRIPT_NAME] | path_join }}"
+    mode: "0644"
+
+- name: "🎨 Deploy the bar stylesheet"
+  stack_host_copy:
+    src: "css/{{ MENU_BAR_STYLE_NAME }}"
+    dest: "{{ [MENU_CSS_DIR, MENU_BAR_STYLE_NAME] | path_join }}"
+    mode: "0644"

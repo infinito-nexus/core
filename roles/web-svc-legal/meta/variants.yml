@@ -22,3 +22,5 @@
       shared: false
     tor:
       enabled: true
+    legal:
+      popup: false

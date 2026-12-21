@@ -49,6 +49,11 @@ design:
     brand:
       width: 240
       height: 72
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 # nocheck: dynamic-flag - gated on services.sso.enabled, not on group_names
 # nocheck: playwright-service-flag - runtime DOM patch (injected logout), no probe-able surface flag
 javascript:

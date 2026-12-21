@@ -36,6 +36,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     tor:
       enabled: true
 - services:
@@ -69,6 +72,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     tor:
       enabled: true
 - services:
@@ -84,6 +90,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     dashboard:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true

@@ -17,11 +17,18 @@ legal:
   mem_reservation: "32m"
   mem_limit: "64m"
   pids_limit: 64
+  popup: true
 # nocheck: dynamic-flag
 html:
   bond: 1
   enabled: true
   shared: true
+# nocheck: dynamic-flag  the platform bar carries the legal links of every site without a native entry
+menu:
+  bond: 1
+  enabled: true
+  shared: true
+  folded: false
 # nocheck: dynamic-flag
 # nocheck: design-off  Reason: renders the imprint into web-svc-html's web root, where web-svc-html's design applies and its design spec covers the page
 design:

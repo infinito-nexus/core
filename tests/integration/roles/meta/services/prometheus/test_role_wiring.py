@@ -55,6 +55,8 @@ _INJ_OFF = {
     "css": False,
     "matomo": False,
     "javascript": False,
+    "menu": False,
+    "legal": False,
 }
 _CONTAINER_NAME_SET = re.compile(
     r'^\s*set \$container_name "([^"]*)";\s*$', re.MULTILINE

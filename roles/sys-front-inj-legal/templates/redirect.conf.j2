@@ -1,0 +1,6 @@
+{% for legal_redirect in lookup('config', application_id, 'legal.native_entry', {}) | legal_redirects(service_provider.legal, domain) %}
+  location = {{ legal_redirect.path }}
+  {
+    return 302 "{{ legal_redirect.url }}";
+  }
+{% endfor %}

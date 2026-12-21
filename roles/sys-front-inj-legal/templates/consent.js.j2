@@ -1,0 +1,276 @@
+{%- set labels = {'en': {}, 'de': {}} -%}
+{%- for code in labels -%}
+{%- for key in INJ_LEGAL_LABEL_KEYS -%}
+{%- set _ = labels[code].update({key: INJ_LEGAL_LABELS[code][key]}) -%}
+{%- endfor -%}
+{%- endfor -%}
+(function () {
+  "use strict";
+  var LABELS = {{ labels | to_json }};
+  var script = document.currentScript;
+  var config = JSON.parse(script.getAttribute("data-config"));
+  var preferred = ((navigator.languages && navigator.languages[0]) || navigator.language || "en").toLowerCase();
+  var text = LABELS[preferred.indexOf("de") === 0 ? "de" : "en"];
+  var DIALOG_ID = "infinito-consent";
+  var AI_NOTICE_ID = "infinito-ai-notice";
+  var MARKS = ["seen", "ai"];
+
+  function read() {
+    var match = document.cookie.match(new RegExp("(?:^|;\\s*)" + config.cookie + "=([^;]*)"));
+    if (!match) { return null; }
+    var parts = match[1].split("~");
+    var grants = {};
+    var marks = {};
+    parts.slice(1).forEach(function (part) {
+      var pair = part.split("=");
+      (MARKS.indexOf(pair[0]) >= 0 ? marks : grants)[pair[0]] = pair[1] === "1";
+    });
+    return { id: parts[0], grants: grants, marks: marks };
+  }
+
+  function newId() {
+    if (window.crypto && window.crypto.randomUUID) { return window.crypto.randomUUID(); }
+    var bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.prototype.map.call(bytes, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
+
+  function write(choice) {
+    var flags = Object.assign({}, choice.grants, choice.marks);
+    var value = [choice.id].concat(Object.keys(flags).map(function (key) {
+      return key + "=" + (flags[key] ? "1" : "0");
+    })).join("~");
+    document.cookie = config.cookie + "=" + value + "; domain=" + config.domain +
+      "; path=/; max-age=31536000; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+  }
+
+  function log(choice) {
+    var keys = Object.keys(choice.grants);
+    var summary = keys.length ? keys.map(function (key) {
+      return key + ":" + (choice.grants[key] ? "granted" : "declined");
+    }).join(",") : "informed";
+    var url = config.endpoint + "?id=" + encodeURIComponent(choice.id) + "&choice=" + encodeURIComponent(summary);
+    if (window.fetch) {
+      window.fetch(url, { credentials: "omit", keepalive: true, cache: "no-store" }).catch(function () {});
+    }
+  }
+
+  function pattern(name) {
+    return new RegExp("^" + name.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*") + "$");
+  }
+
+  function removeConsentCookies() {
+    var patterns = config.remove.map(pattern);
+    document.cookie.split(/;\s*/).forEach(function (pair) {
+      var name = pair.split("=")[0];
+      if (!name || !patterns.some(function (re) { return re.test(name); })) { return; }
+      [location.hostname, config.domain, "." + config.domain].forEach(function (domain) {
+        document.cookie = name + "=; domain=" + domain + "; path=/; max-age=0";
+      });
+      document.cookie = name + "=; path=/; max-age=0";
+    });
+  }
+
+  function level(grants) {
+    if (grants.statistics === true) { return config.statistics.after; }
+    if (grants.statistics === false) { return "none"; }
+    return config.statistics.before;
+  }
+
+  function asks() {
+    return config.measured && config.statistics.before !== config.statistics.after;
+  }
+
+  function decide(update) {
+    var previous = read();
+    var before = previous ? previous.grants : {};
+    var grants = Object.assign({}, before, update);
+    var marks = Object.assign({}, previous ? previous.marks : {}, { seen: true });
+    var choice = { id: previous ? previous.id : newId(), grants: grants, marks: marks };
+    write(choice);
+    log(choice);
+    if (grants.statistics === false) { removeConsentCookies(); }
+    if (config.measured && level(before) !== level(grants)) {
+      location.reload();
+    }
+  }
+
+  function button(label, onClick) {
+    var element = document.createElement("button");
+    element.type = "button";
+    element.textContent = label;
+    element.style.minWidth = "10em";
+    element.style.padding = "0.5em 1em";
+    element.style.margin = "0.25em";
+    element.style.font = "inherit";
+    element.style.cursor = "pointer";
+    element.addEventListener("click", onClick);
+    return element;
+  }
+
+  function close() {
+    var dialog = document.getElementById(DIALOG_ID);
+    if (dialog) { dialog.remove(); }
+  }
+
+  function open() {
+    close();
+    var dialog = document.createElement("div");
+    dialog.id = DIALOG_ID;
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "false");
+    dialog.setAttribute("aria-labelledby", DIALOG_ID + "-title");
+    dialog.setAttribute("aria-describedby", DIALOG_ID + "-text");
+    var style = dialog.style;
+    style.position = "fixed";
+    style.left = "1em";
+    style.right = "1em";
+    style.bottom = "56px";
+    style.maxWidth = "40em";
+    style.margin = "0 auto";
+    style.padding = "1em";
+    style.zIndex = "2147483646";
+    style.background = "var(--bs-body-bg, #ffffff)";
+    style.color = "var(--bs-body-color, #111111)";
+    style.border = "1px solid currentColor";
+    style.borderRadius = "0.5em";
+    style.boxShadow = "0 0.25em 1em rgba(0, 0, 0, 0.3)";
+
+    var title = document.createElement("h2");
+    title.id = DIALOG_ID + "-title";
+    title.textContent = text.consent_title;
+    title.style.fontSize = "1.2em";
+    title.style.margin = "0 0 0.5em";
+    var body = document.createElement("p");
+    body.id = DIALOG_ID + "-text";
+    body.textContent = (asks() ? text.consent_text : text.consent_inform_text) + " ";
+    if (config.cookies_url) {
+      var list = document.createElement("a");
+      list.href = config.cookies_url;
+      list.textContent = text.consent_list;
+      body.appendChild(list);
+    }
+    var actions = document.createElement("div");
+    if (asks()) {
+      actions.appendChild(button(text.consent_decline, function () { close(); decide({ statistics: false }); }));
+      actions.appendChild(button(text.consent_allow, function () { close(); decide({ statistics: true }); }));
+    } else {
+      actions.appendChild(button(text.consent_ok, function () { close(); decide({}); }));
+    }
+    dialog.appendChild(title);
+    dialog.appendChild(body);
+    dialog.appendChild(actions);
+    document.body.appendChild(dialog);
+    actions.querySelector("button").focus();
+  }
+
+  function settings(target) {
+    var current = read();
+    var form = document.createElement("form");
+    var status = document.createElement("p");
+    status.setAttribute("role", "status");
+    if (config.statistics.before !== "none" || config.statistics.after !== "none") {
+      var group = document.createElement("fieldset");
+      var legend = document.createElement("legend");
+      legend.textContent = text.category_statistics;
+      group.appendChild(legend);
+      [[true, text.consent_allowed], [false, text.consent_declined]].forEach(function (option) {
+        var label = document.createElement("label");
+        var input = document.createElement("input");
+        input.type = "radio";
+        input.name = "statistics";
+        input.value = option[0] ? "1" : "0";
+        input.checked = !!current && current.grants.statistics === option[0];
+        label.appendChild(input);
+        label.appendChild(document.createTextNode(" " + option[1]));
+        group.appendChild(label);
+        group.appendChild(document.createElement("br"));
+      });
+      form.appendChild(group);
+    }
+    form.appendChild(button(text.consent_save, function () {
+      var picked = form.querySelector("input[name=statistics]:checked");
+      decide(picked ? { statistics: picked.value === "1" } : {});
+      status.textContent = text.consent_saved;
+    }));
+    form.appendChild(status);
+    target.appendChild(form);
+  }
+
+  function nativeEntry() {
+    if (!config.selector) { return; }
+    var place = document.querySelector(config.selector);
+    if (!place || place.querySelector("[data-infinito-legal]")) { return; }
+    [[text.legal_imprint, config.imprint_url], [text.legal_privacy, config.privacy_url]].forEach(function (entry) {
+      if (!entry[1]) { return; }
+      var link = document.createElement("a");
+      link.href = entry[1];
+      link.textContent = entry[0];
+      link.setAttribute("data-infinito-legal", "");
+      link.style.marginInlineStart = "0.75em";
+      place.appendChild(link);
+    });
+  }
+
+  function rememberAiNotice() {
+    var previous = read();
+    write({
+      id: previous ? previous.id : newId(),
+      grants: previous ? previous.grants : {},
+      marks: Object.assign({}, previous ? previous.marks : {}, { ai: true })
+    });
+  }
+
+  function aiNotice() {
+    var current = read();
+    if (!config.ai_url || (current && current.marks.ai) || document.getElementById(AI_NOTICE_ID)) { return; }
+    var note = document.createElement("div");
+    note.id = AI_NOTICE_ID;
+    note.setAttribute("role", "region");
+    note.setAttribute("aria-label", text.legal_ai);
+    var style = note.style;
+    style.position = "fixed";
+    style.left = "1em";
+    style.right = "1em";
+    style.top = "1em";
+    style.maxWidth = "40em";
+    style.margin = "0 auto";
+    style.padding = "0.75em 1em";
+    style.zIndex = "2147483646";
+    style.background = "var(--bs-body-bg, #ffffff)";
+    style.color = "var(--bs-body-color, #111111)";
+    style.border = "1px solid currentColor";
+    style.borderRadius = "0.5em";
+    var body = document.createElement("p");
+    body.style.margin = "0 0 0.5em";
+    body.textContent = text.ai_notice_text + " ";
+    var link = document.createElement("a");
+    link.href = config.ai_url;
+    link.textContent = text.legal_ai;
+    body.appendChild(link);
+    note.appendChild(body);
+    note.appendChild(button(text.consent_ok, function () {
+      note.remove();
+      rememberAiNotice();
+    }));
+    document.body.appendChild(note);
+  }
+
+  window.infinitoConsent = { open: open };
+
+  function start() {
+    nativeEntry();
+    aiNotice();
+    var target = document.getElementById("infinito-consent-settings");
+    if (target) { settings(target); }
+    var choice = read();
+    var undecided = !choice || !choice.marks.seen || (asks() && choice.grants.statistics === undefined);
+    if (undecided && window.top === window.self && !target) { open(); }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start);
+  } else {
+    start();
+  }
+})();

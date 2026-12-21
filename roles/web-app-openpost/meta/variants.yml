@@ -53,6 +53,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -153,6 +156,9 @@
     design:
       enabled: false
       shared: false
+    menu:
+      enabled: false
+      shared: false
     dashboard:
       enabled: false
       shared: false
@@ -200,6 +206,9 @@
       enabled: false
       shared: false # nocheck: variants-static-override
     design:
+      enabled: false
+      shared: false
+    menu:
       enabled: false
       shared: false
     dashboard:

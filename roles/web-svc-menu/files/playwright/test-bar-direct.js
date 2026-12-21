@@ -1,0 +1,61 @@
+const { test, expect } = require("@playwright/test");
+const { gotoOnion } = require("./personas");
+const { resolveTimeout } = require("./timeouts");
+const { HOST, bar, env, openTarget } = require("./_bar");
+
+function register() {
+  test("guest: an application opened directly shows the bar with the entries of the definition", async ({ page }) => {
+    test.skip(env.targets.length === 0, "no deployed role has services.menu on");
+    for (const target of env.targets.filter((entry) => !entry.folded)) {
+      await openTarget(page, target);
+      const nav = page.locator(`${HOST} nav`);
+      await expect(nav, `${target.id}: the bar is a navigation landmark`).toBeVisible();
+      await expect(nav, `${target.id}: the landmark is labelled`).toHaveAttribute("aria-label", /\S/);
+      const height = await nav.evaluate((element) => element.getBoundingClientRect().height);
+      expect(height, `${target.id}: the bar is 40 px high`).toBe(40);
+      await expect(
+        page.locator(`${HOST} .legal button`),
+        `${target.id}: the legal group stands in the bar`,
+      ).toBeVisible();
+      if (env.dashboardUrl) {
+        const home = page.locator(`${HOST} .wide .entry-home a`);
+        await expect(home, `${target.id}: the home entry leads to the dashboard`).toHaveAttribute(
+          "href",
+          new RegExp(`^${env.dashboardUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+        );
+      }
+      if (env.privacyUrl) {
+        await page.locator(`${HOST} .legal button`).click();
+        const privacy = page.locator(`${HOST} .legal .entry-privacy a`);
+        await expect(privacy, `${target.id}: the privacy entry is offered`).toBeVisible();
+        const host = new URL(page.url()).hostname;
+        await expect(privacy, `${target.id}: the privacy entry leads to this site's section`).toHaveAttribute(
+          "href",
+          new RegExp(`#${host.replace(/[.]/g, "\\.")}$`),
+        );
+      }
+    }
+  });
+
+  test("guest: the home entry opens the dashboard", async ({ page }) => {
+    test.skip(!env.dashboardUrl, "web-app-dashboard is not deployed");
+    const [target] = env.targets.filter((entry) => !entry.folded);
+    test.skip(!target, "no deployed role starts with the bar open");
+    await openTarget(page, target);
+    await page.locator(`${HOST} .wide .entry-home a`).click();
+    await page.waitForURL((url) => url.href.startsWith(env.dashboardUrl), {
+      timeout: resolveTimeout(30_000),
+    });
+  });
+
+  test("guest: a role with services.menu off shows no bar", async ({ page }) => {
+    test.skip(env.off.length === 0, "every deployed role has services.menu on");
+    for (const target of env.off) {
+      await gotoOnion(page, target.url);
+      await page.waitForLoadState("load");
+      await expect(bar(page), `${target.id}: the bar must stay away`).toHaveCount(0);
+    }
+  });
+}
+
+module.exports = { register };

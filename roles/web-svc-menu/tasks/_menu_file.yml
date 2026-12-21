@@ -1,0 +1,14 @@
+---
+- name: "🧩 Resolve the bar entries for the {{ menu_network.network }} network"
+  set_fact:
+    menu_bar_entries: >-
+      {{ lookup('menu_entries', 'bar',
+                applications=lookup('docker_cards_grouped', lookup('docker_cards', 'roles'), portfolio_menu_categories).menu,
+                contact=service_provider.contact,
+                protocol=lookup('tls', MENU_NETWORK_ANCHOR, 'protocols.web')) }}
+
+- name: "📄 Write the menu file for the {{ menu_network.network }} network"
+  stack_host_copy:
+    content: "window.infinitoMenu = {{ menu_bar_entries | menu_bar_document(MENU_CATALOGUE, MENU_LOGO_URL, MENU_HOME_URL) | to_json }};\n"
+    dest: "{{ [MENU_JS_DIR, MENU_FILE_PREFIX ~ '-' ~ menu_network.network ~ '.js'] | path_join }}"
+    mode: "0644"

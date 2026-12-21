@@ -22,6 +22,10 @@ server
     {% include 'roles/sys-front-inj-all/templates/location.lua.j2' %}
   }
 
+{% if 'web-svc-legal' in group_names %}
+{% include 'roles/web-svc-legal/templates/nginx/pages.conf.j2' %}
+{% endif %}
+
   location /.well-known/ {
     alias {{ lookup('nginx','directories.data.well_known') }};
     allow all;

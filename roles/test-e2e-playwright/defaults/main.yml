@@ -33,6 +33,10 @@
 #   orchestrator runs. Defaults to 0 for dev / non-matrix invocations so
 #   per-(variant, pass) artifact archiving still produces a valid
 #   `variant-0/<initial|update>/` slot.
+# Param TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK: run the legal check that the
+#   browser holds no undeclared cookie or storage key and no consent-bound
+#   cookie before consent, for every role; off until the declarations of all
+#   roles are complete.
 test_e2e_playwright_run_timeout: 3600
 
 test_e2e_playwright_test_timeout: 300000
@@ -52,5 +56,7 @@ test_e2e_playwright_skip_roles: []
 test_e2e_playwright_keep: false
 
 PLAYWRIGHT_MAPACHE_PASSWORD: ""
+
+TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK: false
 
 VARIANT_INDEX: 0

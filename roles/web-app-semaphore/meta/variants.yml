@@ -9,6 +9,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -82,6 +85,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     dashboard:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -132,6 +138,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     dashboard:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -177,6 +186,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -243,6 +255,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -305,6 +320,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -371,6 +389,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -433,6 +454,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -499,6 +523,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -561,6 +588,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -627,6 +657,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -689,6 +722,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -755,6 +791,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -817,6 +856,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -883,6 +925,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -945,6 +990,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -1013,6 +1061,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -1075,6 +1126,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:
@@ -1142,6 +1196,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -1207,6 +1264,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -1269,6 +1329,9 @@
     container_backup:
       enabled: true
     design:
+      enabled: true
+      shared: true
+    menu:
       enabled: true
       shared: true
     dashboard:

@@ -1,0 +1,207 @@
+---
+# nocheck: garbage-collector-required  no app-specific leftovers known; the role only writes three static files into the CDN
+# nocheck: playwright-service-flag  self-provider
+menu:
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+    host:
+      enabled: false
+  enabled: false
+  shared: true
+  lifecycle: alpha
+  min_storage: "5MB"
+  cpus: "0.1"
+  mem_reservation: "32m"
+  mem_limit: "64m"
+  pids_limit: 64
+  entries:
+    home:
+      order: 10
+      surfaces: [bar]
+      label: home
+      description: home_description
+      icon: fa-solid fa-house
+      application: web-app-dashboard
+    applications:
+      order: 20
+      surfaces: [bar, dashboard]
+      area: header
+      label: applications
+      description: applications_description
+      icon: fa fa-th-large
+      source: applications
+    account:
+      order: 30
+      surfaces: [bar, dashboard]
+      area: header
+      label: account
+      description: account_description
+      icon: fa-solid fa-user
+      requires: [web-app-keycloak]
+      children:
+        profile:
+          order: 10
+          label: profile
+          description: profile_description
+          icon: fa-solid fa-id-card
+          url: "{{ OIDC.CLIENT.ACCOUNT.PROFILE_URL }}"
+          iframe: "{{ lookup('config', 'web-app-keycloak', 'services.dashboard.enabled') }}"
+        security:
+          order: 20
+          label: security
+          description: security_description
+          icon: fa-solid fa-user-gear
+          url: "{{ OIDC.CLIENT.ACCOUNT.SECURITY_URL }}"
+          iframe: "{{ lookup('config', 'web-app-keycloak', 'services.dashboard.enabled') }}"
+        sign_out:
+          order: 30
+          label: sign_out
+          description: sign_out_description
+          icon: fa-solid fa-right-from-bracket
+          url: "{{ OIDC.CLIENT.LOGOUT_URL }}"
+          target: _top
+          iframe: false
+        sign_out_everywhere:
+          order: 40
+          surfaces: [dashboard]
+          label: sign_out_everywhere
+          description: sign_out_everywhere_description
+          icon: fa-solid fa-users-slash infinito-logout-everywhere
+          application: web-app-dashboard
+          path: "{{ lookup('config', 'web-app-dashboard', 'services.sso.oidc.logout_everywhere') }}"
+          target: _top
+          iframe: false
+    documentation:
+      order: 40
+      surfaces: [bar, dashboard]
+      area: footer
+      label: documentation
+      description: documentation_description
+      icon: fas fa-book
+      application: web-app-docs
+      iframe: "{{ lookup('config', 'web-app-docs', 'services.dashboard.enabled') }}"
+    slides:
+      order: 50
+      surfaces: [dashboard]
+      area: footer
+      label: slides
+      description: slides_description
+      icon: fas fa-chalkboard-teacher
+      application: web-app-navigator
+      iframe: "{{ lookup('config', 'web-app-navigator', 'services.dashboard.enabled') }}"
+    solutions:
+      order: 60
+      surfaces: [dashboard]
+      area: footer
+      label: solutions
+      description: solutions_description
+      icon: fa-solid fa-rocket
+      url: "https://cybermaster.space/" # nocheck: url  operator's own solutions page the dashboard linked before the definition moved here
+      iframe: false
+    source_code:
+      order: 70
+      surfaces: [bar, dashboard]
+      area: footer
+      label: source_code
+      description: source_code_description
+      icon: fa-solid fa-code
+      url: "{{ service_provider.legal.source_code }}"
+    followus:
+      order: 80
+      surfaces: [bar, dashboard]
+      area: footer
+      label: follow_us
+      description: follow_us_description
+      icon: fas fa-newspaper
+      requires:
+        - web-app-mastodon
+        - web-app-bluesky
+        - web-app-pixelfed
+        - web-app-peertube
+        - web-app-wordpress
+        - web-app-friendica
+        - web-app-listmonk
+      source: followus
+    contact:
+      order: 90
+      surfaces: [bar, dashboard]
+      area: footer
+      label: contact
+      description: contact_description
+      icon: fa-solid fa-envelope
+      source: contact
+    legal:
+      order: 100
+      surfaces: [bar, dashboard]
+      area: footer
+      label: legal_group
+      icon: fa-solid fa-scale-balanced
+      children:
+        imprint:
+          order: 10
+          label: legal_imprint
+          icon: fa-solid fa-scale-balanced
+          url: "{{ service_provider.legal.imprint }}"
+          iframe: true
+        privacy:
+          order: 20
+          label: legal_privacy
+          icon: fa-solid fa-user-shield
+          url: "{{ service_provider.legal.privacy }}"
+          anchor: site
+          iframe: true
+        cookies:
+          order: 30
+          label: legal_cookies
+          icon: fa-solid fa-cookie
+          url: "{{ (service_provider.legal.cookies ~ '#settings') if service_provider.legal.cookies else '' }}"
+          iframe: true
+        ai:
+          order: 40
+          label: legal_ai
+          icon: fa-solid fa-robot
+          url: "{{ service_provider.legal.ai }}"
+          iframe: true
+        report:
+          order: 50
+          label: legal_report
+          icon: fa-solid fa-flag
+          url: "{{ service_provider.legal.report }}"
+          iframe: true
+# nocheck: dynamic-flag, playwright-service-flag  the static pages of web-svc-html are the page the bar spec opens in the round of this role
+html:
+  bond: 1
+  enabled: true
+  shared: true
+# nocheck: playwright-service-flag  no scenario gates on it, the onion row is told by the base URL
+# nocheck: variants-coverage  sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+tor:
+  bond: 0.5
+  enabled: "{{ 'svc-net-tor' in group_names }}"
+  shared: true # nocheck: dynamic-flag
+# nocheck: playwright-service-flag  the guide host replays the README, no spec gates on it
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+# nocheck: bond-baseline, variants-coverage, playwright-service-flag  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  the role runs no container, so Semaphore has nothing to pause
+  status: started
+# nocheck: bond-baseline, variants-coverage, playwright-service-flag  the role runs no container and serves no vhost, so no variant round has a polarity to exercise
+prometheus:
+  bond: 0.5
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+  scrape: false # without it roles_with_service lists the role as a scrape target that has no /metrics endpoint
+# nocheck: dynamic-flag, playwright-service-flag
+# nocheck: design-off  Reason: the role renders no page of its own; the bar it writes reads the design tokens of the page that hosts it
+design:
+  enabled: false
+  shared: false

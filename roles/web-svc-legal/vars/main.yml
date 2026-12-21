@@ -1,2 +1,17 @@
 ---
 application_id: "web-svc-legal"
+
+LEGAL_HTML_DIR: "{{ [lookup('nginx', 'directories.data.html'), 'legal'] | path_join }}"
+LEGAL_STATISTICS: "{{ lookup('config', 'web-app-matomo', 'services.matomo.tracking') if 'web-app-matomo' in group_names else None }}"
+LEGAL_DOCUMENTS: >-
+  {{ lookup('legal_pages',
+            applications=lookup('applications'),
+            deployed=group_names,
+            domains=lookup('domains'),
+            instance=service_provider,
+            statistics=LEGAL_STATISTICS) }}
+LEGAL_UNLINKED_SITES: "{{ lookup('legal_unlinked') }}"
+LEGAL_UNDECLARED_PROVIDERS: "{{ lookup('legal_undeclared', instance=service_provider) }}"
+LEGAL_DOCUMENT_LIST: >-
+  {{ LEGAL_DOCUMENTS | dict2items | map(attribute='value')
+     | map('dict2items') | flatten | map(attribute='value') | list }}

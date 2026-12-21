@@ -39,6 +39,16 @@
         "https://matrix.org": false,
         "https://matrix-client.matrix.org": false {# nocheck: url #}
     },
+{% if MATRIX_ELEMENT_LEGAL_LINKS %}
+    "terms_and_conditions_links": [
+{% for link in MATRIX_ELEMENT_LEGAL_LINKS %}
+        {
+            "url": {{ link.url | to_json }},
+            "text": {{ MATRIX_ELEMENT_LEGAL_LABELS['legal_' ~ link.topic] | to_json }}
+        }{{ ',' if not loop.last else '' }}
+{% endfor %}
+    ],
+{% else %}
     "terms_and_conditions_links": [
         {
             "url": "https://element.io/privacy",
@@ -49,15 +59,8 @@
             "text": "Cookie Policy"
         }
     ],
-    "sentry": {
-        "dsn": "https://029a0eb289f942508ae0fb17935bd8c5@sentry.matrix.org/6",
-        "environment": "develop"
-    },
-    "posthog": {
-        "project_api_key": "phc_Jzsm6DTm6V2705zeU5dcNvQDlonOR68XvX2sh1sEOHO",
-        "api_host": "https://posthog.element.io"
-    },
-    "privacy_policy_url": "https://element.io/cookie-policy",
+{% endif %}
+    "privacy_policy_url": {{ (MATRIX_ELEMENT_PRIVACY_URLS[0] if MATRIX_ELEMENT_PRIVACY_URLS else 'https://element.io/cookie-policy') | to_json }},
     "features": {
         "feature_video_rooms": true,
         "feature_rust_crypto": true,
@@ -70,6 +73,6 @@
 {% endif %}
     "element_call": {
         "url": "https://call.element.dev"
-    },
-    "map_style_url": "https://api.maptiler.com/maps/streets/style.json?key=fU3vlMsMn4Jb6dnEIFsx"
+    }{% if MATRIX_ELEMENT_MAP_STYLE_URL %},
+    "map_style_url": {{ MATRIX_ELEMENT_MAP_STYLE_URL | to_json }}{% endif %}
 }

@@ -46,6 +46,8 @@
       PLAYWRIGHT_NETWORK_LEAK={{ (_playwright_passes | length > 1) | string | lower }}
       PLAYWRIGHT_NETWORK_SUFFIXES={{ lookup('network_suffixes') | to_json }}
       PLAYWRIGHT_NETWORK_ALLOWED_HOSTS={{ OIDC.URL | urlsplit('hostname') }}
+      LEGAL_CHECK_JSON={{ (lookup('legal_check', application_id, legal=service_provider.legal) | to_json | dotenv_quote) if 'web-svc-legal' in group_names else '' }}
+      LEGAL_STORAGE_CHECK={{ TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK | bool | string | lower }}
       {% set _bypass = lookup('browser_proxy_bypass', _playwright_pass_domain | network_of, OIDC.URL | urlsplit('hostname')) %}
       {% if _bypass %}
       PLAYWRIGHT_PROXY_BYPASS={{ _bypass | join(',') }}

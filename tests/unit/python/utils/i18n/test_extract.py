@@ -14,6 +14,7 @@ from utils.i18n.extract import (
     keyed_messages,
     keyed_translatable,
     logout_context,
+    menu_bar_context,
     menu_context,
     paused_context,
     profile_lock_context,
@@ -54,6 +55,7 @@ class TestCoreSource(unittest.TestCase):
             access_request_context("form_title"): Path(
                 "roles/web-svc-access-request/files/access_request_i18n.yml"
             ),
+            menu_bar_context("imprint"): Path("roles/web-svc-menu/files/menu_i18n.yml"),
             rbac_context("web-app-wiki", "editor"): Path(
                 f"roles/web-app-wiki/{ROLE_FILE_META_RBAC}"
             ),
@@ -68,86 +70,77 @@ class TestCoreSource(unittest.TestCase):
             core_source("glossary:term")
 
 
+CORE_SOURCES = {
+    f"roles/web-app-wiki/{ROLE_FILE_META_MAIN}": """\
+        galaxy_info:
+          description: " A wiki "
+        """,
+    f"roles/web-app-plain/{ROLE_FILE_META_MAIN}": "galaxy_info: {}\n",
+    "meta/categories.yml": """\
+        roles:
+          web:
+            title: Web
+            glyph: 𓏴
+            app:
+              title: Applications
+              description: Apps for users
+              invokable: true
+        """,
+    "roles/web-app-dashboard/vars/menu_categories.yml": """\
+        portfolio_menu_categories:
+          Community:
+            description: Tools to manage the community
+            children:
+              Forums:
+                description: " Boards to discuss "
+                tags: [forum]
+        """,
+    "roles/web-app-keycloak/files/logout_i18n.yml": """\
+        counter: "{done} of {total} services signed out"
+        """,
+    "roles/sys-svc-app-control/files/paused_i18n.yml": """\
+        title: " Service paused "
+        """,
+    "roles/sys-front-inj-javascript/files/profile_lock_i18n.yml": """\
+        locked: " Managed by your central account. "
+        """,
+    "roles/web-svc-access-request/files/access_request_i18n.yml": """\
+        form_title: " Request access "
+        """,
+    "roles/web-svc-menu/files/menu_i18n.yml": """\
+        imprint: " Imprint "
+        """,
+    f"roles/web-app-wiki/{ROLE_FILE_META_RBAC}": """\
+        roles:
+          editor:
+            description: " Edits pages "
+          reader: {}
+        """,
+}
+CORE_MESSAGES = [
+    ("role:web-app-wiki:description", "A wiki"),
+    ("category:web:title", "Web"),
+    ("category:web.app:title", "Applications"),
+    ("category:web.app:description", "Apps for users"),
+    ("menu:Community:title", "Community"),
+    ("menu:Community:description", "Tools to manage the community"),
+    ("menu:Forums:title", "Forums"),
+    ("menu:Forums:description", "Boards to discuss"),
+    ("logout:counter", "{done} of {total} services signed out"),
+    ("paused:title", "Service paused"),
+    ("profile_lock:locked", "Managed by your central account."),
+    ("access_request:form_title", "Request access"),
+    ("menu_bar:imprint", "Imprint"),
+    ("rbac:web-app-wiki:editor:description", "Edits pages"),
+]
+
+
 class TestCoreMessages(unittest.TestCase):
     def test_every_source_yields_messages_under_its_context(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(
-                root,
-                f"roles/web-app-wiki/{ROLE_FILE_META_MAIN}",
-                """\
-                galaxy_info:
-                  description: " A wiki "
-                """,
-            )
-            _write(
-                root, f"roles/web-app-plain/{ROLE_FILE_META_MAIN}", "galaxy_info: {}\n"
-            )
-            _write(
-                root,
-                "meta/categories.yml",
-                """\
-                roles:
-                  web:
-                    title: Web
-                    glyph: 𓏴
-                    app:
-                      title: Applications
-                      description: Apps for users
-                      invokable: true
-                """,
-            )
-            _write(
-                root,
-                "roles/web-app-dashboard/vars/menu_categories.yml",
-                """\
-                portfolio_menu_categories:
-                  Community:
-                    description: Tools to manage the community
-                    children:
-                      Forums:
-                        description: " Boards to discuss "
-                        tags: [forum]
-                """,
-            )
-            _write(
-                root,
-                "roles/web-app-keycloak/files/logout_i18n.yml",
-                """\
-                counter: "{done} of {total} services signed out"
-                """,
-            )
-            _write(
-                root,
-                "roles/sys-svc-app-control/files/paused_i18n.yml",
-                """\
-                title: " Service paused "
-                """,
-            )
-            _write(
-                root,
-                "roles/sys-front-inj-javascript/files/profile_lock_i18n.yml",
-                """\
-                locked: " Managed by your central account. "
-                """,
-            )
-            _write(
-                root,
-                "roles/web-svc-access-request/files/access_request_i18n.yml",
-                """\
-                form_title: " Request access "
-                """,
-            )
-            _write(
-                root,
-                f"roles/web-app-wiki/{ROLE_FILE_META_RBAC}",
-                """\
-                roles:
-                  editor:
-                    description: " Edits pages "
-                  reader: {}
-                """,
-            )
+            for relative, content in CORE_SOURCES.items():
+                _write(root, relative, content)
 
             messages = core_messages(root)
             carried = {
@@ -156,24 +149,7 @@ class TestCoreMessages(unittest.TestCase):
             }
 
         self.assertEqual([c for c, found in carried.items() if not found], [])
-        self.assertEqual(
-            messages,
-            [
-                ("role:web-app-wiki:description", "A wiki"),
-                ("category:web:title", "Web"),
-                ("category:web.app:title", "Applications"),
-                ("category:web.app:description", "Apps for users"),
-                ("menu:Community:title", "Community"),
-                ("menu:Community:description", "Tools to manage the community"),
-                ("menu:Forums:title", "Forums"),
-                ("menu:Forums:description", "Boards to discuss"),
-                ("logout:counter", "{done} of {total} services signed out"),
-                ("paused:title", "Service paused"),
-                ("profile_lock:locked", "Managed by your central account."),
-                ("access_request:form_title", "Request access"),
-                ("rbac:web-app-wiki:editor:description", "Edits pages"),
-            ],
-        )
+        self.assertEqual(messages, CORE_MESSAGES)
 
     def test_role_descriptions_use_the_context_the_service_looks_up(self):
         with tempfile.TemporaryDirectory() as tmp:

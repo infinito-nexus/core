@@ -81,6 +81,11 @@ design:
     logo:
       width: 512
       height: 512
+# nocheck: dynamic-flag  the dashboard renders the menu definition in its own header and footer, so the bar would show the same entries twice; meta/legal.yml declares the native legal entry
+menu:
+  enabled: false
+  shared: false
+  folded: false
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — canonical:cdn alias of static-asset provider
 javascript:
