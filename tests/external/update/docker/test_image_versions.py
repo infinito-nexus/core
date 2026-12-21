@@ -30,6 +30,7 @@ from __future__ import annotations
 import unittest
 
 from utils.annotations.message import warning
+from utils.update import rolling
 from utils.update.docker import (
     collect_entries,
     find_outdated_updates,
@@ -73,7 +74,7 @@ class TestDockerImageVersions(unittest.TestCase):
         entries = collect_entries(_REPO_ROOT)
         self.assertTrue(entries, "No semver-versioned config entries found")
 
-        updates = find_outdated_updates(_REPO_ROOT)
+        updates = find_outdated_updates(_REPO_ROOT, rolling.FIXED)
 
         unchecked = [e for e in entries if not is_supported_registry(e.image)]
 
