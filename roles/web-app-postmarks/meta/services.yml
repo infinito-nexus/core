@@ -58,7 +58,7 @@ postmarks:
   custom: true
   name: web-app-postmarks
   repository: https://github.com/ckolderup/postmarks.git
-  ref: main
+  ref: main # nocheck: rolling -- branch checkout, follows the branch tip
   ports:
     local:
       http: 8075

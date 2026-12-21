@@ -36,6 +36,7 @@ from __future__ import annotations
 import unittest
 
 from utils.annotations.message import warning
+from utils.update import rolling
 from utils.update.repository import (
     collect_entries,
     find_outdated_updates,
@@ -49,7 +50,11 @@ class TestRepositoryVersions(unittest.TestCase):
 
     def test_repository_refs_are_current(self) -> None:
         entries = collect_entries(PROJECT_ROOT)
-        updates = find_outdated_updates(PROJECT_ROOT)
+        updates = [
+            update
+            for pins in rolling.MODES
+            for update in find_outdated_updates(PROJECT_ROOT, pins)
+        ]
 
         if updates:
             col_w = (28, 30, 50, 12)

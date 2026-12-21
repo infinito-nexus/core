@@ -11,7 +11,7 @@ from typing import ClassVar
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
-from utils.update import docker, repository
+from utils.update import docker, repository, rolling
 
 ROLE = "web-app-nextcloud"
 SERVICES_FILE = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_SERVICES
@@ -138,12 +138,14 @@ class TestTalkPinsAreWatched(unittest.TestCase):
         ):
             images = {
                 (update.entry.service, update.latest)
-                for update in docker.find_outdated_updates(PROJECT_ROOT)
+                for update in docker.find_outdated_updates(PROJECT_ROOT, rolling.FIXED)
                 if update.entry.role == ROLE
             }
             refs = {
                 (update.entry.entity_path, update.latest)
-                for update in repository.find_outdated_updates(PROJECT_ROOT)
+                for update in repository.find_outdated_updates(
+                    PROJECT_ROOT, rolling.FIXED
+                )
                 if update.entry.role == ROLE
             }
         self.assertTrue(
@@ -177,7 +179,7 @@ class TestTalkPinsAreWatched(unittest.TestCase):
         ):
             reported = {
                 update.entry.service
-                for update in docker.find_outdated_updates(PROJECT_ROOT)
+                for update in docker.find_outdated_updates(PROJECT_ROOT, rolling.FIXED)
                 if update.entry.role == ROLE
             }
         self.assertFalse(reported & set(self.IMAGES), reported)
