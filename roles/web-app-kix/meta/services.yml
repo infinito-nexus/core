@@ -81,7 +81,7 @@ kix:
     swarm:
       enabled: true
   image: docker-registry.kixdesk.com/public/proxy
-  version: stable # nocheck: docker-version  docker-registry.kixdesk.com is a Harbor that answers 403 to anonymous tag listing and KIX publishes only the stable channel, so no version exists to pin
+  version: "38.0.0"
   min_storage: 227MB
   log_level: info
   proxy:
@@ -141,7 +141,7 @@ backend:
   replicas: 1
   name: kix-backend
   image: docker-registry.kixdesk.com/public/backend
-  version: stable # nocheck: docker-version  docker-registry.kixdesk.com is a Harbor that answers 403 to anonymous tag listing and KIX publishes only the stable channel, so no version exists to pin
+  version: "38.0.0"
   min_storage: 409MB
   timeouts:
     ldap_seconds: 10
@@ -159,7 +159,7 @@ frontend:
   replicas: 1
   name: kix-frontend
   image: docker-registry.kixdesk.com/public/frontend
-  version: stable # nocheck: docker-version  docker-registry.kixdesk.com is a Harbor that answers 403 to anonymous tag listing and KIX publishes only the stable channel, so no version exists to pin
+  version: "38.0.0"
   min_storage: 362MB
   ports:
     internal:

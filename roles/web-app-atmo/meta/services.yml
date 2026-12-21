@@ -56,7 +56,7 @@ atmo:
   custom: true
   name: atmo
   repository: https://github.com/flo-bit/atmo-events.git
-  ref: ff7741828a6d30c2f8295a8d52822208e6ae8678
+  ref: ff7741828a6d30c2f8295a8d52822208e6ae8678 # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it
   ports:
     local:
       http: 7990
