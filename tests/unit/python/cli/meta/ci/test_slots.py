@@ -1,3 +1,4 @@
+# covers: default.env
 # nocheck: workflow-references  synthetic fixture workflows, not repository files
 from __future__ import annotations
 

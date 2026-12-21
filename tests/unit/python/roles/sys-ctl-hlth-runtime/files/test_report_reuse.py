@@ -1,3 +1,4 @@
+# covers: ** reason: it opens SQLite, whose file reads observe cannot record
 from __future__ import annotations
 
 import contextlib
@@ -23,6 +24,7 @@ from .test_script import (
     STRICT,
     TRIVY_HOST,
     FakeEngines,
+    _age,
     _config,
     _rule,
     _suppressions,
@@ -331,15 +333,33 @@ class TestReportReuse(TestCase):
             _findings, runner, _out = self._scan(["syft", "trivy"], host, VERDICT)
             self.assertEqual(self._runs(runner, "rootfs"), 1)
 
-    def test_every_reused_report_survives_the_prune_of_its_target(self):
+    def test_every_reused_report_survives_the_prune_until_it_ages_out(self):
         for name, (engines, _engine, _marker) in CASES.items():
-            self._scan(engines, CENTOS_TARGET, VERDICT)
-            path = SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, name)
             with self.subTest(name):
-                SCRIPT.prune_sboms(self.layout, [CENTOS_TARGET])
+                self._forget()
+                self._scan(engines, CENTOS_TARGET, VERDICT)
+                path = SCRIPT.report_cache_path(self.layout, CENTOS_TARGET, name)
+                _age(path)
+                self._scan(engines, CENTOS_TARGET, VERDICT)
+                SCRIPT.prune_sboms(self.layout)
                 self.assertTrue(path.is_file())
-                SCRIPT.prune_sboms(self.layout, [])
+                _age(path)
+                SCRIPT.prune_sboms(self.layout)
                 self.assertFalse(path.exists())
+
+    def test_the_host_reports_stay_out_of_the_shared_directory(self):
+        host = SCRIPT.host_target("node")
+        for _ in range(2):
+            _findings, runner, _out = self._scan(["syft", "grype"], host, VERDICT)
+        self.assertEqual(self._runs(runner, f"{SCRIPT.WORK}/host.grype.json"), 0)
+        self.assertEqual(
+            [
+                path.name
+                for path in self.layout.sbom.iterdir()
+                if path.name != SCRIPT.CACHE_LOCK
+            ],
+            [],
+        )
 
 
 class TestStepDuration(TestCase):

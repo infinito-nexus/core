@@ -15,13 +15,15 @@ from typing import TYPE_CHECKING, Any
 
 from cli.contributing.security.issues.__main__ import (
     GH_FAILURES,
-    Lifecycle,
-    Tracker,
     content,
     run_gh,
     sync,
     title,
 )
+from cli.contributing.security.issues.__main__ import (
+    pinned as pinned_titles,
+)
+from cli.contributing.security.issues.tracker import Lifecycle, Tracker
 from cli.meta.ci.pins import HOST, Pins, host_image, pins, upstream
 from utils import PROJECT_ROOT
 from utils.roles.entity.apps import apps_for_entity
@@ -61,6 +63,9 @@ RUNTIME = Tracker(
     artifact="the `rescue-diagnostics-*` artifacts of the main run",
     gone="No main deploy that scanned this target reports a CVE at the threshold any more.",
     covers=lambda report, title: title in report["scanned"],
+    live=lambda report: (
+        {*report["present"], *pinned_titles(report)} if report["complete"] else None
+    ),
     lifecycle=None,
 )
 
@@ -121,17 +126,20 @@ def journals(artifact: Path) -> Iterator[tuple[str, Path]]:
 
 def read_journal(
     path: Path, distro: str, prefix: str, pinned: Pins
-) -> tuple[list[dict[str, Any]], set[str], int]:
+) -> tuple[list[dict[str, Any]], set[str], int, bool]:
     """Read the hlth-runtime lines of one journal.
 
     Returns:
-        ``(rows, titles, errors)``: one row per finding line, the issue
-        title of every target an event names, and the engine errors the
-        summary events count plus every event line that does not parse.
+        ``(rows, titles, errors, summarized)``: one row per finding line,
+        the issue title of every target an event names, the engine errors
+        the summary events count plus every event line that does not parse
+        plus one for target events no summary event follows, and whether
+        the journal holds a summary event.
     """
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     failed = 0
+    summarized = False
     with path.open(encoding="utf-8", errors="replace") as handle:
         for line in handle:
             text = line.rstrip("\n")
@@ -150,9 +158,12 @@ def read_journal(
                 continue
             if data["event"] == "hlth_runtime.summary":
                 failed += data["errors"]
+                summarized = True
             else:
                 seen.add(title({"image": target_image(data, distro, prefix, pinned)}))
-    return rows, seen, failed
+    if seen and not summarized:
+        failed += 1
+    return rows, seen, failed, summarized
 
 
 def collect(root: Path, prefix: str, pinned: Pins) -> dict[str, Any]:
@@ -165,29 +176,46 @@ def collect(root: Path, prefix: str, pinned: Pins) -> dict[str, Any]:
     Returns:
         One issue report of every rescue artifact below *root*.
         ``findings``: one row per distinct finding; ``errors``: one line per
-        journal whose check runs reported engine errors or an unreadable
-        event; ``scanned``: the issue titles of every target a journal
+        journal whose check runs reported engine errors, an unreadable
+        event or targets without a summary, and one per artifact without a
+        summary; ``scanned``: the issue titles of every target a journal
         without such an error scanned, the only issues an absent finding
         may close; ``present``: the issue titles of every target any
-        journal named, the issues the run sighted.
+        journal named, the issues the run sighted; ``complete``: whether
+        every artifact holds a journal with a summary and no journal naming
+        targets without one, so no deploy of the run stopped before its
+        scan; ``pinned``: every image a role pins or builds.
     """
     rows: dict[tuple, dict[str, Any]] = {}
     scanned: set[str] = set()
     blocked: set[str] = set()
     errors: list[str] = []
+    unscanned: list[str] = []
     for artifact in sorted(path for path in root.iterdir() if path.is_dir()):
+        summaries = 0
+        unfinished = False
         for distro, path in journals(artifact):
-            found, seen, failed = read_journal(path, distro, prefix, pinned)
+            found, seen, failed, summarized = read_journal(path, distro, prefix, pinned)
             rows.update((tuple(sorted(item.items())), item) for item in found)
             (blocked if failed else scanned).update(seen)
+            summaries += summarized
+            unfinished = unfinished or (bool(seen) and not summarized)
             if failed:
                 errors.append(f"{path.relative_to(root)}: {failed} engine error(s)")
+        if not summaries:
+            unscanned.append(f"{artifact.name}: no journal with a hlth-runtime summary")
+        elif unfinished:
+            unscanned.append(
+                f"{artifact.name}: a journal names targets without a hlth-runtime summary"
+            )
     findings = [rows[key] for key in sorted(rows, key=str)]
     return {
         "findings": findings,
-        "errors": errors,
+        "errors": [*errors, *unscanned],
         "scanned": sorted(scanned - blocked),
         "present": sorted(scanned | blocked | {title(item) for item in findings}),
+        "complete": not unscanned,
+        "pinned": sorted({*pinned.sources, *pinned.bases}),
     }
 
 
@@ -289,7 +317,9 @@ def report(
             branch files nothing.
         dest: where the rescue artifacts are downloaded.
         prefix: the GHCR mirror prefix.
-        pinned: the images the roles pin.
+        pinned: the images the roles pin; the issue of a pinned image never
+            closes as superseded, even when this run deployed no role that
+            runs it.
         day: the day of the run.
         gh: runs ``gh`` with the given arguments and returns its stdout.
 
@@ -346,9 +376,15 @@ def backlog(
     Returns:
         What re-keying and expiring the open runtime issues once did, one
         line per issue action, as :func:`sync` reports it for a run that
-        sighted and covered nothing.
+        sighted and covered nothing and supersedes nothing.
     """
-    empty = {"findings": [], "errors": [], "scanned": [], "present": []}
+    empty = {
+        "findings": [],
+        "errors": [],
+        "scanned": [],
+        "present": [],
+        "complete": False,
+    }
     return sync(empty, repo, gh, tracker(prefix, pinned, day))
 
 

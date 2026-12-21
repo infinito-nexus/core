@@ -1,3 +1,4 @@
+# covers: library/ldap_entries.py
 from __future__ import annotations
 
 import importlib.util
@@ -127,6 +128,39 @@ class PresentTests(unittest.TestCase):
         directory = _Directory({DN: {"mail": [b"alice@example.org"]}})
         self.assertFalse(
             _MOD.apply(directory, "present", DN, {"mail": "alice@example.org"}, False)
+        )
+        self.assertEqual(directory.modified, [])
+
+
+class MissingTests(unittest.TestCase):
+    def test_an_attribute_without_value_is_added(self):
+        directory = _Directory({DN: {"objectClass": [b"person"]}})
+        self.assertTrue(
+            _MOD.apply(
+                directory,
+                "missing",
+                DN,
+                {"infinitoSecondaryMail": "alice@example.net"},
+                False,
+            )
+        )
+        self.assertEqual(
+            directory.modified,
+            [(DN, [(0, "infinitoSecondaryMail", [b"alice@example.net"])])],
+        )
+
+    def test_a_held_value_is_never_replaced(self):
+        directory = _Directory(
+            {DN: {"infinitoSecondaryMail": [b"confirmed@example.net"]}}
+        )
+        self.assertFalse(
+            _MOD.apply(
+                directory,
+                "missing",
+                DN,
+                {"infinitoSecondaryMail": "inventory@example.net"},
+                False,
+            )
         )
         self.assertEqual(directory.modified, [])
 

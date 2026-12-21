@@ -1,3 +1,4 @@
+# covers: cli/core/discovery.py cli/core/help.py
 import tempfile
 import unittest
 from pathlib import Path

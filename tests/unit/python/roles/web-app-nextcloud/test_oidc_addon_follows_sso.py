@@ -1,3 +1,4 @@
+# covers: ** reason: observe recorded it reading the repository as a whole
 """The OIDC addon must not be on when Nextcloud has no SSO provider.
 
 ``meta/addons/oidc_login.yml`` gates on ``lookup('sso_oidc_plugin')``, which the
@@ -17,8 +18,8 @@ from __future__ import annotations
 
 import unittest
 
-from utils.cache.applications import get_merged_applications
-from utils.cache.reset import _reset_cache_for_tests
+from utils.cache.applications import get_lazy_applications
+from utils.tests.caches import fresh_caches
 
 
 def _templar(variables: dict):
@@ -32,14 +33,10 @@ def _templar(variables: dict):
 
 def _addon_flags(*deployed: str) -> dict:
     variables = {"group_names": list(deployed), "applications": {}}
-    _reset_cache_for_tests()
-    try:
-        applications = get_merged_applications(
+    with fresh_caches(files_changed=False):
+        nextcloud = get_lazy_applications(
             variables=variables, templar=_templar(variables)
-        )
-    finally:
-        _reset_cache_for_tests()
-    nextcloud = applications["web-app-nextcloud"]
+        )["web-app-nextcloud"]
     addons = nextcloud.get("addons") or {}
     services = nextcloud.get("services") or {}
     return {

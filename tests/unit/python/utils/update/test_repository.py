@@ -1,6 +1,6 @@
+# covers: meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 from __future__ import annotations
 
-import os
 import subprocess
 import tempfile
 import unittest
@@ -10,6 +10,11 @@ from pathlib import Path
 from utils.cache.files import read_text
 from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_META_SERVICES
 from utils.update import repository as module
+from utils.update import rolling
+from utils.update.ref_pins import (
+    suppressed_ref_lines,
+    walk_repo_ref_pairs,
+)
 from utils.update.repository import (
     RepositoryRefEntry,
     RepositoryRefUpdate,
@@ -20,10 +25,7 @@ from utils.update.repository import (
     git_ref_resolves,
     is_commit_sha,
     latest_release,
-    release_contains,
-    suppressed_ref_lines,
     update_config_refs,
-    walk_repo_ref_pairs,
 )
 
 
@@ -394,11 +396,29 @@ class _Contains:
         return self.answer
 
 
+def _find_in(
+    root: Path, ls_remote: _LsRemote, contains: _Contains, pins: str
+) -> list[RepositoryRefUpdate]:
+    """Run :func:`find_outdated_updates` in one mode against stand-ins.
+
+    Args:
+        root: the repository root holding ``roles/``.
+        ls_remote: answers every ``git ls-remote``.
+        contains: answers :func:`release_contains`.
+        pins: the update run's mode.
+    """
+    with (
+        unittest.mock.patch.object(module, "resolve_max_fetch_workers", return_value=2),
+        unittest.mock.patch.object(module.subprocess, "run", side_effect=ls_remote),
+        unittest.mock.patch.object(module, "release_contains", side_effect=contains),
+    ):
+        return find_outdated_updates(root, pins)
+
+
 def _find(
     root: Path, ls_remote: _LsRemote, contains: _Contains | None = None
 ) -> list[RepositoryRefUpdate]:
-    """Run :func:`find_outdated_updates` against stand-ins.
-
+    """
     Args:
         root: the repository root holding ``roles/``.
         ls_remote: answers every ``git ls-remote``.
@@ -407,12 +427,7 @@ def _find(
     """
     if contains is None:
         contains = _Contains(answer=None)
-    with (
-        unittest.mock.patch.object(module, "resolve_max_fetch_workers", return_value=2),
-        unittest.mock.patch.object(module.subprocess, "run", side_effect=ls_remote),
-        unittest.mock.patch.object(module, "release_contains", side_effect=contains),
-    ):
-        return find_outdated_updates(root)
+    return _find_in(root, ls_remote, contains, rolling.FIXED)
 
 
 SHA_PINNED = (
@@ -456,57 +471,6 @@ class TestLatestRelease(unittest.TestCase):
     def test_no_release_tag_yields_none(self) -> None:
         self.assertIsNone(latest_release([]))
         self.assertIsNone(latest_release(["v1.0.0-rc.1", "nightly"]))
-
-
-_ISOLATED_GIT = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-
-
-class TestReleaseContains(unittest.TestCase):
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        upstream = Path(tmp.name) / "upstream"
-        upstream.mkdir()
-        self.env = {
-            **{k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
-            **_ISOLATED_GIT,
-            "GIT_AUTHOR_NAME": "test",
-            "GIT_AUTHOR_EMAIL": "test@example.invalid",
-            "GIT_COMMITTER_NAME": "test",
-            "GIT_COMMITTER_EMAIL": "test@example.invalid",
-        }
-        self._git(upstream, "init", "--quiet")
-        self.released = self._commit(upstream, "released")
-        self._git(upstream, "tag", "-a", "v1.0.0", "-m", "v1.0.0")
-        self.unreleased = self._commit(upstream, "after the release")
-        self.url = upstream.as_uri()
-
-    def _git(self, cwd: Path, *args: str) -> str:
-        return subprocess.run(
-            ["git", *args],
-            cwd=cwd,
-            env=self.env,
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-
-    def _commit(self, repo: Path, message: str) -> str:
-        self._git(repo, "commit", "--quiet", "--allow-empty", "-m", message)
-        return self._git(repo, "rev-parse", "HEAD")
-
-    def _contains(self, sha: str, tag: str) -> bool:
-        with unittest.mock.patch.dict(os.environ, _ISOLATED_GIT):
-            return release_contains(self.url, sha, tag)
-
-    def test_a_commit_the_release_carries_is_contained(self) -> None:
-        self.assertTrue(self._contains(self.released, "v1.0.0"))
-
-    def test_a_commit_after_the_release_is_not_contained(self) -> None:
-        self.assertFalse(self._contains(self.unreleased, "v1.0.0"))
-
-    def test_a_missing_tag_proves_nothing(self) -> None:
-        self.assertFalse(self._contains(self.released, "v9.9.9"))
 
 
 class TestGitLsRemoteHead(unittest.TestCase):
@@ -625,6 +589,21 @@ class TestCommitShaPins(unittest.TestCase):
             apply_updates(updates)
             written = config.read_text()  # nocheck: cache-read  just rewritten here
             self.assertIn('ref: "v1.2.0"', written)
+
+    def test_a_declared_commit_pin_follows_the_tip_past_a_release(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _write_role(root, SHA_PINNED + "    ref_kind: commit\n")
+            ls_remote = _LsRemote(
+                heads={SHA_REPO: TIP_SHA}, tags={SHA_REPO: ["v1.0.0", "v1.2.0"]}
+            )
+
+            updates = _find(root, ls_remote)
+
+            self.assertEqual([u.latest for u in updates], [TIP_SHA])
+            self.assertEqual(
+                sorted(ls_remote.calls), [("--tags", SHA_REPO), (SHA_REPO, "HEAD")]
+            )
 
     def test_a_sha_newer_than_the_newest_release_follows_the_tip(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -773,6 +752,41 @@ class TestAddonConfigShaPin(unittest.TestCase):
             self.assertEqual(apply_updates(updates), [addon])
             written = addon.read_text()  # nocheck: cache-read  just rewritten here
             self.assertEqual(written, ADDON_SHAPED.replace(OLD_SHA, TIP_SHA))
+
+
+ROLLING_AND_FIXED = (
+    "rolling:\n"
+    f"  repository: {SHA_REPO}\n"
+    f"  ref: {OLD_SHA} # nocheck: rolling -- follows the default branch tip\n"
+    "fixed:\n"
+    f"  repository: {TAG_REPO}\n"
+    "  ref: v1.0.0\n"
+)
+
+
+class TestRollingSplit(unittest.TestCase):
+    def _moves(self, pins: str) -> list[tuple[tuple[str, ...], str]]:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _write_role(root, ROLLING_AND_FIXED)
+            ls_remote = _LsRemote(
+                heads={SHA_REPO: TIP_SHA}, tags={TAG_REPO: ["v1.0.0", "v1.2.0"]}
+            )
+            updates = _find_in(root, ls_remote, _Contains(answer=False), pins)
+        return [(u.entry.entity_path, u.latest) for u in updates]
+
+    def test_the_fixed_run_skips_a_declared_rolling_pin(self) -> None:
+        self.assertEqual(self._moves(rolling.FIXED), [(("fixed",), "v1.2.0")])
+
+    def test_the_rolling_run_moves_only_the_declared_pin(self) -> None:
+        self.assertEqual(self._moves(rolling.ROLLING), [(("rolling",), TIP_SHA)])
+
+    def test_an_unknown_mode_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            _write_role(root, ROLLING_AND_FIXED)
+            with self.assertRaises(ValueError):
+                _find_in(root, _LsRemote(), _Contains(answer=None), "nightly")
 
 
 if __name__ == "__main__":

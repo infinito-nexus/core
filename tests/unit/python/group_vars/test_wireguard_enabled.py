@@ -1,3 +1,4 @@
+# covers: group_vars/all/21_wireguard.yml
 import unittest
 from pathlib import Path
 from typing import ClassVar

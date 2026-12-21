@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from utils.update import rolling
 from utils.update.repository import apply_updates, find_outdated_updates
 
 from . import PROJECT_ROOT
@@ -27,10 +28,11 @@ def main() -> int:
         action="store_true",
         help="Print planned updates without modifying files",
     )
+    rolling.add_pins_argument(parser)
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
-    updates = find_outdated_updates(repo_root)
+    updates = find_outdated_updates(repo_root, args.pins)
 
     if not updates:
         print("Repository refs are already up to date.")

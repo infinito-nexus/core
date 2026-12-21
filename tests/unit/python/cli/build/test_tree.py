@@ -1,3 +1,4 @@
+# covers: cli/__init__.py cli/build/__init__.py cli/build/tree/__init__.py
 import json
 import os
 import shutil

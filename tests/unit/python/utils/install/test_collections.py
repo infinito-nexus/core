@@ -1,11 +1,9 @@
+# covers: requirements/requirements.galaxy.yml requirements/requirements.git.yml
 import json
-import subprocess
-import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tests.utils import image_slice
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.install.collections import declared_pins, unsatisfied
@@ -14,28 +12,6 @@ _REQUIREMENTS = (
     PROJECT_ROOT / "requirements" / "requirements.galaxy.yml",
     PROJECT_ROOT / "requirements" / "requirements.git.yml",
 )
-
-_BOOTSTRAP_PROBE = """
-import sys
-
-
-class _NoPyYAML:
-    def find_spec(self, fullname, path=None, target=None):
-        if fullname == "yaml" or fullname.startswith("yaml."):
-            raise ImportError("PyYAML is absent during the lint bootstrap")
-        return None
-
-
-sys.meta_path.insert(0, _NoPyYAML())
-
-from pathlib import Path
-
-from utils.install.lint.ansible import collections as lint_collections
-from utils.install.collections import declared_pins
-
-for fqcn, version in declared_pins(Path("requirements/requirements.galaxy.yml")):
-    print(fqcn, version)
-"""
 
 REQUIREMENTS = """---
 collections:
@@ -77,59 +53,6 @@ class TestAgainstPyYAML(unittest.TestCase):
                 ]
 
                 self.assertEqual(declared_pins(path), expected)
-
-    def test_the_parser_runs_with_pyyaml_unimportable(self):
-        result = subprocess.run(
-            [sys.executable, "-c", _BOOTSTRAP_PROBE],
-            cwd=str(PROJECT_ROOT),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("community.general", result.stdout)
-
-    def test_the_checker_runs_on_the_slice_the_dockerfile_copies(self):
-        tmp = TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        slice_root = Path(tmp.name)
-        image_slice.materialise(slice_root, frozenset({"base"}))
-        requirements = slice_root / "requirements" / "requirements.galaxy.yml"
-        self.assertTrue(
-            requirements.is_file(),
-            "the Dockerfile stopped copying requirements/ before the ansible "
-            "install layer; this probe needs it to have something to check",
-        )
-
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-S",
-                "-m",
-                "utils.install.collections",
-                str(requirements),
-                str(slice_root / "collections"),
-            ],
-            cwd=str(slice_root),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-
-        self.assertNotIn(
-            "ModuleNotFoundError",
-            result.stderr,
-            "utils.install.collections reached for a module the image layer "
-            "that runs it does not hold; keep it on the standard library",
-        )
-        self.assertEqual(
-            result.returncode,
-            1,
-            f"an empty collections dir satisfies nothing, so the checker owes "
-            f"exit 1 and a list; stderr: {result.stderr}",
-        )
-        self.assertIn("community.general", result.stdout)
 
 
 class TestDeclaredPins(unittest.TestCase):

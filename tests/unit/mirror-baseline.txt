@@ -1,0 +1,8 @@
+roles/web-app-docs/files/python/infinito_docs/build_queue.py
+roles/web-app-docs/files/python/infinito_docs/builder.py
+roles/web-app-docs/files/python/infinito_docs/i18n.py
+roles/web-app-docs/files/python/infinito_docs/sites.py
+roles/web-app-erpnext/files/python/apply/server_scripts.py
+roles/web-app-erpnext/files/python/apply/site_config_revision.py
+roles/web-svc-api/files/python/infinito_api/repository.py
+roles/web-svc-api/files/python/infinito_api/roles.py

@@ -36,7 +36,7 @@ normalize_bool_or_default() {
 # Param INFINITO_INVENTORY_EXTRA_VARS: optional JSON object laid over the dev inventory vars
 # Returns: the `init --vars` JSON object on stdout
 inventory_vars() {
-	local base='{"ASYNC_ENABLED": false, "RUNTIME": "dev"}'
+	local base='{"RUNTIME": "dev"}'
 	if [[ -z "${INFINITO_INVENTORY_EXTRA_VARS:-}" ]]; then
 		printf '%s\n' "${base}"
 		return 0

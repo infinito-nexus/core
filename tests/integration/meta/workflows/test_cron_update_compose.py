@@ -11,6 +11,7 @@ from pathlib import Path
 
 from utils.cache.files import repository_files
 from utils.cache.yaml import load_yaml_any
+from utils.update import rolling
 from utils.update.docker import collect_entries, compose_files
 
 from . import PROJECT_ROOT
@@ -20,7 +21,7 @@ JOB = "update-compose-image-versions"
 UPDATE = "scripts/github/update/image_versions.sh"
 CHECK = "scripts/github/resolve/check_git_changes.sh"
 OPEN_PR = "scripts/github/update/open/pr.sh"
-EXEMPLAR = "compose/cache.override.yml"
+EXEMPLAR = "compose/infra.yml"
 UNTOUCHED = ".pre-commit-config.yaml"
 PINNED = "services:\n  registry-cache:\n    image: rpardini/docker-registry-proxy:{}\n"
 GH_STUB = r"""#!/usr/bin/env bash
@@ -131,6 +132,7 @@ class ComposePrFixture:
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_ALLOW_PROTOCOL": "file",
             "GH_TOKEN": "unused",
+            "UPDATE_PINS": rolling.FIXED,
             "UPDATE_BRANCH_SUFFIX": "20261123",
         }
         pinned = self.repo / EXEMPLAR

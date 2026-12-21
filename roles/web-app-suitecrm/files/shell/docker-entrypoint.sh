@@ -8,16 +8,15 @@ INSTALL_FLAG="${APP_DIR}/public/installed.flag"
 SEED_DIR="${SUITECRM_SEED_DIR:?SUITECRM_SEED_DIR must be baked into the image}"
 APP_VERSION="${SUITECRM_APP_VERSION:?SUITECRM_APP_VERSION must be baked into the image}"
 SEED_STAMP="${APP_DIR}/.tree-seeded"
-BOOT_DONE_STAMP="${APP_DIR}/.boot-pass-complete"
 EXTENSION_CONFIG_STAMP="${APP_DIR}/.extension-config.sha256"
 TREE_VERSION_FILE="${APP_DIR}/VERSION"
 UPGRADE_DIR="${APP_DIR}/tmp/package/upgrade"
 UPGRADE_PACKAGE="SuiteCRM-${APP_VERSION}"
 
-log() { printf '%s %s\n' "[suitecrm-entrypoint]" "$*" >&2; }
+log() { printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "[suitecrm-entrypoint]" "$*" >&2; }
 
 extension_config_hash() {
-  find "${APP_DIR}/extensions" -path '*/config/*' -type f -print0 | sort -z | xargs -0 -r sha256sum | sha256sum | cut -d ' ' -f 1
+  find "${APP_DIR}/extensions" \( -path '*/config/*' -o -path '*/backend/*' \) -type f -print0 | sort -z | xargs -0 -r sha256sum | sha256sum | cut -d ' ' -f 1
 }
 
 version_lt() {
@@ -65,21 +64,78 @@ chown "$WEB_USER:$WEB_GROUP" "$TMPDIR"
 chmod 775 "$TMPDIR"
 
 BOOT_LOCK="${TMPDIR}/.suitecrm-boot.lock.d"
+BOOT_LOCK_HEARTBEAT_SECONDS=10
+BOOT_LOCK_STALE_SECONDS=120
+BOOT_GUARD="${BOOT_LOCK}.takeover"
+BOOT_DONE="${APP_DIR}/.boot-complete"
 
+boot_settled() {
+  [ -f "$BOOT_DONE" ] && [ -f "$INSTALL_FLAG" ] && [ ! -d "$UPGRADE_DIR" ] && [ "$(cat "$TREE_VERSION_FILE")" = "$APP_VERSION" ]
+}
+
+lock_is_stale() {
+  [ "$1" -gt 0 ] && [ $(($(date +%s) - $1)) -ge "$BOOT_LOCK_STALE_SECONDS" ]
+}
+
+take_takeover_guard() {
+  if mkdir "$BOOT_GUARD" 2>/dev/null; then
+    return 0
+  fi
+  lock_is_stale "$(stat -c %Y "$BOOT_GUARD" 2>/dev/null || echo 0)" || return 1
+  log "Stale takeover guard detected - removing it."
+  rm -rf "$BOOT_GUARD"
+  mkdir "$BOOT_GUARD" 2>/dev/null
+}
+
+_have_guard=0
+release_takeover_guard() {
+  if [ "$_have_guard" = "1" ]; then
+    rmdir "$BOOT_GUARD"
+    _have_guard=0
+  fi
+}
+
+_heartbeat=""
 _have_lock=0
+release_boot_lock() {
+  if [ "$_have_lock" = "1" ]; then
+    _have_lock=0
+    rmdir "$BOOT_LOCK" 2>/dev/null || true  # nocheck: shell-or-true -- a leader frozen past the stale window finds its lock taken over and gone
+  fi
+  kill "$_heartbeat" 2>/dev/null || true  # nocheck: shell-or-true -- an INT to the process group may have ended the heartbeat already
+}
+
+_waited=0
+took_boot_lock() {
+  if [ "$_waited" = "1" ] && boot_settled; then
+    rmdir "$BOOT_LOCK"
+  else
+    _have_lock=1
+  fi
+}
+
 _lock_tries=0
+trap 'release_takeover_guard' EXIT
+trap 'release_takeover_guard; exit 143' TERM INT
 while :; do
   if mkdir "$BOOT_LOCK" 2>/dev/null; then
-    _have_lock=1
+    took_boot_lock
     break
   fi
+  _waited=1
   _lock_mtime=$(stat -c %Y "$BOOT_LOCK" 2>/dev/null || echo 0)
-  if [ "$_lock_mtime" -gt 0 ] && [ $(($(date +%s) - _lock_mtime)) -ge 1800 ]; then
-    log "Stale boot lock detected - removing it and retrying."
-    rmdir "$BOOT_LOCK" 2>/dev/null || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  fi
-  if [ -f "$INSTALL_FLAG" ] && [ -f "$BOOT_DONE_STAMP" ]; then
-    break
+  if lock_is_stale "$_lock_mtime" && take_takeover_guard; then
+    _have_guard=1
+    if lock_is_stale "$(stat -c %Y "$BOOT_LOCK" 2>/dev/null || echo 0)"; then
+      log "Stale boot lock detected - taking over the boot."
+      rm -rf "$BOOT_LOCK"
+      if mkdir "$BOOT_LOCK" 2>/dev/null; then
+        release_takeover_guard
+        took_boot_lock
+        break
+      fi
+    fi
+    release_takeover_guard
   fi
   _lock_tries=$((_lock_tries + 1))
   if [ "$_lock_tries" -ge 420 ]; then
@@ -90,11 +146,23 @@ while :; do
 done
 
 if [ "$_have_lock" = "1" ]; then
-  trap 'rmdir "$BOOT_LOCK" 2>/dev/null || true' EXIT
-  trap 'rmdir "$BOOT_LOCK" 2>/dev/null || true; exit 143' TERM INT  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  rm -f "$BOOT_DONE_STAMP"
+  trap 'release_boot_lock' EXIT
+  trap 'release_boot_lock; exit 143' TERM INT
+  (
+    set +e
+    while sleep "$BOOT_LOCK_HEARTBEAT_SECONDS"; do
+      touch -c "$BOOT_LOCK"
+    done
+  ) </dev/null >/dev/null 2>&1 &
+  _heartbeat=$!
 
   CACHE_REFRESH=0
+  if [ ! -f "$BOOT_DONE" ]; then
+    CACHE_REFRESH=1
+    log "No completed boot recorded - the prod cache will be refreshed."
+  fi
+  rm -f "$BOOT_DONE"
+
   if [ -d "$UPGRADE_DIR" ] || [ -f "$INSTALL_FLAG" ]; then
     _tree_version=$(cat "$TREE_VERSION_FILE")
     if version_lt "$APP_VERSION" "$_tree_version"; then
@@ -143,13 +211,14 @@ if [ "$_have_lock" = "1" ]; then
   fi
   if [ -d "${APP_DIR}/cache/prod" ] && [ "$_extension_config_hash" != "$_cached_extension_config_hash" ]; then
     CACHE_REFRESH=1
-    log "Extension config differs from the one the prod cache was built from - refreshing it."
+    log "Extension config or backend code differs from the one the prod cache was built from - refreshing it."
   fi
 
+  _cache_ok=1
   if [ "$CACHE_REFRESH" = "1" ] || [ ! -d "${APP_DIR}/cache/prod" ]; then
     log "Clearing Symfony cache..."
-    php bin/console cache:clear --no-warmup || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-    php bin/console cache:warmup || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+    php bin/console cache:clear --no-warmup || _cache_ok=0
+    php bin/console cache:warmup || _cache_ok=0
   else
     log "Existing prod cache - skipping cache:clear/warmup."
   fi
@@ -162,12 +231,16 @@ if [ "$_have_lock" = "1" ]; then
 
   chown -R "$WEB_USER:$WEB_GROUP" "${APP_DIR}/logs"
 
-  printf '%s\n' "$_extension_config_hash" > "$EXTENSION_CONFIG_STAMP"
-  touch "$BOOT_DONE_STAMP"
-  rmdir "$BOOT_LOCK" 2>/dev/null || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+  if [ "$_cache_ok" = "1" ]; then
+    printf '%s\n' "$_extension_config_hash" > "$EXTENSION_CONFIG_STAMP"
+    printf '%s\n' "$APP_VERSION" > "$BOOT_DONE"
+  else
+    log "WARNING: the Symfony cache pass failed - serving without the boot marker so the next leader refreshes the cache."
+  fi
+  release_boot_lock
   trap - EXIT TERM INT
 else
-  log "SuiteCRM installed by another replica - skipping installer and cache pass."
+  log "SuiteCRM booted by another replica - skipping installer and cache pass."
 fi
 
 log "Starting $*..."

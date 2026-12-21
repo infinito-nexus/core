@@ -1,3 +1,4 @@
+# covers: cli/contributing/update/branch/github.py cli/contributing/update/supersede/__main__.py
 from __future__ import annotations
 
 import io

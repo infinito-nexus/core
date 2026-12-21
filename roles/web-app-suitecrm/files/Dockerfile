@@ -67,7 +67,7 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 RUN set -eux; \
     SUITECRM_TAG="v${SUITECRM_APP_VERSION}"; \
-    wget -qO /tmp/suitecrm.tar.gz \
+    curl -fsSL --connect-timeout 5 --max-time 300 --retry 3 --retry-all-errors --retry-delay 2 -o /tmp/suitecrm.tar.gz \
       "https://github.com/SuiteCRM/SuiteCRM-Core/archive/refs/tags/${SUITECRM_TAG}.tar.gz"; \
     tar --strip-components=1 -xzf /tmp/suitecrm.tar.gz -C "${SUITECRM_APP_DIR}"; \
     rm /tmp/suitecrm.tar.gz; \

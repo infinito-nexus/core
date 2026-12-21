@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/development/docker_root.py
 """Pins the inner-Docker-root wipe: it escalates, and a surviving root is fatal."""
 
 from __future__ import annotations

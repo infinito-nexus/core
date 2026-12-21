@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/**
 import io
 import os
 import shutil

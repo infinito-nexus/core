@@ -1,9 +1,9 @@
+# covers: ansible.cfg meta/distros.yml
 from __future__ import annotations
 
 import contextlib
 import io
 import os
-import re
 import sys
 import tempfile
 import unittest
@@ -15,7 +15,7 @@ from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.reset import _reset_cache_for_tests
 from utils.docker.image.discovery import RUNNER_ROLE
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
-from utils.update import docker
+from utils.update import docker, rolling
 
 COMPOSE = """\
 ---
@@ -187,7 +187,9 @@ def _bump(root: Path, tracked: list[str], tags: dict[str, list[str]]) -> list[Pa
         mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "2"}),
         _registry(tags),
     ):
-        return docker.apply_updates(docker.find_outdated_compose_updates(root, tracked))
+        return docker.apply_updates(
+            docker.find_outdated_compose_updates(root, tracked, rolling.FIXED)
+        )
 
 
 def _compose_update(path: Path, service: str, image: str, current: str, latest: str):
@@ -308,7 +310,7 @@ class TestComposeDiscovery(unittest.TestCase):
                 moves = {
                     update.entry.service: update.latest
                     for update in docker.find_outdated_compose_updates(
-                        root, list(TRACKED)
+                        root, list(TRACKED), rolling.FIXED
                     )
                 }
         self.assertEqual(
@@ -339,13 +341,17 @@ class TestComposeDiscovery(unittest.TestCase):
                 mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "2"}),
                 _registry(published),
             ):
-                partial = docker.find_outdated_compose_updates(root, ["ops/pair.yml"])
+                partial = docker.find_outdated_compose_updates(
+                    root, ["ops/pair.yml"], rolling.FIXED
+                )
             published["acme/worker"].append("1.0.1")
             with (
                 mock.patch.dict(os.environ, {"INFINITO_WORKER_FETCH": "2"}),
                 _registry(published),
             ):
-                complete = docker.find_outdated_compose_updates(root, ["ops/pair.yml"])
+                complete = docker.find_outdated_compose_updates(
+                    root, ["ops/pair.yml"], rolling.FIXED
+                )
         self.assertEqual(partial, [])
         self.assertEqual(
             {update.entry.service: update.latest for update in complete},
@@ -357,7 +363,9 @@ class TestComposeCli(unittest.TestCase):
     def _main(self, *argv: str) -> mock.Mock:
         find = mock.Mock(return_value=[])
         with (
-            mock.patch.object(sys, "argv", ["update-docker", *argv]),
+            mock.patch.object(
+                sys, "argv", ["update-docker", "--pins", rolling.FIXED, *argv]
+            ),
             mock.patch.object(docker_cli, "find_outdated_compose_updates", find),
             mock.patch.object(docker_cli, "repository_files", return_value=()),
             contextlib.redirect_stdout(io.StringIO()),
@@ -376,7 +384,7 @@ class TestComposeCli(unittest.TestCase):
 
     def test_compose_scans_the_default_repo_root(self):
         find = self._main("--compose")
-        find.assert_called_once_with(PROJECT_ROOT, ())
+        find.assert_called_once_with(PROJECT_ROOT, (), rolling.FIXED)
 
 
 class TestComposeBump(unittest.TestCase):
@@ -400,31 +408,6 @@ class TestComposeBump(unittest.TestCase):
             .replace("nginx:1.27-alpine", "nginx:1.29-alpine"),
         }
         self.assertEqual(after, expected)
-
-    def test_the_real_registry_cache_pin_moves_to_the_newest_tag_alone(self):
-        rel = "compose/cache.override.yml"
-        original = read_text(str(PROJECT_ROOT / rel))
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            _write(root / rel, original)
-            entries = docker.collect_compose_entries(root, [rel])
-            tags = {entry.image: [entry.version] for entry in entries}
-            current = tags["rpardini/docker-registry-proxy"][0]
-            newest = re.sub(
-                r"\d+", lambda major: str(int(major.group()) + 1), current, count=1
-            )
-            tags["rpardini/docker-registry-proxy"] = [current, newest, "latest"]
-            changed = _bump(root, [rel], tags)
-            _reset_cache_for_tests()
-            after = read_text(str(root / rel))
-
-        self.assertEqual(changed, [root / rel])
-        old = f"rpardini/docker-registry-proxy:{current}"
-        self.assertEqual(original.count(old), 1)
-        self.assertEqual(
-            after,
-            original.replace(old, f"rpardini/docker-registry-proxy:{newest}"),
-        )
 
     def test_a_service_aliasing_an_anchor_outside_the_services_leaves_it_alone(self):
         aliased = (

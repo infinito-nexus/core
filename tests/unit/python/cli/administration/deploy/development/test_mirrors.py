@@ -1,3 +1,4 @@
+# covers: cli/administration/deploy/development/mirrors.py
 from __future__ import annotations
 
 import unittest

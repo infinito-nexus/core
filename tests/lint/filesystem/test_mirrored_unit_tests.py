@@ -7,6 +7,8 @@ its directory, so a tree that role-files-layout exempts from ``files/<lang>/``
 - an app with its own entry point, a plugin whose import paths are fixed from
 outside - still owes a test. A ``files/<lang>/`` segment is dropped from the
 mirrored path, because ``tests/unit/python/`` already says what the file is.
+A Python test that starts a process sits at the same path below
+``tests/integration/`` instead, and counts as the mirrored test.
 
 ::
 
@@ -54,6 +56,7 @@ from utils.cache.files import PROJECT_ROOT, read_text
 
 ROLES = PROJECT_ROOT / "roles"
 UNIT = PROJECT_ROOT / "tests" / "unit"
+INTEGRATION = PROJECT_ROOT / "tests" / "integration"
 RULE = "mirrored-unit-test"
 MIN_RATIONALE = 20
 
@@ -116,6 +119,18 @@ def _shipped_scripts():
             yield source, language, expected
 
 
+def _tested(language: str, expected) -> bool:
+    """Report whether a script's mirrored test exists.
+
+    :param language: directory name under ``files/`` and ``tests/unit/``
+    :param expected: the mirrored unit test path
+    :return: ``True`` when the unit test, or for Python its integration twin, exists
+    """
+    if expected.is_file() or language != "python":
+        return expected.is_file()
+    return (INTEGRATION / expected.relative_to(UNIT / "python")).is_file()
+
+
 def _exemption(source):
     """Return the rationale of ``source``'s exemption, or ``None``.
 
@@ -127,10 +142,10 @@ def _exemption(source):
 
 
 class TestMirroredUnitTests(unittest.TestCase):
-    def test_every_script_is_tested_or_exempt(self) -> None:
+    def test_every_script_is_tested_or_exempt(self) -> None:  # nocheck: test.text-presence -- policy lint over every shipped role script  # fmt: skip
         missing = []
-        for source, _, expected in _shipped_scripts():
-            if expected.is_file() or _exemption(source) is not None:
+        for source, language, expected in _shipped_scripts():
+            if _tested(language, expected) or _exemption(source) is not None:
                 continue
             missing.append(
                 f"{source.relative_to(PROJECT_ROOT)}\n    expected: "
@@ -158,8 +173,8 @@ class TestMirroredUnitTests(unittest.TestCase):
 
     def test_no_exemption_sits_next_to_a_test(self) -> None:
         idle = []
-        for source, _, expected in _shipped_scripts():
-            if expected.is_file() and _exemption(source) is not None:
+        for source, language, expected in _shipped_scripts():
+            if _tested(language, expected) and _exemption(source) is not None:
                 idle.append(
                     f"{source.relative_to(PROJECT_ROOT)} is tested by "
                     f"{expected.relative_to(PROJECT_ROOT)}"

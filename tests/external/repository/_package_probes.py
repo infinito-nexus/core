@@ -10,17 +10,16 @@ a virtual name its index does not list. Any other probe that cannot reach
 its index leaves availability unknown, which fails the test as well,
 because a run that verified nothing must not report green. Ubuntu's index
 is read from the first mirror of INFINITO_APT_UBUNTU_MIRRORS that serves
-every pocket, in declared order.
+every pocket, in declared order; Arch's from the first of ARCH_MIRRORS that
+serves every repo database.
 """
 
 from __future__ import annotations
 
 import http.client
-import io
 import json
 import lzma
 import re
-import tarfile
 import threading
 import time
 import urllib.error
@@ -29,9 +28,15 @@ import urllib.request
 from typing import NamedTuple
 
 from utils.env.parser import env_setting
-from utils.packages.schema import SOURCE_AUR, SOURCE_DOWNLOAD, SOURCE_FLATPAK
+from utils.packages.schema import (
+    SOURCE_AUR,
+    SOURCE_COPR,
+    SOURCE_DOWNLOAD,
+    SOURCE_FLATPAK,
+)
 
 from ._host_gate import host_gate
+from ._mirror_index import ARCH_MIRRORS, first_serving, read_arch_mirror
 
 _TIMEOUT = 20
 _MAX_WORKERS = 16
@@ -109,44 +114,8 @@ def _get(url: str) -> tuple[int, bytes]:
     raise AssertionError("unreachable")
 
 
-ARCH_MIRROR = "geo.mirror.pkgbuild.com"
-_ARCH_REPOS = ("core", "extra", "multilib")
-_ARCH_INDEX_CACHE: dict[str, set[str] | str] = {}
+_ARCH_INDEX_CACHE: list[tuple[set[str] | None, str]] = []
 _ARCH_INDEX_LOCK = threading.Lock()
-
-
-def _desc_names(desc: str) -> set[str]:
-    names: set[str] = set()
-    section = ""
-    for line in desc.splitlines():
-        if line.startswith("%") and line.endswith("%"):
-            section = line
-        elif line and section in ("%NAME%", "%PROVIDES%"):
-            names.add(line.split("=")[0].split("<")[0].strip())
-    return names
-
-
-def _load_arch_index() -> None:
-    names: set[str] = set()
-    for repo in _ARCH_REPOS:
-        url = f"https://{ARCH_MIRROR}/{repo}/os/x86_64/{repo}.db"
-        try:
-            status, body = _get(url)
-        except OSError as exc:
-            _ARCH_INDEX_CACHE["error"] = f"{ARCH_MIRROR}: {exc}"
-            return
-        if status != 200:
-            _ARCH_INDEX_CACHE["error"] = f"{ARCH_MIRROR} returned HTTP {status}"
-            return
-        with tarfile.open(fileobj=io.BytesIO(body), mode="r:*") as archive:
-            for member in archive:
-                if not member.name.endswith("/desc"):
-                    continue
-                handle = archive.extractfile(member)
-                if handle is None:
-                    continue
-                names |= _desc_names(handle.read().decode("utf-8", "replace"))
-    _ARCH_INDEX_CACHE["names"] = names
 
 
 def _arch_index_names() -> tuple[set[str] | None, str]:
@@ -154,18 +123,17 @@ def _arch_index_names() -> tuple[set[str] | None, str]:
 
     Returns:
         The set of package and provided names in core, extra and multilib,
-        or None together with the fetch error when a database could not be
-        read.
+        or None together with each mirror's fetch error when no mirror could
+        be read.
     """
     with _ARCH_INDEX_LOCK:
         if not _ARCH_INDEX_CACHE:
-            _load_arch_index()
-        error = _ARCH_INDEX_CACHE.get("error")
-        if error is not None:
-            return None, str(error)
-        names = _ARCH_INDEX_CACHE["names"]
-        assert isinstance(names, set)
-        return names, f"{ARCH_MIRROR} core+extra+multilib"
+            _ARCH_INDEX_CACHE.append(
+                first_serving(
+                    ARCH_MIRRORS, lambda mirror: read_arch_mirror(mirror, _get)
+                )
+            )
+        return _ARCH_INDEX_CACHE[0]
 
 
 def _probe_arch(name: str) -> tuple[bool | None, str]:
@@ -261,24 +229,6 @@ def _read_apt_mirror(mirror: str, index: AptIndex) -> tuple[set[str] | None, str
     return names, f"{host}/{index.suites[0]}"
 
 
-def _load_apt_index(index: AptIndex) -> tuple[set[str] | None, str]:
-    """Read the index from the first mirror that serves every pocket.
-
-    Args:
-        index: the mirrors in fallback order, the suites and the components.
-
-    Returns:
-        The names and the mirror read, or None with every mirror's failure.
-    """
-    failures: list[str] = []
-    for mirror in index.mirrors:
-        names, detail = _read_apt_mirror(mirror, index)
-        if names is not None:
-            return names, detail
-        failures.append(detail)
-    return None, "; ".join(failures)
-
-
 def _apt_index_names(distro: str) -> tuple[set[str] | None, str]:
     """Load a distribution's binary index once per run, answer from memory.
 
@@ -291,7 +241,10 @@ def _apt_index_names(distro: str) -> tuple[set[str] | None, str]:
     """
     with _APT_INDEX_LOCK:
         if distro not in _APT_INDEX_CACHE:
-            _APT_INDEX_CACHE[distro] = _load_apt_index(APT_INDEX[distro])
+            index = APT_INDEX[distro]
+            _APT_INDEX_CACHE[distro] = first_serving(
+                index.mirrors, lambda mirror: _read_apt_mirror(mirror, index)
+            )
         return _APT_INDEX_CACHE[distro]
 
 
@@ -324,6 +277,54 @@ def _probe_mdapi(branch: str, name: str) -> tuple[bool | None, str]:
 
 def _probe_fedora(name: str) -> tuple[bool | None, str]:
     return _probe_mdapi(FEDORA_RELEASE, name)
+
+
+def _copr_chroot(repo: dict, distro: str) -> str:
+    """The chroot the install enables for a COPR declaration.
+
+    Args:
+        repo: the declaration's repository; an explicit ``chroot`` wins.
+        distro: the probed distribution key; without an explicit chroot it
+            selects the one ``community.general.copr`` falls back to.
+    """
+    if repo.get("chroot"):
+        return str(repo["chroot"])
+    if distro == "fedora":
+        return f"fedora-{FEDORA_RELEASE.removeprefix('f')}-x86_64"
+    return f"epel-{CENTOS_STREAM.split('-', maxsplit=1)[0]}-x86_64"
+
+
+def _probe_copr(repo: dict, distro: str, name: str) -> tuple[bool | None, str]:
+    """Ask the COPR API whether the project built ``name`` for the enabled chroot.
+
+    Args:
+        repo: the declaration's repository, ``copr`` being ``owner/project``.
+        distro: the probed distribution key.
+        name: the binary package name as the declaration spells it.
+
+    Returns:
+        Availability, or None with the reason the index stayed unknown.
+    """
+    owner, project = str(repo["copr"]).split("/", maxsplit=1)
+    chroot = _copr_chroot(repo, distro)
+    query = urllib.parse.urlencode(
+        {
+            "ownername": owner,
+            "projectname": project,
+            "packagename": name,
+            "with_latest_succeeded_build": "True",
+        }
+    )
+    status, body = _get(f"https://copr.fedorainfracloud.org/api_3/package/?{query}")
+    if status == 404:
+        return False, f"copr {repo['copr']} has no package {name}"
+    if status != 200:
+        return None, f"copr API returned HTTP {status}"
+    build = json.loads(body)["builds"]["latest_succeeded"]
+    built = sorted(build["chroots"]) if build else []
+    if chroot in built:
+        return True, f"copr {repo['copr']} {chroot}"
+    return False, f"copr {repo['copr']} builds {name} for {built}, not {chroot}"
 
 
 def _centos_repo_baseurl(repo: dict | None) -> str | None:
@@ -424,6 +425,8 @@ def _probe(probe: Probe) -> Outcome:
             available, detail = _probe_aur(probe.name)
         elif probe.source == SOURCE_FLATPAK:
             available, detail = _probe_flathub(probe.name)
+        elif probe.source == SOURCE_COPR:
+            available, detail = _probe_copr(probe.repo, probe.distro, probe.name)
         elif probe.distro == "arch":
             available, detail = _probe_arch(probe.name)
         elif probe.distro in APT_INDEX:

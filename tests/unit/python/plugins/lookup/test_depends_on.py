@@ -1,3 +1,4 @@
+# covers: ansible.cfg
 """Unit tests for the ``depends_on`` lookup.
 
 Covers the four orthogonal axes:

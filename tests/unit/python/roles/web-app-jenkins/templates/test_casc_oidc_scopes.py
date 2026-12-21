@@ -1,3 +1,4 @@
+# covers: roles/web-app-jenkins/** tests/unit/*/roles/web-app-jenkins/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/templates/import/clients/default.json.j2
 from __future__ import annotations
 
 import json
@@ -19,8 +20,13 @@ OIDC = {
         "SECRET": "secret",
         "DISCOVERY_DOCUMENT": "https://auth.example.org/realms/infinito.nexus/.well-known/openid-configuration",
     },
-    "ATTRIBUTES": {"USERNAME": "preferred_username"},
+    "ATTRIBUTES": {
+        "USERNAME": "preferred_username",
+        "NAME": "name",
+        "EMAIL": "email",
+    },
 }
+RBAC = {"GROUP": {"NAME": "/roles", "CLAIM": "groups"}}
 
 
 def environment() -> Environment:
@@ -54,7 +60,9 @@ def requested_scopes() -> list[str]:
             SOFTWARE_NAME="Infinito.Nexus",
             JENKINS_OIDC_ENABLED=True,
             JENKINS_LDAP_ENABLED=False,
+            JENKINS_AUTHORIZATION_ROLES=[],
             OIDC=OIDC,
+            RBAC=RBAC,
             application_id="web-app-jenkins",
             lookup=lookup,
         )

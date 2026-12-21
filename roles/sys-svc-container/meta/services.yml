@@ -14,3 +14,24 @@ busybox:
 node:
   image: node
   version: "26-alpine"
+fuse_overlayfs:
+  version: "1.18"
+  sha256_x86_64: 56b0ae0aeb8abb308b068af2f137ed8d1bd239f4f27e21672ff0def861eea1e8
+  url_x86_64: &sys_svc_container_fuse_overlayfs_url_x86_64 "https://github.com/containers/fuse-overlayfs/releases/download/v{version}/fuse-overlayfs-x86_64"
+  sha256_aarch64: 82fed736197b2a881a822e5357b488796f654e8371ce8573a1592331510a0133
+  url_aarch64: &sys_svc_container_fuse_overlayfs_url_aarch64 "https://github.com/containers/fuse-overlayfs/releases/download/v{version}/fuse-overlayfs-aarch64"
+  update:
+    - key: version
+      type: git_tags
+      repository: https://github.com/containers/fuse-overlayfs.git
+      match: "v"
+      strip: true
+      checksum_key: sha256_x86_64
+      checksum_url: *sys_svc_container_fuse_overlayfs_url_x86_64
+    - key: version
+      type: git_tags
+      repository: https://github.com/containers/fuse-overlayfs.git
+      match: "v"
+      strip: true
+      checksum_key: sha256_aarch64
+      checksum_url: *sys_svc_container_fuse_overlayfs_url_aarch64

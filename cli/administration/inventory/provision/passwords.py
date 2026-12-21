@@ -1,19 +1,10 @@
 from __future__ import annotations
 
 import re
-import secrets
-import string
 
-from utils.annotations.message import mask
-from utils.manager.value_generator import ValueGenerator
+from utils.manager.value_generator import USER_PASSWORD_LENGTH, ValueGenerator
 
-USER_PASSWORD_LENGTH = 64
 DECLARED_PASSWORD_ATTEMPTS = 64
-SHELL_SAFE_MARKS = "-_."
-_USER_PASSWORD_ALPHABET = string.ascii_letters + string.digits + SHELL_SAFE_MARKS
-_USER_PASSWORD_RE = re.compile(
-    r"^[A-Za-z0-9](?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[-_.])[A-Za-z0-9._-]{15,}$"
-)
 
 
 def generate_random_password(length: int = 64) -> str:
@@ -27,20 +18,9 @@ def generate_user_password(length: int = USER_PASSWORD_LENGTH) -> str:
         length: characters to generate, at least 16.
 
     Returns:
-        letters, digits and the marks ``-_.``, never a leading ``-``, with one
-        of each class the Keycloak realm policy ``specialChars(1)`` counts.
+        see ``ValueGenerator.generate_user_password``.
     """
-    if length < 16:
-        raise ValueError("A user password must be at least 16 characters")
-    for _ in range(DECLARED_PASSWORD_ATTEMPTS):
-        body = [secrets.choice(_USER_PASSWORD_ALPHABET) for _ in range(length)]
-        body[0] = secrets.choice(string.ascii_letters + string.digits)
-        body[secrets.randbelow(length - 1) + 1] = secrets.choice(SHELL_SAFE_MARKS)
-        password = "".join(body)
-        if _USER_PASSWORD_RE.match(password):
-            mask(password)
-            return password
-    raise RuntimeError("Failed to generate a user password after many attempts")
+    return ValueGenerator().generate_user_password(length)
 
 
 def generate_declared_user_password(username, algorithm, validation):

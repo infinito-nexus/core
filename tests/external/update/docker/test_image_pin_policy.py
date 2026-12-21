@@ -1,23 +1,14 @@
-"""Enforce the pin ranking: a semver tag, else a digest, and nothing else.
+"""Reject a digest pin where the registry publishes semver tags.
 
-Two states fail here, and neither is a matter of taste:
-
-* A pin that is neither a semver tag nor a digest names something the registry
-  can move under us. Nothing in this repository can tell whether it still points
-  where it did when it was written.
-* A digest where the registry does publish semver tags. The digest is the
-  fallback for upstreams that offer no orderable tag; taking it anyway opts the
-  entry out of the freshness pipeline for no gain.
-
-Both are declarable when the choice is deliberate, with ``# nocheck:
-docker-version`` respectively ``# nocheck: docker-digest`` on the ``version:``
-line or the one above it. The mirror case is the reason the second one exists:
-a tag whose bytes moved is worth pinning past, even though the tag exists.
+The digest is the fallback for upstreams that offer no orderable tag; taking it
+anyway opts the entry out of the freshness pipeline for no gain. Declare the
+choice with ``# nocheck: docker-digest`` on the ``version:`` line or the one
+above it: a tag whose bytes moved is worth pinning past, even though the tag
+exists. A pin that is neither a semver tag nor a digest is the offline lint
+``tests/lint/repository/test_rolling_pins_declared.py``'s business.
 
 Opt-in external test: it reads live third-party registries and runs only under
-the external suite. The offline sibling at
-[test_semver_pinning.py](../../../lint/ansible/services/test_semver_pinning.py)
-warns about the same pins without failing.
+the external suite.
 """
 
 from __future__ import annotations
@@ -28,7 +19,7 @@ import unittest
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
 from utils.docker.image.discovery import iter_role_images
-from utils.docker.image.pin import DIGEST, REF, RULE_BY_CLASS, pin_class
+from utils.docker.image.pin import DIGEST, RULE_BY_CLASS, pin_class
 from utils.docker.registry import fetch_registry_tags
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.update.base import is_semver, resolve_max_fetch_workers
@@ -62,27 +53,7 @@ def _offers_semver(image: str) -> bool:
 
 
 class TestImagePinPolicy(unittest.TestCase):
-    """A pin is a semver tag, a justified digest, or a declared exception."""
-
-    def test_unpinned_and_unversioned_entries_are_rejected(self) -> None:
-        refs = list(iter_role_images(PROJECT_ROOT))
-        self.assertTrue(refs, "No role images discovered")
-
-        offenders = [
-            f"  roles/{ref.role}/{ROLE_FILE_META_SERVICES}: {ref.service} pins "
-            f"{ref.version!r}, which is neither a version nor a digest"
-            for ref in refs
-            if pin_class(ref.version) == REF and not _declared(ref, RULE_BY_CLASS[REF])
-        ]
-
-        if offenders:
-            listing = "\n".join(sorted(offenders))
-            self.fail(
-                "These entries pin a name the registry can move under them. "
-                "Pin a semver tag, or a digest when upstream publishes none, or "
-                f"declare the choice with `# nocheck: {RULE_BY_CLASS[REF]}`:\n"
-                f"{listing}"
-            )
+    """A digest pin is justified or replaced by the semver tag."""
 
     def test_a_digest_is_rejected_where_semver_is_published(self) -> None:
         refs = [

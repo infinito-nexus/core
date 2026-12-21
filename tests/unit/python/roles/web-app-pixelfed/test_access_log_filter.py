@@ -83,7 +83,13 @@ class TestAccessLogFilter(unittest.TestCase):
                 self.assertEqual(_filtered(uri), expected)
 
     def test_encoded_non_ascii_and_reserved_characters_keep_their_value(self):
-        for uri in ("/discover/tags?tag=%C3%A9", "/x?caf%C3%A9=1", "/x?q=a%20b", "/x?a%20b=1", "/x?a%2Fb=1"):
+        for uri in (
+            "/discover/tags?tag=%C3%A9",
+            "/x?caf%C3%A9=1",
+            "/x?q=a%20b",
+            "/x?a%20b=1",
+            "/x?a%2Fb=1",
+        ):
             with self.subTest(uri=uri):
                 self.assertEqual(_filtered(uri), uri)
 

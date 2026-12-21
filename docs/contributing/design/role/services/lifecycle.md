@@ -37,6 +37,7 @@ A role tagged `planned`:
 - MUST appear in [docs/](../..) or in a referenced requirement so the intent is discoverable.
 - MUST NOT have a working `tasks/` tree.
 - MAY have stub `meta/` files.
+- Is skipped by the version updaters: CI never deploys it, so no update PR could prove a bump (see [cli/contributing/update](../../../../../cli/contributing/update/README.md)).
 
 ### pre-alpha 🧪
 
@@ -48,6 +49,7 @@ A role tagged `pre-alpha`:
 - MUST have a `tasks/main.yml` and the minimum role-meta layout from [layout.md](layout.md).
 - MAY ship without `templates/playwright.env.j2`.
 - MUST NOT be added to any deploy matrix that gates a release.
+- Is skipped by the version updaters: CI never deploys it, so no update PR could prove a bump. Its pins move again once it reaches `alpha`.
 
 ### alpha 🐣
 
@@ -92,7 +94,7 @@ The role still ships, but operators MUST migrate away from it, and no CI run dep
 A `deprecated` role:
 
 - MUST be tagged with a "Deprecated" banner in its `README.md` pointing at the successor.
-- MUST NOT be referenced by a role whose status carries the `production` flag (`beta`, `rc`, `stable`): `deprecated` sorts beyond every production status, and no default CI run deploys it.
+- MUST NOT be referenced by a role whose status carries the `production` flag (`beta`, `rc`, `stable`): `deprecated` sorts beyond every production status, and no default CI run deploys it. The `lifecycle-reference` rule enforces it.
 - Is left out of every default CI envelope, because the mirror does not carry its images; an explicit `lifecycles: deprecated` workflow dispatch still deploys it standalone and pulls them from their upstream registry.
 - Is skipped by the version updaters and left out of image discovery, so no update PR bumps its pins and neither the image mirror nor the image scan covers it.
 - SHOULD be removed within a small number of releases.
@@ -108,7 +110,7 @@ A role tagged `eol`:
 - MUST store `enabled: false` as a literal on its own primary entity in `meta/services.yml`. A `"{{ '<role>' in group_names }}"` flag turns true the moment the role joins an inventory. `shared` stays at the value the role needs, normally `true`: it is what registers the entity in the service registry, and that registration is what makes `disable=<role-id>` resolve to the service key at all and what keeps the role in the `sys-service-loader` preload order. The literal forces two collateral suppressions, and a demotion that skips them hits two unrelated red lints: the own primary's key needs `# nocheck: playwright-service-flag` on the line above it, because a service stored off carries no `<NAME>_SERVICE_ENABLED=` line in `templates/playwright.env.j2`, and every consumer's literal flag needs `# nocheck: dynamic-flag` on its own line (or one marker in the comment block above the key, which covers both flags at once), because a literal where the dynamic form is the house shape is precisely what `dynamic-flag` reports.
 - MUST NOT be pinned truthy by any variant in any `meta/variants.yml`, its own included, neither under `services:` nor under `addons:`. A variant pin re-enables the role for that round alone, which is the one place where neither the banner nor the stored flag is in view.
 - MUST NOT be enabled as a dependency of any other role, another EOL role included: no `meta/services.yml` block, no variant pin, and no `meta/addons/*.yml` whose `bridges:` list names it. The `eol` status carries the `retired` flag, and a retired role may be referenced only by itself and by a `migrations` pair in `meta/lifecycle.yml` (`web-app-stalwart` importing `web-app-mailu`). The `eol-dependency` rule enforces all three, and `INFINITO_LIFECYCLES` is why: the envelope drops an EOL role from every CI round under the default envelope, so the dependency binds a partner no test deploys and first surfaces on a production host as an unreachable integration. An explicit `lifecycles: eol` workflow dispatch deploys the role standalone, and the literal flags keep every partner unbound even in that round.
-- MUST NOT be named by any other role's role id either, except by the consumer of a `migrations` pair in `meta/lifecycle.yml`: no `run_after` or `required_by` entry, no `meta/main.yml` dependency, no `include_role`/`import_role`, no `'<role>' in group_names` gate and no `lookup(..., '<role>', ...)`. The `web-app-stalwart` to `web-app-mailu` pair gates its import on `'web-app-mailu' in group_names` and reads Mailu's volume and container through `lookup`.
+- MUST NOT be named by any other role's role id either, except by the consumer of a `migrations` pair in `meta/lifecycle.yml`: no `run_after` or `required_by` entry, no `meta/main.yml` dependency, no `include_role`/`import_role`, no `'<role>' in group_names` gate and no `lookup(..., '<role>', ...)`. The `web-app-stalwart` to `web-app-mailu` pair gates its import on `'web-app-mailu' in group_names` and reads Mailu's volume and container through `lookup`. The `lifecycle-reference` rule ([test_lifecycle_references.py](../../../../../tests/lint/ansible/roles/meta/test_lifecycle_references.py)) enforces it; a case that cannot leave yet carries `# nocheck: lifecycle-reference` with a `Reason:`.
 - MUST NOT block any release. CI MAY skip its deploy matrix entry entirely.
 - Is skipped by the version updaters: no update PR bumps its image versions, refs or pins (see [cli/contributing/update](../../../../../cli/contributing/update/README.md)).
 - MAY be removed without a deprecation cycle.

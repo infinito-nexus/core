@@ -132,7 +132,7 @@ EOF
 dns_hosts_fallback_lines() {
 	local domain ip
 
-	if [[ -n "${INFINITO_DNS_HOSTS:-}" ]]; then                                               # nocheck: infinito-dns-hosts-optional
+	if [[ -n "${INFINITO_DNS_HOSTS:-}" ]]; then # nocheck: infinito-dns-hosts-optional
 		dns_read_hosts_fallback_entries_from_raw "${INFINITO_DNS_HOSTS}" | sed 's/^/127.0.0.1 /' # nocheck: infinito-dns-hosts-optional
 		return
 	fi

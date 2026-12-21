@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/variant_split/segments.py
 from __future__ import annotations
 
 import unittest

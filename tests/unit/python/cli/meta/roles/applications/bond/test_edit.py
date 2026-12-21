@@ -1,3 +1,4 @@
+# covers: cli/meta/roles/applications/bond/edit.py utils/roles/mapping.py
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory

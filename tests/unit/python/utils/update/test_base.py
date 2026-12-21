@@ -1,9 +1,12 @@
+# covers: meta/categories.yml meta/distros.yml meta/lifecycle.yml roles/**
 from __future__ import annotations
 
 import tempfile
-import unittest
+import unittest.mock
 from pathlib import Path
 
+from utils.roles import lifecycle
+from utils.roles.lifecycle import VERSION_UPDATE
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.update.base import (
     is_maintained,
@@ -66,19 +69,20 @@ class TestIsMaintained(unittest.TestCase):
             services_path.write_text(services, encoding="utf-8")
         return roles_root
 
-    def test_a_deprecated_or_eol_role_is_not_maintained(self) -> None:
-        for stage in ("deprecated", "eol"):
-            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as tmp:
+    def test_only_a_stage_with_the_version_update_action_is_maintained(self) -> None:
+        stages = unittest.mock.Mock()
+        stages.without_action.side_effect = lambda action: (
+            frozenset({"frozen"}) if action == VERSION_UPDATE else frozenset()
+        )
+        for stage, maintained in (("frozen", False), ("moving", True)):
+            with (
+                self.subTest(stage=stage),
+                tempfile.TemporaryDirectory() as tmp,
+                unittest.mock.patch.object(lifecycle, "load", return_value=stages),
+            ):
                 roles_root = self._roles(tmp, f"demo:\n  lifecycle: {stage}\n")
 
-                self.assertFalse(is_maintained(roles_root, "web-app-demo"))
-
-    def test_every_other_stage_is_maintained(self) -> None:
-        for stage in ("pre-alpha", "beta", "stable"):
-            with self.subTest(stage=stage), tempfile.TemporaryDirectory() as tmp:
-                roles_root = self._roles(tmp, f"demo:\n  lifecycle: {stage}\n")
-
-                self.assertTrue(is_maintained(roles_root, "web-app-demo"))
+                self.assertIs(is_maintained(roles_root, "web-app-demo"), maintained)
 
     def test_a_role_without_a_lifecycle_is_maintained(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
