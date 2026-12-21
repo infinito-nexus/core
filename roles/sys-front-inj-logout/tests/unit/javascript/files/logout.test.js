@@ -1,7 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
-const { element, patch: patchPage } = require("../../../utils/logout-patch.js");
+const { element, patch: patchPage } = require("../../../../../../tests/unit/javascript/utils/logout-patch.js");
 
 const LOGOUT_URL = "https://logout.example.org/";
 

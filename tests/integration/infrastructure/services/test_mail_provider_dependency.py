@@ -51,7 +51,11 @@ def _scan_role(role_path: Path) -> tuple[bool, bool]:
     refs_email = False
     meta_services_yml = role_path / ROLE_FILE_META_SERVICES
     for path in role_path.rglob("*"):  # nocheck: project-walk
-        if not path.is_file() or path.suffix not in _SCAN_EXTENSIONS:
+        if (
+            not path.is_file()
+            or path.suffix not in _SCAN_EXTENSIONS
+            or role_path / "tests" in path.parents
+        ):
             continue
         if path == meta_services_yml:
             data = load_yaml_any(str(path), default_if_missing={})

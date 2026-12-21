@@ -21,7 +21,12 @@ class TestNoApplicationsVariableUsage(unittest.TestCase):
         found = []
 
         for root, dirs, files in os.walk(roles_dir):  # nocheck: project-walk
-            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            role_level = Path(root).parent == Path(roles_dir)
+            dirs[:] = [
+                d
+                for d in dirs
+                if d != "__pycache__" and not (role_level and d == "tests")
+            ]
             for file in files:
                 if file.endswith(".pyc"):
                     continue
