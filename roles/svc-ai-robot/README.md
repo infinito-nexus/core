@@ -43,6 +43,10 @@ The `kata` flavor passes devices into a lightweight VM, not a namespace: whether
 
 `ROBOT_DEVICE_ALLOWLIST` may stay empty when `ROBOT_DEVICE_HOTPLUG` is set.
 
+### Camera and Microphone
+
+`video4linux` and `sound` let the agent record pictures and audio of whoever is near the device. Under the GDPR that is processing of personal data, and the operator of the device is responsible for it: inform the people in range, and get their consent or name another legal basis before you enable either class. The role sets no indicator light and asks no one: it grants the devices and nothing more. Leave a class off `ROBOT_DEVICE_HOTPLUG` and its nodes never reach the agent.
+
 ## Admission Guard
 
 `tasks/utils/admit.yml` refuses, before the agent deploys:
