@@ -5,6 +5,7 @@
   include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-cln-apps/tasks/utils/install.yml') }}"
   vars:
     garbage_collector_service_key: mastodon
+    garbage_collector_container: "{{ MASTODON_CONTAINER }}"
     garbage_collector_environment:
       MASTODON_GARBAGE_COLLECTOR_DAYS_ROUTINE: "{{ lookup('config', application_id, 'services.mastodon.garbage_collector.days.routine') }}"
       MASTODON_GARBAGE_COLLECTOR_DAYS_PRESSURE: "{{ lookup('config', application_id, 'services.mastodon.garbage_collector.days.pressure') }}"

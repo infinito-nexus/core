@@ -12,6 +12,7 @@ keyboard-color:
   mem_limit: "64m"
   pids_limit: 64
 
+# nocheck: dynamic-flag  the OnFailure alarm is the only way this timer reports a failure
 alm_compose:
   bond: 1
   enabled: true

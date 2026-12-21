@@ -7,7 +7,14 @@ from ansible.errors import AnsibleFilterError
 from tests.utils.ansible_assert import assert_task
 from utils.cache.yaml import load_yaml_any
 
-from .._incus import INCUS, PI, ROLE, WIFI_FILTERS, evaluate, holds
+from .._incus import (  # noqa: TID252  # nocheck: clean.tool-pragma -- hyphen role dir
+    INCUS,
+    PI,
+    ROLE,
+    WIFI_FILTERS,
+    evaluate,
+    holds,
+)
 
 INVALID = assert_task(
     ROLE / "tasks" / "00_core.yml", "🛑 Refuse an invalid persistent instance"

@@ -12,6 +12,7 @@ rbac-sync:
   mem_limit: "256m"
   pids_limit: 128
 
+# nocheck: dynamic-flag  the OnFailure alarm is the only way this timer reports a failure
 alm_compose:
   bond: 1
   enabled: true

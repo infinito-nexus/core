@@ -25,13 +25,13 @@ class TestGetEntityNameFilter(unittest.TestCase):
                     "svc": {"title": "Services", "invokable": True},
                 },
                 "util": {"dsk": {"dev": {"title": "Dev Utilities", "invokable": True}}},
-                "sys": {
+                "svc": {
+                    "db": {"title": "Databases", "invokable": True},
                     "ctl": {
                         "bkp": {"title": "Backup", "invokable": True},
                         "hlth": {"title": "Health", "invokable": True},
                     },
                 },
-                "svc": {"db": {"title": "Databases", "invokable": True}},
             }
         }
         dump_yaml(self.categories_file, categories)

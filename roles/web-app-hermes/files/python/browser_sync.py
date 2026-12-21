@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 LABEL_PREFIX = "keepass:"
 
@@ -68,10 +71,20 @@ def mirror(
             result = "added"
         meta = store.add_item("login", label, secret, origin=url)
     except ImportError as error:
-        raise ValueError("this Hermes has no browser vault (needs 1.0 or newer)") from error
+        raise ValueError(
+            "this Hermes has no browser vault (needs 1.0 or newer)"
+        ) from error
     except Exception as error:
-        raise ValueError(f"browser vault refused {entry}: {type(error).__name__}") from error
-    return {"entry": entry, "origin": meta.origin, "handle": meta.id, "result": result, "has_otp": meta.has_otp}
+        raise ValueError(
+            f"browser vault refused {entry}: {type(error).__name__}"
+        ) from error
+    return {
+        "entry": entry,
+        "origin": meta.origin,
+        "handle": meta.id,
+        "result": result,
+        "has_otp": meta.has_otp,
+    }
 
 
 def register(

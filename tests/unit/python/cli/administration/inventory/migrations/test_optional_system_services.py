@@ -12,9 +12,9 @@ from cli.administration.inventory.migrations import (
     ordered,
     run_migrations,
 )
+from cli.administration.inventory.migrations.optional_system_services import roles
 from cli.administration.inventory.ruamel_io import dump_document, load_document
 from cli.administration.inventory.validate.variables import read_variables
-from cli.administration.inventory.migrations.optional_system_services import roles
 from plugins.filter.invokable_paths import get_invokable_paths
 from utils.roles.validation.invokable import _is_role_invokable
 

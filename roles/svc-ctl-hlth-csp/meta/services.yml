@@ -20,6 +20,7 @@ csp-checker:
   mem_limit: "2g"
   pids_limit: 512
 
+# nocheck: dynamic-flag  the OnFailure alarm is the only way this timer reports a failure
 alm_compose:
   bond: 1
   enabled: true

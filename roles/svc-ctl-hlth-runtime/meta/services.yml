@@ -121,6 +121,7 @@ syft:
       - image_tag: "v1.55.0"
         until: 2026-12-31
 
+# nocheck: dynamic-flag  the OnFailure alarm is the only way this timer reports a failure
 alm_compose:
   bond: 1
   enabled: true

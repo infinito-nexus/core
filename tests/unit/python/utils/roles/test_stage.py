@@ -61,7 +61,9 @@ class TestStage(unittest.TestCase):
                 "svc-runner",
             ],
         )
-        self.assertEqual(stage_groups("server"), ["web-svc", "web-app", "web-opt"])
+        self.assertEqual(
+            stage_groups("server"), ["web-svc", "web-app", "web-opt", "svc-ctl"]
+        )
         self.assertEqual(stage_groups("workstation"), ["dsk"])
         self.assertEqual(stage_groups("destructor"), ["svc-opt"])
 

@@ -36,7 +36,7 @@ APPLICATION = {
     },
 }
 SYSTEM_SERVICE = {
-    "role": "svc-ctl-cln-notesexample",
+    "role": "sys-front-notesexample",
     "type": "system-service",
     "description": "Cleanup routine for stale note exports",
     "license": "AGPL-3.0-only",

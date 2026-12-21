@@ -291,7 +291,7 @@ class TestTarget(RepositoryCase, unittest.TestCase):
         self.assertIn("user-elsewhere", raised.exception.errors[0])
 
     def test_an_application_sharing_an_in_tree_entity_is_refused_by_the_skeleton(self):
-        self.in_tree = (Path("/core/roles/svc-ctl-cln-notesexample"),)
+        self.in_tree = (Path("/core/roles/sys-front-notesexample"),)
         with self.assertRaises(RenderError):
             self.render(manifest(APPLICATION))
         self.assertFalse(self.target.exists())

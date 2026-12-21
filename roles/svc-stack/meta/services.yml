@@ -21,3 +21,33 @@ openresty:
   bond: 1
   enabled: "{{ 'svc-prx-openresty' in group_names }}"
   shared: "{{ 'svc-prx-openresty' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  ordering-only partner of run_after; no task of svc-stack branches on this flag, so no variant has a polarity to exercise
+alm_compose:
+  bond: 0.5
+  enabled: "{{ 'svc-ctl-alm-compose' in group_names }}"
+  shared: "{{ 'svc-ctl-alm-compose' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  ordering-only partner of run_after; no task of svc-stack branches on this flag, so no variant has a polarity to exercise
+alm_email:
+  bond: 0.5
+  enabled: "{{ 'svc-ctl-alm-email' in group_names }}"
+  shared: "{{ 'svc-ctl-alm-email' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  ordering-only partner of run_after; no task of svc-stack branches on this flag, so no variant has a polarity to exercise
+alm_telegram:
+  bond: 0.5
+  enabled: "{{ 'svc-ctl-alm-telegram' in group_names }}"
+  shared: "{{ 'svc-ctl-alm-telegram' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  ordering-only partner of run_after; no task of svc-stack branches on this flag, so no variant has a polarity to exercise
+cln_certs:
+  bond: 0.5
+  enabled: "{{ 'svc-ctl-cln-certs' in group_names }}"
+  shared: "{{ 'svc-ctl-cln-certs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  ordering-only partner of run_after; no task of svc-stack branches on this flag, so no variant has a polarity to exercise
+mtn_cert_renew:
+  bond: 0.5
+  enabled: "{{ 'svc-ctl-mtn-cert-renew' in group_names }}"
+  shared: "{{ 'svc-ctl-mtn-cert-renew' in group_names }}"

@@ -12,11 +12,13 @@ container:
   mem_limit: "256m"
   pids_limit: 128
 
+# nocheck: dynamic-flag  the OnFailure alarm is the only way this timer reports a failure
 alm_compose:
   bond: 1
   enabled: true
   shared: true
 
+# nocheck: dynamic-flag  the soft repair is the remedy this check starts
 rpr_container_soft:
   bond: 1
   enabled: true

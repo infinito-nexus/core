@@ -12,6 +12,7 @@ docker:
   mem_limit: "256m"
   pids_limit: 128
 
+# nocheck: dynamic-flag  the anonymous volume cleanup is a fixed step of this cleanup
 cln_anon_volumes:
   bond: 1
   enabled: true

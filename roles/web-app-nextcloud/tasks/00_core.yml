@@ -17,6 +17,7 @@
   include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-cln-apps/tasks/utils/install.yml') }}"
   vars:
     garbage_collector_service_key: "{{ NEXTCLOUD_SERVICE }}"
+    garbage_collector_container: "{{ NEXTCLOUD_CONTAINER }}"
     garbage_collector_environment:
       NEXTCLOUD_GARBAGE_COLLECTOR_USER: "{{ NEXTCLOUD_DOCKER_USER }}"
       NEXTCLOUD_GARBAGE_COLLECTOR_OCC: "{{ NEXTCLOUD_INTERNAL_OCC_COMMAND }}"
