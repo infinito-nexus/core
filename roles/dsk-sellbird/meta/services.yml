@@ -11,8 +11,9 @@ sellbird:
       enabled: true
   lifecycle: alpha
   repository: https://github.com/ethanplusai/sellbird
-  # nocheck: unwatched-version  the audited upstream commit; a newer one needs the same isolation and licence review before it moves
-  git_ref: 8c743f1c475f61f7b2c04e50501cf6938a126ed6
+  # nocheck: unwatched-version  the audited upstream release; a newer one needs the same isolation and licence review before it moves
+  ref: v0.5.0
+  commit: 8c743f1c475f61f7b2c04e50501cf6938a126ed6
   sending:
     enabled: false
   bridge:
@@ -28,6 +29,11 @@ sellbird:
   mem_reservation: "256m"
   mem_limit: "2g"
   pids_limit: 512
+# nocheck: playwright-service-flag, dynamic-flag  SMTP and IMAP host fallback, taken from the mail server when the host deploys it
+email:
+  bond: 0.5
+  enabled: "{{ 'web-app-email' in group_names }}"
+  shared: "{{ 'web-app-email' in group_names }}"
 # nocheck: playwright-service-flag, dynamic-flag  MCP client on the same workstation, registered when the host deploys it
 claude:
   bond: 0.5

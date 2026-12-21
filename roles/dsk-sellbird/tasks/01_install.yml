@@ -41,7 +41,7 @@
   changed_when: false
   failed_when: false
 
-- name: "📦 Install Sellbird at {{ sellbird_git_ref[:12] }}"
+- name: "📦 Install Sellbird {{ sellbird_ref }}"
   ansible.builtin.command:
     argv:
       - "{{ sellbird_python }}"
@@ -50,7 +50,7 @@
       - install
       - --upgrade
       - "{{ sellbird_package }}"
-  when: (sellbird_installed_commit.stdout | trim) != sellbird_git_ref
+  when: (sellbird_installed_commit.stdout | trim) != sellbird_commit
 
 - name: 🔎 Prove the venv runs the pinned Sellbird commit
   ansible.builtin.command:
@@ -60,7 +60,7 @@
       - "{{ sellbird_commit_probe }}"
   register: sellbird_pinned_commit
   changed_when: false
-  failed_when: (sellbird_pinned_commit.stdout | trim) != sellbird_git_ref
+  failed_when: (sellbird_pinned_commit.stdout | trim) != sellbird_commit
 
 - name: 🎭 Install the Chromium Sellbird drives through Playwright
   ansible.builtin.command:

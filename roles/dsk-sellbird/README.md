@@ -58,7 +58,7 @@ Sellbird itself is licensed under AGPL-3.0. The role installs and runs it unmodi
 
 ## Features
 
-- **Pinned upstream:** `services.sellbird.git_ref` pins the commit; the deploy fails when the venv runs any other one.
+- **Pinned upstream:** `services.sellbird.ref` names the audited release and `services.sellbird.commit` its commit; the deploy fails when the venv runs any other commit, so a moved tag never installs unnoticed.
 - **Safe defaults:** sending off, approval required, precleared off, no autopilot.
 - **Every harness:** Claude Code and Codex through `sellbird mcp install`, Cursor through a merge of `mcpServers.sellbird` into `~/.cursor/mcp.json` (mode `0600`, other entries kept), and Pi through a skill that drives only read and draft commands. Each is wired only when its `dsk-gnt-*` role is deployed.
 - **Model connection:** with a `dsk-gnt-claude` gateway key the dashboard unit loads `/usr/local/etc/claude-gateway.env`; without one Sellbird uses the user's own Claude login.

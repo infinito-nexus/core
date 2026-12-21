@@ -7,6 +7,7 @@ import unittest
 import yaml
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.filter.dotenv import dotenv_quote
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -67,6 +68,7 @@ def render(name: str, **overrides) -> str:
     )
     environment.filters["bool"] = bool
     environment.filters["quote"] = lambda value: shlex.quote(str(value))
+    environment.filters["dotenv_quote"] = dotenv_quote
     return environment.get_template(name).render(**{**CONTEXT, **overrides})
 
 

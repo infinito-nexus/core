@@ -13,8 +13,9 @@ sellbird_env_path: "{{ [sellbird_home, '.env'] | path_join }}"
 sellbird_local_config_script: "{{ [sellbird_lib, 'local_config.py'] | path_join }}"
 sellbird_cursor_script: "{{ [sellbird_lib, 'cursor_mcp.py'] | path_join }}"
 sellbird_repository: "{{ lookup('config', application_id, 'services.sellbird.repository') }}"
-sellbird_git_ref: "{{ lookup('config', application_id, 'services.sellbird.git_ref') }}"
-sellbird_package: "sellbird @ git+{{ sellbird_repository }}@{{ sellbird_git_ref }}"
+sellbird_ref: "{{ lookup('config', application_id, 'services.sellbird.ref') }}"
+sellbird_commit: "{{ lookup('config', application_id, 'services.sellbird.commit') }}"
+sellbird_package: "sellbird @ git+{{ sellbird_repository }}@{{ sellbird_ref }}"
 sellbird_python_minimum: "3.11"
 sellbird_commit_probe: >-
   import json, importlib.metadata as m;
