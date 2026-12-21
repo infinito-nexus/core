@@ -96,32 +96,24 @@ class TestStaticIpsOutsideIpRange(unittest.TestCase):
             f"worktree pins inside the dynamic pool 172.30.<slot>.128/25: {offenders}",
         )
 
-    def _assert_worktree_ipv6_pins_below_pool(
-        self, pattern: re.Pattern[str], anchor: str
-    ) -> None:
-        pins = {
-            match.group("key"): int(match.group("host"), 16)
-            for match in pattern.finditer(
-                read_text(str(PROJECT_ROOT / "scripts/system/worktree/up.sh"))
-            )
-        }
-        self.assertIn(anchor, pins)
-        offenders = sorted(key for key, host in pins.items() if host >= 2**63)
-        self.assertEqual(
-            offenders,
-            [],
-            f"worktree pins inside the dynamic pool <slot /64>:8000::/65: {offenders}",
-        )
-
-    def test_the_worktree_ipv6_pins_sit_below_the_pool(self) -> None:
-        self._assert_worktree_ipv6_pins_below_pool(
-            _WORKTREE_PIN6_RE, "INFINITO_IP6_STACK"
-        )
-
-    def test_the_worktree_lab_ipv6_pins_sit_below_the_pool(self) -> None:
-        self._assert_worktree_ipv6_pins_below_pool(
-            _WORKTREE_LAB_PIN6_RE, "INFINITO_SWARM_MGR_IP6"
-        )
+    def test_the_worktree_ipv6_pins_sit_below_the_pool(self) -> None:  # nocheck: test.text-presence -- extracts every worktree IPv6 pin and asserts its interface ID stays below the pool  # fmt: skip
+        script = read_text(str(PROJECT_ROOT / "scripts/system/worktree/up.sh"))
+        for pattern, anchor in (
+            (_WORKTREE_PIN6_RE, "INFINITO_IP6_STACK"),
+            (_WORKTREE_LAB_PIN6_RE, "INFINITO_SWARM_MGR_IP6"),
+        ):
+            with self.subTest(anchor=anchor):
+                pins = {
+                    match.group("key"): int(match.group("host"), 16)
+                    for match in pattern.finditer(script)
+                }
+                self.assertIn(anchor, pins)
+                offenders = sorted(key for key, host in pins.items() if host >= 2**63)
+                self.assertEqual(
+                    offenders,
+                    [],
+                    f"worktree pins inside the dynamic pool <slot /64>:8000::/65: {offenders}",
+                )
 
 
 if __name__ == "__main__":
