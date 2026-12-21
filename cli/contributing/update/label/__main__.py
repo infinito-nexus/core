@@ -6,7 +6,7 @@ import subprocess
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
-from . import LEVELS, MAJOR, MINOR, PATCH, UPDATE
+from . import KINDS, MAJOR, MINOR, PATCH, ROLLING, UPDATE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
@@ -101,24 +101,24 @@ def ensure_labels(
 
 
 def sync(
-    gh: Callable[[Sequence[str]], str], repo: str, pr: int, semver: Label
+    gh: Callable[[Sequence[str]], str], repo: str, pr: int, kind: Label
 ) -> list[str]:
-    """Leave *pr* carrying the update label and exactly one semver label.
+    """Leave *pr* carrying the update label and exactly one of ``KINDS``.
 
     Args:
         gh: runs ``gh`` with the given arguments and returns its stdout.
         repo: ``owner/name``.
         pr: the pull request number.
-        semver: the semver label the pull request must carry.
+        kind: the semver label, or ``ROLLING``, the pull request must carry.
 
     Returns:
         what was done, one line per action. A label the pull request already
         carries is not added again.
     """
-    wanted = (UPDATE, semver)
+    wanted = (UPDATE, kind)
     actions = [f"created label {name}" for name in ensure_labels(gh, repo, wanted)]
     current = names(gh, f"repos/{repo}/issues/{pr}/labels")
-    for stale in LEVELS:
+    for stale in KINDS:
         if stale not in wanted and stale.name in current:
             gh(
                 [
@@ -143,7 +143,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=(
             f"Label an update pull request `{UPDATE.name}` plus exactly one of "
-            f"{', '.join(f'`{label.name}`' for label in LEVELS)}, creating "
+            f"{', '.join(f'`{label.name}`' for label in KINDS)}, creating "
             "labels the repository lacks."
         )
     )
@@ -163,20 +163,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         choices=sorted(LEVEL_OF_NAME),
         help="semver level utils.update.level printed for an updater pull request",
     )
+    parser.add_argument(
+        "--rolling",
+        action="store_true",
+        help=f"label `{ROLLING.name}` instead of a level: the PR moves rolling pins only",
+    )
     args = parser.parse_args(argv)
     if args.ensure_only:
-        for name in ensure_labels(run_gh, args.repo, (UPDATE, *LEVELS)):
+        for name in ensure_labels(run_gh, args.repo, (UPDATE, *KINDS)):
             print(f"created label {name}")
         return 0
-    if args.pr is None or (args.update_type is None) == (args.level is None):
+    given = [args.update_type is not None, args.level is not None, args.rolling]
+    if args.pr is None or sum(given) != 1:
         parser.error(
-            "--pr and exactly one of --update-type and --level are required "
-            "without --ensure-only"
+            "--pr and exactly one of --update-type, --level and --rolling are "
+            "required without --ensure-only"
         )
-    semver = (
-        level(args.update_type) if args.level is None else LEVEL_OF_NAME[args.level]
-    )
-    actions = sync(run_gh, args.repo, args.pr, semver)
+    if args.rolling:
+        kind = ROLLING
+    elif args.level is None:
+        kind = level(args.update_type)
+    else:
+        kind = LEVEL_OF_NAME[args.level]
+    actions = sync(run_gh, args.repo, args.pr, kind)
     for line in actions or [f"#{args.pr} already carries its labels"]:
         print(line)
     return 0
