@@ -18,6 +18,7 @@ from utils.roles import lifecycle
 from utils.roles.mapping import (
     ROLE_FILE_META_NETWORKS,
     ROLE_FILE_META_SERVICES,
+    ROLE_FILE_PLAYWRIGHT_SPEC,
     ROLE_FILE_TASKS_MAIN,
     ROLE_FILE_VARS_MAIN,
 )
@@ -295,6 +296,24 @@ class TestNetworkSurface(_RoleTree):
     def test_an_address_literal_is_a_surface(self):
         self.write(ROLE_FILE_VARS_MAIN, "UPSTREAM: 10.0.0.5\n")
         self.assertTrue(has_network_surface(self.role))
+
+    def test_a_bind_in_the_playwright_specs_is_no_surface(self):
+        self.write(
+            ROLE_FILE_PLAYWRIGHT_SPEC,
+            "const real = navigator.geolocation.getCurrentPosition"
+            ".bind(navigator.geolocation);\n",
+        )
+        self.write(
+            str(Path(ROLE_FILE_PLAYWRIGHT_SPEC).parent / "test-phone.js"),
+            "const query = navigator.permissions.query.bind(navigator.permissions);\n",
+        )
+        self.assertFalse(has_network_surface(self.role))
+        self.assertEqual(audit_role(self.role).state, NO_SURFACE)
+
+    def test_a_bind_in_files_outside_the_playwright_specs_is_a_surface(self):
+        self.write("files/server.py", "sock.bind((HOST, PORT))\n")
+        self.assertTrue(has_network_surface(self.role))
+        self.assertEqual(audit_role(self.role).state, UNDECLARED)
 
 
 class TestAuditRole(_RoleTree):
