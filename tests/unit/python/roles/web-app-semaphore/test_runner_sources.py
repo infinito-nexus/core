@@ -52,14 +52,27 @@ def mount_findings(dockerfile: str) -> list[str]:
         where the build scripts find their sibling files.
     """
     mounts = MOUNT.findall(dockerfile)
-    if not mounts:
-        return ["no bind mount of the packed role"]
     source, target = mounts[0]
     root = target.removesuffix("/" + source)
     return [
         f"{source} -> {target}"
         for source, target in mounts
         if not (ROLE / source).is_dir() or target != posixpath.join(root, source)
+    ]
+
+
+def unpacked_mounts(dockerfile: str, files: list[str]) -> list[str]:
+    """Args:
+        dockerfile: the text of the runner Dockerfile, possibly planted.
+        files: the role-relative paths the deploy packs.
+
+    Returns:
+        Every bind-mount source no packed file lies below.
+    """
+    return [
+        source
+        for source, _ in MOUNT.findall(dockerfile)
+        if not any(path.startswith(f"{source}/") for path in files)
     ]
 
 
@@ -109,15 +122,21 @@ class TestRunnerSources(unittest.TestCase):
         files = role_files()
         self.assertNotEqual(packed(files, r"\.py$"), sorted(files))
 
-    def test_every_build_stage_mount_is_a_role_directory_at_its_own_path(self) -> None:
-        self.assertEqual(mount_findings(self.dockerfile), [])
+    def test_every_build_stage_mount_is_a_packed_role_directory_at_its_own_path(
+        self,
+    ) -> None:
         files = packed(role_files(), self.skip)
-        unpacked = [
-            source
-            for source, _ in MOUNT.findall(self.dockerfile)
-            if not any(path.startswith(f"{source}/") for path in files)
+        self.assertEqual(mount_findings(self.dockerfile), [])
+        self.assertEqual(unpacked_mounts(self.dockerfile, files), [])
+
+    def test_negative_control_a_mount_without_packed_files_is_reported(self) -> None:
+        source, _ = MOUNT.findall(self.dockerfile)[0]
+        files = [
+            path
+            for path in packed(role_files(), self.skip)
+            if not path.startswith(f"{source}/")
         ]
-        self.assertEqual(unpacked, [])
+        self.assertEqual(unpacked_mounts(self.dockerfile, files), [source])
 
     def test_every_script_a_build_stage_runs_comes_from_a_mounted_directory(
         self,
