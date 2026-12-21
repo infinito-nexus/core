@@ -40,7 +40,9 @@ def check(client, endpoint, subnets):
         resolved = sorted(
             {
                 info[4][0]
-                for info in socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                for info in socket.getaddrinfo(
+                    host, port, socket.AF_INET, socket.SOCK_STREAM
+                )
             }
         )
     except socket.gaierror as error:
@@ -62,7 +64,9 @@ def check(client, endpoint, subnets):
     try:
         socket.create_connection((resolved[0], port), CONNECT_TIMEOUT_SECONDS).close()
     except OSError as error:
-        return f"{host} ({resolved[0]}) resolves but port {port} is unreachable: {error}"
+        return (
+            f"{host} ({resolved[0]}) resolves but port {port} is unreachable: {error}"
+        )
     print(f"[OK] {client} -> {endpoint['id']}: {host} {resolved[0]}:{port}")
     return None
 
@@ -74,7 +78,9 @@ def main():
     for endpoint in json.loads(os.environ["MCP_CLIENT_ENDPOINTS"]):
         reason = check(client, endpoint, subnets)
         if reason is not None:
-            failures.append(f"[FAIL] client {client} -> provider {endpoint['id']}: {reason}")
+            failures.append(
+                f"[FAIL] client {client} -> provider {endpoint['id']}: {reason}"
+            )
     for line in failures:
         print(line, file=sys.stderr)
     return 1 if failures else 0
