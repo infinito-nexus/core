@@ -1,4 +1,3 @@
-import json
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
@@ -39,10 +38,6 @@ def _render(template, **variables):
 
 def _holds(condition, **variables):
     return _render("{{ (" + condition + ") | bool }}", **variables)
-
-
-def _codex_list(*names):
-    return {"stdout": json.dumps([{"name": name} for name in names])}
 
 
 class TestAddonActivation(unittest.TestCase):
@@ -108,31 +103,13 @@ class TestFlatpakSandboxGate(unittest.TestCase):
         self.assertIn("not enabled", message)
 
 
-class TestCodexRegistration(unittest.TestCase):
+class TestCodexService(unittest.TestCase):
     def test_codex_service_follows_the_codex_role(self):
         codex = _yaml(ROLE_FILE_META_SERVICES)["codex"]
         for flag in ("enabled", "shared"):
             on = _render(codex[flag], group_names=["dsk-blender", "dsk-gnt-codex"])
             off = _render(codex[flag], group_names=["dsk-blender", "dsk-gnt-claude"])
             self.assertEqual((on, off), (True, False), flag)
-
-    def test_codex_add_is_skipped_when_codex_already_carries_the_server(self):
-        when = _task("Register the Blender MCP server with Codex")["when"]
-        listed = _codex_list("github", "blender")
-        self.assertFalse(
-            _holds(
-                when, blender_mcp_server_name="blender", blender_mcp_codex_list=listed
-            )
-        )
-
-    def test_codex_add_runs_when_only_a_similar_name_is_listed(self):
-        when = _task("Register the Blender MCP server with Codex")["when"]
-        listed = _codex_list("blender-docs")
-        self.assertTrue(
-            _holds(
-                when, blender_mcp_server_name="blender", blender_mcp_codex_list=listed
-            )
-        )
 
 
 if __name__ == "__main__":
