@@ -8,12 +8,13 @@ ipv4_subnets() {
 }
 
 # Param: $1 container whose inner docker holds the stacks: the infinito container, or a Swarm node
-# Prints: "<container> <table> <line>" per line of /proc/<pid>/net/{tcp,tcp6,udp,udp6} of every running container with an IPv6 address
+# Prints: "<container> <table> <line>" per line of /proc/<pid>/net/{tcp,tcp6,udp,udp6} of every running container with an IPv6 address that does not run with net.ipv6.conf.all.disable_ipv6=1, since Docker still reports an address it never configured there
 ipv6_listeners() {
 	docker exec "${1:?ipv6_listeners needs the container}" sh -c '
 		docker ps --quiet |
-			xargs -r docker inspect --format "{{.Name}} {{.State.Pid}} {{range .NetworkSettings.Networks}}{{.GlobalIPv6Address}}{{end}}" |
-			while read -r name pid ip6; do
+			xargs -r docker inspect --format "{{.Name}} {{.State.Pid}} ipv6_off={{index .HostConfig.Sysctls \"net.ipv6.conf.all.disable_ipv6\"}} {{range .NetworkSettings.Networks}}{{.GlobalIPv6Address}}{{end}}" |
+			while read -r name pid ipv6_off ip6; do
+				[ "${ipv6_off}" = "ipv6_off=1" ] && continue
 				case "${ip6}" in *:*) ;; *) continue ;; esac
 				for table in tcp tcp6 udp udp6; do
 					sed "s|^|${name#/} ${table} |" "/proc/${pid}/net/${table}"
