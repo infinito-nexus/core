@@ -1,3 +1,4 @@
+import importlib.util
 import unittest
 from pathlib import Path
 from typing import ClassVar
@@ -8,15 +9,15 @@ from jinja2.nativetypes import NativeEnvironment
 
 from plugins.filter.domain_tools import to_zone
 from plugins.filter.ip_global import is_global_ip
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 _NETWORK_VARS = Path(PROJECT_ROOT) / "group_vars" / "all" / "08_networks.yml"
 _APEX_TASKS = Path(PROJECT_ROOT) / "roles" / "sys-svc-dns" / "tasks" / "01_apex.yml"
-_WILDCARD_VARS = (
-    Path(PROJECT_ROOT) / "roles" / "sys-dns-wildcards" / ROLE_FILE_VARS_MAIN
-)
+_WILDCARD_ROLE = Path(PROJECT_ROOT) / "roles" / "sys-dns-wildcards"
+_WILDCARD_VARS = _WILDCARD_ROLE / ROLE_FILE_VARS_MAIN
+_WILDCARD_PLUGIN = _WILDCARD_ROLE / "filter_plugins" / "wildcard_dns.py"
 _BLUESKY_DNS = Path(PROJECT_ROOT) / "roles" / "web-app-bluesky" / "tasks" / "05_dns.yml"
 GLOBAL = "2a01:4f8::1"
 
@@ -74,10 +75,36 @@ class TestAaaaEnabled(unittest.TestCase):
         self.assertEqual(task["when"], ["not (NETWORK_AAAA_PUBLISHED | bool)"])
         self.assertNotIn("content", task["community.general.cloudflare_dns"])
 
-    def test_the_wildcards_follow_the_same_gate(self):
-        source = read_text(str(_WILDCARD_VARS))
-        self.assertIn("ipv6_enabled=(NETWORK_AAAA_PUBLISHED | bool)", source)
-        self.assertNotIn("ipv6_enabled=true", source)
+    def _wildcard_aaaa_records(self, published: bool) -> list[dict]:
+        spec = importlib.util.spec_from_file_location("wildcard_dns", _WILDCARD_PLUGIN)
+        plugin = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(plugin)
+        env = NativeEnvironment(undefined=StrictUndefined)
+        env.filters.update(bool=to_bool, **plugin.FilterModule().filters())
+        source = load_yaml(_WILDCARD_VARS)["SYN_DNS_WILDCARD_RECORDS"]
+        records = env.from_string(source).render(
+            CURRENT_PLAY_DOMAINS_ALL=["cloud.example.org", "a.apps.example.org"],
+            NETWORK_AAAA_PUBLISHED=published,
+            SYN_DNS_WILDCARD_APEXES=["example.org"],
+            networks={"internet": {"ip4": "203.0.113.10", "ip6": GLOBAL}},
+            parent_dns_proxied=False,
+        )
+        return [record for record in records if record["type"] == "AAAA"]
+
+    def test_the_wildcards_publish_their_aaaa_records_only_through_the_gate(self):
+        records = self._wildcard_aaaa_records(True)
+        self.assertEqual({record["name"] for record in records}, {"*", "*.apps"})
+        for record in records:
+            with self.subTest(name=record["name"]):
+                self.assertEqual(record["content"], GLOBAL)
+
+    def test_the_wildcards_withdraw_their_aaaa_records_while_not_published(self):
+        records = self._wildcard_aaaa_records(False)
+        self.assertEqual({record["name"] for record in records}, {"*", "*.apps"})
+        for record in records:
+            with self.subTest(name=record["name"]):
+                self.assertEqual(record["state"], "absent")
+                self.assertNotIn("content", record)
 
     def _bluesky_aaaa_records(self, published: bool) -> list[dict]:
         env = NativeEnvironment(undefined=StrictUndefined)
