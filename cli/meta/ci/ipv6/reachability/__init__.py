@@ -21,6 +21,7 @@ from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 from typing import TYPE_CHECKING
 
 from cli.meta.ci.ipv6.listeners import parse, serves_ipv6
+from utils.networks.dual_stack import IPV6_OFF_SYSCTL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -54,6 +55,9 @@ SWEEP_CLIENT = "ipv4"
 SWEEP_OK = "ok"
 CONTAINER_ID = re.compile(r"[0-9a-f]{64}")
 SWARM_GATEWAY = "docker_gwbridge"
+STATE_FORMAT = (
+    f'{{{{.State.Pid}}}} {{{{index .HostConfig.Sysctls "{IPV6_OFF_SYSCTL}"}}}}'
+)
 
 
 @dataclass(frozen=True)
@@ -137,7 +141,7 @@ def _subnet(network: dict, version: int) -> IPv4Network | IPv6Network:
 
 
 def _ports_on_ipv6(runner: Runner, container: str, name: str) -> list[int]:
-    pid = checked(
+    pid, *ipv6_off = checked(
         runner,
         [
             "docker",
@@ -146,10 +150,12 @@ def _ports_on_ipv6(runner: Runner, container: str, name: str) -> list[int]:
             "docker",
             "inspect",
             "--format",
-            "{{.State.Pid}}",
+            STATE_FORMAT,
             name,
         ],
-    ).strip()
+    ).split()
+    if ipv6_off == ["1"]:
+        return []
     rows = [
         f"{name} {table} {line}"
         for table in ("tcp", "tcp6")
@@ -170,7 +176,9 @@ def targets(runner: Runner, container: str) -> list[Target]:
 
     Returns:
         One target per container with a TCP port on IPv6, sorted by network
-        and container; a container without one is left out. A Swarm node
+        and container; a container without one is left out, and so is one
+        that runs with ``IPV6_OFF_SYSCTL``, whose ``[::]`` socket only ever
+        sees IPv4 clients although Docker reports an IPv6 address. A Swarm node
         lists load-balancer and ingress endpoints next to its containers,
         which are left out too, and so is :data:`SWARM_GATEWAY`, whose
         members cannot reach each other.
