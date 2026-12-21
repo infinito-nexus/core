@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT
 
 SCRIPT = (
     PROJECT_ROOT
@@ -22,17 +22,11 @@ SCRIPT = (
 )
 TARGET = "compose-network-migrate"
 PRINT_ARGS = "#!/bin/sh\nprintf '%s\\n' \"$@\"\n"
-
-
-def _recipe(target: str) -> str:
-    lines = read_text(str(PROJECT_ROOT / "Makefile")).splitlines()
-    start = lines.index(f"{target}:") + 1
-    recipe = []
-    for line in lines[start:]:
-        if not line.startswith("\t"):
-            break
-        recipe.append(line.strip().rstrip("\\").strip())
-    return " ".join(recipe)
+PRINT_DEPLOY = (
+    "#!/bin/sh\n"
+    'printf \'%s\\n\' "mode=$mode" "apps=${apps-unset}" '
+    '"bundles=${bundles-unset}" "INFINITO_MIGRATE=$INFINITO_MIGRATE" "$@"\n'
+)
 
 
 class NetworkMigrateTests(unittest.TestCase):
@@ -73,11 +67,35 @@ class NetworkMigrateTests(unittest.TestCase):
         return result.stdout.split(">>> running:\n", 1)[1].splitlines()[1:]
 
     def test_the_target_updates_every_app_with_migrate(self) -> None:
-        recipe = _recipe(TARGET)
-        for assignment in ("mode=update", "apps=", "bundles=", "INFINITO_MIGRATE=true"):
-            self.assertIn(assignment, recipe.split(), recipe)
-        self.assertTrue(
-            recipe.endswith(" bash scripts/tests/deploy/local/deploy/main.sh"), recipe
+        bash = self.root / "make-bin" / "bash"
+        bash.parent.mkdir()
+        bash.write_text(PRINT_DEPLOY)
+        bash.chmod(0o755)
+        result = subprocess.run(
+            [
+                "make",
+                "--no-print-directory",
+                "-s",
+                "-C",
+                str(PROJECT_ROOT),
+                TARGET,
+                "BASH_ENV=",
+            ],
+            env={"PATH": f"{bash.parent}:/usr/bin:/bin"},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.splitlines(),
+            [
+                "mode=update",
+                "apps=",
+                "bundles=",
+                "INFINITO_MIGRATE=true",
+                "scripts/tests/deploy/local/deploy/main.sh",
+            ],
         )
 
     def test_migrate_reaches_the_dedicated_deploy(self) -> None:
