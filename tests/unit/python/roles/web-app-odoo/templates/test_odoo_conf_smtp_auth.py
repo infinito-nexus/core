@@ -5,10 +5,13 @@ from types import SimpleNamespace
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.lookup.bind_any import LookupModule as BindAny
+
 from . import PROJECT_ROOT
 
 _TEMPLATE = "roles/web-app-odoo/templates/odoo.conf.j2"
 _AUTH_KEYS = ("smtp_user", "smtp_password")
+LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 
 
 def _render(auth: bool) -> dict[str, str]:
@@ -28,7 +31,8 @@ def _render(auth: bool) -> dict[str, str]:
           terms: positional terms of that lookup.
 
         Returns:
-          the email fixture, a volume with a target, or a memory size.
+          the email fixture, a volume with a target, a memory size, or the
+          IPv4 wildcard of the legacy flavor.
         """
         if kind == "email":
             return email
@@ -36,6 +40,8 @@ def _render(auth: bool) -> dict[str, str]:
             return SimpleNamespace(target=f"/var/lib/odoo/{terms[-1]}")
         if kind == "service_memory_mb":
             return 1024
+        if kind == "bind_any":
+            return ",".join(BindAny().run(list(terms), variables=LEGACY))
         raise AssertionError(f"unexpected lookup({kind!r}, {terms!r})")
 
     env = Environment(
