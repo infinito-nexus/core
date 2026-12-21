@@ -68,7 +68,7 @@
   reason: The gateway requires the bind address from the render, which holds the 0.0.0.0 its default held.
 - kind: bind
   path: /opt/compose/tor-smtp/tor_smtp_gateway.py
-  line: '^[-+](Environment \(compose supplies the first (four|five) from the role config; the last( two)?|carr(y|ies) (operational defaults|an operational default)\):|\s+TOR_SMTP_LISTEN_HOST\s+bind address .*|\s+both families)$'
+  line: '^[-+](Environment \(compose supplies the first (four|five|six) from the role config; the last( two)?|carr(y|ies) (operational defaults|an operational default)\):|\s+TOR_SMTP_LISTEN_HOST\s+bind address .*|\s+both families)$'
   reason: The gateway's docstring lists TOR_SMTP_LISTEN_HOST among the variables compose supplies.
 - kind: redeploy
   path: /run/svc-storage-nfs-client/probe/.svc-storage-nfs-client-probe.*
@@ -78,6 +78,18 @@
   path: /opt/compose/*/compose.yml
   line: '^[-+]\s+infinito\.image-id: sha256:[0-9a-f]{64}$'
   reason: A swarm stack pins the ID of every image it builds, and a rebuild from this commit's checkout may yield a new one.
+- kind: redeploy
+  path: /opt/compose/*/compose.yml
+  line: '^[-+]\s+infinito\.sso-proxy\.config-sha256: [0-9a-f]{64}$'
+  reason: The label hashes the proxy's configuration, whose secrets the credential rotation before the update pass renews.
+- kind: redeploy
+  path: /opt/compose/*/compose.yml
+  line: '^[-+]\s+name: \w+_[0-9a-f]{8}$'
+  reason: Swarm names a config by the hash of its file, so the name changes with the file, also through the credential rotation before the update pass.
+- kind: bind
+  path: /opt/compose/dashboard/compose.yml
+  line: '^\+\s+(env_file:|- /opt/compose/dashboard/\.env/env)$'
+  reason: The dashboard reads FLASK_HOST from its env file instead of its image; on an IPv4-only network the render holds the image's 0.0.0.0.
 - kind: bind
   path: /opt/compose/*/.env/env
   line: '^\+BRIDGY_BIND=0\.0\.0\.0:\d+$'
