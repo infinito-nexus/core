@@ -9,11 +9,13 @@ from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.lookup.bind_any import LookupModule as BindAny
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
+LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 ROLE_DIR = PROJECT_ROOT / "roles/web-app-openbao"
 PROBE_VALUE = "probe-1730000000-4242"
 HUMAN_POLICIES = ("administrator", "operator", "reader")
@@ -24,6 +26,12 @@ AUDIT_STANZA = re.compile(
 POLICY_PATH = re.compile(
     r'path "(?P<path>[^"]+)" \{\s*capabilities = \[(?P<caps>[^\]]*)\]'
 )
+
+
+def _bind_any(name: str, *terms: Any) -> str:
+    if name != "bind_any":
+        raise AssertionError(f"unexpected lookup({name!r}, {terms!r})")
+    return ",".join(BindAny().run(list(terms), variables=LEGACY))
 
 
 def role_vars() -> dict[str, Any]:
@@ -48,6 +56,8 @@ def audit_stanzas() -> list[re.Match[str]]:
         jinja_env()
         .get_template("openbao.hcl.j2")
         .render(
+            application_id="web-app-openbao",
+            lookup=_bind_any,
             OPENBAO_LOG_LEVEL="info",
             OPENBAO_DATA_DOCKER="/openbao/file",
             OPENBAO_NAME="openbao",
