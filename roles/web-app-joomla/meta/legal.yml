@@ -1,0 +1,30 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-joomla/README.md
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-joomla/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer.container-footer"
+  reason: "Selector read in https://raw.githubusercontent.com/joomla/joomla-cms/5.4-dev/templates/cassiopeia/index.php, shown only when the template has footer modules"

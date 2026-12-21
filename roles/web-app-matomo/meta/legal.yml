@@ -1,0 +1,51 @@
+---
+processing:
+  - purpose: statistics
+    data:
+      - usage
+      - device
+      - technical
+      - location
+    basis: consent
+    retention: months_6
+    recipients: []
+    evidence: roles/web-app-matomo/meta/services.yml
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-matomo/README.md
+storage:
+  - name: MATOMO_SESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-matomo/README.md
+  - name: "_pk_id.*"
+    kind: cookie
+    purpose: statistics
+    category: statistics
+    lifetime: months_13
+    party: instance
+    evidence: roles/web-app-matomo/meta/services.yml
+  - name: "_pk_ses.*"
+    kind: cookie
+    purpose: statistics
+    category: statistics
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-matomo/meta/services.yml
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Matomo's own UI has no option for legal links and no fixed footer link to them; the platform bar carries the legal entries."

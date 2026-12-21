@@ -1,0 +1,15 @@
+processing:
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/svc-ai-jupyter/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

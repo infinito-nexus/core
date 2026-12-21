@@ -1,0 +1,12 @@
+---
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The role serves a static site rendered at build time with no menu or footer hook of its own; the platform bar carries the legal entries."

@@ -1,0 +1,33 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-dashboard/templates/javascript/oidc.js.j2
+storage:
+  - name: infinito-logout-pending
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-dashboard/templates/javascript/oidc.js.j2
+  - name: "kc-callback-*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-dashboard/templates/javascript/oidc.js.j2
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: setting

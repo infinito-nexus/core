@@ -1,0 +1,72 @@
+---
+processing:
+  - purpose: commerce
+    data:
+      - financial
+      - contact
+      - identity
+    basis: legal_obligation
+    retention: statutory
+    recipients: []
+    evidence: roles/web-app-erpnext/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-erpnext/README.md
+storage:
+  - name: sid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://raw.githubusercontent.com/frappe/frappe/develop/frappe/auth.py
+  - name: system_user
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/frappe/frappe/develop/frappe/auth.py
+  - name: full_name
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/frappe/frappe/develop/frappe/auth.py
+  - name: user_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/frappe/frappe/develop/frappe/auth.py
+  - name: user_image
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/frappe/frappe/develop/frappe/auth.py
+  - name: user_lang
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/frappe/frappe/develop/frappe/auth.py
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer.web-footer"
+  reason: "Selector of the website footer read in https://raw.githubusercontent.com/frappe/frappe/develop/frappe/templates/includes/footer/footer.html; the desk has no footer, so the platform bar covers it"

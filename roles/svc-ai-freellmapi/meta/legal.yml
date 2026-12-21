@@ -1,0 +1,16 @@
+processing:
+  - purpose: ai
+    data:
+      - content
+      - technical
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: https://github.com/tashfeenahmed/freellmapi
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: true
+  models: provider
+publishes_user_content: false

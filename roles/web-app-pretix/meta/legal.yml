@@ -1,0 +1,43 @@
+---
+processing:
+  - purpose: commerce
+    data:
+      - identity
+      - contact
+      - payment
+    basis: contract
+    retention: statutory
+    recipients: []
+    evidence: roles/web-app-pretix/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-pretix/README.md
+storage:
+  - name: pretix_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-pretix/README.md
+  - name: pretix_csrftoken
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/pretix/pretix/blob/master/src/pretix/settings.py
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "Pretix renders the footer of its shop and control panel from its own templates; the role's injected script inserts the entry, since the templates expose no fixed legal address."

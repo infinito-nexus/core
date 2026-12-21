@@ -1,0 +1,44 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-xwiki/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-xwiki/README.md
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-xwiki/meta/services.yml
+storage:
+  - name: JSESSIONID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-xwiki/README.md
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: "XWiki renders its own skin and offers no option or fixed address for legal links; the role's injected script inserts the entry."

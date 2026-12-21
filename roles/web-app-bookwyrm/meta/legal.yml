@@ -1,0 +1,53 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-bookwyrm/README.md
+  - purpose: communication
+    data:
+      - communication
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-bookwyrm/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-bookwyrm/README.md
+storage:
+  - name: sessionid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://raw.githubusercontent.com/bookwyrm-social/bookwyrm/main/bookwyrm/settings.py
+  - name: csrftoken
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://raw.githubusercontent.com/bookwyrm-social/bookwyrm/main/bookwyrm/settings.py
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: redirect
+  reason: "The footer links the fixed addresses /privacy and /impressum, read in https://raw.githubusercontent.com/bookwyrm-social/bookwyrm/main/bookwyrm/urls.py and bookwyrm/templates/snippets/footer.html"
+  paths:
+    privacy: /privacy
+    imprint: /impressum

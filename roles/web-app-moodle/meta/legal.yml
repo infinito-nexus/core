@@ -1,0 +1,43 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-moodle/README.md
+  - purpose: content
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-moodle/README.md
+  - purpose: communication
+    data:
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-moodle/README.md
+storage:
+  - name: MoodleSession
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://docs.moodle.org/en/Cookies
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "#page-footer"

@@ -1,0 +1,28 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-map-animator/README.md
+  - purpose: content
+    data:
+      - content
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-map-animator/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The editor has no option for legal links and no fixed legal URLs; the role's injected script inserts the entry."

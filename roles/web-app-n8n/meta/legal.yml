@@ -1,0 +1,44 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-n8n/README.md
+  - purpose: content
+    data:
+      - content
+      - technical
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-n8n/README.md
+  - purpose: operation
+    data:
+      - technical
+      - usage
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-n8n/README.md
+storage:
+  - name: n8n-auth
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://docs.n8n.io/hosting/configuration/environment-variables/
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The n8n editor is a Vue application without footer or menu for end-user links and without an option for legal links; visitors reach it only after sign-in, and the platform bar carries the legal entries."

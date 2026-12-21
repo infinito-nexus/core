@@ -1,0 +1,17 @@
+processing:
+  - purpose: account
+    data: [identity, contact, account, content]
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-svc-access-request/files/python/access_request/store.py
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "An internal request form behind the sign-in gate; visitors reach it from the platform bar, and the service has no site menu of its own."

@@ -1,0 +1,36 @@
+---
+processing:
+  - purpose: communication
+    data:
+      - contact
+      - communication
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-espocrm/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-espocrm/README.md
+storage:
+  - name: auth-token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://raw.githubusercontent.com/espocrm/espocrm/master/client/src/app.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "#footer"
+  reason: "Element read in https://raw.githubusercontent.com/espocrm/espocrm/master/client/res/templates/site/master.tpl"

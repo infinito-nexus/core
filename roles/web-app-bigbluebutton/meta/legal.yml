@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: communication
+    data:
+      - audio_video
+      - identity
+      - communication
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-bigbluebutton/README.md
+  - purpose: content
+    data:
+      - audio_video
+      - content
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-bigbluebutton/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: the BigBlueButton and Greenlight pages are served from the upstream Docker setup, which offers no option for legal links

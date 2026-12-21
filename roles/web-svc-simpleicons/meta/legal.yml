@@ -1,0 +1,11 @@
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Serves SVG and PNG icon files over HTTP and has no page of its own to hold a menu entry."

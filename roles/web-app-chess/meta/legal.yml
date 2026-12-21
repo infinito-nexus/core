@@ -1,0 +1,28 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-chess/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-chess/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: the castling.club pages are rendered by the Node.js app, which has no option or fixed address for legal links

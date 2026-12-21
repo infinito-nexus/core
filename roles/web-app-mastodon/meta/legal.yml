@@ -1,0 +1,40 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other Mastodon servers that receive federated posts of the users"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-mastodon/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-mastodon/README.md
+storage:
+  - name: _mastodon_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-mastodon/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".public-layout__footer"

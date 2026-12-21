@@ -1,0 +1,60 @@
+---
+processing:
+  - purpose: commerce
+    data:
+      - identity
+      - contact
+      - account
+      - financial
+    basis: contract
+    retention: statutory
+    recipients: []
+    evidence: roles/web-app-magento/README.md
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-magento/README.md
+  - purpose: content
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: deletion
+    recipients: []
+    evidence: roles/web-app-magento/README.md
+storage:
+  - name: PHPSESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-magento/README.md
+  - name: form_key
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-magento/README.md
+  - name: mage-cache-sessid
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-magento/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".page-footer"

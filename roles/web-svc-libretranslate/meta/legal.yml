@@ -1,0 +1,39 @@
+processing:
+  - purpose: translation
+    data: [content]
+    basis: legitimate_interests
+    retention: request
+    recipients: []
+    evidence: https://raw.githubusercontent.com/LibreTranslate/LibreTranslate/v1.11.0/libretranslate/templates/app.js.template
+storage:
+  - name: scheme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/LibreTranslate/LibreTranslate/v1.11.0/libretranslate/templates/app.js.template
+  - name: api_key
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/LibreTranslate/LibreTranslate/v1.11.0/libretranslate/templates/app.js.template
+  - name: refreshed
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/LibreTranslate/LibreTranslate/v1.11.0/libretranslate/templates/app.js.template
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: true
+  models: instance
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer.page-footer"
+  reason: "Selector read in https://raw.githubusercontent.com/LibreTranslate/LibreTranslate/v1.11.0/libretranslate/templates/index.html; the interface has no legal-link option or fixed legal URL"

@@ -1,0 +1,43 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - identity
+      - account
+      - content
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-phpmyadmin/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-phpmyadmin/README.md
+storage:
+  - name: phpMyAdmin
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://docs.phpmyadmin.net/en/latest/config.html
+  - name: pma_lang
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://docs.phpmyadmin.net/en/latest/config.html
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Administrative database UI with no footer or menu for legal links; the platform bar carries the legal entries."

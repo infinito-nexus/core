@@ -1,0 +1,62 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-bluesky/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-bluesky/files/login-broker/server.js
+storage:
+  - name: BSKY_STORAGE
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-bluesky/files/login-broker/server.js
+  - name: bsky_handoff_done
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-bluesky/files/login-broker/server.js
+external_hosts:
+  - host: api.bsky.app
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-bluesky/meta/csp.yml
+  - host: video.bsky.app
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-bluesky/meta/csp.yml
+  - host: statsigapi.net
+    purpose: statistics
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-bluesky/meta/csp.yml
+  - host: plc.directory
+    purpose: federation
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-bluesky/meta/csp.yml
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: the social-app client renders its own footer and upstream offers no option or fixed address for legal links

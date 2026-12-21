@@ -1,0 +1,23 @@
+processing:
+  - purpose: communication
+    data: [technical, communication, audio_video]
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-svc-coturn/templates/compose.yml.j2
+  - purpose: operation
+    data: [technical]
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-svc-coturn/templates/compose.yml.j2
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "A TURN and STUN relay speaking its own protocols, with no web page for visitors."

@@ -1,0 +1,38 @@
+---
+processing:
+  - purpose: communication
+    data:
+      - identity
+      - contact
+      - communication
+      - audio_video
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-opentalk/README.md
+  - purpose: content
+    data:
+      - audio_video
+      - content
+    basis: consent
+    retention: withdrawal
+    recipients: []
+    evidence: roles/web-app-opentalk/README.md
+  - purpose: account
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-opentalk/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "The OpenTalk web frontend has no verified option or footer selector for legal links in the pinned configuration; the platform bar carries the legal entries."

@@ -1,0 +1,15 @@
+processing:
+  - purpose: translation
+    data:
+      - content
+    basis: contract
+    retention: request
+    recipients: []
+    evidence: roles/svc-ai-libretranslate-engine/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: true
+  models: instance
+publishes_user_content: false

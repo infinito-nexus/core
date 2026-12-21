@@ -1,0 +1,38 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-peertube/README.md
+  - purpose: content
+    data:
+      - content
+      - audio_video
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-peertube/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: legitimate_interests
+    retention: deletion
+    recipients: []
+    evidence: roles/web-app-peertube/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "PeerTube's menu component (client/src/app/menu/menu.component.html) has no footer element, only a powered-by block that hides when the menu collapses; legal text lives in the instance About page set by the admin; the platform bar carries the legal entries."

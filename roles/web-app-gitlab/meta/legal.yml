@@ -1,0 +1,53 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-gitlab/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-gitlab/README.md
+  - purpose: operation
+    data:
+      - technical
+      - usage
+    basis: legitimate_interests
+    retention: days_30
+    recipients: []
+    evidence: roles/web-app-gitlab/README.md
+storage:
+  - name: _gitlab_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-gitlab/README.md
+  - name: known_sign_in
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/raw/master/app/controllers/concerns/known_sign_in.rb
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".footer-container"
+  reason: "Selector of the sign-in page footer read in https://gitlab.com/gitlab-org/gitlab/-/raw/master/app/views/devise/shared/_footer.html.haml; signed-in pages have no footer in the CE layout, so the platform bar covers them"

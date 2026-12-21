@@ -1,0 +1,29 @@
+processing:
+  - purpose: communication
+    data: [identity, contact, communication, content]
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-svc-xmpp/templates/configuration.yml.j2
+  - purpose: communication
+    data: [communication, content]
+    basis: contract
+    retention: request
+    recipients: []
+    evidence: https://docs.ejabberd.im/admin/configuration/modules/#mod_offline
+  - purpose: operation
+    data: [technical, usage]
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-svc-xmpp/templates/configuration.yml.j2
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "ejabberd serves only the admin page /admin, the API /api, BOSH and WebSocket from templates/configuration.yml.j2, no visitor pages; XMPP clients use their own menus."

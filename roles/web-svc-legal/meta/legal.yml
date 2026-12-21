@@ -1,0 +1,30 @@
+---
+processing:
+  - purpose: consent
+    data:
+      - usage
+    basis: legal_obligation
+    retention: operator
+    recipients: []
+    evidence: roles/sys-front-inj-legal/templates/consent.conf.j2
+storage:
+  - name: infinito_consent
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: roles/sys-front-inj-legal/templates/consent.js.j2
+  - name: infinito-menu-folded
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: roles/web-svc-menu/files/javascript/bar.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

@@ -1,0 +1,28 @@
+---
+processing:
+  - purpose: monitoring
+    data:
+      - technical
+      - device
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-prometheus/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-app-prometheus/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The Prometheus web UI has no footer and no option for legal links; the role's injected script inserts the entry."

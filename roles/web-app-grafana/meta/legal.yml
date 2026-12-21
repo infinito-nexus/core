@@ -1,0 +1,37 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-grafana/files/playwright/_shared.js
+  - purpose: monitoring
+    data:
+      - technical
+      - usage
+      - identity
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-grafana/README.md
+storage:
+  - name: grafana_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://raw.githubusercontent.com/grafana/grafana/main/conf/defaults.ini
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer"
+  reason: "Footer element read in https://raw.githubusercontent.com/grafana/grafana/main/public/app/core/components/Footer/Footer.tsx; its class is a hashed CSS-module name, so only the element is stable"

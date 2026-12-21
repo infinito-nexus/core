@@ -1,0 +1,35 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - account
+      - technical
+    basis: legitimate_interests
+    retention: account
+    recipients: []
+    evidence: roles/web-app-proxmox/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-proxmox/README.md
+storage:
+  - name: PVEAuthCookie
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-proxmox/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The Proxmox VE web UI is a client-side application with no footer link and no option for legal links; the role's injected script inserts the entry."

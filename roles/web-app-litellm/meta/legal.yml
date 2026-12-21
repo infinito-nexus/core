@@ -1,0 +1,33 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-litellm/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+      - usage
+      - technical
+    basis: contract
+    retention: operator
+    recipients:
+      - name: "AI model provider behind the gateway, chosen by the operator"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-litellm/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The admin UI has no option for legal links and no fixed legal URLs; the role's injected script inserts the entry."

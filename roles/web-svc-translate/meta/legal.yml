@@ -1,0 +1,17 @@
+processing:
+  - purpose: translation
+    data: [content]
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-svc-translate/files/python/translate_gateway/ledger.py
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: true
+  models: instance
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "An API gateway for applications with no page of its own; the platform bar carries the legal links."

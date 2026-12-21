@@ -1,0 +1,31 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other households that receive the posts of the household through peer-to-peer federation"
+        country: DE
+    evidence: roles/web-app-socialhome/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-socialhome/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: "The Social Home front end renders its own layout and offers no option or fixed address for legal links; the role's injected script inserts the entry."

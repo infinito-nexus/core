@@ -1,0 +1,42 @@
+---
+processing:
+  - purpose: translation
+    data:
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-weblate/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-weblate/README.md
+storage:
+  - name: sessionid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://docs.djangoproject.com/en/stable/ref/settings/#session-cookie-age
+  - name: csrftoken
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://docs.djangoproject.com/en/stable/ref/settings/#csrf-cookie-age
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: setting

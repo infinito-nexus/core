@@ -1,0 +1,19 @@
+---
+processing:
+  - purpose: security
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/svc-prx-openresty/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: The reverse proxy serves no page of its own; the applications behind it carry their own legal entries.

@@ -1,0 +1,27 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - content
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-minio/README.md
+  - purpose: account
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-minio/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The MinIO console is a React application without footer or menu for end-user links and without an option for legal links; the platform bar carries the legal entries."

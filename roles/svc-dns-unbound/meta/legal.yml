@@ -1,0 +1,15 @@
+processing:
+  - purpose: operation
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/svc-dns-unbound/templates/unbound.conf.j2
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

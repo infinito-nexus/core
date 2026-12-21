@@ -1,0 +1,36 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mobilizon/README.md
+  - purpose: content
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mobilizon/README.md
+  - purpose: notification
+    data:
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mobilizon/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "Mobilizon is a Vue single-page application with terms and privacy pages configured in its admin settings, not as a startup option, and no stable footer selector verified upstream; the platform bar carries the legal entries."

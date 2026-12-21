@@ -1,0 +1,43 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-fider/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-fider/README.md
+storage:
+  - name: user_session_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://raw.githubusercontent.com/getfider/fider/main/app/middlewares/session.go
+  - name: auth
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://raw.githubusercontent.com/getfider/fider/main/app/pkg/web/context.go
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: setting
+  reason: "Env options LEGAL_PRIVACY_URL and LEGAL_TERMS_URL, read in https://raw.githubusercontent.com/getfider/fider/main/app/pkg/env/env.go"

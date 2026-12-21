@@ -1,0 +1,58 @@
+---
+processing:
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mattermost/README.md
+  - purpose: ai
+    data:
+      - communication
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-mattermost/meta/services.yml
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-mattermost/README.md
+storage:
+  - name: MMAUTHTOKEN
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://docs.mattermost.com/administration-guide/configure/environment-configuration-settings.html
+  - name: MMUSERID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://docs.mattermost.com/administration-guide/configure/environment-configuration-settings.html
+  - name: MMCSRF
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://docs.mattermost.com/administration-guide/configure/environment-configuration-settings.html
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: true
+native_entry:
+  route: setting

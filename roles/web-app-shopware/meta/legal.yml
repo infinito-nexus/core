@@ -1,0 +1,38 @@
+---
+processing:
+  - purpose: commerce
+    data:
+      - identity
+      - contact
+      - account
+      - payment
+      - financial
+    basis: contract
+    retention: statutory
+    recipients: []
+    evidence: roles/web-app-shopware/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-shopware/README.md
+storage:
+  - name: "session-*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-shopware/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: ".footer-main"

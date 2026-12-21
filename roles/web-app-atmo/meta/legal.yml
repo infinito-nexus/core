@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-atmo/README.md
+storage: []
+external_hosts:
+  - host: tiles.openfreemap.org
+    purpose: content
+    country: HU
+    evidence: https://openfreemap.org/privacy/
+  - host: stream.place
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-atmo/meta/csp.yml
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: SvelteKit renders the footer itself and upstream offers no option or fixed address for imprint or privacy links

@@ -1,0 +1,46 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-odoo/README.md
+  - purpose: commerce
+    data:
+      - identity
+      - contact
+      - financial
+      - payment
+    basis: contract
+    retention: years_10
+    recipients: []
+    evidence: roles/web-app-odoo/README.md
+  - purpose: communication
+    data:
+      - contact
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-odoo/README.md
+storage:
+  - name: session_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://www.odoo.com/documentation/
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "#footer"

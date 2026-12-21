@@ -1,0 +1,28 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openbao/README.md
+  - purpose: security
+    data:
+      - identity
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-openbao/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The secrets UI has no footer or menu for end users and no option for legal links; visitors reach it only after sign-in, and the platform bar carries the legal entries."

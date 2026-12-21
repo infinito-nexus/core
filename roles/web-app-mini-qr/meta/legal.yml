@@ -1,0 +1,12 @@
+---
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Client-side QR generator whose footer is the AppFooter component without id or class, so no stable selector exists; it processes no personal data and the platform bar carries the legal entries."

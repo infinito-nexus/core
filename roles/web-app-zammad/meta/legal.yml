@@ -1,0 +1,24 @@
+processing:
+  - purpose: support
+    data: [identity, contact, content, communication]
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-zammad/README.md
+storage:
+  - name: "_zammad_session_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-zammad/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: "Zammad offers no legal-link setting or fixed legal URL for its agent and customer interface; the role's own injected script inserts the entry."

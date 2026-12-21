@@ -1,0 +1,36 @@
+---
+processing:
+  - purpose: commerce
+    data:
+      - identity
+      - contact
+      - communication
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-suitecrm/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-suitecrm/README.md
+storage:
+  - name: PHPSESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-suitecrm/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The SuiteCRM theme renders its own footer and offers no option or fixed address for legal links; the role's injected script inserts the entry."

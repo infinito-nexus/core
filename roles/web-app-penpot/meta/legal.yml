@@ -1,0 +1,43 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-penpot/README.md
+  - purpose: content
+    data:
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-penpot/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-penpot/README.md
+storage:
+  - name: auth-token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://help.penpot.app/
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: setting

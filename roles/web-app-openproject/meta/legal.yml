@@ -1,0 +1,37 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openproject/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openproject/README.md
+  - purpose: notification
+    data:
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openproject/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "The OpenProject layout (app/views/layouts/base.html.erb) renders only a header and no footer element, and it has no option for legal links; the platform bar carries the legal entries."

@@ -1,0 +1,37 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-jenkins/README.md
+  - purpose: operation
+    data:
+      - technical
+      - usage
+      - content
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-jenkins/README.md
+storage:
+  - name: JSESSIONID*
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-jenkins/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: ".page-footer"
+  reason: "Class read in https://raw.githubusercontent.com/jenkinsci/jenkins/master/src/main/scss/components/_page-footer.scss"

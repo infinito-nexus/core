@@ -1,0 +1,51 @@
+---
+processing:
+  - purpose: ai
+    data:
+      - content
+      - communication
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-flowise/templates/env.j2
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-flowise/files/python/mint_mcp_api_key.py
+storage:
+  - name: token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-flowise/files/python/mint_mcp_api_key.py
+external_hosts:
+  - host: fonts.googleapis.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: https://raw.githubusercontent.com/FlowiseAI/Flowise/main/packages/ui/index.html
+  - host: fonts.gstatic.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: https://raw.githubusercontent.com/FlowiseAI/Flowise/main/packages/ui/index.html
+  - host: r.wdfl.co
+    purpose: statistics
+    country: US
+    safeguard: standard_clauses
+    evidence: https://raw.githubusercontent.com/FlowiseAI/Flowise/main/packages/ui/index.html
+ai:
+  interaction: true
+  synthetic: true
+  models: instance
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: the Flowise UI is a single-page app whose layout upstream does not expose a legal-links option

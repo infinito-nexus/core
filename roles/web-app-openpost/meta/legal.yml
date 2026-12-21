@@ -1,0 +1,44 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openpost/README.md
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Meta (Facebook Pages, Instagram, Threads)"
+        country: US
+        safeguard: adequacy
+      - name: "X"
+        country: US
+        safeguard: standard_clauses
+      - name: "LinkedIn"
+        country: US
+        safeguard: adequacy
+      - name: "YouTube (Google)"
+        country: US
+        safeguard: adequacy
+      - name: "Bluesky"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-openpost/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "The OpenPost dashboard is a single-page application without a verified footer selector or option for legal links; the platform bar carries the legal entries."
