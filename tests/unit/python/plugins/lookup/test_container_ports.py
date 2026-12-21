@@ -506,18 +506,22 @@ class TestContainerPortsDictTerms(unittest.TestCase):
             '  - "[2001:db8::7]:3481:3481/tcp"',
         )
 
-    def test_host_mode_rejects_an_ip_list(self):
-        with self.assertRaises(AnsibleError):
-            _run_edge(
-                [
-                    {
-                        "service": "openresty",
-                        "protocol": "http",
-                        "mode": "host",
-                        "ip": ["10.0.0.1"],
-                    }
-                ]
-            )
+    def test_host_mode_binds_one_block_per_listed_address_unbracketed(self):
+        out = _run_edge(
+            [
+                {
+                    "service": "openresty",
+                    "protocol": "http",
+                    "mode": "host",
+                    "ip": ["10.0.0.1", "", "fd00::1"],
+                }
+            ]
+        )
+        block = "  - target: 80\n    published: 80\n    protocol: tcp\n    mode: host"
+        self.assertEqual(
+            out,
+            f"ports:\n{block}\n    host_ip: 10.0.0.1\n{block}\n    host_ip: fd00::1",
+        )
 
     def test_an_unknown_term_key_is_rejected(self):
         with self.assertRaises(AnsibleError):
