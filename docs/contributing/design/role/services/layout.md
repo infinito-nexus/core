@@ -236,7 +236,7 @@ ipv6:
 
 A role network becomes dual-stack only in the `standard` flavor, with `NETWORK_ULA_PREFIX` set, and only once its role is `verified`: it then gets `enable_ipv6: true` and the /64 of its `index` next to its IPv4 subnet, and `lookup('role_subnets', …)` returns that /64 after the IPv4 subnet.
 A role that is not `verified`, retired roles included, keeps IPv6 off: `lookup('container_networks')` adds `sysctls: net.ipv6.conf.all.disable_ipv6: "1"` to each of its services that joins a dual-stack network. Docker then gives that container no IPv6 address and no AAAA record, so it serves and dials over IPv4 as in `legacy`, and a network that other roles attach to depends on its own role's audit alone.
-A Swarm overlay stays IPv4 only in every flavor, because the Swarm allocator cannot hand out an IPv6 overlay subnet ([moby/moby#52469](https://github.com/moby/moby/issues/52469)); a `force_bridge` network in Swarm follows the rules above.
+A Swarm overlay stays IPv4 only in every flavor, because the Swarm allocator cannot hand out an IPv6 overlay subnet ([moby/moby#52469](https://github.com/moby/moby/issues/52469), tracked in [infinito-nexus/core#4422](https://github.com/infinito-nexus/core/issues/4422)); a `force_bridge` network in Swarm follows the rules above.
 A `verified` role binds its in-container services through `bind_any` in the form its software needs, so every listener serves both families on a dual-stack network and `legacy` renders as before:
 
 | Software | Form | IPv4-only network | Dual-stack network |
