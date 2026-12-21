@@ -13,6 +13,9 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 ROLE = Path(PROJECT_ROOT) / "roles" / "sys-svc-container"
 ULA = "fd3c:9a51:7e02::/48"
 IPV4_POOLS = [{"base": "10.208.0.0/12", "size": 24}]
+LOGGING = load_yaml_any(
+    str(Path(PROJECT_ROOT) / "group_vars" / "all" / "22_logging.yml")
+)
 
 
 def _bool(value):
@@ -54,6 +57,7 @@ def _daemon_json(ipv6, pools):
             IS_STACK_HOST=True,
             DOCKER_IN_CONTAINER=False,
             DOMAIN_PRIMARY="infinito.test",
+            DOCKER_LOG_LABEL=LOGGING["DOCKER_LOG_LABEL"],
             KATA_SHIM_BINARY="/usr/bin/containerd-shim-kata-v2",
             RUNSC_SHIM_BINARY="/usr/local/bin/runsc",
             NVIDIA_RUNTIME_BINARY="/usr/bin/nvidia-container-runtime",
