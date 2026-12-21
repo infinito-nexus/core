@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
@@ -44,7 +44,10 @@ class Anything(dict):
 
 
 def _jinja() -> Environment:
-    env = Environment(undefined=StrictUndefined)
+    env = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    )
     env.filters["quote"] = lambda value: shlex.quote(str(value))
     env.filters["bool"] = lambda value: str(value).lower() == "true"
     return env
@@ -53,6 +56,11 @@ def _jinja() -> Environment:
 def _task(path: Path, name_part: str) -> dict:
     tasks = load_yaml_str(read_text(str(path)))
     return next(task for task in tasks if name_part in task["name"])
+
+
+def _recorded(tmp: str, name: str) -> str:
+    with (Path(tmp) / name).open(encoding="utf-8") as fh:
+        return fh.read()
 
 
 def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:
@@ -93,6 +101,7 @@ def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:
             input=secret + "\n",
             capture_output=True,
             text=True,
+            check=False,
             env={
                 "PATH": f"{bin_dir}:{os.environ['PATH']}",
                 "RECORD_DIR": tmp,
@@ -101,9 +110,9 @@ def _run_task(path: Path, name_part: str, variables: dict, secret: str) -> dict:
         if result.returncode != 0:
             raise AssertionError(result.stderr)
         return {
-            "argv": (Path(tmp) / "argv").read_text().splitlines(),
-            "ldap_env": (Path(tmp) / "ldap_env").read_text().strip(),
-            "oidc_env": (Path(tmp) / "oidc_env").read_text().strip(),
+            "argv": _recorded(tmp, "argv").splitlines(),
+            "ldap_env": _recorded(tmp, "ldap_env").strip(),
+            "oidc_env": _recorded(tmp, "oidc_env").strip(),
         }
 
 

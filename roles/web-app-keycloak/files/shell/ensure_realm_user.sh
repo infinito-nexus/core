@@ -53,10 +53,18 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   MANAGED="$9"
   CREDENTIAL="$(cat)"
 
+  UUID="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+  LOWER_USERNAME="$(printf "%s" "$USERNAME" | tr "[:upper:]" "[:lower:]")"
+
   find_user() {
-    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email --format csv --noquotes 2>&1 \
-      | grep -Ei "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}," \
-      | awk -F, -v u="$USERNAME" "tolower(\$2) == tolower(u) { print; exit }" || true
+    $KCADM get users -r "$REALM" -q exact=true -q username="$USERNAME" "$@" --fields id,username,email,emailVerified --format csv --noquotes \
+      | sed -En "/^$UUID,/p" \
+      | while IFS=, read -r ROW_ID ROW_NAME ROW_REST || [ -n "$ROW_ID" ]; do
+          if [ -z "${FOUND:-}" ] && [ "$(printf "%s" "$ROW_NAME" | tr "[:upper:]" "[:lower:]")" = "$LOWER_USERNAME" ]; then
+            FOUND=1
+            printf "%s,%s,%s\n" "$ROW_ID" "$ROW_NAME" "$ROW_REST"
+          fi
+        done
   }
 
   ROW="$(find_user)"
@@ -64,11 +72,22 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
 
   CREATED=false
   ADOPTED=false
-  if [ -n "$USER_ID" ] && [ "$(find_user -q "q=$MANAGED:true" | cut -d, -f1)" != "$USER_ID" ]; then
+  MARKED_ID=""
+  if [ -n "$USER_ID" ]; then
+    MARKED_ID="$(find_user -q "q=$MANAGED:true" | cut -d, -f1)"
+  fi
+  if [ -n "$USER_ID" ] && [ "$MARKED_ID" != "$USER_ID" ]; then
     EXISTING_EMAIL="$(printf "%s" "$ROW" | cut -d, -f3)"
     if [ "$(printf "%s" "$EXISTING_EMAIL" | tr "[:upper:]" "[:lower:]")" != "$(printf "%s" "$EMAIL" | tr "[:upper:]" "[:lower:]")" ]; then
       echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: it lacks the $MANAGED marker and its email does not match the inventory email" >&2
       exit 1
+    fi
+    if [ "$(printf "%s" "$ROW" | cut -d, -f4)" != true ]; then
+      REGISTRATION="$($KCADM get "realms/$REALM" --fields registrationAllowed --format csv --noquotes | tail -n 1)"
+      if [ "$REGISTRATION" != false ]; then
+        echo "[keycloak][user] refusing to adopt existing account $USERNAME ($USER_ID) in realm $REALM: its email is unverified and the realm allows self-registration; verify the account and set $MANAGED=true on it, or delete it" >&2
+        exit 1
+      fi
     fi
     ADOPTED=true
   fi
@@ -92,11 +111,25 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
   fi
 
   if [ "$ADOPTED" = true ]; then
-    $KCADM create "users/$USER_ID/logout" -r "$REALM"
-    for PROVIDER in $($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes); do
+    $KCADM update "users/$USER_ID" -r "$REALM" -s "enabled=false"
+    printf "%s" "$CREDENTIAL" \
+      | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
+    FACTORS="$($KCADM get "users/$USER_ID/credentials" -r "$REALM" --fields id,type --format csv --noquotes \
+      | sed -En "/^$UUID,/p" \
+      | while IFS=, read -r FACTOR_ID FACTOR_TYPE FACTOR_REST || [ -n "$FACTOR_ID" ]; do
+          if [ "$FACTOR_TYPE" != password ]; then
+            printf "%s\n" "$FACTOR_ID"
+          fi
+        done)"
+    for FACTOR in $FACTORS; do
+      $KCADM delete "users/$USER_ID/credentials/$FACTOR" -r "$REALM"
+    done
+    PROVIDERS="$($KCADM get "users/$USER_ID/federated-identity" -r "$REALM" --fields identityProvider --format csv --noquotes | sed "/^\[/d")"
+    for PROVIDER in $PROVIDERS; do
       $KCADM delete "users/$USER_ID/federated-identity/$PROVIDER" -r "$REALM"
     done
-    echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): sessions ended, linked identity providers removed"
+    $KCADM create "users/$USER_ID/logout" -r "$REALM"
+    echo "[keycloak][user] adopted unmarked account $USERNAME ($USER_ID): password replaced, other credentials and linked identity providers removed, sessions ended"
   fi
 
   $KCADM update users/$USER_ID -r "$REALM" \
@@ -109,8 +142,10 @@ printf '%s' "${KEYCLOAK_CREDENTIAL_JSON}" | ${KEYCLOAK_EXEC_CONTAINER} sh -lc '
     $KCADM update users/$USER_ID -r "$REALM" -s "attributes.uidNumber=$UIDNUMBER"
   fi
 
-  printf "%s" "$CREDENTIAL" \
-    | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
+  if [ "$ADOPTED" != true ]; then
+    printf "%s" "$CREDENTIAL" \
+      | $KCADM update "users/$USER_ID/reset-password" -r "$REALM" -n -f -
+  fi
 
   if [ "$CREATED" = true ]; then
     echo "[keycloak][user] created: $USERNAME ($USER_ID)"
