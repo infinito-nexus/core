@@ -4,7 +4,7 @@ from __future__ import annotations
 import io
 import subprocess
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 import cli.contributing.update.label.__main__ as label_main
@@ -15,6 +15,7 @@ UPDATE = label_main.UPDATE.name
 MAJOR = label_main.MAJOR.name
 MINOR = label_main.MINOR.name
 PATCH = label_main.PATCH.name
+ROLLING = label_main.ROLLING.name
 
 
 class FakeGh:
@@ -63,7 +64,7 @@ class TestLevel(unittest.TestCase):
         self.assertEqual(set(label_main.LEVEL_OF_NAME), set(LEVELS))
 
     def test_every_label_name_carries_an_emoji_before_its_word(self):
-        for label in (label_main.UPDATE, *label_main.LEVELS):
+        for label in (label_main.UPDATE, *label_main.KINDS):
             with self.subTest(label=label.name):
                 mark, _, word = label.name.partition(" ")
                 self.assertFalse(mark.isascii())
@@ -100,6 +101,18 @@ class TestSync(unittest.TestCase):
         gh = FakeGh({UPDATE, MAJOR, MINOR}, {UPDATE, MINOR})
         actions = label_main.sync(gh, REPO, 4, label_main.MAJOR)
         self.assertEqual(actions, [f"removed {MINOR}", f"added {MAJOR}"])
+
+    def test_rolling_replaces_every_level_and_a_level_replaces_rolling(self):
+        gh = FakeGh({UPDATE, PATCH, ROLLING}, {UPDATE, PATCH})
+        self.assertEqual(
+            label_main.sync(gh, REPO, 4, label_main.ROLLING),
+            [f"removed {PATCH}", f"added {ROLLING}"],
+        )
+        gh = FakeGh({UPDATE, PATCH, ROLLING}, {UPDATE, ROLLING})
+        self.assertEqual(
+            label_main.sync(gh, REPO, 4, label_main.PATCH),
+            [f"removed {ROLLING}", f"added {PATCH}"],
+        )
 
     def test_missing_repository_labels_are_created_first(self):
         gh = FakeGh(set(), set())
@@ -138,8 +151,8 @@ class TestMain(unittest.TestCase):
         with patch.object(label_main, "run_gh", gh), redirect_stdout(out):
             code = label_main.main(["--repo", REPO, "--ensure-only"])
         created = [w[2] for w in gh.writes if w[:2] == ["label", "create"]]
-        self.assertEqual((code, created), (0, [MAJOR, PATCH]))
-        self.assertEqual(len(gh.writes), 2)
+        self.assertEqual((code, created), (0, [MAJOR, PATCH, ROLLING]))
+        self.assertEqual(len(gh.writes), 3)
 
     def test_without_ensure_only_the_pr_and_type_are_required(self):
         with self.assertRaises(SystemExit) as raised, redirect_stdout(io.StringIO()):
@@ -159,6 +172,26 @@ class TestMain(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised, redirect_stdout(io.StringIO()):
             label_main.main(
                 ["--repo", REPO, "--pr", "4", "--level", "minor", "--update-type", ""]
+            )
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_a_rolling_pull_request_carries_no_level(self):
+        gh = FakeGh({UPDATE, PATCH, ROLLING}, {UPDATE, PATCH})
+        out = io.StringIO()
+        with patch.object(label_main, "run_gh", gh), redirect_stdout(out):
+            code = label_main.main(["--repo", REPO, "--pr", "4", "--rolling"])
+        self.assertEqual(
+            (code, out.getvalue()), (0, f"removed {PATCH}\nadded {ROLLING}\n")
+        )
+
+    def test_rolling_together_with_a_level_is_refused(self):
+        with (
+            self.assertRaises(SystemExit) as raised,
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()),
+        ):
+            label_main.main(
+                ["--repo", REPO, "--pr", "4", "--level", "patch", "--rolling"]
             )
         self.assertEqual(raised.exception.code, 2)
 
