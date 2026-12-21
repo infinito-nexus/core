@@ -2,7 +2,7 @@
 galaxy_info:
   author: Kevin Veen-Birkenbach
   description: Terminal coding agent from OpenAI, pointed at the platform's own model gateway instead of the vendor API
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

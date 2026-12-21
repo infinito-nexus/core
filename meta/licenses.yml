@@ -583,10 +583,10 @@ LicenseRef-FlowiseAI-Commercial:
   warranty: true
   trademark_use: false
 
-LicenseRef-Infinito-Nexus-Community:
+LicenseRef-Infinito-Nexus-Core:
   url: https://s.infinito.nexus/license
   open_source: false
-  commercial_use: false
+  commercial_use: true
   modifications: true
   distribution: true
   private_use: true
@@ -594,9 +594,9 @@ LicenseRef-Infinito-Nexus-Community:
   self_host: true
   include_copyright: true
   document_changes: false
-  disclose_source: false
+  disclose_source: true
   network_use_disclose: false
-  same_license: true
+  same_license: false
   liability: true
   warranty: true
   trademark_use: false

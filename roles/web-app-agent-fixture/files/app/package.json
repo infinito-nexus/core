@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Seeded fixture frontend for the agents hacker, security and counsel scenarios.",
-  "license": "LicenseRef-Infinito-Nexus-Community",
+  "license": "BUSL-1.1",
   "scripts": {
     "build": "gpl-asset-minifier src --out html/static"
   },
