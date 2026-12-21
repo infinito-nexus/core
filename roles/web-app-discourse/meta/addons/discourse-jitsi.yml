@@ -11,4 +11,4 @@ update:
   upstream_id: discourse-jitsi
 config:
   repository: https://github.com/discourse/discourse-jitsi.git
-  ref: main
+  ref: main # nocheck: rolling -- branch checkout of the plugin, follows the branch tip
