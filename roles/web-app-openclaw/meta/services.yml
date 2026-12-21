@@ -41,7 +41,7 @@ openclaw:
       - image_tag: "2026.7.1"
         until: 2026-12-31
   config:
-    trustedProxies: "{{ [NETWORK_ROLE_SUBNET_POOL] }}"
+    trustedProxies: "{{ [NETWORK_ROLE_INDEX_POOL] }}"
     mode: trusted-proxy
     userHeader: x-forwarded-preferred-username
     primary: "litellm/{{ LITELLM_CHAT_MODEL }}"
