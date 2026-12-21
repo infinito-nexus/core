@@ -211,7 +211,9 @@ def pick(fixtures, providers):
     """
     for fixture in fixtures:
         for provider in providers:
-            if provider["id"] == fixture["id"] and fixture["tool"] in read_only_tools(provider):
+            if provider["id"] == fixture["id"] and fixture["tool"] in read_only_tools(
+                provider
+            ):
                 return fixture, provider
     return None
 
@@ -375,13 +377,16 @@ def post_webhook(path):
     Returns:
         The decoded answer; only a 404 is retried while n8n registers the route.
     """
-    for attempt in range(WEBHOOK_ATTEMPTS):
+    for _ in range(WEBHOOK_ATTEMPTS):
         status, body = call(f"/webhook/{path}", "POST", {}, None)
         if status == 200:
             return body
-        if status != 404 or attempt == WEBHOOK_ATTEMPTS - 1:
+        if status != 404:
             sys.exit(f"FAILED calling the probe webhook: {status} {body}")
         time.sleep(WEBHOOK_DELAY)
+    sys.exit(
+        f"FAILED calling the probe webhook: still 404 after {WEBHOOK_ATTEMPTS} attempts"
+    )
 
 
 def run_probe(key, body, path):
@@ -399,7 +404,9 @@ def run_probe(key, body, path):
         sys.exit(f"FAILED creating {PROBE_NAME}: {status} {created}")
     flow_id = created["id"]
     try:
-        status, detail = call(f"{PUBLIC}/workflows/{flow_id}/activate", "POST", None, key)
+        status, detail = call(
+            f"{PUBLIC}/workflows/{flow_id}/activate", "POST", None, key
+        )
         if status != 200:
             sys.exit(f"FAILED activating {PROBE_NAME}: {status} {detail}")
         return post_webhook(path)
