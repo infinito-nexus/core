@@ -29,7 +29,7 @@ def maintenance_consumers(roles_dir):
 
     Returns:
         The roles whose meta/services.yml sets ``maintenance.enabled``, the
-        readers requirement 112 mounts the signal into.
+        readers the backup role mounts the signal into.
     """
     consumers = set()
     for services_file in sorted(roles_dir.glob(f"*/{ROLE_FILE_META_SERVICES}")):
