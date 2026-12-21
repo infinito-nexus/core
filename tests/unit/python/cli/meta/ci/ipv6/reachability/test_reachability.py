@@ -77,6 +77,7 @@ class FakeDocker:
             "/proc/102/net/tcp6": _table(),
         }
         self.pids = {"matomo": "101", "worker": "102"}
+        self.ipv6_off: set[str] = set()
 
     def __call__(self, argv: list[str]) -> subprocess.CompletedProcess[str]:
         assert argv[:3] == ["docker", "exec", INFINITO], argv
@@ -86,8 +87,9 @@ class FakeDocker:
             out = " ".join(n["Name"] for n in self.networks)
         elif rest[:3] == ["docker", "network", "inspect"]:
             out = json.dumps(self.networks)
-        elif rest[:3] == ["docker", "inspect", "--format"]:
-            out = self.pids[rest[-1]] + "\n"
+        elif rest[:4] == ["docker", "inspect", "--format", reachability.STATE_FORMAT]:
+            off = "1" if rest[-1] in self.ipv6_off else ""
+            out = f"{self.pids[rest[-1]]} {off}\n"
         elif rest[0] == "cat":
             out = self.tables[rest[1]]
         elif rest[:2] == ["docker", "run"] and rest[8] == reachability.IPV4_SWEEP:
@@ -119,6 +121,11 @@ def _docker(
 class TestTargets(unittest.TestCase):
     def test_a_dual_stack_container_is_probed_on_its_lowest_ipv6_port(self):
         self.assertEqual([TARGET], targets(_docker(), INFINITO))
+
+    def test_a_container_with_ipv6_off_is_left_out_despite_its_ipv6_socket(self):
+        docker = _docker()
+        docker.ipv6_off.add("matomo")
+        self.assertEqual([], targets(docker, INFINITO))
 
     def test_no_network_means_no_target(self):
         self.assertEqual([], targets(FakeDocker([], {}, SWEEP_OK), INFINITO))
