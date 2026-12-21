@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.lifecycle import RETIRED, retired
-from utils.roles.mapping import ROLE_FILE_META_NETWORKS
+from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_PLAYWRIGHT_SPEC
 from utils.roles.meta_lookup import get_role_lifecycle
 
 if TYPE_CHECKING:
@@ -54,6 +55,7 @@ _SURFACE_DIRS = (
     "library",
     "lookup_plugins",
 )
+_BROWSER_TESTS = PurePosixPath(ROLE_FILE_PLAYWRIGHT_SPEC).parent
 
 _IPV4_ANY = re.compile(r"(?<![\w.-])0\.0\.0\.0(?![\d./-])")
 _LOOPBACK_BIND = re.compile(
@@ -272,10 +274,17 @@ def role_findings(role_dir: Path) -> list[str]:
 def has_network_surface(role_dir: Path) -> bool:
     """Whether a role holds listen, bind, address, resolver or firewall code.
 
+    The Playwright specs under ``files/playwright`` run in the test runner's
+    browser, never on the host, so their ``Function.prototype.bind`` calls do
+    not count.
+
     Args:
         role_dir: the role directory.
     """
+    browser_tests = role_dir / _BROWSER_TESTS
     for path in _files_under(role_dir, _SURFACE_DIRS):
+        if path.is_relative_to(browser_tests):
+            continue
         text = _text_of(path)
         if text is None:
             continue
