@@ -436,6 +436,60 @@ class TestAllow(unittest.TestCase):
             "redeploy",
         )
 
+    def test_the_shipped_swarm_content_hashes_are_redeploys(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        compose = "/opt/compose/stalwart/compose.yml"
+        for line in (
+            "      infinito.sso-proxy.config-sha256: " + "0" * 64,
+            "    name: stalwart_config_file_d9e39053",
+        ):
+            for sign in "-+":
+                with self.subTest(sign=sign, line=line):
+                    self.assertEqual(
+                        allow.allowance_for(compose, sign, line, shipped).kind,
+                        "redeploy",
+                    )
+        for line in (
+            "    name: stalwart",
+            "    name: stalwart_data",
+            "    name: stalwart_config_file_d9e3905",
+        ):
+            with self.subTest(line=line):
+                self.assertIsNone(allow.allowance_for(compose, "+", line, shipped))
+
+    def test_the_shipped_dashboard_env_file_is_a_bind_only_where_added(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        dashboard = "/opt/compose/dashboard/compose.yml"
+        for line in ("    env_file:", "    - /opt/compose/dashboard/.env/env"):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    allow.allowance_for(dashboard, "+", line, shipped).kind, "bind"
+                )
+                self.assertIsNone(allow.allowance_for(dashboard, "-", line, shipped))
+                self.assertIsNone(
+                    allow.allowance_for(
+                        "/opt/compose/matomo/compose.yml", "+", line, shipped
+                    )
+                )
+
+    def test_the_shipped_tor_smtp_docstring_may_count_six_rendered_keys(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        gateway = "/opt/compose/tor-smtp/tor_smtp_gateway.py"
+        for sign, line in (
+            (
+                "-",
+                "Environment (compose supplies the first five from the role config; the last two",
+            ),
+            (
+                "+",
+                "Environment (compose supplies the first six from the role config; the last",
+            ),
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(
+                    allow.allowance_for(gateway, sign, line, shipped).kind, "bind"
+                )
+
     def test_a_mapping_root_is_refused(self):
         with self.assertRaises(TypeError):
             self._read("kind: redeploy\n")
