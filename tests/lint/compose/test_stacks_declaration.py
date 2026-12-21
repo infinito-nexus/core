@@ -5,6 +5,7 @@ import unittest
 from pathlib import PurePath
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
+from utils.tests.layout import is_test_path
 
 HOST_SOCKET = re.compile(r"docker\.sock|/var/run/docker\b")
 LOCAL_STACK = ("compose.yml", "compose/")
@@ -14,6 +15,7 @@ ROLE_REMOVAL = re.compile(
     r"(?m)^(?![ \t]*#)[^\n]*?"
     r'(?:compose_cmd\(\s*"down"|\b(?:system|container) prune\b|\bcompose\b[^#\n]*\bdown\b)'
 )
+E2E_CLI = "/tests/e2e/cli/"
 ROLE_REMOVERS = {
     "svc-bkp-volume-2-local",
     "sys-ctl-cln-docker",
@@ -39,6 +41,7 @@ def _role_removers() -> set[str]:
         rel.split("/")[1]
         for path in iter_project_files(extensions=ROLE_SUFFIXES)
         if (rel := _relative(path)).startswith("roles/")
+        and (not is_test_path(rel) or E2E_CLI in rel)
         and not rel.split("/")[1].startswith(CUSTOM_ROLE)
         and ROLE_REMOVAL.search(read_text(path))
     }

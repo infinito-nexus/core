@@ -3,6 +3,8 @@ import unittest
 from passledger.config import load
 from passledger.lint import findings
 
+from utils.cache.files import read_text
+
 from . import PROJECT_ROOT
 
 MIRROR_BASELINE = PROJECT_ROOT / "tests" / "unit" / "mirror-baseline.txt"
@@ -21,7 +23,7 @@ class TestPassledgerLint(unittest.TestCase):
     def test_the_mirror_baseline_only_shrinks(self) -> None:
         entries = [
             line
-            for line in MIRROR_BASELINE.read_text(encoding="utf-8").splitlines()
+            for line in read_text(str(MIRROR_BASELINE)).splitlines()
             if line.strip()
         ]
         self.assertLessEqual(

@@ -26,16 +26,7 @@ from utils.roles.mapping import (
 
 ROLE = PROJECT_ROOT / "roles" / "svc-registry-cache"
 TEMPLATES = ROLE / "templates"
-FIXTURE = (
-    PROJECT_ROOT
-    / "tests"
-    / "unit"
-    / "python"
-    / "roles"
-    / "svc-registry-cache"
-    / "fixtures"
-    / "registry.json"
-)
+FIXTURE = ROLE / "tests" / "unit" / "python" / "fixtures" / "registry.json"
 VOLUMES = ROLE / ROLE_FILE_META_VOLUMES
 CORE_TASKS = ROLE / "tasks" / "00_core.yml"
 ENV_INCLUDE = {"roles/sys-svc-container/templates/env.j2": "TZ=stub\nLANG=C.UTF-8\n"}

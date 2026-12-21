@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
+from utils.tests.layout import is_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -116,7 +117,10 @@ def role_files() -> Iterator[tuple[str, str]]:
             text = read_text(path)
         except (OSError, UnicodeDecodeError):
             continue
-        yield os.path.relpath(path, str(PROJECT_ROOT)), text
+        rel = os.path.relpath(path, str(PROJECT_ROOT))
+        if is_test_path(rel.replace(os.sep, "/")):
+            continue
+        yield rel, text
 
 
 def offenders(files: Iterable[tuple[str, str]]) -> list[str]:

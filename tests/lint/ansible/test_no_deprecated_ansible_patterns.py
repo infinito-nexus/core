@@ -52,6 +52,7 @@ from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_TASKS_MAIN,
 )
+from utils.tests.layout import is_test_path
 
 from . import PROJECT_ROOT
 
@@ -68,7 +69,6 @@ _YAML_PREFIXES = (
     "playbook-sync.yml",
 )
 _YAML_EXCLUDED_SUFFIXES = ("/" + ROLE_FILE_META_FORMS,)
-_PY_EXCLUDED_PREFIXES = ("tests/",)
 _PY_EXCLUDED_PARTS = ("/files/",)
 _ANSIBLE_PLUGINS = Path(constants.__file__).parent / "plugins"
 _PLUGIN_DOC_DIRS = (
@@ -251,8 +251,10 @@ def scan_text(text: str, python: bool, template: bool = False) -> list[str]:
 
 
 def _in_scope(rel: str) -> bool:
+    if is_test_path(rel):
+        return False
     if rel.endswith(".py"):
-        return not rel.startswith(_PY_EXCLUDED_PREFIXES) and not any(
+        return not any(
             part in f"/{rel}" for part in _PY_EXCLUDED_PARTS
         )
     return rel.startswith(_YAML_PREFIXES) and not rel.endswith(_YAML_EXCLUDED_SUFFIXES)

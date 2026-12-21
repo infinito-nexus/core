@@ -40,7 +40,7 @@ BRANCH = SEMAPHORE_VARS["SEMAPHORE_WORKSPACES_REPOSITORY_BRANCH"]
 ROOT_VARIABLES = (
     SEMAPHORE_FILES / "opentofu" / "roots" / E2E_PROVIDER / "variables.tf.json"
 )
-TEST_PROVISION = SEMAPHORE_FILES / "playwright" / "test-provision.js"
+TEST_PROVISION = SEMAPHORE_FILES.parent / "tests" / "e2e" / "playwright" / "test-provision.js"
 COMMIT_VALUES = re.compile(
     r"function commitValues\(.*?JSON\.stringify\(\{(.*?)\}\)", re.DOTALL
 )

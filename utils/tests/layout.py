@@ -26,6 +26,20 @@ TEST_NAMES = {
 }
 
 
+def is_test_path(rel: str) -> bool:
+    """
+    Args:
+        rel: a path relative to the repository root, ``/``-separated.
+
+    Returns:
+        Whether it lies under ``tests/`` or under ``roles/<role>/tests/``.
+    """
+    parts = rel.split("/", 3)
+    return parts[0] == "tests" or (
+        len(parts) > 3 and parts[0] == "roles" and parts[2] == "tests"
+    )
+
+
 def languages_of(kind: str) -> tuple[str, ...]:
     """
     Args:
@@ -105,7 +119,8 @@ def old_reference(roles: frozenset[str]) -> re.Pattern[str]:
         dotted module prefix ``tests/<kind>/[<language>/]roles/<role>``, whose
         language may be a ``*`` or ``**`` glob and whose role may be spelled
         with ``_`` for ``-``, a
-        role-relative ``files/{playwright,test}``, and that directory spelled
+        role-relative ``files/{playwright,test}`` that no
+        ``tests/unit/<language>/`` mirror holds, and that directory spelled
         as quoted path segments such as ``"files" / "test"`` or
         ``"files", "test"``, also across lines.
         :func:`role_local` turns a match into its role-local spelling.
@@ -119,8 +134,10 @@ def old_reference(roles: frozenset[str]) -> re.Pattern[str]:
     )
     runners = "|".join(E2E_RUNNERS)
     segments = rf'"files"(?P<segsep>\s*[/,]\s*)"(?P<segment>{runners})"'
+    mirrored = "".join(rf"(?<!/{language}/)" for language in LANGUAGES)
     return re.compile(
-        rf"{tree}|files/(?P<runner>{runners})(?=[/\s'\"`)\]:,]|$)|{segments}"
+        rf"{tree}|{mirrored}files/(?P<runner>{runners})(?=[/\s'\"`)\]:,]|$)"
+        rf"|{segments}"
     )
 
 

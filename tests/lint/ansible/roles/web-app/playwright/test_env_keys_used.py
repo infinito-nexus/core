@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.cache.files import iter_project_files, read_text
@@ -30,7 +31,6 @@ from . import PROJECT_ROOT
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-    from pathlib import Path
 
 _KEY_LHS_RE = re.compile(r"^([A-Z_][A-Z0-9_]*)\s*=")
 
@@ -97,6 +97,12 @@ def _read_js_sources(directory: Path) -> list[str]:
     ]
 
 
+def _role_js_sources(role_dir: Path) -> list[str]:
+    return _read_js_sources(role_dir / "files") + _read_js_sources(
+        role_dir / Path(ROLE_FILE_PLAYWRIGHT_SPEC).parent
+    )
+
+
 class TestPlaywrightEnvKeysUsed(unittest.TestCase):
     def test_env_keys_referenced_in_specs(self):  # nocheck: test.text-presence -- policy lint over every playwright.env.j2  # fmt: skip
         root = PROJECT_ROOT
@@ -127,11 +133,7 @@ class TestPlaywrightEnvKeysUsed(unittest.TestCase):
             if not keys:
                 continue
 
-            role_files_dir = role_dir / "files"
-            role_sources = (
-                _read_js_sources(role_files_dir) if role_files_dir.is_dir() else []
-            )
-            sources = role_sources + shared_sources
+            sources = _role_js_sources(role_dir) + shared_sources
 
             for key in keys:
                 if _is_implicitly_consumed(key):
@@ -140,7 +142,9 @@ class TestPlaywrightEnvKeysUsed(unittest.TestCase):
                     unreferenced_keys.append(
                         f"{role_name}: env key '{key}' from {env_rel} "
                         f"is never read via process.env in any .js under "
-                        f"{role_dir.relative_to(root).as_posix()}/files/ "
+                        f"{role_dir.relative_to(root).as_posix()}/files/, "
+                        f"{role_dir.relative_to(root).as_posix()}/"
+                        f"{Path(ROLE_FILE_PLAYWRIGHT_SPEC).parent.as_posix()}/ "
                         f"or roles/test-e2e-playwright/files/"
                     )
 

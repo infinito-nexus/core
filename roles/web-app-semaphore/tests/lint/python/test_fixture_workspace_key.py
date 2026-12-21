@@ -72,7 +72,9 @@ def private_findings(role_dir, variables):
     found = [
         str(path.relative_to(role_dir))
         for path in sorted(
-            Path(p) for p in iter_project_files() if p.startswith(prefix)
+            Path(p)
+            for p in iter_project_files(exclude_tests=True)
+            if p.startswith(prefix)
         )
         if path.is_file()
         and path.suffix in (".yml", ".j2", ".sh", ".py", ".js")

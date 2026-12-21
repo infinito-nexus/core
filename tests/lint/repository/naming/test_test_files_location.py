@@ -6,6 +6,7 @@ from pathlib import Path
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import iter_project_files
 from utils.cache.gitignore import is_path_gitignored, load_gitignore_patterns
+from utils.tests.layout import is_test_path
 
 
 class TestTestFilesLocation(unittest.TestCase):
@@ -27,7 +28,7 @@ class TestTestFilesLocation(unittest.TestCase):
             if Path(path_str).name.startswith("test_") is False:
                 continue
             rel = Path(path_str).relative_to(root).as_posix()
-            if rel == "tests" or rel.startswith("tests/"):
+            if rel == "tests" or is_test_path(rel):
                 continue
             if is_path_gitignored(rel, patterns):
                 continue

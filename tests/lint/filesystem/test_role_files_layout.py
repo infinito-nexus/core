@@ -34,6 +34,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
+from utils.tests.layout import is_test_path
 
 ROLES = PROJECT_ROOT / "roles"
 MARKER = ".nocheck"
@@ -57,6 +58,8 @@ def _sorted_files():
         path = Path(raw)
         if ROLES not in path.parents:
             continue
+        if is_test_path(path.relative_to(PROJECT_ROOT).as_posix()):
+            continue
         parts = path.relative_to(ROLES).parts
         if "files" not in parts:
             continue
@@ -73,6 +76,7 @@ def _markers():
         for raw in iter_project_files()
         if (marker := Path(raw)).name.endswith(MARKER)
         and ROLES in marker.parents
+        and not is_test_path(marker.relative_to(PROJECT_ROOT).as_posix())
         and "files" in marker.relative_to(ROLES).parts
     )
 

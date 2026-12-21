@@ -35,16 +35,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 ROLE = PROJECT_ROOT / "roles" / "svc-runner"
-FIXTURE = (
-    PROJECT_ROOT
-    / "tests"
-    / "unit"
-    / "python"
-    / "roles"
-    / "svc-runner"
-    / "fixtures"
-    / "github.json"
-)
+FIXTURE = ROLE / "tests" / "unit" / "python" / "fixtures" / "github.json"
 COMPOSE = posixpath.basename(ROLE_FILE_TEMPL_COMPOSE)
 INSTANCE_ENV = "runner/instance_env.j2"
 TEST_ENV = "test.env.j2"

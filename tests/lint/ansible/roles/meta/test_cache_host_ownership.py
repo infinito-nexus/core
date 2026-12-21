@@ -65,6 +65,7 @@ from utils.roles.mapping import (
     ROLE_FILE_META_NETWORKS,
     ROLE_FILE_TASKS_MAIN,
 )
+from utils.tests.layout import is_test_path
 
 from . import PROJECT_ROOT
 
@@ -100,6 +101,8 @@ def _files_by_role() -> dict[str, list[Path]]:
         path = Path(path_str)
         rel = path.relative_to(PROJECT_ROOT).parts
         if len(rel) < 2 or rel[0] != "roles" or path.name in UNFETCHED:
+            continue
+        if is_test_path("/".join(rel)):
             continue
         if path.name.endswith(SCANNED_SUFFIXES):
             grouped[rel[1]].append(path)

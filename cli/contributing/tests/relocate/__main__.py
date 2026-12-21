@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 def _text(path: Path) -> str | None:
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8")  # nocheck: cache-read
     except (UnicodeDecodeError, IsADirectoryError):
         return None
 

@@ -23,7 +23,7 @@ ROLES = PROJECT_ROOT / "roles"
 SHEET = Path("templates") / "cosmos.css.j2"
 VARS = ROLES / "sys-front-inj-design" / ROLE_FILE_VARS_MAIN
 ATTRIBUTE = re.compile(r"data-cosmos-(?:mode|legible)")
-PLAYWRIGHT = ("tests", "e2e", "playwright")
+TESTS = "tests"
 PLAYWRIGHT_RUNNER = "test-e2e-playwright"
 SURFACE = frozenset({"background", "background-color"})
 CLEAR = frozenset({"transparent", "none"})
@@ -242,7 +242,7 @@ def findings(roles: Path, vars_file: Path, files: list[Path]) -> list[str]:
             continue
         for path in sorted(by_role.get(role.name, [])):
             relative = path.relative_to(role).parts
-            if relative[:2] == PLAYWRIGHT or path == vars_file:
+            if relative[0] == TESTS or path == vars_file:
                 continue
             try:
                 content = read_text(str(path))

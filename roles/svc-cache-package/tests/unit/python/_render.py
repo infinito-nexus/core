@@ -27,16 +27,7 @@ from utils.roles.mapping import (
 
 APPLICATION_ID = "svc-cache-package"
 ROLE = PROJECT_ROOT / "roles" / APPLICATION_ID
-FIXTURE = (
-    PROJECT_ROOT
-    / "tests"
-    / "unit"
-    / "python"
-    / "roles"
-    / APPLICATION_ID
-    / "fixtures"
-    / "today.json"
-)
+FIXTURE = ROLE / "tests" / "unit" / "python" / "fixtures" / "today.json"
 CERTS_ENV = ROLE / "templates" / "environment" / "certs.j2"
 DIR_COMPOSITIONS = "/opt/compose/"
 DIR_VAR_LIB = "/var/lib/infinito/"

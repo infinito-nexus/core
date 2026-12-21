@@ -1,5 +1,5 @@
 # nocheck: test-layout -- fixtures spell old test locations on purpose
-# covers: cli/contributing/tests/relocate/plan.py utils/tests/layout.py
+# covers: cli/contributing/tests/relocate/plan.py utils/tests/layout.py utils/roles/mapping.py
 import unittest
 
 from cli.contributing.tests.relocate.plan import (
@@ -9,6 +9,7 @@ from cli.contributing.tests.relocate.plan import (
     moves,
     retargeter,
 )
+from utils.roles.mapping import ROLE_FILE_PLAYWRIGHT_SPEC
 
 ROLES = frozenset({"svc-net-tor", "web-app-keycloak"})
 
@@ -27,7 +28,7 @@ class TestMoves(unittest.TestCase):
             plan,
             {
                 "tests/integration/roles/svc-net-tor/test_torrc.py": "roles/svc-net-tor/tests/integration/python/test_torrc.py",
-                "roles/web-app-keycloak/files/playwright/playwright.spec.js": "roles/web-app-keycloak/tests/e2e/playwright/playwright.spec.js",
+                "roles/web-app-keycloak/files/playwright/playwright.spec.js": f"roles/web-app-keycloak/{ROLE_FILE_PLAYWRIGHT_SPEC}",
             },
         )
 

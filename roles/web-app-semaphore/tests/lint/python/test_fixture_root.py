@@ -73,7 +73,9 @@ def private_findings(role_dir):
     """
     found = []
     prefix = f"{role_dir}{os.sep}"
-    for path in sorted(Path(p) for p in iter_project_files() if p.startswith(prefix)):
+    for path in sorted(
+        Path(p) for p in iter_project_files(exclude_tests=True) if p.startswith(prefix)
+    ):
         if not path.is_file() or path.suffix not in (
             ".yml",
             ".j2",

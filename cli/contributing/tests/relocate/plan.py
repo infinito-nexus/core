@@ -12,6 +12,7 @@ _PARENTS = re.compile(r"(Path\(__file__\)(?:\.resolve\(\))?\.parents\[)(\d+)(\])
 _PHP_DIRNAME = re.compile(r"(dirname\(__DIR__,\s*)(\d+)(\))")
 _JS_DIRNAME = re.compile(r"""(__dirname,\s*["'])((?:\.\./)+|\.\.)""")
 _MD_LINK = re.compile(r"(\]\()((?:\.\./)+)")
+_UP = "../"  # nocheck: project-root-import
 
 
 class CollisionError(ValueError):
@@ -77,9 +78,9 @@ def deepen(text: str, suffix: str, delta: int) -> str:
     if suffix in LANGUAGES["php"]:
         return _PHP_DIRNAME.sub(lambda m: f"{m[1]}{int(m[2]) + delta}{m[3]}", text)
     if suffix in LANGUAGES["javascript"]:
-        return _JS_DIRNAME.sub(lambda m: m[1] + "../" * delta + m[2], text)
+        return _JS_DIRNAME.sub(lambda m: m[1] + _UP * delta + m[2], text)
     if suffix == ".md":
-        return _MD_LINK.sub(lambda m: m[1] + "../" * delta + m[2], text)
+        return _MD_LINK.sub(lambda m: m[1] + _UP * delta + m[2], text)
     return text
 
 

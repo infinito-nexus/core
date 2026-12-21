@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from utils.cache.files import iter_project_files, read_text
+from utils.tests.layout import is_test_path
 
 from . import PROJECT_ROOT, modules_under, python_modules, write_fixture_tree
 
@@ -15,6 +16,21 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 UNIT = "tests/unit/"
+
+
+def is_unit(rel: str) -> bool:
+    """
+    Args:
+        rel: a path relative to the project root.
+
+    Returns:
+        Whether it lies under ``tests/unit/`` or ``roles/<role>/tests/unit/``.
+    """
+    return rel.startswith(UNIT) or (
+        is_test_path(rel) and rel.split("/")[3:4] == ["unit"]
+    )
+
+
 _STARTERS = {
     "subprocess": {
         "run",
@@ -69,7 +85,7 @@ WITHOUT_RUNNER = frozenset(
     {
         "roles/web-app-bluesky/tests/unit/javascript/files/login-broker/server.test.js",
         "roles/web-app-bluesky/tests/unit/javascript/files/pds_migrations.test.js",
-        "roles/web-app-gitea/tests/unit/javascript/tests/e2e/playwright/test-workspaces.test.js",
+        "roles/web-app-gitea/tests/unit/javascript/files/playwright/test-workspaces.test.js",
         "roles/web-app-postmarks/tests/unit/javascript/files/patch_site_name.test.js",
         "roles/web-app-postmarks/tests/unit/javascript/files/sso/patch_server.test.js",
         "roles/web-app-espocrm/tests/unit/php/files/seed/ConfigTest.php",
@@ -250,7 +266,7 @@ def helper_starts(python: Iterable[tuple[str, ast.Module]]) -> dict[str, set[str
     """
     found: dict[str, set[str]] = {}
     for rel, tree in python:
-        if not rel.startswith("tests/") or rel.startswith(UNIT):
+        if not is_test_path(rel) or is_unit(rel):
             continue
         aliases = _aliases(tree)
         found[_dotted(rel)] = {
@@ -378,12 +394,12 @@ def offenders(
     found: list[str] = []
     starting: set[str] = set()
     for rel, tree in python:
-        if rel.startswith(UNIT):
+        if is_unit(rel):
             hits = python_starts(rel, tree)
             starting.update([rel] if hits else [])
             found.extend(hit for hit in hits if rel not in allowed)
     for rel, content in foreign:
-        if rel.startswith(UNIT):
+        if is_unit(rel):
             hits = foreign_starts(rel, content)
             starting.update([rel] if hits else [])
             found.extend(hit for hit in hits if rel not in allowed)
@@ -416,7 +432,7 @@ def helper_offenders(python: list[tuple[str, ast.Module]]) -> list[str]:
     return sorted(
         hit
         for rel, tree in python
-        if rel.startswith(UNIT)
+        if is_unit(rel)
         for hit in helper_uses(rel, tree, helpers)
     )
 
@@ -427,7 +443,7 @@ class TestUnitTestsStartNoProcess(unittest.TestCase):
         foreign = [
             (rel, read_text(str(path)))
             for path in iter_project_files(extensions=tuple(_FOREIGN))
-            if (rel := str(path).replace(f"{PROJECT_ROOT}/", "")).startswith(UNIT)
+            if is_unit(rel := str(path).replace(f"{PROJECT_ROOT}/", ""))
         ]
         found = offenders(python, foreign, WITHOUT_RUNNER)
         self.assertEqual(

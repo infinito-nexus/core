@@ -1,8 +1,15 @@
 # nocheck: test-layout -- fixtures spell old test locations on purpose
-# covers: utils/tests/layout.py
+# covers: utils/tests/layout.py utils/roles/mapping.py
 import unittest
 
-from utils.tests.layout import layout_error, misplaced, relocation
+from utils.roles.mapping import ROLE_FILE_PLAYWRIGHT_SPEC
+from utils.tests.layout import (
+    is_test_path,
+    layout_error,
+    misplaced,
+    old_reference,
+    relocation,
+)
 
 ROLES = frozenset({"web-app-keycloak", "svc-net-tor"})
 
@@ -45,7 +52,7 @@ class TestRelocation(unittest.TestCase):
             relocation(
                 "roles/web-app-keycloak/files/playwright/playwright.spec.js", ROLES
             ),
-            "roles/web-app-keycloak/tests/e2e/playwright/playwright.spec.js",
+            f"roles/web-app-keycloak/{ROLE_FILE_PLAYWRIGHT_SPEC}",
         )
 
     def test_cli_tests_move_below_e2e_cli(self):
@@ -85,7 +92,7 @@ class TestLayoutError(unittest.TestCase):
 
     def test_e2e_takes_runner_folders(self):
         self.assertIsNone(
-            layout_error("roles/r/tests/e2e/playwright/playwright.spec.js")
+            layout_error(f"roles/r/{ROLE_FILE_PLAYWRIGHT_SPEC}")
         )
         self.assertIn("no folder", layout_error("roles/r/tests/e2e/python/test_a.py"))
 
@@ -105,6 +112,36 @@ class TestLayoutError(unittest.TestCase):
 
     def test_paths_outside_role_tests_are_ignored(self):
         self.assertIsNone(layout_error("roles/r/files/python/a.py"))
+
+
+class TestOldReference(unittest.TestCase):
+    def test_an_old_spec_directory_matches(self):
+        self.assertIsNotNone(
+            old_reference(ROLES).search("roles/svc-net-tor/files/playwright/a.js")
+        )
+
+    def test_a_unit_test_mirror_of_files_does_not_match(self):
+        self.assertIsNone(
+            old_reference(ROLES).search(
+                "roles/svc-net-tor/tests/unit/javascript/files/playwright/a.test.js"
+            )
+        )
+
+
+class TestIsTestPath(unittest.TestCase):
+    def test_top_level_and_role_local_tests_count(self):
+        for rel in ("tests/unit/python/test_a.py", "roles/r/tests/lint/python/a.py"):
+            with self.subTest(rel=rel):
+                self.assertTrue(is_test_path(rel))
+
+    def test_role_code_and_a_role_named_tests_do_not_count(self):
+        for rel in (
+            "roles/r/files/tests.py",
+            "roles/tests/files/a.py",
+            "roles/r/tests",
+        ):
+            with self.subTest(rel=rel):
+                self.assertFalse(is_test_path(rel))
 
 
 if __name__ == "__main__":
