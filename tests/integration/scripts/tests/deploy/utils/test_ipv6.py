@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import unittest
@@ -31,7 +32,7 @@ LEGACY_NETWORKS = (
 LEGACY_CONTAINERS = "/matomo_matomo.1.x \n/openresty \n"
 
 
-class Ipv6AbsentTests(unittest.TestCase):
+class _FakeDockerTestCase(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -48,6 +49,8 @@ class Ipv6AbsentTests(unittest.TestCase):
             "BASH_ENV": "",
         }
 
+
+class Ipv6AbsentTests(_FakeDockerTestCase):
     def _absent(self, networks: str, containers: str) -> subprocess.CompletedProcess:
         (self.root / "networks").write_text(networks)
         (self.root / "containers").write_text(containers)
@@ -82,6 +85,30 @@ class Ipv6AbsentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("/matomo_db.1.y fd3f:6fa1:8374:4::5", result.stderr)
         self.assertIn("manager-1 still hold an IPv6 address", result.stderr)
+
+
+class Ipv6ListenersTests(_FakeDockerTestCase):
+    def _containers_read(self, containers: str) -> set[str]:
+        (self.root / "containers").write_text(containers)
+        result = subprocess.run(
+            ["bash", "-c", f'. "{HELPER}"; ipv6_listeners manager-1'],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return {line.split()[0] for line in result.stdout.splitlines()}
+
+    def test_only_containers_with_ipv6_on_and_an_address_are_read(self):
+        pid = os.getpid()
+        self.assertEqual(
+            self._containers_read(
+                f"/matomo {pid} ipv6_off= fd3f:6fa1:8374:4::3\n"
+                f"/openclaw {pid} ipv6_off=1 fd3f:6fa1:8374:4::4\n"
+                f"/mariadb {pid} ipv6_off= invalid IP\n"
+            ),
+            {"matomo"},
+        )
 
 
 class Ipv4SubnetsTests(unittest.TestCase):
