@@ -9,4 +9,4 @@ update:
   upstream_id: discourse-mermaid-theme-component
 config:
   repository: https://github.com/discourse/discourse-mermaid-theme-component.git
-  ref: main
+  ref: main # nocheck: rolling -- branch checkout of the theme component, follows the branch tip

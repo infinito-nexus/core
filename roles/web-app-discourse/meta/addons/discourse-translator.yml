@@ -12,5 +12,5 @@ update:
   upstream_id: discourse-translator
 config:
   repository: https://github.com/discourse/discourse-translator.git
-  ref: main
+  ref: main # nocheck: rolling -- branch checkout of the plugin, follows the branch tip
   provider: LibreTranslate

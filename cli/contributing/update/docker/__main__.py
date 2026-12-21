@@ -5,6 +5,7 @@ import argparse
 from pathlib import Path
 
 from utils.cache.files import repository_files
+from utils.update import rolling
 from utils.update.docker import (
     apply_updates,
     find_outdated_compose_updates,
@@ -37,6 +38,7 @@ def main() -> int:
         action="store_true",
         help="Print planned updates without modifying files",
     )
+    rolling.add_pins_argument(parser)
     args = parser.parse_args()
 
     repo_root = args.repo_root.resolve()
@@ -46,9 +48,9 @@ def main() -> int:
             "drop --repo-root or run the command from the other checkout"
         )
     updates = (
-        find_outdated_compose_updates(repo_root, repository_files())
+        find_outdated_compose_updates(repo_root, repository_files(), args.pins)
         if args.compose
-        else find_outdated_updates(repo_root)
+        else find_outdated_updates(repo_root, args.pins)
     )
 
     if not updates:

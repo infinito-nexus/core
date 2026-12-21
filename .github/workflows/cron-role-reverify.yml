@@ -68,4 +68,5 @@ jobs:
           UPDATE_PR_TITLE: "update(roles): follow the verify runs of official roles"
           UPDATE_PR_BODY: "Automated update of `meta/official_roles.yml`: an official role moves to a newer release tag only with a green verify run whose caller, core commit and job list pass the submission checks; a role whose verify on the newest core release is red is marked `incompatible` and gets an issue in its repository."
           UPDATE_BASE_BRANCH: main
+          UPDATE_PINS: fixed
         run: bash scripts/github/update/open/pr.sh meta/official_roles.yml
