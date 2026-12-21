@@ -13,4 +13,4 @@ update:
   upstream_id: discourse-activity-pub
 config:
   repository: https://github.com/discourse/discourse-activity-pub.git
-  ref: b1d767b0131e4f7abf45c2734590a2a1a33fe87c
+  ref: b1d767b0131e4f7abf45c2734590a2a1a33fe87c # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it

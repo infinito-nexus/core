@@ -1,0 +1,85 @@
+from __future__ import annotations
+
+import http.client
+import io
+import lzma
+import tarfile
+import urllib.parse
+import zlib
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+ARCH_MIRRORS = (
+    "https://geo.mirror.pkgbuild.com",
+    "https://fastly.mirror.pkgbuild.com",
+    "https://mirror.rackspace.com/archlinux",
+)
+_ARCH_REPOS = ("core", "extra", "multilib")
+
+Names = tuple[set[str] | None, str]
+
+
+def first_serving(mirrors: tuple[str, ...], read: Callable[[str], Names]) -> Names:
+    """
+    Args:
+        mirrors: base URLs in fallback order.
+        read: reads one whole mirror, giving its names or None with the failure.
+
+    Returns:
+        The names and the mirror read, or None with every mirror's failure.
+    """
+    failures: list[str] = []
+    for mirror in mirrors:
+        names, detail = read(mirror)
+        if names is not None:
+            return names, detail
+        failures.append(detail)
+    return None, "; ".join(failures)
+
+
+def _desc_names(desc: str) -> set[str]:
+    names: set[str] = set()
+    section = ""
+    for line in desc.splitlines():
+        if line.startswith("%") and line.endswith("%"):
+            section = line
+        elif line and section in ("%NAME%", "%PROVIDES%"):
+            names.add(line.split("=")[0].split("<")[0].strip())
+    return names
+
+
+def read_arch_mirror(mirror: str, get: Callable[[str], tuple[int, bytes]]) -> Names:
+    """
+    Args:
+        mirror: base URL the repo paths hang off.
+        get: fetches a URL, giving its HTTP status and body.
+
+    Returns:
+        The package and provided names across all repos with the mirror read,
+        or None with the first database that failed.
+    """
+    host = urllib.parse.urlsplit(mirror).hostname
+    names: set[str] = set()
+    for repo in _ARCH_REPOS:
+        url = f"{mirror}/{repo}/os/x86_64/{repo}.db"
+        try:
+            status, body = get(url)
+        except (OSError, http.client.HTTPException) as exc:
+            return None, f"{host}: {exc}"
+        if status != 200:
+            return None, f"{host} returned HTTP {status} for {url}"
+        try:
+            with tarfile.open(fileobj=io.BytesIO(body), mode="r:*") as archive:
+                for member in archive:
+                    handle = (
+                        archive.extractfile(member)
+                        if member.name.endswith("/desc")
+                        else None
+                    )
+                    if handle is not None:
+                        names |= _desc_names(handle.read().decode("utf-8", "replace"))
+        except (tarfile.TarError, EOFError, OSError, zlib.error, lzma.LZMAError) as exc:
+            return None, f"{host}: {exc} for {url}"
+    return names, f"{host} core+extra+multilib"

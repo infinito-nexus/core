@@ -10,4 +10,4 @@ update:
   upstream_id: discourse-akismet
 config:
   repository: https://github.com/discourse/discourse-akismet.git
-  ref: da936ed105a4caad2e94299836983eede2ac8354
+  ref: da936ed105a4caad2e94299836983eede2ac8354 # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it
