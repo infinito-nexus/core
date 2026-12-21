@@ -313,17 +313,20 @@ class TestRenderSubnet6(unittest.TestCase):
     def test_both_families_render_in_compose_and_swarm(self):
         for mode in ("compose", "swarm"):
             with self.subTest(mode=mode):
-                rendered = self._render(
-                    mode,
-                    "fd3c:9a51:7e02:5::/64",
-                    **{"networks.local.subnet": "10.192.5.0/24"},
-                )
-                self.assertIn("    enable_ipv6: true\n", rendered)
-                self.assertIn(
-                    "      config:\n"
-                    "        - subnet: 10.192.5.0/24\n"
-                    "        - subnet: fd3c:9a51:7e02:5::/64\n",
-                    rendered,
+                default = load_yaml_str(
+                    self._render(
+                        mode,
+                        "fd3c:9a51:7e02:5::/64",
+                        **{"networks.local.subnet": "10.192.5.0/24"},
+                    )
+                )["networks"]["default"]
+                self.assertIs(default["enable_ipv6"], True)
+                self.assertEqual(
+                    default["ipam"]["config"],
+                    [
+                        {"subnet": "10.192.5.0/24"},
+                        {"subnet": "fd3c:9a51:7e02:5::/64"},
+                    ],
                 )
 
     def test_without_subnet6_the_network_stays_ipv4_only(self):
