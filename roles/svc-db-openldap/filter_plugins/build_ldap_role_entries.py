@@ -149,10 +149,8 @@ def build_ldap_role_entries(applications, users, ldap, group_names=None):
             continue
 
         base_roles = rbac.get("roles") or {}
-        roles = {
-            **base_roles,
-            _IMPLICIT_ADMIN: {"description": _IMPLICIT_ADMIN_DESC},
-        }
+        roles = dict(base_roles)
+        roles.setdefault(_IMPLICIT_ADMIN, {"description": _IMPLICIT_ADMIN_DESC})
 
         tenancy = rbac.get("tenancy") or {}
         axis = tenancy.get("axis", _TENANCY_AXIS_NONE)
