@@ -107,7 +107,7 @@ class TestRole(unittest.TestCase):
                 self.assertEqual([], validate({**manifest, "role": role})[1])
 
     def test_any_non_invokable_category_is_allowed(self):
-        for role in ("sys-ctl-hlth-notes", "sys-front-notes", "dev-notesexample"):
+        for role in ("sys-dns-notes", "sys-front-notes", "dev-notesexample"):
             with self.subTest(role=role):
                 self.assertEqual([], validate(data(SYSTEM_SERVICE, role=role))[1])
 
@@ -123,7 +123,7 @@ class TestRequiredBy(unittest.TestCase):
         self.assertEqual(["required_by"], fields_of(validate(manifest)[1]))
 
     def test_a_category_the_run_log_verifier_cannot_match_is_refused(self):
-        manifest = data(SYSTEM_SERVICE, required_by={"categories": ["sys-ctl-hlth"]})
+        manifest = data(SYSTEM_SERVICE, required_by={"categories": ["svc-ctl-hlth"]})
         self.assertEqual(["required_by.categories"], fields_of(validate(manifest)[1]))
 
     def test_empty_lists_name_nothing(self):
