@@ -1,0 +1,65 @@
+name: "🧹 Close failed update PRs"
+run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🧹 Update garbage collector${{ inputs.dry_run && ' (dry run)' || '' }}"
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_run:
+    workflows:
+      - "🔀 Pull Request"
+    types:
+      - completed
+    branches:
+      - "update/**"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "🔍 Print what would be closed and change nothing"
+        type: boolean
+        required: true
+        default: false
+
+concurrency:
+  group: update-gc-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  collect:
+    name: 🧹 Close older update PRs whose CI failed entirely
+    if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: auto-merge
+    permissions:
+      contents: read
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: ⚙️ Generate app token
+        id: app-token
+        uses: actions/create-github-app-token@v3 # nocheck: coding.workflow-lint -- actionlint's bundled metadata predates the client-id input of v3
+        with:
+          client-id: ${{ secrets.MERGE_APP_CLIENT_ID }} # nocheck: coding.workflow-lint -- client-id is the v3 input cron-update.yml uses too
+          private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
+          permission-actions: read
+          permission-contents: read
+          permission-pull-requests: write
+
+      - name: 🧹 Collect
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPOSITORY: ${{ github.repository }}
+          APP_LOGIN: infinito-nexus-updater[bot]
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        run: bash scripts/github/update/gc.sh
