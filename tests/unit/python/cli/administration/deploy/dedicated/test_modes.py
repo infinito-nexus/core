@@ -125,6 +125,7 @@ class TestProjectModesFile(unittest.TestCase):
                 "--validate",
                 "--skip-backup",
                 "--demo",
+                "--migrate",
             },
         )
 
