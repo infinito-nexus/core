@@ -156,13 +156,13 @@ def _report(**overrides: object) -> Report:
 class TestLocalBand(unittest.TestCase):
     def test_a_port_only_the_local_scope_holds_is_in_the_band(self):
         band = local_band()
-        for port in (53, 3306, 5432, 8001, 16492):
+        for port in (389, 3306, 5432, 8001, 16492):
             with self.subTest(port=port):
                 self.assertIn(port, band)
 
     def test_a_port_a_public_band_also_holds_is_left_out(self):
         band = local_band()
-        for port in (80, 443, 8448, 8499):
+        for port in (53, 80, 443, 8448, 8499):
             with self.subTest(port=port):
                 self.assertNotIn(port, band)
 
