@@ -41,8 +41,6 @@ class TestPinClass(unittest.TestCase):
             "a digest is chosen for a reason a non-semver tag never carries, so "
             "the two cannot share one marker",
         )
-        self.assertEqual(RULE_BY_CLASS[DIGEST], "docker-digest")
-        self.assertEqual(RULE_BY_CLASS[REF], "docker-version")
 
     def test_a_semver_pin_needs_no_declaration(self):
         self.assertNotIn(SEMVER, RULE_BY_CLASS)

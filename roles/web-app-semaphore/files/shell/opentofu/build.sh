@@ -200,6 +200,7 @@ lock_root() {
   done
   scratch="$(mktemp -d)"
   stage "${opentofu}" "${root}" "${FLAVORS[0]}" "${scratch}"
+  rm -f "${scratch}/.terraform.lock.hcl"
   install_modules "${scratch}"
   env -u TF_CLI_CONFIG_FILE tofu -chdir="${scratch}" providers lock "${platforms[@]}"
   cp "${scratch}/.terraform.lock.hcl" "${root}/.terraform.lock.hcl"

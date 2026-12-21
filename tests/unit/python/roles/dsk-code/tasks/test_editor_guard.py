@@ -16,11 +16,12 @@ from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_VARS_MAIN
 ROLE = PROJECT_ROOT / "roles" / "dsk-code"
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 CORE = load_yaml_any(str(ROLE / "tasks" / "00_core.yml"))
-PROTECT = load_yaml_any(str(ROLE / "tasks" / "02_protect.yml"))
-RETIRE = load_yaml_any(str(ROLE / "tasks" / "02_protect" / "retire.yml"))
+PROTECT = load_yaml_any(str(ROLE / "tasks" / "03_protect.yml"))
+RETIRE = load_yaml_any(str(ROLE / "tasks" / "03_protect" / "retire.yml"))
 PROFILES = load_yaml_any(str(ROLE / "tasks" / "01_claude_profiles.yml"))
-GUARD_TASK = load_yaml_any(str(ROLE / "tasks" / "addons" / "python.yml"))[0]
+GUARD_TASK = load_yaml_any(str(ROLE / "tasks" / "02_settings.yml"))[0]
 PYTHON_ADDON = load_yaml_any(str(ROLE / ROLE_DIR_META_ADDONS / "python.yml"))
+EXCALIDRAW_ADDON = load_yaml_any(str(ROLE / ROLE_DIR_META_ADDONS / "excalidraw.yml"))
 HOME = "/home/administrator"
 UNITS = "/etc/systemd/system"
 GUARD = {
@@ -129,10 +130,29 @@ class PythonAddonGuardTest(unittest.TestCase):
             {},
         )
 
-    def test_settings_merge_runs_only_for_an_enabled_addon(self):
-        task = include("addons/python.yml")
-        self.assertTrue(holds(task, code_addons=addons(True)))
-        self.assertFalse(holds(task, code_addons=addons(False)))
+    def test_settings_merge_runs_for_settings_outside_unified_claude_mode(self):
+        task = include("02_settings.yml")
+        for enabled, unified, settings, expected in (
+            (True, {}, GUARD, True),
+            (True, {}, {"excalidraw.theme": "auto"}, True),
+            (True, {}, {}, False),
+            (True, {"name": "Claude"}, GUARD, False),
+            (False, {"name": "Claude"}, GUARD, True),
+        ):
+            with self.subTest(enabled=enabled, unified=unified, settings=settings):
+                self.assertEqual(
+                    holds(
+                        task,
+                        code_addons={
+                            "claude-code": {
+                                "enabled": enabled,
+                                "config": {"unified": unified},
+                            }
+                        },
+                        code_settings=settings,
+                    ),
+                    expected,
+                )
 
     def test_guard_reaches_the_settings_file_each_flavor_reads(self):
         command = GUARD_TASK["ansible.builtin.command"]
@@ -145,7 +165,7 @@ class PythonAddonGuardTest(unittest.TestCase):
                 stdin = render(
                     command["stdin"],
                     environment_class=Environment,
-                    code_python_guard=render(
+                    code_settings=render(
                         VARS["code_python_guard"],
                         code_addons=addons(True),
                         code_home=HOME,
@@ -220,10 +240,66 @@ class PythonAddonGuardTest(unittest.TestCase):
         self.assertEqual([item["key"] for item in rendered], ["python"])
 
 
+UNIFIED_CLAUDE_ADDON = {
+    "enabled": True,
+    "mechanism": "extension",
+    "config": {
+        "extension_id": "anthropic.claude-code",
+        "unified": {"name": "Claude"},
+        "profiles": [],
+    },
+}
+
+
+class ExcalidrawAddonTest(unittest.TestCase):
+    def addons(self, enabled):
+        return {
+            "claude-code": UNIFIED_CLAUDE_ADDON,
+            "excalidraw": dict(EXCALIDRAW_ADDON, enabled=enabled),
+        }
+
+    def test_enabled_addon_installs_into_the_default_profile(self):
+        task = next(
+            task
+            for task in walk(CORE)
+            if "--install-extension" in str(task.get("ansible.builtin.command"))
+        )
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                installed = [
+                    item["value"]["config"]["extension_id"]
+                    for item in render(task["loop"], code_addons=self.addons(enabled))
+                    if item["key"] == "excalidraw" and holds(task, item=item)
+                ]
+                self.assertEqual(
+                    installed,
+                    [EXCALIDRAW_ADDON["config"]["extension_id"]] if enabled else [],
+                )
+
+    def test_enabled_addon_joins_claude_in_each_managed_profile(self):
+        task = next(
+            task
+            for task in PROFILES
+            if "--profile" in task.get("ansible.builtin.command", {}).get("argv", [])
+        )
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled):
+                pairs = [
+                    list(pair)
+                    for pair in render(task["loop"], code_addons=self.addons(enabled))
+                ]
+                expected = [["Claude", UNIFIED_CLAUDE_ADDON["config"]["extension_id"]]]
+                if enabled:
+                    expected.append(
+                        ["Claude", EXCALIDRAW_ADDON["config"]["extension_id"]]
+                    )
+                self.assertEqual(pairs, expected)
+
+
 class CodeOssProtectionTest(unittest.TestCase):
     def protect(self, flavor, install):
         return render(
-            include("02_protect.yml")["vars"]["code_protect"],
+            include("03_protect.yml")["vars"]["code_protect"],
             code_flavor=flavor,
             code_install=install,
         )
@@ -242,7 +318,7 @@ class CodeOssProtectionTest(unittest.TestCase):
     def test_install_and_retirement_never_run_together(self):
         install, retire = PROTECT
         self.assertEqual(
-            retire["ansible.builtin.include_tasks"], "02_protect/retire.yml"
+            retire["ansible.builtin.include_tasks"], "03_protect/retire.yml"
         )
         for wanted in (True, False):
             with self.subTest(wanted=wanted):

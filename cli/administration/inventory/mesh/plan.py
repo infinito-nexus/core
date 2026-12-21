@@ -3,6 +3,8 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING
 
+from utils.networks.mesh import IPV4_FAMILY, IPV6_FAMILY
+
 from .keys import generate_private_key, public_key_of
 from .model import Mesh, MeshMember
 
@@ -75,6 +77,22 @@ def _offset_of(subnet: str, address: str) -> int | None:
     return offset if offset > HUB_OFFSET else None
 
 
+def _travels(endpoint: str, underlay: str) -> bool:
+    try:
+        version = ipaddress.ip_address(endpoint).version
+    except ValueError:
+        return True
+    return version == (IPV6_FAMILY if underlay else IPV4_FAMILY)
+
+
+def _travelling(stored: dict[str, str] | None, underlay: str) -> dict[str, str]:
+    return {
+        host: endpoint
+        for host, endpoint in (stored or {}).items()
+        if _travels(endpoint, underlay)
+    }
+
+
 def _spoke_offsets(
     spec: MeshSpec, spokes: list[str], stored: dict[str, str]
 ) -> dict[str, int]:
@@ -139,13 +157,15 @@ def plan_mesh(
         addresses: hostname to the mesh address it already holds, kept across
             a rotation.
         stored_endpoints: hostname to the underlay address its peers already
-            dial, outranked by ``endpoints``.
+            dial, outranked by ``endpoints``; an address literal of the
+            family ``spec.underlay`` no longer travels falls back to the
+            hostname.
     """
     held = {} if rotate else dict(existing_public_keys or {})
     underlay = dict(endpoints or {})
     hub, spokes = members_of(spec, topology, controller)
     dial = {host: host for host in (hub, *spokes)}
-    dial.update(stored_endpoints or {})
+    dial.update(_travelling(stored_endpoints, spec.underlay))
     dial.update(underlay)
     roaming = {host for host in spokes if host in topology.roaming}
     dialled_roamers = sorted(roaming & set(underlay))

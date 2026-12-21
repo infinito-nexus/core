@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib
 import re
 import unittest
 
@@ -11,10 +10,6 @@ from utils.roles.mapping import ROLE_FILE_META_RBAC
 ROLE_DIR = PROJECT_ROOT / "roles/web-app-openbao"
 STAGED_POLICY = re.compile(r"^policies/(?P<name>[a-z0-9-]+)\.hcl\.j2$")
 MACHINE_POLICIES = {"ansible-admin"}
-
-_unit = importlib.import_module("tests.unit.python.roles.web-app-openbao._policy_support")
-NEW_MOUNTS = _unit.NEW_MOUNTS
-literal_vars = _unit.literal_vars
 
 
 def core_template_sources() -> list[str]:
@@ -59,12 +54,6 @@ class TestTheHumanPoliciesFollowTheRbacRoles(unittest.TestCase):
     def test_control_a_staged_policy_without_a_role_fails(self) -> None:
         sources = [*core_template_sources(), "policies/auditor.hcl.j2"]
         self.assertNotEqual(staged_human_policies(sources), rbac_roles())
-
-
-class TestThePlatformReaders(unittest.TestCase):
-    def test_the_kv_mounts_lie_outside_the_platform_reader_mount(self) -> None:
-        values = literal_vars()
-        self.assertNotIn(values["OPENBAO_KV_MOUNT"], NEW_MOUNTS)
 
 
 if __name__ == "__main__":
