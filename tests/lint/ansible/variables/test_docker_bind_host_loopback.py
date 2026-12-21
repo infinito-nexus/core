@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils import infra_inventory
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml, load_yaml_tagged
+from utils.env.handlers.infinito.cache.paths import BASE_KEY
+from utils.env.handlers.infinito.tools.models import KEY as MODELS_KEY
 from utils.inventory import tools_vars
 
 from . import PROJECT_ROOT
@@ -35,6 +40,39 @@ def _render(docker_in_container: bool) -> str:
     return environment.from_string(source).render(
         DOCKER_IN_CONTAINER=docker_in_container
     )
+
+
+def _rendered_bind_hosts() -> dict[str, object]:
+    """Render both nested Docker inventory templates through their renderers.
+
+    Returns:
+        The ``DOCKER_BIND_HOST`` of each rendered inventory, keyed by its path
+        relative to the repository root.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        for template in (tools_vars.TEMPLATE, infra_inventory.INVENTORY_TEMPLATE):
+            (root / template).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(PROJECT_ROOT / template, root / template)
+        rendered = (
+            tools_vars.render(
+                root, [], {BASE_KEY: "/c/cache", MODELS_KEY: "/c/models"}
+            ),
+            infra_inventory.render_inventory(
+                root,
+                {
+                    **{
+                        key: f"/c/{name}"
+                        for name, key in infra_inventory.INVENTORY_KEYS.items()
+                    },
+                    infra_inventory.REGISTRIES_KEY: "ghcr.io",
+                },
+            ),
+        )
+        return {
+            path.relative_to(root).as_posix(): load_yaml(path).get(NAME)
+            for path in rendered
+        }
 
 
 class TestDockerBindHostLoopback(unittest.TestCase):
@@ -84,10 +122,12 @@ class TestDockerBindHostLoopback(unittest.TestCase):
             "it past loopback from group_vars, host_vars or role variables",
         )
 
-    def test_nested_docker_inventories_exist(self) -> None:
-        for relative in NESTED_DOCKER_INVENTORIES - RENDERED_INVENTORIES:
+    def test_the_nested_docker_inventories_bind_beyond_loopback(self) -> None:
+        hosts = _rendered_bind_hosts()
+        self.assertEqual(set(hosts), RENDERED_INVENTORIES)
+        for relative, host in hosts.items():
             with self.subTest(path=relative):
-                self.assertIn(f"{NAME}:", read_text(str(PROJECT_ROOT / relative)))
+                self.assertFalse(ipaddress.ip_address(host).is_loopback)
 
 
 if __name__ == "__main__":
