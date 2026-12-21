@@ -13,6 +13,7 @@ from jinja2 import ChainableUndefined, Environment, FunctionLoader, nodes
 from jinja2.nativetypes import NativeEnvironment
 
 from plugins.filter.dotenv import FilterModule as DotenvFilters
+from plugins.lookup.bind_any import LookupModule as BindAny
 from utils import PROJECT_ROOT
 from utils.cache.artefacts import records
 from utils.cache.files import read_text
@@ -42,6 +43,7 @@ RESOLVED = (
     "S1_LAYA_REVISION",
 )
 DOTENV = DotenvFilters().filters()
+LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 
 
 def _load(name: str, path: Path):
@@ -139,7 +141,9 @@ def _render(source: str, values: dict, native: bool):
     for node in environment.parse(source).find_all(nodes.Filter):
         environment.filters.setdefault(node.name, lambda value, *_a, **_k: value)
 
-    def lookup(name, *terms, **_kwargs):
+    def lookup(name, *terms, **kwargs):
+        if (name, terms) == ("bind_any", (ROLE,)):
+            return ",".join(BindAny().run(list(terms), variables=LEGACY, **kwargs))
         if (name, terms) != ("cache_artefacts", (ROLE,)):
             raise AssertionError(f"{ROLE} looks up {name}{terms}")
         return values["manifest"]
