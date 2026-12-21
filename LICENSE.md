@@ -4,7 +4,7 @@
 
 Licensor: Kevin Veen-Birkenbach
 
-Licensed Work: Infinito.Nexus Core, the contents of this repository: its roles, scripts, templates, code and configuration. The Licensed Work is (c) 2026 Kevin Veen-Birkenbach.
+Licensed Work: Infinito.Nexus Core, the contents of this repository: its roles, scripts, templates, code and configuration. The Licensed Work is (c) 2026 Kevin Veen-Birkenbach. Each commit the Licensor publishes on the main branch of its repository is a separate version of the Licensed Work, with the Change Date written in its own copy of this file.
 Infinito.Nexus deploys third-party software. It neither contains nor distributes that software: each deployment fetches it from its upstream sources (container images, packages, repositories) onto the target host, and the licence of each deployed application applies to it.
 Some test fixtures under [`tests/`](tests/) are verbatim copies of third-party source files, kept so that tests can check a patch against the exact upstream code. Each keeps its own licence, named in a `.LICENSE` file beside it, and is not part of the Licensed Work.
 
@@ -18,6 +18,8 @@ Additional Use Grant: You may make production use of the Licensed Work if all of
 2. You use the Licensed Work for your own purposes, including your members, employees, pupils, students and beneficiaries.
 3. You operate the Licensed Work yourself, through your own employees, members or volunteers. Operation by a third party on your behalf is not covered by this grant.
 4. You do not offer the Licensed Work, or a service based on it, to third parties.
+
+In these conditions, a third party is any natural or legal person other than you and your members, employees, pupils, students and beneficiaries. To operate the Licensed Work means to install, configure, update and run it. Renting servers, virtual machines, storage or network capacity from a provider is not operation by a third party, as long as only you and your own employees, members or volunteers operate the Licensed Work on them.
 
 In addition, some parts of the Licensed Work install files into a deployed application to extend it, such as plugins, add-ons, hooks or initializers that the application loads into its own process. Where the licence of that application requires such an extension to be licensed under it or under a compatible licence, those files are additionally licensed under the licence of that application, for that combination only. This grant does not extend to any other part of the Licensed Work.
 

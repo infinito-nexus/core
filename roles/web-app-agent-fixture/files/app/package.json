@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Seeded fixture frontend for the agents hacker, security and counsel scenarios.",
-  "license": "BUSL-1.1",
+  "license": "SEE LICENSE IN LICENSE.md",
   "scripts": {
     "build": "gpl-asset-minifier src --out html/static"
   },

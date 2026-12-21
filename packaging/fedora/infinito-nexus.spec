@@ -3,8 +3,8 @@ Version:        17.0.0
 Release:        1%{?dist}
 Summary:        Meta package for Infinito.Nexus host dependencies
 
-License:        BUSL-1.1
-URL:            https://github.com/kevinveenbirkenbach/infinito-nexus
+License:        LicenseRef-Infinito-Nexus-Core
+URL:            https://github.com/infinito-nexus/core
 BuildArch:      noarch
 
 Requires:       ansible-core

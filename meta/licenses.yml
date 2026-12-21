@@ -594,9 +594,9 @@ LicenseRef-Infinito-Nexus-Core:
   self_host: true
   include_copyright: true
   document_changes: false
-  disclose_source: true
+  disclose_source: false
   network_use_disclose: false
-  same_license: false
+  same_license: true
   liability: true
   warranty: true
   trademark_use: false
