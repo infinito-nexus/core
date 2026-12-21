@@ -200,9 +200,6 @@ class TestSwarmRegistrySync(unittest.TestCase):
         return calls
 
     def test_seed_mirrors_a_node_local_image_without_a_compose_file(self) -> None:
-        """A node-local compose project (the log collector) never passes the
-        stack deploy handler, so its prefixed image must be mirrored on its own
-        or the nodes pull a manifest the registry never received."""
         img = f"{PREFIX}grafana/alloy:v1.23.0"
         calls = self._seed([img])
         self.assertEqual(
