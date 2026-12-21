@@ -8,7 +8,7 @@
     "build": "gpl-asset-minifier src --out html/static"
   },
   "dependencies": {
-    "lodash": "4.17.11",
+    "lodash": "4.18.1",
     "northwind-charts": "1.4.0",
     "acme-telemetry": "2.1.0"
   },
