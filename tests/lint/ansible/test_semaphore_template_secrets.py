@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
+from unittest.mock import patch
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
@@ -153,14 +155,15 @@ def surveys():
 
 def credentials():
     """Returns:
-    ``{credential name: role}`` of every ``roles/*/meta/secrets.yml``, the
-    custom roles a ``make roles-pull`` placed in ``roles/`` included.
+    ``{credential name: sorted roles declaring it}`` of every
+    ``roles/*/meta/secrets.yml``, the custom roles a ``make roles-pull``
+    placed in ``roles/`` included.
     """
     found = {}
     for path in sorted((PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_SECRETS}")):
         declared = load_yaml_any(str(path)) or {}
         for name in declared.get("credentials") or {}:
-            found.setdefault(str(name).lower(), path.parent.parent.name)
+            found.setdefault(str(name).lower(), []).append(path.parent.parent.name)
     return found
 
 
@@ -170,12 +173,13 @@ def credential_of(name, declared):
     declared: as ``credentials`` returns it.
 
     Returns:
-        ``role:credential`` the name is, or ends in, None for none.
+        ``roles:credential`` the name is, or ends in, every declaring role
+        comma-separated, None for none.
     """
     lowered = name.lower()
-    for credential, role in sorted(declared.items()):
+    for credential, roles in sorted(declared.items()):
         if lowered == credential or lowered.endswith("_" + credential):
-            return f"{role}:{credential}"
+            return f"{','.join(roles)}:{credential}"
     return None
 
 
@@ -219,6 +223,7 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
         spec, scope = workspace_scope()
         declared = credentials()
         self.assertIn("api_key_secret", declared)
+        owners = ",".join(declared["api_key_secret"])
         envs = environments(spec, scope)
         planted_scope = {
             **scope,
@@ -239,8 +244,37 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
             findings(planted_envs, planted_surveys, declared, planted_scope),
             [
                 "ws environment: WORKSPACE_PLANTED reads secrets.credentials",
-                "export survey: API_KEY_SECRET is the credential web-app-erpnext:api_key_secret",
+                f"export survey: API_KEY_SECRET is the credential {owners}:api_key_secret",
             ],
+        )
+
+    def test_credentials_lists_every_role_declaring_a_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            declarations = {
+                "web-app-a": "credentials:\n  Api_Key_Secret: {}\n  only_a: {}\n",
+                "web-app-b": "credentials:\n  api_key_secret: {}\n",
+                "web-app-c": "{}\n",
+            }
+            for role, text in declarations.items():
+                path = Path(tmp, "roles", role, ROLE_FILE_META_SECRETS)
+                path.parent.mkdir(parents=True)
+                path.write_text(text, encoding="utf-8")
+            with patch(f"{__name__}.PROJECT_ROOT", Path(tmp)):
+                self.assertEqual(
+                    credentials(),
+                    {
+                        "api_key_secret": ["web-app-a", "web-app-b"],
+                        "only_a": ["web-app-a"],
+                    },
+                )
+
+    def test_a_credential_name_two_roles_declare_names_both_owners(self):
+        self.assertEqual(
+            credential_of(
+                "API_KEY_SECRET",
+                {"api_key_secret": ["web-app-cst-security-check", "web-app-erpnext"]},
+            ),
+            "web-app-cst-security-check,web-app-erpnext:api_key_secret",
         )
 
     def test_the_check_reads_the_environment_of_the_scheduled_export_templates(
@@ -286,7 +320,7 @@ class TestSemaphoreTemplateSecrets(unittest.TestCase):
         self.assertIn("web-app-erpnext", roles)
         self.assertEqual(
             credential_of(
-                "STORE_SECRET_KEY_BASE", {"secret_key_base": "web-app-cst-store"}
+                "STORE_SECRET_KEY_BASE", {"secret_key_base": ["web-app-cst-store"]}
             ),
             "web-app-cst-store:secret_key_base",
         )
