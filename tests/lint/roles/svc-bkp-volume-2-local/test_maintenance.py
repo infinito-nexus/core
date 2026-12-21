@@ -22,20 +22,29 @@ def role_files():
     return [Path(path) for path in iter_project_files() if path.startswith(roles)]
 
 
-class TestConsumers(unittest.TestCase):
-    def test_no_core_role_mounts_the_signal_today(self):
-        consumers = []
-        roles = PROJECT_ROOT / "roles"
-        for services_file in sorted(roles.glob(f"*/{ROLE_FILE_META_SERVICES}")):
-            services = load_yaml_any(str(services_file)) or {}
-            if isinstance(services, dict) and "maintenance" in services:
-                consumers.append(services_file.parent.parent.name)
-        self.assertEqual(consumers, [])
+def maintenance_consumers(roles_dir):
+    """
+    Args:
+        roles_dir: the roles tree to read.
 
+    Returns:
+        The roles whose meta/services.yml sets ``maintenance.enabled``, the
+        readers requirement 112 mounts the signal into.
+    """
+    consumers = set()
+    for services_file in sorted(roles_dir.glob(f"*/{ROLE_FILE_META_SERVICES}")):
+        services = load_yaml_any(str(services_file)) or {}
+        entry = services.get("maintenance") if isinstance(services, dict) else None
+        if isinstance(entry, dict) and entry.get("enabled") is not None:
+            consumers.add(services_file.parent.parent.name)
+    return consumers
+
+
+class TestConsumers(unittest.TestCase):
     def test_no_vhost_serves_the_signal(self):
-        self.assertEqual(
-            signal_references(PROJECT_ROOT / "roles", SIGNAL_OWNERS, role_files()), []
-        )
+        roles = PROJECT_ROOT / "roles"
+        readers = SIGNAL_OWNERS | maintenance_consumers(roles)
+        self.assertEqual(signal_references(roles, readers, role_files()), [])
 
 
 if __name__ == "__main__":
