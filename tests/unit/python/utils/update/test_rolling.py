@@ -213,17 +213,17 @@ class TestInventory(unittest.TestCase):
 
 
 class TestComposeRollingSplit(unittest.TestCase):
-    def _moves(self, pins: str) -> dict[str, str]:
+    def _moves(self, pins: str, worker: str) -> dict[str, str]:
         split = (
             "services:\n"
             "  api:\n"
             "    image: acme/api:1.0.0 # nocheck: rolling -- follows the edge channel\n"
             "  worker:\n"
-            "    image: acme/worker:2.0.0\n"
+            f"    image: acme/worker:{worker}\n"
         )
         published = {
             "acme/api": ["1.0.0", "1.0.1"],
-            "acme/worker": ["2.0.0", "2.0.1"],
+            "acme/worker": ["1.0.0", "1.0.1", "2.0.0", "2.0.1"],
         }
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -239,9 +239,20 @@ class TestComposeRollingSplit(unittest.TestCase):
 
     def test_each_run_moves_only_the_pins_of_its_mode(self):
         self.assertEqual(
-            (self._moves(rolling.FIXED), self._moves(rolling.ROLLING)),
+            (
+                self._moves(rolling.FIXED, worker="2.0.0"),
+                self._moves(rolling.ROLLING, worker="2.0.0"),
+            ),
             ({"worker": "2.0.1"}, {"api": "1.0.1"}),
         )
+
+    def test_a_release_group_spanning_both_modes_moves_in_neither(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            moves = (
+                self._moves(rolling.FIXED, worker="1.0.0"),
+                self._moves(rolling.ROLLING, worker="1.0.0"),
+            )
+        self.assertEqual(moves, ({}, {}))
 
 
 if __name__ == "__main__":
