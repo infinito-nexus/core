@@ -254,9 +254,7 @@ def _in_scope(rel: str) -> bool:
     if is_test_path(rel):
         return False
     if rel.endswith(".py"):
-        return not any(
-            part in f"/{rel}" for part in _PY_EXCLUDED_PARTS
-        )
+        return not any(part in f"/{rel}" for part in _PY_EXCLUDED_PARTS)
     return rel.startswith(_YAML_PREFIXES) and not rel.endswith(_YAML_EXCLUDED_SUFFIXES)
 
 

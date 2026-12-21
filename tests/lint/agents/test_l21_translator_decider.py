@@ -49,8 +49,7 @@ def decider_implementations(roles_dir: Path) -> list[Path]:
     return sorted(
         p
         for p in found
-        if p.is_dir()
-        and not is_test_path(p.relative_to(roles_dir.parent).as_posix())
+        if p.is_dir() and not is_test_path(p.relative_to(roles_dir.parent).as_posix())
     )
 
 

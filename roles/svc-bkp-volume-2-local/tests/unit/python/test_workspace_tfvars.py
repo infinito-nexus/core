@@ -20,6 +20,7 @@ from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
+    ROLE_FILE_PLAYWRIGHT_SPEC,
     ROLE_FILE_VARS_MAIN,
 )
 
@@ -40,7 +41,11 @@ BRANCH = SEMAPHORE_VARS["SEMAPHORE_WORKSPACES_REPOSITORY_BRANCH"]
 ROOT_VARIABLES = (
     SEMAPHORE_FILES / "opentofu" / "roots" / E2E_PROVIDER / "variables.tf.json"
 )
-TEST_PROVISION = SEMAPHORE_FILES.parent / "tests" / "e2e" / "playwright" / "test-provision.js"
+TEST_PROVISION = (
+    SEMAPHORE_FILES.parent
+    / Path(ROLE_FILE_PLAYWRIGHT_SPEC).parent
+    / "test-provision.js"
+)
 COMMIT_VALUES = re.compile(
     r"function commitValues\(.*?JSON\.stringify\(\{(.*?)\}\)", re.DOTALL
 )

@@ -91,9 +91,7 @@ class TestLayoutError(unittest.TestCase):
         self.assertIn("no folder", layout_error("roles/r/tests/unit/go/a_test.go"))
 
     def test_e2e_takes_runner_folders(self):
-        self.assertIsNone(
-            layout_error(f"roles/r/{ROLE_FILE_PLAYWRIGHT_SPEC}")
-        )
+        self.assertIsNone(layout_error(f"roles/r/{ROLE_FILE_PLAYWRIGHT_SPEC}"))
         self.assertIn("no folder", layout_error("roles/r/tests/e2e/python/test_a.py"))
 
     def test_a_file_directly_below_the_kind_fails(self):
