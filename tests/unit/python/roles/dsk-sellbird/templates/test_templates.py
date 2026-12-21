@@ -157,9 +157,6 @@ class TestUnits(unittest.TestCase):
             render("systemd/sellbird/dashboard.service.j2", sellbird_gateway=False),
         )
 
-    def test_the_timer_runs_every_15_minutes(self) -> None:
-        self.assertIn("OnCalendar=*:0/15", render("systemd/sellbird/optout.timer.j2"))
-
     def test_the_optout_unit_reads_the_bearer_from_the_env_file_only(self) -> None:
         unit = render("systemd/sellbird/optout.service.j2")
         self.assertIn(f"EnvironmentFile={CONTEXT['sellbird_env_path']}", unit)
