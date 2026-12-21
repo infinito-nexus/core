@@ -178,6 +178,53 @@ class TestSwarmRegistrySync(unittest.TestCase):
                 )
                 self.assertEqual(push in calls, expected)
 
+    def _seed(self, argv_images: list[str], *, manifest=lambda img: False):
+        import sys
+
+        calls: list[list[str]] = []
+
+        def fake_run(cmd: list[str], timeout: int = 600) -> int:
+            calls.append(cmd)
+            return 0
+
+        argv = ["swarm_registry_sync.py", "--registry-prefix", PREFIX]
+        for image in argv_images:
+            argv += ["--image", image]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(self.m, "run", side_effect=fake_run),
+            patch.object(self.m, "manifest_exists", side_effect=manifest),
+        ):
+            rc = self.m.main()
+        self.assertEqual(rc, 0)
+        return calls
+
+    def test_seed_mirrors_a_node_local_image_without_a_compose_file(self) -> None:
+        """A node-local compose project (the log collector) never passes the
+        stack deploy handler, so its prefixed image must be mirrored on its own
+        or the nodes pull a manifest the registry never received."""
+        img = f"{PREFIX}grafana/alloy:v1.23.0"
+        calls = self._seed([img])
+        self.assertEqual(
+            calls,
+            [
+                ["docker", "pull", "grafana/alloy:v1.23.0"],
+                ["docker", "tag", "grafana/alloy:v1.23.0", img],
+                ["docker", "push", img],
+                ["docker", "rmi", img, "grafana/alloy:v1.23.0"],
+            ],
+        )
+
+    def test_seed_skips_an_image_already_in_the_registry(self) -> None:
+        calls = self._seed(
+            [f"{PREFIX}grafana/alloy:v1.23.0"], manifest=lambda img: True
+        )
+        self.assertEqual(calls, [])
+
+    def test_seed_refuses_an_image_without_the_registry_prefix(self) -> None:
+        with self.assertRaises(RuntimeError):
+            self._seed(["grafana/alloy:v1.23.0"])
+
     def test_main_empty_prefix_short_circuits(self) -> None:
         """Compose mode passes an empty --registry-prefix; main() returns early
         and never touches docker."""

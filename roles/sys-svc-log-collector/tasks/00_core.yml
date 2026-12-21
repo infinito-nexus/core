@@ -40,6 +40,21 @@
     mode: "0640"
     lstrip_blocks: true
 
+- name: "🐝 Seed the collector image into the swarm registry"
+  ansible.builtin.script:
+    cmd: >-
+      {{ lookup('path_absolute', 'roles/sys-svc-compose/files/python/swarm/registry_sync.py') }}
+      --registry-prefix {{ SWARM_REGISTRY_PREFIX | quote }}
+      --image {{ lookup('image', application_id, LOG_COLLECTOR_ENTITY) | quote }}
+  register: log_collector_seed
+  changed_when: "'>>> skip seed' not in log_collector_seed.stderr"
+  retries: 10
+  delay: 6
+  until: log_collector_seed is succeeded
+  when: SWARM_REGISTRY_PREFIX | length > 0
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
 - name: "🚀 Start the collector"
   ansible.builtin.command:
     argv:
