@@ -20,13 +20,13 @@
       Remove the stale network or revert the networks.local.force_bridge change.
   when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) not in ['', 'bridge']
 
-- name: "🔎 Note whether an older layout stamped another compose key on '{{ network_role_id }}' (compose)"
+- name: "🔎 Detect stale compose key on '{{ network_role_id }}' (compose)"
   ansible.builtin.set_fact:
     sys_svc_compose_bridge_stale_key: >-
       {{ lookup('network_label', sys_svc_compose_bridge_probe, network_role_id, 'com.docker.compose.network')
          not in ['', lookup('shared_network_key', network_role_id)] }}
 
-- name: "♻️ Recreate '{{ network_role_id }}', whose compose key compose would treat as another project network (compose)"
+- name: "♻️ Recreate '{{ network_role_id }}' with stale compose key (compose)"
   when: sys_svc_compose_bridge_stale_key | bool
   block:
     - name: "🔍 List the containers of '{{ network_role_id }}' on the stale network"

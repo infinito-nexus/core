@@ -6,16 +6,23 @@ import unittest
 from pathlib import Path
 
 import jinja2
-import yaml
 
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_str
+from utils.env.parser import parse_static_env
 from utils.github.variant.baseline import BASELINE_FLOOR
 
-from ._migration_helpers import COMPAT, checkout_fixups, reread, stages_here
+from ._migration_helpers import (
+    COMPAT,
+    DEFAULTS,
+    checkout_fixups,
+    reread,
+    stages_here,
+)
 
 ROLE = Path("roles/sys-front-tls-selfsigned/tasks")
 TASKS = (ROLE / "00_core.yml", ROLE / "01_generate_leaf.yml")
-SAN = "dashboard.main.infinito.test"
+SAN = f"dashboard.{parse_static_env(DEFAULTS)['INFINITO_DOMAIN']}"
 CA = (
     "req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -subj /CN=ci "
     "-days 1 -addext basicConstraints=critical,CA:TRUE "
@@ -65,7 +72,7 @@ def _leaf_inputs(root: Path) -> tuple[str, str]:
         the rendered openssl config and the extension section the sign task
         passes to ``-extensions``.
     """
-    conf_task, sign_task = (yaml.safe_load(reread(root / task)) for task in TASKS)
+    conf_task, sign_task = (load_yaml_str(reread(root / task)) for task in TASKS)
     content = next(
         t["ansible.builtin.copy"]["content"]
         for t in conf_task
