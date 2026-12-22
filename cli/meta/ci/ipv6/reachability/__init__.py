@@ -21,7 +21,7 @@ from ipaddress import IPv4Network, IPv6Network, ip_address, ip_network
 from typing import TYPE_CHECKING
 
 from cli.meta.ci.ipv6.listeners import parse, serves_ipv6
-from utils.networks.dual_stack import IPV6_OFF_SYSCTL
+from utils.networks.sysctl import IPV6_OFF_SYSCTL
 
 if TYPE_CHECKING:
     from collections.abc import Callable
