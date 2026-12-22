@@ -17,7 +17,7 @@ STALE = "stale"
 
 
 def run_seed(
-    env_lines: list[str],
+    env_lines: list[str] | None,
     role_env: dict[str, str],
     *,
     expect_success: bool = True,
@@ -33,7 +33,8 @@ def run_seed(
     """
     with tempfile.TemporaryDirectory() as folder:
         data = Path(folder)
-        (data / ".env").write_text("".join(f"{line}\n" for line in env_lines))
+        if env_lines is not None:
+            (data / ".env").write_text("".join(f"{line}\n" for line in env_lines))
         path = data / "bin"
         if fake_mv_failure:
             path.mkdir()
@@ -53,7 +54,7 @@ def run_seed(
             text=True,
             check=False,
         )
-        result = read_text(str(data / ".env")).splitlines()
+        result = read_text(str(data / ".env")).splitlines() if (data / ".env").exists() else []
         if expect_success and done.returncode != 0:
             raise AssertionError(done.stderr)
         return result, done
@@ -104,6 +105,7 @@ def render_env(mode: str, rooms: str) -> dict[str, str]:
         application_id="web-app-hermes",
         HOST_TIMEZONE="UTC",
         HERMES_PORT_INTERNAL=1,
+        HERMES_CONFIG_CONTAINER_PATH="/opt/data/config.yaml",
         HERMES_API_SERVER_KEY=STALE,
         HERMES_WEBUI_ENABLED=False,
         HERMES_LITELLM_ENABLED=False,
@@ -136,7 +138,7 @@ class TestMatrixE2eeSeed(unittest.TestCase):
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
 
     def test_auto_without_the_legacy_flag_is_optional(self) -> None:
-        lines, _ = run_seed([], {"HERMES_MATRIX_E2EE_MODE": "auto"})
+        lines, _ = run_seed(None, {"HERMES_MATRIX_E2EE_MODE": "auto"})
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "optional")
 
     def test_auto_leaves_a_hand_set_mode_alone(self) -> None:
@@ -199,6 +201,15 @@ class TestMatrixE2eeSeed(unittest.TestCase):
             ["export MATRIX_E2EE_MODE=required"], {"HERMES_MATRIX_E2EE_MODE": "auto"}
         )
         self.assertEqual(value(lines, "MATRIX_E2EE_MODE"), "required")
+        self.assertEqual(
+            sum(
+                line.lstrip().startswith(
+                    ("MATRIX_E2EE_MODE=", "export MATRIX_E2EE_MODE=")
+                )
+                for line in lines
+            ),
+            1,
+        )
 
     def test_empty_persistent_legacy_flag_beats_a_true_process_flag(self) -> None:
         lines, _ = run_seed(

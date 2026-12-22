@@ -10,7 +10,12 @@ if [ -f "$seed" ] && ! cp "$seed" "$target"; then
     echo "[infinito] could not seed $target from $seed" >&2
 fi
 
-[ -f "$env_file" ] || exit 0
+if [ ! -f "$env_file" ]; then
+    if ! : > "$env_file"; then
+        echo "[infinito] could not create $env_file" >&2
+        exit 1
+    fi
+fi
 
 rewrite() {
     rest=$(grep -v -- "$2" "$env_file") && rc=0 || rc=$?
