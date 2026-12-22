@@ -15,10 +15,10 @@ fi
 
 akka_started="$(container inspect --type container --format '{{.State.StartedAt}}' "${BBB_TEST_AKKA_CONTAINER}")"
 bus_started="$(container inspect --type container --format '{{.State.StartedAt}}' "${BBB_TEST_BUS_CONTAINER}")"
-akka_epoch="$(date -d "${akka_started}" +%s)"
-bus_epoch="$(date -d "${bus_started}" +%s)"
+akka_started_ns="$(date -d "${akka_started}" +%s%N)"
+bus_started_ns="$(date -d "${bus_started}" +%s%N)"
 
-if (( bus_epoch > akka_epoch )); then
+if (( bus_started_ns > akka_started_ns )); then
     echo "FAIL: ${BBB_TEST_BUS_CONTAINER} (${bus_started}) started after ${BBB_TEST_AKKA_CONTAINER} (${akka_started})"
     echo "      A bus that restarts while apps-akka boots leaves it without a subscriber, and every join fails."
     exit 1

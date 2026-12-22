@@ -196,6 +196,19 @@ def paused(project_path: str, state_file: str) -> bool:
         return handle.read().strip() == "stopped"
 
 
+def require_node_outside_swarm() -> None:
+    """Refuse a restart of the docker daemon on a swarm node.
+
+    Raises:
+        RuntimeError: the node belongs to a swarm.
+    """
+    state = print_bash("container info --format '{{.Swarm.LocalNodeState}}'")
+    if state != ["inactive"]:
+        raise RuntimeError(
+            "a restart of docker would stop every swarm task on this node"
+        )
+
+
 def main(
     base_directory: str,
     manipulation_services: list[str],
@@ -252,6 +265,7 @@ def main(
             if "port is already allocated" in str(e):
                 print("Detected port allocation problem. Executing recovery steps...")
                 try:
+                    require_node_outside_swarm()
                     log_kill(
                         "port-conflict recovery: compose down + systemctl restart docker",
                         project,

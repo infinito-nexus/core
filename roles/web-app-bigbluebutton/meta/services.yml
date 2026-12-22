@@ -346,6 +346,18 @@ periodic:
         until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
+redis:
+  backup:
+    stop_required: false
+  image: redis
+  version: "8.4-alpine"
+  update:
+    type: http_regex
+    url: https://raw.githubusercontent.com/bigbluebutton/docker/main/docker-compose.tmpl.yml
+    pattern: "image: redis:([0-9.]+-alpine)"
+  enabled: false
+# nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
+# nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 recordings:
   backup:
     stop_required: true

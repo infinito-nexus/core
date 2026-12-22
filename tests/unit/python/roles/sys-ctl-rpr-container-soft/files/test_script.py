@@ -1,6 +1,7 @@
 import tempfile
 import types
 import unittest
+import unittest.mock as mock
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -248,6 +249,72 @@ class TestRepairDockerSoft(unittest.TestCase):
 
         self.assertEqual(errors, 0)
         self.assertFalse([c for c in cmd_log if c.startswith("compose ")])
+
+
+class TestPortConflict(unittest.TestCase):
+    COMPOSE = 'compose --chdir "/BASE/app1" --project "app1"'
+
+    def _repair(self, swarm_state):
+        """
+        Args:
+            swarm_state: the swarm state the engine reports for the node.
+
+        Returns:
+            The exit code of a repair that meets a port conflict, and the
+            commands it ran beside the ones that only read.
+        """
+        script = load_script_module()
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if "health=unhealthy" in cmd:
+                return ["app1-web-1"]
+            if "com.docker.compose.project.working_dir" in cmd:
+                return ["/BASE/app1"]
+            if cmd.startswith("container inspect"):
+                return ["app1"]
+            if "LocalNodeState" in cmd:
+                return [swarm_state]
+            if cmd == f"{self.COMPOSE} restart":
+                raise RuntimeError("Bind for :::80 failed: port is already allocated")
+            return []
+
+        with (
+            mock.patch.object(script, "print_bash", fake_print_bash),
+            mock.patch.object(
+                script.os.path, "isfile", lambda path: path == "/BASE/app1/compose.yml"
+            ),
+        ):
+            code = script.main(
+                "/BASE",
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+            )
+        return code, [cmd for cmd in cmd_log if not cmd.startswith("container ")]
+
+    def test_a_swarm_node_keeps_its_docker_daemon_and_reports_the_conflict(self):
+        for swarm_state in ("active", "locked"):
+            with self.subTest(swarm_state=swarm_state):
+                code, commands = self._repair(swarm_state)
+
+                self.assertEqual(code, 1)
+                self.assertEqual(commands, [f"{self.COMPOSE} restart"])
+
+    def test_a_node_outside_a_swarm_recreates_the_project_on_a_fresh_daemon(self):
+        code, commands = self._repair("inactive")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            commands,
+            [
+                f"{self.COMPOSE} restart",
+                f"{self.COMPOSE} down",
+                "systemctl restart docker",
+                f"{self.COMPOSE} up -d",
+            ],
+        )
 
 
 if __name__ == "__main__":

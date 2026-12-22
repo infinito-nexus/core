@@ -83,6 +83,20 @@ class TestBusStartOrder(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(f"FAIL: {BUS}", result.stdout)
 
+    def test_starts_within_one_second_are_told_apart(self) -> None:
+        for bus_started, returncode in (
+            ("2026-12-22T11:39:09.470137787Z", 1),
+            ("2026-12-22T11:39:09.09Z", 0),
+        ):
+            with self.subTest(bus_started=bus_started):
+                result = run_cli_test(
+                    {AKKA: AFTER_BACKUP, BUS: bus_started}, stack_host=True
+                )
+
+                self.assertEqual(
+                    result.returncode, returncode, result.stdout + result.stderr
+                )
+
     def test_a_bus_that_ran_through_the_backup_passes(self) -> None:
         result = run_cli_test(
             {AKKA: AFTER_BACKUP, BUS: "2026-12-22T10:39:22.9Z"}, stack_host=True
