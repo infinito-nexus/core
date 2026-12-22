@@ -24,6 +24,7 @@
       - iproute
       - iputils-ping
       - nftables
+      - procps
 
 - name: "📦 Install automtu via pip (system-wide)"
   include_role:
