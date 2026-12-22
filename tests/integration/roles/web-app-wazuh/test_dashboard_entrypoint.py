@@ -10,8 +10,8 @@ from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-wazuh/files/shell/dashboard-entrypoint.sh"
-INDEXER_KEY = "opensearch.password"
-API_KEY = "wazuh_core.hosts.default.password"
+INDEXER_ENTRY = "opensearch.password"
+API_ENTRY = "wazuh_core.hosts.default.password"
 INSTALL_STUB = """#!/usr/bin/env bash
 if [ "$1" = -d ]; then mkdir -p "${@: -1}"; else cp "${@: -2}"; fi
 """
@@ -23,8 +23,8 @@ fi
 """
 IMAGE_STUB = f"""#!/usr/bin/env bash
 mkdir -p "${{KEYS}}"
-[ -e "${{KEYS}}/{INDEXER_KEY}" ] || printf %s "${{WAZUH_INDEXER_KIBANASERVER_PASSWORD}}" >"${{KEYS}}/{INDEXER_KEY}"
-[ -e "${{KEYS}}/{API_KEY}" ] || printf %s "${{WAZUH_MANAGER_WUI_PASSWORD}}" >"${{KEYS}}/{API_KEY}"
+[ -e "${{KEYS}}/{INDEXER_ENTRY}" ] || printf %s "${{WAZUH_INDEXER_KIBANASERVER_PASSWORD}}" >"${{KEYS}}/{INDEXER_ENTRY}"
+[ -e "${{KEYS}}/{API_ENTRY}" ] || printf %s "${{WAZUH_MANAGER_WUI_PASSWORD}}" >"${{KEYS}}/{API_ENTRY}"
 touch "${{CONFIG}}/opensearch_dashboards.keystore"
 echo "started $*"
 """
@@ -93,7 +93,7 @@ class TestTheDashboardKeystoreFollowsTheInventory(unittest.TestCase):
     def test_a_rotated_password_replaces_the_stored_one(self) -> None:
         self._start(indexer="indexer-1", api="api-1")
         self.assertEqual(
-            {INDEXER_KEY: "indexer-2", API_KEY: "api-2"},
+            {INDEXER_ENTRY: "indexer-2", API_ENTRY: "api-2"},
             self._start(indexer="indexer-2", api="api-2"),
         )
 
