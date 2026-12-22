@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from utils.networks.attachments import _coerce_bool
 from utils.networks.audit import IPV6_KEY, STATE_VERIFIED
 from utils.networks.plan import role_ipv6_network
+from utils.networks.sysctl import IPV6_OFF_SYSCTL
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -26,7 +27,6 @@ if TYPE_CHECKING:
 STATE_PATH = f"networks.{IPV6_KEY}.state"
 INDEX_PATH = "networks.local.index"
 FORCE_BRIDGE_PATH = "networks.local.force_bridge"
-IPV6_OFF_SYSCTL = "net.ipv6.conf.all.disable_ipv6"
 
 
 def _verified(
