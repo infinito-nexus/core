@@ -55,7 +55,7 @@ When LiteLLM is usable, `LLM_API_URL`, `LLM_API_KEY` and `LLM_MODEL` point at th
 
 ### Image pin and bump policy
 
-`services.worldmonitor.ref` pins an upstream release tag, declared as `ref_kind: tag`, and the clone fetches exactly that tag at depth 1. Every image the stack builds is tagged with the same ref, so the image tag always matches the clone it was built from. The repository updater moves the `ref` to the newest release tag, which moves the clone and every image tag together.
+`services.worldmonitor.ref` pins an upstream release tag, declared as `ref_kind: tag`, and the clone fetches exactly that tag at depth 1. `services.worldmonitor.ref_commit` binds the tag to the commit it was reviewed at, so a deploy fails instead of building whatever the upstream later retargets the tag to; the updater writes the new commit together with every `ref` bump. Every image the stack builds is tagged with the same ref, so the image tag always matches the clone it was built from. The repository updater moves the `ref` to the newest release tag, which moves the clone and every image tag together.
 
 The `ref` MUST NOT fall behind v2.11.11, the first release that contains upstream commit `29da6a31bd235d37a90bccfa396665ced36c96e0` with the privacy switches below. It also contains `ea3bd5cba6c9ae299b21e49db2762fe02326caff` (first released in v2.11.9): before that commit, `scripts/build-crawlable-corpus.mjs` refused a live-pulse snapshot older than 10 days, measured against the build date, so every pin stopped building 10 days after its snapshot was captured.
 
