@@ -156,7 +156,6 @@ class Sources(Protocol):
         Returns:
             The deploy runs on upstream ``main``, newest first.
         """
-        ...
 
     def release(self, role: str) -> Release:
         """Args:
@@ -165,7 +164,6 @@ class Sources(Protocol):
         Returns:
             The role's release history.
         """
-        ...
 
     def pull_requests(self, role: str) -> list[PullRequest]:
         """Args:
@@ -174,7 +172,6 @@ class Sources(Protocol):
         Returns:
             Merged pull requests touching the role, newest first.
         """
-        ...
 
     def probe(self, url: str) -> Probe:
         """Args:
@@ -183,4 +180,3 @@ class Sources(Protocol):
         Returns:
             The probe's answer at the time of the call.
         """
-        ...
