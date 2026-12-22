@@ -31,8 +31,10 @@ CA = (
 LEAF = (
     "genrsa -out leaf.key 2048",
     "req -new -key leaf.key -out leaf.csr -config leaf.cnf",
-    "x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out leaf.pem "
-    "-days 1 -sha256 -extfile leaf.cnf -extensions",
+    (
+        "x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out leaf.pem "
+        "-days 1 -sha256 -extfile leaf.cnf -extensions"
+    ),
 )
 
 
@@ -78,11 +80,15 @@ def _leaf_inputs(root: Path) -> tuple[str, str]:
         for t in conf_task
         if "ansible.builtin.copy" in t
     )
-    conf = jinja2.Environment(autoescape=True).from_string(content).render(
-        tls_selfsigned_key_bits=2048,
-        tls_selfsigned_subject={"C": "DE", "O": "infinito", "OU": "ci"},
-        _ss_cn=SAN,
-        _ss_san=[SAN],
+    conf = (
+        jinja2.Environment(autoescape=True)
+        .from_string(content)
+        .render(
+            tls_selfsigned_key_bits=2048,
+            tls_selfsigned_subject={"C": "DE", "O": "infinito", "OU": "ci"},
+            _ss_cn=SAN,
+            _ss_san=[SAN],
+        )
     )
     argv = next(
         t["ansible.builtin.command"]["argv"]

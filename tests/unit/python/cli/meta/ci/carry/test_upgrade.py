@@ -16,6 +16,7 @@ from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils.cache.files import PROJECT_ROOT
 from utils.roles.entity.name import entity_name
 
+
 @functools.cache
 def _contract() -> RoleContract:
     return read_contract(str(PROJECT_ROOT / "roles"))

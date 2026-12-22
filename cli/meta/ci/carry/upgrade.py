@@ -71,7 +71,9 @@ def main(argv: list[str] | None = None) -> int:
         description="Print an inventory --vars JSON object with the overrides "
         "of a migration row's upgrade pass merged in.",
     )
-    parser.add_argument("vars", type=json_object, help="the --vars JSON object to extend")
+    parser.add_argument(
+        "vars", type=json_object, help="the --vars JSON object to extend"
+    )
     args = parser.parse_args(argv)
     print(json.dumps(with_upgrade(args.vars), sort_keys=True))
     return 0

@@ -121,9 +121,7 @@ def _verbs(run: dict) -> list[list[str]]:
     Returns:
         The leading words of every call, ``service`` calls with their verb.
     """
-    return [
-        call[:2] if call[0] == "service" else call[:1] for call in run["calls"]
-    ]
+    return [call[:2] if call[0] == "service" else call[:1] for call in run["calls"]]
 
 
 @unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
