@@ -176,11 +176,10 @@ class TestProbe(unittest.TestCase):
             run_main(api)
         self.assertIn("0 credentials", str(exit_.exception))
 
-    def test_an_unset_setting_names_itself_and_where_to_set_it(self) -> None:
+    def test_an_unset_setting_names_itself(self) -> None:
         with self.assertRaises(SystemExit) as exit_:
             load_script(drop=("N8N_MCP_FIXTURE",))
         self.assertIn("N8N_MCP_FIXTURE", str(exit_.exception))
-        self.assertIn("tasks/utils/mcp.yml", str(exit_.exception))
 
 
 if __name__ == "__main__":

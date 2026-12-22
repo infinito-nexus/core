@@ -9,8 +9,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SETTINGS_FILE = "roles/web-app-n8n/tasks/utils/mcp.yml"
-
 
 def setting(name):
     """
@@ -21,11 +19,11 @@ def setting(name):
         The non-empty value.
 
     Raises:
-        SystemExit: when the variable is unset, naming where to set it.
+        SystemExit: when the variable is unset, naming it.
     """
     value = os.environ.get(name)
     if not value:
-        sys.exit(f"FAILED: {name} is unset; set it in {SETTINGS_FILE}")
+        sys.exit(f"FAILED: {name} is unset")
     return value
 
 
