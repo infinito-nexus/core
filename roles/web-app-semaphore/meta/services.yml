@@ -231,10 +231,10 @@ task-runner:
   enabled: true
   custom: true
   name: semaphore-runner
-  opentofu_version: "1.13.12"
-  opentofu_sha256_amd64: febcebe26ebe2929634b30af516666aa37ca41a96d327c05282180e3f135eaa7
+  opentofu_version: "1.13.13"
+  opentofu_sha256_amd64: a3abfbe70027d0fe860b3c47d8fb4cdc7c306a74cc7ffaf1761cd7a99234088f
   opentofu_url_amd64: &semaphore_opentofu_url_amd64 "https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_linux_amd64.tar.gz"
-  opentofu_sha256_arm64: 527353c62e14b9204064511e0b41edf01891e920f4ae916bf729513ac850ddc1
+  opentofu_sha256_arm64: 379df860e3b0961bb78d25762a6ef2b670a461cf40df4da9684221b4d9625a8e
   opentofu_url_arm64: &semaphore_opentofu_url_arm64 "https://github.com/opentofu/opentofu/releases/download/v{version}/tofu_{version}_linux_arm64.tar.gz"
   opentofu_platforms:
     - linux_amd64
