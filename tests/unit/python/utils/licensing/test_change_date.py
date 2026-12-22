@@ -26,9 +26,9 @@ class TestChangeDate(unittest.TestCase):
             path = Path(tmp) / "LICENSE.md"
             path.write_text("A\nChange Date: 2000-01-01\nB\n", encoding="utf-8")
             self.assertTrue(stamp(path, date(2026, 12, 21)))
-            self.assertEqual(
-                path.read_text(encoding="utf-8"), "A\nChange Date: 2030-12-21\nB\n"
-            )
+            with path.open(encoding="utf-8") as handle:
+                stamped = handle.read()
+            self.assertEqual(stamped, "A\nChange Date: 2030-12-21\nB\n")
             self.assertFalse(stamp(path, date(2026, 12, 21)))
 
 

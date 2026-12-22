@@ -5,6 +5,7 @@ import unittest
 from datetime import UTC, datetime
 
 from utils import PROJECT_ROOT
+from utils.cache.files import read_text
 from utils.licensing.change_date import LICENSE_FILE, due, read
 
 
@@ -24,7 +25,7 @@ class TestLicenseChangeDate(unittest.TestCase):
             stamped = _git("log", "-1", "--format=%aI", "--", str(LICENSE_FILE))
             day = datetime.fromisoformat(stamped.stdout.strip()).astimezone(UTC).date()
         self.assertEqual(
-            read((PROJECT_ROOT / LICENSE_FILE).read_text(encoding="utf-8")),
+            read(read_text(str(PROJECT_ROOT / LICENSE_FILE))),
             due(day),
             "LICENSE.md carries a false Change Date; "
             "run: python3 -m utils.licensing.change_date",

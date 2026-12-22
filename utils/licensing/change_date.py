@@ -51,7 +51,8 @@ def stamp(path: Path, day: date) -> bool:
     Returns:
         Whether the file changed.
     """
-    text = path.read_text(encoding="utf-8")
+    with path.open(encoding="utf-8") as handle:
+        text = handle.read()
     read(text)
     new = _LINE.sub(f"Change Date: {due(day).isoformat()}", text)
     if new == text:
@@ -62,4 +63,6 @@ def stamp(path: Path, day: date) -> bool:
 
 if __name__ == "__main__":
     state = "updated" if stamp(LICENSE_FILE, datetime.now(UTC).date()) else "current"
-    print(f"Change Date {state}: {read(LICENSE_FILE.read_text(encoding='utf-8'))}")
+    with LICENSE_FILE.open(encoding="utf-8") as handle:
+        current = handle.read()
+    print(f"Change Date {state}: {read(current)}")
