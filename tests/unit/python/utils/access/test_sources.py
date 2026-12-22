@@ -166,7 +166,7 @@ class TestBuiltinSources(unittest.TestCase):
         for swarm in (False, True):
             docker = lookup_sources(swarm=swarm, tor=False)["docker"]
             self.assertTrue(docker_holds_only_allocated(docker), docker)
-            self.assertTrue(set(ROLE_SUBNETS.values()) <= set(docker))
+            self.assertLessEqual(set(ROLE_SUBNETS.values()), set(docker))
             self.assertTrue(covers(docker, BRIDGE))
             self.assertFalse(covers(docker, "192.168.200.1"))
             self.assertFalse(covers(docker, "192.168.1.20"))
@@ -186,7 +186,7 @@ class TestBuiltinSources(unittest.TestCase):
     def test_an_app_host_derives_the_sources_from_the_edge_host(self) -> None:
         split = lookup_sources(swarm=False, tor=False, split=True)
         self.assertNotIn(WIDE, split["lan"])
-        self.assertTrue(set(ROLE_SUBNETS.values()) <= set(split["docker"]))
+        self.assertLessEqual(set(ROLE_SUBNETS.values()), set(split["docker"]))
         self.assertFalse(covers(split["docker"], "192.168.200.1"))
 
     def test_the_edge_check_catches_a_play_host_derivation(self) -> None:

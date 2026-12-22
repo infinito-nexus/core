@@ -116,7 +116,7 @@ def replace_atomically(path: Path, document: Any) -> None:
     staged = staging(path)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     try:
-        handle = os.open(staged, flags, 0o600 if status else 0o666)
+        handle = os.open(staged, flags, 0o600)
     except FileExistsError as error:
         raise AccessRefusedError(
             f"{staged} is left from an earlier run; remove it and retry"

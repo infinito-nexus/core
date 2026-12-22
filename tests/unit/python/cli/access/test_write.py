@@ -432,15 +432,15 @@ class TestWriteTarget(unittest.TestCase):
         self.assertTrue(link.is_symlink())
         self.assertEqual(self.inventory.snapshot(), before)
 
-    def test_a_new_host_vars_file_gets_the_umask_default(self) -> None:
+    def test_a_new_host_vars_file_is_private_to_its_owner(self) -> None:
         for host in EDGE_HOSTS:
             (self.inventory.host_vars / f"{host}.yml").unlink()
-        umask = os.umask(0o022)
+        umask = os.umask(0o000)
         self.addCleanup(os.umask, umask)
         code, _, _ = self.inventory.run("source", "add", "office", "10.200.0.0/24")
         self.assertEqual(code, 0)
         created = self.inventory.host_vars / f"{EDGE_HOSTS[0]}.yml"
-        self.assertEqual(created.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(created.stat().st_mode & 0o777, 0o600)
 
     def test_a_leftover_on_the_second_host_leaves_the_first_unchanged(self) -> None:
         second = self.inventory.host_vars / f"{EDGE_HOSTS[1]}.yml"

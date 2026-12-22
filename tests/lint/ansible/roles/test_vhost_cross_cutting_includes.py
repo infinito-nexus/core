@@ -518,7 +518,7 @@ class TestVhostCrossCuttingIncludes(unittest.TestCase):
         self.assertEqual(servers_without_the_slot(path, plus_slot), [])
 
     def test_the_matrix_synapse_servers_are_scanned(self) -> None:
-        self.assertTrue(set(EXTRA_SERVER_TEMPLATES) <= set(SLOT_SCANNED))
+        self.assertLessEqual(set(EXTRA_SERVER_TEMPLATES), set(SLOT_SCANNED))
         self.assertTrue(all(path.is_file() for path in EXTRA_SERVER_TEMPLATES))
 
     def test_the_overrides_are_found(self) -> None:

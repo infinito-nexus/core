@@ -43,15 +43,14 @@ def _include(role: str) -> dict:
         task
         for task in tasks
         if "include_tasks" in task
-        and Template(str(task["include_tasks"])).render(lookup) == str(CAP_FILE)
+        and Template(str(task["include_tasks"]), autoescape=True).render(lookup)
+        == str(CAP_FILE)
     )
 
 
 class TestRetentionCap(unittest.TestCase):
     def test_the_shipped_journal_is_admitted(self):
-        self.assertTrue(
-            _admits(JOURNAL["max_retention_sec"], JOURNAL["max_file_sec"])
-        )
+        self.assertTrue(_admits(JOURNAL["max_retention_sec"], JOURNAL["max_file_sec"]))
 
     def test_a_journal_that_outlives_the_cap_by_its_archive_interval_is_refused(
         self,
@@ -79,5 +78,10 @@ class TestRetentionCap(unittest.TestCase):
             with self.subTest(role):
                 cap = _include(role)["vars"]["journal_retention_cap_sec"]
                 self.assertEqual(
-                    int(Template(cap).render(AI_AUDIT_RETENTION_SEC=AUDIT)), AUDIT
+                    int(
+                        Template(cap, autoescape=True).render(
+                            AI_AUDIT_RETENTION_SEC=AUDIT
+                        )
+                    ),
+                    AUDIT,
                 )

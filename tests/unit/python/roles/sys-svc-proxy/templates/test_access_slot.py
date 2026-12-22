@@ -199,7 +199,9 @@ class TestProxySlot(unittest.TestCase):
                 render(SLOT, lookup, front_proxy_vhost={"key": "default"})
             )
         )
-        self.assertTrue({"access_server_guard", "access_refused_language"} <= declared)
+        self.assertLessEqual(
+            {"access_server_guard", "access_refused_language"}, declared
+        )
         self.assertTrue(assigned)
         self.assertEqual(assigned & declared, set())
 
