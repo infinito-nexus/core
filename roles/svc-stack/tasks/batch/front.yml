@@ -8,7 +8,7 @@
     fail_msg: "svc-stack resolved no consumer: include it from the consumer role's own tasks."
     quiet: true
 
-- name: "🌐 For '{{ stack_batch_consumer }}': serve its vhosts through the shared OpenResty"
+- name: "🌐 Serve the vhosts of '{{ stack_batch_consumer }}' through the shared OpenResty"
   when:
     - lookup('config', stack_batch_consumer, 'services.openresty.enabled', false) | bool
     - lookup('config', stack_batch_consumer, 'services.openresty.shared', false) | bool
