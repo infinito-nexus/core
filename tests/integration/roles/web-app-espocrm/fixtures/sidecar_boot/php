@@ -1,0 +1,6 @@
+#!/bin/sh
+# Param: $SIDECAR_TAG - name the stub writes into the trace
+# Param: $TRACE - file the stub appends its call line to
+# Param: $PHP_SECONDS - how long the stub keeps running
+printf '%s php %s\n' "$SIDECAR_TAG" "$*" >>"$TRACE"
+sleep "$PHP_SECONDS"
