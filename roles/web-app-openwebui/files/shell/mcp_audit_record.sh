@@ -21,15 +21,15 @@ else
 fi
 
 needle="\"consumer\":\"${CONSUMER}\""
+out=""
 
-while :; do
-	if out="$(timeout 60 "${log[@]}" 2>&1)" && grep -qF -- "${needle}" <<<"${out}"; then
+while remaining=$((BUDGET - SECONDS)) && [ "${remaining}" -gt 0 ]; do
+	if out="$(timeout "${remaining}" "${log[@]}" 2>&1)" && grep -qF -- "${needle}" <<<"${out}"; then
 		echo "OK ${SERVICE} audited a tool call of ${CONSUMER} since ${SINCE}"
 		exit 0
 	fi
-	if [ "${SECONDS}" -ge "${BUDGET}" ]; then
-		echo "no audit record of ${SERVICE} since ${SINCE} names ${CONSUMER}; last log read: $(tail -n 3 <<<"${out}")" >&2
-		exit 1
-	fi
-	sleep "${SLEEP_SECONDS}"
+	sleep "$((remaining < SLEEP_SECONDS ? remaining : SLEEP_SECONDS))"
 done
+
+echo "no audit record of ${SERVICE} since ${SINCE} names ${CONSUMER}; last log read: $(tail -n 3 <<<"${out}")" >&2
+exit 1

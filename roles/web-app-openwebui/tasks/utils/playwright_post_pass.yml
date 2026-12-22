@@ -5,7 +5,7 @@
     _openwebui_audit: "{{ lookup('mcp_ui_audit_target') }}"
   when: _openwebui_audit.provider | length > 0
   block:
-    - name: 🔍 Read the audit target's adapter log for a record naming Open WebUI since the pass started
+    - name: 🔍 Read the audit target's adapter log for a record naming Open WebUI
       ansible.builtin.script: "{{ lookup('path_absolute', 'roles/web-app-openwebui/files/shell/mcp_audit_record.sh') }}"
       environment:
         SINCE: "{{ playwright_pass_started }}"
