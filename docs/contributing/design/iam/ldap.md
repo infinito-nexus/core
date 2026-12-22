@@ -32,6 +32,10 @@ Rules:
   individual `INFINITO_DOMAIN`, `PORT`, and protocol parts is forbidden because the
   helper variables in [12_ldap.yml](../../../../group_vars/all/12_ldap.yml)
   already pick the correct scheme based on Docker-network availability.
+- Every client MUST bind before its first search: OpenLDAP answers no read of
+  the data backend before a sign-in. A host-side program on `SOCKET_URI` binds
+  with SASL EXTERNAL and stores no password, an application binds as the
+  account that signs in or as the data administrator.
 - The data administrator DN MUST be used for adding, modifying, and removing
   users, groups, and roles. The configuration administrator DN MUST be used
   only for schema and overlay changes pushed via `ldapi:///`.
