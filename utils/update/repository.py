@@ -395,7 +395,9 @@ def update_config_refs(config_path: Path, line_to_new_ref: dict[int, str]) -> bo
     return changed
 
 
-def _rewrite_ref_line(lines: list[str], idx: int, new_ref: str, dropped: set[int]) -> bool:
+def _rewrite_ref_line(
+    lines: list[str], idx: int, new_ref: str, dropped: set[int]
+) -> bool:
     """Args:
         lines: the file's lines with their line breaks, edited in place.
         idx: 0-based index of the ``ref:`` line to rewrite.
@@ -412,8 +414,7 @@ def _rewrite_ref_line(lines: list[str], idx: int, new_ref: str, dropped: set[int
     suffix = match.group("suffix")
     if is_commit_sha(match.group("value")) and not is_commit_sha(new_ref):
         suffix = rolling.drop_marker(suffix)
-        if suffix == match.group("suffix"):
-            dropped |= _retire_marker_above(lines, idx)
+        dropped |= _retire_marker_above(lines, idx)
     rebuilt = f"{match.group('prefix')}{quote}{new_ref}{quote}{suffix}"
     if lines[idx].endswith("\n"):
         rebuilt += "\n"
@@ -428,12 +429,13 @@ def _retire_marker_above(lines: list[str], idx: int) -> set[int]:
 
     Returns:
         The index of the nearest non-empty line above when it held nothing
-        but the rolling marker and must go, else nothing.
+        but the rolling marker and must go, else nothing. Only a comment line
+        is edited: a data line's marker declares that line's own pin too.
     """
     above = idx - 1
     while above >= 0 and not lines[above].strip():
         above -= 1
-    if above < 0:
+    if above < 0 or not lines[above].lstrip().startswith("#"):
         return set()
     body = lines[above].rstrip("\n")
     retired = rolling.drop_marker(body)

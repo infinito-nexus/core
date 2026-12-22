@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
-from utils.annotations.suppress import is_suppressed_at, marker_reason
+from utils.annotations.suppress import is_suppressed_at, marker_reason, rules_on_line
 from utils.cache.files import read_text
 from utils.update.base import is_semver, version_flavor
 
@@ -89,9 +89,12 @@ def drop_marker(line: str) -> str:
     Returns:
         *line* without a comment whose marker names this rule alone, so a pin
         that reached a release stops being declared rolling; a comment that
-        names further rules is kept.
+        names further rules, in its list or in a later marker, is kept.
     """
-    return _SOLE_MARKER.sub("", line, count=1)
+    match = _SOLE_MARKER.search(line)
+    if match is None or rules_on_line(match.group(0)) != {RULE}:
+        return line
+    return line[: match.start()]
 
 
 def require(pins: str) -> str:

@@ -72,6 +72,29 @@ class TestDeclaredReason(unittest.TestCase):
         )
 
 
+class TestDropMarker(unittest.TestCase):
+    def test_only_a_comment_naming_rolling_alone_is_dropped(self) -> None:
+        self.assertEqual(
+            [
+                rolling.drop_marker(line)
+                for line in (
+                    "ref: v1 # nocheck: rolling -- follows tip",
+                    "ref: v1 # nocheck: rolling, url -- shared",
+                    "ref: v1 # nocheck: rolling -- tip # nocheck: url -- probes",
+                    "ref: v1 # nocheck: url -- probes # nocheck: rolling -- tip",
+                    "ref: v1 # nocheck: rolling-x -- other rule",
+                )
+            ],
+            [
+                "ref: v1",
+                "ref: v1 # nocheck: rolling, url -- shared",
+                "ref: v1 # nocheck: rolling -- tip # nocheck: url -- probes",
+                "ref: v1 # nocheck: url -- probes",
+                "ref: v1 # nocheck: rolling-x -- other rule",
+            ],
+        )
+
+
 class TestSelected(unittest.TestCase):
     def test_each_mode_keeps_only_its_own_pins(self) -> None:
         self.assertEqual(

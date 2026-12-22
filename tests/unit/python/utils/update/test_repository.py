@@ -188,6 +188,24 @@ plugin-b:
                 "  ref: v3.0.0 # nocheck: rolling, repository-version -- held\n",
             )
 
+    def test_a_released_pin_retires_both_markers_but_not_a_data_line_one(self) -> None:
+        old = "a" * 40
+        marker = "# nocheck: rolling -- follows the default branch tip"
+        image = "  version: latest # nocheck: rolling -- follows upstream\n"
+        original = (
+            f"both:\n  {marker}\n  ref: {old} {marker}\ndata:\n{image}  ref: {old}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "services.yml"
+            config_path.write_text(original, encoding="utf-8")
+
+            update_config_refs(config_path, {3: "v1.0.0", 6: "v2.0.0"})
+
+            self.assertEqual(
+                read_text(str(config_path)),
+                f"both:\n  ref: v1.0.0\ndata:\n{image}  ref: v2.0.0\n",
+            )
+
     def test_skips_out_of_range_line_numbers(self) -> None:
         original = "  ref: v1.0.0\n"
         with tempfile.TemporaryDirectory() as tmpdir:
