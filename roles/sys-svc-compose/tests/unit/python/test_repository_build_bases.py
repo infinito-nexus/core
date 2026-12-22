@@ -30,6 +30,13 @@ def _index(module: str) -> int:
     return next(index for index, task in enumerate(TASKS) if module in task)
 
 
+BASES_CHECK = next(
+    task
+    for task in TASKS
+    if ASSERT in task and "compose_repository_foreign_bases" in task.get("vars", {})
+)
+
+
 def _environment() -> ImmutableSandboxedEnvironment:
     env = ImmutableSandboxedEnvironment(undefined=StrictUndefined)
     env.filters.update(CoreFilters().filters())
@@ -61,7 +68,7 @@ def foreign_bases(texts: list[str], bases: dict[str, str]) -> list[str]:
     Returns:
         The ``FROM`` references the guard refuses.
     """
-    check = TASKS[_index(ASSERT)]
+    check = BASES_CHECK
     reads = {
         "results": [
             {"content": base64.b64encode(text.encode()).decode()} for text in texts
@@ -75,7 +82,7 @@ def foreign_bases(texts: list[str], bases: dict[str, str]) -> list[str]:
 
 
 def guard_passes(texts: list[str], bases: dict[str, str]) -> bool:
-    check = TASKS[_index(ASSERT)]
+    check = BASES_CHECK
     return bool(
         _evaluate(
             check[ASSERT]["that"],
@@ -97,7 +104,7 @@ class TestRepositoryBuildBases(unittest.TestCase):
         )
 
     def test_only_a_consumer_declaring_dockerfiles_is_checked(self):
-        when = TASKS[_index(ASSERT)]["when"]
+        when = BASES_CHECK["when"]
         self.assertFalse(_evaluate(when, compose_repository_dockerfiles={}))
         self.assertTrue(_evaluate(when, compose_repository_dockerfiles=DOCKERFILES))
         self.assertEqual(
@@ -119,7 +126,7 @@ class TestRepositoryBuildBases(unittest.TestCase):
                 self.assertFalse(guard_passes(texts, BASES))
 
     def test_the_failure_names_the_offender_and_the_declared_bases(self):
-        message = _environment().from_string(TASKS[_index(ASSERT)][ASSERT]["fail_msg"])
+        message = _environment().from_string(BASES_CHECK[ASSERT]["fail_msg"])
         rendered = message.render(
             compose_repository_foreign_bases=foreign_bases([f"FROM {MOVED}\n"], BASES),
             compose_repository_bases=BASES,
