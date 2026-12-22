@@ -1,5 +1,5 @@
-name: "🧹 Close failed update PRs"
-run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🧹 Update garbage collector${{ inputs.dry_run && ' (dry run)' || '' }}"
+name: "🧹 Superseded update PRs"
+run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🧹 Close superseded update PRs${{ inputs.dry_run && ' (dry run)' || '' }}"
 
 on:
   schedule:
@@ -27,12 +27,13 @@ permissions: {}
 
 jobs:
   collect:
-    name: 🧹 Close older update PRs whose CI failed entirely
+    name: 🧹 Close older update PRs a newer one supersedes
     if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     environment: auto-merge
     permissions:
+      actions: read
       contents: read
     steps:
       - name: ⬇️ Checkout
@@ -52,14 +53,17 @@ jobs:
         with:
           client-id: ${{ secrets.MERGE_APP_CLIENT_ID }} # nocheck: coding.workflow-lint -- client-id is the v3 input cron-update.yml uses too
           private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
-          permission-actions: read
           permission-contents: read
           permission-pull-requests: write
 
       - name: 🧹 Collect
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          RUNS_GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPOSITORY: ${{ github.repository }}
           APP_LOGIN: infinito-nexus-updater[bot]
+          COLLECTOR_LOGIN: ${{ steps.app-token.outputs.app-slug }}[bot]
+          BASE_MERGE: ${{ vars.CI_ENABLE_AUTO_BASE_MERGE == 'true' }}
           DRY_RUN: ${{ inputs.dry_run == true }}
+          CONFIRMED: any
         run: bash scripts/github/update/gc.sh
