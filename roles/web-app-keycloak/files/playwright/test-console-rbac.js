@@ -58,6 +58,7 @@ async function userId(request, token, username) {
 }
 
 const joinedGroups = new Set();
+const deploymentGroups = new Map();
 
 async function leaveJoinedGroups(request) {
   for (const groupPath of joinedGroups) {
@@ -69,6 +70,7 @@ async function leaveJoinedGroups(request) {
       superAdminPassword,
       groupPath,
       biberUsername,
+      { keep: deploymentGroups },
     );
     joinedGroups.delete(groupPath);
   }

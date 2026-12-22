@@ -58,6 +58,9 @@
  *     groups the leave dropped besides `groupPath` are joined back, also
  *     after a failed leave, and every rejoin is attempted before one error
  *     names each failed leave or rejoin (throws on lookup failure too).
+ *     `opts.keep` is a Map of group id to path the call fills with these other
+ *     memberships; a caller that passes the same Map to a repeated leave gets
+ *     back what a leave cut off halfway dropped.
  *
  *   `keycloakAdminSetUserAttributes(request, keycloakBaseUrl, realmName, username, attributes, adminUsername, adminPassword, opts)`
  *     Writes user attributes and returns their previous values for a restore.
@@ -495,7 +498,9 @@ async function keycloakRemoveUserFromGroupViaRest(
     }
   };
 
-  const before = await memberships();
+  const keep = opts.keep ?? new Map();
+  for (const group of await memberships()) keep.set(group.id, group.path);
+  keep.delete(groupId);
   const failures = [];
   const leaveFailure = await attempt(`leave ${groupPath}`, () =>
     apiFetchOnion(request, `${membershipUrl}/${groupId}`, { method: "DELETE", headers }),
@@ -504,9 +509,9 @@ async function keycloakRemoveUserFromGroupViaRest(
 
   // Keycloak 26.8.2 GroupLDAPStorageMapper.leaveGroup drops the same-named role group of every app, even on a leave that then fails (roles/web-app-keycloak/README.md, LDAP group leave); joins do not cascade, so every collateral membership is joined back.
   const kept = new Set((await memberships().catch(() => [])).map((group) => group.id));
-  for (const group of before.filter((entry) => entry.id !== groupId && !kept.has(entry.id))) {
-    const rejoinFailure = await attempt(`rejoin ${group.path}`, () =>
-      apiFetchOnion(request, `${membershipUrl}/${group.id}`, { method: "PUT", headers }),
+  for (const [id, path] of [...keep].filter(([known]) => !kept.has(known))) {
+    const rejoinFailure = await attempt(`rejoin ${path}`, () =>
+      apiFetchOnion(request, `${membershipUrl}/${id}`, { method: "PUT", headers }),
     );
     if (rejoinFailure) failures.push(rejoinFailure);
   }

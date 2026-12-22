@@ -13,6 +13,7 @@ const USER_MANAGER = "/console/user-manager";
 const AUDITOR = "/console/auditor";
 const IMPERSONATOR = "/console/impersonator";
 const OTHER_APP = "/roles/web-app-nextcloud/user";
+const OTHER_AUDITOR = "/roles/web-app-grafana/auditor";
 const LOST = "apiRequestContext.fetch: Proxy connection timed out\nCall log:\n  - Authorization: Bearer probe-token";
 const CLOSED = "apiRequestContext.fetch: Target page, context or browser has been closed";
 const FIRST_TEST = "biber without a console role";
@@ -63,21 +64,25 @@ function deferred() {
  *   held: paths of the groups biber is in, changed by every join and leave.
  *
  * Returns:
- *   The realm as a function from a request, as `<method> <path>`, and its options to the response. Biber's token opens what his groups grant, every other token opens all.
+ *   The realm as a function from a request, as `<method> <path>`, and its options to the response. Biber's token opens what his groups grant, every other token opens all. A leave drops every group of the same name, as Keycloak 26.8.2 does for LDAP role groups.
  */
 function realm(held) {
   const grant = (token, groups) => {
     const allowed = token !== "Bearer biber" || groups.some((group) => held.has(group));
     return allowed ? response({ redirect: "/realms/main/account" }) : response(null, 403);
   };
-  const change = (verb) => (token, group) => {
-    held[verb](group);
+  const join = (token, group) => {
+    held.add(group);
+    return response(null, 204);
+  };
+  const leave = (token, group) => {
+    for (const other of [...held]) if (path.posix.basename(other) === path.posix.basename(group)) held.delete(other);
     return response(null, 204);
   };
   const routes = [
     [/^GET \/users\/biber\/groups\?/, () => response([...held].map((group) => ({ id: group, path: group })))],
-    [/^PUT \/users\/biber\/groups\/(.+)$/, change("add")],
-    [/^DELETE \/users\/biber\/groups\/(.+)$/, change("delete")],
+    [/^PUT \/users\/biber\/groups\/(.+)$/, join],
+    [/^DELETE \/users\/biber\/groups\/(.+)$/, leave],
     [/^GET \/group-by-path(\/.+)$/, (token, group) => response({ id: group })],
     [/^GET \/users\?username=([^&]+)/, (token, name) => response([{ id: name, username: name }])],
     [/^GET \/users\?max=/, (token) => grant(token, [USER_MANAGER, AUDITOR, IMPERSONATOR])],
@@ -304,4 +309,16 @@ test("a cleanup that hangs ends at its deadline, and afterAll leaves the group",
   outage.recover();
   await afterAll();
   assert.deepEqual([...held], []);
+});
+
+test("another app's auditor group that a leave cut off halfway dropped is joined back by the next leave", BOUNDED, async () => {
+  const outage = outageAfter(`DELETE /users/biber/groups/${AUDITOR}`, hang);
+  const { browser, held } = platform([OTHER_AUDITOR], outage.transport);
+  const { run, afterAll } = worker(browser);
+  await run("auditor");
+  assert.deepEqual([...held], []);
+
+  outage.recover();
+  await afterAll();
+  assert.deepEqual([...held], [OTHER_AUDITOR]);
 });
