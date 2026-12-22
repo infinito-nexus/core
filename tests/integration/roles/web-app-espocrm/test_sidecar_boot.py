@@ -83,7 +83,8 @@ class TestSidecarBoot(unittest.TestCase):
         return process
 
     def _lines(self) -> list[str]:
-        return self.trace.read_text().splitlines()
+        with self.trace.open() as trace:
+            return trace.read().splitlines()
 
     def _wait_for(self, line: str) -> None:
         deadline = time.monotonic() + 10
