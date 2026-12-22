@@ -37,7 +37,9 @@ class TestEntryLinks(unittest.TestCase):
         )
 
     def test_empty_while_the_legal_role_is_not_deployed(self):
-        self.assertEqual(entry_links({"imprint": "", "privacy": ""}, "x.example.org"), [])
+        self.assertEqual(
+            entry_links({"imprint": "", "privacy": ""}, "x.example.org"), []
+        )
 
 
 class TestRedirects(unittest.TestCase):
@@ -63,7 +65,7 @@ class TestRedirects(unittest.TestCase):
 
 
 class TestUnlinkedSites(unittest.TestCase):
-    DEPLOYED = ["web-svc-legal", "web-app-gitea", "web-app-chat"]
+    DEPLOYED = ("web-svc-legal", "web-app-gitea", "web-app-chat")
 
     def test_sites_with_a_native_entry_pass(self):
         self.assertEqual(unlinked_sites(applications(), self.DEPLOYED, DOMAINS), [])
@@ -85,7 +87,9 @@ class TestUnlinkedSites(unittest.TestCase):
 
     def test_undeployed_site_is_not_checked(self):
         self.assertEqual(
-            unlinked_sites(_with_route_none(), ["web-svc-legal", "web-app-gitea"], DOMAINS),
+            unlinked_sites(
+                _with_route_none(), ["web-svc-legal", "web-app-gitea"], DOMAINS
+            ),
             [],
         )
 

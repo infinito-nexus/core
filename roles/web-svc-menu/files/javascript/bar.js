@@ -66,10 +66,10 @@
   }
 
   function startFolded(storage, roleFolded) {
-    let stored = null;
+    let stored;
     try {
       stored = storage.getItem(FOLD_KEY);
-    } catch (error) {
+    } catch {
       stored = null;
     }
     if (stored === "1") return true;
@@ -80,7 +80,7 @@
   function rememberFolded(storage, folded) {
     try {
       storage.setItem(FOLD_KEY, folded ? "1" : "0");
-    } catch (error) {
+    } catch {
       return false;
     }
     return true;

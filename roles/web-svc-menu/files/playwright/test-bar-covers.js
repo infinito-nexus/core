@@ -59,7 +59,7 @@ function register() {
     }
     expect(
       findings,
-      "set services.menu.folded: true for these roles or move the control:\n" + findings.join("\n"),
+      `set services.menu.folded: true for these roles or move the control:\n${findings.join("\n")}`,
     ).toEqual([]);
   });
 }

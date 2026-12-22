@@ -30,7 +30,9 @@ def _documents():
 
 def _page(document):
     environment = Environment(
-        loader=FileSystemLoader(str(TEMPLATES)), undefined=StrictUndefined
+        loader=FileSystemLoader(str(TEMPLATES)),
+        undefined=StrictUndefined,
+        autoescape=True,
     )
     return environment.get_template("page.html.j2").render(legal_document=document)
 
@@ -57,7 +59,9 @@ class TestPagesWithTheShippedCatalog(unittest.TestCase):
 
     def test_page_escapes_declared_values(self):
         document = copy.deepcopy(self.documents["licences"]["de"])
-        document["sections"][0]["blocks"].append({"kind": "p", "text": "<script>x</script>"})
+        document["sections"][0]["blocks"].append(
+            {"kind": "p", "text": "<script>x</script>"}
+        )
         markup = _page(document)
         self.assertNotIn("<script>x</script>", markup)
         self.assertIn(html.escape("<script>x</script>"), markup)
@@ -65,7 +69,10 @@ class TestPagesWithTheShippedCatalog(unittest.TestCase):
     def test_site_section_is_addressable_by_its_domain(self):
         markup = _page(self.documents["privacy"]["de"])
         self.assertIn('id="git.example.org"', markup)
-        self.assertIn('<div id="infinito-consent-settings"></div>', _page(self.documents["cookies"]["de"]))
+        self.assertIn(
+            '<div id="infinito-consent-settings"></div>',
+            _page(self.documents["cookies"]["de"]),
+        )
 
 
 if __name__ == "__main__":

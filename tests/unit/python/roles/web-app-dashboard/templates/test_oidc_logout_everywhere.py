@@ -38,7 +38,10 @@ def _services(path: str):
 
 
 def _lookup(name, *args, **_kwargs):
-    if name == "config" and args[1] in ("services.tor.enabled", "services.dashboard.enabled"):
+    if name == "config" and args[1] in (
+        "services.tor.enabled",
+        "services.dashboard.enabled",
+    ):
         return False
     if name == "config" and args[1] == "services.sso.oidc.logout_everywhere":
         return _services(args[1])
@@ -110,10 +113,13 @@ def _dashboard_menu() -> list[dict]:
         The dashboard entries of the menu definition of ``web-svc-menu``, as
         ``tasks/_instance_config.yml`` resolves them before the header renders.
     """
-    rendered = Environment(undefined=StrictUndefined).from_string(
-        read_text(str(MENU_DEFINITION))
-    )
-    entries = load_yaml_str(rendered.render(**_context(), group_names=list(DEPLOYED)))["menu"]["entries"]
+    rendered = Environment(
+        undefined=StrictUndefined,
+        autoescape=select_autoescape(default_for_string=False),
+    ).from_string(read_text(str(MENU_DEFINITION)))
+    entries = load_yaml_str(rendered.render(**_context(), group_names=list(DEPLOYED)))[
+        "menu"
+    ]["entries"]
     return resolve(
         entries,
         MenuScope(

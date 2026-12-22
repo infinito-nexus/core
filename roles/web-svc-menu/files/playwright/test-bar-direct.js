@@ -31,7 +31,7 @@ function register() {
         const host = new URL(page.url()).hostname;
         await expect(privacy, `${target.id}: the privacy entry leads to this site's section`).toHaveAttribute(
           "href",
-          new RegExp(`#${host.replace(/[.]/g, "\\.")}$`),
+          new RegExp(`#${host.replace(/[\\.]/g, "\\$&")}$`),
         );
       }
     }

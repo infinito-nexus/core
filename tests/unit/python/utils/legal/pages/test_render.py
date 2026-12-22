@@ -20,6 +20,13 @@ class _Words(dict):
         super().__init__()
         self.lang = lang
 
+    def __eq__(self, other):
+        return (
+            isinstance(other, _Words)
+            and other.lang == self.lang
+            and super().__eq__(other)
+        )
+
     def __contains__(self, key):
         return True
 

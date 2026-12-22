@@ -56,8 +56,10 @@ class TestDeclarationProblems(unittest.TestCase):
         self.assertEqual(
             declaration_problems(self.role, VOCABULARY),
             [
-                "web-app-demo: native_entry: a role with a web face must "
-                "declare its route"
+                (
+                    "web-app-demo: native_entry: a role with a web face must "
+                    "declare its route"
+                )
             ],
         )
 

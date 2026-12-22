@@ -31,8 +31,10 @@ class TestSchema(unittest.TestCase):
         self.assertEqual(
             validate(declaration, VOCABULARY, True),
             [
-                "processing[1].recipients: must be a list, `[]` when there is "
-                "nothing to declare"
+                (
+                    "processing[1].recipients: must be a list, `[]` when there is "
+                    "nothing to declare"
+                )
             ],
         )
 
@@ -58,7 +60,9 @@ class TestMerged(unittest.TestCase):
         processing = resolved["svc-ai-demo"]["processing"]
         self.assertEqual(processing[1]["recipients"], [OPENAI])
         self.assertEqual(processing[0]["recipients"], [])
-        self.assertEqual(roles["svc-ai-demo"]["processing"][1]["recipients"], "instance")
+        self.assertEqual(
+            roles["svc-ai-demo"]["processing"][1]["recipients"], "instance"
+        )
 
     def test_a_missing_declaration_names_the_key(self):
         with self.assertRaisesRegex(KeyError, KEY):
