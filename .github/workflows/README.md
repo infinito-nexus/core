@@ -9,7 +9,7 @@ inputs and descriptions: [workflows.md](../../docs/contributing/tools/github/act
 
 ```mermaid
 flowchart TB
-    push["push: main, feature/**, hotfix/**, fix/**"] --> epl["entry-push-latest.yml"]
+    push["push: main, feature/**, fix/**"] --> epl["entry-push-latest.yml"]
     pr["pull_request: opened, synchronize, reopened, ready_for_review"] --> eprc["entry-pr-change-orchestrate.yml"]
     dispatch["workflow_dispatch"] --> eman["entry-manual-steer.yml"]
 
@@ -430,9 +430,16 @@ one, so a run whose only live job is theirs stays outside the entry's group and
 waits for the fallback.
 
 The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on every
-matrix axis: `mode`, `tor`, `distro`, `filesystem`, `apps` and `variant`. One
-deployment runs at a time across all branches; an identical one from another
-run queues behind it (`queue: max`), and a cancel removes a queued one.
+matrix axis: `mode`, `network`, `distro`, `filesystem`, `apps` and `variant`.
+The workspace, agents-local and agents-saas jobs hold the same kind of group on
+their own axes. Each key ends in a scope that the repository variable
+`CI_CONCURRENCY_SCOPE` sets: by default the pull request number, else the ref,
+so an identical deployment from another run of the same pull request or branch
+queues behind it (`queue: max`) while other pull requests and branches run in
+parallel; `repo` serializes it across all of them. The number matters for
+`pull_request_target`, whose ref is always `refs/heads/main`, so fork pull
+requests would otherwise share one group with `main`. A cancel removes a
+queued one.
 
 On `pull_request` and `pull_request_target` the deploy and workspace matrices
 run `fail-fast`: the first failed row cancels its siblings in that matrix. Push
@@ -450,6 +457,7 @@ flowchart TB
     daily["schedule: daily 00:00 UTC"] --> mirrorall["cron-images-mirror-all.yml"]
     daily --> stale["cron-cleanup-stale.yml"]
     daily --> relhighest["cron-release-highest.yml"]
+    daily -- "rolling pins" --> updatewf
     weekly["schedule: weekly Sat 00:00 UTC"] --> updatewf["cron-update.yml"]
     weekly --> cleanupci["cron-images-cleanup-ci.yml"]
     weeklymon["schedule: weekly Mon 00:00 UTC"] --> scorecard["cron-security-scorecard.yml"]

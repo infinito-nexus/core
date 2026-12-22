@@ -10,7 +10,7 @@ import unittest.mock as mock
 from pathlib import Path
 
 from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_META_SERVICES
-from utils.update import repository, upstream
+from utils.update import repository, rolling, upstream
 from utils.update import source as module
 
 SERVICES = """\
@@ -224,6 +224,27 @@ class TestOutdated(unittest.TestCase):
             self.assertEqual(module.outdated([self._entry(root)], root), [])
 
 
+class TestRollingSplit(unittest.TestCase):
+    def _moved(self, pins: str) -> list[str]:
+        root = _repo(
+            SERVICES.replace(
+                "  app_version: 2.0.0\n",
+                "  app_version: 2.0.0 # nocheck: rolling -- release branch tip\n",
+            )
+        )
+        with (
+            mock.patch.object(module, "manifest_exists", return_value=True),
+            mock.patch.object(module, "candidates", return_value=["2.1.0", "1.2.4"]),
+        ):
+            return sorted(u.entry.key for u in module.find_outdated_updates(root, pins))
+
+    def test_each_run_moves_only_the_pins_of_its_mode(self) -> None:
+        self.assertEqual(
+            (self._moved(rolling.FIXED), self._moved(rolling.ROLLING)),
+            (["version"], ["app_version"]),
+        )
+
+
 class TestSuppressions(unittest.TestCase):
     def test_a_moved_version_drops_its_image_tag_suppressions_and_every_pin_moves(
         self,
@@ -426,7 +447,7 @@ class TestAddons(unittest.TestCase):
     def test_an_addon_pin_moves_together_with_the_archive_that_carries_it(self) -> None:
         root = _addon_repo({"released": ADDONS["released"]})
         with mock.patch.object(module, "candidates", return_value=["v1.3.0"]):
-            updates = module.find_outdated_updates(root)
+            updates = module.find_outdated_updates(root, rolling.FIXED)
         module.apply_updates(updates)
 
         addon = (
@@ -449,7 +470,7 @@ class TestAddons(unittest.TestCase):
             }
         )
         with mock.patch.object(module, "candidates", return_value=["v2.0.0"]):
-            module.apply_updates(module.find_outdated_updates(root))
+            module.apply_updates(module.find_outdated_updates(root, rolling.FIXED))
 
         directory = root / "roles" / "web-app-example" / ROLE_DIR_META_ADDONS
         prefixed_path = directory / "prefixed.yml"

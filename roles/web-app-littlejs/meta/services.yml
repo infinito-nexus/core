@@ -49,7 +49,7 @@ littlejs:
     swarm:
       enabled: true
   repository: https://github.com/KilledByAPixel/LittleJS.git
-  ref: main
+  ref: main # nocheck: rolling -- branch checkout, follows the branch tip
   ref_kind: branch
   image: nginx
   version: 1.31.11-alpine
