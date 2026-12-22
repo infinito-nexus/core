@@ -33,6 +33,14 @@
       uplink {{ network_ipv6_forwarding_uplink or '-' }}
       accept_ra={{ network_ipv6_forwarding_accept_ra or '-' }}
 
+- name: "📁 Create the drop-in directory of the IPv6 forwarding file"
+  ansible.builtin.file:
+    path: "{{ NETWORK_IPV6_FORWARDING_SYSCTL_FILE | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ NETWORK_IPV6_FORWARDING_SYSCTL_DIR_MODE }}"
+
 - name: "🔀 Keep the SLAAC uplink's RA routes before forwarding purges them"
   ansible.posix.sysctl:
     name: "net.ipv6.conf.{{ network_ipv6_forwarding_uplink }}.accept_ra"
