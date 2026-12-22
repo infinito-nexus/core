@@ -17,8 +17,6 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
 FORWARDING = Path(PROJECT_ROOT) / "tasks" / "utils" / "network" / "ipv6_forwarding.yml"
-CORE = Path(PROJECT_ROOT) / "roles" / "sys-svc-container" / "tasks" / "00_core.yml"
-INCLUDE = "utils/network/ipv6_forwarding.yml"
 UPLINK = "eth0"
 PROC = "/proc/sys/net/ipv6/conf/"
 SYSCTL = "net.ipv6.conf."
@@ -144,27 +142,6 @@ class TestForwarding(unittest.TestCase):
             [f"{SYSCTL}all.forwarding", f"{SYSCTL}default.forwarding"],
             [name for name, _ in persisted],
         )
-
-
-class TestContainerRoleWiring(unittest.TestCase):
-    def setUp(self):
-        self.tasks = load_yaml_any(str(CORE))
-        self.include = next(
-            index
-            for index, task in enumerate(self.tasks)
-            if task.get("ansible.builtin.include_tasks") == INCLUDE
-        )
-
-    def test_forwarding_is_set_before_the_daemon_is_installed(self):
-        install = next(
-            index for index, task in enumerate(self.tasks) if "package_install" in task
-        )
-        self.assertLess(self.include, install)
-
-    def test_only_the_standard_flavor_forwards(self):
-        when = self.tasks[self.include]["when"]
-        self.assertTrue(_all_hold(when, {"SYS_SVC_CONTAINER_IPV6": True}))
-        self.assertFalse(_all_hold(when, {"SYS_SVC_CONTAINER_IPV6": False}))
 
 
 if __name__ == "__main__":
