@@ -6,6 +6,15 @@ set -euo pipefail
 : "${UPDATE_COMMIT_MESSAGE:?Missing UPDATE_COMMIT_MESSAGE}"
 : "${UPDATE_PR_TITLE:?Missing UPDATE_PR_TITLE}"
 : "${UPDATE_PR_BODY:?Missing UPDATE_PR_BODY}"
+: "${UPDATE_PINS:?Missing UPDATE_PINS (fixed or rolling)}"
+
+case "${UPDATE_PINS}" in
+fixed | rolling) ;;
+*)
+	echo "ERROR: UPDATE_PINS must be fixed or rolling, not '${UPDATE_PINS}'." >&2
+	exit 1
+	;;
+esac
 
 UPDATE_BASE_BRANCH="${UPDATE_BASE_BRANCH:-master}"
 UPDATE_BRANCH_SUFFIX="${UPDATE_BRANCH_SUFFIX:-$(date +%Y%m%d)}"
@@ -44,8 +53,14 @@ fi
 
 git commit -m "${UPDATE_COMMIT_MESSAGE}"
 
-UPDATE_LEVEL="$(python3 -m utils.update.level HEAD~1 HEAD)"
-echo "Update level: ${UPDATE_LEVEL}"
+if [[ "${UPDATE_PINS}" == rolling ]]; then
+	LABEL_ARGS=(--rolling)
+	echo "Update level: none, rolling pins only"
+else
+	UPDATE_LEVEL="$(python3 -m utils.update.level HEAD~1 HEAD)"
+	LABEL_ARGS=(--level "${UPDATE_LEVEL}")
+	echo "Update level: ${UPDATE_LEVEL}"
+fi
 
 fingerprint_ref() {
 	local ref="$1"
@@ -104,7 +119,7 @@ done
 
 if [[ -n "${DUPLICATE_PR}" ]]; then
 	echo "Open PR #${DUPLICATE_PR} already carries this exact change. Skipping push and PR creation."
-	python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${DUPLICATE_PR}" --level "${UPDATE_LEVEL}"
+	python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${DUPLICATE_PR}" "${LABEL_ARGS[@]}"
 	exit 0
 fi
 
@@ -148,4 +163,4 @@ else
 	echo "Created PR #${PR_NUMBER}: ${PR_URL}"
 fi
 
-python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${PR_NUMBER}" --level "${UPDATE_LEVEL}"
+python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${PR_NUMBER}" "${LABEL_ARGS[@]}"

@@ -114,7 +114,7 @@ jellyfinmcp:
   enabled: "{{ lookup('config', 'web-app-jellyfin', 'mcp.enabled') | bool }}"
   shared: false
   image: python
-  version: "3.13.18-slim"
+  version: "3.14.11-slim"
   follow: requires-python
   custom: true
   name: jellyfinmcp

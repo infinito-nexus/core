@@ -41,7 +41,7 @@ espocrm:
     kubernetes:
       enabled: false
   image: espocrm/espocrm
-  version: "10.1.7"
+  version: "10.1.8"
   custom: true
   name: espocrm
   min_storage: 470MB

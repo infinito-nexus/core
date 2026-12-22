@@ -69,7 +69,7 @@ discourse:
   shared: true
   enabled: true # nocheck: dynamic-flag
   name: discourse
-  ref: 5c4749e27c6ad64e848a115085ffa3810e9ca62e
+  ref: 5c4749e27c6ad64e848a115085ffa3810e9ca62e # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it
   min_storage: 15GB
   repository: https://github.com/discourse/discourse_docker.git
   application:

@@ -53,7 +53,7 @@ akaunting:
   image: docker.io/akaunting/akaunting
   version: 3.1.21
   repository: https://github.com/akaunting/docker.git
-  ref: master
+  ref: master # nocheck: rolling -- branch checkout, follows the branch tip
   ref_kind: branch
   name: akaunting
   min_storage: 527MB

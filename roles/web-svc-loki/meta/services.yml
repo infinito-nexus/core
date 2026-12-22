@@ -19,7 +19,7 @@ loki:
   enabled: true
   shared: true
   image: grafana/loki
-  version: "3.7.9"
+  version: "3.7.11"
   name: loki
   # nocheck: min-storage-headroom  Reason: budgets the node-local chunk store, TSDB index and WAL of every application's logs over the retention window, which dwarfs the 35 MB image.
   min_storage: 10GB
@@ -58,7 +58,7 @@ loki:
 # nocheck: image-healthcheck  the Alloy image ships no HTTP client; Loki's /ready probe gates the stack and the gateway restarts with it
 gateway:
   image: grafana/alloy
-  version: "v1.21.3"
+  version: "v1.23.0"
   name: loki-gateway
   cpus: "0.5"
   mem_reservation: 128m

@@ -13,7 +13,7 @@ speech:
   enabled: true
   shared: true
   image: ghcr.io/ggml-org/whisper.cpp
-  # nocheck: docker-version  upstream tags its CPU image only as main-<commit>; this commit is release v1.9.5
+  # nocheck: rolling  upstream tags its CPU image only as main-<commit>; this commit is release v1.9.5
   version: main-d1be6fde11ac6e0407606b4e42fe72d34add8037
   architecture_tags:
     arm64:

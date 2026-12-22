@@ -17,7 +17,7 @@ libretranslate:
   enabled: true
   shared: true
   image: nginx
-  version: 1.31.9-alpine
+  version: 1.31.11-alpine
   min_storage: 128MB
   ports:
     local:
@@ -107,7 +107,7 @@ libretranslatemcp:
   enabled: "{{ lookup('config', 'web-svc-libretranslate', 'mcp.enabled') | bool }}"
   shared: false
   image: python
-  version: "3.13.18-slim"
+  version: "3.14.11-slim"
   follow: requires-python
   custom: true
   name: libretranslatemcp

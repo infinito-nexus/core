@@ -7,8 +7,8 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-from tests.external.update.docker import test_image_pin_policy as pin_policy
 from tests.external.update.docker import test_image_reachable as reachable
+from tests.lint.repository import test_rolling_pins_declared as pin_policy
 from utils.roles.custom import MARKER_FILE, MARKER_HEADER
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -42,10 +42,13 @@ class TestRoleVersionPins(unittest.TestCase):
         return Path(tmp.name)
 
     def _pin_policy(self, root: Path) -> None:
-        with mock.patch.object(pin_policy, "PROJECT_ROOT", root):
-            pin_policy.TestImagePinPolicy(
-                "test_unpinned_and_unversioned_entries_are_rejected"
-            ).test_unpinned_and_unversioned_entries_are_rejected()
+        with (
+            mock.patch.object(pin_policy, "PROJECT_ROOT", root),
+            mock.patch.object(pin_policy, "repository_files", list),
+        ):
+            pin_policy.TestRollingPinsDeclared(
+                "test_every_moving_pin_is_declared_rolling"
+            ).test_every_moving_pin_is_declared_rolling()
 
     def _registry_requests(self, root: Path) -> set[tuple[str, str]]:
         asked: set[tuple[str, str]] = set()

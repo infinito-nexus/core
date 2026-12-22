@@ -470,6 +470,7 @@ flowchart TB
     daily["schedule: daily 00:00 UTC"] --> mirrorall["cron-images-mirror-all.yml"]
     daily --> stale["cron-cleanup-stale.yml"]
     daily --> relhighest["cron-release-highest.yml"]
+    daily -- "rolling pins" --> updatewf
     weekly["schedule: weekly Sat 00:00 UTC"] --> updatewf["cron-update.yml"]
     weekly --> cleanupci["cron-images-cleanup-ci.yml"]
     weeklymon["schedule: weekly Mon 00:00 UTC"] --> scorecard["cron-security-scorecard.yml"]
