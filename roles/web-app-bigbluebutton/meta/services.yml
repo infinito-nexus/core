@@ -263,6 +263,8 @@ fsesl-akka:
 apps-akka:
   backup:
     stop_required: true
+  healthcheck:
+    test: ["CMD", "curl", "-f", "http://localhost:8901/healthz"]
   image: alangecker/bbb-docker-apps-akka
   version: "v3.0.39"
   update:

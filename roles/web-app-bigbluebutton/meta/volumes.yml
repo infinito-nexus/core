@@ -41,6 +41,7 @@ mediasoup:
 redis:
   type: volume
   name: bigbluebutton_redis
+  backup: false
   mounts:
     - service: redis
       target: /data
