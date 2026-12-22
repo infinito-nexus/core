@@ -29,8 +29,14 @@
   when: ansible_facts['os_family'] == 'RedHat'
 
 - name: "🔀 Forward IPv6 before the container daemon creates a dual-stack network"
-  ansible.builtin.include_tasks: utils/network/ipv6_forwarding.yml
   when: SYS_SVC_CONTAINER_IPV6 | bool
+  block:
+    - name: "📦 Install the sysctl tool the IPv6 forwarding sets its keys with"
+      package_install: # nocheck: package-install procps is batch: false because svc-net-wireguard installs it ahead of the batch
+        id: procps
+
+    - name: "🔀 Set the IPv6 forwarding keys"
+      ansible.builtin.include_tasks: utils/network/ipv6_forwarding.yml
 
 - name: 📦 Install Docker packages
   package_install: # nocheck: package-install needs the Docker repository the role adds first
