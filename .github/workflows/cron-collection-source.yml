@@ -78,4 +78,5 @@ jobs:
           UPDATE_PR_TITLE: "update(galaxy): retune the preferred collection source"
           UPDATE_PR_BODY: "Automated retune of `INFINITO_ANSIBLE_COLLECTIONS_SOURCE` in `default.env`. The preferred source's median install time reached at least 3x the other's over the last 12 daily samples; a failed install counts as worse than any duration."
           UPDATE_BASE_BRANCH: main
+          UPDATE_PINS: fixed
         run: bash scripts/github/update/open/pr.sh default.env

@@ -10,17 +10,16 @@ a virtual name its index does not list. Any other probe that cannot reach
 its index leaves availability unknown, which fails the test as well,
 because a run that verified nothing must not report green. Ubuntu's index
 is read from the first mirror of INFINITO_APT_UBUNTU_MIRRORS that serves
-every pocket, in declared order.
+every pocket, in declared order; Arch's from the first of ARCH_MIRRORS that
+serves every repo database.
 """
 
 from __future__ import annotations
 
 import http.client
-import io
 import json
 import lzma
 import re
-import tarfile
 import threading
 import time
 import urllib.error
@@ -37,6 +36,7 @@ from utils.packages.schema import (
 )
 
 from ._host_gate import host_gate
+from ._mirror_index import ARCH_MIRRORS, first_serving, read_arch_mirror
 
 _TIMEOUT = 20
 _MAX_WORKERS = 16
@@ -114,44 +114,8 @@ def _get(url: str) -> tuple[int, bytes]:
     raise AssertionError("unreachable")
 
 
-ARCH_MIRROR = "geo.mirror.pkgbuild.com"
-_ARCH_REPOS = ("core", "extra", "multilib")
-_ARCH_INDEX_CACHE: dict[str, set[str] | str] = {}
+_ARCH_INDEX_CACHE: list[tuple[set[str] | None, str]] = []
 _ARCH_INDEX_LOCK = threading.Lock()
-
-
-def _desc_names(desc: str) -> set[str]:
-    names: set[str] = set()
-    section = ""
-    for line in desc.splitlines():
-        if line.startswith("%") and line.endswith("%"):
-            section = line
-        elif line and section in ("%NAME%", "%PROVIDES%"):
-            names.add(line.split("=")[0].split("<")[0].strip())
-    return names
-
-
-def _load_arch_index() -> None:
-    names: set[str] = set()
-    for repo in _ARCH_REPOS:
-        url = f"https://{ARCH_MIRROR}/{repo}/os/x86_64/{repo}.db"
-        try:
-            status, body = _get(url)
-        except OSError as exc:
-            _ARCH_INDEX_CACHE["error"] = f"{ARCH_MIRROR}: {exc}"
-            return
-        if status != 200:
-            _ARCH_INDEX_CACHE["error"] = f"{ARCH_MIRROR} returned HTTP {status}"
-            return
-        with tarfile.open(fileobj=io.BytesIO(body), mode="r:*") as archive:
-            for member in archive:
-                if not member.name.endswith("/desc"):
-                    continue
-                handle = archive.extractfile(member)
-                if handle is None:
-                    continue
-                names |= _desc_names(handle.read().decode("utf-8", "replace"))
-    _ARCH_INDEX_CACHE["names"] = names
 
 
 def _arch_index_names() -> tuple[set[str] | None, str]:
@@ -159,18 +123,17 @@ def _arch_index_names() -> tuple[set[str] | None, str]:
 
     Returns:
         The set of package and provided names in core, extra and multilib,
-        or None together with the fetch error when a database could not be
-        read.
+        or None together with each mirror's fetch error when no mirror could
+        be read.
     """
     with _ARCH_INDEX_LOCK:
         if not _ARCH_INDEX_CACHE:
-            _load_arch_index()
-        error = _ARCH_INDEX_CACHE.get("error")
-        if error is not None:
-            return None, str(error)
-        names = _ARCH_INDEX_CACHE["names"]
-        assert isinstance(names, set)
-        return names, f"{ARCH_MIRROR} core+extra+multilib"
+            _ARCH_INDEX_CACHE.append(
+                first_serving(
+                    ARCH_MIRRORS, lambda mirror: read_arch_mirror(mirror, _get)
+                )
+            )
+        return _ARCH_INDEX_CACHE[0]
 
 
 def _probe_arch(name: str) -> tuple[bool | None, str]:
@@ -266,24 +229,6 @@ def _read_apt_mirror(mirror: str, index: AptIndex) -> tuple[set[str] | None, str
     return names, f"{host}/{index.suites[0]}"
 
 
-def _load_apt_index(index: AptIndex) -> tuple[set[str] | None, str]:
-    """Read the index from the first mirror that serves every pocket.
-
-    Args:
-        index: the mirrors in fallback order, the suites and the components.
-
-    Returns:
-        The names and the mirror read, or None with every mirror's failure.
-    """
-    failures: list[str] = []
-    for mirror in index.mirrors:
-        names, detail = _read_apt_mirror(mirror, index)
-        if names is not None:
-            return names, detail
-        failures.append(detail)
-    return None, "; ".join(failures)
-
-
 def _apt_index_names(distro: str) -> tuple[set[str] | None, str]:
     """Load a distribution's binary index once per run, answer from memory.
 
@@ -296,7 +241,10 @@ def _apt_index_names(distro: str) -> tuple[set[str] | None, str]:
     """
     with _APT_INDEX_LOCK:
         if distro not in _APT_INDEX_CACHE:
-            _APT_INDEX_CACHE[distro] = _load_apt_index(APT_INDEX[distro])
+            index = APT_INDEX[distro]
+            _APT_INDEX_CACHE[distro] = first_serving(
+                index.mirrors, lambda mirror: _read_apt_mirror(mirror, index)
+            )
         return _APT_INDEX_CACHE[distro]
 
 

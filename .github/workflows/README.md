@@ -9,7 +9,7 @@ inputs and descriptions: [workflows.md](../../docs/contributing/tools/github/act
 
 ```mermaid
 flowchart TB
-    push["push: main, feature/**, hotfix/**, fix/**"] --> epl["entry-push-latest.yml"]
+    push["push: main, feature/**, fix/**"] --> epl["entry-push-latest.yml"]
     pr["pull_request: opened, synchronize, reopened, ready_for_review"] --> eprc["entry-pr-change-orchestrate.yml"]
     dispatch["workflow_dispatch"] --> eman["entry-manual-steer.yml"]
 
@@ -522,6 +522,7 @@ flowchart TB
     daily["schedule: daily 00:00 UTC"] --> mirrorall["cron-images-mirror-all.yml"]
     daily --> stale["cron-cleanup-stale.yml"]
     daily --> relhighest["cron-release-highest.yml"]
+    daily -- "rolling pins" --> updatewf
     weekly["schedule: weekly Sat 00:00 UTC"] --> updatewf["cron-update.yml"]
     weekly --> cleanupci["cron-images-cleanup-ci.yml"]
     weeklymon["schedule: weekly Mon 00:00 UTC"] --> scorecard["cron-security-scorecard.yml"]
