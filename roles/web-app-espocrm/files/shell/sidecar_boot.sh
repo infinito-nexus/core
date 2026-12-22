@@ -11,7 +11,11 @@ set -eu
 script="${1:?usage: sidecar_boot.sh <php-script-name>}"
 
 # shellcheck source=/dev/null
-source /usr/local/bin/entrypoint-utils.sh
-applyConfigEnv
+source entrypoint-utils.sh
 
-exec /usr/local/bin/php "/var/www/html/${script}"
+exec 9>data/.infinito-espocrm-config.lock
+flock 9
+applyConfigEnv
+flock -u 9
+
+exec php "/var/www/html/${script}" 9>&-

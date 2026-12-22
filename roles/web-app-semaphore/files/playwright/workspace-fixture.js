@@ -23,6 +23,7 @@ const REQUEST_MS = 30_000;
 const ROTATION_RUN_MS = 10 * 60_000;
 const OUTPUT_TAIL_LINES = 30;
 const FAILURE_KEPT_LINES = 40;
+const CLEANUP_KEPT_LINES = OUTPUT_TAIL_LINES + FAILURE_KEPT_LINES;
 const FAILURE_LINE = /\bfatal: \[|FAILED!/;
 const ERROR_BODY_CHARS = 300;
 const ROTATION_TEMPLATE = "rotate store credentials";
@@ -624,6 +625,27 @@ async function closeWorkspace(shared, fixture, label) {
   }
 }
 
+/**
+ * Args:
+ *   problems: the errors the cleanup steps and the close of a workspace threw.
+ *
+ * Returns:
+ *   One block per problem: its first line, then at most its last
+ *   CLEANUP_KEPT_LINES lines, without colour and with every presigned
+ *   signature blanked.
+ */
+function cleanupSummary(problems) {
+  return problems
+    .map((problem) => {
+      const lines = String(problem && problem.message)
+        .replace(ANSI, "")
+        .split("\n");
+      const kept = lines.length > CLEANUP_KEPT_LINES + 1 ? [lines[0], "[...]", ...lines.slice(-CLEANUP_KEPT_LINES)] : lines;
+      return kept.join("\n").replace(PRESIGNED_SIGNATURE, "X-Amz-Signature=<blanked>");
+    })
+    .join("\n---\n");
+}
+
 function requireWorkspaces(...parts) {
   const raw = process.env.SEMAPHORE_WORKSPACES_SKIP;
   if (raw === undefined) {
@@ -671,7 +693,7 @@ async function withWorkspace(shared, browser, label, targets, body) {
   } catch (error) {
     problems.push(error);
   }
-  const summary = problems.map((problem) => String(problem && problem.message).split("\n")[0]).join("; ");
+  const summary = cleanupSummary(problems);
   if (failure) {
     if (problems.length > 0) {
       console.warn(`${label}: the cleanup of ws-${fixture.workspace} after the failure also failed: ${summary}`);
