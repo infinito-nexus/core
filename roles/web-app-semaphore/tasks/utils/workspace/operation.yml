@@ -146,7 +146,7 @@
         openbao_kv_data:
           private_key: >-
             {{ semaphore_workspace_read_key.private
-               if semaphore_workspace_applied.read_key == (semaphore_workspace_read_key.public.split()[:2] | join(' '))
+               if semaphore_workspace_applied.result.read_key == (semaphore_workspace_read_key.public.split()[:2] | join(' '))
                else openbao_kv_current.private_key }}
           dns_zone: "{{ workspace_dns.zone }}"
           digest_file: "{{ semaphore_workspace_digest_file.stdout | trim }}"
