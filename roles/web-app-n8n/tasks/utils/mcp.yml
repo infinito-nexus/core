@@ -39,7 +39,7 @@
     sys_token_store_app: "{{ application_id }}"
     sys_token_store_token: "{{ N8N_MCP_TOKEN }}"
 
-- name: "🔌 Wire the managed agent over every discovered MCP provider and prove one tool call"
+- name: "🔌 Wire the managed agent over each MCP provider and prove one tool call"
   when: N8N_LITELLM_ENABLED | bool
   block:
     - name: "🔌 Reconcile the managed agent over every discovered MCP provider"
