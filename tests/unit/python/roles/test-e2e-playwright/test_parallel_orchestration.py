@@ -525,7 +525,8 @@ class TestParallelOrchestration(unittest.TestCase):
                 .get("handover", False)
             ),
         )
-        self.assertEqual(ceiling, 18 * (5400 + 2 * 40 * (120 + 15) + 40 * 15))
+        onion_wait = 2 * 40 * (120 + 15) + 40 * 15
+        self.assertEqual(ceiling, 17 * (5400 + onion_wait) + (6000 + onion_wait))
         workflow = load_yaml_any(
             str(PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"),
             default_if_missing={},

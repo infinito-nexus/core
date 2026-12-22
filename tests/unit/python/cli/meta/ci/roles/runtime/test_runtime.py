@@ -42,6 +42,48 @@ def _write(content: str, suffix: str = ".log") -> str:
     return name
 
 
+BUILD_LOG = """\
+=== matrix-deploy: round 1/1 inv=/x-0 variants={'web-app-matomo': 0} apps=['web-app-matomo'] PASS 1 (initial) ===
+TASKS RECAP ********************
+sys-svc-compose : 🐝 swarm: pre-deploy build of local images for 'web-app-matomo' ---- 373.55s
+sys-svc-compose : 🐝 swarm: pre-deploy build of local images for 'web-app-matomo' ---- 6.45s
+sys-svc-compose : 🐝 swarm: pre-deploy build of local images for 'web-app-openbao' -- 162.89s
+sys-svc-compose : 🔨 Build compose ---------------------------------------- 0.10s
+ROLES RECAP ********************
+web-app-matomo ------------------------------------------------------- 500.00s
+total ------------------------------------------------------------------ 500.00s
+"""
+
+
+class TestImageBuildRows(unittest.TestCase):
+    def test_image_build_time_names_the_application(self):
+        row = logparse.image_build_time(
+            "sys-svc-compose : 🐝 swarm: pre-deploy build of local images "
+            "for 'web-app-matomo' ------- 12.50s"
+        )
+        self.assertEqual(row, ("image-build:web-app-matomo", 12.50))
+
+    def test_image_build_time_ignores_other_tasks(self):
+        self.assertIsNone(
+            logparse.image_build_time("sys-svc-compose : 🔨 Build compose ---- 1.00s")
+        )
+
+    def test_parse_log_sums_builds_per_application(self):
+        name = _write(BUILD_LOG)
+        self.addCleanup(os.unlink, name)
+        as_dict = {r.role: r.seconds for r in logparse.parse_log(name)}
+        self.assertAlmostEqual(as_dict["image-build:web-app-matomo"], 380.00)
+        self.assertAlmostEqual(as_dict["image-build:web-app-openbao"], 162.89)
+        self.assertNotIn("sys-svc-compose", as_dict)
+
+    def test_markdown_sum_excludes_build_rows(self):
+        name = _write(BUILD_LOG)
+        self.addCleanup(os.unlink, name)
+        text = render.render(logparse.parse_log(name), "markdown")
+        self.assertIn("image-build:web-app-matomo", text)
+        self.assertNotIn("parsed rows sum", text)
+
+
 class TestLogParse(unittest.TestCase):
     def _log(self, content: str) -> str:
         name = _write(content)
