@@ -1,0 +1,161 @@
+"""Render one role's compose template offline, in kubernetes mode and one variant."""
+
+from __future__ import annotations
+
+import copy
+import tempfile
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from ansible.parsing.dataloader import DataLoader
+from ansible.plugins.loader import filter_loader, lookup_loader, test_loader
+from ansible.template import Templar, trust_as_template
+
+from utils.cache.applications import get_application_defaults
+from utils.cache.reset import _reset_rendered_caches_for_tests
+from utils.cache.variants import get_variants, with_variants
+from utils.cache.yaml import load_yaml, load_yaml_any
+
+PROJECT_ROOT = Path(__file__).resolve().parents[4]
+ROLES = PROJECT_ROOT / "roles"
+TEMPLATE = Path("templates/compose.yml.j2")
+HOSTS = ("n1", "n2", "n3")
+LEFT_OUT = ("svc-swarm-", "svc-net-tor", "svc-storage-nfs", "svc-net-wireguard")
+RUNTIME = load_yaml(str(Path(__file__).with_name("runtime.yml")))
+
+lookup_loader.add_directory(str(PROJECT_ROOT / "plugins/lookup"))
+filter_loader.add_directory(str(PROJECT_ROOT / "plugins/filter"))
+test_loader.add_directory(str(PROJECT_ROOT / "plugins/test"))
+for _loader, _kind in (
+    (lookup_loader, "lookup"),
+    (filter_loader, "filter"),
+    (test_loader, "test"),
+):
+    for _directory in sorted(ROLES.glob(f"*/{_kind}_plugins")):
+        _loader.add_directory(str(_directory))
+
+
+def jobs() -> list[tuple[str, int]]:
+    """
+    Returns:
+        One ``(role, variant)`` per variant of every role with a compose
+        template; a role without variants has variant 0.
+    """
+    available = get_variants(roles_dir=ROLES, readonly=True)
+    return [
+        (path.parents[1].name, index)
+        for path in sorted(ROLES.glob(f"*/{TEMPLATE}"))
+        for index in range(max(1, len(available.get(path.parents[1].name) or [])))
+    ]
+
+
+def _trusted(value: Any) -> Any:
+    if isinstance(value, str):
+        return trust_as_template(value)
+    if isinstance(value, Mapping):
+        return {key: _trusted(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_trusted(item) for item in value]
+    return value
+
+
+def _layer(paths: list[Path]) -> dict[str, Any]:
+    loaded: dict[str, Any] = {}
+    for path in paths:
+        if path.is_file():
+            data = load_yaml_any(str(path), default_if_missing={})
+            if isinstance(data, Mapping):
+                loaded.update({key: _trusted(item) for key, item in data.items()})
+    return loaded
+
+
+def _credentials(role: str) -> dict[str, str]:
+    path = ROLES / role / "meta" / "secrets.yml"
+    data = load_yaml_any(str(path), default_if_missing={}) if path.is_file() else {}
+    declared = data.get("credentials") if isinstance(data, Mapping) else None
+    return {key: f"fixture-{key}" for key in declared or {}}
+
+
+def _applications(role: str, variant: int) -> dict[str, Any]:
+    merged = with_variants(
+        get_application_defaults(roles_dir=ROLES),
+        get_variants(roles_dir=ROLES, readonly=True),
+        {role: variant},
+    )
+    applications = {key: copy.deepcopy(value) for key, value in merged.items()}
+    for name, config in applications.items():
+        secrets = dict(config.get("secrets") or {})
+        secrets["credentials"] = {
+            **(secrets.get("credentials") or {}),
+            "sso_proxy_cookie_secret": "fixture-sso",
+            **_credentials(name),
+        }
+        config["secrets"] = secrets
+    return applications
+
+
+def _variables(role: str, variant: int) -> dict[str, Any]:
+    names = sorted(path.name for path in ROLES.iterdir() if path.is_dir())
+    groups = {name: ["n1"] for name in names if not name.startswith(LEFT_OUT)}
+    facts, networks = RUNTIME["facts"], RUNTIME["networks"]
+    return {
+        **_layer(sorted((PROJECT_ROOT / "group_vars/all").glob("*.yml"))),
+        **_layer(
+            [
+                ROLES / name / part / "main.yml"
+                for name in ("sys-svc-container", "sys-svc-compose", role)
+                for part in ("defaults", "vars")
+            ]
+        ),
+        **RUNTIME["variables"],
+        "applications": _applications(role, variant),
+        "application_id": role,
+        "groups": groups,
+        "group_names": list(groups),
+        "hostvars": {
+            host: {"ansible_facts": facts, "networks": networks} for host in HOSTS
+        },
+        "ansible_facts": facts,
+        "inventory_hostname": HOSTS[0],
+        "networks": networks,
+        "defaults_networks": networks,
+        "compose_repository_path": f"/opt/compose/{role}/services/repository/",
+        "playbook_dir": str(PROJECT_ROOT),
+        "role_path": str(ROLES / role),
+        "ansible_search_path": [
+            str(ROLES / role),
+            str(ROLES / role / "templates"),
+            str(PROJECT_ROOT),
+        ],
+        "DEPLOYMENT_MODE": "kubernetes",
+    }
+
+
+def render(job: tuple[str, int]) -> tuple[str, int, dict[str, str]]:
+    """
+    Args:
+        job: the role and the index of its variant.
+
+    Returns:
+        The job and ``{"text": <compose document>}``, or ``{"error": <reason>}``
+        when a lookup or the template refuses.
+    """
+    role, variant = job
+    _reset_rendered_caches_for_tests()
+    with tempfile.TemporaryDirectory() as scratch:
+        source = Path(scratch) / "compose.yml.j2"
+        source.write_text(
+            "#jinja2: lstrip_blocks: True\n" + (ROLES / role / TEMPLATE).read_text()
+        )
+        templar = Templar(loader=DataLoader(), variables=_variables(role, variant))
+        try:
+            text = templar.template(
+                trust_as_template(f"{{{{ lookup('template', '{source}') }}}}")
+            )
+        except Exception as exc:
+            reason: BaseException = exc
+            while reason.__cause__ is not None:
+                reason = reason.__cause__
+            return role, variant, {"error": f"{type(reason).__name__}: {reason}"}
+    return role, variant, {"text": str(text)}

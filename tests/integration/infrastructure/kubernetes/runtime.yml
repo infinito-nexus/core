@@ -1,0 +1,39 @@
+---
+facts:
+  hostname: n1
+  nodename: n1
+  os_family: Debian
+  architecture: x86_64
+  default_ipv4:
+    address: 192.0.2.10
+  docker0:
+    ipv4:
+      address: 172.17.0.1
+networks:
+  internet:
+    ip4: 192.0.2.10
+    ip6: ""
+variables:
+  _runner_docker_gid: "999"
+  matrix_mdad_registry_proxy_probe:
+    stdout: '{"proxy":"","no_proxy":"","host":"","ip":"","mitm_ca":false}'
+  KEYCLOAK_DICTIONARY_REALM:
+    clients: []
+    clientScopes: []
+    components: {}
+  PROXMOX_KVM_GID: "104"
+  semaphore_runner_held:
+    rc: 1
+    stderr: No such image
+    stdout_lines: []
+  xwiki_oidc_enabled_switch: true
+  xwiki_ldap_enabled_switch: true
+  matrix_flavor: ansible
+  path_infinito_presentation_output:
+    stdout: /opt/presentation
+  KUBERNETES_REGISTRY: registry.infinito.test:5000
+  RESOURCE_HOST_CPUS_OVERRIDE: 4
+  RESOURCE_HOST_MEM_MB_OVERRIDE: 8192
+  TIMEOUT_FACTOR: 1
+  DOMAIN_PRIMARY: infinito.test
+  SYSTEM_EMAIL_DOMAIN: infinito.test

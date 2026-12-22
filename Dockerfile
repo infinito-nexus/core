@@ -86,7 +86,7 @@ ARG INFINITO_LINT_RUNNER
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 RUN case "${INFINITO_LINT_RUNNER}" in \
-    docker) PYTHONPATH="${INFINITO_SRC_DIR}" python3 -m utils.install.lint action ansible python php ruby shellcheck dockerfile markdown mermaid makefile ;; \
+    docker) PYTHONPATH="${INFINITO_SRC_DIR}" python3 -m utils.install.lint action ansible python php ruby shellcheck dockerfile kubernetes markdown mermaid makefile ;; \
     host) ;; \
     *) echo "INFINITO_LINT_RUNNER must be host or docker, not '${INFINITO_LINT_RUNNER}'" >&2; exit 1 ;; \
   esac

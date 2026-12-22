@@ -211,9 +211,8 @@ def _check_internal_name(name: str) -> None:
         raise ValueError(f"no valid internal network name: {name!r}")
 
 
-# Exception: a template may append its own network below the rendered block, so the
-# header stays although the pods of a role share its namespace.
 KUBERNETES_NETWORKS = "networks:\n  default: {}"
+_MODES = (COMPOSE, SWARM, KUBERNETES)
 
 
 def render_compose_networks(
@@ -258,10 +257,7 @@ def render_compose_networks(
     """
     if node_local:
         deployment_mode = "compose"
-    mode = require_arm(
-        deployment_mode, (COMPOSE, SWARM, KUBERNETES), "render_compose_networks"
-    )
-    if mode == KUBERNETES:
+    if require_arm(deployment_mode, _MODES, "render_compose_networks") == KUBERNETES:
         return KUBERNETES_NETWORKS
     if internal_only:
         lines = ["networks:"]
@@ -437,10 +433,7 @@ def render_container_networks(
     """
     if node_local:
         deployment_mode = "compose"
-    mode = require_arm(
-        deployment_mode, (COMPOSE, SWARM, KUBERNETES), "render_container_networks"
-    )
-    if mode == KUBERNETES:
+    if require_arm(deployment_mode, _MODES, "render_container_networks") == KUBERNETES:
         return KUBERNETES_NETWORKS
     if internal is not None:
         _check_internal_name(internal)

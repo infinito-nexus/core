@@ -1,10 +1,14 @@
-"""The one error the Kubernetes render backend raises."""
+"""The errors the Kubernetes backend raises."""
 
 from __future__ import annotations
 
 
 class RenderError(ValueError):
     """A role cannot be rendered for Kubernetes; the message says what to change."""
+
+
+class CapacityError(ValueError):
+    """The cluster cannot hold what a deploy requests; nothing was applied."""
 
 
 def unsupported(role: str, service: str, key: str, reason: str) -> RenderError:

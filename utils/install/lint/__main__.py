@@ -21,6 +21,7 @@ from utils.install.lint import (
     actionlint,
     eslint,
     hadolint,
+    kubeconform,
     markdownlint_cli2,
     mbake,
     mermaid_cli,
@@ -56,6 +57,7 @@ _STAMP_TOOLS = (
     "ansible-playbook",
     "eslint",
     "hadolint",
+    "kubeconform",
     "markdownlint-cli2",
     "mbake",
     "php",
@@ -95,6 +97,10 @@ def _install_shellcheck_tools() -> None:
 
 def _install_dockerfile_tools() -> None:
     hadolint.ensure()
+
+
+def _install_kubernetes_tools() -> None:
+    kubeconform.ensure()
 
 
 def _install_markdown_tools() -> None:
@@ -145,6 +151,7 @@ _GROUP_FN_NAMES = {
     "ruby": "_install_ruby_tools",
     "shellcheck": "_install_shellcheck_tools",
     "dockerfile": "_install_dockerfile_tools",
+    "kubernetes": "_install_kubernetes_tools",
     "markdown": "_install_markdown_tools",
     "mermaid": "_install_mermaid_tools",
     "makefile": "_install_makefile_tools",
@@ -164,6 +171,7 @@ def _install_all() -> None:
     _install_ruby_tools()
     _install_shellcheck_tools()
     _install_dockerfile_tools()
+    _install_kubernetes_tools()
     _install_markdown_tools()
     _install_mermaid_tools()
     _install_makefile_tools()
@@ -205,7 +213,8 @@ def _dispatch(group: str) -> None:
     if fn_name is None:
         raise RuntimeError(
             "Usage: python -m utils.install.lint "
-            "[all|action|ansible|python|shellcheck|dockerfile|markdown|mermaid|makefile|"
+            "[all|action|ansible|python|shellcheck|dockerfile|kubernetes|markdown|"
+            "mermaid|makefile|"
             "javascript|playwright|packages|php|ruby|sql|css]..."
         )
     globals()[fn_name]()

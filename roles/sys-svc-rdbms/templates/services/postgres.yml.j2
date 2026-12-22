@@ -5,7 +5,7 @@
 {% set _libraries = lookup('postgres_libraries', _extensions) %}
   {{ lookup('database', application_id, 'host') }}:
     {{ lookup('container_deploy', replicas=1) | indent(4) }}
-{% if IS_KUBERNETES_MODE %}
+{% if compose_mode == 'kubernetes' %}
 {% set _applications = lookup('applications') %}
       resources:
         limits:

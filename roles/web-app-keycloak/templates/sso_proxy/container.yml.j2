@@ -36,7 +36,7 @@
       update_config:
         failure_action: continue
 {% endif %}
-{% if IS_KUBERNETES_MODE %}
+{% if compose_mode == 'kubernetes' %}
 {% set _applications = lookup('applications') %}
     deploy:
       resources:
