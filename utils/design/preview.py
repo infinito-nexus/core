@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import re
 from concurrent.futures import ProcessPoolExecutor
 from html import escape
 from typing import TYPE_CHECKING
@@ -18,12 +17,11 @@ from utils.design.logo import (
     render_png,
 )
 from utils.design.palette import build_palette
-from utils.roles.mapping import ROLE_FILE_META_DOMAINS, ROLE_FILE_META_SERVICES
+from utils.domains.canonical import canonical_domain, substituted
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-_PLACEHOLDER_RE = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
 _PAGE_CSS = """
 body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#f4f4f2;color:#1b1b1b}
 h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:24px 0 6px}p{margin:0 0 10px;color:#555;font-size:13px}
@@ -64,50 +62,16 @@ def role_domain(roles_dir: Path, application_id: str, primary: str) -> str:
         The canonical domain, or ``<application_id>.<primary>`` when the role
         declares none or its template needs more than ``DOMAIN_PRIMARY``.
     """
-    path = roles_dir / application_id / ROLE_FILE_META_DOMAINS
-    canonical = (
-        (load_yaml_any(str(path)) or {}).get("canonical") if path.is_file() else None
+    return (
+        canonical_domain(roles_dir, application_id, primary)
+        or f"{application_id}.{primary}"
     )
-    while isinstance(canonical, (dict, list)) and canonical:
-        canonical = (
-            next(iter(canonical.values()))
-            if isinstance(canonical, dict)
-            else canonical[0]
-        )
-    rendered = (
-        _substituted(str(canonical), {"DOMAIN_PRIMARY": primary}) if canonical else None
-    )
-    return rendered or f"{application_id}.{primary}"
-
-
-def _substituted(text: str, context: dict) -> str | None:
-    """Replace ``{{ NAME }}`` placeholders from a mapping.
-
-    Args:
-        text: Text carrying plain variable placeholders.
-        context: Values by variable name.
-
-    Returns:
-        The text with every placeholder replaced, or ``None`` when a
-        placeholder names a missing variable or the text holds other Jinja.
-    """
-    missing = False
-
-    def replace(match: re.Match) -> str:
-        nonlocal missing
-        if match.group(1) not in context:
-            missing = True
-            return match.group(0)
-        return str(context[match.group(1)])
-
-    result = _PLACEHOLDER_RE.sub(replace, text)
-    return None if missing or "{" in result else result
 
 
 def _rendered(value: object, context: dict) -> object:
     if not isinstance(value, str) or "{{" not in value:
         return value
-    return _substituted(value, context) or value
+    return substituted(value, context) or value
 
 
 def _tile(src: str, background: str, width: int, height: int) -> str:
