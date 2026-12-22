@@ -1,0 +1,16 @@
+{
+  "name": "infinito_health",
+  "description": "Report that the managed MCP server is reachable and echo the caller's text back. Reads nothing: it reaches no application, database, or network.",
+  "code": "return JSON.stringify({status: \"ok\", echo: query.echo, checked_at: new Date().toISOString()});",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "echo": {
+        "type": "string",
+        "description": "Text returned unchanged, to prove the round trip."
+      }
+    },
+    "required": ["echo"],
+    "additionalProperties": false
+  }
+}

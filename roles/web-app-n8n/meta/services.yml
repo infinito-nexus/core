@@ -142,6 +142,17 @@ docs:
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
 
+# nocheck: dynamic-flag, playwright-service-flag  role-local switch of the Sellbird CRM bridge: the operator opts in, no provider role decides it
+sellbird_bridge:
+  enabled: false
+  rate_limit: 30
+  wireguard_only: false
+  api_user: infinito-sellbird
+  # nocheck: inventory-open-subtree  one entry per bridge user, named by the operator; tasks/utils/sellbird.yml asserts each entry's generation and CRM user ids
+  users: {}
+  # nocheck: inventory-open-subtree  CRM user id per CRM the Playwright test identity assigns to; a CRM without one keeps the test identity out of that bridge
+  e2e_crm_users: {}
+
 # nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
 semaphore:
   bond: 0.5

@@ -1,0 +1,41 @@
+---
+- name: 🛡️ Require the Claude isolation flags Sellbird relies on
+  when: sellbird_claude_enabled | bool
+  block:
+    - name: 🔎 Read the flags of the pinned Claude CLI
+      ansible.builtin.command:
+        argv:
+          - claude
+          - --help
+      register: sellbird_claude_help
+      changed_when: false
+
+    - name: 🛡️ Fail on a missing isolation flag
+      vars:
+        sellbird_missing_flags: "{{ sellbird_claude_isolation_flags | reject('in', sellbird_claude_help.stdout) | list }}"
+      ansible.builtin.assert:
+        that: sellbird_missing_flags | length == 0
+        fail_msg: "The pinned Claude CLI lacks the isolation flags Sellbird needs: {{ sellbird_missing_flags | join(', ') }}"
+
+- name: 🩺 Run sellbird status --check with the service environment
+  ansible.builtin.shell: >-
+    {% if sellbird_gateway | bool %}set -a && . {{ sellbird_claude_gateway_env | quote }} && set +a && {% endif %}exec {{ sellbird_bin | quote }} status --check
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  when: sellbird_claude_enabled | bool
+
+- name: 🔒 Prove the dashboard listens on loopback only
+  ansible.builtin.command:
+    argv:
+      - ss
+      - -ltnH
+      - "sport = :{{ sellbird_dashboard_port }}"
+  register: sellbird_listeners
+  changed_when: false
+  retries: 10
+  delay: 3
+  until: sellbird_listeners.stdout_lines | length > 0
+  failed_when: >-
+    sellbird_listeners.stdout_lines | length == 0
+    or (sellbird_listeners.stdout_lines | map('split') | map(attribute=3)
+        | reject('equalto', sellbird_dashboard_host ~ ':' ~ sellbird_dashboard_port) | list | length > 0)

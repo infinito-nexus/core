@@ -5,7 +5,7 @@ desktop-base:
   bond: 1
   enabled: true
   shared: true
-pi:
+pi: # nocheck: shared-provider  per-user coding agent; dsk-sellbird only checks it is co-deployed to install its skill, no role consumes a shared instance
   modes:
     host:
       enabled: true

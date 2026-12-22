@@ -28,5 +28,8 @@ tools:
       echo: infinito
   allowlist:
     - infinito_health
+    - sellbird_list_leads
+    - sellbird_list_replies
+    - sellbird_list_meetings
   read_only_default: true
   mutating_tools_enabled: false

@@ -1,0 +1,42 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: 📦 Install Sellbird for the workstation user
+  ansible.builtin.include_tasks:
+    file: 01_install.yml
+    apply:
+      become: true
+      become_user: "{{ sellbird_user }}"
+      environment:
+        PATH: "{{ EXEC_PATH_SYSTEM }}"
+
+- name: 🧭 Write Sellbird's environment and managed config keys
+  ansible.builtin.include_tasks:
+    file: 02_config.yml
+    apply:
+      become: true
+      become_user: "{{ sellbird_user }}"
+      environment:
+        PATH: "{{ EXEC_PATH_SYSTEM }}"
+
+- name: 🤖 Register Sellbird with the coding agents on this workstation
+  ansible.builtin.include_tasks:
+    file: 03_harnesses.yml
+    apply:
+      become: true
+      become_user: "{{ sellbird_user }}"
+      environment:
+        PATH: "{{ EXEC_PATH_SYSTEM }}"
+
+- name: ⏱️ Run the dashboard and the opt-out timer as user units
+  ansible.builtin.include_tasks: 04_services.yml
+
+- name: ✅ Validate Sellbird against the pinned Claude CLI
+  ansible.builtin.include_tasks:
+    file: 05_validate.yml
+    apply:
+      become: true
+      become_user: "{{ sellbird_user }}"
+      environment:
+        PATH: "{{ EXEC_PATH_SYSTEM }}"
+        SELLBIRD_HOME: "{{ sellbird_home }}"

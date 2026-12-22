@@ -78,7 +78,10 @@ def vhost(domain: str) -> list[str]:
     env.filters["bool"] = bool
     env.filters["network_of"] = lambda d: "tor" if d.endswith(".onion") else "web"
     rendered = env.get_template(PROXY).render(
-        application_id="web-app-n8n", domain=domain, lookup=lookup
+        application_id="web-app-n8n",
+        domain=domain,
+        lookup=lookup,
+        N8N_SELLBIRD_ENABLED=False,
     )
     return [line.strip() for line in rendered.splitlines()]
 

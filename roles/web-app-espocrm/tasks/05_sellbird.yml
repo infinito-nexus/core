@@ -1,0 +1,19 @@
+---
+- name: "🔗 Reconcile the restricted API user the Sellbird bridge writes through"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      IFS= read -r ESPOCRM_SELLBIRD_API_KEY && : "${ESPOCRM_SELLBIRD_API_KEY:?arrived empty on stdin}" && export ESPOCRM_SELLBIRD_API_KEY &&
+      container exec -i --user {{ ESPOCRM_USER }}
+      -e ESPOCRM_SELLBIRD_ROOT -e ESPOCRM_SELLBIRD_USERNAME -e ESPOCRM_SELLBIRD_ROLE -e ESPOCRM_SELLBIRD_API_KEY
+      {{ ESPOCRM_LOCAL_CID | quote }} php
+    stdin: |-
+      {{ ESPOCRM_SELLBIRD_API_KEY }}
+      {{ lookup('file', 'php/seed/sellbird_api_user.php') }}
+  environment:
+    ESPOCRM_SELLBIRD_ROOT: "{{ ESPOCRM_APP_DIR }}"
+    ESPOCRM_SELLBIRD_USERNAME: "{{ ESPOCRM_SELLBIRD_USERNAME }}"
+    ESPOCRM_SELLBIRD_ROLE: "{{ ESPOCRM_SELLBIRD_ROLE }}"
+  register: espocrm_sellbird_api_user
+  changed_when: "'CHANGED' in espocrm_sellbird_api_user.stdout"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ ESPOCRM_HOST_NODE }}"

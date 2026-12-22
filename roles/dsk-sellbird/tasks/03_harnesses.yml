@@ -1,0 +1,77 @@
+---
+- name: 🤖 Wire the Sellbird MCP server into Claude
+  when: sellbird_claude_enabled | bool
+  block:
+    - name: 🔎 Read the MCP servers Claude already carries
+      ansible.builtin.command:
+        argv:
+          - claude
+          - mcp
+          - list
+      register: sellbird_claude_list
+      changed_when: false
+
+    - name: 🤖 Register the Sellbird MCP server with Claude
+      ansible.builtin.command:
+        argv:
+          - "{{ sellbird_bin }}"
+          - mcp
+          - install
+          - claude
+          - --yes
+      environment:
+        SELLBIRD_HOME: "{{ sellbird_home }}"
+      when: sellbird_claude_list.stdout_lines | select('match', 'sellbird:') | list | length == 0
+
+- name: 🧠 Wire the Sellbird MCP server into Codex
+  when: sellbird_codex_enabled | bool
+  block:
+    - name: 🔎 Read the MCP servers Codex already carries
+      ansible.builtin.command:
+        argv:
+          - codex
+          - mcp
+          - list
+          - --json
+      register: sellbird_codex_list
+      changed_when: false
+
+    - name: 🧠 Register the Sellbird MCP server with Codex
+      ansible.builtin.command:
+        argv:
+          - "{{ sellbird_bin }}"
+          - mcp
+          - install
+          - codex
+          - --yes
+      environment:
+        SELLBIRD_HOME: "{{ sellbird_home }}"
+      when: "'sellbird' not in (sellbird_codex_list.stdout | from_json | map(attribute='name'))"
+
+- name: 🧰 Merge the Sellbird MCP server into Cursor's mcp.json
+  ansible.builtin.command:
+    argv:
+      - "{{ sellbird_python }}"
+      - -I
+      - "{{ sellbird_cursor_script }}"
+      - "{{ sellbird_cursor_config }}"
+      - sellbird
+    stdin: "{{ sellbird_mcp_entry | to_json }}"
+  register: sellbird_cursor
+  changed_when: (sellbird_cursor.stdout | trim) == 'CHANGED'
+  when: sellbird_cursor_enabled | bool
+
+- name: 🥧 Give Pi the read and draft Sellbird skill
+  when: sellbird_pi_enabled | bool
+  block:
+    - name: 📁 Create the Pi skill directory
+      ansible.builtin.file:
+        path: "{{ sellbird_pi_skill_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: 🥧 Write the Sellbird skill for Pi
+      ansible.builtin.template: # nocheck: stack-host-template (workstation role; the file belongs to the local user and there is no compose stack to gate on)
+        src: pi/SKILL.md.j2
+        dest: "{{ [sellbird_pi_skill_dir, 'SKILL.md'] | path_join }}"
+        mode: "0644"

@@ -1,0 +1,22 @@
+---
+- name: "🔗 Reconcile the restricted API client the Sellbird bridge writes through"
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r SUITECRM_SELLBIRD_CLIENT_SECRET && : "${SUITECRM_SELLBIRD_CLIENT_SECRET:?arrived empty on stdin}" &&
+      export SUITECRM_SELLBIRD_CLIENT_SECRET &&
+      container exec -i --user {{ SUITECRM_WEB_USER }}
+      -e SUITECRM_SELLBIRD_USERNAME -e SUITECRM_SELLBIRD_ROLE -e SUITECRM_SELLBIRD_CLIENT_ID -e SUITECRM_SELLBIRD_CLIENT_SECRET
+      {{ SUITECRM_CONTAINER_ADDRESS }} php
+    stdin: |-
+      {{ SUITECRM_SELLBIRD_CLIENT_SECRET }}
+      {{ lookup('file', 'php/sellbird_api_client.php') }}
+  environment:
+    SUITECRM_SELLBIRD_USERNAME: "{{ SUITECRM_SELLBIRD_USERNAME }}"
+    SUITECRM_SELLBIRD_ROLE: "{{ SUITECRM_SELLBIRD_ROLE }}"
+    SUITECRM_SELLBIRD_CLIENT_ID: "{{ SUITECRM_SELLBIRD_CLIENT_ID }}"
+  register: suitecrm_sellbird_api_client
+  changed_when: suitecrm_sellbird_api_client.stdout is search('CHANGED')
+  failed_when: >-
+    suitecrm_sellbird_api_client.rc != 0
+    or suitecrm_sellbird_api_client.stdout is search('\[FAIL\]')
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

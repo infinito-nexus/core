@@ -1,0 +1,23 @@
+---
+name: sellbird
+description: Read prospects, replies and meetings from the local Sellbird outreach agent and draft messages for the user to review. Use when the user asks about their outreach pipeline or wants a draft.
+---
+
+# Sellbird
+
+Sellbird runs on this workstation with its data in `{{ sellbird_home }}`.
+Run its CLI with `SELLBIRD_HOME={{ sellbird_home }} {{ sellbird_bin }}`.
+
+## Allowed
+
+- `sellbird status` shows the state of the pipeline.
+- `sellbird --help` and `sellbird <command> --help` list the commands and their flags.
+- Commands that list, show, search or export records, and commands that create or edit drafts.
+
+## Never
+
+- Any command that delivers mail, releases a draft from the review queue, changes the mail queue state or switches to unattended operation.
+- Editing `sellbird.yaml`, `sellbird.local.yaml` or `.env` in `{{ sellbird_home }}`.
+
+Every message leaves the machine only after the user clicks it through in the dashboard at http://{{ sellbird_dashboard_host }}:{{ sellbird_dashboard_port }}.
+Tell the user to open it when a draft is ready.

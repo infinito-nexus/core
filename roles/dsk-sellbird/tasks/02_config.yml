@@ -1,0 +1,30 @@
+---
+- name: 🧰 Install the config and MCP helpers
+  ansible.builtin.copy:
+    src: "python/{{ item | basename }}"
+    dest: "{{ item }}"
+    mode: "0644"
+  loop:
+    - "{{ sellbird_local_config_script }}"
+    - "{{ sellbird_cursor_script }}"
+
+- name: 🔐 Write Sellbird's environment without CRM credentials
+  ansible.builtin.template: # nocheck: stack-host-template (workstation role; the file belongs to the local user and there is no compose stack to gate on)
+    src: env.j2
+    dest: "{{ sellbird_env_path }}"
+    mode: "0600"
+  register: sellbird_env_file
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: 🧭 Enforce the managed keys in sellbird.yaml and sellbird.local.yaml
+  ansible.builtin.command:
+    argv:
+      - "{{ sellbird_python }}"
+      - -I
+      - "{{ sellbird_local_config_script }}"
+      - managed
+      - "{{ sellbird_config_path }}"
+      - "{{ sellbird_local_config_path }}"
+    stdin: "{{ lookup('template', 'sellbird.yaml.j2') }}"
+  register: sellbird_config
+  changed_when: (sellbird_config.stdout | trim) == 'CHANGED'

@@ -1,0 +1,44 @@
+{
+  "page_size": 20,
+  "tools": {
+    "sellbird_list_leads": {
+      "description": "List the newest CRM leads the Sellbird bridge wrote (tagged source=sellbird). Read-only, at most one page.",
+      "entity": "lead",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "sellbird_list_replies": {
+      "description": "List the newest CRM notes the Sellbird bridge wrote for prospect replies (tagged source=sellbird). Read-only, at most one page.",
+      "entity": "reply",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    },
+    "sellbird_list_meetings": {
+      "description": "List the newest CRM meetings the Sellbird bridge booked (tagged source=sellbird). Read-only, at most one page.",
+      "entity": "meeting",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  },
+  "reads": {
+    "espocrm": {
+      "lead": "/api/v1/Lead?maxSize={size}&orderBy=createdAt&order=desc&select=firstName,lastName,emailAddress,accountName,status,createdAt&where[0][type]=contains&where[0][attribute]=description&where[0][value]=source%3Dsellbird",
+      "reply": "/api/v1/Note?maxSize={size}&orderBy=createdAt&order=desc&select=post,parentType,parentId,createdAt&where[0][type]=contains&where[0][attribute]=post&where[0][value]=source%3Dsellbird",
+      "meeting": "/api/v1/Meeting?maxSize={size}&orderBy=dateStart&order=desc&select=name,status,dateStart,parentType,parentId&where[0][type]=contains&where[0][attribute]=description&where[0][value]=source%3Dsellbird"
+    },
+    "suitecrm": {
+      "lead": "/legacy/Api/V8/module/Leads?fields[Leads]=first_name,last_name,email1,account_name,status,date_entered&filter[description][like]=%25source%3Dsellbird%25&sort=-date_entered&page[size]={size}&page[number]=1",
+      "reply": "/legacy/Api/V8/module/Notes?fields[Notes]=name,description,parent_type,parent_id,date_entered&filter[description][like]=%25source%3Dsellbird%25&sort=-date_entered&page[size]={size}&page[number]=1",
+      "meeting": "/legacy/Api/V8/module/Meetings?fields[Meetings]=name,status,date_start,parent_type,parent_id&filter[description][like]=%25source%3Dsellbird%25&sort=-date_start&page[size]={size}&page[number]=1"
+    }
+  }
+}

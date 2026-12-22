@@ -1,0 +1,18 @@
+channels:
+  email:
+    enabled: {{ 'true' if sellbird_sending_enabled | bool else 'false' }}
+    provider: smtp
+    require_approval: true
+compliance:
+  precleared:
+    enabled: false
+{% if sellbird_events_url | length > 0 %}
+webhooks:
+  - url: "{{ sellbird_events_url }}"
+    secret_env: SELLBIRD_WEBHOOK_SECRET
+    events:
+      - lead.created
+      - reply.received
+      - meeting.booked
+      - stage.changed
+{% endif %}

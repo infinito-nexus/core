@@ -1,0 +1,9 @@
+[Unit]
+Description=Pull the CRM opt-out list into Sellbird every 15 minutes
+
+[Timer]
+OnCalendar={{ sellbird_optout_interval }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target

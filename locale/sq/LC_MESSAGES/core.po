@@ -2373,6 +2373,10 @@ msgctxt "role:web-svc-access-request:description"
 msgid "Self-service requests for application roles that administrators grant with their own Keycloak rights"
 msgstr ""
 
+msgctxt "role:dsk-sellbird:description"
+msgid "Sellbird outreach agent per workstation user, wired to local coding agents and bridged to the platform CRM through n8n"
+msgstr ""
+
 msgctxt "access_request:form_submit"
 msgid "Send request"
 msgstr ""
