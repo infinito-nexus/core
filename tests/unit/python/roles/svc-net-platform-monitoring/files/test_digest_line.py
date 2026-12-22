@@ -3,7 +3,6 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import io
-import os
 import stat
 import tempfile
 import threading
@@ -89,20 +88,18 @@ class ConvergeTests(unittest.TestCase):
         self.assertEqual(held(target), f"{OTHER}\n")
 
     def test_the_edit_waits_for_the_lock_a_release_holds(self):
-        lock = os.open(
-            f"{self.path}{digest_line.LOCK_SUFFIX}", os.O_RDWR | os.O_CREAT, 0o600
-        )
-        self.addCleanup(os.close, lock)
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        edit = threading.Thread(
-            target=digest_line.converge, args=(self.path, "target", OWN)
-        )
-        edit.start()
-        edit.join(timeout=0.5)
-        self.assertTrue(edit.is_alive())
-        self.assertFalse(self.path.exists())
-        fcntl.flock(lock, fcntl.LOCK_UN)
-        edit.join(timeout=5)
+        lock_path = Path(f"{self.path}{digest_line.LOCK_SUFFIX}")
+        with lock_path.open("a", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            edit = threading.Thread(
+                target=digest_line.converge, args=(self.path, "target", OWN)
+            )
+            edit.start()
+            edit.join(timeout=0.5)
+            self.assertTrue(edit.is_alive())
+            self.assertFalse(self.path.exists())
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            edit.join(timeout=5)
         self.assertFalse(edit.is_alive())
         self.assertEqual(held(self.path), f"{OWN}\n")
 

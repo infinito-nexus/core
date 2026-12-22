@@ -559,7 +559,7 @@ def release(arguments, stdout, home, sudoers_dir, accepts, monitoring):
             shared = monitoring.remove()
             failures = monitoring.proof()
         except (OSError, RefusedError) as error:
-            failures = [f"the monitoring share could not be removed: {error}"]
+            return fail(stdout, [f"the monitoring share could not be removed: {error}"])
         if failures:
             return fail(stdout, failures)
         if arguments.action == "share":

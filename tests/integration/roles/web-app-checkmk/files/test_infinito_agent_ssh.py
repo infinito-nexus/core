@@ -94,8 +94,8 @@ class TestTheWorkspaceBinding(unittest.TestCase):
             b"<<<infinito_workspace>>>\n",
         ):
             with self.subTest(stdout=stdout[:40]):
-                code, _, (_argv,), out = run(LABELS, stdout=stdout)
-                self.assertEqual((code, out), (2, b""))
+                code, _, calls, out = run(LABELS, stdout=stdout)
+                self.assertEqual((code, len(calls), out), (2, 1, b""))
 
     def test_the_section_is_what_the_bound_line_prints_first(self) -> None:
         output = forced_output(bound_line(WORKSPACE))

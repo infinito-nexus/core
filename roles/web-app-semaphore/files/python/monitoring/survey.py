@@ -7,7 +7,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 
 from monitoring import PROJECT_ROOT
 
-SCRIPT = "monitoring.py"
+SCRIPT = "monitor.py"
 SHARE_SCHEMA = PROJECT_ROOT / "utils" / "platform_monitoring.py"
 _SHARE_SPEC = spec_from_file_location("platform_monitoring", SHARE_SCHEMA)
 SHARE = module_from_spec(_SHARE_SPEC)

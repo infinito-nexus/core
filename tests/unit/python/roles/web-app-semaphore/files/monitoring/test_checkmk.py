@@ -293,7 +293,7 @@ class TestTheIdempotence(unittest.TestCase):
         apply(site)
         self.assertIn(name_of("other"), site.hosts)
         self.assertEqual(site.hosts[name_of("other")], before[0][name_of("other")])
-        self.assertTrue(set(before[1]) <= set(site.rules))
+        self.assertLessEqual(set(before[1]), set(site.rules))
 
     def test_remove_drops_the_host_and_the_folder_once_empty(self) -> None:
         site = FakeCheckmk()

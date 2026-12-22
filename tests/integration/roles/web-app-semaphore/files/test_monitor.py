@@ -49,7 +49,7 @@ def run_shell(action="apply", fail="", fail_code=1, signal_at="", **stub):
 
     Returns:
         The exit code, stderr and the steps ``monitoring.sh`` ran, each
-        ``monitoring.py`` command by name, every other helper by its file
+        ``monitor.py`` command by name, every other helper by its file
         name, ``list-hosts``, ``copy`` and ``push`` for ansible and
         ``git-<command>`` for git; a step run with MONITOR_UNDO=1 as
         ``undo-<MONITOR_ACTION>-<step>``.
@@ -203,9 +203,9 @@ class TestThePreflight(unittest.TestCase):
     def finish(self, applied, fail="", end="false", signal_at=""):
         """Args:
         applied: whether the run holds apply writes no settle confirmed.
-        fail: the ``monitoring.py`` command the stand-in fails, none if empty.
+        fail: the ``monitor.py`` command the stand-in fails, none if empty.
         end: the command the shell ends with.
-        signal_at: the ``monitoring.py`` command during which the stand-in
+        signal_at: the ``monitor.py`` command during which the stand-in
             sends the shell a TERM, none if empty.
 
         Returns:

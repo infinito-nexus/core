@@ -16,7 +16,7 @@ _unit = importlib.import_module(
 _federate = importlib.import_module(
     "tests.unit.python.roles.web-app-prometheus.test_federate_conf"
 )
-SECRET = _unit.SECRET
+STUB_DIGEST = "ab" * 32
 render = _federate.render
 
 METRICZ = _unit.ROLE / "files/nginx/metricz.conf"
@@ -66,18 +66,22 @@ class MetriczBearerRuntimeTests(unittest.TestCase):
         self.lua = access_block(read_text(str(METRICZ)))
 
     def test_an_outside_request_without_a_bearer_gets_401(self):
-        self.assertEqual(run_access(self.lua, "", SECRET), "401")
+        self.assertEqual(run_access(self.lua, "", STUB_DIGEST), "401")
 
     def test_a_wrong_bearer_gets_401(self):
-        self.assertEqual(run_access(self.lua, f"Bearer {'x' * 64}", SECRET), "401")
-        self.assertEqual(run_access(self.lua, f"Basic {SECRET}", SECRET), "401")
+        self.assertEqual(run_access(self.lua, f"Bearer {'x' * 64}", STUB_DIGEST), "401")
+        self.assertEqual(
+            run_access(self.lua, f"Basic {STUB_DIGEST}", STUB_DIGEST), "401"
+        )
 
     def test_the_scrape_bearer_passes(self):
-        self.assertEqual(run_access(self.lua, f"Bearer {SECRET}", SECRET), "passed")
+        self.assertEqual(
+            run_access(self.lua, f"Bearer {STUB_DIGEST}", STUB_DIGEST), "passed"
+        )
 
     def test_a_vhost_without_a_digest_refuses_everyone(self):
         self.assertEqual(run_access(self.lua, "Bearer ", ""), "401")
-        self.assertEqual(run_access(self.lua, f"Bearer {SECRET}", ""), "401")
+        self.assertEqual(run_access(self.lua, f"Bearer {STUB_DIGEST}", ""), "401")
 
 
 @unittest.skipUnless(shutil.which("luajit"), "luajit runs the access blocks")
@@ -89,22 +93,24 @@ class FederateBearerRuntimeTests(unittest.TestCase):
     def test_a_missing_digest_file_refuses_every_bearer(self):
         with tempfile.TemporaryDirectory() as scratch:
             lua = self.federate_lua(Path(scratch, "federate.sha256"))
-            self.assertEqual(run_access(lua, f"Bearer {SECRET}", ""), "401")
+            self.assertEqual(run_access(lua, f"Bearer {STUB_DIGEST}", ""), "401")
 
     def test_only_the_bearer_of_the_digest_file_passes(self):
         with tempfile.TemporaryDirectory() as scratch:
             digest = Path(scratch, "federate.sha256")
             other = "cd" * 32
-            digest.write_text(f"target {SECRET}\nworker {other}\n", encoding="utf-8")
+            digest.write_text(
+                f"target {STUB_DIGEST}\nworker {other}\n", encoding="utf-8"
+            )
             lua = self.federate_lua(digest)
-            self.assertEqual(run_access(lua, f"Bearer {SECRET}", ""), "passed")
+            self.assertEqual(run_access(lua, f"Bearer {STUB_DIGEST}", ""), "passed")
             self.assertEqual(run_access(lua, f"Bearer {other}", ""), "passed")
             self.assertEqual(run_access(lua, f"Bearer {'x' * 64}", ""), "401")
             self.assertEqual(run_access(lua, "", ""), "401")
             digest.write_text(f"worker {other}\n", encoding="utf-8")
-            self.assertEqual(run_access(lua, f"Bearer {SECRET}", ""), "401")
-            digest.write_text(f"{SECRET}\n", encoding="utf-8")
-            self.assertEqual(run_access(lua, f"Bearer {SECRET}", ""), "401")
+            self.assertEqual(run_access(lua, f"Bearer {STUB_DIGEST}", ""), "401")
+            digest.write_text(f"{STUB_DIGEST}\n", encoding="utf-8")
+            self.assertEqual(run_access(lua, f"Bearer {STUB_DIGEST}", ""), "401")
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ def load_helper(path, name):
 
 
 SEMAPHORE_PYTHON = PROJECT_ROOT / "roles" / "web-app-semaphore" / "files" / "python"
-MONITORING = SEMAPHORE_PYTHON / "monitoring.py"
+MONITORING = SEMAPHORE_PYTHON / "monitor.py"
 RELEASE_HOST = SEMAPHORE_PYTHON / "release" / "host.py"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
 ROLE_VARS = ROLE_DIR / ROLE_FILE_VARS_MAIN

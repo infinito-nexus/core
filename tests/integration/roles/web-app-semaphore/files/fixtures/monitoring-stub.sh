@@ -5,7 +5,7 @@ case "${name}" in
 python3)
 	if [ "$1" = -I ]; then shift; fi
 	step="${1##*/}"
-	if [ "${step}" = monitoring.py ]; then step="$2"; fi
+	if [ "${step}" = monitor.py ]; then step="$2"; fi
 	if [ "${step}" = inventory-key ]; then printf 'ws.example.org\n' >"$4"; fi
 	if [ "${step}" = inventory_guard.py ]; then cat >/dev/null; fi
 	;;

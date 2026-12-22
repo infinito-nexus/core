@@ -37,11 +37,11 @@ source "${here}/lib.sh"
 exec 3>&1
 refuse() {
 	echo "${SCRIPT}: $*" >&2
-	python3 -I "${helpers}/monitoring.py" refuse "$*" >&3
+	python3 -I "${helpers}/monitor.py" refuse "$*" >&3
 	exit 2
 }
 
-# Param: $1  the state file monitoring.py prometheus wrote
+# Param: $1  the state file monitor.py prometheus wrote
 # Param: $2  the directory the Prometheus host's result lands in
 push_prometheus() {
 	local staged="/run/${alias}.monitoring.json"
@@ -58,17 +58,17 @@ undo_apply() {
 	undo_left=""
 	export MONITOR_ACTION=remove INVENTORY_COMMIT="" DNS_LABEL="" MONITOR_UNDO=1
 	if ! printf '{}' >"${workdir}/undo-inventory.json" ||
-		! python3 "${helpers}/monitoring.py" plan "${workdir}/undo-inventory.json" "${workdir}/undo.json" ""; then
+		! python3 "${helpers}/monitor.py" plan "${workdir}/undo-inventory.json" "${workdir}/undo.json" ""; then
 		undo_left=" token, digest and agent key; scrape file; Checkmk host;"
 		return 1
 	fi
-	python3 "${helpers}/monitoring.py" secrets "${workdir}/undo.json" "${workdir}/undo-secrets.json" ||
+	python3 "${helpers}/monitor.py" secrets "${workdir}/undo.json" "${workdir}/undo-secrets.json" ||
 		undo_left+=" token, digest and agent key;"
-	if ! python3 "${helpers}/monitoring.py" prometheus "${workdir}/undo.json" "${workdir}/undo-secrets.json" "${workdir}/undo-state.json" ||
+	if ! python3 "${helpers}/monitor.py" prometheus "${workdir}/undo.json" "${workdir}/undo-secrets.json" "${workdir}/undo-state.json" ||
 		! push_prometheus "${workdir}/undo-state.json" "${workdir}/undo-prometheus"; then
 		undo_left+=" scrape file;"
 	fi
-	python3 "${helpers}/monitoring.py" checkmk "${workdir}/undo.json" "${workdir}/checkmk-login.json" "${workdir}/undo-checkmk.json" ||
+	python3 "${helpers}/monitor.py" checkmk "${workdir}/undo.json" "${workdir}/checkmk-login.json" "${workdir}/undo-checkmk.json" ||
 		undo_left+=" Checkmk host;"
 	[ -z "${undo_left}" ]
 }
@@ -91,7 +91,7 @@ finish() {
 		applied=0
 		if ! undo_apply; then
 			echo "${SCRIPT}: undoing the apply of ${MONITOR_HOST} in ${alias} left its${undo_left%;} behind; run monitoring remove for ${MONITOR_HOST}" >&2
-			python3 -I "${helpers}/monitoring.py" refuse "undoing the apply of ${MONITOR_HOST} left its${undo_left%;} behind: run monitoring remove for ${MONITOR_HOST}" >&3 || refused=$?
+			python3 -I "${helpers}/monitor.py" refuse "undoing the apply of ${MONITOR_HOST} left its${undo_left%;} behind: run monitoring remove for ${MONITOR_HOST}" >&3 || refused=$?
 			if [ "${refused}" -ne 0 ] && [ "${refused}" -ne 2 ]; then
 				echo "${SCRIPT}: printing the refusal line of ${MONITOR_HOST} failed with exit ${refused}" >&2
 			fi
@@ -111,7 +111,7 @@ trap 'interrupted 143' TERM
 trap 'interrupted 129' HUP
 trap 'interrupted 130' INT
 export BAO_TOKEN_FILE="${workdir}/bao-token"
-python3 -I "${helpers}/monitoring.py" validate
+python3 -I "${helpers}/monitor.py" validate
 alias="ws-${WORKSPACE}"
 
 platform="$(workspace_inventory "${WORKSPACE_INVENTORY_FILE}")"
@@ -129,7 +129,7 @@ ssh_args "${workdir}" accept-new "${known}"
 BAO_ROLE="${BAO_MONITORING_ROLE}" python3 "${helpers}/bao/login.py" "${BAO_TOKEN_FILE}"
 domain=""
 if [ "${MONITOR_ACTION}" = apply ]; then
-	python3 "${helpers}/monitoring.py" inventory-key "${workdir}/inventory-key" "${workdir}/dns-zone"
+	python3 "${helpers}/monitor.py" inventory-key "${workdir}/inventory-key" "${workdir}/dns-zone"
 	read -r WORKSPACE_DNS_ZONE <"${workdir}/dns-zone"
 	domain="$(deploy_domain)"
 fi
@@ -163,18 +163,18 @@ else
 	printf '{}' >"${workdir}/inventory.json"
 fi
 
-python3 "${helpers}/monitoring.py" plan "${workdir}/inventory.json" "${workdir}/plan.json" "${domain}"
-python3 "${helpers}/monitoring.py" preflight "${workdir}/plan.json" "${workdir}/checkmk-login.json"
+python3 "${helpers}/monitor.py" plan "${workdir}/inventory.json" "${workdir}/plan.json" "${domain}"
+python3 "${helpers}/monitor.py" preflight "${workdir}/plan.json" "${workdir}/checkmk-login.json"
 install -d -m 0700 "${HOME}/.ssh"
 if [ "${MONITOR_ACTION}" = apply ]; then
 	applied=1
-	python3 "${helpers}/monitoring.py" secrets "${workdir}/plan.json" "${workdir}/secrets.json"
-	python3 "${helpers}/monitoring.py" checkmk "${workdir}/plan.json" "${workdir}/checkmk-login.json" "${workdir}/checkmk.json"
+	python3 "${helpers}/monitor.py" secrets "${workdir}/plan.json" "${workdir}/secrets.json"
+	python3 "${helpers}/monitor.py" checkmk "${workdir}/plan.json" "${workdir}/checkmk-login.json" "${workdir}/checkmk.json"
 else
-	python3 "${helpers}/monitoring.py" checkmk "${workdir}/plan.json" "${workdir}/checkmk-login.json" "${workdir}/checkmk.json"
-	python3 "${helpers}/monitoring.py" secrets "${workdir}/plan.json" "${workdir}/secrets.json"
+	python3 "${helpers}/monitor.py" checkmk "${workdir}/plan.json" "${workdir}/checkmk-login.json" "${workdir}/checkmk.json"
+	python3 "${helpers}/monitor.py" secrets "${workdir}/plan.json" "${workdir}/secrets.json"
 fi
-python3 "${helpers}/monitoring.py" prometheus "${workdir}/plan.json" "${workdir}/secrets.json" "${workdir}/prometheus-state.json"
+python3 "${helpers}/monitor.py" prometheus "${workdir}/plan.json" "${workdir}/secrets.json" "${workdir}/prometheus-state.json"
 
 push_prometheus "${workdir}/prometheus-state.json" "${workdir}/prometheus"
 mapfile -t trees < <(find "${workdir}/prometheus" -type f)
@@ -185,7 +185,7 @@ fi
 
 if [ "${MONITOR_ACTION}" = apply ]; then
 	settled=0
-	python3 "${helpers}/monitoring.py" settle "${workdir}/plan.json" || settled=$?
+	python3 "${helpers}/monitor.py" settle "${workdir}/plan.json" || settled=$?
 	if [ "${settled}" -eq 3 ]; then
 		refuse "host ${MONITOR_HOST} was released in ${alias} while this apply ran: its Checkmk host, scrape file and records are removed again"
 	fi
@@ -195,4 +195,4 @@ if [ "${MONITOR_ACTION}" = apply ]; then
 	applied=0
 fi
 
-python3 "${helpers}/monitoring.py" result "${workdir}/plan.json" "${workdir}/checkmk.json" "${trees[0]}"
+python3 "${helpers}/monitor.py" result "${workdir}/plan.json" "${workdir}/checkmk.json" "${trees[0]}"

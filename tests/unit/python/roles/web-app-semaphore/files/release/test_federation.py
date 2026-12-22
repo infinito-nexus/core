@@ -31,7 +31,7 @@ def load(*parts):
 
 
 release = load("release", "federation")
-monitoring = importlib.import_module(load("monitoring").converge_secrets.__module__)
+monitoring = importlib.import_module(load("monitor").converge_secrets.__module__)
 TOKEN = f"platform/monitoring/federation/ws-{ID}/2001_db8__1"
 DIGEST = f"monitoring/ws-{ID}/federation/2001_db8__1"
 MARKER = f"monitoring/ws-{ID}/released/2001_db8__1"

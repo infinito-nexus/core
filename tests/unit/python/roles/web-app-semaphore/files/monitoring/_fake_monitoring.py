@@ -8,7 +8,7 @@ from urllib.parse import unquote
 from utils import PROJECT_ROOT
 
 FILES = PROJECT_ROOT / "roles" / "web-app-semaphore" / "files"
-SCRIPT = FILES / "python" / "monitoring.py"
+SCRIPT = FILES / "python" / "monitor.py"
 SHELL = FILES / "shell" / "repository" / "monitoring.sh"
 MODULES = ("survey", "plan", "rules", "checkmk", "rest", "prometheus", "openbao")
 PARENT = "." * 2
@@ -52,7 +52,7 @@ PENDING = "/domain-types/activation_run/collections/pending_changes"
 
 def _load_script():
     """Returns:
-    The ``monitoring.py`` script, its ``monitoring`` package importable as
+    The ``monitor.py`` script, its ``monitoring`` package importable as
     the runner imports it.
     """
     spec = spec_from_file_location("monitoring_script", SCRIPT)

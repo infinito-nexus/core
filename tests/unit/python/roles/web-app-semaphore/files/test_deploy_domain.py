@@ -39,7 +39,7 @@ def public(_name):
 def _monitoring():
     spec = spec_from_file_location(
         "monitoring_domain",
-        PROJECT_ROOT / "roles/web-app-semaphore/files/python/monitoring.py",
+        PROJECT_ROOT / "roles/web-app-semaphore/files/python/monitor.py",
     )
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
