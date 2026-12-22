@@ -149,6 +149,10 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
     def _touched(calls: list) -> list:
         return [c[1] for c in calls if c[0] == "update"]
 
+    def _assert_aborted_at(self, result, calls: list, verb: str, path: str) -> None:
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls[-1][:2], [verb, path])
+
     def _assert_biber_updated_in_place(self, users: list) -> None:
         result, calls = self._run(users)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -235,7 +239,8 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
             }
         ]
         result, calls = self._run(users, STUB_FAIL_QUERY="1")
-        self.assertNotEqual(result.returncode, 0)
+        self._assert_aborted_at(result, calls, "get", "users")
+        self.assertIn(f"q={MARK}:true", calls[-1])
         self.assertEqual(self.users[0]["sessions"], 2)
         self.assertEqual(self.users[0]["links"], ["github"])
         self.assertEqual(self._touched(calls), [])
@@ -250,8 +255,10 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 "links": ["github"],
             }
         ]
-        result, _ = self._run(users, STUB_FAIL_LINKS="1")
-        self.assertNotEqual(result.returncode, 0)
+        result, calls = self._run(users, STUB_FAIL_LINKS="1")
+        self._assert_aborted_at(
+            result, calls, "get", f"users/{BIBER_ID}/federated-identity"
+        )
         self.assertEqual(self.users[0]["links"], ["github"])
         self.assertFalse(self._marked(BIBER_ID))
         self.assertEqual(self.users[0]["enabled"], "false")
@@ -373,8 +380,10 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
                 "links": ["github"],
             }
         ]
-        result, _ = self._run(users, STUB_FAIL_RESET="1")
-        self.assertNotEqual(result.returncode, 0)
+        result, calls = self._run(users, STUB_FAIL_RESET="1")
+        self._assert_aborted_at(
+            result, calls, "update", f"users/{BIBER_ID}/reset-password"
+        )
         self.assertEqual(self.users[0]["enabled"], "false")
         self.assertFalse(self._marked(BIBER_ID))
 
@@ -390,6 +399,7 @@ class TestEnsureRealmUserLookup(unittest.TestCase):
         users = [{"id": BIBER_ID, "username": "biber", "email": ""}]
         result, calls = self._run(users)
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refusing to adopt", result.stderr)
         self.assertEqual(self._touched(calls), [])
 
 
