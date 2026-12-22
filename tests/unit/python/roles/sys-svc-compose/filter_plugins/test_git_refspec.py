@@ -46,9 +46,23 @@ class TestGitRefspec(unittest.TestCase):
             with self.subTest(kind=kind), self.assertRaises(AnsibleFilterError):
                 self.module.git_refspec("v1", kind)
 
+    def test_no_commit_binding_yields_none(self) -> None:
+        for sha in ("", None):
+            with self.subTest(sha=sha):
+                self.assertEqual(self.module.git_ref_commit(sha), "")
+
+    def test_a_commit_binding_yields_its_full_sha(self) -> None:
+        self.assertEqual(self.module.git_ref_commit(SHA), SHA)
+
+    def test_a_commit_binding_that_is_no_full_sha_fails(self) -> None:
+        for sha in (SHA[:7], SHA.upper(), f"{SHA}0", "v2.11.11"):
+            with self.subTest(sha=sha), self.assertRaises(AnsibleFilterError):
+                self.module.git_ref_commit(sha)
+
     def test_registered_under_its_name(self) -> None:
         filters = self.module.FilterModule().filters()
         self.assertIs(filters["git_refspec"], self.module.git_refspec)
+        self.assertIs(filters["git_ref_commit"], self.module.git_ref_commit)
 
 
 if __name__ == "__main__":
