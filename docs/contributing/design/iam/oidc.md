@@ -79,10 +79,29 @@ Keycloak client definitions are imported from
 `roles/web-app-keycloak/templates/import/clients/`. The
 default template in
 [default.json.j2](../../../../roles/web-app-keycloak/templates/import/clients/default.json.j2)
-is shared by every application client.
+is the shared client: every application uses it that brings no client of its
+own.
+
+The shared client is confidential and knows the authorization code flow only.
+Keycloak refuses each token request that lacks `OIDC.CLIENT.SECRET`; the
+implicit flow, the password grant and the client credentials grant are off.
 
 Rules:
 
+- The shared client MUST stay confidential and MUST NOT offer a grant beside
+  the authorization code flow. Its tokens are accepted by every application
+  that uses it, so an open way to one of them is an open way to all.
+- An application that cannot keep a secret (it runs in the browser or on the
+  user's device) or that needs another grant MUST bring its own client: it
+  declares the client id under `services.sso.oidc.clients` in its
+  `meta/services.yml` and renders the client in
+  `templates/keycloak/clients.json.j2`. A server that keeps its secret takes
+  the macros of
+  [consumer.json.j2](../../../../roles/web-app-keycloak/templates/import/clients/consumer.json.j2),
+  see
+  [web-app-hermes](../../../../roles/web-app-hermes/templates/keycloak/clients.json.j2).
+- An application that accepts an access token as proof of a login MUST check
+  that the token was issued to its own client.
 - The shared `default.json.j2` MUST stay generic. App-specific protocol
   mappers, claims, or scopes MUST NOT be added there because the change
   affects every other client.
@@ -155,7 +174,7 @@ The vhost then asks the gate through an internal `/oauth2/auth-restricted-<n>` l
 |---|---|
 | [11_oidc.yml](../../../../group_vars/all/11_oidc.yml) | OIDC SPOT, defines `OIDC.*` |
 | [web-app-keycloak](../../../../roles/web-app-keycloak/) | OIDC provider role |
-| [default.json.j2](../../../../roles/web-app-keycloak/templates/import/clients/default.json.j2) | Shared client template, MUST stay app-agnostic |
+| [default.json.j2](../../../../roles/web-app-keycloak/templates/import/clients/default.json.j2) | Shared client template, MUST stay app-agnostic and confidential |
 | `roles/web-app-keycloak/templates/import/scopes/` | Per-app client scopes for extra mappers |
 | [realm.json.j2](../../../../roles/web-app-keycloak/templates/import/realm.json.j2) | Realm definition, including the `preferred_username` mapper |
 | [ldap.md](ldap.md) | LDAP-side counterpart, paired user identifier |

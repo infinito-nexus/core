@@ -3,17 +3,8 @@ const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, runBiberFlow, runGuestFlow } = require("./personas");
+const { stsCredentials } = require("./_shared");
 test.use({ ignoreHTTPSErrors: true });
-
-function parseStsAssumeRoleResponse(body) {
-  const match = body.match(/<AccessKeyId>([^<]+)<\/AccessKeyId>[\s\S]*?<SecretAccessKey>([^<]+)<\/SecretAccessKey>[\s\S]*?<SessionToken>([^<]+)<\/SessionToken>/);
-  if (!match) return null;
-  return {
-    accessKey: match[1],
-    secretKey: match[2],
-    sessionToken: match[3]
-  };
-}
 
 async function minioConsoleFormLogin(page, baseUrl, username, password) {
   await gotoOnion(page, `${baseUrl}/login`, { waitUntil: "domcontentloaded" });
@@ -41,9 +32,6 @@ async function minioConsoleLogout(page, baseUrl) {
 
 const consoleBaseUrl = normalizeBaseUrl(process.env.MINIO_CONSOLE_URL || "");
 const apiBaseUrl = normalizeBaseUrl(process.env.MINIO_API_URL || "");
-const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
-const oidcClientId = decodeDotenvQuotedValue(process.env.OIDC_CLIENT_ID || "");
-const oidcClientSecret = decodeDotenvQuotedValue(process.env.OIDC_CLIENT_SECRET || "");
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN);
@@ -79,58 +67,12 @@ test("minio console serves canonical domain over HTTPS", async ({ page }) => {
   ).toBeVisible({ timeout: resolveTimeout(60_000) });
 });
 
-test("administrator: OIDC integrated login path via STS AssumeRoleWithWebIdentity", async ({ request }) => {
-  // The MinIO upstream Console pinned by this role does not render
-  // the SSO button on its login form (`/api/v1/login` returns
-  // `redirectRules: null` regardless of how the OIDC IdP is
-  // registered server-side). The integrated OIDC login path for
-  // MinIO is therefore exercised at the STS API tier per requirement
-  // 013's per-role notes:
-  //
-  //   1. Obtain an id_token from Keycloak via the password grant
-  //      using the role's OIDC client credentials.
-  //   2. Exchange the id_token for temporary S3 credentials via
-  //      MinIO STS `AssumeRoleWithWebIdentity`. MinIO maps the
-  //      Keycloak `policy` / `groups` claim to the
-  //      `roles/<role>/administrator` policy created at deploy time.
-  //   3. The presence of `AccessKeyId` in the STS response proves
-  //      OIDC + RBAC mapping are working end-to-end.
+test("administrator: OIDC integrated login path via STS AssumeRoleWithWebIdentity", async ({ browser, request }) => {
   skipUnlessServiceEnabled("sso");
-  expect(oidcIssuerUrl, "OIDC_ISSUER_URL must be set when OIDC is enabled").toBeTruthy();
-  expect(oidcClientId, "OIDC_CLIENT_ID must be set when OIDC is enabled").toBeTruthy();
-  expect(oidcClientSecret, "OIDC_CLIENT_SECRET must be set when OIDC is enabled").toBeTruthy();
-
-  const tokenResponse = await request.post(`${oidcIssuerUrl}/protocol/openid-connect/token`, {
-    form: {
-      grant_type: "password",
-      client_id: oidcClientId,
-      client_secret: oidcClientSecret,
-      username: adminUsername,
-      password: adminPassword,
-      scope: "openid profile email groups"
-    },
-    timeout: resolveTimeout(30_000),
-  });
-  expect(tokenResponse.status(), "Keycloak token exchange MUST succeed").toBeLessThan(400);
-  const tokenJson = await tokenResponse.json();
-  expect(tokenJson.id_token, "Keycloak MUST return an id_token for the OIDC client").toBeTruthy();
-
-  const stsResponse = await request.post(`${apiBaseUrl}/`, {
-    params: {
-      Action: "AssumeRoleWithWebIdentity",
-      Version: "2011-06-15",
-      WebIdentityToken: tokenJson.id_token,
-      DurationSeconds: "3600"
-    },
-    timeout: resolveTimeout(30_000),
-  });
-  expect(stsResponse.status(), "MinIO STS AssumeRoleWithWebIdentity MUST succeed").toBeLessThan(400);
-  const body = await stsResponse.text();
-  const creds = parseStsAssumeRoleResponse(body);
-  expect(creds, `Expected STS XML to contain credentials, got: ${body}`).toBeTruthy();
-  expect(creds.accessKey, "STS response MUST include an AccessKeyId").toBeTruthy();
-  expect(creds.secretKey, "STS response MUST include a SecretAccessKey").toBeTruthy();
-  expect(creds.sessionToken, "STS response MUST include a SessionToken").toBeTruthy();
+  const admin = { username: adminUsername, password: adminPassword };
+  const sts = await stsCredentials(browser, request, admin, "openid profile email groups");
+  expect(sts.status, "MinIO STS AssumeRoleWithWebIdentity MUST succeed").toBeLessThan(400);
+  expect(sts.creds, `Expected STS XML to contain credentials, got: ${sts.body}`).not.toBeNull();
 });
 
 test("administrator: MinIO Console form login under LDAP variant", async ({ page }) => {
@@ -160,10 +102,6 @@ test("login methods: with SSO on the root break-glass account signs in through t
 
   await minioConsoleLogout(page, consoleBaseUrl);
 });
-
-// Persona scenarios.
-// Bodies live in the shared helper roles/test-e2e-playwright/files/personas.js
-// so every role's persona flow stays consistent.
 
 test("guest: public-landing → auth chain → never authenticated", async ({ page }) => {
   await runGuestFlow(page);

@@ -24,11 +24,12 @@ const FOREIGN_CLIENT = "infinito-foreign-client";
 const FOREIGN_REALM = "infinito-foreign";
 
 /**
- * Return the probes every back-channel endpoint must refuse.
- *
  * Args:
  *   target: one entry of BACKCHANNEL_TARGETS_JSON.
- *   keycloakSigned: a token set Keycloak issued biber through the shared client.
+ *   keycloakSigned: a token set Keycloak issued biber through its account console.
+ *
+ * Returns:
+ *   The probes every back-channel endpoint must refuse.
  */
 function refusedLogoutTokens(target, keycloakSigned) {
   return [
@@ -38,7 +39,7 @@ function refusedLogoutTokens(target, keycloakSigned) {
       forgedLogoutToken(target.client_id, { iss: `${new URL(logoutEnv.issuerUrl).origin}/realms/${FOREIGN_REALM}` }),
     ],
     ["for another client", forgedLogoutToken(FOREIGN_CLIENT)],
-    ["signed by Keycloak for the shared client, without the events claim", keycloakSigned.id_token],
+    ["signed by Keycloak for its account console, without the events claim", keycloakSigned.id_token],
   ];
 }
 
@@ -119,7 +120,7 @@ exports.register = function () {
       try {
         const page = await context.newPage();
         const synapse = logoutEnv.synapseUrl ? await signInToSynapse(page) : "";
-        const keycloakSigned = await biberTokens(context.request);
+        const keycloakSigned = await biberTokens(browser);
         try {
           expect(keycloakSigned.id_token, "Keycloak must hand biber an ID token to replay as a logout token").toBeTruthy();
           for (const target of logoutEnv.backchannelTargets) {
@@ -189,7 +190,7 @@ exports.register = function () {
         for (const app of gated) {
           await expectGatedSession(page, app, true);
         }
-        await endEveryOtherSession(otherDevice.request);
+        await endEveryOtherSession(browser, otherDevice.request);
         for (const app of gated) {
           await expectGatedAppAsksForLogin(page, app);
         }
@@ -208,7 +209,7 @@ exports.register = function () {
           logoutEnv.proxyTargetUrls.length < 2,
           "this pass reaches one network only: no oauth2-proxy app that admits every realm user has an onion sibling, or the clearnet pass has no Tor proxy to reach it",
         );
-        test.setTimeout(resolveTimeout(900_000)); // three OIDC round trips over two networks plus one cookie_refresh interval
+        test.setTimeout(resolveTimeout(900_000));
         const context = await openContext(browser, javaScriptEnabled);
         try {
           const page = await context.newPage();

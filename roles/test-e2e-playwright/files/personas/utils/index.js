@@ -1,17 +1,4 @@
-/**
- * Aggregator for the persona-flow helper modules.
- *
- * Persona-flow modules (biber, admin, guest) `require("./utils")` to
- * pull every helper through a single import; Node resolves this to
- * `personas/utils/index.js` and exposes every helper through this
- * aggregator.
- *
- * Cross-service surface helpers (dashboard tile click, prometheus
- * /api/v1/query, matomo SitesManager) are owned by the dedicated
- * provider specs (`web-app-{dashboard,prometheus,matomo}`).
- * They are intentionally NOT exported here.
- */
-
+const codeFlow = require("./code-flow");
 const env = require("./env");
 const onion = require("./onion");
 const tls = require("./tls");
@@ -30,6 +17,7 @@ const ldap = require("./ldap");
 const forgedIdentity = require("./forged-identity");
 
 module.exports = {
+  ...codeFlow,
   ...env,
   ...onion,
   ...tls,

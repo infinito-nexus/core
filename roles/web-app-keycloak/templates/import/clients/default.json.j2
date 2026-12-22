@@ -16,10 +16,10 @@
   "bearerOnly": false,
   "consentRequired": false,
   "standardFlowEnabled": true,
-  "implicitFlowEnabled": true,
-  "directAccessGrantsEnabled": true,
-  "serviceAccountsEnabled": true,
-  "publicClient": true,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "publicClient": false,
   "frontchannelLogout": true,
   "protocol": "openid-connect",
   "attributes": {
@@ -41,7 +41,6 @@
   "nodeReRegistrationTimeout": -1,
   "defaultClientScopes": [
     "web-origins",
-    "service_account",
     "acr",
     "roles",
     "profile",

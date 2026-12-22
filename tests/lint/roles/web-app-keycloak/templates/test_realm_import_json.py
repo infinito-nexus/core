@@ -22,6 +22,11 @@ CLIENT_APPS = sorted(
 )
 OWN_CLIENT_SECRET = "oidc_client_secret"
 REALM_MANAGEMENT = "realm-management"
+OPEN_GRANTS = (
+    "implicitFlowEnabled",
+    "directAccessGrantsEnabled",
+    "serviceAccountsEnabled",
+)
 EVENT_SETTINGS = {
     "eventsEnabled": False,
     "eventsListeners": ["jboss-logging"],
@@ -32,10 +37,12 @@ EVENT_SETTINGS = {
 
 
 def realm_managing_service_accounts(realm: dict) -> list[str]:
-    """Return the service-account users of ``realm`` that hold a realm-management role.
-
+    """
     Args:
         realm: the parsed realm render.
+
+    Returns:
+        The service-account users that hold a realm-management role.
     """
     return [
         user["username"]
@@ -43,6 +50,74 @@ def realm_managing_service_accounts(realm: dict) -> list[str]:
         if "serviceAccountClientId" in user
         and user.get("clientRoles", {}).get(REALM_MANAGEMENT)
     ]
+
+
+def open_grants_of_login_clients(realm: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm render.
+
+    Returns:
+        The ways past the login page of every client people sign in with.
+    """
+    return [
+        f"{client['clientId']}: {grant}"
+        for client in realm["clients"]
+        if client.get("standardFlowEnabled")
+        for grant in OPEN_GRANTS
+        if client.get(grant)
+    ]
+
+
+def unchecked_secrets(realm: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm render.
+
+    Returns:
+        The clients whose applications send a secret Keycloak never asks for.
+    """
+    return [
+        client["clientId"]
+        for client in realm["clients"]
+        if client.get("publicClient")
+        and ("secret" in client or client["clientId"] == CONTEXT["KEYCLOAK_CLIENT_ID"])
+    ]
+
+
+class TestLoginClients(unittest.TestCase):
+    def setUp(self) -> None:
+        self.realm = json.loads(render([], client_apps=CLIENT_APPS))
+
+    def test_people_sign_in_through_the_code_flow_only(self) -> None:
+        self.assertEqual(open_grants_of_login_clients(self.realm), [])
+
+    def test_an_open_grant_on_a_login_client_is_caught(self) -> None:
+        for client in self.realm["clients"]:
+            if not client.get("standardFlowEnabled"):
+                continue
+            for grant in OPEN_GRANTS:
+                with self.subTest(client=client["clientId"], grant=grant):
+                    changed = {"clients": [{**client, grant: True}]}
+                    self.assertEqual(
+                        open_grants_of_login_clients(changed),
+                        [f"{client['clientId']}: {grant}"],
+                    )
+
+    def test_keycloak_asks_for_every_secret_an_application_sends(self) -> None:
+        self.assertEqual(unchecked_secrets(self.realm), [])
+
+    def test_a_public_shared_client_is_caught_without_its_secret_too(self) -> None:
+        shared = {"clientId": CONTEXT["KEYCLOAK_CLIENT_ID"], "publicClient": True}
+        self.assertEqual(unchecked_secrets({"clients": [shared]}), [shared["clientId"]])
+
+    def test_a_secret_on_a_public_client_is_caught(self) -> None:
+        for client in self.realm["clients"]:
+            if "secret" not in client:
+                continue
+            with self.subTest(client=client["clientId"]):
+                changed = {"clients": [{**client, "publicClient": True}]}
+                self.assertEqual(unchecked_secrets(changed), [client["clientId"]])
 
 
 class TestLogoutTrustBoundary(unittest.TestCase):
@@ -60,17 +135,18 @@ class TestLogoutTrustBoundary(unittest.TestCase):
         )
 
     def test_no_service_account_user_holds_a_realm_management_role(self) -> None:
-        self.assertTrue(
-            [u for u in self.realm["users"] if "serviceAccountClientId" in u],
-            "the shared client's service account is part of the render",
-        )
         self.assertEqual(realm_managing_service_accounts(self.realm), [])
 
     def test_a_realm_management_grant_to_a_service_account_is_caught(self) -> None:
-        user = next(u for u in self.realm["users"] if "serviceAccountClientId" in u)
-        user["clientRoles"] = {REALM_MANAGEMENT: ["manage-users"]}
+        self.realm["users"].append(
+            {
+                "username": "service-account-planted",
+                "serviceAccountClientId": "planted",
+                "clientRoles": {REALM_MANAGEMENT: ["manage-users"]},
+            }
+        )
         self.assertEqual(
-            realm_managing_service_accounts(self.realm), [user["username"]]
+            realm_managing_service_accounts(self.realm), ["service-account-planted"]
         )
 
     def _shared_client(self) -> dict:

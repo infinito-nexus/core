@@ -4,6 +4,7 @@ const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./servi
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, withLdapGroupMember } = require("./personas");
 const keycloakAdmin = require("./personas/utils/keycloak");
 const { sign } = require("./personas/utils/s3");
+const { stsCredentials } = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -11,9 +12,6 @@ const env = {
   apiBaseUrl: normalizeBaseUrl(process.env.MINIO_API_URL || "").replace(/\/$/, ""),
   consoleBaseUrl: normalizeBaseUrl(process.env.MINIO_CONSOLE_URL || "").replace(/\/$/, ""),
   region: decodeDotenvQuotedValue(process.env.MINIO_REGION),
-  oidcIssuerUrl: normalizeBaseUrl(process.env.OIDC_ISSUER_URL || ""),
-  oidcClientId: decodeDotenvQuotedValue(process.env.OIDC_CLIENT_ID),
-  oidcClientSecret: decodeDotenvQuotedValue(process.env.OIDC_CLIENT_SECRET),
   keycloakBaseUrl: normalizeBaseUrl(process.env.KEYCLOAK_BASE_URL || ""),
   realmName: decodeDotenvQuotedValue(process.env.KEYCLOAK_REALM_NAME),
   superAdminUsername: decodeDotenvQuotedValue(process.env.SUPER_ADMIN_USERNAME),
@@ -29,13 +27,11 @@ const env = {
 };
 
 /**
- * Run `fn` while biber is a member of the Keycloak group at `groupPath`,
- * removing the membership afterwards only when this call granted it.
- *
  * Args:
  *   playwright: the Playwright request factory, used for an isolated admin context.
  *   groupPath: the full Keycloak group path, with leading slash.
- *   fn: async body executed while the membership holds.
+ *   fn: async body executed while biber is a member of that group; a
+ *     membership from before the call stays.
  */
 async function withBiberInGroup(playwright, groupPath, fn) {
   const adminOpts = { adminRealm: env.keycloakAdminRealm, adminClientId: env.keycloakAdminCliClientId };
@@ -73,55 +69,27 @@ async function withBiberInGroup(playwright, groupPath, fn) {
 }
 
 /**
- * Exchange biber's Keycloak id_token for MinIO STS credentials and return
- * the HTTP status plus the parsed credentials, if any.
- *
  * Args:
+ *   browser: the Playwright browser.
  *   request: a Playwright APIRequestContext.
+ *
+ * Returns:
+ *   MinIO's STS answer for biber, see stsCredentials.
  */
-async function biberStsCredentials(request) {
-  const tokenResponse = await request.post(`${env.oidcIssuerUrl}/protocol/openid-connect/token`, {
-    form: {
-      grant_type: "password",
-      client_id: env.oidcClientId,
-      client_secret: env.oidcClientSecret,
-      username: env.biberUsername,
-      password: env.biberPassword,
-      scope: "openid profile email",
-    },
-    timeout: resolveTimeout(30_000),
-  });
-  expect(tokenResponse.status(), "Keycloak MUST issue biber an id_token").toBeLessThan(400);
-  const idToken = (await tokenResponse.json()).id_token;
-  const stsResponse = await request.post(`${env.apiBaseUrl}/`, {
-    params: {
-      Action: "AssumeRoleWithWebIdentity",
-      Version: "2011-06-15",
-      WebIdentityToken: idToken,
-      DurationSeconds: "900",
-    },
-    failOnStatusCode: false,
-    timeout: resolveTimeout(30_000),
-  });
-  const body = await stsResponse.text();
-  const match = body.match(
-    /<AccessKeyId>([^<]+)<\/AccessKeyId>[\s\S]*?<SecretAccessKey>([^<]+)<\/SecretAccessKey>[\s\S]*?<SessionToken>([^<]+)<\/SessionToken>/,
-  );
-  return {
-    status: stsResponse.status(),
-    body,
-    creds: match ? { accessKey: match[1], secretKey: match[2], sessionToken: match[3] } : null,
-  };
+function biberStsCredentials(browser, request) {
+  const biber = { username: env.biberUsername, password: env.biberPassword };
+  return stsCredentials(browser, request, biber, "openid profile email");
 }
 
 /**
- * Send one SigV4-signed, path-style S3 request with STS credentials.
- *
  * Args:
  *   request: a Playwright APIRequestContext.
  *   method: the HTTP method.
  *   path: the bucket or object path, starting with a slash.
  *   creds: the STS credentials from biberStsCredentials.
+ *
+ * Returns:
+ *   The answer to the SigV4-signed, path-style S3 request.
  */
 async function s3Call(request, method, path, creds) {
   const url = new URL(env.apiBaseUrl);
@@ -144,13 +112,13 @@ async function s3Call(request, method, path, creds) {
 }
 
 /**
- * Submit the MinIO Console login form, which authenticates against LDAP
- * in the LDAP variant.
- *
  * Args:
  *   page: the Playwright page to drive.
  *   username: the directory login name.
  *   password: the directory password.
+ *
+ * Returns:
+ *   The status of the MinIO Console login.
  */
 async function submitConsoleLogin(page, username, password) {
   await gotoOnion(page, `${env.consoleBaseUrl}/login`, { waitUntil: "domcontentloaded" });
@@ -181,7 +149,7 @@ test("biber: the LDAP Console login refuses biber without a MinIO role group", a
 test("biber: membership in the readonly group lets biber sign in to the Console through LDAP", async ({ page }) => {
   skipUnlessServiceEnabled("ldap");
   skipUnlessServiceDisabled("sso");
-  test.setTimeout(resolveTimeout(120_000)); // directory group write plus the Console login
+  test.setTimeout(resolveTimeout(120_000));
   await withLdapGroupMember(env.readonlyGroupDn, env.biberDn, async () => {
     const status = await submitConsoleLogin(page, env.biberUsername, env.biberPassword);
     expect(status, "the readonly policy attached to the LDAP role group MUST admit biber to the Console").toBeLessThan(400);
@@ -190,21 +158,22 @@ test("biber: membership in the readonly group lets biber sign in to the Console 
   });
 });
 
-test("rbac: biber without a MinIO role group gets no STS credentials", async ({ request }) => {
+test("rbac: biber without a MinIO role group gets no STS credentials", async ({ browser, request }) => {
   skipUnlessServiceEnabled("sso");
-  const sts = await biberStsCredentials(request);
+  const sts = await biberStsCredentials(browser, request);
   expect(sts.creds, `biber holds no MinIO policy group, so STS MUST refuse him (status ${sts.status}): ${sts.body.slice(0, 400)}`).toBeNull();
   expect(sts.status, "the STS refusal MUST be an error status").toBeGreaterThanOrEqual(400);
 });
 
 test("rbac: membership in the readonly group yields STS credentials that cannot create a bucket", async ({
+  browser,
   request,
   playwright,
 }) => {
   skipUnlessServiceEnabled("sso");
-  test.setTimeout(resolveTimeout(120_000)); // Keycloak group join, token exchange and the S3 probe
+  test.setTimeout(resolveTimeout(120_000));
   await withBiberInGroup(playwright, env.readonlyGroupPath, async () => {
-    const sts = await biberStsCredentials(request);
+    const sts = await biberStsCredentials(browser, request);
     expect(sts.creds, `a readonly member MUST receive STS credentials (status ${sts.status}): ${sts.body.slice(0, 400)}`).not.toBeNull();
     const bucket = `/rbac-readonly-${Date.now()}`;
     const create = await s3Call(request, "PUT", bucket, sts.creds);
@@ -213,13 +182,14 @@ test("rbac: membership in the readonly group yields STS credentials that cannot 
 });
 
 test("rbac: membership in the readwrite group yields STS credentials that create and delete a bucket", async ({
+  browser,
   request,
   playwright,
 }) => {
   skipUnlessServiceEnabled("sso");
-  test.setTimeout(resolveTimeout(120_000)); // Keycloak group join, token exchange and the S3 round-trip
+  test.setTimeout(resolveTimeout(120_000));
   await withBiberInGroup(playwright, env.readwriteGroupPath, async () => {
-    const sts = await biberStsCredentials(request);
+    const sts = await biberStsCredentials(browser, request);
     expect(sts.creds, `a readwrite member MUST receive STS credentials (status ${sts.status}): ${sts.body.slice(0, 400)}`).not.toBeNull();
     const bucket = `/rbac-readwrite-${Date.now()}`;
     const create = await s3Call(request, "PUT", bucket, sts.creds);

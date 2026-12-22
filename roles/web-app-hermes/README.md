@@ -59,7 +59,7 @@ The Playwright tests that need the dashboard run only while `WEBUI_SERVICE_ENABL
 
 | Deployment | In front of the dashboard | Dashboard sign-in page |
 | --- | --- | --- |
-| Keycloak deployed, HTTPS realm | OAuth2 proxy, administrator and MCP groups only | Password form plus the OIDC button from `HERMES_DASHBOARD_OIDC_ISSUER` and `HERMES_DASHBOARD_OIDC_CLIENT_ID` |
+| Keycloak deployed, HTTPS realm | OAuth2 proxy, administrator and MCP groups only | Password form plus the OIDC button (`HERMES_DASHBOARD_OIDC_*`), which signs in through the role's own confidential client `hermes-web` |
 | Keycloak deployed, plaintext `.onion` realm | OAuth2 proxy, administrator and MCP groups only | Password form; the dashboard's OIDC provider takes an HTTPS issuer only, so the role renders no OIDC variables |
 | Keycloak absent | Nothing | Password form |
 
