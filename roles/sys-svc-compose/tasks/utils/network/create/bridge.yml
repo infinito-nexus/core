@@ -20,6 +20,40 @@
       Remove the stale network or revert the networks.local.force_bridge change.
   when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) not in ['', 'bridge']
 
+- name: "🔎 Note whether an older layout stamped another compose key on '{{ network_role_id }}' (compose)"
+  ansible.builtin.set_fact:
+    sys_svc_compose_bridge_stale_key: >-
+      {{ lookup('network_label', sys_svc_compose_bridge_probe, network_role_id, 'com.docker.compose.network')
+         not in ['', lookup('shared_network_key', network_role_id)] }}
+
+- name: "♻️ Recreate '{{ network_role_id }}', whose compose key compose would treat as another project network (compose)"
+  when: sys_svc_compose_bridge_stale_key | bool
+  block:
+    - name: "🔍 List the containers of '{{ network_role_id }}' on the stale network"
+      ansible.builtin.command:
+        argv:
+          - container
+          - ps
+          - --all
+          - --quiet
+          - --filter
+          - "network={{ network_role_id | entity_name }}"
+          - --filter
+          - "label=com.docker.compose.project={{ network_role_id | entity_name }}"
+      register: sys_svc_compose_bridge_stale_members
+      changed_when: false
+
+    - name: "♻️ Remove them; the compose up recreates them on the new network"
+      ansible.builtin.command:
+        argv: "{{ ['container', 'rm', '--force'] + sys_svc_compose_bridge_stale_members.stdout_lines }}"
+      when: sys_svc_compose_bridge_stale_members.stdout_lines | length > 0
+      changed_when: true
+
+    - name: "♻️ Remove the stale network '{{ network_role_id | entity_name }}'"
+      ansible.builtin.command:
+        argv: [container, network, rm, "{{ network_role_id | entity_name }}"]
+      changed_when: true
+
 - name: "🔍 Read bridge network MTU for '{{ network_role_id }}' (compose)"
   ansible.builtin.command:
     argv:
@@ -33,6 +67,7 @@
   changed_when: false
   when:
     - lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) == 'bridge'
+    - not (sys_svc_compose_bridge_stale_key | bool)
     - SYS_DOCKER_DAEMONM_MTU is defined
     - SYS_DOCKER_DAEMONM_MTU | int > 0
 
@@ -57,5 +92,7 @@
          + (['--opt', 'com.docker.network.driver.mtu=' ~ (SYS_DOCKER_DAEMONM_MTU | int)]
             if SYS_DOCKER_DAEMONM_MTU is defined and SYS_DOCKER_DAEMONM_MTU | int > 0 else [])
          + [network_role_id | entity_name] }}
-  when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) == ''
+  when: >-
+    lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) == ''
+    or (sys_svc_compose_bridge_stale_key | bool)
   changed_when: true

@@ -162,6 +162,18 @@ migration_domain() {
 	printf '%s\n' "${domain}"
 }
 
+# Exception: pass 2 runs from another checkout than pass 1, so without this it mints new
+# hidden-service keys and the onion address pass 1 published stops answering.
+migration_carry_onion_identity() {
+	local dir src dst
+	dir="$(migration_checkout)" || return
+	src="${dir}/.onion-identity"
+	dst="${_migration_root}/.onion-identity"
+	[[ -d "${src}" ]] || return 0
+	echo ">>> MIGRATION PASS 2: carry the onion identity of the baseline checkout into the tree under test"
+	rm -rf "${dst}" && cp -a "${src}" "${dst}"
+}
+
 # Param: $1.. the deploy command of the tree under test
 migration_pass2() {
 	local tag="${INFINITO_MIGRATION_BASELINE:?INFINITO_MIGRATION_BASELINE is required}"
@@ -169,7 +181,10 @@ migration_pass2() {
 	domain="$(migration_domain)" || return
 	echo ">>> MIGRATION PASS 2: upgrade the ${tag} stack on ${domain} to the tree under test"
 	export INFINITO_DOMAIN="${domain}"
-	make -C "${_migration_root}" dotenv || rc=$?
+	migration_carry_onion_identity || rc=$?
+	if ((rc == 0)); then
+		make -C "${_migration_root}" dotenv || rc=$?
+	fi
 	if ((rc == 0)); then
 		"$@" || rc=$?
 	fi
