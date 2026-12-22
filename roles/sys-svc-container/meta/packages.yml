@@ -51,3 +51,6 @@ nvidia-container-toolkit:
     repo:
       managed_externally: sys-svc-container configures the nvidia.github.io repository before installing
   batch: false
+
+procps:
+  shared: true
