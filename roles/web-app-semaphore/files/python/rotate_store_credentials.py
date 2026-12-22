@@ -144,6 +144,29 @@ def write_entry(client, kind, candidate):
     client.write(MOUNT, PATHS[kind], candidate)
 
 
+def holds_entry(client, kind, candidate):
+    """
+    Args:
+        client: an ``OpenBaoClient`` holding the task's token.
+        kind: ``gitea`` or ``semaphore``.
+        candidate: the entry whose write ended without an answer.
+
+    Returns:
+        True when OpenBao holds the candidate's token, False when it answers
+        with another entry or none, None when the read leaves it unknown.
+    """
+    try:
+        status, body = client.request("GET", f"{MOUNT}/data/{PATHS[kind]}", None)
+    except client.Error:
+        return None
+    if status == 404:
+        return False
+    if status != 200:
+        return None
+    held = (body.get("data") or {}).get("data") or {}
+    return held.get("token") == candidate["token"]
+
+
 def expired_names(names, now):
     """Args:
     names: the names of the store account's Semaphore tokens.
@@ -237,6 +260,33 @@ def revoke_semaphore(connection, username, names):
         )
 
 
+def settle_minted(held, connection, username, minted):
+    """
+    Args:
+        held: whether OpenBao holds the entry whose write failed, None when
+            unknown, False when it surely does not.
+        connection: the Semaphore database connection.
+        username: the store's account.
+        minted: the token the run minted for that entry.
+    """
+    if held is not False:
+        print(
+            "rotate_store_credentials.py: kept the minted Semaphore token, "
+            f"OpenBao {'holds' if held else 'may hold'} it; a later run revokes it "
+            "once its expires_at passed",
+            file=sys.stderr,
+        )
+        return
+    try:
+        delete_minted(connection, username, minted)
+    except connection.Error as rollback:
+        print(
+            "rotate_store_credentials.py: deleting the minted Semaphore token "
+            f"failed with {type(rollback).__name__}",
+            file=sys.stderr,
+        )
+
+
 def rotate(spec, client, connection, username, new_token=secrets.token_hex):
     """Args:
     spec: the plan :func:`plan` printed.
@@ -271,15 +321,13 @@ def rotate(spec, client, connection, username, new_token=secrets.token_hex):
     )
     try:
         write_entry(client, "semaphore", semaphore)
-    except BaseException:
-        try:
-            delete_minted(connection, username, minted)
-        except connection.Error as rollback:
-            print(
-                "rotate_store_credentials.py: deleting the minted Semaphore token "
-                f"failed with {type(rollback).__name__}",
-                file=sys.stderr,
-            )
+    except BaseException as error:
+        held = (
+            False
+            if isinstance(error, client.Refused)
+            else holds_entry(client, "semaphore", semaphore)
+        )
+        settle_minted(held, connection, username, minted)
         raise
     revoked = expired_names(store_token_names(connection, username), now)
     revoke_semaphore(connection, username, revoked)

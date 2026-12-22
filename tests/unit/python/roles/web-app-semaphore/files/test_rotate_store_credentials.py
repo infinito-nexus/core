@@ -387,6 +387,67 @@ class TestAFailedOpenBaoWrite(RotationCase):
             [(t["id"], t["name"]) for t in self.database.tokens], [("t0", stored)]
         )
 
+    def lose_the_semaphore_write(self, commit, reads):
+        """
+        Args:
+            commit: whether OpenBao stores the write whose answer is lost.
+            reads: whether the read after it gets an answer.
+        """
+        answer = self.client.request
+
+        def request(method, path, body):
+            if path.endswith("store/semaphore"):
+                if method == "POST" and commit:
+                    answer(method, path, body)
+                if method == "POST" or not reads:
+                    raise OpenBaoError("OpenBao at stub is unreachable (TimeoutError)")
+            return answer(method, path, body)
+
+        self.client.request = request
+
+    def test_a_write_whose_answer_is_lost_after_the_commit_keeps_the_minted_token(
+        self,
+    ):
+        self.lose_the_semaphore_write(commit=True, reads=True)
+        with (
+            redirect_stderr(io.StringIO()),
+            self.assertRaisesRegex(OpenBaoError, "unreachable"),
+        ):
+            self.rotate()
+        self.assertEqual(self.entries("semaphore")[0]["token"], SEMAPHORE_TOKEN)
+        self.assertEqual(self.database.names(), [f"store-{EXPIRES_AT}"])
+
+    def test_a_write_whose_outcome_stays_unknown_keeps_the_minted_token(self):
+        self.lose_the_semaphore_write(commit=True, reads=False)
+        stderr = io.StringIO()
+        with (
+            redirect_stderr(stderr),
+            self.assertRaisesRegex(OpenBaoError, "unreachable"),
+        ):
+            self.rotate()
+        self.assertEqual(self.database.names(), [f"store-{EXPIRES_AT}"])
+        self.assertIn("may hold it", stderr.getvalue())
+        self.assertNotIn(SEMAPHORE_TOKEN, stderr.getvalue())
+
+    def test_a_lost_write_openbao_never_stored_deletes_the_minted_token(self):
+        self.lose_the_semaphore_write(commit=False, reads=True)
+        with self.assertRaisesRegex(OpenBaoError, "unreachable"):
+            self.rotate()
+        self.assertEqual(self.entries("semaphore"), [])
+        self.assertEqual(self.database.names(), [])
+
+    def test_negative_control_without_the_read_back_a_lost_write_strands_openbao(
+        self,
+    ):
+        self.lose_the_semaphore_write(commit=True, reads=True)
+        with (
+            mock.patch.object(self.mod, "holds_entry", lambda *args: False),
+            self.assertRaisesRegex(OpenBaoError, "unreachable"),
+        ):
+            self.rotate()
+        self.assertEqual(self.entries("semaphore")[0]["token"], SEMAPHORE_TOKEN)
+        self.assertEqual(self.database.names(), [])
+
     def test_a_failed_rollback_still_raises_the_write_error_without_the_token(self):
         self.database = DeleteRefusingDatabase()
         self.stub.tokens[TOKEN] = ["platform/store/gitea"]

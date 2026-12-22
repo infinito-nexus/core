@@ -3,6 +3,7 @@
 {# Param semaphore_workspace_closed: the networks and host addresses no target reaches. #}
 {# Param SEMAPHORE_EGRESS_TLS_CERT: the throwaway certificate the egress image generates at build; ssl-bump refuses to start without one, and peek, splice and terminate never present it. #}
 {# Param SEMAPHORE_EGRESS_TLS_KEY: its key. #}
+{# Param SEMAPHORE_EGRESS_SNI_HELPER: the external ACL helper the egress image bakes; it answers OK only for a TLS client hello that names a server, which ssl::server_name cannot tell, as it falls back to the CONNECT host. #}
 http_port 3128 ssl-bump tls-cert={{ SEMAPHORE_EGRESS_TLS_CERT }} tls-key={{ SEMAPHORE_EGRESS_TLS_KEY }} generate-host-certificates=off
 hosts_file {{ SEMAPHORE_EGRESS_HOSTS_FILE }}
 cache deny all
@@ -12,6 +13,8 @@ cache_log /var/log/squid/cache.log
 pid_filename /run/squid.pid
 acl CONNECT method CONNECT
 acl step1 at_step SslBump1
+external_acl_type sni_sent %ssl::>sni {{ SEMAPHORE_EGRESS_SNI_HELPER }}
+acl sni_sent external sni_sent
 {% for pair in semaphore_workspace_platform %}
 acl platform_{{ loop.index }}_host dstdomain {{ pair.host }}
 acl platform_{{ loop.index }}_port port {{ pair.port | int }}
@@ -40,7 +43,7 @@ ssl_bump peek step1 platform_{{ loop.index }}_host platform_{{ loop.index }}_por
 ssl_bump splice step1
 {% for pair in semaphore_workspace_platform %}
 {% if pair.mode == 'tls' %}
-ssl_bump splice platform_{{ loop.index }}_host platform_{{ loop.index }}_sni platform_{{ loop.index }}_port
+ssl_bump splice platform_{{ loop.index }}_host platform_{{ loop.index }}_sni platform_{{ loop.index }}_port sni_sent
 {% endif %}
 {% endfor %}
 ssl_bump terminate all

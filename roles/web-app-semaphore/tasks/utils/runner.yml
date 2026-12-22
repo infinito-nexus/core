@@ -92,6 +92,10 @@
         dest: "{{ [ SEMAPHORE_EGRESS_BUILD_DIR, 'entrypoint.sh' ] | path_join }}"
         mode: "0644"
         notify: []
+      - src: "{{ SEMAPHORE_EGRESS_SOURCES['sni_sent.sh'] }}"
+        dest: "{{ [ SEMAPHORE_EGRESS_BUILD_DIR, 'sni_sent.sh' ] | path_join }}"
+        mode: "0644"
+        notify: []
 
 - name: "🎟️ Stage the token file of each platform runner"
   ansible.builtin.include_tasks:

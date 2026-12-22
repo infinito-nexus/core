@@ -39,6 +39,10 @@ class OpenBaoError(Exception):
     pass
 
 
+class OpenBaoRefusedError(OpenBaoError):
+    pass
+
+
 @dataclass(frozen=True)
 class Reference:
     mount: str
@@ -95,6 +99,9 @@ def references(credentials: Any, prefix: str = "") -> Iterator[tuple[str, Refere
 
 
 class OpenBaoClient:
+    Error = OpenBaoError
+    Refused = OpenBaoRefusedError
+
     def __init__(
         self,
         addr: str,
@@ -276,12 +283,19 @@ class OpenBaoClient:
             path: the secret's path below the mount.
             data: the fields of the secret's new version, which replaces
                 every field of the one before.
+
+        Raises:
+            OpenBaoRefusedError: OpenBao answered and refused the write, so it
+                holds no new version. Any other ``OpenBaoError`` leaves the
+                outcome unknown.
         """
         status, _ = self.request(
             "POST", f"{quote(mount)}/data/{quote(path)}", {"data": dict(data)}
         )
         if status not in (200, 204):
-            raise OpenBaoError(f"{mount}/{path} could not be written (HTTP {status})")
+            raise OpenBaoRefusedError(
+                f"{mount}/{path} could not be written (HTTP {status})"
+            )
 
 
 def login(environ: Mapping[str, str]) -> OpenBaoClient:
