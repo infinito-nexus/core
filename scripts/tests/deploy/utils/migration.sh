@@ -162,8 +162,6 @@ migration_domain() {
 	printf '%s\n' "${domain}"
 }
 
-# Exception: pass 2 runs from another checkout than pass 1, so without this it mints new
-# hidden-service keys and the onion address pass 1 published stops answering.
 migration_carry_onion_identity() {
 	local dir src dst
 	dir="$(migration_checkout)" || return
