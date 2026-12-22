@@ -283,6 +283,15 @@ postfix:
     - postfix-lmdb
   batch: false
 
+procps:
+  Archlinux:
+    - procps-ng
+  Debian:
+    - procps
+  RedHat:
+    - procps-ng
+  batch: false
+
 retext:
   Archlinux:
     - retext
