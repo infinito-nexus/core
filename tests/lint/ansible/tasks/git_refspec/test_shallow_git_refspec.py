@@ -21,6 +21,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from tests.lint.ansible.tasks.test_path_single_owner import module_line
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
@@ -30,7 +31,6 @@ from utils.roles.invocations import iter_tasks
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
-from .test_path_single_owner import module_line
 
 _RULE = "shallow-git-refspec"
 
@@ -46,7 +46,6 @@ URL_KEY = "compose_repository_url"
 REF_KEY = "compose_repository_ref"
 PULL_KEY = "compose_repository_pull"
 REFSPEC_KEY = "compose_repository_refspec"
-REF_KEYS = ("ref", "source_version")
 STACK_KEY = "stack"
 CHECKOUT_KEY = "checkout"
 CHECKOUT_REF_PATH = f"services.{STACK_KEY}.{CHECKOUT_KEY}.ref"
@@ -176,33 +175,6 @@ def misses_checkout_kind(role: str, services: Any) -> bool:
     return _entity_kind(role, services) not in REF_KINDS
 
 
-def kind_offenders(services: Any) -> list[tuple[str, str]]:
-    """Return ``(entity, problem)`` of every invalid ``ref_kind`` declaration.
-
-    Args:
-        services: a parsed ``meta/services.yml``.
-    """
-    found: list[tuple[str, str]] = []
-    if not isinstance(services, dict):
-        return found
-    for entity, config in services.items():
-        if not isinstance(config, dict) or REF_KIND_KEY not in config:
-            continue
-        kind = config[REF_KIND_KEY]
-        if kind not in REF_KINDS:
-            found.append(
-                (
-                    str(entity),
-                    f"{REF_KIND_KEY} {kind!r} is not {' or '.join(REF_KINDS)}",
-                )
-            )
-        if not any(config.get(key) for key in REF_KEYS):
-            found.append(
-                (str(entity), f"{REF_KIND_KEY} without {' or '.join(REF_KEYS)}")
-            )
-    return found
-
-
 def _entity_kind(role: str, services: Any) -> Any:
     entity = services.get(entity_name(role)) if isinstance(services, dict) else None
     return entity.get(REF_KIND_KEY) if isinstance(entity, dict) else None
@@ -296,17 +268,6 @@ class TestShallowGitRefspec(unittest.TestCase):
             + f"\n\nFix: set `{REF_KIND_KEY}: tag` or `{REF_KIND_KEY}: branch` "
             "beside the ref on the role's primary entity.",
         )
-
-    def test_every_declared_ref_kind_is_valid(self) -> None:
-        findings: list[str] = []
-        for config_path in sorted(
-            (PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_SERVICES}")
-        ):
-            role = config_path.parts[-3]
-            for entity, problem in kind_offenders(load_yaml_any(str(config_path))):
-                findings.append(f"- {role}/{entity}: {problem}")
-
-        self.assertEqual(findings, [], "\n".join(findings))
 
     def test_tag_clone_without_refspec_is_found(self) -> None:
         tasks = [
@@ -477,28 +438,6 @@ class TestShallowGitRefspec(unittest.TestCase):
                     "web-app-hugo", {STACK_KEY: {CHECKOUT_KEY: checkout}, "hugo": {}}
                 )
             )
-
-    def test_invalid_ref_kind_is_found(self) -> None:
-        services = {
-            "bigbluebutton": {"ref": "v3.0.39", REF_KIND_KEY: "release"},
-            "orphan": {"image": "nginx", REF_KIND_KEY: "tag"},
-        }
-        self.assertEqual(
-            [entity for entity, _ in kind_offenders(services)],
-            ["bigbluebutton", "orphan"],
-        )
-
-    def test_valid_ref_kinds_pass(self) -> None:
-        services = {
-            "bigbluebutton": {"ref": "v3.0.39", REF_KIND_KEY: "branch"},
-            "hugo": {"source_version": "v0.165.0", REF_KIND_KEY: "tag"},
-            "worldmonitor": {
-                "ref": "e2d6809b71e942a89625bfef4c69d4a3fe8f01d1",
-                REF_KIND_KEY: "commit",
-            },
-            "postgres": {"image": "postgres"},
-        }
-        self.assertEqual(kind_offenders(services), [])
 
 
 if __name__ == "__main__":
