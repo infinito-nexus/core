@@ -51,22 +51,26 @@ def _desc_names(desc: str) -> set[str]:
     return names
 
 
+_GZIP_MAGIC = b"\x1f\x8b"
+_XZ_MAGIC = b"\xfd7zXZ\x00"
+_XZ_STREAM_PADDING = b"\x00"
 _TAR_END = bytes(1024)
 
 
 def _complete_tar(body: bytes) -> bytes:
     """
     Args:
-        body: a repo database as served, gzip, xz or plain tar.
+        body: a repo database as served, gzip, xz or plain tar; an xz stream
+            may carry stream padding behind it.
 
     Returns:
         The tar bytes, after the compressed stream proved complete; raises on
         a stream cut short.
     """
-    if body.startswith(b"\x1f\x8b"):
+    if body.startswith(_GZIP_MAGIC):
         return gzip.decompress(body)
-    if body.startswith(b"\xfd7zXZ\x00"):
-        return lzma.decompress(body)
+    if body.startswith(_XZ_MAGIC):
+        return lzma.decompress(body.rstrip(_XZ_STREAM_PADDING))
     return body
 
 
