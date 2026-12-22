@@ -316,10 +316,14 @@ async function connectMastodonAccount(page, context, label) {
   return account;
 }
 
+async function openDeliveryMenu(page) {
+  await page.getByRole("main").getByRole("button", { name: /^other ways to publish$/i }).click();
+}
+
 async function publishNow(page, account, text) {
   await page.getByRole("link", { name: /^new post$/i }).click();
   await page.getByRole("textbox", { name: /post text/i }).first().fill(text);
-  await page.getByRole("main").getByRole("button", { name: /^more$/i }).click();
+  await openDeliveryMenu(page);
   await page.getByRole("menuitem", { name: /^publish now$/i }).click();
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   if (await confirm.first().isVisible().catch(() => false)) {
@@ -544,6 +548,7 @@ module.exports = {
   apiAccount,
   apiPublishImage,
   disconnectAccount,
+  openDeliveryMenu,
   publishNow,
   mastodonStatusExists,
   logout,
