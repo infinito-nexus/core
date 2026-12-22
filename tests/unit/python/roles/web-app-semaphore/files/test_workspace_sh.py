@@ -468,7 +468,9 @@ class ApplyResultTests(unittest.TestCase):
             with self.subTest(expected=expected):
                 values = {
                     "semaphore_workspace_read_key": fresh,
-                    "semaphore_workspace_applied": {"read_key": applied_key},
+                    "semaphore_workspace_applied": {
+                        "result": {"read_key": applied_key}
+                    },
                     "openbao_kv_current": copy,
                     "workspace_dns": {"zone": "ws.example.org"},
                     "semaphore_workspace_digest_file": {

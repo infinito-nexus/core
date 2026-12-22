@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import re
 import unittest
+from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.files import PROJECT_ROOT, iter_project_files_with_content
 
 from .._semaphore_fake import (
     FakeSemaphore,
@@ -22,10 +23,12 @@ def references():
         Every ``(task file, attribute path)`` the role's tasks read from
         ``semaphore_workspace_applied``.
     """
+    tasks = ROLE / "tasks"
     return sorted(
-        (str(path.relative_to(ROLE)), tuple(match.group(1).split(".")[1:]))
-        for path in (ROLE / "tasks").rglob("*.yml")
-        for match in REFERENCE.finditer(read_text(str(path)))
+        (str(Path(path).relative_to(ROLE)), tuple(match.group(1).split(".")[1:]))
+        for path, text in iter_project_files_with_content(extensions=(".yml",))
+        if Path(path).is_relative_to(tasks)
+        for match in REFERENCE.finditer(text)
     )
 
 
