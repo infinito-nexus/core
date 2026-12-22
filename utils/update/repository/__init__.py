@@ -35,14 +35,14 @@ A `ref:` that names its own upstream in an ``update:`` block belongs to
 from __future__ import annotations
 
 import concurrent.futures
-import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from utils.cache.files import read_text
 from utils.digests import COMMIT
-from utils.git_refspec import REF_KIND_KEY
+from utils.git_refspec import REF_COMMIT_KEY, REF_KIND_KEY
 from utils.update import rolling
 from utils.update.base import (
     declares_source,
@@ -58,17 +58,18 @@ from utils.update.ref_pins import (
     located_refs,
     suppressed_ref_lines,
 )
+from utils.update.repository.ref_commit import (
+    REF_KEY,
+    bind_commits,
+    claim_line,
+    line_index,
+    update_config_refs,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 _FETCH_TIMEOUT_SECONDS = 120
-
-_REF_VALUE_RE = re.compile(
-    r"^(?P<prefix>\s*ref\s*:\s*)"
-    r"(?P<quote>[\"']?)(?P<value>[^\"'#\s]+)(?P=quote)"
-    r"(?P<suffix>\s*(?:#.*)?)$"
-)
 
 
 @dataclass(frozen=True)
@@ -80,12 +81,14 @@ class RepositoryRefEntry:
     config_path: Path
     line: int
     tracks_tip: bool = False
+    commit_line: int | None = None
 
 
 @dataclass(frozen=True)
 class RepositoryRefUpdate:
     entry: RepositoryRefEntry
     latest: str
+    commit: str | None = None
 
 
 def is_commit_sha(value: str) -> bool:
@@ -252,12 +255,14 @@ def _entries_of_file(
         entity_prefix: path segments prepended to the entity path, so an
             addon's entries stay distinguishable from a service's.
     """
+    commit_lines = line_index(read_text(str(config_path)).splitlines(), REF_COMMIT_KEY)
     suppressed = suppressed_ref_lines(config_path)
     entries: list[RepositoryRefEntry] = []
     for pin in located_refs(config_path, entity_prefix):
+        commit_line = claim_line(commit_lines, pin.entity.get(REF_COMMIT_KEY))
         if not (is_commit_sha(pin.ref) or is_semver(pin.ref)):
             continue
-        if pin.line in suppressed or declares_source(pin.entity, "ref"):
+        if pin.line in suppressed or declares_source(pin.entity, REF_KEY):
             continue
         entries.append(
             RepositoryRefEntry(
@@ -268,6 +273,7 @@ def _entries_of_file(
                 config_path=config_path,
                 line=pin.line,
                 tracks_tip=pin.entity.get(REF_KIND_KEY) == "commit",
+                commit_line=commit_line,
             )
         )
     return entries
@@ -320,6 +326,45 @@ def _target_ref(
     return None
 
 
+def _released_pins(
+    entries: list[RepositoryRefEntry],
+    repo_tags: dict[str, list[str]],
+    pool: concurrent.futures.Executor,
+) -> dict[tuple[str, str], str]:
+    candidates = sorted(
+        {
+            (e.repository, e.ref, release)
+            for e in entries
+            if is_commit_sha(e.ref)
+            and not e.tracks_tip
+            and (release := latest_release(repo_tags[e.repository]))
+        }
+    )
+    contained = pool.map(lambda c: release_contains(*c), candidates)
+    return {
+        (repo, sha): tag
+        for (repo, sha, tag), ok in zip(candidates, contained, strict=True)
+        if ok
+    }
+
+
+def _sha_heads(
+    entries: list[RepositoryRefEntry],
+    released: dict[tuple[str, str], str],
+    pool: concurrent.futures.Executor,
+) -> dict[str, str | None]:
+    sha_repos = sorted(
+        {
+            e.repository
+            for e in entries
+            if is_commit_sha(e.ref)
+            and (e.tracks_tip or (e.repository, e.ref) not in released)
+        }
+    )
+    heads = pool.map(git_ls_remote_head, sha_repos)
+    return dict(zip(sha_repos, heads, strict=True))
+
+
 def find_outdated_updates(repo_root: Path, pins: str) -> list[RepositoryRefUpdate]:
     """Cross-reference every collected entry against its upstream and
     return the entries that are behind: a semver ref older than the latest
@@ -341,69 +386,18 @@ def find_outdated_updates(repo_root: Path, pins: str) -> list[RepositoryRefUpdat
     ) as pool:
         tags = pool.map(git_ls_remote_tags, repos)
         repo_tags: dict[str, list[str]] = dict(zip(repos, tags, strict=True))
-        candidates = sorted(
-            {
-                (e.repository, e.ref, release)
-                for e in entries
-                if is_commit_sha(e.ref)
-                and not e.tracks_tip
-                and (release := latest_release(repo_tags[e.repository]))
-            }
-        )
-        contained = pool.map(lambda c: release_contains(*c), candidates)
-        released = {
-            (repo, sha): tag
-            for (repo, sha, tag), ok in zip(candidates, contained, strict=True)
-            if ok
-        }
-        sha_repos = sorted(
-            {
-                e.repository
-                for e in entries
-                if is_commit_sha(e.ref)
-                and (e.tracks_tip or (e.repository, e.ref) not in released)
-            }
-        )
-        heads = pool.map(git_ls_remote_head, sha_repos)
-        repo_heads: dict[str, str | None] = dict(zip(sha_repos, heads, strict=True))
-
-    updates: list[RepositoryRefUpdate] = []
-    for entry in entries:
-        target = _target_ref(entry, repo_tags, repo_heads, released)
-        if target:
-            updates.append(RepositoryRefUpdate(entry=entry, latest=target))
-    return updates
-
-
-def update_config_refs(config_path: Path, line_to_new_ref: dict[int, str]) -> bool:
-    """Rewrite specific ``ref:`` lines in *config_path*. *line_to_new_ref*
-    maps the 1-indexed line number to the desired new value."""
-    text = config_path.read_text(  # nocheck: cache-read — read-then-write of the same file; cached read would go stale
-        encoding="utf-8"
-    )
-    lines = text.splitlines(keepends=True)
-    changed = False
-    for line_no, new_ref in line_to_new_ref.items():
-        idx = line_no - 1
-        if idx < 0 or idx >= len(lines):
-            continue
-        match = _REF_VALUE_RE.match(lines[idx].rstrip("\n"))
-        if match is None:
-            continue
-        if match.group("value") == new_ref:
-            continue
-        quote = match.group("quote")
-        rebuilt = (
-            f"{match.group('prefix')}{quote}{new_ref}{quote}{match.group('suffix')}"
-        )
-        if lines[idx].endswith("\n"):
-            rebuilt += "\n"
-        lines[idx] = rebuilt
-        changed = True
-
-    if changed:
-        config_path.write_text("".join(lines), encoding="utf-8")
-    return changed
+        released = _released_pins(entries, repo_tags, pool)
+        repo_heads = _sha_heads(entries, released, pool)
+        targets = [
+            (entry, target)
+            for entry in entries
+            if (target := _target_ref(entry, repo_tags, repo_heads, released))
+        ]
+        moves = bind_commits(targets, git_ls_remote_tag_commits, pool)
+    return [
+        RepositoryRefUpdate(entry=entry, latest=target, commit=commit)
+        for entry, target, commit in moves
+    ]
 
 
 def apply_updates(updates: list[RepositoryRefUpdate]) -> list[Path]:
@@ -411,9 +405,10 @@ def apply_updates(updates: list[RepositoryRefUpdate]) -> list[Path]:
     config files that were actually modified."""
     grouped: dict[Path, dict[int, str]] = {}
     for update in updates:
-        grouped.setdefault(update.entry.config_path, {})[update.entry.line] = (
-            update.latest
-        )
+        lines = grouped.setdefault(update.entry.config_path, {})
+        lines[update.entry.line] = update.latest
+        if update.commit and update.entry.commit_line:
+            lines[update.entry.commit_line] = update.commit
 
     changed_paths: list[Path] = []
     for config_path, line_to_new_ref in sorted(grouped.items()):

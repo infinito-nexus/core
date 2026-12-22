@@ -9,7 +9,7 @@ inputs and descriptions: [workflows.md](../../docs/contributing/tools/github/act
 
 ```mermaid
 flowchart TB
-    push["push: main, feature/**, hotfix/**, fix/**"] --> epl["entry-push-latest.yml"]
+    push["push: main, feature/**, fix/**"] --> epl["entry-push-latest.yml"]
     pr["pull_request: opened, synchronize, reopened, ready_for_review"] --> eprc["entry-pr-change-orchestrate.yml"]
     dispatch["workflow_dispatch"] --> eman["entry-manual-steer.yml"]
 
