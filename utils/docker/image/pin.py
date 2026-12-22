@@ -1,3 +1,4 @@
+from utils.update import rolling
 from utils.update.base import version_depth
 
 DIGEST_PREFIX = "sha256:"
@@ -8,7 +9,7 @@ REF = "ref"
 
 RULE_BY_CLASS = {
     DIGEST: "docker-digest",
-    REF: "docker-version",
+    REF: rolling.RULE,
 }
 
 
