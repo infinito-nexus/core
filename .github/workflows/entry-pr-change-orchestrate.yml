@@ -176,7 +176,7 @@ jobs:
   agents-local:
     name: "🤖 Agents (local)"
     needs: [detect-pr-scope, validation, detect-agents-scope]
-    if: ${{ github.event_name == 'pull_request' && needs.detect-agents-scope.outputs.affected == 'true' }}
+    if: ${{ github.event_name == 'pull_request' && needs.detect-agents-scope.outputs.affected == 'true' && needs.detect-pr-scope.outputs.fast_lane != 'true' }}
     permissions:
       contents: read
       packages: read
