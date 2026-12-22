@@ -81,6 +81,13 @@ class TestHeaderTrustRoles(unittest.TestCase):
                 sorted(header_trust_roles(roles_dir)), ["web-app-trusting"]
             )
 
+    def test_a_header_only_a_unit_test_names_is_no_trust(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles_dir = Path(tmp)
+            _file(roles_dir, "web-app-tested", "tests/unit/python/test_a.py", RELAY)
+
+            self.assertEqual(header_trust_roles(roles_dir), {})
+
     def test_a_blanking_line_is_no_trust(self):
         with tempfile.TemporaryDirectory() as tmp:
             roles_dir = Path(tmp)

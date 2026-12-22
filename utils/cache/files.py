@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.roles.custom import is_custom_path, is_external
-from utils.tests.layout import is_test_path
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 from .gitignore import is_path_gitignored, load_gitignore_patterns
@@ -162,7 +162,7 @@ def iter_project_files(
     Args:
         extensions: Suffix strings (e.g. ``(".yml", ".yaml.j2")``). Matching is
             case-insensitive via plain string suffix. ``None`` yields all files.
-        exclude_tests: Skip every test file (:func:`is_test_path`).
+        exclude_tests: Skip every test file (:func:`is_static_test_path`).
         exclude_dirs: Additional top-level-or-nested directory names to skip.
             Matched by path-component containment, not by prefix. E.g.
             ``exclude_dirs=("docs",)`` skips any file whose path contains a
@@ -229,7 +229,7 @@ def _filtered(
     exclude_dirs_set = set(exclude_dirs) if exclude_dirs else None
 
     for path in paths:
-        if exclude_tests and is_test_path(path.removeprefix(root)):
+        if exclude_tests and is_static_test_path(path.removeprefix(root)):
             continue
         if exclude_dirs_set is not None:
             rel = os.path.relpath(path, str(PROJECT_ROOT))

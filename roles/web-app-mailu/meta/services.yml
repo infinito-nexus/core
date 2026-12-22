@@ -42,6 +42,8 @@ mailu:
   # nocheck: unwatched-version  Reason: Mailu ships its images under the release-series tag while its git tags are patch level (2024.06.58), so the series is the pin and moves only on a deliberate migration
   version: "2024.06"
   name: mailu
+  guide_companions:
+    - web-app-email
   backup:
     project_hard_restart: true
   min_storage: 20GB

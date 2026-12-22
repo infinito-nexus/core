@@ -76,7 +76,7 @@ flowchart TD
 - [x] `pyproject.toml` pins `passledger` as a dev dependency and holds a `[tool.passledger]` table.
 - [x] `scripts/tests/code/run.sh` passes only the selected files to pytest when `INFINITO_TEST_LEDGER` is on and records the JUnit report afterwards; with it off it collects as before.
 - [x] `scripts/tests/unit/php.sh`, `scripts/tests/unit/javascript.sh` and `scripts/tests/unit/ruby.sh` do the same for their runner.
-- [ ] The CI workflows set `INFINITO_TEST_LEDGER=off`, and the log of a CI test job shows the full collected count.
+- [x] The CI test job runs `make test` with `ledger=off`, which exports `INFINITO_TEST_LEDGER=false`, and its report holds every test: all 21944 unit tests in run 51056664697.
 - [ ] `/var/cache/infinito/core/cache/tests/` is mounted into the test runner at the same path, and two worktrees on the host read each other's pass rows.
 - [ ] A run with no change since the last green run selects only the always-run test files (an `always-` fingerprint: an import closure `passledger` cannot resolve statically), and its wall-clock is logged next to the full run's in `/tmp/` for comparison.
 - [ ] After a change to one role file, the selected files are that role's tests (the role default makes `roles/<role>/**` an input of each), the tests whose `covers:` line, default rule, mirror rule or Python import closure reach the file, and the always-run files; no test of another role is selected. Since [148](148-faster-and-more-specific-test-selection-with-passledger.md) the unit suite requires `covers:`, so a test outside the roles is no longer selected for every role change.
@@ -93,7 +93,7 @@ flowchart TD
 ### Tests
 
 - **Unit**
-  - [ ] `passledger` has a test per command: `select` against a fixture git repository with one changed and one unchanged test, `record` against a JUnit file with one passing and one failing test file, `lint` against a fixture with one untested file and one dangling `covers:`, `prune` against rows of two ages.
+  - [x] `passledger` has a test per command: `select` against a fixture git repository with one changed and one unchanged test, `record` against a JUnit file with one passing and one failing test file, `lint` against a fixture with one untested file and one dangling `covers:`, `prune` against rows of two ages.
   - [x] `passledger` has a test that the fingerprint is equal across a checkout round trip and differs after a one-byte change of a covered file.
   - [x] core has a test that `run.sh` builds the pytest target list from `passledger select` output when the ledger is on and from the suite directory when it is off.
 - **Integration**

@@ -4,7 +4,8 @@ import unittest
 
 from utils.roles.mapping import ROLE_FILE_PLAYWRIGHT_SPEC
 from utils.tests.layout import (
-    is_test_path,
+    below_tests,
+    is_static_test_path,
     layout_error,
     misplaced,
     old_reference,
@@ -34,6 +35,14 @@ class TestRelocation(unittest.TestCase):
         self.assertEqual(
             relocation("tests/unit/python/roles/web_app_keycloak/test_kcadm.py", ROLES),
             "roles/web-app-keycloak/tests/unit/python/test_kcadm.py",
+        )
+
+    def test_a_role_folder_below_a_topic_folder_moves_with_the_topic(self):
+        self.assertEqual(
+            relocation(
+                "tests/lint/ansible/roles/web-app-keycloak/test_realm.py", ROLES
+            ),
+            "roles/web-app-keycloak/tests/lint/python/ansible/test_realm.py",
         )
 
     def test_a_cross_role_folder_stays(self):
@@ -102,6 +111,14 @@ class TestLayoutError(unittest.TestCase):
             "javascript test", layout_error("roles/r/tests/unit/python/panel.test.js")
         )
 
+    def test_a_python_test_below_shell_which_no_suite_collects_fails(self):
+        self.assertIn(
+            "python test", layout_error("roles/r/tests/integration/shell/test_a.py")
+        )
+
+    def test_a_python_helper_of_a_cli_test_passes(self):
+        self.assertIsNone(layout_error("roles/r/tests/e2e/cli/test_drill.py"))
+
     def test_a_fixture_of_another_language_passes(self):
         self.assertIsNone(layout_error("roles/r/tests/unit/python/fixtures/panel.js"))
 
@@ -125,12 +142,22 @@ class TestOldReference(unittest.TestCase):
             )
         )
 
+    def test_a_longer_folder_name_ending_in_files_does_not_match(self):
+        self.assertIsNone(
+            old_reference(ROLES).search("config/profiles/test/settings.yml")
+        )
 
-class TestIsTestPath(unittest.TestCase):
+
+class TestIsStaticTestPath(unittest.TestCase):
     def test_top_level_and_role_local_tests_count(self):
-        for rel in ("tests/unit/python/test_a.py", "roles/r/tests/lint/python/a.py"):
+        for rel in (
+            "tests/unit/python/test_a.py",
+            "tests/utils/helper.py",
+            "roles/r/tests/lint/python/a.py",
+            "roles/r/tests/external/python/a.py",
+        ):
             with self.subTest(rel=rel):
-                self.assertTrue(is_test_path(rel))
+                self.assertTrue(is_static_test_path(rel))
 
     def test_role_code_and_a_role_named_tests_do_not_count(self):
         for rel in (
@@ -139,7 +166,28 @@ class TestIsTestPath(unittest.TestCase):
             "roles/r/tests",
         ):
             with self.subTest(rel=rel):
-                self.assertFalse(is_test_path(rel))
+                self.assertFalse(is_static_test_path(rel))
+
+    def test_an_end_to_end_test_a_deploy_ships_does_not_count(self):
+        for rel in (
+            f"roles/r/{ROLE_FILE_PLAYWRIGHT_SPEC}",
+            "roles/r/tests/e2e/cli/drill.py",
+        ):
+            with self.subTest(rel=rel):
+                self.assertFalse(is_static_test_path(rel))
+
+
+class TestBelowTests(unittest.TestCase):
+    def test_both_trees_start_with_the_kind(self):
+        for rel in (
+            "tests/unit/php/ATest.php",
+            "roles/r/tests/unit/php/ATest.php",
+        ):
+            with self.subTest(rel=rel):
+                self.assertEqual(below_tests(rel), ["unit", "php", "ATest.php"])
+
+    def test_role_code_lies_in_no_test_tree(self):
+        self.assertEqual(below_tests("roles/tests/files/a.py"), [])
 
 
 if __name__ == "__main__":

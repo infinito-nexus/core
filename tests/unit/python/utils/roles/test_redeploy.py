@@ -38,7 +38,12 @@ class TestComposeRedeploy(unittest.TestCase):
         )
 
     def test_test_and_document_paths_reach_no_deploy(self) -> None:
-        for extra in ("tests/unit/python/x.py", "docs/x.md", "README.md"):
+        for extra in (
+            "tests/unit/python/x.py",
+            _path("web-app-b", "tests/unit/python/x.py"),
+            "docs/x.md",
+            "README.md",
+        ):
             with self.subTest(extra=extra):
                 paths = [_path(ROLE, ROLE_FILE_TASKS_MAIN), extra]
                 self.assertEqual(

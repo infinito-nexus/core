@@ -23,6 +23,7 @@ class TestMoves(unittest.TestCase):
                 "roles/web-app-keycloak/files/playwright/playwright.spec.js",
             ],
             ROLES,
+            lambda _: False,
         )
         self.assertEqual(
             plan,
@@ -33,13 +34,22 @@ class TestMoves(unittest.TestCase):
         )
 
     def test_a_target_that_exists_is_a_collision(self):
-        with self.assertRaises(CollisionError):
+        with self.assertRaisesRegex(CollisionError, "which exists"):
+            moves(
+                ["tests/lint/roles/svc-net-tor/test_a.py"],
+                ROLES,
+                {"roles/svc-net-tor/tests/lint/python/test_a.py"}.__contains__,
+            )
+
+    def test_two_tests_landing_on_one_path_are_a_collision(self):
+        with self.assertRaisesRegex(CollisionError, "tests/lint/python/roles"):
             moves(
                 [
                     "tests/lint/roles/svc-net-tor/test_a.py",
-                    "roles/svc-net-tor/tests/lint/python/test_a.py",
+                    "tests/lint/python/roles/svc-net-tor/test_a.py",
                 ],
                 ROLES,
+                lambda _: False,
             )
 
 
@@ -96,6 +106,15 @@ class TestRetarget(unittest.TestCase):
             self.rewrite("tests/unit/javascript/roles/web-app-keycloak/a.test.js"),
             "roles/web-app-keycloak/tests/unit/javascript/a.test.js",
         )
+
+    def test_follows_a_test_out_of_a_topic_folder(self):
+        for old in (
+            "tests/lint/ansible/tasks/roles/svc-net-tor/test_a.py",
+            "tests/unit/python/agents/roles/web_app_keycloak/test_b.py",
+        ):
+            with self.subTest(old=old):
+                new = moves([old], ROLES, lambda _: False)[old]
+                self.assertEqual(self.rewrite(old), new)
 
     def test_rewrites_a_glob_over_every_language(self):
         self.assertEqual(

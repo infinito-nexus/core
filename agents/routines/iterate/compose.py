@@ -72,9 +72,9 @@ _OUTSIDE_SYNC_DIRS = ("tests/e2e/cli/",)
 def redeploy_target(role: str, changed_paths: list[str]) -> str:
     """Return the branch label of the redeploy a fix needs.
 
-    A path outside ``roles/<name>/`` that lies under ``tests/`` or is a
-    Markdown or reStructuredText file reaches no deploy and is left out, the
-    skip rule of ``scripts/meta/resolve/diff/affected_roles.sh``.
+    A unit, integration, lint or external test, and a Markdown or
+    reStructuredText file outside ``roles/<name>/``, reaches no deploy and is
+    left out.
 
     Args:
         role: the application id the loop iterates on.
@@ -117,7 +117,7 @@ def _scope(state: dict) -> dict:
 STEPS = [
     Step(
         "unit",
-        "Run the role's unit and fixture tests under tests/unit/*/roles/<role>/ before any deploy; make test waits for the redeploy",
+        "Run the role's unit and fixture tests under roles/<role>/tests/unit/ before any deploy; make test waits for the redeploy",
         nxt="disable",
     ),
     Step(

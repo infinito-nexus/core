@@ -12,12 +12,10 @@ cd "${REPO_ROOT}"
 
 bash scripts/install/ruby.sh
 
-suite="tests/unit/ruby"
-
-mapfile -t tests < <(find "${suite}" roles -name '*_test.rb' \( -path "${suite}/*" -o -path 'roles/*/tests/unit/ruby/*' \) | sort)
+mapfile -t tests < <(find tests roles -path '*tests/unit/ruby/*_test.rb' | sort)
 
 if ((${#tests[@]} == 0)); then
-	printf 'ERROR test-unit-ruby: no Ruby unit tests in %s or roles/*/tests/unit/ruby\n' "${suite}" >&2
+	printf 'ERROR test-unit-ruby: no Ruby unit tests in tests/unit/ruby or roles/*/tests/unit/ruby\n' >&2
 	exit 1
 fi
 
@@ -28,5 +26,5 @@ export INFINITO_JUNIT_REPORT="${report}" # nocheck: minitest-junit-plugin-input
 # shellcheck source=scripts/tests/ledger/lib.sh
 source scripts/tests/ledger/lib.sh
 infinito_test_ledger_exec "${ledger_suite}" "${report}" "${tests[@]}" -- \
-	ruby -I"${suite}" -r"${REPO_ROOT}/tests/utils/minitest_junit.rb" \
+	ruby -r"${REPO_ROOT}/tests/utils/minitest_junit.rb" \
 	-e 'ARGV.each { |f| require File.expand_path(f) }'

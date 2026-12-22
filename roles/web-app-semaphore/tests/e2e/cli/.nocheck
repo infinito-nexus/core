@@ -1,1 +1,0 @@
-# nocheck: role-files-layout - Role test harness with test.sh as its entry point; test-e2e-cli stages tests/e2e/cli/ by that fixed path.

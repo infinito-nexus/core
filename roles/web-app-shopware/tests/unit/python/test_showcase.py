@@ -135,7 +135,7 @@ class TestShowcaseSeed(unittest.TestCase):
                 )
 
     def test_the_removed_design_integration_stays_removed(self) -> None:
-        for part in ("tasks", "files", "templates", "vars", "meta"):
+        for part in ("tasks", "files", "templates", "vars", "meta", "tests/e2e"):
             with self.subTest(part=part):
                 text = _role_text(part)
                 for needle in (

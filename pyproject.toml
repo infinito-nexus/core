@@ -198,7 +198,7 @@ ignore = [
 # - BLE001 (broad `except Exception`) is idiomatic in test fixtures /
 #   cleanup helpers that must never abort the suite on teardown.
 "tests/**" = ["S101", "S102", "S105", "S106", "S108", "S110", "S112", "BLE001"]
-"roles/*/tests/**" = ["S101", "S102", "S105", "S106", "S108", "S110", "S112", "BLE001"]
+"roles/*/tests/{unit,integration,lint,external}/**" = ["S101", "S102", "S105", "S106", "S108", "S110", "S112", "BLE001"]
 
 # Standalone scripts under ``roles/*/files/`` and ``utils/cert_utils.py``
 # are exercised by test fixtures that monkey-patch the legacy ``os.*``
@@ -281,6 +281,10 @@ ignore = [
 # rebinds the imported class inside the function. PEP 8 keeps the
 # UpperCamelCase form for class identifiers, including local re-binds.
 "plugins/filter/value_generator.py" = ["N806"]
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+consider_namespace_packages = true
 
 # ---------------------------------------------------------------------------
 # import-linter — architectural import contracts (run via `lint-imports`,
@@ -368,23 +372,23 @@ test = '^(?:tests/|roles/[^/]+/tests/(?!unit/))'
 inputs = ["**"]
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:python/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>(?!__init__)[^/]+)\.py$'
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:python/)?(?P<dir>(?:[^/]+/)*)(?P<stem>(?!__init__)[^/]+)\.py$'
 test = "roles/{role}/tests/unit/python/files/{dir}test_{stem:snake}.py"
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:php/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.php$'
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:php/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.php$'
 test = "roles/{role}/tests/unit/php/files/{dir}{stem:pascal}Test.php"
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:javascript/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.js$'
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:javascript/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.js$'
 test = "roles/{role}/tests/unit/javascript/files/{dir}{stem}.test.js"
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:ruby/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.rb$'
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:ruby/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.rb$'
 test = "roles/{role}/tests/unit/ruby/files/{dir}{stem:snake}_test.rb"
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:shell/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.sh$'
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:shell/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.sh$'
 test = "roles/{role}/tests/integration/python/files/{dir}test_{stem:snake}.py"
 
 [[tool.passledger.mirror]]

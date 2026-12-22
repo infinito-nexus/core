@@ -44,14 +44,13 @@ CORE_TASKS = load_yaml_str(read_text(str(ROLE / "tasks" / "00_core.yml")))
 def _role_files() -> tuple[Path, ...]:
     """
     Returns:
-        Every project file of the role outside its tests, sorted.
+        Every project file of the role a deploy reads, sorted.
     """
     return tuple(
         sorted(
             Path(path)
-            for path in iter_project_files()
+            for path in iter_project_files(exclude_tests=True)
             if path.startswith(f"{ROLE}{os.sep}")
-            and not path.startswith(f"{ROLE / 'tests'}{os.sep}")
         )
     )
 

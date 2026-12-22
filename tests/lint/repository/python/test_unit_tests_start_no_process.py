@@ -8,28 +8,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from utils.cache.files import iter_project_files, read_text
-from utils.tests.layout import is_test_path
+from utils.tests.layout import is_static_test_path
 
-from . import PROJECT_ROOT, modules_under, python_modules, write_fixture_tree
+from . import PROJECT_ROOT, is_unit, modules_under, python_modules, write_fixture_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
-
-UNIT = "tests/unit/"
-
-
-def is_unit(rel: str) -> bool:
-    """
-    Args:
-        rel: a path relative to the project root.
-
-    Returns:
-        Whether it lies under ``tests/unit/`` or ``roles/<role>/tests/unit/``.
-    """
-    return rel.startswith(UNIT) or (
-        is_test_path(rel) and rel.split("/")[3:4] == ["unit"]
-    )
-
 
 _STARTERS = {
     "subprocess": {
@@ -266,7 +250,7 @@ def helper_starts(python: Iterable[tuple[str, ast.Module]]) -> dict[str, set[str
     """
     found: dict[str, set[str]] = {}
     for rel, tree in python:
-        if not is_test_path(rel) or is_unit(rel):
+        if not is_static_test_path(rel) or is_unit(rel):
             continue
         aliases = _aliases(tree)
         found[_dotted(rel)] = {

@@ -17,29 +17,22 @@ from . import PROJECT_ROOT
 ROLES = frozenset(
     entry.name for entry in (PROJECT_ROOT / "roles").iterdir() if entry.is_dir()
 )
-REFERENCE_SUFFIXES = (
-    ".py",
-    ".sh",
-    ".yml",
-    ".yaml",
-    ".j2",
-    ".js",
-    ".json",
-    ".toml",
-    ".mk",
-    ".cfg",
-    ".ini",
-    ".md",
-    ".php",
-    ".rb",
-    ".xml",
-)
-REFERENCE_NAMES = frozenset({"Makefile"})
+REFERENCE_STARTS = ("tests/", "tests.", "files/", '"files"')
+RELOCATE = "python3 -m cli.contributing.tests.relocate --apply"
 _OLD_REFERENCE = old_reference(ROLES)
 
 
-def _references(rel: str) -> bool:
-    return rel.endswith(REFERENCE_SUFFIXES) or rel.rsplit("/", 1)[-1] in REFERENCE_NAMES
+def _references(rel: str) -> list[str]:
+    try:
+        text = read_text(str(PROJECT_ROOT / rel))
+    except (UnicodeDecodeError, IsADirectoryError):
+        return []
+    if KEEP_MARKER in text or not any(start in text for start in REFERENCE_STARTS):
+        return []
+    return [
+        f"{rel}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}"
+        for match in _OLD_REFERENCE.finditer(text)
+    ]
 
 
 class TestRoleLocalTests(unittest.TestCase):
@@ -55,8 +48,8 @@ class TestRoleLocalTests(unittest.TestCase):
         self.assertFalse(
             lines,
             "a test of one role lives in that role, sorted by kind and language "
-            "(roles/<role>/tests/<kind>/<language>/); move these with git mv:\n  "
-            + "\n  ".join(lines),
+            "(roles/<role>/tests/<kind>/<language>/); move these with git mv, or "
+            f"all of them with {RELOCATE}:\n  " + "\n  ".join(lines),
         )
 
     def test_role_tests_follow_kind_and_language(self) -> None:
@@ -70,20 +63,16 @@ class TestRoleLocalTests(unittest.TestCase):
         )
 
     def test_no_reference_to_an_old_location(self) -> None:
-        hits = []
-        for rel in repository_files():
-            if rel.startswith(HISTORY) or not _references(rel):
-                continue
-            text = read_text(str(PROJECT_ROOT / rel))
-            if ("roles" not in text and "files" not in text) or KEEP_MARKER in text:
-                continue
-            hits.extend(
-                f"{rel}:{text.count(chr(10), 0, match.start()) + 1}: {match.group(0)}"
-                for match in _OLD_REFERENCE.finditer(text)
-            )
+        hits = [
+            hit
+            for rel in repository_files()
+            if not rel.startswith(HISTORY)
+            for hit in _references(rel)
+        ]
         self.assertFalse(
             hits,
-            "these name a test location that no longer exists:\n  " + "\n  ".join(hits),
+            f"these name a test location that no longer exists; {RELOCATE} "
+            "rewrites them:\n  " + "\n  ".join(hits),
         )
 
 

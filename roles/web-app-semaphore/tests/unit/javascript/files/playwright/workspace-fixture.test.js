@@ -236,3 +236,87 @@ test("negative control: a read that never seeds the rotation fails on a fresh de
   await assert.rejects(fake.semaphore(), /OpenBao must hold the store's Semaphore token at platform\/store\/semaphore/);
   assert.deepEqual(fake.rotations, []);
 });
+
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*[A-Za-z]`, "g");
+const DESTROY_STDERR = "stderr: 'Error: Only empty projects can be removed.'";
+const FIRST_LINE_SUMMARY = 'problems.map((problem) => String(problem && problem.message).split("\\n")[0]).join("; ")';
+
+/**
+ * Args:
+ *   file: the fixture module to load.
+ *   closeMessage: the message the close of the workspace fails with.
+ *
+ * Returns:
+ *   `warned`, what `withWorkspace` warned after its failing body, and
+ *   `outcome`, what it threw.
+ */
+async function failingBodyAndClose(file, closeMessage) {
+  const warned = [];
+  const globals = { Buffer, URL, process, console: { warn: (text) => warned.push(text) } };
+  const { withWorkspace } = loadInternals(
+    file,
+    ["withWorkspace"],
+    {
+      "@playwright/test": { test: () => {}, expect: fakeExpect },
+      "./timeouts": { resolveTimeout: (ms) => ms },
+      "./_shared": SHARED_MODULE,
+      "./personas/utils/workspace": {
+        TASK_FINISHED: FINISHED,
+        ANSI,
+        WORKSPACE_RUN_MS: 0,
+        WORKSPACE_TEMPLATE: "",
+        settledOutput: () => undefined,
+        strictFlag: () => undefined,
+      },
+    },
+    globals,
+  );
+  globals.openWorkspace = async () => {};
+  globals.closeWorkspace = async () => {
+    throw new Error(closeMessage);
+  };
+  const outcome = await withWorkspace(null, null, "provision", "", async () => {
+    throw new Error("provision of PW-1 failed");
+  }).catch((error) => error);
+  return { warned, outcome };
+}
+
+/**
+ * Args:
+ *   tail: the output lines of the failed destroy task.
+ *
+ * Returns:
+ *   The message a failed destroy closes a workspace with.
+ */
+function destroyFailure(tail) {
+  return `provision: the cleanup of ws-a failed: workspace destroy of ws-a: task 68 ended error; output tail:\n${tail.join("\n")}`;
+}
+
+test("the warning after a failed body carries the output tail of the failed destroy", async () => {
+  const { warned, outcome } = await failingBodyAndClose(FIXTURE, destroyFailure(["fatal: [platform]: FAILED! =>", `    ${DESTROY_STDERR}`]));
+  assert.equal(outcome.message, "provision of PW-1 failed");
+  assert.equal(warned.length, 1);
+  assert.match(warned[0], /task 68 ended error/);
+  assert.ok(warned[0].includes(DESTROY_STDERR), warned[0]);
+});
+
+test("the warning keeps the first and the last lines of a long failure, without colour or presigned signatures", async () => {
+  const tail = Array.from({ length: 500 }, (_, index) => `\u001b[31mline ${index}\u001b[0m`);
+  tail.push("GET /bucket/key?X-Amz-Signature=0123abcd", DESTROY_STDERR);
+  const { warned } = await failingBodyAndClose(FIXTURE, destroyFailure(tail));
+  const lines = warned[0].split("\n");
+  assert.ok(lines.length < 100, `${lines.length} lines must stay bounded`);
+  assert.match(lines[0], /task 68 ended error/);
+  assert.equal(lines.at(-1), DESTROY_STDERR);
+  assert.ok(!warned[0].includes("line 0\n"), "the middle of the output must be dropped");
+  assert.ok(!warned[0].includes("\u001b["), "the warning must carry no colour codes");
+  assert.ok(warned[0].includes("X-Amz-Signature=<blanked>"), "the presigned signature must be blanked");
+});
+
+test("negative control: a first-line summary drops the output tail of the failed destroy", async () => {
+  const { warned } = await failingBodyAndClose(
+    planted("cleanupSummary(problems);", `${FIRST_LINE_SUMMARY};`),
+    destroyFailure(["fatal: [platform]: FAILED! =>", `    ${DESTROY_STDERR}`]),
+  );
+  assert.ok(!warned[0].includes(DESTROY_STDERR));
+});

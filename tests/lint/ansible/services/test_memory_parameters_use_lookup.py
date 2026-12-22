@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING, ClassVar
 
 from utils.cache.files import read_text, repository_files
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
-from utils.tests.layout import is_test_path
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
@@ -282,7 +282,7 @@ def _tracked_texts() -> dict[str, str]:
     for rel in repository_files():
         if not rel.startswith(("roles/", f"{_SHARED_SCOPE}/")) or rel.endswith(".md"):
             continue
-        if is_test_path(rel):
+        if is_static_test_path(rel):
             continue
         try:
             texts[rel] = read_text(str(PROJECT_ROOT / rel))

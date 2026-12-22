@@ -14,10 +14,10 @@ well: it swaps whatever custom role is placed for a synthetic one, so the rule
 it tests sees a known declaration, while the lint it tests still reads every
 placed role.
 
-The scan covers ``tests/``, ``utils/`` and ``plugins/`` and is done on the
-parsed tree: a custom-role predicate is a call to ``is_custom``,
-``is_custom_path``, ``is_external`` or ``is_pulled``, or a string literal
-naming the ``web-app-cst`` prefix.
+The scan covers ``tests/``, the role tests no deploy ships, ``utils/`` and
+``plugins/`` and is done on the parsed tree: a custom-role predicate is a
+call to ``is_custom``, ``is_custom_path``, ``is_external`` or ``is_pulled``,
+or a string literal naming the ``web-app-cst`` prefix.
 """
 
 from __future__ import annotations
@@ -26,10 +26,11 @@ import ast
 import unittest
 
 from utils.cache.files import iter_non_ignored_files, read_text
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
-_SCOPES = ("tests/", "utils/", "plugins/")
+_SCOPES = ("utils/", "plugins/")
 _PREDICATES = frozenset({"is_custom", "is_custom_path", "is_external", "is_pulled"})
 _PREFIX_LITERAL = "web-app-cst"
 _SKIP_CALLS = frozenset({"skipTest", "skip", "skipIf", "skipUnless"})
@@ -172,7 +173,7 @@ class TestCustomRolesNeverSkipped(unittest.TestCase):
         offenders: list[str] = []
         for path in iter_non_ignored_files(extensions=(".py",)):
             rel = str(path).replace(f"{PROJECT_ROOT}/", "")
-            if not rel.startswith(_SCOPES):
+            if not rel.startswith(_SCOPES) and not is_static_test_path(rel):
                 continue
             try:
                 content = read_text(str(path))

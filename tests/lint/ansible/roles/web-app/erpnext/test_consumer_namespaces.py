@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
-from utils.tests.layout import is_test_path
+from utils.tests.layout import is_static_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -118,7 +118,7 @@ def role_files() -> Iterator[tuple[str, str]]:
         except (OSError, UnicodeDecodeError):
             continue
         rel = os.path.relpath(path, str(PROJECT_ROOT))
-        if is_test_path(rel.replace(os.sep, "/")):
+        if is_static_test_path(rel.replace(os.sep, "/")):
             continue
         yield rel, text
 

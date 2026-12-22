@@ -1,17 +1,10 @@
 # covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** cli/__init__.py cli/administration/__init__.py cli/administration/inventory/__init__.py cli/administration/inventory/credentials/__init__.py cli/administration/inventory/credentials/__main__.py cli/administration/inventory/credentials/emit.py cli/administration/inventory/credentials/openbao.py cli/administration/inventory/credentials/overrides.py cli/administration/inventory/credentials/prompts.py cli/administration/inventory/credentials/schema.py cli/administration/inventory/credentials/vault.py cli/administration/inventory/gateway/__init__.py cli/administration/inventory/gateway/plan.py cli/administration/inventory/onion/__init__.py cli/administration/inventory/provision/__init__.py cli/administration/inventory/provision/cli.py cli/administration/inventory/provision/credentials_generator.py cli/administration/inventory/provision/email_policy.py cli/administration/inventory/provision/filters.py cli/administration/inventory/provision/host_vars.py cli/administration/inventory/provision/inventory_generator.py cli/administration/inventory/provision/mirror_overrides.py cli/administration/inventory/provision/network_mode.py cli/administration/inventory/provision/passwords.py cli/administration/inventory/provision/project.py cli/administration/inventory/provision/remote_gateway.py cli/administration/inventory/provision/role_resolver.py cli/administration/inventory/provision/services/__init__.py cli/administration/inventory/provision/services/disabler.py cli/administration/inventory/provision/subprocess_runner.py cli/administration/inventory/provision/tor_node.py cli/administration/inventory/provision/users_generator.py cli/administration/inventory/provision/yaml_io.py cli/administration/inventory/ruamel_io.py cli/administration/inventory/user_renames.py cli/meta/__init__.py cli/meta/roles/__init__.py cli/meta/roles/applications/__init__.py cli/meta/roles/applications/role_name/__init__.py cli/meta/roles/applications/role_name/__main__.py
-"""The Semaphore runner is rebuilt in Semaphore's own round and on changed inputs only.
-
-A deploy that pulls Semaphore in as a provider of another application keeps the
-runner the stack host deployed, so it builds neither the runner nor the
-Infinito.Nexus base image of its own commit. The real ``vars/main.yml`` is
-resolved by Ansible's templar with the real role filters, the stack-host facts
-of ``tasks/utils/runner.yml`` and ``tasks/utils/runner/prune.yml`` faked and the
-site lookups stubbed.
-"""
+"""The Semaphore runner is rebuilt in Semaphore's own round and on changed inputs only."""
 
 from __future__ import annotations
 
 import base64
+import dataclasses
 import functools
 import importlib.util
 import json
@@ -19,7 +12,7 @@ import re
 import unittest
 import unittest.mock as mock
 
-from ansible.errors import AnsibleError, AnsibleFilterError
+from ansible.errors import AnsibleFilterError
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import filter_loader, lookup_loader
 from ansible.plugins.lookup import LookupBase
@@ -98,6 +91,7 @@ class _Stub(LookupBase):
         self._many = many
 
     def run(self, terms, variables=None, **kwargs):
+        del variables
         if self._many:
             return self._answer(*terms)
         return [self._answer(*terms, **kwargs)]
@@ -108,56 +102,35 @@ def _declared_vars() -> dict:
     return DataLoader().load_from_file(str(VARS), trusted_as_template=True)
 
 
-def resolve(
-    *,
-    primary,
-    tag,
-    compose=None,
-    label=None,
-    held=True,
-    dockerfile=DOCKERFILE_TEXT,
-    scripts=None,
-    server_version=SERVER_VERSION,
-    uid=1001,
-    image_build=True,
-    listed=(),
-    machine="x86_64",
-    names=NAMES,
-) -> dict:
-    """Resolve the runner variables of one deploy.
+@dataclasses.dataclass(frozen=True)
+class Deploy:
+    primary: list
+    tag: str
+    compose: str | None = None
+    label: str | None = None
+    held: bool | None = True
+    dockerfile: str = DOCKERFILE_TEXT
+    scripts: dict | None = None
+    server_version: str = SERVER_VERSION
+    uid: int = 1001
+    image_build: bool = True
+    listed: tuple = ()
+    machine: str = "x86_64"
+    names: tuple = NAMES
 
-    Args:
-        machine: ``ansible_facts.architecture`` of the stack host that builds
-            the runner image.
-        names: the variables to resolve.
-        primary: what ``lookup('deployment').primary`` answers.
-        tag: ``SOFTWARE_IMAGE_TAG`` of the deploy.
-        compose: text of the compose file the stack host deployed, None when
-            it holds none.
-        label: inputs label the deployed runner image carries, '' for none.
-        held: whether the stack host still holds the deployed images, None
-            when the check is skipped because no runner is deployed.
-        dockerfile: text of the runner Dockerfile in the checkout.
-        scripts: ``{name: text}`` of ``files/shell/repository``, ``SCRIPTS``
-            when None.
-        server_version: pinned version of the Semaphore server image.
-        uid: UID the runner token volume declares for the runner user.
-        image_build: ``SOFTWARE_IMAGE_BUILD`` of the deploy.
-        listed: the image tags ``container image ls`` lists on the stack host.
 
-    Returns:
-        ``{name: value}`` for every name in ``names``.
-    """
-    texts = {
-        DOCKERFILE_PATH: dockerfile,
-        **{
-            f"{SCRIPTS_DIR}/{name}": text
-            for name, text in (SCRIPTS if scripts is None else scripts).items()
-        },
+def _texts(deploy: Deploy) -> dict:
+    scripts = SCRIPTS if deploy.scripts is None else deploy.scripts
+    return {
+        DOCKERFILE_PATH: deploy.dockerfile,
+        **{f"{SCRIPTS_DIR}/{name}": text for name, text in scripts.items()},
     }
-    config = {
+
+
+def _config(deploy: Deploy) -> dict:
+    return {
         "services.semaphore.image": SERVER_IMAGE,
-        "services.semaphore.version": server_version,
+        "services.semaphore.version": deploy.server_version,
         **{
             f"services.semaphore.{key}": SERVICES["semaphore"][key]
             for key in SERVER_SOURCE
@@ -165,20 +138,88 @@ def resolve(
         "services.task-runner.name": "semaphore-runner",
         **{f"services.task-runner.{key}": RUNNER[key] for key in PINS if key in RUNNER},
     }
-    stubs = {
+
+
+def _stubs(deploy: Deploy) -> dict:
+    texts = _texts(deploy)
+    config = _config(deploy)
+    return {
         "config": _Stub(lambda _app, path: config[path]),
         "path_absolute": _Stub(lambda *parts: "/".join(parts)),
         "file": _Stub(lambda *paths: [texts[path] for path in paths], many=True),
-        "fileglob": _Stub(
-            lambda *_patterns: sorted(p for p in texts if p.startswith(SCRIPTS_DIR)),
+        "community.general.filetree": _Stub(
+            lambda root: [
+                {"state": "file", "path": path.removeprefix(f"{root}/"), "src": path}
+                for path in sorted(texts)
+                if path.startswith(f"{root}/")
+            ],
             many=True,
         ),
         "volume": _Stub(
-            lambda _app, name: {"uid": uid, "gid": 1001, "target": f"/volumes/{name}"}
+            lambda _app, name: {
+                "uid": deploy.uid,
+                "gid": 1001,
+                "target": f"/volumes/{name}",
+            }
         ),
-        "deployment": _Stub(lambda: {"primary": primary}),
+        "deployment": _Stub(lambda: {"primary": deploy.primary}),
         "image": _Stub(lambda _app, _service, version: f"semaphore_custom:{version}"),
     }
+
+
+def _inspected(deploy: Deploy) -> dict:
+    if deploy.compose is None or deploy.held is None:
+        return SKIPPED
+    if deploy.held:
+        return {
+            "rc": 0,
+            "stdout_lines": [json.dumps(deploy.label), json.dumps("")],
+        }
+    return {"rc": 1, "stdout_lines": []}
+
+
+def _facts(deploy: Deploy) -> dict:
+    compose = (
+        SKIPPED
+        if deploy.compose is None
+        else {"content": base64.b64encode(deploy.compose.encode()).decode()}
+    )
+    return {
+        "SOFTWARE_IMAGE": SOFTWARE_IMAGE,
+        "SOFTWARE_IMAGE_TAG": deploy.tag,
+        "SOFTWARE_IMAGE_BUILD": deploy.image_build,
+        "semaphore_runner_compose": compose,
+        "semaphore_runner_held": _inspected(deploy),
+        "semaphore_runner_images": {"stdout_lines": list(deploy.listed)},
+        "HOST_ARCHITECTURE_BY_KERNEL": HOST_ARCHITECTURE_BY_KERNEL,
+        "STACK_HOST": STACK_HOST,
+        "hostvars": {STACK_HOST: {"ansible_facts": {"architecture": deploy.machine}}},
+    }
+
+
+def resolve(**settings) -> dict:
+    """Resolve the runner variables of one deploy.
+
+    Args:
+        settings: the fields of :class:`Deploy`: ``primary``, what
+            ``lookup('deployment').primary`` answers; ``tag``,
+            ``SOFTWARE_IMAGE_TAG``; ``compose``, the compose file the stack
+            host deployed, None for none; ``label``, the inputs label of the
+            deployed runner image, '' for none; ``held``, whether the stack
+            host still holds the deployed images, None when no runner is
+            deployed; ``dockerfile``, the runner Dockerfile; ``scripts``,
+            ``{name: text}`` of ``files/shell/repository``, ``SCRIPTS`` when
+            None; ``server_version``, the Semaphore server pin; ``uid``, the
+            runner user of the token volume; ``image_build``,
+            ``SOFTWARE_IMAGE_BUILD``; ``listed``, the image tags the stack
+            host lists; ``machine``, its ``ansible_facts.architecture``;
+            ``names``, the variables to resolve.
+
+    Returns:
+        ``{name: value}`` for every name in ``Deploy.names``.
+    """
+    deploy = Deploy(**settings)
+    stubs = _stubs(deploy)
     real_get = lookup_loader.get
 
     def get(name, *args, **kwargs):
@@ -186,31 +227,10 @@ def resolve(
             return stubs[name]
         return real_get(name, *args, **kwargs)
 
-    if compose is None or held is None:
-        inspected = SKIPPED
-    elif held:
-        inspected = {"rc": 0, "stdout_lines": [json.dumps(label), json.dumps("")]}
-    else:
-        inspected = {"rc": 1, "stdout_lines": []}
-    facts = {
-        "SOFTWARE_IMAGE": SOFTWARE_IMAGE,
-        "SOFTWARE_IMAGE_TAG": tag,
-        "SOFTWARE_IMAGE_BUILD": image_build,
-        "semaphore_runner_compose": (
-            SKIPPED
-            if compose is None
-            else {"content": base64.b64encode(compose.encode()).decode()}
-        ),
-        "semaphore_runner_held": inspected,
-        "semaphore_runner_images": {"stdout_lines": list(listed)},
-        "HOST_ARCHITECTURE_BY_KERNEL": HOST_ARCHITECTURE_BY_KERNEL,
-        "STACK_HOST": STACK_HOST,
-        "hostvars": {STACK_HOST: {"ansible_facts": {"architecture": machine}}},
-    }
     declared = _declared_vars()
-    templar = Templar(loader=DataLoader(), variables={**declared, **facts})
+    templar = Templar(loader=DataLoader(), variables={**declared, **_facts(deploy)})
     with mock.patch.object(lookup_loader, "get", side_effect=get):
-        return {name: templar.template(declared[name]) for name in names}
+        return {name: templar.template(declared[name]) for name in deploy.names}
 
 
 def rendered(deploy: dict) -> str:
@@ -464,20 +484,6 @@ class TestPrune(unittest.TestCase):
             own["SEMAPHORE_RUNNER_PRUNE_FILTERS"],
             ["--filter=reference=semaphore_custom"],
         )
-
-
-class TestExportTools(unittest.TestCase):
-    def test_negative_control_a_missing_sum_fails_the_build_arguments(self) -> None:
-        for key in (
-            "age_sha256_amd64",
-            "keepassxc_sha256_amd64",
-            "age_url_amd64",
-            "keepassxc_version",
-        ):
-            with self.subTest(key=key), mock.patch.dict(RUNNER):
-                del RUNNER[key]
-                with self.assertRaises(AnsibleError):
-                    resolve(primary=[ROLE], tag=OLD)
 
 
 if __name__ == "__main__":

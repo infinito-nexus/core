@@ -33,7 +33,9 @@ Every ``.py`` file under ``tests/``, ``utils/``, ``cli/``, ``plugins/``,
 and ``library/`` is scanned. ``utils/cache/`` is excluded because it
 holds the cache implementation itself (would self-reference).
 ``roles/`` is excluded because its scripts are deployed to target
-hosts without ``utils/`` on PYTHONPATH. Legitimate exceptions — reads
+hosts without ``utils/`` on PYTHONPATH, apart from the role tests no
+deploy ships (:func:`utils.tests.layout.is_static_test_path`), which
+are scanned as well. Legitimate exceptions — reads
 from a tempdir created at runtime, synthetic fixtures written inside
 the test, files mutated in the same flow that re-reads them — opt
 out per call with ``# nocheck: cache-read``.
@@ -80,6 +82,7 @@ from pathlib import Path
 
 from utils.annotations.suppress import suppressed_line_numbers
 from utils.cache.files import iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
@@ -165,7 +168,7 @@ class TestNoUncachedFileReads(unittest.TestCase):
         findings: list[Finding] = []
         for path_str in iter_project_files(extensions=(".py",)):
             rel = Path(path_str).relative_to(repo_root).as_posix()
-            if not rel.startswith(_SCAN_PREFIXES):
+            if not rel.startswith(_SCAN_PREFIXES) and not is_static_test_path(rel):
                 continue
             if rel.startswith(_SKIP_PREFIXES):
                 continue

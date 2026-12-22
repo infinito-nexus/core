@@ -11,6 +11,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from cli.contributing.update.label import UPDATE
+from utils.tests.layout import is_static_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -105,9 +106,13 @@ def changed_roles(paths: Iterable[str]) -> set[str]:
         paths: repository-relative paths, old names of renamed files included.
 
     Returns:
-        ``<name>`` of every ``roles/<name>/...`` path.
+        ``<name>`` of every ``roles/<name>/...`` path a deploy reads.
     """
-    return {match["role"] for path in paths if (match := _ROLE_PATH.match(path))}
+    return {
+        match["role"]
+        for path in paths
+        if (match := _ROLE_PATH.match(path)) and not is_static_test_path(path)
+    }
 
 
 def deployed_roles(csv_texts: Iterable[str]) -> set[str]:

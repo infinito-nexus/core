@@ -6,12 +6,11 @@ import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from . import modules_under, python_modules, write_fixture_tree
+from . import is_unit, modules_under, python_modules, write_fixture_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-UNIT = "tests/unit/"
 ROOT = "root"
 ROLES = "roles"
 ROOT_NAMES = frozenset({"PROJECT_ROOT", "REPO_ROOT", "REPOSITORY_ROOT"})
@@ -245,13 +244,12 @@ def unit_offenders(
         allowed: unit test files whose walker calls walk no repository.
 
     Returns:
-        Every walk over the root or across every role in a module under
-        ``tests/unit/``.
+        Every walk over the root or across every role in a unit test module.
     """
     return sorted(
         hit
         for rel, _, tree in modules
-        if rel.startswith(UNIT) and rel not in allowed
+        if is_unit(rel) and rel not in allowed
         for hit in offenders(rel, tree)
     )
 
@@ -272,24 +270,24 @@ class TestUnitTestsWalkNoTree(unittest.TestCase):
 
 class TestUnitWalkDetection(unittest.TestCase):
     FILES: ClassVar[dict[str, str]] = {
-        "tests/unit/python/roles/x/test_roles_glob.py": (
+        "roles/x/tests/unit/python/test_roles_glob.py": (
             "from . import PROJECT_ROOT\n"
             "files = (PROJECT_ROOT / 'roles').glob('*/tasks/main.yml')\n"
         ),
-        "tests/unit/python/roles/x/test_alias_walk.py": (
+        "roles/x/tests/unit/python/test_alias_walk.py": (
             "import os\nfrom pathlib import Path\n"
             "HERE = Path(__file__).resolve().parents[5]\n"
             "ROLES = HERE / 'roles'\n"
             "for _ in os.walk(ROLES):\n    pass\n"
         ),
-        "tests/unit/python/roles/x/test_every_role_prefix.py": (
+        "roles/x/tests/unit/python/test_every_role_prefix.py": (
             "import os\n"
             "from utils.cache.files import iter_project_files\n"
             "from . import PROJECT_ROOT\n"
             "ROLES = f\"{PROJECT_ROOT / 'roles'}{os.sep}\"\n"
             "files = [p for p in iter_project_files() if p.startswith(ROLES)]\n"
         ),
-        "tests/unit/python/roles/x/test_role_names.py": (
+        "roles/x/tests/unit/python/test_role_names.py": (
             "from utils.cache.files import iter_project_files\n"
             "names = {r for p in iter_project_files() if (r := rel(p))"
             ".startswith('roles/') and r.split('/')[1].startswith(CUSTOM)}\n"
@@ -298,7 +296,7 @@ class TestUnitWalkDetection(unittest.TestCase):
             "from utils.cache.files import iter_project_files\n"
             "list(iter_project_files(extensions=('.py',)))\n"
         ),
-        "tests/unit/python/roles/x/test_one_role.py": (
+        "roles/x/tests/unit/python/test_one_role.py": (
             "import os\n"
             "from utils.cache.files import iter_project_files\n"
             "from . import PROJECT_ROOT\n"
@@ -312,7 +310,7 @@ class TestUnitWalkDetection(unittest.TestCase):
             "        continue\n"
             "names = [p.name for p in (ROLE / 'tasks').iterdir()]\n"
         ),
-        "tests/unit/python/roles/x/test_own_fixture.py": (
+        "roles/x/tests/unit/python/test_own_fixture.py": (
             "from pathlib import Path\n"
             "files = (Path(__file__).parent / 'fixtures').glob('*.yml')\n"
         ),
@@ -320,7 +318,7 @@ class TestUnitWalkDetection(unittest.TestCase):
             "from utils.cache.files import iter_project_files\n"
             "list(iter_project_files())\n"
         ),
-        "tests/lint/roles/x/test_roles_glob.py": (
+        "roles/x/tests/lint/python/test_roles_glob.py": (
             "from . import PROJECT_ROOT\n"
             "files = (PROJECT_ROOT / 'roles').glob('*/tasks/main.yml')\n"
         ),
@@ -332,10 +330,10 @@ class TestUnitWalkDetection(unittest.TestCase):
             found = unit_offenders(modules_under(Path(tmp)))
         self.assertEqual(
             [
-                "tests/unit/python/roles/x/test_alias_walk.py:5",
-                "tests/unit/python/roles/x/test_every_role_prefix.py:5",
-                "tests/unit/python/roles/x/test_role_names.py:2",
-                "tests/unit/python/roles/x/test_roles_glob.py:2",
+                "roles/x/tests/unit/python/test_alias_walk.py:5",
+                "roles/x/tests/unit/python/test_every_role_prefix.py:5",
+                "roles/x/tests/unit/python/test_role_names.py:2",
+                "roles/x/tests/unit/python/test_roles_glob.py:2",
                 "tests/unit/python/utils/test_project_files.py:2",
             ],
             found,

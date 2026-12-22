@@ -13,7 +13,7 @@ from utils.cache.files import (
 from utils.design.cosmos import SERVICE_KEY
 from utils.roles.custom import MANIFEST_FILE, MARKER_FILE, PREFIX
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
-from utils.tests.layout import is_test_path
+from utils.tests.layout import is_static_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -39,7 +39,7 @@ def naming(entries: Iterable[tuple[str, str]]) -> list[str]:
         for rel, content in entries
         if rel not in EXEMPT_FILES
         and not rel.startswith(EXEMPT_TREES)
-        and not is_test_path(rel)
+        and not is_static_test_path(rel)
         and PROVIDER in content
     )
 

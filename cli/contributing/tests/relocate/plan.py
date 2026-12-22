@@ -19,28 +19,30 @@ class CollisionError(ValueError):
     """Two tests would land on one path, or a test on an existing file."""
 
 
-def moves(rels: Iterable[str], roles: frozenset[str]) -> dict[str, str]:
+def moves(
+    rels: Iterable[str], roles: frozenset[str], exists: Callable[[str], bool]
+) -> dict[str, str]:
     """
     Args:
-        rels: every tracked repository-relative POSIX path.
+        rels: every repository-relative POSIX path a test may move from.
         roles: the directory names under ``roles/``.
+        exists: tells whether a path is taken, ignored files included.
 
     Returns:
         each single-role test at an old location mapped to its role-local
         path.
 
     Raises:
-        CollisionError: two sources share a target, or a target is tracked
+        CollisionError: two sources share a target, or a target exists
             already.
     """
-    present = frozenset(rels)
-    plan = misplaced(present, roles)
+    plan = misplaced(rels, roles)
     targets: dict[str, str] = {}
     clashes = []
     for old, new in sorted(plan.items()):
         if new in targets:
             clashes.append(f"{targets[new]} and {old} -> {new}")
-        elif new in present:
+        elif exists(new):
             clashes.append(f"{old} -> {new}, which exists")
         targets[new] = old
     if clashes:

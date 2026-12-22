@@ -34,7 +34,15 @@ CONTAINER_GRANTS = {
     "cgroup": "private",
 }
 PEERS = ("web-app-keycloak", "svc-ai-litellm", "web-app-openbao")
-SHIPPED = ("meta", "vars", "tasks", "templates", "filter_plugins", "files")
+SHIPPED = (
+    "meta",
+    "vars",
+    "tasks",
+    "templates",
+    "filter_plugins",
+    "files",
+    "tests/e2e",
+)
 
 
 def releases(ve: dict) -> tuple[str, str]:

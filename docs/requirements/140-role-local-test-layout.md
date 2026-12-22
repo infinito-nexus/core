@@ -70,22 +70,21 @@ flowchart TD
 
 ### Runners
 
-- [ ] `scripts/tests/code/run.sh` collects `tests/<kind>` and every `roles/*/tests/<kind>/python` for the suite it runs; `make test-unit-python` reports the same number of collected items before and after the move.
-- [ ] `scripts/tests/unit/php.sh`, `scripts/tests/unit/javascript.sh` and `scripts/tests/unit/ruby.sh` collect from `roles/*/tests/unit/<lang>` as well; each suite reports the same test count before and after the move.
+- [x] `scripts/tests/code/run.sh` collects `tests/<kind>` and every `roles/*/tests/<kind>/python` for the suite it runs, and every test that ran before the move runs after it. The JUnit reports of run 51046231615 (old layout) and run 51056664697 (this branch), compared test by test: 21900 unit and 3280 integration tests are all still there, beside 44 and 2 new ones.
+- [x] `scripts/tests/unit/php.sh`, `scripts/tests/unit/javascript.sh` and `scripts/tests/unit/ruby.sh` collect from `roles/*/tests/unit/<lang>` as well; each suite reports the same tests before and after the move: 467 PHP, 634 JavaScript and 160 Ruby in the same two runs.
 - [x] `roles/test-e2e-playwright` and `roles/test-e2e-cli` read the specs from `tests/e2e/playwright/` and `tests/e2e/cli/`, and `scripts/tests/e2e/rerun-spec.sh` resolves the new path.
-- [x] No tracked file outside the history (`docs/requirements/`, `docs/architecture/decisions/`, `CHANGELOG`) and the generated translation catalogs (`locale/`) references an old e2e directory: `git grep -nE 'files/(playwright|test)/'` returns only those and the fixtures of the relocate tool's tests, which carry `nocheck: test-layout`.
+- [x] No tracked file outside the history (`docs/requirements/`, `docs/architecture/decisions/`, `CHANGELOG`) and the generated translation catalogs (`locale/`) references an old e2e directory: `git grep -nE 'files/(playwright|test)/'` returns only those, the fixtures of the relocate tool's tests, which carry `nocheck: test-layout`, and the path of one unit test of `web-app-gitea`, whose folder keeps the name `files/playwright/`.
 
 ### Lints
 
 - [x] `tests/lint/filesystem/test_mirrored_unit_tests.py` maps `roles/<role>/files/<rel>` to `roles/<role>/tests/unit/<lang>/files/<rel>`, keeps the `nocheck: mirrored-unit-test` exemption, and still fails a file that carries both a test and an exemption.
 - [x] The unit-test duty covers `*.py`, `*.php`, `*.js`, `*.rb`, `*.sh` and `*.<ext>.j2` script templates through the mirror rules of `[tool.passledger]`; a shell script or shell template is tested by pytest with a subprocess below `tests/integration/python/`. Existing gaps are listed in `tests/unit/mirror-baseline.txt`; `tests/lint/repository/test_passledger_lint.py` runs `passledger lint` and fails when the baseline grows past its ceiling or when a listed file gained a test.
 - [x] A layout lint fails a test under `tests/` whose path names a single existing role and names its role-local path, a path under `roles/<role>/tests/` outside the kind and language grammar, and a reference to an old test location outside the requirement history.
-- [ ] `tests/lint/filesystem/test_init_files.py` and `tests/lint/repository/structure/test_prefix_grouped_files.py` pass on the new layout.
+- [x] `tests/lint/filesystem/test_init_files.py` and `tests/lint/repository/structure/test_prefix_grouped_files.py` pass on the new layout (run 51056664697).
 
 ### Hand-over
 
-- [ ] `make quality-high` is green on the exact branch head, run through `queue.py hold`.
-- [ ] One pull request against `main` carries the whole move, and its CI is green.
+- [ ] One pull request against `main` carries the whole move, and its CI is green on the exact head. That run replaces a local `make quality-high` (operator pick c3549b4c).
 - [ ] A radio newsletter told every agent the old paths and the new ones on the day the move landed.
 
 ### Tests

@@ -58,7 +58,7 @@ class TestTestPersonaNotInProduction(unittest.TestCase):
                 + ", ".join(f"'{name}'" for name in TEST_PERSONA_USERS)
                 + " may only be read from the Playwright and CLI test surfaces "
                 "(templates/playwright.env.j2, templates/test.env.j2, "
-                "roles/test-*/, tests/e2e/playwright/, tests/). Production code must "
+                "roles/test-*/, roles/<role>/tests/, tests/). Production code must "
                 "use a declared deployment account instead:\n  - "
                 + "\n  - ".join(findings)
             )

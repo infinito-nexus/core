@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from tests.lint.agents import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.tests.layout import is_test_path
+from utils.tests.layout import is_static_test_path
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -49,7 +49,8 @@ def decider_implementations(roles_dir: Path) -> list[Path]:
     return sorted(
         p
         for p in found
-        if p.is_dir() and not is_test_path(p.relative_to(roles_dir.parent).as_posix())
+        if p.is_dir()
+        and not is_static_test_path(p.relative_to(roles_dir.parent).as_posix())
     )
 
 

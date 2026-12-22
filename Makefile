@@ -1339,7 +1339,7 @@ test-security:
 test-session: install
 	@INFINITO_TEST_TYPE="session" \
 	INFINITO_COMPILE=0 \
-	test_paths="tests/external tests/integration tests/lint tests/unit" \
+	test_paths="tests/external tests/integration tests/lint tests/unit $(wildcard roles/*/tests/*/python)" \
 	pytest_workers='$(or $(workers),20)' \
 	bash scripts/tests/code/wrapper.sh scripts/tests/code/run.sh
 

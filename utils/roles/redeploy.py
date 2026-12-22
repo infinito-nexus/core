@@ -1,12 +1,12 @@
 """The compose redeploy a diff needs for the role an iteration works on.
 
-A path outside ``roles/<name>/`` that lies under ``tests/`` or is a Markdown
-or reStructuredText file reaches no deploy and is left out, the skip rule of
-``scripts/meta/resolve/diff/affected_roles.sh``. Of the rest, a file the
-inventory bakes in takes a reinstall, because ``mode=update`` reuses the
-inventory and would test the old include set. A diff that stays inside the
-app role, outside its shared meta files, its ``test.env`` template and its
-CLI test files, takes a role sync. Everything else takes ``mode=update``.
+A unit, integration, lint or external test reaches no deploy and is left out,
+and so is a Markdown or reStructuredText file outside ``roles/<name>/``. Of the
+rest, a file the inventory bakes in takes a reinstall, because ``mode=update``
+reuses the inventory and would test the old include set. A diff that stays
+inside the app role, outside its shared meta files, its ``test.env`` template
+and its CLI test files, takes a role sync. Everything else takes
+``mode=update``.
 
 The iteration plan (``cli.meta.ci.iterate``) reads the rule from here. The
 compose iteration routine (``agents.routines.iterate.compose``) still holds a
@@ -32,6 +32,7 @@ from utils.roles.mapping import (
     ROLE_FILE_META_VARIANTS,
     ROLE_FILE_PLAYWRIGHT_SPEC,
 )
+from utils.tests.layout import is_static_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -63,7 +64,6 @@ OUTSIDE_SYNC_FILES = frozenset(
 )
 TEST_CLI_DIR = "tests/e2e/cli"
 OUTSIDE_SYNC_DIRS = (f"{TEST_CLI_DIR}/",)
-NO_DEPLOY_PREFIXES = ("tests/",)
 NO_DEPLOY_SUFFIXES = (".md", ".rst")
 SPEC_DIRS = (ROLE_FILE_PLAYWRIGHT_SPEC.rpartition("/")[0] + "/",)
 
@@ -91,10 +91,8 @@ def compose_redeploy(role: str, paths: Iterable[str]) -> str:
     deployed = [
         path
         for path in paths
-        if role_file(path)
-        or not (
-            path.startswith(NO_DEPLOY_PREFIXES) or path.endswith(NO_DEPLOY_SUFFIXES)
-        )
+        if not is_static_test_path(path)
+        and (role_file(path) or not path.endswith(NO_DEPLOY_SUFFIXES))
     ]
     located = [role_file(path) for path in deployed]
     if any(found and found[1] in INVENTORY_FILES for found in located):

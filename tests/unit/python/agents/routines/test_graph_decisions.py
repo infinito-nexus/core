@@ -230,7 +230,7 @@ class TestIterateComposeDecisions(unittest.TestCase):
     def test_unit_tests_run_before_any_deploy(self) -> None:
         order = [step.id for step in compose.STEPS]
         self.assertEqual(order[0], "unit")
-        self.assertIn("tests/unit/*/roles/<role>/", compose.STEPS[0].label)
+        self.assertIn("roles/<role>/tests/unit/", compose.STEPS[0].label)
         self.assertNotIn("compose-", compose.STEPS[0].label)
 
     def test_done_only_after_an_update_pass_and_the_final_gate(self) -> None:

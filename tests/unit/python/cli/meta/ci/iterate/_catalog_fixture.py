@@ -102,7 +102,7 @@ class FakeCatalog:
         return ("clearnet", "multi") if app != "web-app-heavy" else ("clearnet",)
 
     def unit_tests(self, role: str) -> list[str]:
-        return [f"tests/unit/python/roles/{role}"] if role == "web-app-light" else []
+        return [f"roles/{role}/tests/unit/python"] if role == "web-app-light" else []
 
     def exists(self, path: str) -> bool:
         return not path.startswith("gone/")
