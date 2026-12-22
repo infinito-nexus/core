@@ -20,5 +20,8 @@ add_header Strict-Transport-Security "{{ (lookup('applications') | security_head
 {% else %}
 listen {{ lookup('tls', domain, 'ports.web') }};
 listen [::]:{{ lookup('tls', domain, 'ports.web') }};
+{% if (domain | network_of) == 'tor' %}
+listen {{ hostvars[ACCESS_EDGE_HOST].ACCESS_ONION_LISTEN }};
+{% endif %}
 proxy_cookie_flags ~ nosecure;
 {% endif %}

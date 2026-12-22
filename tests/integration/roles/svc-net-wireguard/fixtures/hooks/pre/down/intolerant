@@ -1,0 +1,3 @@
+{% for _rule in _rules | reverse %}
+PreDown = ip -4 rule del {{ _rule }}
+{% endfor %}

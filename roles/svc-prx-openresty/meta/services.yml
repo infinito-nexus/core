@@ -17,6 +17,8 @@ openresty:
     internal:
       http: 80
       https: 443
+    local:
+      http_onion: 16599
     public:
       http: 80
       https: 443

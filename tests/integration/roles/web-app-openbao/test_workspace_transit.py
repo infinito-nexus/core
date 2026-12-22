@@ -115,9 +115,9 @@ def run_cleanup(root: Path) -> str:
         root: the scratch directory whose ``backups`` folder the cleanup walks.
 
     Returns:
-        What ``sys-ctl-cln-bkps`` prints over a full disk, with another host's versions beside.
+        What ``svc-ctl-cln-bkps`` prints over a full disk, with another host's versions beside.
     """
-    script = PROJECT_ROOT / "roles/sys-ctl-cln-bkps/files/python/script.py"
+    script = PROJECT_ROOT / "roles/svc-ctl-cln-bkps/files/python/script.py"
     fake_psutil = ModuleType("psutil")
     fake_psutil.disk_usage = lambda _: SimpleNamespace(percent=90)
     other = root / "backups" / "other-host" / "web-app-other"

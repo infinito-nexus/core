@@ -1,0 +1,35 @@
+{#
+  Param: kc_mcp_audience (str) - one adapter's own audience, an entry of MCP_ADAPTER_AUDIENCES.
+#}
+{
+  "clientId": {{ kc_mcp_audience | to_json }},
+  "name": {{ ('MCP adapter ' ~ kc_mcp_audience) | to_json }},
+  "description": "Audience of exactly one MCP adapter, the only one that accepts a token naming it. It signs nobody in and obtains no token itself.",
+  "enabled": true,
+  "surrogateAuthRequired": false,
+  "alwaysDisplayInConsole": false,
+  "clientAuthenticatorType": "client-jwt",
+  "redirectUris": [],
+  "webOrigins": [],
+  "notBefore": 0,
+  "bearerOnly": false,
+  "consentRequired": false,
+  "standardFlowEnabled": false,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "publicClient": false,
+  "frontchannelLogout": false,
+  "protocol": "openid-connect",
+  "attributes": {
+    "standard.token.exchange.enabled": "false",
+    "oauth2.device.authorization.grant.enabled": "false",
+    "oidc.ciba.grant.enabled": "false",
+    "display.on.consent.screen": "false"
+  },
+  "authenticationFlowBindingOverrides": {},
+  "fullScopeAllowed": false,
+  "nodeReRegistrationTimeout": -1,
+  "defaultClientScopes": [],
+  "optionalClientScopes": []
+}

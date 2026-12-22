@@ -18,6 +18,9 @@ from cli.administration.inventory.validate.applications import (  # noqa: E402
     compare_application_keys,
     read_contract,
 )
+from cli.administration.inventory.validate.etc_hosts import (  # noqa: E402
+    validate_etc_hosts_entries,
+)
 from cli.administration.inventory.validate.hosts import validate_host_keys  # noqa: E402
 from cli.administration.inventory.validate.loaders import (  # noqa: E402
     load_inventory_files,
@@ -98,11 +101,13 @@ def main() -> None:
     if not user_defaults:
         _fail("No user defaults discovered in roles directory")
 
+    inv_files = load_inventory_files(args.inventory_dir)
     app_errs = [
         err
-        for src, apps in load_inventory_files(args.inventory_dir).items()
+        for src, apps in inv_files.items()
         for err in compare_application_keys(apps, src, contract)
     ]
+    app_errs.extend(validate_etc_hosts_entries(inv_files))
     user_errs = _user_errors(args.inventory_dir, user_defaults)
     app_errs.extend(_inventory_errors(args, contract.defaults))
 

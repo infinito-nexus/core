@@ -39,7 +39,7 @@ MATRIX_BASE_URL: "{{ lookup('tls', application_id, 'protocols.web') }}://{{ DOMA
 MATRIX_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') | bool }}"
 MATRIX_CHATGPT_BRIDGE_ENDPOINT: "{{ (LITELLM_OPENAI_BASE_LOCAL_URL ~ '/chat/completions') if (MATRIX_LITELLM_ENABLED | bool) else 'https://api.openai.com/v1/chat/completions'
   }}"
-MATRIX_CHATGPT_BRIDGE_MODEL: "{{ LITELLM_CHAT_MODEL if (MATRIX_LITELLM_ENABLED | bool) else 'gpt-3.5-turbo' }}"
+MATRIX_CHATGPT_BRIDGE_MODEL: "{{ LITELLM_CHAT_MODEL if (MATRIX_LITELLM_ENABLED | bool) else lookup('config', application_id, 'models.chatgpt-bridge.model') }}"
 MATRIX_CHATGPT_BRIDGE_API_KEY: "{{ lookup('litellm_api_key', application_id) if (MATRIX_LITELLM_ENABLED | bool) else lookup('config', application_id, 'secrets.credentials.chatgpt_bridge_openai_api_key')
   }}"
 

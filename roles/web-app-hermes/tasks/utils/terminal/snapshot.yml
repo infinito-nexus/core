@@ -1,0 +1,29 @@
+---
+- name: "🔍 Look for the snapshot certificate of {{ inventory_hostname }}"
+  ansible.builtin.stat:
+    path: "{{ [HERMES_SNAPSHOT_CERT_DIR, 'client.crt'] | path_join }}"
+  register: hermes_snapshot_certificate
+
+- name: "🛑 Refuse self-snapshots without the snapshot certificate"
+  ansible.builtin.assert:
+    that:
+      - hermes_snapshot_certificate.stat.exists
+    fail_msg: >-
+      services.hermes.terminal.snapshot.api is set, but {{ HERMES_SNAPSHOT_CERT_DIR }} holds no
+      client certificate. Set snapshot_certificate on this instance in the svc-virt-incus inventory
+      of the Incus host and deploy the host first.
+    quiet: true
+
+- name: "📸 Install the daily self-snapshot of {{ inventory_hostname }}"
+  ansible.builtin.include_role:
+    name: sys-service
+  vars:
+    system_service_id: "{{ application_id }}"
+    system_service_on_calendar: "{{ HERMES_SNAPSHOT.schedule }}"
+    system_service_timer_enabled: true
+    system_service_tpl_exec_start: "{{ system_service_script_exec }} {{ HERMES_SNAPSHOT_ARGS | map('quote') | join(' ') }}"
+
+- name: "📸 Snapshot {{ inventory_hostname }} before the deploy changes it"
+  ansible.builtin.command:
+    argv: "{{ [ansible_python_interpreter, application_id | get_service_script_path('py')] + HERMES_SNAPSHOT_ARGS }}"
+  changed_when: true

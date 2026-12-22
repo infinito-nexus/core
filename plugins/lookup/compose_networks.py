@@ -19,7 +19,11 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.networks.lookup_context import build_context, resolve_var
+from utils.networks.lookup_context import (
+    build_context,
+    resolve_var,
+    scope_bridge_name,
+)
 from utils.networks.render import render_compose_networks
 from utils.roles.entity.name import entity_name
 
@@ -50,6 +54,7 @@ class LookupModule(LookupBase):
 
         daemon_mtu = resolve_var(ctx.templar, ctx.vars.get("SYS_DOCKER_DAEMONM_MTU"))
         bridge_mtu = int(daemon_mtu) if daemon_mtu else None
+        bridge_name = scope_bridge_name(ctx)
 
         return [
             render_compose_networks(
@@ -64,5 +69,6 @@ class LookupModule(LookupBase):
                 internal=tuple(kwargs.get("internal") or ()),
                 internal_only=bool(kwargs.get("internal_only", False)),
                 bridge_mtu=bridge_mtu,
+                bridge_name=str(bridge_name or ""),
             )
         ]

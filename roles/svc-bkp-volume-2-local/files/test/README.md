@@ -23,7 +23,7 @@ flowchart TD
     COUNT -->|"some, probe/subjects.sh lists nothing"| EMPTY["exit 0<br>a stamped empty generation is the expected outcome"]
     COUNT -->|some| PASS{"DEPLOY_IS_UPDATE"}
     PASS -->|true| UPDATE["verify/backup.sh<br>requires two differential generations"]
-    PASS -->|false| FIRST["verify/backup.sh<br>seed/marker.py seed + one more backup<br>restore_cycle.sh, with the workspace pass when BKP_TEST_WORKSPACES<br>sys-ctl-hlth-container's own script"]
+    PASS -->|false| FIRST["verify/backup.sh<br>seed/marker.py seed + one more backup<br>restore_cycle.sh, with the workspace pass when BKP_TEST_WORKSPACES<br>svc-ctl-hlth-container's own script"]
 ```
 
 The first pass is the whole disaster drill against the host this role deploys on
@@ -33,7 +33,7 @@ through the recover chain, require the marker and every recorded container
 back, and finally let the host's own container health service judge.
 
 That last step is deliberately the deployed
-[`sys-ctl-hlth-container` script](../../../sys-ctl-hlth-container/files/shell/script.sh)
+[`svc-ctl-hlth-container` script](../../../svc-ctl-hlth-container/files/shell/script.sh)
 rather than a check of the drill's own: it is what watches the host in
 production, it knows swarm services, and it dumps 200 log lines per sick
 container. It is invoked as a script, not as its systemd unit — the unit's

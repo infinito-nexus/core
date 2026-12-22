@@ -5,14 +5,13 @@ from collections.abc import Iterable, Mapping
 
 from ansible.errors import AnsibleFilterError
 
-from utils.cache.artefacts import pin_problems, records
+from utils.cache.artefacts import pin_problems
 
 BLOB_PREFIX = "sha256-"
-DECLARATIONS = "AI_LOCAL_MODEL_DECLARATIONS"
 PIN_KEYS = ("url", "revision", "sha256", "bytes")
 NAMED = {
-    "renderer": frozenset({"gemma4", "qwen3-coder"}),
-    "parser": frozenset({"gemma4", "qwen3-coder"}),
+    "renderer": frozenset({"gemma4", "lfm3", "qwen3-coder"}),
+    "parser": frozenset({"gemma4", "lfm3", "qwen3-coder"}),
 }
 PARAMETERS = frozenset(
     {
@@ -162,8 +161,8 @@ def local_models_missing(results: Iterable[Mapping]) -> list[dict]:
 def local_models_pinned(declarations, artefacts: Mapping) -> list[dict]:
     """
     Args:
-        declarations: the ``AI_LOCAL_MODEL_DECLARATIONS`` entries, each naming
-            its manifest entry under ``artefact``.
+        declarations: local model entries, each naming its manifest entry
+            under ``artefact``.
         artefacts: the ``cache_artefacts`` records, keyed by name.
 
     Returns:
@@ -191,17 +190,6 @@ def local_models_pinned(declarations, artefacts: Mapping) -> list[dict]:
             )
         pinned.append({**entry, **{key: artefact[key] for key in PIN_KEYS}})
     return pinned
-
-
-def declared_local_models(variables: Mapping) -> list[dict]:
-    """
-    Args:
-        variables: the parsed ``group_vars/all/16_ai.yml``.
-
-    Returns:
-        ``AI_LOCAL_MODELS`` as a deploy resolves it, against the upstream urls.
-    """
-    return local_models_pinned(variables.get(DECLARATIONS) or [], records(""))
 
 
 class FilterModule:

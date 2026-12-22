@@ -64,6 +64,14 @@
     - name: "📂 Load RBAC realm group provisioning routines for '{{ application_id }}'"
       include_tasks: "{{ role_path }}/tasks/update/06_rbac_groups_realm.yml"
 
+- name: "📂 Load MCP contract client group routines for '{{ application_id }}'"
+  include_tasks: "{{ role_path }}/tasks/update/18_mcp_contract_client/enabled.yml"
+  when: MCP_CONTRACT_CLIENT_ENABLED | bool
+
+- name: "🧹 Remove the MCP contract client while it is disabled"
+  include_tasks: "{{ role_path }}/tasks/update/18_mcp_contract_client/disabled.yml"
+  when: not MCP_CONTRACT_CLIENT_ENABLED | bool
+
 - name: "📂 Load admin console RBAC routines for '{{ application_id }}'"
   include_tasks: "{{ role_path }}/tasks/update/09_console_rbac.yml"
 

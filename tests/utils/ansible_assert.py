@@ -3,6 +3,7 @@ unit test can prove which facts a deploy refuses and what it then says."""
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
@@ -27,6 +28,7 @@ def _environment() -> Environment:
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["bool"] = _bool
+    env.tests["match"] = lambda value, pattern: re.match(pattern, str(value)) is not None
     return env
 
 

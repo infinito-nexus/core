@@ -4,12 +4,29 @@
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'hermes') }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/build.yml.j2') | indent(4) }}
+      args:
+        HERMES_IMAGE: "{{ lookup('config', application_id, 'services.hermes.image') }}"
+        HERMES_VERSION: "{{ lookup('config', application_id, 'services.hermes.version') }}"
     {{ lookup('compose_only', 'container_name', HERMES_CONTAINER) }}
     {% if 'svc-ai-robot' in group_names %}
+    {% if ROBOT_DEVICE_ALLOWLIST | length > 0 %}
     devices:
       {% for device in ROBOT_DEVICE_ALLOWLIST %}
       - {{ device }}
       {% endfor %}
+    {% endif %}
+    {% if ROBOT_DEVICE_HOTPLUG | length > 0 %}
+    x-infinito-hotplug:
+      {% for class in ROBOT_DEVICE_HOTPLUG %}
+      - glob: "{{ ROBOT_HOTPLUG_CLASSES[class].glob }}"
+        major: {{ ROBOT_HOTPLUG_CLASSES[class].major }}
+        bus: {{ ROBOT_HOTPLUG_CLASSES[class].bus }}
+      {% endfor %}
+    {% endif %}
+    {% if ROBOT_ISOLATION == 'kata' %}
+    {{ lookup('compose_only', 'runtime', SANDBOX_RUNTIME) }}
+    {% endif %}
     {% elif lookup('config', application_id, 'services.kata.enabled') | bool %}
     {{ lookup('compose_only', 'runtime', SANDBOX_RUNTIME) }}
     {% endif %}
@@ -29,7 +46,7 @@
     {{ lookup('container_ports', ['hermes', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_extra_hosts') | indent(4) }}
+    {{ lookup('container_extra_hosts', host_alias=HERMES_TERMINAL_ENABLED) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
 

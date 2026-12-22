@@ -28,15 +28,33 @@ table inet {{ FIREWALL_TABLE }} {
   }
 
 {% endif %}
+{% for access_port in SWARM_ACCESS_PORTS %}
+{% for family in ['ipv4', 'ipv6'] %}
+  set access_{{ access_port.port }}_{{ family }} {
+    type {{ family }}_addr
+    flags interval
+{% if access_port[family] | length > 0 %}
+    elements = { {{ access_port[family] | join(', ') }} }
+{% endif %}
+  }
+
+{% endfor %}
+{% endfor %}
   chain prerouting {
     type filter hook prerouting priority -150; policy accept;
+{% if SWARM_ONION_GUARDED_PORTS | length > 0 %}
+    iifname != "lo" fib daddr type local tcp dport @onion_backends_tcp drop
+{% endif %}
+{% for access_port in SWARM_ACCESS_PORTS %}
+{% for family, match in [('ipv4', 'ip'), ('ipv6', 'ip6')] %}
+{# nocheck: firewall-fragment-accept  skips the guard drops below #}
+    {{ match }} saddr @access_{{ access_port.port }}_{{ family }} fib daddr type local {{ access_port.protocol }} dport {{ access_port.port }} accept
+{% endfor %}
+{% endfor %}
 {% for family, match in [('ipv4', 'ip'), ('ipv6', 'ip6')] %}
 {% for protocol in ['tcp', 'udp'] %}
     iifname != { "lo", "docker0", "docker_gwbridge" } iifname != "br-*" {{ match }} saddr != @peers_{{ family }} fib daddr type local {{ protocol }} dport @guarded_{{ protocol }} drop
 {% endfor %}
 {% endfor %}
-{% if SWARM_ONION_GUARDED_PORTS | length > 0 %}
-    iifname != "lo" fib daddr type local tcp dport @onion_backends_tcp drop
-{% endif %}
   }
 }

@@ -459,6 +459,21 @@ class TestEligible(HookCase, unittest.TestCase):
             self.aliases([remote("r", model="retired"), local("ok")]), ["ok"]
         )
 
+    def test_an_alias_published_once_per_key_is_one_candidate(self) -> None:
+        pooled = [remote("pooled", model="openai/gpt-4o-mini") for _ in range(3)]
+        for index, entry in enumerate(pooled):
+            entry["litellm_params"]["api_key"] = f"os.environ/X_API_KEY_{index}"
+        self.assertEqual(self.aliases([*pooled, local("ok")]), ["pooled", "ok"])
+
+    def test_a_local_and_a_remote_backend_under_one_alias_both_survive(
+        self,
+    ) -> None:
+        shared = [local("twin"), remote("twin", model="openai/gpt-4o-mini")]
+        self.assertEqual(
+            [entry["litellm_params"]["model"] for entry in self.eligible(shared)],
+            ["twin", "openai/gpt-4o-mini"],
+        )
+
     def test_a_transcription_route_never_answers_a_chat_request(self) -> None:
         self.assertEqual(
             self.aliases([transcription("whisper-1"), local("ok")]), ["ok"]

@@ -27,9 +27,11 @@ SWARM_INGRESS_GUARDED: "{{ (swarm_ingress_read.stdout_lines | swarm_ingress_sect
 
 SWARM_INGRESS_PEERS: "{{ (swarm_ingress_read.stdout_lines | swarm_ingress_sections)['node'] | swarm_node_addresses }}"
 
+SWARM_ACCESS_PORTS: "{{ lookup('applications') | access_edge_routes(hostvars[ACCESS_EDGE_HOST]) | swarm_access_ports(lookup('access_sources'), hostvars[ACCESS_EDGE_HOST].ACCESS_CLASSES) }}"
+
 SWARM_ONION_HOST_BACKENDS: "{{ hostvars[STACK_HOST]['swarm_onion_host_backends'] }}"
 
-SWARM_ONION_GUARDED: "{{ SWARM_ONION_HOST_BACKENDS | swarm_onion_guarded((swarm_ingress_read.stdout_lines | swarm_ingress_sections)['port'], lookup('applications')
+SWARM_ONION_GUARDED: "{{ (SWARM_ONION_HOST_BACKENDS + ([{'port': ACCESS_ONION_PORT}] if ACCESS_ONION_ENABLED | bool else [])) | swarm_onion_guarded((swarm_ingress_read.stdout_lines | swarm_ingress_sections)['port'], lookup('applications')
   | swarm_public_ports) }}"
 
 SWARM_MANAGER_PORT: 2377

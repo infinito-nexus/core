@@ -58,6 +58,7 @@ const mapachePassword = decodeDotenvQuotedValue(process.env.MAPACHE_PASSWORD);
 const emailMailbox = requireDotenvValue(process.env.KEYCLOAK_EMAIL_POLICY, "KEYCLOAK_EMAIL_POLICY") === "mailbox";
 const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN);
 const logoutPanelEnabled = requireDotenvValue(process.env.KEYCLOAK_LOGOUT_PANEL_ENABLED, "KEYCLOAK_LOGOUT_PANEL_ENABLED") === "true";
+const adminConsoleAllowed = requireDotenvValue(process.env.ACCESS_ADMIN_EXPECTED, "ACCESS_ADMIN_EXPECTED") === "allowed";
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1100 });
@@ -112,6 +113,7 @@ test("keycloak enforces Content-Security-Policy and exposes canonical domain fro
 });
 
 test("master-realm super administrator logs into Keycloak admin console and logs out", async ({ page }) => {
+  test.skip(!adminConsoleAllowed, "ACCESS_ADMIN_EXPECTED=refused");
   const diagnostics = attachDiagnostics(page);
 
   const response = await gotoOnion(page,`${appBaseUrl}/admin/master/console/`);
@@ -190,6 +192,7 @@ test("normal-realm administrator logs in through account interface and logs out"
 });
 
 test("super administrator onboards mapache in the admin console and mapache signs in", async ({ page, browser }) => {
+  test.skip(!adminConsoleAllowed, "ACCESS_ADMIN_EXPECTED=refused");
   const diagnostics = attachDiagnostics(page);
 
   expect(domainPrimary, "DOMAIN_PRIMARY must be set in the Playwright env file").toBeTruthy();
@@ -346,9 +349,12 @@ test("administrator: app → keycloak → admin action → logout", async ({ pag
   await runAdminFlow(page);
 });
 
-require("./test-design").register();
-require("./test-console-rbac").register();
-require("./test-email-policy").register();
-require("./test-usage-client").register();
-require("./test-managed-client-lock").register();
-require("./test-organizations").register();
+require("./test-access-classes").register();
+if (adminConsoleAllowed) {
+  require("./test-design").register();
+  require("./test-email-policy").register();
+  require("./test-console-rbac").register();
+  require("./test-usage-client").register();
+  require("./test-managed-client-lock").register();
+  require("./test-organizations").register();
+}

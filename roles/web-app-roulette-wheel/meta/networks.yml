@@ -2,3 +2,4 @@
 meshes: []
 local:
   subnet: 192.168.57.0/24
+  provider_scope: true

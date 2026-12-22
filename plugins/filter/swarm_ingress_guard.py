@@ -10,6 +10,9 @@ from typing import Any
 
 from ansible.errors import AnsibleFilterError
 
+from utils.access.classes import AccessError, resolve, validate_classes
+from utils.access.routes import port_classes
+
 _PROTOCOLS = ("tcp", "udp")
 _READ_SECTIONS = ("port", "node")
 
@@ -215,9 +218,59 @@ def swarm_node_addresses(inspect_lines: Iterable[str]) -> dict[str, list[str]]:
     }
 
 
+def swarm_access_ports(
+    applications: Mapping[str, Any], sources: Mapping[str, Any], classes: Any
+) -> list[dict[str, Any]]:
+    """
+    Args:
+        applications: the merged ``lookup('applications')`` mapping.
+        sources: ``lookup('access_sources')``, every source mapped to its CIDRs.
+        classes: ``ACCESS_CLASSES``.
+
+    Returns:
+        ``{"protocol": "tcp", "port": int, "ipv4": [...], "ipv6": [...]}`` per
+        port a role classes under ``routes.ports``, sorted by port; the CIDRs
+        are the admitted ones of the port's class, split by family.
+
+    Raises:
+        AnsibleFilterError: the classes do not validate, a route names an
+            unknown class, or a classed port key declares no local port.
+    """
+    try:
+        resolved = resolve(validate_classes(classes, sources), sources)
+    except AccessError as exc:
+        raise AnsibleFilterError(f"swarm_access_ports: {exc}") from exc
+    entries: dict[int, dict[str, Any]] = {}
+    for app_id, application in applications.items():
+        services = (application or {}).get("services") or {}
+        for entry in port_classes((application or {}).get("routes")):
+            local = ((services.get(entry["service"]) or {}).get("ports") or {}).get(
+                "local"
+            ) or {}
+            if entry["port_key"] not in local or entry["class"] not in resolved:
+                raise AnsibleFilterError(
+                    f"swarm_access_ports: {app_id}: routes.ports.{entry['service']}."
+                    f"{entry['port_key']} names no local port or an unknown class"
+                )
+            admitted = resolved[entry["class"]].admitted()
+            port = int(local[entry["port_key"]])
+            entries[port] = {
+                "protocol": "tcp",
+                "port": port,
+                "ipv4": [
+                    cidr for cidr in admitted if ipaddress.ip_network(cidr).version == 4
+                ],
+                "ipv6": [
+                    cidr for cidr in admitted if ipaddress.ip_network(cidr).version == 6
+                ],
+            }
+    return [entries[port] for port in sorted(entries)]
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
+            "swarm_access_ports": swarm_access_ports,
             "swarm_ingress_sections": swarm_ingress_sections,
             "swarm_ingress_published": swarm_ingress_published,
             "swarm_public_ports": swarm_public_ports,

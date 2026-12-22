@@ -6,12 +6,12 @@ import importlib
 import unittest
 import unittest.mock
 
-from plugins.filter.litellm.local_model import declared_local_models
+from plugins.filter.litellm.ai_models import declared_local_models
 from plugins.lookup.cache_artefacts import LookupModule
 from utils import PROJECT_ROOT
 from utils.cache.artefacts import records
 from utils.cache.files import read_text
-from utils.cache.yaml import dump_yaml_str, load_yaml, load_yaml_any, load_yaml_str
+from utils.cache.yaml import dump_yaml_str, load_yaml_any, load_yaml_str
 
 gates = importlib.import_module(
     "tests.unit.python.roles.svc-ai-models.test_engine_gates"
@@ -66,9 +66,7 @@ def _core(role: str) -> str:
 
 
 def _declared_preload() -> list[dict]:
-    return declared_local_models(
-        load_yaml(str(PROJECT_ROOT / "group_vars" / "all" / "16_ai.yml"))
-    )
+    return declared_local_models()
 
 
 def _runs(task: dict, values: dict) -> bool:

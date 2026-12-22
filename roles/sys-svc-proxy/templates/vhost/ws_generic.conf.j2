@@ -1,3 +1,5 @@
+{% set _handover = lookup('network_handover', application_id, domain) %}
+{% set access_plan = lookup('access_routes', application_id, front_proxy_vhost.key if front_proxy_vhost is defined else '', redirect=_handover | bool) %}
 server {
   server_name {{ domain }};
   {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
@@ -5,6 +7,8 @@ server {
   {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
 
   {% include 'roles/sys-front-inj-all/templates/server.conf.j2' %}
+
+  {% include 'roles/sys-svc-proxy/templates/access/vhost.conf.j2' %}
 
   client_max_body_size {{ webserver_client_max_body_size | default(lookup('config', application_id, 'services.' ~ (proxy_service_key | default(application_id | entity_name)) ~ '.upload.max_size', '100m')) }};
   keepalive_timeout    70;
@@ -18,13 +22,17 @@ server {
   gzip_buffers 16 8k;
   gzip_http_version 1.1;
   gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript;
-  {% if lookup('network_handover', application_id, domain) %}
+  {% if _handover %}
     {% include 'roles/sys-svc-proxy/templates/location/handover.conf.j2' %}
   {% else %}
+  {% with access_class = access_plan.root %}
   {% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+  {% endwith %}
 
   {% if webserver_websocket_location | default(false) %}
+    {% with access_class = access_plan.root %}
     {% include 'roles/sys-svc-proxy/templates/location/ws.conf.j2' %}
+    {% endwith %}
   {% endif %}
   {% endif %}
 
@@ -33,5 +41,7 @@ server {
 
   {% include 'roles/web-svc-seaweedfs/templates/nginx/locations.conf.j2' %}
 
+  {% with access_class = access_plan.root %}
   {% include 'roles/sys-svc-proxy/templates/mcp/vhost.conf.j2' %}
+  {% endwith %}
 }

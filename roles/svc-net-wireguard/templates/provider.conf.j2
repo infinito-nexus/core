@@ -1,0 +1,30 @@
+{% set _plan = WIREGUARD_PROVIDER_PLAN %}
+{% set _suppress = 'priority ' ~ WIREGUARD_PROVIDER_SUPPRESS_PRIORITY ~ ' lookup main suppress_prefixlength 0' %}
+{% set _rules = [_suppress] %}
+{% for subnet in _plan.scope_v4 %}
+{% set _ = _rules.append('priority ' ~ WIREGUARD_PROVIDER_SCOPE_PRIORITY ~ ' from ' ~ subnet ~ ' lookup ' ~ WIREGUARD_PROVIDER_TABLE) %}
+{% endfor %}
+{% set _priorities = [WIREGUARD_PROVIDER_SUPPRESS_PRIORITY, WIREGUARD_PROVIDER_SCOPE_PRIORITY] %}
+[Interface]
+Address = {{ WIREGUARD_PROVIDER.address }}
+PrivateKey = {{ WIREGUARD_PROVIDER_PRIVATE_KEY }}
+MTU = {{ wireguard_mtu | int }}
+Table = {{ WIREGUARD_PROVIDER_TABLE }}
+{% for _priority in _priorities %}
+PreUp = while ip -4 rule del priority {{ _priority | int }} 2>/dev/null; do :; done
+{% endfor %}
+{% for _rule in _rules %}
+PostUp = ip -4 rule add {{ _rule }}
+{% endfor %}
+{% for _rule in _rules | reverse %}
+PreDown = ip -4 rule del {{ _rule }} 2>/dev/null || true
+{% endfor %}
+
+[Peer]
+PublicKey = {{ WIREGUARD_PROVIDER.public_key }}
+{% if WIREGUARD_PROVIDER_PRESHARED_KEY | length > 0 %}
+PresharedKey = {{ WIREGUARD_PROVIDER_PRESHARED_KEY }}
+{% endif %}
+AllowedIPs = {{ WIREGUARD_PROVIDER.allowed_ips | join(', ') }}
+Endpoint = {{ wireguard_underlay[WIREGUARD_PROVIDER.endpoint.host] }}:{{ WIREGUARD_PROVIDER.endpoint.port | int }}
+PersistentKeepalive = {{ WIREGUARD_PROVIDER_KEEPALIVE }}

@@ -1,0 +1,25 @@
+---
+- name: "📁 Create the sudo I/O log directory"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL.sudo_log_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: "🧹 Keep the sudo I/O log {{ HERMES_TERMINAL.sudo_log_retention_days }} days"
+  ansible.builtin.copy:
+    content: "d {{ HERMES_TERMINAL.sudo_log_dir }} 0700 root root {{ HERMES_TERMINAL.sudo_log_retention_days }}d\n"
+    dest: "{{ HERMES_TERMINAL_SUDO_LOG_TMPFILES }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "🔐 Let '{{ HERMES_TERMINAL_USER }}' run every command as root, logged"
+  stack_host_template:
+    src: terminal/sudoers.j2
+    dest: "{{ HERMES_TERMINAL_SUDOERS }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"

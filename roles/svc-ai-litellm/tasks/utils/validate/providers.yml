@@ -12,7 +12,7 @@
   args:
     stdin: >-
       {{ {
-        'models': LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_KEYED_PROVIDERS) | list,
+        'models': LITELLM_REMOTE_MODELS | selectattr('provider', 'in', LITELLM_KEYED_PROVIDERS) | list | litellm_key_probes(LITELLM_KEY_PLAN),
         'workers': lookup('config', application_id, 'services.litellm.validation.workers') | int,
         'worker_source': lookup('file', lookup('path_absolute', 'roles/svc-ai-litellm/files/python/validate/provider.py'))
       } | to_json }}
@@ -22,7 +22,7 @@
   changed_when: false
   delegate_to: "{{ LITELLM_HOST_NODE }}"
 
-- name: ✅ Require every provider to return an answer
+- name: ✅ Require every model to answer through at least one of its provider's keys
   ansible.builtin.assert:
     that:
       - litellm_provider_validation.rc == 0
@@ -31,3 +31,11 @@
     fail_msg: >-
       {{ litellm_provider_validation.stdout if litellm_provider_validation.stdout | trim
          else 'Provider validator failed before reporting results; check container availability and Python.' }}
+
+- name: ⚠️ Report pooled provider keys that failed while another key answered
+  ansible.builtin.debug:
+    msg: >-
+      {{ (litellm_provider_validation.stdout | from_json).degraded | map(attribute='key_env') | unique | join(', ') }}
+      failed validation and stay in rotation for failover:
+      {{ (litellm_provider_validation.stdout | from_json).degraded | to_json }}
+  when: (litellm_provider_validation.stdout | from_json).degraded | length > 0

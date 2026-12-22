@@ -17,7 +17,7 @@ RESERVED = {"NETWORK_MESH_POOL": "10.100.0.0/16"}
 
 def _context():
     return DeployClosureContext(
-        roles=["sys-ctl-hlth-csp", "web-app-matomo"],
+        roles=["svc-ctl-hlth-csp", "web-app-matomo"],
         applications={},
         config=lambda role, path, default: SUBNETS.get(role, default),
         lookup=unittest.mock.Mock(),

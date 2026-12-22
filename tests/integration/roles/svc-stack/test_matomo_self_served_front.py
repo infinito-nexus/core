@@ -37,6 +37,7 @@ REAL_FILES = (
     Path("roles/web-app-gitlab/templates/javascript.js.j2"),
     Path("roles/web-app-matomo/tasks/08_reinject_consumers.yml"),
     Path("roles/web-app-matomo") / ROLE_FILE_VARS_MAIN,
+    Path("group_vars/all/09_access.yml"),
     Path("group_vars/all/24_stack.yml"),
 )
 STUB_ROLES = (
@@ -46,6 +47,7 @@ STUB_ROLES = (
     "sys-svc-webserver-core",
     "sys-svc-cdn",
 )
+ACCESS_CONF_TASKS = Path("roles/sys-svc-webserver-core/tasks/utils/access/conf.yml")
 SCRIPT = re.compile(
     r'<script data-matomo-site-id="(?P<site>[^"]*)">(?P<code>.*?)</script>'
 )
@@ -109,6 +111,7 @@ LOOKUPS = {
     "debug": "False",
     "field_locks": "{'locks': {}, 'languages': None}",
     "i18n_catalogue": "{}",
+    "access_classes": "{'public': {'any': True}}",
 }
 
 PLAYBOOK = """---
@@ -199,6 +202,7 @@ def _build(workdir: Path) -> None:
     _write(workdir / "roles/sys-front-inj-matomo/tasks/resolve_site.yml", STUB_RESOLVE)
     for role in STUB_ROLES:
         _write(workdir / "roles" / role / ROLE_FILE_TASKS_MAIN, "---\n[]\n")
+    _write(workdir / ACCESS_CONF_TASKS, "---\n[]\n")
     for app in DOMAINS:
         _write(workdir / "roles" / app / ROLE_FILE_TASKS_MAIN, CONSUMER)
         _write(

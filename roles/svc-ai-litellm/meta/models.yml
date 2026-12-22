@@ -1,0 +1,64 @@
+---
+openai-mini:
+  kind: remote
+  purpose: chat
+  version: 5.4.0
+  requires: {}
+  rank: {chat: 1}
+  provider: openai
+  family: gpt-mini
+  model: openai/gpt-5.4-mini
+  alias: openai/gpt-5.4-mini
+anthropic-haiku:
+  kind: remote
+  purpose: chat
+  version: 5.5.0
+  requires: {}
+  rank: {chat: 2}
+  provider: anthropic
+  family: claude-haiku
+  model: anthropic/claude-haiku-5-5
+  alias: anthropic/claude-haiku-5-5
+anthropic-sonnet:
+  kind: remote
+  purpose: chat
+  version: 5.5.0
+  requires: {}
+  rank: {chat: 3}
+  provider: anthropic
+  family: claude-sonnet
+  model: anthropic/claude-sonnet-5-5
+  alias: anthropic/claude-sonnet-5-5
+anthropic-opus:
+  kind: remote
+  purpose: chat
+  version: 5.5.0
+  requires: {}
+  rank: {chat: 4}
+  provider: anthropic
+  family: claude-opus
+  model: anthropic/claude-opus-5-5
+  alias: anthropic/claude-opus-5-5
+anthropic-fable:
+  kind: remote
+  purpose: chat
+  version: 5.2.0
+  requires: {}
+  rank: {chat: 5}
+  provider: anthropic
+  family: claude-fable
+  model: anthropic/claude-fable-5-2
+  alias: anthropic/claude-fable-5-2
+openrouter-auto: # nocheck: unwatched-model OpenRouter picks the model behind this router alias itself
+  kind: remote
+  purpose: chat
+  version: 1.0.0
+  requires: {}
+  rank: {chat: 6}
+  provider: openrouter
+  family: openrouter-auto
+  model: openai/openrouter/auto
+  alias: openrouter/auto
+  api_base: https://openrouter.ai/api/v1 # nocheck: url
+  traits:
+    local: false

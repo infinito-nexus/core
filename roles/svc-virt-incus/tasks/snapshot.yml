@@ -1,0 +1,66 @@
+---
+- name: "🔍 Read the trust entries of {{ inventory_hostname }}"
+  ansible.builtin.command:
+    argv: [incus, query, "/1.0/certificates?recursion=1"]
+  register: svc_virt_incus_snapshot_trust
+  changed_when: false
+  become: true
+
+- name: "🗑️ Revoke the snapshot certificates no instance opts in to"
+  ansible.builtin.command:
+    argv: [incus, config, trust, remove, "{{ item.fingerprint }}"]
+  loop: >-
+    {{ svc_virt_incus_snapshot_trust.stdout | from_json
+       | selectattr('description', 'defined')
+       | selectattr('description', 'equalto', INCUS_SNAPSHOT_MARKER)
+       | rejectattr('fingerprint', 'in', INCUS_SNAPSHOT_GRANTS | map(attribute='fingerprint') | list)
+       | list }}
+  loop_control:
+    label: "{{ item.name }}"
+  changed_when: true
+  become: true
+
+- name: "🔍 Read the authorization of restricted certificates"
+  ansible.builtin.command:
+    argv: [incus, config, get, "{{ item.key }}"]
+  loop: "{{ INCUS_AUTHORIZATION_CONFIG | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: svc_virt_incus_authorization
+  changed_when: false
+  become: true
+
+- name: "🧾 Name the authorization {{ inventory_hostname }} runs now"
+  ansible.builtin.set_fact:
+    svc_virt_incus_authorization_now: >-
+      {{ dict(svc_virt_incus_authorization.results | map(attribute='item.key')
+              | zip(svc_virt_incus_authorization.results | map(attribute='stdout') | map('trim'))) }}
+
+- name: "🛑 Refuse to replace an authorization the role did not write"
+  ansible.builtin.assert:
+    that:
+      - >-
+        INCUS_SNAPSHOT_INSTANCES | length == 0
+        or svc_virt_incus_authorization_now['authorization.scriptlet'] | length == 0
+        or svc_virt_incus_authorization_now['authorization.scriptlet'].startswith(INCUS_SNAPSHOT_OWNER_LINE)
+      - >-
+        INCUS_SNAPSHOT_INSTANCES | length == 0
+        or svc_virt_incus_authorization_now['authorization.client.tls-restricted']
+           in ['', INCUS_AUTHORIZATION_CONFIG['authorization.client.tls-restricted']]
+    fail_msg: >-
+      {{ INCUS_SNAPSHOT_INSTANCES | join(', ') }} opt in to snapshot_certificate,
+      but {{ inventory_hostname }} already runs an authorization.scriptlet or an
+      authorization.client.tls-restricted the role did not write. Merge its rules
+      by hand and unset it, or drop snapshot_certificate.
+    quiet: true
+
+- name: "🔐 Reconcile the authorization of restricted certificates"
+  ansible.builtin.command:
+    argv: "{{ ['incus', 'config', 'set'] + (INCUS_AUTHORIZATION_CONFIG.items() | map('join', '=') | list) }}"
+  when:
+    - >-
+      INCUS_SNAPSHOT_INSTANCES | length > 0
+      or svc_virt_incus_authorization_now['authorization.scriptlet'].startswith(INCUS_SNAPSHOT_OWNER_LINE)
+    - svc_virt_incus_authorization_now != INCUS_AUTHORIZATION_CONFIG
+  changed_when: true
+  become: true

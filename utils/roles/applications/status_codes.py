@@ -100,7 +100,7 @@ def accepted_status_codes(applications, app_id: str, domain: str) -> list[int]:
     Most declarations are narrower than :data:`DEFAULT_OK`, so this gate adds
     to the default instead of replacing it; narrowing it would escalate vhosts
     that answer perfectly well. Contract checking is a different question and
-    belongs to ``sys-ctl-hlth-webserver``.
+    belongs to ``svc-ctl-hlth-webserver``.
 
     Args:
         applications: the applications SPOT.

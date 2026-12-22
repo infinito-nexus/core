@@ -3,7 +3,7 @@ Args:
   block  the extracted production block, rewritten in place
 
 Env (test.env):
-  DOCS_TEST_HLTH_RUNTIME_SEVERITY  the stack host's sys-ctl-hlth-runtime severity, as JSON
+  DOCS_TEST_HLTH_RUNTIME_SEVERITY  the stack host's svc-ctl-hlth-runtime severity, as JSON
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 
-ROLE = "sys-ctl-hlth-runtime"
+ROLE = "svc-ctl-hlth-runtime"
 VARS = '--vars "{'
 APPLICATIONS = '\\"applications\\":'
 DOUBLE_QUOTED = str.maketrans({"\\": "\\\\", '"': '\\"', "$": "\\$", "`": "\\`"})
@@ -22,7 +22,7 @@ DOUBLE_QUOTED = str.maketrans({"\\": "\\\\", '"': '\\"', "$": "\\$", "`": "\\`"}
 def entry(severity: dict[str, str]) -> str:
     """
     Args:
-        severity: ``{severity: action}`` of the stack host's ``sys-ctl-hlth-runtime``.
+        severity: ``{severity: action}`` of the stack host's ``svc-ctl-hlth-runtime``.
 
     Raises:
         ValueError: ``severity`` holds a single quote.

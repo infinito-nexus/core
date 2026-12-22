@@ -1,0 +1,10 @@
+---
+gemma3-1b:
+  kind: huggingface
+  purpose: translate
+  version: 3.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {translate: 1}
+  repo: libretranslate/gemma3
+  alias: gemma3-1b

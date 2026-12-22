@@ -1,0 +1,160 @@
+---
+- name: "🛂 Refuse a provider profile that cannot be deployed"
+  ansible.builtin.assert:
+    that:
+      - WIREGUARD_PROVIDER_VIOLATIONS | length == 0
+    fail_msg: "svc-net-wireguard {{ WIREGUARD_PROVIDER_VIOLATIONS | join('; ') }}"
+    quiet: true
+
+- name: "🛂 Refuse the provider tunnel in swarm mode"
+  ansible.builtin.assert:
+    that:
+      - not IS_SWARM_MODE | bool
+    fail_msg: >-
+      svc-net-wireguard networks.provider.enabled is not supported in swarm
+      mode: overlay and ingress traffic leaves through paths no per-host scope
+      covers.
+    quiet: true
+
+- name: "🛂 Refuse a provider scope beside Tor route all"
+  ansible.builtin.assert:
+    that:
+      - >-
+        not WIREGUARD_PROVIDER_SCOPED | bool
+        or 'svc-net-tor' not in group_names
+        or WIREGUARD_TOR_ROUTE != 'all'
+    fail_msg: >-
+      svc-net-wireguard provider scope and svc-net-tor route all both claim the
+      egress and the DNS of {{ inventory_hostname }}; empty
+      networks.provider.scope or set services.tor.egress.route to onion or none
+    quiet: true
+
+- name: "🔍 Read the Docker engine version for a role scope"
+  ansible.builtin.command:
+    argv: [docker, version, --format, json] # nocheck: raw-docker - the constructor runs this role before sys-svc-container installs the container wrapper
+  register: wireguard_docker_version
+  changed_when: false
+  when: WIREGUARD_PROVIDER.scope.roles | length > 0
+
+- name: "🛂 Refuse a role scope on an engine without gateway priorities"
+  ansible.builtin.assert:
+    that:
+      - >-
+        WIREGUARD_PROVIDER.scope.roles | length == 0
+        or (wireguard_docker_version.stdout | from_json).Server.Version
+        is version(WIREGUARD_PROVIDER_DOCKER_MIN_VERSION, '>=')
+    fail_msg: >-
+      svc-net-wireguard networks.provider.scope.roles needs Docker Engine
+      {{ WIREGUARD_PROVIDER_DOCKER_MIN_VERSION }} or later: an older engine
+      ignores gw_priority, so a scoped container on a shared network could
+      route out beside its scope network. Update Docker or empty scope.roles.
+    quiet: true
+
+- name: "🔍 Inspect the existing network of every scoped role"
+  ansible.builtin.command:
+    argv:
+      - docker # nocheck: raw-docker - the constructor runs this role before sys-svc-container installs the container wrapper
+      - network
+      - inspect
+      - "{{ scoped_role | entity_name }}"
+  loop: "{{ WIREGUARD_PROVIDER.scope.roles }}"
+  loop_control:
+    loop_var: scoped_role
+  register: wireguard_scope_networks
+  changed_when: false
+  failed_when: wireguard_scope_networks.rc not in [0, 1]
+
+- name: "🛑 Refuse a scoped role whose network carries another bridge name"
+  ansible.builtin.fail:
+    msg: >-
+      The network of {{ item.scoped_role }} exists without the bridge name
+      {{ WIREGUARD_PROVIDER_PLAN.bridges[item.scoped_role] }}, so the
+      killswitch could not match it by name. Redeploy {{ item.scoped_role }}
+      to recreate its network, then deploy svc-net-wireguard again.
+  loop: "{{ wireguard_scope_networks.results }}"
+  loop_control:
+    label: "{{ item.scoped_role }}"
+  when:
+    - item.rc == 0
+    - >-
+      (item.stdout | from_json | first).Options.get('com.docker.network.bridge.name')
+      != WIREGUARD_PROVIDER_PLAN.bridges[item.scoped_role]
+
+- name: "🧭 Check that every running scoped container routes out through its scope"
+  vars:
+    wireguard_scope_containers: >-
+      {{ wireguard_scope_networks.results | selectattr('rc', 'equalto', 0)
+         | map(attribute='stdout') | map('from_json') | map('first')
+         | map(attribute='Containers') | map('dict2items') | flatten
+         | map(attribute='key') | list }}
+  when: wireguard_scope_containers | length > 0
+  block:
+    - name: "🔍 Inspect the running containers of every scoped role"
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'inspect', '--type', 'container'] + wireguard_scope_containers }}" # nocheck: raw-docker - the constructor runs this role before sys-svc-container installs the container wrapper
+      register: wireguard_scope_inspected
+      changed_when: false
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+    - name: "🛑 Refuse a scoped container that may route out beside its scope"
+      ansible.builtin.fail:
+        msg: >-
+          {{ wireguard_scope_inspected.stdout | from_json
+             | provider_gateway_findings(WIREGUARD_PROVIDER.scope.roles | map('entity_name') | list)
+             | join('; ') }}. Redeploy the scoped role so its default network
+          carries gw_priority, then deploy svc-net-wireguard again.
+      when: >-
+        wireguard_scope_inspected.stdout | from_json
+        | provider_gateway_findings(WIREGUARD_PROVIDER.scope.roles | map('entity_name') | list)
+        | length > 0
+
+- name: "🧭 Check that every container of a scoped role stays inside its scope"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/scope/running.yml') }}"
+  vars:
+    egress_scope_projects: "{{ WIREGUARD_PROVIDER.scope.roles | map('entity_name') | list }}"
+    egress_scope_own: >-
+      {{ WIREGUARD_PROVIDER.scope.roles | egress_scope_networks(
+           WIREGUARD_PROVIDER_PLAN.bridges, WIREGUARD_PROVIDER_ROLE_SUBNETS,
+           DIR_COMPOSITIONS, CA_TRUST_HOST_FILES) }}
+    egress_scope_dns: "{{ WIREGUARD_PROVIDER.dns }}"
+
+- name: "🧯 Load the killswitch before the tunnel starts"
+  ansible.builtin.include_role:
+    name: svc-net-firewall
+
+- name: "📄 Render the provider interface"
+  ansible.builtin.template: # nocheck: stack-host-template (per-host /etc/wireguard)
+    src: provider.conf.j2
+    dest: "{{ WIREGUARD_PROVIDER_CONFIG }}"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  register: wireguard_provider_rendered
+
+- name: "🚇 Enable the provider tunnel for boot and start it"
+  ansible.builtin.systemd_service:
+    name: "{{ WIREGUARD_PROVIDER_UNIT }}"
+    enabled: true
+    state: "{{ 'restarted' if wireguard_provider_rendered is changed else 'started' }}"
+
+- name: "⏳ Wait until the provider peer has a fresh handshake"
+  ansible.builtin.shell: "date +%s && wg show {{ WIREGUARD_PROVIDER_INTERFACE | quote }} latest-handshakes"
+  register: wireguard_provider_handshake
+  changed_when: false
+  failed_when: false
+  retries: 24
+  delay: 5
+  until:
+    - wireguard_provider_handshake.rc == 0
+    - wireguard_provider_handshake.stdout | mesh_handshaken([WIREGUARD_PROVIDER.public_key])
+
+- name: "🛑 Fail hard when the provider peer never handshaked"
+  ansible.builtin.fail:
+    msg: >-
+      {{ WIREGUARD_PROVIDER_INTERFACE }} on {{ inventory_hostname }} holds no
+      fresh handshake with the provider at {{ WIREGUARD_PROVIDER.endpoint.host }}.
+      The scope stays offline behind the killswitch until the tunnel is up.
+  when: >-
+    wireguard_provider_handshake.rc != 0
+    or not (wireguard_provider_handshake.stdout | mesh_handshaken([WIREGUARD_PROVIDER.public_key]))

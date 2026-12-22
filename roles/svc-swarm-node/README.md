@@ -34,3 +34,8 @@ the cluster after the join phase.
   admitted. The table is loaded before a node joins and reloaded on every node
   after the join and after each stack deploy that changes the published ports
   or the swarm nodes.
+- **Classed ports:** A port a role classes under `ports` in its `meta/routes.yml` additionally admits the sources of that access class: `SWARM_ACCESS_PORTS` (filter `swarm_access_ports`) yields one `saddr` set per port and family, and its `accept` renders before the guard `drop`.
+  A port without a class admits only the cluster.
+  See [Access Classes](../sys-svc-proxy/README.md#access-classes).
+- **Onion listener:** OpenResty's onion listener port joins the onion backend drop while `svc-net-tor` is deployed, so only the node itself reaches the port the edge classifies as `tor`; the edge counts only requests arriving on its `docker_gwbridge` address, so overlay peers dialing it directly do not.
+  Host-local clients of host-mode ports arrive masqueraded (`userland-proxy` off), which is why the edge classifies onion traffic by this port and never by address.

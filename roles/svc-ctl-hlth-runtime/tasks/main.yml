@@ -1,0 +1,6 @@
+---
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_hlth_runtime is not defined
+    - lookup('service', 'svc-ctl-hlth-runtime').required
+    - IS_COMPOSE_MODE or 'svc-swarm-node' in group_names

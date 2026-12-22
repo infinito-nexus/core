@@ -66,6 +66,8 @@ def answer(name, *args, **kwargs):
         return [args[0]]
     if name == "config" and str(args[-1]) == "services.sso.oidc.clients.web":
         return client_id(args[0])
+    if name == "config" and str(args[-1]).startswith("services.sso.oidc.clients."):
+        return f"{args[0]}-{str(args[-1]).rsplit('.', 1)[-1]}"
     if name == "config" and str(args[-1]) == "secrets.credentials.oidc_client_secret":
         return f"{args[0]}-secret"
     return fake_lookup(name, *args, **kwargs)

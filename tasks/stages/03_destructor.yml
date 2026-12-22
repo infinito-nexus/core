@@ -42,7 +42,7 @@
 
         - name: "🧹 Drop the garbage collector manifests of roles no longer active on this host"
           include_role:
-            name: sys-ctl-cln-apps
+            name: svc-ctl-cln-apps
             tasks_from: decommission.yml
 
     - name: "🛠️ Finalize services"

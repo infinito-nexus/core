@@ -4,10 +4,12 @@ import shlex
 import unittest
 from itertools import pairwise
 
+import jinja2
 from ansible.errors import AnsibleFilterError
 
 from plugins.filter.swarm_ingress_guard import (
     FilterModule,
+    swarm_access_ports,
     swarm_ingress_guarded,
     swarm_ingress_published,
     swarm_ingress_sections,
@@ -16,7 +18,9 @@ from plugins.filter.swarm_ingress_guard import (
     swarm_public_ports,
 )
 from utils import PROJECT_ROOT
+from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_ROUTES
 
 READ_TASK = PROJECT_ROOT / "roles/svc-swarm-node/tasks/utils/ingress_guard/read.yml"
 
@@ -219,11 +223,149 @@ class TestSwarmNodeAddresses(unittest.TestCase):
             swarm_node_addresses(["Error: This node is not a swarm manager."])
 
 
+LITELLM_PORT = 8081
+MESH = "10.100.0.0/16"
+PEER = "10.0.0.2"
+ACCESS_SOURCES = {
+    "any": ["0.0.0.0/0", "::/0"],
+    "mesh": [MESH],
+    "lan": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
+    "docker": ["10.208.0.0/24"],
+    "tor": [],
+}
+ACCESS_CLASSES = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/09_access.yml"))[
+    "ACCESS_CLASSES"
+]
+APPLICATIONS = {
+    "svc-ai-litellm": {
+        "services": {"litellm": {"ports": {"local": {"http": LITELLM_PORT}}}},
+        "routes": load_yaml_any(
+            str(PROJECT_ROOT / "roles/svc-ai-litellm" / ROLE_FILE_META_ROUTES)
+        ),
+    },
+    "svc-db-postgres": {
+        "services": {"postgres": {"ports": {"local": {"postgres": 5432}}}}
+    },
+}
+NFT_TEMPLATE = PROJECT_ROOT / "roles/svc-swarm-node/templates/nftables.conf.j2"
+
+
+def nft_ruleset(access_ports, template_text=None) -> str:
+    environment = jinja2.Environment(
+        trim_blocks=True,
+        undefined=jinja2.StrictUndefined,
+        autoescape=jinja2.select_autoescape(default_for_string=False),
+    )
+    return environment.from_string(
+        template_text or read_text(str(NFT_TEMPLATE))
+    ).render(
+        FIREWALL_TABLE="infinito_svc_swarm_node",
+        SWARM_INGRESS_GUARDED_PORTS=[
+            {"protocol": "tcp", "port": LITELLM_PORT},
+            {"protocol": "tcp", "port": 5432},
+        ],
+        SWARM_INGRESS_PEER_ADDRESSES={"ipv4": [PEER], "ipv6": []},
+        SWARM_ONION_GUARDED_PORTS=[],
+        SWARM_ACCESS_PORTS=access_ports,
+    )
+
+
+def admitted_before_drop(ruleset: str, port: int, cidr: str) -> bool:
+    """
+    Args:
+        ruleset: the rendered nft table.
+        port: the published port.
+        cidr: a source the accept set must hold.
+
+    Returns:
+        Whether the prerouting chain accepts ``cidr`` on ``port`` before the
+        guard drop.
+    """
+    lines = [line.strip() for line in ruleset.splitlines()]
+    accept = next(
+        (i for i, line in enumerate(lines) if line.endswith(f"dport {port} accept")),
+        None,
+    )
+    drop = next(i for i, line in enumerate(lines) if "dport @guarded_tcp drop" in line)
+    set_name = lines[accept].split("@", 1)[1].split()[0] if accept is not None else ""
+    in_set = (
+        any(
+            line.startswith("elements") and cidr in line
+            for line in lines[lines.index(f"set {set_name} {{") :][:5]
+        )
+        if set_name
+        else False
+    )
+    return accept is not None and accept < drop and in_set
+
+
+class TestSwarmAccessPorts(unittest.TestCase):
+    def test_a_classed_port_admits_its_class(self):
+        ports = swarm_access_ports(APPLICATIONS, ACCESS_SOURCES, ACCESS_CLASSES)
+        self.assertEqual(
+            ports,
+            [
+                {
+                    "protocol": "tcp",
+                    "port": LITELLM_PORT,
+                    "ipv4": [MESH, "10.208.0.0/24"],
+                    "ipv6": [],
+                }
+            ],
+        )
+        self.assertTrue(admitted_before_drop(nft_ruleset(ports), LITELLM_PORT, MESH))
+
+    def test_an_unclassed_port_admits_only_peers(self):
+        ruleset = nft_ruleset(
+            swarm_access_ports(APPLICATIONS, ACCESS_SOURCES, ACCESS_CLASSES)
+        )
+        self.assertFalse(
+            any(
+                line.strip().endswith("dport 5432 accept")
+                for line in ruleset.splitlines()
+            )
+        )
+        self.assertIn(f"elements = {{ {PEER} }}", ruleset)
+
+    def test_the_accept_precedes_the_drop(self):
+        ports = swarm_access_ports(APPLICATIONS, ACCESS_SOURCES, ACCESS_CLASSES)
+        self.assertTrue(admitted_before_drop(nft_ruleset(ports), LITELLM_PORT, MESH))
+
+    def test_the_order_check_catches_an_accept_after_the_drop(self):
+        text = read_text(str(NFT_TEMPLATE))
+        accept_loop = text[
+            text.index(
+                "{% for access_port in SWARM_ACCESS_PORTS %}\n{% for family, match"
+            ) :
+        ]
+        accept_loop = accept_loop[
+            : accept_loop.index("{% endfor %}\n{% endfor %}\n")
+            + len("{% endfor %}\n{% endfor %}\n")
+        ]
+        moved = text.replace(accept_loop, "").replace("  }\n}", accept_loop + "  }\n}")
+        self.assertNotEqual(moved, text)
+        ports = swarm_access_ports(APPLICATIONS, ACCESS_SOURCES, ACCESS_CLASSES)
+        self.assertFalse(
+            admitted_before_drop(nft_ruleset(ports, moved), LITELLM_PORT, MESH)
+        )
+
+    def test_an_unknown_class_fails_the_filter(self):
+        broken = {
+            "svc-ai-litellm": {
+                **APPLICATIONS["svc-ai-litellm"],
+                "routes": {"ports": {"litellm": {"http": "ops"}}},
+            }
+        }
+        with self.assertRaises(AnsibleFilterError):
+            swarm_access_ports(broken, ACCESS_SOURCES, ACCESS_CLASSES)
+
+
 class TestFilterModule(unittest.TestCase):
-    def test_registers_the_six_filters(self):
+    def test_registers_the_seven_filters(self):
         self.assertEqual(
             set(FilterModule().filters()),
             {
+                "swarm_access_ports",
                 "swarm_ingress_sections",
                 "swarm_ingress_published",
                 "swarm_public_ports",

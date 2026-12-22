@@ -1,4 +1,8 @@
+{# Param access_class: the access class of the vhost's root route; unset for an unguarded location. #}
 location {{ webserver_websocket_location }} {
+  {% if access_class | default('') %}
+  if ($access_{{ access_class }} = 0) { return 418; }
+  {% endif %}
   {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
 
   {% include 'roles/sys-svc-proxy/templates/headers/forwarded.conf.j2' %}

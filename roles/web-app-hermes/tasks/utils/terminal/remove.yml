@@ -1,0 +1,32 @@
+---
+- name: "🔍 Look up the account '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ HERMES_TERMINAL_USER }}"
+    fail_key: false
+
+- name: "🗑️ Remove the terminal account this role created and its files"
+  when: HERMES_TERMINAL_COMMENT in (ansible_facts.getent_passwd[HERMES_TERMINAL_USER] or [])
+  block:
+    - name: "🗑️ Remove the terminal account and its home"
+      ansible.builtin.user:
+        name: "{{ HERMES_TERMINAL_USER }}"
+        state: absent
+        force: true
+        remove: true
+
+    - name: "🗑️ Remove '{{ HERMES_TERMINAL.local_dir }}'"
+      ansible.builtin.file:
+        path: "{{ HERMES_TERMINAL.local_dir }}"
+        state: absent
+
+- name: "🗑️ Remove the sshd variable grant of the terminal account"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
+    state: absent
+  notify: sshd-restart
+
+- name: "🗑️ Remove the terminal key from the Hermes configuration"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL_KEY_PATH_HOST }}"
+    state: absent

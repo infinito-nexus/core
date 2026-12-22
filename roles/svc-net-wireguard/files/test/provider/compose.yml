@@ -1,0 +1,89 @@
+---
+x-host: &host
+  image: debian:13.7-slim
+  command: ["sleep", "infinity"]
+  cap_add:
+    - NET_ADMIN
+
+services:
+  client:
+    build:
+      context: .
+      dockerfile: client.Dockerfile
+    image: "${CLIENT_IMAGE:?set by test.sh}"
+    container_name: "${CLIENT:?set by test.sh}"
+    hostname: "${CLIENT:?set by test.sh}"
+    privileged: true
+    cgroup: host
+    tmpfs:
+      - /run
+      - /run/lock
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    stop_signal: SIGRTMIN+3
+    command: ["/sbin/init"]
+    networks:
+      lan:
+        ipv4_address: 192.168.251.10
+        ipv6_address: "fd00:251::10"
+
+  lanbox:
+    <<: *host
+    container_name: "${LANBOX:?set by test.sh}"
+    hostname: "${LANBOX:?set by test.sh}"
+    networks:
+      lan:
+        ipv4_address: 192.168.251.20
+        ipv6_address: "fd00:251::20"
+
+  router:
+    <<: *host
+    privileged: true
+    container_name: "${ROUTER:?set by test.sh}"
+    hostname: "${ROUTER:?set by test.sh}"
+    networks:
+      lan:
+        ipv4_address: 192.168.251.2
+        ipv6_address: "fd00:251::2"
+      wan:
+        ipv4_address: 198.51.100.2
+
+  provider:
+    <<: *host
+    privileged: true
+    container_name: "${PROVIDER:?set by test.sh}"
+    hostname: "${PROVIDER:?set by test.sh}"
+    networks:
+      wan:
+        ipv4_address: 198.51.100.10
+
+  internet:
+    <<: *host
+    container_name: "${INTERNET:?set by test.sh}"
+    hostname: "${INTERNET:?set by test.sh}"
+    networks:
+      wan:
+        ipv4_address: 198.51.100.30
+
+  central:
+    <<: *host
+    privileged: true
+    container_name: "${CENTRAL:?set by test.sh}"
+    hostname: "${CENTRAL:?set by test.sh}"
+    networks:
+      wan:
+        ipv4_address: 198.51.100.20
+
+networks:
+  lan:
+    name: "${LAN_NETWORK:?set by test.sh}"
+    enable_ipv6: true
+    ipam:
+      config:
+        - subnet: 192.168.251.0/24
+        - subnet: "fd00:251::/64"
+  wan:
+    name: "${WAN_NETWORK:?set by test.sh}"
+    ipam:
+      config:
+        - subnet: 198.51.100.0/24

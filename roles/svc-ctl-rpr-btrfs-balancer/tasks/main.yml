@@ -1,0 +1,5 @@
+---
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_rpr_btrfs_balancer is not defined
+    - lookup('service', 'svc-ctl-rpr-btrfs-balancer').required

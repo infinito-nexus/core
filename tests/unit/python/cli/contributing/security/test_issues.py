@@ -1,4 +1,4 @@
-# covers: meta/distros.yml roles/sys-ctl-hlth-runtime/files/python/script.py
+# covers: meta/distros.yml roles/svc-ctl-hlth-runtime/files/python/script.py
 from __future__ import annotations
 
 from unittest import TestCase, main

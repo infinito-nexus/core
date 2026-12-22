@@ -16,8 +16,8 @@ ROLE_REMOVAL = re.compile(
 )
 ROLE_REMOVERS = {
     "svc-bkp-volume-2-local",
-    "sys-ctl-cln-docker",
-    "sys-ctl-rpr-container-soft",
+    "svc-ctl-cln-docker",
+    "svc-ctl-rpr-container-soft",
     "sys-svc-compose",
 }
 

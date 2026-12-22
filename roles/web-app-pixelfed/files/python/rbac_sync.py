@@ -1,6 +1,6 @@
 """Converge Pixelfed's admin flag on the administrator role group.
 
-Runs as a host hook of ``sys-ctl-mtn-rbac-sync`` against the database
+Runs as a host hook of ``svc-ctl-mtn-rbac-sync`` against the database
 container: Pixelfed's OIDC login reads no groups claim, and the MariaDB client
 reads no variable from the environment, so the plan is computed on the node
 and only account ids reach the SQL text.

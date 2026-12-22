@@ -1,0 +1,9 @@
+---
+paths:
+  admin:
+    location: "^~ /admin"
+    class: administrator
+  master_realm:
+    location: "^~ /realms/master/"
+    class: administrator
+    enabled: "{{ OIDC.CLIENT.REALM != OIDC.ADMIN.REALM }}"

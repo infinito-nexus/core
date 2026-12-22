@@ -1,0 +1,59 @@
+---
+paths:
+  gateway:
+    location: "/"
+    class: internal
+  landing:
+    location: "= /"
+    class: public
+  ui:
+    location: "^~ /ui"
+    class: public
+  sso:
+    location: "^~ /sso/"
+    class: public
+  login:
+    location: "= /login"
+    class: public
+  fallback_login:
+    location: "^~ /fallback/"
+    class: public
+  ui_config:
+    location: "~ ^/(litellm/)?\\.well-known/litellm-ui-config$"
+    class: public
+  ui_settings:
+    location: "^~ /get/"
+    class: public
+  keys:
+    location: "^~ /key/"
+    class: public
+  keys_v2:
+    location: "^~ /v2/key/"
+    class: public
+  users:
+    location: "^~ /user/"
+    class: public
+  teams:
+    location: "^~ /team/"
+    class: public
+  organizations:
+    location: "^~ /organization/"
+    class: public
+  models_admin:
+    location: "^~ /model/"
+    class: public
+  models_admin_v2:
+    location: "^~ /v2/model/"
+    class: public
+  model_groups:
+    location: "^~ /model_group/"
+    class: public
+  spend:
+    location: "^~ /spend/"
+    class: public
+  global_spend:
+    location: "^~ /global/"
+    class: public
+  budgets:
+    location: "^~ /budget/"
+    class: public

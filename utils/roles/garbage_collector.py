@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 GARBAGE_COLLECTOR_TYPES: tuple[str, ...] = ("script", "native")
 GARBAGE_COLLECTOR_SCRIPT: str = "files/shell/garbage_collector.sh"
-GARBAGE_COLLECTOR_INSTALLER: str = "roles/sys-ctl-cln-apps/tasks/utils/install.yml"
+GARBAGE_COLLECTOR_INSTALLER: str = "roles/svc-ctl-cln-apps/tasks/utils/install.yml"
 GARBAGE_COLLECTOR_MODES: tuple[str, ...] = ("routine", "pressure")
 GARBAGE_COLLECTOR_EXEMPTION: str = "garbage-collector-required"
 

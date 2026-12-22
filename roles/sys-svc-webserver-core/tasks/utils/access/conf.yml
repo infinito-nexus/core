@@ -1,0 +1,46 @@
+---
+- name: "🚫 Refuse access settings the edge host would silently override"
+  ansible.builtin.assert:
+    that: ansible_play_hosts_all | access_shadows(hostvars, ACCESS_EDGE_HOST, groups.get('svc-net-tor', []) | length > 0) | length == 0
+    fail_msg: >-
+      Only {{ ACCESS_EDGE_HOST }} decides the access settings, yet these hosts set others:
+      {{ ansible_play_hosts_all | access_shadows(hostvars, ACCESS_EDGE_HOST, groups.get('svc-net-tor', []) | length > 0) | join(', ') }}.
+      Move sources, classes and routes to the edge host with infinito access;
+      ACCESS_ONION_ENABLED follows the svc-net-tor group alone, so drop its override.
+    quiet: true
+
+- name: "🔎 Read the live subnets before the access classes render"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/live_subnets.yml') }}"
+
+- name: "🧮 Render the access classification of every class"
+  stack_host_template:
+    src: "roles/sys-svc-webserver-core/templates/access.conf.j2"
+    dest: "{{ [lookup('nginx', 'directories.configuration.maps'), 'access.conf'] | path_join }}"
+    mode: "0644"
+  register: access_conf_render
+
+- name: "♻️ Reload OpenResty on the host that got the new access.conf"
+  ansible.builtin.shell: >-
+    container exec {{ lookup('container_address', 'svc-prx-openresty', 'openresty') }} openresty -t -q &&
+    container exec {{ lookup('container_address', 'svc-prx-openresty', 'openresty') }} openresty -s reload
+  vars:
+    compose_mode_force: ""
+  register: access_conf_reload
+  changed_when: access_conf_reload.rc == 0
+  failed_when: false
+  when:
+    - IS_STACK_HOST | bool
+    - access_conf_render is changed
+
+- name: "🚫 Refuse a new access.conf the OpenResty here did not load"
+  ansible.builtin.assert:
+    that: >-
+      access_conf_reload.rc == 0
+      or 'is not running' in (access_conf_reload.stderr | lower)
+      or 'is restarting' in (access_conf_reload.stderr | lower)
+    fail_msg: >-
+      access.conf changed, yet the OpenResty beside it did not reload, so the old
+      classification would keep serving: {{ access_conf_reload.stderr }}.
+      In swarm the OpenResty task must run on the node the fronts render on.
+    quiet: true
+  when: access_conf_reload.rc is defined

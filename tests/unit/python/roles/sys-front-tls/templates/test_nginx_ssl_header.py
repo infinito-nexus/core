@@ -5,12 +5,15 @@ import unittest
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.filter.network_of import FilterModule as NetworkOf
 from plugins.filter.security_headers import FilterModule
 from utils.tls.common import resolve_enabled
 
 from . import PROJECT_ROOT
 
 TEMPLATE = "roles/sys-front-tls/templates/nginx_ssl_header.j2"
+ONION_LISTEN = "10.208.0.1:16599"
+APP_HOST_LISTEN = "0.0.0.0:16599"
 
 PLATFORM = {
     "nosniff": False,
@@ -26,13 +29,19 @@ PRIMARY_DOMAINS = {
 }
 
 
-def render(application_id: str, override: dict, http2: bool = False) -> str:
+def render(
+    application_id: str,
+    override: dict,
+    http2: bool = False,
+    edge_listen: str = ONION_LISTEN,
+) -> str:
     """Return the TLS server header of one vhost.
 
     Args:
         application_id: the app the vhost belongs to, or a redirect domain.
         override: the app's ``server.security_headers`` block.
         http2: the value of ``WEBSERVER_HTTP2_ENABLED``.
+        edge_listen: ``ACCESS_ONION_LISTEN`` of the edge host.
     """
     applications = {
         app: {"server": {"security_headers": override}}
@@ -60,6 +69,7 @@ def render(application_id: str, override: dict, http2: bool = False) -> str:
         autoescape=select_autoescape(),
     )
     env.filters.update(FilterModule().filters())
+    env.filters.update(NetworkOf().filters())
     env.filters["bool"] = bool
     return env.get_template(TEMPLATE).render(
         application_id=application_id,
@@ -67,6 +77,9 @@ def render(application_id: str, override: dict, http2: bool = False) -> str:
         lookup=lookup,
         WEBSERVER_SECURITY_HEADERS=PLATFORM,
         WEBSERVER_HTTP2_ENABLED=http2,
+        ACCESS_EDGE_HOST="edge-1",
+        hostvars={"edge-1": {"ACCESS_ONION_LISTEN": edge_listen}},
+        ACCESS_ONION_LISTEN=APP_HOST_LISTEN,
     )
 
 
@@ -110,6 +123,25 @@ class TestCookieFlags(unittest.TestCase):
 
     def test_a_tls_vhost_keeps_the_upstream_cookie_flags(self):
         self.assertNotIn("proxy_cookie_flags", render("web-app-x", {}))
+
+
+def listens(rendered: str) -> list[str]:
+    return re.findall(r"^listen ([^;]+);$", rendered, re.MULTILINE)
+
+
+class TestOnionListener(unittest.TestCase):
+    def test_an_onion_vhost_answers_on_the_onion_listener(self):
+        self.assertIn(ONION_LISTEN, listens(render("web-app-onion", {})))
+
+    def test_a_clearnet_vhost_never_answers_on_the_onion_listener(self):
+        for application_id in ("web-app-x", "old.example.org"):
+            with self.subTest(application_id=application_id):
+                self.assertNotIn(ONION_LISTEN, listens(render(application_id, {})))
+
+    def test_the_edge_host_decides_the_onion_listener(self):
+        self.assertNotIn(APP_HOST_LISTEN, listens(render("web-app-onion", {})))
+        moved = render("web-app-onion", {}, edge_listen="127.0.0.1:16599")
+        self.assertIn("127.0.0.1:16599", listens(moved))
 
 
 class TestHttp2(unittest.TestCase):

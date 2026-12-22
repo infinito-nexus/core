@@ -1,0 +1,39 @@
+---
+llama-3-2-1b:
+  kind: huggingface
+  purpose: chat
+  version: 3.2.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {chat: 1}
+  repo: lmstudio-community/Llama-3.2-1B-Instruct-GGUF
+  alias: llama3.2:1b
+  context: 65536
+  serve:
+    name: llama-3.2-1b-instruct
+    file: Llama-3.2-1B-Instruct-Q4_K_M.gguf
+    quant: q4_k_m
+
+lfm3-1-7b:
+  kind: huggingface
+  purpose: chat
+  version: 3.0.0
+  requires:
+    arch: [arm64]
+    accel: [cpu]
+  rank: {chat: 2}
+  repo: LiquidAI/LFM3-1.7B-GGUF
+  alias: lfm3:1.7b
+  serve:
+    name: lfm3-1.7b
+    file: LFM3-1.7B-QAD-Q4_0.gguf
+    quant: q4_0
+    renderer: lfm3
+    parser: lfm3
+    parameters:
+      repeat_last_n: -1
+      repeat_penalty: 1.1
+      temperature: 0.1
+      top_k: 50
+      top_p: 1
+    think: false

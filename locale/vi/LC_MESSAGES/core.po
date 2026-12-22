@@ -43,6 +43,10 @@ msgctxt "role:dsk-gnt-cursor:description"
 msgid "AI-first code editor installed on the workstation, whose endpoint override stays an operator step"
 msgstr "Trình biên tập mã Al-I đầu tiên được cài đặt vào trạm làm việc, có ghi đè cuối điểm vẫn còn một bước điều hành"
 
+msgctxt "access_refused:title"
+msgid "Access refused"
+msgstr ""
+
 #, python-brace-format
 msgctxt "access_request:mail_request_subject"
 msgid "Access request for {application} by {requester}"
@@ -87,10 +91,9 @@ msgctxt "role:dsk-gnome:description"
 msgid "Aggregate desktop environment bundling caffeine, shell extensions, and terminal into a complete GNOME setup on Linux"
 msgstr "Môi trường màn hình nền tích tụ cà phê, mở rộng vỏ bọc, và thiết bị cuối thành một thiết lập GNOME hoàn chỉnh trên Linux"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.alm:title"
+msgctxt "category:svc.ctl.alm:title"
 msgid "Alerting"
-msgstr "Báo động"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-stalwart:description"
@@ -147,30 +150,27 @@ msgctxt "role:svc-dns-knot:description"
 msgid "Authoritative Knot DNS for the Semaphore workspace subzone, a DNSSEC-signing primary with TSIG-fed secondaries"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-rpr-container-soft:description"
+msgctxt "role:svc-ctl-rpr-container-soft:description"
 msgid "Automated recovery service restarting exited or unhealthy Docker Compose stacks and resolving port conflicts"
-msgstr "Dịch vụ phục hồi tự động thoát hoặc không lành mạnh Docker Compose chồng và giải quyết xung đột cổng"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-dns-hetzner-rdns:description"
 msgid "Automation role for reverse DNS (PTR) records on Hetzner Cloud servers, primary IPs, floating IPs, and load balancers"
 msgstr "Vai trò tự động hoá cho DNS ngược (PTR) Ghi chép về máy chủ mây Htzner, IP chính, IP nổi, và bộ cân bằng nạp"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.bkp:title"
+msgctxt "category:svc.ctl.bkp:title"
 msgid "Backup & Restore"
-msgstr "Sao lưu và Phục hồi"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:svc.bkp:title"
 msgid "Backup Services"
 msgstr "Dịch vụ sao lưu"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.bkp:description"
+msgctxt "category:svc.ctl.bkp:description"
 msgid "Backup strategies & restore procedures"
-msgstr "Phương pháp sao lưu và phục hồi"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dev-core:description"
@@ -485,20 +485,18 @@ msgctxt "rbac:web-app-pretix:checkin:description"
 msgid "Checks attendees in at every event of each Pretix organizer through the \"Check-in (SSO)\" team, without access to orders or settings"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.cln:title"
+msgctxt "category:svc.ctl.cln:title"
 msgid "Cleanup"
-msgstr "Làm sạch"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-svc-cln-domains:description"
 msgid "Cleanup routine for deprecated domains, removing Nginx configs and revoking their Certbot certificates"
 msgstr "Làm sạch thường lệ cho miền bị phản đối, gỡ bỏ Nginx conbigs và phục hồi chứng nhận Certbot"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-disc-space:description"
+msgctxt "role:svc-ctl-cln-disc-space:description"
 msgid "Cleanup routine for reclaiming disk space from temp files, package caches, optional Docker data and old backups"
-msgstr "Làm sạch thường lệ để lấy lại không gian đĩa từ tập tin tạm thời, bộ nhớ tạm gói, dữ liệu Docker và bản sao cũ"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-storage-nfs-client:description"
@@ -578,6 +576,10 @@ msgctxt "access_request:review_confirm"
 msgid "Confirm grant"
 msgstr ""
 
+msgctxt "access_refused:hint"
+msgid "Connect from a network the operator trusts, for example the VPN, and try again."
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "category:svc.swarm:title"
 msgid "Container Orchestration"
@@ -637,15 +639,13 @@ msgctxt "role:svc-ai-models:description"
 msgid "Content-addressed store that holds every pinned model artefact of a host once"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl:title"
+msgctxt "category:svc.ctl:title"
 msgid "Control"
-msgstr "Ctrl"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl:description"
+msgctxt "category:svc.ctl:description"
 msgid "Control layer for system lifecycle management—handling cleanup, monitoring, backups, alerting, maintenance, and repair tasks."
-msgstr "Phòng điều khiển cho hệ thống quản lý xe đạp cứu hộ, làm sạch, theo dõi, dự phòng, cảnh báo, bảo trì, và sửa chữa công việc."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:svc.ai:description"
@@ -842,7 +842,7 @@ msgctxt "menu:Development:description"
 msgid "Development and CI/CD tools"
 msgstr "Công cụ phát triển và CN/CD"
 
-msgctxt "role:sys-ctl-cln-apps:description"
+msgctxt "role:svc-ctl-cln-apps:description"
 msgid "Dispatcher for the garbage collectors of deployed application roles, daily and under disc pressure"
 msgstr ""
 
@@ -1110,10 +1110,9 @@ msgctxt "role:svc-ai-lmstudio:description"
 msgid "Headless local model server for open LLMs with an OpenAI-compatible API on the container network"
 msgstr "Trình phục vụ máy chủ cục bộ không đầu cho việc mở LMs với một trình phục vụ OpenAI tương ứng API trên mạng container"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-volumes:description"
+msgctxt "role:svc-ctl-hlth-volumes:description"
 msgid "Health check for orphaned anonymous Docker volumes unbound to containers, with whitelist and alerting"
-msgstr "Kiểm tra sức khỏe cho trẻ mồ côi vô danh Docker âm lượng không bị hạn chế cho các thùng chứa, với danh sách trắng và báo động"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "menu:Help:title"
@@ -1260,10 +1259,9 @@ msgctxt "rbac:web-app-kix:user:description"
 msgid "KIX agent who signs in to the agent portal and works on tickets with the Ticket Agent role, without system administration"
 msgstr ""
 
-# translated-by: libretranslate
 msgctxt "role:svc-net-wireguard:description"
-msgid "Kernel WireGuard tunnels, hub-and-spoke meshes under a swarm manager and full meshes between Compose hosts"
-msgstr "Nhân WireGuard Đường hầm, trung tâm và nói chuyện với y tá dưới sự quản lý của đàn và đầy đủ meshes giữa chủ thể dàn nhạc"
+msgid "Kernel WireGuard meshes (hub-and-spoke, full) and a VPN provider client with scoped egress and killswitch"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-ai-jupyter:description"
@@ -1397,7 +1395,7 @@ msgctxt "role:web-svc-loki:description"
 msgid "Log store with an authenticated, redacting ingest gateway, retention per log class and a ruler for log alerts"
 msgstr ""
 
-msgctxt "role:sys-ctl-mtn-mailbox-watch:description"
+msgctxt "role:svc-ctl-mtn-mailbox-watch:description"
 msgid "Long-running service that gives every directory account its mailbox address the moment OpenLDAP reports it"
 msgstr ""
 
@@ -1428,15 +1426,13 @@ msgctxt "rbac:web-app-mailu:domain-manager:description"
 msgid "Mailu domain manager of the mail domain (manages its users, aliases and relays)"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.mtn:title"
+msgctxt "category:svc.ctl.mtn:title"
 msgid "Maintenance"
-msgstr "Bảo trì"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.mtn:description"
+msgctxt "category:svc.ctl.mtn:description"
 msgid "Maintenance roles for certificates, system upkeep, and recurring operational tasks."
-msgstr "Vai trò bảo trì cho chứng nhận, quản lý hệ thống, và lặp lại các nhiệm vụ hoạt động."
+msgstr ""
 
 msgctxt "profile_lock:managed"
 msgid "Managed by the deployment, which overwrites changes made here. Change it in the inventory at"
@@ -1514,10 +1510,9 @@ msgctxt "rbac:web-app-mobilizon:moderator:description"
 msgid "Mobilizon moderator (handles reports, suspends profiles and groups, and reviews the instance moderation log)"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.hlth:title"
+msgctxt "category:svc.ctl.hlth:title"
 msgid "Monitoring"
-msgstr "Theo dõi"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:gen-hunspell:description"
@@ -1611,10 +1606,9 @@ msgctxt "role:dev-npm:description"
 msgid "Node.js package-manager setup installing npm and optionally running 'npm ci' inside a project directory"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.alm:description"
+msgctxt "category:svc.ctl.alm:description"
 msgid "Notification handlers for system events"
-msgstr "Name"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:update:description"
@@ -1824,10 +1818,9 @@ msgctxt "role:svc-ai-agent-broker:description"
 msgid "Per-user Hermes and OpenClaw agents started on demand behind an OpenAI-compatible endpoint"
 msgstr "Name OpenClaw Đặc vụ bắt đầu theo yêu cầu đằng sau điểm kết thúc OpenAI"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-msmtp:description"
+msgctxt "role:svc-ctl-hlth-msmtp:description"
 msgid "Periodic health check for outbound mail delivery, sending a test message via msmtp and alerting on failure"
-msgstr "Định kỳ y tế kiểm tra gửi thư bị hạn chế, gửi một thông điệp kiểm tra thông qua msmtp và báo động về thất bại"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dsk-ssh:description"
@@ -1992,15 +1985,13 @@ msgctxt "role:sys-lint:description"
 msgid "Release pins for the GitHub-release lint tools the toolchain installs"
 msgstr "Phát hành ghim cho GitHub-reease liet công cụ công cụ cài đặt"
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.rpr:title"
+msgctxt "category:svc.ctl.rpr:title"
 msgid "Repair"
-msgstr "Sửa"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.rpr:description"
+msgctxt "category:svc.ctl.rpr:description"
 msgid "Repair and recovery roles—handling hard/soft recovery of Docker, Btrfs balancers, and other low-level system fixes."
-msgstr "Sửa chữa và phục hồi các vai trò - xử lý khó khăn/thường phục hồi của Docker, Btrfs cân bằng, và các hệ thống cấp thấp khác sửa chữa."
+msgstr ""
 
 msgctxt "access_request:forbidden_action"
 msgid "Request access"
@@ -2051,10 +2042,9 @@ msgctxt "access_request:form_roles"
 msgid "Roles"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.cln:description"
+msgctxt "category:svc.ctl.cln:description"
 msgid "Roles for cleaning up various system resources—old backups, unused certificates, temporary files, Docker volumes, disk caches, deprecated domains, and more."
-msgstr "Vai trò của việc làm sạch các tài nguyên hệ thống -- bản sao cũ, chứng nhận không sử dụng, tập tin tạm thời, âm lượng Docker, bộ nhớ tạm đĩa, miền bị bỏ hoang, và nhiều thứ khác nữa."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:drv:description"
@@ -2066,10 +2056,9 @@ msgctxt "category:web:description"
 msgid "Roles for managing web infrastructure—covering static content services and deployable web applications."
 msgstr "Vai trò quản lý cơ sở hạ tầng web - phục hồi các dịch vụ nội dung tĩnh và các ứng dụng web có thể triển khai."
 
-# translated-by: libretranslate
-msgctxt "category:sys.ctl.hlth:description"
+msgctxt "category:svc.ctl.hlth:description"
 msgid "Roles for system monitoring and health checks—encompassing bot-style automated checks and core low-level monitors for logs, containers, disk usage, and more."
-msgstr "Vai trò của việc giám sát hệ thống và kiểm tra sức khỏe và kiểm tra sức khỏe của robot tự động kiểm tra và các màn hình tầm thấp lõi cho bản ghi, hộp, sử dụng đĩa, và nhiều thứ khác nữa."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-front-tls-selfsigned:description"
@@ -2091,10 +2080,9 @@ msgctxt "role:svc-bkp-nfs-2-local:description"
 msgid "Scheduled backup job for hard-linked differential rsync snapshots of an NFS export into the local backup tree"
 msgstr "Lên lịch công việc sao lưu cho ảnh chụp vi phân quy tắc rsync của xuất khẩu NFS vào cây sao lưu cục bộ"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-certs:description"
+msgctxt "role:svc-ctl-cln-certs:description"
 msgid "Scheduled cleanup tool for revoking and deleting unused Let's Encrypt certificates"
-msgstr "Công cụ dọn dẹp đã lên lịch cho việc phục hồi và xóa bỏ chứng nhận mã hóa không dùng"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-bkp-secrets-2-local:description"
@@ -2106,60 +2094,50 @@ msgctxt "role:svc-bkp-volume-2-local:description"
 msgid "Scheduled deduplicating backup system for Docker container volumes to a local directory, with consistent SQL dumps"
 msgstr "Hệ thống sao lưu tự động hóa cho các tệp Docker để lưu trữ trong một thư mục cục bộ, với các bản sao SQL nhất quán"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-csp:description"
+msgctxt "role:svc-ctl-hlth-csp:description"
 msgid "Scheduled health check crawling configured domains for CSP-blocked resources via a Puppeteer-based Node.js checker"
-msgstr "Đã lên lịch kiểm tra sức khỏe khu vực cấu hình bò cho các nguồn tài nguyên đã bị chặn qua một Puppeteer dựa trên Node.js checker"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-btrfs:description"
+msgctxt "role:svc-ctl-hlth-btrfs:description"
 msgid "Scheduled health check for Btrfs filesystems that alerts on non-zero device error counters"
-msgstr "Kiểm tra sức khỏe đã lên lịch cho hệ thống tập tin Btrfs cảnh báo trên các lỗi thiết bị phi Zero"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-disc-space:description"
+msgctxt "role:svc-ctl-hlth-disc-space:description"
 msgid "Scheduled health check for filesystem disk usage, alerting when any mount exceeds its warning threshold"
-msgstr "Kiểm tra sức khỏe đã lên lịch cho việc sử dụng đĩa tập tin, cảnh báo khi bất kỳ gắn kết nào vượt quá ngưỡng cảnh báo của nó"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-journalctl:description"
+msgctxt "role:svc-ctl-hlth-journalctl:description"
 msgid "Scheduled health check scanning the systemd journal for daily errors and alerting on matches"
-msgstr "Kiểm tra sức khỏe đã lên lịch quét nhật ký hệ thống cho lỗi sai mỗi ngày và cảnh báo về các trận đấu"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-webserver:description"
+msgctxt "role:svc-ctl-hlth-webserver:description"
 msgid "Scheduled health check verifying each NGINX domain returns its expected HTTP status and alerting on deviations"
-msgstr "Kiểm tra sức khỏe đã lên lịch kiểm tra mỗi miền NGINX trả lại trạng thái HTTP mong đợi và báo động độ lệch"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-faild-bkps:description"
+msgctxt "role:svc-ctl-cln-faild-bkps:description"
 msgid "Scheduled maintenance service for detecting and removing failed Docker backups while keeping recent sets intact"
-msgstr "Dịch vụ bảo trì đã lên lịch để phát hiện và gỡ bỏ các bản sao chép Docker thất bại trong khi giữ nguyên các thiết lập gần đây"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-anon-volumes:description"
+msgctxt "role:svc-ctl-cln-anon-volumes:description"
 msgid "Scheduled maintenance task for reclaiming disk space by removing unused anonymous Docker volumes and their symlinks"
-msgstr "Nhiệm vụ bảo trì đã lên lịch để lấy lại không gian trên đĩa bằng cách gỡ bỏ âm lượng Docker vô danh và liên kết tượng trưng"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-bkp-remote-2-local:description"
 msgid "Scheduled pull-style backup replicating remote hosts onto this host over SSH and rsync as hard-linked snapshots"
 msgstr "Đã lên lịch sao chép kiểu kéo sao chép các máy từ xa trên máy này qua SSH và rsync như hình ảnh liên kết cứng"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-bkps:description"
+msgctxt "role:svc-ctl-cln-bkps:description"
 msgid "Scheduled systemd maintenance service for pruning outdated backup versions when disk usage exceeds a threshold"
-msgstr "Dịch vụ bảo trì có hệ thống để tỉa phiên bản sao lưu đã lỗi thời khi sử dụng đĩa vượt quá ngưỡng"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-rpr-btrfs-balancer:description"
+msgctxt "role:svc-ctl-rpr-btrfs-balancer:description"
 msgid "Scheduled systemd service and timer for rebalancing Btrfs file systems to keep storage allocation optimal"
-msgstr "Dịch vụ hệ thống D-system và bộ hẹn giờ cho việc cân bằng hệ thống file Btrfs để đảm bảo phân bổ lưu trữ tối ưu"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-mtn-cert-renew:description"
+msgctxt "role:svc-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
-msgstr "Lên lịch công việc làm lại giờ đã định Hãy mã hóa chứng nhận SSL/TLS qua Certbot và tải lại NGINX sau đó"
+msgstr ""
 
 msgctxt "role:svc-ai-freellmapi:description"
 msgid "Selectable FreeLLMAPI gateway for provider routing with OpenAI and Anthropic compatible APIs"
@@ -2616,7 +2594,7 @@ msgctxt "role:sys-ctl-mtn-cert-deploy:description"
 msgid "Systemd service and timer for syncing Let's Encrypt certificates into Docker Compose NGINX stacks with hot-reload"
 msgstr "Dịch vụ và đồng bộ giờ hệ thống cho việc đồng bộ hoá chứng nhận hãy mã hóa vào Docker Compose NGINX chồng có tải nóng"
 
-msgctxt "role:sys-ctl-mtn-rbac-sync:description"
+msgctxt "role:svc-ctl-mtn-rbac-sync:description"
 msgid "Systemd timer that reconciles each application's role mapping with the current members of its role groups"
 msgstr ""
 
@@ -2625,29 +2603,25 @@ msgctxt "role:sys-timer:description"
 msgid "Systemd timer unit for starting a service on a recurring calendar schedule for automated task execution"
 msgstr "Đơn vị đồng hồ hẹn giờ hệ thống để bắt đầu một dịch vụ trên lịch lặp lại cho việc tự động thực hiện nhiệm vụ"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-cln-docker:description"
+msgctxt "role:svc-ctl-cln-docker:description"
 msgid "Systemd-driven cleanup service pruning anonymous Docker volumes plus images, containers, networks, and build cache"
-msgstr "Dịch vụ dọn dẹp không tên của Docker, thêm hình ảnh, hộp, mạng và xây dựng bộ nhớ tạm"
+msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-hlth-container:description"
+msgctxt "role:svc-ctl-hlth-container:description"
 msgid "Systemd-timed monitor for detecting unhealthy or non-zero-exited Docker containers and raising failure alerts"
-msgstr "Trình theo dõi thời gian hệ thống để phát hiện các hộp Docker không lành mạnh hoặc không được cung cấp và tăng cảnh báo thất bại"
+msgstr ""
 
-msgctxt "role:sys-ctl-hlth-runtime:description"
+msgctxt "role:svc-ctl-hlth-runtime:description"
 msgid "Systemd-timed vulnerability scan of the node and its containers, plus the shared PHP hardening check"
 msgstr ""
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-alm-email:description"
+msgctxt "role:svc-ctl-alm-email:description"
 msgid "Systemd-triggered msmtp notifier for emailing operators when a monitored service unit fails"
-msgstr "Bộ thông báo msmp hệ thống cho những người sử dụng thư điện tử khi một đơn vị dịch vụ giám sát thất bại"
+msgstr ""
 
-# translated-by: ollama
-msgctxt "role:sys-ctl-alm-telegram:description"
+msgctxt "role:svc-ctl-alm-telegram:description"
 msgid "Systemd-triggered notifier for delivering service-failure alerts to a Telegram chat"
-msgstr "Notifier systemd-là cho gửi cảnh báo lỗi dịch vụ đến nhóm Chat Telegram"
+msgstr ""
 
 msgctxt "access_request:form_reason_required"
 msgid "Tell the approvers why you need these roles."
@@ -2696,6 +2670,10 @@ msgstr ""
 
 msgctxt "access_request:review_granted"
 msgid "The selected roles were granted."
+msgstr ""
+
+msgctxt "access_refused:text"
+msgid "This address is not admitted to this part of the service."
 msgstr ""
 
 msgctxt "access_request:form_unknown_application"
@@ -2775,10 +2753,9 @@ msgctxt "role:dsk-virtualbox:description"
 msgid "Type-2 hypervisor for virtual machines on Pacman workstations, with kernel modules and extension pack"
 msgstr "Kiểu...2 Trình siêu giám sát máy ảo trên trạm làm việc Pacman, với mô-đun hạt nhân và gói mở rộng"
 
-# translated-by: libretranslate
-msgctxt "role:sys-ctl-alm-compose:description"
+msgctxt "role:svc-ctl-alm-compose:description"
 msgid "Unified systemd notification service dispatching service-failure alerts through both Telegram and email channels"
-msgstr "Dịch vụ thông báo lỗi dịch vụ Unified Systemd"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:update:title"

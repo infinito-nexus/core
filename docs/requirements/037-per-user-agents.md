@@ -17,8 +17,11 @@ As a platform user with agent access, I want Open WebUI to start my own Hermes o
 ### Request flow
 
 1. Open WebUI sends `POST /v1/chat/completions` with `model: hermes` or `model: openclaw` to the broker, authenticated with the broker key and carrying the `X-OpenWebUI-User-*` headers (`ENABLE_FORWARD_USER_INFO_HEADERS=true`).
+   - Superseded by [142](142-personal-assistant-zero-trust-agents.md) (stage 2): Open WebUI forwards the signed-in user's own Keycloak access token (`auth_type: system_oauth`); there is no broker key, and the broker ignores every `X-OpenWebUI-User-*` header.
 2. The broker rejects any request whose bearer is not the broker key, and any request without a user id header.
+   - Superseded by [142](142-personal-assistant-zero-trust-agents.md) (stage 2): the broker verifies the token (RS256 against the realm JWKS, issuer, `agent-broker` audience, expiry, `azp`) and answers `401` to anything else; the caller is the token's `sub` and `preferred_username`.
 3. The broker resolves the caller's groups from Keycloak on every completion and refuses with HTTP 403 when the caller is not in the `agent-user` group of the requested platform.
+   - Superseded by [142](142-personal-assistant-zero-trust-agents.md) (stage 2): the groups come from the verified token's group claim; the broker holds no Keycloak administrator credential.
    - Superseded by [089](089-agents-restructuring.md#superseded-criteria): the group `agent-<role>` grants starting that catalog profile; `agent-user` no longer grants a personal agent.
 4. The broker looks up the caller's agent for that platform by name. When none exists it creates one; when it is stopped it starts it; it then waits until the agent answers its health endpoint.
 5. The broker forwards the request to the agent with the agent's own bearer key and streams the answer back unchanged.
@@ -32,6 +35,7 @@ Open WebUI always runs with `BYPASS_MODEL_ACCESS_CONTROL=false`, with or without
 ### Agent container
 
 - One container (compose) or one single-replica service (swarm) per user and platform, named from the platform and a hash of the user id, labelled with owner and platform.
+  - Superseded by [142](142-personal-assistant-zero-trust-agents.md) (stage 2): the owner key is `sub:<Keycloak subject>`; an agent named for the former Open WebUI user id is adopted only through `agents.owner_aliases`.
 - Runtime is the isolating runtime selected by `svc-virt-kata`; the broker stops and refuses an agent that came up under `runc`.
 - No privileged mode, no host network, pid, ipc or user namespace, no host bind mount, no container-engine socket.
 - A dedicated volume per user and platform holds the agent's state; it survives a stop.

@@ -46,6 +46,7 @@ CONFIG_TOPICS = frozenset(
         "networks",
         "packages",
         "rbac",
+        "routes",
         "secrets",
         "server",
         "services",

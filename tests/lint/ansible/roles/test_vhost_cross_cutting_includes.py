@@ -12,7 +12,13 @@ from utils.roles.mapping import ROLE_FILE_META_MCP, ROLE_FILE_META_SERVICES
 _RULE = "vhost-cross-cutting-include"
 
 FLAVOUR_DIR = PROJECT_ROOT / "roles/sys-svc-proxy/templates/vhost"
+EXTRA_SERVER_TEMPLATES = (
+    PROJECT_ROOT / "roles/web-app-matrix/templates/synapse.conf.j2",
+    PROJECT_ROOT / "roles/web-app-matrix/templates/flavor/ansible/synapse.conf.j2",
+)
 OVERRIDES = sorted((PROJECT_ROOT / "roles").glob("*/templates/proxy.conf.j2"))
+SLOT_SCANNED = sorted([*OVERRIDES, *EXTRA_SERVER_TEMPLATES])
+ACCESS_SLOT = "roles/sys-svc-proxy/templates/access/vhost.conf.j2"
 
 _INCLUDE_RE = re.compile(r"""\{%-?\s*include\s+['"]([^'"]+)['"]""")
 
@@ -151,18 +157,161 @@ def missing_includes() -> list[str]:
     """
     findings = []
     for path in OVERRIDES:
-        role = role_of(path)
-        content = read_text(str(path))
-        if is_suppressed_in_head(content.splitlines(), _RULE):
+        findings.extend(override_findings(path, read_text(str(path))))
+    return findings
+
+
+def override_findings(path, content: str) -> list[str]:
+    """
+    Args:
+        path: the override's absolute path.
+        content: the override's text.
+
+    Returns:
+        One finding per shared concern the override drops.
+    """
+    role = role_of(path)
+    if is_suppressed_in_head(content.splitlines(), _RULE):
+        return []
+    present = carried_includes(content)
+    findings = []
+    for missing in sorted(required_includes() - present):
+        if not APPLIES.get(missing, lambda _role: True)(role):
             continue
-        present = carried_includes(content)
-        for missing in sorted(required_includes() - present):
-            if not APPLIES.get(missing, lambda _role: True)(role):
-                continue
-            if SATISFIED_BY.get(missing, set()) & present:
-                continue
-            rel = path.relative_to(PROJECT_ROOT)
-            findings.append(f"{rel}: does not include {missing!r}")
+        if SATISFIED_BY.get(missing, set()) & present:
+            continue
+        rel = path.relative_to(PROJECT_ROOT)
+        findings.append(f"{rel}: does not include {missing!r}")
+    return findings
+
+
+_SLOT_MARK = "\0access-slot\0"
+_SLOT_INCLUDE_RE = re.compile(
+    r"\{%[-+]?\s*include\s+['\"]" + re.escape(ACCESS_SLOT) + r"['\"]\s*[-+]?%\}"
+)
+_JINJA_RE = re.compile(r"\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}", re.DOTALL)
+_OPEN_MARK = "\0open\0"
+_CLOSE_MARK = "\0close\0"
+_BRANCH_MARK_RE = re.compile("\0(?:open|close)\0")
+_BRANCH_OPEN_RE = re.compile(
+    r"\{%[-+]?\s*(?:(?:if|for|macro|call)\b.*?|set\s+\w+\s*(?:\|[^=%]*)?)[-+]?%\}",
+    re.DOTALL,
+)
+_BRANCH_CLOSE_RE = re.compile(
+    r"\{%[-+]?\s*(?:endif|endfor|endset|endmacro|endcall)\s*[-+]?%\}"
+)
+_SERVER_RE = re.compile(r"(?m)^\s*server\s*\{")
+_COMMENT_RE = re.compile(r"(?m)(?:^|(?<=\s))(?:#|--)[^\n]*")
+_STRING_RE = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'")
+
+
+def scrubbed(content: str) -> str:
+    """
+    Args:
+        content: the template text.
+
+    Returns:
+        The template with the slot marked and Jinja, comments and string
+        literals dropped; a Jinja branch inside a dropped comment or string
+        keeps its mark, a slot there does not.
+    """
+    text = _SLOT_INCLUDE_RE.sub(_SLOT_MARK, content)
+    text = _BRANCH_CLOSE_RE.sub(_CLOSE_MARK, _BRANCH_OPEN_RE.sub(_OPEN_MARK, text))
+    text = _JINJA_RE.sub("", text)
+    text = _COMMENT_RE.sub(lambda match: branch_marks(match.group()), text)
+    return _STRING_RE.sub(lambda match: '""' + branch_marks(match.group()), text)
+
+
+def branch_marks(text: str) -> str:
+    """
+    Args:
+        text: the dropped text.
+
+    Returns:
+        The Jinja branch marks the dropped comment or string literal holds.
+    """
+    return "".join(_BRANCH_MARK_RE.findall(text))
+
+
+def closing_brace(text: str, start: int) -> int | None:
+    """
+    Args:
+        text: the scrubbed template.
+        start: the index of an opening brace.
+
+    Returns:
+        The index of the brace closing the one at start, None when unbalanced.
+    """
+    depth = 0
+    for index in range(start, len(text)):
+        depth += {"{": 1, "}": -1}.get(text[index], 0)
+        if depth == 0:
+            return index
+    return None
+
+
+def server_blocks(content: str) -> list[str | None]:
+    """
+    Args:
+        content: the template text.
+
+    Returns:
+        The body of every top-level ``server`` block the template writes
+        itself; None for a block that never closes, or closes only after the
+        next ``server`` opens.
+    """
+    text = scrubbed(content)
+    starts = [match.end() - 1 for match in _SERVER_RE.finditer(text)]
+    blocks: list[str | None] = []
+    for position, start in enumerate(starts):
+        end = closing_brace(text, start)
+        limit = starts[position + 1] if position + 1 < len(starts) else len(text)
+        blocks.append(
+            text[start : end + 1] if end is not None and end < limit else None
+        )
+    return blocks
+
+
+def slot_at_server_scope(block: str) -> bool:
+    """
+    Args:
+        block: the scrubbed server block, braces included.
+
+    Returns:
+        Whether the block includes the slot unconditionally at server scope,
+        outside every nested block and every Jinja branch opened within it.
+    """
+    depth, branches = 0, 0
+    for index, char in enumerate(block):
+        depth += {"{": 1, "}": -1}.get(char, 0)
+        if block.startswith(_OPEN_MARK, index):
+            branches += 1
+        elif block.startswith(_CLOSE_MARK, index):
+            branches = max(branches - 1, 0)
+        elif depth == 1 and branches == 0 and block.startswith(_SLOT_MARK, index):
+            return True
+    return False
+
+
+def servers_without_the_slot(path, content: str) -> list[str]:
+    """
+    Args:
+        path: the override's absolute path.
+        content: the override's text.
+
+    Returns:
+        One finding per own ``server`` block lacking the access slot at server
+        scope, each block read on its own and no head ``nocheck`` lifting it.
+    """
+    rel = path.relative_to(PROJECT_ROOT)
+    findings = []
+    for index, block in enumerate(server_blocks(content), start=1):
+        if block is None:
+            findings.append(f"{rel}: server block {index} has unbalanced braces")
+        elif not slot_at_server_scope(block):
+            findings.append(
+                f"{rel}: server block {index} does not include {ACCESS_SLOT!r} at server scope"
+            )
     return findings
 
 
@@ -264,6 +413,113 @@ class TestVhostCrossCuttingIncludes(unittest.TestCase):
         self.assertIn(
             "roles/sys-svc-proxy/templates/mcp/vhost.conf.j2", required_includes()
         )
+
+    def test_the_lint_catches_an_override_without_the_access_slot(self) -> None:
+        path = PROJECT_ROOT / "roles/web-app-openbao/templates/proxy.conf.j2"
+        content = read_text(str(path))
+        self.assertEqual(override_findings(path, content), [])
+        stripped = re.sub(
+            r"\{%-?\s*include\s+'" + re.escape(ACCESS_SLOT) + r"'\s*-?%\}", "", content
+        )
+        self.assertNotEqual(stripped, content)
+        self.assertEqual(
+            override_findings(path, stripped),
+            [f"{path.relative_to(PROJECT_ROOT)}: does not include {ACCESS_SLOT!r}"],
+        )
+
+    def test_every_server_block_carries_the_access_slot(self) -> None:
+        findings = [
+            finding
+            for path in SLOT_SCANNED
+            for finding in servers_without_the_slot(path, read_text(str(path)))
+        ]
+        self.assertEqual([], findings, "\n".join(findings))
+
+    def test_the_slot_check_catches_a_server_beside_a_flavour(self) -> None:
+        path = PROJECT_ROOT / "roles/web-app-hermes/templates/proxy.conf.j2"
+        content = read_text(str(path))
+        stripped = _SLOT_INCLUDE_RE.sub("", content)
+        self.assertNotEqual(stripped, content)
+        self.assertEqual(servers_without_the_slot(path, content), [])
+        self.assertEqual(override_findings(path, stripped), [])
+        self.assertEqual(len(servers_without_the_slot(path, stripped)), 1)
+
+    def test_a_brace_inside_a_literal_cannot_stretch_a_block(self) -> None:
+        path = PROJECT_ROOT / "roles/web-app-example/templates/proxy.conf.j2"
+        slot = "{% include '" + ACCESS_SLOT + "' %}"
+        unguarded = (
+            'server {\n  content_by_lua_block { ngx.say("{") -- }\n  }\n}\n'
+            "server {\n  " + slot + "\n}\n"
+        )
+        findings = servers_without_the_slot(path, unguarded)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("server block 1 ", findings[0])
+        guarded = unguarded.replace(
+            "server {\n  content", "server {\n  " + slot + "\n  content", 1
+        )
+        self.assertEqual(servers_without_the_slot(path, guarded), [])
+
+    def test_an_unclosed_server_block_is_a_finding(self) -> None:
+        path = PROJECT_ROOT / "roles/web-app-example/templates/proxy.conf.j2"
+        slot = "{% include '" + ACCESS_SLOT + "' %}"
+        self.assertIn(
+            "unbalanced",
+            servers_without_the_slot(
+                path, "server {\n  " + slot + "\n  location / {\n}\n"
+            )[0],
+        )
+
+    def test_a_slot_inside_a_location_does_not_guard_the_server(self) -> None:
+        path = PROJECT_ROOT / "roles/web-app-example/templates/proxy.conf.j2"
+        slot = "{% include '" + ACCESS_SLOT + "' %}"
+        nested = "server {\n  location / {\n    " + slot + "\n  }\n}\n"
+        at_scope = "server {\n  " + slot + "\n  location / {\n  }\n}\n"
+        self.assertEqual(len(servers_without_the_slot(path, nested)), 1)
+        self.assertEqual(servers_without_the_slot(path, at_scope), [])
+
+    def test_a_slot_inside_a_jinja_branch_does_not_guard_the_server(self) -> None:
+        path = PROJECT_ROOT / "roles/web-app-example/templates/proxy.conf.j2"
+        slot = "{% include '" + ACCESS_SLOT + "' %}"
+        branched = "server {\n  {% if false %}\n  " + slot + "\n  {% endif %}\n}\n"
+        wrapped = "{% if true %}\nserver {\n  " + slot + "\n}\n{% endif %}\n"
+        self.assertEqual(len(servers_without_the_slot(path, branched)), 1)
+        self.assertEqual(servers_without_the_slot(path, wrapped), [])
+
+    def test_a_slot_captured_by_set_macro_or_call_does_not_guard_the_server(
+        self,
+    ) -> None:
+        path = PROJECT_ROOT / "roles/web-app-example/templates/proxy.conf.j2"
+        slot = "{% include '" + ACCESS_SLOT + "' %}"
+        for opener, closer in (
+            ("{% set captured %}", "{% endset %}"),
+            ("{% macro guard() %}", "{% endmacro %}"),
+            ("{% call wrapper() %}", "{% endcall %}"),
+        ):
+            with self.subTest(opener=opener):
+                captured = f"server {{\n  {opener}\n  {slot}\n  {closer}\n}}\n"
+                self.assertEqual(len(servers_without_the_slot(path, captured)), 1)
+        inline_set = "server {\n  {% set x = 1 %}\n  " + slot + "\n}\n"
+        self.assertEqual(servers_without_the_slot(path, inline_set), [])
+
+    def test_a_branch_in_a_comment_or_with_plus_control_still_counts(self) -> None:
+        path = PROJECT_ROOT / "roles/web-app-example/templates/proxy.conf.j2"
+        slot = "{% include '" + ACCESS_SLOT + "' %}"
+        for opener, closer in (
+            ("# {% if false %}", "# {% endif %}"),
+            ("{%+ if false %}", "{%+ endif %}"),
+            ("set $x '{% if false %}';", "set $y '{% endif %}';"),
+        ):
+            with self.subTest(opener=opener):
+                hidden = f"server {{\n  {opener}\n  {slot}\n  {closer}\n}}\n"
+                self.assertEqual(len(servers_without_the_slot(path, hidden)), 1)
+        commented = "server {\n  # a plain comment\n  " + slot + "\n}\n"
+        plus_slot = "server {\n  {%+ include '" + ACCESS_SLOT + "' +%}\n}\n"
+        self.assertEqual(servers_without_the_slot(path, commented), [])
+        self.assertEqual(servers_without_the_slot(path, plus_slot), [])
+
+    def test_the_matrix_synapse_servers_are_scanned(self) -> None:
+        self.assertLessEqual(set(EXTRA_SERVER_TEMPLATES), set(SLOT_SCANNED))
+        self.assertTrue(all(path.is_file() for path in EXTRA_SERVER_TEMPLATES))
 
     def test_the_overrides_are_found(self) -> None:
         self.assertTrue(OVERRIDES, "no role-local proxy.conf.j2 was scanned")

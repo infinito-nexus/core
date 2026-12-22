@@ -3,6 +3,7 @@
 auth_request {{ sso_proxy_auth_uri | default('/oauth2/auth') }};
 
 error_page 401 = @oauth2_start;
+error_page 418 =403 /.infinito/access-refused.html;
 {% if sso_proxy_auth_uri is defined and 'web-svc-access-request' in group_names %}
 {% set _gate = lookup('sso', application_id, 'oauth2_restricted_locations') | selectattr('auth_uri', 'equalto', sso_proxy_auth_uri) | first %}
 {% set _role_prefix = '/' ~ (RBAC.GROUP.NAME | trim('/')) ~ '/' ~ application_id ~ '/' %}

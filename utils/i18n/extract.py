@@ -31,6 +31,9 @@ PROFILE_LOCK_FILE = (
 ACCESS_REQUEST_FILE = (
     Path("roles") / "web-svc-access-request" / "files" / "access_request_i18n.yml"
 )
+ACCESS_REFUSED_FILE = (
+    Path("roles") / "sys-svc-webserver-core" / "files" / "access_refused_i18n.yml"
+)
 DOCS_TOOLING = Path("roles") / "web-app-docs" / "files" / "python"
 CATEGORY_FIELDS = ("title", "description")
 CONTEXT_FILES = {
@@ -40,6 +43,7 @@ CONTEXT_FILES = {
     "paused": PAUSED_FILE,
     "profile_lock": PROFILE_LOCK_FILE,
     "access_request": ACCESS_REQUEST_FILE,
+    "access_refused": ACCESS_REFUSED_FILE,
 }
 ROLE_CONTEXT_FILES = {"role": ROLE_FILE_META_MAIN, "rbac": ROLE_FILE_META_RBAC}
 _NON_WORD = re.compile(r"\W+")
@@ -127,6 +131,17 @@ def access_request_context(key: str) -> str:
         key: key in ``access_request_i18n.yml``.
     """
     return f"access_request:{key}"
+
+
+def access_refused_context(key: str) -> str:
+    """
+    Args:
+        key: key in ``access_refused_i18n.yml``.
+
+    Returns:
+        The ``msgctxt`` of the IP-refusal page string ``key``.
+    """
+    return f"access_refused:{key}"
 
 
 def rbac_context(application_id: str, role: str) -> str:
@@ -242,6 +257,13 @@ def access_request_messages(root: Path) -> list[tuple[str, str]]:
     ]
 
 
+def access_refused_messages(root: Path) -> list[tuple[str, str]]:
+    return [
+        (access_refused_context(key), _text(text))
+        for key, text in _load(root / ACCESS_REFUSED_FILE).items()
+    ]
+
+
 def rbac_messages(root: Path) -> list[tuple[str, str]]:
     messages = []
     roles = root / "roles"
@@ -273,6 +295,7 @@ def core_messages(root: Path) -> list[tuple[str, str]]:
         *paused_messages(root),
         *profile_lock_messages(root),
         *access_request_messages(root),
+        *access_refused_messages(root),
         *rbac_messages(root),
     ]
 

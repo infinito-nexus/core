@@ -35,7 +35,7 @@ For the OIDC variable tree, claim rules, and the policy that app-specific protoc
 - A new inventory, one without `devices.yml` and without host_vars, that deploys Keycloak, the mail provider and `svc-db-openldap` records `mailbox`. `make compose-inventory-refresh` carries the policy and `switch` of the inventory it replaces over. An existing inventory keeps `external` until the operator sets `policy: mailbox` together with `switch: true`; the switch keeps every existing address as secondary address. A mailbox realm cannot return to `external`.
 - The realm records the policy it holds in its attribute `infinitoEmailPolicy`. A deploy whose policy differs from it without `switch: true` fails.
 - The inventory address only seeds a user: a deploy writes it into LDAP `mail` or the realm user once and never overwrites an address the user changed and confirmed. Change an existing user's address in the Keycloak console.
-- Under `mailbox`, a user created at runtime (admin console, admin API, registration) gets its LDAP `mail` from the [RBAC sync timer](../sys-ctl-mtn-rbac-sync/README.md), which runs every 15 minutes (`SYS_SCHEDULE_MAINTANANCE_RBAC_SYNC`). Until its next run the user has no `mailbox` attribute and no `email` claim. The timer sets `mail` only on entries that hold none.
+- Under `mailbox`, a user created at runtime (admin console, admin API, registration) gets its LDAP `mail` from the [RBAC sync timer](../svc-ctl-mtn-rbac-sync/README.md), which runs every 15 minutes (`SYS_SCHEDULE_MAINTANANCE_RBAC_SYNC`). Until its next run the user has no `mailbox` attribute and no `email` claim. The timer sets `mail` only on entries that hold none.
 - With SMTP, a user changes the changeable address through `UPDATE_EMAIL` with forced verification: the new address takes effect after the user follows the link sent to it. Without SMTP only an administrator can change it.
 - While the realm federates LDAP, `KEYCLOAK_EMAIL_UPDATE_ENABLED` keeps `UPDATE_EMAIL` off and the address admin-only, because Keycloak 26.8.2 answers `UPDATE_EMAIL` for an LDAP user with HTTP 500: the `full name` mapper and the `first name` and `last name` mappers both declare `firstName` and `lastName` profile metadata, which `DefaultAttributes.getUserStorageProviderMetadata` cannot merge.
 
@@ -102,26 +102,32 @@ applications:
 
 ## Admin Console Access
 
-`services.keycloak.admin.allowed_networks` limits every path under `/admin`, which carries the admin console and the admin REST API under `/admin/realms`, to the listed source networks. Each entry is an IPv4 or IPv6 address or a CIDR block. The vhost renders one `allow` per entry followed by `deny all`, so any other client gets `403`. The list ships empty, and an empty list leaves `/admin` open. Declare it in the inventory:
+[meta/routes.yml](meta/routes.yml) declares two routes of class `administrator` (see [Access Classes](../sys-svc-proxy/README.md#access-classes)):
 
-```yaml
-applications:
-  web-app-keycloak:
-    services:
-      keycloak:
-        admin:
-          allowed_networks:
-            - 203.0.113.0/24
-            - 2001:db8::/48
+| Route | Location | Renders |
+|---|---|---|
+| `admin` | `^~ /admin` | always; covers the admin console and the admin REST API |
+| `master_realm` | `^~ /realms/master/` | only while the platform realm is not `master`, because restricting the platform realm would break every login |
+
+`administrator` ships as `[any]`, so nothing is locked by default. Narrow it with `infinito access`, either for every route of the class or for one route:
+
+```bash
+infinito access --inventory <inventory> --host-vars-dir <host_vars> source add office-vpn 203.0.113.0/24
+infinito access --inventory <inventory> --host-vars-dir <host_vars> class administrator --add office-vpn
+infinito access --inventory <inventory> --host-vars-dir <host_vars> class administrator --remove any
+infinito access --inventory <inventory> --host-vars-dir <host_vars> route web-app-keycloak admin internal
 ```
 
-The OIDC endpoints under `/realms/` and the static assets under `/resources/` stay public.
+The OIDC endpoints of the platform realm under `/realms/` and the static assets under `/resources/` stay public.
 
-The deploy's `kcadm.sh` logins need no entry: every one, in this role and in every other, runs inside the Keycloak container against `KEYCLOAK_SERVER_INTERNAL_URL`. [11_oidc.yml](../../group_vars/all/11_oidc.yml) builds it once from `services.keycloak.ports.internal.http`, and only that container reaches it. While the list is set, `/` redirects to the account console of the platform realm instead of to `/admin/`, so the CSP health check and the proxy probe, which request `/` from the host itself, need no entry either. Clients that call `/admin` through the public URL need their source network in the list:
+The deploy's `kcadm.sh` logins are never refused: every one, in this role and in every other, runs inside the Keycloak container against `KEYCLOAK_SERVER_INTERNAL_URL`. [11_oidc.yml](../../group_vars/all/11_oidc.yml) builds it once from `services.keycloak.ports.internal.http`, and only that container reaches it. While the class of `admin` lacks `any` (`KEYCLOAK_ADMIN_RESTRICTED`), `/` redirects to the account console of the platform realm instead of to `/admin/`, so the CSP health check and the proxy probe, which request `/` from the host itself, stay green. Clients that call `/admin` through the public URL need a source in the class:
 
-- The OpenTalk controller's user search calls the admin REST API from its container, so the vhost sees the container's Docker network address. `NETWORK_INTERNAL_CIDRS` covers the loopback and private ranges those addresses come from.
-- Onion visitors reach the vhost from the Tor daemon's address.
+- The OpenTalk controller's user search calls the admin REST API from its container, which the `docker` source covers.
+- [web-svc-access-request](../web-svc-access-request/README.md) grants and revokes role groups through `OIDC.URL`, [svc-ai-agent-broker](../svc-ai-agent-broker/README.md) reads memberships, and the Semaphore templates `usage` and `export` read users, all through the public URL from their containers. The `docker` source covers them too; a class without it breaks them without a deploy error.
+- Onion visitors arrive on the edge's onion listener, which only the `tor` source admits.
 - The Playwright suites of several roles read and change realm groups through the admin REST API.
+
+Variant 2 sets both routes to `internal`. Its Playwright suite renders `ACCESS_ADMIN_EXPECTED` from `lookup('access_admits', ...)` for the runner's source: the clearnet pass (source `docker`) proves the admin console opens, the onion pass (source `tor`, through the Tor SOCKS proxy) proves the IP-refusal page, in compose and swarm alike. The deploy refuses an inventory that sets `services.keycloak.admin`, a key this role does not read; restrict the admin console through `routes.paths.admin` instead. The admin-console specs run only while the console is expected to open.
 
 Keycloak 26.8.2 answers `401` to an admin REST API call whose token lacks the built-in client scope `kc-admin-api`, so the clients whose service accounts call that API, `usage`, `workspace-members`, `export` and `opentalk-controller`, carry it as a default client scope, and [admin_api_scope.yml](tasks/utils/admin_api_scope.yml) stops a deploy whose realm lacks it instead of creating a look-alike. A user's token reaches that API only through an oauth2-proxy gate client that lists the scope under `services.sso.oauth2.client.scopes` (see [OAuth2 Proxy Gate](#oauth2-proxy-gate)); the shared client never carries it.
 
@@ -169,6 +175,10 @@ The client `workspaces` enables no flow and holds the client roles `<id>:<role>`
 Every consumer that needs it declares its own confidential client under `services.sso.oidc.clients` and renders it through the macro `consumer_client` of [consumer.json.j2](templates/import/clients/consumer.json.j2): standard flow only, its own redirect URIs and web origins, its secret from its own credentials. The store's client is a login client only: no service account, no realm-management role, `rootUrl` and `baseUrl` on the store's origin so an invitee returns to it, `workspace_roles` as a default scope, and one `oidc-audience-mapper` that puts its own client id into `aud`. The store mounts its secret as a file with mode `0600` and passes only the path as `KEYCLOAK_CLIENT_SECRET_FILE`.
 
 Core ships no store, so the realm holds a test-only client of the same shape, `workspace-store-fixture` from [store_fixture.json.j2](templates/import/clients/store_fixture.json.j2) on the origin of `web-app-semaphore`, while organizations are on and `services.semaphore.workspaces.invite_client_id` of `web-app-semaphore` names it. Only variants 0 and 3 to 20 of [web-app-semaphore](../web-app-semaphore/meta/variants.yml) do, so the store specs of [test-organizations.js](files/playwright/test-organizations.js) run in its rounds and no deployment outside them gets the client.
+
+Every provider in `MCP_ADAPTER_OIDC_PROVIDERS` gets one audience-only client `mcp-adapter-<application_id>` (`MCP_ADAPTER_AUDIENCES`) from [adapter.json.j2](templates/import/clients/mcp/adapter.json.j2), with every flow off and no service account; its adapter accepts only tokens naming it, and a deploy on an existing realm creates and converges these clients like the declared ones. No client the realm import renders carries the shared adapter audience, and the broker's client maps no adapter audience. On an existing realm the mapper step of declared clients deletes every adapter audience mapper a client no longer renders, so the shared `mcp-adapter` mappers of earlier deploys go too; the retired `mcp-adapter` client itself stays. The agent client template maps only the adapters it is given, but no realm client renders it before the agent-identity stage of requirement 142.
+
+While `MCP_CONTRACT_CLIENT_ENABLED` is true, the realm also holds the test-only confidential client `mcp-contract-test` from [contract.json.j2](templates/import/clients/mcp/contract.json.j2), whose tokens name every adapter audience (its mappers converge onto an existing realm through `KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS`) and whose service account [enabled.yml](tasks/update/18_mcp_contract_client/enabled.yml) keeps in exactly the `mcp` role group of every provider in `MCP_ADAPTER_OIDC_PROVIDERS`, so the CLI contract test gets an adapter token through the client credentials grant; [disabled.yml](tasks/update/18_mcp_contract_client/disabled.yml) deletes the client from an existing realm once the switch is off.
 
 The store holds no Keycloak admin role. Core's confidential client `workspace-members` enables no flow, and its service account holds exactly `manage-organizations` and `manage-users` of `realm-management`; its secret is `secrets.credentials.workspace_members_client_secret` from [secrets.yml](meta/secrets.yml). Reading a realm role by name, `GET /admin/realms/<realm>/roles/<name>`, needs `view-realm` of `realm-management` on Keycloak 26.8.2 with and without fine-grained admin permissions v2; no client the store reaches holds it, so none of them reads role configuration. The store starts these templates of the Workspaces project:
 

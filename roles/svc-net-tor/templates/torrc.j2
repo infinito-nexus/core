@@ -35,6 +35,6 @@ DNSPort {{ _host }}:{{ TOR_DNS_PORT }}
 HiddenServiceDir /var/lib/tor/infinito/node/
 HiddenServiceVersion 3
 {% for _p in TOR_ONION_EXTRA_PORTS %}
-HiddenServicePort {{ _p.onion_port }} {{ TOR_HS_BACKEND_HOST }}:{{ _p.target.rsplit(':', 1) | last }}
+HiddenServicePort {{ _p.onion_port }} {{ ACCESS_ONION_TARGET if (_p.onion_port | int) == (TOR_ONION_WEB_PORT | int) else NETWORK_TOR_HS_BACKEND_HOST ~ ':' ~ (_p.target.rsplit(':', 1) | last) }}
 {% endfor %}
 {% endif %}

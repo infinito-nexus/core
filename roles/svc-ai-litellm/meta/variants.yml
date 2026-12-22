@@ -28,11 +28,20 @@
       router:
         speed:
           samples: 1
-      remote_models:
-        - alias: mock/deterministic
-          provider: mock
-          response: "pong"
-          context: 131072
+  models:
+    openai-mini: null
+    anthropic-haiku: null
+    anthropic-sonnet: null
+    anthropic-opus: null
+    anthropic-fable: null
+    openrouter-auto: null
+    mock-deterministic:
+      kind: remote
+      purpose: chat
+      provider: mock
+      alias: mock/deterministic
+      response: "pong"
+      context: 131072
 
 - services:
     docs:
@@ -56,11 +65,20 @@
       router:
         speed:
           samples: 1
-      remote_models:
-        - alias: mock/deterministic
-          provider: mock
-          response: "pong"
-          context: 131072
+  models:
+    openai-mini: null
+    anthropic-haiku: null
+    anthropic-sonnet: null
+    anthropic-opus: null
+    anthropic-fable: null
+    openrouter-auto: null
+    mock-deterministic:
+      kind: remote
+      purpose: chat
+      provider: mock
+      alias: mock/deterministic
+      response: "pong"
+      context: 131072
 
 - services:
     docs:
@@ -88,16 +106,31 @@
       router:
         speed:
           samples: 1
-      remote_models:
-        - alias: mock/deterministic
-          provider: mock
-          response: "pong"
-          context: 131072
-        - alias: mock/medium
-          provider: mock
-          response: "pong"
-          context: 16384
-        - alias: mock/small
-          provider: mock
-          response: "pong"
-          context: 4096
+  models:
+    openai-mini: null
+    anthropic-haiku: null
+    anthropic-sonnet: null
+    anthropic-opus: null
+    anthropic-fable: null
+    openrouter-auto: null
+    mock-deterministic:
+      kind: remote
+      purpose: chat
+      provider: mock
+      alias: mock/deterministic
+      response: "pong"
+      context: 131072
+    mock-medium:
+      kind: remote
+      purpose: chat
+      provider: mock
+      alias: mock/medium
+      response: "pong"
+      context: 16384
+    mock-small:
+      kind: remote
+      purpose: chat
+      provider: mock
+      alias: mock/small
+      response: "pong"
+      context: 4096

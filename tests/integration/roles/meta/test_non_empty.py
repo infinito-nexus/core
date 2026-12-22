@@ -14,6 +14,18 @@ from . import PROJECT_ROOT
 _CLEARED_TOPIC = re.compile(
     rf"^\[\d+\]\.services\.[^.]+\.(?:{'|'.join(sorted(CONFIG_TOPICS))})$"
 )
+_DROPPED_MODEL = re.compile(r"^\[\d+\]\.models\.[^.]+$")
+
+
+def _variant_clears(path: str) -> bool:
+    """
+    Args:
+        path: the dotted path of a None value inside ``meta/variants.yml``.
+
+    Returns:
+        Whether the None clears a service topic or drops a whole model.
+    """
+    return bool(_CLEARED_TOPIC.match(path) or _DROPPED_MODEL.match(path))
 
 
 def find_none_values(data, prefix=None):
@@ -66,7 +78,7 @@ class TestConfigurationNoNone(unittest.TestCase):
             is_variants = filepath.endswith(ROLE_FILE_META_VARIANTS)
             errors = find_none_values(data)
             for path, _value in errors:
-                if is_variants and _CLEARED_TOPIC.match(path):
+                if is_variants and _variant_clears(path):
                     continue
                 all_errors.append(f"{filepath}: Key '{path}' is None")
 
@@ -74,6 +86,12 @@ class TestConfigurationNoNone(unittest.TestCase):
             self.fail(
                 "None values found in configuration files:\n" + "\n".join(all_errors)
             )
+
+    def test_a_variant_drops_a_whole_model_but_no_model_field(self) -> None:
+        variant = [{"models": {"m": None, "n": {"alias": None}}}]
+        [(dropped, _), (field, _)] = find_none_values(variant)
+        self.assertTrue(_variant_clears(dropped))
+        self.assertFalse(_variant_clears(field))
 
 
 if __name__ == "__main__":

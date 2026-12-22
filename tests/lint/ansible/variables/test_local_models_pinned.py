@@ -12,16 +12,18 @@ from typing import TYPE_CHECKING, Any
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
-from plugins.filter.litellm.local_model import (
-    declared_local_models,
-    local_model_refusal,
-)
+from plugins.filter.litellm.ai_models import STORE_ROLE, declared_local_models
+from plugins.filter.litellm.local_model import local_model_refusal
 from utils.cache.files import iter_project_files, read_text
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml_any
 from utils.env.handlers.infinito.cache.paths import BASE_KEY
 from utils.env.handlers.infinito.tools.models import KEY as MODELS_KEY
 from utils.inventory.tools_vars import RENDERED, TEMPLATE, render
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
+from utils.roles.mapping import (
+    ROLE_FILE_META_MODELS,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_META_VARIANTS,
+)
 from utils.templating.ansible import _trust_as_template
 
 from . import PROJECT_ROOT
@@ -30,7 +32,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 _KEY = "preload_models"
-_SOURCES = frozenset({"group_vars", "roles", "inventories"})
+_SOURCES = frozenset({"roles", "inventories"})
 _TAG_PULL = re.compile(r"\bollama\s+(?:pull|run)\b|/api/pull\b")
 _SCANNED = frozenset({".yml", ".yaml", ".j2", ".sh", ".py", ".js"})
 
@@ -80,9 +82,9 @@ def _files(directory: Path, extensions: tuple[str, ...] | None) -> list[Path]:
 
 @functools.cache
 def _declared(root: Path) -> list[tuple[str, Any]]:
-    models = declared_local_models(load_yaml(root / "group_vars" / "all" / "16_ai.yml"))
+    models = declared_local_models()
     templar = Templar(loader=DataLoader(), variables={"AI_LOCAL_MODELS": models})
-    found: list[tuple[str, Any]] = [("group_vars/all/16_ai.yml", models)]
+    found: list[tuple[str, Any]] = [(f"roles/{STORE_ROLE}/{ROLE_FILE_META_MODELS}", models)]
     files = [
         *sorted(root.glob(f"roles/*/{ROLE_FILE_META_SERVICES}")),
         *sorted(root.glob(f"roles/*/{ROLE_FILE_META_VARIANTS}")),

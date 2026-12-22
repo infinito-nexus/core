@@ -27,7 +27,7 @@
   ansible.builtin.include_tasks:
     file: batch/run.yml
     apply:
-      delegate_to: "{{ (groups['svc-prx-openresty'] | default([]))[0] | default(inventory_hostname) }}"
+      delegate_to: "{{ ACCESS_EDGE_HOST }}"
       run_once: true
   when:
     - stack_batch_items | length > 0
@@ -38,6 +38,16 @@
     stack_batch_deferring: "{{ stack_batch_deferred }}"
     stack_batch_deferred: []
   changed_when: false
+
+- name: "🧮 Classify the overlays of the deferred late fronts in access.conf"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
+    apply:
+      delegate_to: "{{ ACCESS_EDGE_HOST }}"
+      run_once: true
+  when:
+    - stack_batch_deferring | length > 0
+    - (groups['svc-prx-openresty'] | default([])) | length > 0
 
 - name: "🧱 Serve each deferred late front as its own one-item batch"
   ansible.builtin.include_tasks: batch/serve.yml

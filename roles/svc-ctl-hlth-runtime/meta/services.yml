@@ -1,0 +1,142 @@
+---
+# nocheck: garbage-collector-required  vulnerability database and SBOM caches not yet audited for native housekeeping
+runtime:
+  modes:
+    host:
+      enabled: true
+  provides: hlth_runtime
+  lifecycle: beta
+  min_storage: "5GB"
+  mem_reservation: "512m"
+  pids_limit: 512
+  targets: [host, container]
+  engines: [trivy, grype, osv, syft]
+  severity:
+    CRITICAL: fail
+    HIGH: warn
+  fixed_only: true
+  workers: 2
+  cpus: "25%"
+  mem_limit: 4g
+  db_update: true
+  cache_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability"
+  sbom_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/sbom"
+  database_dir: "/var/cache/{{ SOFTWARE_DOMAIN }}/vulnerability/db"
+  host_excludes: []
+# nocheck: image-healthcheck  scanner run as a one-shot, no long-running process
+trivy:
+  image: ghcr.io/aquasecurity/trivy
+  version: "0.76.1"
+  cpus: "25%"
+  mem_reservation: "512m"
+  mem_limit: 4g
+  pids_limit: 512
+  unmatched_os:
+    - name: centos
+      version: "10"
+      until: 2026-12-31
+    - name: rhel
+      version: "10"
+      until: 2026-12-31
+  security:
+    suppressions:
+      # nocheck: cve golang.org/x/net below 0.60.0 sits in the newest docker-ce and containerd.io packages
+      - id: CVE-2026-78663
+        until: 2026-12-31
+      # nocheck: cve CentOS Stream 10 ships no ca-certificates build with the RHEL 100.3.el10_2 fix yet
+      - id: CVE-2026-114406
+        until: 2026-12-31
+      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
+      - image_tag: "0.76.1"
+        until: 2026-12-31
+# nocheck: image-healthcheck  scanner run as a one-shot, no long-running process
+grype:
+  image: ghcr.io/anchore/grype
+  version: v0.121.0
+  cpus: "25%"
+  mem_reservation: "512m"
+  mem_limit: 4g
+  pids_limit: 512
+  security:
+    suppressions:
+      # nocheck: cve golang.org/x/net below 0.60.0 sits in the newest docker-ce and containerd.io packages
+      - id: CVE-2026-78663
+        until: 2026-12-31
+      # nocheck: cve CentOS Stream 10 ships no ca-certificates build with the RHEL 100.3.el10_2 fix yet
+      - id: CVE-2026-114406
+        until: 2026-12-31
+      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
+      - image_tag: "v0.121.0"
+        until: 2026-12-31
+# nocheck: image-healthcheck  scanner run as a one-shot, no long-running process
+osv:
+  image: ghcr.io/google/osv-scanner
+  version: v2.7.0
+  cpus: "25%"
+  mem_reservation: "512m"
+  mem_limit: 4g
+  pids_limit: 512
+  db_max_age_hours: 6
+  ecosystems:
+    - AlmaLinux
+    - Alpine
+    - Debian
+    - Go
+    - Hackage
+    - Hex
+    - Maven
+    - NuGet
+    - Packagist
+    - Pub
+    - PyPI
+    - Red Hat
+    - Rocky Linux
+    - RubyGems
+    - Ubuntu
+    - Wolfi
+    - crates.io
+    - npm
+  security:
+    suppressions:
+      # nocheck: cve golang.org/x/net below 0.60.0 sits in the newest docker-ce and containerd.io packages
+      - id: CVE-2026-78663
+        until: 2026-12-31
+      # nocheck: cve CentOS Stream 10 ships no ca-certificates build with the RHEL 100.3.el10_2 fix yet
+      - id: CVE-2026-114406
+        until: 2026-12-31
+      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
+      - image_tag: "v2.7.0"
+        until: 2026-12-31
+# nocheck: image-healthcheck  SBOM builder run as a one-shot, no long-running process
+syft:
+  image: ghcr.io/anchore/syft
+  version: v1.55.0
+  cpus: "25%"
+  mem_reservation: "512m"
+  mem_limit: 4g
+  pids_limit: 512
+  security:
+    suppressions:
+      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
+      - image_tag: "v1.55.0"
+        until: 2026-12-31
+
+# nocheck: dynamic-flag  the OnFailure alarm is the only way this timer reports a failure
+alm_compose:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  the role runs only one-shot scanner containers from a timer, so Semaphore has nothing to pause
+  status: started

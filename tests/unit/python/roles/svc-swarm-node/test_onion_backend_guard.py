@@ -172,11 +172,14 @@ def backends_on(host: str, facts: dict[str, dict]) -> list[dict]:
     )
 
 
-def guarded_on(host: str, facts: dict[str, dict]) -> list[int]:
+def guarded_on(
+    host: str, facts: dict[str, dict], onion_listener: int | None = None
+) -> list[int]:
     """
     Args:
         host: the play host that renders ``SWARM_ONION_GUARDED``.
         facts: per host the facts the play holds.
+        onion_listener: the edge's onion listener port, None without svc-net-tor.
 
     Returns:
         ``SWARM_ONION_GUARDED`` as ``group_vars/all/18_swarm.yml`` evaluates it
@@ -184,10 +187,13 @@ def guarded_on(host: str, facts: dict[str, dict]) -> list[int]:
     """
     environment = NativeEnvironment(undefined=jinja2.StrictUndefined)
     environment.filters.update(SwarmIngressGuard().filters())
+    environment.filters["bool"] = bool
     return environment.from_string(SWARM["SWARM_ONION_GUARDED"]).render(
         lookup=host_lookup(host),
         SWARM_ONION_HOST_BACKENDS=backends_on(host, facts),
         swarm_ingress_read={"stdout_lines": []},
+        ACCESS_ONION_ENABLED=onion_listener is not None,
+        ACCESS_ONION_PORT=onion_listener,
     )
 
 
@@ -210,6 +216,7 @@ def ruleset(ports: list[int]) -> str:
         SWARM_INGRESS_GUARDED_PORTS=[{"protocol": "tcp", "port": 5432}],
         SWARM_INGRESS_PEER_ADDRESSES={"ipv4": ["10.0.0.2"], "ipv6": []},
         SWARM_ONION_GUARDED_PORTS=ports,
+        SWARM_ACCESS_PORTS=[],
     )
 
 
@@ -305,8 +312,13 @@ class TestOnionBackendBaselineGuard(unittest.TestCase):
                 self.assertEqual(ports_of(backends_on(host, facts)), [389, 3306])
 
     def test_a_missing_list_fails_instead_of_emptying_the_drop(self) -> None:
-        with self.assertRaises(AnsibleFilterError):
+        with self.assertRaises((AnsibleFilterError, jinja2.UndefinedError)):
             ruleset(guarded_on("wrk-01", {}))
+
+    def test_the_edge_onion_listener_joins_the_drop(self) -> None:
+        facts = run_constructor(list(GROUPS))
+        self.assertIn(16599, guarded_on("wrk-01", facts, 16599))
+        self.assertNotIn(16599, guarded_on("wrk-01", facts))
 
     def test_without_tor_nothing_extra_renders(self) -> None:
         self.assertEqual(

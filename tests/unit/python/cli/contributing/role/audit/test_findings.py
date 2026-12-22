@@ -199,7 +199,7 @@ class TestNames(AuditCase, unittest.TestCase):
         self.assertEqual([NAME], self.kinds(self.rendered()))
 
     def test_an_in_tree_role_of_the_same_entity_collides(self):
-        (self.tree.roles_dir / "sys-ctl-cln-notesexample").mkdir()
+        (self.tree.roles_dir / "svc-ctl-cln-notesexample").mkdir()
         self.assertEqual([NAME], self.kinds(self.rendered()))
 
     def test_a_registry_role_from_another_repository_collides(self):

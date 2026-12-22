@@ -8,6 +8,20 @@
     fail_msg: "svc-stack resolved no consumer: include it from the consumer role's own tasks."
     quiet: true
 
+- name: "🧮 Classify the access sources before the first vhost of the run renders"
+  when:
+    - not (front_proxy_access_rendered | bool)
+    - lookup('config', stack_batch_consumer, 'services.openresty.enabled', false) | bool
+    - lookup('config', stack_batch_consumer, 'services.openresty.shared', false) | bool
+  block:
+    - name: "🧮 Render access.conf in the front batch"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
+
+    - name: "🏷️ Record that the front batch rendered access.conf"
+      ansible.builtin.set_fact:
+        front_proxy_access_rendered: true
+      changed_when: false
+
 - name: "🌐 For '{{ stack_batch_consumer }}': serve the vhosts its meta declares"
   ansible.builtin.include_tasks: proxy.yml
   vars:

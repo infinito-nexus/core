@@ -35,6 +35,23 @@ class TestI18nCatalogue(unittest.TestCase):
     def test_without_catalogs_the_core_domain_answers(self) -> None:
         self.assertEqual(self._where(), (self.root, "core"))
 
+    def test_source_only_drops_every_translation(self) -> None:
+        answers = {"en": {"title": "The team"}, "de": {"title": "Das Team"}}
+        for source_only, expected in ((True, ["en"]), (False, ["en", "de"])):
+            with (
+                self.subTest(source_only=source_only),
+                mock.patch.object(
+                    i18n_catalogue, "keyed_catalogue", return_value=answers
+                ),
+                mock.patch.object(i18n_catalogue, "SOURCE_LANGUAGE", "en"),
+            ):
+                found = i18n_catalogue.LookupModule().run(
+                    ["team", str(self.source)],
+                    variables={"playbook_dir": str(self.root)},
+                    source_only=source_only,
+                )[0]
+                self.assertEqual(list(found), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

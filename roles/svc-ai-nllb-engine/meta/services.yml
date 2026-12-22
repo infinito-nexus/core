@@ -26,7 +26,6 @@ nllb-engine:
   version: "3.13-slim"
   custom: true
   gpu: true
-  model: facebook/nllb-200-distilled-600M
   beams: 4
   max_input_tokens: 512
   max_output_tokens: 512

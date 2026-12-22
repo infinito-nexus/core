@@ -349,6 +349,7 @@ def _template(application_id: str, mode: str, extra: dict, expression: str) -> s
         "applications": _applications(),
         "application_id": application_id,
         "group_names": list(_GROUP_NAMES),
+        "groups": {},
         "inventory_hostname": "localhost",
         "RESOURCE_HOST_CPUS_OVERRIDE": 4,
         "RESOURCE_HOST_MEM_MB_OVERRIDE": 8192,

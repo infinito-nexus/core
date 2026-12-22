@@ -12,7 +12,14 @@ Environment:
     MCP_URL:            endpoint to probe.
     MCP_TRANSPORT:      ``streamable_http`` or ``sse``.
     MCP_PATH_KEY:       credential carried in the URL path, or "" for none.
-    MCP_AUTH_HEADER:    Authorization header value the provider expects.
+    MCP_AUTH_HEADER:    Authorization header value the provider expects; for
+        an adapter the CLI test client's own consumer bearer.
+    MCP_AUTH_MODE:      ``oidc`` for an adapter that admits the CLI test
+        client by Keycloak token only, ``bearer`` for one that accepts
+        MCP_AUTH_HEADER, ``static`` for a provider without an adapter.
+    MCP_CLIENT_ID:      the test-only contract client, "" outside ``oidc`` mode.
+    MCP_CLIENT_SECRET:  its client secret, "" outside ``oidc`` mode.
+    MCP_TOKEN_URL:      the realm's token endpoint, "" outside ``oidc`` mode.
     MCP_EXPECTED_TOOLS: JSON list of the exact tool names the platform permits.
     MCP_UPSTREAM_SERVES: JSON list of what the upstream offers at the pinned
         version, when that differs from the permitted set; "[]" when it does
@@ -28,21 +35,24 @@ Environment:
 
 from __future__ import annotations
 
-import contextlib
 import json
 import os
-import queue
-import sys
-import threading
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from probe.stream import SseSession
+from probe.verdict import reject, reject_error, unreachable
 
 URL = os.environ["MCP_URL"]
 TRANSPORT = os.environ["MCP_TRANSPORT"]
 PATH_KEY = os.environ.get("MCP_PATH_KEY", "")
 AUTH = os.environ["MCP_AUTH_HEADER"]
+AUTH_MODE = os.environ["MCP_AUTH_MODE"]
+AUTH_MODES = ("oidc", "bearer", "static")
+CLIENT_ID = os.environ["MCP_CLIENT_ID"]
+CLIENT_SECRET = os.environ["MCP_CLIENT_SECRET"]
+TOKEN_URL = os.environ["MCP_TOKEN_URL"]
 EXPECTED = sorted(json.loads(os.environ.get("MCP_EXPECTED_TOOLS", "[]")))
 UPSTREAM_SERVES = sorted(json.loads(os.environ.get("MCP_UPSTREAM_SERVES", "[]")))
 READ_TOOL = os.environ.get("MCP_READ_TOOL", "")
@@ -58,7 +68,6 @@ INITIALIZE = {
     "clientInfo": {"name": "infinito-contract-probe", "version": "1"},
 }
 TIMEOUT = 30
-SESSION_TIMEOUT = 20
 WRONG_CREDENTIAL = "Bearer " + "0" * 40
 SESSION_HEADER = "Mcp-Session-Id"
 
@@ -146,27 +155,6 @@ def json_body(content_type, body):
         if line.startswith("data:"):
             return line.split(":", 1)[1].strip()
     return body
-
-
-def reject(message):
-    sys.stderr.write(f"REJECTED {message}\n")
-    sys.exit(1)
-
-
-def reject_error(label, error):
-    if error:
-        reject(f"{label} returned {str(error)[:200]}")
-
-
-def unreachable(message):
-    """Fail without the REJECTED marker, so the caller keeps retrying.
-
-    A sidecar that has not finished starting is indistinguishable here from one
-    that will never answer. Marking the run REJECTED would settle the caller's
-    retry condition on the first attempt and turn a slow start into a failure.
-    """
-    sys.stderr.write(f"UNREACHABLE {message}\n")
-    sys.exit(1)
 
 
 def assert_read_call(status, body):
@@ -266,125 +254,31 @@ def assert_refused(label, authorization, url=None, required_status=None):
         reject(f"{label} probe disclosed the tool inventory")
 
 
-class SseSession:
-    """One open SSE stream plus the message endpoint it announced.
-
-    The stream is the response channel and the announced endpoint is the
-    request channel, so a call means: post to the endpoint, then read the
-    matching id off the stream that is already open. A reader thread is what
-    keeps the two from deadlocking, since the response to a POST can arrive on
-    the stream before the POST itself returns.
-    """
-
-    def __init__(self, url, authorization):
-        self.url = url
-        self.authorization = authorization
-        self.endpoint = None
-        self.status = 0
-        self.content_type = ""
-        self.error = None
-        self._messages = queue.Queue()
-        self._announced = threading.Event()
-        self._response = None
-        self._reader = threading.Thread(target=self._read, daemon=True)
-
-    def open(self):
-        """Start the stream and wait for its endpoint announcement."""
-        self._reader.start()
-        self._announced.wait(SESSION_TIMEOUT)
-        return self
-
-    def _read(self):
-        request = urllib.request.Request(self.url, method="GET")  # noqa: S310 fixed internal http origin
-        request.add_header("Accept", "text/event-stream")
-        if self.authorization:
-            request.add_header("Authorization", self.authorization)
-        try:
-            self._response = urllib.request.urlopen(request, timeout=SESSION_TIMEOUT)  # noqa: S310 fixed internal http origin
-        except urllib.error.HTTPError as error:
-            self.status, self.error = error.code, error
-            self._announced.set()
-            return
-        except OSError as error:
-            self.error = error
-            self._announced.set()
-            return
-
-        self.status = self._response.status
-        self.content_type = self._response.headers.get("Content-Type", "")
-        event = None
-        try:
-            with contextlib.suppress(OSError, ValueError):
-                for raw in self._response:
-                    line = raw.decode(errors="replace").rstrip("\r\n")
-                    if line.startswith("event:"):
-                        event = line.split(":", 1)[1].strip()
-                    elif line.startswith("data:"):
-                        data = line.split(":", 1)[1].strip()
-                        if event == "endpoint":
-                            self.endpoint = urllib.parse.urljoin(self.url, data)
-                            self._announced.set()
-                        else:
-                            self._messages.put(data)
-                    elif not line:
-                        event = None
-        finally:
-            self._announced.set()
-
-    def call(self, method, params=None, request_id=1):
-        """Post one JSON-RPC request and return the matching stream response.
-
-        Args:
-            method: MCP method name.
-            params: method params, or None.
-            request_id: JSON-RPC id to match the streamed response against.
-        """
-        payload = {"jsonrpc": "2.0", "id": request_id, "method": method}
-        if params is not None:
-            payload["params"] = params
-        request = urllib.request.Request(  # noqa: S310 fixed internal http origin
-            self.endpoint, data=json.dumps(payload).encode(), method="POST"
-        )
-        request.add_header("Content-Type", "application/json")
-        if self.authorization:
-            request.add_header("Authorization", self.authorization)
-        with urllib.request.urlopen(request, timeout=SESSION_TIMEOUT):  # noqa: S310 fixed internal http origin
-            pass
-
-        deadline = time.monotonic() + SESSION_TIMEOUT
-        while True:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                reject(f"{method} got no response on the stream")
-            try:
-                parsed = json.loads(self._messages.get(timeout=remaining))
-            except queue.Empty:
-                reject(f"{method} got no response on the stream")
-            if parsed.get("id") == request_id:
-                return parsed
-
-
 def probe_sse():
     """Prove an SSE provider is guarded, then drive a real session through it."""
     guarded = unguarded_url()
-    for label, authorization in (
-        ("unauthenticated", None),
-        ("wrong-credential", WRONG_CREDENTIAL),
-    ):
-        session = SseSession(guarded, authorization).open()
+    probes = [
+        ("unauthenticated", None, guarded),
+        ("wrong-credential", WRONG_CREDENTIAL, guarded),
+    ]
+    if AUTH_MODE == "oidc":
+        probes.append(("static-bearer", AUTH, URL))
+    for label, authorization, url in probes:
+        session = SseSession(url, authorization).open()
         status, content_type, endpoint = (
             session.status,
             session.content_type,
             session.endpoint,
         )
         if status == 0:
-            unreachable(f"{label} probe could not reach {guarded}: {session.error}")
+            unreachable(f"{label} probe could not reach {url}: {session.error}")
         if status < 400:
             reject(f"{label} probe answered {status} {content_type}")
         if endpoint:
             reject(f"{label} probe was served a session at {endpoint}")
 
-    session = SseSession(URL, AUTH).open()
+    authorization = f"Bearer {client_token()}" if AUTH_MODE == "oidc" else AUTH
+    session = SseSession(URL, authorization).open()
     if session.status == 0:
         unreachable(f"authenticated probe could not reach {URL}: {session.error}")
     if session.status != 200 or "text/event-stream" not in session.content_type:
@@ -440,7 +334,43 @@ def assert_surface(served):
         reject(f"server serves {served} but the contract declares {EXPECTED}")
 
 
+def client_token():
+    """
+    Returns:
+        An access token of the test-only contract client.
+    """
+    if not (CLIENT_ID and CLIENT_SECRET and TOKEN_URL):
+        reject(
+            "an oidc adapter needs the contract client's token, but MCP_CLIENT_ID, "
+            "MCP_CLIENT_SECRET or MCP_TOKEN_URL is empty; the realm renders that "
+            "client only while MCP_CONTRACT_CLIENT_ENABLED is true"
+        )
+    request = urllib.request.Request(  # noqa: S310 the realm's own token endpoint
+        TOKEN_URL,
+        data=urllib.parse.urlencode(
+            {
+                "grant_type": "client_credentials",
+                "client_id": CLIENT_ID,
+                "client_secret": CLIENT_SECRET,
+            }
+        ).encode(),
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 the realm's own token endpoint
+            return json.loads(response.read())["access_token"]
+    except urllib.error.HTTPError as error:
+        reject(f"the token endpoint refused the contract client with {error.code}")
+    except OSError as error:
+        unreachable(f"the token endpoint {TOKEN_URL} is unreachable: {error}")
+    except (ValueError, KeyError):
+        reject("the token endpoint answered without an access token")
+    return ""
+
+
 def main():
+    if AUTH_MODE not in AUTH_MODES:
+        reject(f"MCP_AUTH_MODE {AUTH_MODE!r} is none of {list(AUTH_MODES)}")
 
     if TRANSPORT == "sse":
         probe_sse()
@@ -452,7 +382,12 @@ def main():
     if BASE_AUTH:
         assert_refused("base-bearer", BASE_AUTH, required_status=401)
 
-    status, body = rpc("initialize", INITIALIZE, authorization=AUTH)
+    authorization = AUTH
+    if AUTH_MODE == "oidc":
+        assert_refused("static-bearer", AUTH)
+        authorization = f"Bearer {client_token()}"
+
+    status, body = rpc("initialize", INITIALIZE, authorization=authorization)
     if status == 0:
         unreachable(f"authenticated probe could not reach {URL}: {body}")
     if status != 200:
@@ -461,9 +396,9 @@ def main():
     result = json.loads(body).get("result") or {}
     SESSION["protocol"] = result.get("protocolVersion", "")
 
-    rpc("notifications/initialized", authorization=AUTH, notification=True)
+    rpc("notifications/initialized", authorization=authorization, notification=True)
 
-    status, body = rpc("tools/list", authorization=AUTH)
+    status, body = rpc("tools/list", authorization=authorization)
     if status != 200:
         reject(f"authenticated tools/list answered {status}: {body[:200]}")
     reject_error("authenticated tools/list", rpc_error(body))
@@ -479,7 +414,7 @@ def main():
         status, body = rpc(
             "tools/call",
             {"name": READ_TOOL, "arguments": READ_ARGUMENTS},
-            authorization=AUTH,
+            authorization=authorization,
         )
         assert_read_call(status, body)
         reject_error(f"read call {READ_TOOL}", rpc_error(body))

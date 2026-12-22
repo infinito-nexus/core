@@ -13,7 +13,7 @@ max-cache-ttl={{ TOR_EGRESS_DNS_MAX_CACHE_TTL }}
 no-hosts
 filter-AAAA
 {% if TOR_NODE_ONION | length > 0 %}
-address=/{{ TOR_NODE_ONION }}/{{ TOR_HS_BACKEND_HOST }}
+address=/{{ TOR_NODE_ONION }}/{{ NETWORK_TOR_HS_BACKEND_HOST }}
 local=/{{ TOR_NODE_ONION }}/
 {% endif %}
 server=/onion/127.0.0.1#{{ TOR_DNS_PORT }}

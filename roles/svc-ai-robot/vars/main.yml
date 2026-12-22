@@ -7,3 +7,21 @@ SVC_AI_ROBOT_AGENT_ROLE: >-
     if (lookup('config', application_id, 'services.hermes.enabled') | bool)
     else ('web-app-openclaw' if (lookup('config', application_id, 'services.openclaw.enabled') | bool) else '')
   }}
+ROBOT_ISOLATION_FLAVORS:
+  - incus-vm
+  - kata
+  - incus-container
+  - docker
+ROBOT_INCUS_INSTANCE_TYPES:
+  incus-vm: virtual-machine
+  incus-container: container
+ROBOT_ISOLATION: "{{ lookup('config', 'svc-ai-robot', 'services.robot.isolation') }}"
+ROBOT_HOTPLUG_CLASSES:
+  video4linux:
+    glob: "/dev/video*"
+    major: 81
+    bus: usb
+  sound:
+    glob: "/dev/snd/*"
+    major: 116
+    bus: usb

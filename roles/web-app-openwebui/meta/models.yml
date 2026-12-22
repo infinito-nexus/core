@@ -1,0 +1,9 @@
+---
+all-minilm-l6-v2:
+  kind: huggingface
+  purpose: embed
+  version: 2.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {embed: 1}
+  repo: sentence-transformers/all-MiniLM-L6-v2

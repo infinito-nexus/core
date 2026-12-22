@@ -6,3 +6,4 @@ nftables:
     - nftables
   RedHat:
     - nftables
+  batch: false

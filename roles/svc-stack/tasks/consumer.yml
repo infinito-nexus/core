@@ -3,7 +3,7 @@
   ansible.builtin.include_tasks:
     file: consumer/front.yml
     apply:
-      delegate_to: "{{ (groups['svc-prx-openresty'] | default([]))[0] | default(inventory_hostname) }}"
+      delegate_to: "{{ ACCESS_EDGE_HOST }}"
       run_once: true
   when: (groups['svc-prx-openresty'] | default([])) | length > 0
 

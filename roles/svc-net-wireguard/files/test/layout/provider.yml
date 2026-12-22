@@ -1,0 +1,12 @@
+---
+hub: CENTRAL
+meshes:
+  - name: delta
+    subnet: 10.100.203.0/24
+    listen_port: 51903
+
+members:
+  CENTRAL: []
+  CLIENT: [delta]
+
+roaming: [CLIENT]

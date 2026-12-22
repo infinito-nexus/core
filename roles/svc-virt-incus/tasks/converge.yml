@@ -1,0 +1,10 @@
+---
+- name: "📸 Route restricted certificates before any snapshot certificate is trusted"
+  ansible.builtin.include_tasks: snapshot.yml
+
+- name: "📦 Apply the persistent instances"
+  ansible.builtin.include_tasks: instances.yml
+  when: INCUS_INSTANCES | length > 0
+
+- name: "📸 Grant the snapshot certificates trusted in this run"
+  ansible.builtin.include_tasks: snapshot.yml

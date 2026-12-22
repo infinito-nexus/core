@@ -1,6 +1,6 @@
 # Security 🛡️
 
-Repository-side vulnerability tooling over the pinned role images, built on the engine pipeline of [sys-ctl-hlth-runtime](../../../roles/sys-ctl-hlth-runtime/README.md).
+Repository-side vulnerability tooling over the pinned role images, built on the engine pipeline of [svc-ctl-hlth-runtime](../../../roles/svc-ctl-hlth-runtime/README.md).
 
 | Command | What it does |
 |---|---|

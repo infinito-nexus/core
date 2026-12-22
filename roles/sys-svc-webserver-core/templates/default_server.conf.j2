@@ -1,6 +1,10 @@
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
+{% set access_edge = hostvars[ACCESS_EDGE_HOST] %}
+{% if access_edge.ACCESS_ONION_ENABLED | bool %}
+    listen {{ access_edge.ACCESS_ONION_LISTEN }} default_server;
+{% endif %}
 
     server_name _;
 

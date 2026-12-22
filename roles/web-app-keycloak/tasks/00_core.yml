@@ -1,6 +1,16 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🚫 Refuse the retired admin allowlist of '{{ application_id }}'"
+  ansible.builtin.assert:
+    that:
+      - "'admin' not in lookup('config', application_id, 'services.keycloak')"
+    fail_msg: >-
+      applications.{{ application_id }}.services.keycloak.admin.allowed_networks is retired and no longer restricts /admin.
+      Declare the networks as ACCESS_SOURCES and narrow the class of routes.paths.admin instead,
+      for example with infinito access source add and infinito access class administrator --add.
+    quiet: true
+
 - name: "📂 Load cleanup routine for '{{ application_id }}'"
   include_tasks: 01_cleanup.yml
   when: CLEANUP | bool

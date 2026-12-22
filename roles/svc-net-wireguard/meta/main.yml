@@ -1,7 +1,7 @@
 ---
 galaxy_info:
   author: Evangelos Tsakoudis
-  description: Kernel WireGuard tunnels, hub-and-spoke meshes under a swarm manager and full meshes between Compose hosts
+  description: Kernel WireGuard meshes (hub-and-spoke, full) and a VPN provider client with scoped egress and killswitch
   license: Infinito.Nexus Community License (Non-Commercial)
   company: |
     Kevin Veen-Birkenbach

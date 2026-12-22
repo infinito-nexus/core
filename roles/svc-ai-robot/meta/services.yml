@@ -14,6 +14,7 @@ robot:
   mem_limit: "256m"
   pids_limit: 256
   lifecycle: pre-alpha
+  isolation: incus-vm
 
 # nocheck: playwright-service-flag the embodied agent is the deployed workload of this role
 hermes:

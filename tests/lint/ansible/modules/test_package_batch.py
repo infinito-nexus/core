@@ -11,7 +11,9 @@ role's own task installs it. Four rules hold that split together:
   block, installs only ``batch: false`` ids, so the batch does not install
   them on hosts where the condition is false;
 * every id of a role the constructor runs ahead of the batch is
-  ``batch: false``, because the batch would install it too late;
+  ``batch: false``, because the batch would install it too late; a literal
+  ``tasks_from`` include runs that role and only the roles its task file
+  and the role's ``meta/main.yml`` dependencies reach;
 * a role file references only ids the shared root file declares;
 * every ``package_install`` task of a role carries
   ``# nocheck: package-install <reason>`` on its module line or the line
@@ -34,11 +36,14 @@ from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.packages.registry import build_registry, load_references
+from utils.roles.applications.in_group_deps import reachable_roles
 from utils.roles.invocations import (
     CONSTRUCTOR_STAGE,
+    INCLUDE_ROLE_KEYS,
     NESTED_KEYS,
     STAGES_DIR,
     expand_roles,
+    file_invocations,
     iter_tasks,
     role_names,
     task_invocations,
@@ -107,12 +112,54 @@ def _constructor_tasks_ahead_of_the_batch() -> list[dict[str, Any]] | None:
     return None
 
 
+def _tasks_from_role(task: dict[str, Any]) -> tuple[str, Path] | None:
+    """
+    Args:
+        task: one constructor task.
+
+    Returns:
+        The role and the task file a literal ``tasks_from`` include runs, or
+        None when the task runs whole roles or names them through a template.
+    """
+    for key in INCLUDE_ROLE_KEYS & task.keys():
+        spec = task[key]
+        if not isinstance(spec, dict):
+            continue
+        name, tasks_from = spec.get("name"), spec.get("tasks_from")
+        if not (isinstance(name, str) and isinstance(tasks_from, str)):
+            continue
+        if "{{" in name or "{{" in tasks_from:
+            continue
+        file_name = tasks_from.strip()
+        if not file_name.endswith((".yml", ".yaml")):
+            file_name = f"{file_name}.yml"
+        role = name.strip()
+        return role, PROJECT_ROOT / "roles" / role / "tasks" / file_name
+    return None
+
+
 def _roles_ahead_of_the_batch(tasks: list[dict[str, Any]]) -> set[str]:
-    known = role_names(str(PROJECT_ROOT / "roles"))
+    roles_dir = str(PROJECT_ROOT / "roles")
+    known = role_names(roles_dir)
     seeds: set[str] = set()
+    partial: set[str] = set()
     for task in iter_tasks(tasks):
-        seeds |= task_invocations(task, known)[0]
-    return expand_roles({}, seeds, project_root=PROJECT_ROOT)
+        invoked = task_invocations(task, known)[0]
+        narrowed = _tasks_from_role(task)
+        if narrowed is None:
+            seeds |= invoked
+            continue
+        role, task_file = narrowed
+        partial.add(role)
+        seeds |= invoked - {role}
+        seeds |= file_invocations(task_file, known)[0]
+        seeds |= (
+            reachable_roles(
+                {}, [role], project_root=str(PROJECT_ROOT), roles_dir=roles_dir
+            )
+            - {role}
+        )
+    return expand_roles({}, seeds, project_root=PROJECT_ROOT) | partial
 
 
 class TestPackageBatch(unittest.TestCase):
@@ -186,6 +233,12 @@ class TestPackageBatch(unittest.TestCase):
                 "each 'batch: false' in its meta/packages.yml:\n"
                 + "\n".join(f"  - {o}" for o in offenders)
             )
+
+    def test_a_tasks_from_include_reaches_only_what_its_file_invokes(self) -> None:
+        whole = [{"include_role": {"name": "sys-hostname"}}]
+        partial = [{"include_role": {"name": "sys-hostname", "tasks_from": "hosts.yml"}}]
+        self.assertIn("sys-svc-nss", _roles_ahead_of_the_batch(whole))
+        self.assertEqual({"sys-hostname"}, _roles_ahead_of_the_batch(partial))
 
     def test_role_package_installs_are_marked(self) -> None:
         offenders: list[str] = []

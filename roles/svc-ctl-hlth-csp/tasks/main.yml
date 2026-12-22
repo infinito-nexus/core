@@ -1,0 +1,7 @@
+---
+# Stack-host only: derives its domain list from the local nginx .conf dir, which no worker has.
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_hlth_csp is not defined
+    - lookup('service', 'svc-ctl-hlth-csp').required
+    - IS_STACK_HOST | bool

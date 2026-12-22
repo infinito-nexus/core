@@ -11,6 +11,7 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.roles.mapping import ROLE_FILE_DEFAULTS_MAIN, ROLE_FILE_VARS_MAIN
 
+from .fixtures.front_batch_plugins import STUB_LATE_LOOKUP, STUB_LOOKUP, STUB_PROBE
 from .test_stack_entry import CANONICAL_BRIDGE, _write
 
 STACK = Path("roles/svc-stack")
@@ -23,6 +24,7 @@ REAL = (
     STACK / "filter_plugins/front_proxy_batch.py",
     STACK / "filter_plugins/front_proxy_unserved.py",
     Path("tasks/utils/once/flag.yml"),
+    Path("group_vars/all/09_access.yml"),
     Path("group_vars/all/24_stack.yml"),
 )
 WARM = (
@@ -30,7 +32,7 @@ WARM = (
     ("sys-svc-container", "main.yml"),
     ("sys-svc-webserver-core", "main.yml"),
     ("sys-svc-certs", "once.yml"),
-    ("sys-ctl-mtn-cert-renew", "main.yml"),
+    ("svc-ctl-mtn-cert-renew", "main.yml"),
     ("sys-svc-nss", "main.yml"),
     ("sys-stk-front-base", "once.yml"),
 )
@@ -71,6 +73,17 @@ STUB_WARM = """---
 - include_tasks: utils/once/flag.yml
 """
 
+STUB_ACCESS = """---
+- name: Record the access.conf render and its reload
+  ansible.builtin.set_fact:
+    stub_events: "{{ stub_events + ['access'] }}"
+"""
+
+STUB_REQUIRE = """---
+- name: Accept the certificate renewal requirement
+  ansible.builtin.meta: noop
+"""
+
 STUB_FRONT_BASE = """---
 - name: Record the warm-up
   ansible.builtin.set_fact:
@@ -86,15 +99,6 @@ STUB_FRONT_BASE = """---
   when: nest_late | bool
 
 - include_tasks: utils/once/flag.yml
-"""
-
-STUB_LATE_LOOKUP = """from ansible.plugins.lookup import LookupBase
-
-
-class LookupModule(LookupBase):
-    def run(self, terms, variables=None, **kwargs):
-        return [[{"id": terms[0], "role": kwargs["role"], "phase": "late",
-                  "tls_mode": "off", "errors": []}]]
 """
 
 STUB_FRONT = """---
@@ -126,33 +130,6 @@ STUB_GUARD = """---
     that:
       - not (refuse_guard | bool)
     fail_msg: "guard refused {{ application_id }}"
-"""
-
-STUB_LOOKUP = """from ansible.plugins.lookup import LookupBase
-
-
-class LookupModule(LookupBase):
-    def run(self, terms, variables=None, **kwargs):
-        return [{RESULT}]
-"""
-
-STUB_PROBE = """import json
-import os
-
-from ansible.module_utils.basic import AnsibleModule
-
-
-def main():
-    module = AnsibleModule(
-        argument_spec={key: {"type": "raw"} for key in (
-            "urls", "method", "status_codes", "attempts", "delay", "timeout",
-            "validate_certs", "follow_redirects", "workers")},
-    )
-    answers = json.loads(os.environ["STUB_PROBE_STATUS"])
-    module.exit_json(changed=False, status={name: answers[name] for name in module.params["urls"]})
-
-
-main()
 """
 
 STUB_CONTAINER = Path(__file__).parent / "fixtures" / "container.sh"
@@ -230,6 +207,14 @@ def _build(workdir: Path, *, guard: bool) -> None:
     for role, tasks in WARM:
         _write(workdir / "roles" / role / "tasks" / tasks, STUB_WARM)
     _write(workdir / "roles/sys-stk-front-base/tasks/once.yml", STUB_FRONT_BASE)
+    _write(
+        workdir / "roles/svc-ctl-mtn-cert-renew/tasks/utils/require.yml",
+        STUB_REQUIRE,
+    )
+    _write(
+        workdir / "roles/sys-svc-webserver-core/tasks/utils/access/conf.yml",
+        STUB_ACCESS,
+    )
     _write(workdir / "lookup/stack_batch.py", STUB_LATE_LOOKUP)
     _write(
         workdir / "inventory.ini",
@@ -424,6 +409,7 @@ class TestFrontBatchRun(unittest.TestCase):
                 ),
                 _front(BETA),
                 "reload",
+                "access",
                 _front(NESTED),
                 "reload",
             ],

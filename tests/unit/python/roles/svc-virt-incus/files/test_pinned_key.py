@@ -115,7 +115,7 @@ class TestPinnedKey(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             dest = Path(tmp) / "keyrings" / "zabbly.asc"
             self.assertTrue(PINNED_KEY.install(block, dest))
-            written = dest.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+            written = read_text(str(dest))
             self.assertEqual(PINNED_KEY.verify(written, PIN), written)
             self.assertEqual(dest.stat().st_mode & 0o777, PINNED_KEY.KEY_MODE)
             self.assertFalse(PINNED_KEY.install(block, dest))

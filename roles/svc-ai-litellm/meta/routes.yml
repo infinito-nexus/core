@@ -1,0 +1,4 @@
+---
+ports:
+  litellm:
+    http: internal

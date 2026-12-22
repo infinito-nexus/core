@@ -1,0 +1,30 @@
+{% set access_edge = hostvars[ACCESS_EDGE_HOST] %}
+geo $server_addr $edge_onion_arrival {
+  default 0;
+{% if access_edge.ACCESS_ONION_ENABLED | bool %}
+{% for cidr in access_edge.ACCESS_ONION_ARRIVALS %}
+  {{ cidr }} 1;
+{% endfor %}
+{% endif %}
+}
+map "$server_port:$edge_onion_arrival" $edge_onion_listener {
+  default 0;
+{% if access_edge.ACCESS_ONION_ENABLED | bool %}
+  "{{ access_edge.ACCESS_ONION_PORT }}:1" 1;
+{% endif %}
+}
+{% for access_name, access_class in lookup('access_classes').items() %}
+geo $edge_source_{{ access_name }} {
+  default {{ access_class.default }};
+{% for cidr in access_class.allowed %}
+  {{ cidr }} 1;
+{% endfor %}
+}
+map "$edge_onion_listener:$edge_source_{{ access_name }}" $access_{{ access_name }} {
+  default 0;
+  "0:1" 1;
+{% if access_class.onion %}
+  "~^1:" 1;
+{% endif %}
+}
+{% endfor %}

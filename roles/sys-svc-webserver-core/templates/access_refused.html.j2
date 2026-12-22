@@ -1,0 +1,18 @@
+{# Param access_refused_entry: one item of the refusal catalogue, key the language code and value its texts. #}
+{% set texts = access_refused_entry.value %}
+<!DOCTYPE html>
+<html lang="{{ access_refused_entry.key | e }}" dir="{{ texts.dir | e }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{{ texts.title | e }}</title>
+</head>
+<body data-access-refused>
+<main>
+<h1>{{ texts.title | e }}</h1>
+<p>{{ texts.text | e }}</p>
+<p>{{ texts.hint | e }}</p>
+</main>
+</body>
+</html>

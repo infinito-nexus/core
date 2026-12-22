@@ -20,6 +20,37 @@ litellm:
   name: litellm
   max_output_tokens: 512
   upstream_timeout: 240
+  quotas: {}
+  routing:
+    chain: [credit, paid, openrouter, free, local]
+    cooldown_time: 300
+    allowed_fails: 1
+    allowed_fails_policy:
+      AuthenticationErrorAllowedFails: 0
+  key_watch:
+    enabled: true
+    schedule: "*:0/15"
+    stale_after: 3600
+    dead_probe_interval: 3600
+    timeout: 20
+    probes:
+      anthropic:
+        url: https://api.anthropic.com/v1/models # nocheck: url
+        auth: x-api-key
+      openai:
+        url: https://api.openai.com/v1/models # nocheck: url
+        auth: bearer
+      openrouter:
+        url: https://openrouter.ai/api/v1/key # nocheck: url
+        auth: bearer
+  rates:
+    currency_usd:
+      USD: 1.0
+      EUR: 1.08
+    token_price_usd_per_mtok:
+      anthropic: 25
+      openai: 15
+      openrouter: 25
   gateway_host: ""
   gateway_url: ""
   gateway_model: ""
@@ -62,19 +93,6 @@ litellm:
       trigger: seconds
       interval: 900
       width: 3
-  remote_models:
-    - alias: openai/gpt-4o-mini
-      model: openai/gpt-4o-mini
-      provider: openai
-    - alias: anthropic/claude-sonnet-5-5
-      model: anthropic/claude-sonnet-5-5
-      provider: anthropic
-    - alias: openrouter/auto
-      model: openai/openrouter/auto
-      provider: openrouter
-      api_base: https://openrouter.ai/api/v1 # nocheck: url
-      traits:
-        local: false
   min_storage: 1022MB
   cpus: "2.0"
   mem_reservation: 1g

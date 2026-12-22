@@ -8,6 +8,7 @@ server
   server_name {{ domain }};
   {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
   {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
+  {% include 'roles/sys-svc-proxy/templates/access/vhost.conf.j2' %}
 
   {% if lookup('sso', application_id, 'is_proxy_gated') %}
     {% include 'roles/web-app-keycloak/templates/sso_proxy/endpoint.conf.j2'%}

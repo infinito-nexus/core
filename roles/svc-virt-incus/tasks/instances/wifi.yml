@@ -1,0 +1,20 @@
+---
+- name: "📦 Install iw, which liblxc runs to move a wireless phy into a container"
+  package_install: # nocheck: package-install only when an instance lists devices.wifi
+    id: iw
+
+- name: "📦 Install rfkill"
+  package_install: # nocheck: package-install only when an instance lists devices.wifi
+    id: rfkill
+
+- name: "🔍 Read the soft block of the WiFi radios"
+  ansible.builtin.command:
+    argv: [rfkill, --noheadings, --output, SOFT, list, wifi]
+  register: svc_virt_incus_wifi_rfkill
+  changed_when: false
+
+- name: "📡 Unblock the WiFi radios, a container cannot lift the host's rfkill"
+  ansible.builtin.command:
+    argv: [rfkill, unblock, wifi]
+  when: "'blocked' in (svc_virt_incus_wifi_rfkill.stdout_lines | map('trim') | list)"
+  changed_when: true

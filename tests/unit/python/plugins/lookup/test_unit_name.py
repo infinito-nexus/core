@@ -29,9 +29,13 @@ class UnitNameLookupTests(unittest.TestCase):
         res = self._mk_lookup().run(["svc-foo"])
         self.assertEqual(res, ["svc-foo.2.0.0.infinito.nexus.service"])
 
-    def test_sys_ctl_prefix_is_removed(self):
-        res = self._mk_lookup().run(["sys-ctl-cln-bkps"])
+    def test_svc_ctl_prefix_is_removed(self):
+        res = self._mk_lookup().run(["svc-ctl-cln-bkps"])
         self.assertEqual(res, ["cln-bkps.2.0.0.infinito.nexus.service"])
+
+    def test_sys_ctl_prefix_is_removed(self):
+        res = self._mk_lookup().run(["sys-ctl-mtn-cert-deploy"])
+        self.assertEqual(res, ["mtn-cert-deploy.2.0.0.infinito.nexus.service"])
 
     def test_explicit_timer_suffix_with_dot(self):
         res = self._mk_lookup().run(["svc-foo"], suffix=".timer")
@@ -49,8 +53,8 @@ class UnitNameLookupTests(unittest.TestCase):
         res = self._mk_lookup().run(["alarm@"])
         self.assertEqual(res, ["alarm.2.0.0.infinito.nexus@.service"])
 
-    def test_template_unit_id_endswith_at_with_sys_ctl_prefix(self):
-        res = self._mk_lookup().run(["sys-ctl-alm-compose@"], suffix=False)
+    def test_template_unit_id_endswith_at_with_svc_ctl_prefix(self):
+        res = self._mk_lookup().run(["svc-ctl-alm-compose@"], suffix=False)
         self.assertEqual(res, ["alm-compose.2.0.0.infinito.nexus@"])
 
     def test_multiple_terms(self):

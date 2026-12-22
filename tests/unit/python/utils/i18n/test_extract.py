@@ -7,6 +7,7 @@ from pathlib import Path
 from utils.cache.files import read_text
 from utils.i18n.catalog import build_template
 from utils.i18n.extract import (
+    access_refused_context,
     access_request_context,
     category_context,
     core_messages,
@@ -53,6 +54,9 @@ class TestCoreSource(unittest.TestCase):
             ),
             access_request_context("form_title"): Path(
                 "roles/web-svc-access-request/files/access_request_i18n.yml"
+            ),
+            access_refused_context("title"): Path(
+                "roles/sys-svc-webserver-core/files/access_refused_i18n.yml"
             ),
             rbac_context("web-app-wiki", "editor"): Path(
                 f"roles/web-app-wiki/{ROLE_FILE_META_RBAC}"
@@ -140,6 +144,13 @@ class TestCoreMessages(unittest.TestCase):
             )
             _write(
                 root,
+                "roles/sys-svc-webserver-core/files/access_refused_i18n.yml",
+                """\
+                title: " Access refused "
+                """,
+            )
+            _write(
+                root,
                 f"roles/web-app-wiki/{ROLE_FILE_META_RBAC}",
                 """\
                 roles:
@@ -171,6 +182,7 @@ class TestCoreMessages(unittest.TestCase):
                 ("paused:title", "Service paused"),
                 ("profile_lock:locked", "Managed by your central account."),
                 ("access_request:form_title", "Request access"),
+                ("access_refused:title", "Access refused"),
                 ("rbac:web-app-wiki:editor:description", "Edits pages"),
             ],
         )

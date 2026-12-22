@@ -5,12 +5,15 @@
 API_DECLARATIONS:
   anthropic:
     api_key: ""
+    api_keys: []
   cloudflare:
     api_token: ""
   openai:
     api_key: ""
+    api_keys: []
   openrouter:
     api_key: ""
+    api_keys: []
   telegram:
     bot_token: ""
     api_id: ""

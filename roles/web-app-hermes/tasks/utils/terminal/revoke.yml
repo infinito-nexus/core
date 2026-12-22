@@ -1,0 +1,10 @@
+---
+- name: "🗑️ Remove the sudo rights of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL_SUDOERS }}"
+    state: absent
+
+- name: "🗑️ Remove the retention rule of the sudo I/O log"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL_SUDO_LOG_TMPFILES }}"
+    state: absent

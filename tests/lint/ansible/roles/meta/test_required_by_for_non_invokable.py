@@ -1,7 +1,7 @@
 """Hard-fail when a non-invokable role does not declare any `required_by`
 in its `meta/services.yml`.
 
-Non-invokable roles (sys-ctl-*, sys-svc-*, sys-front-*, …) are
+Non-invokable roles (sys-svc-*, sys-front-*, …) are
 infrastructure pulled in indirectly. Declaring `required_by:
 {categories: [...]}` or `required_by: {roles: [...]}` per service-entity
 makes the dependency contract explicit and lets

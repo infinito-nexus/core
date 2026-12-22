@@ -1,0 +1,47 @@
+---
+# Param: compose_scope_vetted  whether each file must match its vetted copy under compose_scope_stage.path byte for byte.
+# Param: compose_scope_stage  the staging directory stage.yml registered, read only when compose_scope_vetted holds.
+# Param: compose_env_sources  the env file candidates of the role, first found wins.
+# Param: compose_override_sources  the compose override candidates of the role, first found wins.
+- name: "📁 Create (optional) '{{ lookup('container', application_id, 'files.env') }}'"
+  stack_host_template:
+    src: "{{ item }}"
+    dest: "{{ lookup('container', application_id, 'files.env') }}"
+    mode: "0640"
+    force: true
+    validate: "{{ ('cmp -s %s ' ~ ([compose_scope_stage.path, '.env', 'env'] | path_join)) if compose_scope_vetted | bool else omit }}"
+  notify:
+    - compose-up
+    - compose-build
+  with_first_found:
+    - files: "{{ compose_env_sources }}"
+      skip: true
+  register: env_template
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📁 Create (optional) compose override for '{{ application_id }}'"
+  stack_host_template:
+    src: "{{ item }}"
+    dest: "{{ lookup('container', application_id, 'files.compose_override') }}"
+    mode: "0640"
+    force: true
+    validate: "{{ ('cmp -s %s ' ~ ([compose_scope_stage.path, 'compose.override.yml'] | path_join)) if compose_scope_vetted | bool else omit }}"
+  notify: compose-up
+  with_first_found:
+    - files: "{{ compose_override_sources }}"
+      skip: true
+  register: compose_override_template
+
+- name: "📁 Create (optional) '{{ lookup('container', application_id, 'files.compose') }}'"
+  stack_host_template:
+    src: "{{ item }}"
+    dest: "{{ lookup('container', application_id, 'files.compose') }}"
+    mode: "0640"
+    force: true
+    validate: "{{ ('cmp -s %s ' ~ ([compose_scope_stage.path, 'compose.yml'] | path_join)) if compose_scope_vetted | bool else omit }}"
+  with_first_found:
+    - files:
+        - "compose.yml.j2"
+      skip: true
+  register: docker_compose_template
+  notify: compose-up

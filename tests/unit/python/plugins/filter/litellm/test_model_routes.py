@@ -25,7 +25,7 @@ MOCK = {
 }
 
 
-def routes(ollama=(), lmstudio=(), declared=()):
+def routes(ollama=(), lmstudio=(), declared=(), key_counts=None):
     return litellm_model_routes(
         list(ollama),
         list(lmstudio),
@@ -35,6 +35,10 @@ def routes(ollama=(), lmstudio=(), declared=()):
         max_tokens=512,
         timeout=60,
         mock_provider=MOCK["provider"],
+        key_plan={
+            provider: [{"index": index} for index in range(count)]
+            for provider, count in (key_counts or {REMOTE["provider"]: 1}).items()
+        },
     )
 
 
@@ -69,6 +73,15 @@ class TestLocalBackends(unittest.TestCase):
         route = by_alias(routes(ollama=[SHARED]))[SHARED["alias"]]
         self.assertEqual(route["params"]["num_ctx"], SHARED["context"])
         self.assertEqual(route["context"], SHARED["context"])
+
+    def test_a_declared_think_reaches_the_ollama_request(self) -> None:
+        quiet = {**SHARED, "think": False}
+        params = by_alias(routes(ollama=[quiet]))[SHARED["alias"]]["params"]
+        self.assertIs(params["think"], False)
+
+    def test_a_model_without_think_leaves_the_request_to_ollama(self) -> None:
+        params = by_alias(routes(ollama=[SHARED]))[SHARED["alias"]]["params"]
+        self.assertNotIn("think", params)
 
     def test_a_model_without_a_window_sets_no_num_ctx(self) -> None:
         route = by_alias(routes(lmstudio=[LMSTUDIO_ONLY]))[LMSTUDIO_ONLY["alias"]]

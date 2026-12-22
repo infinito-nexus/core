@@ -36,7 +36,7 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
             ),
             unittest.mock.patch(
                 f"{MODULE}.deploy_closure",
-                return_value=closure or {"web-app-matomo", "sys-ctl-hlth-csp"},
+                return_value=closure or {"web-app-matomo", "svc-ctl-hlth-csp"},
                 side_effect=side_effect,
             ) as closure_mock,
             unittest.mock.patch(

@@ -1,0 +1,56 @@
+---
+- name: "📂 Include dependency 'sys-svc-sshd'"
+  ansible.builtin.include_role:
+    name: sys-svc-sshd
+  when: run_once_sys_svc_sshd is not defined
+
+- name: "👤 Create the terminal account '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.user:
+    name: "{{ HERMES_TERMINAL_USER }}"
+    comment: "{{ HERMES_TERMINAL_COMMENT }}"
+    shell: /bin/bash
+    home: "{{ HERMES_TERMINAL_HOME }}"
+    create_home: true
+    password_lock: true
+
+- name: "📁 Create '{{ HERMES_TERMINAL.local_dir }}' for the agent's own changes"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL.local_dir }}"
+    state: directory
+    owner: "{{ HERMES_TERMINAL_USER }}"
+    group: "{{ HERMES_TERMINAL_USER }}"
+    mode: "0750"
+
+- name: "📁 Create the root-owned ssh directory of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.file:
+    path: "{{ [HERMES_TERMINAL_HOME, '.ssh'] | path_join }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "🔑 Authorize the terminal key of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.copy:
+    content: "{{ HERMES_TERMINAL_AUTHORIZED_KEY }}\n"
+    dest: "{{ [HERMES_TERMINAL_HOME, '.ssh', 'authorized_keys'] | path_join }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "🔐 Let sshd accept passed-through variables of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.template: # nocheck: stack-host-template (per-host sshd drop-in)
+    src: terminal/sshd_env.conf.j2
+    dest: "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: sshd-restart
+  when: HERMES_TERMINAL_PASSTHROUGH | length > 0
+
+- name: "🗑️ Drop the unused sshd variable grant of '{{ HERMES_TERMINAL_USER }}'"
+  ansible.builtin.file:
+    path: "{{ HERMES_TERMINAL_SSHD_DROPIN }}"
+    state: absent
+  notify: sshd-restart
+  when: HERMES_TERMINAL_PASSTHROUGH | length == 0

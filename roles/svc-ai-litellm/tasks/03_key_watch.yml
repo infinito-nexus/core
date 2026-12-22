@@ -1,0 +1,30 @@
+---
+- name: "📁 Create the key watcher script directory"
+  ansible.builtin.file:
+    path: "{{ LITELLM_KEY_WATCH_SCRIPT_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📋 Install the modules the key watcher imports"
+  ansible.builtin.copy:
+    src: "{{ lookup('path_absolute', item.src) }}"
+    dest: "{{ [ LITELLM_KEY_WATCH_SCRIPT_DIR, item.dest ] | path_join }}"
+    mode: "0644"
+  loop: "{{ LITELLM_KEY_WATCH_MODULES }}"
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: "🧾 Write the key watcher settings (variable names and labels, no keys)"
+  ansible.builtin.copy:
+    content: "{{ LITELLM_KEY_WATCH_SETTINGS | to_nice_json }}\n"
+    dest: "{{ LITELLM_KEY_WATCH_CONFIG_PATH_HOST }}"
+    mode: "0644"
+
+- name: "⏱️ Install the provider key watcher timer"
+  ansible.builtin.include_role:
+    name: sys-service
+  vars:
+    system_service_id: "{{ application_id }}"
+    system_service_on_calendar: "{{ LITELLM_KEY_WATCH.schedule }}"
+    system_service_timer_enabled: true
+    system_service_tpl_exec_start: "{{ system_service_script_exec }} --config {{ LITELLM_KEY_WATCH_CONFIG_PATH_HOST | quote }}"

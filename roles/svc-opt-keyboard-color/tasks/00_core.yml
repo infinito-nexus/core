@@ -1,6 +1,6 @@
 ---
 - include_role:
-    name: sys-ctl-alm-compose
+    name: svc-ctl-alm-compose
 
 - name: 📦 Install MSI packages
   package_install: # nocheck: package-install its skipped result picks the PyPI fallback below

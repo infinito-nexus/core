@@ -1,5 +1,9 @@
 ---
+btrfs-tools:
+  shared: true
 incus:
+  shared: true
+iw:
   shared: true
 qemu-img:
   Archlinux:
@@ -14,3 +18,5 @@ qemu-system-modules-spice:
   Debian:
     - qemu-system-modules-spice
   RedHat: [] # nocheck: empty - CentOS Stream builds qemu-kvm without SPICE, so no module package exists on this family
+rfkill:
+  shared: true

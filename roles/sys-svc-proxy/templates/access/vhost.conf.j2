@@ -1,0 +1,42 @@
+{# Param application_id: the application whose vhost includes the slot. #}
+{# Param front_proxy_vhost: the server.vhosts entry being rendered. #}
+{# Param access_plan: the lookup('access_routes') answer the including flavour already holds; the slot asks for it itself when unset. #}
+{% set access_classes = lookup('access_classes') %}
+{% set access_refused_page = "/.infinito/access-refused.html" %}
+{% set access_plan = access_plan if access_plan is defined else lookup('access_routes', application_id, front_proxy_vhost.key if front_proxy_vhost is defined else '') %}
+{% if not access_classes.public.any or access_plan.root or access_plan.locations | length > 0 %}
+  error_page 418 =403 {{ access_refused_page }};
+
+  location = {{ access_refused_page }} {
+    internal;
+    root {{ lookup('nginx', 'directories.data.html') }};
+    set_by_lua_block $edge_refused_language {
+      local tag = (ngx.var.http_accept_language or ""):match("^%s*(%a+)")
+      return (tag and #tag == 2) and tag:lower() or "fallback"
+    }
+    try_files /access-refused.$edge_refused_language.html /access-refused.html =403;
+    header_filter_by_lua_block {
+      ngx.header["Content-Security-Policy"] = "default-src 'none'; base-uri 'none'; form-action 'none'"
+      ngx.header["Cache-Control"] = "no-store"
+    }
+  }
+{% endif %}
+{% if not access_classes.public.any %}
+  set $edge_server_guard $access_public;
+  if ($uri = {{ access_refused_page }}) {
+    set $edge_server_guard 1;
+  }
+  if ($edge_server_guard = 0) {
+    return 418;
+  }
+{% endif %}
+{% if access_plan.root or access_plan.locations | length > 0 %}
+  if ($request_uri ~* "^[^?]*(;|%3b)") {
+    return 400;
+  }
+{% endif %}
+{% for access_route in access_plan.locations %}
+{% with location = access_route.location, access_class = access_route['class'], sso_proxy_enabled = lookup('sso', application_id, 'is_proxy_gated') %}
+{% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+{% endwith %}
+{% endfor %}

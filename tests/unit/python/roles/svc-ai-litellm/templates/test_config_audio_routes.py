@@ -11,7 +11,11 @@ from jinja2.nativetypes import NativeEnvironment
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.roles.entity.name import entity_name
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import (
+    ROLE_FILE_META_MODELS,
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_VARS_MAIN,
+)
 
 from . import PROJECT_ROOT
 from .test_config_model_list import render
@@ -21,6 +25,8 @@ GATEWAY_DIR = PROJECT_ROOT / "roles" / GATEWAY_ROLE
 SPEECH_ROLE = "svc-ai-speech"
 SPEECH_KEY = "speech"
 PIPER_KEY = "piper"
+SPEECH_MODEL = "whisper-small"
+PIPER_MODEL = "piper-libritts-high"
 SPEECH_DIR = PROJECT_ROOT / "roles" / SPEECH_ROLE
 AI_GROUP_VARS = PROJECT_ROOT / "group_vars" / "all" / "16_ai.yml"
 PIPER_URL_VAR = "PIPER_BASE_LOCAL_URL"
@@ -50,6 +56,10 @@ def _speech_services() -> dict:
     return load_yaml(str(SPEECH_DIR / ROLE_FILE_META_SERVICES))
 
 
+def _speech_models() -> dict:
+    return load_yaml(str(SPEECH_DIR / ROLE_FILE_META_MODELS))
+
+
 def _speech_entity() -> dict:
     return _speech_services()[SPEECH_KEY]
 
@@ -58,8 +68,16 @@ def _piper_entity() -> dict:
     return _speech_services()[PIPER_KEY]
 
 
+def _speech_alias() -> str:
+    return _speech_models()[SPEECH_MODEL]["alias"]
+
+
+def _piper_alias() -> str:
+    return _speech_models()[PIPER_MODEL]["alias"]
+
+
 def _speech_config(path: str):
-    node = {"services": _speech_services()}
+    node = {"services": _speech_services(), "models": _speech_models()}
     for part in path.split("."):
         node = node[part]
     return node
@@ -210,7 +228,7 @@ class TestGate(unittest.TestCase):
         config = render(ollama=[CHAT], audio_routes=_routes(ON))
         self.assertEqual(
             set(_audio_entries(config, TRANSCRIPTION_MODE)),
-            {_speech_entity()["model_alias"]},
+            {_speech_alias()},
         )
 
     def test_without_the_speech_server_no_synthesis_route_is_published(self) -> None:
@@ -221,14 +239,14 @@ class TestGate(unittest.TestCase):
         config = render(ollama=[CHAT], audio_routes=_routes(ON))
         self.assertEqual(
             set(_audio_entries(config, SYNTHESIS_MODE)),
-            {_piper_entity()["model_alias"]},
+            {_piper_alias()},
         )
 
 
 class TestTranscriptionRoute(unittest.TestCase):
     def setUp(self) -> None:
         config = render(ollama=[CHAT], audio_routes=_routes(ON))
-        self.entry = _entries(config)[_speech_entity()["model_alias"]]
+        self.entry = _entries(config)[_speech_alias()]
         self.params = self.entry["litellm_params"]
 
     def test_the_route_reaches_the_server_inference_path(self) -> None:
@@ -267,7 +285,7 @@ class TestTranscriptionRoute(unittest.TestCase):
 class TestSynthesisRoute(unittest.TestCase):
     def setUp(self) -> None:
         config = render(ollama=[CHAT], audio_routes=_routes(ON))
-        self.entry = _entries(config)[_piper_entity()["model_alias"]]
+        self.entry = _entries(config)[_piper_alias()]
         self.params = self.entry["litellm_params"]
 
     def test_the_route_reaches_the_piper_inference_path(self) -> None:
@@ -307,7 +325,7 @@ class TestModelList(unittest.TestCase):
         config = render(router_alias=ROUTER_ALIAS, audio_routes=_routes(ON))
         self.assertEqual(
             set(_entries(config)),
-            {_speech_entity()["model_alias"], _piper_entity()["model_alias"]},
+            {_speech_alias(), _piper_alias()},
             "the router alias exists for chat routes only, and an empty chat "
             "list must not render model_list as an empty flow sequence in front "
             "of the audio entries",
@@ -360,7 +378,7 @@ class TestSpeedMeasurement(unittest.TestCase):
                 LITELLM_AUDIO_ALIASES=aliases,
             )
         )
-        for alias in (_speech_entity()["model_alias"], _piper_entity()["model_alias"]):
+        for alias in (_speech_alias(), _piper_alias()):
             self.assertIn(alias, str(unranked).split(","))
 
 

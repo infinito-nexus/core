@@ -1,0 +1,92 @@
+---
+# Param: egress_scope_dir  the compose project directory to render, the instance or a staging directory.
+# Param: egress_scope_own  scope network name to the bridge name, subnet and bind allowlist its role keeps to, from the egress_scope_networks filter.
+# Param: egress_scope_dns  the scope's resolvers every service must use.
+- name: "🧯 Check that the provider killswitch covers '{{ application_id }}'"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/scope/killswitch.yml') }}"
+
+- name: "🔍 Read the Docker Engine version of '{{ application_id }}'"
+  ansible.builtin.command:
+    argv: [container, version, --format, json]
+  register: egress_scope_engine_version
+  changed_when: false
+  check_mode: false
+
+- name: "🔍 Read the Compose version of '{{ application_id }}'"
+  ansible.builtin.command:
+    argv: [container, compose, version, --short]
+  register: egress_scope_compose_version
+  changed_when: false
+  check_mode: false
+
+- name: "🛑 Refuse to scope '{{ application_id }}' on an engine or Compose below the floor"
+  ansible.builtin.assert:
+    that:
+      - >-
+        (egress_scope_engine_version.stdout | from_json).Server.Version
+        is version(CONTAINER_SCOPE_MIN_VERSIONS.engine, '>=')
+      - >-
+        egress_scope_compose_version.stdout | trim | regex_replace('^v', '')
+        is version(CONTAINER_SCOPE_MIN_VERSIONS.compose, '>=')
+    fail_msg: >-
+      A scoped role needs Docker Engine {{ CONTAINER_SCOPE_MIN_VERSIONS.engine }}
+      and Docker Compose {{ CONTAINER_SCOPE_MIN_VERSIONS.compose }} or later:
+      an older pair drops the gw_priority of its scope network, and a Compose
+      below 2.20 reads COMPOSE_PROFILES='*' as a profile name, so the check of
+      '{{ application_id }}' would skip every profiled service.
+    quiet: true
+
+- name: "🔍 Render the compose configuration of '{{ application_id }}' with every profile"
+  ansible.builtin.command:
+    argv:
+      - compose
+      - --chdir
+      - "{{ egress_scope_dir }}"
+      - --project-directory
+      - "{{ lookup('container', application_id, 'directories.instance') }}"
+      - --project
+      - "{{ application_id | entity_name }}"
+      - config
+      - --no-env-resolution
+      - --format
+      - json
+  environment:
+    COMPOSE_PROFILES: "*"
+  register: egress_scope_config
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🛑 Name why the compose configuration of '{{ application_id }}' did not render"
+  vars:
+    egress_scope_config_stderr: "{{ egress_scope_config.stderr | default('') }}"
+    egress_scope_config_cause: >-
+      {{ 'Compose rejects a flag of the render, so it is older than the floor'
+         if egress_scope_config_stderr is search('unknown (shorthand )?flag')
+         else 'an interpolation the env file cannot satisfy'
+         if egress_scope_config_stderr is search('interpolat')
+         else 'a compose file that does not parse'
+         if egress_scope_config_stderr is search('yaml|parsing')
+         else 'a cause only the compose output names' }}
+  ansible.builtin.fail:
+    msg: >-
+      compose config of '{{ application_id }}' exited with
+      {{ egress_scope_config.rc | default('no exit code') }}: {{ egress_scope_config_cause }}.
+      Its output stays hidden while MASK_CREDENTIALS_IN_LOGS holds, because
+      it can hold env values; run
+      `compose --chdir {{ egress_scope_dir }} config --no-env-resolution --quiet`
+      on the host to read it.
+  when: (egress_scope_config.rc | default(-1)) != 0
+
+- name: "🛑 Refuse '{{ application_id }}' outside its egress scope"
+  vars:
+    egress_scope_rendered_findings: >-
+      {{ egress_scope_config.stdout | from_json
+         | egress_scope_compose_findings(egress_scope_own, egress_scope_dns) }}
+  ansible.builtin.fail:
+    msg: >-
+      {{ egress_scope_rendered_findings | join('; ') }}. A scoped role's
+      services keep to the container allowlists of the provider egress scope
+      (svc-net-wireguard README); this configuration does not start.
+  when: egress_scope_rendered_findings | length > 0

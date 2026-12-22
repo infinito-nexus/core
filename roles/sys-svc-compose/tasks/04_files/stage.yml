@@ -1,0 +1,50 @@
+---
+# Param: compose_env_sources  the env file candidates of the role, first found wins.
+# Param: compose_override_sources  the compose override candidates of the role, first found wins.
+- name: "📁 Create the staging directory of '{{ application_id }}'"
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: .scope
+  register: compose_scope_stage
+
+- name: "📁 Create the staged env directory of '{{ application_id }}'"
+  ansible.builtin.file:
+    path: "{{ [compose_scope_stage.path, '.env'] | path_join }}"
+    state: directory
+    mode: "0700"
+
+- name: "📁 Stage the env file of '{{ application_id }}'"
+  stack_host_template:
+    src: "{{ item }}"
+    dest: "{{ [compose_scope_stage.path, '.env', 'env'] | path_join }}"
+    mode: "0600"
+  with_first_found:
+    - files: "{{ compose_env_sources }}"
+      skip: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📁 Stage the compose override of '{{ application_id }}'"
+  stack_host_template:
+    src: "{{ item }}"
+    dest: "{{ [compose_scope_stage.path, 'compose.override.yml'] | path_join }}"
+    mode: "0600"
+  with_first_found:
+    - files: "{{ compose_override_sources }}"
+      skip: true
+
+- name: "📁 Stage the compose file of '{{ application_id }}'"
+  stack_host_template:
+    src: "{{ item }}"
+    dest: "{{ [compose_scope_stage.path, 'compose.yml'] | path_join }}"
+    mode: "0600"
+  with_first_found:
+    - files:
+        - "compose.yml.j2"
+      skip: true
+
+- name: "🛂 Refuse a staged project of '{{ application_id }}' that leaves its scope"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/scope/rendered.yml') }}"
+  vars:
+    egress_scope_dir: "{{ compose_scope_stage.path }}"
+    egress_scope_own: "{{ COMPOSE_EGRESS_SCOPE }}"
+    egress_scope_dns: "{{ container_dns }}"

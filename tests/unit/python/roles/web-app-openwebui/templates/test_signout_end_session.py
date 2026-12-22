@@ -21,6 +21,7 @@ OIDC_VARS = load_yaml_str(
 )
 CLIENT_TEMPLATE = f"roles/{APP}/templates/keycloak/clients.json.j2"
 CLIENT_ID = SERVICES["sso"]["oidc"]["clients"]["web"]
+BROKER_AUDIENCE = ("svc-ai-agent-broker", "services.sso.oidc.clients.broker")
 KEYCLOAK_END_SESSION_PATH = "/protocol/openid-connect/logout"
 SIGN_IN_PAGE = "auth"
 ONION = "a" * 56 + ".onion"
@@ -100,6 +101,8 @@ def post_logout_patterns(network: str) -> list[str]:
             for key in terms[1].removeprefix("services.").split("."):
                 node = node[key]
             return node
+        if name == "config" and terms == BROKER_AUDIENCE:
+            return "agent-broker"
         raise AssertionError(
             f"the client fragment renders an unexpected lookup {name}{terms}"
         )

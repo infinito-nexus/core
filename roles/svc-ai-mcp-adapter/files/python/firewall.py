@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 DENY_FIREWALL = "firewall_refused"
 
 UNMATCHED_RULE = "no rule matched"
+AGENT_ACCOUNT = re.compile(r"(?P<code>[a-z1-9]{4})0(?P<suffix>[a-z1-9]{1,15})")
 FIREWALL_VERDICTS = ("deny", "ask", "allow")
 METHOD_ACTIONS = {
     "GET": "read",
@@ -93,6 +94,24 @@ def authorize_agent_call(
     return rule
 
 
+def agent_policy(policies: Mapping[str, Any], agent: str) -> Mapping[str, Any]:
+    """
+    Args:
+        policies: agent account or account code to its compiled ``mcp_policy``.
+        agent: the authenticated agent account.
+
+    Returns:
+        The policy listed under the account itself, else the one under its
+        code when the account matches ``AGENT_ACCOUNT``, else none.
+    """
+    if agent in policies:
+        return policies[agent]
+    match = AGENT_ACCOUNT.fullmatch(agent)
+    if match is None:
+        return {}
+    return policies.get(match["code"]) or {}
+
+
 def authorize_request(
     contract: Mapping[str, Any],
     policies: Mapping[str, Any],
@@ -103,7 +122,7 @@ def authorize_request(
 
     Args:
         contract: the loaded contract.
-        policies: agent account to its compiled ``mcp_policy``.
+        policies: agent account or account code to its compiled ``mcp_policy``.
         request: the decoded JSON-RPC request object.
         agent: the authenticated agent account.
     """
@@ -113,4 +132,6 @@ def authorize_request(
     spec = contract["tools"].get(name)
     if spec is None:
         return
-    authorize_agent_call(policies.get(agent) or {}, contract["provider"], name, spec)
+    authorize_agent_call(
+        agent_policy(policies, agent), contract["provider"], name, spec
+    )

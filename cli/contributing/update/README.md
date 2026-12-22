@@ -4,7 +4,7 @@ Repository-side version maintenance: scan role configuration files for declared 
 
 ## Scope
 
-Every role-scoped updater (`docker`, `source`, `pip`, `repository`, `opentofu`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) status lacks the `version-update` action in [meta/lifecycle.yml](../../../meta/lifecycle.yml): no update PR is opened for it and no external test warns about its pins.
+Every role-scoped updater (`docker`, `source`, `pip`, `repository`, `opentofu`, `models`) and the addon check skip a role whose [lifecycle](../../../docs/contributing/design/role/services/lifecycle.md) status lacks the `version-update` action in [meta/lifecycle.yml](../../../meta/lifecycle.yml): no update PR is opened for it and no external test warns about its pins.
 
 ## Docker images
 
@@ -47,6 +47,10 @@ The `docker`, `repository` and `source` updaters take a required `--pins fixed|r
 The lock files then follow the pins. For every root whose pins changed, the updater downloads the OpenTofu that the role's `meta/services.yml` pins for the architecture of the machine it runs on (`opentofu_version`, fetched from `opentofu_url_<arch>` and checked against `opentofu_sha256_<arch>`) and runs `tofu providers lock` once, with one `-platform` per entry of `opentofu_platforms`. It goes through `files/shell/opentofu/build.sh lock`, which stages a root the same way the runner image build does.
 
 `scripts/github/update/opentofu_pins.sh` runs it, and the `update-opentofu-pins` job of `.github/workflows/cron-update.yml` opens one PR per changed role. The runner image build of that PR inits and validates every root offline, so a bump that breaks a root fails there. `tests/external/update/opentofu/` warns about pending bumps.
+
+## AI model pins
+
+`python -m cli.contributing.update.models` moves the model pins of `roles/*/meta/models.yml` and the `cache.artefacts` bound to them to the newest version of the same family upstream; [models.md](../../../docs/contributing/design/role/models.md#updater-) lists the source and the bump of each kind. Every upstream answer goes to `--cache-dir` (`~/.cache/infinito-model-updater`), together with the planned bumps. `--breaking` applies the planned major bumps, `--floor` rewrites the `svc-ai-models` store floor and prints the file it moved, and `--gate` fails on a pin upstream has had a newer version for longer than `MAX_AGE_DAYS`. `scripts/github/update/model/pins.sh` runs it, and the `update-model-pins` job of `.github/workflows/cron-update.yml` opens one PR per changed role, and a separate breaking PR per role for a new generation.
 
 ## Official roles
 

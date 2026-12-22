@@ -1,4 +1,4 @@
-"""Repository-side access to the vulnerability pipeline of ``sys-ctl-hlth-runtime``.
+"""Repository-side access to the vulnerability pipeline of ``svc-ctl-hlth-runtime``.
 
 The role ships the pipeline as one standalone script, since a node runs it
 without the repository. The repository tools load that same file instead of
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 SCRIPT = PROJECT_ROOT / "roles" / ROLE / "files" / "python" / "script.py"
-MODULE = "sys_ctl_hlth_runtime_script"
+MODULE = "svc_ctl_hlth_runtime_script"
 
 
 @functools.cache

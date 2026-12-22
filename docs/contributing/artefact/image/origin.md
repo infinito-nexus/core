@@ -41,7 +41,7 @@ Examples:
 
 ```yaml
 {{ lookup('config', 'test-e2e-playwright', 'services.playwright.image') }}
-{{ lookup('config', 'sys-ctl-hlth-csp', 'services.csp-checker.image') }}:{{ lookup('config', 'sys-ctl-hlth-csp', 'services.csp-checker.version') }}
+{{ lookup('config', 'svc-ctl-hlth-csp', 'services.csp-checker.image') }}:{{ lookup('config', 'svc-ctl-hlth-csp', 'services.csp-checker.version') }}
 ```
 
 ## Override ✏️

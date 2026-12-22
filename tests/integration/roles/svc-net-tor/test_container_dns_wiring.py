@@ -39,7 +39,7 @@ def _render_dnsmasq(**overrides):
         "TOR_DNSMASQ_OWNS_LISTENER": True,
         "TOR_CONTAINER_DNS_HOST": "172.17.0.1",
         "TOR_NODE_ONION": "example.onion",
-        "TOR_HS_BACKEND_HOST": "172.17.0.1",
+        "NETWORK_TOR_HS_BACKEND_HOST": "172.17.0.1",
         "TOR_DNS_PORT": 9053,
         "TOR_DNS_UPSTREAMS": ["172.30.0.53"],
         "TOR_EGRESS_ROUTE": "onion",

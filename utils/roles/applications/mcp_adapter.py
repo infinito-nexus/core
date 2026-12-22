@@ -34,6 +34,7 @@ MCP_ADAPTER_KEYS = frozenset(
         "upstream_path",
         "upstream_credential",
         "environment",
+        "oidc",
     }
 )
 

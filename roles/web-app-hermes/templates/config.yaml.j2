@@ -15,13 +15,38 @@ mcp_servers:{{ ' {}' if renderable | length == 0 else '' }}
 {% set callable_tools = server.tools | reject('in', server.mutating | default([])) | list %}
       include: {{ callable_tools | to_json }}
 {% endfor %}
-{% if HERMES_LITELLM_ENABLED | bool and HERMES_MODEL | length > 0 %}
+{% set gateway_model = HERMES_LITELLM_ENABLED | bool and HERMES_MODEL | length > 0 %}
+{% if HERMES_CODEX_ENABLED | bool %}
+model:
+  provider: openai-codex
+  default: {{ HERMES_CODEX_MODEL | to_json }}
+{% if gateway_model %}
+fallback_providers:
+  - provider: ollama-cloud
+    model: {{ HERMES_MODEL | to_json }}
+{% endif %}
+{% elif gateway_model %}
 model:
   provider: ollama-cloud
   default: {{ HERMES_MODEL | to_json }}
 {% endif %}
+{% if HERMES_TERMINAL_CONFIG | length > 0 %}
+terminal: {{ HERMES_TERMINAL_CONFIG | to_json }}
+{% endif %}
 bot_desktop:
   placement: {{ HERMES_BOT_DESKTOP_LOCATION | to_json }}
+{% if HERMES_VAULT_ENABLED | bool %}
+plugins:
+  enabled: {{ ([HERMES_VAULT_PLUGIN_NAME] + ([HERMES_VAULT_MIRROR_NAME] if HERMES_VAULT_REGISTER | bool else [])) | to_json }}
+secrets:
+  command:
+    enabled: true
+    command: {{ ('python3 ' ~ HERMES_VAULT_TOOL ~ ' env') | to_json }}
+    helper_timeout_seconds: {{ HERMES_VAULT_SECRET_TIMEOUT }}
+{% endif %}
+approvals:
+  mode: {{ HERMES_APPROVALS.mode | to_json }}
+  cron_mode: {{ HERMES_APPROVALS.cron_mode | to_json }}
 {% if HERMES_WEBUI_ENABLED | bool %}
 dashboard:
 {% if 'theme' in HERMES_DASHBOARD_CONFIG %}

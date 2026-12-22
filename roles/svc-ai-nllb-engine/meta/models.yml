@@ -1,0 +1,9 @@
+---
+nllb-200-distilled-600m:
+  kind: huggingface
+  purpose: translate
+  version: 1.0.0
+  requires:
+    arch: [amd64, arm64]
+  rank: {translate: 1}
+  repo: facebook/nllb-200-distilled-600M

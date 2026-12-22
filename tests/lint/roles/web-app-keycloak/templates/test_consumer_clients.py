@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import copy
 import importlib
+import importlib.util
+import json
 import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
+from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SECRETS
 
@@ -20,15 +23,21 @@ _unit = importlib.import_module(
 )
 CLIENT_APPS = _realm_lint.CLIENT_APPS
 REALM_MANAGEMENT = _realm_lint.REALM_MANAGEMENT
+CONTEXT = _realm_unit.CONTEXT
 EXPORT_CLIENT_SECRET = _realm_unit.EXPORT_CLIENT_SECRET
+MCP_CONTRACT_CLIENT_SECRET = _realm_unit.MCP_CONTRACT_CLIENT_SECRET
 MEMBERS_CLIENT_SECRET = _realm_unit.MEMBERS_CLIENT_SECRET
 ROLE_DIR = _realm_unit.ROLE_DIR
 ROLE_VARS = _realm_unit.ROLE_VARS
 STORE_FIXTURE_CLIENT_SECRET = _realm_unit.STORE_FIXTURE_CLIENT_SECRET
+mcp_contract_context = _realm_unit.mcp_contract_context
 organizations_context = _realm_unit.organizations_context
+render = _realm_unit.render
 STORE = _unit.STORE
+AUDIENCE_MAPPER = _unit.AUDIENCE_MAPPER
 LOGIN_CLIENT = _unit.LOGIN_CLIENT
 admin_findings = _unit.admin_findings
+answer = _unit.answer
 audience_findings = _unit.audience_findings
 clients_of = _unit.clients_of
 client_id = _unit.client_id
@@ -284,6 +293,244 @@ class TestStoreFixture(unittest.TestCase):
         planted = realm(invite_client_id=STORE_FIXTURE)
         clients_of(planted, STORE_FIXTURE)[0]["serviceAccountsEnabled"] = True
         self.assertTrue(fixture_findings(planted))
+
+
+MCP_CONTRACT = mcp_contract_context(True)["MCP_CONTRACT_CLIENT_ID"]
+MCP_AUDIENCES = CONTEXT["MCP_ADAPTER_AUDIENCES"]
+GROUP_MAPPER = "oidc-group-membership-mapper"
+
+
+def mcp_contract_realm(enabled: bool) -> dict:
+    """
+    Args:
+        enabled: value of ``MCP_CONTRACT_CLIENT_ENABLED``.
+
+    Returns:
+        The parsed realm import with every client-declaring app.
+    """
+    return json.loads(
+        render(
+            [],
+            client_apps=CLIENT_APPS,
+            overrides=mcp_contract_context(enabled),
+            answer=answer,
+        )
+    )
+
+
+def contract_absence_findings(realm: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+
+    Returns:
+        Every trace of the contract client the realm holds.
+    """
+    return [f"client {c['clientId']}" for c in clients_of(realm, MCP_CONTRACT)] + [
+        f"service account {u['username']}"
+        for u in realm["users"]
+        if u.get("serviceAccountClientId") == MCP_CONTRACT
+    ]
+
+
+def groups_claim_findings(realm: dict, client: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+        client: the contract client.
+
+    Returns:
+        What keeps the full RBAC group paths out of the client's access token.
+    """
+    claim = CONTEXT["KEYCLOAK_RBAC_GROUP_CLAIM"]
+    if claim not in client["defaultClientScopes"]:
+        return [f"{claim} is no default scope"]
+    scope = next(s for s in realm["clientScopes"] if s["name"] == claim)
+    mappers = [
+        m for m in scope["protocolMappers"] if m["protocolMapper"] == GROUP_MAPPER
+    ]
+    if len(mappers) != 1:
+        return [f"{len(mappers)} group mappers in {claim}"]
+    config = mappers[0]["config"]
+    return [
+        f"{key} is {config.get(key)!r}"
+        for key, value in (
+            ("claim.name", claim),
+            ("full.path", "true"),
+            ("access.token.claim", "true"),
+        )
+        if config.get(key) != value
+    ]
+
+
+ADAPTER_OIDC = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/files/python/oidc.py"
+
+
+def adapter_username_claim() -> str:
+    """
+    Returns:
+        The claim the MCP adapter refuses a token without.
+    """
+    spec = importlib.util.spec_from_file_location("adapter_oidc", ADAPTER_OIDC)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.USERNAME_CLAIM
+
+
+def token_claims(realm: dict, client: dict) -> set[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+        client: a client of that realm.
+
+    Returns:
+        Every claim a mapper of the client or of its default scopes writes into
+        its access token.
+    """
+    scopes = [
+        s for s in realm["clientScopes"] if s["name"] in client["defaultClientScopes"]
+    ]
+    mappers = [
+        *client.get("protocolMappers", []),
+        *(m for s in scopes for m in s.get("protocolMappers", [])),
+    ]
+    return {
+        m["config"].get("claim.name")
+        for m in mappers
+        if m["config"].get("access.token.claim") == "true"
+    }
+
+
+def username_findings(realm: dict, client: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+        client: the contract client.
+
+    Returns:
+        Why the client's access token would lack the username the adapter needs.
+    """
+    if adapter_username_claim() in token_claims(realm, client):
+        return []
+    return ["the access token carries no username for the adapter"]
+
+
+def contract_findings(realm: dict) -> list[str]:
+    """
+    Args:
+        realm: the parsed realm import.
+
+    Returns:
+        What keeps the contract client from one confidential service-account client
+        whose access token carries the adapter audience and the RBAC group paths.
+    """
+    clients = clients_of(realm, MCP_CONTRACT)
+    if len(clients) != 1:
+        return [f"{len(clients)} clients {MCP_CONTRACT}"]
+    client = clients[0]
+    findings = [
+        f"{field} is {client.get(field)!r}"
+        for field, value in NO_FLOW.items()
+        if client.get(field) is not value
+    ]
+    if client.get("clientAuthenticatorType") != "client-secret":
+        findings.append(f"authenticator is {client.get('clientAuthenticatorType')!r}")
+    if client.get("secret") != MCP_CONTRACT_CLIENT_SECRET:
+        findings.append("secret is not the contract credential")
+    if client["attributes"].get("standard.token.exchange.enabled") != "false":
+        findings.append("token exchange is not off")
+    if client["attributes"].get("oauth2.device.authorization.grant.enabled") != "false":
+        findings.append("device flow is not off")
+    if ROLE_VARS["KEYCLOAK_ADMIN_API_SCOPE"] in client["defaultClientScopes"]:
+        findings.append("the admin API scope is a default scope")
+    audiences = [
+        m["config"]
+        for m in client.get("protocolMappers", [])
+        if m["protocolMapper"] == AUDIENCE_MAPPER
+    ]
+    if [
+        (a.get("included.client.audience"), a.get("access.token.claim"))
+        for a in audiences
+    ] != [(audience, "true") for audience in MCP_AUDIENCES]:
+        findings.append(f"audience mappers are {audiences}")
+    findings.extend(
+        f"the audience {audience} names no client of the realm"
+        for audience in MCP_AUDIENCES
+        if len(clients_of(realm, audience)) != 1
+    )
+    findings.extend(groups_claim_findings(realm, client))
+    findings.extend(username_findings(realm, client))
+    accounts = [
+        u for u in realm["users"] if u.get("serviceAccountClientId") == MCP_CONTRACT
+    ]
+    if len(accounts) != 1:
+        return [*findings, f"{len(accounts)} service accounts"]
+    if accounts[0].get("clientRoles"):
+        findings.append(f"client roles are {accounts[0]['clientRoles']}")
+    if accounts[0]["groups"]:
+        findings.append("the import lists groups the RBAC converge creates later")
+    return findings
+
+
+class TestMcpContractClient(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.enabled = mcp_contract_realm(True)
+        cls.disabled = mcp_contract_realm(False)
+
+    def test_disabled_realm_holds_no_contract_client(self) -> None:
+        self.assertEqual(contract_absence_findings(self.disabled), [])
+
+    def test_negative_control_a_planted_contract_client_fails_the_absence_check(
+        self,
+    ) -> None:
+        planted = copy.deepcopy(self.disabled)
+        planted["clients"].extend(clients_of(self.enabled, MCP_CONTRACT))
+        planted["users"].extend(
+            u
+            for u in self.enabled["users"]
+            if u.get("serviceAccountClientId") == MCP_CONTRACT
+        )
+        self.assertEqual(len(contract_absence_findings(planted)), 2)
+
+    def test_enabled_realm_holds_one_confidential_service_account_client(
+        self,
+    ) -> None:
+        self.assertEqual(contract_findings(self.enabled), [])
+
+    def test_negative_control_the_contract_check_catches_a_direct_grant(
+        self,
+    ) -> None:
+        for field, value in (
+            ("directAccessGrantsEnabled", True),
+            ("publicClient", True),
+            ("serviceAccountsEnabled", False),
+            ("defaultClientScopes", ["service_account", "basic"]),
+            ("protocolMappers", []),
+        ):
+            with self.subTest(field=field):
+                planted = copy.deepcopy(self.enabled)
+                clients_of(planted, MCP_CONTRACT)[0][field] = value
+                self.assertTrue(contract_findings(planted))
+
+    def test_negative_control_the_contract_check_catches_an_imported_group(
+        self,
+    ) -> None:
+        planted = copy.deepcopy(self.enabled)
+        account = next(
+            u
+            for u in planted["users"]
+            if u.get("serviceAccountClientId") == MCP_CONTRACT
+        )
+        account["groups"] = ["/roles/web-app-example/mcp"]
+        self.assertTrue(contract_findings(planted))
+
+    def test_negative_control_the_contract_check_catches_a_missing_username(
+        self,
+    ) -> None:
+        planted = copy.deepcopy(self.enabled)
+        clients_of(planted, MCP_CONTRACT)[0]["defaultClientScopes"].remove("profile")
+        self.assertEqual(1, len(contract_findings(planted)))
 
 
 class TestMembersClient(unittest.TestCase):

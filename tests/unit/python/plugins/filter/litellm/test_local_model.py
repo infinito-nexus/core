@@ -5,18 +5,15 @@ import unittest
 
 from ansible.errors import AnsibleFilterError
 
+from plugins.filter.litellm.ai_models import declared_local_models
 from plugins.filter.litellm.local_model import (
     PIN_KEYS,
-    declared_local_models,
     local_model_directives,
     local_model_modelfile,
     local_model_refusal,
     local_models_missing,
     local_models_pinned,
 )
-from utils import PROJECT_ROOT
-from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_str
 
 _COMMIT = "199151125cf15a129ab3b548b26afeed976df066"
 _SHA = "f7ede42862ceca07ad1c88a97b67520019c4ac7e5ced250d2e696fa62ab189af"
@@ -242,10 +239,7 @@ class TestLocalModelsPinned(unittest.TestCase):
             local_models_pinned([{"alias": "x", "artefact": "gone"}], _ARTEFACTS)
 
     def test_every_shipped_model_resolves_a_40_digit_commit(self) -> None:
-        variables = load_yaml_str(
-            read_text(str(PROJECT_ROOT / "group_vars" / "all" / "16_ai.yml"))
-        )
-        models = declared_local_models(variables)
+        models = declared_local_models()
         self.assertTrue(models)
         for model in models:
             with self.subTest(alias=model["alias"]):

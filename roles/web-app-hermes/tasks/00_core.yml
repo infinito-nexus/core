@@ -1,11 +1,15 @@
 ---
 - include_tasks: utils/once/flag.yml
 
-- name: "🖥️ Refuse an unknown bot desktop location for {{ application_id }}"
+- name: "🛑 Refuse settings of {{ application_id }} the target cannot carry"
   ansible.builtin.assert:
-    that: (HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals) | length == 0
-    fail_msg: "{{ HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals | join('; ') }}"
+    that:
+      - HERMES_REFUSALS | length == 0
+    fail_msg: "{{ HERMES_REFUSALS | join('; ') }}"
     quiet: true
+
+- name: "🖥️ Reconcile the terminal account of {{ application_id }}"
+  ansible.builtin.include_tasks: utils/terminal.yml
 
 - name: "🤖 Admit embodied mode for {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-robot/tasks/utils/admit.yml') }}"
@@ -20,6 +24,26 @@
 
 - name: "🔌 Configure the Hermes MCP surface"
   ansible.builtin.include_tasks: utils/mcp.yml
+
+- name: "📜 Prove the charter of {{ application_id }} reached its HERMES_HOME"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec {{ HERMES_CONTAINER_ADDRESS }}
+      cmp -s {{ HERMES_CHARTER_SOUL | quote }} {{ [ HERMES_CHARTER_SOURCE, 'SOUL.md' ] | path_join | quote }}
+  register: hermes_charter_soul
+  changed_when: false
+  retries: 30
+  delay: 5
+  until: hermes_charter_soul.rc == 0
+  when:
+    - HERMES_CHARTER_ENABLED | bool
+    - IS_STACK_HOST | bool
+
+- name: "🔐 Prepare the credential vault of {{ application_id }}"
+  ansible.builtin.include_tasks: utils/vault.yml
+  when:
+    - HERMES_VAULT_ENABLED | bool
+    - IS_STACK_HOST | bool
 
 - name: "🛡️ Prove the isolation {{ application_id }} promises"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-virt-kata/tasks/utils/assert/isolated.yml') }}"

@@ -20,9 +20,13 @@ WORKERS = ("swarm-wrk-01", "swarm-wrk-02")
 
 def _unregister_task() -> dict:
     tasks = DataLoader().load_from_file(str(TASKS), trusted_as_template=True)
+    flat = [
+        *tasks,
+        *(inner for task in tasks if "block" in task for inner in task["block"]),
+    ]
     (task,) = [
         task
-        for task in tasks
+        for task in flat
         if (task.get("ansible.builtin.file") or {}).get("state") == "absent"
     ]
     return task
@@ -33,7 +37,7 @@ def _unregistering_hosts(
 ) -> set[str]:
     """
     Args:
-        enabled: the ``rbac_sync_enabled`` value each host evaluates.
+        enabled: the ``rbac_sync_registered`` value each host evaluates.
         stack_host: the ``STACK_HOST`` of the play.
         nfs_clients: the hosts in the svc-storage-nfs-client group.
 
@@ -48,7 +52,7 @@ def _unregistering_hosts(
     hosts = set()
     for host, flag in enabled.items():
         variables = {
-            "rbac_sync_enabled": flag,
+            "rbac_sync_registered": flag,
             "inventory_hostname": host,
             "STACK_HOST": stack_host,
             "group_names": [NFS] if host in nfs_clients else [],

@@ -5,8 +5,8 @@
   include_role:
     name: "{{ svc_bkp_local_2_device_dependency }}"
   loop:
-    - sys-ctl-cln-faild-bkps
-    - sys-ctl-cln-bkps
+    - svc-ctl-cln-faild-bkps
+    - svc-ctl-cln-bkps
     - sys-lock
   loop_control:
     loop_var: svc_bkp_local_2_device_dependency

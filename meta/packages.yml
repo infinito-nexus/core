@@ -45,6 +45,20 @@ blender:
   fedora:
     - blender
 
+btrfs-tools:
+  Archlinux:
+    - btrfs-progs
+  Debian:
+    - btrfs-progs
+  RedHat:
+    - btrfs-progs
+  batch: false
+  centos:
+    names:
+      - btrfs-progs
+    repo:
+      bootstrap_package: epel-release
+
 ca-certificates:
   Archlinux:
     - ca-certificates
@@ -187,6 +201,15 @@ iputils-ping:
     - iputils
   batch: false
 
+iw:
+  Archlinux:
+    - iw
+  Debian:
+    - iw
+  RedHat:
+    - iw
+  batch: false
+
 java-jdk:
   Archlinux:
     - jdk11-openjdk
@@ -285,6 +308,15 @@ retext:
       - me.mitya57.ReText
     flatpak:
       command: retext
+
+rfkill:
+  Archlinux:
+    - util-linux
+  Debian:
+    - rfkill
+  RedHat:
+    - util-linux
+  batch: false
 
 sauerbraten:
   Archlinux:

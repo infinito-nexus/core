@@ -21,6 +21,15 @@ hermes_config_seed_hook:
     - service: hermes
       target: /etc/cont-init.d/00-seed-config
 
+hermes_charter_sync_hook:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'charter-sync.sh' ] | path_join }}"
+  mode: "0755"
+  mounts:
+    - service: hermes
+      target: /etc/cont-init.d/00-sync-charter
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.charter.enabled') | bool }}"
+
 hermes_design_theme:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'dashboard-theme.yaml' ] | path_join }}"
@@ -29,3 +38,100 @@ hermes_design_theme:
     - service: hermes
       target: /opt/data/dashboard-themes/corporate.yaml
       when: "{{ lookup('config', 'web-app-hermes', 'services.webui.enabled') | bool and lookup('config', 'web-app-hermes', 'services.design.enabled') | bool }}"
+
+hermes_terminal_key:
+  type: secret
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'terminal.key' ] | path_join }}"
+  mode: "0600"
+  uid: "{{ lookup('users', 'hermes-container').uid }}"
+  gid: "{{ lookup('users', 'hermes-container').gid }}"
+  mounts:
+    - service: hermes
+      target: /run/secrets/hermes-terminal-key
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.terminal.mode') != 'sandbox' }}"
+
+hermes_vault_bootstrap:
+  type: secret
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-bootstrap.json' ] | path_join }}"
+  mode: "0600"
+  uid: "{{ lookup('users', 'hermes-container').uid }}"
+  gid: "{{ lookup('users', 'hermes-container').gid }}"
+  mounts:
+    - service: hermes
+      target: /run/secrets/hermes-vault-bootstrap
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_plugin:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/__init__.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_store:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'credential_store.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/credential_store.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_webdav:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'webdav.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/webdav.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_keepass:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'keepass.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/keepass.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+hermes_vault_manifest:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'plugin.yaml' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/infinito-vault/plugin.yaml
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool }}"
+
+# nocheck: config-volume-producer  tasks/utils/mcp.yml copies files/python/vault_mirror.py here; the package names stay for the plugin's own imports
+hermes_vault_mirror_plugin:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-mirror.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/vault-mirror/__init__.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool and lookup('config', 'web-app-hermes', 'services.hermes.vault.register') | bool }}"
+
+# nocheck: config-volume-producer  tasks/utils/mcp.yml copies files/python/browser_sync.py here; the package names stay for the plugin's own imports
+hermes_vault_mirror_sync:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-mirror-sync.py' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/vault-mirror/browser_sync.py
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool and lookup('config', 'web-app-hermes', 'services.hermes.vault.register') | bool }}"
+
+# nocheck: config-volume-producer  tasks/utils/mcp.yml copies files/vault-mirror/plugin.yaml here; the package names stay for the plugin's own imports
+hermes_vault_mirror_manifest:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'vault-mirror.yaml' ] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: hermes
+      target: /opt/data/plugins/vault-mirror/plugin.yaml
+      when: "{{ lookup('config', 'web-app-hermes', 'services.hermes.vault.enabled') | bool and lookup('config', 'web-app-hermes', 'services.hermes.vault.register') | bool }}"

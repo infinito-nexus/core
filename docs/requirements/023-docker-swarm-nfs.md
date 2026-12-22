@@ -132,7 +132,7 @@ The implementation MUST keep a clean abstraction line between the render backend
 - [x] A cluster-health check verifies `docker node ls` on the manager reports every expected node as `Ready/Active`.
 - [x] A service-health check verifies every deployed stack reports `replicas: N/N` for the configured replica count.
 - [x] A volume-health check verifies that every NFS-backed mount declared in inventory is reachable from every swarm node.
-- [x] All three checks integrate with the existing `sys-ctl-hlth-*` family (see [roles/sys-ctl-hlth-volumes](../../roles/sys-ctl-hlth-volumes/), [roles/sys-ctl-hlth-container](../../roles/sys-ctl-hlth-container/)) so that operators consume swarm/nfs health the same way as today's health checks.
+- [x] All three checks integrate with the existing `svc-ctl-hlth-*` family (see [roles/svc-ctl-hlth-volumes](../../roles/svc-ctl-hlth-volumes/), [roles/svc-ctl-hlth-container](../../roles/svc-ctl-hlth-container/)) so that operators consume swarm/nfs health the same way as today's health checks.
 
 ### Pilot role: `web-app-mediawiki`
 

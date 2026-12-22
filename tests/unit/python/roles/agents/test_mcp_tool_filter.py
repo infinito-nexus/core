@@ -64,6 +64,7 @@ SERVERS = [
 HERMES_CONTEXT = {
     "HERMES_MCP_SERVERS": SERVERS,
     "HERMES_BOT_DESKTOP_LOCATION": "gateway",
+    "HERMES_APPROVALS": {"mode": "manual", "cron_mode": "deny"},
 }
 
 

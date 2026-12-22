@@ -1,0 +1,11 @@
+[Unit]
+Description=Lab listeners inside the scope namespace and on the host
+Requires=scope-netns.service
+After=scope-netns.service
+
+[Service]
+ExecStart=/usr/sbin/ip netns exec scope /usr/bin/python3 /usr/local/bin/echo.py 8080 8081 51413 51414
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

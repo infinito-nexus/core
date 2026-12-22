@@ -273,7 +273,7 @@ def _timeout_violations(role: str, unit_vars: dict, role_vars: dict) -> list[str
 
 class TestLockGroupUnits(unittest.TestCase):
     def test_the_groups_are_not_empty(self):
-        self.assertIn("sys-ctl-cln-bkps", _group_roles())
+        self.assertIn("svc-ctl-cln-bkps", _group_roles())
 
     def test_the_lock_is_the_only_exec_start_pre_of_a_oneshot(self):
         offenders = []

@@ -47,6 +47,7 @@ dev = [
   "pathspec",
   "sphinx",
   "sphinxawesome-theme",
+  "starlark-pyo3",
 ]
 fuzz = [
   "atheris==3.1.0",
@@ -205,7 +206,7 @@ ignore = [
 # ``patch.object(sut, "os")`` replacements). Converting these call
 # sites to ``pathlib.Path`` would require rewriting every coupled
 # test in lockstep — out of scope for the use-pathlib pass.
-"roles/sys-ctl-rpr-container-soft/files/python/script.py" = ["PTH"]
+"roles/svc-ctl-rpr-container-soft/files/python/script.py" = ["PTH"]
 
 # BLE001 (flake8-blind-except) ratchet.
 # Broad `except Exception:` is now selected project-wide so NEW code is

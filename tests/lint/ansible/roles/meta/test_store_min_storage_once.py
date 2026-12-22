@@ -7,20 +7,13 @@ from unittest.mock import patch
 
 from humanfriendly import parse_size
 
-from plugins.filter.libretranslate_store import libretranslate_unselected
 from utils.cache import hosts
-from utils.cache.artefacts import (
-    ARGOS_NET,
-    checked,
-    records,
-    store_bytes,
-    unpacked_bytes,
-)
+from utils.cache.artefacts import ARGOS_NET
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_META_SERVICES
+from utils.storage.constrained import STORE_ROLE
+from utils.update.models.rewrite import STORE_SERVICE, store_floor
 
-STORE_ROLE = "svc-ai-models"
-STORE_SERVICE = "models"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 ARGOS_UPSTREAM = f"https://{ARGOS_NET}/"
 
@@ -37,12 +30,7 @@ def _min_storage(role_dir: Path) -> dict[str, int]:
 
 
 def _findings(roles_dir: Path) -> list[str]:
-    kept = {
-        record["name"]
-        for record in libretranslate_unselected(list(records("").values()))
-    }
-    seeded = [artefact for artefact in checked() if artefact.name in kept]
-    need = store_bytes(seeded) + unpacked_bytes(seeded)
+    need = store_floor()
     declared = _min_storage(roles_dir / STORE_ROLE).get(STORE_SERVICE)
     drift = (
         f"{STORE_ROLE}: services.{STORE_SERVICE}.min_storage is {declared}, "

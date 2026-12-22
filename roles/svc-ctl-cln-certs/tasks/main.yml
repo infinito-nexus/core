@@ -1,0 +1,6 @@
+---
+- include_tasks: 00_core.yml
+  when:
+    - run_once_svc_ctl_cln_certs is not defined
+    - lookup('service', 'svc-ctl-cln-certs').required
+    - (CLEANUP | bool) and not (RESET | bool)

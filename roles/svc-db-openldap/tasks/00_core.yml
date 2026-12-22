@@ -224,25 +224,25 @@
   block:
     - name: "⏱️ Load the RBAC sync timer that seeds mailboxes of runtime accounts"
       ansible.builtin.include_role:
-        name: sys-ctl-mtn-rbac-sync
-      when: run_once_sys_ctl_mtn_rbac_sync is not defined
+        name: svc-ctl-mtn-rbac-sync # nocheck: services-declared-load -- only under OPENLDAP_EMAIL_MAILBOX
+      when: run_once_svc_ctl_mtn_rbac_sync is not defined
 
     - name: "👂 Load the mailbox watch that seeds runtime accounts as OpenLDAP stores them"
       ansible.builtin.include_role:
-        name: sys-ctl-mtn-mailbox-watch
-      when: run_once_sys_ctl_mtn_mailbox_watch is not defined
+        name: svc-ctl-mtn-mailbox-watch # nocheck: services-declared-load -- only under OPENLDAP_EMAIL_MAILBOX
+      when: run_once_svc_ctl_mtn_mailbox_watch is not defined
 
 - name: "🧹 Stop seeding mailboxes under the external policy"
   when: not (OPENLDAP_EMAIL_MAILBOX | bool)
   block:
     - name: "🧹 Stop the RBAC sync timer from seeding mailboxes"
       ansible.builtin.include_role:
-        name: sys-ctl-mtn-rbac-sync
+        name: svc-ctl-mtn-rbac-sync
         tasks_from: mailbox.yml
       vars:
         rbac_sync_mailbox_enabled: false
 
     - name: "🧹 Retire the mailbox watch"
       ansible.builtin.include_role:
-        name: sys-ctl-mtn-mailbox-watch
+        name: svc-ctl-mtn-mailbox-watch
         tasks_from: retire.yml

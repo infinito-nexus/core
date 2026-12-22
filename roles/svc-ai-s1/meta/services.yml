@@ -22,7 +22,6 @@ s1:
   gpu: true
   flavor: laya
   laya:
-    repo: convaiinnovations/laya
     checkpoints:
       - name: english
         subfolder: ""
@@ -31,7 +30,6 @@ s1:
   jeff:
     repository: https://github.com/logan-markewich/jeff.git
     ref: 34b32f99a727c47b679adde33f4702a001e02979 # nocheck: rolling -- commit pin following the default branch tip, no release tag contains it
-    model_repo: knowledgator/gliformer-large-v1
   healthcheck:
     flavor: http_status
     path: health

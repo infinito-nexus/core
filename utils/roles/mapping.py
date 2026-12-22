@@ -180,6 +180,7 @@ ROLE_FILE_META_CSP = "meta/csp.yml"
 ROLE_FILE_META_DOMAINS = "meta/domains.yml"
 ROLE_FILE_META_NETWORKS = "meta/networks.yml"
 ROLE_FILE_META_MCP = "meta/mcp.yml"
+ROLE_FILE_META_MODELS = "meta/models.yml"
 ROLE_FILE_META_RBAC = "meta/rbac.yml"
 ROLE_FILE_META_VOLUMES = "meta/volumes.yml"
 ROLE_FILE_META_SECRETS = "meta/secrets.yml"
@@ -189,6 +190,7 @@ ROLE_FILE_META_USERS = "meta/users.yml"
 ROLE_FILE_META_ACCOUNT = "meta/account.yml"
 ROLE_FILE_META_FORMS = "meta/forms.yml"
 ROLE_FILE_META_TESTS = "meta/tests.yml"
+ROLE_FILE_META_ROUTES = "meta/routes.yml"
 
 ROLE_DIR_META_ADDONS = "meta/addons"
 
@@ -378,6 +380,17 @@ ROLE_FILES: dict[str, dict[str, object]] = {
             *_all(allowed=False),
         ],
     },
+    ROLE_FILE_META_MODELS: {
+        "description": (
+            "Identity of every AI or ML model the role uses: kind, purpose, "
+            "version, hardware requirements, rank and the provider, repository "
+            "or registry id; the file pins stay in ``meta/networks.yml``."
+        ),
+        "types": [
+            {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},
+            *_all(allowed=False),
+        ],
+    },
     ROLE_FILE_META_USERS: {
         "description": (
             "Reserved-username declarations consumed by the user-management layer."
@@ -401,6 +414,18 @@ ROLE_FILES: dict[str, dict[str, object]] = {
             "page path, per field the inventory source, the mode (enforced or "
             "seeded) and the input selector. The SPOT both the convergence and "
             "the in-app lock read."
+        ),
+        "types": [
+            {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},
+            *_all(allowed=False),
+        ],
+    },
+    ROLE_FILE_META_ROUTES: {
+        "description": (
+            "Access class per route and per published port: the trust level "
+            "the edge demands of a source address before it serves a location "
+            "or the swarm guard admits a port. Every path no route covers is "
+            "public."
         ),
         "types": [
             {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},

@@ -72,7 +72,9 @@
     front_proxy_domain_conf_dst_resolved: "{{ lookup('nginx', 'files.domain', front_proxy_domain) }}"
     front_proxy_probe:
       url: "{{ lookup('tls', front_proxy_domain, 'url.base') | replace('://*.', '://' ~ front_proxy_wildcard_probe_label ~ '.') }}"
-      status_codes: "{{ lookup('applications') | accepted_status_codes(front_proxy_application_id, lookup('tls', front_proxy_domain, 'domain')) }}"
+      status_codes: >-
+        {{ lookup('applications') | accepted_status_codes(front_proxy_application_id, lookup('tls', front_proxy_domain, 'domain'))
+           | union([] if lookup('access_classes').public.any else [403]) }}
     front_proxy_probe_url: "{{ front_proxy_probe.url }}"
     front_proxy_status_codes: "{{ front_proxy_probe.status_codes }}"
     front_proxy_application_template: "{{ front_proxy_application_id | abs_role_path_by_application_id }}/templates/proxy.conf.j2"

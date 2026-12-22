@@ -233,14 +233,7 @@ class TestAiRemoteAliases(unittest.TestCase):
         cls.template = load_yaml(_AI_VARS)["AI_REMOTE_ALIASES"]
 
     def _render(self, enabled):
-        models = self.models
-
         def lookup(kind, *terms):
-            if kind == "config":
-                self.assertEqual(
-                    terms, ("svc-ai-litellm", "services.litellm.remote_models")
-                )
-                return models
             if kind == "api_enabled":
                 return terms[0] in enabled
             raise AssertionError(f"unexpected lookup({kind!r}, {terms!r})")
@@ -251,7 +244,10 @@ class TestAiRemoteAliases(unittest.TestCase):
         )
         return ast.literal_eval(
             env.from_string(self.template).render(
-                lookup=lookup, AI_MOCK_PROVIDER="mock", AI_FREELLMAPI_MODELS=[]
+                lookup=lookup,
+                AI_MOCK_PROVIDER="mock",
+                AI_FREELLMAPI_MODELS=[],
+                AI_REMOTE_MODELS=self.models,
             )
         )
 

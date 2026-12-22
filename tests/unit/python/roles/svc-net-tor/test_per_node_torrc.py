@@ -17,6 +17,8 @@ ROLE = PROJECT_ROOT / "roles/svc-net-tor"
 VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 CORE = load_yaml_any(str(ROLE / "tasks/00_core.yml"), default_if_missing=[])
 SWARM = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/18_swarm.yml"))
+NETWORKS = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/08_networks.yml"))
+ACCESS = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/09_access.yml"))
 APPLICATIONS = {
     "svc-net-tor": {
         "services": load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES)),
@@ -42,7 +44,15 @@ HOSTVARS = {
     }
     for node, bridge in BRIDGES.items()
 }
-HIDDEN_PORTS = [{"onion_port": 80, "target": "openresty:80"}]
+OPENRESTY_PORTS = load_yaml_any(
+    str(PROJECT_ROOT / "roles/svc-prx-openresty" / ROLE_FILE_META_SERVICES)
+)["openresty"]["ports"]
+WEB_PORT = OPENRESTY_PORTS["public"]["http"]
+ONION_LISTENER = OPENRESTY_PORTS["local"]["http_onion"]
+HIDDEN_PORTS = [
+    {"onion_port": WEB_PORT, "target": f"openresty:{WEB_PORT}"},
+    {"onion_port": 22, "target": "127.0.0.1:22"},
+]
 
 
 def evaluate(expression: str, **variables):
@@ -50,6 +60,7 @@ def evaluate(expression: str, **variables):
     environment.filters["intersect"] = lambda left, right: [
         item for item in left if item in right
     ]
+    environment.filters["bool"] = bool
     return environment.from_string(expression).render(**variables)
 
 
@@ -113,6 +124,11 @@ def torrc(
         The rendered torrc.
     """
     play = play_context(node, renderer, swarm)
+    backend = evaluate(
+        NETWORKS["NETWORK_TOR_HS_BACKEND_HOST"],
+        **play,
+        NETWORK_LOOPBACK_IPV4=NETWORKS["NETWORK_LOOPBACK_IPV4"],
+    )
     return render(
         "torrc.j2",
         route,
@@ -122,8 +138,16 @@ def torrc(
         TOR_NODE_BRIDGE=evaluate(VARS["TOR_NODE_BRIDGE"], **play),
         TOR_ROUTER_NODES=play["TOR_ROUTER_NODES"],
         TOR_NODE_ROUTES=node_routes(node, renderer, swarm, route),
-        TOR_HS_BACKEND_HOST=evaluate(VARS["TOR_HS_BACKEND_HOST"], **play),
+        NETWORK_TOR_HS_BACKEND_HOST=backend,
         TOR_ONION_EXTRA_PORTS=HIDDEN_PORTS,
+        TOR_ONION_WEB_PORT=WEB_PORT,
+        ACCESS_ONION_TARGET=evaluate(
+            ACCESS["ACCESS_ONION_TARGET"],
+            IS_SWARM_MODE=swarm,
+            NETWORK_TOR_HS_BACKEND_HOST=backend,
+            NETWORK_LOOPBACK_IPV4=NETWORKS["NETWORK_LOOPBACK_IPV4"],
+            ACCESS_ONION_PORT=ONION_LISTENER,
+        ),
         tor_node=node,
         STACK_HOST=play["STACK_HOST"],
     )
@@ -159,8 +183,18 @@ class TestPerNodeTorrc(unittest.TestCase):
 
     def test_the_hidden_service_forwards_to_the_stack_host(self) -> None:
         self.assertIn(
-            "HiddenServicePort 80 10.0.0.1:80\n",
+            f"HiddenServicePort {WEB_PORT} 10.0.0.1:{ONION_LISTENER}\n",
             torrc("manager-1", renderer="manager-2"),
+        )
+
+    def test_only_the_web_port_dials_the_onion_listener(self) -> None:
+        rendered = torrc("manager-1")
+        self.assertIn(
+            f"HiddenServicePort {WEB_PORT} 10.0.0.1:{ONION_LISTENER}\n", rendered
+        )
+        self.assertIn("HiddenServicePort 22 10.0.0.1:22\n", rendered)
+        self.assertNotIn(
+            f"HiddenServicePort {WEB_PORT} 10.0.0.1:{WEB_PORT}\n", rendered
         )
 
     def test_egress_listeners_render_only_where_the_router_runs(self) -> None:
@@ -174,7 +208,9 @@ class TestPerNodeTorrc(unittest.TestCase):
         rendered = torrc("manager-1", renderer="manager-1", swarm=False)
         self.assertIn("SocksPort 172.17.0.1:9050\n", rendered)
         self.assertIn("TransPort 172.17.0.1:9040\n", rendered)
-        self.assertIn("HiddenServicePort 80 172.17.0.1:80\n", rendered)
+        self.assertIn(
+            f"HiddenServicePort {WEB_PORT} 127.0.0.1:{ONION_LISTENER}\n", rendered
+        )
 
 
 if __name__ == "__main__":

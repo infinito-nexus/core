@@ -21,7 +21,7 @@ from .test_mirror import _block
 HLTH_RUNTIME = (
     PROJECT_ROOT / "roles" / "web-app-docs" / "files" / "test" / "hlth_runtime.py"
 )
-ROLE = "sys-ctl-hlth-runtime"
+ROLE = "svc-ctl-hlth-runtime"
 
 
 @functools.cache

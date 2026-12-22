@@ -8,8 +8,8 @@
     - sys-svc-container
     - sys-lock
     - user-backup
-    - sys-ctl-alm-compose
-    - sys-ctl-cln-bkps
+    - svc-ctl-alm-compose
+    - svc-ctl-cln-bkps
   loop_control:
     loop_var: svc_bkp_volume_2_local_dependency
 

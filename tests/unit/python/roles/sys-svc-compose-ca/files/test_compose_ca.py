@@ -36,6 +36,12 @@ def _flushed_shells(*topics: str) -> list[str]:
     ]
 
 
+def _probe_network(cmd: list[str]) -> str | None:
+    if "--network" not in cmd:
+        return None
+    return cmd[cmd.index("--network") + 1]
+
+
 def _load_module(rel_path: str, name: str):
     path = PROJECT_ROOT / rel_path
     spec = importlib.util.spec_from_file_location(name, str(path))
@@ -425,10 +431,10 @@ class TestComposeCaInject(unittest.TestCase):
 
         def fake_run(cmd, *, cwd, env, timeout=None, capture=True):
             self.assertEqual(
-                cmd[:6],
-                ["docker", "run", "--rm", "--entrypoint", "/bin/sh", "img:1"],
+                cmd[:5], ["docker", "run", "--rm", "--entrypoint", "/bin/sh"]
             )
-            self.assertEqual(cmd[6:], ["-c", "exit 0"])
+            self.assertEqual(cmd[-3:], ["img:1", "-c", "exit 0"])
+            self.assertEqual("none", _probe_network(cmd))
             return 0, "", ""
 
         with patch.object(self.m, "run", side_effect=fake_run):
@@ -935,12 +941,14 @@ class TestComposeCaInject(unittest.TestCase):
                     )
                     return 0, json_out, ""
 
-                if cmd[:6] == [
+                if cmd[:8] == [
                     "docker",
                     "run",
                     "--rm",
                     "--entrypoint",
                     "/bin/sh",
+                    "--network",
+                    "none",
                     "myimage:latest",
                 ]:
                     return 0, "", ""
@@ -1273,12 +1281,14 @@ class TestComposeCaInject(unittest.TestCase):
                     )
                     return 0, json_out, ""
 
-                if cmd[:6] == [
+                if cmd[:8] == [
                     "docker",
                     "run",
                     "--rm",
                     "--entrypoint",
                     "/bin/sh",
+                    "--network",
+                    "none",
                     "myimage:latest",
                 ]:
                     return 0, "", ""

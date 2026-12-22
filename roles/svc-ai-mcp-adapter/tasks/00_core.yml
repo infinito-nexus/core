@@ -1,6 +1,12 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛑 Cap the journal retention of the adapter's audit records"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-journalctl/tasks/utils/retention_cap.yml') }}"
+  vars:
+    journal_retention_cap_sec: "{{ AI_AUDIT_RETENTION_SEC }}"
+    journal_retention_subject: the adapter's audit records
+
 - name: "📦 Stage the adapter build context on the stack host and swarm peers"
   ansible.builtin.include_tasks: instance.yml
   vars:

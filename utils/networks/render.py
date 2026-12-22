@@ -68,11 +68,15 @@ from utils.networks.attachments import (
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 
 BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
+BRIDGE_NAME_OPTION = "com.docker.network.bridge.name"
+OWN_GATEWAY_PRIORITY = 100
 BRIDGE_GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
 ISOLATED_GATEWAY_MODE = "isolated"
 
 __all__ = [
     "BRIDGE_MTU_OPTION",
+    "BRIDGE_NAME_OPTION",
+    "OWN_GATEWAY_PRIORITY",
     "_coerce_bool",
     "_compute_attachments",
     "_is_consumer",
@@ -151,17 +155,24 @@ def compute_external_network_roles(
     return roles
 
 
-def _bridge_mtu_lines(bridge_mtu: int | None) -> list[str]:
+def _bridge_mtu_lines(bridge_mtu: int | None, bridge_name: str = "") -> list[str]:
     """
     Args:
         bridge_mtu: MTU of the bridge network being rendered, or None.
+        bridge_name: kernel name of its bridge interface, or ``""`` to leave
+            the name to Docker.
 
     Returns:
-        Its ``driver_opts`` lines, or none when ``bridge_mtu`` is None.
+        Its ``driver_opts`` lines, or none when neither is set.
     """
-    if bridge_mtu is None:
+    options = []
+    if bridge_mtu is not None:
+        options.append(f'      {BRIDGE_MTU_OPTION}: "{bridge_mtu}"')
+    if bridge_name:
+        options.append(f'      {BRIDGE_NAME_OPTION}: "{bridge_name}"')
+    if not options:
         return []
-    return ["    driver_opts:", f'      {BRIDGE_MTU_OPTION}: "{bridge_mtu}"']
+    return ["    driver_opts:", *options]
 
 
 def _close_networks(
@@ -204,6 +215,23 @@ def _close_networks(
     return "\n".join(lines) + "\n"
 
 
+def _refuse_gateway_elsewhere(application_id: str, default_gateway: bool) -> None:
+    if default_gateway:
+        raise ValueError(
+            f"{application_id}: a service that must route out through the "
+            "role's default network joins other networks without it"
+        )
+
+
+def _refuse_shared_net_gateway(application_id: str, pinned: bool) -> None:
+    if pinned:
+        raise ValueError(
+            f"{application_id}: a shared_net provider carries its subnet on its "
+            "entity network, so pinning its default network routes it out "
+            "beside the scope"
+        )
+
+
 def _check_internal_name(name: str) -> None:
     if not name or name == "default" or not name.replace("-", "").isalnum():
         raise ValueError(f"no valid internal network name: {name!r}")
@@ -222,6 +250,7 @@ def render_compose_networks(
     internal: tuple[str, ...] = (),
     internal_only: bool = False,
     bridge_mtu: int | None = None,
+    bridge_name: str = "",
 ) -> str:
     """
     Args:
@@ -240,9 +269,15 @@ def render_compose_networks(
         bridge_mtu: MTU every bridge network carries, ``default`` and
             ``internal`` alike, the nested daemon's MTU under
             Docker-in-Docker; None leaves Docker's 1500.
+        bridge_name: kernel name of the role's own compose bridge, its
+            ``default`` network; ``""`` leaves the name to Docker.
 
     Returns:
         The top-level ``networks:`` block, or ``""`` when it holds none.
+
+    Raises:
+        ValueError: ``bridge_name`` for a role that is its own shared_net
+            provider.
     """
     if node_local:
         deployment_mode = "compose"
@@ -267,6 +302,9 @@ def render_compose_networks(
     own_entity = entity_name(application_id)
     is_own_shared_net_provider = (
         _shared_network_key(attachments, own_entity, entity_name) == own_entity
+    )
+    _refuse_shared_net_gateway(
+        application_id, bool(bridge_name) and is_own_shared_net_provider
     )
     if not _drops_default(application_id, attachments, lookup_database):
         lines.append("  default:")
@@ -297,7 +335,7 @@ def render_compose_networks(
                     lines.append("      driver: default")
                     lines.append("      config:")
                     lines.append(f"        - subnet: {subnet}")
-            lines.extend(_bridge_mtu_lines(bridge_mtu))
+            lines.extend(_bridge_mtu_lines(bridge_mtu, bridge_name))
 
     return _close_networks(
         lines, tuple(internal), deployment_mode, swarm_encrypted, bridge_mtu
@@ -321,6 +359,7 @@ def render_container_networks(
     serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
     reach: tuple[str, ...] = (),
+    default_gateway: bool = False,
 ) -> str:
     """
     Args:
@@ -346,17 +385,26 @@ def render_container_networks(
             joins each role network named like one of them, so it reaches a
             provider by its service name. Hosts naming no role network are
             reached through ``default``.
+        default_gateway: route the service out only through the role's
+            default network, with ``gw_priority`` above every other network
+            it joins.
 
     Returns:
         The per-service ``networks:`` attachment, or ``""`` for none.
+
+    Raises:
+        ValueError: ``default_gateway`` for a service that joins a network
+            with a route out but not the role's default network, or for a
+            role that is its own shared_net provider.
     """
+    gateway = [f"    gw_priority: {OWN_GATEWAY_PRIORITY}"] if default_gateway else []
     if node_local:
         deployment_mode = "compose"
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]
         if egress:
-            lines.append("  default: {}")
+            lines.extend(["  default:", *gateway] if gateway else ["  default: {}"])
             if reach:
                 attachments, _ = _compute_attachments(
                     registry,
@@ -376,6 +424,13 @@ def render_container_networks(
         return "\n" + "\n".join(lines)
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
+    )
+    _refuse_shared_net_gateway(
+        application_id,
+        default_gateway
+        and _own_shared_net_provider(
+            attachments, entity_name(application_id), entity_name
+        ),
     )
     if aliases:
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
@@ -408,15 +463,18 @@ def render_container_networks(
     if own_network_only:
         if len(lines) == 1:
             return ""
+        _refuse_gateway_elsewhere(application_id, default_gateway)
         return "\n" + "\n".join(lines)
 
-    if not _drops_default(application_id, attachments, lookup_database):
+    if _drops_default(application_id, attachments, lookup_database):
+        if len(lines) > 1:
+            _refuse_gateway_elsewhere(application_id, default_gateway)
+    else:
+        lines.append("  default:")
+        lines.extend(gateway)
         if default_aliases:
-            lines.append("  default:")
             lines.append("    aliases:")
             lines.extend(f"      - {alias}" for alias in default_aliases)
-        else:
-            lines.append("  default:")
 
     if len(lines) == 1:
         return ""

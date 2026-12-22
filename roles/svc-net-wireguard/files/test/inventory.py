@@ -1,7 +1,7 @@
 """Write the inventory of the svc-net-wireguard CLI test.
 
 Usage:
-  python inventory.py <layout> <work_dir> <mesh_role> <member>=<host>...
+  python inventory.py <layout> <work_dir> <mesh_role> [provider=<file>] <member>=<host>...
 
 Args:
   layout: YAML file declaring the meshes and which member joins which; an
@@ -9,6 +9,8 @@ Args:
     `roaming` lists the members marked roaming.
   work_dir: directory that receives devices.yml and host_vars/.
   mesh_role: role whose networks.meshes puts each host into its meshes.
+  provider=file: YAML file whose `member` gets the provider profile `profile`
+    as networks.provider and `credentials` as its secrets.credentials.
   member=host: the container that plays each member of the layout.
 """
 
@@ -20,6 +22,7 @@ from pathlib import Path
 from utils.cache.yaml import dump_yaml, load_yaml
 
 APPLICATION_ID = "svc-net-wireguard"
+PROVIDER_ARGUMENT = "provider"
 
 
 def host_vars(
@@ -60,6 +63,20 @@ def host_vars(
     }
 
 
+def with_provider(document: dict, provider: dict) -> dict:
+    """Args:
+        document: the host_vars mapping ``host_vars`` built.
+        provider: the provider file, holding ``profile`` and ``credentials``.
+
+    Returns:
+        The same mapping, the profile under networks.provider.
+    """
+    own = document["applications"][APPLICATION_ID]
+    own["networks"]["provider"] = provider["profile"]
+    own["secrets"] = {"credentials": provider["credentials"]}
+    return document
+
+
 def devices(hosts: list[str], mesh_role: str) -> dict:
     """The inventory putting every test host into both groups.
 
@@ -84,21 +101,24 @@ def main(argv: list[str]) -> int:
     layout_path, work_dir, mesh_role, *pairs = argv
     layout = load_yaml(layout_path)
     hosts = dict(pair.split("=", 1) for pair in pairs)
+    provider = (
+        load_yaml(hosts.pop(PROVIDER_ARGUMENT)) if PROVIDER_ARGUMENT in hosts else {}
+    )
     hub = hosts[layout["hub"]] if "hub" in layout else ""
     roaming = set(layout["roaming"]) if "roaming" in layout else set()
     work = Path(work_dir)
     for member, host in hosts.items():
-        dump_yaml(
-            work / "host_vars" / f"{host}.yml",
-            host_vars(
-                host,
-                layout["meshes"],
-                layout["members"][member],
-                mesh_role,
-                hub,
-                member in roaming,
-            ),
+        document = host_vars(
+            host,
+            layout["meshes"],
+            layout["members"][member],
+            mesh_role,
+            hub,
+            member in roaming,
         )
+        if provider and provider["member"] == member:
+            document = with_provider(document, provider)
+        dump_yaml(work / "host_vars" / f"{host}.yml", document)
     dump_yaml(work / "devices.yml", devices(list(hosts.values()), mesh_role))
     return 0
 

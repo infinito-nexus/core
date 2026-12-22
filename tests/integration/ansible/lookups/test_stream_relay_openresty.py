@@ -205,6 +205,7 @@ def _compose(applications: dict, mode: str) -> str:
         OPENRESTY_LUA_PROMETHEUS_URL_COUNTER="counter",
         OPENRESTY_LUA_PROMETHEUS_URL_KEYS="keys",
         OPENRESTY_CONTAINER="openresty",
+        OPENRESTY_ONION_PORTS=[],
         WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE=4096,
         **variables,
     )
@@ -222,9 +223,13 @@ def _ports_through_templar(applications: dict, mode: str) -> str:
     """
     source = read_text(str(PROJECT_ROOT / COMPOSE_TEMPLATE))
     start = source.index("{{ lookup('container_ports',")
-    end = source.index("}}", source.index("*query('stream_relay_ports')")) + 2
+    end = source.index("}}", source.index("query('stream_relay_ports')")) + 2
     templar = Templar(
-        loader=DataLoader(), variables=_variables(applications, mode, PROXY)
+        loader=DataLoader(),
+        variables={
+            **_variables(applications, mode, PROXY),
+            "OPENRESTY_ONION_PORTS": [],
+        },
     )
     return templar.template(_trust_as_template(source[start:end]))
 

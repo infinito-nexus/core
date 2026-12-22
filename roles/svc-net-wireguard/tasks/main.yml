@@ -13,3 +13,9 @@
     - not (WIREGUARD_MESHLESS_COMPOSE_HOST | bool)
   vars:
     application_id: svc-net-wireguard
+
+- name: "🧹 Remove the provider tunnel and its killswitch"
+  ansible.builtin.include_tasks: 03_provider_absent.yml
+  when: not WIREGUARD_PROVIDER_ENABLED | bool
+  vars:
+    application_id: svc-net-wireguard

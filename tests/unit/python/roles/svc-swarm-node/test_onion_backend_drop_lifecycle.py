@@ -26,6 +26,7 @@ from typing import TYPE_CHECKING, Any
 import jinja2
 from jinja2.nativetypes import NativeEnvironment
 
+from plugins.filter.access_edge import FilterModule as AccessEdge
 from plugins.filter.swarm_ingress_guard import FilterModule as SwarmIngressGuard
 from plugins.lookup import tor_ports
 from plugins.lookup.container_ports import LookupModule as ContainerPorts
@@ -42,6 +43,14 @@ TEMPLATE = ROLE / "templates" / "nftables.conf.j2"
 REFRESH = ROLE / "tasks" / "utils" / "ingress_guard" / "refresh.yml"
 JOIN = ROLE / "tasks" / "00_core" / "ingress_guard.yml"
 SWARM = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "18_swarm.yml"))
+ACCESS = load_yaml_any(str(PROJECT_ROOT / "group_vars" / "all" / "09_access.yml"))
+ACCESS_SOURCES = {
+    "any": ["0.0.0.0/0", "::/0"],
+    "mesh": ["10.100.0.0/16"],
+    "lan": [],
+    "docker": [],
+    "tor": [],
+}
 DROP = 'iifname != "lo" fib daddr type local tcp dport @onion_backends_tcp drop'
 STACK_HOST = "mgr-01"
 GROUPS = {
@@ -108,6 +117,8 @@ def lookup_on(host: str) -> Callable[..., Any]:
     def lookup(name: str, *terms: object, **kwargs: object) -> object:
         if name == "applications":
             return view
+        if name == "access_sources":
+            return ACCESS_SOURCES
         if name != "tor_ports":
             raise AssertionError(f"unexpected lookup {name!r}")
         with mock.patch.object(tor_ports, "lookup_loader") as loader:
@@ -122,6 +133,7 @@ def lookup_on(host: str) -> Callable[..., Any]:
 def native() -> NativeEnvironment:
     environment = NativeEnvironment(undefined=jinja2.StrictUndefined)
     environment.filters.update(SwarmIngressGuard().filters())
+    environment.filters.update(AccessEdge().filters())
     environment.filters["bool"] = bool
     environment.filters["to_json"] = json.dumps
     environment.filters["hash"] = lambda text, algorithm: hashlib.new(
@@ -150,11 +162,18 @@ class PlayVars(Mapping):
         self._environment = native()
         self._values: dict[str, Any] = {
             **SWARM,
+            "ACCESS_CLASSES": ACCESS["ACCESS_CLASSES"],
+            "ACCESS_EDGE_HOST": STACK_HOST,
+            "ACCESS_ONION_ENABLED": False,
             "STACK_HOST": STACK_HOST,
             "inventory_hostname": host,
             "group_names": GROUPS[host],
             "hostvars": {
-                name: {**facts.get(name, {}), "group_names": groups}
+                name: {
+                    **facts.get(name, {}),
+                    "group_names": groups,
+                    "ACCESS_CLASSES": ACCESS["ACCESS_CLASSES"],
+                }
                 for name, groups in GROUPS.items()
             },
             "swarm_ingress_read": {"stdout_lines": read},

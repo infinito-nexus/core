@@ -25,6 +25,9 @@ from utils.templating.vars import resolve_var as resolve_var
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+BRIDGE_VARIABLE = "container_bridge_name"
+NOT_SCOPED = ""
+
 
 @dataclass(frozen=True)
 class NetworkLookupContext:
@@ -81,4 +84,18 @@ def build_context(
         registry=build_service_registry_from_applications(applications),
         lookup_config=_lookup_config,
         lookup_database=_lookup_database,
+    )
+
+
+def scope_bridge_name(ctx: NetworkLookupContext) -> str:
+    """Args:
+        ctx: the context :func:`build_context` returned.
+
+    Returns:
+        The rendering role's ``container_bridge_name``, ``NOT_SCOPED`` when
+        it is absent.
+    """
+    return str(
+        resolve_var(ctx.templar, ctx.vars.get(BRIDGE_VARIABLE, NOT_SCOPED))
+        or NOT_SCOPED
     )

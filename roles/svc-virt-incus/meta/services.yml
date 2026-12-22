@@ -28,7 +28,13 @@ incus:
   network:
     name: agentbr0
     ipv4: 192.168.243.1/24
+  instances: {} # nocheck: inventory-open-subtree  incus_instance_errors and incus_proxy_errors refuse malformed instances at deploy time
+  instance_network:
+    name: instbr0
+    ipv4: 192.168.244.1/24
+    nat: true
   agents:
+    enabled: true
     warm_pool: 1
     reserve:
       memory: 2GiB

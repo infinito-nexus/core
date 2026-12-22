@@ -18,6 +18,7 @@ REAL = (
     CORE,
     Path("roles/svc-stack/tasks/batch/serve.yml"),
     Path("tasks/utils/once/flag.yml"),
+    Path("group_vars/all/09_access.yml"),
     Path("group_vars/all/24_stack.yml"),
 )
 

@@ -30,6 +30,27 @@
     dest: "{{ [lookup('nginx', 'directories.configuration.global'), 'default_server.conf'] | path_join }}"
   notify: restart-openresty
 
+- name: "🌍 Render the IP-refusal page per language the core catalogs translate"
+  stack_host_template:
+    src: access_refused.html.j2
+    dest: "{{ [lookup('nginx', 'directories.data.html'), 'access-refused.' ~ access_refused_entry.key ~ '.html'] | path_join }}"
+    mode: "0644"
+  loop: "{{ lookup('i18n_catalogue', 'access_refused', 'roles/sys-svc-webserver-core/files/access_refused_i18n.yml') | dict2items }}"
+  loop_control:
+    loop_var: access_refused_entry
+    label: "{{ access_refused_entry.key }}"
+
+- name: "🌍 Render the IP-refusal page in the source language as the fallback"
+  stack_host_template:
+    src: access_refused.html.j2
+    dest: "{{ [lookup('nginx', 'directories.data.html'), 'access-refused.html'] | path_join }}"
+    mode: "0644"
+  vars:
+    access_refused_entry: "{{ lookup('i18n_catalogue', 'access_refused', 'roles/sys-svc-webserver-core/files/access_refused_i18n.yml', source_only=true) | dict2items | first }}"
+
+- name: "🧮 Render the access classification before any vhost references it"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-webserver-core/tasks/utils/access/conf.yml') }}"
+
 - name: 🚿 Flush OpenResty Base Setup
   meta: flush_handlers
 

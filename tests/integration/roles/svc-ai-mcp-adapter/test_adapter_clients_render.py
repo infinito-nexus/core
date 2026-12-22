@@ -1,5 +1,3 @@
-"""Every client ``mcp_servers`` hands a token authenticates at its rendered sidecar."""
-
 from __future__ import annotations
 
 import json
@@ -12,7 +10,7 @@ from ansible.template import Templar, trust_as_template
 
 from utils.cache.applications import get_application_defaults
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.cache.yaml import load_yaml_any
 from utils.domains.default_primary import default_domain_primary
 from utils.manager.credential_key import CREDENTIALS_KEY, SECRETS_KEY
 from utils.roles.applications.mcp import (
@@ -24,13 +22,13 @@ from utils.roles.applications.mcp_bearer import (
     adapter_environment,
     adapter_providers,
 )
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 _DOMAIN = default_domain_primary()
-_SIDECAR_LINES = re.compile(
-    r"^(?:\{% from .* import adapter_clients with context %\}"
-    r"|\s*\{\{ adapter_clients\(\) \}\})$",
-    re.MULTILINE,
+_INCLUDE = PROJECT_ROOT / "roles/svc-ai-mcp-adapter/templates/environment.yml.j2"
+_MODE = re.compile(r"^\{% set mcp_adapter_oidc = .+? %\}$", re.MULTILINE)
+_CLIENTS = re.compile(
+    r"^\s*ADAPTER_CLIENTS: \{\{ (.+?) \| to_json \| to_json", re.MULTILINE
 )
 
 
@@ -139,21 +137,26 @@ class TestAdapterClientsRender(unittest.TestCase):
 
         Returns:
             ``ADAPTER_BEARER`` as ``mcp_adapter_env`` hands it to the adapter's
-            ``adapter.env`` and ``ADAPTER_CLIENTS`` as its compose renders it,
-            its ``vars/main.yml`` in scope.
+            ``adapter.env``, the ``ADAPTER_CLIENTS`` the shared include renders
+            for it, and whether it runs in ``oidc`` mode, its ``vars/main.yml``
+            in scope.
         """
         role = PROJECT_ROOT / "roles" / provider
-        lines = _SIDECAR_LINES.findall(read_text(str(role / ROLE_FILE_TEMPL_COMPOSE)))
-        source = "\n".join(line.strip() for line in lines)
-        rendered = load_yaml_str(
-            cls._render(source, provider, _loaded(role / ROLE_FILE_VARS_MAIN))
+        include = read_text(str(_INCLUDE))
+        (mode,) = _MODE.findall(include)
+        (clients,) = _CLIENTS.findall(include)
+        source = (
+            f"{mode}{{{{ {{'clients': {clients}, "
+            f"'oidc': mcp_adapter_oidc}} | to_json }}}}"
         )
         return {
+            **json.loads(
+                cls._render(source, provider, _loaded(role / ROLE_FILE_VARS_MAIN))
+            ),
             "base": cls._render(
                 "{{ lookup('mcp_adapter_env', application_id).ADAPTER_BEARER }}",
                 provider,
             ),
-            "clients": json.loads(rendered["ADAPTER_CLIENTS"]),
         }
 
     def _handed(self, consumer: str) -> dict[str, str]:
@@ -194,6 +197,10 @@ class TestAdapterClientsRender(unittest.TestCase):
             for consumer in self.consumers
             for provider, token in self._handed(consumer).items()
             if provider in self.sidecars
+            and (
+                not self.sidecars[provider]["oidc"]
+                or consumer in self.sidecars[provider]["clients"]
+            )
         ]
         probe = self._probe()
         self.assertTrue(probe["runs"])
@@ -208,6 +215,7 @@ class TestAdapterClientsRender(unittest.TestCase):
                 ),
             )
             for provider in self.providers
+            if not self.sidecars[provider]["oidc"]
         ]
         self.assertTrue(pairs, "no client selects an adapter-fronted provider")
         for consumer, provider, token in pairs:
@@ -215,7 +223,7 @@ class TestAdapterClientsRender(unittest.TestCase):
             with self.subTest(consumer=consumer, provider=provider):
                 self.assertEqual(
                     consumer,
-                    auth.authorize_client(
+                    auth.authorize_consumer(
                         sidecar["base"], sidecar["clients"], f"Bearer {token}"
                     ),
                 )
@@ -224,14 +232,15 @@ class TestAdapterClientsRender(unittest.TestCase):
         selected = {consumer: self._handed(consumer) for consumer in self.consumers}
         probe = self._probe()
         for provider, sidecar in self.sidecars.items():
+            selecting = [c for c, ids in selected.items() if provider in ids]
             with self.subTest(provider=provider):
-                self.assertEqual(
-                    sorted(
-                        [c for c, ids in selected.items() if provider in ids]
-                        + [probe["role"]]
-                    ),
-                    sidecar["clients"],
-                )
+                if sidecar["oidc"]:
+                    self.assertLessEqual(set(sidecar["clients"]), set(selecting))
+                    self.assertNotIn(probe["role"], sidecar["clients"])
+                else:
+                    self.assertEqual(
+                        sorted([*selecting, probe["role"]]), sidecar["clients"]
+                    )
 
 
 if __name__ == "__main__":

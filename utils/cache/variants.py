@@ -9,7 +9,7 @@ import copy
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
-from utils.roles.applications.mcp import derive_mcp_presence
+from utils.roles.applications.mcp_presence import derive_mcp_presence
 from utils.roles.mapping import ROLE_FILE_META_VARIANTS
 
 from .base import _cache_key, _deep_merge, _resolve_roles_dir

@@ -42,6 +42,7 @@ ENTRY_SITES = (
 )
 BATCH_FACTS = frozenset(
     {
+        "front_proxy_access_rendered",
         "front_proxy_batch_vhosts",
         "front_proxy_deferred_probes",
         "front_proxy_deferred_stale",

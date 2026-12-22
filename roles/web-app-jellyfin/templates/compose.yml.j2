@@ -1,5 +1,4 @@
 {% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
-{% from 'roles/svc-ai-mcp-adapter/templates/clients.yml.j2' import adapter_clients with context %}
   {% set service_name = 'jellyfin' %}
   {{ service_name }}:
     {{ lookup('container_image', application_id, 'jellyfin') }}
@@ -34,12 +33,13 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    environment: # nocheck: compose-environment-from-env-file the adapter's secrets live in adapter.env; the keys left here are not secret, and ADAPTER_CONTRACT carries compose $$ escaping that an env_file would not unescape
-      ADAPTER_CONTRACT: {{ JELLYFIN_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
-      {{ adapter_clients() }}
-      ADAPTER_PORT: "{{ JELLYFIN_MCP_PORT }}"
-      ADAPTER_UPSTREAM_AUTH_HEADER: {{ JELLYFIN_MCP_UPSTREAM_AUTH_HEADER | to_json }}
-      ADAPTER_UPSTREAM_AUTH_FORMAT: {{ JELLYFIN_MCP_UPSTREAM_AUTH_FORMAT | to_json }}
+    {% set mcp_adapter = {
+         'ADAPTER_CONTRACT': JELLYFIN_MCP_CONTRACT,
+         'ADAPTER_PORT': JELLYFIN_MCP_PORT,
+         'ADAPTER_UPSTREAM_AUTH_HEADER': JELLYFIN_MCP_UPSTREAM_AUTH_HEADER,
+         'ADAPTER_UPSTREAM_AUTH_FORMAT': JELLYFIN_MCP_UPSTREAM_AUTH_FORMAT,
+       } %}
+    {% include 'roles/svc-ai-mcp-adapter/templates/environment.yml.j2' %}
     expose:
       - "{{ JELLYFIN_MCP_PORT }}"
     {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}

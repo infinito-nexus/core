@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from cli.administration.inventory.migrations import MIGRATIONS_RECORD
 from cli.administration.inventory.provision.services.disabler import (
     DISABLED_SERVICES_RECORD,
 )
@@ -71,7 +72,7 @@ def read_variables() -> set[str]:
         or ``| default(``, the names plugins read from the variables by name,
         the ``SYSTEM_EMAIL_<KEY>`` names and the provisioning records.
     """
-    names = declared_variables() | {DISABLED_SERVICES_RECORD}
+    names = declared_variables() | {DISABLED_SERVICES_RECORD, MIGRATIONS_RECORD}
     for path in iter_project_files(
         extensions=(".yml", ".yaml", ".j2"), exclude_tests=True
     ):

@@ -1,0 +1,11 @@
+---
+# Param: application_id  - role whose files/shell/garbage_collector.sh is installed; names the manifest entry
+# Param: garbage_collector_service_key  - services.<key> whose container the garbage collector acts on
+# Param: garbage_collector_container  - compose container name of that service, services.<key>.name of the caller
+# Param: garbage_collector_environment  - extra KEY: value pairs the role's garbage_collector.sh reads from garbage_collector.env
+# Param: compose_mode_force - optional per-role deploy mode (see sys-svc-compose); wins over DEPLOYMENT_MODE in garbage_collector.env
+- name: "🧹 Register the garbage collector of {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ctl-cln-apps/tasks/utils/register.yml') }}"
+  when:
+    - lookup('service', 'svc-ctl-cln-apps').required
+    - lookup('applications') | service_opt_outs('cln_apps', [application_id]) | length == 0

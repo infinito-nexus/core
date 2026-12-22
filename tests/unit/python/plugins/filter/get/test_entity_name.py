@@ -25,13 +25,13 @@ class TestGetEntityNameFilter(unittest.TestCase):
                     "svc": {"title": "Services", "invokable": True},
                 },
                 "util": {"dsk": {"dev": {"title": "Dev Utilities", "invokable": True}}},
-                "sys": {
+                "svc": {
+                    "db": {"title": "Databases", "invokable": True},
                     "ctl": {
                         "bkp": {"title": "Backup", "invokable": True},
                         "hlth": {"title": "Health", "invokable": True},
                     },
                 },
-                "svc": {"db": {"title": "Databases", "invokable": True}},
             }
         }
         dump_yaml(self.categories_file, categories)
@@ -61,12 +61,12 @@ class TestGetEntityNameFilter(unittest.TestCase):
 
     def test_entity_name_sys_bkp(self):
         self.assertEqual(
-            self.entity_name("sys-ctl-bkp-directory-validator"),
+            self.entity_name("svc-ctl-bkp-directory-validator"),
             "directory-validator",
         )
 
     def test_entity_name_sys_hlth(self):
-        self.assertEqual(self.entity_name("sys-ctl-hlth-btrfs"), "btrfs")
+        self.assertEqual(self.entity_name("svc-ctl-hlth-btrfs"), "btrfs")
 
     def test_no_category_match(self):
         self.assertEqual(self.entity_name("foobar-role"), "foobar-role")

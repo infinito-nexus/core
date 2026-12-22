@@ -25,10 +25,10 @@ Self-hosted System One decision service. It answers typed questions (`choice`, `
 | `users.s1` | system user the server runs as: `username` and `uid` from `meta/users.yml`, `gid` equal to `uid` unless overridden; the role hands the node-local model directory to it on every deploy, so a directory a root container filled before is taken over too |
 | `services.s1.model_alias` | alias the API accepts in a request's `model` field |
 | `services.s1.request_timeout` | seconds web-svc-translate waits for a routing answer; the gateway waits `services.litellm.router.decider_timeout` of svc-ai-litellm |
-| `services.s1.laya.repo` | Hugging Face bundle repository the `laya` flavor reads from the model store, pinned in `meta/networks.yml` |
+| `models.laya.repo` | Hugging Face bundle repository the `laya` flavor reads from the model store, declared in `meta/models.yml` and pinned in `meta/networks.yml` |
 | `services.s1.laya.checkpoints` | checkpoints the `laya` flavor preloads, each a `name` and the `subfolder` of the bundle it lives in, empty for the root |
 | `services.s1.jeff.ref` | upstream commit the `torch` and `onnx` flavors build from; upstream publishes no tags |
-| `services.s1.jeff.model_repo` | Hugging Face repository those flavors read from the model store, pinned in `meta/networks.yml` |
+| `models.gliformer-large-v1.repo` | Hugging Face repository those flavors read from the model store, declared in `meta/models.yml` and pinned in `meta/networks.yml` |
 | `secrets.credentials.api_key` | bearer key the server accepts |
 
 ## Limits that shape the caller

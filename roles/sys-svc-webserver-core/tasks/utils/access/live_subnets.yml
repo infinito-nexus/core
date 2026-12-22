@@ -1,0 +1,41 @@
+---
+- name: "🔎 Read the live docker_gwbridge and overlay subnets of the swarm"
+  ansible.builtin.shell: >-
+    container network inspect
+    --format '{{ "{{range .IPAM.Config}}{{.Subnet}} {{end}}" }}'
+    docker_gwbridge $(container network ls --quiet --filter driver=overlay)
+  register: access_live_subnets_probe
+  changed_when: false
+  check_mode: false
+  delegate_to: "{{ STACK_HOST }}"
+  when: IS_SWARM_MODE | bool
+
+- name: "🧮 Record the live swarm subnets for the access source docker"
+  ansible.builtin.set_fact:
+    ACCESS_DOCKER_LIVE_SUBNETS: >-
+      {{ (access_live_subnets_probe.stdout | split | select('match', '^[0-9A-Fa-f.:]+/[0-9]+$') | unique | list)
+         if IS_SWARM_MODE | bool else [] }}
+    ACCESS_GWBRIDGE_SUBNETS: >-
+      {{ (access_live_subnets_probe.stdout_lines[:1] | join(' ') | split | select('match', '^[0-9A-Fa-f.:]+/[0-9]+$') | list)
+         if IS_SWARM_MODE | bool else [] }}
+  changed_when: false
+
+- name: "📌 Record the live swarm subnets on the edge the access lookups read"
+  ansible.builtin.set_fact:
+    ACCESS_DOCKER_LIVE_SUBNETS: "{{ ACCESS_DOCKER_LIVE_SUBNETS }}"
+    ACCESS_GWBRIDGE_SUBNETS: "{{ ACCESS_GWBRIDGE_SUBNETS }}"
+  delegate_to: "{{ ACCESS_EDGE_HOST }}"
+  delegate_facts: true
+  changed_when: false
+  when: inventory_hostname != ACCESS_EDGE_HOST
+
+- name: "🚫 Refuse an onion listener without the docker_gwbridge subnet"
+  ansible.builtin.assert:
+    that: ACCESS_GWBRIDGE_SUBNETS | length > 0
+    fail_msg: >-
+      The edge counts a request as onion only when it arrives on docker_gwbridge,
+      and its subnet could not be read on {{ STACK_HOST }}.
+    quiet: true
+  when:
+    - IS_SWARM_MODE | bool
+    - ACCESS_ONION_ENABLED | bool

@@ -8,6 +8,6 @@
     tasks_from: list_or_shoot.yml
   vars:
     list_or_shoot_roles:
-      - sys-ctl-hlth-webserver
-      - sys-ctl-hlth-csp
+      - svc-ctl-hlth-webserver
+      - svc-ctl-hlth-csp
   when: SERVICE_LOADER_ROUTE_PENDING | bool

@@ -18,6 +18,7 @@ REAL = (
     Path("tasks/utils/load/entry.yml"),
     Path("tasks/utils/load/entry/first.yml"),
     Path("tasks/utils/load/entry/back.yml"),
+    Path("group_vars/all/09_access.yml"),
     Path("group_vars/all/24_stack.yml"),
     Path("roles/sys-service-loader/tasks/drain.yml"),
     Path("roles/sys-service-loader/tasks/list_or_shoot.yml"),

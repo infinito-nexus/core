@@ -13,7 +13,7 @@ This role unite your team with Mattermost, an open-source, self-hosted messaging
 - Single-container deployment via Docker Compose
 - PostgreSQL database (MySQL/MariaDB not supported since Mattermost v8+)
 - SSO via Keycloak using the GitLab OAuth2 provider (see note below)
-- **System Admin Reconcile:** [files/python/rbac_sync.py](./files/python/rbac_sync.py) grants `system_admin` to the members of the `administrator` role group and revokes it from every other human account except the platform administrator, through `mmctl --local roles`. It runs as a host hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer, so a member who has not signed in yet gets the role on the first run after the first sign-in.
+- **System Admin Reconcile:** [files/python/rbac_sync.py](./files/python/rbac_sync.py) grants `system_admin` to the members of the `administrator` role group and revokes it from every other human account except the platform administrator, through `mmctl --local roles`. It runs as a host hook of [svc-ctl-mtn-rbac-sync](../svc-ctl-mtn-rbac-sync/) at every deploy and on its timer, so a member who has not signed in yet gets the role on the first run after the first sign-in.
 - Email notifications via Mailu (optional)
 - Persistent storage for config, data, logs, and plugins
 - Accessible at `https://mattermost.<your-domain>`

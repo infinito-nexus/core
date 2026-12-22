@@ -1,0 +1,18 @@
+---
+ACCESS_SOURCES: {}
+ACCESS_CLASSES:
+  public:
+    - any
+  internal:
+    - mesh
+    - docker
+  administrator:
+    - any
+ACCESS_EDGE_HOST: "{{ (groups.get('svc-prx-openresty') or [inventory_hostname])[0] }}"
+ACCESS_DOCKER_LIVE_SUBNETS: []
+ACCESS_ONION_ENABLED: "{{ groups.get('svc-net-tor', []) | length > 0 }}"
+ACCESS_GWBRIDGE_SUBNETS: []
+ACCESS_ONION_PORT: "{{ lookup('config', 'svc-prx-openresty', 'services.openresty.ports.local.http_onion') }}"
+ACCESS_ONION_LISTEN: "{{ ACCESS_ONION_PORT if IS_SWARM_MODE | bool else NETWORK_LOOPBACK_IPV4 ~ ':' ~ ACCESS_ONION_PORT }}"
+ACCESS_ONION_TARGET: "{{ (NETWORK_TOR_HS_BACKEND_HOST if IS_SWARM_MODE | bool else NETWORK_LOOPBACK_IPV4) ~ ':' ~ ACCESS_ONION_PORT }}"
+ACCESS_ONION_ARRIVALS: "{{ ACCESS_GWBRIDGE_SUBNETS if IS_SWARM_MODE | bool else [NETWORK_LOOPBACK_IPV4 ~ '/32'] }}"

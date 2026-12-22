@@ -40,6 +40,14 @@ class TestProviderEnabled(unittest.TestCase):
 
         self.assertFalse(provider_enabled(api, "github"))
 
+    def test_a_declared_ai_provider_with_only_its_primary_key_is_enabled(
+        self,
+    ) -> None:
+        for provider in ("openai", "anthropic", "openrouter"):
+            with self.subTest(provider=provider):
+                api = resolve_api({"API": {provider: {"api_key": "sk-fixture"}}})
+                self.assertTrue(provider_enabled(api, provider))
+
     def test_a_provider_without_credentials_is_disabled(self) -> None:
         self.assertFalse(provider_enabled({"github": {}}, "github"))
 

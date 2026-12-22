@@ -1,4 +1,4 @@
-# covers: inventories/development/default.yml inventories/development/infra.yml.j2 meta/distros.yml roles/sys-ctl-hlth-runtime/meta/services.yml
+# covers: inventories/development/default.yml inventories/development/infra.yml.j2 meta/distros.yml roles/svc-ctl-hlth-runtime/meta/services.yml
 from __future__ import annotations
 
 import shutil
@@ -857,7 +857,7 @@ _CACHE_ENV = {
     "INFINITO_CACHE_REGISTRY_CA_HOST_PATH": "/c/registry/ca",
     "INFINITO_CACHE_REGISTRIES": "ghcr.io quay.io",
 }
-HLTH_RUNTIME_ROLE = "sys-ctl-hlth-runtime"
+HLTH_RUNTIME_ROLE = "svc-ctl-hlth-runtime"
 
 
 def _runtime_severity(applications: dict) -> dict:

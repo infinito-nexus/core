@@ -306,13 +306,32 @@ def eligible(deployments, need, exclude, catalog, today=None):
 
     Returns:
         The surviving entries, each carrying its resolved capabilities under
-        ``_caps`` and this request's expected price under ``_cost``.
+        ``_caps`` and this request's expected price under ``_cost``. Copies of
+        one deployment that differ only in their provider key survive once:
+        LiteLLM balances among them, and a second candidate would be compared
+        against itself. Distinct backends under one alias all survive.
     """
     survivors = []
+    seen = set()
     for entry in deployments or []:
         alias = entry.get("model_name")
         if not alias or alias == exclude:
             continue
+        copy = (
+            alias,
+            json.dumps(
+                {
+                    key: value
+                    for key, value in (entry.get("litellm_params") or {}).items()
+                    if key != "api_key"
+                },
+                sort_keys=True,
+                default=str,
+            ),
+        )
+        if copy in seen:
+            continue
+        seen.add(copy)
         if ((entry.get("model_info") or {}).get("traits") or {}).get("auto") is False:
             continue
         caps = capabilities(entry, catalog, today)

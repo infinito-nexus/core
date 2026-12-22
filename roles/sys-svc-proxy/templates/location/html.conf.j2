@@ -1,6 +1,13 @@
+{# Param access_class: the access class a route location demands of the source address; unset for an unguarded location. #}
 {% set location = location | default("/")%}
 location {{location}}
 {
+  {% if access_class | default('') %}
+  if ($access_{{ access_class }} = 0) { return 418; }
+  {% if not (sso_proxy_enabled | default(false) | bool) %}
+  error_page 418 =403 /.infinito/access-refused.html;
+  {% endif %}
+  {% endif %}
   {% if sso_proxy_enabled | default(false) | bool %}
     {% include 'roles/web-app-keycloak/templates/sso_proxy/following_directives.conf.j2'%}
   {% else %}

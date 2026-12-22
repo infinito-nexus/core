@@ -25,12 +25,12 @@ S1_MODEL_ROOT: "{{ lookup('volume', application_id, 'models').target }}"
 S1_IMAGE_MODEL_ROOT: /opt/s1/image-models
 S1_HF_HOME: "{{ [S1_IMAGE_MODEL_ROOT, 'huggingface'] | path_join }}"
 
-S1_LAYA_REPO: "{{ lookup('config', application_id, 'services.s1.laya.repo') }}"
+S1_LAYA_REPO: "{{ lookup('config', application_id, 'models.laya.repo') }}"
 S1_LAYA_CHECKPOINTS: "{{ lookup('config', application_id, 'services.s1.laya.checkpoints') }}"
 
 S1_JEFF_REPOSITORY: "{{ lookup('config', application_id, 'services.s1.jeff.repository') }}"
 S1_JEFF_REF: "{{ lookup('config', application_id, 'services.s1.jeff.ref') }}"
-S1_JEFF_MODEL_REPO: "{{ lookup('config', application_id, 'services.s1.jeff.model_repo') }}"
+S1_JEFF_MODEL_REPO: "{{ lookup('config', application_id, 'models.gliformer-large-v1.repo') }}"
 S1_JEFF_MODEL_PATH: "{{ [S1_MODEL_ROOT, S1_JEFF_MODEL_REPO | basename] | path_join }}"
 S1_MODEL_REPO: "{{ S1_LAYA_REPO if S1_FLAVOR == 'laya' else S1_JEFF_MODEL_REPO }}"
 S1_ARTEFACTS: "{{ lookup('cache_artefacts', application_id).values() | s1_model_artefacts(S1_MODEL_REPO) | list }}"

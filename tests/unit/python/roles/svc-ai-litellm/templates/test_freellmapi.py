@@ -53,7 +53,8 @@ class TestFreeLLMAPI(unittest.TestCase):
         )
         self.assertEqual(entry["model_info"]["traits"], {"local": False, "auto": False})
         aliases = self.env.from_string(self.source["AI_REMOTE_ALIASES"]).render(
-            lookup=lambda kind, *terms: [] if kind == "config" else False,
+            lookup=lambda kind, *terms: False,
+            AI_REMOTE_MODELS=[],
             AI_MOCK_PROVIDER="mock",
             AI_FREELLMAPI_MODELS=models,
         )

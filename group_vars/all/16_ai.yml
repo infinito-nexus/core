@@ -70,7 +70,7 @@ LITELLM_SPEECH_BACKEND: >-
 
 LITELLM_AUDIO_ROUTES: >-
   {{ [{
-      'alias': lookup('config', 'svc-ai-speech', 'services.speech.model_alias'),
+      'alias': lookup('config', 'svc-ai-speech', 'models.whisper-small.alias'),
       'mode': 'audio_transcription',
       'params': {
         'model': 'openai/' ~ lookup('config', 'svc-ai-speech', 'services.speech.name'),
@@ -79,7 +79,7 @@ LITELLM_AUDIO_ROUTES: >-
         'timeout': lookup('config', 'svc-ai-speech', 'services.speech.request_timeout')
       }
      }, {
-      'alias': lookup('config', 'svc-ai-speech', 'services.piper.model_alias'),
+      'alias': lookup('config', 'svc-ai-speech', 'models.piper-libritts-high.alias'),
       'mode': 'audio_speech',
       'params': {
         'model': 'openai/' ~ lookup('config', 'svc-ai-speech', 'services.piper.name'),
@@ -95,26 +95,28 @@ AI_MODELS_STORE_PATH: "{{ [DIR_CACHE, 'models'] | path_join }}"
 
 AI_TORCH_VERSION: "2.9.1"
 
-AI_LOCAL_MODEL_DECLARATIONS:
-  - alias: llama3.2:1b
-    context: 65536
-    name: llama-3.2-1b-instruct
-    artefact: llama-3.2-1b-instruct
-    repo: lmstudio-community/Llama-3.2-1B-Instruct-GGUF
-    source: https://huggingface.co/lmstudio-community/Llama-3.2-1B-Instruct-GGUF
-    quant: q4_k_m
-    file: Llama-3.2-1B-Instruct-Q4_K_M.gguf
+AI_LOCAL_MODEL_PICK: >-
+  {{ lookup('config', 'svc-ai-models', 'models')
+     | ai_models_for_host(
+         HOST_ARCHITECTURE_BY_KERNEL[hostvars[STACK_HOST].ansible_facts['architecture']],
+         hostvars[STACK_HOST].ansible_facts['memtotal_mb'],
+         accel=(['cuda'] if lookup('gpu', 'svc-ai-ollama', 'ollama') | bool else []),
+         mem_limit=lookup('config', 'svc-ai-ollama', 'services.ollama.mem_limit'),
+         artefacts=lookup('cache_artefacts', 'svc-ai-models'),
+         pick=lookup('config', 'svc-ai-models', 'services.models.pick')) }}
 
-AI_LOCAL_MODELS: "{{ AI_LOCAL_MODEL_DECLARATIONS | local_models_pinned(lookup('cache_artefacts', 'svc-ai-models')) }}"
+AI_LOCAL_MODELS: "{{ AI_LOCAL_MODEL_PICK | ai_models(lookup('cache_artefacts', 'svc-ai-models'), purpose='chat') }}"
+
+AI_REMOTE_MODELS: "{{ lookup('config', 'svc-ai-litellm', 'models') | ai_models(kind='remote') }}"
 
 AI_MODEL_CONTEXTS: >-
-  {{ (AI_LOCAL_MODELS + (lookup('config', 'svc-ai-litellm', 'services.litellm.remote_models')) + AI_FREELLMAPI_MODELS)
+  {{ (AI_LOCAL_MODELS + AI_REMOTE_MODELS + AI_FREELLMAPI_MODELS)
      | selectattr('context', 'defined') | selectattr('context') | list | items2dict(key_name='alias', value_name='context') }}
 
 AI_MOCK_PROVIDER: mock
 
 AI_REMOTE_ALIASES: >-
-  {{ (lookup('config', 'svc-ai-litellm', 'services.litellm.remote_models')
+  {{ (AI_REMOTE_MODELS
      | selectattr('provider', 'in',
          [AI_MOCK_PROVIDER]
          + ['openai'] * (lookup('api_enabled', 'openai') | int)
@@ -123,8 +125,7 @@ AI_REMOTE_ALIASES: >-
      | map(attribute='alias') | list) + (AI_FREELLMAPI_MODELS | map(attribute='alias') | list) }}
 
 AI_MOCK_ALIASES: >-
-  {{ lookup('config', 'svc-ai-litellm', 'services.litellm.remote_models')
-     | selectattr('provider', 'eq', AI_MOCK_PROVIDER) | map(attribute='alias') | list }}
+  {{ AI_REMOTE_MODELS | selectattr('provider', 'eq', AI_MOCK_PROVIDER) | map(attribute='alias') | list }}
 
 LITELLM_CHAT_MODEL: "{{ LITELLM_GATEWAY_MODEL if (LITELLM_GATEWAY_REMOTE | bool) else LITELLM_LOCAL_CHAT_MODEL }}"
 
@@ -135,6 +136,15 @@ LITELLM_LOCAL_CHAT_MODEL: "{{ (((lookup('config', 'svc-ai-ollama', 'services.oll
   'embed') | list) if 'svc-ai-lmstudio' in LITELLM_BACKEND_ROLES else []) + AI_REMOTE_ALIASES) | first | default('') }}"
 
 AI_AGENT_MODEL: "{{ AI_MOCK_ALIASES | first | default(LITELLM_CHAT_MODEL, true) }}"
+
+AI_AGENT_CONTEXT: "{{ AI_MODEL_CONTEXTS.get(lookup('config', 'svc-ai-agent-broker', 'services.agent-broker.agents.model')) or '' }}"
+
+AI_AGENT_MIN_CONTEXTS:
+  hermes: "{{ lookup('config', 'web-app-hermes', 'services.hermes.min_context') }}"
+
+AI_AGENT_PLATFORMS_REFUSED: >-
+  {{ (AI_AGENT_MIN_CONTEXTS | dict2items | selectattr('value', 'gt', AI_AGENT_CONTEXT | int) | map(attribute='key') | list)
+     if (AI_AGENT_CONTEXT | string | length) > 0 else [] }}
 
 LITELLM_CHAT_MODEL_SERVED: >-
   {{ ((LITELLM_OLLAMA_BACKEND | bool)
@@ -151,3 +161,12 @@ LITELLM_USABLE: "{{ ((LITELLM_GATEWAY_URL | length > 0) and (LITELLM_GATEWAY_KEY
 MCP_DISCOVERY: "{{ lookup('mcp_servers') }}"
 MCP_DISCOVERED_SERVERS: "{{ MCP_DISCOVERY.selected }}"
 MCP_RECONCILE_STRICT: false
+MCP_ADAPTER_OIDC_PROVIDERS: "{{ lookup('mcp_oidc_providers') }}"
+MCP_ADAPTER_AUTH_MODE: "{{ 'oidc' if application_id in MCP_ADAPTER_OIDC_PROVIDERS else 'bearer' }}"
+AI_AUDIT_RETENTION_SEC: 2592000
+MCP_ADAPTER_AUDIENCE_PREFIX: "{{ lookup('config', 'web-app-keycloak', 'services.keycloak.audiences.mcp_adapter') }}"
+MCP_ADAPTER_AUDIENCES: "{{ MCP_ADAPTER_OIDC_PROVIDERS | map('regex_replace', '^', MCP_ADAPTER_AUDIENCE_PREFIX ~ '-') | list }}"
+MCP_TEST_RUNTIME: "{{ RUNTIME in ['dev', 'act', 'github'] }}"
+MCP_TEST_CONSUMER: test-e2e-cli
+MCP_CONTRACT_CLIENT_ID: mcp-contract-test
+MCP_CONTRACT_CLIENT_ENABLED: "{{ (MCP_ADAPTER_OIDC_PROVIDERS | length > 0) and (MCP_TEST_RUNTIME | bool) }}"

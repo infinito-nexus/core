@@ -7,6 +7,7 @@ entity_name: "{{ application_id | entity_name }}"
 OPENRESTY_IMAGE: "{{ lookup('config','svc-prx-openresty', 'services.openresty.image') }}"
 OPENRESTY_VERSION: "{{ lookup('config','svc-prx-openresty', 'services.openresty.version') }}"
 OPENRESTY_CONTAINER: "{{ lookup('config','svc-prx-openresty', 'services.openresty.name') }}"
+OPENRESTY_ONION_PORTS: "{{ [{'service': 'openresty', 'protocol': 'http_onion', 'mode': 'host', 'container': 'same'}] if ACCESS_ONION_ENABLED | bool else [] }}"
 OPENRESTY_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 
 OPENRESTY_PROMETHEUS_ENABLED: "{{ ('web-app-prometheus' in lookup('applications')) | lower }}"

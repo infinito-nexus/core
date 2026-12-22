@@ -16,6 +16,7 @@ from unittest.mock import Mock, patch
 from ansible.plugins.filter.core import FilterModule
 from jinja2 import Environment
 
+from plugins.filter.litellm.key_pool import FilterModule as KeyPoolFilters
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 
@@ -50,6 +51,7 @@ class TestValidateProvider(unittest.TestCase):
             "provider": "anthropic",
             "alias": "anthropic/claude-opus-5-5",
             "model": "anthropic/claude-opus-5-5",
+            "key_env": "ANTHROPIC_API_KEY",
         }
         self.key = "secret-regression-key-not-for-output"
         self.completion = Mock(
@@ -96,6 +98,7 @@ class TestValidateProvider(unittest.TestCase):
             "provider": "openrouter",
             "alias": "openrouter/free",
             "model": "openrouter/openrouter/free",
+            "key_env": "OPENROUTER_API_KEY",
         }
         with patch.dict(
             "os.environ",
@@ -117,6 +120,7 @@ class TestValidateProvider(unittest.TestCase):
             "alias": "openrouter/free",
             "model": "openai/openrouter/free",
             "api_base": OPENROUTER_BASE,
+            "key_env": "OPENROUTER_API_KEY",
         }
         with patch.dict(
             "os.environ",
@@ -133,27 +137,74 @@ class TestValidateProvider(unittest.TestCase):
             self.completion.call_args.kwargs["model"], "openai/openrouter/free"
         )
 
-    def test_task_passes_the_same_explicit_endpoint_to_the_provider_probe(self):
+    def _declared(self):
+        return {
+            key: value for key, value in self.declaration.items() if key != "key_env"
+        }
+
+    def _render_probes(self, models, keyed, key_counts):
         task = load_yaml_any(ROLE / "tasks/utils/validate/providers.yml")[1]
         renderer = Environment(autoescape=False)  # noqa: S701 JSON payload, not HTML
         renderer.filters.update(FilterModule().filters())
+        renderer.filters.update(KeyPoolFilters().filters())
+        return json.loads(
+            renderer.from_string(task["args"]["stdin"]).render(
+                LITELLM_REMOTE_MODELS=models,
+                LITELLM_KEYED_PROVIDERS=keyed,
+                LITELLM_KEY_PLAN={
+                    provider: [{"index": index} for index in range(count)]
+                    for provider, count in key_counts.items()
+                },
+                application_id="svc-ai-litellm",
+                lookup=lambda *args: (
+                    3 if args[-1].endswith("workers") else "fixture worker"
+                ),
+            )
+        )
+
+    def test_task_passes_the_same_explicit_endpoint_to_the_provider_probe(self):
         for base in (None, OPENROUTER_BASE):
             with self.subTest(base=base):
-                declaration = dict(self.declaration)
+                declaration = self._declared()
                 if base is not None:
                     declaration["api_base"] = base
-                result = json.loads(
-                    renderer.from_string(task["args"]["stdin"]).render(
-                        LITELLM_REMOTE_MODELS=[declaration],
-                        LITELLM_KEYED_PROVIDERS=["anthropic"],
-                        application_id="svc-ai-litellm",
-                        lookup=lambda *args: (
-                            3 if args[-1].endswith("workers") else "fixture worker"
-                        ),
-                    )
+                result = self._render_probes(
+                    [declaration], ["anthropic"], {"anthropic": 1}
                 )
-                self.assertEqual(result["models"], [declaration])
+                self.assertEqual(
+                    result["models"],
+                    [dict(declaration, key_env="ANTHROPIC_API_KEY")],
+                )
                 self.assertEqual(result["workers"], 3)
+
+    def test_every_key_of_a_pool_is_probed_once_per_model(self):
+        result = self._render_probes(
+            [self._declared()], ["anthropic"], {"anthropic": 3}
+        )
+        self.assertEqual(
+            [probe["key_env"] for probe in result["models"]],
+            ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_2", "ANTHROPIC_API_KEY_3"],
+        )
+        self.assertEqual(
+            {probe["model"] for probe in result["models"]}, {self.declaration["model"]}
+        )
+
+    def test_a_probe_reads_the_key_its_key_env_names(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "ANTHROPIC_API_KEY": "first-key",
+                "ANTHROPIC_API_KEY_2": "second-key",
+                "LITELLM_VALIDATION_OUTPUT_TOKENS": "512",
+            },
+            clear=True,
+        ):
+            result = validation.validate(
+                dict(self.declaration, key_env="ANTHROPIC_API_KEY_2"), 60
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["key_env"], "ANTHROPIC_API_KEY_2")
+        self.assertEqual(self.completion.call_args.kwargs["api_key"], "second-key")
 
     def test_provider_errors_fail_with_actionable_sanitized_diagnostics(self):
         for status, expected in (
@@ -240,21 +291,10 @@ class TestValidateProvider(unittest.TestCase):
         self.assertLess(core.index(include), provision)
         tasks = load_yaml_any(ROLE / "tasks/utils/validate/providers.yml")
         task = tasks[1]
-        renderer = Environment(autoescape=False)  # noqa: S701 JSON payload, not HTML
-        renderer.filters.update(FilterModule().filters())
-        rendered = json.loads(
-            renderer.from_string(task["args"]["stdin"]).render(
-                application_id="svc-ai-litellm",
-                lookup=lambda *args: (
-                    3 if args[-1].endswith("workers") else "fixture worker"
-                ),
-                LITELLM_KEYED_PROVIDERS=["anthropic"],
-                LITELLM_REMOTE_MODELS=[
-                    self.declaration,
-                    {"provider": "openrouter"},
-                    {"provider": "mock"},
-                ],
-            )
+        rendered = self._render_probes(
+            [self._declared(), {"provider": "openrouter"}, {"provider": "mock"}],
+            ["anthropic"],
+            {"anthropic": 1},
         )
         self.assertEqual(rendered["models"], [self.declaration])
         self.assertFalse(task["changed_when"])
@@ -299,6 +339,52 @@ class TestValidateProvider(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual([c["ok"] for c in result["checks"]], [True, False])
         self.assertNotIn(self.key, json.dumps(result))
+
+    def _batch(self, failing, key_envs):
+        def run(argv, **kwargs):
+            declaration = json.loads(kwargs["input"])
+            ok = declaration["key_env"] not in failing
+            reply = {"ok": ok} if ok else {"ok": False, "reason": "insufficient_credit"}
+            return subprocess.CompletedProcess(
+                argv, 0 if ok else 1, json.dumps(reply), ""
+            )
+
+        payload = {
+            "workers": 1,
+            "worker_source": "fixture",
+            "models": [dict(self.declaration, key_env=env) for env in key_envs],
+        }
+        with patch.object(validation.subprocess, "run", side_effect=run):
+            return validation.validate_all(payload, 60)
+
+    def test_one_exhausted_key_of_a_pool_does_not_fail_the_deploy(self):
+        result = self._batch(
+            {"ANTHROPIC_API_KEY"},
+            ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_2", "ANTHROPIC_API_KEY_3"],
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(
+            result["degraded"],
+            [
+                {
+                    "alias": self.declaration["alias"],
+                    "key_env": "ANTHROPIC_API_KEY",
+                    "reason": "insufficient_credit",
+                }
+            ],
+        )
+        self.assertNotIn(self.key, json.dumps(result))
+
+    def test_a_pool_without_any_answering_key_fails_the_deploy(self):
+        envs = ["ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_2"]
+        result = self._batch(set(envs), envs)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["degraded"], [])
+
+    def test_a_single_failing_key_still_fails_the_deploy(self):
+        result = self._batch({"ANTHROPIC_API_KEY"}, ["ANTHROPIC_API_KEY"])
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["degraded"], [])
 
     def test_crashed_or_noisy_worker_fails_without_exposing_its_output(self):
         payload = {

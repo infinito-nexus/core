@@ -1,0 +1,10 @@
+[Unit]
+Description=Lab listener on the client host namespace
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/echo.py 51414
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

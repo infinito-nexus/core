@@ -15,6 +15,24 @@ litellm_router_hook:
     - service: litellm
       target: /etc/litellm/router_hook.py
 
+litellm_key_state_filter:
+  type: config
+  source: "{{ [ lookup('container', 'svc-ai-litellm', 'directories.config'), 'key_state_filter.py' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: litellm
+      target: /etc/litellm/key_state_filter.py
+      when: "{{ IS_COMPOSE_MODE }}"
+
+litellm_key_state:
+  type: bind
+  source: "{{ [ lookup('container', 'svc-ai-litellm', 'directories.config'), 'key_state' ] | path_join }}"
+  read_only: true
+  mounts:
+    - service: litellm
+      target: /etc/litellm/key_state
+      when: "{{ IS_COMPOSE_MODE }}"
+
 litellm_sitecustomize:
   type: config
   source: "{{ [ lookup('container', 'svc-ai-litellm', 'directories.config'), 'sitecustomize.py' ] | path_join }}"

@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+import json
+import sys
+from pathlib import Path
+
+state = Path(sys.argv[0]).with_name("rules.json")
+journal = state.with_name("journal.json")
+rules = json.loads(state.read_text()) if state.exists() else []
+verb, words = sys.argv[3], sys.argv[4:]
+selector = dict(zip(words[::2], words[1::2], strict=True))
+if verb == "add":
+    if selector in rules:
+        sys.exit("RTNETLINK answers: File exists")
+    rules.append(selector)
+    changed = selector
+else:
+    changed = next((r for r in rules if selector.items() <= r.items()), None)
+    if changed is None:
+        sys.exit("RTNETLINK answers: No such file or directory")
+    rules.remove(changed)
+state.write_text(json.dumps(rules))
+entries = json.loads(journal.read_text()) if journal.exists() else []
+journal.write_text(json.dumps([*entries, [verb, changed]]))

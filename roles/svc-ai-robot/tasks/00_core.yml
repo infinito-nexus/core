@@ -13,4 +13,4 @@
   ansible.builtin.debug:
     msg: >-
       {{ application_id }}: {{ SVC_AI_ROBOT_AGENT_ROLE }} embodies this device with
-      {{ ROBOT_DEVICE_ALLOWLIST | join(', ') }}
+      {{ (ROBOT_DEVICE_ALLOWLIST + ROBOT_DEVICE_HOTPLUG | map('regex_replace', '^', 'hotplug ') | list) | join(', ') }}

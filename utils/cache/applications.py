@@ -17,7 +17,7 @@ from collections.abc import Iterator, Mapping
 from typing import TYPE_CHECKING, Any
 
 from plugins.filter.merge.with_defaults import merge_with_defaults
-from utils.roles.applications.mcp import derive_mcp_presence
+from utils.roles.applications.mcp_presence import derive_mcp_presence
 from utils.roles.mapping import (
     ROLE_FILE_META_FORMS,
     ROLE_FILE_META_VOLUMES,

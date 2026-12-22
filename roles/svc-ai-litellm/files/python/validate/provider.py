@@ -1,13 +1,16 @@
 """Validate one remote model using the provider key in the deployed container.
 
 Inputs:
-    stdin: JSON with provider, model, alias and optional api_base from remote_models;
-        --batch accepts models, workers and the deployment-owned worker_source.
+    stdin: JSON with provider, model, alias, key_env and optional api_base of
+        a remote model; --batch accepts models, workers and the deployment-owned
+        worker_source.
     LITELLM_TIMEOUT: request timeout in seconds.
     LITELLM_VALIDATION_OUTPUT_TOKENS: output-token budget including reasoning.
-    <PROVIDER>_API_KEY: deployed provider credential.
+    <key_env>: the deployed provider credential this probe validates.
 Outputs:
-    Sanitized JSON result; exit 1 on any failed provider request.
+    Sanitized JSON result; exit 1 when a model has no key that answers. A
+    failed key of a model another key answers is listed under ``degraded`` by
+    its variable name only.
 """
 
 from __future__ import annotations
@@ -56,9 +59,12 @@ def failure_reason(error):
 
 
 def validate(declaration, timeout):
-    provider = declaration["provider"]
-    result = {"provider": provider, "alias": declaration["alias"]}
-    key_name = f"{provider.upper()}_API_KEY"
+    key_name = declaration["key_env"]
+    result = {
+        "provider": declaration["provider"],
+        "alias": declaration["alias"],
+        "key_env": key_name,
+    }
     key = os.environ.get(key_name)
     if not key:
         return dict(
@@ -111,7 +117,11 @@ def validate_all(payload, timeout):
         raise ValueError("workers must be a positive integer")
 
     def probe(declaration):
-        result = {"provider": declaration["provider"], "alias": declaration["alias"]}
+        result = {
+            "provider": declaration["provider"],
+            "alias": declaration["alias"],
+            "key_env": declaration["key_env"],
+        }
         try:
             child = subprocess.run(
                 [sys.executable, "-c", payload["worker_source"]],
@@ -141,7 +151,16 @@ def validate_all(payload, timeout):
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
         checks = list(pool.map(probe, payload["models"]))
-    return {"ok": all(check["ok"] for check in checks), "checks": checks}
+    answered = {check["alias"] for check in checks if check["ok"]}
+    return {
+        "ok": all(check["alias"] in answered for check in checks),
+        "checks": checks,
+        "degraded": [
+            {key: check[key] for key in ("alias", "key_env", "reason") if key in check}
+            for check in checks
+            if not check["ok"] and check["alias"] in answered
+        ],
+    }
 
 
 def main():

@@ -141,7 +141,7 @@ def _variables(route: str, egress: dict, **overrides) -> dict:
         "TOR_ROUTER_NODES": ["node"],
         "TOR_NODE_ROUTES": route != "none",
         "TOR_ONION_EXTRA_PORTS": [],
-        "TOR_HS_BACKEND_HOST": "172.17.0.1",
+        "NETWORK_TOR_HS_BACKEND_HOST": "172.17.0.1",
         "TOR_DNSMASQ_OWNS_LISTENER": True,
         "TOR_NODE_ONION": "",
         "TOR_DNS_UPSTREAMS": [UPSTREAM],

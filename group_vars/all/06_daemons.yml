@@ -5,27 +5,28 @@
 SYS_SERVICE_SUFFIX: ".{{ SOFTWARE_DOMAIN }}.service"
 SYS_SERVICE_VERSION_SUFFIX: ".{{ lookup('version') | lower }}.{{ SOFTWARE_DOMAIN }}"
 
-SYS_SERVICE_CLEANUP_BACKUPS: "{{ lookup('unit_name', 'sys-ctl-cln-bkps'            ) }}"
-SYS_SERVICE_CLEANUP_BACKUPS_FAILED: "{{ lookup('unit_name', 'sys-ctl-cln-faild-bkps'      ) }}"
-SYS_SERVICE_CLEANUP_ANONYMOUS_VOLUMES: "{{ lookup('unit_name', 'sys-ctl-cln-anon-volumes'    ) }}"
-SYS_SERVICE_CLEANUP_DISC_SPACE: "{{ lookup('unit_name', 'sys-ctl-cln-disc-space'      ) }}"
-SYS_SERVICE_CLEANUP_DOCKER: "{{ lookup('unit_name', 'sys-ctl-cln-docker'          ) }}"
+SYS_SERVICE_CLEANUP_BACKUPS: "{{ lookup('unit_name', 'svc-ctl-cln-bkps') if lookup('service', 'svc-ctl-cln-bkps').required else '' }}"
+SYS_SERVICE_CLEANUP_BACKUPS_FAILED: "{{ lookup('unit_name', 'svc-ctl-cln-faild-bkps') if lookup('service', 'svc-ctl-cln-faild-bkps').required else '' }}"
+SYS_SERVICE_CLEANUP_ANONYMOUS_VOLUMES: "{{ lookup('unit_name', 'svc-ctl-cln-anon-volumes') if lookup('service', 'svc-ctl-cln-anon-volumes').required else '' }}"
+SYS_SERVICE_CLEANUP_DISC_SPACE: "{{ lookup('unit_name', 'svc-ctl-cln-disc-space') if lookup('service', 'svc-ctl-cln-disc-space').required else '' }}"
+SYS_SERVICE_CLEANUP_DOCKER: "{{ lookup('unit_name', 'svc-ctl-cln-docker') if lookup('service', 'svc-ctl-cln-docker').required else '' }}"
 SYS_SERVICE_OPTIMIZE_DRIVE: "{{ lookup('unit_name', 'svc-opt-ssd-hdd'             ) }}"
 SYS_SERVICE_BACKUP_REMOTE_2_LOCAL: "{{ lookup('unit_name', 'svc-bkp-remote-2-local'     ) }}"
 SYS_SERVICE_BACKUP_VOLUME_2_LOCAL: "{{ lookup('unit_name', 'svc-bkp-volume-2-local') }}"
 SYS_SERVICE_BACKUP_NFS_2_LOCAL: "{{ lookup('unit_name', 'svc-bkp-nfs-2-local'       ) }}"
 SYS_SERVICE_BACKUP_SECRETS_2_LOCAL: "{{ lookup('unit_name', 'svc-bkp-secrets-2-local'   ) }}"
-SYS_SERVICE_REPAIR_CONTAINER_SOFT: "{{ lookup('unit_name', 'sys-ctl-rpr-container-soft'  ) }}"
+SYS_SERVICE_REPAIR_CONTAINER_SOFT: "{{ lookup('unit_name', 'svc-ctl-rpr-container-soft') if lookup('service', 'svc-ctl-rpr-container-soft').required else '' }}"
 
-SYS_SERVICE_ON_FAILURE_COMPOSE: "{{ lookup('unit_name','sys-ctl-alm-compose@', suffix=False ) }}%n.service"
+SYS_SERVICE_ON_FAILURE_COMPOSE: "{{ (lookup('unit_name', 'svc-ctl-alm-compose@', suffix=False) ~ '%n.service') if lookup('service', 'svc-ctl-alm-compose').required
+  and not (lookup('applications') | service_opt_outs('alm_compose', [system_service_id])) else '' }}"
 
 # Renders only inside a task whose vars define list_or_shoot_roles; read anywhere else during preload it raises "'list_or_shoot_roles' is undefined".
 SERVICE_LOADER_ROUTE_PENDING: "{{ not (service_loader_preloading | default(false) | bool) or (list_or_shoot_roles | difference(service_loader_post_run | default([]))
   | length > 0) }}"
 
-SYS_SERVICE_IDS_BACKUPS: "{{ ('sys-ctl-bkp-' | get_category_entries) + ('svc-bkp-' | get_category_entries) }}"
-SYS_SERVICE_IDS_CLEANUP: "{{ 'sys-ctl-cln-' | get_category_entries }}"
-SYS_SERVICE_IDS_REPAIR: "{{ 'sys-ctl-rpr-' | get_category_entries }}"
+SYS_SERVICE_IDS_BACKUPS: "{{ ('svc-ctl-bkp-' | get_category_entries) + ('svc-bkp-' | get_category_entries) }}"
+SYS_SERVICE_IDS_CLEANUP: "{{ 'svc-ctl-cln-' | get_category_entries }}"
+SYS_SERVICE_IDS_REPAIR: "{{ 'svc-ctl-rpr-' | get_category_entries }}"
 SYS_SERVICE_IDS_OPTIMIZATION: "{{ 'svc-opt-' | get_category_entries }}"
 SYS_SERVICE_IDS_MAINTANANCE: "{{ 'svc-mtn-' | get_category_entries }}"
 

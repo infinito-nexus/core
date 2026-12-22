@@ -121,12 +121,25 @@
   listen:
     - compose-up
 
+- name: "🛂 Refuse to start a scoped role whose rendered compose leaves its scope"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/scope/rendered.yml') }}"
+  vars:
+    egress_scope_dir: "{{ lookup('container', application_id, 'directories.instance') }}"
+    egress_scope_own: "{{ COMPOSE_EGRESS_SCOPE }}"
+    egress_scope_dns: "{{ container_dns }}"
+  when: container_bridge_name | length > 0
+  listen:
+    - compose-up
+    - container-recreate
+    - compose-service-up
+
 - name: 🐳 compose up
   ansible.builtin.shell: |
     set -euo pipefail
     compose up -d --force-recreate --remove-orphans
   register: dc_up
   changed_when: true
+  ignore_errors: "{{ container_bridge_name | length > 0 }}"
   timeout: "{{ lookup('timeout', 1800) | int }}"
   environment:
     COMPOSE_PARALLEL_LIMIT: "{{ '4' if (DOCKER_IN_CONTAINER | bool) else omit }}"
@@ -141,6 +154,7 @@
   ansible.builtin.file:
     path: "{{ COMPOSE_UP_PENDING_MARKER }}"
     state: absent
+  when: container_bridge_name | length == 0
   listen:
     - compose-up
     - container-recreate
@@ -187,6 +201,39 @@
     executable: /bin/bash
   register: compose_service_up_result
   changed_when: "(compose_service_up_result.stdout ~ compose_service_up_result.stderr) is search('(Recreated|Created|Started)')"
+  ignore_errors: "{{ container_bridge_name | length > 0 }}"
   timeout: "{{ lookup('timeout', 600) | int }}"
   listen:
     - compose-service-up
+
+- name: "🧭 Check that the started containers of a scoped role stay inside its scope"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/scope/running.yml') }}"
+  vars:
+    egress_scope_projects: "{{ [application_id | entity_name] }}"
+    egress_scope_own: "{{ COMPOSE_EGRESS_SCOPE }}"
+    egress_scope_dns: "{{ container_dns }}"
+  when: container_bridge_name | length > 0
+  listen:
+    - compose-up
+    - container-recreate
+    - compose-service-up
+
+- name: "🛑 Fail the compose up of a scoped role that failed before its check"
+  ansible.builtin.fail:
+    msg: "compose up of '{{ application_id }}' failed; its started containers passed the scope check."
+  when:
+    - container_bridge_name | length > 0
+    - (dc_up | default({})) is failed or (compose_service_up_result | default({})) is failed
+  listen:
+    - compose-up
+    - container-recreate
+    - compose-service-up
+
+- name: "🧹 Clear the pending compose up marker of a scoped role once its check passed"
+  ansible.builtin.file:
+    path: "{{ COMPOSE_UP_PENDING_MARKER }}"
+    state: absent
+  when: container_bridge_name | length > 0
+  listen:
+    - compose-up
+    - container-recreate

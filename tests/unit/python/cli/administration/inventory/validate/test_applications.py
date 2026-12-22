@@ -246,5 +246,41 @@ class TestOpenSubtrees(unittest.TestCase):
         self.assertIn("app2: services.wp.options.blogdescription", result[0])
 
 
+ROUTE_DEFAULTS = {
+    "kc": {
+        "services": {"keycloak": {"image": "kc"}},
+        "routes": {
+            "paths": {"admin": {"location": "^~ /admin", "class": "administrator"}},
+            "ports": {"keycloak": {"http": "internal"}},
+        },
+    }
+}
+
+
+def _route_errors(routes) -> list[str]:
+    return _compare({"kc": {"routes": routes}}, ROUTE_DEFAULTS)
+
+
+class TestRouteOverrides(unittest.TestCase):
+    def test_a_route_class_override_is_legal(self):
+        self.assertEqual(_route_errors({"paths": {"admin": {"class": "internal"}}}), [])
+        self.assertEqual(_route_errors({"ports": {"keycloak": {"http": "public"}}}), [])
+
+    def test_a_route_location_override_is_reported(self):
+        result = _route_errors({"paths": {"admin": {"location": "/"}}})
+        self.assertEqual(len(result), 1)
+        self.assertIn("routes.paths.admin.location", result[0])
+
+    def test_an_undeclared_route_is_reported(self):
+        result = _route_errors({"paths": {"console": {"class": "internal"}}})
+        self.assertTrue(result)
+        self.assertTrue(all("routes.paths.console" in error for error in result))
+
+    def test_a_raw_cidr_under_routes_is_reported(self):
+        result = _route_errors({"paths": {"admin": {"class": "10.0.0.0/8"}}})
+        self.assertEqual(len(result), 1)
+        self.assertIn("routes.paths.admin.class", result[0])
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

@@ -25,6 +25,7 @@ STACK_VHOSTS = PROJECT_ROOT / "roles/svc-stack/filter_plugins/stack_vhosts.py"
 FRONT_ENTRY = {"name": "svc-stack", "tasks_from": "consumer/front.yml"}
 
 STUBS = {
+    "roles/sys-svc-proxy/templates/access/vhost.conf.j2": "ACCESS_SLOT",
     "roles/sys-front-tls/templates/nginx_ssl_header.j2": "SSL_HEADER",
     "roles/sys-front-inj-all/templates/server.conf.j2": "INJECTIONS",
 }

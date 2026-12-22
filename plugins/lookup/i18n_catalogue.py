@@ -8,6 +8,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.cache.yaml import load_yaml
 from utils.i18n.keyed import keyed_catalogue
+from utils.i18n.languages import SOURCE_LANGUAGE
 
 
 class LookupModule(LookupBase):
@@ -34,12 +35,13 @@ class LookupModule(LookupBase):
         prefix, source_file = (str(term) for term in terms)
         source = load_yaml(root / source_file)
         catalogs = kwargs.get("catalogs")
-        return [
-            keyed_catalogue(
-                root,
-                lambda key: f"{prefix}:{key}",
-                source,
-                root if catalogs is None else Path(str(catalogs)),
-                "core" if catalogs is None else prefix,
-            )
-        ]
+        catalogue = keyed_catalogue(
+            root,
+            lambda key: f"{prefix}:{key}",
+            source,
+            root if catalogs is None else Path(str(catalogs)),
+            "core" if catalogs is None else prefix,
+        )
+        if kwargs.get("source_only"):
+            return [{SOURCE_LANGUAGE: catalogue[SOURCE_LANGUAGE]}]
+        return [catalogue]
