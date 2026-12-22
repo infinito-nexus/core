@@ -11,8 +11,7 @@ from utils.cache.applications import get_lazy_applications
 from utils.cache.base import _fingerprint_scope, _render_with_templar
 
 # nocheck: lookup-cache-import (config resolves user values via the users SPOT)
-from utils.cache.users import get_merged_users
-from utils.cache.users.openbao import resolve_users
+from utils.cache.users import get_merged_users, openbao
 from utils.openbao_client import OpenBaoError
 from utils.roles.applications.config import config_value, get
 
@@ -118,7 +117,7 @@ class LookupModule(LookupBase):
                 raw_users=users,
             )
             try:
-                value = resolve_users(
+                value = openbao.resolve_users(
                     value, (canonical_user_key, *user_path[2:]), os.environ
                 )
             except OpenBaoError as exc:
