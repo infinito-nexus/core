@@ -1,0 +1,25 @@
+---
+# Param: playwright_pass_started - Unix time the pass started on the stack host clock
+- name: 🧾 Check the audit record of the tool call the pass made through Open WebUI
+  vars:
+    _openwebui_audit: "{{ lookup('mcp_ui_audit_target') }}"
+  when: _openwebui_audit.provider | length > 0
+  block:
+    - name: 🔍 Read the audit target's adapter log for a record naming Open WebUI since the pass started
+      ansible.builtin.script: "{{ lookup('path_absolute', 'roles/web-app-openwebui/files/shell/mcp_audit_record.sh') }}"
+      environment:
+        SINCE: "{{ playwright_pass_started }}"
+        SERVICE: "{{ lookup('container_service', _openwebui_audit.provider, lookup('config', _openwebui_audit.provider, 'mcp.endpoint.service_key')) }}"
+        SWARM: "{{ IS_SWARM_MODE | bool | string | lower }}"
+        CONSUMER: "{{ _openwebui_audit.consumer }}"
+        BUDGET: "{{ lookup('timeout', 60) | int }}"
+      register: _openwebui_audit_record
+      changed_when: false
+      failed_when: false
+      become: true
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: ❌ Fail when the adapter audited no tool call of Open WebUI
+      ansible.builtin.fail:
+        msg: "{{ _openwebui_audit_record.stderr_lines[-3:] | join(' ') }}"
+      when: _openwebui_audit_record.rc != 0

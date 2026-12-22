@@ -82,7 +82,7 @@ exports.register = function (shared) {
       });
       expect(
         chat.status(),
-        `the chat on ${shared.env.mcpAuditModel} with ${server}'s tools must complete; the CLI test of ${server} then reads its audit record for web-app-openwebui (body: ${(await chat.text()).slice(0, 200)})`,
+        `the chat on ${shared.env.mcpAuditModel} with ${server}'s tools must complete; the post-pass check then reads ${server}'s audit record for web-app-openwebui (body: ${(await chat.text()).slice(0, 200)})`,
       ).toBe(200);
     } finally {
       if (joined) {
