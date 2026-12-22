@@ -78,7 +78,7 @@ def _leaf_inputs(root: Path) -> tuple[str, str]:
         for t in conf_task
         if "ansible.builtin.copy" in t
     )
-    conf = jinja2.Template(content).render(
+    conf = jinja2.Environment(autoescape=True).from_string(content).render(
         tls_selfsigned_key_bits=2048,
         tls_selfsigned_subject={"C": "DE", "O": "infinito", "OU": "ci"},
         _ss_cn=SAN,
