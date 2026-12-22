@@ -1,4 +1,4 @@
-# covers: tests/utils/connect_proxy.py tests/utils/openbao_stub.py utils/openbao_client.py
+# covers: tests/utils/connect_proxy.py tests/utils/openbao_stub.py utils/openbao_client.py utils/cache/users/openbao.py
 from __future__ import annotations
 
 import ssl

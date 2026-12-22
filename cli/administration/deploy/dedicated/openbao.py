@@ -4,16 +4,15 @@ from collections.abc import Iterator, Mapping, MutableMapping
 from pathlib import Path
 from typing import Any
 
+from utils.cache.users.openbao import USERS_KEY, user_references
 from utils.cache.yaml import load_yaml_tagged
 from utils.openbao_client import (
     CREDENTIALS_PATH,
     LOGIN_ENV,
-    USERS_KEY,
     OpenBaoError,
     Reference,
     login,
     references,
-    user_references,
 )
 
 INVENTORY_SUFFIXES = (".yml", ".yaml")

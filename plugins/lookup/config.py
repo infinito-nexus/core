@@ -12,7 +12,8 @@ from utils.cache.base import _fingerprint_scope, _render_with_templar
 
 # nocheck: lookup-cache-import (config resolves user values via the users SPOT)
 from utils.cache.users import get_merged_users
-from utils.openbao_client import OpenBaoError, resolve_users
+from utils.cache.users.openbao import resolve_users
+from utils.openbao_client import OpenBaoError
 from utils.roles.applications.config import config_value, get
 
 

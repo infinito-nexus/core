@@ -15,6 +15,7 @@ from plugins.lookup.users import LookupModule as UsersLookup
 from plugins.lookup.users import _reset_cache_for_tests
 from tests.utils.openbao_stub import OpenBaoStub
 from utils import openbao_client
+from utils.cache.users import openbao as openbao_users
 from utils.cache.yaml import dump_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
@@ -203,7 +204,7 @@ class TestUserReferences(unittest.TestCase):
         self.assertEqual(
             [
                 (".".join(parts), str(ref))
-                for parts, ref in openbao_client.user_references(users)
+                for parts, ref in openbao_users.user_references(users)
             ],
             [("users.alice.password", REFERENCE["openbao"])]
             + [
@@ -218,12 +219,12 @@ class TestUserReferences(unittest.TestCase):
                 self.subTest(field=field),
                 self.assertRaises(openbao_client.OpenBaoError) as caught,
             ):
-                openbao_client.user_references({"alice": {field: REFERENCE}})
+                openbao_users.user_references({"alice": {field: REFERENCE}})
             self.assertIn(f"users.alice.{field}:", str(caught.exception))
 
     def test_negative_control_a_whole_user_as_reference_is_refused(self) -> None:
         with self.assertRaises(openbao_client.OpenBaoError) as caught:
-            openbao_client.user_references({"alice": REFERENCE})
+            openbao_users.user_references({"alice": REFERENCE})
         self.assertIn("users.alice:", str(caught.exception))
 
 

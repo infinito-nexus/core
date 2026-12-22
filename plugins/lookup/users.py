@@ -11,7 +11,8 @@ from utils.cache.reset import _reset_cache_for_tests as _reset_runtime_lookup_ca
 
 # nocheck: lookup-cache-import (this lookup IS the users SPOT provider)
 from utils.cache.users import get_merged_users
-from utils.openbao_client import OpenBaoError, resolve_users
+from utils.cache.users.openbao import resolve_users
+from utils.openbao_client import OpenBaoError
 
 
 def _resolved(value: Any, path: tuple[str, ...]) -> Any:

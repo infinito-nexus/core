@@ -11,7 +11,7 @@ The store's requirement 062 (`infinito-nexus/gui: docs/requirements/062-slim-sto
 ### Today
 
 - [106](106-infinito-deploy-reads-credentials-from-openbao.md) decision 1 defines the reference `{openbao: <mount>/<path>#<field>}` for a leaf under `secrets.credentials`. [127](127-platform-deploy-fixture.md) decision 2 extends it to `users.<name>.password`.
-- `utils/openbao_client.py` resolves user references in `resolve_users`, called by `plugins/lookup/users.py` and by the `users.` paths of `plugins/lookup/config.py`. `_collect_user_references` refuses a reference in any users field other than `password` with the field's dotted name (`USER_REFERENCE_FIELD`).
+- `utils/cache/users/openbao.py` resolves user references in `resolve_users`, called by `plugins/lookup/users.py` and by the `users.` paths of `plugins/lookup/config.py`. `_collect_user_references` refuses a reference in any users field other than `password` with the field's dotted name (`USER_REFERENCE_FIELD`).
 - The 106 pre-flight reads every reference of the inventory once before the first play and stops on a missing or denied path.
 - [105](105-openbao-task-jwt-auth-transit-tenant-kv-and-store-approle.md) decisions 3 and 5 already give the store `create` and `update` without `read` on `tenant/data/ws-*` and `delete` on `tenant/metadata/ws-*`, and give a workspace task token `read` on its own `tenant/data/ws-<id>/*`. No policy changes.
 - A user's fields are `email`, `firstname` and `lastname` (for example `roles/user-administrator/meta/users.yml`).
