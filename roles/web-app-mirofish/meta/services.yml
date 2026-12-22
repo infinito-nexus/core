@@ -14,6 +14,8 @@ mirofish:
   ref: 7657031ac01184afe2cb220f5ee3545573b5e843
   ref_kind: commit
   name: mirofish
+  guide_companions:
+    - web-app-keycloak
   healthcheck:
     flavor: http
     path: index.html

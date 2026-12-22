@@ -307,7 +307,10 @@ class _Harness:
         self.stack_gate = next(
             t
             for t in load_yaml_any(str(STACK / "tasks" / "batch" / "front.yml"))
-            if t.get("ansible.builtin.include_tasks") == "proxy.yml"
+            if any(
+                child.get("ansible.builtin.include_tasks") == "proxy.yml"
+                for child in t.get("block", [])
+            )
         )["when"]
         self.proxy_include = _task_with(
             STACK / "tasks" / "proxy.yml", "ansible.builtin.include_tasks"

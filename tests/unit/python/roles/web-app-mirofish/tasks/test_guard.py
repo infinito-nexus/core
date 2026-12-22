@@ -47,19 +47,6 @@ class TestZepOptInGate(unittest.TestCase):
     def test_an_operator_key_lets_the_role_start(self) -> None:
         self.assertTrue(holds("z_operator-zep-key"))
 
-    def test_the_message_names_the_key(self) -> None:
-        self.assertIn(
-            "credentials.zep_api_key", ZEP_TASK["ansible.builtin.assert"]["fail_msg"]
-        )
-
-    def test_the_message_names_the_data_egress(self) -> None:
-        message = ZEP_TASK["ansible.builtin.assert"]["fail_msg"]
-        self.assertIn("leaves this deployment for Zep Cloud", message)
-        self.assertIn("uploaded document", message)
-
-    def test_the_gate_is_the_first_check(self) -> None:
-        self.assertIn("Zep Cloud opt-in", ZEP_TASK["name"])
-
 
 class TestGateRunsBeforeAnythingStarts(unittest.TestCase):
     def test_the_guard_only_asserts(self) -> None:

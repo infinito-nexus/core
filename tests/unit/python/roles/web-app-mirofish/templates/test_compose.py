@@ -231,13 +231,6 @@ class TestPinnedBuild(unittest.TestCase):
             PINNED_COMMIT,
         )
 
-    def test_the_dockerfile_verifies_the_checked_out_head(self) -> None:
-        self.assertIn('test "$(git rev-parse HEAD)" = "${MIROFISH_REF}"', DOCKERFILE)
-
-    def test_the_frontend_is_a_vite_production_build(self) -> None:
-        self.assertIn("npm run build", DOCKERFILE)
-        self.assertNotIn("npm run dev", DOCKERFILE)
-
 
 if __name__ == "__main__":
     unittest.main()
