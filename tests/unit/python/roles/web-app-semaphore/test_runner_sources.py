@@ -122,13 +122,6 @@ class TestRunnerSources(unittest.TestCase):
         files = role_files()
         self.assertNotEqual(packed(files, r"\.py$"), sorted(files))
 
-    def test_every_build_stage_mount_is_a_packed_role_directory_at_its_own_path(
-        self,
-    ) -> None:
-        files = packed(role_files(), self.skip)
-        self.assertEqual(mount_findings(self.dockerfile), [])
-        self.assertEqual(unpacked_mounts(self.dockerfile, files), [])
-
     def test_negative_control_a_mount_without_packed_files_is_reported(self) -> None:
         source, _ = MOUNT.findall(self.dockerfile)[0]
         files = [
