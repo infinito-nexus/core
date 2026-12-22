@@ -7,15 +7,19 @@ on:
       - main
   schedule:
     - cron: "0 0 * * 6"
+    - cron: "0 0 * * *"
   workflow_dispatch:
 
 concurrency:
-  group: update-versions-${{ github.repository }}-${{ github.ref_name }}
+  group: update-versions-${{ github.repository }}-${{ github.ref_name }}-${{ github.event.schedule == '0 0 * * *' && 'rolling' || 'fixed' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
   pull-requests: read
+
+env:
+  UPDATE_PINS: ${{ github.event_name == 'schedule' && github.event.schedule == '0 0 * * *' && 'rolling' || 'fixed' }}
 
 jobs:
   update-docker-image-versions:
@@ -164,7 +168,7 @@ jobs:
 
   update-pip-pins:
     name: 🐍 Update pinned pip requirements
-    if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
+    if: vars.CI_ENABLE_AUTO_UPDATES == 'true' && github.event.schedule != '0 0 * * *'
     runs-on: ubuntu-26.04
     environment: updater
     steps:
@@ -212,7 +216,7 @@ jobs:
 
   update-opentofu-pins:
     name: 🏗️ Update pinned OpenTofu providers
-    if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
+    if: vars.CI_ENABLE_AUTO_UPDATES == 'true' && github.event.schedule != '0 0 * * *'
     runs-on: ubuntu-26.04
     environment: updater
     steps:
@@ -260,7 +264,7 @@ jobs:
 
   update-galaxy-pins:
     name: 🌌 Update pinned Ansible collections
-    if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
+    if: vars.CI_ENABLE_AUTO_UPDATES == 'true' && github.event.schedule != '0 0 * * *'
     runs-on: ubuntu-26.04
     environment: updater
     steps:
@@ -308,7 +312,7 @@ jobs:
 
   update-custom-roles:
     name: 🧩 Update pinned custom roles
-    if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
+    if: vars.CI_ENABLE_AUTO_UPDATES == 'true' && github.event.schedule != '0 0 * * *'
     runs-on: ubuntu-26.04
     environment: updater
     steps:
@@ -498,11 +502,14 @@ jobs:
 
   update-runner-labels:
     name: 🏃 Update GitHub-hosted runner labels
-    if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
+    if: vars.CI_ENABLE_AUTO_UPDATES == 'true' && github.event.schedule != '0 0 * * *'
     runs-on: ubuntu-26.04
     permissions:
       contents: read
       issues: write
+    concurrency:
+      group: update-runner-labels-${{ github.repository }}
+      cancel-in-progress: false
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
