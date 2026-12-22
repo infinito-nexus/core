@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -11,16 +12,8 @@ from pathlib import Path
 from utils import PROJECT_ROOT
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-espocrm/files/shell/sidecar_boot.sh"
-UTILS_STUB = """applyConfigEnv() {
-    printf '%s start\\n' "$SIDECAR_TAG" >> "$TRACE"
-    sleep "$APPLY_SECONDS"
-    printf '%s end\\n' "$SIDECAR_TAG" >> "$TRACE"
-}
-"""
-PHP_STUB = """#!/bin/sh
-printf '%s php %s\\n' "$SIDECAR_TAG" "$*" >> "$TRACE"
-sleep "$PHP_SECONDS"
-"""
+STUBS = Path(__file__).resolve().parent / "fixtures" / "sidecar_boot"
+OVERLAP_WINDOW = 3
 
 
 class TestSidecarBoot(unittest.TestCase):
@@ -31,10 +24,9 @@ class TestSidecarBoot(unittest.TestCase):
         (self.app / "data").mkdir(parents=True)
         self.bin = root / "bin"
         self.bin.mkdir()
-        (self.bin / "entrypoint-utils.sh").write_text(UTILS_STUB)
-        php = self.bin / "php"
-        php.write_text(PHP_STUB)
-        php.chmod(0o755)
+        shutil.copy(STUBS / "entrypoint-utils.sh", self.bin)
+        shutil.copy(STUBS / "php", self.bin)
+        (self.bin / "php").chmod(0o755)
         self.trace = root / "trace.log"
         self.trace.touch()
         self.running: list[subprocess.Popen] = []
@@ -46,25 +38,39 @@ class TestSidecarBoot(unittest.TestCase):
             process.wait()
         self.scratch.cleanup()
 
+    def _release(self, tag: str) -> Path:
+        """
+        Args:
+            tag: Name of the sidecar whose stubbed applyConfigEnv waits.
+
+        Returns:
+            The file whose existence lets that sidecar's write finish.
+        """
+        return Path(self.scratch.name) / f"{tag}.release"
+
     def _start(
-        self, tag: str, script: str, apply_seconds: float, php_seconds: float
+        self, tag: str, script: str, released: bool, php_seconds: float
     ) -> subprocess.Popen:
         """
         Args:
             tag: Name the stubs write into the trace for this sidecar.
             script: PHP script name handed to sidecar_boot.sh.
-            apply_seconds: How long the stubbed applyConfigEnv holds its write.
+            released: Whether the stubbed applyConfigEnv may finish at once;
+                otherwise it holds its write until the test touches
+                :meth:`_release` of *tag*.
             php_seconds: How long the stubbed php process keeps running.
 
         Returns:
             The started sidecar_boot.sh process, leader of its own session.
         """
+        if released:
+            self._release(tag).touch()
         env = {
             **os.environ,
             "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
             "SIDECAR_TAG": tag,
             "TRACE": str(self.trace),
-            "APPLY_SECONDS": str(apply_seconds),
+            "RELEASE": str(self._release(tag)),
             "PHP_SECONDS": str(php_seconds),
         }
         process = subprocess.Popen(
@@ -86,36 +92,38 @@ class TestSidecarBoot(unittest.TestCase):
             time.sleep(0.05)
 
     def test_two_sidecars_never_apply_their_config_at_the_same_time(self) -> None:
-        daemon = self._start("daemon", "daemon.php", 1, 0)
-        websocket = self._start("websocket", "websocket.php", 1, 0)
+        daemon = self._start("daemon", "daemon.php", False, 0)
+        self._wait_for("daemon start")
+        websocket = self._start("websocket", "websocket.php", True, 0)
+        time.sleep(OVERLAP_WINDOW)
+        self.assertNotIn("websocket start", self._lines())
+
+        self._release("daemon").touch()
         self.assertEqual(daemon.wait(timeout=20), 0)
         self.assertEqual(websocket.wait(timeout=20), 0)
-
         writes = [line for line in self._lines() if " php " not in line]
-        first, second = writes[0].split()[0], writes[2].split()[0]
         self.assertEqual(
             writes,
-            [f"{first} start", f"{first} end", f"{second} start", f"{second} end"],
+            ["daemon start", "daemon end", "websocket start", "websocket end"],
         )
-        self.assertEqual({first, second}, {"daemon", "websocket"})
         self.assertIn("daemon php /var/www/html/daemon.php", self._lines())
         self.assertIn("websocket php /var/www/html/websocket.php", self._lines())
 
     def test_a_running_sidecar_does_not_keep_the_other_from_applying(self) -> None:
-        self._start("daemon", "daemon.php", 0, 60)
+        self._start("daemon", "daemon.php", True, 60)
         self._wait_for("daemon php /var/www/html/daemon.php")
 
-        websocket = self._start("websocket", "websocket.php", 0, 0)
+        websocket = self._start("websocket", "websocket.php", True, 0)
         self.assertEqual(websocket.wait(timeout=10), 0)
         self.assertIn("websocket end", self._lines())
 
     def test_a_sidecar_killed_mid_write_does_not_block_the_next(self) -> None:
-        killed = self._start("daemon", "daemon.php", 60, 0)
+        killed = self._start("daemon", "daemon.php", False, 0)
         self._wait_for("daemon start")
         os.killpg(killed.pid, signal.SIGKILL)
         killed.wait()
 
-        websocket = self._start("websocket", "websocket.php", 0, 0)
+        websocket = self._start("websocket", "websocket.php", True, 0)
         self.assertEqual(websocket.wait(timeout=10), 0)
         self.assertNotIn("daemon end", self._lines())
         self.assertIn("websocket end", self._lines())
