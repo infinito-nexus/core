@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2016  # awk programs and the baseline's own lines stay literal
 # Param: $1  list: print the name of every compat fixup, one per line
 #            apply: run every image compat fixup against the filesystem root in $2
 #            checkout: run every checkout compat fixup against the baseline checkout in $2
@@ -14,18 +15,26 @@ COMPAT_CHECKOUT_FIXUPS=(
 	baseline-test-stages-off
 	baseline-stack-volumes-kept
 	baseline-node-kept
+	baseline-leaf-akid
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
 COMPAT_DOWN_VOLUMES='"down", "--remove-orphans", "-v"'
 
 COMPAT_NODE_TEARDOWN="scripts/tests/deploy/ci/dedicated.sh"
-# shellcheck disable=SC2016  # the baseline's teardown line, matched literally
 COMPAT_NODE_DOWN='"${PYTHON}" -m cli.administration.deploy.development down'
-# shellcheck disable=SC2016  # lines the baseline's cleanup trap expands, not this script
 COMPAT_NODE_COMMIT=(
 	'	echo ">>> [compat] baseline-node-kept: committing the rootfs of ${INFINITO_CONTAINER} onto ${INFINITO_IMAGE} for migration pass 2"'
 	'	((rc != 0)) || docker commit "${INFINITO_CONTAINER}" "${INFINITO_IMAGE}" >/dev/null || rc=$?'
+)
+
+COMPAT_LEAF_CONF="roles/sys-front-tls-selfsigned/tasks/00_core.yml"
+COMPAT_LEAF_SIGN="roles/sys-front-tls-selfsigned/tasks/01_generate_leaf.yml"
+COMPAT_LEAF_EXT=(
+	"[ leaf_ext ]"
+	"subjectAltName         = @alt_names"
+	"subjectKeyIdentifier   = hash"
+	"authorityKeyIdentifier = keyid:always"
 )
 
 COMPAT_TEST_GATES=(
@@ -43,45 +52,45 @@ compat_arch_pacman_download_user() {
 	sed -i 's/^DownloadUser[[:space:]]*=/#DownloadUser =/' "${conf}"
 }
 
-# Param: $1 stage file
-# Param: $2 test role whose include, with its when: on the next line, turns off
-_compat_gate_off() {
-	local file="$1" role="$2" patched
+# Param: $1 - file rewritten in place by awk
+# Param: $2 - error printed when awk exits non-zero
+# Param: $3 - awk arguments from here on, the program last
+_compat_rewrite() {
+	local file="$1" message="$2" patched
+	shift 2
 	patched="$(mktemp)"
-	if ! awk -v role="${role}" '
-		armed && /^[[:space:]]*when: / { sub(/when: .*/, "when: false"); done++ }
-		{ armed = 0 }
-		$0 ~ "^[[:space:]]*name: \"?" role "\"?$" { armed = 1 }
-		{ print }
-		END { exit done == 1 ? 0 : 1 }
-	' "${file}" >"${patched}"; then
+	if ! awk "$@" "${file}" >"${patched}"; then
 		rm -f "${patched}"
-		echo "[compat] no when: gate under the ${role} include in ${file}" >&2
+		echo "[compat] ${message}" >&2
 		return 1
 	fi
 	cat "${patched}" >"${file}"
 	rm -f "${patched}"
 }
 
+# Param: $1 stage file
+# Param: $2 test role whose include, with its when: on the next line, turns off
+_compat_gate_off() {
+	_compat_rewrite "$1" "no when: gate under the $2 include in $1" -v role="$2" '
+		armed && /^[[:space:]]*when: / { sub(/when: .*/, "when: false"); done++ }
+		{ armed = 0 }
+		$0 ~ "^[[:space:]]*name: \"?" role "\"?$" { armed = 1 }
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	'
+}
+
 # Param: $1 meta/services.yml of the test role, absent for a role without one
 # Param: $2 test role whose required_by block is dropped
 _compat_required_by_off() {
-	local file="$1" role="$2" patched
-	[[ -f "${file}" ]] || return 0
-	patched="$(mktemp)"
-	if ! awk -v role="${role}" '
+	[[ -f "$1" ]] || return 0
+	_compat_rewrite "$1" "cannot drop the required_by of $2 in $1" -v role="$2" '
 		match($0, /^[^[:space:]#][^:]*:/) { owner = substr($0, 1, RLENGTH - 1) }
 		dropping && (/^[[:space:]]*$/ || match($0, /^[[:space:]]*/) && RLENGTH > depth) { next }
 		{ dropping = 0 }
 		owner == role && match($0, /^[[:space:]]+required_by:/) { depth = RLENGTH - length("required_by:"); dropping = 1; next }
 		{ print }
-	' "${file}" >"${patched}"; then
-		rm -f "${patched}"
-		echo "[compat] cannot drop the required_by of ${role} in ${file}" >&2
-		return 1
-	fi
-	cat "${patched}" >"${file}"
-	rm -f "${patched}"
+	'
 }
 
 # Param: $1 baseline checkout root
@@ -108,19 +117,40 @@ compat_baseline_stack_volumes_kept() {
 
 # Param: $1 - baseline checkout root
 compat_baseline_node_kept() {
-	local file="${1%/}/${COMPAT_NODE_TEARDOWN}" patched
-	patched="$(mktemp)"
-	if ! awk -v anchor="${COMPAT_NODE_DOWN}" -v commit="$(printf '%s\n' "${COMPAT_NODE_COMMIT[@]}")" '
+	local file="${1%/}/${COMPAT_NODE_TEARDOWN}"
+	_compat_rewrite "${file}" "no single ${COMPAT_NODE_DOWN} teardown in ${file}" \
+		-v anchor="${COMPAT_NODE_DOWN}" -v commit="$(printf '%s\n' "${COMPAT_NODE_COMMIT[@]}")" '
 		index($0, anchor) { print commit; done++ }
 		{ print }
 		END { exit done == 1 ? 0 : 1 }
-	' "${file}" >"${patched}"; then
-		rm -f "${patched}"
-		echo "[compat] no single ${COMPAT_NODE_DOWN} teardown in ${file}" >&2
-		return 1
+	'
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_leaf_akid() {
+	local conf="${1%/}/${COMPAT_LEAF_CONF}" sign="${1%/}/${COMPAT_LEAF_SIGN}"
+	if [[ ! -f "${conf}" ]] || grep -qF "${COMPAT_LEAF_EXT[0]}" "${conf}"; then
+		echo "[compat] baseline-leaf-akid: ${COMPAT_LEAF_CONF} is gone or signs with ${COMPAT_LEAF_EXT[0]} already; drop this fixup" >&2
+		return 0
 	fi
-	cat "${patched}" >"${file}"
-	rm -f "${patched}"
+	_compat_rewrite "${conf}" "no [ req_ext ] subjectAltName in ${conf}" \
+		-v ext="$(printf '%s\n' "${COMPAT_LEAF_EXT[@]}")" '
+		pending && /subjectAltName/ {
+			print; print ""
+			n = split(ext, lines, "\n")
+			for (i = 1; i <= n; i++) print indent lines[i]
+			pending = 0; done++; next
+		}
+		/^[[:space:]]*\[ req_ext \]$/ { indent = substr($0, 1, index($0, "[") - 1); pending = 1 }
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	'
+	_compat_rewrite "${sign}" "no single -extensions req_ext in ${sign}" '
+		armed && /^[[:space:]]*- req_ext$/ { sub(/req_ext$/, "leaf_ext"); done++ }
+		{ armed = ($0 ~ /^[[:space:]]*- -extensions$/) }
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	'
 }
 
 # Param: $1 name of the fixup array to run, COMPAT_FIXUPS or COMPAT_CHECKOUT_FIXUPS
