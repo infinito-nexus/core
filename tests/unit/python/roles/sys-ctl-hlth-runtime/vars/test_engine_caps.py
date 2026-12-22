@@ -23,7 +23,7 @@ from . import PROJECT_ROOT
 
 _ROLE_VARS = PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_VARS_MAIN
 _CAPS = ("cpus", "mem_limit")
-_CAP_FLAGS = {"--cpus", "--memory"}
+_CAP_FLAGS = {"--cpus", "--memory", "--memory-swap"}
 _CI_RUNTIMES = ("act", "github")
 _HOST_RUNTIMES = ("dev", "host")
 SCRIPT = pipeline()
@@ -124,8 +124,9 @@ class TestEngineCaps(TestCase):
                         (
                             float(argv[argv.index("--cpus") + 1]),
                             argv[argv.index("--memory") + 1],
+                            argv[argv.index("--memory-swap") + 1],
                         ),
-                        (caps["cpus"], caps["mem_limit"]),
+                        (caps["cpus"], caps["mem_limit"], caps["mem_limit"]),
                     )
 
     def test_the_cpu_cap_is_a_share_of_the_host(self) -> None:

@@ -1,0 +1,8 @@
+---
+alsa-lib:
+  Archlinux:
+    - alsa-lib
+  Debian:
+    - libasound2t64
+  RedHat:
+    - alsa-lib

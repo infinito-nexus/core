@@ -59,7 +59,7 @@ A role placed from the manifest records `pinned by meta/official_roles.yml` (`pi
 
 ### Updater
 
-[custom_roles.py](../../utils/update/custom_roles.py) reads the manifest, lists the tags of each repository with `git ls-remote --tags` ([repository.py](../../utils/update/repository.py), `git_ls_remote_tag_commits`, which maps an annotated tag to its `^{}` commit), picks the highest `vX.Y.Z` or `X.Y.Z` tag above the pin and rewrites `version` and `commit` of that entry only. The `update-custom-roles` job of `cron-update.yml` runs it through [custom_roles.sh](../../scripts/github/update/custom_roles.sh) and opens one PR for `meta/official_roles.yml`.
+[custom_roles.py](../../utils/update/custom_roles.py) reads the manifest, lists the tags of each repository with `git ls-remote --tags` ([repository](../../utils/update/repository/__init__.py), `git_ls_remote_tag_commits`, which maps an annotated tag to its `^{}` commit), picks the highest `vX.Y.Z` or `X.Y.Z` tag above the pin and rewrites `version` and `commit` of that entry only. The `update-custom-roles` job of `cron-update.yml` runs it through [custom_roles.sh](../../scripts/github/update/custom_roles.sh) and opens one PR for `meta/official_roles.yml`.
 
 ## Acceptance Criteria
 
