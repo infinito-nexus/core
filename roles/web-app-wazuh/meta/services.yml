@@ -136,6 +136,8 @@ indexer:
     local:
       http: 8102
 console:
+  healthcheck:
+    flavor: http_status
   image: wazuh/wazuh-dashboard
   version: "5.0.0"
   name: wazuh.dashboard

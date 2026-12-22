@@ -45,6 +45,7 @@
       - "-Ecluster.name=wazuh-cluster"
       - "-Ecluster.routing.allocation.disk.threshold_enabled=false"
       - "-Ediscovery.seed_hosts={{ WAZUH_INDEXER_CONTAINER }}"
+      - "-Eindices.breaker.total.use_real_memory=false"
       - "-Enetwork.host=0.0.0.0"
       - "-Enode.max_local_storage_nodes=1"
       - "-Enode.name={{ WAZUH_INDEXER_CONTAINER }}"
@@ -80,6 +81,9 @@
   'indexer': {'condition': 'service_healthy'},
   'manager': {'condition': 'service_started'},
 }) | indent(4) }}
+    {% if IS_COMPOSE_MODE %}
+    {{ lookup('container_healthcheck', 'console') | indent(4) }}
+    {% endif %}
 
 {{ lookup('compose_volumes') }}
 

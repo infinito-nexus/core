@@ -170,6 +170,10 @@
   ansible.builtin.shell: |
     # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec --user {{ ESPOCRM_USER }} {{ ESPOCRM_LOCAL_CID | quote }} php command.php rebuild
+  register: espocrm_rebuild
+  until: espocrm_rebuild.rc == 0 or espocrm_rebuild.stdout is not search('cache')
+  retries: 10
+  delay: 3
   changed_when: false
   delegate_to: "{{ ESPOCRM_HOST_NODE }}"
 
