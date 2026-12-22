@@ -10,13 +10,32 @@ from pathlib import Path
 
 from . import PROJECT_ROOT
 
-SCRIPT = (
-    PROJECT_ROOT / "roles" / "web-app-stalwart" / "files" / "shell" / "migrate_v016.sh"
-)
+ROLE_FILES = PROJECT_ROOT / "roles" / "web-app-stalwart" / "files"
+SCRIPT = ROLE_FILES / "shell" / "migrate_v016.sh"
+ROLE_TEST = ROLE_FILES / "test" / "verify" / "tool.sh"
+IMAGE = "stalwartlabs/stalwart-migrate:1.2.0"
+TARGET_VERSION = "v1.3.2"
+BANNER = "Migrate a Stalwart v0.15 or v0.16 deployment to v1"
+HELP_BELOW_THE_BANNER = """
+Usage: stalwart-migrate [OPTIONS] <COMMAND>
+
+Commands:
+  prepare   Review the source settings interactively and record the answers
+  run       Copy v0.15 or v0.16 into v1; incremental, resumable, and final with --final
+  verify    Compare the source and v1 stores
+  status    Show the progress of the migration
+  report    List dropped, changed and failed items and verification results
+  rollback  Copy a v1 store into a new, empty v0.16 store
+"""
+UNFIT_BANNERS = {
+    "Migrate a Stalwart v0.17 deployment to v1": "offers no migration of a Stalwart v0.16",
+    "Upgrade a mail server to Stalwart v1": "offers no migration of a Stalwart v0.16",
+    "Migrate a Stalwart v0.16 or v1 deployment to v2": "writes v2 stores",
+}
 CONTAINER_STUB = r"""#!/bin/sh
 printf '%s\n' "$*" >>"$STUB_LOG"
 case "$*" in
-  *" --help") echo "stalwart-migrate migrates a Stalwart v0.16 deployment to v1.0" ;;
+  *" --help") printf '%s\n' "$STUB_HELP" ;;
   *"{{.Config.Image}}"*) echo "stalwartlabs/stalwart:v0.16.27" ;;
   *"{{.Image}}"*) echo "sha256:last" ;;
   "image inspect "*) echo "sha256:last" ;;
@@ -30,12 +49,53 @@ esac
 """
 
 
-def run_final(
-    final_rc: int, report_rc: int
+def run_stubbed(
+    root: Path, argv: list[str], banner: str, env: dict[str, str]
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
-    """Run the final phase against a stubbed container CLI.
+    """Run a script against a stubbed container CLI.
 
     Args:
+        root: the empty scratch directory of this run, also its TMPDIR.
+        argv: the script and its arguments.
+        banner: first line of `stalwart-migrate --help`.
+        env: what the script and the stub read besides that.
+
+    Returns:
+        The finished script and the container CLI calls it made, in order.
+    """
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "container"
+    stub.write_text(CONTAINER_STUB)
+    stub.chmod(0o755)
+    log = root / "container.log"
+    log.touch()
+    done = subprocess.run(
+        ["bash", *argv],
+        env={
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+            "TMPDIR": str(root),
+            "STUB_LOG": str(log),
+            "STUB_HELP": f"{banner}\n{HELP_BELOW_THE_BANNER}",
+            **env,
+        },
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    calls = log.read_text().splitlines()  # nocheck: cache-read  stub call log
+    return done, calls
+
+
+def run_phase(
+    phase: str, banner: str, final_rc: int, report_rc: int
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run one phase of the migration script as a deploy stages it.
+
+    Args:
+        phase: the argument of the script.
+        banner: first line of `stalwart-migrate --help`.
         final_rc: exit code of `stalwart-migrate run --final`.
         report_rc: exit code of `stalwart-migrate report`.
 
@@ -44,18 +104,13 @@ def run_final(
     """
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        bin_dir = root / "bin"
-        bin_dir.mkdir()
-        stub = bin_dir / "container"
-        stub.write_text(CONTAINER_STUB)
-        stub.chmod(0o755)
         stage = root / "migrate-v016"
         stage.mkdir()
         script = stage / "migrate.sh"
         shutil.copy(SCRIPT, script)
         values = {
-            "IMAGE": "stalwartlabs/stalwart-migrate:1.0.4",
-            "TARGET_VERSION": "v1.0.1",
+            "IMAGE": IMAGE,
+            "TARGET_VERSION": TARGET_VERSION,
             "NETWORK": "stalwart_net",
             "PG_ADMIN": "postgres",
             "PG_ADDRESS": "postgres",
@@ -78,24 +133,42 @@ def run_final(
         (stage / "migrate.env").write_text(
             "".join(f"{key}={shlex.quote(value)}\n" for key, value in values.items())
         )
-        log = root / "container.log"
-        log.touch()
-        done = subprocess.run(
-            ["bash", str(script), "final"],
-            env={
-                "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-                "STUB_LOG": str(log),
+        return run_stubbed(
+            root,
+            [str(script), phase],
+            banner,
+            {
                 "STUB_SWAPPED": str(root / "swapped"),
                 "STUB_FINAL_RC": str(final_rc),
                 "STUB_REPORT_RC": str(report_rc),
             },
-            stdin=subprocess.DEVNULL,
-            capture_output=True,
-            text=True,
-            check=False,
         )
-        calls = log.read_text().splitlines()  # nocheck: cache-read  stub call log
-    return done, calls
+
+
+def run_role_test(
+    banner: str, tool_check: str
+) -> tuple[subprocess.CompletedProcess[str], list[str]]:
+    """Run the check of the pinned tool that CI runs on a deployed host.
+
+    Args:
+        banner: first line of `stalwart-migrate --help`.
+        tool_check: `true` where Stalwart is the app under test, else `false`.
+
+    Returns:
+        The finished script and the container CLI calls it made, in order.
+    """
+    with tempfile.TemporaryDirectory() as tmp:
+        return run_stubbed(
+            Path(tmp),
+            [str(ROLE_TEST)],
+            banner,
+            {
+                "STALWART_MIGRATE_IMAGE": IMAGE,
+                "STALWART_TOOL_CHECK": tool_check,
+                "STALWART_VERSION": TARGET_VERSION,
+                "STORE_MIGRATION_SCRIPT": str(SCRIPT),
+            },
+        )
 
 
 def position(calls: list[str], fragment: str) -> int:
@@ -104,7 +177,7 @@ def position(calls: list[str], fragment: str) -> int:
 
 class TestAFailedFinalRunShowsWhyAndSwapsNothing(unittest.TestCase):
     def test_the_report_rows_follow_the_restart_of_0_16(self) -> None:
-        done, calls = run_final(final_rc=1, report_rc=0)
+        done, calls = run_phase("final", BANNER, final_rc=1, report_rc=0)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         stop = calls.index("stop stalwart")
         final = position(calls, " run --final ")
@@ -121,19 +194,52 @@ class TestAFailedFinalRunShowsWhyAndSwapsNothing(unittest.TestCase):
         self.assertIn("the final run failed and nothing was swapped", done.stderr)
 
     def test_a_failing_report_still_ends_in_the_final_error(self) -> None:
-        done, calls = run_final(final_rc=1, report_rc=3)
+        done, calls = run_phase("final", BANNER, final_rc=1, report_rc=3)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn("start stalwart", calls)
         self.assertIn("could not list the rows", done.stderr)
         self.assertIn("the final run failed and nothing was swapped", done.stderr)
 
     def test_a_passing_final_run_swaps_without_a_report(self) -> None:
-        done, calls = run_final(final_rc=0, report_rc=0)
+        done, calls = run_phase("final", BANNER, final_rc=0, report_rc=0)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertFalse([call for call in calls if " report " in call], calls)
         self.assertNotIn("start stalwart", calls)
         self.assertEqual(len([call for call in calls if "RENAME" in call]), 2, calls)
         self.assertIn("final: stalwart holds the 1.x store", done.stdout)
+
+
+class TestAToolThatDoesNotFitStopsTheMigrationAndTheRoleTest(unittest.TestCase):
+    def test_a_deploy_leaves_the_running_server_alone(self) -> None:
+        for banner, reason in UNFIT_BANNERS.items():
+            with self.subTest(banner=banner):
+                done, calls = run_phase("all", banner, final_rc=0, report_rc=0)
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn(reason, done.stderr)
+                self.assertEqual(
+                    calls,
+                    [
+                        f"ps --quiet --filter ancestor={IMAGE}",
+                        f"run --rm --user 0:0 {IMAGE} --help",
+                    ],
+                )
+
+    def test_the_role_test_fails(self) -> None:
+        for banner, reason in UNFIT_BANNERS.items():
+            with self.subTest(banner=banner):
+                done, _calls = run_role_test(banner, tool_check="true")
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn(reason, done.stderr)
+
+    def test_the_role_test_passes_the_release_that_fits(self) -> None:
+        done, calls = run_role_test(BANNER, tool_check="true")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(calls, [f"run --rm --user 0:0 {IMAGE} --help"])
+
+    def test_the_role_test_pulls_no_tool_where_stalwart_is_a_dependency(self) -> None:
+        done, calls = run_role_test(BANNER, tool_check="false")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(calls, [])
 
 
 if __name__ == "__main__":
