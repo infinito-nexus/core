@@ -4,10 +4,12 @@ The kernel copies ``all/forwarding`` into ``default/forwarding`` when ``all``
 is written, and enabling forwarding purges the default routes learned from
 router advertisements on every interface whose ``accept_ra`` is not 2. The
 tests walk ``tasks/utils/network/ipv6_forwarding.yml`` over a kernel that
-behaves that way, and replay the persisted sysctl file as a boot would.
+behaves that way, on a minimal image without ``/etc/sysctl.d``, and replay
+the persisted sysctl file as a boot would.
 """
 
 import base64
+import posixpath
 import unittest
 from pathlib import Path
 
@@ -24,6 +26,7 @@ SYSCTL = "net.ipv6.conf."
 _ENV = Environment(autoescape=True)
 _ENV.filters["bool"] = bool
 _ENV.filters["b64decode"] = lambda text: base64.b64decode(text).decode()
+_ENV.filters["dirname"] = posixpath.dirname
 
 
 def _render(value, context: dict):
@@ -72,7 +75,9 @@ def _walk(kernel: Kernel, uplink: str) -> list[tuple[str, str]]:
     context = {
         "ansible_facts": {"default_ipv6": {"interface": uplink} if uplink else {}},
         "NETWORK_IPV6_FORWARDING_SYSCTL_FILE": "/etc/sysctl.d/test.conf",
+        "NETWORK_IPV6_FORWARDING_SYSCTL_DIR_MODE": "0755",
     }
+    directories = {"/etc"}
     persisted = []
     for task in load_yaml_any(str(FORWARDING)):
         if not _all_hold(task.get("when", []), context):
@@ -87,8 +92,14 @@ def _walk(kernel: Kernel, uplink: str) -> list[tuple[str, str]]:
                 path = _render(task["ansible.builtin.slurp"]["src"], scope)
                 content = base64.b64encode(kernel.read(path).encode()).decode()
                 results.append({"content": content})
+            elif "ansible.builtin.file" in task:
+                module = _render(task["ansible.builtin.file"], scope)
+                if module["state"] == "directory":
+                    directories.add(module["path"])
             elif "ansible.posix.sysctl" in task:
                 module = _render(task["ansible.posix.sysctl"], scope)
+                if posixpath.dirname(module["sysctl_file"]) not in directories:
+                    raise FileNotFoundError(module["sysctl_file"])
                 kernel.write(module["name"], module["value"])
                 persisted.append((module["name"], module["value"]))
         if "register" in task:
@@ -134,6 +145,10 @@ class TestForwarding(unittest.TestCase):
                 self.assertNotIn(f"{SYSCTL}{UPLINK}.accept_ra", dict(persisted))
                 self.assertEqual(accept_ra, kernel.values[f"{UPLINK}/accept_ra"])
                 self.assertEqual("1", kernel.values["all/forwarding"])
+
+    def test_a_host_without_the_drop_in_directory_persists_the_values(self):
+        persisted = _walk(Kernel("0", "0", "1"), UPLINK)
+        self.assertIn((f"{SYSCTL}all.forwarding", "1"), persisted)
 
     def test_a_host_without_an_ipv6_default_route_only_forwards(self):
         kernel = Kernel("0", "0", "1")
