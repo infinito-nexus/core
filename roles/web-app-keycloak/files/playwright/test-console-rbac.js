@@ -3,6 +3,8 @@ const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 const {
+  apiFetchOnion,
+  apiGetOnion,
   decodeDotenvQuotedValue,
   gotoOnion,
   keycloakAdminAddUserToGroup,
@@ -30,9 +32,11 @@ const groups = {
 const adminApi = `${issuerBaseUrl}/admin/realms/${encodeURIComponent(realmName)}`;
 
 async function realmToken(request, username, password) {
-  const response = await request.post(
+  const response = await apiFetchOnion(
+    request,
     `${issuerBaseUrl}/realms/${encodeURIComponent(realmName)}/protocol/openid-connect/token`,
     {
+      method: "POST",
       form: { client_id: "admin-cli", grant_type: "password", username, password },
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       timeout: resolveTimeout(30_000),
@@ -43,7 +47,7 @@ async function realmToken(request, username, password) {
 }
 
 async function userId(request, token, username) {
-  const response = await request.get(`${adminApi}/users?username=${encodeURIComponent(username)}&exact=true`, {
+  const response = await apiGetOnion(request, `${adminApi}/users?username=${encodeURIComponent(username)}&exact=true`, {
     headers: { Authorization: `Bearer ${token}` },
     timeout: resolveTimeout(30_000),
   });
@@ -53,11 +57,36 @@ async function userId(request, token, username) {
   return match.id;
 }
 
+const joinedGroups = new Set();
+
+async function leaveJoinedGroups(request) {
+  for (const groupPath of joinedGroups) {
+    await keycloakRemoveUserFromGroupViaRest(
+      request,
+      issuerBaseUrl,
+      realmName,
+      superAdminUsername,
+      superAdminPassword,
+      groupPath,
+      biberUsername,
+    );
+    joinedGroups.delete(groupPath);
+  }
+}
+
+function withDeadline(promise) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("the cleanup exceeded its deadline")), resolveTimeout(60_000));
+  });
+  return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+}
+
 async function withBiberInGroup(browser, groupPath, body) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
-  let joined = false;
   try {
-    joined = await keycloakAdminAddUserToGroup(
+    await leaveJoinedGroups(context.request);
+    await keycloakAdminAddUserToGroup(
       context.request,
       issuerBaseUrl,
       realmName,
@@ -65,31 +94,43 @@ async function withBiberInGroup(browser, groupPath, body) {
       biberUsername,
       superAdminUsername,
       superAdminPassword,
+      { beforeJoin: () => joinedGroups.add(groupPath) },
     );
     await body(context.request);
   } finally {
-    if (joined) {
-      await keycloakRemoveUserFromGroupViaRest(
-        context.request,
-        issuerBaseUrl,
-        realmName,
-        superAdminUsername,
-        superAdminPassword,
-        groupPath,
-        biberUsername,
-      );
-    }
+    await withDeadline(leaveJoinedGroups(context.request)).catch((error) =>
+      console.warn(`${biberUsername} may still be in ${[...joinedGroups].join(", ")} until the next join or afterAll: ${error.message.split("\n")[0]}`),
+    );
     await context.close();
   }
 }
 
+/**
+ * Args:
+ *   browser: the worker's browser; a test the timeout cut off keeps running until its context closes and could still join biber after the last leave.
+ */
+async function stopCutOffTest(browser) {
+  await Promise.all(browser.contexts().map((context) => context.close()));
+}
+
 exports.register = function () {
   test.describe.serial("keycloak admin console RBAC", () => {
+    test.afterAll(async ({ browser }) => {
+      await stopCutOffTest(browser);
+      if (joinedGroups.size === 0) return;
+      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      try {
+        await leaveJoinedGroups(context.request);
+      } finally {
+        await context.close();
+      }
+    });
+
     test("biber without a console role is refused by the admin API", async ({ browser }) => {
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
         const token = await realmToken(context.request, biberUsername, biberPassword);
-        const users = await context.request.get(`${adminApi}/users?max=1`, {
+        const users = await apiGetOnion(context.request, `${adminApi}/users?max=1`, {
           headers: { Authorization: `Bearer ${token}` },
           timeout: resolveTimeout(30_000),
         });
@@ -103,9 +144,9 @@ exports.register = function () {
       await withBiberInGroup(browser, groups.userManager, async (request) => {
         const token = await realmToken(request, biberUsername, biberPassword);
         const headers = { Authorization: `Bearer ${token}` };
-        const users = await request.get(`${adminApi}/users?max=5`, { headers, timeout: resolveTimeout(30_000) });
+        const users = await apiGetOnion(request, `${adminApi}/users?max=5`, { headers, timeout: resolveTimeout(30_000) });
         expect(users.status(), "user-manager must list users").toBe(200);
-        const events = await request.get(`${adminApi}/events?max=1`, { headers, timeout: resolveTimeout(30_000) });
+        const events = await apiGetOnion(request, `${adminApi}/events?max=1`, { headers, timeout: resolveTimeout(30_000) });
         expect(events.status(), "user-manager must not read realm events").toBe(403);
       });
     });
@@ -114,9 +155,12 @@ exports.register = function () {
       await withBiberInGroup(browser, groups.auditor, async (request) => {
         const token = await realmToken(request, biberUsername, biberPassword);
         const headers = { Authorization: `Bearer ${token}` };
-        expect((await request.get(`${adminApi}/users?max=5`, { headers, timeout: resolveTimeout(30_000) })).status(), "auditor must list users").toBe(200);
-        expect((await request.get(`${adminApi}/events?max=1`, { headers, timeout: resolveTimeout(30_000) })).status(), "auditor must read events").toBe(200);
-        const create = await request.post(`${adminApi}/users`, {
+        const users = await apiGetOnion(request, `${adminApi}/users?max=5`, { headers, timeout: resolveTimeout(30_000) });
+        expect(users.status(), "auditor must list users").toBe(200);
+        const events = await apiGetOnion(request, `${adminApi}/events?max=1`, { headers, timeout: resolveTimeout(30_000) });
+        expect(events.status(), "auditor must read events").toBe(200);
+        const create = await apiFetchOnion(request, `${adminApi}/users`, {
+          method: "POST",
           headers: { ...headers, "Content-Type": "application/json" },
           data: { username: "auditorprobe", enabled: false },
           timeout: resolveTimeout(30_000),
@@ -131,7 +175,8 @@ exports.register = function () {
         const masterToken = await keycloakAdminToken(context.request, issuerBaseUrl, superAdminUsername, superAdminPassword);
         const targetId = await userId(context.request, masterToken, adminUsername);
         const plainToken = await realmToken(context.request, biberUsername, biberPassword);
-        const refused = await context.request.post(`${adminApi}/users/${targetId}/impersonation`, {
+        const refused = await apiFetchOnion(context.request, `${adminApi}/users/${targetId}/impersonation`, {
+          method: "POST",
           headers: { Authorization: `Bearer ${plainToken}` },
           timeout: resolveTimeout(30_000),
         });
@@ -143,7 +188,8 @@ exports.register = function () {
       await withBiberInGroup(browser, groups.impersonator, async (request) => {
         const token = await realmToken(request, biberUsername, biberPassword);
         const targetId = await userId(request, token, adminUsername);
-        const response = await request.post(`${adminApi}/users/${targetId}/impersonation`, {
+        const response = await apiFetchOnion(request, `${adminApi}/users/${targetId}/impersonation`, {
+          method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           timeout: resolveTimeout(30_000),
         });
@@ -172,7 +218,7 @@ exports.register = function () {
         );
         const masterToken = await keycloakAdminToken(context.request, issuerBaseUrl, superAdminUsername, superAdminPassword);
         const id = await userId(context.request, masterToken, biberUsername);
-        const response = await context.request.get(`${adminApi}/users/${id}`, {
+        const response = await apiGetOnion(context.request, `${adminApi}/users/${id}`, {
           headers: { Authorization: `Bearer ${masterToken}` },
           timeout: resolveTimeout(30_000),
         });

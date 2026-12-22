@@ -58,6 +58,16 @@ espo_command() {
 	printf '%s\n' "$espo_out"
 }
 
+# Exception: on NFS a cache file another process still holds open survives as .nfs*, and the clear fails until it is closed.
+clear_cache() {
+	tries=10
+	until espo_command clear-cache >/dev/null; do
+		tries=$((tries - 1))
+		[ "$tries" -gt 0 ] || return 1
+		sleep 3
+	done
+}
+
 sync_tree "$stage/module" "$module"
 sync_tree "$stage/assets" "$assets"
 
@@ -81,7 +91,7 @@ if [ "$current_title" != "$desired_title" ] && { [ "$current_title" = "$upstream
 fi
 
 if [ "$changed" = true ]; then
-	espo_command clear-cache >/dev/null
+	clear_cache
 	espo_command update-app-timestamp >/dev/null
 	echo CHANGED
 fi
