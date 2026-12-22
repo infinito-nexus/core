@@ -52,6 +52,8 @@ def mount_findings(dockerfile: str) -> list[str]:
         where the build scripts find their sibling files.
     """
     mounts = MOUNT.findall(dockerfile)
+    if not mounts:
+        return ["no bind mount of the packed role"]
     source, target = mounts[0]
     root = target.removesuffix("/" + source)
     return [
@@ -121,6 +123,11 @@ class TestRunnerSources(unittest.TestCase):
     def test_negative_control_a_broad_skip_drops_role_files(self) -> None:
         files = role_files()
         self.assertNotEqual(packed(files, r"\.py$"), sorted(files))
+
+    def test_negative_control_a_dockerfile_without_mounts_is_reported(self) -> None:
+        self.assertEqual(
+            mount_findings("FROM scratch\n"), ["no bind mount of the packed role"]
+        )
 
     def test_negative_control_a_mount_without_packed_files_is_reported(self) -> None:
         source, _ = MOUNT.findall(self.dockerfile)[0]
