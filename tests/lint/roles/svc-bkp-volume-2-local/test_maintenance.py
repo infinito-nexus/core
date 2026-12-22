@@ -59,7 +59,9 @@ def read_only_of(declaration, inherited):
     Returns:
         The declaration's own read_only, else the inherited policy.
     """
-    return declaration["read_only"] if "read_only" in declaration else inherited
+    if "read_only" in declaration:
+        return declaration["read_only"]
+    return inherited
 
 
 def bind_writable(entry):
