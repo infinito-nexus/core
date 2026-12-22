@@ -14,7 +14,7 @@ _unit = importlib.import_module(
 )
 PROOF = _unit.PROOF
 load = importlib.import_module(
-    "tests.unit.python.roles.web-app-semaphore.files.test_release_host"
+    "tests.unit.python.roles.web-app-semaphore.files.release.test_host"
 ).load
 
 INVENTORY_SSH = {

@@ -1,8 +1,9 @@
+# covers: roles/web-app-openbao/** tests/unit/*/roles/web-app-openbao/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-keycloak/vars/main.yml roles/web-app-semaphore/vars/main.yml
 from __future__ import annotations
 
 import unittest
 
-from .test_policies import (
+from .._policy_support import (
     INVITE_METADATA,
     effective,
     own_policy,
@@ -204,6 +205,52 @@ class TestTheWorkspaceKeyRecovery(unittest.TestCase):
             'workspace-keys/*" {\n  capabilities = ["create", "update"]',
         )
         self.assertNotEqual(key_recovery_findings(grants), [])
+
+
+LLM_KEY_PROBES = {
+    "tenant/data/platform/llm/openai": {"create", "update", "delete"},
+    "tenant/metadata/platform/llm/openai": {"delete"},
+    "tenant/destroy/platform/llm/openai": {"update"},
+    "tenant/destroy/ws-0a/llm/openai": {"update"},
+}
+LLM_DATA_STANZA = (
+    'data/platform/llm/*" {\n  capabilities = ["create", "update", "delete"]'
+)
+
+
+def llm_key_findings(store: dict[str, set[str]]) -> list[str]:
+    """
+    Args:
+        store: the capabilities of the store policy per path pattern.
+
+    Returns:
+        Every LLM key probe whose capabilities differ from writing, deleting
+        and destroying an LLM key without ever reading or listing one.
+    """
+    return [
+        f"{path}: {sorted(effective(store, path))} != {sorted(expected)}"
+        for path, expected in LLM_KEY_PROBES.items()
+        if effective(store, path) != expected
+    ]
+
+
+class TestThePlatformLlmKeys(unittest.TestCase):
+    def test_the_store_writes_and_destroys_llm_keys_it_never_reads(self) -> None:
+        self.assertEqual(llm_key_findings(parse(render("store"))), [])
+
+    def test_control_a_store_that_reads_a_platform_llm_key_fails(self) -> None:
+        grants = patched(
+            LLM_DATA_STANZA,
+            LLM_DATA_STANZA.replace('"create",', '"create", "read",'),
+        )
+        self.assertNotEqual(llm_key_findings(grants), [])
+
+    def test_control_a_store_that_cannot_destroy_old_versions_fails(self) -> None:
+        grants = patched(
+            'destroy/+/llm/*" {\n  capabilities = ["update"]',
+            'destroy/+/llm/*" {\n  capabilities = []',
+        )
+        self.assertNotEqual(llm_key_findings(grants), [])
 
 
 MEMBERS_GRANTS = {"platform/data/store/invites/*": {"read"}}

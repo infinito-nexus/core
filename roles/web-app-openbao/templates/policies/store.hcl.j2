@@ -6,6 +6,18 @@ path "{{ OPENBAO_TENANT_MOUNT }}/metadata/ws-*" {
   capabilities = ["read", "delete"]
 }
 
+path "{{ OPENBAO_TENANT_MOUNT }}/data/platform/llm/*" {
+  capabilities = ["create", "update", "delete"]
+}
+
+path "{{ OPENBAO_TENANT_MOUNT }}/metadata/platform/llm/*" {
+  capabilities = ["delete"]
+}
+
+path "{{ OPENBAO_TENANT_MOUNT }}/destroy/+/llm/*" {
+  capabilities = ["update"]
+}
+
 path "{{ OPENBAO_PLATFORM_MOUNT }}/data/store/*" {
   capabilities = ["read"]
 }

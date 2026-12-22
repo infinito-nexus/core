@@ -85,6 +85,7 @@ HOST_KEY = "HOST_KEY"
 NONE_KEY = "None"
 WORKSPACE_RESOURCE = "workspace"
 MEMBERS_TEMPLATE = "members"
+MONITORING_TEMPLATE = "monitoring"
 IDENTITY_COMMAND = "workspaces-identity"
 ROTATION_COMMAND = "store-rotation-identity"
 ROTATION_RUN_COMMAND = "store-rotation-run"
@@ -99,6 +100,8 @@ CHECKOUT_KINDS = ("provision",)
 ORDER_SURVEY = (("SALES_ORDER", True), ("LINE", True))
 HOST_SURVEY = (("HOST", True), (HOST_KEY, True))
 COMMIT_SURVEY = (("INVENTORY_COMMIT", True),)
+LABEL_SURVEY = (("DNS_LABEL", True),)
+OPTIONAL_LABEL_SURVEY = (("DNS_LABEL", False),)
 POOL_SURVEY = (("APPS", True),)
 WORKSPACE_TEMPLATES = (
     {
@@ -106,14 +109,15 @@ WORKSPACE_TEMPLATES = (
         "script": "deploy.sh",
         "survey": ORDER_SURVEY
         + HOST_SURVEY
-        + (("ROLES", True), ("DNS_LABEL", True))
+        + (("ROLES", True),)
+        + LABEL_SURVEY
         + COMMIT_SURVEY,
     },
     {
         "name": "update",
         "script": "host.sh",
         "arguments": ["update"],
-        "survey": HOST_SURVEY + COMMIT_SURVEY,
+        "survey": HOST_SURVEY + OPTIONAL_LABEL_SURVEY + COMMIT_SURVEY,
     },
     {
         "name": "backup",
@@ -183,6 +187,18 @@ WORKSPACES_TEMPLATES = (
         "script": "user.sh",
         "repository": "scripts",
         "survey": (("USER_ACTION", True), ("USER_ID", True)),
+    },
+    {
+        "name": MONITORING_TEMPLATE,
+        "script": "monitoring.sh",
+        "repository": "inventory",
+        "survey": (
+            ("WORKSPACE", True),
+            ("MONITOR_ACTION", True),
+            ("MONITOR_HOST", True),
+            ("INVENTORY_COMMIT", False),
+            ("DNS_LABEL", False),
+        ),
     },
 )
 WORKSPACES_SCHEDULED_TEMPLATES = (
@@ -1563,7 +1579,9 @@ def ensure_read_key(api, project_ids, candidate, changes):
     project_ids: the projects that clone the workspace repository, the
         workspace's own project first; the others are platform projects that
         hold the read keys of every workspace.
-    candidate: ``private`` and ``public`` of a fresh pair, stored only when
+    candidate: ``private`` and ``public`` of a pair, and ``held`` when it is
+        the copy OpenBao holds: a held copy replaces another key of the
+        workspace, so ``apply`` restores it; a fresh pair is stored only when
         a project lacks the workspace's key.
     changes: the change log this call appends to.
 
@@ -1581,8 +1599,11 @@ def ensure_read_key(api, project_ids, candidate, changes):
         ]
         for project_id in project_ids
     }
+    public = " ".join(candidate["public"].split()[:2])
     own = held[project_ids[0]]
-    if len(own) == 1:
+    if len(own) == 1 and (
+        not candidate.get("held") or own[0]["name"] == READ_KEY_PREFIX + public
+    ):
         named = {
             project_id: [key for key in keys if key["name"] == own[0]["name"]]
             for project_id, keys in held.items()
@@ -1592,7 +1613,6 @@ def ensure_read_key(api, project_ids, candidate, changes):
                 own[0]["name"][len(READ_KEY_PREFIX) :],
                 {project_id: keys[0]["id"] for project_id, keys in named.items()},
             )
-    public = " ".join(candidate["public"].split()[:2])
     key = {
         "name": READ_KEY_PREFIX + public,
         "login": "",

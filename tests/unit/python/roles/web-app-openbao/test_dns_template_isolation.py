@@ -6,7 +6,7 @@ from typing import Any
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 
-from .test_policies import (
+from ._policy_support import (
     OWN_ZONE,
     PROVISION_POLICY,
     ROLE_DIR,

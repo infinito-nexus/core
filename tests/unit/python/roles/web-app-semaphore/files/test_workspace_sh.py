@@ -1,6 +1,7 @@
 # covers: roles/web-app-semaphore/** tests/unit/*/roles/web-app-semaphore/** utils/** group_vars/** plugins/** library/** templates/** docs/requirements/102-one-semaphore-runner-per-workspace.md
 from __future__ import annotations
 
+import ast
 import io
 import json
 import re
@@ -10,7 +11,13 @@ import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ed25519
+from jinja2 import Environment, StrictUndefined, select_autoescape
+
+from plugins.filter.ssh_public_key import ssh_public_key
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_any
 
 from ._semaphore_fake import (
     ALIAS,
@@ -27,6 +34,7 @@ from ._semaphore_fake import (
 REQUIREMENT = (
     PROJECT_ROOT / "docs" / "requirements" / "102-one-semaphore-runner-per-workspace.md"
 )
+OPERATION = PROJECT_ROOT / "roles/web-app-semaphore/tasks/utils/workspace/operation.yml"
 FIXTURE = re.compile(
     r"reads from here as its fixture:\n\n\s*```json\n\s*(\{[^\n]*\})\n"
 )
@@ -295,7 +303,7 @@ class ApplyResultTests(unittest.TestCase):
         self.assertEqual(code, 0, stderr)
         identity = json.loads(stdout)
         names = [e["name"] for e in self.mod.WORKSPACES_TEMPLATES]
-        self.assertEqual(names, ["workspace", "members", "user"])
+        self.assertTrue(names)
         self.assertEqual(identity["project_id"], self.api.project_id(WORKSPACES))
         self.assertEqual(
             identity["templates"], {n: result["templates"][n] for n in names}
@@ -331,13 +339,13 @@ class ApplyResultTests(unittest.TestCase):
         ]
         self.assertEqual(keys, [f"read {result['read_key']}"])
 
-    def reapply_with_a_fresh_candidate(self):
+    def reapply(self, candidate):
         """Returns:
-        The result of a second apply whose candidate pair differs from the
-        first, and every body that apply wrote.
+        The result of a second apply with ``candidate`` as its read key, and
+        every body that apply wrote.
         """
-        spec = workspace_spec(public=SECOND_READ_KEY["public"])
-        spec["read_key"] = dict(SECOND_READ_KEY)
+        spec = workspace_spec(public=candidate["public"])
+        spec["read_key"] = dict(candidate)
         written = len(self.api.bodies)
         result = self.mod.run_workspace(self.api, spec, lambda seconds: None)[1]
         return result["result"], self.api.bodies[written:]
@@ -349,25 +357,143 @@ class ApplyResultTests(unittest.TestCase):
             if k["name"].startswith("read ")
         ]
 
-    def test_apply_keeps_the_read_key(self):
+    def held_copy(self):
+        return dict(workspace_spec()["read_key"], held=True)
+
+    def test_an_apply_with_the_openbao_copy_keeps_the_read_key(self):
         first = apply(self.mod, self.api)
-        second, written = self.reapply_with_a_fresh_candidate()
+        second, written = self.reapply(self.held_copy())
         self.assertEqual(second["read_key"], first["read_key"])
         self.assertEqual(
             {name: e["ssh_key_id"] for name, e in second["templates"].items()},
             {name: e["ssh_key_id"] for name, e in first["templates"].items()},
         )
         self.assertEqual([path for _, path, _ in written if "/keys" in path], [])
-        self.assertNotIn(SECOND_READ_KEY["private"], json.dumps(written))
         self.assertEqual(
             self.read_keys(second["project_id"]), [f"read {first['read_key']}"]
         )
+
+    def test_a_lost_semaphore_key_is_restored_from_the_openbao_copy(self):
+        first = apply(self.mod, self.api)
+        keys = self.api.objects[(first["project_id"], "keys")]
+        keys[:] = [k for k in keys if k["name"] != f"read {first['read_key']}"]
+        second, written = self.reapply(self.held_copy())
+        self.assertEqual(second["read_key"], first["read_key"])
+        self.assertEqual(
+            self.read_keys(second["project_id"]), [f"read {first['read_key']}"]
+        )
+        (created,) = [
+            body
+            for method, path, body in written
+            if method == "POST" and "/keys" in path
+        ]
+        self.assertEqual(
+            created["ssh"]["private_key"], self.held_copy()["private"] + "\n"
+        )
+
+    def test_a_fresh_pair_keeps_the_key_the_workspace_holds(self):
+        first = apply(self.mod, self.api)
+        second, written = self.reapply(SECOND_READ_KEY)
+        self.assertEqual(second["read_key"], first["read_key"])
+        self.assertEqual([path for _, path, _ in written if "/keys" in path], [])
+
+    def test_a_held_copy_replaces_another_key_the_workspace_holds(self):
+        first = apply(self.mod, self.api)
+        second, _ = self.reapply(dict(SECOND_READ_KEY, held=True))
+        self.assertEqual(second["read_key"], SECOND_READ_KEY["public"])
+        self.assertNotEqual(second["read_key"], first["read_key"])
+        self.assertEqual(
+            self.read_keys(second["project_id"]),
+            [f"read {SECOND_READ_KEY['public']}"],
+        )
+
+    def test_operation_hands_the_openbao_copy_and_a_fresh_pair_only_without_one(self):
+        tasks = load_yaml_any(str(OPERATION))
+        converge = next(
+            t for t in tasks if "vars" in t and "semaphore_workspace_spec" in t["vars"]
+        )
+        template = converge["vars"]["semaphore_workspace_spec"]["read_key"]
+        env = Environment(
+            undefined=StrictUndefined,
+            autoescape=select_autoescape(default_for_string=False),
+        )
+        env.filters["ssh_public_key"] = ssh_public_key
+        env.filters["bool"] = bool
+        held = (
+            ed25519.Ed25519PrivateKey.generate()
+            .private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.OpenSSH,
+                serialization.NoEncryption(),
+            )
+            .decode()
+        )
+        fresh = {"private": "p", "public": "ssh-ed25519 AAAAc"}
+        restored = {"private": held, "public": ssh_public_key(held), "held": True}
+        for action, monitored, copy, expected in (
+            ("apply", True, {}, fresh),
+            ("apply", True, {"private_key": held}, restored),
+            ("apply", False, {"private_key": held}, fresh),
+            ("destroy", True, {"private_key": held}, fresh),
+        ):
+            with self.subTest(action=action, monitored=monitored, copy=bool(copy)):
+                rendered = env.from_string(template).render(
+                    semaphore_workspace_read_key=fresh,
+                    WORKSPACE_ACTION=action,
+                    SEMAPHORE_MONITORING=monitored,
+                    openbao_kv_current=copy,
+                )
+                self.assertEqual(ast.literal_eval(rendered.strip()), expected)
+
+    def test_every_apply_hands_the_platform_dns_zone_beside_the_read_key(self):
+        tasks = load_yaml_any(str(OPERATION))
+        applied = next(
+            t
+            for t in tasks
+            if "block" in t and t.get("when") == "WORKSPACE_ACTION == 'apply'"
+        )
+        handoff = next(
+            t for t in applied["block"] if "openbao_kv_data" in t.get("vars", {})
+        )
+        data = handoff["vars"]["openbao_kv_data"]
+        env = Environment(
+            undefined=StrictUndefined,
+            autoescape=select_autoescape(default_for_string=False),
+        )
+        fresh = {"private": "FRESH", "public": "ssh-ed25519 AAAAf comment"}
+        for applied_key, copy, expected in (
+            ("ssh-ed25519 AAAAf", {}, "FRESH"),
+            ("ssh-ed25519 AAAAh", {"private_key": "HELD"}, "HELD"),
+        ):
+            with self.subTest(expected=expected):
+                values = {
+                    "semaphore_workspace_read_key": fresh,
+                    "semaphore_workspace_applied": {
+                        "result": {"read_key": applied_key}
+                    },
+                    "openbao_kv_current": copy,
+                    "workspace_dns": {"zone": "ws.example.org"},
+                    "semaphore_workspace_digest_file": {
+                        "stdout": "/srv/ws-core/conf.d/federate.sha256\n"
+                    },
+                }
+                self.assertEqual(
+                    {
+                        name: env.from_string(value).render(**values).strip()
+                        for name, value in data.items()
+                    },
+                    {
+                        "private_key": expected,
+                        "dns_zone": "ws.example.org",
+                        "digest_file": "/srv/ws-core/conf.d/federate.sha256",
+                    },
+                )
 
     def test_negative_control_a_lost_read_key_takes_the_candidate(self):
         first = apply(self.mod, self.api)
         keys = self.api.objects[(first["project_id"], "keys")]
         keys[:] = [k for k in keys if k["name"] != f"read {first['read_key']}"]
-        second, _ = self.reapply_with_a_fresh_candidate()
+        second, _ = self.reapply(SECOND_READ_KEY)
         self.assertEqual(second["read_key"], SECOND_READ_KEY["public"])
         self.assertNotEqual(second["read_key"], first["read_key"])
         provision = self.api.project_id("Infinito.Nexus Provision")

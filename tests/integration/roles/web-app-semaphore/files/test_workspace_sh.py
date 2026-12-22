@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 
 from ._semaphore_fake import (
     CHANGELOG,
@@ -381,6 +381,65 @@ class WorkspaceScriptTests(ScriptCase, unittest.TestCase):
         run = self.run_script({"WORKSPACE_TARGETS": ""})
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(self.recorded()["variables"]["WORKSPACE_TARGETS"], [])
+
+
+class DigestFileStepTests(unittest.TestCase):
+    def digest_file_step(self, share):
+        """Args:
+        share: the text of the core's ``utils/platform_monitoring.py``, None
+            for a core without it.
+
+        Returns:
+            The exit code of the Dockerfile's digest file step on that core
+            and the file it wrote, None when it wrote none.
+        """
+        dockerfile = read_text(
+            str(PROJECT_ROOT / "roles/web-app-semaphore/files/runner/Dockerfile")
+        )
+        start = dockerfile.index("if grep -qs")
+        script = dockerfile[start : dockerfile.index("fi \\", start) + 2]
+        with tempfile.TemporaryDirectory() as tmp:
+            core = Path(tmp) / "core"
+            (core / "utils").mkdir(parents=True)
+            if share is not None:
+                (core / "utils/platform_monitoring.py").write_text(
+                    share, encoding="utf-8"
+                )
+            out = Path(tmp) / "federation-digest-file"
+            rendered = (
+                script.replace("\\\n", " ")
+                .replace(
+                    "/usr/local/share/semaphore-runner/federation-digest-file", str(out)
+                )
+                .replace("python3 -I", f"{sys.executable} -I")
+            )
+            done = subprocess.run(
+                ["bash", "-euc", rendered],
+                env={"INFINITO_SRC_DIR": str(core), "PATH": os.environ["PATH"]},
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if not out.exists():
+                return done.returncode, None
+            written = out.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+            return done.returncode, written
+
+    def test_a_core_without_the_digest_file_command_builds_with_an_empty_one(self):
+        self.assertEqual(self.digest_file_step(None), (0, ""))
+        self.assertEqual(self.digest_file_step("print('no command')\n"), (0, ""))
+
+    def test_a_core_with_the_command_writes_its_digest_file(self):
+        share = 'import sys\nif sys.argv[1] == "digest-file":\n    print("/x/federate.sha256")\n'
+        self.assertEqual(self.digest_file_step(share), (0, "/x/federate.sha256\n"))
+
+    def test_negative_control_a_failing_command_fails_the_build(self):
+        for share in (
+            'import sys\nif sys.argv[1] == "digest-file":\n    sys.exit(1)\n',
+            'import sys\nif sys.argv[1] == "digest-file":\n    pass\n',
+        ):
+            with self.subTest(share=share):
+                self.assertNotEqual(self.digest_file_step(share)[0], 0)
 
 
 if __name__ == "__main__":

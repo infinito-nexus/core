@@ -7,7 +7,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 _unit = importlib.import_module(
-    "tests.unit.python.roles.web-app-semaphore.files.test_release_host"
+    "tests.unit.python.roles.web-app-semaphore.files.release.test_host"
 )
 LOGIN = _unit.LOGIN
 
@@ -41,6 +41,9 @@ class ReleaseHostTests(unittest.TestCase):
                     "app_control_sudoers": 1,
                     "backup_keys": 1,
                     "backup_sudoers": 1,
+                    "federation_token": 0,
+                    "monitoring_agent": 0,
+                    "monitoring_key": 0,
                 },
             },
         )

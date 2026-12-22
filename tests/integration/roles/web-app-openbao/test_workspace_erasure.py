@@ -5,6 +5,10 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from jinja2 import Environment, StrictUndefined, select_autoescape
+
+from utils.cache.yaml import load_yaml_any
+
 from . import PROJECT_ROOT
 from ._fake_bao import install, read_state, run, write_state
 
@@ -81,6 +85,61 @@ class TestDestroyErasesTheWorkspaceSecrets(unittest.TestCase):
         completed = erase(self.scratch, A)
         self.assertEqual(completed.returncode, 64)
         self.assertEqual(read_state(self.scratch)["deleted"], [])
+
+    def test_destroy_erases_the_monitoring_tree_with_its_tombstones_and_hosts(
+        self,
+    ) -> None:
+        write_state(
+            self.scratch,
+            {
+                "monitoring": {
+                    f"{A}/released/203.0.113.10": ["v1"],
+                    f"{A}/federation/203.0.113.10": ["v1"],
+                    f"{A}/labels/wiki": ["v1"],
+                    f"{B}/released/203.0.113.11": ["v1"],
+                },
+                "platform": {
+                    f"monitoring/federation/{A}/203.0.113.10": ["v1"],
+                    f"monitoring/federation/{B}/203.0.113.11": ["v1"],
+                    f"monitoring/inventory/{A}/hosts/203.0.113.10": ["v1"],
+                    f"monitoring/inventory/{B}/hosts/203.0.113.11": ["v1"],
+                    f"monitoring/inventory/{A}": ["v1"],
+                },
+            },
+        )
+        task = next(
+            task
+            for task in load_yaml_any(str(ROLE_DIR / "tasks/workspace/destroy.yml"))
+            if task.get("register") == "openbao_workspace_monitoring_erase"
+        )
+        variables = {
+            "OPENBAO_MONITORING_MOUNT": "monitoring",
+            "OPENBAO_PLATFORM_MOUNT": "platform",
+            "OPENBAO_MONITORING_PREFIX": "monitoring",
+            "WORKSPACE": A.removeprefix("ws-"),
+        }
+        environment = Environment(
+            undefined=StrictUndefined,
+            autoescape=select_autoescape(default_for_string=False),
+        )
+        for item in task["loop"]:
+            mount, prefix = (
+                environment.from_string(item[name]).render(variables)
+                for name in ("mount", "prefix")
+            )
+            completed = run(["sh", str(SCRIPT), mount, prefix], install(self.scratch))
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertEqual(
+            read_state(self.scratch)["kv"],
+            {
+                "monitoring": {f"{B}/released/203.0.113.11": ["v1"]},
+                "platform": {
+                    f"monitoring/federation/{B}/203.0.113.11": ["v1"],
+                    f"monitoring/inventory/{B}/hosts/203.0.113.11": ["v1"],
+                    f"monitoring/inventory/{A}": ["v1"],
+                },
+            },
+        )
 
     def test_no_secret_value_reaches_the_output(self) -> None:
         completed = erase(self.scratch, f"{A}/")

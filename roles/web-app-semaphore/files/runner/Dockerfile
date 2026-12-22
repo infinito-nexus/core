@@ -79,7 +79,15 @@ RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.s
         "${SEMAPHORE_RUNNER_USER}" "${SEMAPHORE_RUNNER_UID}" "${SEMAPHORE_RUNNER_GID}" \
         "${SEMAPHORE_RUNNER_REPOSITORY}" "${SEMAPHORE_RUNNER_TMP}" \
     && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" roles \
-    && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" release /usr/local/share/semaphore-runner
+    && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" release /usr/local/share/semaphore-runner \
+    && if grep -qs '"digest-file"' "${INFINITO_SRC_DIR}/utils/platform_monitoring.py"; then \
+        python3 -I "${INFINITO_SRC_DIR}/utils/platform_monitoring.py" digest-file "${INFINITO_SRC_DIR}" \
+        > /usr/local/share/semaphore-runner/federation-digest-file \
+        && test -s /usr/local/share/semaphore-runner/federation-digest-file; \
+    else \
+        : > /usr/local/share/semaphore-runner/federation-digest-file; \
+    fi \
+    && test -f /usr/local/share/semaphore-runner/federation-digest-file
 
 ARG SEMAPHORE_SANDBOX_ENTRYPOINT
 RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" sandbox "${SEMAPHORE_SANDBOX_ENTRYPOINT}"

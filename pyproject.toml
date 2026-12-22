@@ -199,6 +199,11 @@ ignore = [
 #   cleanup helpers that must never abort the suite on teardown.
 "tests/**" = ["S101", "S102", "S105", "S106", "S108", "S110", "S112", "BLE001"]
 
+# Role test packages mirror the hyphenated role names (`web-app-openbao`),
+# which are no valid module names, so a nested test package can reach the
+# role package's shared helpers only through a parent-relative import.
+"tests/unit/python/roles/**" = ["TID252"]
+
 # Standalone scripts under ``roles/*/files/`` and ``utils/cert_utils.py``
 # are exercised by test fixtures that monkey-patch the legacy ``os.*``
 # surface (``os.makedirs``, ``os.stat`` with non-pathlib kwargs,
