@@ -34,7 +34,11 @@ def _run(endpoints: str, admitting: str, enabled: str):
         "MCP_CLIENT_ADMITTING": admitting,
     }
     return subprocess.run(
-        ["/bin/bash", str(_SCRIPT)], env=env, capture_output=True, text=True
+        ["/bin/bash", str(_SCRIPT)],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
     )
 
 
