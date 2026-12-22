@@ -9,6 +9,7 @@ NETWORK_AAAA_ENABLED: "{{ networks.internet.ip6 | is_global_ip }}"
 NETWORK_IPV6_PROBE_UNANSWERED: null
 NETWORK_AAAA_PUBLISHED: "{{ NETWORK_AAAA_ENABLED | bool | aaaa_published(NETWORK_IPV6_ACTIVE | bool, NETWORK_IPV6_PROBE_UNANSWERED) }}"
 NETWORK_IPV6_FORWARDING_SYSCTL_FILE: "/etc/sysctl.d/99-infinito-ipv6-forwarding.conf"
+NETWORK_IPV6_FORWARDING_SYSCTL_DIR_MODE: "0755"
 NETWORK_PUBLIC_DNS_RESOLVERS:
   - 1.1.1.1 # nocheck: hardcoded-dns-resolver
   - 8.8.8.8 # nocheck: hardcoded-dns-resolver
