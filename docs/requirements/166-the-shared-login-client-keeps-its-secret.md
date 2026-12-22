@@ -18,8 +18,8 @@ As the operator of a platform whose applications share one Keycloak client, I wa
 
 ## Decisions (implementation, 2026-12-22)
 
-2. **One pull request.** Both stages ship together, the applications first, so no released state holds one stage without the other.
-3. **No exception on the shared client.** An application that cannot keep a secret or needs another grant brings its own client, as [oidc.md](../contributing/design/iam/oidc.md) describes.
+1. **One pull request.** Both stages ship together, the applications first, so no released state holds one stage without the other.
+2. **No exception on the shared client.** An application that cannot keep a secret or needs another grant brings its own client, as [oidc.md](../contributing/design/iam/oidc.md) describes.
 
 ## Approach
 

@@ -65,7 +65,7 @@ function fakeKeycloak(login, { signedIn = false, redirect = null } = {}) {
       calls.push({ url, ...options });
       if (url.startsWith(`${ISSUER}/protocol/openid-connect/auth?`)) {
         asked = new URL(url).searchParams;
-        const page = `<form id="login" action="${FORM_ACTION.replace("&", "&amp;")}" method="post">`;
+        const page = `<form id="login" action="${FORM_ACTION.replaceAll("&", "&amp;")}" method="post">`;
         return signedIn ? redirectBack() : answer(200, page);
       }
       if (url === FORM_ACTION) {
