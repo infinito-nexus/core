@@ -83,6 +83,71 @@ def hsts(rendered: str) -> list[str]:
     )
 
 
+SNI_GUARD = re.compile(
+    r'^set \$(?P<var>\w+) "(?P<key>[^"]*)";\n'
+    r'if \(\$(?P=var) !~\* "(?P<regex>[^"]*)"\) \{\n'
+    r"\s*return (?P<status>\d+);\n\}$",
+    re.MULTILINE,
+)
+
+
+def sni_guard_status(rendered: str, sni: str, host: str) -> int:
+    """Args:
+        rendered: the rendered TLS server header.
+        sni: the TLS SNI, ``$ssl_server_name``; empty when the client sent none.
+        host: nginx's ``$host``: the request host, lowercased, without port.
+
+    Returns:
+        The guard's status when it refuses the request, else 0.
+    """
+    guards = list(SNI_GUARD.finditer(rendered))
+    if not guards:
+        return 0
+    (guard,) = guards
+    key = guard["key"].replace("$ssl_server_name", sni).replace("$host", host)
+    if re.search(guard["regex"], key, re.IGNORECASE):
+        return 0
+    return int(guard["status"])
+
+
+class TestSniHostGuard(unittest.TestCase):
+    def setUp(self):
+        self.tls = render("web-app-x", {})
+
+    def test_a_host_equal_to_the_sni_passes(self):
+        self.assertEqual(
+            sni_guard_status(self.tls, "x.example.org", "x.example.org"), 0
+        )
+
+    def test_a_host_naming_another_vhost_is_misdirected(self):
+        self.assertEqual(
+            sni_guard_status(self.tls, "x.example.org", "internal.example.org"), 421
+        )
+
+    def test_a_host_sharing_only_a_prefix_or_suffix_is_misdirected(self):
+        for host in ("x.example.org.evil", "ax.example.org", "x.example.or"):
+            with self.subTest(host=host):
+                self.assertEqual(sni_guard_status(self.tls, "x.example.org", host), 421)
+
+    def test_the_comparison_ignores_case(self):
+        self.assertEqual(
+            sni_guard_status(self.tls, "X.Example.ORG", "x.example.org"), 0
+        )
+
+    def test_a_trailing_dot_on_the_sni_passes(self):
+        self.assertEqual(
+            sni_guard_status(self.tls, "x.example.org.", "x.example.org"), 0
+        )
+
+    def test_a_request_without_sni_is_misdirected(self):
+        self.assertEqual(sni_guard_status(self.tls, "", "x.example.org"), 421)
+
+    def test_a_plain_http_vhost_has_no_sni_guard(self):
+        rendered = render("web-app-onion", {})
+        self.assertIsNone(SNI_GUARD.search(rendered))
+        self.assertNotIn("ssl_server_name", rendered)
+
+
 class TestHsts(unittest.TestCase):
     def test_the_platform_value_is_one_year_without_subdomains(self):
         self.assertEqual(hsts(render("web-app-x", {})), ["max-age=31536000"])
