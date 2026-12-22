@@ -17,8 +17,14 @@ if [[ "${MCP_CLIENT_ENABLED}" != "true" ]]; then
     exit 0
 fi
 
+: "${MCP_CLIENT_ADMITTING:?}"
+
 if [[ "${MCP_CLIENT_ENDPOINTS}" == "[]" ]]; then
-    echo "[FATAL] ${MCP_CLIENT_ID}: MCP is on but no provider endpoint was discovered; a client with an empty server list is indistinguishable from one that lost its providers" >&2
+    if [[ "${MCP_CLIENT_ADMITTING}" == "[]" ]]; then
+        echo "SKIP: no deployed MCP provider admits ${MCP_CLIENT_ID}, so there is no endpoint to probe"
+        exit 0
+    fi
+    echo "[FATAL] ${MCP_CLIENT_ID}: MCP is on and ${MCP_CLIENT_ADMITTING} admit it, but no provider endpoint was discovered; a client with an empty server list is indistinguishable from one that lost its providers" >&2
     exit 1
 fi
 
