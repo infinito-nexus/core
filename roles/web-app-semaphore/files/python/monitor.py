@@ -179,7 +179,6 @@ def openbao_step(command, args, workspace, config, client, sleep, api):
         write_secret(args[1], converge_secrets(client, load(args[0]), mint_token))
 
 
-# Real I/O by default: __main__ passes none, tests pass stand-ins.
 def main(
     argv,
     env,
