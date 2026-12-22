@@ -7,7 +7,7 @@ from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TEMPL_COMPOSE
 
 _unit = importlib.import_module(
     "tests.unit.python.roles.svc-bkp-volume-2-local.test_maintenance"
@@ -99,7 +99,7 @@ class TestConsumers(unittest.TestCase):
             templates = root / "web-app-reader" / "templates"
             templates.mkdir(parents=True)
             read_only = "{{ DIR_MAINTENANCE }}:{{ DIR_MAINTENANCE }}:ro"
-            off_ref = root / "web-app-off" / "templates" / "compose.yml.j2"
+            off_ref = root / "web-app-off" / ROLE_FILE_TEMPL_COMPOSE
             off_ref.parent.mkdir(parents=True)
             off_ref.write_text(f"- {read_only}\n", encoding="utf-8")
             for index, (mount, caught) in enumerate(
