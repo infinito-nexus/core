@@ -44,4 +44,4 @@
       icon:
           class: fa-solid fa-scale-balanced
       url: "{{ service_provider.legal.imprint }}"
-      iframe: true
+      iframe: {{ lookup('config', 'web-app-dashboard', 'services.legal.enabled') | bool and lookup('config', 'web-svc-html', 'services.dashboard.enabled') | bool }}

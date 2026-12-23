@@ -15,6 +15,9 @@
     logout:
       enabled: true
       shared: true
+    legal:
+      enabled: true
+      shared: true
     # variant-pin: web-app-matomo#reciprocal
     matomo:
       enabled: true
@@ -42,6 +45,9 @@
       enabled: false
       shared: false
     logout:
+      enabled: false
+      shared: false
+    legal:
       enabled: false
       shared: false
     matomo:
