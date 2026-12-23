@@ -54,7 +54,7 @@ BASE = {
     "groups": {"svc-registry-cache": []},
     "group_names": ["svc-virt-kata"],
     "ansible_facts": {"os_family": "Debian"},
-    "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY": {"Debian": "iptables"},
+    "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND": "",
     "SYS_SVC_CONTAINER_ADDRESS_POOLS": [{"base": "10.208.0.0/12", "size": 24}],
     "SYS_SVC_CONTAINER_IPV6": False,
     "SYS_DOCKER_DAEMONM_MTU": 1400,
