@@ -44,16 +44,16 @@ flowchart TD
 
 ### Keycloak
 
-- [ ] The token endpoint refuses a request of the shared client without its secret and with a wrong one, and goes on to the code with the right one (`shared client: the token endpoint asks for its secret and serves only the code flow` in [test-shared-client.js](../../roles/web-app-keycloak/files/playwright/test-shared-client.js)).
+- [ ] The token endpoint refuses a request of the shared client without its secret and with a wrong one, and goes on to the code with the right one (`shared client: the token endpoint asks for its secret and serves only the code flow` in [test-shared-client.js](../../roles/web-app-keycloak/tests/e2e/playwright/test-shared-client.js)).
 - [ ] The password grant and the client credentials grant of the shared client are refused even with the secret (same test).
 - [ ] The authorization endpoint answers a request for the implicit flow with a refusal instead of a login form (`shared client: the sign-in page hands out no token directly`, same file).
-- [x] No client people sign in with offers a grant beside the code flow, and Keycloak asks for every client secret the realm stores (`TestLoginClients` in [test_realm_import_json.py](../../tests/lint/roles/web-app-keycloak/templates/test_realm_import_json.py)).
-- [x] A deploy turns the public client of an existing realm into the confidential one (`test_an_existing_public_client_becomes_confidential_without_open_grants` in [test_settings.py](../../tests/unit/python/roles/web-app-keycloak/files/realm/test_settings.py)).
+- [x] No client people sign in with offers a grant beside the code flow, and Keycloak asks for every client secret the realm stores (`TestLoginClients` in [test_realm_import_json.py](../../roles/web-app-keycloak/tests/lint/python/templates/test_realm_import_json.py)).
+- [x] A deploy turns the public client of an existing realm into the confidential one (`test_an_existing_public_client_becomes_confidential_without_open_grants` in [test_settings.py](../../roles/web-app-keycloak/tests/unit/python/files/realm/test_settings.py)).
 
 ### Consumers
 
 - [x] Hermes declares its own confidential client with its own secret ([clients.json.j2](../../roles/web-app-hermes/templates/keycloak/clients.json.j2)), and `TestLoginClients` covers it.
-- [x] Odoo redeems a code with the secret and accepts only a token issued to Odoo's client ([test_oidc_code_flow.py](../../tests/unit/python/roles/web-app-odoo/files/addons/auth_oauth_https/test_oidc_code_flow.py), [test_main.py](../../tests/unit/python/roles/web-app-odoo/files/addons/auth_oauth_https/controllers/test_main.py)).
+- [x] Odoo redeems a code with the secret and accepts only a token issued to Odoo's client ([test_oidc_code_flow.py](../../roles/web-app-odoo/tests/unit/python/files/addons/auth_oauth_https/test_oidc_code_flow.py), [test_main.py](../../roles/web-app-odoo/tests/unit/python/files/addons/auth_oauth_https/controllers/test_main.py)).
 - [ ] The sign-in of every application that uses the shared client passes in its Playwright suite.
 
 ### Documentation
@@ -62,7 +62,7 @@ flowchart TD
 
 ### Tests
 
-- **Unit:** the Python tests named above, and [code-flow.test.js](../../tests/unit/javascript/roles/test-e2e-playwright/files/personas/utils/code-flow.test.js) for the code flow helper of the Playwright suites.
+- **Unit:** the Python tests named above, and [code-flow.test.js](../../roles/test-e2e-playwright/tests/unit/javascript/files/personas/utils/code-flow.test.js) for the code flow helper of the Playwright suites.
 - **Integration:** n/a: the realm and its consumers meet in a deployment only.
 - **E2E:** the Playwright suites of Keycloak and of every application that uses the shared client.
 
