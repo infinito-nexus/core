@@ -27,6 +27,7 @@ from ansible.plugins.filter.core import to_bool
 from ansible.template import Templar
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
+from tests.utils.templating import bind_any
 from utils.cache.files import read_text
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
@@ -117,6 +118,7 @@ def render(
     mode: str = "compose",
     network: str = "host",
     peers: tuple[str, ...] = (),
+    dual: bool = False,
 ) -> str:
     """The coturn compose file for one deployment.
 
@@ -127,6 +129,7 @@ def render(
         mode: ``DEPLOYMENT_MODE``.
         network: ``services.coturn.network_mode``.
         peers: what ``lookup('turn_peers')`` returns.
+        dual: whether the role network is dual-stack.
     """
     inputs = {
         "networks": {"internet": {"ip4": ip4, "ip6": ip6, "dns": ""}},
@@ -151,6 +154,9 @@ def render(
     )
     env.filters["bool"] = to_bool
     env.globals["lookup"] = lambda *_args, **_kwargs: ""
+    env.globals["query"] = lambda name, *terms, **options: {"bind_any": bind_any(dual)}[
+        name
+    ](*terms, **options)
     return env.from_string(read_text(str(TEMPLATE))).render(
         **STUBBED, **inputs, **values
     )
@@ -321,6 +327,15 @@ class TestAddressesTheHostLacksKeepTheUnpinnedCommand(unittest.TestCase):
     def test_a_host_without_address_facts_keeps_the_unpinned_command(self) -> None:
         rendered = render(facts={})
         self.assertEqual((listening(rendered), relay(rendered)), ([], []))
+
+
+class TestTheHealthPageFollowsTheRoleNetwork(unittest.TestCase):
+    def test_nginx_listens_on_every_family_of_the_network(self) -> None:
+        for dual, expected in ((False, ["80"]), (True, ["80", "[::]:80"])):
+            with self.subTest(dual=dual):
+                self.assertEqual(
+                    re.findall(r"\blisten (\S+);", render(dual=dual)), expected
+                )
 
 
 class TestOtherModesAreUnchanged(unittest.TestCase):
