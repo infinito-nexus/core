@@ -216,7 +216,7 @@
   when: WIREGUARD_IS_HUB | bool
 
 - name: "🔀 Enable IPv6 forwarding on the hub of a dual overlay"
-  ansible.builtin.include_tasks: utils/network/ipv6_forwarding.yml
+  ansible.builtin.include_tasks: utils/network/ipv6/forwarding.yml
   when: WIREGUARD_HUB_DUAL | bool
 
 - name: "🚿 Bring every rendered interface up"
