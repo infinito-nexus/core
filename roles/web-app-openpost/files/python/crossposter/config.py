@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ipaddress
 import json
 import urllib.parse
 from dataclasses import dataclass
@@ -109,6 +110,7 @@ class Config:
     opt_out_tag: str
     retry: Retry
     recipients: tuple[str, ...]
+    allowed_private_networks: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]
     routes: tuple[Route, ...]
 
 
@@ -268,6 +270,10 @@ def parse(raw: dict) -> Config:
         ),
         recipients=tuple(
             str(item) for item in (raw.get("notify") or {}).get("recipients") or []
+        ),
+        allowed_private_networks=tuple(
+            ipaddress.ip_network(cidr)
+            for cidr in raw.get("allowed_private_cidrs") or []
         ),
         routes=routes,
     )
