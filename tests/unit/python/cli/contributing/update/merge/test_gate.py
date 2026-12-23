@@ -156,6 +156,7 @@ class TestRoles(unittest.TestCase):
         paths = [
             f"roles/web-app-nextcloud/{ROLE_FILE_META_SERVICES}",
             f"roles/sys-lint/{ROLE_FILE_META_SERVICES}",
+            "roles/web-app-gitea/tests/unit/python/test_a.py",
             "pyproject.toml",
             "docs/roles/web-app-matomo.md",
         ]

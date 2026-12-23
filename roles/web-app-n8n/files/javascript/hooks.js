@@ -37,7 +37,7 @@
  *     deploy binds existing accounts (files/javascript/reconcile/sso_identities.js).
  *   - the upstream demo's `/logout` route is dropped: this platform's own
  *     `/oauth2/sign_out` (oauth2-proxy) and n8n's native `/signout` already
- *     cover logout (see roles/web-app-n8n/files/playwright/_shared.js).
+ *     cover logout (see roles/web-app-n8n/tests/e2e/playwright/_shared.js).
  */
 
 module.exports = {

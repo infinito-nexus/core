@@ -1,7 +1,7 @@
 /**
  * SeaweedFS object-store verification shared by every seaweedfs-consumer spec.
  *
- * A consumer role's `files/playwright/test-seaweedfs.js` provides an
+ * A consumer role's `tests/e2e/playwright/test-seaweedfs.js` provides an
  * app-specific `action(page)` that logs into the application and triggers a
  * real upload (a file, an avatar, a media post, …). With S3 primary storage
  * that upload lands as one or more new objects in the consumer's bucket.

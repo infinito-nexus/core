@@ -82,6 +82,8 @@ COPY utils/cache/gitignore.py ${INFINITO_SRC_DIR}/utils/cache/gitignore.py
 COPY utils/roles/__init__.py ${INFINITO_SRC_DIR}/utils/roles/__init__.py
 COPY utils/roles/custom.py ${INFINITO_SRC_DIR}/utils/roles/custom.py
 COPY utils/roles/mapping.py ${INFINITO_SRC_DIR}/utils/roles/mapping.py
+COPY utils/tests/__init__.py ${INFINITO_SRC_DIR}/utils/tests/__init__.py
+COPY utils/tests/layout.py ${INFINITO_SRC_DIR}/utils/tests/layout.py
 COPY utils/install ${INFINITO_SRC_DIR}/utils/install
 
 ARG INFINITO_LINT_RUNNER

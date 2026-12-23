@@ -27,7 +27,7 @@ design:
   enabled: "{{ 'web-svc-design' in group_names }}"
   shared: "{{ 'web-svc-design' in group_names }}"
 # nocheck: dynamic-flag  gated on the role's own 2fa login method, not on group_names
-# nocheck: playwright-service-flag  runtime DOM patch of the account settings, asserted by files/playwright/test-login-methods.js
+# nocheck: playwright-service-flag  runtime DOM patch of the account settings, asserted by tests/e2e/playwright/test-login-methods.js
 javascript:
   bond: 1
   enabled: "{{ not (lookup('config', 'web-app-weblate', 'services.weblate.login.method.2fa.enabled') | bool) }}"

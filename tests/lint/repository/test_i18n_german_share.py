@@ -20,7 +20,15 @@ repository = importlib.import_module("infinito_api.repository")
 i18n = importlib.import_module("infinito_api.i18n")
 
 LANGUAGE = "de"
-SPEC = PROJECT_ROOT / "roles" / "web-svc-api" / "files" / "playwright" / "test-i18n.js"
+SPEC = (
+    PROJECT_ROOT
+    / "roles"
+    / "web-svc-api"
+    / "tests"
+    / "e2e"
+    / "playwright"
+    / "test-i18n.js"
+)
 FLOOR = re.compile(r"byCode\.de\.translated\)\.toBeGreaterThan\((\d+(?:\.\d+)?)\)")
 FAILED_RUN_TRANSLATED = 431
 FAILED_RUN_ENTRIES = 636

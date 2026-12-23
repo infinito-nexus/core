@@ -59,7 +59,7 @@ listed the role renders exactly what it rendered before the vendors existed.
 
 ## Cache Hit Test
 
-The CLI test ([files/test/vendor_hit.py](files/test/vendor_hit.py)) proves the
+The CLI test ([tests/e2e/cli/vendor_hit.py](tests/e2e/cli/vendor_hit.py)) proves the
 vendor caches on the deployed host. For every image `services.test.vendor_images`
 pins, one per vendor, it pulls `<front>/<vendor>/<repository>:<tag>@<digest>`,
 removes the image, and pulls it again. The second pull counts as a hit when

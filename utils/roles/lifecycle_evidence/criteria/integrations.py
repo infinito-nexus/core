@@ -95,7 +95,7 @@ def integration_criterion(
         exercised by a test, and the role owning that test ran green in the
         counted runs. A test of the role counts when a Playwright spec gates on
         the key (``isServiceEnabled`` or its ``<KEY>_SERVICE_ENABLED`` flag)
-        or its CLI test (``templates/test.env.j2``, ``files/test/*.sh``) names
+        or its CLI test (``templates/test.env.j2``, ``tests/e2e/cli/*.sh``) names
         that flag; a consumer test of the providing peer counts when the
         peer's ``playwright.env.j2`` or ``test.env.j2`` carries a
         ``roles_with_service`` manifest for the key, or a spec or CLI script

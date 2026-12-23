@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 
 from utils.annotations.suppress import marker_reason
 from utils.cache.files import iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
@@ -122,7 +123,6 @@ def _scan_lookup_usage(
     import_pat = re.compile(r"from\s+plugins\.lookup\." + name_alt + r"\s+import\b")
     loader_pat = re.compile(r"lookup_loader\.get\(\s*['\"]" + name_alt + r"['\"]")
 
-    tests_prefix = str(PROJECT_ROOT / "tests") + os.sep
     defined_paths: set[str] = {str(p) for p in defined.values()}
 
     for path in iter_project_files(extensions=USAGE_EXTS):
@@ -135,7 +135,7 @@ def _scan_lookup_usage(
         except (OSError, UnicodeDecodeError):
             continue
 
-        is_in_tests = path.startswith(tests_prefix)
+        is_in_tests = is_static_test_path(os.path.relpath(path, PROJECT_ROOT))
         for pat in (invoke_pat, import_pat, loader_pat):
             for match in pat.finditer(content):
                 name = match.group(1)

@@ -152,7 +152,7 @@ Break-glass access goes through the container shell, never through the public do
 
 ## Persona contract opt-outs
 
-The `administrator` persona runs the role-local flow [`files/playwright/proxmox-flow.js`](./files/playwright/proxmox-flow.js): the OAuth2 proxy login, the OpenID realm login, the `Administrator` grant of its group on `/`, and the logout. [`meta/services.yml`](./meta/services.yml) admits only the `web-app-proxmox` administrator RBAC group to the OAuth2 proxy (`sso.oauth2.allowed_groups`) and `biber` carries no roles, so [`templates/playwright.env.j2`](./templates/playwright.env.j2) renders `PERSONA_BIBER_BLOCKED=true`. The `guest` persona and the baseline assertion run unconditionally.
+The `administrator` persona runs the role-local flow [`tests/e2e/playwright/proxmox-flow.js`](./tests/e2e/playwright/proxmox-flow.js): the OAuth2 proxy login, the OpenID realm login, the `Administrator` grant of its group on `/`, and the logout. [`meta/services.yml`](./meta/services.yml) admits only the `web-app-proxmox` administrator RBAC group to the OAuth2 proxy (`sso.oauth2.allowed_groups`) and `biber` carries no roles, so [`templates/playwright.env.j2`](./templates/playwright.env.j2) renders `PERSONA_BIBER_BLOCKED=true`. The `guest` persona and the baseline assertion run unconditionally.
 
 ## Further Resources
 

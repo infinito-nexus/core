@@ -88,7 +88,7 @@ def _collect_findings(domain: str) -> list[tuple[str, int, str]]:
 class TestNoHardcodedPrimaryDomain(unittest.TestCase):
     def test_code_and_tests_alike_must_derive_the_domain(self) -> None:
         for rel in (
-            "roles/web-app-x/files/playwright/spec.js",
+            "roles/web-app-x/tests/e2e/playwright/spec.js",
             "roles/web-app-x/files/python/script.py",
             "scripts/tests/workspace/utils/common.sh",
             "scripts/system/tls/trust/wsl2.sh",
