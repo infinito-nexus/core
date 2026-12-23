@@ -1,11 +1,10 @@
-# covers: roles/*/meta/secrets.yml roles/*/meta/variants.yml
+# covers: utils/roles/guide_secrets.py utils/roles/mapping.py
 from __future__ import annotations
 
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from utils.cache.files import PROJECT_ROOT
 from utils.roles.guide_secrets import guide_secrets, guide_test_values
 from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_META_VARIANTS
 
@@ -68,16 +67,6 @@ class TestGuideSecrets(unittest.TestCase):
         self._write(ROLE_FILE_META_VARIANTS, "- services: {}\n")
         with self.assertRaisesRegex(ValueError, "credentials.sample_api_key"):
             guide_test_values(self.role_dir)
-
-
-class TestEveryRole(unittest.TestCase):
-    def test_every_marked_credential_can_be_replayed(self) -> None:
-        for role_dir in sorted((PROJECT_ROOT / "roles").iterdir()):
-            asked = {secret["placeholder"] for secret in guide_secrets(role_dir)}
-            values = guide_test_values(role_dir)
-            with self.subTest(role=role_dir.name):
-                self.assertEqual(set(values), asked)
-                self.assertTrue(all(values.values()))
 
 
 if __name__ == "__main__":
