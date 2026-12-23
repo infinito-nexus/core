@@ -1,0 +1,15 @@
+---
+- name: "🧩 Prepare the IPv6 uplink for forwarding"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/network/ipv6/uplink.yml') }}"
+
+- name: "🔀 Forward IPv6 on every interface, including those created later"
+  ansible.posix.sysctl:
+    name: "net.ipv6.conf.{{ item }}.forwarding"
+    value: "1"
+    sysctl_set: true
+    state: present
+    reload: true
+    sysctl_file: "{{ NETWORK_IPV6_FORWARDING_SYSCTL_FILE }}"
+  loop:
+    - all
+    - default
