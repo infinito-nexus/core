@@ -6,7 +6,7 @@
     {{ lookup('compose_only', 'container_name', entity_name ~ '_nginx') }}
     {{ lookup('container_ports', ['coturn', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     command: >
-      sh -c "printf 'server { listen 80; location / { default_type text/plain; return 200 \"OK\n\"; } }'
+      sh -c "printf 'server { listen {{ query('bind_any', application_id, 80, families=True) | join('; listen ') }}; location / { default_type text/plain; return 200 \"OK\n\"; } }'
       > /etc/nginx/conf.d/default.conf
       && nginx -g 'daemon off;'"
     {{ lookup('container_networks') | indent(4) }}
