@@ -66,7 +66,7 @@ def _daemon_json(ipv6, pools):
             swarm={"registry": {"host": "", "port": 5000}},
             groups={"svc-registry-cache": []},
             ansible_facts={"os_family": "Debian"},
-            SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY={},
+            SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND="",
             SYS_SVC_CONTAINER_ADDRESS_POOLS=pools,
             SYS_SVC_CONTAINER_IPV6=ipv6,
             sys_svc_container_kata_shim=_shim(),
