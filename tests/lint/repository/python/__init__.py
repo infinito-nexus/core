@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from tests.lint.repository import PROJECT_ROOT
 from utils.cache.files import iter_project_files, read_text
+from utils.tests.layout import below_tests
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -15,6 +16,7 @@ __all__ = [
     "ACCEPTABLE_UNUSED",
     "PROJECT_ROOT",
     "declared_all",
+    "is_unit",
     "module_level",
     "modules_under",
     "python_modules",
@@ -25,6 +27,17 @@ __all__ = [
 ACCEPTABLE_UNUSED = re.compile(r"_+|__.*|.*unused.*|.*dummy.*|empty")
 _SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
 _IDENTIFIER = re.compile(r"[A-Za-z_]\w*")
+
+
+def is_unit(rel: str) -> bool:
+    """
+    Args:
+        rel: a path relative to the project root.
+
+    Returns:
+        Whether it lies under ``tests/unit/`` or ``roles/<role>/tests/unit/``.
+    """
+    return below_tests(rel)[:1] == ["unit"]
 
 
 @lru_cache(maxsize=1)

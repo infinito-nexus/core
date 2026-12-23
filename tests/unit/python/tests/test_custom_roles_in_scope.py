@@ -21,7 +21,7 @@ from utils.roles.mapping import ROLE_FILE_PLAYWRIGHT_SPEC, ROLE_FILE_README
 TRACKED_SPEC = f"roles/web-app-nextcloud/{ROLE_FILE_PLAYWRIGHT_SPEC}"
 CUSTOM_SPEC = f"roles/web-app-cst-demo/{ROLE_FILE_PLAYWRIGHT_SPEC}"
 CUSTOM_README = f"roles/web-app-cst-demo/{ROLE_FILE_README}"
-UNTRACKED = "roles/web-app-nextcloud/files/playwright/generated.js"
+UNTRACKED = "roles/web-app-nextcloud/tests/e2e/playwright/generated.js"
 
 
 class _CustomRoleFixture:

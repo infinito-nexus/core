@@ -1,3 +1,4 @@
+# covers: cli/administration/inventory/ruamel_io.py utils/tests/swarm/write/node_vars.py
 from __future__ import annotations
 
 import tempfile

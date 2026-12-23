@@ -27,6 +27,9 @@ row's (:mod:`utils.roles.guide`).
 that already embeds this one -- empty when nothing does. A row with a 🔰 is
 redundant coverage: whatever it would prove, the row it points at proves first. 🐑 marks the other reason a row is cut: it
 shares its service set with an earlier role, which stands in for it.
+
+A selected role outside the run's lifecycles has no row; a ``not deployed``
+line below the table names it with its stage (:mod:`cli.meta.ci.stages`).
 """
 
 from __future__ import annotations
@@ -35,7 +38,7 @@ import argparse
 import os
 import sys
 
-from cli.meta.ci import matrix, query, slots
+from cli.meta.ci import matrix, query, slots, stages
 from cli.meta.roles.applications.complexity.render import _dwidth
 from utils.github.variant import (
     axes,
@@ -271,6 +274,9 @@ def main(argv: list[str] | None = None) -> int:
 
     render = render_cli if args.cli else render_markdown
     print(render(_title(plan, sweep), rows))
+    dropped = stages.dropped(f"{args.priority} {args.whitelist}", args.lifecycles)
+    if dropped:
+        print(f"\n{stages.report(dropped, args.lifecycles)}")
     return 0
 
 

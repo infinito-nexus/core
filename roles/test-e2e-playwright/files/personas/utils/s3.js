@@ -13,7 +13,7 @@
  *     -> Map<objectKey, versionToken> across every continuation page
  *
  * The signing algorithm is pinned by
- * tests/unit/python/roles/web-svc-seaweedfs/test_sigv4.py, which holds the
+ * roles/web-svc-seaweedfs/tests/unit/python/test_sigv4.py, which holds the
  * same vectors for the engine-side Python signer.
  */
 

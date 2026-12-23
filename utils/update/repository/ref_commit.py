@@ -3,7 +3,9 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from utils.digests import COMMIT
 from utils.git_refspec import REF_COMMIT_KEY
+from utils.update import rolling
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,27 +83,68 @@ def update_config_refs(config_path: Path, line_to_new_ref: dict[int, str]) -> bo
     )
     lines = text.splitlines(keepends=True)
     changed = False
+    dropped: set[int] = set()
     for line_no, new_ref in line_to_new_ref.items():
         idx = line_no - 1
-        if idx < 0 or idx >= len(lines):
-            continue
-        match = _REF_VALUE_RE.match(lines[idx].rstrip("\n"))
-        if match is None:
-            continue
-        if match.group("value") == new_ref:
-            continue
-        quote = match.group("quote")
-        rebuilt = (
-            f"{match.group('prefix')}{quote}{new_ref}{quote}{match.group('suffix')}"
-        )
-        if lines[idx].endswith("\n"):
-            rebuilt += "\n"
-        lines[idx] = rebuilt
-        changed = True
+        if 0 <= idx < len(lines) and _rewrite_ref_line(lines, idx, new_ref, dropped):
+            changed = True
 
     if changed:
-        config_path.write_text("".join(lines), encoding="utf-8")
+        kept = (line for idx, line in enumerate(lines) if idx not in dropped)
+        config_path.write_text("".join(kept), encoding="utf-8")
     return changed
+
+
+def _rewrite_ref_line(
+    lines: list[str], idx: int, new_ref: str, dropped: set[int]
+) -> bool:
+    """Args:
+        lines: the file's lines with their line breaks, edited in place.
+        idx: 0-based index of the ``ref`` or ``ref_commit`` line to rewrite.
+        new_ref: the value the line moves to.
+        dropped: indexes of marker-only lines to delete, extended in place.
+
+    Returns:
+        Whether the line changed.
+    """
+    match = _REF_VALUE_RE.match(lines[idx].rstrip("\n"))
+    if match is None or match.group("value") == new_ref:
+        return False
+    quote = match.group("quote")
+    suffix = match.group("suffix")
+    if COMMIT.fullmatch(match.group("value")) and not COMMIT.fullmatch(new_ref):
+        suffix = rolling.drop_marker(suffix)
+        dropped |= _retire_marker_above(lines, idx)
+    rebuilt = f"{match.group('prefix')}{quote}{new_ref}{quote}{suffix}"
+    if lines[idx].endswith("\n"):
+        rebuilt += "\n"
+    lines[idx] = rebuilt
+    return True
+
+
+def _retire_marker_above(lines: list[str], idx: int) -> set[int]:
+    """Args:
+        lines: the file's lines with their line breaks, edited in place.
+        idx: 0-based index of a ``ref`` line that moved to a release.
+
+    Returns:
+        The index of the nearest non-empty line above when it held nothing
+        but the rolling marker and must go, else nothing. Only a comment line
+        is edited: a data line's marker declares that line's own pin too.
+    """
+    above = idx - 1
+    while above >= 0 and not lines[above].strip():
+        above -= 1
+    if above < 0 or not lines[above].lstrip().startswith("#"):
+        return set()
+    body = lines[above].rstrip("\n")
+    retired = rolling.drop_marker(body)
+    if retired == body:
+        return set()
+    if not retired.strip():
+        return {above}
+    lines[above] = retired + lines[above][len(body) :]
+    return set()
 
 
 def bind_commits(

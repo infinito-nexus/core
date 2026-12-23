@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/architectures.py
 from __future__ import annotations
 
 import functools

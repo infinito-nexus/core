@@ -9,6 +9,7 @@ module.exports = [
       "venv/**",
       ".venv/**",
       "**/__pycache__/**",
+      "roles/*/tests/{unit,integration,lint,external}/**",
       "roles/web-app-bigbluebutton/files/javascript/ep_redis_publisher_index.js",
     ],
   },
@@ -27,7 +28,11 @@ module.exports = [
     },
   },
   {
-    files: ["roles/**/files/**/*.js", "roles/**/templates/**/*.js"],
+    files: [
+      "roles/**/files/**/*.js",
+      "roles/**/templates/**/*.js",
+      "roles/*/tests/e2e/**/*.js",
+    ],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: "commonjs",
@@ -84,7 +89,7 @@ module.exports = [
   },
   {
     files: [
-      "roles/**/files/playwright/**/*.js",
+      "roles/**/tests/e2e/playwright/**/*.js",
       "roles/test-e2e-playwright/files/personas/**/*.js",
     ],
     plugins: { playwright },

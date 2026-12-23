@@ -93,7 +93,7 @@ def cli_test(role_dir: Path, env: str, script: str) -> Path:
     Args:
         role_dir: the role directory.
         env: the body of its ``templates/test.env.j2``.
-        script: the body of its ``files/test/test.sh``.
+        script: the body of its ``tests/e2e/cli/test.sh``.
 
     Returns:
         *role_dir*.

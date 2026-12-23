@@ -154,6 +154,58 @@ plugin-b:
             self.assertFalse(changed)
             self.assertEqual(read_text(str(config_path)), original)
 
+    def test_a_commit_pin_reaching_a_release_stops_being_rolling(self) -> None:
+        old, tip = "a" * 40, "b" * 40
+        marker = "# nocheck: rolling -- follows the default branch tip"
+        original = (
+            f"same:\n  repository: https://example.invalid/a.git\n"
+            f"  ref: {old} {marker}\n"
+            f"above:\n  repository: https://example.invalid/b.git\n"
+            f"  {marker}\n"
+            f"  ref: {old}\n"
+            f"tip:\n  repository: https://example.invalid/c.git\n"
+            f"  ref: {old} {marker}\n"
+            f"shared:\n  repository: https://example.invalid/d.git\n"
+            f"  ref: {old} # nocheck: rolling, repository-version -- held\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "services.yml"
+            config_path.write_text(original, encoding="utf-8")
+
+            update_config_refs(
+                config_path, {3: "v1.0.0", 7: "v2.0.0", 10: tip, 13: "v3.0.0"}
+            )
+
+            self.assertEqual(
+                read_text(str(config_path)),
+                "same:\n  repository: https://example.invalid/a.git\n"
+                "  ref: v1.0.0\n"
+                "above:\n  repository: https://example.invalid/b.git\n"
+                "  ref: v2.0.0\n"
+                "tip:\n  repository: https://example.invalid/c.git\n"
+                f"  ref: {tip} {marker}\n"
+                "shared:\n  repository: https://example.invalid/d.git\n"
+                "  ref: v3.0.0 # nocheck: rolling, repository-version -- held\n",
+            )
+
+    def test_a_released_pin_retires_both_markers_but_not_a_data_line_one(self) -> None:
+        old = "a" * 40
+        marker = "# nocheck: rolling -- follows the default branch tip"
+        image = "  version: latest # nocheck: rolling -- follows upstream\n"
+        original = (
+            f"both:\n  {marker}\n  ref: {old} {marker}\ndata:\n{image}  ref: {old}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config_path = Path(tmpdir) / "services.yml"
+            config_path.write_text(original, encoding="utf-8")
+
+            update_config_refs(config_path, {3: "v1.0.0", 6: "v2.0.0"})
+
+            self.assertEqual(
+                read_text(str(config_path)),
+                f"both:\n  ref: v1.0.0\ndata:\n{image}  ref: v2.0.0\n",
+            )
+
     def test_skips_out_of_range_line_numbers(self) -> None:
         original = "  ref: v1.0.0\n"
         with tempfile.TemporaryDirectory() as tmpdir:

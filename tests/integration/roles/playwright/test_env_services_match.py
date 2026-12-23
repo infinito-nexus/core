@@ -47,7 +47,7 @@ consumer role declares them in ``meta/services.yml`` for inventory
 completeness, but the per-role env templates intentionally do NOT render
 the ``<NAME>_SERVICE_ENABLED=`` flag because the persona scenarios no
 longer gate on them. The dashboard and prometheus specs
-(``roles/web-app-{dashboard,prometheus}/files/playwright/playwright.spec.js``)
+(``roles/web-app-{dashboard,prometheus}/tests/e2e/playwright/playwright.spec.js``)
 parameterise one assertion per consumer using the
 ``DASHBOARD_TARGET_ROLES_JSON`` / ``PROMETHEUS_TARGET_ROLES_JSON``
 manifests rendered by the ``roles_with_service`` filter.

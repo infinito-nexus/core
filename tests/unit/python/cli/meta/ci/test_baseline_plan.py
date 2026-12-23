@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/baseline_plan.py
 from __future__ import annotations
 
 import io

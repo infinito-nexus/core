@@ -2,8 +2,8 @@
 
 Usage:
   python -m cli.meta.ci.matrix (--index N | --priority-chunks) [--sweep S] [--modes auto]
-      [--whitelist "..."] [--priority "..."] [--lifecycles "..."] [--network auto]
-      [--distros "..."] [--filesystem "..."] [--architectures "..."]
+      [--whitelist "..."] [--named "..."] [--priority "..."] [--lifecycles "..."]
+      [--network auto] [--distros "..."] [--filesystem "..."] [--architectures "..."]
       [--migration auto]
 
 This is the pipeline the deploy jobs discover through, and the single place
@@ -41,7 +41,7 @@ import sys
 from cli.administration.deploy.development.inventory.planner import (
     plan_dev_inventory_matrix,
 )
-from cli.meta.ci import chunks, query, slots
+from cli.meta.ci import chunks, query, slots, stages
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT
 from utils.github.variant import (
@@ -339,6 +339,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--sweep", type=int, default=None)
     parser.add_argument("--modes", default=query.ALL_MODES)
     parser.add_argument("--whitelist", default="")
+    parser.add_argument(
+        "--named",
+        default="",
+        help=(
+            "The whitelist as a person typed it, empty when the diff supplied "
+            "it. A manual run aborts on a role that is named here or on the "
+            "priority line and that --lifecycles leaves out."
+        ),
+    )
     parser.add_argument("--priority", default="")
     parser.add_argument("--lifecycles", default="")
     parser.add_argument("--network", default=None)
@@ -356,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
 
     modes = query.resolve_modes(args.modes)
     priority = codec.decode_list(args.priority)
+    if stages.manual_run():
+        stages.refuse(f"{priority} {args.named}", args.lifecycles)
     sweep = axes.resolve_sweep() if args.sweep is None else args.sweep
     network_input = network.resolve_network_input(args.network)
     vpn_mode = vpn.resolve_vpn_mode(args.vpn)

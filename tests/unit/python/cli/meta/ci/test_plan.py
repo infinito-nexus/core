@@ -1,9 +1,14 @@
 # covers: ansible.cfg meta/distros.yml meta/lifecycle.yml
 from __future__ import annotations
 
+import io
+import os
 import unittest
+import unittest.mock as mock
+from contextlib import redirect_stdout
 
 from cli.meta.ci import plan
+from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 from utils.github.variant import migration
 from utils.symbol_glossary import keycap, to_emoji
 
@@ -255,6 +260,47 @@ class TestRender(unittest.TestCase):
         self.assertEqual(lines[0], "sweep 0")
         self.assertTrue(lines[2].startswith("---"))
         self.assertEqual(len(lines), 3 + len(_ENTRIES))
+
+
+class TestDroppedRoles(unittest.TestCase):
+    _CHUNKS = (_PRIORITY, _REGULAR)
+
+    def setUp(self) -> None:
+        stage_roles(self, {"web-app-a": "beta", **OUTSIDE})
+
+    def _plan(self, *argv: str) -> str:
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ),
+            mock.patch.object(plan.matrix, "entries_of", return_value=_ENTRIES),
+            mock.patch.object(plan.matrix, "chunks_of", return_value=self._CHUNKS),
+            redirect_stdout(out),
+        ):
+            plan.main(["--lifecycles", DEPLOYED, "--sweep", "0", *argv])
+        return out.getvalue()
+
+    def test_the_plan_names_every_dropped_role_below_its_table(self) -> None:
+        lines = self._plan(
+            "--priority",
+            "web-app-a web-app-mirofish dsk-mcp-remote",
+            "--whitelist",
+            "web-app-mirofish",
+        ).splitlines()
+        self.assertEqual(lines[-2], "")
+        self.assertEqual(
+            lines[-1],
+            "not deployed: web-app-mirofish (pre-alpha), dsk-mcp-remote (pre-alpha); "
+            f"the lifecycles of this run are {DEPLOYED}",
+        )
+
+    def test_a_plan_that_drops_no_role_is_the_table_alone(self) -> None:
+        table = plan.render_markdown(
+            plan._title(self._CHUNKS, 0), plan.cells(_ENTRIES, self._CHUNKS)
+        )
+        self.assertEqual(
+            self._plan("--priority", "web-app-a", "--whitelist", "web-app-a"),
+            f"{table}\n",
+        )
 
 
 if __name__ == "__main__":

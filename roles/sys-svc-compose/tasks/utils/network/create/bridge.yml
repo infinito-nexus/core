@@ -20,7 +20,7 @@
       Remove the stale network or revert the networks.local.force_bridge change.
   when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) not in ['', 'bridge']
 
-- name: "🔧 Resolve the create command of '{{ network_role_id }}' and whether its owner has to re-key it (compose)"
+- name: "🔧 Resolve how to create or re-key '{{ network_role_id }}' (compose)"
   ansible.builtin.set_fact:
     sys_svc_compose_bridge_create: >-
       {{ ['container', 'network', 'create',

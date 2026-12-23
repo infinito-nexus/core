@@ -362,7 +362,7 @@ def role_artefacts() -> dict[str, dict[str, str]]:
     """The text of every switch artefact, by role and path below the role."""
     prefix = f"{ROLES_DIR}{os.sep}"
     index: dict[str, dict[str, str]] = {}
-    for path in iter_project_files():
+    for path in iter_project_files(exclude_tests=True):
         if not path.startswith(prefix):
             continue
         role, _, relative = path[len(prefix) :].partition(os.sep)

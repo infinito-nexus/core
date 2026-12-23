@@ -71,7 +71,7 @@ def unwired_roles() -> list[str]:
                 f"{ROLE_FILE_PLAYWRIGHT_SPEC} does not require ./test-forged-identity"
             )
         elif not spec.is_file():
-            reason = f"has no files/playwright/{SPEC_NAME}"
+            reason = f"has no tests/e2e/playwright/{SPEC_NAME}"
         elif not _DRIVES_PROBE.search(read_text(str(spec))):
             reason = f"{SPEC_NAME} never calls probeForgedIdentity"
         if reason:
@@ -90,7 +90,7 @@ class TestHeaderTrustForgedIdentitySpec(unittest.TestCase):
             "header-trust role(s) without the forged-identity Playwright probe "
             f"({len(findings)}):\n"
             + "\n".join(f"  - {f}" for f in findings)
-            + f"\n\nFix: add files/playwright/{SPEC_NAME} calling probeForgedIdentity "
+            + f"\n\nFix: add tests/e2e/playwright/{SPEC_NAME} calling probeForgedIdentity "
             "from ./personas and require it from playwright.spec.js.",
         )
 

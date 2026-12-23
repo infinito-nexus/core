@@ -146,7 +146,7 @@ class TestDiffAffectedRoles(unittest.TestCase):
             base_files={ROLE_TASKS_MAIN_REL: "- debug: msg=v1\n"},
             feature_files={
                 ROLE_TASKS_MAIN_REL: "- debug: msg=v2\n",
-                "tests/unit/python/roles/web-app-foo/test_x.py": "x = 1\n",
+                "tests/unit/python/test_x.py": "x = 1\n",
                 "tests/integration/test_y.py": "y = 1\n",
             },
             fake_resolver_stdout="web-app-foo",
@@ -164,31 +164,12 @@ class TestDiffAffectedRoles(unittest.TestCase):
         repo, env = self._setup_repo(
             base_files={ROLE_TASKS_MAIN_REL: "- debug: msg=v1\n"},
             feature_files={
-                "tests/unit/python/roles/web-app-foo/files/test_x.py": "x = 1\n",
-                "tests/integration/roles/web-app-foo/test_y.py": "y = 1\n",
-            },
-            echo_seeds=True,
-        )
-        self.assertEqual(self._run_script(repo, env), "web-app-foo")
-
-    def test_a_tests_roles_segment_without_a_role_is_skipped(self):
-        repo, env = self._setup_repo(
-            base_files={ROLE_TASKS_MAIN_REL: "- debug: msg=v1\n"},
-            feature_files={
-                "tests/unit/python/roles/web-app-foo/test_x.py": "x = 1\n",
+                "roles/web-app-foo/tests/unit/python/files/test_x.py": "x = 1\n",
                 "tests/lint/ansible/roles/meta/test_y.py": "y = 1\n",
             },
             echo_seeds=True,
         )
         self.assertEqual(self._run_script(repo, env), "web-app-foo")
-
-    def test_negative_control_a_test_of_no_role_still_falls_back_to_all(self):
-        repo, env = self._setup_repo(
-            base_files={ROLE_TASKS_MAIN_REL: "- debug: msg=v1\n"},
-            feature_files={"tests/lint/ansible/roles/meta/test_y.py": "y = 1\n"},
-            echo_seeds=True,
-        )
-        self.assertEqual(self._run_script(repo, env), "__ALL__")
 
     def test_non_md_outside_role_still_triggers_all(self):
         repo, env = self._setup_repo(

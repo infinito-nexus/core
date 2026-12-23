@@ -125,7 +125,12 @@ fi'
 sep "controller-nfs" "controller (this runner): NFS reachability of nfs-server"
 _nfs_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "${NFS_SERVER}")"
 echo "nfs-server container IP(s): ${_nfs_ip}"
-ip -4 addr show | grep -E "192\.168\.244\." || echo "(controller has no 192.168.244.0/24 address)"
+if [ -n "${INFINITO_SWARM_LAB_SUBNET}" ]; then
+	_lab_addr="$(ip -4 addr show to "${INFINITO_SWARM_LAB_SUBNET}" 2>&1)"
+	echo "${_lab_addr:-(controller has no ${INFINITO_SWARM_LAB_SUBNET} address)}"
+else
+	echo "(INFINITO_SWARM_LAB_SUBNET is not set, controller address not checked)"
+fi
 mount | grep -i nfs || echo "(no nfs mounts on controller)"
 for _ip in ${_nfs_ip}; do
 	echo "--- showmount -e ${_ip} ---"

@@ -198,6 +198,7 @@ ignore = [
 # - BLE001 (broad `except Exception`) is idiomatic in test fixtures /
 #   cleanup helpers that must never abort the suite on teardown.
 "tests/**" = ["S101", "S102", "S105", "S106", "S108", "S110", "S112", "BLE001"]
+"roles/*/tests/{unit,integration,lint,external}/**" = ["S101", "S102", "S105", "S106", "S108", "S110", "S112", "BLE001"]
 
 # Standalone scripts under ``roles/*/files/`` and ``utils/cert_utils.py``
 # are exercised by test fixtures that monkey-patch the legacy ``os.*``
@@ -281,6 +282,10 @@ ignore = [
 # UpperCamelCase form for class identifiers, including local re-binds.
 "plugins/filter/value_generator.py" = ["N806"]
 
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+consider_namespace_packages = true
+
 # ---------------------------------------------------------------------------
 # import-linter — architectural import contracts (run via `lint-imports`,
 # enforced by tests/lint/filesystem/python/test_import_contracts.py).
@@ -309,7 +314,7 @@ salt-env = ["lint_scope"]
 
 [[tool.passledger.suite]]
 name = "unit"
-tests = ["tests/unit/**/test*.py"]
+tests = ["tests/unit/**/test*.py", "roles/*/tests/unit/python/**/test*.py"]
 runner-args = [
     "--import-mode=importlib",
     "-o", "consider_namespace_packages=true",
@@ -320,33 +325,41 @@ require-covers = true
 
 [[tool.passledger.suite]]
 name = "integration"
-tests = ["tests/integration/**/test*.py"]
+tests = [
+    "tests/integration/**/test*.py",
+    "roles/*/tests/integration/python/**/test*.py",
+]
 
 [[tool.passledger.suite]]
 name = "lint"
-tests = ["tests/lint/**/test*.py"]
+tests = ["tests/lint/**/test*.py", "roles/*/tests/lint/python/**/test*.py"]
 
 [[tool.passledger.suite]]
 name = "external"
-tests = ["tests/external/**/test*.py"]
+tests = [
+    "tests/external/**/test*.py",
+    "roles/*/tests/external/python/**/test*.py",
+]
 
 [[tool.passledger.suite]]
 name = "unit-php"
-tests = ["tests/unit/php/**/*Test.php"]
+tests = ["tests/unit/php/**/*Test.php", "roles/*/tests/unit/php/**/*Test.php"]
 
 [[tool.passledger.suite]]
 name = "unit-javascript"
-tests = ["tests/unit/javascript/**/*.test.js"]
+tests = [
+    "tests/unit/javascript/**/*.test.js",
+    "roles/*/tests/unit/javascript/**/*.test.js",
+]
 
 [[tool.passledger.suite]]
 name = "unit-ruby"
-tests = ["tests/unit/ruby/**/*_test.rb"]
+tests = ["tests/unit/ruby/**/*_test.rb", "roles/*/tests/unit/ruby/**/*_test.rb"]
 
 [[tool.passledger.default]]
-test = '^tests/unit/[^/]+/roles/(?P<role>[^/]+)/'
+test = '^roles/(?P<role>[^/]+)/tests/unit/'
 inputs = [
     "roles/{role}/**",
-    "tests/unit/*/roles/{role}/**",
     "utils/**",
     "group_vars/**",
     "plugins/**",
@@ -355,24 +368,48 @@ inputs = [
 ]
 
 [[tool.passledger.default]]
-test = '^tests/(?!unit/[^/]+/roles/[^/]+/)'
+test = '^(?:tests/|roles/[^/]+/tests/(?!unit/))'
 inputs = ["**"]
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:python/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>(?!__init__)[^/]+)\.py$'
-test = "tests/unit/python/roles/{role}/files/{dir}test_{stem:snake}.py"
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:python/)?(?P<dir>(?:[^/]+/)*)(?P<stem>(?!__init__)[^/]+)\.py$'
+test = "roles/{role}/tests/unit/python/files/{dir}test_{stem:snake}.py"
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:php/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.php$'
-test = "tests/unit/php/roles/{role}/files/{dir}{stem:pascal}Test.php"
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:php/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.php$'
+test = "roles/{role}/tests/unit/php/files/{dir}{stem:pascal}Test.php"
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:javascript/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.js$'
-test = "tests/unit/javascript/roles/{role}/files/{dir}{stem}.test.js"
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:javascript/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.js$'
+test = "roles/{role}/tests/unit/javascript/files/{dir}{stem}.test.js"
 
 [[tool.passledger.mirror]]
-source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:ruby/)?(?P<dir>(?:(?!(?:playwright|test)/)[^/]+/)*)(?P<stem>[^/]+)\.rb$'
-test = "tests/unit/ruby/roles/{role}/files/{dir}{stem:snake}_test.rb"
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:ruby/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.rb$'
+test = "roles/{role}/tests/unit/ruby/files/{dir}{stem:snake}_test.rb"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/files/(?:shell/)?(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.sh$'
+test = "roles/{role}/tests/integration/python/files/{dir}test_{stem:snake}.py"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/templates/(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.py\.j2$'
+test = "roles/{role}/tests/unit/python/templates/{dir}test_{stem:snake}.py"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/templates/(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.sh\.j2$'
+test = "roles/{role}/tests/integration/python/templates/{dir}test_{stem:snake}.py"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/templates/(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.php\.j2$'
+test = "roles/{role}/tests/unit/php/templates/{dir}{stem:pascal}Test.php"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/templates/(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.js\.j2$'
+test = "roles/{role}/tests/unit/javascript/templates/{dir}{stem}.test.js"
+
+[[tool.passledger.mirror]]
+source = '^roles/(?P<role>(?!test-)[^/]+)/templates/(?P<dir>(?:[^/]+/)*)(?P<stem>[^/]+)\.rb\.j2$'
+test = "roles/{role}/tests/unit/ruby/templates/{dir}{stem:snake}_test.rb"
 
 [tool.importlinter]
 root_package = "cli"

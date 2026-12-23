@@ -19,20 +19,15 @@ def seed_roles(changed_paths: list[str], roles_dir: Path) -> set[str]:
         roles_dir: the ``roles/`` directory of the checkout.
 
     Returns:
-        roles a path seeds: ``roles/<role>/...`` and ``tests/**/roles/<role>/...``
-        where ``roles/<role>`` exists; other paths seed nothing.
+        roles a path seeds: ``roles/<role>/...`` where ``roles/<role>`` exists;
+        other paths seed nothing.
     """
     seeds: set[str] = set()
     for path in changed_paths:
         parts = path.split("/")
-        if parts[0] == "roles" and len(parts) > 2:
-            role = parts[1]
-        elif parts[0] == "tests" and "roles" in parts[1:-1]:
-            role = parts[parts.index("roles", 1) + 1]
-            if role == parts[-1]:
-                continue
-        else:
+        if parts[0] != "roles" or len(parts) < 3:
             continue
+        role = parts[1]
         if role and (roles_dir / role).is_dir():
             seeds.add(role)
     return seeds

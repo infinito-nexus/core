@@ -9,6 +9,7 @@ from typing import ClassVar
 from cli.administration.deploy.ci.trigger import __main__ as trigger
 from tests.utils.ci.job_names import deploy_job_name
 from tests.utils.ci.run_name import render
+from tests.utils.ci.staged_roles import DEPLOYED, stage_roles
 from tests.utils.ci.trigger import run_trigger
 from utils.github.variant.migration import MIGRATION_MODES
 from utils.github.variant.pools import DISTROS, FILESYSTEMS
@@ -353,6 +354,65 @@ class TestTriggerMain(_Stubbed, unittest.TestCase):
 
     def test_apps_and_failed_mutually_exclusive(self) -> None:
         self.assert_refused(["--failed", "--apps", "x"], "not allowed with argument")
+
+
+class TestOutsideTheStages(_Stubbed, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        stage_roles(self, {"web-app-x": "pre-alpha", "web-app-y": "beta"})
+        patcher = mock.patch.dict(os.environ, {"INFINITO_LIFECYCLES": DEPLOYED})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_typed_role_is_refused_before_anything_is_dispatched(self) -> None:
+        trial = run_trigger(["--priority", "web-app-y web-app-x"])
+        self.assertEqual(trial.rc, trigger.REFUSED)
+        self.assertEqual(trial.dispatched, [])
+        self.assertIn("add pre-alpha to the input lifecycles", trial.err)
+
+    def test_a_failed_role_is_taken_off_the_retrigger(self) -> None:
+        trial = run_trigger(["--failed"], last={"_jobs": _JOBS})
+        self.assertEqual(trial.rc, 0)
+        self.assertEqual(
+            trial.dispatched[0]["priority"],
+            f"web-app-y#0,1@compose+clearnet{_AXES}{_STILL}",
+        )
+        self.assertIn("not deployed: web-app-x (pre-alpha);", trial.err)
+
+    def test_the_stages_of_this_machine_do_not_count(self) -> None:
+        with mock.patch.dict(os.environ, {"INFINITO_LIFECYCLES": "stable"}):
+            trial = run_trigger(["--failed"], last={"_jobs": _JOBS})
+        self.assertEqual(
+            trial.dispatched[0]["priority"],
+            f"web-app-y#0,1@compose+clearnet{_AXES}{_STILL}",
+        )
+
+    def test_a_whitelist_without_its_last_role_does_not_turn_into_the_diff(
+        self,
+    ) -> None:
+        source = {
+            "jobs": _JOBS,
+            "displayTitle": render({"whitelist": "web-app-x"}),
+        }
+        sent = run_trigger(["--failed", "--run", _RUN_URL], fetched=source).dispatched
+        self.assertEqual(sent[0]["whitelist"], sent[0]["priority"])
+        self.assertIn("web-app-y", sent[0]["whitelist"])
+
+    def test_a_whitelist_keeps_the_roles_that_deploy(self) -> None:
+        source = {
+            "jobs": _JOBS,
+            "displayTitle": render({"whitelist": "web-app-x web-app-z"}),
+        }
+        sent = run_trigger(["--failed", "--run", _RUN_URL], fetched=source).dispatched
+        self.assertEqual(sent[0]["whitelist"], "web-app-z")
+
+    def test_nothing_is_left_when_every_failed_role_goes(self) -> None:
+        trial = run_trigger(
+            ["--failed", "--print"],
+            last={"_jobs": [_job("swarm", "web-app-x", "failure")]},
+        )
+        self.assertEqual(trial.rc, trigger.NOTHING_FAILED)
+        self.assertEqual((trial.out, trial.dispatched), ("", []))
 
 
 if __name__ == "__main__":

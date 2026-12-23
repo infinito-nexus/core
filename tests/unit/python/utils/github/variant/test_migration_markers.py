@@ -1,3 +1,4 @@
+# covers: utils/cache/yaml.py utils/github/variant/baseline.py utils/github/variant/markers.py utils/github/variant/migration.py utils/roles/mapping.py
 from __future__ import annotations
 
 import tempfile

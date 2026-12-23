@@ -223,6 +223,11 @@ kind the matrix *assigned*, which a deploy is allowed to fall back from, so
 pinning it would both misstate what the job ran on and turn the kind into a
 demand, failing the retrigger on the very condition the fallback absorbs.
 
+A role whose stage lies outside the run's `lifecycles` has no row, so no job deploys it.
+When the priority line or the whitelist names it, the plan says `not deployed: <role> (<stage>)` below its table, and the selection check says the same in one warning.
+A manual run that names such a role in `priority` or `whitelist` aborts instead, and the message gives the stage to add to `lifecycles`.
+A whitelist that comes from the diff never aborts a manual run for this reason.
+
 ### Mode, network, distro, filesystem and architecture
 
 A row deploys its node in one network mode, handed to the inventory as

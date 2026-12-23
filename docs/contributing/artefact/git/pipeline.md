@@ -26,6 +26,20 @@ Before the full pipeline runs, CI detects the scope of the PR based on the chang
 - All other scopes MUST run the full [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml).
 - The branch prefix MUST match the detected scope, otherwise the `validate-pr-branch-prefix` job fails.
 
+## Draft Pull Requests 📝
+
+The `✂️ Resolve the part of the pipeline this event needs` step runs [part.sh](../../../../scripts/meta/resolve/pr/part.sh) and hands the orchestrator one of three parts:
+
+| Part | When | What runs |
+|---|---|---|
+| `fast` | the PR is a draft | security scan, lint, code tests and install test; no image, no deploy |
+| `deploy` | the PR is ready and the fast part is green on the same commit | everything but these four |
+| `all` | every other case | everything |
+
+- A green fast part ends in the check `⚡ Finish fast tests`, the other two in `🏁 Finish pipeline`. A draft that was marked ready therefore never looks proven before its deploys ran.
+- A draft MAY lag its base: the tests run on GitHub's merge of the branch with its base. A ready PR MUST contain its base commit, so the commit the fast part tested and the commit the deploys use are the same tree.
+- A draft from a fork gets the fast part without any repository secret. A fork's branch never skips the fast part, because a fork can write a check of that name itself.
+
 ## Pipeline Stages 🏗️
 
 The orchestrator runs the following stages in order:
@@ -78,7 +92,7 @@ The two deploy-test workflows listed in the `Infrastructure tests` table of [wor
 2. **Any other non-empty `whitelist`** (forwarded from `entry-manual-steer.yml` and similar). The explicit value MUST win over the diff and is passed through verbatim.
 3. **Diff vs `origin/main`**, applied only when the `whitelist` input is empty:
    - **Skipped paths:** `.md` and `.rst` files and everything under `tests/` outside `roles/<role>/...` neither seed a role nor widen the deploy.
-   - **Role tests:** a path under `tests/` whose first `roles/<role>/` segment names an existing role (for example `tests/unit/python/roles/<role>/...`) seeds that role instead of being skipped.
+   - **Role tests:** a path under `roles/<role>/tests/` seeds that role like any other file of it. When a pull request changes nothing but tests no deploy runs, [scope.sh](../../../../scripts/meta/resolve/pr/scope.sh) skips the deploy jobs altogether.
    - **No diff at all**, OR **any other changed path outside `roles/<role>/...`**, OR **only skipped paths**: no whitelist is set, so the full deploy across the workflow's scope runs.
    - **All remaining changed paths under `roles/<role>/...`**: the changed roles become the seed set, and the candidates are the transitive closure of those seeds expanded upwards over `dependencies` and shared services. In other words, every role whose prerequisite set as defined by [combined resolver](../../../../cli/meta/roles/applications/resolution/combined/resolver.py) contains one of the seeds is a candidate, together with the seeds themselves. The closure reads each role's services as the union of `meta/services.yml`, every `meta/variants.yml` entry, and every nested `services` demand another role makes of it, so it contains every round's closure.
    - **Includers**: a role whose task or handler files run a seed through `include_role`/`import_role` ([`role_includes`](../../../../utils/roles/invocations.py)), transitively, counts as a seed itself, because each of its rounds runs the seed's tasks. An include whose task or enclosing block requires the included role in `group_names` is skipped: it only runs where the round deploys that role anyway.

@@ -92,10 +92,10 @@ def _iter_role_files(role_dir):
     role_prefix = str(role_dir) + "/"
     yield from (
         p
-        for p in iter_project_files(extensions=_SCAN_EXTENSIONS)
+        for p in iter_project_files(extensions=_SCAN_EXTENSIONS, exclude_tests=True)
         if p.startswith(role_prefix)
     )
-    for p in iter_project_files():
+    for p in iter_project_files(exclude_tests=True):
         if p.startswith(role_prefix) and p.endswith("/Dockerfile"):
             yield p
 
