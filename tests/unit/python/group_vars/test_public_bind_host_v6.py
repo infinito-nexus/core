@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml group_vars/all/08_networks.yml
 import unittest
 from pathlib import Path
 from typing import ClassVar

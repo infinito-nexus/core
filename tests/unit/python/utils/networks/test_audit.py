@@ -1,3 +1,4 @@
+# covers: roles/**
 import tempfile
 import unittest
 from pathlib import Path

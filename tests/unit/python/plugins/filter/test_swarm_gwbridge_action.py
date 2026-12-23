@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/gwbridge_action.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

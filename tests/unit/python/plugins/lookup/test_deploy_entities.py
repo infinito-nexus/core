@@ -1,3 +1,4 @@
+# covers: plugins/lookup/deploy_entities.py
 import unittest
 import unittest.mock
 

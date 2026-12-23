@@ -1,3 +1,4 @@
+# covers: plugins/filter/ip_global.py
 import unittest
 
 from plugins.filter.ip_global import FilterModule, is_global_ip

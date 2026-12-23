@@ -485,6 +485,9 @@ class TempRepo:
         )
         (self.repo / "locale").mkdir()
         (self.repo / "locale" / "big.po").write_text("catalog\n", encoding="utf-8")
+        role_tests = self.repo / "roles" / "r" / "tests" / "unit"
+        role_tests.mkdir(parents=True)
+        (role_tests / "test_a.py").write_text("", encoding="utf-8")
         render = self.repo / "cli" / "meta" / "cache" / "__main__.py"
         render.parent.mkdir(parents=True)
         render.write_text(RENDER_STUB, encoding="utf-8")
@@ -537,6 +540,7 @@ class TestMaterialize(unittest.TestCase):
         )
         self.assertEqual(_read(checkout / MAP), "rendered map\n")
         self.assertFalse((checkout / "locale").exists())
+        self.assertFalse((checkout / "roles" / "r").exists())
         self.assertFalse(checkout.is_relative_to(self.temp.repo))
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), [self.temp.sha])
 

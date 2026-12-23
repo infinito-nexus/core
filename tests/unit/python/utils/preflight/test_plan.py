@@ -1,3 +1,4 @@
+# covers: utils/preflight/plan.py
 import unittest
 
 from utils.preflight.plan import address_plan_errors, plan_disagreements

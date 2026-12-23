@@ -5,8 +5,8 @@ import unittest
 
 from tests.lint.filesystem.playwright import test_persona_specs as lint
 
-REL = "roles/web-app-x/files/playwright/test-rbac.js"
-OTHER = "roles/web-app-x/files/playwright/test-login.js"
+REL = "roles/web-app-x/tests/e2e/playwright/test-rbac.js"
+OTHER = "roles/web-app-x/tests/e2e/playwright/test-login.js"
 HEADER = 'const { test, expect } = require("@playwright/test");\n'
 SSO = '  skipUnlessServiceEnabled("sso");'
 LDAP = '  skipUnlessServiceEnabled("ldap");'

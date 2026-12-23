@@ -1,5 +1,5 @@
-"""Lint: curl invocations in role tasks/templates/files MUST go through
-the ``curl`` filter (plugins/filter/curl.py), which pins
+"""Lint: curl invocations in role tasks/templates/files/e2e tests MUST go
+through the ``curl`` filter (plugins/filter/curl.py), which pins
 ``--connect-timeout`` and ``--max-time``. A bare curl against an
 accepted-but-silent peer hangs forever; task retries never fire and the
 CI job dies at the 6h runner cut.
@@ -33,6 +33,7 @@ _GLOBS = (
     "roles/*/tasks/**/*.yml",
     "roles/*/templates/**/*.j2",
     "roles/*/files/**/*.sh",
+    "roles/*/tests/e2e/**/*.sh",
     "roles/*/files/**/Dockerfile",
 )
 

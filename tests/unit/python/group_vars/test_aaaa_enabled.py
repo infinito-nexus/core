@@ -1,3 +1,4 @@
+# covers: group_vars/all/08_networks.yml roles/sys-dns-wildcards/filter_plugins/wildcard_dns.py roles/sys-dns-wildcards/vars/main.yml roles/sys-svc-dns/tasks/01_apex.yml roles/web-app-bluesky/tasks/05_dns.yml
 import importlib.util
 import unittest
 from pathlib import Path

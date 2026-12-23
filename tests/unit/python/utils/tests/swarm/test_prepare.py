@@ -1,3 +1,4 @@
+# covers: utils/tests/swarm/prepare.py
 from __future__ import annotations
 
 import json

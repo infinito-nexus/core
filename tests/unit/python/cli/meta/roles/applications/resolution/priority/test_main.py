@@ -1,3 +1,4 @@
+# covers: cli/meta/roles/applications/resolution/priority/__main__.py utils/roles/mapping.py
 from __future__ import annotations
 
 import tempfile
@@ -39,7 +40,7 @@ class TestPriorityRoles(unittest.TestCase):
     def test_tests_path_seeds_role_and_non_role_paths_are_ignored(self) -> None:
         self.roles("web-app-x")
         paths = [
-            "tests/integration/roles/web-app-x/test_x.py",
+            "roles/web-app-x/tests/integration/python/test_x.py",
             "docs/readme.md",
             "Makefile",
             "roles/README.md",

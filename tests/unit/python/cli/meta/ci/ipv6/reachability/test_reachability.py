@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/ipv6/reachability/__main__.py
 from __future__ import annotations
 
 import hashlib

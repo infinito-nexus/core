@@ -1,3 +1,4 @@
+# covers: plugins/lookup/public_bind_hosts.py
 from __future__ import annotations
 
 import unittest

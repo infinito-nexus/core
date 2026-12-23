@@ -3,8 +3,8 @@
   ansible.builtin.set_fact:
     _playwright_env_template: "{{ lookup('path_absolute', 'roles', application_id, 'templates/playwright.env.j2') }}"
     _playwright_secrets_template: "{{ lookup('path_absolute', 'roles', application_id, 'templates/playwright.secrets.j2') }}"
-    _playwright_files_dir: "{{ lookup('path_absolute', 'roles', application_id, 'files/playwright') }}"
-    _playwright_spec_src: "{{ lookup('path_absolute', 'roles', application_id, 'files/playwright/playwright.spec.js') }}"
+    _playwright_files_dir: "{{ lookup('path_absolute', 'roles', application_id, 'tests/e2e/playwright') }}"
+    _playwright_spec_src: "{{ lookup('path_absolute', 'roles', application_id, 'tests/e2e/playwright/playwright.spec.js') }}"
     _playwright_stage_dir: "{{ TEST_E2E_PLAYWRIGHT_STAGE_BASE_DIR }}/{{ application_id }}"
     _playwright_stage_tests_dir: "{{ TEST_E2E_PLAYWRIGHT_STAGE_BASE_DIR }}/{{ application_id }}/tests"
     _playwright_tree_archive: "/tmp/infinito-playwright-{{ application_id }}.tar"

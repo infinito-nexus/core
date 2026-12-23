@@ -1,3 +1,4 @@
+# covers: utils/preflight/migration.py
 import unittest
 
 from utils.preflight.migration import (

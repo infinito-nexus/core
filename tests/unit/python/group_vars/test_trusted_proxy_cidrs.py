@@ -1,3 +1,4 @@
+# covers: group_vars/all/08_networks.yml
 import ipaddress
 import unittest
 from pathlib import Path

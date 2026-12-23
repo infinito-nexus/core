@@ -51,4 +51,6 @@
 /utils/roles/entity/__init__.py
 /utils/roles/entity/name.py
 /utils/roles/mapping.py
+/utils/tests/__init__.py
+/utils/tests/layout.py
 /utils/yaml_bootstrap.py

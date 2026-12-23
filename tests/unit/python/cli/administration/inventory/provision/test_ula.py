@@ -1,3 +1,4 @@
+# covers: cli/administration/inventory/provision/ula.py utils/cache/yaml.py utils/networks/ula.py
 import tempfile
 import unittest
 import unittest.mock as mock

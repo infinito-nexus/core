@@ -1,3 +1,4 @@
+# covers: plugins/filter/aaaa_published.py
 import unittest
 
 from ansible.errors import AnsibleFilterError

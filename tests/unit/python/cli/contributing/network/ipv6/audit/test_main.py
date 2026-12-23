@@ -1,3 +1,4 @@
+# covers: cli/contributing/network/ipv6/audit/__main__.py utils/networks/audit.py
 import unittest
 
 from cli.contributing.network.ipv6.audit.__main__ import render

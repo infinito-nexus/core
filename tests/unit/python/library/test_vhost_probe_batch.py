@@ -1,3 +1,4 @@
+# covers: library/vhost_probe_batch.py
 from __future__ import annotations
 
 import http.client

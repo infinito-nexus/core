@@ -32,30 +32,17 @@ This directory contains Jinja2 templates for different NGINX `location` blocks, 
 
 ---
 
-### `media.conf.j2`
-
-- **Purpose:**  
-  Proxies and caches static media files (images, icons, etc.).
-- **Features:**  
-  - Matches image file extensions (jpg, png, gif, webp, ico, svg, etc.).
-  - Enables browser-side and proxy-side caching for efficient delivery.
-  - Adds cache control headers and exposes the upstream cache status.
-
----
-
 ## Usage
 
 These templates are intended for inclusion in larger NGINX configuration files via Jinja2.  
-They modularize your configuration by separating HTML, WebSocket, and media proxying, allowing for clear, reusable, and maintainable reverse proxy logic.
+They modularize your configuration by separating HTML and WebSocket proxying, allowing for clear, reusable, and maintainable reverse proxy logic.
 
 - Use `html.conf.j2` for standard application HTTP/S endpoints.
 - Use `ws.conf.j2` for dedicated WebSocket endpoints.
-- Use `media.conf.j2` for efficient handling of static media content.
 
 ---
 
 ## Best Practices
 
 - Only enable WebSocket proxying (`ws.conf.j2`) for routes that actually require it, to avoid breaking buffering for standard HTTP.
-- Activate media proxying (`media.conf.j2`) if your application benefits from image caching at the proxy layer.
 - Keep templates modular for maintainability and scalability as your application grows.

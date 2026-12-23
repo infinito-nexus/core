@@ -49,7 +49,7 @@ The `ldap` service block in [`meta/services.yml`](./meta/services.yml) is intent
 
 ## LDAP coverage
 
-[`files/playwright/addons/discourse-ldap-auth.spec.js`](./files/playwright/addons/discourse-ldap-auth.spec.js) is the only `ldap`-gated scenario, and it reads the plugin settings as the administrator. A `biber` LDAP sign-in scenario is a follow-up for the day the `ldap` block returns to the dynamic form.
+[`tests/e2e/playwright/addons/discourse-ldap-auth.spec.js`](./tests/e2e/playwright/addons/discourse-ldap-auth.spec.js) is the only `ldap`-gated scenario, and it reads the plugin settings as the administrator. A `biber` LDAP sign-in scenario is a follow-up for the day the `ldap` block returns to the dynamic form.
 
 ## Web workers
 

@@ -1,3 +1,4 @@
+# covers: cli/meta/ci/upgrade/parity/allow.yml group_vars/all/08_networks.yml
 import io
 import ipaddress
 import tempfile

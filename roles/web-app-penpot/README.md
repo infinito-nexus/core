@@ -102,7 +102,7 @@ Procedure); revisit at PR review:
 ## Testing
 
 The Playwright suite is split per login surface **and persona** (the runner
-globs every `*.js` under `files/playwright/`):
+globs every `*.js` under `tests/e2e/playwright/`):
 
 - `_shared.js` — env + login helpers (`penpotOidcLogin`, `penpotLdapLogin`,
   `penpotNativeLogin`, `penpotRegister`).

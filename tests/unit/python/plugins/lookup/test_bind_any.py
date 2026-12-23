@@ -1,3 +1,4 @@
+# covers: plugins/lookup/bind_any.py
 from __future__ import annotations
 
 import unittest

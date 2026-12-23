@@ -1,3 +1,4 @@
+# covers: cli/administration/inventory/provision/flavor.py utils/cache/yaml.py
 import tempfile
 import unittest
 from pathlib import Path

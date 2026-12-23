@@ -105,7 +105,7 @@ def _scan_targets() -> list[Path]:
         PROJECT_ROOT / rel
         for rel in repository_files()
         if rel.endswith(".js")
-        and ("/files/playwright/" in rel or "/files/personas/" in rel)
+        and ("/tests/e2e/playwright/" in rel or "/files/personas/" in rel)
     ]
 
 
