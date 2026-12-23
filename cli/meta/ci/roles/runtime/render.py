@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from utils.cache.files import PROJECT_ROOT
 
 from .csvio import to_csv_string
-from .logparse import IMAGE_BUILD_PREFIX
 
 if TYPE_CHECKING:
     from .model import RoleRuntime
@@ -53,18 +52,6 @@ def _table(records: list[RoleRuntime]) -> str:
 _HOST_CELL = {"executed": "🟢", "skipped": "🔵", "failed": "🔴"}
 
 
-def _recap_sum(rows: list[RoleRuntime]) -> float:
-    """
-    Args:
-        rows: the parsed task and role rows of one table.
-
-    Returns:
-        Their summed seconds without the image build rows, which come from
-        profile_tasks lines the recap ``total`` never counts.
-    """
-    return sum(r.seconds for r in rows if not r.role.startswith(IMAGE_BUILD_PREFIX))
-
-
 def _md_table(rows: list[RoleRuntime], title: str) -> str:
     total_rows = [r for r in rows if r.role == "total"]
     task_rows = [r for r in rows if r.role != "total" and not _is_role(r.role)]
@@ -87,7 +74,7 @@ def _md_table(rows: list[RoleRuntime], title: str) -> str:
             f" {_HOST_CELL.get(r.host_map.get(h, ''), '')} |" for h in hosts
         )
         lines.append(f"| {idx} | role | `{r.role}` | {r.seconds:.2f}s |{cells}")
-    parsed_sum = _recap_sum(task_rows + role_rows)
+    parsed_sum = sum(r.seconds for r in task_rows + role_rows)
     for r in total_rows:
         lines.append(f"| | **total** | recap | **{r.seconds:.2f}s** |{empty_cells}")
         if abs(parsed_sum - r.seconds) > max(1.0, r.seconds * 0.01):

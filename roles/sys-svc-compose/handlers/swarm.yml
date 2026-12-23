@@ -6,7 +6,7 @@
     - compose-up
     - swarm-deploy
 
-- name: "🐝 swarm: pre-deploy build of local images for '{{ application_id }}'"
+- name: "🐝 swarm: pre-deploy build of local images"
   ansible.builtin.shell: |
     set -euo pipefail
     timeout -k 60 {{ lookup('timeout', 3600) | int }} compose build

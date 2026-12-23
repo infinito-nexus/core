@@ -20,10 +20,6 @@ SEGMENT_RE = re.compile(
 ROLES_RECAP_RE = re.compile(r"^ROLES RECAP \*+")
 OTHER_RECAP_RE = re.compile(r"^(TASKS|PLAY|PLAYBOOK) RECAP \*+")
 TOTAL_ROW = "total"
-IMAGE_BUILD_PREFIX = "image-build:"
-IMAGE_BUILD_RE = re.compile(
-    r"^sys-svc-compose : 🐝 swarm: pre-deploy build of local images for '(?P<app>[^']+)'"
-)
 TASK_RE = re.compile(r"TASK \[(?P<role>[^\]]+?) : [^\]]*\] \*{2,}")
 RESULT_RE = re.compile(
     r"^(?P<status>ok|changed|skipping|fatal|failed): "
@@ -60,36 +56,6 @@ def _role_time(line: str) -> tuple[str, float] | None:
         return name, float(match.group("seconds"))
     except ValueError:
         return None
-
-
-def image_build_time(line: str) -> tuple[str, float] | None:
-    """
-    Args:
-        line: one log line with the runner prefix already stripped.
-
-    Returns:
-        (``image-build:<app>``, seconds) for the profile_tasks line of one
-        application's swarm pre-deploy image build, else None.
-    """
-    match = LINE_RE.match(line)
-    if not match:
-        return None
-    build = IMAGE_BUILD_RE.match(match.group("name").strip())
-    if not build:
-        return None
-    return IMAGE_BUILD_PREFIX + build.group("app"), float(match.group("seconds"))
-
-
-def _profile_row(line: str, in_roles_recap: bool) -> tuple[str, float] | None:
-    """
-    Args:
-        line: one log line with the runner prefix already stripped.
-        in_roles_recap: whether the line sits inside a ``ROLES RECAP`` section.
-
-    Returns:
-        The image build row anywhere, a role row only inside the recap, else None.
-    """
-    return image_build_time(line) or (_role_time(line) if in_roles_recap else None)
 
 
 def _sorted(totals: dict[str, float]) -> list[tuple[str, float]]:
@@ -203,7 +169,9 @@ def parse_log(log_path: str | Path) -> list[RoleRuntime]:
             if current_hosts is not None:
                 current_hosts.record(current_role, result.group("host"), status)
             continue
-        row = _profile_row(line, in_roles_recap)
+        if not in_roles_recap:
+            continue
+        row = _role_time(line)
         if not row:
             continue
         combined[row[0]] += row[1]
