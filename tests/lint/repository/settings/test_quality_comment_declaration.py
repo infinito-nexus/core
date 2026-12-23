@@ -10,7 +10,9 @@ from utils.cache.yaml import load_yaml
 from . import PROJECT_ROOT
 
 DECLARATION = PROJECT_ROOT / ".quality" / "comments.yml"
-CATALOG = PROJECT_ROOT / "docs" / "contributing" / "actions" / "testing" / "suppression.md"
+CATALOG = (
+    PROJECT_ROOT / "docs" / "contributing" / "actions" / "testing" / "suppression.md"
+)
 CATALOG_KEY = re.compile(r"^\|\s*`([a-z0-9][a-z0-9-]*)`\s*\|", re.MULTILINE)
 
 
@@ -51,6 +53,7 @@ class TestQualityCommentDeclaration(unittest.TestCase):
                     f"# nocheck: {rule}",
                     f"# nocheck: {rule} -- names why",
                     f"# nocheck: url, {rule}",
+                    f"# nocheck: url , {rule}",
                 ):
                     with self.subTest(comment=comment):
                         self.assertFalse(_declared(comment))
