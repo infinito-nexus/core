@@ -44,9 +44,9 @@ RUN pip install --no-cache-dir "uv==${MIROFISH_UV_VERSION}" && \
     uv sync --frozen --no-dev && \
     uv pip install --python .venv/bin/python "gunicorn==${MIROFISH_GUNICORN_VERSION}" && \
     groupadd --system --gid "${MIROFISH_BACKEND_GID}" "${MIROFISH_BACKEND_USER}" && \
-    useradd --system --uid "${MIROFISH_BACKEND_UID}" --gid "${MIROFISH_BACKEND_GID}" --no-create-home --shell /usr/sbin/nologin "${MIROFISH_BACKEND_USER}" && \
-    mkdir -p uploads && \
-    chown -R "${MIROFISH_BACKEND_UID}:${MIROFISH_BACKEND_GID}" uploads
+    useradd --system --uid "${MIROFISH_BACKEND_UID}" --gid "${MIROFISH_BACKEND_GID}" --create-home --shell /usr/sbin/nologin "${MIROFISH_BACKEND_USER}" && \
+    mkdir -p logs uploads && \
+    chown -R "${MIROFISH_BACKEND_UID}:${MIROFISH_BACKEND_GID}" logs uploads
 
 ENV PATH="${MIROFISH_BACKEND_DIR}/.venv/bin:${PATH}"
 USER ${MIROFISH_BACKEND_UID}:${MIROFISH_BACKEND_GID}

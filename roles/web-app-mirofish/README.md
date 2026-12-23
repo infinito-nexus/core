@@ -47,6 +47,8 @@ The role refuses to deploy without Keycloak in the inventory, because MiroFish w
 
 Uploaded documents, simulation runs and reports live in the `uploads` volume at `/app/backend/uploads`, which the volume backup captures. The backend runs one worker, because the simulation runner keeps its running processes in memory.
 
+A simulation on the Twitter-like platform loads the recommendation model `Twitter/twhin-bert-base` from Hugging Face on first use. It stays in the container, so a recreated container loads it again.
+
 ### MCP
 
 One instance of [svc-ai-mcp-adapter](../svc-ai-mcp-adapter/README.md) fronts the backend with an exact, read-only allowlist pinned by [`files/mcp/tools.json`](./files/mcp/tools.json):
