@@ -116,7 +116,7 @@ Everything an application role does today before its stack include must be avail
 - [ ] `sys-service-loader` runs the `stack` service in the dependency phase, and the deploy log shows the provider's tasks ahead of every `web-app-*` and `web-svc-*` role task.
 - [ ] The `stack` provider renders the fronts of every stack consumer of the play in one invocation per host, and its log shows one task block per stage; each consumer's backend runs per consumer from the loader's central entry, never from the role's own tasks.
 - [ ] Host-wide work listed under "Measured cost" runs at most once per host per play.
-- [x] `sys-svc-compose-ca` decides per host whether any application of the play needs the self-signed CA trust (`_compose_ca_applicable` in its `vars/main.yml`), installs the trust assets only then, and sets its run-once flag on both paths, so its block runs once per host; [test_run_once.py](../../tests/unit/python/roles/sys-svc-compose-ca/test_run_once.py) covers both paths.
+- [x] `sys-svc-compose-ca` decides per host whether any application of the play needs the self-signed CA trust (`_compose_ca_applicable` in its `vars/main.yml`), installs the trust assets only then, and sets its run-once flag on both paths, so its block runs once per host; [test_run_once.py](../../roles/sys-svc-compose-ca/tests/unit/python/test_run_once.py) covers both paths.
 
 ### Consumers
 

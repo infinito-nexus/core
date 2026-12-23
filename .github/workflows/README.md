@@ -223,6 +223,11 @@ kind the matrix *assigned*, which a deploy is allowed to fall back from, so
 pinning it would both misstate what the job ran on and turn the kind into a
 demand, failing the retrigger on the very condition the fallback absorbs.
 
+A role whose stage lies outside the run's `lifecycles` has no row, so no job deploys it.
+When the priority line or the whitelist names it, the plan says `not deployed: <role> (<stage>)` below its table, and the selection check says the same in one warning.
+A manual run that names such a role in `priority` or `whitelist` aborts instead, and the message gives the stage to add to `lifecycles`.
+A whitelist that comes from the diff never aborts a manual run for this reason.
+
 ### Mode, network, distro, filesystem and architecture
 
 A row deploys its node in one network mode, handed to the inventory as
@@ -430,9 +435,16 @@ one, so a run whose only live job is theirs stays outside the entry's group and
 waits for the fallback.
 
 The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on every
-matrix axis: `mode`, `tor`, `distro`, `filesystem`, `apps` and `variant`. One
-deployment runs at a time across all branches; an identical one from another
-run queues behind it (`queue: max`), and a cancel removes a queued one.
+matrix axis: `mode`, `network`, `distro`, `filesystem`, `apps` and `variant`.
+The workspace, agents-local and agents-saas jobs hold the same kind of group on
+their own axes. Each key ends in a scope that the repository variable
+`CI_CONCURRENCY_SCOPE` sets: by default the pull request number, else the ref,
+so an identical deployment from another run of the same pull request or branch
+queues behind it (`queue: max`) while other pull requests and branches run in
+parallel; `repo` serializes it across all of them. The number matters for
+`pull_request_target`, whose ref is always `refs/heads/main`, so fork pull
+requests would otherwise share one group with `main`. A cancel removes a
+queued one.
 
 On `pull_request` and `pull_request_target` the deploy and workspace matrices
 run `fail-fast`: the first failed row cancels its siblings in that matrix. Push

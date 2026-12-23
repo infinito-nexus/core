@@ -40,7 +40,7 @@ class TestLookupUsersDeclared(unittest.TestCase):
         keeps them out of production code instead.
         """
         used: dict[str, dict[str, str]] = {}
-        for path in iter_project_files(extensions=SCANNED_SUFFIXES):
+        for path in iter_project_files(extensions=SCANNED_SUFFIXES, exclude_tests=True):
             rel = str(path).replace(f"{PROJECT_ROOT}/", "")
             parts = rel.split("/")
             if len(parts) < 2 or parts[0] != "roles":

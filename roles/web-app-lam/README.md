@@ -25,7 +25,7 @@ This role deploys LAM in a Docker environment and integrates it with an NGINX re
 
 ## LDAP coverage
 
-No Playwright scenario gates on `ldap`. [`meta/services.yml`](./meta/services.yml) pins `ldap.enabled` to `true`, because LAM manages the `svc-db-openldap` directory and has no variant without it, so a deploy with `disable=ldap` never ships this role. Every sign-in at LAM's own form is the LDAP bind itself: [`files/playwright/test-directory-login.js`](./files/playwright/test-directory-login.js) drives that bind without Keycloak, signs the administrator in through the search login and asserts that the group filter refuses `biber`.
+No Playwright scenario gates on `ldap`. [`meta/services.yml`](./meta/services.yml) pins `ldap.enabled` to `true`, because LAM manages the `svc-db-openldap` directory and has no variant without it, so a deploy with `disable=ldap` never ships this role. Every sign-in at LAM's own form is the LDAP bind itself: [`tests/e2e/playwright/test-directory-login.js`](./tests/e2e/playwright/test-directory-login.js) drives that bind without Keycloak, signs the administrator in through the search login and asserts that the group filter refuses `biber`.
 
 ## Persona contract opt-outs
 
@@ -35,7 +35,7 @@ No Playwright scenario gates on `ldap`. [`meta/services.yml`](./meta/services.ym
 
 LAM's entry point is not `${APP_BASE_URL}/`. That path answers with a redirect to `/lam/`, whose body is nothing but `<meta http-equiv="refresh" content="0; URL=templates/login.php">`. The shared persona helper samples the DOM for a password field the moment its navigation settles, which is on that empty interstitial, and its fallback paths `/login`, `/admin/` and `/admin` all return 404 at the vhost root — so the login form is never reached. CI traces for the SSO-disabled variants confirm the helper issues no form submission at all, and LAM's own access log records no POST.
 
-LAM's search login accepts the platform administrator's user name and `lookup('users', 'platform_administrator').password`, the same pair the shared helper types. [`files/playwright/test-directory-login.js`](./files/playwright/test-directory-login.js) asserts that login, the group filter and the write access directly.
+LAM's search login accepts the platform administrator's user name and `lookup('users', 'platform_administrator').password`, the same pair the shared helper types. [`tests/e2e/playwright/test-directory-login.js`](./tests/e2e/playwright/test-directory-login.js) asserts that login, the group filter and the write access directly.
 
 In the SSO-enabled variant the Keycloak round trip satisfies the oauth2-proxy but leaves LAM itself signed out, so the persona lands back on LAM's own login form and finds no logout control there.
 

@@ -463,7 +463,7 @@ class TestLoginMethodSwitch(unittest.TestCase):
     def test_test_and_documentation_files_carry_no_switch(self) -> None:
         for relative in (
             "templates/playwright.env.j2",
-            "files/playwright/test-login-methods.js",
+            "tests/e2e/playwright/test-login-methods.js",
             "README.md",
         ):
             with self.subTest(relative=relative):

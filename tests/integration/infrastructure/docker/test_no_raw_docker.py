@@ -13,7 +13,8 @@ Scope
   shell separator) like `docker exec ...`, `sudo docker run ...`,
   `docker compose up`, `docker-compose up`. Files matching
   ``WHITELIST_SUFFIXES`` / ``WHITELIST_FILENAMES`` /
-  ``WHITELIST_PATH_FRAGMENTS`` are skipped, except role sources.
+  ``WHITELIST_PATH_PREFIXES`` / ``WHITELIST_PATH_FRAGMENTS`` are skipped,
+  except role sources.
 * Role sources (``roles/**`` with a ``SCAN_EXTENSIONS`` suffix) are always
   scanned, and their YAML files additionally for:
 
@@ -89,6 +90,8 @@ WHITELIST_SUFFIXES: tuple[str, ...] = (
 
 WHITELIST_FILENAMES: tuple[str, ...] = ("LICENSE",)
 
+WHITELIST_PATH_PREFIXES: tuple[str, ...] = ("cli/",)
+
 WHITELIST_PATH_FRAGMENTS: tuple[str, ...] = (
     "/.git/",
     "/.venv/",
@@ -100,7 +103,6 @@ WHITELIST_PATH_FRAGMENTS: tuple[str, ...] = (
     "/.github/",
     "/scripts/",
     "/.tox/",
-    "/cli/",
     "infinito_nexus.egg-info/",
     "/playbooks/update/files/",
 )
@@ -242,7 +244,7 @@ def is_whitelisted(path: Path, root: Path) -> bool:
 
     if path.name in WHITELIST_FILENAMES:
         return True
-    if any(rel.endswith(suf) for suf in WHITELIST_SUFFIXES):
+    if rel.startswith(WHITELIST_PATH_PREFIXES) or rel.endswith(WHITELIST_SUFFIXES):
         return True
 
     rel_wrapped = f"/{rel}/"

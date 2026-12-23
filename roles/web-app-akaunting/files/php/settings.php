@@ -1,4 +1,4 @@
-// nocheck: mirrored-unit-test - evaluated by artisan tinker against the live company settings store; files/playwright/test-design.js asserts its effect on the running app
+// nocheck: mirrored-unit-test - evaluated by artisan tinker against the live company settings store; tests/e2e/playwright/test-design.js asserts its effect on the running app
 // Tinker snippet for `artisan tinker --execute`, no opening tag.
 //
 // Args (environment):

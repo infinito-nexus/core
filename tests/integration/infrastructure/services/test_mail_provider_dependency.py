@@ -5,6 +5,7 @@ from pathlib import Path
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
@@ -51,7 +52,11 @@ def _scan_role(role_path: Path) -> tuple[bool, bool]:
     refs_email = False
     meta_services_yml = role_path / ROLE_FILE_META_SERVICES
     for path in role_path.rglob("*"):  # nocheck: project-walk
-        if not path.is_file() or path.suffix not in _SCAN_EXTENSIONS:
+        if (
+            not path.is_file()
+            or path.suffix not in _SCAN_EXTENSIONS
+            or is_static_test_path(path.relative_to(PROJECT_ROOT).as_posix())
+        ):
             continue
         if path == meta_services_yml:
             data = load_yaml_any(str(path), default_if_missing={})

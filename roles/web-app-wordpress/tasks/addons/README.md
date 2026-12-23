@@ -12,6 +12,7 @@ Plugin used: [daggerhart-openid-connect-generic](https://wordpress.org/plugins/d
 Seamlessly connects WordPress with a Discourse forum for comments, discussions, and single sign-on (SSO).  
 Plugin used: [wp-discourse](https://wordpress.org/plugins/wp-discourse/).
 Runtime contract for the WordPress to Discourse post round-trip: a published post MUST appear as a Discourse topic.
+Discourse hides a topic without a category from everyone but its admins, so the deploy enters one as the plugin's publish category: the default category of the Discourse composer, or else the first category everyone may read. A category chosen in the plugin settings stays.
 
 ## ActivityPub 🌍
 

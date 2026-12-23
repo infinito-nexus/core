@@ -8,7 +8,7 @@ for the Infinito.Nexus ecosystem.
 It automatically discovers roles that ship a Playwright test project under:
 
 - `roles/<application_id>/templates/playwright.env.j2`
-- `roles/<application_id>/files/playwright/playwright.spec.js`
+- `roles/<application_id>/tests/e2e/playwright/playwright.spec.js`
 
 A role is considered Playwright-enabled if it provides:
 
@@ -26,7 +26,7 @@ This role:
 - Supports allow-/deny-lists via `test_e2e_playwright_only_roles` and `test_e2e_playwright_skip_roles`
 - Stages each Playwright project into `TEST_E2E_PLAYWRIGHT_STAGE_BASE_DIR/<application_id>`
 - Renders the central `package.json` template into each staged project and injects the central `playwright.config.js`
-- Copies every role-specific `files/playwright/*.js` (the `playwright.spec.js` aggregator plus its `test-*.js` scenario modules) into the staged `tests/` directory, and stages `files/playwright/fixtures/` (binary assets such as sample images/videos) alongside them
+- Copies every role-specific `tests/e2e/playwright/*.js` (the `playwright.spec.js` aggregator plus its `test-*.js` scenario modules) into the staged `tests/` directory, and stages `tests/e2e/playwright/fixtures/` (binary assets such as sample images/videos) alongside them
 - Renders `.env` from `templates/playwright.env.j2` using Ansible variables (`application_id`, `domains`, `users`, `applications`)
 - Optionally waits until the application responds with HTTP `200` or `302`
 - Injects CA trust automatically for `TLS_MODE=self_signed` (via `CA_TRUST.*`), so Playwright accepts self-signed cert chains
@@ -56,7 +56,7 @@ A Playwright-enabled role must provide:
 ```
 roles/<application_id>/
     templates/playwright.env.j2
-    files/playwright/playwright.spec.js
+    tests/e2e/playwright/playwright.spec.js
 ```
 
 For the file-level contract, use [Contributing `playwright.env.j2`](../../agents/skills/i8-file-role-playwright-env/SKILL.md) and [Contributing `playwright.spec.js`](../../docs/contributing/artefact/files/role/playwright.specs.js.md).
@@ -149,7 +149,7 @@ All three are used as central defaults for every app role.
 
 1. Add the two app-specific files:
    - `roles/<application_id>/templates/playwright.env.j2`
-   - `roles/<application_id>/files/playwright/playwright.spec.js`
+   - `roles/<application_id>/tests/e2e/playwright/playwright.spec.js`
    Follow [Contributing `playwright.env.j2`](../../agents/skills/i8-file-role-playwright-env/SKILL.md) and [Contributing `playwright.spec.js`](../../docs/contributing/artefact/files/role/playwright.specs.js.md) while creating them.
 2. Deploy a round that includes your app (e.g. `make compose-deploy apps=<application_id>`); its specs run with those of every other role the round deploys.
 3. Keep `package.json` and `playwright.config.js` centralized in `roles/test-e2e-playwright/` (`templates/package.json.j2` and `files/playwright.config.js`).

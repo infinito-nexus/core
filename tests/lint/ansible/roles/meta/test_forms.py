@@ -21,7 +21,6 @@ from utils.roles.applications import (
 from utils.roles.mapping import (
     ROLE_FILE_META_FORMS,
     ROLE_FILE_META_SECRETS,
-    ROLE_FILE_PLAYWRIGHT_SPEC,
     ROLE_FILE_VARS_MAIN,
 )
 
@@ -40,9 +39,8 @@ FORM_VALUES_LOOKUP = "form_values"
 FORM_VALUES_TERM = "application_id"
 SINK_FILTER_OPTIONS = {"combine": frozenset({"recursive", "list_merge"})}
 JINJA = Environment(autoescape=True)
-SCRIPT_DIRS = ("files", "templates")
+SCRIPT_DIRS = ("files", "templates", "tests/e2e/cli")
 SCRIPT_TEMPLATE_SUFFIX = ".j2"
-SCRIPT_SKIPPED_DIR = ROLE_FILE_PLAYWRIGHT_SPEC.rsplit("/", 1)[0] + "/"
 SCRIPT_SINK_FILTERS = frozenset({"bool", "int", "lower", "quote", "string", "to_json"})
 SCRIPT_WRITES = {
     ".py": (
@@ -398,7 +396,7 @@ def _role_scripts(role: Path) -> Iterator[tuple[str, str, bool]]:
                 continue
             template = path.suffix == SCRIPT_TEMPLATE_SUFFIX
             language = (path.with_suffix("") if template else path).suffix
-            if language in SCRIPT_WRITES and not script.startswith(SCRIPT_SKIPPED_DIR):
+            if language in SCRIPT_WRITES:
                 yield script, language, template
 
 

@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import unittest
 import zipfile
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from cli.contributing.update.merge import github
 from utils.roles.mapping import ROLE_FILE_META_MAIN
@@ -42,6 +43,17 @@ class TestReads(unittest.TestCase):
         found = github.open_pull_requests(gh, REPO, SHA)
         self.assertEqual([pr["number"] for pr in found], [1])
 
+    def test_pushes_ask_for_the_quoted_branch_and_drop_deletions(self):
+        created = {"activity_type": "branch_creation", "actor": "bot", "after": SHA}
+        deleted = {"activity_type": "branch_deletion", "actor": "me", "after": "0" * 40}
+        gh = Mock(return_value=lines(created, deleted))
+        self.assertEqual(github.pushes(gh, REPO, "update/a&b"), [created])
+        path = gh.call_args.args[0][2]
+        self.assertEqual(
+            path,
+            f"repos/{REPO}/activity?ref=refs/heads/update/a%26b&per_page=100",
+        )
+
     def test_changed_paths_keep_the_old_name_of_a_rename(self):
         files = [
             {
@@ -59,6 +71,25 @@ class TestReads(unittest.TestCase):
                 "pyproject.toml",
             ],
         )
+
+
+class TestRunners(unittest.TestCase):
+    def run_with(self, runner):
+        done = Mock(stdout=b"out")
+        with (
+            patch.dict(os.environ, {"GH_TOKEN": "app"}),
+            patch.object(github.subprocess, "run", return_value=done) as run,
+        ):
+            self.assertEqual(runner(["api", "x"]), b"out")
+        return run.call_args
+
+    def test_a_token_runner_authenticates_with_its_own_token(self):
+        call = self.run_with(github.token_gh("runs"))
+        self.assertEqual(call.args[0], ["gh", "api", "x"])
+        self.assertEqual(call.kwargs["env"]["GH_TOKEN"], "runs")
+
+    def test_the_plain_runner_keeps_the_environment_token(self):
+        self.assertIsNone(self.run_with(github.run_gh).kwargs["env"])
 
 
 class TestCsvMembers(unittest.TestCase):

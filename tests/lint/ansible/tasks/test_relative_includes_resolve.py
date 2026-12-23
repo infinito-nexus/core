@@ -1,11 +1,15 @@
-"""Every relative include_tasks / import_tasks / include_vars path inside a
-role's tasks/ must resolve to a real file through ansible's search bases.
+"""Every relative include_tasks / import_tasks / include_vars path and every
+relative ``src`` a role's task copies or renders must resolve to a real file
+through ansible's search bases, and every such path below ``{{ role_path }}``
+must exist in the role. A path holding any other expression is left out.
 
-A task file moved into a subdir (e.g. by a renumbering refactor) otherwise
-leaves a dangling include that only surfaces when that code path runs at
+A file moved to another directory (e.g. by a renumbering refactor) otherwise
+leaves a dangling path that only surfaces when that code path runs at
 deploy time. include_tasks/import_tasks resolve relative to the including file's
 directory (and the playbook's tasks/ for shared helpers); include_vars resolves
-against the role's vars/ and defaults/.
+against the role's vars/ and defaults/; the ``src`` of a copy resolves against
+the role's files/, that of a template against its templates/, and both against
+the role and the playbook.
 """
 
 from __future__ import annotations
@@ -19,13 +23,19 @@ from utils.cache.yaml import load_yaml_any
 
 _TASK_INCLUDES = frozenset({"include_tasks", "import_tasks"})
 _VARS_INCLUDES = frozenset({"include_vars"})
+_SOURCE_DIRS = {
+    "copy": "files",
+    "stack_host_copy": "files",
+    "template": "templates",
+    "stack_host_template": "templates",
+}
 
 
 def _file_ref(value: object) -> str | None:
     if isinstance(value, str):
         return value.strip()
-    if isinstance(value, dict):
-        ref = value.get("file")
+    if isinstance(value, dict) and not value.get("remote_src"):
+        ref = value.get("file") or value.get("src")
         return ref.strip() if isinstance(ref, str) else None
     return None
 
@@ -53,15 +63,24 @@ def _tasks_root(f: Path) -> Path:
     return Path(*parts[: parts.index("tasks") + 1])
 
 
-def _resolves(ref: str | None, f: Path, *, vars_include: bool) -> bool:
-    if not ref or ref.startswith("/") or "{{" in ref:
-        return True
+def _bases(module: str, f: Path) -> tuple[Path, ...]:
     role = _role_dir(f)
-    if vars_include:
-        bases = (role / "vars", role / "defaults", f.parent, role)
-    else:
-        bases = (f.parent, _tasks_root(f), PROJECT_ROOT / "tasks", PROJECT_ROOT)
-    return any((base / ref).is_file() for base in bases)
+    if module in _TASK_INCLUDES:
+        return f.parent, _tasks_root(f), PROJECT_ROOT / "tasks", PROJECT_ROOT
+    if module in _VARS_INCLUDES:
+        return role / "vars", role / "defaults", f.parent, role
+    if module in _SOURCE_DIRS:
+        return role / _SOURCE_DIRS[module], role, PROJECT_ROOT
+    return ()
+
+
+def _resolves(ref: str | None, module: str, f: Path) -> bool:
+    role = f"{_role_dir(f)}/"
+    ref = (ref or "").replace("{{ role_path }}/", role)
+    if not ref or "{{" in ref or (ref.startswith("/") and not ref.startswith(role)):
+        return True
+    found = Path.exists if module in _SOURCE_DIRS else Path.is_file
+    return any(found(base / ref) for base in _bases(module, f))
 
 
 class TestRelativeIncludesResolve(unittest.TestCase):
@@ -78,23 +97,19 @@ class TestRelativeIncludesResolve(unittest.TestCase):
                 continue
             for task in _walk_tasks(doc):
                 for key, value in task.items():
-                    short = key.rsplit(".", 1)[-1]
-                    if short in _TASK_INCLUDES:
-                        vars_include = False
-                    elif short in _VARS_INCLUDES:
-                        vars_include = True
-                    else:
+                    module = key.rsplit(".", 1)[-1]
+                    if not _bases(module, f):
                         continue
                     ref = _file_ref(value)
-                    if not _resolves(ref, f, vars_include=vars_include):
+                    if not _resolves(ref, module, f):
                         offenders.append(
-                            f"{f.relative_to(PROJECT_ROOT).as_posix()}: {short}: {ref}"
+                            f"{f.relative_to(PROJECT_ROOT).as_posix()}: {module}: {ref}"
                         )
         self.assertEqual(
             [],
             offenders,
-            f"{len(offenders)} unresolvable relative include/vars path(s); a moved "
-            "task or vars file left a dangling reference:\n" + "\n".join(offenders),
+            f"{len(offenders)} unresolvable relative include, vars or src path(s); "
+            "a moved file left a dangling reference:\n" + "\n".join(offenders),
         )
 
 

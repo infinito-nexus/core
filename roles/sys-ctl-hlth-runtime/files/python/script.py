@@ -1694,7 +1694,7 @@ def run_argv(
     if layout.cpus is not None:
         options += ["--cpus", str(min(layout.cpus, len(os.sched_getaffinity(0))))]
     if layout.mem_limit is not None:
-        options += ["--memory", layout.mem_limit]
+        options += ["--memory", layout.mem_limit, "--memory-swap", layout.mem_limit]
     mounts = ["-v", f"{layout.sbom}:{SBOM}", "-v", f"{layout.work}:{WORK}"]
     if engine in SCANNERS:
         mounts += ["-v", f"{layout.databases / engine}:{CACHE}"]

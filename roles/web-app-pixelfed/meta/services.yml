@@ -127,7 +127,7 @@ prometheus:
   enabled: "{{ 'web-app-prometheus' in group_names }}"
   shared: "{{ 'web-app-prometheus' in group_names }}"
 # nocheck: dynamic-flag
-# nocheck: playwright-service-flag - runtime DOM patch, proven by files/playwright/test-login-methods.js
+# nocheck: playwright-service-flag - runtime DOM patch, proven by tests/e2e/playwright/test-login-methods.js
 javascript:
   bond: 1
   enabled: true
