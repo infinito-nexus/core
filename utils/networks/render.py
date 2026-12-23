@@ -66,6 +66,7 @@ from utils.networks.attachments import (
     _shared_network_key,
     _suppress_default,
 )
+from utils.networks.kubernetes import kubernetes_networks
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 
 BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
@@ -211,7 +212,6 @@ def _check_internal_name(name: str) -> None:
         raise ValueError(f"no valid internal network name: {name!r}")
 
 
-KUBERNETES_NETWORKS = "networks:\n  default: {}"
 _MODES = (COMPOSE, SWARM, KUBERNETES)
 
 
@@ -258,7 +258,7 @@ def render_compose_networks(
     if node_local:
         deployment_mode = "compose"
     if require_arm(deployment_mode, _MODES, "render_compose_networks") == KUBERNETES:
-        return KUBERNETES_NETWORKS
+        return kubernetes_networks(internal)
     if internal_only:
         lines = ["networks:"]
         if deployment_mode != "swarm" and bridge_mtu is not None:
@@ -434,7 +434,9 @@ def render_container_networks(
     if node_local:
         deployment_mode = "compose"
     if require_arm(deployment_mode, _MODES, "render_container_networks") == KUBERNETES:
-        return KUBERNETES_NETWORKS
+        return kubernetes_networks(
+            (*([] if internal is None else [internal]), *serves), aliases or ()
+        )
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]

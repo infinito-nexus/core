@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import tempfile
 from collections.abc import Mapping
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[4]
 ROLES = PROJECT_ROOT / "roles"
 TEMPLATE = Path("templates/compose.yml.j2")
 HOSTS = ("n1", "n2", "n3")
-LEFT_OUT = ("svc-swarm-", "svc-net-tor", "svc-storage-nfs", "svc-net-wireguard")
+LEFT_OUT = (
+    "svc-ai-robot",
+    "svc-net-tor",
+    "svc-net-wireguard",
+    "svc-storage-nfs",
+    "svc-swarm-",
+)
 RUNTIME = load_yaml(str(Path(__file__).with_name("runtime.yml")))
 
 lookup_loader.add_directory(str(PROJECT_ROOT / "plugins/lookup"))
@@ -40,14 +47,18 @@ def jobs() -> list[tuple[str, int]]:
     """
     Returns:
         One ``(role, variant)`` per variant of every role with a compose
-        template; a role without variants has variant 0.
+        template, sorted by variant; a role without variants has variant 0.
     """
     available = get_variants(roles_dir=ROLES, readonly=True)
-    return [
-        (path.parents[1].name, index)
-        for path in sorted(ROLES.glob(f"*/{TEMPLATE}"))
-        for index in range(max(1, len(available.get(path.parents[1].name) or [])))
-    ]
+    roles = [path.parents[1].name for path in ROLES.glob(f"*/{TEMPLATE}")]
+    return sorted(
+        (
+            (role, index)
+            for role in roles
+            for index in range(max(1, len(available.get(role) or [])))
+        ),
+        key=lambda job: (job[1], job[0]),
+    )
 
 
 def _trusted(value: Any) -> Any:
@@ -77,11 +88,26 @@ def _credentials(role: str) -> dict[str, str]:
     return {key: f"fixture-{key}" for key in declared or {}}
 
 
-def _applications(role: str, variant: int) -> dict[str, Any]:
+@lru_cache(maxsize=1)
+def _applications(variant: int) -> dict[str, Any]:
+    """
+    Args:
+        variant: the round of a matrix deploy, in which every role takes its
+            variant of that index, or variant 0 when it has fewer.
+
+    Returns:
+        The configuration of every role. The roles of one round share it, and
+        with it the caches filled from it.
+    """
+    _reset_rendered_caches_for_tests()
+    available = get_variants(roles_dir=ROLES, readonly=True)
     merged = with_variants(
         get_application_defaults(roles_dir=ROLES),
-        get_variants(roles_dir=ROLES, readonly=True),
-        {role: variant},
+        available,
+        {
+            role: variant if variant < len(options) else 0
+            for role, options in available.items()
+        },
     )
     applications = {key: copy.deepcopy(value) for key, value in merged.items()}
     for name, config in applications.items():
@@ -108,8 +134,8 @@ def _variables(role: str, variant: int) -> dict[str, Any]:
                 for part in ("defaults", "vars")
             ]
         ),
-        **RUNTIME["variables"],
-        "applications": _applications(role, variant),
+        **_trusted(RUNTIME["variables"]),
+        "applications": _applications(variant),
         "application_id": role,
         "groups": groups,
         "group_names": list(groups),
@@ -142,7 +168,6 @@ def render(job: tuple[str, int]) -> tuple[str, int, dict[str, str]]:
         when a lookup or the template refuses.
     """
     role, variant = job
-    _reset_rendered_caches_for_tests()
     with tempfile.TemporaryDirectory() as scratch:
         source = Path(scratch) / "compose.yml.j2"
         source.write_text(

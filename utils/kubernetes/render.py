@@ -8,8 +8,10 @@ for is dropped without notice.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
-from typing import TYPE_CHECKING, Any
+from collections.abc import Mapping
+from typing import Any
 
 from utils.kubernetes.compose import pairs
 from utils.kubernetes.container import Container
@@ -30,9 +32,6 @@ from utils.kubernetes.model import (
     seconds,
 )
 
-if TYPE_CHECKING:
-    from collections.abc import Mapping
-
 _IGNORED = {
     "build": "the image is built and pushed before the render",
     "container_name": "a pod is addressed by its labels",
@@ -50,14 +49,14 @@ _UNSUPPORTED = {
     "cgroup_parent": "Kubernetes owns the cgroup hierarchy",
     "devices": "needs a device plugin or a declared privileged exception",
     "dns": "the cluster DNS serves every pod",
-    "network_mode": "needs a declared host network exception",
+    "network_mode": "needs a declared network exception",
     "pid": "needs a declared privileged exception",
     "privileged": "needs a declared privileged exception",
     "runtime": "needs a RuntimeClass",
     "ulimits": "Kubernetes has no per-container ulimit",
 }
 _DEPLOY_KEYS = frozenset(
-    {"labels", "placement", "replicas", "resources", "restart_policy", "update_config"}
+    {"labels", "replicas", "resources", "restart_policy", "update_config"}
 )
 _TRANSLATED = frozenset(
     {
@@ -93,6 +92,30 @@ _TRANSLATED = frozenset(
         "working_dir",
     }
 )
+_SAFE_SYSCTLS = frozenset(
+    {
+        "kernel.shm_rmid_forced",
+        "net.ipv4.ip_local_port_range",
+        "net.ipv4.ip_local_reserved_ports",
+        "net.ipv4.ip_unprivileged_port_start",
+        "net.ipv4.ping_group_range",
+        "net.ipv4.tcp_fin_timeout",
+        "net.ipv4.tcp_keepalive_intvl",
+        "net.ipv4.tcp_keepalive_probes",
+        "net.ipv4.tcp_keepalive_time",
+        "net.ipv4.tcp_syncookies",
+    }
+)
+_NODE_LOSS_SECONDS = 60
+_LOST_NODE = [
+    {
+        "key": f"node.kubernetes.io/{state}",
+        "operator": "Exists",
+        "effect": "NoExecute",
+        "tolerationSeconds": _NODE_LOSS_SECONDS,
+    }
+    for state in ("not-ready", "unreachable")
+]
 
 
 class _Role(Container):
@@ -104,6 +127,8 @@ class _Role(Container):
         environment, env_digest = self.environment(name, label, service)
         file_volumes, file_mounts, digests, group = self.files(name, service)
         volumes, mounts, written, exclusive = self.storage(name, service)
+        if group is None and any(not mount.get("readOnly") for mount in mounts):
+            group = self.volume_group(name, service)
         container: dict[str, Any] = {
             "name": label,
             "image": service["image"],
@@ -127,13 +152,15 @@ class _Role(Container):
             "containers": [container],
             "automountServiceAccountToken": False,
             "enableServiceLinks": False,
+            "tolerations": _LOST_NODE,
         }
         if volumes or file_volumes:
             unique = {item["name"]: item for item in [*volumes, *file_volumes]}
             spec["volumes"] = list(unique.values())
-        pod_security: dict[str, Any] = {}
+        pod_security: dict[str, Any] = {"seccompProfile": {"type": "RuntimeDefault"}}
         if group is not None:
             pod_security["fsGroup"] = group
+            pod_security["fsGroupChangePolicy"] = "OnRootMismatch"
         if service.get("group_add"):
             if not all(str(item).isdigit() for item in service["group_add"]):
                 raise self.fail(name, "group_add", "every group must be numeric")
@@ -142,11 +169,12 @@ class _Role(Container):
             ]
         if service.get("sysctls"):
             settings = pairs(service["sysctls"], "=", f"{self.role}: {name}: sysctls")
+            for key in settings.keys() - _SAFE_SYSCTLS:
+                raise self.fail(name, "sysctls", f"{key} needs a declared exception")
             pod_security["sysctls"] = [
                 {"name": key, "value": str(value)} for key, value in settings.items()
             ]
-        if pod_security:
-            spec["securityContext"] = pod_security
+        spec["securityContext"] = pod_security
         if service.get("hostname"):
             spec["hostname"] = dns_label(
                 str(service["hostname"]).partition(".")[0], f"{self.role}: hostname"
@@ -201,6 +229,20 @@ class _Role(Container):
                 raise self.fail(
                     name, f"deploy.{key}", "the backend does not know this key"
                 )
+        attached = service.get("networks")
+        for network, entry in attached.items() if isinstance(attached, Mapping) else ():
+            if entry:
+                raise self.fail(
+                    name, f"networks.{network}", "only a bare attachment is translated"
+                )
+
+    def check_networks(self) -> None:
+        for network, entry in (self.model.get("networks") or {}).items():
+            if (entry or {}).get("internal"):
+                raise RenderError(
+                    f"{self.role}: network {network!r} is internal, and no "
+                    "NetworkPolicy closes it yet"
+                )
 
     def workload(self, name: str) -> dict[str, Any]:
         service = self.services[name]
@@ -212,10 +254,15 @@ class _Role(Container):
         replicas = int((service.get("deploy") or {}).get("replicas", 1))
         if is_one_shot(name, self.services):
             template["spec"]["restartPolicy"] = "OnFailure"
+            identity = hashlib.sha256(
+                json.dumps(template, sort_keys=True).encode()
+            ).hexdigest()[:8]
             return {
                 "apiVersion": "batch/v1",
                 "kind": "Job",
-                "metadata": self.metadata(label, label),
+                "metadata": self.metadata(
+                    dns_label(f"{label[:54]}-{identity}", self.role), label
+                ),
                 "spec": {"backoffLimit": 6, "template": template},
             }
         if exclusive and replicas != 1:
@@ -224,6 +271,17 @@ class _Role(Container):
                 "deploy.replicas",
                 f"{replicas} replicas cannot share a volume of class {REPLICATED!r}",
             )
+        if replicas > 1:
+            template["spec"]["topologySpreadConstraints"] = [
+                {
+                    "maxSkew": 1,
+                    "topologyKey": "kubernetes.io/hostname",
+                    "whenUnsatisfiable": "ScheduleAnyway",
+                    "labelSelector": {
+                        "matchLabels": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
+                    },
+                }
+            ]
         return {
             "apiVersion": "apps/v1",
             "kind": "Deployment",
@@ -278,12 +336,19 @@ class _Role(Container):
                     f"volume {volume!r} is also mounted by {users[0]!r}, so it needs "
                     f"the class {SHARED!r}",
                 )
+        services = self.service_objects()
+        self.check_networks()
         namespace = {
             "apiVersion": "v1",
             "kind": "Namespace",
             "metadata": {
                 "name": self.role,
-                "labels": {ROLE_LABEL: self.role, MANAGED_LABEL: MANAGER},
+                "labels": {
+                    ROLE_LABEL: self.role,
+                    MANAGED_LABEL: MANAGER,
+                    "pod-security.kubernetes.io/enforce": "baseline",
+                    "pod-security.kubernetes.io/warn": "restricted",
+                },
             },
         }
         return Rendered(
@@ -291,7 +356,7 @@ class _Role(Container):
                 namespace,
                 *self.secrets.values(),
                 *self.claims.values(),
-                *self.service_objects(),
+                *services,
             ],
             waves=waves,
         )

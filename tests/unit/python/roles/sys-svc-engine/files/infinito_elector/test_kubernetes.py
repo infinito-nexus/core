@@ -5,12 +5,14 @@ import unittest
 from urllib.parse import parse_qs, urlsplit
 
 from infinito_elector_src.kubernetes import (
-    ROLE_LABEL,
+    ENGINE_ROLE_LABEL,
     KubernetesLeaseLock,
     WriterLabel,
     api_transport,
 )
 from infinito_elector_src.lock import LockError
+
+from utils.kubernetes.model import ROLE_LABEL, SERVICE_LABEL
 
 
 class Clock:
@@ -156,7 +158,7 @@ class PodServer:
         parts = urlsplit(path)
         if method == "GET":
             selector = parse_qs(parts.query)["labelSelector"][0]
-            assert selector == f"app=db,{ROLE_LABEL}=writer"
+            assert selector == f"app=db,{ENGINE_ROLE_LABEL}=writer"
             return 200, {
                 "items": [
                     {"metadata": {"name": name}}
@@ -167,11 +169,14 @@ class PodServer:
         name = parts.path.rsplit("/", 1)[-1]
         if name not in self.labels:
             return 404, {}
-        self.labels[name] = body["metadata"]["labels"][ROLE_LABEL]
+        self.labels[name] = body["metadata"]["labels"][ENGINE_ROLE_LABEL]
         return 200, {}
 
 
 class TestWriterLabel(unittest.TestCase):
+    def test_it_never_touches_a_label_the_workloads_select(self) -> None:
+        self.assertNotIn(ENGINE_ROLE_LABEL, (ROLE_LABEL, SERVICE_LABEL))
+
     def test_the_label_moves_to_the_winner(self) -> None:
         server = PodServer(a="writer", b=None)
         label = WriterLabel(server, "svc-db", "app=db", "b")

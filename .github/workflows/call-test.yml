@@ -69,6 +69,11 @@ jobs:
         shell: bash
         run: bash scripts/install/interpreters.sh
 
+      - name: ☸️ Install the checker of the Kubernetes manifests
+        if: ${{ matrix.suite == 'integration' }}
+        shell: bash
+        run: bash scripts/install/lint.sh kubernetes
+
       - name: ▶️ Run the suite's share of make test
         timeout-minutes: 38
         shell: bash

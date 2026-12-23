@@ -26,7 +26,7 @@ CREATED = 201
 NOT_FOUND = 404
 CONFLICT = 409
 MERGE_PATCH = "application/merge-patch+json"
-ROLE_LABEL = "infinito.nexus/role"
+ENGINE_ROLE_LABEL = "infinito.nexus/engine-role"
 WRITER = "writer"
 
 
@@ -228,14 +228,14 @@ class WriterLabel(Endpoint):
         status, _ = self._transport(
             "PATCH",
             f"{self._pods}/{pod}",
-            {"metadata": {"labels": {ROLE_LABEL: value}}},
+            {"metadata": {"labels": {ENGINE_ROLE_LABEL: value}}},
         )
         if status not in (OK, NOT_FOUND):
             raise LockError(f"labelling pod {pod} answered {status}")
 
     def announce(self) -> None:
         query = urllib.parse.urlencode(
-            {"labelSelector": f"{self._selector},{ROLE_LABEL}={WRITER}"}
+            {"labelSelector": f"{self._selector},{ENGINE_ROLE_LABEL}={WRITER}"}
         )
         status, pods = self._transport("GET", f"{self._pods}?{query}", None)
         if status != OK:

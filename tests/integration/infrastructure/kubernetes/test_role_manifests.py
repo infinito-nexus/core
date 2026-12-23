@@ -17,7 +17,7 @@ from utils.kubernetes.errors import RenderError
 from utils.kubernetes.model import SHARED, Context, Volume
 from utils.kubernetes.render import render as manifests
 
-from ._render import PROJECT_ROOT, jobs, render
+from ._render import PROJECT_ROOT, RUNTIME, jobs, render
 
 REFUSALS = load_yaml(str(Path(__file__).with_name("refusals.yml")))["refusals"]
 SCHEMA_CACHE = PROJECT_ROOT / "build" / "kubeconform-cache"
@@ -52,7 +52,7 @@ class TestRoleManifests(unittest.TestCase):
         refused: dict[str, str] = {}
         workers = len(os.sched_getaffinity(0))
         with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
-            for role, variant, result in pool.map(render, jobs()):
+            for role, variant, result in pool.map(render, jobs(), chunksize=8):
                 key = f"{role}#{variant}"
                 if "error" in result:
                     refused[key] = result["error"]
@@ -86,7 +86,16 @@ class TestRoleManifests(unittest.TestCase):
         self.assertIsNotNone(binary, "run `make install-lint` for kubeconform")
         SCHEMA_CACHE.mkdir(parents=True, exist_ok=True)
         result = subprocess.run(
-            [binary, "-strict", "-summary", "-cache", str(SCHEMA_CACHE), str(self.out)],
+            [
+                binary,
+                "-strict",
+                "-summary",
+                "-kubernetes-version",
+                RUNTIME["kubernetes_version"],
+                "-cache",
+                str(SCHEMA_CACHE),
+                str(self.out),
+            ],
             capture_output=True,
             text=True,
             check=False,

@@ -74,11 +74,11 @@ class TestComposeOnlyLookup(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(lm.run([key, value], variables=vars_), [""])
 
-    def test_kubernetes_mode_emits_empty(self):
+    def test_kubernetes_mode_leaves_the_key_to_the_backend(self):
         vars_ = {"DEPLOYMENT_MODE": "kubernetes"}
         lm = self._make(vars_)
-        result = lm.run(["container_name", "myapp"], variables=vars_)
-        self.assertEqual(result, [""])
+        result = lm.run(["runtime", "runsc"], variables=vars_)
+        self.assertEqual(result, ['runtime: "runsc"'])
 
     def test_swarm_mode_with_surrounding_whitespace(self):
         vars_ = {"DEPLOYMENT_MODE": "  swarm  "}

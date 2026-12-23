@@ -76,9 +76,34 @@ class TestKeys(unittest.TestCase):
             "user": "haproxy",
             "security_opt": ["label:disable"],
             "extra_hosts": ["host.docker.internal:host-gateway"],
+            "runtime": "runsc",
+            "cap_add": ["NET_ADMIN"],
+            "tmpfs": ["/run:noexec"],
+            "sysctls": {"net.ipv6.conf.all.disable_ipv6": 1},
         }.items():
             with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
                 build({"app": service(**{key: value})})
+
+    def test_a_nested_key_without_a_translation_fails(self):
+        gpu = {"reservations": {"devices": [{"driver": "nvidia"}]}}
+        for key, extra in {
+            "deploy.placement": {"deploy": {"placement": {"constraints": ["a==b"]}}},
+            "deploy.resources.reservations.devices": {"deploy": {"resources": gpu}},
+            "networks.back": {"networks": {"back": {"aliases": ["db"]}}},
+        }.items():
+            with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
+                build({"app": service(**extra)})
+
+    def test_an_internal_network_fails(self):
+        with self.assertRaisesRegex(RenderError, "'back' is internal"):
+            build({"app": service()}, networks={"back": {"internal": True}})
+
+    def test_a_published_port_is_named_before_the_internal_network(self):
+        with self.assertRaisesRegex(RenderError, "only the edge publishes"):
+            build(
+                {"app": service(ports=["2201:22"])},
+                networks={"back": {"internal": True}},
+            )
 
     def test_security_settings_reach_the_container(self):
         rendered = build(
@@ -147,6 +172,26 @@ class TestResources(unittest.TestCase):
             with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
                 build({"app": incomplete})
 
+    def test_a_promised_cpu_share_becomes_the_request(self):
+        promise = {"resources": {"reservations": {"cpus": "1.5"}}}
+        resources = container(build({"app": service(deploy=promise)}))["resources"]
+        self.assertEqual(resources["requests"]["cpu"], "1500m")
+
+    def test_several_pods_spread_over_the_nodes(self):
+        spec = pod(build({"app": service(deploy={"replicas": 2})}))["spec"]
+        (rule,) = spec["topologySpreadConstraints"]
+        self.assertEqual(rule["topologyKey"], "kubernetes.io/hostname")
+
+    def test_a_pod_leaves_a_lost_node_within_a_minute(self):
+        tolerations = pod(build({"app": service()}))["spec"]["tolerations"]
+        self.assertEqual(
+            {item["key"]: item["tolerationSeconds"] for item in tolerations},
+            {
+                "node.kubernetes.io/not-ready": 60,
+                "node.kubernetes.io/unreachable": 60,
+            },
+        )
+
     def test_replicas_are_kept(self):
         rendered = build({"app": service(deploy={"replicas": 3})})
         self.assertEqual(objects(rendered, "Deployment")["app"]["spec"]["replicas"], 3)
@@ -160,6 +205,15 @@ class TestOrder(unittest.TestCase):
             [[item["kind"] for item in wave] for wave in rendered.waves],
             [["Job"], ["Deployment"]],
         )
+
+    def test_a_changed_job_gets_a_new_name(self):
+        def name(image):
+            job = service(image=image, restart="no")
+            (found,) = objects(build({"migrate": job}), "Job")
+            return found
+
+        self.assertEqual(name("app:1"), name("app:1"))
+        self.assertNotEqual(name("app:1"), name("app:2"))
 
     def test_a_cycle_fails(self):
         with self.assertRaisesRegex(RenderError, "wait for each other"):
@@ -202,6 +256,17 @@ class TestStorage(unittest.TestCase):
         claim = objects(rendered, "PersistentVolumeClaim")["data"]["spec"]
         self.assertEqual(claim["accessModes"], ["ReadWriteMany"])
 
+    def test_a_user_other_than_root_may_write_to_its_volume(self):
+        for user, group in {"10:20": 20, "10": 10, "0:0": None}.items():
+            with self.subTest(user):
+                rendered = build(
+                    {"app": service(user=user, **self.MOUNT)},
+                    REPLICATED,
+                    volumes={"data": {}},
+                )
+                security = pod(rendered)["spec"]["securityContext"]
+                self.assertEqual(security.get("fsGroup"), group)
+
     def test_a_volume_without_a_class_fails(self):
         with self.assertRaisesRegex(RenderError, "no class and size"):
             build({"app": service(**self.MOUNT)}, volumes={"data": {}})
@@ -234,6 +299,13 @@ class TestProbes(unittest.TestCase):
         self.assertEqual(app["readinessProbe"]["periodSeconds"], 30)
         self.assertEqual(app["startupProbe"]["failureThreshold"], 7)
         self.assertNotIn("livenessProbe", app)
+
+    def test_the_startup_probe_asks_at_the_start_interval(self):
+        check = {**CHECK, "start_interval": "5s"}
+        app = container(build({"app": service(healthcheck=check)}))
+        self.assertEqual(app["startupProbe"]["periodSeconds"], 5)
+        self.assertEqual(app["startupProbe"]["failureThreshold"], 42)
+        self.assertEqual(app["readinessProbe"]["periodSeconds"], 30)
 
     def test_liveness_only_where_it_is_asked_for(self):
         rendered = build({"app": service(healthcheck=CHECK)}, liveness=["app"])
@@ -309,8 +381,21 @@ class TestContent(unittest.TestCase):
             {"app": service(configs=[{**entry, "gid": "20"}])}, **self.CONFIG
         )
         spec = pod(rendered)["spec"]
-        self.assertEqual(spec["securityContext"], {"fsGroup": 20})
+        self.assertEqual(spec["securityContext"]["fsGroup"], 20)
         self.assertEqual(spec["volumes"][0]["secret"]["defaultMode"], 0o440)
+
+
+class TestNamespace(unittest.TestCase):
+    def test_the_cluster_refuses_a_privileged_pod(self):
+        (namespace,) = objects(build({"app": service()}), "Namespace").values()
+        self.assertEqual(
+            namespace["metadata"]["labels"]["pod-security.kubernetes.io/enforce"],
+            "baseline",
+        )
+
+    def test_every_pod_runs_under_the_default_seccomp_profile(self):
+        security = pod(build({"app": service()}))["spec"]["securityContext"]
+        self.assertEqual(security["seccompProfile"], {"type": "RuntimeDefault"})
 
 
 class TestNetwork(unittest.TestCase):

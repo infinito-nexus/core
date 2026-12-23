@@ -14,11 +14,42 @@ from utils.sizes import docker_to_bytes
 _PUBLIC_PORT = "{} is open on every address; only the edge publishes ports"
 
 
+_BASELINE_CAPABILITIES = frozenset(
+    {
+        "AUDIT_WRITE",
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FOWNER",
+        "FSETID",
+        "KILL",
+        "MKNOD",
+        "NET_BIND_SERVICE",
+        "SETFCAP",
+        "SETGID",
+        "SETPCAP",
+        "SETUID",
+        "SYS_CHROOT",
+    }
+)
+_RESOURCE_KEYS = {
+    "limits": frozenset({"cpus", "memory", "pids"}),
+    "reservations": frozenset({"cpus", "memory"}),
+}
+
+
 class Container(Content):
     """Adds resources, probes, security settings and ports."""
 
     def resources(self, name: str, service: Mapping[str, Any]) -> dict[str, Any]:
         deploy = (service.get("deploy") or {}).get("resources") or {}
+        for part, entries in deploy.items():
+            for key in entries or {}:
+                if key not in _RESOURCE_KEYS.get(part, ()):
+                    raise self.fail(
+                        name,
+                        f"deploy.resources.{part}.{key}",
+                        "the backend does not know this key",
+                    )
         limits, reserved = deploy.get("limits") or {}, deploy.get("reservations") or {}
         cpus = service.get("cpus", limits.get("cpus"))
         limit = service.get("mem_limit", limits.get("memory"))
@@ -35,10 +66,12 @@ class Container(Content):
         if missing:
             raise self.fail(name, missing[0], "every container carries its resources")
         millis = round(float(cpus) * 1000)
+        promised = reserved.get("cpus")
+        requested = millis // 4 if promised is None else round(float(promised) * 1000)
         return {
             "limits": {"cpu": f"{millis}m", "memory": str(docker_to_bytes(limit))},
             "requests": {
-                "cpu": f"{max(1, millis // 4)}m",
+                "cpu": f"{max(1, requested)}m",
                 "memory": str(docker_to_bytes(reservation)),
             },
         }
@@ -68,9 +101,14 @@ class Container(Content):
             "periodSeconds": period,
             "timeoutSeconds": max(1, math.ceil(seconds(check["timeout"]))),
         }
-        started = math.ceil(seconds(check.get("start_period") or 0) / period) + retries
+        first = max(1, math.ceil(seconds(check.get("start_interval") or period)))
+        patience = seconds(check.get("start_period") or 0) + retries * period
         result = {
-            "startupProbe": {**probe, "failureThreshold": max(1, started)},
+            "startupProbe": {
+                **probe,
+                "periodSeconds": first,
+                "failureThreshold": max(1, math.ceil(patience / first)),
+            },
             "readinessProbe": {**probe, "failureThreshold": max(1, retries)},
         }
         if name in self.context.liveness:
@@ -86,6 +124,23 @@ class Container(Content):
             result["runAsGroup"] = int(gid)
         return result
 
+    def volume_group(self, name: str, service: Mapping[str, Any]) -> int | None:
+        """
+        Args:
+            name: the Compose service.
+            service: its definition.
+
+        Returns:
+            The group that may write to the service's volumes, ``None`` for a
+            service that names no user or runs as root.
+        """
+        if service.get("user") in (None, ""):
+            return None
+        account = self.user(name, service["user"])
+        if account["runAsUser"] == 0:
+            return None
+        return account.get("runAsGroup") or account["runAsUser"]
+
     def security(self, name: str, service: Mapping[str, Any]) -> dict[str, Any]:
         result: dict[str, Any] = {}
         capabilities = {
@@ -93,6 +148,9 @@ class Container(Content):
             for verb, key in (("add", "cap_add"), ("drop", "cap_drop"))
             if service.get(key)
         }
+        beyond = sorted(set(capabilities.get("add", ())) - _BASELINE_CAPABILITIES)
+        if beyond:
+            raise self.fail(name, "cap_add", f"{beyond[0]} needs a declared exception")
         if capabilities:
             result["capabilities"] = capabilities
         if service.get("read_only"):
@@ -104,8 +162,9 @@ class Container(Content):
             if key == "no-new-privileges" and value in ("", "true"):
                 result["allowPrivilegeEscalation"] = False
             elif key in ("seccomp", "apparmor") and value == "unconfined":
-                field_name = "seccompProfile" if key == "seccomp" else "appArmorProfile"
-                result[field_name] = {"type": "Unconfined"}
+                raise self.fail(
+                    name, "security_opt", f"{option} needs a declared exception"
+                )
             else:
                 raise self.fail(name, "security_opt", f"{option!r} has no translation")
         return result

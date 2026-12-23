@@ -1,4 +1,5 @@
 ---
+kubernetes_version: 1.37.4
 facts:
   hostname: n1
   nodename: n1
@@ -28,7 +29,10 @@ variables:
     stdout_lines: []
   xwiki_oidc_enabled_switch: true
   xwiki_ldap_enabled_switch: true
-  matrix_flavor: ansible
+  matrix_flavor: "{{ lookup('config', 'web-app-matrix', 'services.matrix.flavor') }}"
+  MATRIX_BRIDGES: >-
+    {{ MATRIX_BRIDGE_ADDONS | selectattr('value.enabled', 'equalto', true)
+       | map(attribute='value.config') | select('mapping') | list }}
   path_infinito_presentation_output:
     stdout: /opt/presentation
   KUBERNETES_REGISTRY: registry.infinito.test:5000

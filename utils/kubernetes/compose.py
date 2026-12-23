@@ -83,6 +83,13 @@ def pairs(value: Any, separator: str, where: str) -> dict[str, Any]:
     return result
 
 
+def _target(mount: Any) -> str:
+    if isinstance(mount, Mapping):
+        return str(mount["target"])
+    source, _, rest = str(mount).partition(":")
+    return rest.partition(":")[0] or source
+
+
 def merge(base: Any, override: Any, key: str = "") -> Any:
     """
     Args:
@@ -92,7 +99,8 @@ def merge(base: Any, override: Any, key: str = "") -> Any:
 
     Returns:
         The node as Compose merges it: mappings key by key, lists appended,
-        ``command`` and ``entrypoint`` replaced.
+        ``command`` and ``entrypoint`` replaced, a mount replacing the one on
+        the same target.
     """
     if key in _PAIR_LISTS and base is not None and override is not None:
         separator = _PAIR_LISTS[key]
@@ -102,6 +110,8 @@ def merge(base: Any, override: Any, key: str = "") -> Any:
         for name, item in override.items():
             merged[name] = merge(base[name], item, name) if name in base else item
         return merged
+    if key == "volumes" and isinstance(base, list) and isinstance(override, list):
+        return list({_target(item): item for item in [*base, *override]}.values())
     if (
         isinstance(base, list)
         and isinstance(override, list)

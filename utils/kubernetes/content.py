@@ -25,6 +25,7 @@ from utils.sizes import docker_to_bytes
 
 _READABLE_BY_ALL = 0o004
 _GROUP_READ = 0o040
+_SCRATCH_OPTIONS = frozenset({"exec", "gid", "mode", "rw", "size", "uid"})
 _SHARED_MEMORY = "/dev/shm"  # noqa: S108 - mount point inside the container
 
 
@@ -273,6 +274,8 @@ class Content:
             settings = dict(
                 option.partition("=")[::2] for option in options.split(",") if option
             )
+            for option in settings.keys() - _SCRATCH_OPTIONS:
+                raise self.fail(name, "tmpfs", f"{option!r} has no translation")
             volume, mount = self.scratch(name, "tmpfs", target, settings.get("size"))
             volumes[volume["name"]] = volume
             mounts.append(mount)

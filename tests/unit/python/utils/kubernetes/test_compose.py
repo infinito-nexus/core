@@ -56,5 +56,13 @@ class TestEnvFile(unittest.TestCase):
             parse_env_file("A=1\nBROKEN\n", "f")
 
 
+class TestMounts(unittest.TestCase):
+    def test_an_override_replaces_the_mount_on_the_same_target(self):
+        self.assertEqual(
+            merge(["data:/d", "/a:/etc/x"], ["/b:/etc/x:ro"], "volumes"),
+            ["data:/d", "/b:/etc/x:ro"],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
