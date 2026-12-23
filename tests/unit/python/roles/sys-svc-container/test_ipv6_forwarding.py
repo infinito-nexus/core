@@ -2,10 +2,12 @@
 
 The kernel copies ``all/forwarding`` into ``default/forwarding`` when ``all``
 is written, and enabling forwarding purges the default routes learned from
-router advertisements on every interface whose ``accept_ra`` is not 2. The
-tests walk ``tasks/utils/network/ipv6_forwarding.yml`` over a kernel that
-behaves that way, on a minimal image without ``/etc/sysctl.d``, and replay
-the persisted sysctl file as a boot would.
+router advertisements on every interface whose ``accept_ra`` is not 2.
+Docker's iptables backend enables forwarding with its first dual-stack bridge
+network, and sets the ip6tables forward policy to DROP only when it did. The
+tests walk ``uplink.yml`` and ``forwarding.yml`` of ``tasks/utils/network/ipv6``
+over a kernel and a Docker that behave that way, on a minimal image without
+``/etc/sysctl.d``, and replay the persisted sysctl file as a boot would.
 """
 
 import base64
@@ -18,7 +20,9 @@ from jinja2 import Environment
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
-FORWARDING = Path(PROJECT_ROOT) / "tasks" / "utils" / "network" / "ipv6_forwarding.yml"
+IPV6_TASKS = Path(PROJECT_ROOT) / "tasks" / "utils" / "network" / "ipv6"
+FORWARDING = IPV6_TASKS / "forwarding.yml"
+UPLINK_ONLY = IPV6_TASKS / "uplink.yml"
 UPLINK = "eth0"
 PROC = "/proc/sys/net/ipv6/conf/"
 SYSCTL = "net.ipv6.conf."
@@ -27,6 +31,7 @@ _ENV = Environment(autoescape=True)
 _ENV.filters["bool"] = bool
 _ENV.filters["b64decode"] = lambda text: base64.b64decode(text).decode()
 _ENV.filters["dirname"] = posixpath.dirname
+_ENV.globals["lookup"] = lambda _plugin, path: str(Path(PROJECT_ROOT) / path)
 
 
 def _render(value, context: dict):
@@ -58,6 +63,7 @@ class Kernel:
             f"{UPLINK}/accept_ra": accept_ra,
         }
         self.route = accept_ra != "0"
+        self.forward_policy = "ACCEPT"
 
     def read(self, path: str) -> str:
         return self.values[path.removeprefix(PROC)] + "\n"
@@ -70,17 +76,40 @@ class Kernel:
             if value == "1" and self.values[f"{UPLINK}/accept_ra"] != "2":
                 self.route = False
 
+    def docker_creates_a_dual_stack_bridge(self) -> None:
+        if self.values["all/forwarding"] == self.values["default/forwarding"] == "1":
+            return
+        self.write(f"{SYSCTL}default.forwarding", "1")
+        self.write(f"{SYSCTL}all.forwarding", "1")
+        self.forward_policy = "DROP"
 
-def _walk(kernel: Kernel, uplink: str) -> list[tuple[str, str]]:
+
+def _walk(
+    kernel: Kernel, uplink: str, task_file: Path = FORWARDING
+) -> list[tuple[str, str]]:
     context = {
         "ansible_facts": {"default_ipv6": {"interface": uplink} if uplink else {}},
         "NETWORK_IPV6_FORWARDING_SYSCTL_FILE": "/etc/sysctl.d/test.conf",
         "NETWORK_IPV6_FORWARDING_SYSCTL_DIR_MODE": "0755",
     }
-    directories = {"/etc"}
-    persisted = []
-    for task in load_yaml_any(str(FORWARDING)):
+    persisted: list[tuple[str, str]] = []
+    _walk_file(task_file, kernel, context, {"/etc"}, persisted)
+    return persisted
+
+
+def _walk_file(
+    task_file: Path,
+    kernel: Kernel,
+    context: dict,
+    directories: set[str],
+    persisted: list[tuple[str, str]],
+) -> None:
+    for task in load_yaml_any(str(task_file)):
         if not _all_hold(task.get("when", []), context):
+            continue
+        if "ansible.builtin.include_tasks" in task:
+            included = Path(_render(task["ansible.builtin.include_tasks"], context))
+            _walk_file(included, kernel, context, directories, persisted)
             continue
         results = []
         for item in task.get("loop") or [None]:
@@ -106,7 +135,6 @@ def _walk(kernel: Kernel, uplink: str) -> list[tuple[str, str]]:
             context[task["register"]] = (
                 {"results": results} if "loop" in task else results[0]
             )
-    return persisted
 
 
 def _boot(persisted: list[tuple[str, str]]) -> Kernel:
@@ -157,6 +185,29 @@ class TestForwarding(unittest.TestCase):
             [f"{SYSCTL}all.forwarding", f"{SYSCTL}default.forwarding"],
             [name for name, _ in persisted],
         )
+
+
+class TestUplinkOnly(unittest.TestCase):
+    def test_docker_enables_forwarding_and_drops_what_is_not_its_own(self):
+        kernel = Kernel("0", "0", "1")
+        _walk(kernel, UPLINK, UPLINK_ONLY)
+        self.assertEqual("0", kernel.values["all/forwarding"])
+        kernel.docker_creates_a_dual_stack_bridge()
+        self.assertEqual("DROP", kernel.forward_policy)
+        self.assertTrue(kernel.route)
+
+    def test_docker_does_so_again_after_a_reboot(self):
+        kernel = _boot(_walk(Kernel("0", "0", "1"), UPLINK, UPLINK_ONLY))
+        kernel.docker_creates_a_dual_stack_bridge()
+        self.assertEqual("DROP", kernel.forward_policy)
+        self.assertTrue(kernel.route)
+
+    def test_a_second_deploy_keeps_the_values_docker_set(self):
+        kernel = Kernel("0", "0", "1")
+        _walk(kernel, UPLINK, UPLINK_ONLY)
+        kernel.docker_creates_a_dual_stack_bridge()
+        self.assertEqual([], _walk(kernel, UPLINK, UPLINK_ONLY))
+        self.assertEqual("1", kernel.values["all/forwarding"])
 
 
 if __name__ == "__main__":
