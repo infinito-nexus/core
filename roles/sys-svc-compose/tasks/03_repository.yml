@@ -23,6 +23,28 @@
     - compose-up
   become: true
 
+- name: "🔏 Bind the '{{ application_id }}' clone to its declared commit"
+  when: COMPOSE_REPOSITORY_REF_COMMIT | length > 0
+  block:
+    - name: "🔏 Read the commit the '{{ application_id }}' clone checked out"
+      ansible.builtin.command:
+        argv:
+          - git
+          - rev-parse
+          - "HEAD^{commit}"
+        chdir: "{{ compose_repository_path }}"
+      register: compose_repository_head
+      changed_when: false
+      check_mode: false
+      become: true
+
+    - name: "🔏 Refuse a '{{ application_id }}' clone whose ref left its declared commit"
+      ansible.builtin.assert:
+        that: compose_repository_head.stdout | trim == COMPOSE_REPOSITORY_REF_COMMIT
+        fail_msg: "{{ application_id }} binds ref {{ compose_repository_ref }} to commit {{ COMPOSE_REPOSITORY_REF_COMMIT }}, but the clone checked out {{ compose_repository_head.stdout
+          | trim }}. The upstream moved the ref; review the new commit before you declare it as ref_commit."
+        quiet: true
+
 - name: "🧱 Read the Dockerfiles the '{{ application_id }}' build takes from the clone"
   ansible.builtin.slurp:
     src: "{{ [compose_repository_path, item.value] | path_join }}"

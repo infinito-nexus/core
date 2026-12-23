@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import unittest
 
+from utils.update import rolling
 from utils.update.base import version_key
 from utils.update.docker import find_outdated_updates
 
@@ -56,7 +57,7 @@ class TestNoCalendarVersionJump(unittest.TestCase):
         offenders = [
             f"  {update.entry.role}/{update.entry.service}: "
             f"{update.entry.image} {update.entry.version} -> {update.latest}"
-            for update in find_outdated_updates(PROJECT_ROOT)
+            for update in find_outdated_updates(PROJECT_ROOT, rolling.FIXED)
             if is_calendar_jump(update.entry.version, update.latest)
         ]
 
