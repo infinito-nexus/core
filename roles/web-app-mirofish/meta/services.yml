@@ -19,6 +19,8 @@ mirofish:
   name: mirofish
   guide_companions:
     - web-app-keycloak
+    - svc-ai-litellm
+    - svc-ai-ollama
   healthcheck:
     flavor: http
     path: index.html

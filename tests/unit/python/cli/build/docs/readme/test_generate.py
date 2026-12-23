@@ -8,7 +8,10 @@ from pathlib import Path
 
 from cli.build.docs.readme.generate import generate_readme
 from utils.cache.files import PROJECT_ROOT
+from utils.manager.credential_key import override_key
+from utils.roles.guide_secrets import guide_secrets
 from utils.roles.mapping import (
+    ROLE_FILE_META_SECRETS,
     ROLE_FILE_TASKS_MAIN,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
@@ -20,6 +23,11 @@ COUNTRY_VARS = (
     '\\"service_provider\\": {\\"company\\": {\\"address\\": '
     '{\\"country\\": \\"$COUNTRY\\"}}}, '
 )
+PLAIN_SECRET = (
+    'credentials:\n  sample_key:\n    description: Sample.\n    default: ""\n'
+)
+MARKED_SECRET = f"{PLAIN_SECRET}    obtain_from: https://keys.example.org/new\n"
+STORED = re.compile(r'"(applications\.[^="]+)=\$([A-Z_]+)"')
 
 
 def _production_block(files: dict[str, str]) -> str:
@@ -70,6 +78,42 @@ class TestServiceProviderCountry(unittest.TestCase):
 
         self.assertNotIn("COUNTRY", block)
         self.assertNotIn("service_provider", block)
+
+
+class TestGuideSecrets(unittest.TestCase):
+    def test_both_shapes_store_the_value_they_ask_for(self) -> None:
+        for shape in ({ROLE_FILE_TEMPL_COMPOSE: ""}, {}):
+            with self.subTest(shape=shape):
+                block = _production_block(
+                    {**shape, ROLE_FILE_META_SECRETS: MARKED_SECRET}
+                )
+                self.assertEqual(
+                    STORED.findall(block),
+                    [(override_key(ROLE, "sample_key"), "SAMPLE_KEY")],
+                )
+                self.assertLess(
+                    block.index('SAMPLE_KEY="<your-sample-key>"'),
+                    block.index("inventory credentials"),
+                )
+
+    def test_an_unmarked_credential_leaves_the_guide_unchanged(self) -> None:
+        for shape in ({ROLE_FILE_TEMPL_COMPOSE: ""}, {ROLE_FILE_VARS_MAIN: ""}):
+            with self.subTest(shape=shape):
+                self.assertEqual(
+                    _production_block({**shape, ROLE_FILE_META_SECRETS: PLAIN_SECRET}),
+                    _production_block(shape),
+                )
+
+    def test_mirofish_names_its_value_before_the_first_command(self) -> None:
+        role_dir = PROJECT_ROOT / "roles" / "web-app-mirofish"
+        text, _ = generate_readme(role_dir, role_dir.name)
+        intro = text.split("### Production", 1)[1].split("```bash", 1)[0]
+        needed = guide_secrets(role_dir)
+
+        self.assertTrue(needed)
+        for secret in needed:
+            for part in ("placeholder", "description", "obtain_from"):
+                self.assertIn(secret[part], intro)
 
 
 class TestGuideCompanions(unittest.TestCase):

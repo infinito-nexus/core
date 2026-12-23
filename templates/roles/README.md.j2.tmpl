@@ -25,7 +25,16 @@
     application_use_cases          Paragraph for the optional Use Cases section.
     application_developer_notes    List of {file, description} local-doc links.
     application_further_resources  List of {label, url} external links.
+    application_guide_secrets      utils.roles.guide_secrets.guide_secrets of the role.
 -#}
+{% macro store_secrets(role_path, host) -%}
+infinito administration inventory credentials \
+  --role-path {{ role_path }} \
+  --inventory-file "$INVENTORY/host_vars/{{ host }}.yml" \
+  --vault-password-file "$INVENTORY/.password" \
+  --allow-empty-plain --force --yes \
+  --set{% for secret in application_guide_secrets %} "applications.{{ application_id }}.secrets.credentials.{{ secret.key }}=${{ secret.variable }}"{% endfor %}
+{%- endmacro -%}
 # {{ application_name }}
 
 ## Description
@@ -76,6 +85,13 @@ make compose-deploy mode=reinstall apps={{ application_deploy_ids }} full_cycle=
 
 ### Production
 
+{% if application_guide_secrets -%}
+Get these values first. Only you can supply them, and the deploy stops without them:
+
+{% for secret in application_guide_secrets -%}
+- `{{ secret.variable }}`: {{ secret.description }}. Get it at [{{ secret.obtain_from.split('/')[2] }}]({{ secret.obtain_from }}) and put it in place of `{{ secret.placeholder }}` in the block below, which stores it encrypted in your inventory.
+{% endfor %}
+{% endif -%}
 {% if application_is_host -%}
 Install {{ application_name }} directly onto the target machine: clone the repository, install the OS prerequisites and the repository toolchain, then deploy against localhost over a local connection (no SSH, no container):
 
@@ -94,6 +110,9 @@ DNS="<your-clearnet-resolver>"
 {% if application_needs_service_provider_country -%}
 COUNTRY="<your-country>"
 {% endif -%}
+{% for secret in application_guide_secrets -%}
+{{ secret.variable }}="{{ secret.placeholder }}"
+{% endfor -%}
 TLS_MODE=self_signed
 SSH_PUBLIC_KEY="<your-ssh-public-key>"
 INVENTORY=inventories/production
@@ -101,7 +120,8 @@ infinito administration inventory provision "$INVENTORY" \
   --inventory-file "$INVENTORY/devices.yml" \
   --host localhost \
   --include "$APP" \
-  --vars "{\"TLS_MODE\": \"$TLS_MODE\", \"DOMAIN_PRIMARY\": \"$DOMAIN\", {% if application_needs_clearnet_resolver %}\"networks\": {\"internet\": {\"dns\": \"$DNS\"}}, {% endif %}{% if application_needs_service_provider_country %}\"service_provider\": {\"company\": {\"address\": {\"country\": \"$COUNTRY\"}}}, {% endif %}\"users\": {\"administrator\": {\"authorized_keys\": [\"$SSH_PUBLIC_KEY\"]}}}"
+  --vars "{\"TLS_MODE\": \"$TLS_MODE\", \"DOMAIN_PRIMARY\": \"$DOMAIN\", {% if application_needs_clearnet_resolver %}\"networks\": {\"internet\": {\"dns\": \"$DNS\"}}, {% endif %}{% if application_needs_service_provider_country %}\"service_provider\": {\"company\": {\"address\": {\"country\": \"$COUNTRY\"}}}, {% endif %}\"users\": {\"administrator\": {\"authorized_keys\": [\"$SSH_PUBLIC_KEY\"]}}}"{% if application_guide_secrets %}
+{{ store_secrets('roles/' ~ application_id, 'localhost') }}{% endif %}
 infinito administration deploy dedicated "$INVENTORY/devices.yml" \
   --password-file "$INVENTORY/.password" \
   --diff -vv
@@ -119,6 +139,9 @@ DNS="<your-clearnet-resolver>"
 {% if application_needs_service_provider_country -%}
 COUNTRY="<your-country>"
 {% endif -%}
+{% for secret in application_guide_secrets -%}
+{{ secret.variable }}="{{ secret.placeholder }}"
+{% endfor -%}
 TLS_MODE=self_signed
 SSH_PUBLIC_KEY="<your-ssh-public-key>"
 SSH_PRIVATE_KEY="<your-ssh-private-key-file>"
@@ -128,14 +151,15 @@ mkdir -p "$WORKDIR/inventories"
 docker run --rm \
   -v "$WORKDIR/inventories:/etc/infinito.nexus/inventories" \
   -v "$SSH_PRIVATE_KEY:/run/secrets/deploy_key:ro" \
-  -e APP="$APP" -e HOST="$HOST" -e DOMAIN="$DOMAIN" {% if application_needs_clearnet_resolver %}-e DNS="$DNS" {% endif %}{% if application_needs_service_provider_country %}-e COUNTRY="$COUNTRY" {% endif %}-e TLS_MODE="$TLS_MODE" -e SSH_PUBLIC_KEY="$SSH_PUBLIC_KEY" \
+  -e APP="$APP" -e HOST="$HOST" -e DOMAIN="$DOMAIN" {% if application_needs_clearnet_resolver %}-e DNS="$DNS" {% endif %}{% if application_needs_service_provider_country %}-e COUNTRY="$COUNTRY" {% endif %}{% for secret in application_guide_secrets %}-e {{ secret.variable }}="${{ secret.variable }}" {% endfor %}-e TLS_MODE="$TLS_MODE" -e SSH_PUBLIC_KEY="$SSH_PUBLIC_KEY" \
   {{ application_deploy_image }} bash -c '
     INVENTORY=/etc/infinito.nexus/inventories/production
     infinito administration inventory provision "$INVENTORY" \
       --inventory-file "$INVENTORY/devices.yml" \
       --host "$HOST" \
       --include "$APP" \
-      --vars "{\"TLS_MODE\": \"$TLS_MODE\", \"DOMAIN_PRIMARY\": \"$DOMAIN\", \"SYS_SVC_SSHD_PERMIT_ROOT_LOGIN\": \"prohibit-password\", {% if application_needs_clearnet_resolver %}\"networks\": {\"internet\": {\"dns\": \"$DNS\"}}, {% endif %}{% if application_needs_service_provider_country %}\"service_provider\": {\"company\": {\"address\": {\"country\": \"$COUNTRY\"}}}, {% endif %}\"users\": {\"root\": {\"authorized_keys\": [\"$SSH_PUBLIC_KEY\"]}, \"administrator\": {\"authorized_keys\": [\"$SSH_PUBLIC_KEY\"]}}}" &&
+      --vars "{\"TLS_MODE\": \"$TLS_MODE\", \"DOMAIN_PRIMARY\": \"$DOMAIN\", \"SYS_SVC_SSHD_PERMIT_ROOT_LOGIN\": \"prohibit-password\", {% if application_needs_clearnet_resolver %}\"networks\": {\"internet\": {\"dns\": \"$DNS\"}}, {% endif %}{% if application_needs_service_provider_country %}\"service_provider\": {\"company\": {\"address\": {\"country\": \"$COUNTRY\"}}}, {% endif %}\"users\": {\"root\": {\"authorized_keys\": [\"$SSH_PUBLIC_KEY\"]}, \"administrator\": {\"authorized_keys\": [\"$SSH_PUBLIC_KEY\"]}}}" &&{% if application_guide_secrets %}
+    {{ store_secrets('"$INFINITO_SRC_DIR/roles/' ~ application_id ~ '"', '$HOST') | indent(4) }} &&{% endif %}
     infinito administration deploy dedicated "$INVENTORY/devices.yml" \
       --password-file "$INVENTORY/.password" \
       -u root --private-key /run/secrets/deploy_key \

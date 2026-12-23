@@ -28,10 +28,11 @@ from cli.build.docs.readme.architecture import derive_architecture_page
 from cli.build.docs.readme.sections import Readme, parse_readme
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml
+from utils.licensing.roles import OWN_LICENSE, declared
 from utils.meta.identity import by_name, profile_url
 from utils.roles.deploy import role_has_stack
 from utils.roles.entity.name import entity_name
-from utils.licensing.roles import OWN_LICENSE, declared
+from utils.roles.guide_secrets import guide_secrets
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
     ROLE_FILE_README,
@@ -133,6 +134,7 @@ def _base_context(role_dir, role_name: str, app_name: str, *, invokable: bool) -
         "application_deploy_ids": ",".join(
             [role_name, *get_role_guide_companions(role_dir, role_name=role_name)]
         ),
+        "application_guide_secrets": guide_secrets(role_dir),
         "software_repository": SOFTWARE_REPOSITORY,
         "application_deploy_image": deploy_image(),
         "application_license": _software_license(role_dir),
@@ -183,9 +185,7 @@ def generate_architecture_page(role_dir, role_name: str) -> str | None:
         if readme_path.is_file()
         else ""
     )
-    return derive_architecture_page(
-        role_dir, role_name, _app_name(preamble, role_name)
-    )
+    return derive_architecture_page(role_dir, role_name, _app_name(preamble, role_name))
 
 
 def _managed_blocks(

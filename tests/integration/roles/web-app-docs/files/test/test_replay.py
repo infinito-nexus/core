@@ -46,14 +46,41 @@ UNDER_TEST = f"{UNDER_TEST_REPOSITORY}:{UNDER_TEST_TAG}"
 NO_TAG = "is no <repository>:<tag> reference"
 LATEST = "is tagged latest"
 PROVISION_VARS = '--vars "{'
+PULLED = {"DOCS_TEST_SECRETS": "", "INFINITO_PULL_POLICY": ""}
+
+
+def _replayed_checkout(root: Path) -> Path:
+    """Args:
+        root: scratch directory that also holds the target's key and address.
+
+    Returns:
+        The checkout ``replay.sh`` builds the recipe image from.
+    """
+    source = root / "src"
+    (source / "scripts" / "image").mkdir(parents=True)
+    (source / "scripts" / "image" / "build.sh").symlink_to(RECORDER)
+    (source / ".env").write_text(
+        "INFINITO_DOMAIN=example.com\n"
+        "INFINITO_SRC_DIR=/opt/src/infinito\n"
+        f"INFINITO_TARGET_KEY={root / 'target'}\n"
+        "INFINITO_DISTRO=fedora\n",
+        encoding="utf-8",
+    )
+    (root / "target.address").write_text("172.30.0.20\n", encoding="utf-8")
+    (root / "target.pub").write_text("ssh-ed25519 AAAA replay@test\n", encoding="utf-8")
+    return source
 
 
 def _recipe_replay(
-    published: str, pull_policy: str, docker: Path, container: Path, rm_rc: int
+    published: str,
+    settings: dict[str, str],
+    docker: Path,
+    container: Path,
+    rm_rc: int,
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """Args:
         published: the recipe block as the site publishes it.
-        pull_policy: ``INFINITO_PULL_POLICY`` of the replay.
+        settings: ``DOCS_TEST_SECRETS`` and ``INFINITO_PULL_POLICY`` of the replay.
         docker: stub the block's ``docker`` resolves to.
         container: stub ``replay.sh`` inspects and removes images with.
         rm_rc: exit status of ``container image rm`` under ``TRANSIENT_IMAGE``.
@@ -64,21 +91,7 @@ def _recipe_replay(
     """
     with TemporaryDirectory() as directory:
         root = Path(directory)
-        source = root / "src"
-        (source / "scripts" / "image").mkdir(parents=True)
-        (source / "scripts" / "image" / "build.sh").symlink_to(RECORDER)
-        key = root / "target"
-        (source / ".env").write_text(
-            "INFINITO_DOMAIN=example.com\n"
-            "INFINITO_SRC_DIR=/opt/src/infinito\n"
-            f"INFINITO_TARGET_KEY={key}\n"
-            "INFINITO_DISTRO=fedora\n",
-            encoding="utf-8",
-        )
-        (root / "target.address").write_text("172.30.0.20\n", encoding="utf-8")
-        (root / "target.pub").write_text(
-            "ssh-ed25519 AAAA replay@test\n", encoding="utf-8"
-        )
+        source = _replayed_checkout(root)
         block = root / "block.sh"
         block.write_text(published, encoding="utf-8")
         bin_dir = root / "bin"
@@ -101,9 +114,9 @@ def _recipe_replay(
                 "DOCS_TEST_DOMAIN": "example.com",
                 "DOCS_TEST_ROLE": "web-app-semaphore",
                 "DOCS_TEST_SRC_DIR": str(source),
-                "INFINITO_PULL_POLICY": pull_policy,
                 "RECIPE_SCRIPT": str(recipe),
                 "STUB_RM_RC": str(rm_rc),
+                **settings,
             },
             text=True,
         )
@@ -122,9 +135,8 @@ def _replayed_recipe(published: str, pull_policy: str) -> str:
     Returns:
         The script the block's ``docker run`` handed the recipe container.
     """
-    result, handed = _recipe_replay(
-        published, pull_policy, RECIPE_DOCKER, HELD_IMAGE, 0
-    )
+    settings = {**PULLED, "INFINITO_PULL_POLICY": pull_policy}
+    result, handed = _recipe_replay(published, settings, RECIPE_DOCKER, HELD_IMAGE, 0)
     result.check_returncode()
     return handed
 
@@ -240,6 +252,7 @@ def _host_install_env(
         "DOCS_TEST_DNS": PUBLIC_DNS_RESOLVER,
         "DOCS_TEST_DOMAIN": "example.com",
         "DOCS_TEST_ROLE": "web-svc-legal",
+        "DOCS_TEST_SECRETS": "",
         "DOCS_TEST_SRC_DIR": str(replay_src),
         "INFINITO_PULL_POLICY": "",
         "TARGET_BIN": str(target_bin),
@@ -406,6 +419,37 @@ class TestReplayDeploysTheImageUnderTest(unittest.TestCase):
         )
 
 
+class TestReplayFillsTheSecretsOfTheRole(unittest.TestCase):
+    def setUp(self) -> None:
+        self.silent = _block(is_host=False).replace(
+            CONTEXT["application_deploy_image"], UNDER_TEST
+        )
+        self.asking = 'SAMPLE_KEY="<your-sample-key>"\n' + self.silent
+
+    def _replay(
+        self, published: str, secrets: str
+    ) -> tuple[subprocess.CompletedProcess[str], str]:
+        settings = {**PULLED, "DOCS_TEST_SECRETS": secrets}
+        return _recipe_replay(published, settings, RECIPE_DOCKER, HELD_IMAGE, 0)
+
+    def test_a_block_that_asks_is_filled_and_deployed(self) -> None:
+        result, handed = self._replay(self.asking, "<your-sample-key>=sample-value")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(handed)
+
+    def test_a_block_that_never_asks_fails_before_the_deploy(self) -> None:
+        result, handed = self._replay(self.silent, "<your-sample-key>=sample-value")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("never ask for <your-sample-key>", result.stderr)
+        self.assertEqual(handed, "")
+
+    def test_a_placeholder_without_a_test_value_fails_before_the_deploy(self) -> None:
+        result, handed = self._replay(self.asking, "")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("<your-sample-key>", result.stderr)
+        self.assertEqual(handed, "")
+
+
 class TestReplayCleanup(unittest.TestCase):
     def setUp(self) -> None:
         self.published = _block(is_host=False).replace(
@@ -416,7 +460,7 @@ class TestReplayCleanup(unittest.TestCase):
         self,
     ) -> None:
         result, _handed = _recipe_replay(
-            self.published, "", RECIPE_DOCKER, TRANSIENT_IMAGE, 1
+            self.published, PULLED, RECIPE_DOCKER, TRANSIENT_IMAGE, 1
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stderr.strip(), "a failed cleanup stays silent")
@@ -425,13 +469,13 @@ class TestReplayCleanup(unittest.TestCase):
         self,
     ) -> None:
         result, _handed = _recipe_replay(
-            self.published, "", FAILING_DOCKER, TRANSIENT_IMAGE, 1
+            self.published, PULLED, FAILING_DOCKER, TRANSIENT_IMAGE, 1
         )
         self.assertNotEqual(result.returncode, 0, result.stderr)
 
     def test_a_clean_cleanup_warns_nothing(self) -> None:
         result, _handed = _recipe_replay(
-            self.published, "", RECIPE_DOCKER, TRANSIENT_IMAGE, 0
+            self.published, PULLED, RECIPE_DOCKER, TRANSIENT_IMAGE, 0
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stderr, "")
