@@ -6,6 +6,8 @@ Environment:
     DOCS_BUILD_JOBS: parallel Sphinx processes per build.
     DOCS_BUILD_PARALLEL: builds running at once.
     DOCS_FETCH_INTERVAL: seconds between two fetches of new commits and tags.
+    DOCS_HOST: address to listen on, see :class:`DocsServer`; empty or unset
+        listens on every IPv4 address.
     DOCS_PORT: port to listen on.
     DOCS_SNAPSHOT_DIR: the deployed working tree, served as version ``deployed``.
     DOCS_I18N_PRELOAD_LANGUAGES: comma-separated language codes a finished
@@ -17,6 +19,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import socket
 import threading
 from functools import partial
 from http import HTTPStatus
@@ -186,6 +189,26 @@ class DocsHandler(SimpleHTTPRequestHandler):
             self._file(target, head)
 
 
+class DocsServer(ThreadingHTTPServer):
+    """A threading HTTP server bound to one address.
+
+    Args:
+        host: the bind address; one containing ``:`` binds an IPv6 socket that
+            accepts IPv4 as well, whatever ``net.ipv6.bindv6only`` holds.
+        port: the TCP port.
+        handler: the request handler class.
+    """
+
+    def __init__(self, host, port, handler):
+        self.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET
+        super().__init__((host, port), handler)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def main():
     library = Library(
         os.environ["DOCS_SOURCE_REPO"],
@@ -204,7 +227,8 @@ def main():
         daemon=True,
     ).start()
     handler = partial(DocsHandler, library=library)
-    ThreadingHTTPServer(("", int(os.environ["DOCS_PORT"])), handler).serve_forever()
+    host, port = os.environ.get("DOCS_HOST", ""), int(os.environ["DOCS_PORT"])
+    DocsServer(host, port, handler).serve_forever()
 
 
 if __name__ == "__main__":
