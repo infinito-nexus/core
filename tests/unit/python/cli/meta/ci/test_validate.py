@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import io
+import os
 import unittest
 import unittest.mock as mock
 from contextlib import redirect_stderr, redirect_stdout
 
 from cli.meta.ci import validate
+from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 from utils.github.variant import axes, network
 
 _ROWS = [
@@ -340,6 +342,59 @@ class TestMain(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("1 unusable selection(s). Every one of them would abort", err)
         self.assertIn("1 selection(s) name a role this run never discovers", err)
+
+    def _staged(self, event: str, *argv: str) -> tuple[int, str, str]:
+        stage_roles(self, {"web-app-a": "beta", **OUTSIDE})
+        with mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": event}):
+            return self._main(["--lifecycles", DEPLOYED, *argv])
+
+    _CHANGED = ("--priority", "web-app-mirofish dsk-mcp-remote web-app-a")
+    _CLOSURE = ("--whitelist", "dsk-mcp-remote web-app-a web-app-mirofish")
+
+    def test_a_pull_request_names_all_dropped_roles_in_one_warning(self) -> None:
+        code, out, err = self._staged("pull_request", *self._CHANGED, *self._CLOSURE)
+        self.assertEqual((code, err), (0, ""))
+        [warning] = [line for line in out.splitlines() if "::warning::" in line]
+        self.assertIn(
+            "not deployed: web-app-mirofish (pre-alpha), dsk-mcp-remote (pre-alpha);",
+            warning,
+        )
+
+    def test_a_manual_run_refuses_a_dropped_role_on_the_priority_line(self) -> None:
+        code, out, err = self._staged("workflow_dispatch", *self._CHANGED)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("::error::not deployed: web-app-mirofish (pre-alpha), ", err)
+        self.assertIn("add pre-alpha to the input lifecycles", err)
+
+    def test_a_manual_run_refuses_a_dropped_role_on_the_whitelist(self) -> None:
+        code, _out, err = self._staged("workflow_dispatch", *self._CLOSURE)
+        self.assertEqual(code, 1)
+        self.assertIn("add pre-alpha to the input lifecycles", err)
+
+    def test_require_discovery_refuses_a_dropped_role_in_any_run(self) -> None:
+        code, _out, err = self._staged(
+            "pull_request", "--require-discovery", *self._CLOSURE
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("add pre-alpha to the input lifecycles", err)
+
+    def test_a_dropped_role_does_not_hide_another_problem(self) -> None:
+        code, _out, err = self._staged(
+            "workflow_dispatch", "--priority", "web-app-mirofish web-app-a#7"
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("'web-app-a#7' matches no discovered row", err)
+        self.assertIn("not deployed: web-app-mirofish (pre-alpha);", err)
+
+    def test_a_run_that_drops_no_role_reports_nothing(self) -> None:
+        for event in ("pull_request", "workflow_dispatch"):
+            with self.subTest(event=event):
+                self.assertEqual(
+                    self._staged(
+                        event, "--priority", "web-app-a", "--whitelist", "web-app-a"
+                    ),
+                    (0, "Selection inputs are valid for this branch.\n", ""),
+                )
 
 
 if __name__ == "__main__":

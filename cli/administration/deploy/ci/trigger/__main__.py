@@ -9,7 +9,7 @@ from cli.administration.deploy.ci import gh, runs, selections
 from cli.administration.deploy.ci.trigger import ledger, repair
 from cli.administration.deploy.ci.trigger import options as cli_args
 from cli.administration.deploy.ci.trigger import sources as source_runs
-from cli.meta.ci import matrix, query, validate
+from cli.meta.ci import matrix, query, stages, validate
 from utils.github.variant import axes, network, pools, selection, vpn
 
 if TYPE_CHECKING:
@@ -121,15 +121,41 @@ def _problems(
         the errors and the warnings of both inputs.
     """
     resolved = _axes(config)
+    dropped = stages.dropped(f"{priority} {whitelist}", resolved["lifecycles"])
     errors: list[str] = []
     warnings: list[str] = []
     for label, tokens in (("whitelist", whitelist), ("priority", priority)):
         found, warned = validate.problems(
-            tokens, **resolved, label=label, priority=label == "priority"
+            stages.without(tokens, dropped),
+            **resolved,
+            label=label,
+            priority=label == "priority",
         )
         errors += found
         warnings += warned
+    if dropped:
+        errors.append(stages.refusal(dropped, resolved["lifecycles"]))
     return errors, warnings
+
+
+def _deployable(
+    whitelist: str, priority: str, config: dict[str, str]
+) -> tuple[str, str]:
+    """Args:
+    whitelist: the whitelist input a source run carried over.
+    priority: the priority line built from the source runs.
+    config: the dispatch inputs, ``lifecycles`` included.
+
+    Returns:
+        both lines without the roles the dispatched run drops for their stage,
+        which stderr names; that run would refuse them.
+    """
+    lifecycles = config.get("lifecycles", "")
+    dropped = stages.dropped(f"{priority} {whitelist}", lifecycles)
+    if not dropped:
+        return whitelist, priority
+    _note(f"{stages.report(dropped, lifecycles)}; taken off the retrigger")
+    return stages.without(whitelist, dropped), stages.without(priority, dropped)
 
 
 def _repaired(priority: str, config: dict[str, str]) -> str:
@@ -299,8 +325,13 @@ def _prepare(
         _note(f"Priority roles that never deployed: {' '.join(picked.untriggered)}")
     config, carried_offset, carried_whitelist = source_runs.carried(args, sources)
     whitelist = picked.whitelist or carried_whitelist
+    line = " ".join(sorted(picked.entries))
+    if args.failed is not None:
+        whitelist, line = _deployable(whitelist, line, config)
+        if not line:
+            return _nothing_left()
     with query.memoized(), _seeded(source_runs.seed(sources)):
-        priority = _validated(args, whitelist, " ".join(sorted(picked.entries)), config)
+        priority = _validated(args, whitelist, line, config)
         if isinstance(priority, int):
             return priority
         if args.failed is not None:
@@ -308,6 +339,11 @@ def _prepare(
         if args.print_only:
             _summary(picked, whitelist, priority, config, target)
     return whitelist, priority, config
+
+
+def _nothing_left() -> int:
+    _note("Every failed token was dropped; nothing left to retrigger.")
+    return NOTHING_FAILED
 
 
 def _validated(
@@ -329,8 +365,7 @@ def _validated(
     if errors and args.failed is not None:
         priority = _repaired(priority, config)
         if not priority:
-            _note("Every failed token was dropped; nothing left to retrigger.")
-            return NOTHING_FAILED
+            return _nothing_left()
         errors, warnings = _problems(validated, priority, config)
     return REFUSED if _refused(errors, warnings) else priority
 
