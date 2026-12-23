@@ -9,7 +9,7 @@ from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
 CORE = Path(PROJECT_ROOT) / "roles" / "svc-net-wireguard" / "tasks" / "00_core.yml"
-IPV6_FORWARDING = "utils/network/ipv6_forwarding.yml"
+IPV6_FORWARDING = "utils/network/ipv6/forwarding.yml"
 INTERFACE_UP = "utils/interface/up.yml"
 FRAGMENT = "roles/svc-net-firewall/tasks/02_fragment.yml"
 
