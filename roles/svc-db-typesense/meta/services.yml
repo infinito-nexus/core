@@ -13,8 +13,8 @@ typesense:
   bond: 1
   image: typesense/typesense
   name: typesense
-  version: 0.25.2
-  min_storage: 428MB
+  version: "30.2"
+  min_storage: 571MB
   backup:
     database_routine: true
     stop_required: true
@@ -37,7 +37,7 @@ typesense:
   security:
     suppressions:
       # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "0.25.2"
+      - image_tag: "30.2"
         until: 2026-12-31
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
