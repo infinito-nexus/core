@@ -23,6 +23,7 @@ from cli.meta.ci.iterate.equivalence import directives_changed, equivalent
 from cli.meta.ci.iterate.names import (
     MODULE,
     NAME,
+    PATH,
     is_test_file,
     module_name,
     plugin_names,
@@ -112,10 +113,6 @@ def _mirror_test(path: str) -> str:
     return f"{target}/test_{stem}.py" if stem != "__init__" else target
 
 
-def _test_target(path: str) -> str:
-    return path if is_test_file(path) else path.rpartition("/")[0]
-
-
 def _format_only(path: str, kind: str, old: str | None, new: str | None) -> Change:
     if directives_changed(old, new):
         return Change(
@@ -176,10 +173,14 @@ def classify(
     if where.kind == surface.TEST:
         if is_test_file(path):
             return Change(path, where.kind, TESTS, (), (path,), "test")
-        change = _symbol_change(path, where.kind, start_symbols(path), index)
+        start = start_symbols(path)
+        change = _symbol_change(path, where.kind, start, index)
+        tests = set(change.tests)
+        if (PATH, path) in start or not tests:
+            tests.add(path.rpartition("/")[0])
         return change._replace(
             effect=TESTS if change.effect == NONE else change.effect,
-            tests=change.tests or (_test_target(path),),
+            tests=tuple(sorted(tests)),
             reason=f"test helper: {change.reason}",
         )
     if where.kind == surface.DOCS:

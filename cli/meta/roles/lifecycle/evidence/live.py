@@ -21,6 +21,7 @@ from utils.roles.lifecycle_evidence.model import (
     PullRequest,
     Release,
 )
+from utils.tests.layout import STATIC_KINDS
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -99,7 +100,8 @@ class LiveConfig:
     Attributes:
         repo: ``owner/repo`` of the upstream repository.
         scan_runs: how many completed runs on ``main`` to read.
-        history_depth: how many commits touching a role to follow to their
+        history_depth: how many commits touching a role, its unit,
+            integration, lint and external tests aside, to follow to their
             pull requests.
         probe_timeout: seconds a production probe may take.
         git_root: the checkout holding the tags and the history.
@@ -206,7 +208,10 @@ class LiveSources:
 
     def pull_requests(self, role: str) -> list[PullRequest]:
         depth = str(self._config.history_depth)
-        shas = self._git("log", "--format=%H", "-n", depth, "--", f"roles/{role}")
+        tests = [f":(exclude)roles/{role}/tests/{kind}" for kind in STATIC_KINDS]
+        shas = self._git(
+            "log", "--format=%H", "-n", depth, "--", f"roles/{role}", *tests
+        )
         seen: dict[int, PullRequest] = {}
         for sha in shas.split():
             for pull in self._pulls_of(sha):

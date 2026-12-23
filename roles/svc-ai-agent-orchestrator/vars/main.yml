@@ -40,6 +40,7 @@ AGENT_ORCHESTRATOR_STAGED_DIRS:
   - utils/design
   - utils/docker
   - utils/roles
+  - utils/tests
   - agents/routines
   - roles/test-e2e-playwright/vars
 
@@ -79,6 +80,8 @@ AGENT_ORCHESTRATOR_LIBS:
   - utils/roles/custom.py
   - utils/roles/display.py
   - utils/roles/mapping.py
+  - utils/tests/__init__.py
+  - utils/tests/layout.py
   - agents/__init__.py
   - roles/test-e2e-playwright/vars/main.yml
 

@@ -63,7 +63,7 @@ suitecrm:
   version: 8.2-apache
   custom: true
   app_version: 8.10.4
-  phpredis_version: 6.3.0
+  phpredis_version: 6.4.0
   update:
     - key: app_version
       type: git_tags
@@ -118,7 +118,7 @@ prometheus:
   enabled: "{{ 'web-app-prometheus' in group_names }}"
   shared: "{{ 'web-app-prometheus' in group_names }}"
 # nocheck: dynamic-flag  gated on the role's own 2fa login method, not on group_names
-# nocheck: playwright-service-flag  runtime DOM patch of the two-factor view, asserted by files/playwright/test-login-methods.js
+# nocheck: playwright-service-flag  runtime DOM patch of the two-factor view, asserted by tests/e2e/playwright/test-login-methods.js
 javascript:
   bond: 1
   enabled: "{{ not (lookup('config', 'web-app-suitecrm', 'services.suitecrm.login.method.2fa.enabled') | bool) }}"

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 ENV_TEMPLATE = "templates/playwright.env.j2"
 SPEC = ROLE_FILE_PLAYWRIGHT_SPEC
-SPEC_DIR = "files/playwright"
+SPEC_DIR = ROLE_FILE_PLAYWRIGHT_SPEC.rpartition("/")[0]
 ALPHA_FILES = (ENV_TEMPLATE, SPEC)
 TEST_CALL = re.compile(r"(?<![\w$.])test\s*\(")
 EXPECT_CALL = re.compile(r"(?<![\w$.])expect(?:\.\w+)*\s*\(")
@@ -25,7 +25,7 @@ def spec_files(role_dir: Path) -> list[Path]:
         role_dir: the role directory.
 
     Returns:
-        Every JavaScript file below ``files/playwright/``, sorted.
+        Every JavaScript file below ``tests/e2e/playwright/``, sorted.
     """
     return sorted((role_dir / SPEC_DIR).rglob("*.js"))
 
@@ -99,7 +99,7 @@ def playwright_criterion(role_dir: Path) -> Criterion:
     Returns:
         The ``playwright`` criterion: met when the role ships both the env
         template and the spec, and a ``test(`` call in the spec or in a module
-        beside it below ``files/playwright/`` asserts with ``expect(`` in its
+        beside it below ``tests/e2e/playwright/`` asserts with ``expect(`` in its
         own body. An assertion only a helper makes does not count.
     """
     links = tuple(role_file(role_dir, rel) for rel in ALPHA_FILES)

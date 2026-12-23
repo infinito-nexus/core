@@ -350,7 +350,9 @@ def mattermost_form_parts() -> tuple[str, ...]:
         sign-in spec asserts hidden on the live page.
     """
     shared = read_text(
-        str(ROLES / "web-app-mattermost" / "files" / "playwright" / "_shared.js")
+        str(
+            ROLES / "web-app-mattermost" / "tests" / "e2e" / "playwright" / "_shared.js"
+        )
     )
     listed = re.search(r"NATIVE_FORM_PARTS = \[(.*?)\];", shared, re.DOTALL)
     if listed is None:

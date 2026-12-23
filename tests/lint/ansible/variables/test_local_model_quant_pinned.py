@@ -8,7 +8,7 @@ without the ``@<quant>`` suffix it picked the variant itself, so the ``file``,
 role now links the pinned store file, and the quantization stays pinned so the
 declared ``file`` keeps naming the variant the manifest digest describes.
 
-``roles/svc-ai-lmstudio/files/test/test.sh`` looks for
+``roles/svc-ai-lmstudio/tests/e2e/cli/test.sh`` looks for
 ``<models>/<repo>/<file>`` and reports ``is not in the model store`` when the
 link names a different variant.
 

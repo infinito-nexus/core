@@ -5,6 +5,7 @@ import unittest
 from pathlib import PurePath
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
 HOST_SOCKET = re.compile(r"docker\.sock|/var/run/docker\b")
 LOCAL_STACK = ("compose.yml", "compose/")
@@ -39,6 +40,7 @@ def _role_removers() -> set[str]:
         rel.split("/")[1]
         for path in iter_project_files(extensions=ROLE_SUFFIXES)
         if (rel := _relative(path)).startswith("roles/")
+        and not is_static_test_path(rel)
         and not rel.split("/")[1].startswith(CUSTOM_ROLE)
         and ROLE_REMOVAL.search(read_text(path))
     }

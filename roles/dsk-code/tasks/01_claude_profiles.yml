@@ -79,7 +79,7 @@
   block:
     - name: 🧪 Install the persistent Claude CLI regression tests
       ansible.builtin.copy:
-        src: test/
+        src: "{{ role_path }}/tests/e2e/cli/"
         dest: /usr/local/lib/infinito/tests/dsk-code/
         owner: root
         group: root

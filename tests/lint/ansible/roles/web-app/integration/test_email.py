@@ -8,6 +8,7 @@ from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.roles.applications.services.registry import is_explicit_truth
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
@@ -31,7 +32,11 @@ _SILENCER_HINT = (
 
 def _role_uses_email_lookup(role_path: Path) -> bool:
     for path in role_path.rglob("*"):  # nocheck: project-walk
-        if not path.is_file() or path.suffix not in _SCAN_EXTENSIONS:
+        if (
+            not path.is_file()
+            or path.suffix not in _SCAN_EXTENSIONS
+            or is_static_test_path(path.relative_to(PROJECT_ROOT).as_posix())
+        ):
             continue
         try:
             text = read_text(str(path))
