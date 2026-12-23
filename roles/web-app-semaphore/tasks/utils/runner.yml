@@ -85,6 +85,47 @@
         mode: "0644"
         notify: []
 
+- name: "📦 Stage the runner sources of this checkout in the build context"
+  block:
+    - name: "📦 Reserve a controller file for the runner sources"
+      ansible.builtin.tempfile:
+        state: file
+        suffix: .tar
+      register: semaphore_runner_sources_tar
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: "📦 Pack the runner sources byte for byte reproducibly"
+      ansible.builtin.command:
+        argv: >-
+          {{ ['tar', '--create', '--file', semaphore_runner_sources_tar.path, '--directory', SEMAPHORE_RUNNER_SOURCE_DIR,
+              '--format=gnu', '--owner=0', '--group=0', '--numeric-owner', '--mode=u=rw,go=r', '--mtime=@0', '--']
+             + SEMAPHORE_RUNNER_SOURCE_PATHS }}
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: "📦 Place the runner sources beside the Dockerfile"
+      ansible.builtin.copy:
+        src: "{{ semaphore_runner_sources_tar.path }}"
+        dest: "{{ SEMAPHORE_RUNNER_SOURCES_ARCHIVE }}"
+        mode: "0644"
+      delegate_to: "{{ STACK_HOST }}"
+      run_once: true
+  always:
+    - name: "🧹 Remove the controller file of the runner sources"
+      ansible.builtin.file:
+        path: "{{ semaphore_runner_sources_tar.path }}"
+        state: absent
+      changed_when: false
+      delegate_to: localhost
+      become: false
+      run_once: true
+      when: semaphore_runner_sources_tar.path is defined
+
 - name: "🎟️ Stage the token file of each platform runner"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
