@@ -95,7 +95,7 @@
         netns_request_no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
         netns_request_result: jellyfin_network_answer
 
-    - name: "🛂 Trust X-Forwarded-* from the private proxy networks"
+    - name: "🛂 Trust the private proxy networks and follow the role network"
       ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
       vars:
         netns_request_argv: "{{ JELLYFIN_NETNS_PYTHON }}"
@@ -103,12 +103,12 @@
         netns_request_method: POST
         netns_request_url: "{{ JELLYFIN_API }}/System/Configuration/network"
         netns_request_headers: "{{ jellyfin_proxy_headers }}"
-        netns_request_body: "{{ jellyfin_network | combine({'KnownProxies': NETWORK_TRUSTED_PROXY_CIDRS}) | to_json }}"
+        netns_request_body: "{{ jellyfin_network | combine(JELLYFIN_NETWORK_SETTINGS) | to_json }}"
         netns_request_status: [200, 204]
         netns_request_retries: 0
         netns_request_delay: 0
         netns_request_changed: [200, 204]
-        netns_request_skip: "{{ jellyfin_network.KnownProxies == NETWORK_TRUSTED_PROXY_CIDRS }}"
+        netns_request_skip: "{{ jellyfin_network | combine(JELLYFIN_NETWORK_SETTINGS) == jellyfin_network }}"
         netns_request_no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
         netns_request_result: jellyfin_network_written
 
