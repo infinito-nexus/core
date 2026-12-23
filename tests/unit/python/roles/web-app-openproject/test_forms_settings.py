@@ -4,6 +4,7 @@ import unittest
 
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -35,7 +36,16 @@ def _lookup(name: str, *terms, **kwargs):
     }[name]
 
 
-def _env(general: dict, users: dict) -> list[str]:
+def _role_lookup(dual: bool):
+    def lookup(name: str, *terms, **options):
+        if name == "bind_any":
+            return as_lookup(bind_any(dual)(*terms, **options))
+        return _lookup(name, *terms, **options)
+
+    return lookup
+
+
+def _env(general: dict, users: dict, dual: bool = False) -> list[str]:
     env = Environment(
         loader=DictLoader({ENV.name: read_text(str(ENV)), BASE_ENV: ""}),
         autoescape=select_autoescape(),
@@ -47,7 +57,7 @@ def _env(general: dict, users: dict) -> list[str]:
     return (
         env.get_template(ENV.name)
         .render(
-            lookup=_lookup,
+            lookup=_role_lookup(dual),
             application_id="web-app-openproject",
             OPENPROJECT_GENERAL=general,
             OPENPROJECT_USERS=users,
@@ -96,6 +106,17 @@ class TestTheEnvTakesTheSettingsFromTheSinks(unittest.TestCase):
                 self.assertEqual(title, 'OPENPROJECT_APP__TITLE="Sink title"' in lines)
                 self.assertEqual(
                     theme, "OPENPROJECT_USER__DEFAULT__THEME=dark" in lines
+                )
+
+
+class TestTheBindFollowsTheRoleNetwork(unittest.TestCase):
+    def test_only_a_dual_stack_network_sets_the_bind(self) -> None:
+        general = {"host_name": DOMAIN, "https": True}
+        for dual, wanted in ((True, ["BIND=[::]"]), (False, [])):
+            with self.subTest(dual=dual):
+                lines = _env(general, {}, dual)
+                self.assertEqual(
+                    wanted, [line for line in lines if line.startswith("BIND=")]
                 )
 
 
