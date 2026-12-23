@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
 import struct
 import tempfile
@@ -49,6 +50,7 @@ def post(number: int, tags: tuple[str, ...] = ()) -> SourceItem:
 
 
 SOURCE_TOKEN = {"Authorization": "Bearer source-token"}
+ROLE_NETWORKS = (ipaddress.ip_network("fd00:0:0:1::/64"),)
 
 
 class TestMediaCredentials(unittest.TestCase):
@@ -273,6 +275,7 @@ class ServiceFixture:
             opt_out_tag="nocrosspost",
             retry=Retry(3, 30, 3600),
             recipients=("press@example.org",),
+            allowed_private_networks=ROLE_NETWORKS,
             routes=(route(mode),),
         )
         database = database or FakeStore()
@@ -376,16 +379,19 @@ class TestDelivery(ServiceFixture, unittest.TestCase):
         database.cursors["press"] = "100"
         runner.detect(runner.routes["press"])
         runner.sources["press"].fresh_url = "https://microblog.example/m/optimised.jpg"
-        fetched: list[str] = []
+        fetched: list[tuple[str, tuple]] = []
 
-        def download(url: str, headers: dict, target: Path) -> Path:
-            fetched.append(url)
+        def download(url: str, headers: dict, target: Path, allowed: tuple) -> Path:
+            fetched.append((url, allowed))
             target.write_bytes(b"\xff\xd8 image")
             return target
 
         with patch.object(service.web, "download", download):
             runner.deliver_due()
-        self.assertEqual(set(fetched), {"https://microblog.example/m/optimised.jpg"})
+        self.assertEqual(
+            set(fetched),
+            {("https://microblog.example/m/optimised.jpg", ROLE_NETWORKS)},
+        )
         self.assertEqual({row["state"] for row in database.items}, {"drafted"})
 
     def test_source_media_that_is_not_ready_is_retried(self) -> None:
@@ -395,7 +401,7 @@ class TestDelivery(ServiceFixture, unittest.TestCase):
         database.cursors["press"] = "100"
         runner.detect(runner.routes["press"])
 
-        def download(url: str, headers: dict, target: Path) -> Path:
+        def download(url: str, headers: dict, target: Path, allowed: tuple) -> Path:
             raise web.RequestError(url, 403, {}, "no-preview")
 
         with patch.object(service.web, "download", download):
@@ -425,7 +431,7 @@ class TestDelivery(ServiceFixture, unittest.TestCase):
         database.cursors["press"] = "100"
         runner.detect(runner.routes["press"])
 
-        def download(_url: str, _headers: dict, target: Path) -> Path:
+        def download(_url: str, _headers: dict, target: Path, _allowed: tuple) -> Path:
             target.write_bytes(body)
             return target
 
@@ -463,7 +469,7 @@ class TestDelivery(ServiceFixture, unittest.TestCase):
         runner.detect(runner.routes["press"])
         stored: list[str] = []
 
-        def download(_url: str, _headers: dict, target: Path) -> Path:
+        def download(_url: str, _headers: dict, target: Path, _allowed: tuple) -> Path:
             target.write_bytes(b"\xff\xd8 image")
             stored.append(target.name)
             return target
