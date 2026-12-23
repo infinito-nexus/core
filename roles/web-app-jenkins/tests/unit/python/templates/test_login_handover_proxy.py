@@ -1,4 +1,4 @@
-# covers: roles/web-app-jenkins/** roles/web-app-jenkins/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/location/html.conf.j2
+# covers: roles/web-app-jenkins/** roles/web-app-jenkins/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-proxy/templates/location/html.conf.j2 roles/sys-svc-proxy/templates/paths/nameless_segment.conf.j2
 from __future__ import annotations
 
 import re
@@ -21,6 +21,15 @@ from . import PROJECT_ROOT
 ROLE = "web-app-jenkins"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
 METRICS_PATH = "/prometheus"
+METRICS_URIS = (
+    METRICS_PATH,
+    f"{METRICS_PATH}/",
+    f"{METRICS_PATH};x=1",
+    f"{METRICS_PATH}/;x=1",
+    f"/manage{METRICS_PATH}",
+    f"/manage/manage{METRICS_PATH}/;x=1",
+)
+OPEN_URIS = ("/manage/", f"/job{METRICS_PATH}/", f"/job/manage{METRICS_PATH}/")
 HANDOVER = "return 302 /securityRealm/commenceLogin$is_args$args;"
 CONFIG = {
     "addons.prometheus.config.metrics_path": METRICS_PATH,
@@ -94,6 +103,26 @@ def location(rendered: str, matcher: str) -> list[str] | None:
     return [line.strip() for line in found.group(1).splitlines() if line.strip()]
 
 
+def denied(rendered: str, uri: str) -> bool:
+    """
+    Args:
+        rendered: an nginx fragment.
+        uri: a request path without a query string.
+
+    Returns:
+        Whether a location that wins over ``/`` refuses the path.
+    """
+    refusals = re.findall(
+        r"^location (=|\^~|~) (\S+) \{ deny all; \}$", rendered, re.MULTILINE
+    )
+    selects = {
+        "=": uri.__eq__,
+        "^~": uri.startswith,
+        "~": lambda pattern: re.search(pattern, uri) is not None,
+    }
+    return any(selects[modifier](path) for modifier, path in refusals)
+
+
 class TestLoginHandsOverToTheOicRealm(unittest.TestCase):
     def test_sso_sends_login_to_the_oic_realm_with_its_query(self) -> None:
         body = location(render(sso=True), "= /login")
@@ -108,10 +137,23 @@ class TestLoginHandsOverToTheOicRealm(unittest.TestCase):
 
     def test_metrics_stay_denied_in_both_modes(self) -> None:
         for sso in (True, False):
-            with self.subTest(sso=sso):
-                self.assertEqual(
-                    ["deny all;"], location(render(sso=sso), f"= {METRICS_PATH}")
-                )
+            rendered = render(sso=sso)
+            for uri in METRICS_URIS:
+                with self.subTest(sso=sso, uri=uri):
+                    self.assertTrue(denied(rendered, uri))
+            for uri in OPEN_URIS:
+                with self.subTest(sso=sso, uri=uri):
+                    self.assertFalse(denied(rendered, uri))
+
+    def test_a_nameless_segment_never_hides_the_metrics(self) -> None:
+        (pattern,) = re.findall(
+            r'^if \(\$request_uri ~\* "([^"]+)"\) \{\s*return 400;\s*\}$',
+            render(sso=True),
+            re.MULTILINE,
+        )
+        for uri in (f"/;{METRICS_PATH}/", f"/.;x=1{METRICS_PATH}"):
+            with self.subTest(uri=uri):
+                self.assertRegex(uri, re.compile(pattern, re.IGNORECASE))
 
 
 if __name__ == "__main__":

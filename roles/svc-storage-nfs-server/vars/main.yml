@@ -12,10 +12,14 @@ SVC_STORAGE_NFS_SERVER_SERVICE:
     RedHat: nfs-ganesha
     Archlinux: nfs-ganesha
 
+SVC_STORAGE_NFS_SERVER_RETIRED_UNIT: >-
+  {{
+    SVC_STORAGE_NFS_SERVER_SERVICE['kernel' if SVC_STORAGE_NFS_SERVER_FLAVOR == 'ganesha' else 'ganesha'][ansible_facts['os_family']]
+    | splitext | first
+  }}.service
+
 SVC_STORAGE_NFS_SERVER_STATE_EXPORT_OPTIONS: >-
   rw,sync,insecure,no_subtree_check,no_root_squash,no_all_squash
-SVC_STORAGE_NFS_SERVER_STATE_ALLOWED_CIDRS:
-  - "*"
 
 SVC_STORAGE_NFS_SERVER_GANESHA_SERVE: >-
   shell/ganesha-serve.sh

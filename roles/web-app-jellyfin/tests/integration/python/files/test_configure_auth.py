@@ -1,8 +1,13 @@
+import hashlib
+import itertools
+import json
 import os
 import re
 import subprocess
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -26,13 +31,9 @@ PIN_TOKEN = "pin-tok-456"
 PIN_AUTH_RESPONSE = AUTH_RESPONSE.replace(TOKEN, PIN_TOKEN)
 TOKEN_HEADER = f'Authorization: MediaBrowser Token="{TOKEN}"'
 PIN_TOKEN_HEADER = f'Authorization: MediaBrowser Token="{PIN_TOKEN}"'
-CONFIGURE_CALLS = [
-    (
-        f"{API}/Plugins/505ce9d1-d916-42fa-86ca-673ef241d7df/Configuration",
-        TOKEN_HEADER,
-    ),
-    (f"{API}/System/Configuration/branding", TOKEN_HEADER),
-]
+SSO_CONFIGURATION = f"{API}/Plugins/505ce9d1-d916-42fa-86ca-673ef241d7df/Configuration"
+BRANDING = f"{API}/System/Configuration/branding"
+CONFIGURE_CALLS = [(SSO_CONFIGURATION, TOKEN_HEADER), (BRANDING, TOKEN_HEADER)]
 
 
 class _Scenario(NamedTuple):
@@ -40,6 +41,9 @@ class _Scenario(NamedTuple):
     password_accepted: bool
     writes: list[str]
     calls: list[tuple[str, str]]
+    sso: bool = True
+    directory: bool = False
+    refused_url: str = ""
 
 
 SCENARIOS = {
@@ -64,6 +68,30 @@ SCENARIOS = {
 FIXTURES = Path(__file__).parent / "fixtures"
 STUBS = ("container", "curl", "sleep")
 
+BIND_PASSWORD = "bind<&>secret"
+CLIENT_SECRET = 'oidc"\\secret'
+OIDC = {
+    "JELLYFIN_OIDC_ISSUER": 'http://auth.test/realms/ma"in',
+    "JELLYFIN_OIDC_CLIENT_ID": 'jelly"\\fin',
+    "JELLYFIN_OIDC_ADMIN_ROLE": 'jellyfin"\\administrator',
+    "JELLYFIN_OIDC_ROLE_CLAIM": 'ro"\\les',
+    "JELLYFIN_OIDC_USERNAME_CLAIM": 'preferred"\\username',
+}
+MANIFEST = 'http://plugins.test/mani"fest.json'
+SEARCH_FILTER = "(&(objectclass=inetOrgPerson)(memberOf=cn=apps,dc=test))"
+PLUGIN_FILE = "LDAP-Auth.dll"
+PLUGIN_VERSION = "23.0.0.0"
+
+
+class _Mode(NamedTuple):
+    sso: bool
+    directory: bool
+
+
+NATIVE_APPS_OFF = _Mode(sso=True, directory=False)
+NATIVE_APPS_ON = _Mode(sso=True, directory=True)
+DIRECTORY_ONLY = _Mode(sso=False, directory=True)
+
 
 class _Run(NamedTuple):
     returncode: int
@@ -77,6 +105,9 @@ class _Run(NamedTuple):
     def header_files(self) -> set[str]:
         return {path for _, path, _ in self.headers}
 
+    def posted(self, url: str) -> list:
+        return [json.loads(body) for *command, body in self.stdins if url in command]
+
 
 def _records(path: Path) -> list[list[str]]:
     if not path.exists():
@@ -86,19 +117,50 @@ def _records(path: Path) -> list[list[str]]:
     ]
 
 
-def _run(root: Path, scenario: _Scenario) -> _Run:
-    stubs, log, tmp, container_tmp, config = (
-        root / name for name in ("bin", "log", "tmp", "container-tmp", "config")
+def _directory_env(root: Path) -> dict[str, str]:
+    plugin = root / "plugin.zip"
+    with zipfile.ZipFile(plugin, "w") as archive:
+        archive.writestr(PLUGIN_FILE, "current")
+    digest = hashlib.md5(plugin.read_bytes(), usedforsecurity=False).hexdigest()
+    return {
+        "STUB_PLUGIN": str(plugin),
+        "JELLYFIN_LDAP_PLUGIN_URL": "http://plugins.test/ldap-plugin.zip",
+        "JELLYFIN_LDAP_PLUGIN_VERSION": PLUGIN_VERSION,
+        "JELLYFIN_LDAP_PLUGIN_MD5": digest,
+        "JELLYFIN_LDAP_SERVER": "ldap.test",
+        "JELLYFIN_LDAP_PORT": "389",
+        "JELLYFIN_LDAP_BIND_DN": "cn=reader,dc=test",
+        "JELLYFIN_LDAP_BASE_DN": "ou=users,dc=test",
+        "JELLYFIN_LDAP_SEARCH_FILTER": SEARCH_FILTER,
+        "JELLYFIN_LDAP_SEARCH_ATTRIBUTES": "uid",
+        "JELLYFIN_LDAP_ADMIN_FILTER": "(memberOf=cn=admins,dc=test)",
+        "JELLYFIN_LDAP_UID_ATTR": "uid",
+        "JELLYFIN_LDAP_PASSWORD_ATTR": "userPassword",
+        "JELLYFIN_LDAP_PHOTO_ATTR": "jpegPhoto",
+    }
+
+
+def _run(root: Path, scenario: _Scenario, config: Path | None = None) -> _Run:
+    config = config or root / "config"
+    stubs, log, tmp, container_tmp = (
+        root / name for name in ("bin", "log", "tmp", "container-tmp")
     )
     for directory in (stubs, log, tmp, container_tmp, config):
-        directory.mkdir(parents=True)
+        directory.mkdir(parents=True, exist_ok=True)
     for name in STUBS:
         (stubs / name).symlink_to(FIXTURES / f"{name}.sh")
     if scenario.password_accepted:
         (log / "password-accepted").touch()
     done = subprocess.run(
         ["bash", str(SCRIPT)],
-        input="admin-secret\nbind-secret\noidc-secret\n",
+        input="\n".join(
+            (
+                "admin-secret",
+                BIND_PASSWORD if scenario.directory else "",
+                CLIENT_SECRET if scenario.sso else "",
+                "",
+            )
+        ),
         capture_output=True,
         text=True,
         env={
@@ -107,6 +169,7 @@ def _run(root: Path, scenario: _Scenario) -> _Run:
             "STUB_LOG": str(log),
             "STUB_CONFIG": str(config),
             "STUB_CONTAINER_TMP": str(container_tmp),
+            "STUB_REFUSED_URL": scenario.refused_url,
             "STUB_PIN": PIN,
             "STUB_AUTH_RESPONSE": AUTH_RESPONSE,
             "STUB_PIN_AUTH_RESPONSE": PIN_AUTH_RESPONSE,
@@ -114,17 +177,14 @@ def _run(root: Path, scenario: _Scenario) -> _Run:
             "JELLYFIN_CT": "jellyfin",
             "JELLYFIN_PHASE": scenario.phase,
             "JELLYFIN_ADMIN_USERNAME": "administrator",
-            "JELLYFIN_SSO_ENABLED": "true",
-            "JELLYFIN_LDAP_ENABLED": "false",
-            "JELLYFIN_LOGIN_SSO_ENABLED": "true",
+            "JELLYFIN_SSO_ENABLED": str(scenario.sso).lower(),
+            "JELLYFIN_LDAP_PLUGIN_ENABLED": str(scenario.directory).lower(),
+            "JELLYFIN_LOGIN_SSO_ENABLED": str(scenario.sso).lower(),
             "JELLYFIN_LOGIN_FORM_ENABLED": "true",
-            "JELLYFIN_SSO_PLUGIN_MANIFEST": "http://plugins.test/manifest.json",
-            "JELLYFIN_OIDC_ISSUER": "http://auth.test/realms/main",
-            "JELLYFIN_OIDC_CLIENT_ID": "jellyfin",
-            "JELLYFIN_OIDC_ADMIN_ROLE": "jellyfin-administrator",
-            "JELLYFIN_OIDC_ROLE_CLAIM": "roles",
-            "JELLYFIN_OIDC_USERNAME_CLAIM": "preferred_username",
+            "JELLYFIN_SSO_PLUGIN_MANIFEST": MANIFEST,
+            **OIDC,
             "JELLYFIN_OIDC_DISABLE_HTTPS": "true",
+            **(_directory_env(root) if scenario.directory else {}),
         },
         timeout=60,
         check=False,
@@ -237,6 +297,83 @@ class TestConfigureAuthKeepsTheTokenOffArgv(unittest.TestCase):
                         argv for argv in run.argvs if any(path in a for a in argv)
                     ]
                     self.assertEqual(touches[-1][:2], ["container", "exec"])
+
+
+class TestConfigureAuthSetsUpSso(unittest.TestCase):
+    def _phase(self, phase: str, mode: _Mode, refused_url: str = "") -> _Run:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return _run(Path(tmp.name), _Scenario(phase, True, [], [], *mode, refused_url))
+
+    def test_a_refused_sso_setup_stops_the_deploy_while_sso_is_the_only_way_in(
+        self,
+    ) -> None:
+        for (mode, returncode), url in itertools.product(
+            ((NATIVE_APPS_OFF, 1), (NATIVE_APPS_ON, 0)), (SSO_CONFIGURATION, BRANDING)
+        ):
+            with self.subTest(mode=mode, url=url):
+                run = self._phase("configure", mode, url)
+                self.assertEqual(run.returncode, returncode, run.output)
+
+    def test_quotes_and_backslashes_reach_the_server_unchanged(self) -> None:
+        (repositories,) = self._phase("install", NATIVE_APPS_OFF).posted(
+            f"{API}/Repositories"
+        )
+        self.assertEqual([entry["Url"] for entry in repositories], [MANIFEST])
+        run = self._phase("configure", NATIVE_APPS_OFF)
+        (branding,) = run.posted(BRANDING)
+        self.assertIn('action="/sso/OID/start/Keycloak"', branding["LoginDisclaimer"])
+        (settings,) = run.posted(SSO_CONFIGURATION)
+        provider = settings["OidConfigs"]["Keycloak"]
+        self.assertEqual(
+            [
+                provider["OidSecret"],
+                provider["OidEndpoint"],
+                provider["OidClientId"],
+                *provider["AdminRoles"],
+                provider["RoleClaim"],
+                provider["DefaultUsernameClaim"],
+            ],
+            [CLIENT_SECRET, *OIDC.values()],
+        )
+
+
+class TestConfigureAuthInstallsTheDirectoryPlugin(unittest.TestCase):
+    def _deploy(self, mode: _Mode, existing: bool):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        config = root / "config"
+        plugins = config / "plugins"
+        settings = plugins / "configurations" / "LDAP-Auth.xml"
+        plugins.mkdir(parents=True)
+        if existing:
+            settings.parent.mkdir()
+            settings.write_text("<PluginConfiguration/>")
+            for version in ("22.0.0.0", PLUGIN_VERSION):
+                installed = plugins / f"LDAP Authentication_{version}" / PLUGIN_FILE
+                installed.parent.mkdir()
+                installed.write_text("previous")
+        for phase in ("install", "configure"):
+            run = _run(root / phase, _Scenario(phase, True, [], [], *mode), config)
+            self.assertEqual(run.returncode, 0, run.output)
+            yield plugins, settings
+
+    def test_every_phase_leaves_the_plugin_with_the_given_filter(self) -> None:
+        for mode, existing in itertools.product(
+            (NATIVE_APPS_ON, DIRECTORY_ONLY), (False, True)
+        ):
+            with self.subTest(mode=mode, existing=existing):
+                for plugins, settings in self._deploy(mode, existing):
+                    current = plugins / f"LDAP Authentication_{PLUGIN_VERSION}"
+                    self.assertEqual((current / PLUGIN_FILE).read_text(), "current")
+                    written = ET.fromstring(settings.read_text())  # noqa: S314 - written by the script under test
+                    self.assertEqual(
+                        written.findtext("LdapSearchFilter"), SEARCH_FILTER
+                    )
+                    self.assertEqual(
+                        written.findtext("LdapBindPassword"), BIND_PASSWORD
+                    )
 
 
 if __name__ == "__main__":

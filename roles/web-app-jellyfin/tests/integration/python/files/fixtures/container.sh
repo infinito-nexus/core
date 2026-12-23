@@ -5,6 +5,9 @@ record() {
   printf '%s\x1e' "$*" >> "${STUB_LOG}/${file}"
 }
 record argv container "$@"
+if [ "$1" = "cp" ]; then
+  exec cp -r "$2" "${STUB_CONFIG}/${3#*:/config/}"
+fi
 [ "$1" = "exec" ] || exit 0
 shift
 stdin=/dev/null

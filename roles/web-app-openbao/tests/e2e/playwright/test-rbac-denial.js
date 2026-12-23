@@ -35,14 +35,13 @@ test("rbac: an invalid token is refused on a privileged path", async ({ request 
 });
 
 test("metrics: /v1/sys/metrics is not served through the public proxy", async ({ request }) => {
-  const response = await request.get(`${baseUrl}/v1/sys/metrics?format=prometheus`, {
-    failOnStatusCode: false,
-    timeout: resolveTimeout(30_000),
-  });
-  expect(
-    response.status(),
-    `the metrics endpoint must not be publicly readable, got ${response.status()}`,
-  ).not.toBe(200);
+  for (const path of ["/v1/sys/metrics", "/v1/sys/metrics/"]) {
+    const response = await request.get(`${baseUrl}${path}?format=prometheus`, {
+      failOnStatusCode: false,
+      timeout: resolveTimeout(30_000),
+    });
+    expect(response.status(), `the proxy must refuse ${path}`).toBe(403);
+  }
 });
 
 test("rbac: the three RBAC policies exist and are distinct", async ({ request }) => {

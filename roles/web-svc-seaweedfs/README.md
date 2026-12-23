@@ -13,6 +13,7 @@ A single server container runs master, volume, filer, and the S3 gateway in one 
 The role serves one canonical domain:
 
 - `api.seaweedfs.s3.*` is the public S3 endpoint and is reachable without SSO gating.
+  It answers `400` for an object key with a `..` segment, such as `a/../b`, and for a key with a plain backslash ([Refused Paths](../sys-svc-proxy/README.md#refused-paths)).
 
 The browser interfaces for the filer and master are served by [web-app-seaweedfs](../web-app-seaweedfs/), which reaches this role over the shared object-store network.
 A node running this role without the console keeps its object store and its S3 endpoint; it simply has no browser console.

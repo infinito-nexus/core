@@ -15,6 +15,9 @@ SCRIPT = (
     PROJECT_ROOT / "roles" / "web-app-jellyfin" / "files" / "python" / "photo_sync.py"
 )
 PHOTO = bytes([0xFF, 0xD8, 0xFF, 0xE0, 0x80, 0x00])
+LOCAL = "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider"
+SSO = "Jellyfin.Plugin.SSO_Auth.Api.SSOController"
+DIRECTORY = "Jellyfin.Plugin.LDAP_Auth.LdapAuthenticationProviderPlugin"
 
 
 def load_module():
@@ -36,6 +39,24 @@ def member(username, photo):
         "name": "",
         "uuid": "",
         "attributes": {"jpegPhoto": base64.b64encode(photo).decode()},
+    }
+
+
+def account(name, provider):
+    """
+    Args:
+        name: the account name.
+        provider: the authentication provider the account is bound to.
+    """
+    return {
+        "Name": name,
+        "Id": f"id-{name}",
+        "Policy": {
+            "IsAdministrator": False,
+            "EnableAllFolders": True,
+            "AuthenticationProviderId": provider,
+            "PasswordResetProviderId": "reset",
+        },
     }
 
 
@@ -63,6 +84,7 @@ class FakeJellyfin:
     def __init__(self, users):
         self.users = users
         self.uploads = []
+        self.policies = {}
         self.requests = []
         self.argvs = []
 
@@ -74,6 +96,9 @@ class FakeJellyfin:
             body = json.dumps({"AccessToken": "tok"})
         elif request["url"].endswith("/Users"):
             body = json.dumps(self.users)
+        elif request["url"].endswith("/Policy"):
+            self.policies[request["url"].split("/")[-2]] = json.loads(request["data"])
+            body = ""
         else:
             self.uploads.append(
                 (request["url"], request["headers"]["Content-Type"], request["data"])
@@ -97,6 +122,7 @@ class JellyfinPhotoSyncTests(unittest.TestCase):
             "JELLYFIN_API_CLIENT": 'MediaBrowser Client="infinito"',
             "JELLYFIN_ADMIN_USERNAME": "platformadmin",
             "JELLYFIN_ADMIN_PASSWORD": "secret",
+            "JELLYFIN_NATIVE_APPS_OPEN": "false",
         }
 
     def tearDown(self):
@@ -184,6 +210,44 @@ class JellyfinPhotoSyncTests(unittest.TestCase):
             json.loads(jellyfin.requests[0]["data"])["Pw"],
             "secret",
         )
+
+    def test_open_apps_bind_only_the_accounts_sso_created_to_the_directory(self):
+        self.environ["JELLYFIN_NATIVE_APPS_OPEN"] = "true"
+        jellyfin = FakeJellyfin(
+            [
+                account("platformadmin", LOCAL),
+                account("biber", SSO),
+                account("otter", DIRECTORY),
+            ]
+        )
+
+        output = self.run_main(jellyfin, [])
+
+        self.assertEqual(output, ["CHANGED biber native-apps"])
+        self.assertEqual(
+            jellyfin.policies, {"id-biber": account("biber", DIRECTORY)["Policy"]}
+        )
+
+    def test_closed_apps_leave_every_account_on_its_provider(self):
+        jellyfin = FakeJellyfin([account("biber", SSO), account("otter", DIRECTORY)])
+
+        output = self.run_main(jellyfin, [])
+
+        self.assertEqual(output, ["UNCHANGED"])
+        self.assertEqual(jellyfin.policies, {})
+
+    def test_closed_apps_still_receive_the_directory_photo(self):
+        jellyfin = FakeJellyfin([account("biber", SSO)])
+
+        output = self.run_main(jellyfin, [member("biber", PHOTO)])
+
+        self.assertEqual(output, ["CHANGED biber photo"])
+
+    def test_a_run_without_the_native_apps_switch_stops(self):
+        del self.environ["JELLYFIN_NATIVE_APPS_OPEN"]
+
+        with self.assertRaises(KeyError):
+            self.run_main(FakeJellyfin([account("biber", SSO)]), [])
 
     def test_a_refused_call_fails_loudly(self):
         def refused(argv, **kwargs):

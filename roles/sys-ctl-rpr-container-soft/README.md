@@ -16,5 +16,6 @@ The purpose of this role is to provide automated healing for Docker Compose envi
 
 - **Container Health Monitoring:** Detects unhealthy or exited containers.
 - **Automated Recovery:** Restarts failed containers and resolves port binding issues.
+- **Own Stacks Only:** Restarts only projects below `DIR_COMPOSITIONS`. A stack started from anywhere else, such as one of a CI job, is left alone; the container health check still reports it.
 - **Run-once Setup Logic:** Ensures idempotent execution by controlling task flow with internal flags.
 - **System Role Integration:** Seamlessly integrates with Infinito.Nexus system maintenance logic.

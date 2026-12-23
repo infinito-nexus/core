@@ -29,6 +29,8 @@ JELLYFIN_LOGIN_LDAP: "{{ lookup('config', application_id, 'services.jellyfin.log
 JELLYFIN_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.jellyfin.login.method.native.enabled') | bool }}"
 
 JELLYFIN_SSO_PLUGIN_MANIFEST: "{{ lookup('config', application_id, 'addons.sso-authentication.config.manifest') }}"
+JELLYFIN_LDAP_PLUGIN_ENABLED: "{{ lookup('config', application_id, 'addons.ldap-authentication.enabled') | bool }}"
+JELLYFIN_NATIVE_APPS_OPEN: "{{ (JELLYFIN_SSO_ENABLED | bool) and (JELLYFIN_LDAP_PLUGIN_ENABLED | bool) }}"
 JELLYFIN_LDAP_PLUGIN_VERSION: "{{ lookup('config', application_id, 'addons.ldap-authentication.version') }}"
 JELLYFIN_LDAP_PLUGIN_URL: "{{ lookup('config', application_id, 'addons.ldap-authentication.config.url') }}"
 JELLYFIN_LDAP_PLUGIN_MD5: "{{ lookup('config', application_id, 'addons.ldap-authentication.config.md5') }}"
@@ -39,10 +41,12 @@ JELLYFIN_LDAP_BIND_DN: "{{ LDAP.DN.ADMINISTRATOR.DATA }}"
 JELLYFIN_LDAP_BIND_PASSWORD: "{{ LDAP.BIND_CREDENTIAL }}"
 JELLYFIN_LDAP_BASE_DN: "{{ LDAP.DN.OU.USERS }}"
 JELLYFIN_LDAP_UID_ATTR: "{{ LDAP.USER.ATTRIBUTES.ID }}"
-JELLYFIN_LDAP_SEARCH_FILTER: "{{ LDAP.FILTERS.USERS.ALL }}"
+JELLYFIN_LDAP_NATIVE_APPS_FILTER: "({{ LDAP.USER.ATTRIBUTES.MEMBER_OF }}={{ ('cn=' ~ application_id ~ '-native-app-user,' ~ LDAP.DN.OU.ROLES) | ldap_filter_value }})"
+JELLYFIN_LDAP_SEARCH_FILTER: >-
+  {{ '(&' ~ LDAP.FILTERS.USERS.ALL ~ JELLYFIN_LDAP_NATIVE_APPS_FILTER ~ ')' if JELLYFIN_SSO_ENABLED | bool else LDAP.FILTERS.USERS.ALL }}
 JELLYFIN_LDAP_SEARCH_ATTRIBUTES: "{{ [LDAP.USER.ATTRIBUTES.ID, LDAP.USER.ATTRIBUTES.FULLNAME, LDAP.USER.ATTRIBUTES.MAIL, LDAP.USER.ATTRIBUTES.DISPLAY_NAME] | join(',
   ') }}"
-JELLYFIN_LDAP_ADMIN_FILTER: "({{ LDAP.USER.ATTRIBUTES.MEMBER_OF }}=cn={{ application_id }}-administrator,{{ LDAP.DN.OU.ROLES }})"
+JELLYFIN_LDAP_ADMIN_FILTER: "({{ LDAP.USER.ATTRIBUTES.MEMBER_OF }}={{ ('cn=' ~ application_id ~ '-administrator,' ~ LDAP.DN.OU.ROLES) | ldap_filter_value }})"
 JELLYFIN_LDAP_PHOTO_ATTR: "{{ LDAP.USER.ATTRIBUTES.PHOTO }}"
 JELLYFIN_LDAP_PASSWORD_ATTR: "{{ LDAP.USER.ATTRIBUTES.PASSWORD }}"
 

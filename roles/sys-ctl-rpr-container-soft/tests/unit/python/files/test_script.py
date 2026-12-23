@@ -1,6 +1,7 @@
 import tempfile
 import types
 import unittest
+import unittest.mock
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -248,6 +249,79 @@ class TestRepairDockerSoft(unittest.TestCase):
 
         self.assertEqual(errors, 0)
         self.assertFalse([c for c in cmd_log if c.startswith("compose ")])
+
+    def test_a_container_without_labels_is_never_described_in_full(self):
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            return []
+
+        with (
+            unittest.mock.patch.object(self.script, "print_bash", fake_print_bash),
+            self.assertRaises(RuntimeError),
+        ):
+            self.script.get_compose_project_info("app1-web-1")
+
+        self.assertTrue(cmd_log)
+        self.assertEqual([c for c in cmd_log if ".Config.Labels" not in c], [])
+
+    def restarts(self, base: Path, workdir: str) -> list[str]:
+        """
+        Args:
+            base: the base directory handed to the script.
+            workdir: the working directory label of the one failed container.
+
+        Returns:
+            The compose commands the script ran, once it reported no error.
+        """
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if "health=unhealthy" in cmd:
+                return ["app1-web-1"]
+            if "com.docker.compose.project.working_dir" in cmd:
+                return [workdir]
+            if "container inspect" in cmd:
+                return ["app1"]
+            return []
+
+        with (
+            unittest.mock.patch.object(self.script, "print_bash", fake_print_bash),
+            unittest.mock.patch.object(self.script, "log_kill"),
+        ):
+            errors = self.script.main(
+                str(base),
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+            )
+        self.assertEqual(errors, 0)
+        return [c for c in cmd_log if c.startswith("compose ")]
+
+    def test_only_a_project_below_the_base_directory_is_restarted(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root) / "compose"
+            other = Path(root) / "compose-other"
+            nested = base / "app1" / "workspaces" / "team"
+            for directory in (nested, other):
+                directory.mkdir(parents=True)
+            for directory in (base, base / "app1", nested, other):
+                (directory / "compose.yml").write_text("services: {}\n")
+            (base / "linked").symlink_to(other)
+
+            for workdir in (base / "app1", nested):
+                with self.subTest(workdir=workdir):
+                    self.assertEqual(len(self.restarts(base, str(workdir))), 1)
+            for workdir in (
+                str(base),
+                str(other),
+                f"{base}/../compose-other",
+                str(base / "linked"),
+            ):
+                with self.subTest(workdir=workdir):
+                    self.assertEqual(self.restarts(base, workdir), [])
 
 
 if __name__ == "__main__":
