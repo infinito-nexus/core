@@ -148,7 +148,10 @@ python3 -m cli.administration.inventory.mesh \
   it; the hub enables `net.ipv4.ip_forward`, and IPv6 forwarding when one of
   its meshes is `dual`, and forwards between them. On a Docker host whose
   `FORWARD` policy is `DROP`, accept traffic between the mesh interfaces in
-  that chain.
+  that chain. When the hub forwards before Docker creates its networks,
+  Docker leaves that policy at `ACCEPT`, for IPv4 and, on the hub of a `dual`
+  mesh, for IPv6. This role bounds only what enters from a mesh, so filter
+  traffic between the hub's other interfaces yourself.
 - The hub's deploy waits for every spoke that does not roam, a roaming
   spoke's deploy only for the hub. Deploy the hub first.
 - A subnet outside `NETWORK_MESH_POOL` is refused; set the pool in the
