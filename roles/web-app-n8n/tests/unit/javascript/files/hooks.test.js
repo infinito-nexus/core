@@ -34,11 +34,11 @@ function matches(record, where) {
  * @param {object[]} identities the auth_identity rows.
  * @param {object} claims the claims of the forwarded access token.
  * Returns: the response, the next() calls, the account lookups and the users
- * the SSO middleware of hooks.js created, linked and issued a session cookie
- * for one request.
+ * the SSO middleware of hooks.js created (with the password it stored), linked
+ * and issued a session cookie for one request.
  */
 async function signIn(accounts, identities, claims) {
-    const effects = { lookups: 0, created: [], linked: [], cookies: [] }
+    const effects = { lookups: 0, created: [], passwords: [], linked: [], cookies: [] }
     const users = {
         findOne: async ({ where }) => {
             effects.lookups += 1
@@ -46,6 +46,7 @@ async function signIn(accounts, identities, claims) {
         },
         createUserWithProject: async (data) => {
             effects.created.push(data.email)
+            effects.passwords.push(data.password)
             return { user: { id: 'u-new', ...data } }
         },
         save: async () => {}
@@ -68,7 +69,6 @@ async function signIn(accounts, identities, claims) {
         '@n8n/di': { Container: { get: (token) => services.get(token) } },
         '@n8n/backend-common': { Logger: LOGGER },
         '@n8n/db': { AuthIdentityRepository: AUTH_IDENTITIES },
-        bcryptjs: { hash: async () => 'hashed' },
         'router/lib/layer': Layer,
         [path.resolve(path.dirname(N8N), 'auth/jwt')]: {
             issueCookie: (_res, user) => effects.cookies.push(user.id)
@@ -146,6 +146,12 @@ test('a free email address provisions and links a new account', async () => {
     assert.deepEqual(result.created, [ALICE])
     assert.deepEqual(result.linked, [{ userId: 'u-new', providerId: 'kc-alice', providerType: 'oidc' }])
     assert.deepEqual(result.cookies, ['u-new'])
+})
+
+test('a new account stores a text no password can match', async () => {
+    const { passwords } = await signIn([], [], VERIFIED)
+    assert.equal(passwords.length, 1)
+    assert.doesNotMatch(passwords[0], /^\$2[aby]\$/)
 })
 
 test('the account bound to the subject signs in although another account holds the address', async () => {
