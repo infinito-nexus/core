@@ -346,7 +346,7 @@ periodic:
         until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
-redis:
+bbb-redis:
   backup:
     stop_required: false
   image: redis
