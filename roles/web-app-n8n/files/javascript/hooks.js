@@ -46,7 +46,6 @@ module.exports = {
       async function ({ app }, config) {
         const { createRequire } = require('module');
         const { dirname, resolve } = require('path');
-        const { randomBytes } = require('crypto');
         const n8nRequire = createRequire(require.resolve('n8n'));
         const logger = n8nRequire('@n8n/di').Container.get(n8nRequire('@n8n/backend-common').Logger);
 
@@ -59,7 +58,6 @@ module.exports = {
         logger.info(`SSO middleware initializing with header: ${headerName}`);
 
         const Layer = createRequire(n8nRequire.resolve('express'))('router/lib/layer');
-        const { hash } = n8nRequire('bcryptjs');
         const { issueCookie } = require(resolve(dirname(require.resolve('n8n')), 'auth/jwt'));
 
         // Trust the proxy for correct X-Forwarded-* handling and rate limiting
@@ -153,12 +151,10 @@ module.exports = {
             }
 
             if (!user) {
-              const hashed = await hash(randomBytes(16).toString('hex'), 10);
-
               const userData = {
                 email: userEmail,
                 role: { slug: 'global:member' },
-                password: hashed,
+                password: 'single sign-on only',
               };
               if (userFirstName) userData.firstName = userFirstName;
               if (userLastName) userData.lastName = userLastName;

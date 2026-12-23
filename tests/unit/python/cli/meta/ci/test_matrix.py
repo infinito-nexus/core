@@ -1,11 +1,15 @@
 # covers: ansible.cfg meta/categories.yml meta/distros.yml roles/**
 from __future__ import annotations
 
+import io
+import os
 import unittest
 import unittest.mock as mock
+from contextlib import redirect_stdout
 from typing import ClassVar
 
 from cli.meta.ci import matrix
+from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 
 
 def _entry(
@@ -355,6 +359,70 @@ class TestWithDeployedServices(unittest.TestCase):
             [("web-app-a", "svc-db-postgres"), ("web-app-a", "svc-ai-lmstudio")],
         )
         planner.assert_called_once()
+
+
+class TestDroppedRoles(unittest.TestCase):
+    def setUp(self) -> None:
+        stage_roles(self, {"web-app-a": "beta", **OUTSIDE})
+
+    def _printed(self, event: str, *argv: str) -> str:
+        out = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_EVENT_NAME": event}),
+            mock.patch.object(
+                matrix, "build_sweep", return_value=[[{"apps": "web-app-a"}]]
+            ),
+            redirect_stdout(out),
+        ):
+            matrix.main(
+                ["--index", "0", "--sweep", "0", "--lifecycles", DEPLOYED, *argv]
+            )
+        return out.getvalue()
+
+    _MATRIX = '[{"apps": "web-app-a"}]\n'
+    _REFUSED = r"web-app-mirofish \(pre-alpha\).* add pre-alpha to the input lifecycles"
+
+    def test_a_manual_run_aborts_on_a_dropped_priority_role(self) -> None:
+        with self.assertRaisesRegex(SystemExit, self._REFUSED):
+            self._printed(
+                "workflow_dispatch", "--priority", "web-app-a web-app-mirofish"
+            )
+
+    def test_a_manual_run_aborts_on_a_dropped_role_a_person_whitelisted(self) -> None:
+        with self.assertRaisesRegex(SystemExit, self._REFUSED):
+            self._printed(
+                "workflow_dispatch",
+                "--whitelist",
+                "web-app-mirofish",
+                "--named",
+                "web-app-mirofish",
+            )
+
+    def test_a_manual_run_keeps_going_when_the_diff_named_the_role(self) -> None:
+        self.assertEqual(
+            self._printed("workflow_dispatch", "--whitelist", "web-app-mirofish"),
+            self._MATRIX,
+        )
+
+    def test_a_pull_request_keeps_going_without_the_dropped_role(self) -> None:
+        self.assertEqual(
+            self._printed(
+                "pull_request",
+                "--priority",
+                "web-app-mirofish",
+                "--named",
+                "web-app-mirofish",
+            ),
+            self._MATRIX,
+        )
+
+    def test_a_manual_run_keeps_a_role_in_a_deployed_stage(self) -> None:
+        self.assertEqual(
+            self._printed(
+                "workflow_dispatch", "--priority", "web-app-a", "--named", "web-app-a"
+            ),
+            self._MATRIX,
+        )
 
 
 if __name__ == "__main__":
