@@ -1,5 +1,7 @@
 server {
-    listen {{ LIBRETRANSLATE_PORT }};
+{% for target in query('bind_any', application_id, LIBRETRANSLATE_PORT, families=True) %}
+    listen {{ target }};
+{% endfor %}
     client_max_body_size 0;
 
     location / {
