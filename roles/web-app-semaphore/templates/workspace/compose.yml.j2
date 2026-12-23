@@ -59,6 +59,13 @@ services:
   {% set service_name = SEMAPHORE_EGRESS_SERVICE %}
   {{ service_name }}:
     {{ lookup('container_image', application_id, service_name) }}
+    build:
+      context: "{{ SEMAPHORE_EGRESS_BUILD_DIR }}"
+      dockerfile: Dockerfile
+      args:
+        {% for build_arg, build_value in SEMAPHORE_EGRESS_BUILD_ARGS | dictsort %}
+        {{ build_arg }}: "{{ build_value }}"
+        {% endfor %}
     {{ lookup('compose_restart', node_local=True) }}
     {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
     init: true

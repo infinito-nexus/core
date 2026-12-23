@@ -110,6 +110,7 @@ def rotation_role(identity: dict[str, Any]) -> dict[str, Any]:
             OPENBAO_JWT_AUDIENCE="openbao",
             OPENBAO_JWT_TOKEN_TTL={"deploy": "4h"},
             OPENBAO_STORE_CREDENTIALS_ROLE=values["OPENBAO_STORE_CREDENTIALS_ROLE"],
+            OPENBAO_STORE_CREDENTIAL_PATHS=values["OPENBAO_STORE_CREDENTIAL_PATHS"],
             semaphore_store_rotation_identity=identity,
         )
     )

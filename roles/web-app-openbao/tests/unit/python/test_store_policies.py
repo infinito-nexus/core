@@ -5,9 +5,11 @@ import unittest
 from .test_policies import (
     INVITE_METADATA,
     effective,
+    literal_vars,
     own_policy,
     parse,
     planted,
+    provider_paths,
     provision_secrets,
     render,
     template_source,
@@ -86,7 +88,7 @@ ERASURE_PROBES = {
     "platform/metadata/store/directory/": set(),
     "platform/metadata/store/directory/ws-0a/": set(),
     "platform/metadata/store/directory/ws-0a/x": set(),
-    "platform/data/store/directory/ws-0a/x": {"read"},
+    "platform/data/store/directory/ws-0a/x": set(),
 }
 HOSTKEY_METADATA_STANZA = (
     'metadata/store/hostkeys/*" {\n'
@@ -204,6 +206,96 @@ class TestTheWorkspaceKeyRecovery(unittest.TestCase):
             'workspace-keys/*" {\n  capabilities = ["create", "update"]',
         )
         self.assertNotEqual(key_recovery_findings(grants), [])
+
+
+WRITES = {"create", "update", "patch", "delete"}
+
+
+def tenant_reads() -> list[str]:
+    """
+    Returns:
+        Request paths of tenant data in the store's own write scope, of the
+        provision subtree, of every provider's workspace secret, and of another
+        workspace.
+    """
+    tenant = literal_vars()["OPENBAO_TENANT_MOUNT"]
+    return [
+        f"{tenant}/data/ws-0a/x",
+        f"{tenant}/data/ws-0a/ssh",
+        f"{tenant}/data/ws-0a-provision/s3",
+        f"{tenant}/data/ws-0b/x",
+        *(
+            path
+            for provider in provision_secrets()
+            for path in provider_paths(provider, "workspace")
+        ),
+    ]
+
+
+def provision_writes() -> list[str]:
+    """
+    Returns:
+        Request paths below ``<platform>/data/provision/``: every provider's
+        platform secret, the zone token, the transit record and the DNS scope
+        of a workspace.
+    """
+    values = literal_vars()
+    platform = values["OPENBAO_PLATFORM_MOUNT"]
+    prefix = f"{platform}/data/provision/"
+    return [
+        *(
+            path
+            for provider in provision_secrets()
+            for path in provider_paths(provider, "platform")
+            if path.startswith(prefix)
+        ),
+        f"{platform}/data/{values['OPENBAO_ZONE_TOKEN_PATH']}",
+        f"{platform}/data/{values['OPENBAO_TRANSIT_RECORD_PREFIX']}/ws-0a",
+        f"{platform}/data/{values['OPENBAO_DNS_SCOPE_PREFIX']}/ws-0a",
+    ]
+
+
+def denial_findings(store: dict[str, set[str]]) -> list[str]:
+    """
+    Args:
+        store: the capabilities of the store policy per path pattern.
+
+    Returns:
+        Every tenant data path a store token may read and every platform
+        provision path it may write.
+    """
+    findings = [
+        f"{path}: the store may read it"
+        for path in tenant_reads()
+        if "read" in effective(store, path)
+    ]
+    findings.extend(
+        f"{path}: the store may write it"
+        for path in provision_writes()
+        if effective(store, path) & WRITES
+    )
+    return findings
+
+
+class TestTheStoreTokenIsDenied(unittest.TestCase):
+    def test_a_store_token_reads_no_tenant_data_and_writes_no_provision_path(
+        self,
+    ) -> None:
+        self.assertEqual(denial_findings(parse(render("store"))), [])
+
+    def test_control_a_store_that_reads_tenant_data_fails(self) -> None:
+        grants = patched(
+            'data/ws-*" {\n  capabilities = ["create", "update"]',
+            'data/ws-*" {\n  capabilities = ["create", "read", "update"]',
+        )
+        self.assertNotEqual(denial_findings(grants), [])
+
+    def test_control_a_store_that_writes_the_provision_secrets_fails(self) -> None:
+        grants = planted(
+            "store",
+            'path "platform/data/provision/*" {\n  capabilities = ["update"]\n}',
+        )
+        self.assertNotEqual(denial_findings(grants), [])
 
 
 MEMBERS_GRANTS = {"platform/data/store/invites/*": {"read"}}

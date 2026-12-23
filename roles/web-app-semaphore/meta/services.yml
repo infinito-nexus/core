@@ -390,8 +390,9 @@ export-runner:
   pids_limit: 512
 
 egress:
-  image: ubuntu/squid
-  version: "6.6-24.04_beta"
+  image: ubuntu
+  version: "24.04"
+  custom: semaphore_egress
   stack_host: true
   name: semaphore-egress
   ports:
