@@ -4,6 +4,7 @@ import importlib
 import json
 import os
 import shutil
+import socket
 import sys
 import threading
 import unittest
@@ -66,6 +67,27 @@ class TestServer(unittest.TestCase):
         body = response.read().decode("utf-8")
         connection.close()
         return response.status, response.getheader("Location"), body
+
+    def _bound(self, host):
+        httpd = server.DocsServer(
+            host, 0, partial(server.DocsHandler, library=self.library)
+        )
+        self.addCleanup(httpd.server_close)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        connection = HTTPConnection("127.0.0.1", httpd.server_address[1], timeout=5)
+        self.addCleanup(connection.close)
+        connection.request("GET", "/latest/")
+        self.assertEqual(connection.getresponse().status, 200)
+        return httpd.socket
+
+    def test_the_ipv6_wildcard_serves_ipv4_on_the_same_socket(self) -> None:
+        bound = self._bound("::")
+        self.assertEqual(bound.family, socket.AF_INET6)
+        self.assertEqual(bound.getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY), 0)
+
+    def test_without_a_host_the_server_stays_on_ipv4(self) -> None:
+        self.assertEqual(self._bound("").family, socket.AF_INET)
 
     def test_root_redirects_to_the_latest_commit(self) -> None:
         self.assertEqual(self._request("/")[:2], (302, "/latest/"))
