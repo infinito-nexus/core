@@ -16,7 +16,7 @@
 {% if lookup('container_dns') %}
   "dns": {{ lookup('container_dns') | to_json }},
 {% endif %}
-  "dns-search": ["{{ DOMAIN_PRIMARY }}"],
+  "dns-search": ["{{ '.' if SYS_SVC_CONTAINER_IPV6 | bool else DOMAIN_PRIMARY }}"],
   "dns-opts": ["ndots:0"],
   "default-address-pools": {{ SYS_SVC_CONTAINER_ADDRESS_POOLS | tojson }},
 {% if SYS_SVC_CONTAINER_IPV6 | bool %}
