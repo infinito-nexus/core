@@ -1,3 +1,4 @@
+import re
 import tempfile
 import types
 import unittest
@@ -96,13 +97,9 @@ class TestRepairDockerSoft(unittest.TestCase):
         def fake_print_bash(cmd):
             cmd_log.append(cmd)
 
-            if cmd.startswith(
-                "container ps --filter label=com.docker.compose.project --filter health=unhealthy"
-            ):
+            if "--filter health=unhealthy" in cmd:
                 return ["app1-web-1", "db-1"]
-            if cmd.startswith(
-                "container ps --filter label=com.docker.compose.project --filter status=exited"
-            ):
+            if "--filter status=exited" in cmd:
                 return ["app1-worker-1"]
 
             if cmd.startswith(
@@ -249,6 +246,79 @@ class TestRepairDockerSoft(unittest.TestCase):
 
         self.assertEqual(errors, 0)
         self.assertFalse([c for c in cmd_log if c.startswith("compose ")])
+
+
+class TestCommandStatus(unittest.TestCase):
+    def test_a_command_killed_by_a_signal_is_a_failure(self):
+        script = load_script_module()
+        killed = mock.Mock(returncode=-9)
+        killed.communicate.return_value = (b"", b"")
+
+        with (
+            mock.patch.object(script.subprocess, "Popen", return_value=killed),
+            self.assertRaises(RuntimeError),
+        ):
+            script.bash("compose restart")
+
+
+class TestSwarmTask(unittest.TestCase):
+    def _repair(self, labels):
+        """
+        Args:
+            labels: the labels of the one container that exited with an error.
+
+        Returns:
+            The exit code of a repair on that node, and the compose commands
+            it ran.
+        """
+        script = load_script_module()
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if cmd.startswith("container ps"):
+                listed = set(re.findall(r"label=(\S+)", cmd)) <= set(labels)
+                if "status=exited" in cmd and listed:
+                    return ["app1_web.1.x2c\tExited (137) 12 minutes ago"]
+                return []
+            if cmd.startswith("container inspect"):
+                return [
+                    labels.get(key, "") for key in re.findall(r'Labels "(\S+)"', cmd)
+                ]
+            return []
+
+        with (
+            mock.patch.object(script, "print_bash", fake_print_bash),
+            mock.patch.object(
+                script.os.path, "isfile", lambda path: path == "/BASE/app1/compose.yml"
+            ),
+        ):
+            code = script.main(
+                "/BASE",
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+            )
+        return code, [cmd for cmd in cmd_log if cmd.startswith("compose ")]
+
+    def test_a_dead_task_of_an_image_compose_built_is_left_to_the_swarm(self):
+        code, commands = self._repair({"com.docker.compose.project": "app1"})
+
+        self.assertEqual(code, 0)
+        self.assertEqual(commands, [])
+
+    def test_a_dead_container_compose_started_is_restarted(self):
+        code, commands = self._repair(
+            {
+                "com.docker.compose.project": "app1",
+                "com.docker.compose.project.working_dir": "/BASE/app1",
+            }
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            commands, ['compose --chdir "/BASE/app1" --project "app1" restart']
+        )
 
 
 class TestPortConflict(unittest.TestCase):

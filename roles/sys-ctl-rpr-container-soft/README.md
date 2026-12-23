@@ -16,6 +16,6 @@ The purpose of this role is to provide automated healing for Docker Compose envi
 
 - **Container Health Monitoring:** Detects unhealthy or exited containers.
 - **Automated Recovery:** Restarts failed containers and resolves port binding issues.
-- **Swarm Nodes:** Repairs the Compose projects that run beside the swarm, such as those of roles with `compose_mode_force: compose`; the swarm replaces its own tasks. A port conflict there leaves the project as it is and fails the unit, because a restart of Docker would stop every task on the node.
+- **Swarm Nodes:** Repairs the Compose projects that run beside the swarm, such as those of roles with `compose_mode_force: compose`; the swarm replaces its own tasks. The role tells them apart by the label `com.docker.compose.project.working_dir`, which Compose sets when it starts a container. The project label is also part of every image Compose built, so swarm tasks carry it too. A port conflict there leaves the project as it is and fails the unit, because a restart of Docker would stop every task on the node.
 - **Run-once Setup Logic:** Ensures idempotent execution by controlling task flow with internal flags.
 - **System Role Integration:** Seamlessly integrates with Infinito.Nexus system maintenance logic.
