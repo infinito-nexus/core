@@ -1,7 +1,7 @@
 # The gate every entry point passes before it spends a runner on anything else.
 # What it checks depends on the event and on the inputs it is handed, not on
-# which workflow called it: a pull request gets its branch prefix and its merge
-# base asserted, a run that carries a selection gets that selection checked
+# which workflow called it: a pull request gets its branch prefix and, unless it
+# is a draft, its merge base asserted, a run that carries a selection gets that selection checked
 # against the branch it would deploy from, and a fork PR waits here for the
 # privileged run's images. Nothing downstream may start before this is green,
 # so a refusal fails the whole run instead of surfacing as one red job beside a
@@ -151,7 +151,7 @@ jobs:
         run: ./scripts/meta/resolve/pr/branch_prefix.sh
 
       - name: 🔀 Assert the event's base commit is merged into the PR head
-        if: ${{ github.event_name == 'pull_request' && inputs.pr_scope != '' }}
+        if: ${{ github.event_name == 'pull_request' && inputs.pr_scope != '' && !github.event.pull_request.draft }}
         working-directory: pr-head
         env:
           INFINITO_MAIN_REMOTE: origin
