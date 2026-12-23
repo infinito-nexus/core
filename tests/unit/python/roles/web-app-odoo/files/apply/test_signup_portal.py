@@ -81,7 +81,7 @@ class TestSignupPortal(unittest.TestCase):
         }
         parameters = MagicMock(name="ir.config_parameter")
         parameters.sudo.return_value = parameters
-        parameters.get_param.side_effect = lambda key: (
+        parameters.get_str.side_effect = lambda key: (
             "1" if marker and key == MARKER else False
         )
         rbac = MagicMock(name="infinito.rbac")
@@ -110,7 +110,7 @@ class TestSignupPortal(unittest.TestCase):
             Records(["portal", "internal"]),
             Records(["portal"]),
         )
-        parameters.set_param.assert_called_once_with(MARKER, "1")
+        parameters.set_str.assert_called_once_with(MARKER, "1")
         env.cr.commit.assert_called_once_with()
         self.assertEqual(lines, ["portal=biber", "SIGNUP_PORTAL_CHANGED"])
 
@@ -136,7 +136,7 @@ class TestSignupPortal(unittest.TestCase):
         )
 
         rbac._apply.assert_not_called()
-        parameters.set_param.assert_called_once_with(MARKER, "1")
+        parameters.set_str.assert_called_once_with(MARKER, "1")
         self.assertEqual(lines, ["SIGNUP_PORTAL_UNCHANGED"])
 
     def test_a_set_marker_leaves_every_user_alone(self) -> None:
@@ -144,7 +144,7 @@ class TestSignupPortal(unittest.TestCase):
 
         self.assertEqual(users.domains, [])
         rbac._apply.assert_not_called()
-        parameters.set_param.assert_not_called()
+        parameters.set_str.assert_not_called()
         env.cr.commit.assert_not_called()
         self.assertEqual(lines, ["SIGNUP_PORTAL_UNCHANGED"])
 

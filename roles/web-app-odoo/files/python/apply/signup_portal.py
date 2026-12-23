@@ -14,7 +14,7 @@ MARKER = "infinito.rbac.signup_portal_reconciled"
 
 parameters = env["ir.config_parameter"].sudo()
 moved = env["res.users"]
-if not parameters.get_param(MARKER):
+if not parameters.get_str(MARKER):
     portal = env.ref("base.group_portal")
     internal = env.ref("base.group_user")
     rbac = env["infinito.rbac"]
@@ -34,7 +34,7 @@ if not parameters.get_param(MARKER):
         rbac._apply(user, portal | internal, portal)
         print(f"portal={user.login}")
         moved |= user
-    parameters.set_param(MARKER, "1")
+    parameters.set_str(MARKER, "1")
     env.cr.commit()
 
 print("SIGNUP_PORTAL_CHANGED" if moved else "SIGNUP_PORTAL_UNCHANGED")

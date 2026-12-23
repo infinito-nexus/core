@@ -29,8 +29,8 @@ env = globals()["env"]
 state = os.environ["ODOO_2FA_STATE"]
 policy = os.environ["ODOO_2FA_POLICY"]
 parameters = env["ir.config_parameter"].sudo()
-current = parameters.get_param(KEY) or False
-marker = parameters.get_param(OWNER) or False
+current = parameters.get_str(KEY) or False
+marker = parameters.get_str(OWNER) or False
 owned = bool(marker) and current == policy
 prior = False if marker in (False, PRIOR_NONE) else marker
 
@@ -60,10 +60,9 @@ else:
     wanted, mark = current, False
 
 if wanted != current or mark != marker:
-    parameters.set_param(KEY, wanted)
-    parameters.set_param(OWNER, mark)
+    parameters.set_str(KEY, wanted)
+    parameters.set_str(OWNER, mark)
     env.cr.commit()
-    env.registry.signal_changes()
     print("TWO_FACTOR_POLICY_CHANGED")
 else:
     print("TWO_FACTOR_POLICY_UNCHANGED")
