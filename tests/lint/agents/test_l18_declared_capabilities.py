@@ -45,7 +45,9 @@ def check(agents_dir: Path) -> list[str]:
 
 
 def role_logic_files() -> Iterator[tuple[str, str]]:
-    for path, text in iter_project_files_with_content(extensions=ROLE_LOGIC_SUFFIXES):
+    for path, text in iter_project_files_with_content(
+        extensions=ROLE_LOGIC_SUFFIXES, exclude_tests=True
+    ):
         relative = Path(path).relative_to(PROJECT_ROOT)
         if relative.parts[0] in ROLE_LOGIC:
             yield str(relative), text

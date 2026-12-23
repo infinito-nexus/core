@@ -14,7 +14,7 @@
 #   cache_pin_install_map DIR TARGET: copies the map of DIR onto TARGET in place, on the inode the frontend bind-mounts, ignoring SIGINT, SIGTERM, SIGHUP and SIGQUIT meanwhile, and leaves it read-only.
 
 CACHE_PIN_MAP="compose/package-cache-frontend/upstreams.conf"
-CACHE_PIN_EXCLUDES=(":(exclude)locale" ":(exclude)tests" ":(exclude)docs")
+CACHE_PIN_EXCLUDES=(":(exclude)locale" ":(exclude)tests" ":(exclude,glob)roles/*/tests/**" ":(exclude)docs")
 CACHE_PIN_MOUNT_TARGET="/etc/nginx/conf.d/upstreams.conf"
 
 cache_pin_root() {

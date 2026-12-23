@@ -17,7 +17,7 @@ The store's requirement 062 (`infinito-nexus/gui: docs/requirements/062-slim-sto
 - It serves both platform projects: app control (`SEMAPHORE_PROJECT_NAME`, `vars/main.yml`) and the foreign-server deploy (`SEMAPHORE_DEPLOY_PROJECT_NAME`, `vars/main.yml`), whose deploy key logs in as `root` (`vars/main.yml`).
 - `ansible.cfg` keeps SSH masters alive for 120 s under `~/.ssh` and accepts unknown host keys (`StrictHostKeyChecking=accept-new`).
 - The deploy reaches the Semaphore API with a 30-minute admin token it mints by SQL and revokes afterwards (`prepare.sql.j2`, `vars/main.yml`, `roles/web-app-semaphore/tasks/utils/project/converge.yml`). No admin token outlives a deploy.
-- [test_runner_isolation.py](../../tests/unit/python/roles/web-app-semaphore/test_runner_isolation.py) already holds the runner to remote execution, a token-only mount, a non-root user and an env file without keys.
+- [test_runner_isolation.py](../../roles/web-app-semaphore/tests/unit/python/test_runner_isolation.py) already holds the runner to remote execution, a token-only mount, a non-root user and an env file without keys.
 
 ### Semaphore OSS v2.20.24
 
@@ -144,7 +144,7 @@ Rejected:
 
 ### Egress
 
-- [ ] From a workspace task, a listed target answers on its port and an unlisted public address is refused (`workspace egress: only the listed targets answer` in `test-workspace-runners.js`), and the proxy log names the refused target (the CLI test [files/test/test.sh](../../roles/web-app-semaphore/files/test/test.sh) on the stack host, which reads the journal of the egress containers through `egress_log.py`, which judges the CONNECTs to that target alone and reports a boot without one as NOT RUN, never as a pass; `tests/unit/python/roles/web-app-semaphore/files/test_egress_log.py` with its negative controls).
+- [ ] From a workspace task, a listed target answers on its port and an unlisted public address is refused (`workspace egress: only the listed targets answer` in `test-workspace-runners.js`), and the proxy log names the refused target (the CLI test [files/test/test.sh](../../roles/web-app-semaphore/tests/e2e/cli/test.sh) on the stack host, which reads the journal of the egress containers through `egress_log.py`, which judges the CONNECTs to that target alone and reports a boot without one as NOT RUN, never as a pass; `tests/unit/python/roles/web-app-semaphore/files/test_egress_log.py` with its negative controls).
 - [ ] From a workspace task, `169.254.169.254`, the host gateway address and the host's own addresses are unreachable through the proxy and without it (`workspace egress: metadata address and host gateway stay closed` in `test-workspace-runners.js`).
 - [x] A listed target name that later resolves to another address is still reached at the address pinned at `apply`, and a name that resolves to a refused range is refused at `apply` (`test_apply_pins_target_addresses` and `test_apply_refuses_a_target_in_a_closed_range` in `tests/unit/python/roles/web-app-semaphore/test_workspace_egress.py`).
 

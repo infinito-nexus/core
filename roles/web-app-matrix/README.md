@@ -147,7 +147,7 @@ jitsi role stays off, unshared means MDAD raises web, prosody, jicofo and jvb
 inside the runner container and owns the client config itself. The unshared
 branch serves on `matrix_server_fqn_jitsi`, which needs a routed domain before
 it is reachable from outside the runner. Per-addon specs live under
-`files/playwright/addons/`.
+`tests/e2e/playwright/addons/`.
 
 `services.matrix.plugins.hookshot` follows the deployment of the partners its
 connection addons bind, so the bridge comes up wherever `web-app-gitlab` or
@@ -206,7 +206,7 @@ In addition to the persona and CSP specs:
 
 ## LDAP coverage
 
-With `ldap` on and `sso` off, [`files/playwright/test-rbac-profile.js`](./files/playwright/test-rbac-profile.js) signs `biber` in through the Synapse LDAP auth provider and asserts the display name from the directory full name. The administrator persona is the Synapse administrator that [`tasks/flavor/compose/utils/stack_host_provisioning.yml`](./tasks/flavor/compose/utils/stack_host_provisioning.yml) registers natively with `register_new_matrix_user -a`. An administrator sign-in through the LDAP auth provider is a follow-up.
+With `ldap` on and `sso` off, [`tests/e2e/playwright/test-rbac-profile.js`](./tests/e2e/playwright/test-rbac-profile.js) signs `biber` in through the Synapse LDAP auth provider and asserts the display name from the directory full name. The administrator persona is the Synapse administrator that [`tasks/flavor/compose/utils/stack_host_provisioning.yml`](./tasks/flavor/compose/utils/stack_host_provisioning.yml) registers natively with `register_new_matrix_user -a`. An administrator sign-in through the LDAP auth provider is a follow-up.
 
 ## Further Resources
 

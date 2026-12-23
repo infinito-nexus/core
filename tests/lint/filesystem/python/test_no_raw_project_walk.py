@@ -16,7 +16,8 @@ See ``agents/skills/i8-test/SKILL.md`` for the full rule.
 
 Detection
 =========
-AST-walks every ``.py`` file under ``tests/`` and flags call
+AST-walks every ``.py`` file that is a test by
+:func:`utils.tests.layout.is_static_test_path` and flags call
 expressions matching the forbidden shapes:
 
 * ``<x>.rglob(...)``  — Path/PurePath recursive glob
@@ -55,11 +56,11 @@ from pathlib import Path
 
 from utils.annotations.suppress import suppressed_line_numbers
 from utils.cache.files import iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
 _RULE = "project-walk"
-_TESTS_PREFIX = "tests/"
 
 
 @dataclass(frozen=True)
@@ -165,7 +166,7 @@ class TestNoRawProjectWalk(unittest.TestCase):
         findings: list[Finding] = []
         for path_str in iter_project_files(extensions=(".py",)):
             rel = Path(path_str).relative_to(repo_root).as_posix()
-            if not rel.startswith(_TESTS_PREFIX):
+            if not is_static_test_path(rel):
                 continue
             findings.extend(_scan_file(Path(path_str)))
 

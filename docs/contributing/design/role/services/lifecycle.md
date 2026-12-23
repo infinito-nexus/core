@@ -58,8 +58,8 @@ The role deploys end-to-end on the project's reference distribution and somethin
 A role tagged `alpha`:
 
 - MUST deploy cleanly via `make compose-deploy mode=reinstall` against the reference distribution.
-- As a web role, MUST ship `templates/playwright.env.j2` and `files/playwright/playwright.spec.js`, with at least one test that covers the role's canonical landing surface and asserts on it with `expect`.
-- As a backend role, MUST ship `templates/test.env.j2` and `files/test/test.sh`, the CLI test [test-e2e-cli](../../../../../roles/test-e2e-cli/) renders and runs. The minimum is a base test: the role's systemd units are active, its containers are running, or its binary answers `--version`.
+- As a web role, MUST ship `templates/playwright.env.j2` and `tests/e2e/playwright/playwright.spec.js`, with at least one test that covers the role's canonical landing surface and asserts on it with `expect`.
+- As a backend role, MUST ship `templates/test.env.j2` and `tests/e2e/cli/test.sh`, the CLI test [test-e2e-cli](../../../../../roles/test-e2e-cli/) renders and runs. The minimum is a base test: the role's systemd units are active, its containers are running, or its binary answers `--version`.
 - MUST be exercised by the matrix-deploy on every run outside upstream `main` under the default envelope; upstream `main` deploys only the production stages by default.
 - MAY have known minor issues documented in its `README.md` or in an open issue.
 
@@ -165,15 +165,15 @@ The counted runs are the last N completed runs on upstream `main` that deployed 
 | Applies to | Criterion | Met when |
 |---|---|---|
 | all | `deploy` | The role's dedicated (compose or host) deploy job passed in every counted run. |
-| web | `playwright` | `templates/playwright.env.j2` and `files/playwright/playwright.spec.js` exist, and a `test(` call in the spec or in a module beside it below `files/playwright/` holds an `expect(` call in its own body. The check reads the source textually: string literals and comments are skipped, and an assertion only a helper makes does not count. |
-| backend | `cli` | `templates/test.env.j2` and `files/test/test.sh` exist, the CLI test [test-e2e-cli](../../../../../roles/test-e2e-cli/) renders and runs. The minimum is a base test: the role's systemd units are active, its containers are running, or its binary answers `--version`. |
+| web | `playwright` | `templates/playwright.env.j2` and `tests/e2e/playwright/playwright.spec.js` exist, and a `test(` call in the spec or in a module beside it below `tests/e2e/playwright/` holds an `expect(` call in its own body. The check reads the source textually: string literals and comments are skipped, and an assertion only a helper makes does not count. |
+| backend | `cli` | `templates/test.env.j2` and `tests/e2e/cli/test.sh` exist, the CLI test [test-e2e-cli](../../../../../roles/test-e2e-cli/) renders and runs. The minimum is a base test: the role's systemd units are active, its containers are running, or its binary answers `--version`. |
 
 ### beta 🌿: its contract works with its neighbours
 
 | Applies to | Criterion | Met when |
 |---|---|---|
 | all | alpha | Every alpha criterion holds. |
-| all | `integrations` | Every top-level `meta/services.yml` entry gated on `'<peer>' in group_names` is exercised by a test whose owner passed its counted runs. A test of the role counts when its Playwright spec gates on the key (`isServiceEnabled("<key>")` or its `<KEY>_SERVICE_ENABLED` flag) or its CLI test (`templates/test.env.j2` or `files/test/*.sh`) names that flag. A consumer test of the providing peer counts when the peer's `templates/playwright.env.j2` or `templates/test.env.j2` carries a `roles_with_service` consumer manifest for the key, or a spec or CLI script of the peer names the role. Integrations of backend services (email, ldap, seaweedfs, tor) are proven the same way, by a consumer test of the providing role, for example the CLI test of `svc-db-openldap` checking every LDAP consumer. Entries marked `# nocheck: playwright-service-flag`, the guide key and the semaphore key are no integration of the role's own contract. |
+| all | `integrations` | Every top-level `meta/services.yml` entry gated on `'<peer>' in group_names` is exercised by a test whose owner passed its counted runs. A test of the role counts when its Playwright spec gates on the key (`isServiceEnabled("<key>")` or its `<KEY>_SERVICE_ENABLED` flag) or its CLI test (`templates/test.env.j2` or `tests/e2e/cli/*.sh`) names that flag. A consumer test of the providing peer counts when the peer's `templates/playwright.env.j2` or `templates/test.env.j2` carries a `roles_with_service` consumer manifest for the key, or a spec or CLI script of the peer names the role. Integrations of backend services (email, ldap, seaweedfs, tor) are proven the same way, by a consumer test of the providing role, for example the CLI test of `svc-db-openldap` checking every LDAP consumer. Entries marked `# nocheck: playwright-service-flag`, the guide key and the semaphore key are no integration of the role's own contract. |
 | all | `readme` | The `README.md` carries no banner line `> **Known broken.**`. |
 | web | `sso` | An `sso` entry with flavor `oidc` or `oauth2` is on by default against `web-app-keycloak`, else an `ldap` entry against `svc-db-openldap`, else the `README.md` carries the banner line `> **No single sign-on.**` stating that upstream ships neither adapter. |
 

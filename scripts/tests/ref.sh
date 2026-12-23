@@ -33,4 +33,4 @@ cleanup() {
 trap cleanup EXIT
 
 git worktree add --detach "${_worktree}" "${ref}"
-PYTHONPATH="${_worktree}" "${PYTHON}" -m pytest "${_worktree}/${test}" -q
+(cd "${_worktree}" && PYTHONPATH="${_worktree}" "${PYTHON}" -m pytest "${test}" -q)

@@ -61,7 +61,7 @@ Role-level extensions are declared in `meta/addons/`, one file per addon:
 |-------|-----------|---------------|---------|
 | `taiga-contrib-oidc-auth` | `plugin` | enabled whenever the `sso` service is present (`web-app-keycloak` co-deployed) | `sso` → `web-app-keycloak` |
 
-The plugin is built into the custom `taiga-front` image and pip-installed into the backend from the git ref pinned in [`meta/services.yml`](./meta/services.yml) under `sso.oidc`, so its enablement derives directly from the `sso` service flag. Coupling is asserted by [files/playwright/addons/taiga-contrib-oidc-auth.spec.js](./files/playwright/addons/taiga-contrib-oidc-auth.spec.js).
+The plugin is built into the custom `taiga-front` image and pip-installed into the backend from the git ref pinned in [`meta/services.yml`](./meta/services.yml) under `sso.oidc`, so its enablement derives directly from the `sso` service flag. Coupling is asserted by [tests/e2e/playwright/addons/taiga-contrib-oidc-auth.spec.js](./tests/e2e/playwright/addons/taiga-contrib-oidc-auth.spec.js).
 
 ---
 
@@ -72,5 +72,5 @@ The plugin is built into the custom `taiga-front` image and pip-installed into t
 
 ## Persona contract opt-outs
 
-Taiga redirects `/` to the public `/discover` showcase, which renders a bare Login link but not the OIDC entry point; only `/login` binds the SSO directive (see the note in [`files/playwright/_shared.js`](./files/playwright/_shared.js)). The shared personas always enter at the site root, so they can never reach Taiga's SSO button.
+Taiga redirects `/` to the public `/discover` showcase, which renders a bare Login link but not the OIDC entry point; only `/login` binds the SSO directive (see the note in [`tests/e2e/playwright/_shared.js`](./tests/e2e/playwright/_shared.js)). The shared personas always enter at the site root, so they can never reach Taiga's SSO button.
 Taiga's AngularJS shell additionally exposes logout only through `ng-click` / `tg-nav` / `ui-sref` directives, which the generic in-app logout helper cannot activate. [`templates/playwright.env.j2`](./templates/playwright.env.j2) therefore declares `PERSONA_BIBER_BLOCKED=true` and `PERSONA_ADMINISTRATOR_BLOCKED=true`; the equivalent journeys are driven by the role-local `test-login-oidc.js` and `test-login-native.js` specs, which enter at `/login` and log out through Taiga's own control.

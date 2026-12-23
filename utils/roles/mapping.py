@@ -192,7 +192,7 @@ ROLE_FILE_META_TESTS = "meta/tests.yml"
 
 ROLE_DIR_META_ADDONS = "meta/addons"
 
-ROLE_FILE_PLAYWRIGHT_SPEC = "files/playwright/playwright.spec.js"
+ROLE_FILE_PLAYWRIGHT_SPEC = "tests/e2e/playwright/playwright.spec.js"
 
 
 ROLE_FILES: dict[str, dict[str, object]] = {
@@ -411,7 +411,7 @@ ROLE_FILES: dict[str, dict[str, object]] = {
         "description": (
             "E2E Playwright spec staged by the test-e2e-playwright role. "
             "Companion `.js` helpers MAY live alongside under "
-            "``files/playwright/`` and are staged into the same tests "
+            "``tests/e2e/playwright/`` and are staged into the same tests "
             "directory automatically."
         ),
         "types": [
