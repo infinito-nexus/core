@@ -19,9 +19,10 @@ _spec = importlib.util.spec_from_file_location(
 daemon_config = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(daemon_config)
 
-_MANAGED = load_yaml_str(read_text(str(_ROLE / ROLE_FILE_VARS_MAIN)))[
-    "SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS"
-]
+_VARS = load_yaml_str(read_text(str(_ROLE / ROLE_FILE_VARS_MAIN)))
+_MANAGED = _VARS["SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS"]
+_BACKEND = "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND"
+_BACKEND_BY_OS_FAMILY = "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY"
 _DOCKER_LOG_LABEL = load_yaml_str(
     read_text(str(Path(PROJECT_ROOT) / "group_vars" / "all" / "22_logging.yml"))
 )["DOCKER_LOG_LABEL"]
@@ -74,9 +75,7 @@ def _render(**overrides):
         "swarm": {"registry": {"host": "registry.infinito.test", "port": 5000}},
         "groups": {"svc-registry-cache": ["cache.infinito.test"]},
         "ansible_facts": {"os_family": "Archlinux"},
-        "SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY": {
-            "Archlinux": "nftables"
-        },
+        _BACKEND_BY_OS_FAMILY: _VARS[_BACKEND_BY_OS_FAMILY],
         "SYS_SVC_CONTAINER_IPV6": True,
         "SYS_SVC_CONTAINER_ADDRESS_POOLS": _POOLS_IPV4 + _POOLS_IPV6,
         "sys_svc_container_kvm": _shim(True),
@@ -88,6 +87,7 @@ def _render(**overrides):
     mode = variables["DEPLOYMENT_MODE"]
     variables["IS_COMPOSE_MODE"] = mode == "compose"
     variables["IS_SWARM_MODE"] = mode == "swarm"
+    variables[_BACKEND] = env.from_string(_VARS[_BACKEND]).render(variables)
     return json.loads(env.get_template("daemon.json.j2").render(variables))
 
 
@@ -106,6 +106,19 @@ class TestManagedKeys(unittest.TestCase):
     def test_every_key_the_template_writes_names_its_flag(self):
         written = set(_BARE_COMPOSE) | set(_BARE_SWARM_WORKER) | set(_DOCKER_IN_DOCKER)
         self.assertEqual(sorted(written), sorted(daemon_config.DAEMON_FLAGS))
+
+
+class TestFirewallBackend(unittest.TestCase):
+    def test_only_arch_in_a_compose_container_runs_nftables(self):
+        self.assertEqual("nftables", _DOCKER_IN_DOCKER["firewall-backend"])
+        for overrides in (
+            {"DEPLOYMENT_MODE": "swarm"},
+            {"ansible_facts": {"os_family": "Debian"}},
+        ):
+            with self.subTest(overrides=overrides):
+                self.assertNotIn(
+                    "firewall-backend", _render(DOCKER_IN_CONTAINER=True, **overrides)
+                )
 
 
 class TestParsed(unittest.TestCase):
