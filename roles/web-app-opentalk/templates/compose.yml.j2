@@ -44,7 +44,12 @@
     {{ lookup('compose_only', 'container_name', OPENTALK_RABBIT_CONTAINER) }}
     {{ lookup('compose_restart') }}
     environment: # nocheck: compose-environment-from-env-file rabbit includes deploy.yml.j2 only, so it has no env_file; env.j2 would drop this key here and add it to opentalk and controller
+      {% if ':' in lookup('bind_any', application_id) %}
+      RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit consumer_timeout 30000 -proto_dist inet6_tcp"
+      RABBITMQ_CTL_ERL_ARGS: "-proto_dist inet6_tcp"
+      {% else %}
       RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: "-rabbit consumer_timeout 30000"
+      {% endif %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
