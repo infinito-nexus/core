@@ -10,8 +10,7 @@ a virtual name its index does not list. Any other probe that cannot reach
 its index leaves availability unknown, which fails the test as well,
 because a run that verified nothing must not report green. Ubuntu's index
 is read from the first mirror of INFINITO_APT_UBUNTU_MIRRORS that serves
-every pocket, in declared order; Arch's from the first of ARCH_MIRRORS that
-serves every repo database.
+every pocket, in declared order.
 """
 
 from __future__ import annotations
