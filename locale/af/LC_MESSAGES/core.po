@@ -1061,6 +1061,10 @@ msgctxt "rbac:web-app-funkwhale:settings-manager:description"
 msgid "Funkwhale settings manager (edits the instance settings)"
 msgstr ""
 
+msgctxt "role:web-app-romm:description"
+msgid "Game library that shows the own retro games with pictures and plays them in the browser"
+msgstr ""
+
 msgctxt "menu:Leisure:description"
 msgid "Gaming platforms and entertainment applications."
 msgstr ""
@@ -1845,6 +1849,10 @@ msgctxt "menu:Commerce:description"
 msgid "Platforms for building and managing online shops, product catalogs, and digital sales channels, including payment, inventory, and customer features."
 msgstr ""
 
+msgctxt "rbac:web-app-romm:editor:description"
+msgid "Plays, and also edits, matches and deletes games, platforms and pictures; uploads when the operator allows it"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "logout:keep_closed"
 msgid "Please do not close this page yet."
@@ -2154,6 +2162,10 @@ msgstr "Gescheduled systemd dierekte en tijdstipp vir rebalansering van Btrfs be
 msgctxt "role:sys-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
 msgstr "Geplande systemd-timer-opdracht wat SSL/TLS-sertificates van Let's Encrypt verrijf via Certbot en herlaad NGINX na"
+
+msgctxt "rbac:web-app-romm:player:description"
+msgid "Sees the game library, plays in the browser and keeps own saves"
+msgstr ""
 
 msgctxt "role:svc-ai-freellmapi:description"
 msgid "Selectable FreeLLMAPI gateway for provider routing with OpenAI and Anthropic compatible APIs"

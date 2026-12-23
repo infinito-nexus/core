@@ -341,6 +341,32 @@ class TestClone(LibraryFixture):
         self.assertEqual(shelf.refs()[0], _git(self.repo, "rev-parse", "HEAD"))
         self.assertFalse(shelf.mirror.with_name("repo.git.partial").exists())
 
+    def test_the_mirror_takes_the_default_branch_and_every_tag_alone(self) -> None:
+        _git(self.repo, "checkout", "-q", "-b", "hotfix", "v1.0.0")
+        _commit(self.repo, "patch", "v1.0.1")
+        _git(self.repo, "update-ref", "refs/pull/1/head", "HEAD")
+        _git(self.repo, "checkout", "-q", "main")
+        shelf = library.Library(
+            str(self.repo), self.data / "fresh", 1, self.package, self.data / "none"
+        )
+
+        for taken in (shelf, self.library):
+            taken.fetch()
+            with self.subTest(mirror=str(taken.mirror)):
+                self.assertEqual(
+                    _git(
+                        taken.mirror, "for-each-ref", "--format=%(refname)"
+                    ).splitlines(),
+                    [
+                        "refs/heads/main",
+                        "refs/tags/latest",
+                        "refs/tags/v0.7.0-test",
+                        "refs/tags/v1.0.0",
+                        "refs/tags/v1.0.1",
+                        "refs/tags/v1.2.0",
+                    ],
+                )
+
     def test_a_healthy_mirror_survives_a_re_clone_that_times_out(self) -> None:
         shelf = library.Library(
             str(self.repo), self.data / "fresh", 1, self.package, self.data / "none"
