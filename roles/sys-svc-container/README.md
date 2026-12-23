@@ -52,6 +52,10 @@ With `ipv6` in `NETWORK_IP_FAMILIES`, [00_core.yml](tasks/00_core.yml) prepares 
 
 A bare host with a hand-set `"firewall-backend": "nftables"` needs `net.ipv6.conf.all.forwarding=1` and `net.ipv6.conf.default.forwarding=1` from its operator, next to `net.ipv4.ip_forward=1`.
 
+## Container search domain
+
+Without `ipv6` in `NETWORK_IP_FAMILIES`, `dns-search` names `DOMAIN_PRIMARY`. With it, `dns-search` is `.`, which gives containers no search domain. A resolver appends the search domain to a name that has no AAAA record, and the wildcard AAAA record of `DOMAIN_PRIMARY` then answers with this host's own proxy, so a container would reach the proxy instead of an external service that only speaks IPv4.
+
 ## Resource limits
 
 [resource.yml.j2](templates/resource.yml.j2) renders the compose `cpus`, `mem_reservation`, `mem_limit` and `pids_limit` of every service, and [deploy.yml.j2](templates/deploy.yml.j2) renders the swarm equivalents. Each value comes from `services.<service>.<key>` of the role's `meta/services.yml`, overridable per host in the inventory, and falls back to the fair share `lookup('resource', …)` computes from the host.
