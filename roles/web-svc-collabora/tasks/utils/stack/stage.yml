@@ -1,0 +1,23 @@
+---
+- name: "🛡️ Prepare the document jails of '{{ application_id }}'"
+  when: IS_COMPOSE_MODE | bool
+  block:
+    - name: "🔍 Read whether the kernel restricts unprivileged user namespaces"
+      ansible.builtin.command:
+        argv: "{{ ['sysctl', '--ignore'] + COLLABORA_USERNS_RESTRICTIONS | map('split', ' = ') | map('first') | list }}"
+      register: collabora_userns
+      changed_when: false
+      check_mode: false
+
+    - name: "📁 Ensure the config directory of '{{ application_id }}' exists"
+      ansible.builtin.file:
+        path: "{{ COLLABORA_SECCOMP_PROFILE | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: "⬇️ Download the seccomp profile of '{{ application_id }}'"
+      get_url_retry:
+        url: "{{ COLLABORA_SECCOMP_URL }}"
+        dest: "{{ COLLABORA_SECCOMP_PROFILE }}"
+        checksum: "sha256:{{ COLLABORA_SECCOMP_SHA256 }}"
+        mode: "0644"

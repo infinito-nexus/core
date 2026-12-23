@@ -12,3 +12,12 @@ COLLABORA_WOPI_HOSTS: >-
   {{- '' if loop.last else ',' }}
   {%- endfor %}
 COLLABORA_DISCOVERY_PATH: "/hosting/discovery"
+COLLABORA_SECCOMP_TAG: "{{ lookup('config', application_id, 'services.collabora.version') | regex_replace('^(\\d+\\.\\d+\\.\\d+)\\.(\\d+)\\.\\d+$', 'cp-\\1-\\2') }}"
+COLLABORA_SECCOMP_SHA256: "{{ lookup('config', application_id, 'services.collabora.seccomp_sha256') }}"
+COLLABORA_SECCOMP_URL: "https://raw.githubusercontent.com/CollaboraOnline/online.mirror/{{ COLLABORA_SECCOMP_TAG }}/docker/cool-seccomp-profile.json"
+COLLABORA_SECCOMP_PROFILE: "{{ [lookup('container', application_id, 'directories.config'), 'cool-seccomp-profile-' ~ COLLABORA_SECCOMP_TAG ~ '-' ~ COLLABORA_SECCOMP_SHA256 ~ '.json'] | path_join }}"
+COLLABORA_USERNS_RESTRICTIONS:
+  - kernel.apparmor_restrict_unprivileged_userns = 1
+  - kernel.unprivileged_userns_clone = 0
+  - user.max_user_namespaces = 0
+COLLABORA_CHROOT_JAIL: "{{ IS_SWARM_MODE | bool or collabora_userns.stdout_lines | intersect(COLLABORA_USERNS_RESTRICTIONS) | length > 0 }}"
