@@ -1,0 +1,28 @@
+server {
+    listen {{ MIROFISH_PORT_INTERNAL }};
+    client_max_body_size 50m;
+    root {{ MIROFISH_FRONTEND_DIST }};
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ~ ^/(api/|health$) {
+        {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
+        set $mirofish_backend {{ MIROFISH_BACKEND_URL }};
+        proxy_pass $mirofish_backend;
+        proxy_set_header Host $http_host;
+        proxy_read_timeout {{ MIROFISH_BACKEND_TIMEOUT_SECONDS }}s;
+        proxy_send_timeout {{ MIROFISH_BACKEND_TIMEOUT_SECONDS }}s;
+    }
+{% if MIROFISH_MCP_ENABLED | bool %}
+
+    location = {{ MIROFISH_MCP_PATH }} {
+        {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
+        set $mirofish_mcp http://{{ MIROFISH_MCP_SERVICE_KEY }}:{{ MIROFISH_MCP_PORT }};
+        proxy_pass $mirofish_mcp;
+        proxy_set_header Host $http_host;
+        proxy_set_header Authorization $http_authorization;
+    }
+{% endif %}
+}

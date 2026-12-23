@@ -101,6 +101,7 @@ flowchart TD
 | `DOCS_TEST_DOMAIN` | `templates/test.env.j2` | fills `<your-domain>`; must equal `INFINITO_DOMAIN`, the zone the target's resolver answers with the target's address |
 | `DOCS_TEST_DNS` | `templates/test.env.j2` | fills `<your-clearnet-resolver>` |
 | `DOCS_TEST_COUNTRY` | `templates/test.env.j2` | fills `<your-country>` |
+| `DOCS_TEST_SECRETS` | `templates/test.env.j2` | fills the placeholder of every credential the role marks with `obtain_from` in `meta/secrets.yml`, with the test value its `meta/variants.yml` declares; a block that never asks for one of them fails the test before the deploy |
 | `DOCS_TEST_SRC_DIR` | `DOCS_TEST_SRC_DIR` in `vars/main.yml`, the node checkout `INFINITO_NODE_SRC_DIR` on the dormant swarm path via `inventories/development/swarm.yml` | checkout on the stack host holding the generated `.env`; the recipe image is built from it |
 | `DOCS_TEST_TIMEOUT` | `templates/test.env.j2` | wait for the on-demand documentation build |
 | `INFINITO_SRC_DIR` | `.env` in `DOCS_TEST_SRC_DIR` | where the target mounts the stack's checkout, the tree a host install replays from |

@@ -15,6 +15,9 @@ pi:
     key: npm_version
     type: npm
     package: "@earendil-works/pi-coding-agent"
+  bond: 1
+  enabled: true
+  shared: true
   gateway_url: ""
   models: []
   min_storage: "500MB"

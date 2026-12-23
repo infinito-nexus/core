@@ -11,6 +11,8 @@
 #   DOCS_TEST_DOMAIN      value for the <your-domain> placeholder; equal to
 #                         INFINITO_DOMAIN
 #   DOCS_TEST_ROLE        role whose page carries the instructions
+#   DOCS_TEST_SECRETS     comma-separated <placeholder>=<test value> of every
+#                         credential the role's block has to ask its reader for
 #   DOCS_TEST_SRC_DIR     repository checkout on this host; its .env names the
 #                         shared target's key and the path the target mounts the
 #                         stack's checkout at for a host install
@@ -26,6 +28,7 @@ BLOCK="${1:?}"
 : "${DOCS_TEST_DNS?}"
 : "${DOCS_TEST_DOMAIN:?}"
 : "${DOCS_TEST_ROLE:?}"
+: "${DOCS_TEST_SECRETS?}"
 : "${DOCS_TEST_SRC_DIR:?}"
 : "${INFINITO_PULL_POLICY?}"
 
@@ -94,7 +97,15 @@ claim_target() {
 }
 
 fill_placeholders() {
-	local public_key
+	local public_key secret secrets
+	IFS=, read -ra secrets <<<"${DOCS_TEST_SECRETS}"
+	for secret in "${secrets[@]}"; do
+		if ! grep -qF -- "${secret%%=*}" "${BLOCK}"; then
+			echo "ERROR: ${DOCS_TEST_ROLE} needs a value only its operator has, but its instructions never ask for ${secret%%=*}" >&2
+			return 1
+		fi
+		sed -i "s#${secret%%=*}#${secret#*=}#g" "${BLOCK}"
+	done
 	public_key="$(cat "${INFINITO_TARGET_KEY}.pub")"
 	sed -i "s#<your-ssh-public-key>#${public_key}#g" "${BLOCK}"
 	sed -i "s#<your-ssh-private-key-file>#${INFINITO_TARGET_KEY}#g" "${BLOCK}"

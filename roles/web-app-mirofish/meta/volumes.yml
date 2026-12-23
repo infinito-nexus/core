@@ -1,0 +1,16 @@
+---
+uploads:
+  type: volume
+  # nocheck: nfs-false-data-loss  Reason: holds the SQLite databases OASIS writes for every simulation run, which corrupt over NFS; the single backend replica is pinned with placement: manager and the backup stops it first.
+  nfs: false
+  mounts:
+    - service: backend
+      target: /app/backend/uploads
+
+proxy_config:
+  type: config
+  source: "{{ [lookup('container', 'web-app-mirofish', 'directories.volumes'), 'nginx.conf'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: mirofish
+      target: /etc/nginx/conf.d/default.conf

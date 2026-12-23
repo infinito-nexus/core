@@ -292,6 +292,10 @@ msgctxt "rbac:web-app-mattermost:mcp:description"
 msgid "Can drive this application through an MCP client, which acts with the credentials the deployment issued rather than the caller's own"
 msgstr ""
 
+msgctxt "rbac:web-app-mirofish:mcp:description"
+msgid "Can drive this application through an MCP client, which acts with the credentials the deployment issued rather than the caller's own"
+msgstr ""
+
 msgctxt "rbac:web-app-moodle:mcp:description"
 msgid "Can drive this application through an MCP client, which acts with the credentials the deployment issued rather than the caller's own"
 msgstr ""
@@ -1485,6 +1489,10 @@ msgctxt "rbac:web-app-flowise:mcp:description"
 msgid "May drive this application's MCP clients, which reach every admitted provider with the credentials the deployment issued rather than the caller's own"
 msgstr ""
 
+msgctxt "rbac:web-app-mirofish:mirofish-user:description"
+msgid "May sign in to MiroFish, upload documents, build knowledge graphs, run simulations and read their reports"
+msgstr ""
+
 msgctxt "rbac:web-app-hermes:agent-user:description"
 msgid "May start a personal Hermes agent from Open WebUI through svc-ai-agent-broker"
 msgstr ""
@@ -2504,6 +2512,10 @@ msgctxt "rbac:web-app-pgadmin:user:description"
 msgid "Signs in to pgAdmin through Keycloak with the pgAdmin User role and manages only the servers it registers itself"
 msgstr ""
 
+msgctxt "role:dsk-mcp-remote:description"
+msgid "Single inventory list of remote MCP servers, rendered into every coding agent the workstation deploys"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:web-app-postmarks:description"
 msgid "Single-user ActivityPub bookmarking site federating public bookmarks to Mastodon and the Fediverse"
@@ -2574,6 +2586,10 @@ msgstr "Opbevaring"
 
 msgctxt "rbac:web-app-suitecrm:user:description"
 msgid "SuiteCRM user (signs in through the directory as a regular, non-administrator user)"
+msgstr ""
+
+msgctxt "role:web-app-mirofish:description"
+msgid "Swarm intelligence engine that rehearses scenarios from uploaded documents in multi-agent social simulations"
 msgstr ""
 
 # translated-by: libretranslate

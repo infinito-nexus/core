@@ -1,0 +1,6 @@
+---
+roles:
+  mirofish-user:
+    description: May sign in to MiroFish, upload documents, build knowledge graphs, run simulations and read their reports
+  mcp:
+    description: Can drive this application through an MCP client, which acts with the credentials the deployment issued rather than the caller's own

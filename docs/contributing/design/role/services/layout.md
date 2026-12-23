@@ -115,6 +115,10 @@ The unified schema supports:
   - `default:` is **NOT rendered at inventory creation time.** The literal Jinja string is written verbatim into the inventory so that referenced variables (`CAPTCHA.RECAPTCHA.KEY`, `lookup(...)`, …) resolve only at deploy/runtime when those variables are actually defined.
   - `default:` values are **NOT validated.** `validation:` only applies to user-provided values, so the schema default is exempt.
   - When `default:` is present, the credential generator MUST NOT generate a new value via `algorithm:`. It writes the literal `default:` string verbatim.
+- **`obtain_from:` (optional, flat keys only)** is the URL where the operator gets a value nobody else can supply and without which the role stops (today: `zep_api_key` of `web-app-mirofish`).
+  - The published Production guide then asks for the value before its first command, quotes `description:`, so that text MUST say what the value means for the operator's data, and stores the value encrypted in the inventory.
+  - A variant in `meta/variants.yml` MUST set the key to an obvious test value, which the [instructions replay](../../../tools/github/actions/instructions.md) fills in.
+  - An optional key MUST NOT carry it, because an empty `default:` alone does not say whether the role stops without the value.
 
 ### Worked Example: runtime credentials in `meta/secrets.yml`
 

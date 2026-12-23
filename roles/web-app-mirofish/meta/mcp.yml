@@ -1,0 +1,44 @@
+---
+classification: adapter_server
+direction: server
+source_url: https://s.infinito.nexus/code
+transport: streamable_http
+exposure: internal
+auth: bearer_token
+auth_subject: service_account
+implementation: adapter
+credential:
+  owner: mcp-web-app-mirofish
+  source: credentials
+  key: mcp_bearer
+endpoint:
+  service_key: mirofishmcp
+  path: /mcp
+  port_key: http
+adapter:
+  type: openapi_allowlist
+  upstream_api_version: v1
+  specification_path: roles/web-app-mirofish/files/mcp/tools.json
+  specification_sha256: sha256:84de5bfbd67dbed47e1a528bee4a1bb222347e6397e5f214407b57dc7c573d4e
+limits:
+  request_bytes: 65536
+  response_bytes: 1048576
+  timeout_seconds: 15
+  concurrent_requests: 4
+  page_size: 100
+  result_items: 100
+  stream_seconds: 300
+tools:
+  read_probe:
+    tool: mirofish_list_simulations
+    arguments: {}
+  allowlist:
+    - mirofish_get_report
+    - mirofish_get_run_status
+    - mirofish_get_simulation
+    - mirofish_get_timeline
+    - mirofish_list_reports
+    - mirofish_list_simulations
+  schema_sha256: sha256:ca58642f75d126c4ca40b992e253b19f6652521bae5f50080321b725802fb600
+  read_only_default: true
+  mutating_tools_enabled: false

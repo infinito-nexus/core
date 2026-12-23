@@ -5,10 +5,15 @@ import re
 import subprocess
 import unittest
 
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import (
+    ROLE_FILE_META_SECRETS,
+    ROLE_FILE_TEMPL_COMPOSE,
+    ROLE_FILE_VARS_MAIN,
+)
 
 _unit = importlib.import_module("tests.unit.python.cli.build.docs.readme.test_generate")
 
+MARKED_SECRET = _unit.MARKED_SECRET
 READS_COUNTRY = _unit.READS_COUNTRY
 _production_block = _unit._production_block
 
@@ -18,6 +23,8 @@ class TestServiceProviderCountry(unittest.TestCase):
         for files in (
             {ROLE_FILE_TEMPL_COMPOSE: "", ROLE_FILE_VARS_MAIN: READS_COUNTRY},
             {ROLE_FILE_VARS_MAIN: READS_COUNTRY},
+            {ROLE_FILE_TEMPL_COMPOSE: "", ROLE_FILE_META_SECRETS: MARKED_SECRET},
+            {ROLE_FILE_META_SECRETS: MARKED_SECRET},
         ):
             block = _production_block(files)
             scripts = re.findall(r"```bash\n(.*?)```", block, re.DOTALL)

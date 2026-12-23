@@ -1,0 +1,4 @@
+---
+canonical:
+  - mirofish.ai.{{ DOMAIN_PRIMARY }}
+aliases: []

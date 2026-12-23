@@ -32,7 +32,14 @@ import unittest
 from utils.annotations.suppress import is_suppressed_in_head
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_META_MCP, ROLE_FILE_META_NETWORKS
+from utils.roles.applications.services.registry import (
+    build_service_registry_from_roles_dir,
+)
+from utils.roles.mapping import (
+    ROLE_FILE_META_MCP,
+    ROLE_FILE_META_NETWORKS,
+    ROLE_FILE_META_SERVICES,
+)
 
 from . import PROJECT_ROOT
 
@@ -53,6 +60,12 @@ def consumer_kinds(overlay: dict) -> list[str]:
 
 
 def unreachable_providers() -> list[str]:
+    registered = {
+        entry["role"]
+        for entry in build_service_registry_from_roles_dir(
+            PROJECT_ROOT / "roles"
+        ).values()
+    }
     findings: list[str] = []
     for meta in sorted(PROJECT_ROOT.glob(f"roles/*/{ROLE_FILE_META_MCP}")):
         block = load_yaml_any(str(meta), default_if_missing={})
@@ -74,6 +87,11 @@ def unreachable_providers() -> list[str]:
         if _CLIENT_KIND not in consumer_kinds(overlay):
             findings.append(
                 f"{role.name}: overlay admits {consumer_kinds(overlay)}, never {_CLIENT_KIND!r}"
+            )
+        if role.name not in registered:
+            findings.append(
+                f"{role.name}: missing in the service registry, so its overlay attaches no one; "
+                f"its own entry in {ROLE_FILE_META_SERVICES} needs shared or provides"
             )
     return findings
 

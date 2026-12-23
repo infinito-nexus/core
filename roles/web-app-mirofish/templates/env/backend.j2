@@ -1,0 +1,9 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
+FLASK_DEBUG=false
+SECRET_KEY={{ MIROFISH_SECRET_KEY | dotenv_quote }}
+LLM_BASE_URL={{ MIROFISH_LLM_BASE_URL | dotenv_quote }}
+LLM_API_KEY={{ MIROFISH_LLM_API_KEY | dotenv_quote }}
+LLM_MODEL_NAME={{ MIROFISH_LLM_MODEL_NAME | dotenv_quote }}
+ZEP_API_KEY={{ MIROFISH_ZEP_API_KEY | dotenv_quote }}
+OASIS_DEFAULT_MAX_ROUNDS={{ MIROFISH_MAX_ROUNDS | dotenv_quote }}

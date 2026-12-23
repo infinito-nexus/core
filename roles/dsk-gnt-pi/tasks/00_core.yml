@@ -1,4 +1,6 @@
 ---
+- include_tasks: utils/once/flag.yml
+
 - name: 📦 install the pi coding agent
   ansible.builtin.command:
     cmd: npm install -g --ignore-scripts {{ agnt_pi_package }}@{{ agnt_pi_version }}
@@ -12,5 +14,3 @@
 - name: 🔑 Point the agent at the model gateway
   ansible.builtin.include_tasks: 01_gateway.yml
   when: agnt_pi_configured | bool
-
-- include_tasks: utils/once/flag.yml
