@@ -190,7 +190,7 @@ def stages_here(root: Path) -> None:
         )
     teardown(root, f"compose.run({TEARDOWN_DROP})\n")
     node_teardown(root, read_text(str(FIXTURES / "node" / "teardown.sh")))
-    placed(root, SWARM_BENCH, read_text(str(FIXTURES / "swarm" / "matrix.py")))
+    placed(root, SWARM_BENCH, read_text(str(FIXTURES / "swarm" / "_matrix.py")))
 
 
 def checkout_fixups(root: Path, compat: Path) -> subprocess.CompletedProcess[str]:

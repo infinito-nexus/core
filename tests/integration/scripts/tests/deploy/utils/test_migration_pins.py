@@ -5,9 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import yaml
-
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_str
 from utils.github.variant.baseline import BASELINE_FLOOR
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -71,7 +70,7 @@ def _fixed(raw: str, texts: dict[str, str], compat: Path) -> dict[str, str]:
 
 def _pins(texts: dict[str, str]) -> dict[str, str]:
     return {
-        role: yaml.safe_load(texts[role])[service][key]
+        role: load_yaml_str(texts[role])[service][key]
         for role, (service, key) in PINNED.items()
     }
 
@@ -98,10 +97,10 @@ class TestBaselinePinsFixed(unittest.TestCase):
             pairs = zip(text.splitlines(), after[role].splitlines(), strict=True)
             changed = [old.strip() for old, new in pairs if old != new]
             service, key = PINNED[role]
-            moving = yaml.safe_load(text)[service][key]
+            moving = load_yaml_str(text)[service][key]
             with self.subTest(role=role):
                 self.assertEqual(
-                    [yaml.safe_load(line) for line in changed], [{key: moving}]
+                    [load_yaml_str(line) for line in changed], [{key: moving}]
                 )
 
     def test_a_baseline_with_fixed_versions_stays_as_released(self) -> None:
