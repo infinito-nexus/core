@@ -6,7 +6,7 @@
 
 ## Overview
 
-This role runs the self-hosted stack of the pinned upstream commit (`ref` in [`meta/services.yml`](./meta/services.yml)) behind the platform proxy:
+This role runs the self-hosted stack of the pinned upstream release (`ref` in [`meta/services.yml`](./meta/services.yml)) behind the platform proxy:
 
 - **worldmonitor:** the dashboard SPA served by nginx together with the Node API that answers `/api/*`.
 - **ais-relay:** the WebSocket relay for live vessel positions and other streaming feeds.
@@ -14,7 +14,7 @@ This role runs the self-hosted stack of the pinned upstream commit (`ref` in [`m
 - **cache:** Redis with a password, memory-capped with an LRU policy. The entity is named `cache` because the shared compose base already names its embedded service `redis`.
 - **seeder:** runs the upstream `scripts/run-seeders.sh` in a loop inside the stack, so fresh data arrives without any command on the host.
 
-Every image is built from the pinned upstream clone. The image published on GHCR serves only the frontend and proxies `/api/*` to `api.worldmonitor.app`, so it cannot run self-contained; building the API, relay, REST bridge and seeders from the same commit keeps all traffic inside the stack.
+Every image is built from the pinned upstream clone. The image published on GHCR serves only the frontend and proxies `/api/*` to `api.worldmonitor.app`, so it cannot run self-contained; building the API, relay, REST bridge and seeders from the same release keeps all traffic inside the stack.
 
 ### Single sign-on
 
@@ -55,9 +55,9 @@ When LiteLLM is usable, `LLM_API_URL`, `LLM_API_KEY` and `LLM_MODEL` point at th
 
 ### Image pin and bump policy
 
-`services.worldmonitor.ref` pins a full upstream commit of the default branch, declared as `ref_kind: commit`, and the clone fetches exactly that commit at depth 1. Every image the stack builds is tagged with the same commit, so the image tag always matches the clone it was built from. The repository updater moves the `ref` to the tip of the upstream default branch, which moves the clone and every image tag together.
+`services.worldmonitor.ref` pins an upstream release tag, declared as `ref_kind: tag`, and the clone fetches exactly that tag at depth 1. `services.worldmonitor.ref_commit` binds the tag to the commit it was reviewed at, so a deploy fails instead of building whatever the upstream later retargets the tag to; the updater writes the new commit together with every `ref` bump. Every image the stack builds is tagged with the same ref, so the image tag always matches the clone it was built from. The repository updater moves the `ref` to the newest release tag, which moves the clone and every image tag together.
 
-The `ref` MUST NOT fall behind upstream commit `29da6a31bd235d37a90bccfa396665ced36c96e0`, which adds the privacy switches below and is in no release yet. It already contains `ea3bd5cba6c9ae299b21e49db2762fe02326caff` (first released in v2.11.9): before that commit, `scripts/build-crawlable-corpus.mjs` refused a live-pulse snapshot older than 10 days, measured against the build date, so every pin stopped building 10 days after its snapshot was captured. `ref_kind: tag` becomes viable again with the first release that contains `29da6a31`.
+The `ref` MUST NOT fall behind v2.11.11, the first release that contains upstream commit `29da6a31bd235d37a90bccfa396665ced36c96e0` with the privacy switches below. It also contains `ea3bd5cba6c9ae299b21e49db2762fe02326caff` (first released in v2.11.9): before that commit, `scripts/build-crawlable-corpus.mjs` refused a live-pulse snapshot older than 10 days, measured against the build date, so every pin stopped building 10 days after its snapshot was captured.
 
 ### Privacy switches
 

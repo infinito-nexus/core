@@ -25,7 +25,8 @@ result is reused for every entry pointing at the same repo. A failed
 lookup leaves the entry untouched.
 
 Suppress a check by placing ``# nocheck: repository-version`` on the
-line directly above the `ref:` key.
+line directly above the `ref:` key. A ref declared ``# nocheck: rolling``
+moves only in the rolling run, see :mod:`utils.update.rolling`.
 
 A `ref:` that names its own upstream in an ``update:`` block belongs to
 :mod:`utils.update.source` and is not collected here.
@@ -34,21 +35,17 @@ A `ref:` that names its own upstream in an ``update:`` block belongs to
 from __future__ import annotations
 
 import concurrent.futures
-import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
 from utils.digests import COMMIT
-from utils.git_refspec import REF_KIND_KEY
-from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_META_SERVICES
+from utils.git_refspec import REF_COMMIT_KEY, REF_KIND_KEY
+from utils.update import rolling
 from utils.update.base import (
     declares_source,
-    is_maintained,
     is_semver,
     latest_semver,
     resolve_max_fetch_workers,
@@ -56,20 +53,23 @@ from utils.update.base import (
     version_flavor,
     version_key,
 )
+from utils.update.ref_pins import (
+    iter_declaration_files,
+    located_refs,
+    suppressed_ref_lines,
+)
+from utils.update.repository.ref_commit import (
+    REF_KEY,
+    bind_commits,
+    claim_line,
+    line_index,
+    update_config_refs,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
     from pathlib import Path
 
-_NOCHECK_MARKER = "repository-version"
-
 _FETCH_TIMEOUT_SECONDS = 120
-
-_REF_VALUE_RE = re.compile(
-    r"^(?P<prefix>\s*ref\s*:\s*)"
-    r"(?P<quote>[\"']?)(?P<value>[^\"'#\s]+)(?P=quote)"
-    r"(?P<suffix>\s*(?:#.*)?)$"
-)
 
 
 @dataclass(frozen=True)
@@ -81,40 +81,14 @@ class RepositoryRefEntry:
     config_path: Path
     line: int
     tracks_tip: bool = False
+    commit_line: int | None = None
 
 
 @dataclass(frozen=True)
 class RepositoryRefUpdate:
     entry: RepositoryRefEntry
     latest: str
-
-
-def _walk(
-    node, path: tuple[str, ...]
-) -> Iterator[tuple[tuple[str, ...], str, str, dict]]:
-    """Yield ``(entity_path, repository, ref, entity)`` for every dict in
-    the tree that declares both keys with truthy string values."""
-    if isinstance(node, dict):
-        repo = node.get("repository")
-        ref = node.get("ref")
-        if isinstance(repo, str) and repo and isinstance(ref, str) and ref:
-            yield (path, repo.strip(), ref.strip(), node)
-        for key, value in node.items():
-            if key in ("repository", "ref"):
-                continue
-            yield from _walk(value, (*path, str(key)))
-    elif isinstance(node, list):
-        for index, item in enumerate(node):
-            yield from _walk(item, (*path, f"[{index}]"))
-
-
-def walk_repo_ref_pairs(
-    node, path: tuple[str, ...]
-) -> Iterator[tuple[tuple[str, ...], str, str]]:
-    """Yield ``(entity_path, repository, ref)`` for every dict in the
-    tree that declares both keys with truthy string values."""
-    for entity_path, repo, ref, _entity in _walk(node, path):
-        yield (entity_path, repo, ref)
+    commit: str | None = None
 
 
 def is_commit_sha(value: str) -> bool:
@@ -269,36 +243,6 @@ def git_ref_resolves(url: str, ref: str) -> bool | None:
     )
 
 
-def _ref_lines(lines: list[str]) -> list[tuple[int, str]]:
-    """Return ``(1-indexed line number, ref value)`` for every `ref:`
-    declaration in *lines*."""
-    out: list[tuple[int, str]] = []
-    for index, line in enumerate(lines, start=1):
-        stripped = line.strip()
-        if not stripped.startswith(("ref:", "ref :")):
-            continue
-        try:
-            _, value = stripped.split(":", 1)
-        except ValueError:
-            continue
-        value = value.split("#", 1)[0].strip().strip("'\"")
-        if value:
-            out.append((index, value))
-    return out
-
-
-def suppressed_ref_lines(config_path: Path) -> set[int]:
-    """Return 1-indexed line numbers of `ref:` declarations that carry
-    a ``# nocheck: repository-version`` marker on the preceding line."""
-    raw = read_text(str(config_path))
-    lines = raw.splitlines()
-    suppressed: set[int] = set()
-    for line_no, _ref_value in _ref_lines(lines):
-        if is_suppressed_at(lines, line_no, _NOCHECK_MARKER):
-            suppressed.add(line_no)
-    return suppressed
-
-
 def _entries_of_file(
     role_name: str, config_path: Path, entity_prefix: tuple[str, ...]
 ) -> list[RepositoryRefEntry]:
@@ -311,34 +255,25 @@ def _entries_of_file(
         entity_prefix: path segments prepended to the entity path, so an
             addon's entries stay distinguishable from a service's.
     """
-    data = load_yaml_any(str(config_path), default_if_missing=None)
-    if not isinstance(data, dict):
-        return []
-
-    ref_line_index: dict[str, list[int]] = {}
-    for line_no, ref_value in _ref_lines(read_text(str(config_path)).splitlines()):
-        ref_line_index.setdefault(ref_value, []).append(line_no)
-
+    commit_lines = line_index(read_text(str(config_path)).splitlines(), REF_COMMIT_KEY)
     suppressed = suppressed_ref_lines(config_path)
     entries: list[RepositoryRefEntry] = []
-    for entity_path, repo, ref, entity in _walk(data, entity_prefix):
-        if not (is_commit_sha(ref) or is_semver(ref)):
+    for pin in located_refs(config_path, entity_prefix):
+        commit_line = claim_line(commit_lines, pin.entity.get(REF_COMMIT_KEY))
+        if not (is_commit_sha(pin.ref) or is_semver(pin.ref)):
             continue
-        candidates = ref_line_index.get(ref) or []
-        if not candidates:
-            continue
-        line_no = candidates.pop(0)
-        if line_no in suppressed or declares_source(entity, "ref"):
+        if pin.line in suppressed or declares_source(pin.entity, REF_KEY):
             continue
         entries.append(
             RepositoryRefEntry(
                 role=role_name,
-                entity_path=entity_path,
-                repository=repo,
-                ref=ref,
+                entity_path=pin.entity_path,
+                repository=pin.repository,
+                ref=pin.ref,
                 config_path=config_path,
-                line=line_no,
-                tracks_tip=entity.get(REF_KIND_KEY) == "commit",
+                line=pin.line,
+                tracks_tip=pin.entity.get(REF_KIND_KEY) == "commit",
+                commit_line=commit_line,
             )
         )
     return entries
@@ -348,22 +283,9 @@ def collect_entries(repo_root: Path) -> list[RepositoryRefEntry]:
     """Return every semver or commit-SHA ``(repository, ref)`` declaration
     under ``roles/*/meta/services.yml`` and ``roles/*/meta/addons/*.yml``
     whose ref is not suppressed."""
-    roles_root = repo_root / "roles"
     entries: list[RepositoryRefEntry] = []
-    for role_dir in sorted(p for p in roles_root.iterdir() if p.is_dir()):
-        if not is_maintained(roles_root, role_dir.name):
-            continue
-        services_path = role_dir / ROLE_FILE_META_SERVICES
-        if services_path.is_file():
-            entries += _entries_of_file(role_dir.name, services_path, ())
-
-        addons_dir = role_dir / ROLE_DIR_META_ADDONS
-        if not addons_dir.is_dir():
-            continue
-        for addon_path in sorted(addons_dir.glob("*.yml")):
-            entries += _entries_of_file(
-                role_dir.name, addon_path, ("addons", addon_path.stem)
-            )
+    for role, config_path, prefix in iter_declaration_files(repo_root):
+        entries += _entries_of_file(role, config_path, prefix)
     return entries
 
 
@@ -404,83 +326,78 @@ def _target_ref(
     return None
 
 
-def find_outdated_updates(repo_root: Path) -> list[RepositoryRefUpdate]:
+def _released_pins(
+    entries: list[RepositoryRefEntry],
+    repo_tags: dict[str, list[str]],
+    pool: concurrent.futures.Executor,
+) -> dict[tuple[str, str], str]:
+    candidates = sorted(
+        {
+            (e.repository, e.ref, release)
+            for e in entries
+            if is_commit_sha(e.ref)
+            and not e.tracks_tip
+            and (release := latest_release(repo_tags[e.repository]))
+        }
+    )
+    contained = pool.map(lambda c: release_contains(*c), candidates)
+    return {
+        (repo, sha): tag
+        for (repo, sha, tag), ok in zip(candidates, contained, strict=True)
+        if ok
+    }
+
+
+def _sha_heads(
+    entries: list[RepositoryRefEntry],
+    released: dict[tuple[str, str], str],
+    pool: concurrent.futures.Executor,
+) -> dict[str, str | None]:
+    sha_repos = sorted(
+        {
+            e.repository
+            for e in entries
+            if is_commit_sha(e.ref)
+            and (e.tracks_tip or (e.repository, e.ref) not in released)
+        }
+    )
+    heads = pool.map(git_ls_remote_head, sha_repos)
+    return dict(zip(sha_repos, heads, strict=True))
+
+
+def find_outdated_updates(repo_root: Path, pins: str) -> list[RepositoryRefUpdate]:
     """Cross-reference every collected entry against its upstream and
     return the entries that are behind: a semver ref older than the latest
     tag with the same depth and flavor (``git ls-remote --tags``), a commit
     SHA contained in its upstream's newest release tag
     (:func:`release_contains`), or any other commit SHA that is not the
-    default branch's tip (``git ls-remote <repository> HEAD``)."""
-    entries = collect_entries(repo_root)
+    default branch's tip (``git ls-remote <repository> HEAD``).
+
+    Args:
+        repo_root: repository root holding ``roles/``.
+        pins: the run's mode from :data:`utils.update.rolling.MODES`; only
+            the entries :func:`utils.update.rolling.select` keeps are
+            looked up.
+    """
+    entries = rolling.select(collect_entries(repo_root), pins)
     repos = sorted({e.repository for e in entries})
     with concurrent.futures.ThreadPoolExecutor(
         max_workers=resolve_max_fetch_workers()
     ) as pool:
         tags = pool.map(git_ls_remote_tags, repos)
         repo_tags: dict[str, list[str]] = dict(zip(repos, tags, strict=True))
-        candidates = sorted(
-            {
-                (e.repository, e.ref, release)
-                for e in entries
-                if is_commit_sha(e.ref)
-                and not e.tracks_tip
-                and (release := latest_release(repo_tags[e.repository]))
-            }
-        )
-        contained = pool.map(lambda c: release_contains(*c), candidates)
-        released = {
-            (repo, sha): tag
-            for (repo, sha, tag), ok in zip(candidates, contained, strict=True)
-            if ok
-        }
-        sha_repos = sorted(
-            {
-                e.repository
-                for e in entries
-                if is_commit_sha(e.ref)
-                and (e.tracks_tip or (e.repository, e.ref) not in released)
-            }
-        )
-        heads = pool.map(git_ls_remote_head, sha_repos)
-        repo_heads: dict[str, str | None] = dict(zip(sha_repos, heads, strict=True))
-
-    updates: list[RepositoryRefUpdate] = []
-    for entry in entries:
-        target = _target_ref(entry, repo_tags, repo_heads, released)
-        if target:
-            updates.append(RepositoryRefUpdate(entry=entry, latest=target))
-    return updates
-
-
-def update_config_refs(config_path: Path, line_to_new_ref: dict[int, str]) -> bool:
-    """Rewrite specific ``ref:`` lines in *config_path*. *line_to_new_ref*
-    maps the 1-indexed line number to the desired new value."""
-    text = config_path.read_text(  # nocheck: cache-read — read-then-write of the same file; cached read would go stale
-        encoding="utf-8"
-    )
-    lines = text.splitlines(keepends=True)
-    changed = False
-    for line_no, new_ref in line_to_new_ref.items():
-        idx = line_no - 1
-        if idx < 0 or idx >= len(lines):
-            continue
-        match = _REF_VALUE_RE.match(lines[idx].rstrip("\n"))
-        if match is None:
-            continue
-        if match.group("value") == new_ref:
-            continue
-        quote = match.group("quote")
-        rebuilt = (
-            f"{match.group('prefix')}{quote}{new_ref}{quote}{match.group('suffix')}"
-        )
-        if lines[idx].endswith("\n"):
-            rebuilt += "\n"
-        lines[idx] = rebuilt
-        changed = True
-
-    if changed:
-        config_path.write_text("".join(lines), encoding="utf-8")
-    return changed
+        released = _released_pins(entries, repo_tags, pool)
+        repo_heads = _sha_heads(entries, released, pool)
+        targets = [
+            (entry, target)
+            for entry in entries
+            if (target := _target_ref(entry, repo_tags, repo_heads, released))
+        ]
+        moves = bind_commits(targets, git_ls_remote_tag_commits, pool)
+    return [
+        RepositoryRefUpdate(entry=entry, latest=target, commit=commit)
+        for entry, target, commit in moves
+    ]
 
 
 def apply_updates(updates: list[RepositoryRefUpdate]) -> list[Path]:
@@ -488,9 +405,10 @@ def apply_updates(updates: list[RepositoryRefUpdate]) -> list[Path]:
     config files that were actually modified."""
     grouped: dict[Path, dict[int, str]] = {}
     for update in updates:
-        grouped.setdefault(update.entry.config_path, {})[update.entry.line] = (
-            update.latest
-        )
+        lines = grouped.setdefault(update.entry.config_path, {})
+        lines[update.entry.line] = update.latest
+        if update.commit and update.entry.commit_line:
+            lines[update.entry.commit_line] = update.commit
 
     changed_paths: list[Path] = []
     for config_path, line_to_new_ref in sorted(grouped.items()):

@@ -6,10 +6,24 @@ set -euo pipefail
 : "${UPDATE_COMMIT_MESSAGE:?Missing UPDATE_COMMIT_MESSAGE}"
 : "${UPDATE_PR_TITLE:?Missing UPDATE_PR_TITLE}"
 : "${UPDATE_PR_BODY:?Missing UPDATE_PR_BODY}"
+: "${UPDATE_PINS:?Missing UPDATE_PINS (fixed or rolling)}"
+
+case "${UPDATE_PINS}" in
+fixed | rolling) ;;
+*)
+	echo "ERROR: UPDATE_PINS must be fixed or rolling, not '${UPDATE_PINS}'." >&2
+	exit 1
+	;;
+esac
 
 UPDATE_BASE_BRANCH="${UPDATE_BASE_BRANCH:-master}"
 UPDATE_BRANCH_SUFFIX="${UPDATE_BRANCH_SUFFIX:-$(date +%Y%m%d)}"
+ROLLING_BRANCH_PREFIX="${UPDATE_BRANCH_PREFIX}-rolling"
 UPDATE_DEDUPE_PREFIX="${UPDATE_DEDUPE_PREFIX:-${UPDATE_BRANCH_PREFIX}-}"
+if [[ "${UPDATE_PINS}" == rolling ]]; then
+	UPDATE_DEDUPE_PREFIX="${ROLLING_BRANCH_PREFIX}-${UPDATE_DEDUPE_PREFIX#"${UPDATE_BRANCH_PREFIX}-"}"
+	UPDATE_BRANCH_PREFIX="${ROLLING_BRANCH_PREFIX}"
+fi
 
 if ! command -v gh >/dev/null 2>&1; then
 	echo "ERROR: gh CLI not found." >&2
@@ -44,8 +58,14 @@ fi
 
 git commit -m "${UPDATE_COMMIT_MESSAGE}"
 
-UPDATE_LEVEL="$(python3 -m utils.update.level HEAD~1 HEAD)"
-echo "Update level: ${UPDATE_LEVEL}"
+if [[ "${UPDATE_PINS}" == rolling ]]; then
+	LABEL_ARGS=(--rolling)
+	echo "Update level: none, rolling pins only"
+else
+	UPDATE_LEVEL="$(python3 -m utils.update.level HEAD~1 HEAD)"
+	LABEL_ARGS=(--level "${UPDATE_LEVEL}")
+	echo "Update level: ${UPDATE_LEVEL}"
+fi
 
 fingerprint_ref() {
 	local ref="$1"
@@ -84,6 +104,14 @@ for entry in "${OPEN_PRS[@]}"; do
 	pr_branch="${entry##*$'\t'}"
 	pr_cross_repo="${entry#*$'\t'}"
 	pr_cross_repo="${pr_cross_repo%%$'\t'*}"
+	pr_pins=fixed
+	if [[ "${pr_branch}" == "${ROLLING_BRANCH_PREFIX}-"* ]]; then
+		pr_pins=rolling
+	fi
+	if [[ "${pr_pins}" != "${UPDATE_PINS}" ]]; then
+		echo "  open PR #${pr_num} (${pr_branch}): ${pr_pins} pins, not this ${UPDATE_PINS} run"
+		continue
+	fi
 	if [[ "${pr_cross_repo}" == "false" && "${pr_branch}" == *"-${LOCAL_FP:0:7}" ]]; then
 		echo "  open PR #${pr_num} (${pr_branch}): branch name carries this fingerprint"
 		DUPLICATE_PR="${pr_num}"
@@ -104,7 +132,7 @@ done
 
 if [[ -n "${DUPLICATE_PR}" ]]; then
 	echo "Open PR #${DUPLICATE_PR} already carries this exact change. Skipping push and PR creation."
-	python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${DUPLICATE_PR}" --level "${UPDATE_LEVEL}"
+	python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${DUPLICATE_PR}" "${LABEL_ARGS[@]}"
 	exit 0
 fi
 
@@ -148,4 +176,4 @@ else
 	echo "Created PR #${PR_NUMBER}: ${PR_URL}"
 fi
 
-python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${PR_NUMBER}" --level "${UPDATE_LEVEL}"
+python3 -m cli.contributing.update.label --repo "${REPO}" --pr "${PR_NUMBER}" "${LABEL_ARGS[@]}"

@@ -51,7 +51,7 @@ act-runner:
   enabled: false
   shared: false
   image: catthehacker/ubuntu
-  # nocheck: docker-version
+  # nocheck: rolling -- act-latest is the moving tag act itself pulls for the ubuntu runner
   version: "act-latest"
   security:
     suppressions:

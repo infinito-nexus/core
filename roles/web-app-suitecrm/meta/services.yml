@@ -71,8 +71,9 @@ suitecrm:
       match: "v"
       strip: true
     - key: phpredis_version
-      type: git_tags
-      repository: https://github.com/phpredis/phpredis.git
+      type: http_regex
+      url: https://pecl.php.net/rest/r/redis/allreleases.xml
+      pattern: "<v>([0-9.]+)</v><s>stable</s>"
   name: suitecrm
   min_storage: 376MB
   cpus: 1.5

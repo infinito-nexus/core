@@ -292,6 +292,7 @@ jobs:
         id: discover
         shell: bash
         env:
+          INPUT_WHITELIST: ${{ inputs.whitelist }}
           INFINITO_WHITELIST: ${{ steps.resolve_wl.outputs.whitelist }}
           INFINITO_PRIORITY: ${{ inputs.priority }}
           INFINITO_MODES: ${{ inputs.modes }}
@@ -364,7 +365,7 @@ jobs:
     # TODO: verify in a CI deploy that a cancel drops queued jobs from this
     # group and that an identical row of a second run queues behind it.
     concurrency:
-      group: "infinito-deploy-${{ matrix.mode }}-${{ matrix.network }}-${{ matrix.distro }}-${{ matrix.filesystem }}-${{ matrix.apps }}#${{ matrix.variant }}"
+      group: "infinito-deploy-${{ matrix.mode }}-${{ matrix.network }}-${{ matrix.distro }}-${{ matrix.filesystem }}-${{ matrix.apps }}#${{ matrix.variant }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
       cancel-in-progress: false
       queue: max
 

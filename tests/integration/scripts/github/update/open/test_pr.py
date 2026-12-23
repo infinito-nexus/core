@@ -7,9 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cli.contributing.update.label import UPDATE
+from cli.contributing.update.label import ROLLING, UPDATE
 from cli.contributing.update.label.__main__ import LEVEL_OF_NAME
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.update import rolling
 
 SCRIPT = PROJECT_ROOT / "scripts" / "github" / "update" / "open" / "pr.sh"
 PINNED_FILE = "pin.txt"
@@ -41,6 +42,7 @@ class UpdatePrFixture:
         self.env = {
             **inherited,
             "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}",
+            "PYTHONPATH": str(PROJECT_ROOT),
             "GH_STUB_LOG": str(self.gh_log),
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_ALLOW_PROTOCOL": "file",
@@ -51,6 +53,7 @@ class UpdatePrFixture:
             "UPDATE_COMMIT_MESSAGE": "update: bump",
             "UPDATE_PR_TITLE": "update: bump",
             "UPDATE_PR_BODY": "bump",
+            "UPDATE_PINS": rolling.FIXED,
         }
         self.git("init", "-b", "main")
         self.git("remote", "add", "origin", "https://github.com/acme/widgets.git")
@@ -122,6 +125,61 @@ class TestUpdatePrDedupe(unittest.TestCase):
                 f" -f labels[]={LEVEL_OF_NAME[level.group(1)].name}",
                 read_text(str(fixture.gh_log)).splitlines(),
             )
+
+    def test_a_rolling_run_labels_rolling_instead_of_a_level(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = UpdatePrFixture(tmp)
+            fixture.env["UPDATE_PINS"] = rolling.ROLLING
+            branch = f"update/pins-rolling-20251231-{fixture.fingerprint()[:7]}"
+            result = fixture.open_pr(branch)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(
+                "api --method POST repos/acme/widgets/issues/7/labels"
+                f" -f labels[]={UPDATE.name}"
+                f" -f labels[]={ROLLING.name}",
+                read_text(str(fixture.gh_log)).splitlines(),
+            )
+
+    def test_a_proposal_of_the_other_mode_is_not_a_duplicate(self) -> None:
+        cases = (
+            (rolling.FIXED, "update/pins-rolling-20251231", "update/pins-20260101"),
+            (rolling.ROLLING, "update/pins-20251231", "update/pins-rolling-20260101"),
+        )
+        for pins, open_branch, pushed_branch in cases:
+            with self.subTest(pins=pins), tempfile.TemporaryDirectory() as tmp:
+                fixture = UpdatePrFixture(tmp)
+                fixture.env["UPDATE_PINS"] = pins
+                suffix = fixture.fingerprint()[:7]
+                result = fixture.open_pr(f"{open_branch}-{suffix}")
+                self.assertNotIn("already carries this exact change", result.stdout)
+                self.assertIn(
+                    f"Pushing change to branch {pushed_branch}-{suffix}", result.stdout
+                )
+
+    def test_a_rolling_run_looks_for_duplicates_in_its_own_scope_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = UpdatePrFixture(tmp)
+            fixture.env["UPDATE_PINS"] = rolling.ROLLING
+            fixture.env["UPDATE_DEDUPE_PREFIX"] = "update/pins-web-app-x-"
+            fixture.open_pr("update/pins-rolling-web-app-x-20251231-0000000")
+            listing = next(
+                line
+                for line in read_text(str(fixture.gh_log)).splitlines()
+                if line.startswith("pr list") and "--state open" in line
+            )
+            self.assertIn('startswith("update/pins-rolling-web-app-x-")', listing)
+
+    def test_a_missing_or_unknown_mode_aborts_before_any_commit(self) -> None:
+        for pins in (None, "nightly"):
+            with self.subTest(pins=pins), tempfile.TemporaryDirectory() as tmp:
+                fixture = UpdatePrFixture(tmp)
+                fixture.env.pop("UPDATE_PINS")
+                if pins is not None:
+                    fixture.env["UPDATE_PINS"] = pins
+                result = fixture.open_pr("update/pins-20251231-0000000")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("UPDATE_PINS", result.stderr)
+                self.assertEqual(fixture.git("rev-list", "--count", "HEAD"), "1")
 
     def test_fork_branch_with_the_same_suffix_is_not_a_duplicate(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -31,9 +31,12 @@ RUN set -euo pipefail; \
 COPY default.env ${INFINITO_SRC_DIR}/default.env
 COPY scripts/install ${INFINITO_SRC_DIR}/scripts/install
 
+ARG INFINITO_APT_UBUNTU_MIRRORS
+ARG INFINITO_APT_UBUNTU_PORTS_MIRRORS
+
 # hadolint ignore=SC1090
 RUN set -euo pipefail; \
-  source <(grep -hE '^INFINITO_(FILESYSTEM_INSTALL_SCRIPT|APT_UBUNTU_MIRRORS|APT_UBUNTU_PORTS_MIRRORS)=' "${INFINITO_SRC_DIR}/default.env"); \
+  source <(grep -hE '^INFINITO_FILESYSTEM_INSTALL_SCRIPT=' "${INFINITO_SRC_DIR}/default.env"); \
   INFINITO_APT_UBUNTU_MIRRORS="${INFINITO_APT_UBUNTU_MIRRORS:?}" \
   INFINITO_APT_UBUNTU_PORTS_MIRRORS="${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?}" \
   /bin/bash "${INFINITO_SRC_DIR}/scripts/install/apt-mirrors.sh"; \

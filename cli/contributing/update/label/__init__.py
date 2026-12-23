@@ -1,5 +1,3 @@
-"""Labels an update pull request carries: ``update`` plus its semver level."""
-
 from __future__ import annotations
 
 from typing import NamedTuple
@@ -26,5 +24,20 @@ MAJOR = Label(
 MINOR = Label("🟡 minor", "FBCA04", "Update raises a minor version")
 PATCH = Label("🟢 patch", "0E8A16", "Update raises a patch version")
 LEVELS = (MAJOR, MINOR, PATCH)
+ROLLING = Label(
+    "🌀 rolling",
+    "5319E7",
+    "Update moves rolling pins only: branches, moving tags, tip commits",
+)
+KINDS = (*LEVELS, ROLLING)
 
-__all__ = ["LEVELS", "MAJOR", "MINOR", "PATCH", "UPDATE", "Label"]
+__all__ = [
+    "KINDS",
+    "LEVELS",
+    "MAJOR",
+    "MINOR",
+    "PATCH",
+    "ROLLING",
+    "UPDATE",
+    "Label",
+]
