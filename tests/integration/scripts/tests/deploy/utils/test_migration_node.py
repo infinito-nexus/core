@@ -84,6 +84,11 @@ class TestBaselineNodeKept(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls, ["down"])
 
+    def test_the_baseline_deploys_without_its_update_pass(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            _result, calls = _cleanup_trap(self._fixed(raw), deploy="docker")
+        self.assertEqual(calls[0], "docker deploy --debug")
+
     def test_the_floor_release_takes_the_fixup_and_stays_valid_bash(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

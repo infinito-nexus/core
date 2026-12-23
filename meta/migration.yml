@@ -39,13 +39,6 @@ broken:
       49139969527).
   - tag: v16.2.0
     scope:
-      - web-app-nextcloud
-    task: "web-app-discourse : 🚿 flush, to recreate discourse app"
-    reason: >-
-      The baseline deploy of a Nextcloud row failed in the Discourse role its
-      variant deploys (CI run 49139969527).
-  - tag: v16.2.0
-    scope:
       - web-app-zammad
     task: "svc-ai-litellm : 🔥 Warm the chat model so the first prompt is not a cold load"
     reason: >-

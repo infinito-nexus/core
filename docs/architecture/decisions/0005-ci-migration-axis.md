@@ -78,7 +78,10 @@ itself changes between releases (init, inventory layout, deploy scripts).
   baseline's end-to-end test includes together with their `required_by`, so
   the baseline's required-role check does not demand them, and the tag's own
   `dedicated.sh` (host,
-  compose) or swarm matrix (swarm) deploys the role. On host and compose rows
+  compose) or swarm matrix (swarm) deploys the role. It deploys once: the
+  baseline's recovery drill and update pass proved themselves when that release
+  was tested, and they would use up the time the upgrade needs. On host and
+  compose rows
   both passes share one compose project and the baseline's teardown keeps its
   volumes, so `/var/lib/infinito` and `/etc/letsencrypt` survive with the Docker
   root. Pass 2 runs the tree under test on that stack; of the inventory pass 1
@@ -111,7 +114,7 @@ flowchart TD
     B --> M
     M --> D{"row has a baseline<br/>and migration on?"}
     D -- "no: 🆕" --> F["dedicated.sh / swarm matrix<br/>PASS 1 sync + PASS 2 async (--full-cycle)<br/>tests run"]
-    D -- "yes: 🪜" --> P1["pass 1: whole Infinito.Nexus checkout of the baseline release<br/>compat.sh disables its e2e tests<br/>release's own dedicated.sh / swarm matrix"]
+    D -- "yes: 🪜" --> P1["pass 1: whole Infinito.Nexus checkout of the baseline release<br/>compat.sh disables its e2e tests, drill and update pass<br/>release's own dedicated.sh / swarm matrix"]
     P1 -- "fails" --> E1["Baseline deploy failed (tag)"]
     P1 -- "stack + credentials kept" --> P2["pass 2: tree under test on the same stack<br/>PASS 1 sync + PASS 2 async (--full-cycle)<br/>tests run"]
     P2 -- "fails" --> E2["Upgrade deploy failed (from tag)"]

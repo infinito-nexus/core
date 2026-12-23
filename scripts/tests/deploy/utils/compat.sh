@@ -16,6 +16,8 @@ COMPAT_CHECKOUT_FIXUPS=(
 	baseline-stack-volumes-kept
 	baseline-node-kept
 	baseline-leaf-akid
+	baseline-pins-fixed
+	baseline-single-pass
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
@@ -28,6 +30,15 @@ COMPAT_NODE_COMMIT=(
 	'	((rc != 0)) || docker commit "${INFINITO_CONTAINER}" "${INFINITO_IMAGE}" >/dev/null || rc=$?'
 )
 
+COMPAT_NODE_DEPLOY='deploy "${deploy_args[@]}"'
+COMPAT_NODE_FULL_CYCLE=" --full-cycle"
+COMPAT_SWARM_BENCH="utils/tests/swarm/matrix.py"
+COMPAT_SWARM_DRILL="        if rc == 0 and drills:"
+COMPAT_SWARM_NEXT_ROUND=(
+	"        if rc == 0:"
+	"            continue"
+)
+
 COMPAT_LEAF_CONF="roles/sys-front-tls-selfsigned/tasks/00_core.yml"
 COMPAT_LEAF_SIGN="roles/sys-front-tls-selfsigned/tasks/01_generate_leaf.yml"
 COMPAT_LEAF_EXT=(
@@ -35,6 +46,11 @@ COMPAT_LEAF_EXT=(
 	"subjectAltName         = @alt_names"
 	"subjectKeyIdentifier   = hash"
 	"authorityKeyIdentifier = keyid:always"
+)
+
+COMPAT_PINS=(
+	'web-app-discourse|  ref: main|  ref: 775903891a8c34e87de66f747bd98ea48fa32eff'
+	'web-app-mediawiki|  version: "1.46"|  version: "1.46.2"'
 )
 
 COMPAT_TEST_GATES=(
@@ -148,6 +164,35 @@ compat_baseline_leaf_akid() {
 	_compat_rewrite "${sign}" "no single -extensions req_ext in ${sign}" '
 		armed && /^[[:space:]]*- req_ext$/ { sub(/req_ext$/, "leaf_ext"); done++ }
 		{ armed = ($0 ~ /^[[:space:]]*- -extensions$/) }
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	'
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_pins_fixed() {
+	local pin role moving fixed file
+	for pin in "${COMPAT_PINS[@]}"; do
+		IFS='|' read -r role moving fixed <<<"${pin}"
+		file="${1%/}/roles/${role}/meta/services.yml"
+		[[ ! -f "${file}" ]] || sed -i "s/^${moving}\$/${fixed}/" "${file}"
+	done
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_single_pass() {
+	local node="${1%/}/${COMPAT_NODE_TEARDOWN}" swarm="${1%/}/${COMPAT_SWARM_BENCH}"
+	_compat_rewrite "${node}" "no single ${COMPAT_NODE_DEPLOY}${COMPAT_NODE_FULL_CYCLE} in ${node}" \
+		-v deploy="${COMPAT_NODE_DEPLOY}" -v flag="${COMPAT_NODE_FULL_CYCLE}" '
+		at = index($0, deploy flag) {
+			$0 = substr($0, 1, at + length(deploy) - 1) substr($0, at + length(deploy flag)); done++
+		}
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	'
+	_compat_rewrite "${swarm}" "no single drill gate after the first deploy in ${swarm}" \
+		-v anchor="${COMPAT_SWARM_DRILL}" -v next_round="$(printf '%s\n' "${COMPAT_SWARM_NEXT_ROUND[@]}")" '
+		$0 == anchor { print next_round; done++ }
 		{ print }
 		END { exit done == 1 ? 0 : 1 }
 	'

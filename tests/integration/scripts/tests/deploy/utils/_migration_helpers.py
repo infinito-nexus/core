@@ -17,6 +17,7 @@ TEARDOWN = Path("cli/administration/deploy/development/down.py")
 TEARDOWN_KEEP = '["down", "--remove-orphans"]'
 TEARDOWN_DROP = '["down", "--remove-orphans", "-v"]'
 NODE_TEARDOWN = Path("scripts/tests/deploy/ci/dedicated.sh")
+SWARM_BENCH = Path("utils/tests/swarm/matrix.py")
 TAG = "v1.2.3"
 
 
@@ -60,6 +61,21 @@ def baseline_tree(tmp: str, loader: str, *, gateless: bool = False) -> Path:
     return baseline
 
 
+def placed(root: Path, relative: Path, text: str) -> Path:
+    """Args:
+        root: the checkout the file lands in.
+        relative: its path below the root.
+        text: its source.
+
+    Returns:
+        the written file.
+    """
+    target = root / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return target
+
+
 def teardown(root: Path, text: str) -> Path:
     """Args:
         root: the checkout the stand-in teardown module lands in.
@@ -68,10 +84,7 @@ def teardown(root: Path, text: str) -> Path:
     Returns:
         the teardown module.
     """
-    target = root / TEARDOWN
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
-    return target
+    return placed(root, TEARDOWN, text)
 
 
 def pass1(
@@ -148,6 +161,7 @@ def stages_at(ref: str, root: Path) -> bool:
             )
     teardown(root, git("show", f"{ref}:{TEARDOWN.as_posix()}").stdout)
     node_teardown(root, git("show", f"{ref}:{NODE_TEARDOWN.as_posix()}").stdout)
+    placed(root, SWARM_BENCH, git("show", f"{ref}:{SWARM_BENCH.as_posix()}").stdout)
     return True
 
 
@@ -159,17 +173,15 @@ def node_teardown(root: Path, text: str) -> Path:
     Returns:
         the deploy script.
     """
-    target = root / NODE_TEARDOWN
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
-    return target
+    return placed(root, NODE_TEARDOWN, text)
 
 
 def stages_here(root: Path) -> None:
     """Args:
     root: the checkout the working tree's ``tasks/stages`` files, a
-        stand-in teardown that drops the stack volumes and a stand-in
-        deploy script whose cleanup trap removes the node land in.
+        stand-in teardown that drops the stack volumes, a stand-in
+        deploy script whose cleanup trap removes the node and a
+        stand-in swarm bench land in.
     """
     (root / "tasks" / "stages").mkdir(parents=True)
     for stage in STAGES.glob("*.yml"):
@@ -178,6 +190,7 @@ def stages_here(root: Path) -> None:
         )
     teardown(root, f"compose.run({TEARDOWN_DROP})\n")
     node_teardown(root, read_text(str(FIXTURES / "node" / "teardown.sh")))
+    placed(root, SWARM_BENCH, read_text(str(FIXTURES / "swarm" / "matrix.py")))
 
 
 def checkout_fixups(root: Path, compat: Path) -> subprocess.CompletedProcess[str]:

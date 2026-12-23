@@ -10,4 +10,5 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"${DEPLOY}"
+deploy_args=(--debug)
+"${DEPLOY}" deploy "${deploy_args[@]}" --full-cycle
