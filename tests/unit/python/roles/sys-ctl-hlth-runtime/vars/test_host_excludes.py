@@ -8,13 +8,12 @@ from collections.abc import Iterator, Mapping
 from pathlib import PurePosixPath
 from typing import Any
 
-import yaml
 from ansible.plugins.doc_fragments.shell_common import ModuleDocFragment
 from jinja2 import Environment, StrictUndefined, select_autoescape
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.files import iter_project_files
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 from utils.storage.nfs import get_export_base
 
@@ -205,7 +204,7 @@ class TestHostScanExcludes(unittest.TestCase):
                 self.assertTrue(_skipped(path, self.excludes), path)
 
     def test_the_host_scan_skips_the_remote_temp_directory_of_ansible(self) -> None:
-        options = yaml.safe_load(ModuleDocFragment.DOCUMENTATION)["options"]
+        options = load_yaml_str(ModuleDocFragment.DOCUMENTATION)["options"]
         self.assertIn(
             options["remote_tmp"]["default"].removeprefix("~/"),
             _role_vars()["HEALTH_RUNTIME_HOST_EXCLUDE_NAMES"],
