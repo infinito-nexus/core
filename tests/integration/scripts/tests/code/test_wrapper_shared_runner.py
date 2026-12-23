@@ -75,7 +75,10 @@ class TestWrapperSharedRunner(WrapperRunner, unittest.TestCase):
     def test_git_in_the_runner_trusts_a_checkout_of_another_owner(self) -> None:
         _, calls = self._test_run(self.primary)
         config = dict(
-            re.findall(r"-e (GIT_CONFIG_\w+)=(\S+)", self._runner_exec(calls))
+            re.findall(
+                r"-e (GIT_CONFIG_\w+)=(.+?)(?= -e | infinito-test-)",
+                self._runner_exec(calls),
+            )
         )
         self.assertNotEqual(self._git_exit_as_another_owner({}), 0)
         self.assertEqual(self._git_exit_as_another_owner(config), 0)
