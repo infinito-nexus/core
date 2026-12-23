@@ -58,7 +58,7 @@ romm:
   image: rommapp/romm
   version: 5.5.2
   name: romm
-  min_storage: 2GB
+  min_storage: 1500MB
   backup:
     stop_required: false
   healthcheck:
