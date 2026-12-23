@@ -6,15 +6,15 @@ exports.register = function (shared) {
   test("every page the dashboard links into its iframe loads there", async ({ page }) => {
     await gotoOnion(page, "/", { waitUntil: "domcontentloaded" });
     await shared.waitForDashboardReady(page);
+    await expect
+      .poll(async () => (await page.locator('a.iframe-link[href$="/imprint.html"]').count()) > 0, {
+        timeout: resolveTimeout(60_000),
+        message: "Expected the dashboard to embed the imprint exactly while web-svc-html is bound to it",
+      })
+      .toBe(process.env.DASHBOARD_IMPRINT_IFRAME_ENABLED === "true");
     const urls = await page
       .locator("a.iframe-link[href]")
       .evaluateAll((links) => [...new Set(links.map((link) => link.href))]);
-    if (shared.isServiceEnabled("legal")) {
-      expect(
-        urls.filter((url) => new URL(url).pathname.endsWith("/imprint.html")),
-        `Expected the footer to embed the imprint, the dashboard embeds ${urls.join(", ")}`
-      ).not.toEqual([]);
-    }
 
     test.setTimeout(resolveTimeout(60_000 * (urls.length + 1)));
     const failures = [];
