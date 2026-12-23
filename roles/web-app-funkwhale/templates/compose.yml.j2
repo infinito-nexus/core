@@ -59,6 +59,10 @@
     command: --data-dir /data --enable-cors
     environment: # nocheck: compose-environment-from-env-file typesense-only key kept out of argv; the role's single env.j2 is also the env_file of api, celeryworker, celerybeat and migrate, which must not receive it
       TYPESENSE_API_KEY: "{{ FUNKWHALE_TYPESENSE_API_KEY }}"
+      {% if ':' in lookup('bind_any', application_id) %}
+      TYPESENSE_API_ADDRESS: "{{ lookup('bind_any', application_id) }}"
+      TYPESENSE_PEERING_ADDRESS: "127.0.0.1"
+      {% endif %}
     {% if IS_COMPOSE_MODE %}
     profiles:
       - typesense
