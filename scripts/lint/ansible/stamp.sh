@@ -6,7 +6,7 @@
 ANSIBLE_LINT_STAMP="build/ansible-lint.stamp"
 
 _ansible_lint_hash_files() {
-	find . \( -path ./build -o -name .git -o -name node_modules -o -name __pycache__ -o -name .ansible \
+	find . -regextype posix-extended \( -path ./build -o -name .git -o -name node_modules -o -name __pycache__ -o -name .ansible \
 		-o -name .cache -o -name .pytest_cache -o -name .ruff_cache -o -name .phpunit.result.cache \) -prune \
 		-o -type f "$@" -print0 |
 		LC_ALL=C sort -z |
@@ -61,7 +61,7 @@ ansible_lint_fingerprint() {
 		printf '%s\n' "${tools}"
 		_ansible_lint_hash_files \( -name '*.yml' -o -name '*.yaml' -o -name '.ansible-lint*' -o -name '.yamllint*' \
 			-o -name ansible.cfg -o -name MANIFEST.json -o -path './plugins/*' -o -path './library/*' -o -path './utils/*' \
-			-o -path './roles/*/library/*' -o -path './roles/*/module_utils/*' -o -path './roles/*/*_plugins/*' \
+			-o -regex '\./roles/[^/]+/(library|module_utils|[^/]+_plugins)/.*' \
 			-o -path ./scripts/lint/ansible.sh -o -path './scripts/lint/ansible/*' -o -path './scripts/lint/diff/*' \)
 	} | sha256sum | cut -d' ' -f1
 }

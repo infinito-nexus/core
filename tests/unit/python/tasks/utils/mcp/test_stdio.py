@@ -1,3 +1,4 @@
+# covers: group_vars/** plugins/** tasks/utils/mcp/stdio.yml utils/**
 from __future__ import annotations
 
 import json

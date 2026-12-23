@@ -4,10 +4,10 @@ Use this guide to install the `infinito` CLI with the method that fits your work
 
 ## Run with Docker 🐳
 
-Build the image and run the CLI. For more options, see [Docker and Runtime Commands](../contributing/tools/docker.md).
+Build the image from the repository root and run the CLI. For more options, see [Docker and Runtime Commands](../contributing/tools/docker.md).
 
 ```bash
-docker build -t infinito:latest .
+INFINITO_DISTRO=debian scripts/image/build.sh --target full --tag infinito:latest
 docker run --rm -it infinito:latest infinito --help
 ```
 

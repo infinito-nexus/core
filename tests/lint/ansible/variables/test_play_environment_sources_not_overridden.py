@@ -32,7 +32,7 @@ from . import PROJECT_ROOT
 PLAYBOOK = PROJECT_ROOT / "playbook.yml"
 SCAN_SUFFIXES = (".yml", ".yaml")
 SCAN_PREFIXES = ("roles/", "tasks/", "playbooks/", "playbook.yml", "playbook-sync.yml")
-SKIPPED_PARTS = frozenset({"defaults", "templates", "files"})
+SKIPPED_PARTS = frozenset({"defaults", "templates", "files", "tests"})
 SET_FACT_KEYS = frozenset(
     {"set_fact", "ansible.builtin.set_fact", "ansible.legacy.set_fact"}
 )

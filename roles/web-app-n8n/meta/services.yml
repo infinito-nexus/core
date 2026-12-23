@@ -80,10 +80,11 @@ n8n:
   backup:
     stop_required: true
   image: n8nio/n8n
-  version: "3.7.4"
+  version: "3.7.5"
   update:
-    type: registry_tags
-    image: n8nio/n8n
+    type: http_regex
+    url: https://raw.githubusercontent.com/n8n-io/n8n/stable/package.json
+    pattern: '"version": "([0-9.]+)"'
   name: n8n
   min_storage: 422MB
   cpus: "1.0"

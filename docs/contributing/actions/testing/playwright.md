@@ -4,7 +4,7 @@ This page covers Playwright end-to-end test requirements, runner integration, an
 For implementation guidance when writing or updating role-local files, see
 [the `playwright.spec.js` authoring skill](../../../../agents/skills/i8-file-role-playwright-spec/SKILL.md) and
 [Agent `playwright.env.j2`](../../../../agents/skills/i8-file-role-playwright-env/SKILL.md).
-For what the `files/playwright/playwright.spec.js` of a role MUST contain, see
+For what the `tests/e2e/playwright/playwright.spec.js` of a role MUST contain, see
 [`playwright.spec.js` (role file rules)](../../artefact/files/role/playwright.specs.js.md).
 
 ## Framework 🧰
@@ -25,7 +25,7 @@ Every Playwright-enabled role MUST provide exactly these two files:
 
 | File | Purpose |
 |---|---|
-| `files/playwright/playwright.spec.js` | Test scenarios executed by the Playwright runner |
+| `tests/e2e/playwright/playwright.spec.js` | Test scenarios executed by the Playwright runner |
 | `templates/playwright.env.j2` | Rendered `.env` passed to the Playwright container |
 
 `playwright.config.js` MUST remain centralized in `roles/test-e2e-playwright/files/` and `package.json` in `roles/test-e2e-playwright/templates/package.json.j2` (rendered per-deploy into the staging dir). You MUST NOT duplicate or override either per role.
@@ -45,7 +45,7 @@ The `test-e2e-playwright` role discovers Playwright-enabled roles through the pr
 
 1. stages the test project
 2. renders `.env` from `playwright.env.j2`
-3. copies `files/playwright/playwright.spec.js` into the project as `tests/playwright.spec.js`
+3. copies `tests/e2e/playwright/playwright.spec.js` into the project as `tests/playwright.spec.js`
 4. renders the central `templates/package.json.j2` and copies the central `files/playwright.config.js` into the staging dir
 5. waits until the app is reachable
 6. runs Playwright in Docker
@@ -116,7 +116,7 @@ make replay
 ./scripts/replay.sh recordings/login.spec.ts
 ```
 
-Generated files are persisted in the local workspace (git-ignored). Copy the relevant parts into `files/playwright/playwright.spec.js` and adapt them.
+Generated files are persisted in the local workspace (git-ignored). Copy the relevant parts into `tests/e2e/playwright/playwright.spec.js` and adapt them.
 
 ## Development Procedure 📋
 

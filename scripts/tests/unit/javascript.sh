@@ -14,10 +14,10 @@ bash scripts/install/node.sh
 
 suite="tests/unit/javascript"
 
-mapfile -t tests < <(find "${suite}" -name '*.test.js' | sort)
+mapfile -t tests < <(find "${suite}" roles -name '*.test.js' \( -path "${suite}/*" -o -path 'roles/*/tests/unit/javascript/*' \) | sort)
 
 if ((${#tests[@]} == 0)); then
-	printf 'ERROR test-unit-javascript: no JavaScript unit tests in %s\n' "${suite}" >&2
+	printf 'ERROR test-unit-javascript: no JavaScript unit tests in %s or roles/*/tests/unit/javascript\n' "${suite}" >&2
 	exit 1
 fi
 

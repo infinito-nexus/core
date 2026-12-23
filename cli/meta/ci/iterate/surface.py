@@ -15,6 +15,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from utils.tests.layout import is_static_test_path
+
 ROLE = "role"
 TEST = "test"
 DOCS = "docs"
@@ -107,14 +109,14 @@ def place(path: str) -> Place:
     Args:
         path: repository-relative POSIX path.
     """
+    if is_static_test_path(path):
+        return Place(TEST)
     parts = path.split("/", 2)
     if parts[0] == "roles":
         if len(parts) < 3 or not parts[1] or not parts[2]:
             return Place(UNKNOWN)
         plugin = _plugin_type(path, parts[2])
         return Place(PLUGIN if plugin else ROLE, parts[1], parts[2], plugin)
-    if path.startswith("tests/"):
-        return Place(TEST)
     if path.endswith(DOC_SUFFIXES):
         return Place(DOCS)
     if path.startswith("group_vars/") and path.endswith(YAML_SUFFIXES):
