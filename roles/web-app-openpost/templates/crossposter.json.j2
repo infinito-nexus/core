@@ -28,4 +28,4 @@
   'notify': OPENPOST_CROSSPOSTER.notify,
   'tor_suffix': 'tor' | network_suffix,
   'routes': _routes
-} | to_nice_json }}
+} | combine({'allowed_private_cidrs': OPENPOST_ALLOWED_PRIVATE_CIDRS} if OPENPOST_ALLOWED_PRIVATE_CIDRS else {}) | to_nice_json }}
