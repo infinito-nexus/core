@@ -3,6 +3,8 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
+const LEAVE_DEADLINE_MS = resolveTimeout(30_000);
+
 async function adminSession(page, shared) {
   await shared.signInViaDashboardOidc(page, shared.env.adminUsername, shared.env.adminPassword, "administrator");
   const token = await page.evaluate(() => window.localStorage.getItem("token"));
@@ -55,7 +57,7 @@ exports.register = function (shared) {
       "MCP_AUDIT_SERVER is empty: lookup('mcp_ui_audit_target') found no stub model or no adapter provider admitting Open WebUI",
     );
     expect(shared.env.mcpAuditModel, "MCP_AUDIT_MODEL must name the stub model whenever an audit target is set").toBeTruthy();
-    test.setTimeout(resolveTimeout(240_000));
+    test.setTimeout(resolveTimeout(240_000)); // slowest sub-step: the streamed chat, up to 180 s
 
     const server = shared.env.mcpAuditServer;
     const session = await adminSession(page, shared);
@@ -86,7 +88,10 @@ exports.register = function (shared) {
       ).toBe(200);
     } finally {
       if (joined) {
-        await setMembership(page, session, groupId, adminId, "remove");
+        await Promise.race([
+          setMembership(page, session, groupId, adminId, "remove"),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("leave timed out")), LEAVE_DEADLINE_MS)),
+        ]).catch((err) => console.warn(`${shared.env.adminUsername} may still be in ${groupId}: ${err}`));
       }
     }
   });

@@ -1,12 +1,12 @@
+# covers: ansible.cfg
 from __future__ import annotations
 
-import importlib
 import unittest
 from unittest.mock import MagicMock, patch
 
 from ansible.errors import AnsibleError
 
-lookup_module = importlib.import_module("plugins.lookup.mcp_ui_audit_target")
+from plugins.lookup import mcp_ui_audit_target as lookup_module
 
 APPLICATIONS = {
     "web-app-openwebui": {"services": {"sso": {"enabled": True}}},

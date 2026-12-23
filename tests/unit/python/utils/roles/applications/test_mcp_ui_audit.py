@@ -1,3 +1,4 @@
+# covers: utils/roles/applications/mcp_ui_audit.py
 from __future__ import annotations
 
 import unittest
