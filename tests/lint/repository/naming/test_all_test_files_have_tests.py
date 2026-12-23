@@ -5,24 +5,18 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
 from . import PROJECT_ROOT
 
 
 class TestTestFilesContainUnittestTests(unittest.TestCase):
-    def setUp(self) -> None:
-        self.tests_dir = PROJECT_ROOT / "tests"
-        self.assertTrue(
-            self.tests_dir.is_dir(),
-            f"'tests' directory not found at: {self.tests_dir}",
-        )
-
     def _iter_test_files(self) -> list[str]:
-        tests_prefix = str(self.tests_dir) + os.sep
         return sorted(
             p
             for p in iter_project_files(extensions=(".py",))
-            if p.startswith(tests_prefix) and Path(p).name.startswith("test_")
+            if Path(p).name.startswith("test_")
+            and is_static_test_path(Path(p).relative_to(PROJECT_ROOT).as_posix())
         )
 
     def _file_contains_runnable_unittest_test(self, path: str) -> bool:
@@ -102,7 +96,7 @@ class TestTestFilesContainUnittestTests(unittest.TestCase):
 
     def test_all_test_py_files_contain_runnable_tests(self) -> None:
         test_files = self._iter_test_files()
-        self.assertTrue(test_files, "No test_*.py files found under tests/")
+        self.assertTrue(test_files, "No test_*.py files found")
 
         offenders = []
         for path in test_files:

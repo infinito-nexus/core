@@ -217,7 +217,7 @@ The order follows the [backup set](#backup-set):
 3. Start the stack: OpenBao unseals with the inventory's seal key and Semaphore reads its stored keys with the access key encryption key.
 4. Run `workspace apply` for every workspace project in Semaphore. Some files live on the host outside the volumes: the runner compose projects and token files, `identities.d` of SeaweedFS and the egress lists. `apply` rebuilds them from Semaphore's database and OpenBao and keeps every token and key those hold, as a second `apply` always does.
 
-The deploy drill proves this order in its workspace pass (`files/test/README.md`).
+The deploy drill proves this order in its workspace pass (`tests/e2e/cli/README.md`).
 
 ### The databases of a generation
 

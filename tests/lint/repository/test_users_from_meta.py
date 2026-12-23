@@ -428,7 +428,7 @@ def collect_findings(skipped: frozenset[str]) -> list[str]:
         One ``path:line: value`` entry per written-out user or id.
     """
     findings: list[str] = []
-    for path in iter_project_files():
+    for path in iter_project_files(exclude_tests=True):
         parts = _role_part(path)
         if parts is None or parts[1] in skipped:
             continue

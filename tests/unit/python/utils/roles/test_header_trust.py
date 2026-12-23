@@ -81,6 +81,13 @@ class TestHeaderTrustRoles(unittest.TestCase):
                 sorted(header_trust_roles(roles_dir)), ["web-app-trusting"]
             )
 
+    def test_a_header_only_a_unit_test_names_is_no_trust(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles_dir = Path(tmp)
+            _file(roles_dir, "web-app-tested", "tests/unit/python/test_a.py", RELAY)
+
+            self.assertEqual(header_trust_roles(roles_dir), {})
+
     def test_a_blanking_line_is_no_trust(self):
         with tempfile.TemporaryDirectory() as tmp:
             roles_dir = Path(tmp)
@@ -267,8 +274,8 @@ class TestDeclarationProblems(unittest.TestCase):
         for rel in (
             "README.md",
             "templates/test.env.j2",
-            "files/test/test.sh",
-            "files/playwright/spec.js",
+            "tests/e2e/cli/test.sh",
+            "tests/e2e/playwright/spec.js",
         ):
             _file(self.roles_dir, "web-app-trusting", rel, RELAY)
         _file(
@@ -282,7 +289,7 @@ class TestDeclarationProblems(unittest.TestCase):
             "web-app-trusting",
             "false",
             "services.sso.enabled",
-            "[README.md, templates/test.env.j2, files/test/test.sh, files/playwright/spec.js, "
+            "[README.md, templates/test.env.j2, tests/e2e/cli/test.sh, tests/e2e/playwright/spec.js, "
             "../web-app-other/templates/proxy.conf.j2, files/exempt.conf]",
         )
 
@@ -290,8 +297,8 @@ class TestDeclarationProblems(unittest.TestCase):
         self.assertEqual(6, len(problems), problems)
         self.assertIn("README.md, which is documentation", problems[0])
         self.assertIn("templates/test.env.j2, which is a test file", problems[1])
-        self.assertIn("files/test/test.sh, which is a test file", problems[2])
-        self.assertIn("files/playwright/spec.js, which is a test file", problems[3])
+        self.assertIn("tests/e2e/cli/test.sh, which is a test file", problems[2])
+        self.assertIn("tests/e2e/playwright/spec.js, which is a test file", problems[3])
         self.assertIn("proxy.conf.j2, which lies outside the role", problems[4])
         self.assertIn(
             "files/exempt.conf, which carries # nocheck: header-trust", problems[5]

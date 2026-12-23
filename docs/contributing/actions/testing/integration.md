@@ -8,6 +8,7 @@ Run integration tests with `make test-integration`.
 - You MUST use Python `unittest` as the test framework.
 - Tests that verify real runtime component interactions MUST live under `tests/integration/`.
 - Tests that statically analyze Ansible config or task YAML files without exercising runtime boundaries MUST live under `tests/lint/ansible/` instead.
+- Tests of one role MUST live in that role, sorted by kind and language: `roles/<role>/tests/integration/<language>/` and `roles/<role>/tests/lint/<language>/`.
 
 ## When to Write ✍️
 

@@ -205,7 +205,7 @@ design:
       width: 112
       height: 112
 # nocheck: dynamic-flag
-# nocheck: playwright-service-flag — role-injected script that hides the sign-in entries of switched-off login methods GitLab has no setting for, covered by files/playwright/test-login-methods.js
+# nocheck: playwright-service-flag — role-injected script that hides the sign-in entries of switched-off login methods GitLab has no setting for, covered by tests/e2e/playwright/test-login-methods.js
 javascript:
   bond: 1
   enabled: true # nocheck: dynamic-flag

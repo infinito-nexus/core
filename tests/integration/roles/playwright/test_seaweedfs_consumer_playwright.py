@@ -2,10 +2,10 @@
 SeaweedFS object store (its ``meta/services.yml`` enables a ``seaweedfs``
 service) MUST ship a dedicated object-store Playwright test that:
 
-1. lives at ``files/playwright/test-seaweedfs.js``;
+1. lives at ``tests/e2e/playwright/test-seaweedfs.js``;
 2. is gated by ``skipUnlessServiceEnabled("seaweedfs")`` so a deploy without
    the provider reports the scenario as skipped, never failed;
-3. is wired into the role's ``files/playwright/playwright.spec.js`` via
+3. is wired into the role's ``tests/e2e/playwright/playwright.spec.js`` via
    ``require("./test-seaweedfs")`` so the runner actually executes it.
 
 The scenario itself proves a document reaches SeaweedFS for the app and is
@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 ROLES_DIR = PROJECT_ROOT / "roles"
 
 _RULE = "seaweedfs-playwright"
-_TEST_FILE_REL = "files/playwright/test-seaweedfs.js"  # nocheck: role-file-spot
+_TEST_FILE_REL = "tests/e2e/playwright/test-seaweedfs.js"  # nocheck: role-file-spot
 _ENV_TEMPLATE_REL = "templates/playwright.env.j2"  # nocheck: role-file-spot
 _SPEC_FILE_REL = ROLE_FILE_PLAYWRIGHT_SPEC
 
