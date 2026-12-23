@@ -11,6 +11,7 @@ from cli.administration.deploy.ci.trigger import options as cli_args
 from cli.administration.deploy.ci.trigger import sources as source_runs
 from cli.meta.ci import matrix, query, stages, validate
 from utils.github.variant import axes, network, pools, selection, vpn
+from utils.roles import lifecycle
 
 if TYPE_CHECKING:
     import argparse
@@ -52,6 +53,20 @@ def _seeded(seed: str) -> Iterator[None]:
             os.environ[_SEED] = previous
 
 
+def _lifecycles(config: dict[str, str]) -> str:
+    """Args:
+    config: the dispatch inputs.
+
+    Returns:
+        the lifecycle envelope of the dispatched run, which on GitHub does not
+        see this machine's ``INFINITO_LIFECYCLES``.
+    """
+    dispatched = lifecycle.load().context_of(
+        on_github=True, repository=None, ref=None, event="workflow_dispatch"
+    )
+    return config.get("lifecycles") or lifecycle.default_envelope(dispatched)
+
+
 def _axes(config: dict[str, str]) -> dict:
     """Args:
     config: the dispatch inputs the axes are resolved from.
@@ -62,7 +77,7 @@ def _axes(config: dict[str, str]) -> dict:
     """
     return {
         "modes": query.resolve_modes(config.get("mode") or query.ALL_MODES),
-        "lifecycles": config.get("lifecycles", ""),
+        "lifecycles": _lifecycles(config),
         "network_input": network.resolve_network_input(config.get("network")),
         "vpn_mode": vpn.resolve_vpn_mode(config.get("vpn")),
         "distros": pools.resolve_distros(config.get("distros")),
@@ -148,14 +163,18 @@ def _deployable(
 
     Returns:
         both lines without the roles the dispatched run drops for their stage,
-        which stderr names; that run would refuse them.
+        which stderr names; that run would refuse them. A whitelist that loses
+        its last role becomes the priority line, because the workflow reads an
+        empty one as every role the branch changes.
     """
-    lifecycles = config.get("lifecycles", "")
+    lifecycles = _lifecycles(config)
     dropped = stages.dropped(f"{priority} {whitelist}", lifecycles)
     if not dropped:
         return whitelist, priority
     _note(f"{stages.report(dropped, lifecycles)}; taken off the retrigger")
-    return stages.without(whitelist, dropped), stages.without(priority, dropped)
+    leading = stages.without(priority, dropped)
+    kept = stages.without(whitelist, dropped)
+    return kept or (leading if whitelist else ""), leading
 
 
 def _repaired(priority: str, config: dict[str, str]) -> str:

@@ -355,6 +355,32 @@ class TestOutsideTheStages(_Stubbed, unittest.TestCase):
         )
         self.assertIn("not deployed: web-app-x (pre-alpha);", trial.err)
 
+    def test_the_stages_of_this_machine_do_not_count(self) -> None:
+        with mock.patch.dict(os.environ, {"INFINITO_LIFECYCLES": "stable"}):
+            trial = run_trigger(["--failed"], last={"_jobs": _JOBS})
+        self.assertEqual(
+            trial.dispatched[0]["priority"], f"web-app-y#0,1@compose+clearnet{_AXES}"
+        )
+
+    def test_a_whitelist_without_its_last_role_does_not_turn_into_the_diff(
+        self,
+    ) -> None:
+        source = {
+            "jobs": _JOBS,
+            "displayTitle": render({"whitelist": "web-app-x"}),
+        }
+        sent = run_trigger(["--failed", "--run", _RUN_URL], fetched=source).dispatched
+        self.assertEqual(sent[0]["whitelist"], sent[0]["priority"])
+        self.assertIn("web-app-y", sent[0]["whitelist"])
+
+    def test_a_whitelist_keeps_the_roles_that_deploy(self) -> None:
+        source = {
+            "jobs": _JOBS,
+            "displayTitle": render({"whitelist": "web-app-x web-app-z"}),
+        }
+        sent = run_trigger(["--failed", "--run", _RUN_URL], fetched=source).dispatched
+        self.assertEqual(sent[0]["whitelist"], "web-app-z")
+
     def test_nothing_is_left_when_every_failed_role_goes(self) -> None:
         trial = run_trigger(
             ["--failed", "--print"],

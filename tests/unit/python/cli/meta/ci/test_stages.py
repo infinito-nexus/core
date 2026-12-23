@@ -78,7 +78,7 @@ class TestRefuse(unittest.TestCase):
         return str(refused.exception)
 
     def test_a_kept_role_passes(self) -> None:
-        self.assertIsNone(stages.refuse("web-app-kept", DEPLOYED))
+        stages.refuse("web-app-kept", DEPLOYED)
 
     def test_a_dropped_role_is_named_with_its_stage(self) -> None:
         self.assertIn(

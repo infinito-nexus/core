@@ -78,6 +78,11 @@ on:
         required: false
         type: string
         default: ""
+      lifecycles:
+        description: "♻️ Lifecycle envelope for discovery (comma/space-separated)."
+        required: false
+        type: string
+        default: ""
       distros:
         description: "🐧 Distro pool the matrix spreads its rows over. Empty: every declared distro."
         required: false
