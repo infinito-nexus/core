@@ -71,12 +71,20 @@ ipv6_service_dns() {
 }
 
 # Param: $1 container whose inner docker holds the stacks: the infinito container, or a Swarm node
-# Prints: the IPv6 rules of the inner docker's nftables firewall backend, or on the iptables backend its ip6tables filter rules with the forward policy, its source NAT chain and its raw prerouting chain
+# Prints: the IPv6 rules of the inner docker's nftables firewall backend, or on the iptables backend the IPv6 forwarding value, its ip6tables filter rules with the forward policy, its source NAT chain and its raw prerouting chain
+# Returns: 1 when the iptables backend forwards IPv6 without the forward policy DROP
 ipv6_firewall() {
-	docker exec "${1:?ipv6_firewall needs the container}" sh -c '
+	local rules
+	rules="$(docker exec "${1:?ipv6_firewall needs the container}" sh -c '
 		nft list table ip6 docker-bridges 2>/dev/null || {
-			ip6tables -S &&
+			sysctl net.ipv6.conf.all.forwarding &&
+				ip6tables -S &&
 				ip6tables -t nat -S POSTROUTING &&
 				ip6tables -t raw -S PREROUTING
-		}'
+		}')"
+	printf '%s\n' "${rules}"
+	if grep -qxF 'net.ipv6.conf.all.forwarding = 1' <<<"${rules}" && ! grep -qxF -- '-P FORWARD DROP' <<<"${rules}"; then
+		echo "[ERROR] $1 forwards IPv6 between any two of its interfaces: its ip6tables forward policy is not DROP" >&2
+		return 1
+	fi
 }
