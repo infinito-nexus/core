@@ -36,7 +36,7 @@ The deploy restarts Jellyfin once to load the plugins and once more to apply the
 ## Native apps
 
 This section applies where SSO is on.
-Without SSO, every directory user signs in with name and password on the web and in the apps, and the switch below has no effect.
+Without SSO, the switch below has no effect: every directory user signs in with name and password on the web and in the apps where `services.ldap.enabled` is `true`, and no directory password works where it is `false`.
 
 ### Switch off (default)
 

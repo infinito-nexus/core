@@ -121,7 +121,8 @@ def _directory_env(root: Path) -> dict[str, str]:
     plugin = root / "plugin.zip"
     with zipfile.ZipFile(plugin, "w") as archive:
         archive.writestr(PLUGIN_FILE, "current")
-    digest = hashlib.md5(plugin.read_bytes(), usedforsecurity=False).hexdigest()
+    packed = plugin.read_bytes()  # nocheck: cache-read tempdir
+    digest = hashlib.md5(packed, usedforsecurity=False).hexdigest()
     return {
         "STUB_PLUGIN": str(plugin),
         "JELLYFIN_LDAP_PLUGIN_URL": "http://plugins.test/ldap-plugin.zip",
@@ -366,8 +367,10 @@ class TestConfigureAuthInstallsTheDirectoryPlugin(unittest.TestCase):
             with self.subTest(mode=mode, existing=existing):
                 for plugins, settings in self._deploy(mode, existing):
                     current = plugins / f"LDAP Authentication_{PLUGIN_VERSION}"
-                    self.assertEqual((current / PLUGIN_FILE).read_text(), "current")
-                    written = ET.fromstring(settings.read_text())  # noqa: S314 - written by the script under test
+                    plugin = (current / PLUGIN_FILE).read_text()  # nocheck: cache-read
+                    self.assertEqual(plugin, "current")
+                    text = settings.read_text()  # nocheck: cache-read tempdir
+                    written = ET.fromstring(text)  # noqa: S314 - written by the script under test
                     self.assertEqual(
                         written.findtext("LdapSearchFilter"), SEARCH_FILTER
                     )

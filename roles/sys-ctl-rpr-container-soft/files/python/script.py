@@ -217,12 +217,13 @@ def main(
     for container in failed_containers:
         try:
             project, workdir = get_compose_project_info(container)
+            parents = Path(workdir).resolve().parents
         except Exception as e:
-            print(f"Error reading compose labels for {container}: {e}")
+            print(f"Error locating the compose project of {container}: {e}")
             errors += 1
             continue
 
-        if Path(base_directory).resolve() not in Path(workdir).resolve().parents:
+        if Path(base_directory).resolve() not in parents:
             print(f"Skipping {project}: {workdir} is not below {base_directory}.")
             continue
 

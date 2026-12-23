@@ -14,8 +14,7 @@ SVC_STORAGE_NFS_SERVER_SERVICE:
 
 SVC_STORAGE_NFS_SERVER_RETIRED_UNIT: >-
   {{
-    SVC_STORAGE_NFS_SERVER_SERVICE['kernel' if SVC_STORAGE_NFS_SERVER_FLAVOR == 'ganesha' else 'ganesha'][ansible_facts['os_family']]
-    | splitext | first
+    SVC_STORAGE_NFS_SERVER_SERVICE['kernel' if SVC_STORAGE_NFS_SERVER_FLAVOR == 'ganesha' else 'ganesha'][ansible_facts['os_family']].split('.')[0]
   }}.service
 
 SVC_STORAGE_NFS_SERVER_STATE_EXPORT_OPTIONS: >-

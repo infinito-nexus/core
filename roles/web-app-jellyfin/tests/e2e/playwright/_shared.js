@@ -35,16 +35,7 @@ const nativeAppsOpen    = process.env.JELLYFIN_NATIVE_APPS_OPEN === "true";
 const nativeAppsGroupPath = decodeDotenvQuotedValue(process.env.JELLYFIN_NATIVE_APPS_GROUP_PATH);
 
 const BREAK_GLASS_CLIENT = 'MediaBrowser Client="playwright", Device="break-glass", DeviceId="infinito-break-glass", Version="1.0.0"';
-const CLEANUP_DEADLINE_MS = 30_000;
-
-function withDeadline(promise, label) {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} exceeded ${CLEANUP_DEADLINE_MS} ms`)), resolveTimeout(CLEANUP_DEADLINE_MS)),
-    ),
-  ]);
-}
+const CLEANUP_DEADLINE_MS = 90_000;
 
 /**
  * Args:
@@ -74,8 +65,8 @@ async function withBiberInGroup(browser, groupPath, action) {
     await action();
   } finally {
     if (joined) {
-      await withDeadline(
-        keycloakRemoveUserFromGroupViaRest(
+      await expect(async () => {
+        await keycloakRemoveUserFromGroupViaRest(
           keycloak.request,
           keycloakBaseUrl,
           keycloakRealm,
@@ -83,9 +74,10 @@ async function withBiberInGroup(browser, groupPath, action) {
           keycloakAdminPassword,
           groupPath,
           biberUsername,
-        ),
-        `removing biber from ${groupPath}`,
-      ).catch((err) => console.warn(`Cleanup removal of biber from ${groupPath} failed: ${err}`));
+        );
+      })
+        .toPass({ timeout: resolveTimeout(CLEANUP_DEADLINE_MS) })
+        .catch((err) => console.warn(`Cleanup removal of biber from ${groupPath} failed: ${err}`));
     }
     await keycloak.close().catch(() => {});
   }

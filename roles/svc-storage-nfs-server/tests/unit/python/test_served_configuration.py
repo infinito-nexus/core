@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os.path
 import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
@@ -60,7 +59,6 @@ def _stopped_units(flavor: str, family: str, *, installed: bool) -> list[tuple]:
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
     )
-    env.filters["splitext"] = os.path.splitext
     role_vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
     unit = env.from_string(role_vars[RETIRED]).render(
         SVC_STORAGE_NFS_SERVER_SERVICE=role_vars["SVC_STORAGE_NFS_SERVER_SERVICE"],

@@ -1,3 +1,4 @@
+# covers: roles/web-app-jellyfin/vars/main.yml roles/web-app-jellyfin/meta/** plugins/filter/** plugins/lookup/**
 from __future__ import annotations
 
 import itertools
@@ -44,7 +45,17 @@ def _trusted(path):
     return DataLoader().load_from_file(str(path), trusted_as_template=True)
 
 
-def _switches(ldap, sso, native_apps):
+def _switches(ldap, sso, native_apps, pinned=False):
+    """
+    Args:
+        ldap: whether the deployment runs the directory.
+        sso: whether the deployment runs single sign-on.
+        native_apps: whether the native apps are switched on.
+        pinned: whether the inventory sets the directory addon to true itself.
+
+    Returns:
+        Whether the plugin is installed and whether the native apps may use it.
+    """
     values = {
         "services.ldap.enabled": ldap,
         "services.sso.enabled": sso,
@@ -58,7 +69,7 @@ def _switches(ldap, sso, native_apps):
     declared = _trusted(ROLE / ROLE_FILE_VARS_MAIN)
     templar = Templar(loader=DataLoader(), variables=declared)
     with mock.patch.object(lookup_loader, "get", side_effect=get):
-        values["addons.ldap-authentication.enabled"] = templar.template(
+        values["addons.ldap-authentication.enabled"] = pinned or templar.template(
             _trusted(LDAP_ADDON)["enabled"]
         )
         return tuple(
@@ -91,6 +102,12 @@ class TestDirectoryPlugin(unittest.TestCase):
                     (ldap and (native_apps or not sso), ldap and native_apps and sso),
                     _switches(ldap, sso, native_apps),
                 )
+
+    def test_a_pinned_addon_opens_nothing_beside_sso_while_the_switch_is_off(
+        self,
+    ) -> None:
+        self.assertEqual((False, False), _switches(True, True, False, pinned=True))
+        self.assertEqual((True, True), _switches(True, True, True, pinned=True))
 
 
 class TestDirectorySearchFilter(unittest.TestCase):

@@ -5,7 +5,7 @@ import importlib.util
 import io
 import socket
 import unittest
-from unittest import mock
+import unittest.mock
 
 from . import PROJECT_ROOT
 
@@ -52,7 +52,7 @@ def _run(mount_source: str, resolved: list[str]) -> tuple[str, str]:
     printed = io.StringIO()
     module = _module()
     with (
-        mock.patch.object(module.socket, "getaddrinfo", resolve),
+        unittest.mock.patch.object(module.socket, "getaddrinfo", resolve),
         contextlib.redirect_stdout(printed),
     ):
         module.main([str(SCRIPT), mount_source])

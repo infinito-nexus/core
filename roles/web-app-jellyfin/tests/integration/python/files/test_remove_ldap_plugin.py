@@ -58,7 +58,11 @@ class TestRemoveLdapPlugin(unittest.TestCase):
     def test_the_unload_leaves_nothing_a_restart_could_load(self) -> None:
         self._install()
         self.assertEqual(self._step("unload"), RESTART)
-        files = [path for path in self.plugins.rglob("*") if path.is_file()]
+        files = [
+            path
+            for path in self.plugins.rglob("*")  # nocheck: project-walk tempdir
+            if path.is_file()
+        ]
         self.assertEqual(files, [self.other])
 
     def test_a_deploy_that_stopped_before_the_restart_is_asked_for_it_again(
@@ -75,7 +79,8 @@ class TestRemoveLdapPlugin(unittest.TestCase):
         self._step("unload")
         self.settings.touch()
         self._step("finish")
-        self.assertEqual(list(self.plugins.rglob("LDAP*")), [])
+        left = list(self.plugins.rglob("LDAP*"))  # nocheck: project-walk tempdir
+        self.assertEqual(left, [])
         self.assertEqual(self._step("unload"), "")
 
 

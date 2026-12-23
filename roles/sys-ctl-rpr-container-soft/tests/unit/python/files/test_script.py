@@ -266,23 +266,24 @@ class TestRepairDockerSoft(unittest.TestCase):
         self.assertTrue(cmd_log)
         self.assertEqual([c for c in cmd_log if ".Config.Labels" not in c], [])
 
-    def restarts(self, base: Path, workdir: str) -> list[str]:
+    def repair(self, base: Path, *workdirs: str) -> tuple[int, int]:
         """
         Args:
             base: the base directory handed to the script.
-            workdir: the working directory label of the one failed container.
+            workdirs: the working directory label of each failed container.
 
         Returns:
-            The compose commands the script ran, once it reported no error.
+            The exit code of the script and the number of its compose commands.
         """
         cmd_log = []
+        labels = {f"web-{number}": label for number, label in enumerate(workdirs)}
 
         def fake_print_bash(cmd):
             cmd_log.append(cmd)
             if "health=unhealthy" in cmd:
-                return ["app1-web-1"]
+                return list(labels)
             if "com.docker.compose.project.working_dir" in cmd:
-                return [workdir]
+                return [labels[cmd.split()[-1]]]
             if "container inspect" in cmd:
                 return ["app1"]
             return []
@@ -291,14 +292,13 @@ class TestRepairDockerSoft(unittest.TestCase):
             unittest.mock.patch.object(self.script, "print_bash", fake_print_bash),
             unittest.mock.patch.object(self.script, "log_kill"),
         ):
-            errors = self.script.main(
+            code = self.script.main(
                 str(base),
                 manipulation_services=[],
                 timeout=None,
                 state_file=".app-control-state",
             )
-        self.assertEqual(errors, 0)
-        return [c for c in cmd_log if c.startswith("compose ")]
+        return code, len([c for c in cmd_log if c.startswith("compose ")])
 
     def test_only_a_project_below_the_base_directory_is_restarted(self):
         with tempfile.TemporaryDirectory() as root:
@@ -313,7 +313,7 @@ class TestRepairDockerSoft(unittest.TestCase):
 
             for workdir in (base / "app1", nested):
                 with self.subTest(workdir=workdir):
-                    self.assertEqual(len(self.restarts(base, str(workdir))), 1)
+                    self.assertEqual(self.repair(base, str(workdir)), (0, 1))
             for workdir in (
                 str(base),
                 str(other),
@@ -321,7 +321,17 @@ class TestRepairDockerSoft(unittest.TestCase):
                 str(base / "linked"),
             ):
                 with self.subTest(workdir=workdir):
-                    self.assertEqual(self.restarts(base, workdir), [])
+                    self.assertEqual(self.repair(base, workdir), (0, 0))
+
+    def test_a_working_directory_in_a_symlink_loop_does_not_stop_the_next_repair(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            (base / "app1").mkdir()
+            (base / "app1" / "compose.yml").write_text("services: {}\n")
+            (base / "loop").symlink_to(base / "loop")
+            self.assertEqual(
+                self.repair(base, str(base / "loop"), str(base / "app1")), (1, 1)
+            )
 
 
 if __name__ == "__main__":

@@ -403,6 +403,10 @@ msgctxt "rbac:web-app-homeassistant:user:description"
 msgid "Can sign in to the hub through the directory and use it without administrator rights"
 msgstr ""
 
+msgctxt "rbac:web-app-jellyfin:native-app-user:description"
+msgid "Can sign in to the native Jellyfin apps with the directory password while services.jellyfin.native_apps.enabled is on beside single sign-on"
+msgstr ""
+
 msgctxt "rbac:web-app-wordpress:author:description"
 msgid "Can write and manage own posts"
 msgstr ""
