@@ -23,6 +23,16 @@ for file in "${files[@]}"; do
   record headers "${url}" "${file}" "$(cat "${file}")"
 done
 case "${url}" in
+  */Startup/*)
+    [ ! -e "${STUB_LOG}/wizard-closed" ] || exit 22
+    case "${url}:${body}" in
+      */Startup/User:?*)
+        ! rm "${STUB_LOG}/starting" 2>/dev/null || exit 22
+        : > "${STUB_LOG}/password-accepted"
+        ;;
+      */Startup/Complete:*) : > "${STUB_LOG}/wizard-closed" ;;
+    esac
+    ;;
   */Users/AuthenticateByName)
     case "${body}" in
       *"\"Pw\":\"${STUB_PIN}\""*) printf '%s' "${STUB_PIN_AUTH_RESPONSE}" ;;

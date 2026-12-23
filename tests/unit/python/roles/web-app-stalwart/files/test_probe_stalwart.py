@@ -250,6 +250,81 @@ class TestRoutingForward(unittest.TestCase):
         )
 
 
+class TestRoutingOutside(unittest.TestCase):
+    COPY = "team@outside.test"
+
+    def _mail(self, subject, content_type):
+        return (
+            f"Subject: {subject}\r\nContent-Type: {content_type}\r\n\r\n{self.COPY}"
+        ).encode()
+
+    def _routing(self, queue, mails):
+        """
+        Args:
+            queue: creation time and recipients of each message in the queue.
+            mails: the messages in the mailbox of the sender.
+
+        Returns:
+            The exit code of the check and what it wrote to stderr.
+        """
+        alias = {
+            "address": f"team@{_DOMAIN}",
+            "local": True,
+            "destinations": [self.COPY],
+        }
+        entries = [
+            {"createdAt": created, "recipients": recipients}
+            for created, recipients in queue
+        ]
+        imap = mock.Mock()
+        imap.select.return_value = ("OK", [])
+        imap.search.return_value = (
+            "OK",
+            [b" ".join(b"%d" % number for number in range(len(mails)))],
+        )
+        imap.fetch.side_effect = lambda number, _: ("OK", [(b"", mails[int(number)])])
+        env = {
+            **_ROUTING_ENV,
+            "STALWART_ALIASES_JSON": json.dumps([alias]),
+            "STALWART_FORWARDS_JSON": "[]",
+        }
+        err = io.StringIO()
+        with (
+            mock.patch.dict(_M.os.environ, env),
+            mock.patch.object(_M.time, "sleep"),
+            mock.patch.object(_M.smtplib, "SMTP", _Stalwart122().session),
+            mock.patch.object(_M, "jmap", return_value=entries),
+            mock.patch.object(_M, "login", return_value=imap),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(err),
+        ):
+            return _M.routing(), err.getvalue()
+
+    def test_a_queued_copy_counts_as_sent_and_prints_no_state(self):
+        queue = [("2100-01-01T00:00:00Z", {self.COPY: "scheduled"})]
+        self.assertEqual(self._routing(queue, []), (0, ""))
+
+    def test_a_missing_copy_shows_only_mail_about_its_destination(self):
+        result, err = self._routing(
+            [
+                ("2000-01-01T00:00:00Z", {self.COPY: "retried"}),
+                ("2100-01-01T00:00:00Z", {"else@outside.test": "scheduled"}),
+            ],
+            [
+                self._mail(
+                    "Failed to deliver", "multipart/report; report-type=delivery-status"
+                ),
+                self._mail("Private words", "text/plain"),
+            ],
+        )
+
+        self.assertEqual(result, 1)
+        self.assertIn('{"team@outside.test": "retried"}', err)
+        self.assertIn("Failed to deliver", err)
+        self.assertNotIn("else@outside.test", err)
+        self.assertNotIn("Private words", err)
+
+
 class TestHttp(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.dict(_M.os.environ, _ENV)

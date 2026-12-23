@@ -18,7 +18,9 @@ Args:
         account's active Sieve script redirects a copy to it: Stalwart sends no
         bounce for a message a Sieve script generated. A forward probe is
         submitted authenticated as NO_REPLY_EMAIL. A transport error while
-        sending or polling counts as not yet, within the same poll budget.
+        sending or polling counts as not yet, within the same poll budget. When
+        a copy to an outside destination is missing, the queue entries and the
+        delivery reports that name this destination go to stderr.
 
 Environment: STALWART_ADMIN_USER, STALWART_ADMIN_PASSWORD, STALWART_CONTAINER (the
 local container that runs the JMAP call), STALWART_JMAP_URL (the JMAP endpoint inside
@@ -42,6 +44,10 @@ import sys
 import time
 from datetime import datetime
 from email.message import EmailMessage
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 HOST = "127.0.0.1"
 IMAPS_PORT = 993
@@ -296,7 +302,7 @@ def received(address: str, subject: str) -> bool:
             imap.logout()
 
 
-def bounced(address: str, destination: str, subject: str) -> bool:
+def recent_mail(address: str) -> Iterator[bytes]:
     imap = login(address)
     try:
         for mailbox in MAILBOXES:
@@ -306,17 +312,17 @@ def bounced(address: str, destination: str, subject: str) -> bool:
             typ, data = imap.search(None, "SINCE", since_yesterday())
             for number in (data[0] or b"").split() if typ == "OK" and data else []:
                 typ, parts = imap.fetch(number, "(BODY.PEEK[])")
-                for part in parts or []:
-                    if (
-                        isinstance(part, tuple)
-                        and destination.encode() in part[1]
-                        and subject.encode() in part[1]
-                    ):
-                        return True
+                yield from (part[1] for part in parts or [] if isinstance(part, tuple))
     finally:
         with contextlib.suppress(imaplib.IMAP4.error, OSError):
             imap.logout()
-    return False
+
+
+def bounced(address: str, destination: str, subject: str) -> bool:
+    with contextlib.closing(recent_mail(address)) as mails:
+        return any(
+            destination.encode() in mail and subject.encode() in mail for mail in mails
+        )
 
 
 def queued(destination: str, since: float) -> bool:
@@ -324,6 +330,35 @@ def queued(destination: str, since: float) -> bool:
         destination in json.dumps(item.get("recipients"))
         and datetime.fromisoformat(item["createdAt"]).timestamp() >= since
         for item in jmap("x:QueuedMessage/get")
+    )
+
+
+def outbound_state(address: str, destination: str) -> str:
+    """
+    Args:
+        address: the mailbox a bounce would reach.
+        destination: the outside address whose copy is missing.
+
+    Returns:
+        the number of messages in the queue, one line per queued message for
+        the destination with its recipients' state, and one per recent delivery
+        report of the mailbox that names the destination with its subject.
+    """
+    queue = jmap("x:QueuedMessage/get")
+    waiting = [
+        f"queued {item['createdAt']}: {recipients}"
+        for item in queue
+        if destination in (recipients := json.dumps(item.get("recipients")))
+    ]
+    reports = [
+        f"delivery report: {message['Subject']}"
+        for mail in recent_mail(address)
+        if destination.encode() in mail
+        and (message := email.message_from_bytes(mail)).get_param("report-type")
+        == "delivery-status"
+    ]
+    return "\n".join(
+        [f"{destination}: {len(queue)} messages in the queue", *waiting, *reports]
     )
 
 
@@ -381,7 +416,7 @@ def routing() -> int:
             send(submitter, recipient, subject, password)
         else:
             send(sender, recipient, subject)
-    results = []
+    results, missing = [], []
     for subject, recipient, destinations, forwarded in cases:
         for destination in destinations:
             if domain_of(destination) == domain:
@@ -401,14 +436,17 @@ def routing() -> int:
                     )
                 )
             else:
-                results.append(
-                    wait_for(
-                        f"{subject} ({recipient}) left for {destination}",
-                        lambda d=destination, s=subject: (
-                            queued(d, started) or bounced(sender, d, s)
-                        ),
-                    )
+                left = wait_for(
+                    f"{subject} ({recipient}) left for {destination}",
+                    lambda d=destination, s=subject: (
+                        queued(d, started) or bounced(sender, d, s)
+                    ),
                 )
+                results.append(left)
+                if not left:
+                    missing.append(destination)
+    for destination in missing:
+        print(outbound_state(sender, destination), file=sys.stderr)
     return 0 if all(results) else 1
 
 

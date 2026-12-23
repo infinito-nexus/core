@@ -37,25 +37,26 @@ CONFIGURE_CALLS = [
 
 class _Scenario(NamedTuple):
     phase: str
-    password_accepted: bool
+    server_state: tuple[str, ...]
     writes: list[str]
     calls: list[tuple[str, str]]
 
 
+INSTALL_CALLS = [
+    (f"{API}/Repositories", TOKEN_HEADER),
+    (f"{API}/Packages/Installed/SSO%20Authentication", TOKEN_HEADER),
+]
+SET_UP = ("wizard-closed", "password-accepted")
+
 SCENARIOS = {
-    "install": _Scenario(
-        "install",
-        True,
-        [TOKEN_HEADER],
-        [
-            (f"{API}/Repositories", TOKEN_HEADER),
-            (f"{API}/Packages/Installed/SSO%20Authentication", TOKEN_HEADER),
-        ],
+    "install": _Scenario("install", SET_UP, [TOKEN_HEADER], INSTALL_CALLS),
+    "first-start-refuses-the-user": _Scenario(
+        "install", ("starting",), [TOKEN_HEADER], INSTALL_CALLS
     ),
-    "configure": _Scenario("configure", True, [TOKEN_HEADER], CONFIGURE_CALLS),
+    "configure": _Scenario("configure", SET_UP, [TOKEN_HEADER], CONFIGURE_CALLS),
     "password-reset": _Scenario(
         "configure",
-        False,
+        ("wizard-closed",),
         [PIN_TOKEN_HEADER, TOKEN_HEADER],
         [(f"{API}/Users/a1b2c3d4/Password", PIN_TOKEN_HEADER), *CONFIGURE_CALLS],
     ),
@@ -94,8 +95,8 @@ def _run(root: Path, scenario: _Scenario) -> _Run:
         directory.mkdir(parents=True)
     for name in STUBS:
         (stubs / name).symlink_to(FIXTURES / f"{name}.sh")
-    if scenario.password_accepted:
-        (log / "password-accepted").touch()
+    for state in scenario.server_state:
+        (log / state).touch()
     done = subprocess.run(
         ["bash", str(SCRIPT)],
         input="admin-secret\nbind-secret\noidc-secret\n",
