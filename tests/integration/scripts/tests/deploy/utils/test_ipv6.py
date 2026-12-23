@@ -111,6 +111,49 @@ class Ipv6ListenersTests(_FakeDockerTestCase):
         )
 
 
+class Ipv6FirewallTests(_FakeDockerTestCase):
+    def _tool(self, name: str, body: str) -> None:
+        tool = self.root / "bin" / name
+        tool.write_text(f"#!/bin/sh\n{body}\n")
+        tool.chmod(0o755)
+
+    def _firewall(
+        self, nftables: bool, forwarding: str, policy: str
+    ) -> subprocess.CompletedProcess:
+        self._tool("nft", "echo 'table ip6 docker-bridges {'" if nftables else "exit 1")
+        self._tool("sysctl", f'echo "$1 = {forwarding}"')
+        self._tool("ip6tables", f"echo '-P FORWARD {policy}'")
+        return subprocess.run(
+            ["bash", "-c", f'. "{HELPER}"; ipv6_firewall manager-1'],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_a_forwarding_host_that_drops_foreign_traffic_passes(self):
+        result = self._firewall(nftables=False, forwarding="1", policy="DROP")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("net.ipv6.conf.all.forwarding = 1", result.stdout)
+        self.assertIn("-P FORWARD DROP", result.stdout)
+
+    def test_a_forwarding_host_that_accepts_foreign_traffic_fails(self):
+        result = self._firewall(nftables=False, forwarding="1", policy="ACCEPT")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("-P FORWARD ACCEPT", result.stdout)
+        self.assertIn("manager-1 forwards IPv6 between any two", result.stderr)
+
+    def test_a_host_that_does_not_forward_passes(self):
+        result = self._firewall(nftables=False, forwarding="0", policy="ACCEPT")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_the_nftables_backend_has_no_forward_policy_to_check(self):
+        result = self._firewall(nftables=True, forwarding="1", policy="ACCEPT")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("table ip6 docker-bridges", result.stdout)
+        self.assertNotIn("FORWARD", result.stdout)
+
+
 class Ipv4SubnetsTests(unittest.TestCase):
     def _subnets(self, networks: str) -> str:
         return subprocess.run(
