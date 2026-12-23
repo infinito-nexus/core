@@ -111,6 +111,14 @@ class TestIpv6Pools(unittest.TestCase):
         self.assertIs(parsed["ip6tables"], True)
         self.assertEqual(parsed["default-address-pools"], pools)
 
+    def test_standard_gives_containers_no_search_domain(self):
+        self.assertEqual(_daemon_json(True, IPV4_POOLS)["dns-search"], ["."])
+
+    def test_legacy_searches_the_primary_domain(self):
+        self.assertEqual(
+            _daemon_json(False, IPV4_POOLS)["dns-search"], ["infinito.test"]
+        )
+
     def test_legacy_renders_no_ip6tables_key(self):
         parsed = _daemon_json(False, IPV4_POOLS)
         self.assertNotIn("ip6tables", parsed)
