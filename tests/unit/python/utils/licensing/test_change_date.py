@@ -1,3 +1,4 @@
+# covers: utils/licensing/change_date.py
 from __future__ import annotations
 
 import tempfile
