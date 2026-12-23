@@ -57,6 +57,37 @@ def pull_request_refusals(pr: Mapping[str, Any], repo: str, base: str) -> list[s
     return refusals
 
 
+def push_refusals(
+    pushes: Iterable[Mapping[str, Any]], author: str, sha: str
+) -> list[str]:
+    """Why the head branch does not hold the work of *author* alone.
+
+    Args:
+        pushes: every recorded push to the head branch, each with
+            ``activity_type``, ``actor`` and ``after``.
+        author: the update bot that opened the pull request.
+        sha: the head commit the merge would take.
+
+    Returns:
+        one line per other account that pushed to the branch, one when the
+        record does not reach back to the creation of the branch, and one when
+        no recorded push put *sha* there.
+    """
+    recorded = list(pushes)
+    refusals = sorted(
+        {
+            f"{push['actor']} pushed to the branch of {author}"
+            for push in recorded
+            if push["actor"] != author
+        }
+    )
+    if "branch_creation" not in {push["activity_type"] for push in recorded}:
+        refusals.append("the creation of the branch is not recorded")
+    if sha not in {push["after"] for push in recorded}:
+        refusals.append(f"no recorded push put {sha} on the branch")
+    return refusals
+
+
 def check_refusals(
     check_runs: Iterable[Mapping[str, Any]],
     statuses: Iterable[Mapping[str, Any]],

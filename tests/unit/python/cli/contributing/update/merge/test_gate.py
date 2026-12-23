@@ -66,6 +66,54 @@ class TestPullRequestRefusals(unittest.TestCase):
         self.assertEqual(refusals, ["base branch is release, not main"])
 
 
+class TestPushRefusals(unittest.TestCase):
+    SHA = "d" * 40
+    BOT = "dependabot[bot]"
+
+    def refusals(self, *pushes, first="branch_creation"):
+        kinds = [first, *["push"] * len(pushes)]
+        recorded = [
+            {"activity_type": kind, "actor": actor, "after": after}
+            for kind, (actor, after) in zip(kinds, pushes, strict=False)
+        ]
+        return gate.push_refusals(recorded, self.BOT, self.SHA)
+
+    def test_a_branch_only_the_bot_pushed_to_passes(self):
+        self.assertEqual(self.refusals((self.BOT, "e" * 40), (self.BOT, self.SHA)), [])
+
+    def test_an_earlier_push_of_somebody_else_is_refused(self):
+        self.assertEqual(
+            self.refusals(("octocat", "e" * 40), (self.BOT, self.SHA)),
+            [f"octocat pushed to the branch of {self.BOT}"],
+        )
+
+    def test_every_other_account_is_named_once_also_a_deleted_one(self):
+        self.assertEqual(
+            self.refusals(
+                (None, "e" * 40), ("octocat", "f" * 40), ("octocat", self.SHA)
+            ),
+            [
+                f"None pushed to the branch of {self.BOT}",
+                f"octocat pushed to the branch of {self.BOT}",
+            ],
+        )
+
+    def test_a_record_that_starts_after_the_creation_is_refused(self):
+        self.assertEqual(
+            self.refusals((self.BOT, self.SHA), first="push"),
+            ["the creation of the branch is not recorded"],
+        )
+
+    def test_an_empty_record_is_refused(self):
+        self.assertEqual(len(self.refusals()), 2)
+
+    def test_a_head_without_a_recorded_push_is_refused(self):
+        self.assertEqual(
+            self.refusals((self.BOT, "e" * 40)),
+            [f"no recorded push put {self.SHA} on the branch"],
+        )
+
+
 class TestCheckRefusals(unittest.TestCase):
     def test_skipped_and_neutral_count_as_green(self):
         runs = [check(conclusion="skipped"), check(conclusion="neutral")]
