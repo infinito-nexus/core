@@ -3,4 +3,5 @@ meshes: []
 local:
   index: 10
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/espocrm/espocrm/issues/3945
