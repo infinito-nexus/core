@@ -3,10 +3,12 @@ from __future__ import annotations
 import ipaddress
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ansible.errors import AnsibleFilterError
+
+from utils.networks.address import is_global_ip
 
 NAMESERVER = "ns{index}.{zone}"
 ACTIVE = "active"
@@ -61,6 +63,46 @@ def _glue(host: Any, value: Any) -> str:
             f"no IPv4 address a resolver reaches"
         )
     return address.compressed
+
+
+def knot_ipv6_addresses(
+    hosts: Sequence, hostvars: Mapping, dual_stack: bool
+) -> list[str]:
+    """Args:
+        hosts: the knot group, the primary first.
+        hostvars: ``hostvars``.
+        dual_stack: whether the network of ``svc-dns-knot`` is dual-stack for
+            the host that renders.
+
+    Returns:
+        Per host the address the AAAA of its name server carries: its global
+        ``networks.internet.ip6``, or ``""`` where the network has no IPv6, the
+        host runs ``legacy`` or its address is not global.
+    """
+    addresses = []
+    for host in hosts:
+        ip6 = str(hostvars[host]["networks"]["internet"]["ip6"]).strip()
+        serves = dual_stack and "ipv6" in hostvars[host]["NETWORK_IP_FAMILIES"]
+        addresses.append(
+            ipaddress.ip_address(ip6).compressed if serves and is_global_ip(ip6) else ""
+        )
+    return addresses
+
+
+def _glue_ipv6(parent: str, target: str, address: str) -> dict:
+    """Args:
+        parent: the Cloudflare zone that carries the record.
+        target: the name server.
+        address: its entry of ``knot_ipv6_addresses``.
+
+    Returns:
+        The glue AAAA of the name server, in state ``absent`` without an
+        address, so a host that leaves ``standard`` loses its record.
+    """
+    record = {"zone": parent, "type": "AAAA", "name": target}
+    if not address:
+        return {**record, "state": "absent"}
+    return {**record, "content": address, "proxied": False, "solo": True}
 
 
 def knot_parent_candidates(zone: str) -> list[str]:
@@ -256,19 +298,22 @@ def knot_submission(result: Mapping) -> str:
     return "confirmed"
 
 
-def knot_delegation(zone: str, parent: str, addresses: Mapping, ds: Mapping) -> list:
+def knot_delegation(
+    zone: str, parent: str, addresses: Mapping, ipv6: Sequence[str], ds: Mapping
+) -> list:
     """Args:
         zone: the knot subzone.
         parent: the Cloudflare zone that delegates it, ``knot_parent_zone``.
         addresses: ``{host: networks.internet.ip4}`` of the knot group, the
             primary first, in the order ``templates/zone.j2`` of
             ``svc-dns-knot`` numbers them.
+        ipv6: the ``knot_ipv6_addresses`` of the same hosts.
         ds: the DS fields ``knot_ds`` returns.
 
     Returns:
         The ``cloudflare_records`` entries of the delegation: per host one NS
-        ``ns<n>.<zone>`` and its glue A, then the DS. No glue AAAA, as knot
-        listens on IPv4 only.
+        ``ns<n>.<zone>``, its glue A and its glue AAAA, which is absent for a
+        host without an IPv6 address to publish, then the DS.
 
     Raises:
         AnsibleFilterError: the zone is not below the parent, no host is
@@ -284,7 +329,8 @@ def knot_delegation(zone: str, parent: str, addresses: Mapping, ds: Mapping) -> 
     if not isinstance(ds, Mapping) or any(field not in ds for field in DS_FIELDS):
         raise AnsibleFilterError(f"knot_delegation: the DS of {zone} lacks {DS_FIELDS}")
     records = []
-    for index, (host, value) in enumerate(addresses.items(), start=1):
+    servers = zip(addresses.items(), ipv6, strict=True)
+    for index, ((host, value), ip6) in enumerate(servers, start=1):
         target = NAMESERVER.format(index=index, zone=zone)
         records += [
             {"zone": parent, "type": "NS", "name": zone, "value": target},
@@ -296,6 +342,7 @@ def knot_delegation(zone: str, parent: str, addresses: Mapping, ds: Mapping) -> 
                 "proxied": False,
                 "solo": True,
             },
+            _glue_ipv6(parent, target, ip6),
         ]
     records.append(
         {
@@ -314,6 +361,7 @@ class FilterModule:
         return {
             "knot_delegation": knot_delegation,
             "knot_ds": knot_ds,
+            "knot_ipv6_addresses": knot_ipv6_addresses,
             "knot_ksk": knot_ksk,
             "knot_parent_candidates": knot_parent_candidates,
             "knot_parent_zone": knot_parent_zone,
