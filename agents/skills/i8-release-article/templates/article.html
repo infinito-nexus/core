@@ -1,5 +1,6 @@
 <style>
 .inf-release {
+  --bg-page: #0b1120;
   --bg-card: #111827;
   --text-main: #f8fafc;
   --text-muted: #94a3b8;
@@ -29,10 +30,14 @@
     rgba(139,92,246,.1)
   );
 
-  color: inherit;
+  padding: 1.75rem;
+
+  background: var(--bg-page);
+  border-radius: 12px;
+
+  color: var(--text-main);
   font: inherit;
   line-height: inherit;
-
 }
 
 .inf-release *,
@@ -237,6 +242,11 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.inf-release thead {
+  background: none;
+  color: inherit;
+}
+
 .inf-release th {
   background: rgba(17,24,39,.8);
 }
@@ -309,6 +319,7 @@
 }
 
 @media (max-width: 600px) {
+  .inf-release,
   .inf-release .inf-warning,
   .inf-release .inf-callout,
   .inf-release .inf-card {
@@ -325,9 +336,9 @@
 
 <div class="inf-release">
 
-  <div class="inf-badge">
+  <p class="inf-badge">
     Release {{VERSION}}
-  </div>
+  </p>
 
   <p class="inf-intro">
     {{INTRO}}
@@ -338,7 +349,7 @@
   </p>
 
 
-  <div class="inf-warning">
+  <div class="inf-warning" role="note">
     🚨 <strong>{{VERSION}} is a major release.</strong>
     {{WARNING}}
     <strong>
@@ -350,7 +361,8 @@
   <div class="inf-features">
 
     <div class="inf-card">
-      <svg fill="none" stroke="currentColor" stroke-width="2"
+      <svg aria-hidden="true" focusable="false"
+           fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round"
            viewBox="0 0 24 24">
         {{CARD_ICON}}
@@ -413,7 +425,8 @@
     {{UPGRADE_LEAD}}
   </p>
 
-  <div class="inf-table-wrap">
+  <div class="inf-table-wrap" role="region"
+       aria-labelledby="before-you-upgrade" tabindex="0">
     <table>
       <thead>
         <tr>
