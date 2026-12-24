@@ -1,6 +1,9 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛑 Refuse a relay port that docker still publishes"
+  include_tasks: port.yml
+
 - name: "🔴 Disable MSMTP to avoid port conflicts"
   include_role:
     name: sys-svc-mail-msmtp

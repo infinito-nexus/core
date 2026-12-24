@@ -7,6 +7,7 @@
     hostname: {{ container_hostname }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_extra_hosts') | indent(4) }}
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {% if STALWART_ACTIVE_PROVIDER | bool %}
     {{ lookup('container_ports',
               ['stalwart', 'http', DOCKER_BIND_HOST],
@@ -24,7 +25,7 @@
 
   {% set service_name = 'webmail' %}
   {{ service_name }}:
-    {{ lookup('compose_only', 'container_name', STALWART_CONTAINER ~ '_webmail') }}
+    {{ lookup('compose_only', 'container_name', lookup('config', application_id, 'services.webmail.name')) }}
     {{ lookup('container_image', application_id, service_name) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_extra_hosts') | indent(4) }}
@@ -37,7 +38,7 @@
 
   {% set service_name = 'clamav' %}
   {{ service_name }}:
-    {{ lookup('compose_only', 'container_name', STALWART_CONTAINER ~ '_clamav') }}
+    {{ lookup('compose_only', 'container_name', lookup('config', application_id, 'services.clamav.name')) }}
     {{ lookup('container_image', application_id, service_name) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_volumes', service_name) | indent(4) }}

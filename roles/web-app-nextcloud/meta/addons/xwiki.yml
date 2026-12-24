@@ -5,6 +5,7 @@ mechanism: plugin
 source: upstream
 bridges:
   - xwiki
+version: "1.0.2"
 update:
   monitored: true
   catalog: nextcloud-appstore

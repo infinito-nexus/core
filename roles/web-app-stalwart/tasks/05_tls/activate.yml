@@ -11,7 +11,7 @@
           }}}, 'c0']]} | to_json }}
 
 - name: "🔄 Restart Stalwart to activate the registered certificate (compose)"
-  ansible.builtin.command: "container restart {{ STALWART_CONTAINER }}"
+  ansible.builtin.shell: "container restart {{ STALWART_CONTAINER_ADDRESS }}"
   changed_when: true
   when: IS_COMPOSE_MODE
 

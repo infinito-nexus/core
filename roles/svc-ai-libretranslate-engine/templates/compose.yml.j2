@@ -13,6 +13,7 @@
         LIBRETRANSLATE_DIRECTIONS: "{{ LIBRETRANSLATE_ENGINE_DIRECTIONS }}"
         LIBRETRANSLATE_LOADING_MODEL: "{{ LIBRETRANSLATE_ENGINE_LOADING_MODEL }}"
         LIBRETRANSLATE_CA_BUNDLE: "{{ LIBRETRANSLATE_ENGINE_CA_BUNDLE }}"
+        ORT_DISABLE_TELEMETRY: "{{ (not lookup('config', application_id, 'services.libretranslate-engine.telemetry') | bool) | int }}"
         APP_USER: "{{ LIBRETRANSLATE_ENGINE_APP_USER }}"
     {{ lookup('container_image', application_id, 'libretranslate-engine') }}
     {{ lookup('compose_only', 'container_name', LIBRETRANSLATE_ENGINE_CONTAINER_ADDRESS) }}

@@ -260,22 +260,11 @@ async function withBiberInGroup(browser, shared, groupPath, body) {
       groupPath,
       env.biberUsername
     );
-  let joinedByTest = false;
-  let leftByTest = false;
   try {
-    joinedByTest = await join();
-    await body(async () => {
-      await leave();
-      leftByTest = !joinedByTest;
-      joinedByTest = false;
-    });
+    await join();
+    await body(leave);
   } finally {
-    if (joinedByTest) {
-      await leave().catch((err) => console.warn(`Cleanup removal of biber from ${groupPath} failed: ${err}`));
-    }
-    if (leftByTest) {
-      await join().catch((err) => console.warn(`Restoring biber's membership in ${groupPath} failed: ${err}`));
-    }
+    await leave().catch((err) => console.warn(`Cleanup removal of biber from ${groupPath} failed: ${err}`));
     await reqCtx.close().catch(() => {});
   }
 }

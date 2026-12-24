@@ -108,6 +108,20 @@ credentials it holds.
 With SSO disabled the role uses the Internal directory and the bot's derived
 account password.
 
+### When Keycloak is away
+
+Stalwart opens the Keycloak issuer at its start and on a settings reload, and gives up after 30 seconds without an answer.
+A server that started without Keycloak keeps receiving and sending mail, but refuses every SSO login with "Not configured", also after Keycloak is back.
+
+The container healthcheck ([`healthcheck.sh`](files/shell/healthcheck.sh)) repairs this without a restart.
+It asks Stalwart which sign-in server it uses, and once Keycloak answers it sends Stalwart the signal to reload its settings.
+A reload opens every directory again, and each one whose issuer is gone, such as the one of an earlier Keycloak address, adds about 30 seconds.
+It never reloads while the sign-in works or while Keycloak is down, because a reload without Keycloak drops a sign-in that works.
+The container stays healthy while logins fail, because Swarm would replace it and stop the mail too.
+Its output starts with `Logins fail:` or `Logins work again:` and stands in the health log of the container.
+
+The deploy runs the same script after its own restart (`tasks/11_oidc_restart.yml`), and fails when the sign-in stays down.
+
 ### Login methods
 
 `services.stalwart.login.method` declares `sso`, `native` and `2fa`:
@@ -389,7 +403,10 @@ A failed `final` swaps nothing: Stalwart 0.16 serves the database `stalwart` aga
 
 The marker lives outside the stack and its volumes, so it survives `docker stack rm`, `docker compose down`, a crashed database and the stop and start cycle of `backup.project_hard_restart`.
 A host that carries the marker therefore redeploys while its dedicated database is down, as in the restore of [`svc-bkp-nfs-2-local`](../svc-bkp-nfs-2-local/README.md) (`docker stack rm`, restore, redeploy).
+A full compose deploy without this role removes the instance directory, and with it the marker, `migrate-v016` and `.mailu-import.done`; the volumes stay.
 A dedicated store on a host without the marker, such as a 0.16 host or a host whose instance directory was lost, needs its database running before the deploy: start the database service of the stack the host last deployed, then deploy.
+When that stack is gone and the host ran Stalwart 1.x, write the marker back with the command the failing deploy prints, then deploy again; Stalwart 1.x refuses to start on a store from before 1.0.
+Turn `import_mailu` off before that deploy, or the import from Mailu runs again and brings back mail that was deleted since.
 Before a host that carries the marker goes back to a 0.16 store, through `stalwart-migrate rollback` or a backup taken under 0.16, delete the marker, so the next deploy reads the store.
 
 ## Verifying a production server

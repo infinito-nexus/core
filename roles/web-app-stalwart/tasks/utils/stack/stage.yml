@@ -24,6 +24,12 @@
     dest: "{{ STALWART_CONFIG_FILE }}"
     mode: "0644"
 
+- name: "🩺 Stage the healthcheck that reconnects the sign-in server"
+  stack_host_copy:
+    src: shell/healthcheck.sh
+    dest: "{{ STALWART_HEALTHCHECK_FILE }}"
+    mode: "0644"
+
 - name: "✅ Ensure the WebUI cache directory exists"
   ansible.builtin.file:
     path: "{{ STALWART_WEBUI_CACHE_FILE | dirname }}"

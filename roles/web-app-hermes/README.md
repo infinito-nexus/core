@@ -19,6 +19,7 @@ This role deploys Hermes Agent in gateway mode as a Docker service, published be
 - **Gateway-routed models:** With the LiteLLM Gateway deployed, the agent's model base URL points at that gateway and authenticates with a per-consumer virtual key. `config.yaml` then pins `model.provider: ollama-cloud` and `model.default` to the gateway alias in `services.hermes.model`, or to the platform chat model when that is empty, so the chat works without `/model`.
 - **MCP client contract:** With Home Assistant deployed, the role declares the MCP client side of the platform contract as an internal streamable-HTTP client with a read-only tool policy. Every discovered server is rendered into `config.yaml` under `mcp_servers` in the agent's `HERMES_HOME`, with the bearer referenced as `${env:<ROLE>_MCP_TOKEN}` so the config file carries no secret. The deploy then runs `hermes mcp test` per server and fails when one does not answer.
 - **Persistent agent data:** Agent state is stored in a named volume mounted at `/opt/data`, which the Backup Docker Volumes service captures without stopping the container.
+- **No onnxruntime usage reports:** `services.hermes.telemetry: false` stops the reports that the onnxruntime library behind the speech features sends to Microsoft, here and in the personal agents that the [Agent Broker](../svc-ai-agent-broker/) creates; an existing agent keeps the setting it was created with.
 - **Health endpoint:** A `/health` endpoint reports the runtime status and backs the container healthcheck.
 
 ## Further Resources

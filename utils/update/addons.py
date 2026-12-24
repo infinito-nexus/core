@@ -69,10 +69,12 @@ UPDATE_KEYS: frozenset[str] = (
 
 GITHUB_RELEASES_CATALOG = "github-releases"
 
+NEXTCLOUD_APPSTORE_CATALOG = "nextcloud-appstore"
+
 SUPPORTED_CATALOGS: frozenset[str] = frozenset(
     {
         "friendica-addons",
-        "nextcloud-appstore",
+        NEXTCLOUD_APPSTORE_CATALOG,
         "wordpress-org",
         "mediawiki-extension",
         "xwiki-extensions",

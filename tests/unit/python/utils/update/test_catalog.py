@@ -26,6 +26,7 @@ from utils.update.catalog import (
     CATALOG_ADAPTERS,
     CatalogAdapter,
     discover_catalog_entries,
+    nextcloud_app_releases,
     parse_github_directories,
     parse_nextcloud_apps,
     relevant_term,
@@ -42,18 +43,8 @@ FRIENDICA_LISTING = json.dumps(
     ]
 )
 
-NEXTCLOUD_LISTING = json.dumps(
-    [
-        {
-            "id": "integration_openproject",
-            "releases": [
-                {"version": "2.6.0"},
-                {"version": "2.10.1"},
-                {"version": "2.11.0-beta.1"},
-            ],
-        },
-        {"id": "unreleased", "releases": []},
-    ]
+NEXTCLOUD_LISTING = read_text(
+    str(Path(__file__).parent / "fixtures/nextcloud_appstore/apps.json")
 )
 
 
@@ -83,10 +74,9 @@ class TestCatalogParsers(unittest.TestCase):
             [("ldapauth", ""), ("discourse", ""), ("blockem", "")],
         )
 
-    def test_nextcloud_listing_reports_the_newest_stable_release(self):
+    def test_nextcloud_listing_leaves_the_version_to_the_version_source(self):
         self.assertEqual(
-            parse_nextcloud_apps(NEXTCLOUD_LISTING),
-            [("integration_openproject", "2.10.1"), ("unreleased", "")],
+            parse_nextcloud_apps(NEXTCLOUD_LISTING), [("demo", ""), ("lagging", "")]
         )
 
     def test_every_adapter_serves_a_supported_catalog(self):
@@ -94,6 +84,31 @@ class TestCatalogParsers(unittest.TestCase):
         for adapter in CATALOG_ADAPTERS.values():
             self.assertIn(adapter.mechanism, MECHANISMS)
             self.assertIn("{upstream_id}", adapter.page)
+
+
+class TestNextcloudAppReleases(unittest.TestCase):
+    def test_only_a_stable_release_for_the_server_major_counts(self):
+        for major, expected in (
+            (33, ["3.1.0", "3.0.0", "2.9.4"]),
+            (34, ["3.1.0", "3.0.0"]),
+            (36, ["4.0.0"]),
+            (37, []),
+        ):
+            with self.subTest(major=major):
+                self.assertEqual(
+                    list(nextcloud_app_releases(NEXTCLOUD_LISTING, "demo", major)),
+                    expected,
+                )
+
+    def test_a_release_names_its_download(self):
+        self.assertEqual(
+            nextcloud_app_releases(NEXTCLOUD_LISTING, "lagging", 34),
+            {"1.4.0": "https://example.test/lagging/1.4.0/lagging.tar.gz"},
+        )
+
+    def test_an_app_gone_from_the_store_is_an_error(self):
+        with self.assertRaisesRegex(LookupError, "lists no app 'gone'"):
+            nextcloud_app_releases(NEXTCLOUD_LISTING, "gone", 34)
 
 
 class TestRelevantTerm(unittest.TestCase):

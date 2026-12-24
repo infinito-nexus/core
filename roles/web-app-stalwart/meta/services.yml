@@ -59,6 +59,10 @@ stalwart:
       repository: https://github.com/stalwartlabs/webui.git
       match: "v2."
   name: stalwart
+  healthcheck:
+    test: ["CMD", "sh", "{{ lookup('volume', 'web-app-stalwart', 'healthcheck').target }}", "health"]
+    # nocheck: healthcheck-timing-override  the script waits 40s for a reload that reconnects the sign-in server; its limits add up to 66s
+    timeout: 70s
   guide_companions:
     - web-app-email
   backup:
@@ -145,6 +149,7 @@ webmail:
   healthcheck:
     flavor: curl
   version: "1.7.7-apache"
+  name: stalwart_webmail
   backup:
     stop_required: false
   cpus: "0.3"
@@ -165,6 +170,7 @@ clamav:
   shared: false
   image: clamav/clamav-debian
   version: "1.5.5"
+  name: stalwart_clamav
   ports:
     internal:
       milter: 7357

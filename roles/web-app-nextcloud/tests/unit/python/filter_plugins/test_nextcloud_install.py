@@ -80,6 +80,25 @@ class TestNextcloudInstallStatus(unittest.TestCase):
         self.assertTrue(status["runnable"])
         self.assertFalse(status["changed"])
 
+    def test_a_kept_newer_release_is_runnable_and_unchanged(self):
+        status = _status(
+            rc=0, stdout="bbb 3.1.0 already installed, newer than the pinned 3.0.0"
+        )
+        self.assertTrue(status["runnable"])
+        self.assertFalse(status["changed"])
+        self.assertFalse(status["enabled"])
+
+    def test_a_pin_the_store_does_not_list_stays_fatal(self):
+        status = _status(stdout="Error: the app store lists no release 3.0.0 of bbb")
+        self.assertFalse(status["unavailable"])
+        self.assertFalse(_tolerated(status))
+
+    def test_an_updated_plugin_is_changed_and_left_to_the_enable_stage(self):
+        status = _status(rc=0, stdout="bbb new version available: 3.0.0\nbbb updated")
+        self.assertTrue(status["changed"])
+        self.assertTrue(status["runnable"])
+        self.assertFalse(status["enabled"])
+
     def test_a_successful_install_is_changed_and_runnable(self):
         status = _status(rc=0, stdout="deck 1.2.3 installed")
         self.assertTrue(status["changed"])

@@ -29,7 +29,7 @@ config:
     redirect_user_back: true
     enable_logging: "{{ lookup('debug', 'web-app-wordpress') }}"
     no_sslverify: false
-    http_request_timeout: 5
+    http_request_timeout: "{{ lookup('timeout', 5, network=(OIDC.CLIENT.ISSUER_URL | urlsplit('hostname') | network_of)) }}"
     identity_key: "{{ OIDC.ATTRIBUTES.USERNAME }}"
     nickname_key: "{{ OIDC.ATTRIBUTES.USERNAME }}"
     email_format: "{{ '{' ~ OIDC.ATTRIBUTES.EMAIL ~ '}' }}"

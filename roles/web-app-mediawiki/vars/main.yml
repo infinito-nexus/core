@@ -85,7 +85,6 @@ MEDIAWIKI_TRANSLATE_SERVICE_CONFIG:
 
 MEDIAWIKI_EXT_BRANCH: "REL{{ (MEDIAWIKI_VERSION | string).split('.')[:2] | join('_') }}"
 MEDIAWIKI_EXT_CFG_BASE: "{{ [ MEDIAWIKI_CONFIG_DIR, 'mwext', MEDIAWIKI_EXT_BRANCH ] | path_join }}"
-MEDIAWIKI_EXT_HELPER_DIR: "{{ [ MEDIAWIKI_EXT_CFG_BASE, 'helpers' ] | path_join }}"
 MEDIAWIKI_EXT_ENABLED: "{{ lookup('config', application_id, 'addons') | dict2items | selectattr('value.enabled') | list }}"
 MEDIAWIKI_EXT_LOADED_BY_OWN_BLOCK:
   - AIEditingAssistant

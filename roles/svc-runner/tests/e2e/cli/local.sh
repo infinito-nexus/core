@@ -53,6 +53,11 @@ if [[ "${RUNNER_NESTED_DEPLOY:?}" != "true" ]]; then
     exit 0
 fi
 
+archive_changing_folder() {
+    local changed_while_read=1
+    tar -C "$1" --numeric-owner -cf - . || [[ $? -eq ${changed_while_read} ]]
+}
+
 _iso_src="${RUNNER_INSTALL_DIR}/1/nested-src"
 _iso_env="${_iso_src}/custom.env"
 _iso_pin="{ cat ${_iso_env} 2>/dev/null; printf '\n%s\n' INFINITO_CACHE_STACK=false; } > ${_iso_env}.pin && mv -f ${_iso_env}.pin ${_iso_env} && chmod 0600 ${_iso_env}"
@@ -64,8 +69,8 @@ if [[ "${RUNNER_FLAVOR:-}" == "local" ]]; then
     fi
 else
     container exec --user root "${RUNNER_PROJECT_PREFIX}-1" mkdir -p "${RUNNER_SRC_DIR}"
-    # nocheck: container-cp - DinD runner container runs on this host, checkout is local
-    container cp "${RUNNER_SRC_DIR}/." "${RUNNER_PROJECT_PREFIX}-1:${RUNNER_SRC_DIR}"
+    archive_changing_folder "${RUNNER_SRC_DIR}" \
+        | container exec -i --user root "${RUNNER_PROJECT_PREFIX}-1" tar -C "${RUNNER_SRC_DIR}" -xpf -
 fi
 container exec --user root "${RUNNER_PROJECT_PREFIX}-1" \
     bash -c "rm -rf ${_iso_src} && mkdir -p ${_iso_src} && tar -C ${RUNNER_SRC_DIR} --exclude='./.env' --exclude='./compose/coredns/Corefile' --exclude='./.venvs' --exclude='./venv' --exclude='./build' --exclude='*/node_modules' --exclude='*/__pycache__' -cf - . | tar -C ${_iso_src} -xf - && ${_iso_pin} && chown -R ${RUNNER_USER}:${RUNNER_USER} ${_iso_src}"

@@ -5,4 +5,6 @@
 
 - name: "🔧 Provision a dedicated bucket + service account for a consumer"
   include_tasks: 03_init_consumer.yml
-  when: objstore_init | bool
+  when:
+    - objstore_init | bool
+    - IS_STACK_HOST | bool

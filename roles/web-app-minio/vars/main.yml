@@ -9,7 +9,10 @@ MINIO_API_URL: "{{ lookup('tls', application_id, 'protocols.web') }}://{{ MINIO_
 MINIO_CONSOLE_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 MINIO_CONSOLE_PORT_INTERNAL: 9001
 
-MINIO_MC_IMAGE: "{{ lookup('minio', application_id, 'mc_image') }}"
+MINIO_MC_LOGIN: >-
+  MC_CONFIG_DIR="$(mktemp -d)" && export MC_CONFIG_DIR && trap "rm -rf \"$MC_CONFIG_DIR\"" EXIT &&
+  printf "%s\n" "$MINIO_ROOT_PASSWORD" |
+  mc alias set minio http://127.0.0.1:{{ lookup('minio', application_id, 'port') }} "$MINIO_ROOT_USER" >/dev/null
 
 MINIO_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') }}"
 MINIO_OIDC_POLICY_NAME: "{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"

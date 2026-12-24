@@ -1,4 +1,28 @@
 ---
+- name: "🔍 MEDIAWIKI | Resolve DB hosting node + container id"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: database
+    resolve_service_name: "{{ lookup('database', application_id, 'service_name') if IS_SWARM_MODE else '' }}"
+    resolve_output_prefix: MEDIAWIKI_DB
+    resolve_compose_cid: "{{ lookup('database', application_id, 'container') }}"
+
+- name: "🔎 MEDIAWIKI | Count the tables the DB already holds"
+  ansible.builtin.shell: |
+    IFS= read -r MYSQL_PWD || :; : "${MYSQL_PWD:?arrived empty on stdin}"
+    export MYSQL_PWD
+    # nocheck: container-exec-resolver  MEDIAWIKI_DB_LOCAL_CID resolved at delegate_to runtime
+    container exec -e MYSQL_PWD {{ MEDIAWIKI_DB_LOCAL_CID | quote }} \
+      mariadb -u {{ lookup('database', application_id, 'username') | quote }} -N -e \
+      "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='{{ lookup('database', application_id, 'name') }}';"
+  args:
+    stdin: "{{ lookup('database', application_id, 'password') }}"
+  register: mediawiki_table_count
+  changed_when: false
+  run_once: true
+  delegate_to: "{{ MEDIAWIKI_DB_HOST_NODE }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
 - name: "🥾 MEDIAWIKI | Bootstrap DB (install if empty) then update"
   ansible.builtin.command:
     argv:
@@ -7,7 +31,7 @@
       - "{{ lookup('file', 'install/or_update.sh') }}"
       - or_update.sh
       - "{{ MEDIAWIKI_NETWORK_DATABASE }}"
-      - "{{ lookup('database', application_id, 'version') | default('latest') }}"
+      - "{{ mediawiki_table_count.stdout | trim }}"
       - "{{ lookup('database', application_id, 'host') }}"
       - "{{ lookup('database', application_id, 'port') }}"
       - "{{ lookup('database', application_id, 'username') }}"

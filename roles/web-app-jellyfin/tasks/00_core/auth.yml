@@ -27,7 +27,7 @@
   changed_when: true
 
 - name: "♻️ Jellyfin auth | Restart to load installed plugins (compose)"
-  ansible.builtin.command: container restart {{ JELLYFIN_NAME }}
+  ansible.builtin.shell: "container restart {{ JELLYFIN_CONTAINER_ADDRESS }}"
   changed_when: true
   when: IS_COMPOSE_MODE
 
@@ -113,7 +113,7 @@
         netns_request_result: jellyfin_network_written
 
 - name: "♻️ Jellyfin auth | Final restart to apply auth configuration (compose)"
-  ansible.builtin.command: container restart {{ JELLYFIN_NAME }}
+  ansible.builtin.shell: "container restart {{ JELLYFIN_CONTAINER_ADDRESS }}"
   changed_when: true
   when: IS_COMPOSE_MODE
 

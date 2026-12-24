@@ -3,12 +3,15 @@ from __future__ import annotations
 
 import contextlib
 import io
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from cli.administration.inventory.provision import cli as provision_cli
+from cli.administration.inventory.ruamel_io import dump_document, load_document
+from cli.administration.inventory.validate.users import compare_user_keys
 
 SECRET = "s3cret-become"
 
@@ -120,6 +123,74 @@ class TestMainBecomePassword(unittest.TestCase):
             self.assertNotIn(SECRET, str(raised.exception.code))
             self.assertNotIn(SECRET, stdout.getvalue())
             self.assertNotIn(SECRET, stderr.getvalue())
+
+
+def _every_application(host: str, **_kwargs) -> dict:
+    return {
+        "all": {
+            "children": {
+                app: {"hosts": {host: {}}}
+                for app in ("web-app-nextcloud", "web-app-semaphore")
+            }
+        }
+    }
+
+
+class TestMigrationCommand(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve() / "inv"
+        self.inventory_file = self.root / "servers.yml"
+        self.host_vars = self.root / "host_vars" / "server1.yml"
+        self.vault_password_file = Path(tmp.name).resolve() / "vault-password"
+        self.vault_password_file.write_text("vault\n", encoding="utf-8")
+        self.groups = {"web-app-semaphore": {"hosts": {"server1": {}}}}
+        dump_document(self.inventory_file, {"all": {"children": self.groups}})
+        dump_document(
+            self.host_vars,
+            {"users": {"web-app-semaphore-breakglass": {"password": "pinned"}}},
+        )
+
+    def _run_the_printed_command(self) -> None:
+        users = load_document(self.host_vars)["users"]
+        (message,) = compare_user_keys(users, {}, str(self.host_vars))
+        command = message.split("`")[1]
+        for placeholder, value in (
+            ("<inventory_dir>", self.root),
+            ("<scratch copy of the inventory file>", self.inventory_file),
+            ("<host>", "server1"),
+            ("<roles of the host>", "web-app-semaphore"),
+            ("<vault_password_file>", self.vault_password_file),
+        ):
+            command = command.replace(placeholder, str(value))
+        argv = shlex.split(command.partition(" provision ")[2])
+        with (
+            patch.object(
+                provision_cli,
+                "generate_dynamic_inventory",
+                side_effect=_every_application,
+            ),
+            patch.object(provision_cli, "generate_user_passwords", return_value=0),
+            patch.object(provision_cli, "generate_credentials_for_roles"),
+            patch.object(provision_cli, "ensure_become_password"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            provision_cli.main(argv)
+
+    def test_the_command_the_validator_prints_moves_only_the_old_key(self):
+        self._run_the_printed_command()
+        self.assertEqual(
+            {"breakglass-admin": {"password": "pinned"}},
+            load_document(self.host_vars)["users"],
+        )
+        self.assertEqual(
+            self.groups, load_document(self.inventory_file)["all"]["children"]
+        )
+        self.assertEqual(
+            {self.inventory_file, self.host_vars.parent}, set(self.root.iterdir())
+        )
+        self.assertEqual([self.host_vars], list(self.host_vars.parent.iterdir()))
 
 
 if __name__ == "__main__":

@@ -57,6 +57,28 @@ would deploy with mail switched off everywhere. Before the next deploy:
 mail provider without `web-app-email` on the same hosts, and one that sets
 `MAIL_PROVIDER` by hand.
 
+### Switching email off 📴
+
+Take `web-app-email` and the mail provider out of the inventory groups and deploy.
+When the mail server of the earlier deploy still holds port 25 on the loopback, the deploy stops with a message that names it, because the local mail relay needs that port.
+The deploy does not stop the mail server by itself, because nobody can send, receive or read mail there from that moment on.
+
+1. Run the command from the message on that host, for example:
+
+   ```bash
+   compose --chdir /opt/compose/stalwart down
+   ```
+
+   It removes the containers and keeps every volume and database.
+   You MUST NOT add `--volumes`, because that deletes the stored mail.
+2. Deploy again.
+   The cleanup of a full deploy then removes the folder of the old mail server below `/opt/compose/`; the stored mail lies in the volumes.
+
+Keep the provider's credentials from the inventory.
+The stored mail is back once the provider is in the inventory again and deployed.
+Stalwart with a PostgreSQL of its own stops that deploy once and names the command that lets it continue, see [Restore and redeploy](../../../roles/web-app-stalwart/README.md#restore-and-redeploy).
+When Stalwart was migrated from 0.16 and you still want to go back to it, you MUST copy the folder `/opt/compose/stalwart/migrate-v016` to another place before step 2.
+
 ## Resolved Keys 🔑
 
 Every call returns a flat dict with the following keys. Each key MAY be

@@ -8,6 +8,7 @@ record argv curl "$@"
 url=""
 body=""
 prev=""
+output=""
 files=()
 for arg in "$@"; do
   case "${arg}" in
@@ -17,6 +18,7 @@ for arg in "$@"; do
   if [ "${prev}" = "-H" ] && [ "${arg:0:1}" = "@" ]; then
     files+=("${arg:1}")
   fi
+  [ "${prev}" != "-o" ] || output="${arg}"
   prev="${arg}"
 done
 for file in "${files[@]}"; do
@@ -33,4 +35,5 @@ case "${url}" in
     printf '{"Pin":"%s"}' "${STUB_PIN}" > "${STUB_CONFIG}/passwordreset.json"
     ;;
   */Users/*/Password) : > "${STUB_LOG}/password-accepted" ;;
+  */ldap.zip) cp "${STUB_LDAP_ZIP}" "${output}" ;;
 esac

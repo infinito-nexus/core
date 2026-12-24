@@ -1,4 +1,4 @@
-"""Every addon pinned to a release archive still resolves upstream.
+"""Every addon pinned to a release still resolves upstream.
 
 An addon may carry ``config.archive``: the deploy fetches that archive and
 unpacks it instead of letting the app store pick the newest release. The pin
@@ -11,6 +11,11 @@ and nothing in the failure names the declaration as the cause. The same shape
 already cost this repository a red CI job on two runs, in the opposite
 direction: the store offered a version whose archive answered 404.
 
+An addon of the ``nextcloud-appstore`` catalog pins a ``version`` instead: the
+deploy fetches that release from the store, or the newest one of its major once
+the store has dropped it, so the store must list one of the two for the Nextcloud
+major the role pins and serve its archive.
+
 The declaration's shape is a repository fact and is asserted. Whether the
 archive is still served is a network fact, so a timeout, a refused connection,
 a rate limit or a server error is reported as unverified rather than failing, the way the sibling external
@@ -21,6 +26,8 @@ contradicts the pin is a defect in the repository and does fail.
 from __future__ import annotations
 
 import concurrent.futures
+import http.client
+import json
 import unittest
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,6 +36,10 @@ import requests
 
 from utils.annotations.message import warning
 from utils.cache.yaml import load_yaml_any
+from utils.update.base import version_key
+from utils.update.catalog import NEXTCLOUD_APPS_URL, nextcloud_app_releases
+from utils.update.fetch import document
+from utils.update.source import addon_entries, application_major
 
 from . import PROJECT_ROOT
 
@@ -81,6 +92,40 @@ def _reachable(url: str) -> tuple[str, str]:
     return "gone", f"HTTP {status}"
 
 
+def _store_answer(body: str, app_id: str, major: int, version: str) -> tuple[str, str]:
+    """Return (kind, detail) of one app store pin.
+
+    Args:
+        body: the store's app list.
+        app_id: the app's id in the store.
+        major: Nextcloud major the role pins.
+        version: the pinned release.
+    """
+    try:
+        releases = nextcloud_app_releases(body, app_id, major)
+    except (KeyError, ValueError, TypeError) as exc:
+        return "unverified", f"no app list: {type(exc).__name__}: {exc}"
+    except LookupError as exc:
+        return "gone", str(exc)
+    if version in releases:
+        return _reachable(releases[version])
+    app = next(app for app in json.loads(body) if app["id"] == app_id)
+    if any(
+        release["version"] == version and not release["isNightly"]
+        for release in app["releases"]
+    ):
+        return "gone", f"release {version} does not support Nextcloud {major}"
+    successors = [
+        release
+        for release in releases
+        if version_key(release)[0] == version_key(version)[0]
+        and version_key(release) > version_key(version)
+    ]
+    if not successors:
+        return "gone", f"the store lists no release {version} for Nextcloud {major}"
+    return _reachable(releases[max(successors, key=version_key)])
+
+
 class TestPinnedAddonArchivesAvailable(unittest.TestCase):
     def test_every_pinned_archive_is_an_absolute_url(self) -> None:
         malformed = [
@@ -122,4 +167,45 @@ class TestPinnedAddonArchivesAvailable(unittest.TestCase):
             "deploy of the role fails at install time until the pin moves to a "
             "release that is still published:\n"
             + "\n".join(f"  {line}" for line in retired),
+        )
+
+    def test_every_app_store_pin_is_still_offered(self) -> None:
+        pins = [
+            entry
+            for entry in addon_entries(PROJECT_ROOT)
+            if entry.source["type"] == "nextcloud_app"
+        ]
+        try:
+            body = document(NEXTCLOUD_APPS_URL)
+        except (OSError, http.client.HTTPException) as exc:
+            warning(
+                f"{len(pins)} app store pin(s) were not checked ({exc})",
+                title="Addon pin unverified",
+            )
+            return
+
+        gone = []
+        for entry in pins:
+            kind, detail = _store_answer(
+                body,
+                entry.source["upstream_id"],
+                application_major(PROJECT_ROOT, entry.role),
+                entry.current,
+            )
+            print(f"{entry.role}/addons/{entry.entity} {entry.current}: {detail}")
+            if kind == "unverified":
+                warning(
+                    f"{entry.role}.{entry.entity}: {entry.current} was not checked "
+                    f"({detail})",
+                    title="Addon pin unverified",
+                    file=_relative(entry.role, entry.entity),
+                )
+            elif kind == "gone":
+                gone.append(f"{entry.role}.{entry.entity}: {detail}")
+
+        self.assertFalse(
+            gone,
+            f"{len(gone)} addon pin(s) name a release the Nextcloud app store does "
+            "not offer for the server, so a deploy without that app fails at install time:\n"
+            + "\n".join(f"  {line}" for line in gone),
         )

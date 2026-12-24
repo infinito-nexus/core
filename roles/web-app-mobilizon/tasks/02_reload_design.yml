@@ -1,6 +1,6 @@
 ---
 - name: "♻️ MOBILIZON | Restart to reload the converged settings (compose)"
-  ansible.builtin.command: container restart {{ mobilizon_container }}
+  ansible.builtin.shell: "container restart {{ lookup('container_address', application_id, 'mobilizon') }}"
   changed_when: true
   when: IS_COMPOSE_MODE
 

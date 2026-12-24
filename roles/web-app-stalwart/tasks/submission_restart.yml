@@ -1,6 +1,6 @@
 ---
 - name: "🔄 Restart Stalwart so it binds the submission listener (compose)"
-  ansible.builtin.command: "container restart {{ STALWART_CONTAINER }}"
+  ansible.builtin.shell: "container restart {{ STALWART_CONTAINER_ADDRESS }}"
   changed_when: true
   when: IS_COMPOSE_MODE
 

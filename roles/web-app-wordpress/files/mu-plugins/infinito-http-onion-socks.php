@@ -1,5 +1,4 @@
 <?php
-// nocheck: mirrored-unit-test - registers add_action('http_api_curl') at load and mutates a live cURL handle passed in by WordPress
 /**
  * Plugin Name: Infinito.Nexus HTTP Onion SOCKS
  * Description: Route server-side wp_remote_* calls to .onion hosts (OIDC discovery and token exchange) through the Tor SOCKS proxy, which libcurl otherwise refuses to resolve.
@@ -21,5 +20,6 @@ add_action('http_api_curl', static function ($handle, array $args, string $url):
     $host = strtolower((string) parse_url($url, PHP_URL_HOST));
     if ($host !== '' && str_ends_with($host, $suffix)) {
         curl_setopt($handle, CURLOPT_PROXY, $proxy);
+        curl_setopt($handle, CURLOPT_CONNECTTIMEOUT, (int) $args['timeout']);
     }
 }, 10, 3);

@@ -15,7 +15,7 @@ The pipeline owns three responsibilities for one Nextcloud plugin (app):
 | Plan list | Plugins | Entered at |
 |---|---|---|
 | `disable` | wanted off and enabled right now | one `occ app:disable` for all of them |
-| `install` | wanted on and not installed, or pinned through `archive` | [02_install.yml](./02_install.yml) |
+| `install` | wanted on and not installed, installed at another release than its `version` pin, or pinned through `archive` | [02_install.yml](./02_install.yml) |
 | `background` | wanted on, not installed, marked `background_install`, neither pinned nor `mandatory` | [01_background.yml](./01_background.yml), then [02_install.yml](./02_install.yml) after the join |
 | `enable` | wanted on, installed, not enabled | [03_enable.yml](./03_enable.yml) |
 | `configure` | wanted on and already enabled | [04_configure.yml](./04_configure.yml) |
@@ -48,7 +48,7 @@ Each `tasks/02_manager_ops/06_plugin/<step>.yml` file owns exactly one OCC stage
 
 | File | Stage | OCC command | Continues to next stage when |
 |---|---|---|---|
-| [02_install.yml](./02_install.yml) | install | `occ app:install` | install result is `runnable` (success or already installed); an install that printed `<app> enabled` queues the plugin for the configure stage directly and skips the enable stage |
+| [02_install.yml](./02_install.yml) | install | `occ app:install`, for a `version` pin through [install_pinned_app.php](../../../files/php/utils/install_pinned_app.php) | install result is `runnable` (success or already installed); an install that printed `<app> enabled` queues the plugin for the configure stage directly and skips the enable stage |
 | [03_enable.yml](./03_enable.yml) | enable | `occ app:enable` | enable result is not flagged `incompatible`; the plugin is then queued for the configure stage |
 | [04_configure.yml](./04_configure.yml) | configure | one `occ config:list`, then `config:app:set` for the values that differ in one occ boot, plus optional hook | (terminal stage) |
 
@@ -61,6 +61,27 @@ An addon MAY pin a release through `config.archive`. Before `occ app:install`, [
 3. Otherwise it renames the installed app to `custom_apps/.<app>.old`, moves the release into its place and removes both, so the app directory holds exactly the files of the release and the task reports a change.
 
 `occ app:install` then answers `already installed`.
+
+## Pinned app store releases
+
+An addon of the catalog `nextcloud-appstore` MUST pin its release through the root key `version`.
+`occ app:install` and `occ app:update` only know the newest release, so [02_install.yml](./02_install.yml) pipes [install_pinned_app.php](../../../files/php/utils/install_pinned_app.php) into the container.
+The script boots the occ console with an app store that offers the pinned release alone, so Nextcloud itself still checks the certificate and the signature.
+
+| Installed | Result |
+|---|---|
+| nothing | `occ app:install` installs the pinned release |
+| an older release | `occ app:update` moves the app to the pinned release |
+| the pinned release | nothing changes |
+| a newer release | nothing changes; the deploy names the installed and the pinned release |
+| a release whose migrations did not finish | the task fails; the `occ upgrade` of the next deploy repeats the migrations |
+
+- The script keeps the full app list in its own cache file `apps-all-releases.json`, because `apps.json` holds only the newest release of each app and serves every other `occ` call. Nextcloud reuses such a file for an hour; the script reads the store again when the pin is missing in it.
+- A pin whose store entry names another Nextcloud or PHP version is `incompatible`. A deployment that overrides the Nextcloud major MUST override `addons.<addon_id>.version` as well.
+- The store drops older releases. The script then takes the newest stable release of the pinned major that supports the running Nextcloud and PHP, and the task output names both. The major itself never changes without a new pin.
+- A pin whose major has no newer release in the store, and a store that delivers no app list, fail the task after its retries.
+- `NEXTCLOUD_PINNED_PLUGINS` in [vars/main.yml](../../../vars/main.yml) keeps the app update after a server upgrade away from pinned apps. `occ upgrade` itself MAY still move an app to the newest release, and such an app then counts as newer than its pin.
+- An inventory that sets `addons.<addon_id>.version` to `""` installs the newest release.
 
 ## Configure stage
 

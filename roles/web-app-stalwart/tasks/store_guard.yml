@@ -90,6 +90,9 @@
       and the deploy stops before Stalwart {{ lookup('config', application_id, 'services.stalwart.version') }} opens it.
       Start that database from the stack this host last deployed, or finish the stalwart-migrate steps of
       "Upgrading from 0.16" in roles/web-app-stalwart/README.md, then deploy again.
+      When that stack is gone because a deploy without Stalwart removed it, and the host ran Stalwart 1.x before,
+      write the record back and deploy again:
+      mkdir -p {{ STALWART_STORE_MARKER_FILE | dirname | quote }} && echo {{ STALWART_STORE_LAYOUT_VERSION }} > {{ STALWART_STORE_MARKER_FILE | quote }}
     quiet: true
   when: stalwart_store_engine is not skipped
 

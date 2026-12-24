@@ -4,7 +4,7 @@
 # healthcheck mid-update otherwise.
 set -euo pipefail
 
-NETWORK="$1"; MARIADB_VERSION="$2"
+NETWORK="$1"; TABLE_COUNT="$2"
 DB_HOST="$3"; DB_PORT="$4"; DB_USER="$5"; DB_NAME="$6"
 MW_USER="$7"; MW_IMAGE="$8"; MW_VERSION="$9"; MW_HTML_DIR="${10}"
 MW_URL="${11}"; MW_SITENAME="${12}"; ADMIN_NAME="${13}"
@@ -30,16 +30,12 @@ if [ -n "$MW_NETWORK_OBJSTORE" ] && [ "$MW_NETWORK_OBJSTORE" != "$NETWORK" ]; th
     objstore_network=(--network "$MW_NETWORK_OBJSTORE")
 fi
 
-has_tables=0
-if MYSQL_PWD="$MW_DB_PASSWORD" container run --rm --network "$NETWORK" -e MYSQL_PWD \
-        "mariadb:${MARIADB_VERSION:-latest}" \
-        mariadb -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" \
-                -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$DB_NAME';" \
-        2>/dev/null | grep -q -v '^0$'; then
-    has_tables=1
-fi
+[[ "$TABLE_COUNT" =~ ^[0-9]+$ ]] || {
+    echo "the second argument must be the number of tables, got '$TABLE_COUNT'" >&2
+    exit 1
+}
 
-if [ "$has_tables" -eq 0 ]; then
+if [ "$TABLE_COUNT" -eq 0 ]; then
     echo "[mw] Fresh DB detected -> running install (one-shot)"
     # shellcheck disable=SC2016
     container run --rm \

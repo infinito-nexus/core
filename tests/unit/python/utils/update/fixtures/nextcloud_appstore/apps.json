@@ -1,0 +1,86 @@
+[
+  {
+    "id": "demo",
+    "certificate": "-----BEGIN CERTIFICATE-----\nZGVtbw==\n-----END CERTIFICATE-----",
+    "releases": [
+      {
+        "version": "4.0.0",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=35 <=36",
+        "isNightly": false,
+        "download": "https://example.test/demo/4.0.0/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+        "version": "3.2.0-beta.1",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=33 <=35",
+        "isNightly": false,
+        "download": "https://example.test/demo/3.2.0-beta.1/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+        "version": "3.1.9",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=33 <=35",
+        "isNightly": true,
+        "download": "https://example.test/demo/3.1.9/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+        "version": "3.1.0",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=33 <=35",
+        "isNightly": false,
+        "download": "https://example.test/demo/3.1.0/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+        "version": "3.0.0",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=33 <=34",
+        "isNightly": false,
+        "download": "https://example.test/demo/3.0.0/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+        "version": "2.9.4",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=31 <=33",
+        "isNightly": false,
+        "download": "https://example.test/demo/2.9.4/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+        "version": "2.0.0",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=31",
+        "isNightly": false,
+        "download": "https://example.test/demo/2.0.0/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      }
+    ]
+  },
+  {
+    "id": "lagging",
+    "certificate": "-----BEGIN CERTIFICATE-----\nZGVtbw==\n-----END CERTIFICATE-----",
+    "releases": [
+      {
+        "version": "2.0.0",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=35 <=35",
+        "isNightly": false,
+        "download": "https://example.test/lagging/2.0.0/lagging.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+        "version": "1.4.0",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=32 <=34",
+        "isNightly": false,
+        "download": "https://example.test/lagging/1.4.0/lagging.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      }
+    ]
+  }
+]

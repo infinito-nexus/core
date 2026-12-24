@@ -1,6 +1,6 @@
 ---
 - name: "♻️ Restart Odoo to load SQL-provisioned config (compose)"
-  ansible.builtin.command: container restart {{ ODOO_CONTAINER }}
+  ansible.builtin.shell: "container restart {{ ODOO_CONTAINER_ADDRESS }}"
   changed_when: true
   when: IS_COMPOSE_MODE
 
