@@ -3,6 +3,7 @@ import unittest
 
 from jinja2 import DictLoader, Environment, StrictUndefined
 
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import read_text
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_str
@@ -52,21 +53,27 @@ VARIABLES = {
 }
 
 
-def _lookup(name, *terms, **_kwargs):
-    if name == "template":
-        return "build:\n  context: .\n  dockerfile: Dockerfile"
-    if name == "container_image":
-        return f'image: "{terms[1]}_custom:26-slim"'
-    if name == "compose_only":
-        return f"{terms[0]}: {terms[1]}"
-    return ""
+def _lookup(dual: bool):
+    def lookup(name, *terms, **options):
+        if name == "template":
+            return "build:\n  context: .\n  dockerfile: Dockerfile"
+        if name == "container_image":
+            return f'image: "{terms[1]}_custom:26-slim"'
+        if name == "compose_only":
+            return f"{terms[0]}: {terms[1]}"
+        if name == "bind_any":
+            return as_lookup(bind_any(dual)(*terms, **options))
+        return ""
+
+    return lookup
 
 
-def render(bridge_enabled: bool) -> dict:
+def render(bridge_enabled: bool, dual: bool = False) -> dict:
     """Render the compose template with stubbed lookups.
 
     Args:
         bridge_enabled: value of ``ATMO_BRIDGE_ENABLED``.
+        dual: whether the role network is dual-stack.
 
     Returns:
         The ``services`` mapping of the rendered file.
@@ -78,7 +85,7 @@ def render(bridge_enabled: bool) -> dict:
         undefined=StrictUndefined,
         autoescape=False,  # noqa: S701 - renders a compose YAML file, not markup
     )
-    environment.globals["lookup"] = _lookup
+    environment.globals["lookup"] = _lookup(dual)
     environment.filters["bool"] = bool
     rendered = environment.get_template(TEMPLATE).render(
         **VARIABLES, ATMO_BRIDGE_ENABLED=bridge_enabled
@@ -103,6 +110,10 @@ class TestComposeTemplate(unittest.TestCase):
         self.assertEqual(pairs["--local-upstream"], "rsvp.example.org")
         self.assertEqual(pairs["--upstream-protocol"], "https")
         self.assertIn("--show-interactive-dev-session=false", command)
+
+    def test_wrangler_serves_every_family_of_a_dual_stack_network(self):
+        command = render(False, dual=True)["atmo"]["command"]
+        self.assertEqual(command[command.index("--ip") + 1], "*")
 
     def test_atmo_is_built_from_the_pinned_upstream_ref(self):
         build = render(False)["atmo"]["build"]
