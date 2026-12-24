@@ -5,7 +5,6 @@ entity_name: "{{ application_id | entity_name }}"
 MASTODON_CONTAINER: "{{ lookup('config', application_id, 'services.mastodon.name') }}"
 MASTODON_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 MASTODON_SERVICE_NAME: "mastodon"
-MASTODON_BIND_HOST: "{{ lookup('bind_any', application_id, all_families='[::]') }}"
 
 MASTODON_STREAMING_CONTAINER: "{{ lookup('config', application_id, 'services.streaming.name') }}"
 MASTODON_STREAMING_SERVICE_NAME: "streaming"
