@@ -138,9 +138,9 @@ async function seedShowcase(request) {
       headers,
       multipart: {
         videofile: {
-          name: "video_short.mp4",
+          name: "short.mp4",
           mimeType: "video/mp4",
-          buffer: fs.readFileSync(path.join(__dirname, "fixtures", "video_short.mp4")),
+          buffer: fs.readFileSync(path.join(__dirname, "fixtures", "video", "short.mp4")),
         },
         channelId: String(channelId),
         name: SHOWCASE_VIDEO,

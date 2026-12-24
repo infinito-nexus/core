@@ -40,6 +40,9 @@
       shared: true
 - services:
     peertube:
+      video_file:
+        update:
+          enabled: false
       login:
         method:
           2fa:

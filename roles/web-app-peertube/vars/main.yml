@@ -63,6 +63,8 @@ PEERTUBE_RBAC_ROLES: [administrator, moderator]
 PEERTUBE_LIVE_ENABLED: "{{ lookup('config', application_id, 'services.peertube.live.enabled') | bool }}"
 PEERTUBE_RTMP_PORT: "{{ lookup('config', application_id, 'services.peertube.ports.internal.rtmp') }}"
 
+PEERTUBE_VIDEO_FILE_UPDATE: "{{ lookup('config', application_id, 'services.peertube.video_file.update.enabled') | bool }}"
+
 PEERTUBE_CPUS: "{{ lookup('cpus', application_id, 'peertube') | float }}"
 PEERTUBE_MEM_LIMIT: "{{ lookup('config', application_id, 'services.peertube.mem_limit') }}"
 PEERTUBE_MAX_OLD_SPACE_SIZE: "{{ lookup('node_max_old_space_size', application_id, entity_name) }}"

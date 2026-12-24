@@ -68,6 +68,9 @@ peertube:
   min_storage: 841MB
   live:
     enabled: true
+  video_file:
+    update:
+      enabled: true
   backup:
     stop_required: false
   # nocheck: single-replica PeerTube has no multi-instance support upstream; the RTMP live ingest binds one instance with no VIP session affinity, and the OIDC state cookie uses a per-process key, so concurrent replicas break live streams and the auth callback
