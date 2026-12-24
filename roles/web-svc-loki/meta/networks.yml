@@ -10,4 +10,4 @@ overlay:
 reachability:
   modes: [clearnet] # nocheck: network-reachability  the authenticated log ingest endpoint must never be served on an onion address
 ipv6:
-  state: pending
+  state: verified
