@@ -334,7 +334,7 @@ jobs:
     # TODO: verify in a CI deploy that a cancel drops queued jobs from this
     # group and that an identical row of a second run queues behind it.
     concurrency:
-      group: "infinito-deploy-${{ matrix.mode }}-${{ matrix.network }}-${{ matrix.vpn }}-${{ matrix.architecture }}-${{ matrix.distro }}-${{ matrix.filesystem }}-${{ matrix.apps }}#${{ matrix.variant }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
+      group: "infinito-deploy-${{ matrix.artifact }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
       cancel-in-progress: false
       queue: max
 

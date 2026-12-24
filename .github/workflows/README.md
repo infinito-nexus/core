@@ -434,11 +434,18 @@ belong to the entry's group, and the entry's `cancel-in-progress` reaches them.
 one, so a run whose only live job is theirs stays outside the entry's group and
 waits for the fallback.
 
-The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on every matrix axis: `mode`, `network`, `vpn`, `architecture`, `distro`, `filesystem`, `apps` and `variant`.
-The workspace, agents-local and agents-saas jobs hold the same kind of group on their own axes.
-Each key ends in a scope that the repository variable `CI_CONCURRENCY_SCOPE` sets: by default the pull request number, else the ref, so an identical deployment from another run of the same pull request or branch queues behind it (`queue: max`) while other pull requests and branches run in parallel; `repo` serializes it across all of them.
-The number matters for `pull_request_target`, whose ref is always `refs/heads/main`, so fork pull requests would otherwise share one group with `main`.
-A cancel removes a queued one.
+The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on
+`matrix.artifact`, the name `artifact_slug` in `utils/github/variant/label.py`
+builds from every matrix axis that tells two deployments apart, so two rows of
+one run never wait for each other. The workspace, agents-local and agents-saas jobs hold the same kind of group on
+their own axes. Each key ends in a scope that the repository variable
+`CI_CONCURRENCY_SCOPE` sets: by default the pull request number, else the ref,
+so an identical deployment from another run of the same pull request or branch
+queues behind it (`queue: max`) while other pull requests and branches run in
+parallel; `repo` serializes it across all of them. The number matters for
+`pull_request_target`, whose ref is always `refs/heads/main`, so fork pull
+requests would otherwise share one group with `main`. A cancel removes a
+queued one.
 
 On `pull_request` and `pull_request_target` the deploy and workspace matrices
 run `fail-fast`: the first failed row cancels its siblings in that matrix. Push
