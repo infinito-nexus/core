@@ -1,0 +1,129 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "✅ Refuse a processor without a pinned k3s release"
+  ansible.builtin.assert:
+    that: K3S_SHA256 | length > 0
+    fail_msg: >-
+      svc-k3s-member pins no k3s release for the processor type
+      {{ ansible_facts['architecture'] }} of {{ inventory_hostname }}.
+
+- name: "🛡️ Bound the ports of the cluster to its own servers"
+  ansible.builtin.include_role:
+    name: svc-net-firewall
+  vars:
+    FIREWALL_FRAGMENT_ROLE: svc-k3s-member
+
+- name: "🔧 Set the kernel parameters the kubelet expects"
+  ansible.builtin.include_role:
+    name: sys-sysctl
+  vars:
+    sys_sysctl_owner: k3s
+    sys_sysctl_parameters: "{{ K3S_SYSCTL_PARAMETERS }}"
+
+- name: "📦 Install the pinned k3s release"
+  get_url_retry:
+    url: "{{ K3S_URL }}"
+    checksum: "sha256:{{ K3S_SHA256 }}"
+    dest: "{{ K3S_BINARY }}"
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: "🔗 Offer the kubectl k3s ships"
+  ansible.builtin.file:
+    src: "{{ K3S_BINARY }}"
+    dest: "{{ K3S_KUBECTL }}"
+    state: link
+
+- name: "📁 Create the configuration directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ K3S_CONFIG_DIR }}"
+    - "{{ K3S_JOIN_CONFIG | dirname }}"
+
+- name: "📄 Name the resolvers the apps of the cluster ask"
+  ansible.builtin.template: # nocheck: stack-host-template  every node of the cluster runs its own k3s
+    src: resolv.conf.j2
+    dest: "{{ K3S_RESOLV_CONF }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "📄 Write the configuration of k3s"
+  ansible.builtin.template: # nocheck: stack-host-template  every node of the cluster runs its own k3s
+    src: config.yaml.j2
+    dest: "{{ [K3S_CONFIG_DIR, 'config.yaml'] | path_join }}"
+    owner: root
+    group: root
+    mode: "0600"
+  register: k3s_config
+
+- name: "📄 Write the unit of k3s"
+  ansible.builtin.template: # nocheck: stack-host-template  every node of the cluster runs its own k3s
+    src: k3s.service.j2 # nocheck: systemd-via-sys-service  the tasks below start one server at a time, the founder first
+    dest: "{{ ['/etc/systemd/system', K3S_UNIT] | path_join }}"
+    owner: root
+    group: root
+    mode: "0644"
+  register: k3s_service
+
+- name: "🔍 Check whether this node already belongs to a cluster"
+  ansible.builtin.stat:
+    path: "{{ K3S_STATE }}"
+  register: k3s_state
+
+- name: "🧭 Name the server the others join through"
+  ansible.builtin.set_fact:
+    k3s_entry_server: "{{ (K3S_MEMBERS + K3S_SERVERS) | first }}"
+    k3s_founds: "{{ K3S_MEMBERS | length == 0 and inventory_hostname == K3S_SERVERS | first }}"
+
+- name: "🛑 Refuse to found a second cluster while a server is missing"
+  ansible.builtin.assert:
+    that: K3S_SERVERS | difference(ansible_play_hosts) | length == 0
+    fail_msg: >-
+      No server of svc-k3s-server that this run reaches holds a cluster, but
+      {{ K3S_SERVERS | difference(ansible_play_hosts) | join(', ') }} did not
+      answer. One of them may still hold it, and a second cluster would then
+      grow beside the first. Bring them back, or take them out of the inventory.
+  when: K3S_MEMBERS | length == 0
+
+- name: "🥾 Found the cluster on its first server"
+  ansible.builtin.include_tasks: 01_start.yml
+  when: k3s_founds
+
+- name: "🔑 Read the secrets the running cluster admits a node with"
+  ansible.builtin.slurp:
+    src: "{{ item }}"
+  loop: "{{ K3S_ISSUED_TOKENS }}"
+  delegate_to: "{{ k3s_entry_server }}"
+  run_once: true
+  register: k3s_issued
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🕸️ Start the other servers one at a time, a new one joins"
+  ansible.builtin.include_tasks: 01_start.yml
+  loop: "{{ K3S_SERVERS }}"
+  loop_control:
+    loop_var: k3s_server
+  when:
+    - inventory_hostname == k3s_server
+    - not k3s_founds
+
+- name: "🕸️ Start the nodes that only run apps one at a time, a new one joins"
+  ansible.builtin.include_tasks: 01_start.yml
+  loop: "{{ groups['svc-k3s-member'] | reject('in', K3S_SERVERS) | list }}"
+  loop_control:
+    loop_var: k3s_app_node
+  when: inventory_hostname == k3s_app_node
+
+- name: "✅ Gate: prove the cluster before anything runs on it"
+  ansible.builtin.include_tasks:
+    file: 02_gate.yml
+    apply:
+      run_once: true

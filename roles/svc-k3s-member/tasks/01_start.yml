@@ -1,0 +1,80 @@
+---
+- name: "🔑 Write the secret this node joins with, once"
+  ansible.builtin.copy:
+    content: "{{ K3S_TOKEN }}"
+    dest: "{{ K3S_TOKEN_FILE }}"
+    owner: root
+    group: root
+    mode: "0600"
+    force: "{{ not k3s_state.stat.exists }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔑 Write the secret that admits nodes, but no servers"
+  ansible.builtin.copy:
+    content: "{{ K3S_AGENT_SECRET }}"
+    dest: "{{ K3S_AGENT_TOKEN_FILE }}"
+    owner: root
+    group: root
+    mode: "0600"
+    force: "{{ not k3s_state.stat.exists }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  when: K3S_IS_SERVER
+
+- name: "📄 Write how this node enters the cluster, once"
+  ansible.builtin.copy:
+    content: "{{ ({'cluster-init': true} if k3s_founds else {'server': K3S_ENTRY_URL}) | to_nice_yaml }}"
+    dest: "{{ K3S_JOIN_CONFIG }}"
+    owner: root
+    group: root
+    mode: "0600"
+    force: "{{ not k3s_state.stat.exists }}"
+
+- name: "🔍 Compare what k3s last started with to its release and configuration"
+  ansible.builtin.copy: &k3s_started_with
+    content: "{{ [K3S_SHA256, k3s_config.checksum, k3s_service.checksum] | join('\n') }}\n"
+    dest: "{{ K3S_STARTED_WITH }}"
+    owner: root
+    group: root
+    mode: "0600"
+  check_mode: true
+  register: k3s_start
+
+- name: "🚀 Start k3s, and restart it when its release or configuration changed"
+  ansible.builtin.systemd:
+    name: "{{ K3S_UNIT }}"
+    enabled: true
+    daemon_reload: true
+    state: "{{ 'restarted' if k3s_start is changed else 'started' }}"
+  timeout: "{{ lookup('timeout', 600) | int }}"
+
+- name: "🔍 Read when the k3s that runs now was started"
+  ansible.builtin.command:
+    argv: [systemctl, show, --timestamp=utc, --property=ExecMainStartTimestamp, --value, "{{ K3S_UNIT }}"]
+  register: k3s_process
+  changed_when: false
+
+- name: "⏳ Wait until this k3s itself reports its node as ready"
+  ansible.builtin.command:
+    argv:
+      - "{{ K3S_BINARY }}"
+      - kubectl
+      - get
+      - node
+      - "{{ inventory_hostname }}"
+      - -o
+      - jsonpath={range .status.conditions[?(@.type=="Ready")]}{.status}{" "}{.lastHeartbeatTime}{end}
+  vars:
+    k3s_started_at: "{{ k3s_process.stdout.split()[1:3] | join('T') }}Z"
+  delegate_to: "{{ k3s_entry_server }}"
+  register: k3s_ready
+  changed_when: false
+  retries: 90
+  delay: 5
+  # Exception: the cluster keeps the last report of a node that died, so only a report younger than this k3s counts.
+  until:
+    - k3s_ready.rc == 0
+    - k3s_ready.stdout is match('True ')
+    - k3s_ready.stdout.split() | last > k3s_started_at
+
+- name: "📄 Note what k3s started with, once it is ready"
+  ansible.builtin.copy: *k3s_started_with

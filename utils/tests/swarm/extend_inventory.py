@@ -47,7 +47,7 @@ from utils.tests.swarm.proxmox_host import (
 )
 from utils.tests.swarm.shape import TOPOLOGY_KEY, node_shape
 
-_DOCKER_VARS: dict[str, str] = {
+DOCKER_VARS: dict[str, str] = {
     "ansible_connection": "docker_cached",
     "ansible_python_interpreter": "/usr/bin/python3",
     "ansible_user": "root",
@@ -202,10 +202,10 @@ def main() -> int:
 
     for group, host in group_hosts:
         children.setdefault(group, {}).setdefault("hosts", {})
-        children[group]["hosts"][host] = dict(_DOCKER_VARS)
+        children[group]["hosts"][host] = dict(DOCKER_VARS)
 
     sibling = (
-        split_off_proxmox_host(children, app_id, PROXMOX_HOST, _DOCKER_VARS)
+        split_off_proxmox_host(children, app_id, PROXMOX_HOST, DOCKER_VARS)
         if _on_proxmox_host(app_id)
         else None
     )
@@ -215,7 +215,7 @@ def main() -> int:
 
     if sibling is not None:
         if mesh_enabled():
-            sibling["svc-net-wireguard"] = {"hosts": {PROXMOX_HOST: dict(_DOCKER_VARS)}}
+            sibling["svc-net-wireguard"] = {"hosts": {PROXMOX_HOST: dict(DOCKER_VARS)}}
         proxmox_path = inv_path.parent / PROXMOX_INVENTORY
         dump_yaml(str(proxmox_path), {"all": {"children": sibling}})
         print(proxmox_path.read_text())  # nocheck: cache-read
@@ -224,7 +224,7 @@ def main() -> int:
     backup_inv = {
         "all": {
             "children": {
-                group: {"hosts": {_BACKUP: dict(_DOCKER_VARS)}}
+                group: {"hosts": {_BACKUP: dict(DOCKER_VARS)}}
                 for group in (
                     "svc-bkp-remote-2-local",
                     "svc-bkp-local-2-device",

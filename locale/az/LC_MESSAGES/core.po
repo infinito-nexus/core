@@ -1323,6 +1323,18 @@ msgctxt "menu:Knowledge & Content:title"
 msgid "Knowledge & Content"
 msgstr ""
 
+msgctxt "category:svc.k3s:title"
+msgid "Kubernetes Cluster"
+msgstr ""
+
+msgctxt "category:svc.k3s:description"
+msgid "Kubernetes cluster bootstrap and control-server roles, built on k3s."
+msgstr ""
+
+msgctxt "role:svc-k3s-member:description"
+msgid "Kubernetes cluster over the hosts of a group, encrypted at rest and between its servers"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:svc-ai-ltengine:description"
 msgid "LLM-backed translation engine speaking the LibreTranslate API, for pipelines that call it directly"
@@ -1473,6 +1485,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-proxmox:administrator:description"
 msgid "Manages the Proxmox VE node and every agent VM through the web UI"
+msgstr ""
+
+msgctxt "role:svc-k3s-server:description"
+msgid "Marker role tagging a host as a control server of the Kubernetes cluster that svc-k3s-member sets up"
 msgstr ""
 
 # translated-by: libretranslate

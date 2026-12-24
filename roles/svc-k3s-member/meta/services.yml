@@ -1,0 +1,54 @@
+---
+# nocheck: garbage-collector-required  cluster membership; the kubelet removes unused images and dead containers itself
+member:
+  modes:
+    compose:
+      enabled: false
+    swarm:
+      enabled: false
+    kubernetes:
+      enabled: true
+    host:
+      enabled: false
+  name: k3s
+  version: 1.37.4
+  sha256_x86_64: ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107
+  url_x86_64: &svc_k3s_member_url_x86_64 "https://github.com/k3s-io/k3s/releases/download/v{version}%2Bk3s1/k3s"
+  sha256_aarch64: 01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0
+  url_aarch64: &svc_k3s_member_url_aarch64 "https://github.com/k3s-io/k3s/releases/download/v{version}%2Bk3s1/k3s-arm64"
+  update:
+    - key: version
+      type: http_regex
+      url: https://update.k3s.io/v1-release/channels
+      pattern: '"name":"stable","latest":"v([0-9.]+)\+k3s1"'
+      checksum_key: sha256_x86_64
+      checksum_url: *svc_k3s_member_url_x86_64
+    - key: version
+      type: http_regex
+      url: https://update.k3s.io/v1-release/channels
+      pattern: '"name":"stable","latest":"v([0-9.]+)\+k3s1"'
+      checksum_key: sha256_aarch64
+      checksum_url: *svc_k3s_member_url_aarch64
+  lifecycle: alpha
+  bond: 1
+  enabled: true
+  shared: true
+  min_storage: "2GB"
+  cpus: "2"
+  mem_reservation: "1g"
+  mem_limit: "2g"
+  pids_limit: 4096
+
+# nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  the role runs no container, so Semaphore has nothing to pause
+  status: started

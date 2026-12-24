@@ -1,0 +1,87 @@
+# covers: default.env inventories/development/default.yml
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+import unittest.mock as mock
+from pathlib import Path
+
+from cli.administration.inventory.validate.topology import (
+    validate_kubernetes_topology,
+)
+from utils import PROJECT_ROOT
+from utils.cache.yaml import dump_yaml, load_yaml_any
+from utils.env.parser import parse_static_env
+from utils.tests.kubernetes import matrix
+
+ENV = {
+    **parse_static_env(PROJECT_ROOT / "default.env"),
+    "SWARM_NAME": "t",
+    "INFINITO_SWARM_DB_TOPOLOGY": "ha",
+}
+
+
+class TestJoinNodes(unittest.TestCase):
+    def test_the_lab_is_a_valid_cluster_of_three_servers_and_a_worker(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            devices = Path(folder) / "devices.yml"
+            app = {"hosts": {"t-swarm-mgr-01": {}}}
+            dump_yaml(str(devices), {"all": {"children": {"web-app-x": app}}})
+            matrix.join_nodes(devices, ENV)
+            children = load_yaml_any(str(devices))["all"]["children"]
+            self.assertEqual([], validate_kubernetes_topology(folder))
+        self.assertEqual(app, children["web-app-x"])
+        self.assertEqual(3, len(children["svc-k3s-server"]["hosts"]))
+        members = children["svc-k3s-member"]["hosts"]
+        self.assertEqual(
+            ENV["INFINITO_SWARM_WRK1_IP"], members["t-swarm-wrk-01"]["k3s_node_ip"]
+        )
+        self.assertEqual(4, len({host["k3s_node_ip"] for host in members.values()}))
+
+
+class TestMain(unittest.TestCase):
+    def run_plan(self, plan: list[tuple], codes: list[int]) -> tuple[int, list[str]]:
+        """
+        Args:
+            plan: the rounds the planner returns.
+            codes: exit status of every step in order.
+
+        Returns:
+            The exit status of the run and the labels of its steps.
+        """
+        with (
+            mock.patch.dict(
+                os.environ,
+                {**ENV, "APP_ID": "svc-k3s-member", "INFINITO_INVENTORY_DIR": "/inv"},
+            ),
+            mock.patch.object(matrix, "plan_dev_inventory_matrix", return_value=plan),
+            mock.patch.object(matrix, "variant_scope", return_value=[]),
+            mock.patch.object(matrix, "pin_deploy_image"),
+            mock.patch.object(matrix, "join_nodes"),
+            mock.patch.object(matrix, "run_step", side_effect=codes) as steps,
+        ):
+            rc = matrix.main([])
+        return rc, [call.kwargs["label"] for call in steps.call_args_list]
+
+    def test_the_second_deploy_is_an_update(self) -> None:
+        plan = [(0, "/inv", {"svc-k3s-member": 0}, ("svc-k3s-member",), ())]
+        self.assertEqual(
+            (0, ["provision inventory (/inv)", "initial pass", "update pass"]),
+            self.run_plan(plan, [0, 0, 0]),
+        )
+
+    def test_a_failed_deploy_is_not_updated(self) -> None:
+        plan = [(0, "/inv", {}, (), ())]
+        rc, labels = self.run_plan(plan, [0, 4])
+        self.assertEqual(4, rc)
+        self.assertNotIn("update pass", labels)
+
+    def test_several_variants_are_refused(self) -> None:
+        plan = [(0, "/inv-0", {}, (), ()), (1, "/inv-1", {}, (), ())]
+        with self.assertRaisesRegex(SystemExit, "pin one"):
+            self.run_plan(plan, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

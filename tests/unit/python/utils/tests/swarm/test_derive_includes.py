@@ -176,6 +176,42 @@ class TestWithoutOptionalCodeploys(unittest.TestCase):
         self.assertIsInstance(apps["web-app-a"]["services"]["sso"]["enabled"], str)
 
 
+class TestClusterRoles(unittest.TestCase):
+    def setUp(self):
+        patched = unittest.mock.patch.multiple(
+            mod,
+            get_merged_applications=lambda **_: {"web-app-x": {"services": {}}},
+            build_service_registry_from_applications=lambda _: {},
+            db_provider_service_keys=lambda _: set(),
+            applications_if_group_and_all_deps=lambda *_, **__: ["web-app-x"],
+        )
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def _lab(self, mode):
+        return unittest.mock.patch.dict(
+            mod.os.environ, {"INFINITO_DEPLOY_MODE": mode}, clear=True
+        )
+
+    def test_a_kubernetes_lab_joins_k3s_and_no_swarm(self):
+        with self._lab("kubernetes"):
+            self.assertEqual(
+                mod.derive_includes("web-app-x"),
+                ["svc-k3s-member", "svc-k3s-server", "web-app-x"],
+            )
+
+    def test_a_swarm_lab_joins_no_k3s(self):
+        with self._lab("swarm"):
+            includes = mod.derive_includes("web-app-x")
+        self.assertIn("svc-swarm-manager", includes)
+        self.assertNotIn("svc-k3s-member", includes)
+
+    def test_the_cluster_roles_carry_no_variant_in_either_lab(self):
+        for mode in ("kubernetes", "swarm"):
+            with self.subTest(mode=mode), self._lab(mode):
+                self.assertEqual(mod.variant_scope("web-app-x"), ["web-app-x"])
+
+
 class TestLabConsumerClosure(unittest.TestCase):
     def test_off_without_the_lab_mode(self):
         with unittest.mock.patch.dict(mod.os.environ, {}, clear=True):

@@ -22,6 +22,10 @@ fi
 # shellcheck source=/dev/null
 source <(_swarm_topology_sources | sed -E 's/^([A-Z0-9_]+)="?([^"]*)"?$/: "${\1:=\2}"/')
 
+if [ "${INFINITO_DEPLOY_MODE:-}" = "kubernetes" ]; then
+	INFINITO_SWARM_DB_TOPOLOGY=ha
+fi
+
 : "${SWARM_NAME:?SWARM_NAME is required (cluster id) - pass name= to the make target}"
 SWARM_PREFIX="${SWARM_NAME}-"
 

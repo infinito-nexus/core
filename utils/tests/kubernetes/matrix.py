@@ -1,0 +1,181 @@
+"""Deploy one variant of an application onto the k3s lab, then deploy it again
+as an update.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from cli.administration.deploy.development.deploy.run import pin_deploy_image
+from cli.administration.deploy.development.inventory import (
+    _bake_overrides,
+    _resolve_variant_payloads,
+    plan_dev_inventory_matrix,
+)
+from cli.administration.deploy.development.variant_select import (
+    add_variant_args,
+    apply_variant_filter,
+)
+from cli.meta.runtime import detect_runtime
+from utils import PROJECT_ROOT
+from utils.cache.yaml import dump_yaml, load_yaml_any
+from utils.tests.swarm.derive_includes import variant_scope
+from utils.tests.swarm.extend_inventory import DOCKER_VARS
+from utils.tests.swarm.extra_vars import with_extra_vars
+from utils.tests.swarm.run import run_step
+from utils.tests.swarm.shape import TOPOLOGY_KEY, node_addresses, node_shape
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+ROLES_DIR = str(PROJECT_ROOT / "roles")
+PROVISION = (
+    PROJECT_ROOT / "scripts/tests/deploy/swarm/routine/02_provision_inventory.sh"
+)
+
+
+def lab_variables(env: Mapping[str, str]) -> dict[str, Any]:
+    """Return what the lab lays over the development inventory.
+
+    Args:
+        env: environment carrying the lab topology.
+    """
+    return {
+        "RUNTIME": detect_runtime(),
+        "networks": {
+            "internet": {
+                "ip4": env["INFINITO_SWARM_MGR_IP"],
+                "ip6": "::1",
+                "dns": "{{ NETWORK_PUBLIC_DNS_RESOLVERS | first }}",
+            }
+        },
+    }
+
+
+def join_nodes(devices: Path, env: Mapping[str, str]) -> None:
+    """Put every node of the lab into the groups of the cluster.
+
+    Args:
+        devices: the provisioned inventory, extended in place.
+        env: environment carrying the lab topology.
+    """
+    prefix = f"{env['SWARM_NAME']}-"
+    servers, _agents = node_shape(env, env[TOPOLOGY_KEY], prefix=prefix)
+    addresses = node_addresses(env, env[TOPOLOGY_KEY], prefix=prefix)
+    inventory = load_yaml_any(str(devices))
+    inventory["all"]["children"] |= {
+        "svc-k3s-member": {
+            "hosts": {
+                host: {**DOCKER_VARS, "k3s_node_ip": address}
+                for host, address in addresses.items()
+            }
+        },
+        "svc-k3s-server": {"hosts": {host: dict(DOCKER_VARS) for host in servers}},
+    }
+    dump_yaml(str(devices), inventory)
+
+
+def provision(app_id: str, inv_dir: str, variants: dict[str, int]) -> int:
+    """Write the inventory of the round.
+
+    Args:
+        app_id: the round's primary application.
+        inv_dir: inventory directory of the round.
+        variants: the round's ``{app_id: variant_index}`` map.
+    """
+    payload = _bake_overrides(
+        base_overrides=with_extra_vars(lab_variables(os.environ)),
+        variant_payloads=_resolve_variant_payloads(
+            roles_dir=ROLES_DIR,
+            include=variant_scope(app_id, variants=variants),
+            active_variants=variants,
+        ),
+    )
+    rc = run_step(
+        ["bash", str(PROVISION)],
+        env={
+            **os.environ,
+            "INFINITO_INVENTORY_DIR": inv_dir,
+            "INFINITO_APP_VARIANTS": json.dumps(variants, sort_keys=True),
+            "INFINITO_VARS_PAYLOAD": json.dumps(payload),
+        },
+        label=f"provision inventory ({inv_dir})",
+    )
+    if rc == 0:
+        join_nodes(Path(inv_dir) / "devices.yml", os.environ)
+    return rc
+
+
+def deploy(app_id: str, inv_dir: str, variant: int, *, update: bool) -> int:
+    """Run one deploy of the round.
+
+    Args:
+        app_id: the round's primary application.
+        inv_dir: inventory directory of the round.
+        variant: variant index of the round.
+        update: run it as the update pass.
+    """
+    env = os.environ.copy()
+    pin_deploy_image(env)
+    return run_step(
+        [
+            "python3",
+            "-m",
+            "cli.administration.deploy.dedicated",
+            f"{inv_dir}/devices.yml",
+            "-p",
+            f"{inv_dir}/.password",
+            "--skip-build",
+            "--skip-pull",
+            "--skip-cleanup",
+            "--skip-backup",
+            "-e",
+            json.dumps(
+                {
+                    "VARIANT_INDEX": variant,
+                    "PRIMARY_APPS": [app_id],
+                    "DEPLOY_IS_UPDATE": update,
+                }
+            ),
+        ],
+        env=env,
+        label="update pass" if update else "initial pass",
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="utils.tests.kubernetes.matrix", description=__doc__
+    )
+    add_variant_args(parser, action="deploy")
+    args = parser.parse_args(argv)
+    app_id = os.environ["APP_ID"]
+    plan = apply_variant_filter(
+        plan_dev_inventory_matrix(
+            roles_dir=ROLES_DIR,
+            primary_apps=[app_id],
+            base_inventory_dir=os.environ["INFINITO_INVENTORY_DIR"],
+        ),
+        args,
+    )
+    if len(plan) != 1:
+        raise SystemExit(
+            f"kubernetes-matrix: {app_id} has {len(plan)} variants to deploy; pin one "
+            "with --variant, because nothing removes the one before from the cluster"
+        )
+    variant, inv_dir, variants, *_ = plan[0]
+    inv_dir = inv_dir.rstrip("/")
+    return (
+        provision(app_id, inv_dir, variants)
+        or deploy(app_id, inv_dir, variant, update=False)
+        or deploy(app_id, inv_dir, variant, update=True)
+    )
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

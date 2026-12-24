@@ -27,6 +27,7 @@ import tempfile
 import unittest
 from contextlib import contextmanager
 from functools import lru_cache
+from itertools import product
 from pathlib import Path
 
 import jinja2
@@ -39,6 +40,7 @@ from plugins.filter.swarm_ingress_guard import (
 )
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
+from utils.modes import STACK_MODES
 from utils.networks.tor_egress import plan as tor_egress_plan
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
@@ -128,6 +130,29 @@ def _proxmox_variables() -> dict:
     }
 
 
+def _k3s_variables() -> dict:
+    """
+    Returns:
+        The k3s fragment's inputs: the ports and pod interfaces the role
+        declares, and one stand-in server of the cluster per family.
+    """
+    declared = load_yaml_any(
+        str(PROJECT_ROOT / "roles" / "svc-k3s-member" / ROLE_FILE_VARS_MAIN)
+    )
+    environment = NativeEnvironment()
+    return {
+        "K3S_PEERS": {"ipv4": ["192.0.2.9"], "ipv6": ["2001:db8::9"]},
+        "K3S_POD_INTERFACES": declared["K3S_POD_INTERFACES"],
+        "K3S_GUARDED_PORTS": {
+            protocol: environment.from_string(ports).render(
+                K3S_API_PORT=declared["K3S_API_PORT"],
+                K3S_NODE_PORTS=declared["K3S_NODE_PORTS"],
+            )
+            for protocol, ports in declared["K3S_GUARDED_PORTS"].items()
+        },
+    }
+
+
 COMMON = {
     "FIREWALL_TABLE": TABLE,
     "TOR_EGRESS_CLIENT_CIDRS": ["127.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"],
@@ -164,9 +189,8 @@ COMMON = {
     "SWARM_ONION_GUARDED_PORTS": [389, 3306],
     **_incus_variables(),
     **_proxmox_variables(),
+    **_k3s_variables(),
 }
-
-MODES = ("compose", "swarm")
 
 EGRESS_LISTS = {
     "tor": {"include": ["198.51.100.0/24", "2001:db8::/32"], "except": []},
@@ -263,7 +287,7 @@ class TestFirewallFragments(unittest.TestCase):
         nft = shutil.which("nft")
         for path in _fragments():
             rel = Path(path).relative_to(PROJECT_ROOT).as_posix()
-            for mode, route in ((mode, route) for mode in MODES for route in ROUTES):
+            for mode, route in product(STACK_MODES, ROUTES):
                 with self.subTest(fragment=rel, mode=mode, route=route):
                     with tempfile.NamedTemporaryFile("w", suffix=".conf") as handle:
                         handle.write(_render(path, mode, route))
@@ -291,7 +315,7 @@ class TestFirewallFragments(unittest.TestCase):
             self.skipTest("loading a ruleset needs nft with CAP_NET_ADMIN and ip")
         for index, path in enumerate(_fragments()):
             rel = Path(path).relative_to(PROJECT_ROOT).as_posix()
-            for mode, route in ((mode, route) for mode in MODES for route in ROUTES):
+            for mode, route in product(STACK_MODES, ROUTES):
                 with self.subTest(fragment=rel, mode=mode, route=route):
                     with (
                         tempfile.NamedTemporaryFile("w", suffix=".conf") as handle,

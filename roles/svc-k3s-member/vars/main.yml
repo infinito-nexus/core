@@ -1,0 +1,66 @@
+---
+application_id: svc-k3s-member
+
+K3S: "{{ lookup('config', application_id, 'services.member') }}"
+K3S_SHA256: "{{ K3S.get('sha256_' ~ ansible_facts['architecture'], '') }}"
+K3S_URL: "{{ K3S.get('url_' ~ ansible_facts['architecture'], '') | replace('{version}', K3S.version) }}"
+K3S_BINARY: /usr/local/bin/k3s
+K3S_KUBECTL: /usr/local/bin/kubectl
+K3S_UNIT: k3s.service
+K3S_API_PORT: 6443 # nocheck: port-literal  k3s listens here on the host itself, no stack publishes it
+
+K3S_CONFIG_DIR: /etc/rancher/k3s
+K3S_TOKEN_FILE: "{{ [K3S_CONFIG_DIR, 'token'] | path_join }}"
+K3S_AGENT_TOKEN_FILE: "{{ [K3S_CONFIG_DIR, 'agent-token'] | path_join }}"
+K3S_RESOLV_CONF: "{{ [K3S_CONFIG_DIR, 'resolv.conf'] | path_join }}"
+K3S_STARTED_WITH: "{{ [K3S_CONFIG_DIR, 'started-with'] | path_join }}"
+K3S_RESOLVERS: "{{ [networks.internet.dns] if networks.internet.dns else NETWORK_PUBLIC_DNS_RESOLVERS }}"
+K3S_DATA_DIR: /var/lib/rancher/k3s
+K3S_JOIN_CONFIG: "{{ [K3S_CONFIG_DIR, 'config.yaml.d/join.yaml'] | path_join }}"
+
+K3S_ISSUED_TOKENS:
+  - "{{ [K3S_DATA_DIR, 'server/token'] | path_join }}"
+  - "{{ [K3S_DATA_DIR, 'server/agent-token'] | path_join }}"
+  - "{{ K3S_AGENT_TOKEN_FILE }}"
+K3S_TOKEN: >-
+  {{ lookup('config', application_id, 'secrets.credentials.server_token') if k3s_founds
+     else k3s_issued.results[0 if K3S_IS_SERVER else 1].content | b64decode | trim }}
+K3S_AGENT_SECRET: >-
+  {{ lookup('config', application_id, 'secrets.credentials.agent_token') if k3s_founds
+     else k3s_issued.results[2].content | b64decode | trim }}
+K3S_ENTRY_URL: "https://{{ hostvars[k3s_entry_server].k3s_node_ip }}:{{ K3S_API_PORT }}"
+
+K3S_SERVERS: "{{ groups['svc-k3s-server'] }}"
+K3S_IS_SERVER: "{{ inventory_hostname in K3S_SERVERS }}"
+K3S_STATE: >-
+  {{ [K3S_DATA_DIR, 'server/db/etcd' if K3S_IS_SERVER else 'agent/etc/k3s-agent-load-balancer.json'] | path_join }}
+# Exception: intersect() returns its hosts in a random order, and the first one becomes the entry of the cluster.
+K3S_SERVERS_IN_PLAY: "{{ K3S_SERVERS | select('in', ansible_play_hosts) | list }}"
+K3S_MEMBERS: >-
+  {{ K3S_SERVERS_IN_PLAY
+     | zip(K3S_SERVERS_IN_PLAY | map('extract', hostvars, ['k3s_state', 'stat', 'exists']))
+     | selectattr(1) | map('first') | list }}
+
+K3S_RESERVED_PIDS: 1024
+# Exception: a kubelet that is given one threshold forgets its others, so the two k3s sets itself stand here again.
+K3S_EVICTION_THRESHOLDS:
+  - imagefs.available<5%
+  - nodefs.available<5%
+  - pid.available<10%
+K3S_NODE_PORTS: 30000-32767
+K3S_GUARDED_PORTS:
+  tcp: "{{ [2379, 2380, K3S_API_PORT, 10250, K3S_NODE_PORTS] }}"
+  udp: "{{ [51820, 51821, K3S_NODE_PORTS] }}"
+K3S_POD_INTERFACES: [lo, cni0, flannel-wg, flannel-wg-v6]
+K3S_ADDRESSES: "{{ groups['svc-k3s-member'] | map('extract', hostvars, 'k3s_node_ip') | list }}"
+K3S_PEERS:
+  ipv4: "{{ K3S_ADDRESSES | reject('search', ':') | list }}"
+  ipv6: "{{ K3S_ADDRESSES | select('search', ':') | list }}"
+
+K3S_SYSCTL_PARAMETERS:
+  vm.panic_on_oom: 0
+  vm.overcommit_memory: 1
+  kernel.panic: 10
+  kernel.panic_on_oops: 1
+  fs.inotify.max_user_instances: 8192
+  fs.inotify.max_user_watches: 524288

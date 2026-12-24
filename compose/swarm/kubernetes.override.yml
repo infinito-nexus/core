@@ -1,0 +1,30 @@
+# Exception: the kubelet looks for its slices at the root of the cgroup tree it
+# sees, systemd creates them below its own cgroup. Only a private cgroup
+# namespace makes both the same place, so the host's /sys/fs/cgroup must go.
+#
+# Exception: containerd cannot put overlayfs on the overlayfs a container's
+# root is, and the kubelet reads no disk usage from it, so both get a volume.
+---
+x-k3s: &k3s
+  cgroup: private
+  volumes: !override
+    - /lib/modules:/lib/modules:ro
+    - type: bind
+      source: ${INFINITO_VULNERABILITY_DB_HOST_PATH:?run make dotenv first}
+      target: ${INFINITO_VULNERABILITY_DB_DIR:?run make dotenv first}
+      read_only: true
+      bind:
+        create_host_path: true
+    - type: bind
+      source: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?run make dotenv first}
+      target: ${INFINITO_VULNERABILITY_SBOM_HOST_PATH:?run make dotenv first}
+      bind:
+        create_host_path: true
+    - /var/lib/kubelet
+    - /var/lib/rancher
+
+services:
+  swarm-mgr-01: *k3s
+  swarm-mgr-02: *k3s
+  swarm-mgr-03: *k3s
+  swarm-wrk-01: *k3s

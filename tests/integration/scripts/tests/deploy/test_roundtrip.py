@@ -16,6 +16,7 @@ from typing import NamedTuple
 from cli.meta.ci import roundtrip as entry_check
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT, read_text
+from utils.modes import KUBERNETES, SWARM
 from utils.roles.display import display_names
 
 DRILL = (
@@ -30,7 +31,7 @@ PYTHON_STUB = FIXTURES / "roundtrip" / "python.sh"
 MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
 PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
 ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert_state.sh"
-KILL_PRIMARY_STUB = FIXTURES / "roundtrip" / "kill_primary.sh"
+PASSING_STEP_STUB = FIXTURES / "roundtrip" / "passing_step.sh"
 DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
 
 
@@ -212,29 +213,27 @@ def pinned_variant(call: str) -> str:
     return found.group(1) if found else ""
 
 
-def drill_tail(assert_rc: int) -> subprocess.CompletedProcess:
+def drill_tail(assert_rc: int, mode: str = SWARM) -> subprocess.CompletedProcess:
     """
     Args:
         assert_rc: the exit status of the stubbed state assertion.
+        mode: the cluster the lab runs.
 
     Returns:
-        The run of the drill from its state assertion to its end.
+        The run of the drill from the end of its deploy to its end.
     """
-    lines = read_text(str(DRILL)).splitlines()
-    start = next(
-        index
-        for index, line in enumerate(lines)
-        if line.endswith('/07_assert_state.sh"')
-    )
+    deploy = read_text(str(DRILL)).splitlines().index('"${matrix_cmd[@]}"') + 1
     with tempfile.TemporaryDirectory() as tmp:
+        for step in ("05_seed_content", "06_drain_worker", "08_kill_primary"):
+            (Path(tmp) / f"{step}.sh").symlink_to(PASSING_STEP_STUB)
         (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
-        (Path(tmp) / "08_kill_primary.sh").symlink_to(KILL_PRIMARY_STUB)
         return subprocess.run(
-            ["bash", str(DRILL_TAIL), str(DRILL), str(start + 1)],
+            ["bash", str(DRILL_TAIL), str(DRILL), str(deploy + 1)],
             env={
                 "PATH": os.environ["PATH"],
                 "SCRIPT_DIR": tmp,
                 "APP_ID": APP,
+                "INFINITO_DEPLOY_MODE": mode,
                 "INFINITO_DISTRO": "arch",
                 "STUB_ASSERT_RC": str(assert_rc),
             },
@@ -252,6 +251,14 @@ class TestRoundtripMarker(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(
             done.stdout.splitlines(), ["asserted", f"{MARKER}{APP} distro=arch"]
+        )
+
+    def test_a_kubernetes_drill_skips_the_steps_of_swarm(self) -> None:
+        done = drill_tail(1, KUBERNETES)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            done.stdout.splitlines(),
+            [f"==> kubernetes drill complete: app={APP} distro=arch"],
         )
 
     def test_a_failed_state_assertion_emits_no_marker(self) -> None:

@@ -20,6 +20,16 @@ by `compose/swarm/playbook.yml` over `ansible_connection: docker` (Ansible never
 uses ssh here); swarm init/join itself happens inside the deploy via the
 `svc-swarm-node` role, not in any bring-up script.
 
+## Kubernetes 🛞
+
+With `INFINITO_DEPLOY_MODE=kubernetes` the same lab runs a k3s cluster in place of the swarm.
+It always has 3 control servers and 1 worker, so losing one server leaves a majority.
+[`kubernetes.override.yml`](../../../../compose/swarm/kubernetes.override.yml) gives these four containers a cgroup namespace of their own and volumes for the data of k3s, because the kubelet works neither on the runner's cgroup tree nor on an overlay filesystem.
+
+[`utils.tests.kubernetes.matrix`](../../../../utils/tests/kubernetes/matrix.py) deploys one pinned variant and deploys it again as an update.
+The backup drill, the drain and the steps 05 to 08 exist only for swarm.
+The filesystem of the matrix row reaches Docker's data in the containers, not the data of k3s.
+
 ## Flow
 
 ```mermaid
@@ -152,6 +162,7 @@ the cluster declaration (image, containers, network, DNS play) in
 | bring-up | `utils/topology/base.sh` | SPOT: node names + NFS export/state paths (sourced, not run) |
 | bring-up | `utils/topology/export.sh` | write the topology SPOT into `$GITHUB_ENV` |
 | bring-up | `compose/swarm/compose.yml` + `compose/swarm/Dockerfile` | declare the 5 node containers, node image + lab network (compose SPOT) |
+| bring-up | `compose/swarm/kubernetes.override.yml` | Kubernetes lab only: cgroup namespace and k3s volumes of the 4 cluster nodes |
 | bring-up | `routine/01_bootstrap.sh` | host side: pre-clean, `compose build` + one `compose up`, sudo `.deb` build, then the play |
 | bring-up | `compose/swarm/playbook.yml` | node side over docker connection: systemd wait, NFS-export wipe, lab DNS, repo + `.deb` install |
 | deploy | `routine/02_provision_inventory.sh` | provision the per-round inventory |
@@ -164,6 +175,7 @@ the cluster declaration (image, containers, network, DNS play) in
 | chaos | `routine/06_drain_worker.sh` | drain the app's worker + force reschedule |
 | chaos | `routine/07_assert_state.sh` | assert the marker + reachability survived |
 | teardown | `utils/collect/diagnostics.sh` | write stack/service diagnostics on failure, one file per topic under the rescue dir |
+| teardown | `utils/collect/kubernetes.sh` | the same for a Kubernetes lab: the k3s journal of every node and the tables of `kubectl` |
 | teardown | `../utils/rescue/index.sh` | list the collected rescue tree so a reader knows what the artifact holds |
 | teardown | `utils/collect/playwright_reports.sh` | pull Playwright reports from the manager into `/tmp/playwright-artifacts/<distro>/<app>` |
 | teardown | `utils/collect/topology_summary.sh` | render the node list + service placement into `$GITHUB_STEP_SUMMARY` |

@@ -12,7 +12,7 @@ import ipaddress
 import re
 import unittest
 
-from utils.networks.address import subnet_address_regex, subnet_gateway
+from utils.networks.address import subnet_address_regex, subnet_gateway, subnet_host
 
 UNIVERSE = ipaddress.ip_network("192.168.0.0/16")
 
@@ -145,6 +145,21 @@ class TestSubnetGateway(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             subnet_gateway("10.0.0.1/32")
         self.assertIn("/32", str(caught.exception))
+
+
+class TestSubnetHost(unittest.TestCase):
+    def test_it_counts_from_the_start_of_the_subnet(self) -> None:
+        for subnet, address in {
+            "10.43.0.0/16": "10.43.0.10",
+            "198.51.100.128/25": "198.51.100.138",
+            "2001:db8::/112": "2001:db8::a",
+        }.items():
+            with self.subTest(subnet=subnet):
+                self.assertEqual(subnet_host(subnet, 10), address)
+
+    def test_an_address_behind_the_end_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "/29 and holds no address 10"):
+            subnet_host("192.0.2.0/29", 10)
 
 
 class TestBothAgreeOnEveryRoleSubnet(unittest.TestCase):

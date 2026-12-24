@@ -55,7 +55,7 @@ bash "${SCRIPT_DIR}/../utils/unmount/nfs_mounts.sh" "${NFS_SERVER}" >/dev/null 2
 bash "${SCRIPT_DIR}/../utils/unmount/host_state.sh" "${INFINITO_DIR_VAR_LIB:?}"
 read -ra all_nodes <<<"${SWARM_LAB_ALL_NODES:?run utils/topology/export.sh first}"
 for node in "${all_nodes[@]}"; do
-	docker rm -f "${node}" >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+	docker rm -f -v "${node}" >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 done
 docker volume rm "${SWARM_NAME}_nfs-export" >/dev/null 2>&1 || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
@@ -82,6 +82,9 @@ COMPOSE_FILE="${SCRIPT_DIR}/../../../../../compose/swarm/compose.yml"
 COMPOSE_ARGS=(-f "${COMPOSE_FILE}")
 if [ "${INFINITO_SWARM_DB_TOPOLOGY:?run utils/topology/export.sh first}" = "ha" ]; then
 	COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/ha.override.yml")
+fi
+if [ "${INFINITO_DEPLOY_MODE}" = "kubernetes" ]; then
+	COMPOSE_ARGS+=(-f "${SCRIPT_DIR}/../../../../../compose/swarm/kubernetes.override.yml")
 fi
 CACHE_NET="$(cd "${REPO_ROOT}" && python3 -m cli.administration.infra attach)"
 if [ -n "${CACHE_NET}" ]; then

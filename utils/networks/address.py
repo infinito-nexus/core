@@ -47,6 +47,26 @@ def subnet_address_regex(subnet: str) -> str:
     )
 
 
+def subnet_host(subnet: str, number: int) -> str:
+    """Return the address *number* steps after the start of ``subnet``.
+
+    Args:
+        subnet: network in CIDR notation, e.g. ``192.168.24.0/24``.
+        number: how far to count, e.g. ``10`` for ``192.168.24.10``.
+
+    Raises:
+        ValueError: the notation is malformed, carries host bits, or the network
+            is too small to hold the address.
+    """
+    network = ipaddress.ip_network(subnet, strict=True)
+    try:
+        return str(network[number])
+    except IndexError as exc:
+        raise ValueError(
+            f"subnet {subnet} is a /{network.prefixlen} and holds no address {number}"
+        ) from exc
+
+
 def subnet_gateway(subnet: str) -> str:
     """Return the address Docker assigns as the gateway of ``subnet``.
 
@@ -57,13 +77,6 @@ def subnet_gateway(subnet: str) -> str:
         The first usable address, e.g. ``192.168.24.1``.
 
     Raises:
-        ValueError: the notation is malformed, carries host bits, or the network
-            is too small to hold a gateway.
+        ValueError: as :func:`subnet_host`.
     """
-    network = ipaddress.ip_network(subnet, strict=True)
-    try:
-        return str(network[1])
-    except IndexError as exc:
-        raise ValueError(
-            f"subnet {subnet} is a /{network.prefixlen} and holds no gateway address"
-        ) from exc
+    return subnet_host(subnet, 1)

@@ -1,0 +1,27 @@
+table inet {{ FIREWALL_TABLE }}
+delete table inet {{ FIREWALL_TABLE }}
+table inet {{ FIREWALL_TABLE }} {
+{% for family, addresses in K3S_PEERS.items() %}
+  set peers_{{ family }} {
+    type {{ family }}_addr
+{% if addresses | length > 0 %}
+    elements = { {{ addresses | join(', ') }} }
+{% endif %}
+  }
+
+{% endfor %}
+  chain prerouting {
+    type filter hook prerouting priority -150; policy accept;
+{# nocheck: firewall-fragment-accept  a reply to a masqueraded pod can carry a guarded port as its destination here, NAT is reversed later #}
+    ct state established accept
+{# nocheck: firewall-fragment-accept  skips the drops of the guarded ports below #}
+    iifname { "{{ K3S_POD_INTERFACES | join('", "') }}" } accept
+{# nocheck: firewall-fragment-accept  skips the drops of the guarded ports below #}
+    ip saddr @peers_ipv4 accept
+{# nocheck: firewall-fragment-accept  skips the drops of the guarded ports below #}
+    ip6 saddr @peers_ipv6 accept
+{% for protocol, ports in K3S_GUARDED_PORTS.items() %}
+    fib daddr type local {{ protocol }} dport { {{ ports | join(', ') }} } drop
+{% endfor %}
+  }
+}

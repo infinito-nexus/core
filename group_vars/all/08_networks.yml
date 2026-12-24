@@ -8,7 +8,7 @@ NETWORK_PUBLIC_DNS_RESOLVERS:
   - 1.0.0.1 # nocheck: hardcoded-dns-resolver
 NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER: "127.0.0.11" # nocheck: hardcoded-dns-resolver
 NETWORK_DNS_PORT: 53 # Well-known resolver port a host DNS listener binds
-NETWORK_DOCKER_DNS_NGINX_DIRECTIVE: "resolver {{ NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER }} valid=30s ipv6={{ NETWORK_IPV6_ENABLED | on_off }};"
+NETWORK_DOCKER_DNS_NGINX_DIRECTIVE: "resolver {{ NETWORK_KUBERNETES_DNS_RESOLVER if IS_KUBERNETES_MODE else NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER }} valid=30s ipv6={{ NETWORK_IPV6_ENABLED | on_off }};"
 NETWORK_LOOPBACK_CIDR: "127.0.0.0/8"
 NETWORK_LOOPBACK_IPV4: "127.0.0.1"
 NETWORK_LOOPBACK_IPV6: "::1"
@@ -28,6 +28,18 @@ NETWORK_DOCKER_ADDRESS_POOLS:
     size: 24
 NETWORK_TOR_VIRTUAL_CIDR: "10.240.0.0/12" # Range tor answers for .onion instead of routing; must not overlap the pool above
 NETWORK_MESH_POOL: "10.100.0.0/16" # Range every WireGuard mesh subnet is carved from
+NETWORK_KUBERNETES_POD_CIDR: "10.42.0.0/16"
+NETWORK_KUBERNETES_SERVICE_CIDR: "10.43.0.0/16"
+NETWORK_KUBERNETES_DNS_RESOLVER: "{{ NETWORK_KUBERNETES_SERVICE_CIDR | subnet_host(10) }}"
+# Param: NETWORK_KUBERNETES_CLOSED_CIDRS - pods, Services and servers of the cluster, which no app reaches as part of the internet; set it for a cluster of svc-k8s-api
+NETWORK_KUBERNETES_CLOSED_CIDRS: >-
+  {{
+    [NETWORK_KUBERNETES_POD_CIDR, NETWORK_KUBERNETES_SERVICE_CIDR]
+    + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv4_addresses']) | flatten)
+    + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv6_addresses']) | flatten)
+  }}
+# Param: k3s_node_ip - address under which the other servers of the k3s cluster reach this host
+k3s_node_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
 NETWORK_CONTAINER_BRIDGE_RESOLVER: false
 NETWORK_NESTED_DOCKER_BIP: "192.168.67.1/24"
 NETWORK_NESTED_DOCKER_ADDRESS_POOLS:

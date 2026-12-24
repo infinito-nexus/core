@@ -26,7 +26,7 @@ for _node in ${SWARM_LAB_ALL_NODES}; do
 	timeout 15 docker network disconnect -f "${SWARM_LAB_NETWORK}" "${_node}" 2>/dev/null
 	for _try in 1 2 3 4 5; do
 		timeout 20 docker kill -s KILL "${_node}" 2>/dev/null
-		timeout 20 docker rm -f "${_node}" 2>/dev/null
+		timeout 20 docker rm -f -v "${_node}" 2>/dev/null
 		timeout 15 docker inspect "${_node}" >/dev/null 2>&1 || break
 		sleep 2
 	done

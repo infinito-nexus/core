@@ -9,6 +9,8 @@ RESOURCE_MEM_RESERVATION: "{{ lookup('resource', 'mem_reservation') }}"
 RESOURCE_MEM_LIMIT: "{{ lookup('resource', 'mem_limit') }}"
 RESOURCE_PIDS_LIMIT: "{{ lookup('resource', 'pids_limit') }}"
 
+KUBERNETES_POD_PIDS_LIMIT: 4096
+
 POSTGRES_MAX_CONNECTIONS: "{{ lookup('resource', 'postgres_max_connections') }}"
 POSTGRES_ALLOWED_AVG_CONNECTIONS: "{{ lookup('resource', 'postgres_allowed_avg_connections') }}"
 POSTGRES_SUPERUSER_RESERVED_CONNECTIONS: "{{ lookup('resource', 'postgres_superuser_reserved_connections') }}"

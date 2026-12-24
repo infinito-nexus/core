@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Full swarm drill for ONE distro: bring the lab cluster up, matrix-deploy the
-# app, seed/drain/assert, then always collect artefacts and tear the cluster
-# down.
+# Full drill for ONE distro: bring the lab cluster up, matrix-deploy the app,
+# seed/drain/assert on swarm, then always collect artefacts and tear the
+# cluster down.
 #
 # The whole drill is one CI step, so $GITHUB_ENV writes never come back into the
 # environment: the topology is sourced here, and the 05 -> 06 -> 07 handover goes
@@ -13,6 +13,7 @@ set -euo pipefail
 # Param:
 #   APP_ID                              app id under test
 #   SWARM_NAME                          cluster id
+#   INFINITO_DEPLOY_MODE                'swarm' or 'kubernetes', the cluster the lab runs
 #   INFINITO_DISTRO                     distro under test (exported by distros.sh)
 #   INFINITO_IMAGE_TAG                  tag the published node image is looked up under
 #   INFINITO_RESCUE_DIAGNOSTICS_BASE    host dir the rescue snapshots land under
@@ -41,6 +42,13 @@ SWARM_DRILL_ENV="$(mktemp)"
 export SWARM_DRILL_ENV
 
 : "${APP_ID:?APP_ID is required (matrix.apps)}"
+case "${INFINITO_DEPLOY_MODE:?INFINITO_DEPLOY_MODE is required (matrix.mode)}" in
+swarm | kubernetes) ;;
+*)
+	echo "[ERROR] the lab runs swarm or kubernetes, got INFINITO_DEPLOY_MODE='${INFINITO_DEPLOY_MODE}'" >&2
+	exit 2
+	;;
+esac
 : "${INFINITO_DISTRO:?INFINITO_DISTRO is required (exported by scripts/tests/deploy/distros.sh)}"
 : "${INFINITO_IMAGE_TAG:?INFINITO_IMAGE_TAG is required (source scripts/meta/env/load.sh before invoking this script)}"
 : "${INFINITO_RESCUE_DIAGNOSTICS_BASE:?INFINITO_RESCUE_DIAGNOSTICS_BASE is required}"
@@ -70,6 +78,8 @@ teardown_floor_seconds=120
 collect_floor_seconds=120
 index_floor_seconds=30
 rescue_margin_seconds=10
+diagnostics=diagnostics.sh
+[ "${INFINITO_DEPLOY_MODE}" = "swarm" ] || diagnostics=kubernetes.sh
 
 # Param: $1 nominal seconds for this step
 # Param: $2 seconds to leave behind for the steps that follow it
@@ -110,7 +120,7 @@ collect_and_teardown() {
 			"${APP_ID}" "post-deploy failure" || true # nocheck: shell-or-true -- best-effort diagnostics + teardown in the EXIT trap
 		INFINITO_RESCUE_DIAGNOSTICS_DIR="${rescue_dir}" \
 			run_within_deadline 900 "$((collect_floor_seconds + index_floor_seconds * 2 + teardown_floor_seconds))" \
-			bash "${SCRIPT_DIR}/../utils/collect/diagnostics.sh" || true # nocheck: shell-or-true -- best-effort diagnostics + teardown in the EXIT trap
+			bash "${SCRIPT_DIR}/../utils/collect/${diagnostics}" || true # nocheck: shell-or-true -- best-effort diagnostics + teardown in the EXIT trap
 		run_within_deadline 300 "$((collect_floor_seconds + index_floor_seconds + teardown_floor_seconds))" \
 			bash "${REPO_ROOT}/scripts/tests/deploy/utils/rescue/index.sh" "${rescue_dir}" || true # nocheck: shell-or-true -- best-effort diagnostics + teardown in the EXIT trap
 	fi
@@ -164,7 +174,7 @@ if [ -n "${INFINITO_CI_DISTRO_DEADLINE_EPOCH:-}" ]; then # nocheck: distros.sh c
 	fi
 fi
 
-matrix_cmd=(timeout "${step_timeout}" python3 -m utils.tests.swarm.matrix)
+matrix_cmd=(timeout "${step_timeout}" python3 -m "utils.tests.${INFINITO_DEPLOY_MODE}.matrix")
 if [ "$(id -u)" -ne 0 ]; then
 	matrix_cmd=(
 		sudo --preserve-env="$(compgen -e | paste -sd, -)" env
@@ -185,9 +195,11 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 "${matrix_cmd[@]}"
 
-bash "${SCRIPT_DIR}/05_seed_content.sh"
-bash "${SCRIPT_DIR}/06_drain_worker.sh"
-bash "${SCRIPT_DIR}/07_assert_state.sh"
-bash "${SCRIPT_DIR}/08_kill_primary.sh"
+if [ "${INFINITO_DEPLOY_MODE}" = "swarm" ]; then
+	bash "${SCRIPT_DIR}/05_seed_content.sh"
+	bash "${SCRIPT_DIR}/06_drain_worker.sh"
+	bash "${SCRIPT_DIR}/07_assert_state.sh"
+	bash "${SCRIPT_DIR}/08_kill_primary.sh"
+fi
 
-echo "==> swarm drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"
+echo "==> ${INFINITO_DEPLOY_MODE} drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

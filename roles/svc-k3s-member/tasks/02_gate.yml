@@ -1,0 +1,37 @@
+---
+- name: "🔍 Read the state of the secrets encryption"
+  ansible.builtin.command:
+    argv: ["{{ K3S_BINARY }}", secrets-encrypt, status]
+  delegate_to: "{{ k3s_entry_server }}"
+  register: k3s_encryption
+  changed_when: false
+
+- name: "🛑 Refuse a cluster that stores secrets in the clear"
+  ansible.builtin.assert:
+    that:
+      - "'Encryption Status: Enabled' in k3s_encryption.stdout"
+    fail_msg: >-
+      The cluster holds its Secrets unencrypted. It was created without
+      secrets-encryption, and every password of every app is readable in a copy
+      of its data directory. Enable it as described in
+      https://docs.k3s.io/security/secrets-encryption and run the deploy again.
+
+- name: "🔍 Read how the nodes reach each other"
+  ansible.builtin.command:
+    argv:
+      - "{{ K3S_BINARY }}"
+      - kubectl
+      - get
+      - nodes
+      - -o
+      - jsonpath={range .items[*]}{.metadata.name}{" "}{.metadata.annotations.flannel\.alpha\.coreos\.com/backend-type}{"\n"}{end}
+  delegate_to: "{{ k3s_entry_server }}"
+  register: k3s_backends
+  changed_when: false
+
+- name: "🛑 Refuse a cluster that sends app traffic in the clear between servers"
+  ansible.builtin.assert:
+    that: k3s_backends.stdout_lines | reject('search', ' wireguard$') | length == 0
+    fail_msg: >-
+      These nodes do not encrypt the traffic between pods:
+      {{ k3s_backends.stdout_lines | reject('search', ' wireguard$') | join(', ') }}

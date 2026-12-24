@@ -1,0 +1,27 @@
+node-name: "{{ inventory_hostname }}"
+node-ip: "{{ k3s_node_ip }}"
+token-file: "{{ K3S_TOKEN_FILE }}"
+protect-kernel-defaults: {{ (not (DOCKER_IN_CONTAINER | bool)) | lower }}
+resolv-conf: "{{ K3S_RESOLV_CONF }}"
+kubelet-arg:
+  - "pod-max-pids={{ KUBERNETES_POD_PIDS_LIMIT }}"
+  - "system-reserved=pid={{ K3S_RESERVED_PIDS }}"
+  - "kube-reserved=pid={{ K3S_RESERVED_PIDS }}"
+  - "eviction-hard={{ K3S_EVICTION_THRESHOLDS | join(',') }}"
+{% if DOCKER_IN_CONTAINER | bool %}
+{# Exception: the kernel lets only the host change nf_conntrack_max, and kube-proxy stops when it cannot. #}
+kube-proxy-arg:
+  - "conntrack-max-per-core=0"
+{% endif %}
+{% if K3S_IS_SERVER | bool %}
+agent-token-file: "{{ K3S_AGENT_TOKEN_FILE }}"
+secrets-encryption: true
+flannel-backend: wireguard-native
+cluster-cidr: "{{ NETWORK_KUBERNETES_POD_CIDR }}"
+service-cidr: "{{ NETWORK_KUBERNETES_SERVICE_CIDR }}"
+cluster-dns: "{{ NETWORK_KUBERNETES_DNS_RESOLVER }}"
+write-kubeconfig-mode: "0600"
+disable:
+  - traefik
+  - servicelb
+{% endif %}

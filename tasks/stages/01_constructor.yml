@@ -117,9 +117,10 @@
     - IS_SWARM_MODE | bool
     - run_once_svc_swarm_node is not defined
 
-- name: "🥾 Bootstrap storage + cache + registry + runtimes (MUST precede Preload)"
+- name: "🥾 Bootstrap k3s + storage + cache + registry + runtimes (MUST precede Preload)"
   ansible.builtin.include_tasks: ./tasks/utils/setup/group.yml
   loop:
+    - svc-k3s
     - svc-storage
     - svc-cache
     - svc-registry
@@ -145,6 +146,7 @@
     sys_svc_container_prepull_extra: >-
       {{ [lookup('config', 'test-e2e-playwright', 'services.playwright.image') ~ ':' ~ lookup('config', 'test-e2e-playwright', 'services.playwright.version')]
          if RUNTIME in ['dev', 'act', 'github'] and 'server' in (group_names | get_deployment_types_from_groups) else [] }}
+  when: not (IS_KUBERNETES_MODE | bool)
 
 - name: "🛰️ Prove the gateway host serves this host before any consumer is configured"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/tasks/utils/remote_gateway.yml') }}"

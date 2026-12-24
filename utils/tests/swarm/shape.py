@@ -37,3 +37,27 @@ def node_shape(
         tuple(f"{prefix}{names[f'INFINITO_SWARM_{key}_NAME']}" for key in managers),
         tuple(f"{prefix}{names[f'INFINITO_SWARM_{key}_NAME']}" for key in workers),
     )
+
+
+def node_addresses(
+    names: Mapping[str, str], topology: str, *, prefix: str = ""
+) -> dict[str, str]:
+    """Return the lab address of every manager and worker of one lab shape.
+
+    Args:
+        names: as :func:`node_shape`; the ``INFINITO_SWARM_<node>_IP`` keys are
+            read as well.
+        topology: as :func:`node_shape`.
+        prefix: as :func:`node_shape`.
+
+    Returns:
+        Node name to address, the managers first.
+    """
+    hosts = (
+        host for group in node_shape(names, topology, prefix=prefix) for host in group
+    )
+    keys = (key for group in _SHAPES[topology] for key in group)
+    return {
+        host: names[f"INFINITO_SWARM_{key}_IP"]
+        for host, key in zip(hosts, keys, strict=True)
+    }

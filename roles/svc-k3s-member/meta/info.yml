@@ -1,0 +1,5 @@
+---
+# nocheck: info-media k3s is a cluster runtime without a user interface; the role installs it on hosts, and nothing of it is shown to a consumer
+logo:
+  class: fa-solid fa-dharmachakra
+homepage: https://k3s.io/

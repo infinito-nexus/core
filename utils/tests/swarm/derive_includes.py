@@ -9,6 +9,8 @@ transitive deps will need at deploy time.
 locally-built images, but not declared as a meta-dep so it stays
 out of compose-mode deploys) are added explicitly because the
 dep-walker only knows roles that are in the ``applications`` dict.
+With ``INFINITO_DEPLOY_MODE=kubernetes`` the cluster is
+``svc-k3s-member`` and ``svc-k3s-server`` instead.
 The DR-drill backup roles arrive implicitly: the apps'
 ``container_backup`` service declaration pulls
 ``svc-bkp-volume-2-local`` into the closure, and
@@ -48,6 +50,7 @@ from utils.cache.applications import (
     get_variants,
     with_variants,
 )
+from utils.modes import KUBERNETES
 from utils.roles.applications.in_group_deps import applications_if_group_and_all_deps
 from utils.roles.applications.services.registry import (
     TOPOLOGY_GATED_LOOKUPS,
@@ -64,6 +67,15 @@ _EXPLICIT_INCLUDES: tuple[str, ...] = (
     "svc-storage-nfs-client",
     "svc-registry-docker",
 )
+
+_KUBERNETES_INCLUDES: tuple[str, ...] = ("svc-k3s-member", "svc-k3s-server")
+
+
+def _explicit_includes() -> tuple[str, ...]:
+    """Return the roles of the cluster itself, by ``INFINITO_DEPLOY_MODE``."""
+    if os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES:
+        return _KUBERNETES_INCLUDES
+    return _EXPLICIT_INCLUDES
 
 
 def _active_variant_map(override: dict[str, int] | None = None) -> dict[str, int]:
@@ -220,7 +232,7 @@ def derive_includes(
         service_registry=service_registry,
         blocked=disabled_roles,
     )
-    found = set(transitive) | set(_EXPLICIT_INCLUDES) | {app_id}
+    found = set(transitive) | set(_explicit_includes()) | {app_id}
     found |= set(lab_consumer_closure(app_id, base_applications, service_registry))
     found -= disabled_roles
     return sorted(found)
@@ -404,7 +416,7 @@ def variant_scope(app_id: str, *, variants: dict[str, int] | None = None) -> lis
         app_id: role whose closure is resolved.
         variants: active ``{app_id: variant_index}`` map, as ``derive_includes``.
     """
-    explicit = (set(_EXPLICIT_INCLUDES) | set(lab_consumer_closure(app_id)[:1])) - {
+    explicit = (set(_explicit_includes()) | set(lab_consumer_closure(app_id)[:1])) - {
         app_id
     }
     return [
