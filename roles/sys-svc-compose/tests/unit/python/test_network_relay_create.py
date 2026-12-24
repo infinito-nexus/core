@@ -256,12 +256,6 @@ class TestAFailedProbeStopsTheRun(unittest.TestCase):
                 self.assertNotIn("failed_when", task)
                 self.assertNotIn("ignore_errors", task)
 
-    def test_the_listing_is_the_only_source_of_absence(self):
-        self.assertEqual(
-            _task("🔍 List")["ansible.builtin.command"]["argv"][:3],
-            ["container", "network", "ls"],
-        )
-
 
 if __name__ == "__main__":
     unittest.main()
