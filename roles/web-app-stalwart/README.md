@@ -77,6 +77,12 @@ delegates **interactive** authentication to Keycloak:
   Stalwart scopes access to mail, contacts, calendars and files
   (`STALWART_OIDC_TOKEN_VALIDATION`). Tokens of the `stalwart-webui` client get
   full access, because the WebUI Application names it as its `oauthClientId`.
+- Stalwart asks for Keycloak only during the first 30 seconds after its start.
+  When Keycloak comes up later, for example after a reboot, Stalwart keeps its
+  own sign-in page and refuses every Keycloak token. The container's health check
+  ([`files/shell/healthcheck.sh`](files/shell/healthcheck.sh)) notices this and
+  makes Stalwart read its settings again as soon as Keycloak answers. Mail keeps
+  flowing meanwhile and nothing restarts.
 
 **Design constraint (validated against the live JMAP schema):** Stalwart's
 authentication directory is *Internal XOR one external directory* — there is no
