@@ -1,5 +1,4 @@
-{% set __css_tpl_dir = lookup('path_absolute', 'roles', 'sys-front-inj-design', 'templates', 'css') %}
-@import url("{{ [lookup('cdn', 'web-svc-cdn').urls.shared.css, 'default.css', lookup('local_mtime_qs', [__css_tpl_dir, 'default.css.j2'] | path_join)] | url_join }}");
+@import url("{{ [lookup('cdn', 'web-svc-cdn').urls.shared.css, 'default.css', '?version=' ~ BBB_DEFAULT_CSS_VERSION] | url_join }}");
 
 :root {
   --color-background: var(--design-frame);

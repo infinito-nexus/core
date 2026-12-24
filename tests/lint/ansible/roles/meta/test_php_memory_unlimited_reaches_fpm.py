@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import (
+    ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VOLUMES,
     ROLE_FILE_TEMPL_COMPOSE,
 )
@@ -131,6 +132,58 @@ def carriers() -> dict[str, dict[str, Any]]:
     return found
 
 
+def env_carriers() -> set[str]:
+    found = set()
+    for relative in ENV_TEMPLATES:
+        for path in (PROJECT_ROOT / "roles").glob(f"*/{relative}"):
+            for line in read_text(str(path)).splitlines():
+                match = _ENV.match(line)
+                if match and _limit(match["value"]) == _UNLIMITED:
+                    found.add(path.parent.parent.name)
+    return found
+
+
+def carrier_images(services: Mapping[str, Any], volumes: Mapping[str, Any]) -> set[str]:
+    """Return the images of the services that mount the mitigation.
+
+    Args:
+        services: the parsed ``meta/services.yml`` of the role; a service whose
+            image is built declares no ``image`` and adds none.
+        volumes: the parsed ``meta/volumes.yml`` of the role.
+    """
+    mounting = [
+        services[mount["service"]] for mount in volumes[MITIGATION].get("mounts") or []
+    ]
+    return {service["image"] for service in mounting if "image" in service}
+
+
+def todo_findings(
+    text: str, roles: set[str], carrying: set[str], images: set[str]
+) -> list[str]:
+    """Return where the ``TODO.md`` entry of the mitigation differs from the roles.
+
+    Args:
+        text: the content of the root ``TODO.md``.
+        roles: every role directory name.
+        carrying: the roles that set ``memory_limit = -1``.
+        images: the images of the services that mount it.
+    """
+    entries = [line for line in text.splitlines() if f"`{MITIGATION}`" in line]
+    if len(entries) != 1:
+        return [f"{len(entries)} entries name `{MITIGATION}`, expected one"]
+    named = set(re.findall(r"`([^`]+)`", entries[0])) & roles
+    unnamed = [
+        image
+        for image in sorted(images)
+        if not re.search(rf"`{re.escape(image)}[:@`]", entries[0])
+    ]
+    return [
+        *(f"names {role}, which does not set it" for role in sorted(named - carrying)),
+        *(f"misses {role}, which sets it" for role in sorted(carrying - named)),
+        *(f"misses the image {image}" for image in unnamed),
+    ]
+
+
 def role_files(role: str) -> list[tuple[str, str]]:
     """Return ``(path inside the role, text)`` for the role's scanned files.
 
@@ -174,6 +227,66 @@ class TestPhpMemoryUnlimitedReachesFpm(unittest.TestCase):
             "These roles mount the memory_limit = -1 ini but also set "
             "memory_limit where PHP-FPM reads it after that ini:\n"
             + "\n".join(offenders),
+        )
+
+    def test_the_todo_entry_names_the_carriers(self) -> None:
+        roles_dir = PROJECT_ROOT / "roles"
+        mounted = carriers()
+        images = set()
+        for role, volumes in mounted.items():
+            services = load_yaml_any(str(roles_dir / role / ROLE_FILE_META_SERVICES))
+            images |= carrier_images(services, volumes)
+        findings = todo_findings(
+            read_text(str(PROJECT_ROOT / "TODO.md")),
+            {path.name for path in roles_dir.iterdir()},
+            set(mounted) | env_carriers(),
+            images,
+        )
+        self.assertEqual(findings, [], "TODO.md is out of step with the roles")
+
+
+class TestTodoFindings(unittest.TestCase):
+    ROLES: ClassVar[set[str]] = {"web-app-a", "web-app-b"}
+    ENTRY = "- Drop `php_memory_unlimited`. Still mounted by `web-app-a` (`x.io/a:1`)."
+
+    def test_an_entry_that_matches_the_roles_passes(self) -> None:
+        self.assertEqual(
+            todo_findings(self.ENTRY, self.ROLES, {"web-app-a"}, {"x.io/a"}), []
+        )
+
+    def test_a_role_that_dropped_the_setting_is_flagged(self) -> None:
+        self.assertEqual(
+            todo_findings(self.ENTRY, self.ROLES, set(), set()),
+            ["names web-app-a, which does not set it"],
+        )
+
+    def test_a_missing_role_and_image_are_flagged(self) -> None:
+        self.assertEqual(
+            todo_findings(self.ENTRY, self.ROLES, self.ROLES, {"x.io/a", "x.io/b"}),
+            ["misses web-app-b, which sets it", "misses the image x.io/b"],
+        )
+
+    def test_an_image_counts_with_a_tag_a_digest_or_neither(self) -> None:
+        for reference in ("x.io:5000/a", "x.io:5000/a:1", "x.io:5000/a:1@sha256:0"):
+            with self.subTest(reference=reference):
+                entry = f"- `php_memory_unlimited`: `web-app-a` (`{reference}`)"
+                self.assertEqual(
+                    todo_findings(entry, self.ROLES, {"web-app-a"}, {"x.io:5000/a"}),
+                    [],
+                )
+
+    def test_only_a_mounting_service_with_an_image_adds_one(self) -> None:
+        services = {"web": {"image": "x.io/a"}, "built": {}, "other": {"image": "b"}}
+        for mounting, images in (("web", {"x.io/a"}), ("built", set())):
+            with self.subTest(service=mounting):
+                volumes = {MITIGATION: {"mounts": [{"service": mounting}]}}
+                self.assertEqual(carrier_images(services, volumes), images)
+        self.assertEqual(carrier_images(services, {MITIGATION: {}}), set())
+
+    def test_a_missing_entry_is_flagged(self) -> None:
+        self.assertEqual(
+            todo_findings("- Something else\n", self.ROLES, set(), set()),
+            ["0 entries name `php_memory_unlimited`, expected one"],
         )
 
 

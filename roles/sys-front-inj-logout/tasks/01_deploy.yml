@@ -4,3 +4,7 @@
     src: javascript/logout.js
     dest: "{{ INJ_LOGOUT_JS_DESTINATION }}"
     mode: "0644"
+
+- name: 🔖 Derive the address version of logout.js from its content
+  set_fact:
+    INJ_LOGOUT_JS_VERSION: "{{ lookup('content_hash', lookup('path_absolute', 'roles', 'sys-front-inj-logout', 'files', 'javascript', INJ_LOGOUT_JS_FILE_NAME)) }}"

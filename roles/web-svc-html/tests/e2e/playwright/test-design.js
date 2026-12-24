@@ -31,7 +31,7 @@ const SERVER_LINE = "center:last-of-type";
 const INJECTION_MARK = "infinito-inj";
 const SHEETS = ["/_shared/css/layer.css", "/_shared/css/default.css", "/roles/web-svc-html/"];
 const COSMOS_MODULE = /^\/_infinito\/cdn\/roles\/[a-z0-9-]+\/latest\/js\/cosmos\.js$/;
-const COSMOS_CACHE_BUSTER = /^[0-9]+$/;
+const COSMOS_CACHE_BUSTER = /^[0-9a-f]{16}$/;
 const COSMOS_TAG = "script[type='module'][data-cosmos]";
 const CONTENT_BLOCK = "body > :not(cosmos-sky, script, style, template)";
 
@@ -189,7 +189,7 @@ exports.register = function () {
       const url = new URL(src, page.url());
       expect(url.origin, "html cosmos: the module loads from the origin of the page").toBe(new URL(page.url()).origin);
       expect(url.pathname, "html cosmos: the module loads from the same-origin CDN path").toMatch(COSMOS_MODULE);
-      expect(url.searchParams.get("v") || "", "html cosmos: the module URL carries the mtime cache buster").toMatch(COSMOS_CACHE_BUSTER);
+      expect(url.searchParams.get("v") || "", "html cosmos: the module URL carries the content hash of the module").toMatch(COSMOS_CACHE_BUSTER);
       const module = await apiGetOnion(request, url.href, { timeout: resolveTimeout(30_000) });
       expect(module.status(), "html cosmos: the module must be served").toBe(200);
       expect(module.headers()["content-type"] || "", "html cosmos: the module must be served as JavaScript").toContain("javascript");

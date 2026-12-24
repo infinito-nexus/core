@@ -6,7 +6,7 @@ set -euo pipefail
 # down.
 #
 # The whole drill is one CI step, so $GITHUB_ENV writes never come back into the
-# environment: the topology is sourced here, and the 05 -> 06 -> 07 handover goes
+# environment: the topology is sourced here, and the 05 -> 06 -> 07 -> 08 handover goes
 # through SWARM_DRILL_ENV, freshly created per distro so the previous distro's
 # node names cannot leak into this one.
 #
@@ -188,5 +188,6 @@ fi
 bash "${SCRIPT_DIR}/05_seed_content.sh"
 bash "${SCRIPT_DIR}/06_drain_worker.sh"
 bash "${SCRIPT_DIR}/07_assert_state.sh"
+bash "${SCRIPT_DIR}/08_assert_proxy_page.sh"
 
 echo "==> swarm drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

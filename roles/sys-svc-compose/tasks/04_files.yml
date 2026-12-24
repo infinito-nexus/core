@@ -55,6 +55,7 @@
   loop: "{{ query('fileglob', (application_id | abs_role_path_by_application_id) ~ '/templates/env/*.j2') }}"
   loop_control:
     label: "{{ item | basename }}"
+  register: service_env_templates
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📁 Create (optional) compose override for '{{ application_id }}'"
@@ -110,4 +111,4 @@
   register: compose_up_marker
   when:
     - compose_mode == 'compose'
-    - dockerfile_template.changed or env_template.changed or compose_override_template.changed or docker_compose_template.changed
+    - dockerfile_template.changed or env_template.changed or service_env_templates.changed or compose_override_template.changed or docker_compose_template.changed

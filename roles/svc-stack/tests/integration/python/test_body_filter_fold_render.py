@@ -64,6 +64,14 @@ UNPINNED_ENTRY = LUA_ENTRY.replace(
     "",
 )
 MIRROR_MARKER = b"do\n    local pat = ([=[https://"
+RUN_FACTS = {
+    "CSS_VERSIONS": dict.fromkeys(
+        ("default.css", "bootstrap.css", "layer.css"), "1f0c3b9a"
+    ),
+    "COSMOS_JS_VERSION": "4e3f6a8d5b7c9e1a",
+    "INJ_DASHBOARD_JS_VERSION": "2e1d4c8b",
+    "INJ_LOGOUT_JS_VERSION": "3d2e5b7c",
+}
 RICH = {
     "app_style_present": True,
     "app_style_file": "style.css",
@@ -346,6 +354,7 @@ class _Harness:
             "RESOURCE_HOST_CPUS_OVERRIDE": 8,
             "RESOURCE_HOST_MEM_MB_OVERRIDE": 32768,
             "application_id": app,
+            **RUN_FACTS,
         }
 
     def stack_vhosts(self, variables: dict, app: str):
