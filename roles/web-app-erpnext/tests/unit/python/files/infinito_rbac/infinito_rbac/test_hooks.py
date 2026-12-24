@@ -56,6 +56,28 @@ class TestHooks(unittest.TestCase):
             self.assertTrue(callable(loaded[function]), upstream)
             self.assertIs(frappe.whitelisted[function], True, upstream)
 
+    def test_no_module_of_the_app_holds_the_callback_of_frappe(self) -> None:
+        frappe = FakeFrappe()
+        with patch.dict(sys.modules, frappe.modules()):
+            upstream = sys.modules[UPSTREAM].custom
+            loaded = {
+                path.stem: runpy.run_path(
+                    str(path), run_name=f"{APP_PACKAGE.name}.{path.stem}"
+                )
+                for path in APP_PACKAGE.glob("*.py")
+            }
+
+        self.assertIn("login", loaded)
+        self.assertEqual(
+            [
+                (module, name)
+                for module, names in loaded.items()
+                for name, value in names.items()
+                if value == upstream
+            ],
+            [],
+        )
+
     def test_every_ldap_sign_in_runs_through_the_apps_controller(self) -> None:
         target = HOOKS["override_doctype_class"]["LDAP Settings"]
         module, _, name = target.rpartition(".")

@@ -56,6 +56,7 @@ DASHBOARD_LOGOUT_I18N: "{{ lookup('i18n_catalogue', 'logout', 'roles/web-app-key
 DASHBOARD_LOGOUT_EVERYWHERE_MARKER: "{{ lookup('config', DASHBOARD_APPLICATION_ID, 'services.sso.oidc.logout_everywhere') }}"
 DASHBOARD_LOGOUT_EVERYWHERE_CLASS: "infinito-logout-everywhere"
 
+DASHBOARD_IMPRINT_URL: "{{ lookup('network_url', service_provider.legal.imprint) }}"
 DASHBOARD_IMPRINT_IFRAME_ENABLED: "{{ (lookup('config', DASHBOARD_APPLICATION_ID, 'services.legal.enabled') | bool) and (lookup('config', 'web-svc-html', 'services.dashboard.enabled')
   | bool) }}"
 
