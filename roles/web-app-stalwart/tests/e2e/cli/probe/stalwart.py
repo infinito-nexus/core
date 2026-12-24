@@ -4,6 +4,7 @@
     stalwart.py message <address> <mailbox> <subject> <flags> <epoch>
     stalwart.py absent account|domain <name>
     stalwart.py routing
+    stalwart.py recovery
 
 Args:
     message: exit 0 when <address> holds exactly one <subject> in <mailbox>, carrying
@@ -21,10 +22,15 @@ Args:
         sending or polling counts as not yet, within the same poll budget. When
         a copy to an outside destination is missing, the queue entries and the
         delivery reports that name this destination go to stderr.
+    recovery: point the Keycloak directory at an issuer that does not exist and
+        reload the settings until Stalwart offers its own sign-in page, as after a
+        start without Keycloak. Then put the issuer back without a reload and wait
+        until the health check of the container brings Keycloak back.
 
 Environment: STALWART_ADMIN_USER, STALWART_ADMIN_PASSWORD, STALWART_CONTAINER (the
 local container that runs the JMAP call), STALWART_JMAP_URL (the JMAP endpoint inside
-that container), MAIL_DOMAIN and, for routing, ADMIN_EMAIL, STALWART_ALIASES_JSON,
+that container), MAIL_DOMAIN, for recovery STALWART_OIDC_ISSUER (empty
+without SSO) and, for routing, ADMIN_EMAIL, STALWART_ALIASES_JSON,
 STALWART_FORWARDS_JSON and, when forwards are declared, NO_REPLY_EMAIL and
 NO_REPLY_SMTP_PASSWORD.
 """
@@ -42,7 +48,7 @@ import ssl
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from typing import TYPE_CHECKING
 
@@ -60,20 +66,6 @@ POLL_DELAY = 5
 ADMIN_USING = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
 SIEVE_USING = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:sieve"]
 BLOB_USING = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:blob"]
-MONTHS = (
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-)
 TRANSIENT_ERRORS = (
     OSError,
     imaplib.IMAP4.error,
@@ -114,6 +106,16 @@ def login(address: str) -> imaplib.IMAP4_SSL:
     return imap
 
 
+@contextlib.contextmanager
+def session(address: str) -> Iterator[imaplib.IMAP4]:
+    imap = login(address)
+    try:
+        yield imap
+    finally:
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
+            imap.logout()
+
+
 def matching(imap: imaplib.IMAP4, mailbox: str, subject: str) -> list[bytes]:
     typ, _ = imap.select(f'"{mailbox}"', readonly=True)
     if typ != "OK":
@@ -134,12 +136,8 @@ def matching(imap: imaplib.IMAP4, mailbox: str, subject: str) -> list[bytes]:
 
 
 def message(address: str, mailbox: str, subject: str, flags: str, epoch: str) -> int:
-    imap = login(address)
-    try:
+    with session(address) as imap:
         hits = matching(imap, mailbox, subject)
-    finally:
-        with contextlib.suppress(imaplib.IMAP4.error, OSError):
-            imap.logout()
     if len(hits) != 1:
         print(
             f"{address}/{mailbox}: {len(hits)} messages titled {subject}",
@@ -289,22 +287,16 @@ def send(sender: str, recipient: str, subject: str, password: str = "") -> None:
 
 
 def since_yesterday() -> str:
-    day = time.gmtime(time.time() - 86400)
-    return f"{day.tm_mday}-{MONTHS[day.tm_mon - 1]}-{day.tm_year}"
+    return imaplib.Time2Internaldate(datetime.now(UTC) - timedelta(days=1))[1:12]
 
 
 def received(address: str, subject: str) -> bool:
-    imap = login(address)
-    try:
+    with session(address) as imap:
         return any(matching(imap, mailbox, subject) for mailbox in MAILBOXES)
-    finally:
-        with contextlib.suppress(imaplib.IMAP4.error, OSError):
-            imap.logout()
 
 
 def recent_mail(address: str) -> Iterator[bytes]:
-    imap = login(address)
-    try:
+    with session(address) as imap:
         for mailbox in MAILBOXES:
             typ, _ = imap.select(f'"{mailbox}"', readonly=True)
             if typ != "OK":
@@ -313,9 +305,6 @@ def recent_mail(address: str) -> Iterator[bytes]:
             for number in (data[0] or b"").split() if typ == "OK" and data else []:
                 typ, parts = imap.fetch(number, "(BODY.PEEK[])")
                 yield from (part[1] for part in parts or [] if isinstance(part, tuple))
-    finally:
-        with contextlib.suppress(imaplib.IMAP4.error, OSError):
-            imap.logout()
 
 
 def names(text: str, address: str) -> bool:
@@ -396,24 +385,12 @@ def routing() -> int:
         recipient = (
             alias["address"] if alias["local"] else f"nobody-{run_id}{alias['address']}"
         )
-        cases.append(
-            (
-                f"infinito-alias-{run_id}-{index}",
-                recipient,
-                alias["destinations"],
-                False,
-            )
-        )
+        subject = f"infinito-alias-{run_id}-{index}"
+        cases.append((subject, recipient, alias["destinations"], False))
     for index, forward in enumerate(forwards):
         destinations = [forward["address"], *forward["destinations"]]
-        cases.append(
-            (
-                f"infinito-forward-{run_id}-{index}",
-                forward["address"],
-                destinations,
-                True,
-            )
-        )
+        subject = f"infinito-forward-{run_id}-{index}"
+        cases.append((subject, forward["address"], destinations, True))
     submitter, password = (
         (env("NO_REPLY_EMAIL"), env("NO_REPLY_SMTP_PASSWORD")) if forwards else ("", "")
     )
@@ -453,8 +430,55 @@ def routing() -> int:
                 if not left:
                     missing.append(destination)
     for destination in missing:
-        print(outbound_state(sender, destination), file=sys.stderr)
+        try:
+            print(outbound_state(sender, destination), file=sys.stderr)
+        except TRANSIENT_ERRORS as error:
+            print(f"{destination}: no evidence, {describe(error)}", file=sys.stderr)
     return 0 if all(results) else 1
+
+
+def own_page() -> bool:
+    answer = http(f"../api/discover/recovery@{env('MAIL_DOMAIN')}", None, "")
+    return answer["authorization_endpoint"] == "/login"
+
+
+def recovery() -> int:
+    issuer = os.environ["STALWART_OIDC_ISSUER"]
+    if not issuer:
+        print("SKIP: Stalwart signs nobody in through Keycloak")
+        return 0
+    directory = next(
+        d["id"] for d in jmap("x:Directory/get") if d.get("issuerUrl") == issuer
+    )
+
+    def point_at(url: str) -> bool:
+        change = {"update": {directory: {"issuerUrl": url}}}
+        answer = call(ADMIN_USING, "x:Directory/set", change, "")
+        return directory in (answer.get("updated") or {})
+
+    def fall_back() -> bool:
+        call(
+            ADMIN_USING,
+            "x:Action/set",
+            {"create": {"a": {"@type": "ReloadSettings"}}},
+            "",
+        )
+        return own_page()
+
+    try:
+        lost = wait_for(
+            "the directory names an issuer that does not exist",
+            lambda: point_at(f"{issuer}/gone"),
+        ) and wait_for("Stalwart offers its own sign-in page", fall_back)
+    finally:
+        restored = wait_for(
+            "the directory names Keycloak again", lambda: point_at(issuer)
+        )
+    healed = restored and wait_for(
+        "the health check brought the sign-in through Keycloak back",
+        lambda: not own_page(),
+    )
+    return 0 if lost and healed else 1
 
 
 def main(argv: list[str]) -> int:
@@ -465,6 +489,8 @@ def main(argv: list[str]) -> int:
         return absent(*args)
     if action == "routing" and not args:
         return routing()
+    if action == "recovery" and not args:
+        return recovery()
     print(__doc__, file=sys.stderr)
     return 2
 
