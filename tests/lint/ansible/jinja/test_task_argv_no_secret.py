@@ -116,6 +116,15 @@ class TestArgvSecretLines(unittest.TestCase):
         ]
         self.assertEqual(_argv_secret_lines(lines), [2, 3])
 
+    def test_the_data_of_a_login_record_is_flagged(self) -> None:
+        lines = [
+            "- ansible.builtin.command:",
+            "    argv: [cli, '{{ X_EXPORT_LOGIN.path }}']",
+            "- ansible.builtin.command:",
+            "    argv: [cli, '{{ X_EXPORT_LOGIN.data }}']",
+        ]
+        self.assertEqual(_argv_secret_lines(lines), [4])
+
     def test_stdin_environment_and_exec_lines_pass(self) -> None:
         lines = [
             "- ansible.builtin.command:",
