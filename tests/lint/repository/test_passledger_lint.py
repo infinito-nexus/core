@@ -8,7 +8,7 @@ from utils.cache.files import read_text
 from . import PROJECT_ROOT
 
 MIRROR_BASELINE = PROJECT_ROOT / "tests" / "unit" / "mirror-baseline.txt"
-MIRROR_BASELINE_CEILING = 261
+MIRROR_BASELINE_CEILING = 116
 
 
 class TestPassledgerLint(unittest.TestCase):

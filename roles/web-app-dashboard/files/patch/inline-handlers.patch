@@ -1,0 +1,64 @@
+Exception: the entries carry role="link", because a browser reports an anchor without href as a link only while it has a click handler of its own.
+Exception: applied with `patch -F0`, so the build fails instead of leaving a handler behind when port-ui moves one after 2.3.0.
+
+--- a/app/templates/moduls/base.html.j2
++++ b/app/templates/moduls/base.html.j2
+@@ -17,6 +17,7 @@
+         <link href="{{ url_for('static', filename='vendor/bootstrap/css/bootstrap' ~ ('.rtl' if lang_dir == 'rtl' else '') ~ '.min.css') }}" rel="stylesheet">
+         <!-- Bootstrap JavaScript Bundle with Popper -->
+         <script src="{{ url_for('static', filename='vendor/bootstrap/js/bootstrap.bundle.min.js') }}"></script>
++        <script src="{{ url_for('static', filename='js/handlers.js') }}"></script>
+         <!-- Bootstrap Icons -->
+         <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/font/bootstrap-icons.css') }}">
+         <!-- Fontawesome -->
+--- a/app/templates/moduls/card.html.j2
++++ b/app/templates/moduls/card.html.j2
+@@ -17,7 +17,7 @@
+             src="{{ asset_src(card.icon) }}"
+             alt="{{ card.title }}"
+             style="width:100px; height:auto;"
+-            onerror="this.style.display='none'; if (this.nextElementSibling) this.nextElementSibling.style.display='inline-block';">
++            data-portui-image-fallback>
+           {% if card.icon.class %}
+             <i class="{{ card.icon.class }}" style="display:none;"></i>
+           {% endif %}
+--- a/app/templates/moduls/modal.html.j2
++++ b/app/templates/moduls/modal.html.j2
+@@ -46,7 +46,7 @@
+         {{ list_section('dynamicAlternativesSection', t('Alternatives'), 'dynamicAlternativesList') }}
+       </div>
+       <div class="modal-footer">
+-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" onclick="closeAllModals()">{{ t('Close') }}</button>
++        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-portui-close-modals>{{ t('Close') }}</button>
+       </div>
+     </div>
+   </div>
+--- a/app/templates/moduls/navigation.html.j2
++++ b/app/templates/moduls/navigation.html.j2
+@@ -22,7 +22,7 @@
+     {% elif child.identifier or child.warning or child.info %}
+       <li>
+         <a class="dropdown-item"
+-           onclick='openDynamicPopup({{ child|tojson|safe }})'
++           role="link" data-portui-popup='{{ child|tojson|safe }}'
+            data-bs-toggle="tooltip"
+            title="{{ child.description }}">
+           {{ render_icon_and_name(child) }}
+@@ -33,7 +33,7 @@
+       <li>
+         <a class="dropdown-item {% if child.iframe %}iframe-link{% endif %}"
+            {% if child.onclick %}
+-             onclick="{{ child.onclick }}"
++             role="link" data-portui-onclick="{{ child.onclick }}"
+            {% else %}
+              href="{{ child.url }}"
+            {% endif %}
+@@ -85,7 +85,7 @@
+                     <li class="nav-item">
+                     <a class="nav-link btn btn-light {% if item.iframe %}iframe-link{% endif %}"
+                         {% if item.onclick %}
+-                        onclick="{{ item.onclick }}"
++                        role="link" data-portui-onclick="{{ item.onclick }}"
+                         {% else %}
+                         href="{{ item.url }}"
+                         {% endif %}

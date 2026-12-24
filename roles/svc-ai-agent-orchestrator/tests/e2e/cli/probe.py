@@ -10,11 +10,13 @@ Environment:
     BODY:          request body.
     TIMEOUT:       seconds the request may take.
 
-Prints ``STATUS <code>``.
+Prints ``STATUS <code>``, and for an answered ``/status`` also ``LOAD <json>``,
+its ``load`` with sorted keys.
 """
 
 import hashlib
 import hmac
+import json
 import os
 import urllib.error
 import urllib.request
@@ -41,5 +43,8 @@ try:
         request, timeout=int(os.environ["TIMEOUT"])
     ) as response:
         print(f"STATUS {response.status}")
+        if os.environ["REQ_PATH"] == "/status":
+            load = json.load(response).get("load")
+            print(f"LOAD {json.dumps(load, sort_keys=True)}")
 except urllib.error.HTTPError as error:
     print(f"STATUS {error.code}")

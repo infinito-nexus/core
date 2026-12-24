@@ -340,11 +340,8 @@ async function assertTileNavigatesTopLevel(page, context, target) {
 }
 
 async function assertTabButtonOpensNewTab(page, context, target) {
-  // The Tab anchor carries no href (role=generic, not link) and its
-  // textContent is "<icon>\n Tab\n" (a /^tab$/ RegExp never matches), so the
-  // stable handle is its onclick=openIframeInNewTab().
   const tabButton = page
-    .locator('nav.menu-header a[onclick*="openIframeInNewTab"]')
+    .locator('nav.menu-header a[data-portui-onclick*="openIframeInNewTab"]')
     .first();
 
   // Embedding a tile calls enterFullscreen(), which adds body.fullscreen.

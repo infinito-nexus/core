@@ -23,11 +23,17 @@ exports.register = function (shared) {
 
     const directives = assertCspResponseHeader(response, "dashboard landing");
     await assertCspMetaParity(page, directives, "dashboard landing");
-    for (const directive of ["script-src", "script-src-elem"]) {
+    for (const directive of ["script-src", "script-src-elem", "script-src-attr"]) {
       expect(
         directives[directive],
-        `dashboard landing: ${directive} MUST NOT carry 'unsafe-inline', inline scripts run by hash`
+        `dashboard landing: ${directive} MUST NOT carry 'unsafe-inline', inline scripts run by hash and handlers are listeners`
       ).not.toContain("'unsafe-inline'");
+    }
+    for (const source of ["*", "blob:", "http:", "https:"]) {
+      expect(
+        directives["img-src"],
+        `dashboard landing: img-src MUST name the hosts the page loads images from, not ${source}`
+      ).not.toContain(source);
     }
 
     const documentHtml = await response.text();
@@ -38,6 +44,7 @@ exports.register = function (shared) {
     ).toBe(true);
 
     await shared.waitForDashboardReady(page);
+    await page.waitForLoadState("load");
     await expectNoCspViolations(page, null, "dashboard landing");
   });
 };

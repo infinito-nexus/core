@@ -10,7 +10,6 @@ from utils.cache.yaml import load_yaml_any
 from . import PROJECT_ROOT
 
 TASKS = PROJECT_ROOT / "roles/web-app-wordpress/tasks"
-COPY_SCRIPT = PROJECT_ROOT / "roles/web-app-wordpress/files/shell/core/copy.sh"
 UPGRADED = (
     "Success: WordPress database upgraded successfully from db version 58975 to 60717."
 )

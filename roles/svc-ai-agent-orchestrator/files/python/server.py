@@ -1,4 +1,3 @@
-# nocheck: mirrored-unit-test - wires the committed utils.orchestrator libraries to HTTP and to the cron and polling loops from the environment at import, and is exercised end to end by tests/e2e/cli/test.sh
 """Deployable control-plane server for svc-ai-agent-orchestrator.
 
 The server is a thin transport: every decision lives in the committed,
@@ -9,7 +8,7 @@ object by id and routes the trigger it raises to the agent roles
 registers detached instances (``instance_api``), folds the cron schedules
 and the measured host and lane load into one action per routine, and starts,
 pauses and resumes the routines of the deployed revision under the gate and
-stack locks (``scheduler``, ``probe``, ``locks``), keeps the owner's
+stack locks (``scheduler``, ``measured_load``, ``locks``), keeps the owner's
 holds and blockers across restarts (``holds``), grants the CI slot in request
 order and addresses channel messages to accounts rather than session names
 (``channels``). Graph state keeps secret handles, never values; the handle for
@@ -44,7 +43,9 @@ Environment:
                                 tools, whose own load the day rule leaves out;
                                 absent, no load is measured and no load rule fires.
     ENGINE_SOCKET:              socket-proxy socket the lane's load is read through;
-                                absent, no load is measured and no load rule fires.
+                                absent (a server without Docker), no load is
+                                measured, ``/status`` names it as not available
+                                and no load rule fires.
     REQUEST_TIMEOUT:            seconds a proxied request may take.
 """
 
@@ -62,6 +63,8 @@ from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from measured_load import MeasuredLoad
+
 from agents.routines import discover
 from utils.orchestrator import (
     audit,
@@ -71,7 +74,6 @@ from utils.orchestrator import (
     instance_api,
     locks,
     openapi,
-    probe,
     scheduler,
     webhook,
 )
@@ -130,6 +132,9 @@ RUNNER = scheduler.Runner(_spawn, _wait_gate, LOCK_DIR, os.killpg)
 
 def log(event, **fields):
     print(json.dumps({"ts": time.time(), "event": event, **fields}), flush=True)
+
+
+LOAD = MeasuredLoad(LANE_CONTAINER, ENGINE_SOCKET, PROBE_TIMEOUT, log)
 
 
 def bearer(headers):
@@ -291,6 +296,7 @@ class Handler(BaseHTTPRequestHandler):
             "held": sorted(HOLDS.held()),
             "blocked": HOLDS.blockers(),
             "gate_locked": locks.held(LOCK_DIR, locks.GATE),
+            "load": LOAD.status(),
             "audit_entries": len(AUDIT.entries),
         }
 
@@ -454,13 +460,7 @@ def cron_loop():
     while True:
         time.sleep(60 - time.time() % 60)
         try:
-            stat, pair, accelerated = probe.lane_load(
-                stat,
-                container=LANE_CONTAINER,
-                engine_socket=ENGINE_SOCKET,
-                timeout=PROBE_TIMEOUT,
-                log=log,
-            )
+            stat, pair, accelerated = LOAD.tick(stat)
             actions = scheduler.tick(
                 CRON_ENTRIES,
                 datetime.now(UTC).replace(second=0, microsecond=0),

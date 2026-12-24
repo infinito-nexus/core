@@ -74,6 +74,10 @@
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
   vars:
     role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-orchestrator/files/python/measured_load.py') }}"
+        dest: "{{ [AGENT_ORCHESTRATOR_BUILD_DIR, 'measured_load.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-orchestrator/files/python/server.py') }}"
         dest: "{{ [AGENT_ORCHESTRATOR_BUILD_DIR, 'server.py'] | path_join }}"
         mode: "0644"

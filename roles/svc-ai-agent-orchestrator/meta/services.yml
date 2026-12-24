@@ -43,7 +43,7 @@ agent-orchestrator:
   lifecycle: beta
 
 # nocheck: shared
-# nocheck: dynamic-flag
+# nocheck: dynamic-flag  own sidecar, on wherever a Docker engine runs; the inventory of a server without one sets enabled to false
 socket-proxy:
   backup:
     stop_required: false

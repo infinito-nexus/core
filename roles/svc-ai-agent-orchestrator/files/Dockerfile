@@ -6,7 +6,7 @@ WORKDIR /opt/orchestrator
 COPY requirements.txt /opt/orchestrator/requirements.txt
 RUN pip install --no-cache-dir -r /opt/orchestrator/requirements.txt
 
-COPY server.py /opt/orchestrator/
+COPY measured_load.py server.py /opt/orchestrator/
 COPY utils /opt/orchestrator/utils
 COPY agents /opt/orchestrator/agents
 COPY roles /opt/orchestrator/roles

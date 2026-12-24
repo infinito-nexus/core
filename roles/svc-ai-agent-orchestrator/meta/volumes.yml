@@ -13,6 +13,7 @@ docker_sock:
   mounts:
     - service: socket-proxy
       target: /var/run/docker.sock
+      when: &socket_proxy_when "{{ lookup('config', 'svc-ai-agent-orchestrator', 'services.socket-proxy.enabled') | bool }}"
 
 engine_socket:
   type: volume
@@ -22,5 +23,7 @@ engine_socket:
   mounts:
     - service: socket-proxy
       target: &engine_socket_dir /run/orchestrator-engine
+      when: *socket_proxy_when
     - service: agent-orchestrator
       target: *engine_socket_dir
+      when: *socket_proxy_when

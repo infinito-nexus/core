@@ -138,6 +138,18 @@ class FilterModule:
         return tokens
 
     @staticmethod
+    def allows_any_image(applications, application_id):
+        """Returns whether the role keeps ``img-src * data: blob:``, the default."""
+        key = "csp.flags.img-src"
+        flags = get(applications, application_id, key, False, {"any-origin": True})
+        if list(flags) != ["any-origin"] or not isinstance(flags["any-origin"], bool):
+            raise AnsibleFilterError(
+                f"{application_id}: {key} takes only any-origin with true or false, "
+                f"not {flags}"
+            )
+        return flags["any-origin"]
+
+    @staticmethod
     def get_csp_inline_content(applications, application_id, directive):
         """
         Returns inline script/style snippets to hash for a given directive.
@@ -226,6 +238,10 @@ class FilterModule:
               * internal CDN for style/script elem and connect
               * Matomo endpoints (if services.matomo.enabled) for script-elem/connect
               * Simpleicons service (if services.simpleicons.enabled) for connect
+              * img-src stays `* data: blob:` until the role sets
+                csp.flags.img-src.any-origin to false; then it holds the
+                whitelist, the extras and the origins of the enabled design,
+                Matomo, Simpleicons and mirror services
               * API service (if services.api.enabled) for connect
               * reCAPTCHA (if services.recaptcha.enabled) for script-elem/frame-src
               * hCaptcha (if services.hcaptcha.enabled) for script-elem/frame-src
@@ -250,6 +266,9 @@ class FilterModule:
                 "manifest-src",
                 "media-src",
             ]
+            narrow_images = not self.allows_any_image(applications, application_id)
+            if narrow_images:
+                directives.append("img-src")
 
             tokens_by_dir = {}
             explicit_flags_by_dir = {}
@@ -287,6 +306,11 @@ class FilterModule:
                 ):
                     tokens.append(provider("web-svc-cdn"))
 
+                if directive == "img-src" and self.is_feature_enabled(
+                    applications, "design", application_id
+                ):
+                    tokens.append(provider("web-svc-cdn"))
+
                 if directive in (
                     "script-src-elem",
                     "style-src-elem",
@@ -294,16 +318,21 @@ class FilterModule:
                     "connect-src",
                     "font-src",
                     "media-src",
+                    "img-src",
                 ) and self.is_feature_enabled(applications, "tor", application_id):
                     tokens.append(provider("web-svc-mirror"))
 
                 if directive in (
                     "script-src-elem",
                     "connect-src",
+                    "img-src",
                 ) and self.is_feature_enabled(applications, "matomo", application_id):
                     tokens.append(provider("web-app-matomo"))
 
-                if directive == "connect-src" and self.is_feature_enabled(
+                if directive in (
+                    "connect-src",
+                    "img-src",
+                ) and self.is_feature_enabled(
                     applications, "simpleicons", application_id
                 ):
                     tokens.append(provider("web-svc-simpleicons"))
@@ -460,7 +489,8 @@ class FilterModule:
                 if directive in tokens_by_dir
             )
 
-            parts.append("img-src * data: blob:;")
+            if not narrow_images:
+                parts.append("img-src * data: blob:;")
 
             return " ".join(parts)
 
