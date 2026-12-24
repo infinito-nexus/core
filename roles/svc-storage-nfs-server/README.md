@@ -24,6 +24,10 @@ mounts are handled by `svc-storage-nfs-client`.
   Ubuntu, `nfs-utils` on Arch / RHEL / Fedora / Alpine.
 - **Inventory-driven ACL:** Allowed-IP list derives from the
   `svc-swarm-node` group; unrelated hosts cannot mount.
+- **IPv6 clients:** In the `standard` flavor the list also names the IPv6
+  default address of every node and, on a WireGuard host, the IPv6 block of
+  the meshes. The nodes mount over IPv4 unless `storage.nfs.server` names an
+  IPv6 address.
 - **Reload-on-change:** Re-running the role overwrites `/etc/exports`
   with the current allowed-IP set; the handler reloads via
   `exportfs -ra` only when the file changed.
