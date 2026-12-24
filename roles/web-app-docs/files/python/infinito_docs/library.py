@@ -24,6 +24,46 @@ GIT_TIMEOUT_SECONDS = 900
 TAG = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 
 
+def git_in(git_dir, *args, stdin=None):
+    return subprocess.run(
+        ["git", "--git-dir", str(git_dir), *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        input=stdin,
+        timeout=GIT_TIMEOUT_SECONDS,
+    ).stdout
+
+
+def follow_origin(git_dir):
+    """Bring a mirror to the default branch and the tags of its origin.
+
+    Args:
+        git_dir: bare repository. Its HEAD follows a renamed default branch,
+            and every ref that is neither that branch nor a tag goes away.
+    """
+    head = git_in(git_dir, "ls-remote", "--exit-code", "--symref", "origin", "HEAD")
+    branch = head.split()[1]
+    git_in(
+        git_dir,
+        "fetch",
+        "--quiet",
+        "--prune",
+        "origin",
+        f"+{branch}:{branch}",
+        "+refs/tags/*:refs/tags/*",
+    )
+    git_in(git_dir, "symbolic-ref", "HEAD", branch)
+    refs = git_in(git_dir, "for-each-ref", "--format=%(refname)").split()
+    foreign = [r for r in refs if r != branch and not r.startswith("refs/tags/")]
+    git_in(
+        git_dir,
+        "update-ref",
+        "--stdin",
+        stdin="".join(f"delete {ref}\n" for ref in foreign),
+    )
+
+
 class Library(Sites, Queue, Builder):
     """Mirror of the documented repository and the site of every version.
 
@@ -67,13 +107,7 @@ class Library(Sites, Queue, Builder):
         self._in_flight: set[str] = set()
 
     def _git(self, *args):
-        return subprocess.run(
-            ["git", "--git-dir", str(self.mirror), *args],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=GIT_TIMEOUT_SECONDS,
-        ).stdout
+        return git_in(self.mirror, *args)
 
     def refs(self):
         """Return ``(head, tags)`` of the mirror.
@@ -251,7 +285,8 @@ class Library(Sites, Queue, Builder):
                 [
                     "git",
                     "clone",
-                    "--mirror",
+                    "--bare",
+                    "--single-branch",
                     "--quiet",
                     self.repository,
                     str(partial),
@@ -261,10 +296,11 @@ class Library(Sites, Queue, Builder):
                 text=True,
                 timeout=GIT_TIMEOUT_SECONDS,
             )
+            follow_origin(partial)
             shutil.rmtree(self.mirror, ignore_errors=True)
             partial.replace(self.mirror)
         else:
-            self._git("remote", "update", "--prune")
+            follow_origin(self.mirror)
         self._forget_refs()
         self.request(LATEST, background=True)
         self._refresh_stale_sites()

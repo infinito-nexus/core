@@ -16,7 +16,7 @@ hermes:
   backup:
     stop_required: false
   image: nousresearch/hermes-agent
-  version: "v1.0.8"
+  version: "v1.1.0"
   follow: stable
   name: hermes
   agent_runtime:

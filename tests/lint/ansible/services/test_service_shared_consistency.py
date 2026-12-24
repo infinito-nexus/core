@@ -5,13 +5,14 @@ from utils.annotations.suppress import line_has_rule
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.tests.swarm.force_shared_db import db_provider_service_keys
 
 from . import PROJECT_ROOT
 
 
 class TestServiceSharedConsistency(unittest.TestCase):
     """
-    For all roles in roles/*/meta/services.yml enforce two rules on every
+    For all roles in roles/*/meta/services.yml enforce three rules on every
     services.<name> entry:
 
     Rule 1, enabled requires shared:
@@ -28,6 +29,10 @@ class TestServiceSharedConsistency(unittest.TestCase):
       ``enabled`` key (value may be ``true`` or ``false``).  A ``shared``
       key without a corresponding ``enabled`` key is ambiguous and
       therefore not allowed.
+
+    Rule 3, a shared engine's key requires shared:
+      A service with an ``image`` of its own MUST declare ``shared`` when
+      its key is the one of a ``svc-db-*`` engine such as ``redis``.
     """
 
     def _exception_services(self, file_path: str) -> set:
@@ -64,6 +69,7 @@ class TestServiceSharedConsistency(unittest.TestCase):
         )
         self.assertTrue(files, f"No meta/services.yml files found under {roles_dir}")
 
+        engine_keys = db_provider_service_keys(roles_dir)
         errors = []
 
         for file_path in sorted(files):
@@ -102,6 +108,13 @@ class TestServiceSharedConsistency(unittest.TestCase):
                         f"{role_name}: services.{svc_name} declares 'shared' "
                         f"but 'enabled' is not set. "
                         f"Add 'enabled: true' or 'enabled: false'. ({file_path})"
+                    )
+
+                if svc_name in engine_keys and "image" in svc_cfg and not has_shared:
+                    errors.append(
+                        f"{role_name}: services.{svc_name} runs its own image under "
+                        f"the key of a shared database engine without declaring "
+                        f"'shared'. Rename the service or add 'shared'. ({file_path})"
                     )
 
         if errors:
