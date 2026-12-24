@@ -104,8 +104,8 @@ def _render(*, folders: bool) -> dict:
                 "slogan": "Slogan",
                 "address": {"street": "Street 1"},
             },
-            "legal": {"imprint": "https://example/imprint"},
         },
+        "DASHBOARD_IMPRINT_URL": "https://example/imprint",
     }
     with tempfile.TemporaryDirectory() as stubs:
         (Path(stubs) / "menu").mkdir()
