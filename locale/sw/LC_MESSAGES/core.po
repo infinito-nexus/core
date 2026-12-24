@@ -38,6 +38,10 @@ msgctxt "menu:Artificial Intelligence:description"
 msgid "AI tools and frameworks for running, managing, and experimenting with models."
 msgstr "Zana za AI na mifumo ya kuendesha, kusimamia, na kujaribu na mifano."
 
+msgctxt "role:web-app-presenton:description"
+msgid "AI writer of presentations that turns a few sentences into slides to edit and download as PowerPoint or PDF"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-gnt-cursor:description"
 msgid "AI-first code editor installed on the workstation, whose endpoint override stays an operator step"
@@ -380,6 +384,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-openproject:user:description"
 msgid "Can sign in to OpenProject and work in the projects they are a member of"
+msgstr ""
+
+msgctxt "rbac:web-app-presenton:user:description"
+msgid "Can sign in to Presenton and work on their own presentations, without administration"
 msgstr ""
 
 msgctxt "rbac:web-app-semaphore:user:description"

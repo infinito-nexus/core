@@ -1,0 +1,4 @@
+---
+roles:
+  user:
+    description: Can sign in to Presenton and work on their own presentations, without administration
