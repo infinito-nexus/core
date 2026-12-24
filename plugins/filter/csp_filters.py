@@ -4,6 +4,7 @@ import re
 
 from ansible.errors import AnsibleFilterError
 
+from utils.csp.images import allows_any_image
 from utils.csp.tokens import dedup_preserve, sort_tokens
 from utils.csp.vhost_hashes import register_snippet, vhost_snippets
 from utils.domains.primary_domain import get_domain
@@ -138,18 +139,6 @@ class FilterModule:
         return tokens
 
     @staticmethod
-    def allows_any_image(applications, application_id):
-        """Returns whether the role keeps ``img-src * data: blob:``, the default."""
-        key = "csp.flags.img-src"
-        flags = get(applications, application_id, key, False, {"any-origin": True})
-        if list(flags) != ["any-origin"] or not isinstance(flags["any-origin"], bool):
-            raise AnsibleFilterError(
-                f"{application_id}: {key} takes only any-origin with true or false, "
-                f"not {flags}"
-            )
-        return flags["any-origin"]
-
-    @staticmethod
     def get_csp_inline_content(applications, application_id, directive):
         """
         Returns inline script/style snippets to hash for a given directive.
@@ -266,7 +255,7 @@ class FilterModule:
                 "manifest-src",
                 "media-src",
             ]
-            narrow_images = not self.allows_any_image(applications, application_id)
+            narrow_images = not allows_any_image(applications, application_id)
             if narrow_images:
                 directives.append("img-src")
 
