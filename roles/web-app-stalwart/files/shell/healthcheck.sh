@@ -8,16 +8,15 @@
 #   STALWART_RECOVERY_ADMIN: user:password of the administrator.
 set -eu
 
-curl -fsS --noproxy '*' -m 5 -o /dev/null "${HEALTHCHECK_URL}/healthz/live" || exit 1
+curl -fsS --noproxy '*' --max-time 5 -o /dev/null "${HEALTHCHECK_URL}/healthz/live" || exit 1
 [ -n "${HEALTHCHECK_ISSUER}" ] || exit 0
 
-# Exception: Stalwart asks Keycloak for 30 seconds after its start and never again, then it names its own /login here.
-signin="$(curl -fsS --noproxy '*' -m 5 "${HEALTHCHECK_URL}/api/discover/${HEALTHCHECK_ADDRESS}")" || exit 0
+signin="$(curl -fsS --noproxy '*' --max-time 5 "${HEALTHCHECK_URL}/api/discover/${HEALTHCHECK_ADDRESS}")" || exit 0
 case "${signin}" in
 *'"authorization_endpoint":"/login"'*) ;;
 *) exit 0 ;;
 esac
 
-curl -fsS -m 15 -o /dev/null --proxy "${HEALTHCHECK_PROXY}" "${HEALTHCHECK_ISSUER}" || exit 0
+curl -fsS --max-time 15 -o /dev/null --proxy "${HEALTHCHECK_PROXY}" "${HEALTHCHECK_ISSUER}" || exit 0
 printf 'Authorization: Basic %s' "$(printf '%s' "${STALWART_RECOVERY_ADMIN}" | base64 -w 0)" |
-	curl -fsS --noproxy '*' -m 30 -H @- -H 'Content-Type: application/json' -d "${HEALTHCHECK_RELOAD}" "${HEALTHCHECK_URL}/jmap/" || exit 0
+	curl -fsS --noproxy '*' --max-time 30 -H @- -H 'Content-Type: application/json' -d "${HEALTHCHECK_RELOAD}" "${HEALTHCHECK_URL}/jmap/" || exit 0
