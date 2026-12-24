@@ -423,7 +423,7 @@ class TestProvisionRecord(unittest.TestCase):
         include = _task(CORE, "📇 Record the provision target of {{ application_id }}")
         self.assertIn("PROXMOX_API.enabled | bool", include["when"])
 
-    def test_negative_control_the_public_endpoint_is_caught(self):
+    def test_no_field_of_the_record_names_the_public_endpoint(self):
         self.assertNotIn("url.base", str(self.record()))
 
 

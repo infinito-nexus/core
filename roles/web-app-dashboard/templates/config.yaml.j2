@@ -29,7 +29,7 @@ company:
     source: {{ DASHBOARD_COMPANY_LOGO_URL }}
   address:
 {{ service_provider.company.address | to_nice_yaml(indent=4) | indent(4, true) }}
-  imprint_url: {{ service_provider.legal.imprint }}
+  imprint_url: {{ DASHBOARD_IMPRINT_URL }}
 navigation:
 
 {% include 'menu/header.yml.j2' %}
