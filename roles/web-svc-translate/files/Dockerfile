@@ -22,5 +22,6 @@ RUN groupadd --system --gid "${TRANSLATE_GID}" "${TRANSLATE_USER}" \
  && useradd --system --uid "${TRANSLATE_UID}" --gid "${TRANSLATE_GID}" --no-create-home --shell /usr/sbin/nologin "${TRANSLATE_USER}"
 USER ${TRANSLATE_UID}:${TRANSLATE_GID}
 
+ENV TRANSLATE_HOST=0.0.0.0
 EXPOSE ${TRANSLATE_PORT}
 CMD ["sh", "-c", "exec uvicorn translate_gateway.asgi:app --host \"${TRANSLATE_HOST}\" --port \"${TRANSLATE_PORT}\""]
