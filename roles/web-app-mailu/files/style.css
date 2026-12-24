@@ -1,6 +1,10 @@
 [class*=sidebar-dark-], .bg-mailu-logo {
-    background-color: var(--design-primary-200);
-    background: linear-gradient(135deg, var(--design-primary-200), var(--design-primary-200), var(--design-primary-100), var(--design-primary-100));
+    background: var(--design-frame) !important;
+    --design-focus: var(--design-on-frame);
+}
+
+[class*=sidebar-dark-] :is(.brand-link, .nav-header, .sidebar a) {
+    color: var(--design-on-frame) !important;
 }
 
 div.statusError {

@@ -52,6 +52,17 @@ WHERE length(w.email) > 0
 ORDER BY lower(w.email), w.rank;
 
 UPDATE users u
+SET email = w.email
+FROM rbac_wanted w
+WHERE u.username = w.username
+  AND u.type = 'user'
+  AND u.password IS NULL
+  AND u.username NOT IN (SELECT lower(p) FROM json_array_elements_text(:'protected'::json) AS p)
+  AND NOT EXISTS (SELECT 1 FROM users holder WHERE lower(holder.email) = w.email)
+RETURNING 'CHANGED ' || u.username || ' email';
+\set emails_updated :ROW_COUNT
+
+UPDATE users u
 SET user_role_id = w.role_id,
     status = 'enabled'
 FROM rbac_wanted w
@@ -92,4 +103,4 @@ BEGIN
 END
 $$;
 
-SELECT 'UNCHANGED' WHERE :roles_created + :roles_updated + :users_updated + :users_created + :users_disabled = 0;
+SELECT 'UNCHANGED' WHERE :roles_created + :roles_updated + :emails_updated + :users_updated + :users_created + :users_disabled = 0;

@@ -161,12 +161,16 @@ def _same_login(value, login):
     return value == login
 
 
-def _created_here(entry, id_attribute, structural):
+def _created_for(entry, names, structural):
     classes = {str(value).lower() for value in _values(entry, "objectClass")}
-    homes = {_home_directory(value) for value in _values(entry, id_attribute)}
+    homes = {_home_directory(name) for name in names}
     return {name.lower() for name in structural} <= classes and bool(
         homes & {str(value) for value in _values(entry, _HOME_ATTRIBUTE)}
     )
+
+
+def _created_here(entry, id_attribute, structural):
+    return _created_for(entry, _values(entry, id_attribute), structural)
 
 
 def openldap_user_renames(
@@ -380,6 +384,84 @@ def openldap_federated_dns(results, users, id_attribute):
     ]
 
 
+def _holds_member(entry, member_attribute, user_dn):
+    return any(_same_dn(member, user_dn) for member in _values(entry, member_attribute))
+
+
+def _unjoined_groups(role_entries, held, member_attribute, user_dn):
+    return [
+        dn
+        for dn, entry in role_entries.items()
+        if _holds_member(entry, member_attribute, user_dn)
+        and not _holds_member(
+            held.get(_CLIENT.normalize_dn(dn), {}), member_attribute, user_dn
+        )
+    ]
+
+
+def _keys_of_login(users, id_attribute, users_dn, user_dn):
+    return [
+        key
+        for key, user in users.items()
+        if _same_dn(ldap_user_dn(user, id_attribute, users_dn), user_dn)
+    ]
+
+
+def openldap_role_member_entries(role_entries, entries, users, key, ldap):
+    """Args:
+        role_entries: the role groups by DN, as build_ldap_role_entries returns them.
+        entries: ldap_search results of the role groups, each with dn and the
+            member attribute, and of the user entries, each with dn, objectClass
+            and homeDirectory.
+        users: mapping of user key to user record, as directory_users.
+        key: key of the user whose memberships are completed.
+        ldap: the LDAP variable of group_vars.
+
+    Returns:
+        One ldap_entries entry per held group that lacks the user although its
+        role entry names that user; the entry carries the user's DN and no
+        other member. A group the directory does not hold is left to the group
+        import. [] when key is no directory user or has no entry yet.
+
+    Raises:
+        AnsibleFilterError: a held or a new group is about to get the user, and
+            the entry at the login is none this role created for a user of that
+            login; or a held group lacks the user, and another user has the
+            same login.
+    """
+    if key not in users:
+        return []
+    id_attribute = ldap["USER"]["ATTRIBUTES"]["ID"]
+    users_dn = ldap["DN"]["OU"]["USERS"]
+    member_attribute = ldap["RBAC"]["MEMBER_ATTRIBUTE"]
+    user_dn = ldap_user_dn(users[key], id_attribute, users_dn)
+    held = {_CLIENT.normalize_dn(entry["dn"]): entry for entry in entries}
+    due = _unjoined_groups(role_entries, held, member_attribute, user_dn)
+    account = held.get(_CLIENT.normalize_dn(user_dn))
+    if not due or account is None:
+        return []
+    owners = _keys_of_login(users, id_attribute, users_dn, user_dn)
+    if not _created_for(account, owners, ldap["USER"]["OBJECTS"]["STRUCTURAL"]):
+        raise AnsibleFilterError(
+            f"entry '{user_dn}' lacks the object classes or the home directory "
+            f"'{_home_directory(key)}' this role writes for user '{key}', so it "
+            f"may belong to somebody else and joins none of: {', '.join(due)}. "
+            "When it is the one of another person, rename it in the directory, set "
+            "a new password there, because this deploy wrote the one of the "
+            "inventory, and remove it from every administrator group it must not "
+            f"hold. When it is the one of '{key}', give it the missing object "
+            "classes and that home directory."
+        )
+    lacking = [dn for dn in due if _CLIENT.normalize_dn(dn) in held]
+    if lacking and owners != [key]:
+        raise AnsibleFilterError(
+            f"the login of '{user_dn}' is the one of {', '.join(owners)}, so "
+            f"'{key}' joins none of: {', '.join(lacking)}. "
+            f"Give '{key}' a username of its own."
+        )
+    return ldap_dn_entries(lacking, {member_attribute: user_dn})
+
+
 def ldap_dn_entries(dns, attributes):
     """Return one ldap_entries entry per DN, all with the same attributes.
 
@@ -403,5 +485,6 @@ class FilterModule:
             "openldap_current_mail_secondary_entries": openldap_current_mail_secondary_entries,
             "openldap_user_passwords": openldap_user_passwords,
             "openldap_federated_dns": openldap_federated_dns,
+            "openldap_role_member_entries": openldap_role_member_entries,
             "ldap_dn_entries": ldap_dn_entries,
         }

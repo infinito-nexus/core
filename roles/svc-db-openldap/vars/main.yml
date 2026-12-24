@@ -36,6 +36,7 @@ OPENLDAP_PROVISION_USERS: "{{ lookup('config', application_id, 'services.openlda
 OPENLDAP_PROVISION_GROUPS: "{{ lookup('config', application_id, 'services.openldap.provision.groups') }}"
 OPENLDAP_PROVISION_UPDATE: "{{ lookup('config', application_id, 'services.openldap.provision.update') }}"
 OPENLDAP_USERS: "{{ lookup('users') | directory_users }}"
+OPENLDAP_ROLE_ENTRIES: "{{ lookup('applications') | build_ldap_role_entries(OPENLDAP_USERS, LDAP, group_names) }}"
 OPENLDAP_MAIL_DOMAIN: "{{ DOMAIN_PRIMARY }}"
 OPENLDAP_EMAIL_MAILBOX: >-
   {{ lookup('config', 'web-app-keycloak', 'services.keycloak.email.policy') == 'mailbox'

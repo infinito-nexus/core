@@ -1,6 +1,23 @@
 \getenv members RBAC_MEMBERS
 \getenv role_ids PEERTUBE_RBAC_ROLE_IDS
 \getenv plugin PEERTUBE_OIDC_PLUGIN
+UPDATE public."user" AS account
+SET email = member.email
+FROM (
+  SELECT DISTINCT ON (lower(entry->>'email')) entry->>'username' AS username, entry->>'email' AS email
+  FROM jsonb_each(:'members'::jsonb) AS grp
+  CROSS JOIN jsonb_array_elements(grp.value) AS entry
+  WHERE COALESCE(entry->>'email', '') <> ''
+  ORDER BY lower(entry->>'email'), entry->>'username'
+) AS member
+WHERE account.username = member.username
+  AND account."pluginAuth" = :'plugin'
+  AND account."pluginAuthExternalId" IS NULL
+  AND account."lastLoginDate" IS NULL
+  AND NOT EXISTS (
+    SELECT 1 FROM public."user" AS holder WHERE lower(holder.email) = lower(member.email)
+  )
+RETURNING 'CHANGED ' || account.username || ' email';
 WITH member AS (
   SELECT lower(entry->>'email') AS email,
          entry->>'username' AS username,
