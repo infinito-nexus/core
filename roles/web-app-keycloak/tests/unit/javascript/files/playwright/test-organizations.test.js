@@ -9,6 +9,7 @@ const PROJECT_ROOT = path.resolve(__dirname, "../../../../../../..");
 const { loadInternals } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/internals.js"));
 const timeouts = require(path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/timeouts.js"));
 const { decodeDotenvJsonList } = require(path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/personas/utils/dotenv.js"));
+const { suiteGaps } = require(path.join(PROJECT_ROOT, "roles/web-app-semaphore/tests/unit/javascript/files/playwright/suite-gates.js"));
 
 const SPEC = path.join(PROJECT_ROOT, "roles/web-app-keycloak/tests/e2e/playwright/test-organizations.js");
 const GROUPS = [
@@ -20,7 +21,33 @@ const BUDGET_VARIABLE = "INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS";
 const RUN_START_VARIABLE = "INFINITO_PLAYWRIGHT_RUN_START_MS";
 const ENABLED_VARIABLE = "SEMAPHORE_WORKSPACES_ENABLED";
 const SUITES_VARIABLE = "SEMAPHORE_WORKSPACES_SUITES_JSON";
+const PARTNER_SUITE = "partners-keycloak";
 const REACHED_SETUP ="the attempt reached the group's setup";
+
+/**
+ * Args:
+ *   playwrightTest: the stand-in for Playwright's `test`.
+ *   decodeSuites: the stand-in for `decodeDotenvJsonList`.
+ *
+ * Returns:
+ *   The global object of the loaded spec.
+ */
+function loadSpec(playwrightTest, decodeSuites) {
+  const globals = {};
+  loadInternals(
+    SPEC,
+    [],
+    {
+      "node:crypto": crypto,
+      "node:path": path,
+      "@playwright/test": { test: playwrightTest, expect: () => ({}) },
+      "./timeouts": { ...timeouts, resolveTimeout: (ms) => ms },
+      "./personas": new Proxy({ decodeDotenvJsonList: decodeSuites }, { get: (own, name) => own[name] ?? (() => undefined) }),
+    },
+    globals,
+  );
+  return globals;
+}
 
 /**
  * Loads the spec the way a fresh Playwright worker does for one attempt.
@@ -50,21 +77,36 @@ function workspaceGroup(title, outputDir) {
     afterAll: (hook) => group === title && hooks.afterAll.push(hook),
     info: () => ({ project: { outputDir } }),
   });
-  const globals = {};
-  loadInternals(
-    SPEC,
-    [],
-    {
-      "node:crypto": crypto,
-      "node:path": path,
-      "@playwright/test": { test: playwrightTest, expect: () => ({}) },
-      "./timeouts": { ...timeouts, resolveTimeout: (ms) => ms },
-      "./personas": new Proxy({ decodeDotenvJsonList }, { get: (own, name) => own[name] ?? (() => undefined) }),
-    },
-    globals,
-  );
-  globals.module.exports.register();
+  loadSpec(playwrightTest, decodeDotenvJsonList).module.exports.register();
   return hooks;
+}
+
+/**
+ * Registers every group and records the suites the group gates look up.
+ *
+ * Args:
+ *   partFor: maps the part a group names to the part its gate receives.
+ *
+ * Returns:
+ *   The set of suites the gates ask for.
+ */
+async function askedSuites(partFor) {
+  const asked = new Set();
+  const hook = () => {};
+  const playwrightTest = Object.assign(() => {}, {
+    describe: { serial: (name, body) => body() },
+    skip: hook,
+    beforeAll: hook,
+    afterEach: hook,
+    afterAll: hook,
+  });
+  await withEnvironment({ [ENABLED_VARIABLE]: "true" }, () => {
+    const spec = loadSpec(playwrightTest, () => ({ includes: (suite) => asked.add(suite) }));
+    const { workspaceGroup: register } = spec;
+    spec.workspaceGroup = (title, part, ...rest) => register(title, partFor(part), ...rest);
+    spec.module.exports.register();
+  });
+  return asked;
 }
 
 /**
@@ -177,4 +219,14 @@ test("each group runs for its own suite only", async () => {
       assert.deepEqual(running, [GROUPS[index]], suite);
     });
   }
+});
+
+test("every suite a group asks for is declared and the reverse", async () => {
+  const asked = await askedSuites((part) => part);
+  assert.deepEqual(suiteGaps(PARTNER_SUITE, asked), { undeclared: [], unasked: [] });
+});
+
+test("negative control: a group that asks for an undeclared part is reported", async () => {
+  const asked = await askedSuites((part) => (part === "1" ? "99" : part));
+  assert.deepEqual(suiteGaps(PARTNER_SUITE, asked), { undeclared: [`${PARTNER_SUITE}-99`], unasked: [`${PARTNER_SUITE}-1`] });
 });
