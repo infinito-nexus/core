@@ -1,0 +1,5 @@
+---
+canonical:
+  main: cryptpad.{{ DOMAIN_PRIMARY }}
+  sandbox: sandbox.cryptpad.{{ DOMAIN_PRIMARY }}
+aliases: []

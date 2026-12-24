@@ -14,6 +14,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [142 - Official Roles: External `i8-role-<name>` Repositories, Verification and Catalog](142-official-roles.md)
 - [148 - Faster and More Specific Test Selection with passledger](148-faster-and-more-specific-test-selection-with-passledger.md)
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
+- [178 - CryptPad Role with Platform Sign-In and End-to-End Encrypted Documents](178-web-app-cryptpad.md)
 
 ## Archive
 

@@ -1,0 +1,79 @@
+---
+blob:
+  type: volume
+  name: cryptpad_blob
+  nfs: &cryptpad_nfs
+    uid: "{{ lookup('users', 'cryptpad').uid }}"
+    gid: "{{ lookup('users', 'cryptpad').gid }}"
+    mode: "0750"
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/blob
+block:
+  type: volume
+  name: cryptpad_block
+  nfs: *cryptpad_nfs
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/block
+data:
+  type: volume
+  name: cryptpad_data
+  nfs: *cryptpad_nfs
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/data
+datastore:
+  type: volume
+  name: cryptpad_datastore
+  nfs: *cryptpad_nfs
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/datastore
+settings:
+  type: tmpfs
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/config
+      mode: "1777"
+pages:
+  type: tmpfs
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/customize
+      mode: "1777"
+config:
+  type: config
+  source: "{{ [lookup('container', 'web-app-cryptpad', 'directories.config'), 'config.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/config/config.js
+first_start:
+  type: config
+  source: "{{ [lookup('container', 'web-app-cryptpad', 'directories.config'), 'first_start.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/config/first_start.js
+infra:
+  type: config
+  source: "{{ [lookup('container', 'web-app-cryptpad', 'directories.config'), 'infra.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/config/infra.js
+sso:
+  type: config
+  source: "{{ [lookup('container', 'web-app-cryptpad', 'directories.config'), 'sso.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/config/sso.js
+application_config:
+  type: config
+  source: "{{ [lookup('container', 'web-app-cryptpad', 'directories.config'), 'application_config.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: cryptpad
+      target: /cryptpad/customize/application_config.js

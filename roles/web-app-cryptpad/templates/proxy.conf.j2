@@ -1,0 +1,94 @@
+{% set application_id = front_proxy_application_id | default(application_id) %}
+{% set domain = front_proxy_domain | default(domain) %}
+{% set gated = lookup('sso', application_id, 'is_proxy_gated') %}
+server
+{
+  server_name {{ domain }};
+  {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
+  {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
+
+  {% if gated %}
+    {% include 'roles/web-app-keycloak/templates/sso_proxy/endpoint.conf.j2' %}
+  {% endif %}
+
+  {% include 'roles/sys-front-inj-all/templates/server.conf.j2' %}
+
+  {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
+  {% if lookup('tls', domain, 'enabled') | bool %}
+  proxy_cookie_flags ~ secure;
+  {% endif %}
+
+  {% if lookup('network_handover', application_id, domain) %}
+    {% include 'roles/sys-svc-proxy/templates/location/handover.conf.j2' %}
+  {% else %}
+  set $cryptpad_media_origin "";
+  set $cryptpad_media_credentials "";
+  add_header Access-Control-Allow-Origin $cryptpad_media_origin always;
+  add_header Access-Control-Allow-Credentials $cryptpad_media_credentials always;
+
+  {% if gated %}
+  {% set return_path = '/signed-in' %}
+  {% set keep_link = lookup('file', lookup('path_absolute', 'roles/web-app-cryptpad/files/javascript/keep_link.js')) %}
+  {% set keep_link_csp = "default-src 'none'; script-src " ~ (keep_link | csp_hash) ~ "; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" %}
+  {% for location in ['@cryptpad_keep_link', '= ' ~ return_path] %}
+  location {{ location }}
+  {
+    {% if loop.first %}
+    recursive_error_pages on;
+    error_page 418 = @oauth2_start;
+    if ($http_accept !~ "text/html") {
+      return 418;
+    }
+    {% endif %}
+    default_type text/html;
+    header_filter_by_lua_block {
+      ngx.header["Content-Security-Policy"] = "{{ keep_link_csp }}"
+      ngx.header["Cache-Control"] = "no-store"
+    }
+    return 200 '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CryptPad</title><script data-return-path="{{ return_path }}">{{ keep_link }}</script></head><body><main><p>One moment. CryptPad is opening.</p><noscript><p>CryptPad needs JavaScript. Switch it on in your browser and load this page again.</p></noscript></main></body></html>';
+  }
+  {% endfor %}
+  {% endif %}
+
+  {% set restricted = lookup('sso', application_id, 'oauth2_restricted_locations') if gated else [] %}
+  {% for gate in [{'location': '/'}, {'location': '/blob/'}] + restricted %}
+  {% if gate.auth_uri is defined %}
+    {% set sso_proxy_auth_uri = gate.auth_uri %}
+  {% endif %}
+  location {{ gate.location }}
+  {
+    {% if gated %}
+      recursive_error_pages on;
+      error_page 401 = @cryptpad_keep_link;
+      {% include 'roles/web-app-keycloak/templates/sso_proxy/following_directives.conf.j2' %}
+    {% else %}
+      {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
+    {% endif %}
+
+    {% if gated and gate.location == '/blob/' %}
+    auth_request_set $cryptpad_media_origin "{{ lookup('canonical_url', application_id, 'sandbox') }}";
+    auth_request_set $cryptpad_media_credentials "true";
+    proxy_hide_header Access-Control-Allow-Origin;
+    {% endif %}
+
+    client_max_body_size {{ lookup('config', application_id, 'services.cryptpad.upload.max_size') }};
+
+    {{ lookup('proxy_pass', application_id, 'cryptpad', 'http', tail='request', local_port=http_port, internal_port=proxy_internal_port | default('')) }}
+
+    {% include 'roles/sys-svc-proxy/templates/headers/forwarded.conf.j2' %}
+    {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
+
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $proxy_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+
+    proxy_read_timeout 900s;
+    proxy_send_timeout 900s;
+    proxy_buffering off;
+    proxy_request_buffering off;
+  }
+  {% endfor %}
+  {% endif %}
+
+  {% include 'roles/web-app-prometheus/templates/nginx/locations.conf.j2' %}
+}

@@ -1,0 +1,24 @@
+---
+application_id: "web-app-cryptpad"
+entity_name: "{{ application_id | entity_name }}"
+
+CRYPTPAD_CONTAINER: "{{ lookup('config', application_id, 'services.cryptpad.name') }}"
+CRYPTPAD_BASE_IMAGE: "{{ lookup('config', application_id, 'services.cryptpad.image') }}:{{ lookup('config', application_id, 'services.cryptpad.version') }}"
+CRYPTPAD_SSO_REPO_URL: "{{ lookup('config', application_id, 'services.cryptpad.repository') }}"
+CRYPTPAD_SSO_COMMIT: "{{ lookup('config', application_id, 'services.cryptpad.ref_commit') }}"
+
+CRYPTPAD_MAIN_ORIGIN: "{{ lookup('canonical_url', application_id, 'main') }}"
+CRYPTPAD_SANDBOX_ORIGIN: "{{ lookup('canonical_url', application_id, 'sandbox') }}"
+
+CRYPTPAD_SOURCE_URL: "{{ SOFTWARE_REPOSITORY | regex_replace('[.]git$', '') }}/tree/main/roles/{{ application_id }}"
+
+CRYPTPAD_INTERNAL_ORIGIN: "http://127.0.0.1:{{ lookup('config', application_id, 'services.cryptpad.ports.internal.http') }}" # nocheck: literal-protocol-lookup  the script talks to the server inside its own container, which speaks plain HTTP only
+
+CRYPTPAD_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.cryptpad.upload.max_size') }}"
+
+CRYPTPAD_SSO_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') }}"
+CRYPTPAD_LOGOUT_URL: "{{ lookup('sso', application_id, 'logout_url') }}"
+
+CRYPTPAD_ADMINISTRATOR_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
+CRYPTPAD_ADMINISTRATOR_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
+CRYPTPAD_ADMINISTRATOR_SEED: "{{ lookup('config', application_id, 'secrets.credentials.administrator_seed') }}"

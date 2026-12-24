@@ -113,6 +113,7 @@ NONE_NEEDED: dict[str, str] = {
     "svc-ai-agent-broker": "API service, no profile UI",
     "svc-ai-agent-provisioner": "API service, no profile UI",
     "web-app-akaunting": "one seeded admin behind the gate",
+    "web-app-cryptpad": "SSO name copied into the encrypted account at creation, no later login writes it",
     "web-app-dashboard": "no own accounts",
     "web-app-flowise": "one instance account behind the gate",
     "web-app-friendica": "LDAP read at account creation only",
