@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -748,6 +748,10 @@ msgstr ""
 # translated-by: libretranslate
 msgctxt "category:sys.dns:description"
 msgid "DNS providers, records, and rDNS management (Cloudflare, Hetzner, etc.)."
+msgstr ""
+
+msgctxt "role:web-app-pihole:description"
+msgid "DNS sinkhole for blocking ads and trackers, with a web admin dashboard"
 msgstr ""
 
 msgctxt "role:sys-dns-cloudflare-records:description"
@@ -1604,11 +1608,6 @@ msgstr ""
 # translated-by: ollama
 msgctxt "category:svc.net:description"
 msgid "Network setup (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
-msgstr ""
-
-# çoxlu cihazlarda dhcp və web admin panelyası vasitəsi ilə təsil etmək üçün
-msgctxt "role:web-app-pihole:description"
-msgid "Network-wide DNS sinkhole for blocking ads and trackers across all devices, with DHCP and a web admin dashboard"
 msgstr ""
 
 msgctxt "paused:channel_newsletter"

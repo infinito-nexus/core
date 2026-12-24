@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -746,6 +746,10 @@ msgstr "DNS Релайтортор"
 msgctxt "category:sys.dns:description"
 msgid "DNS providers, records, and rDNS management (Cloudflare, Hetzner, etc.)."
 msgstr "DNS-хандах, хуугаанчлалт, рDNS-хандах (Cloudflare, Hetzner, etc.)."
+
+msgctxt "role:web-app-pihole:description"
+msgid "DNS sinkhole for blocking ads and trackers, with a web admin dashboard"
+msgstr ""
 
 msgctxt "role:sys-dns-cloudflare-records:description"
 msgid "Data-driven role for managing Cloudflare DNS records (A/AAAA, CNAME, MX, NS, TXT, SRV, DS) across apps and environments"
@@ -1590,11 +1594,6 @@ msgstr ""
 msgctxt "category:svc.net:description"
 msgid "Network setup (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
 msgstr "Хайланшууд ( DNS, Let's Encrypt HTTP, WireGuard, эсэх )"
-
-# translated-by: ollama
-msgctxt "role:web-app-pihole:description"
-msgid "Network-wide DNS sinkhole for blocking ads and trackers across all devices, with DHCP and a web admin dashboard"
-msgstr "Джинс санал DNS блокер для забору адверстейс и трекерш савакал Device-ларда, с DHCP жана веб-админ джэшшида"
 
 msgctxt "paused:channel_newsletter"
 msgid "Newsletter"

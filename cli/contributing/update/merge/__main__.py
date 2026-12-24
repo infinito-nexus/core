@@ -45,13 +45,17 @@ def evaluate(
         that head; the reasons refusing the merge, empty when it may merge;
         and the fast-lane rule it matched, ``None`` when it took the deploy
         proof. The stages run in order and stop at the first that refuses:
-        pull request, checks, deployed roles.
+        pull request, pushes, checks, deployed roles.
     """
     prs = github.open_pull_requests(gh, repo, sha)
     if len(prs) != 1:
         return None, [f"{len(prs)} open pull requests have head {sha}, not one"], None
     pr = prs[0]
     refusals = gate.pull_request_refusals(pr, repo, base)
+    if refusals:
+        return pr, refusals, None
+    pushes = github.pushes(gh, repo, pr["head"]["ref"])
+    refusals = gate.push_refusals(pushes, pr["user"]["login"], sha)
     if refusals:
         return pr, refusals, None
     refusals = gate.check_refusals(

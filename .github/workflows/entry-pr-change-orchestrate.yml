@@ -33,15 +33,18 @@ jobs:
   detect-pr-scope:
     name: 🔎 Detect PR scope
     if: >-
-      ${{ github.event.pull_request.draft == false
-          && (github.event_name == 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+      ${{ (github.event_name == 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name != github.repository))
           && (github.event.action != 'labeled' || contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Marathon"]'), github.event.label.name)) }}
     runs-on: ubuntu-26.04
+    permissions:
+      checks: read
+      contents: read
     outputs:
       scope: ${{ steps.resolve.outputs.scope }}
       run_ci_orchestrator: ${{ steps.resolve.outputs.run_ci_orchestrator }}
       fast_lane: ${{ steps.lane.outputs.fast_lane }}
       deploy: ${{ steps.resolve.outputs.deploy }}
+      part: ${{ steps.part.outputs.part }}
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -66,6 +69,17 @@ jobs:
           python3 -m cli.contributing.update.lane
           --repo "$REPOSITORY" --pr "$PR_NUMBER" --base "$BASE_BRANCH"
           --rules "$AUTO_MERGE_RULES" --output "$GITHUB_OUTPUT"
+
+      - name: ✂️ Resolve the part of the pipeline this event needs
+        id: part
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FAST_CHECK: "ci-orchestrator / ⚡ Finish fast tests"
+        run: ./scripts/meta/resolve/pr/part.sh
 
   validation:
     name: 🧭 PR scope
@@ -151,8 +165,9 @@ jobs:
       priority: ${{ needs.resolve-priority.outputs.priority }}
       role_skeleton: ${{ needs.detect-role-skeleton-scope.outputs.affected == 'true' }}
       chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
-      deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
-      workspace: ${{ (needs.detect-pr-scope.outputs.fast_lane == 'true' || needs.detect-pr-scope.outputs.deploy != 'true') && 'false' || 'auto' }}
+      part: ${{ needs.detect-pr-scope.outputs.part }}
+      deploy: ${{ needs.detect-pr-scope.outputs.part != 'fast' && needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
+      workspace: ${{ (needs.detect-pr-scope.outputs.part == 'fast' || needs.detect-pr-scope.outputs.fast_lane == 'true' || needs.detect-pr-scope.outputs.deploy != 'true') && 'false' || 'auto' }}
 
   detect-agents-scope:
     name: 🤖 Detect agent changes
@@ -176,7 +191,7 @@ jobs:
   agents-local:
     name: "🤖 Agents (local)"
     needs: [detect-pr-scope, validation, detect-agents-scope]
-    if: ${{ github.event_name == 'pull_request' && needs.detect-agents-scope.outputs.affected == 'true' && needs.detect-pr-scope.outputs.fast_lane != 'true' }}
+    if: ${{ github.event_name == 'pull_request' && needs.detect-agents-scope.outputs.affected == 'true' && needs.detect-pr-scope.outputs.part != 'fast' && needs.detect-pr-scope.outputs.fast_lane != 'true' }}
     permissions:
       contents: read
       packages: read

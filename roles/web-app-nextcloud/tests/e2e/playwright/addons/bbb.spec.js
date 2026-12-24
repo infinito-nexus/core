@@ -38,7 +38,7 @@ test("bbb addon: cloud_bbb app route renders its own UI and is coupled to the pa
     ).toBeVisible({ timeout: resolveTimeout(60_000) });
 
     await gotoOnion(page,
-      new URL("settings/admin/additional", shared.env.nextcloudBaseUrl).toString(),
+      new URL("settings/admin/bbb", shared.env.nextcloudBaseUrl).toString(),
       { waitUntil: "domcontentloaded", timeout: resolveTimeout(60_000) }
     );
     await shared.dismissBlockingNextcloudModals(page, page);
@@ -46,7 +46,7 @@ test("bbb addon: cloud_bbb app route renders its own UI and is coupled to the pa
     const bbbSection = page.locator("#bbb-settings");
     await expect(
       bbbSection.first(),
-      "the cloud_bbb admin settings section (#bbb-settings) must render on the additional admin page, proving the bbb app is enabled"
+      "the cloud_bbb admin settings section (#bbb-settings) must render on its own admin page, proving the bbb app is enabled"
     ).toBeVisible({ timeout: resolveTimeout(60_000) });
 
     const apiUrlField = bbbSection.locator("#bbb-api input[name='api.url'], input[name='api.url']");

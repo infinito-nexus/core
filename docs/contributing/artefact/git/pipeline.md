@@ -26,6 +26,20 @@ Before the full pipeline runs, CI detects the scope of the PR based on the chang
 - All other scopes MUST run the full [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml).
 - The branch prefix MUST match the detected scope, otherwise the `validate-pr-branch-prefix` job fails.
 
+## Draft Pull Requests 📝
+
+The `✂️ Resolve the part of the pipeline this event needs` step runs [part.sh](../../../../scripts/meta/resolve/pr/part.sh) and hands the orchestrator one of three parts:
+
+| Part | When | What runs |
+|---|---|---|
+| `fast` | the PR is a draft | security scan, lint, code tests and install test; no image, no deploy |
+| `deploy` | the PR is ready and the fast part is green on the same commit | everything but these four |
+| `all` | every other case | everything |
+
+- A green fast part ends in the check `⚡ Finish fast tests`, the other two in `🏁 Finish pipeline`. A draft that was marked ready therefore never looks proven before its deploys ran.
+- A draft MAY lag its base: the tests run on GitHub's merge of the branch with its base. A ready PR MUST contain its base commit, so the commit the fast part tested and the commit the deploys use are the same tree.
+- A draft from a fork gets the fast part without any repository secret. A fork's branch never skips the fast part, because a fork can write a check of that name itself.
+
 ## Pipeline Stages 🏗️
 
 The orchestrator runs the following stages in order:
