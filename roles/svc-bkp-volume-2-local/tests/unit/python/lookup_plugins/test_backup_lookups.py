@@ -1,10 +1,13 @@
-# covers: roles/svc-bkp-volume-2-local/** roles/svc-bkp-volume-2-local/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-mailu/vars/main.yml
+# covers: roles/svc-bkp-volume-2-local/** roles/svc-bkp-volume-2-local/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/*/vars/main.yml
 import importlib.util
 import unittest
 import unittest.mock as mock
 from pathlib import Path
 
 from ansible.errors import AnsibleError
+from ansible.plugins.loader import lookup_loader
+
+from plugins.lookup import image
 
 ROLE_LOOKUPS = (
     Path(__file__).parent
@@ -183,6 +186,52 @@ class TestBackupImage(unittest.TestCase):
             ll.get.side_effect = _image_loader(APPS, prefix=prefix)
             out = lm.run(["stop_required", False], variables={})
         self.assertEqual(out, [[prefix + "ghcr.io/mastodon/mastodon:v4.6.2"]])
+
+    def test_only_a_role_forcing_compose_goes_without_the_swarm_prefix(self):
+        apps = {
+            "web-app-mastodon": APPS["web-app-mastodon"],
+            "web-app-bigbluebutton": {
+                "services": {
+                    "redis": {
+                        "image": "redis",
+                        "version": "8.4-alpine",
+                        "backup": {"stop_required": False},
+                    }
+                }
+            },
+        }
+        stubs = {
+            "applications": lambda *_a, **_k: [apps],
+            "registry_vendors": lambda refs, **_k: refs,
+        }
+
+        def nested_lookup(name, **_kw):
+            if name == "image":
+                return image.LookupModule()
+            return mock.Mock(run=stubs[name])
+
+        for caller in ({}, {"compose_mode_force": "compose"}):
+            with (
+                self.subTest(caller=caller),
+                mock.patch.object(lookup_loader, "get", side_effect=nested_lookup),
+            ):
+                out = _bare(img_mod, []).run(
+                    ["stop_required", False],
+                    variables={
+                        "DEPLOYMENT_MODE": "swarm",
+                        "swarm": {"registry": {"host": "mgr", "port": 5000}},
+                        **caller,
+                    },
+                )
+                self.assertEqual(
+                    out,
+                    [
+                        [
+                            "mgr:5000/ghcr.io/mastodon/mastodon:v4.6.2",
+                            "redis:8.4-alpine",
+                        ]
+                    ],
+                )
 
     def test_forwards_custom_for_custom_built_service(self):
         apps = {

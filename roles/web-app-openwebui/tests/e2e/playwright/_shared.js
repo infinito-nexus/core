@@ -19,6 +19,8 @@ const env = {
   biberUsername: decodeDotenvQuotedValue(process.env.BIBER_USERNAME),
   biberPassword: decodeDotenvQuotedValue(process.env.BIBER_PASSWORD),
   canonicalDomain: decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN),
+  mcpAuditModel: decodeDotenvQuotedValue(process.env.MCP_AUDIT_MODEL),
+  mcpAuditServer: decodeDotenvQuotedValue(process.env.MCP_AUDIT_SERVER),
   mcpExpectedServers: decodeDotenvQuotedValue(process.env.MCP_EXPECTED_SERVERS),
   mcpExpectedTools: decodeDotenvQuotedValue(process.env.MCP_EXPECTED_TOOLS),
   lamBaseUrl: normalizeBaseUrl(process.env.LAM_BASE_URL || ""),

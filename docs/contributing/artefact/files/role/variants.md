@@ -50,6 +50,8 @@ The token follows the `role#variant` form used by the priority slots. `#reciproc
     # variant-pin: web-app-nextcloud#reciprocal
 ```
 
+It needs exactly one such variant; where the partner has several, name the index of one of them, as `web-app-nextcloud#3` does above.
+
 `#without-<key>` resolves to the partner's one variant whose `services.<key>.enabled` is the literal `false`. Use it to cut a transitive chain the carrier does not need, where the partner never gates on the carrier and `#reciprocal` therefore has nothing to find. It needs no reciprocity, only exactly one matching variant; none or several raise `VariantPinError`. Unlike a bare index it keeps working when the partner gains a variant:
 
 ```yaml
