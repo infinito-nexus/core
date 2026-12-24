@@ -1,0 +1,51 @@
+---
+- name: "🛑 Refuse a bot name a person could have"
+  ansible.builtin.assert:
+    that:
+      - MATTERBRIDGE_USER is regex('\A[a-z][a-z0-9]*(-[a-z0-9]+)+\Z')
+    fail_msg: >-
+      The bridge cannot be called {{ MATTERBRIDGE_USER }}. The username of matterbridge-bot needs small letters and at
+      least one hyphen, because Keycloak gives no person such a name.
+    quiet: true
+
+- name: "🛑 Refuse a channel list that is no list"
+  ansible.builtin.assert:
+    that:
+      - MATTERBRIDGE_CHANNELS is sequence
+      - MATTERBRIDGE_CHANNELS is not string
+      - MATTERBRIDGE_CHANNELS is not mapping
+    fail_msg: "services.matterbridge.channels must be a list of channel pairs."
+    quiet: true
+
+- name: "🛑 Refuse a pair that does not name one channel in each chat"
+  ansible.builtin.assert:
+    that:
+      - matterbridge_pair is mapping
+      - matterbridge_pair | list | sort == ['matrix', 'mattermost']
+      - matterbridge_pair.mattermost is string
+      - matterbridge_pair.mattermost is regex('\A[a-z0-9](?!.*__)[a-z0-9_-]*\Z')
+      - matterbridge_pair.matrix is string
+      - matterbridge_pair.matrix is regex('\A[a-z0-9._-]+\Z')
+    fail_msg: >-
+      {{ matterbridge_pair | to_json }} in services.matterbridge.channels is no channel pair. A pair has exactly the keys
+      mattermost, the name of a channel in the team {{ MATTERBRIDGE_MATTERMOST_TEAM }}, and matrix, the part of a room
+      address between # and the colon. Direct messages cannot be bridged.
+    quiet: true
+  loop: "{{ MATTERBRIDGE_CHANNELS }}"
+  loop_control:
+    loop_var: matterbridge_pair
+
+- name: "🛑 Refuse a channel that is named twice"
+  ansible.builtin.assert:
+    that:
+      - MATTERBRIDGE_CHANNELS | map(attribute='mattermost') | unique | length == MATTERBRIDGE_CHANNELS | length
+      - MATTERBRIDGE_CHANNELS | map(attribute='matrix') | unique | length == MATTERBRIDGE_CHANNELS | length
+    fail_msg: "services.matterbridge.channels names a channel twice. Two pairs with one channel would join three."
+    quiet: true
+
+- name: "🛑 Refuse pairs while a chat is not deployed"
+  ansible.builtin.assert:
+    that:
+      - MATTERBRIDGE_CHANNELS | length == 0 or MATTERBRIDGE_CHATS_DEPLOYED | bool
+    fail_msg: "services.matterbridge.channels names pairs, so web-app-matrix and web-app-mattermost must both be deployed on this host."
+    quiet: true

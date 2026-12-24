@@ -1,0 +1,32 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🛑 Refuse a channel list the bridge cannot serve"
+  ansible.builtin.include_tasks: 01_validate.yml
+
+- name: "🤝 Give the bridge its accounts and channels in both chats"
+  when:
+    - IS_STACK_HOST | bool
+    - MATTERBRIDGE_CHANNELS | length > 0
+  block:
+    - name: "🔎 Look at both accounts before anything is written"
+      ansible.builtin.include_tasks: 02_accounts.yml
+
+    - name: "💬 Provision the Mattermost side"
+      ansible.builtin.include_tasks: 03_mattermost.yml
+
+    - name: "💬 Provision the Matrix side"
+      ansible.builtin.include_tasks: 04_matrix.yml
+
+- name: "📄 Render the configuration of the bridge"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: matterbridge.toml.j2
+        dest: "{{ MATTERBRIDGE_CONFIG_HOST }}"
+        owner: "{{ MATTERBRIDGE_UID }}"
+        group: "{{ MATTERBRIDGE_GID }}"
+        mode: "0400"
+
+- name: "🔧 Setup container network for {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/routine.yml') }}"

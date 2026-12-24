@@ -1,0 +1,26 @@
+---
+# Param: matterbridge_admin_tasks - task file that runs while the platform administrator is signed in to Matrix;
+#                                   it reads the access token from MATTERBRIDGE_MATRIX_ADMIN_TOKEN
+- name: "🔑 Sign the platform administrator in to Matrix"
+  ansible.builtin.include_tasks: login.yml
+  vars:
+    matterbridge_login_username: "{{ lookup('users', 'platform_administrator').username }}"
+    matterbridge_login_password: "{{ lookup('users', 'platform_administrator').password }}"
+    matterbridge_login_device: matterbridge-provision
+    matterbridge_login_result: matterbridge_matrix_admin
+
+- name: "🛡️ Work as the platform administrator"
+  block:
+    - name: "🛡️ Run {{ matterbridge_admin_tasks }}"
+      ansible.builtin.include_tasks: "{{ matterbridge_admin_tasks }}"
+  always:
+    - name: "🚪 Sign the platform administrator out"
+      ansible.builtin.include_tasks: request.yml
+      vars:
+        matterbridge_request_method: POST
+        matterbridge_request_path: /_matrix/client/v3/logout
+        matterbridge_request_body: {}
+        matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_ADMIN_TOKEN }}"
+        matterbridge_request_status: [200]
+        matterbridge_request_changed: false
+        matterbridge_request_result: matterbridge_matrix_admin_logout

@@ -1,0 +1,53 @@
+---
+- name: "🎲 Draw a password for one sign-in"
+  ansible.builtin.set_fact:
+    matterbridge_matrix_password: "{{ lookup('ansible.builtin.password', '/dev/null', length=48, chars=['ascii_letters', 'digits']) }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤖 Create the account of the bridge, or end its old sessions"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: PUT
+    matterbridge_request_path: "/_synapse/admin/v2/users/{{ MATTERBRIDGE_MATRIX_ID | urlencode }}"
+    matterbridge_request_body:
+      password: "{{ matterbridge_matrix_password }}"
+      logout_devices: true
+      admin: false
+      deactivated: false
+      displayname: "{{ MATTERBRIDGE_USER }}"
+      user_type: bot
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_ADMIN_TOKEN }}"
+    matterbridge_request_status: [200, 201]
+    matterbridge_request_changed: true
+    matterbridge_request_result: matterbridge_matrix_created
+
+- name: "🚦 Lift the message limit, because the bridge loses a refused message"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: POST
+    matterbridge_request_path: "/_synapse/admin/v1/users/{{ MATTERBRIDGE_MATRIX_ID | urlencode }}/override_ratelimit"
+    matterbridge_request_body:
+      messages_per_second: 0
+      burst_count: 0
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_ADMIN_TOKEN }}"
+    matterbridge_request_status: [200]
+    matterbridge_request_changed: true
+    matterbridge_request_result: matterbridge_matrix_limit
+
+- name: "🔑 Sign the bridge in"
+  ansible.builtin.include_tasks: login.yml
+  vars:
+    matterbridge_login_username: "{{ MATTERBRIDGE_USER }}"
+    matterbridge_login_password: "{{ matterbridge_matrix_password }}"
+    matterbridge_login_device: "{{ MATTERBRIDGE_MATRIX_DEVICE }}"
+    matterbridge_login_result: matterbridge_matrix_login
+
+- name: "💾 Keep the token of the Matrix account"
+  ansible.builtin.include_role:
+    name: sys-token-store
+    tasks_from: write.yml
+  vars:
+    sys_token_store_user_key: matterbridge-bot
+    sys_token_store_app: web-app-matrix
+    sys_token_store_token: "{{ (matterbridge_matrix_login.content | from_json).access_token }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

@@ -1,0 +1,20 @@
+---
+- name: "🔎 Look for the account of the bridge"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: GET
+    matterbridge_request_path: "/_synapse/admin/v2/users/{{ MATTERBRIDGE_MATRIX_ID | urlencode }}"
+    matterbridge_request_body: {}
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_ADMIN_TOKEN }}"
+    matterbridge_request_status: [200, 404]
+    matterbridge_request_changed: false
+    matterbridge_request_result: matterbridge_matrix_account
+
+- name: "🛑 Refuse to take over the account of a person"
+  ansible.builtin.assert:
+    that:
+      - matterbridge_matrix_account.status == 404 or MATTERBRIDGE_MATRIX_ACCOUNT.user_type == 'bot'
+    fail_msg: >-
+      The Matrix account {{ MATTERBRIDGE_MATRIX_ID }} is not the bot of this role. It cannot be renamed, so give the
+      user matterbridge-bot another username in the inventory.
+    quiet: true
