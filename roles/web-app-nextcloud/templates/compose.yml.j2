@@ -299,7 +299,6 @@
       ADAPTER_CONTRACT: {{ NEXTCLOUD_MCP_ADAPTER_CONTRACT | to_json | to_json | replace('$', '$$') }}
       {{ adapter_clients() }}
       ADAPTER_PORT: "{{ container_port }}"
-      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     expose:
       - "{{ container_port }}"
