@@ -30,6 +30,8 @@ while [ "${remaining}" -gt 0 ]; do
 		exit 0
 	fi
 	out="${text:-${out}}"
+	remaining=$((BUDGET - SECONDS))
+	[ "${remaining}" -gt 0 ] || break
 	sleep "$((remaining < SLEEP_SECONDS ? remaining : SLEEP_SECONDS))"
 	remaining=$((BUDGET - SECONDS))
 done
