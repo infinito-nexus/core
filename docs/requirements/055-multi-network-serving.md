@@ -95,7 +95,7 @@ Verified on the PR 414 worktree; build on these.
 
 - [x] In `multi` mode every canonical domain of a role has exactly one onion sibling in `lookup('domains')`, clearnet first.
 - [x] `sys-stk-front-proxy` renders one vhost per network sibling of the domain it receives, and no vhost is rendered twice.
-- [ ] Roles that register explicit domains (bluesky, matrix, minio, seaweedfs, mastodon, peertube, wordpress, joomla) serve every network sibling without network-specific code in the role.
+- [ ] Roles that register explicit domains (bluesky, matrix, seaweedfs, mastodon, peertube, wordpress, joomla) serve every network sibling without network-specific code in the role.
 - [x] TLS is decided by the vhost domain in `sys-stk-front-proxy`, `sys-front-tls` and `nginx_ssl_header.j2` without a `default()` fallback: onion vhosts listen on port 80 in plain HTTP, clearnet vhosts follow `TLS_MODE`.
 - [x] Clearnet vhosts of `multi` apps send `Onion-Location: http://<onion sibling>$request_uri`, and no other vhost sends it. A role with `networks.reachability.handover: true` ([network_modes.md](../contributing/design/network_modes.md)) is the accepted alternative: its siblings outside the canonical network answer `302` to the canonical URL and none of its vhosts sends `Onion-Location`.
 - [x] The shared location template forwards `X-Forwarded-Host`, and the svc-net-tor README describes the `X-Forwarded-Proto` value that is actually sent.

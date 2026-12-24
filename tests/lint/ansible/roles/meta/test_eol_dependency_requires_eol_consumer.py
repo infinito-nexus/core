@@ -70,11 +70,10 @@ Why ``shared`` is NOT checked
 this lint is what makes that safe. ``shared`` is the key that registers the
 entity as a provider (``registry.py:142``), and the registry is what
 ``expand_service_tokens`` uses to accept both spellings of an operator's
-service reference. Measured on a throwaway tree materialised from HEAD and from
-the working tree: with ``shared: false`` on ``web-app-minio``'s primary,
-``expand_service_tokens(['web-app-minio'])`` returns ``['web-app-minio']``
-verbatim instead of ``['minio']``, so ``disable=web-app-minio`` silently
-matches nothing, the ``disable``-vs-inventory guard in
+service reference. With ``shared: false`` on the primary of an EOL provider
+``web-app-<x>``, ``expand_service_tokens(['web-app-<x>'])`` returns
+``['web-app-<x>']`` verbatim instead of ``['<x>']``, so ``disable=web-app-<x>``
+silently matches nothing, the ``disable``-vs-inventory guard in
 ``cli/administration/inventory/provision/services/disabled_conflicts.py`` stops reporting
 that a disabled service's provider is still in the inventory, and the role drops
 out of the sys-service-loader preload order into the ordinary app pass.
@@ -84,9 +83,9 @@ through ``expand_service_tokens`` at all. The literal ``enabled: false`` plus
 these four assertions are the control that keeps a consumer from binding the
 dead app.
 
-Only ``minio`` regressed, measured the same way: ``web-app-jira`` and
-``web-app-confluence`` carried no ``shared`` on their primary at all before
-this change, so ``expand_service_tokens(['web-app-jira'])`` already returned
+``web-app-jira`` and ``web-app-confluence`` carried no ``shared`` on their
+primary at all before they became end of life,
+so ``expand_service_tokens(['web-app-jira'])`` already returned
 the token verbatim and ``disable=web-app-jira`` was already a no-op. Their
 ``shared: true`` is new registration, not a restoration.
 ``web-app-phpldapadmin`` still declares none and stays out of the registry,

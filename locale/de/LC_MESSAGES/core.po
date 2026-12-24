@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -1128,11 +1128,6 @@ msgid "Frontend helpers for reverse-proxied apps (injection, shared assets, CDN 
 msgstr "Frontend-Helfer für Reverse-Proxied-Apps (Injektion, Shared Assets, CDN Sanitär)."
 
 # translated-by: claude
-msgctxt "rbac:web-app-minio:readwrite:description"
-msgid "Full S3 access to every bucket and object, without MinIO administration"
-msgstr "Voller S3-Zugriff auf jeden Bucket und jedes Objekt, ohne MinIO-Administration"
-
-# translated-by: claude
 msgctxt "rbac:web-app-wazuh:administrator:description"
 msgid "Full administrative access: agents, rules, and security configuration."
 msgstr "Voller Administratorzugriff: Agenten, Regeln und Sicherheitskonfiguration."
@@ -1747,10 +1742,9 @@ msgctxt "category:update:description"
 msgid "OS & package updates"
 msgstr "OS & Package Updates"
 
-# translated-by: libretranslate
 msgctxt "role:sys-svc-objstore:description"
-msgid "Object-storage layer for SeaweedFS/MinIO backend resolution and per-consumer bucket and credential provisioning"
-msgstr "Objektspeicherschicht für SeaweedFS/MinIO Backend-Auflösung und Pro-Consumer-Bucket und Credential Provisioning"
+msgid "Object-storage layer for SeaweedFS backend resolution and per-consumer bucket and credential provisioning"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-odoo:manager:description"
@@ -2111,11 +2105,6 @@ msgid "Reads alerts, logs, and dashboards. No security-configuration or RBAC-man
 msgstr "Liest Alarme, Logs und Dashboards. Kein Zugriff auf Sicherheitskonfiguration oder RBAC-Verwaltung."
 
 # translated-by: claude
-msgctxt "rbac:web-app-minio:readonly:description"
-msgid "Reads objects and bucket locations in every bucket"
-msgstr "Liest Objekte und Bucket-Standorte in jedem Bucket"
-
-# translated-by: claude
 msgctxt "role:web-app-worldmonitor:description"
 msgid "Real-time global intelligence dashboard that maps public data feeds, self-hosted behind the platform SSO gate"
 msgstr "Globales Echtzeit-Lagebild-Dashboard, das öffentliche Datenfeeds kartiert, selbst gehostet hinter der SSO-Sperre der Plattform"
@@ -2349,11 +2338,6 @@ msgstr "Selbst gehostete HTML5-Spiel-Sandbox zum Durchsuchen und Ausführen von 
 msgctxt "role:svc-db-openldap:description"
 msgid "Self-hosted LDAP directory service for centralized user, group, and schema management with TLS-secured access"
 msgstr "Selbst gehosteter LDAP-Verzeichnisdienst für zentralisierte Benutzer-, Gruppen- und Schemaverwaltung mit TLS-gesichertem Zugriff"
-
-# translated-by: libretranslate
-msgctxt "role:web-app-minio:description"
-msgid "Self-hosted S3-compatible object storage for files, media, backups, and AI artifacts"
-msgstr "Selbst gehosteter S3-kompatibler Objektspeicher für Dateien, Medien, Backups und KI-Artefakte"
 
 # translated-by: libretranslate
 msgctxt "role:svc-ai-s1:description"

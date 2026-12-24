@@ -69,11 +69,6 @@ NATIVE_BESIDE_SSO = {
 }
 UNSWITCHED = {
     (
-        "web-app-minio",
-        "native",
-    ): "the Console form of the root account has no MinIO switch, also serves "
-    "LDAP accounts and is the break-glass path",
-    (
         "web-app-litellm",
         "native",
     ): "LiteLLM has no switch that removes the UI_USERNAME and UI_PASSWORD form, "
