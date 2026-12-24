@@ -4,16 +4,19 @@
 \getenv protected LISTMONK_RBAC_PROTECTED
 \getenv admin_role LISTMONK_RBAC_ADMIN_ROLE
 \getenv admin_role_id LISTMONK_RBAC_ADMIN_ROLE_ID
+\set no_access 'no access'
 CREATE TEMP TABLE rbac_roles AS
 SELECT r.role->>'name' AS name,
        ARRAY(SELECT json_array_elements_text(r.role->'permissions')) AS permissions,
        r.rank
-FROM json_array_elements(:'roles'::json) WITH ORDINALITY AS r(role, rank);
+FROM json_array_elements(:'roles'::json) WITH ORDINALITY AS r(role, rank)
+UNION ALL
+SELECT :'no_access', '{}', NULL;
 
 INSERT INTO roles (type, name, permissions)
 SELECT 'user', w.name, w.permissions
 FROM rbac_roles w
-WHERE NOT EXISTS (SELECT 1 FROM roles r WHERE r.name = w.name)
+WHERE NOT EXISTS (SELECT 1 FROM roles r WHERE r.name = w.name AND r.type = 'user')
 RETURNING 'CHANGED role ' || name || ' created';
 \set roles_created :ROW_COUNT
 
@@ -82,13 +85,26 @@ RETURNING 'CHANGED ' || username || ' created role=' || user_role_id;
 \set users_created :ROW_COUNT
 
 UPDATE users u
-SET status = 'disabled'
-WHERE u.type = 'user'
-  AND u.status = 'enabled'
+SET status = 'disabled',
+    user_role_id = r.id,
+    list_role_id = NULL
+FROM roles r
+WHERE r.type = 'user'
+  AND r.name = :'no_access'
+  AND u.type = 'user'
+  AND (u.status <> 'disabled' OR u.user_role_id <> r.id OR u.list_role_id IS NOT NULL)
   AND lower(u.email) NOT IN (SELECT email FROM rbac_wanted)
   AND lower(u.username) NOT IN (SELECT lower(p) FROM json_array_elements_text(:'protected'::json) AS p)
 RETURNING 'CHANGED ' || u.username || ' disabled';
 \set users_disabled :ROW_COUNT
+
+DELETE FROM sessions s
+USING users u
+WHERE s.data->>'user_id' = u.id::text
+  AND u.type = 'user'
+  AND u.status = 'disabled'
+RETURNING 'CHANGED ' || u.username || ' signed out';
+\set sessions_closed :ROW_COUNT
 
 DO $$
 BEGIN
@@ -103,4 +119,4 @@ BEGIN
 END
 $$;
 
-SELECT 'UNCHANGED' WHERE :roles_created + :roles_updated + :emails_updated + :users_updated + :users_created + :users_disabled = 0;
+SELECT 'UNCHANGED' WHERE :roles_created + :roles_updated + :emails_updated + :users_updated + :users_created + :users_disabled + :sessions_closed = 0;

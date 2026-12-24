@@ -235,6 +235,84 @@ class TestRbacReconcile(unittest.TestCase):
         self.assertEqual(["other@example.invalid", "disabled"], accounts["Alice"][::2])
         self.assertEqual("disabled", accounts["bob"][2])
 
+    def rights(self) -> dict[str, dict[str, object]]:
+        """
+        Returns:
+            For every account, by user name: its status, whether it holds role 1
+            (which may do everything), the permissions of its role, its list role
+            and the number of its sessions.
+        """
+        return json.loads(
+            self.query(
+                "SELECT json_object_agg(u.username, json_build_object("
+                "'status', u.status, 'super_admin', r.id = 1,"
+                " 'permissions', r.permissions, 'list_role', u.list_role_id, 'sessions',"
+                " (SELECT count(*) FROM sessions s WHERE s.data->>'user_id' = u.id::text)))"
+                " FROM users u JOIN roles r ON r.id = u.user_role_id"
+            )
+        )
+
+    def sign_everybody_in(self) -> None:
+        self.query(
+            "INSERT INTO sessions (id, data)"
+            " SELECT gen_random_uuid(), json_build_object('user_id', id, 'oidc_token', 'token')"
+            " FROM users"
+        )
+
+    def test_a_member_who_leaves_keeps_no_right_and_no_session(self) -> None:
+        alice, bob = (
+            member(name, f"{name}@example.invalid") for name in ("alice", "bob")
+        )
+        self.reconcile(administrator=[alice], viewer=[bob])
+        self.query("UPDATE users SET list_role_id = 2 WHERE username = 'alice'")
+        self.sign_everybody_in()
+
+        output = self.reconcile(viewer=[bob])
+
+        self.assertEqual(["CHANGED alice disabled", "CHANGED alice signed out"], output)
+        rights = self.rights()
+        self.assertEqual(
+            {
+                "status": "disabled",
+                "super_admin": False,
+                "permissions": [],
+                "list_role": None,
+                "sessions": 0,
+            },
+            rights["alice"],
+        )
+        self.assertEqual(1, rights["bob"]["sessions"])
+        self.assertEqual(1, rights["administrator"]["sessions"])
+        self.assertTrue(rights["administrator"]["super_admin"])
+        self.assertEqual(["UNCHANGED"], self.reconcile(viewer=[bob]))
+
+        self.reconcile(manager=[alice], viewer=[bob])
+        self.assertEqual("manager", self.accounts()["alice"][1])
+
+    def test_an_account_disabled_by_an_earlier_version_loses_its_role(self) -> None:
+        self.reconcile(administrator=[member("alice", "alice@example.invalid")])
+        self.query("UPDATE users SET status = 'disabled' WHERE username = 'alice'")
+        self.sign_everybody_in()
+
+        self.reconcile()
+
+        rights = self.rights()["alice"]
+        self.assertFalse(rights["super_admin"])
+        self.assertEqual([], rights["permissions"])
+        self.assertEqual(0, rights["sessions"])
+
+    def test_the_role_without_access_gets_its_permissions_taken_back(self) -> None:
+        self.reconcile(viewer=[member("alice", "alice@example.invalid")])
+        self.reconcile()
+        self.query(
+            "UPDATE roles SET permissions = '{users:manage}'"
+            " WHERE id = (SELECT user_role_id FROM users WHERE username = 'alice')"
+        )
+
+        self.reconcile()
+
+        self.assertEqual([], self.rights()["alice"]["permissions"])
+
 
 if __name__ == "__main__":
     unittest.main()

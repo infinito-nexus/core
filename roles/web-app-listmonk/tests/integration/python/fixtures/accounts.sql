@@ -17,8 +17,13 @@ CREATE TABLE users (
   password_login boolean NOT NULL,
   type account_kind NOT NULL,
   status account_state NOT NULL,
-  user_role_id integer NOT NULL REFERENCES roles
+  user_role_id integer NOT NULL REFERENCES roles,
+  list_role_id integer REFERENCES roles
 );
-INSERT INTO roles (name, type, permissions) VALUES ('Super Admin', 'user', '{}');
+CREATE TABLE sessions (
+  id text PRIMARY KEY,
+  data jsonb NOT NULL
+);
+INSERT INTO roles (name, type, permissions) VALUES ('Super Admin', 'user', '{}'), ('one list', 'list', '{list:manage}');
 INSERT INTO users (username, name, email, password, password_login, type, status, user_role_id)
 VALUES ('administrator', 'administrator', 'administrator@example.invalid', 'hash', false, 'user', 'enabled', 1);
