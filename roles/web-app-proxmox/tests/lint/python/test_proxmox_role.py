@@ -20,9 +20,9 @@ GUARD = load_yaml_any(
 )
 
 
-def _list_after(key: str) -> list[str]:
-    block = re.search(rf"^\s*{key}:\n((?:\s+- .+\n)+)", COMPOSE, re.MULTILINE)
-    return [line.strip()[2:] for line in block.group(1).splitlines()] if block else []
+def _lists_after(key: str, text: str) -> list[str]:
+    blocks = re.findall(rf"^\s*{key}:\n((?:\s+- .+\n)+)", text, re.MULTILINE)
+    return [line.strip()[2:] for block in blocks for line in block.splitlines()]
 
 
 def _readme_section(title: str) -> str:
@@ -43,10 +43,22 @@ class TestImage(unittest.TestCase):
 class TestGrants(unittest.TestCase):
     def test_every_device_and_capability_has_a_reason(self):
         reasons = _readme_section("Devices, capabilities and namespaces")
-        grants = _list_after("devices") + _list_after("cap_add")
+        grants = _lists_after("devices", COMPOSE) + _lists_after("cap_add", COMPOSE)
         self.assertTrue(grants)
         for grant in grants:
             self.assertRegex(reasons, rf"\*\*`{re.escape(grant)}`:\*\* \S", grant)
+
+    def test_the_list_of_every_branch_counts(self):
+        text = (
+            "{% if vm %}\n"
+            "    devices:\n"
+            "      - /dev/kvm\n"
+            "{% else %}\n"
+            "    devices:\n"
+            "      - /dev/fuse\n"
+            "{% endif %}\n"
+        )
+        self.assertEqual(_lists_after("devices", text), ["/dev/kvm", "/dev/fuse"])
 
 
 class TestGates(unittest.TestCase):

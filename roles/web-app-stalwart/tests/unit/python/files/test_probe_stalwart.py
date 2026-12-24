@@ -289,6 +289,54 @@ class TestHttp(unittest.TestCase):
         self.assertTrue(issubclass(subprocess.TimeoutExpired, _M.TRANSIENT_ERRORS))
 
 
+class TestRecovery(unittest.TestCase):
+    KEYCLOAK = "https://auth.example.org/realms/main"
+
+    def _recover(self, heals):
+        """Run the probe against a stand-in Stalwart.
+
+        Args:
+            heals: whether the health check reloads once the issuer is right.
+
+        Returns:
+            The exit code and the issuer the directory names afterwards.
+        """
+        state = {"issuer": self.KEYCLOAK, "loaded": self.KEYCLOAK}
+
+        def call(_using, method, arguments, _act_as):
+            if method == "x:Directory/get":
+                return {"list": [{"id": "b", "issuerUrl": state["issuer"]}]}
+            if method == "x:Directory/set":
+                state["issuer"] = arguments["update"]["b"]["issuerUrl"]
+                return {"updated": {"b": None}}
+            state["loaded"] = state["issuer"]
+            return {}
+
+        def http(*_args):
+            if heals and state["issuer"] == self.KEYCLOAK:
+                state["loaded"] = self.KEYCLOAK
+            missed = state["loaded"] != self.KEYCLOAK
+            page = "/login" if missed else f"{self.KEYCLOAK}/auth"
+            return {"authorization_endpoint": page}
+
+        env = {"MAIL_DOMAIN": _DOMAIN, "STALWART_OIDC_ISSUER": self.KEYCLOAK}
+        with (
+            mock.patch.dict(_M.os.environ, env),
+            mock.patch.object(_M.time, "sleep"),
+            mock.patch.object(_M, "call", call),
+            mock.patch.object(_M, "http", http),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            return _M.recovery(), state["issuer"]
+
+    def test_a_health_check_that_reloads_passes(self):
+        self.assertEqual(self._recover(heals=True), (0, self.KEYCLOAK))
+
+    def test_a_stalwart_that_stays_on_its_own_page_fails_and_keeps_its_issuer(self):
+        self.assertEqual(self._recover(heals=False), (1, self.KEYCLOAK))
+
+
 class TestCliPlacement(unittest.TestCase):
     def test_the_probe_gets_the_resolved_container_and_its_inner_jmap_url(self):
         keys = ("STALWART_CONTAINER", "STALWART_JMAP_URL")
