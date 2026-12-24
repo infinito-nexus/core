@@ -27,6 +27,7 @@ schema_dir=/www/fusiondirectory/contrib/openldap
 aclroles="ou=aclroles,${base}"
 admin_role_dn="cn=admin,${aclroles}"
 user_manager_role_dn="cn=user-manager,${aclroles}"
+user_list_role_dn="cn=user-list,${aclroles}"
 self_service_role_dn="cn=self-service,${aclroles}"
 config_dn="cn=config,ou=fusiondirectory,${base}"
 
@@ -200,6 +201,7 @@ LDIF
 
 add_role "$admin_role_dn" admin "Gives all rights on all objects" "0:all;cmdrw"
 add_role "$user_manager_role_dn" user-manager "Gives all rights on users in the given branch" "0:user/user;cmdrw,user/posixAccount;cmdrw"
+add_role "$user_list_role_dn" user-list "Shows the list of users in the given branch" "0:user/user;r"
 add_role "$self_service_role_dn" self-service "Allows users to edit their own information" "0:user/user;srw,user/posixAccount;srw"
 
 revoke_stale
@@ -213,6 +215,7 @@ manageable_users="(&(objectClass=inetOrgPerson)(!(entryDN=$(filter_escape "$FD_A
 grant "$admin_role_dn" "$FD_ADMIN_DN" subtree
 grant "$admin_role_dn" "$FD_ADMINISTRATOR_GROUP_DN" subtree
 grant "$user_manager_role_dn" "$FD_USER_MANAGER_GROUP_DN" subtree "$manageable_users"
+grant "$user_list_role_dn" "$FD_USER_MANAGER_GROUP_DN" base
 grant "$self_service_role_dn" "$FD_SELF_SERVICE_GROUP_DN" subtree
 
 add_absent "ou=fusiondirectory,${base}" <<LDIF
@@ -261,6 +264,7 @@ LDIF
 
 reconcile "$config_dn" fdLoginMethod "$FD_LOGIN_METHOD"
 reconcile "$config_dn" fdHttpHeaderAuthHeaderName "$FD_HTTP_HEADER_NAME"
+reconcile "$config_dn" fdAclTargetFilterLimit 0
 
 add_absent "ou=locks,ou=fusiondirectory,${base}" <<LDIF
 dn: ou=locks,ou=fusiondirectory,${base}

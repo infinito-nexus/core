@@ -13,6 +13,7 @@ BASE = "dc=example,dc=test"
 ACLROLES = f"ou=aclroles,{BASE}"
 ADMIN_ROLE = f"cn=admin,{ACLROLES}"
 USER_MANAGER_ROLE = f"cn=user-manager,{ACLROLES}"
+USER_LIST_ROLE = f"cn=user-list,{ACLROLES}"
 SELF_SERVICE_ROLE = f"cn=self-service,{ACLROLES}"
 OLD_ADMIN = f"uid=platform_administrator,ou=users,{BASE}"
 NEW_ADMIN = f"uid=platformadmin,ou=users,{BASE}"
@@ -350,6 +351,15 @@ class TestBootstrap(unittest.TestCase):
         )
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, ADMIN_GROUP, NEW_ADMIN))
         self.assertTrue(_covers(self.acl, ADMIN_ROLE, NEW_ADMIN, NEW_ADMIN))
+
+    def test_user_manager_opens_the_user_list_and_gains_no_right_on_an_entry(self):
+        self._converged()
+        self.assertTrue(_covers(self.acl, USER_LIST_ROLE, USER_MANAGER_GROUP, BASE))
+        for person in (USERS, BIBER, NEW_ADMIN, ADMIN_MEMBER):
+            with self.subTest(person=person):
+                self.assertFalse(
+                    _covers(self.acl, USER_LIST_ROLE, USER_MANAGER_GROUP, person)
+                )
 
     def test_an_unfiltered_user_manager_grant_is_replaced_not_kept(self):
         legacy = _acl(8, USER_MANAGER_ROLE, USER_MANAGER_GROUP)
