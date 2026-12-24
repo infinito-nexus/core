@@ -54,22 +54,6 @@
   path: /opt/compose/gitlab/*/gitlab.yml
   line: '^(-\s+address: 0\.0\.0\.0|\+\s+address: localhost)$'
   reason: The Sidekiq health server listens on loopback only, where its one client, the container's healthcheck, connects.
-- kind: bind
-  path: /opt/compose/*/.env/env
-  line: '^\+(API_HOST|BROKER_HOST|TRANSLATE_HOST|TOR_SMTP_LISTEN_HOST)=0\.0\.0\.0$'
-  reason: The listener reads its address from the render instead of its code, which held the same 0.0.0.0.
-- kind: bind
-  path: /opt/compose/tor-smtp/tor_smtp_gateway.py
-  line: '^-(LISTEN_HOST = os\.environ\.get\("TOR_SMTP_LISTEN_HOST", "0\.0\.0\.0"\)  # noqa: S104 .*|# nocheck: environ-get-default .*)$'
-  reason: The gateway's own 0.0.0.0 default goes, since the render now supplies TOR_SMTP_LISTEN_HOST.
-- kind: bind
-  path: /opt/compose/tor-smtp/tor_smtp_gateway.py
-  line: '^\+LISTEN_HOST = os\.environ\["TOR_SMTP_LISTEN_HOST"\]$'
-  reason: The gateway requires the bind address from the render, which holds the 0.0.0.0 its default held.
-- kind: bind
-  path: /opt/compose/tor-smtp/tor_smtp_gateway.py
-  line: '^[-+](Environment \(compose supplies the first (four|five|six) from the role config; the last( two)?|carr(y|ies) (operational defaults|an operational default)\):|\s+TOR_SMTP_LISTEN_HOST\s+bind address .*|\s+both families)$'
-  reason: The gateway's docstring lists TOR_SMTP_LISTEN_HOST among the variables compose supplies.
 - kind: redeploy
   path: /run/svc-storage-nfs-client/probe/.svc-storage-nfs-client-probe.*
   line: '^[-+]probed-at=\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$'
@@ -86,19 +70,7 @@
   path: /opt/compose/*/compose.yml
   line: '^[-+]\s+name: \w+_[0-9a-f]{8}$'
   reason: Swarm names a config by the hash of its file, so the name changes with the file, also through the credential rotation before the update pass.
-- kind: bind
-  path: /opt/compose/dashboard/compose.yml
-  line: '^\+\s+(env_file:|- /opt/compose/dashboard/\.env/env)$'
-  reason: The dashboard reads FLASK_HOST from its env file instead of its image; on an IPv4-only network the render holds the image's 0.0.0.0.
-- kind: bind
-  path: /opt/compose/*/.env/env
-  line: '^\+BRIDGY_BIND=0\.0\.0\.0:\d+$'
-  reason: gunicorn reads its bind from the render instead of the image, which held the same 0.0.0.0 and port.
-- kind: bind
-  path: /opt/compose/*/compose.yml
-  line: '^\+\s+ADAPTER_HOST: "0\.0\.0\.0"$'
-  reason: The MCP adapter reads its address from the render instead of its code, which held the same 0.0.0.0.
-- kind: bind
-  path: /opt/compose/funkwhale/*/nginx.conf
-  line: '^(-\s+listen\s{6}80;|\+\s+listen 80;)$'
-  reason: The IPv4 listen renders from bind_any without the alignment padding; nginx ignores the whitespace.
+- kind: comment
+  path: /opt/compose/tor-smtp/tor_smtp_gateway.py
+  line: '^[-+]# nocheck: environ-get-default  templates/env\.j2 .*TOR_SMTP_LISTEN_HOST.*$'
+  reason: The comment names the networks on which the render sets the bind address; the code stays the same.
