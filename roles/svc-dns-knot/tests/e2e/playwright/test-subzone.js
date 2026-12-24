@@ -7,7 +7,7 @@ const RRSIG = 46;
 
 /**
  * Args:
- *   raw: the KNOT_SERVERS value as the container sees it, still dotenv-quoted.
+ *   raw: the KNOT_SERVERS or KNOT_SERVER_IPV6 value as the container sees it, still dotenv-quoted.
  *
  * Returns:
  *   One { host, port } per comma-separated host:port entry.
@@ -27,6 +27,7 @@ if (!zone) {
   throw new Error("KNOT_ZONE must be set by the role's playwright.env");
 }
 const servers = knotServers(process.env.KNOT_SERVERS);
+const ipv6Servers = knotServers(process.env.KNOT_SERVER_IPV6);
 
 function question(name, type) {
   const header = Buffer.from([0x4b, 0x6e, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01]);
@@ -114,7 +115,7 @@ async function canary(server) {
 
 test("dns: every server answers the subzone signed", async () => {
   expect(servers.length, "KNOT_SERVERS must name the primary").toBeGreaterThan(0);
-  for (const server of servers) {
+  for (const server of [...servers, ...ipv6Servers]) {
     await canary(server);
   }
 });
