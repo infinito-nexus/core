@@ -91,6 +91,22 @@ class TestNfsHelpers(unittest.TestCase):
             "1.2.3.4:/srv/nfs/infinito-state",
         )
 
+    def test_client_src_puts_an_ipv6_server_in_brackets(self):
+        self.assertEqual(
+            client_src("fd00:db8::2", 4, "kernel", "/srv/nfs/infinito-state"),
+            "[fd00:db8::2]:/",
+        )
+        self.assertEqual(
+            client_src("fd00:db8::2", 4, "ganesha", "/srv/nfs/infinito-state"),
+            "[fd00:db8::2]:/srv/nfs/infinito-state",
+        )
+
+    def test_client_src_keeps_a_host_name(self):
+        self.assertEqual(
+            client_src("nas.example.org", 4, "kernel", "/srv/nfs/infinito-state"),
+            "nas.example.org:/",
+        )
+
     def test_volume_dir_is_the_pinned_name(self):
         self.assertEqual(
             volume_dir("whiteboard_tmp", {"name": "nextcloud_whiteboard_tmp"}),
