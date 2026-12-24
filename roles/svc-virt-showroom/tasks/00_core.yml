@@ -105,7 +105,7 @@
     system_service_state: started
     system_service_tpl_after: docker.service
     system_service_tpl_wanted_by: docker.service
-    system_service_tpl_exec_start: "{{ system_service_script_exec }} {{ SHOWROOM_BRIDGE }}"
+    system_service_tpl_exec_start: "{{ system_service_script_exec }} {{ SHOWROOM_FORWARD_ARGS | join(' ') }}"
 
 - name: "🔍 Read the instances of every project"
   ansible.builtin.command: incus list --all-projects --format json
