@@ -3,4 +3,6 @@ meshes: []
 local:
   index: 77
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/NousResearch/hermes-agent/issues/175493
+  pr: https://github.com/NousResearch/hermes-agent/pull/73849
