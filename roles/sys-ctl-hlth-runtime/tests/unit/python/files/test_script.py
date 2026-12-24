@@ -2546,6 +2546,32 @@ class TestCommands(TestCase):
                 self.assertEqual(self._option(engine, "--cpus", 20), "2.0")
                 self.assertEqual(self._option(engine, "--memory", 20), "4g")
 
+    def test_every_engine_collects_its_garbage_below_the_memory_cap(self):
+        for mem_limit, cap in (
+            ("4g", 4 * 2**30),
+            ("1.5G", 1.5 * 2**30),
+            ("512m", 2**29),
+        ):
+            layout = dataclasses.replace(self.layout, mem_limit=mem_limit)
+            for engine in ("trivy", "grype", "osv", "syft"):
+                with self.subTest(engine=engine, mem_limit=mem_limit):
+                    argv = SCRIPT.run_argv(
+                        layout,
+                        engine,
+                        f"{engine}:1",
+                        [],
+                        target=self.host,
+                        extra_env={},
+                        scratch="tmp-x",
+                    )
+                    (soft,) = [
+                        int(entry.removeprefix("GOMEMLIMIT="))
+                        for entry in argv
+                        if entry.startswith("GOMEMLIMIT=")
+                    ]
+                    self.assertLess(cap / 2, soft)
+                    self.assertLess(soft, cap)
+
     def test_the_cpu_cap_never_exceeds_the_cpus_of_the_node(self):
         self.assertEqual(self._option("syft", "--cpus", 1), "1")
 
@@ -2569,6 +2595,10 @@ class TestCommands(TestCase):
                     )
                     self.assertFalse(absent & set(argv))
                     self.assertLessEqual({"--cpus", "--memory"} - absent, set(argv))
+                    self.assertEqual(
+                        any(entry.startswith("GOMEMLIMIT=") for entry in argv),
+                        mem_limit is not None,
+                    )
 
     def test_the_grype_database_update_writes_its_listing_to_its_scratch(self):
         (step,) = SCRIPT.db_steps("grype", self.layout, "grype:1")

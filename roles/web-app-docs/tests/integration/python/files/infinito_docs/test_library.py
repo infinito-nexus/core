@@ -341,6 +341,81 @@ class TestClone(LibraryFixture):
         self.assertEqual(shelf.refs()[0], _git(self.repo, "rev-parse", "HEAD"))
         self.assertFalse(shelf.mirror.with_name("repo.git.partial").exists())
 
+    def test_the_mirror_takes_the_default_branch_and_every_tag_alone(self) -> None:
+        _git(self.repo, "checkout", "-q", "-b", "hotfix", "v1.0.0")
+        _commit(self.repo, "patch", "v1.0.1")
+        _git(self.repo, "update-ref", "refs/pull/1/head", "HEAD")
+        _git(self.repo, "checkout", "-q", "main")
+        fresh, full = (
+            library.Library(
+                str(self.repo), self.data / name, 1, self.package, self.data / "none"
+            )
+            for name in ("fresh", "full")
+        )
+        _git(self.data, "clone", "-q", "--mirror", str(self.repo), str(full.mirror))
+
+        for taken in (fresh, full, self.library):
+            taken.fetch()
+            with self.subTest(mirror=str(taken.mirror)):
+                self.assertEqual(
+                    _git(
+                        taken.mirror, "for-each-ref", "--format=%(refname)"
+                    ).splitlines(),
+                    [
+                        "refs/heads/main",
+                        "refs/tags/latest",
+                        "refs/tags/v0.7.0-test",
+                        "refs/tags/v1.0.0",
+                        "refs/tags/v1.0.1",
+                        "refs/tags/v1.2.0",
+                    ],
+                )
+
+    def test_the_mirror_follows_a_renamed_default_branch(self) -> None:
+        _git(self.repo, "branch", "-m", "main", "trunk")
+        _commit(self.repo, "four", "v1.3.0")
+
+        self.library.fetch()
+
+        self.assertEqual(self.library.refs()[0], _git(self.repo, "rev-parse", "HEAD"))
+        self.assertEqual(self.library.versions()[:2], ["latest", "v1.3.0"])
+        self.assertEqual(
+            _git(
+                self.library.mirror, "for-each-ref", "--format=%(refname)", "refs/heads"
+            ),
+            "refs/heads/trunk",
+        )
+
+    def test_an_origin_without_a_default_branch_leaves_the_mirror_alone(self) -> None:
+        before = self.library.refs()
+        _git(self.repo, "symbolic-ref", "HEAD", "refs/heads/gone")
+
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.library.fetch()
+
+        self.assertEqual(self.library.refs(), before)
+
+    def test_a_clone_without_its_tags_is_not_published(self) -> None:
+        shelf = library.Library(
+            str(self.repo), self.data / "fresh", 1, self.package, self.data / "none"
+        )
+        real_run = subprocess.run
+
+        def run(argv, *args, **kwargs):
+            if "fetch" in argv:
+                raise subprocess.TimeoutExpired(argv, library.GIT_TIMEOUT_SECONDS)
+            return real_run(argv, *args, **kwargs)
+
+        with (
+            patch.object(subprocess, "run", run),
+            self.assertRaises(subprocess.TimeoutExpired),
+        ):
+            shelf.fetch()
+
+        self.assertEqual(shelf.refs(), ("", []))
+        shelf.fetch()
+        self.assertEqual(shelf.versions(), ["latest", "v1.2.0", "v1.0.0"])
+
     def test_a_healthy_mirror_survives_a_re_clone_that_times_out(self) -> None:
         shelf = library.Library(
             str(self.repo), self.data / "fresh", 1, self.package, self.data / "none"
