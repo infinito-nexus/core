@@ -1,6 +1,8 @@
 {% include 'roles/web-app-erpnext/templates/env.j2' %}
 
+{% if ':' in lookup('bind_any', application_id) %}
 NGINX_LISTEN_PORT={{ query('bind_any', application_id, ERPNEXT_FRONTEND_PORT, families=True) | join('; listen ') }}
+{% endif %}
 BACKEND=backend:{{ ERPNEXT_BACKEND_PORT }}
 SOCKETIO=websocket:{{ ERPNEXT_WEBSOCKET_PORT }}
 FRAPPE_SITE_NAME_HEADER={{ ERPNEXT_SITE_NAME }}
