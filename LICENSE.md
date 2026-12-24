@@ -16,14 +16,19 @@ Additional Use Grant: You may make production use of the Licensed Work if all of
    3. a legal person recognised as pursuing tax-privileged non-profit purposes under sections 51 to 68 of the German Fiscal Code (Abgabenordnung) or holding an equivalent status under the law of its seat, with fewer than 250 annual work units measured as in Article 5 of that Annex, that does not act against the charter in the file [`.github/CHARTER.md`](.github/CHARTER.md) contained in this version of the Licensed Work;
    4. a public or state-recognised school or institution of higher education, using the Licensed Work for teaching, research or its own administration, that does not act against the charter in the file [`.github/CHARTER.md`](.github/CHARTER.md) contained in this version of the Licensed Work.
 2. You use the Licensed Work for your own purposes, including your members, employees, pupils, students and beneficiaries.
-3. You operate the Licensed Work yourself, through your own employees, members or volunteers. Operation by a third party on your behalf is not covered by this grant.
+3. You operate the Licensed Work yourself, only through your own staff. Your own staff are:
+   1. you yourself, if you are a natural person; otherwise the members of your management or board;
+   2. persons employed by you, or by the public body that maintains or staffs you, including civil servants and trainees;
+   3. if you meet condition 1.1, 1.3 or 1.4: also your members, volunteers, relatives and friends who help you without pay; an allowance for voluntary work and the refund of expenses do not count as pay.
+
+   Operation by a third party on your behalf is not covered by this grant. For the operation of the Licensed Work, everyone else is a third party, and so is anyone who does it as part of a business other than yours or is paid for it by someone other than you or that public body. Freelancers, external service providers and workers hired out by an agency are therefore third parties, even if they are also your member or volunteer.
 4. You do not offer the Licensed Work, or a service based on it, to third parties.
 
-In these conditions, a third party is any natural or legal person other than you and your members, employees, pupils, students and beneficiaries. To operate the Licensed Work means to install, configure, update and run it. Renting servers, virtual machines, storage or network capacity from a provider is not operation by a third party, as long as only you and your own employees, members or volunteers operate the Licensed Work on them.
+For all other purposes of these conditions, a third party is any natural or legal person other than you and your members, employees, pupils, students and beneficiaries. To operate the Licensed Work means to install, configure, update and run it. Renting servers, virtual machines, storage or network capacity from a provider is not operation by a third party, as long as only you and your own staff operate the Licensed Work on them.
 
 In addition, some parts of the Licensed Work install files into a deployed application to extend it, such as plugins, add-ons, hooks or initializers that the application loads into its own process. Where the licence of that application requires such an extension to be licensed under it or under a compatible licence, those files are additionally licensed under the licence of that application, for that combination only. This grant does not extend to any other part of the Licensed Work.
 
-Change Date: 2030-12-21
+Change Date: 2030-12-24
 
 Change License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
