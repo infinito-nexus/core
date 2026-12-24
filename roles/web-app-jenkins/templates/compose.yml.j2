@@ -40,7 +40,6 @@
       ADAPTER_CONTRACT: {{ JENKINS_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       {{ adapter_clients() }}
       ADAPTER_PORT: "{{ JENKINS_MCP_PORT }}"
-      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_AUTH_HEADER: {{ JENKINS_MCP_UPSTREAM_AUTH_HEADER | to_json }}
       ADAPTER_UPSTREAM_AUTH_FORMAT: {{ JENKINS_MCP_UPSTREAM_AUTH_FORMAT | to_json }}
     expose:
