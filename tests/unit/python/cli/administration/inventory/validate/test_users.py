@@ -46,11 +46,24 @@ class TestCompareUserKeys(unittest.TestCase):
         users = {"web-app-semaphore-breakglass": {"password": "secret"}}
         buf = io.StringIO()
         with redirect_stderr(buf):
-            result = compare_user_keys(users, {"alice": {}}, "src")
+            result = compare_user_keys(users, {"alice": {}}, "inv/host_vars/server.yml")
         self.assertEqual(len(result), 1)
         self.assertIn("breakglass-admin", result[0])
         self.assertIn("inventory provision", result[0])
         self.assertNotIn("secret", result[0])
+
+    def test_a_file_the_migration_does_not_read_gets_no_command(self):
+        users = {"web-app-semaphore-breakglass": {"password": "secret"}}
+        for source in (
+            "inv/group_vars/all.yml",
+            "inv/host_vars/server/users.yml",
+            "inv/devices.yml",
+        ):
+            with self.subTest(source=source):
+                (error,) = compare_user_keys(users, {}, source)
+                self.assertIn("'breakglass-admin'", error)
+                self.assertIn("by hand", error)
+                self.assertNotIn("inventory provision", error)
 
     def test_an_unrelated_unknown_key_stays_a_warning(self):
         buf = io.StringIO()

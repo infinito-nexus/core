@@ -159,7 +159,6 @@ class LookupModule(LookupBase):
             _dir_spec(data_paused_pages_dir, "0755"),
             _dir_spec(data_health_dir, "0755"),
             _dir_spec(cache_general_dir, "0700"),
-            _dir_spec(cache_image_dir, "0700"),
         ]
 
         resolved: dict[str, Any] = {

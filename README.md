@@ -219,6 +219,7 @@ Every invokable role in the tested lifecycle envelope, with its upstream homepag
 - [Installation Guide](docs/administration/installation.md) for local CLI installation, Docker execution, and source builds.
 - [Deploy Guide](docs/administration/deploy.md) for inventory creation, full deploys, and redeploy flows.
 - [CI & Self-Hosted Runners](docs/administration/ci-runners.md) for the test gate and adding your own hardware to the CI pool.
+- [NIS 2](docs/administration/nis2.md) and [ISO 27001 with IT-Grundschutz](docs/administration/iso27001.md) for preparing an audit.
 
 ## Contributing 🔨
 

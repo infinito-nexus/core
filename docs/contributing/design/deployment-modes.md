@@ -11,11 +11,10 @@ backend is additive, not a rewrite.
 compose → swarm → kubernetes
 ```
 
-- **compose** is the default. Single host, local docker volumes, no
-  cluster awareness. Every role works in this mode unchanged.
-- **swarm** (v1) is opt-in per host via Ansible group membership.
-  Adds: multi-host cluster, overlay networks, NFS-backed shared
-  volumes, rolling updates, placement constraints.
+- **compose** is the default.
+  Every host on its own, local docker volumes, no cluster awareness.
+- **swarm** (v1) applies as soon as the group `svc-swarm-node` holds more than one host.
+  Adds: multi-host cluster, overlay networks, shared volumes on NFS when `storage.backend` is `nfs`, rolling updates, placement constraints.
 - **kubernetes** (future) is reserved as a third render backend
   consuming the same per-role inputs.
 
@@ -25,38 +24,33 @@ volumes, networks). It MUST NOT require touching every role.
 
 ## Mode selection trigger
 
-The trigger is **group membership**, not a per-role flag.
+The trigger is the **number of hosts in the inventory group `svc-swarm-node`**, not a per-role flag.
 
-| Host's `group_names` contains      | Resolved `DEPLOYMENT_MODE` |
-| ---------------------------------- | -------------------------- |
-| `svc-swarm-node`            | `swarm`                    |
-| anything else                      | `compose`                  |
+| Hosts in `svc-swarm-node` | Resolved `DEPLOYMENT_MODE` |
+| ------------------------- | -------------------------- |
+| none or one               | `compose`                  |
+| more than one             | `swarm`                    |
 
-`DEPLOYMENT_MODE` is defined at a single point of truth in
-[group_vars/all/18_swarm.yml](../../../group_vars/all/18_swarm.yml) as
-`{{ 'swarm' if 'svc-swarm-node' in group_names else 'compose' }}`.
+[18_swarm.yml](../../../group_vars/all/18_swarm.yml) defines `DEPLOYMENT_MODE` by this count.
+The count covers the whole inventory, so every host resolves the same mode, also a host outside the group.
+With a single host in the group, the role `svc-swarm-node` bootstraps no cluster and the host deploys with compose.
 
 Refinements:
 
-- **Per-role opt-OUT** on a swarm host: a role MAY override
-  `DEPLOYMENT_MODE: compose` in its `vars/main.yml` to stay on the
-  compose path even when the host is in `svc-swarm-node`. Role vars
-  win over `group_vars/all` by Ansible precedence.
-- **Per-role opt-IN** on a non-swarm host: explicitly rejected. Swarm
-  mode is exclusively triggered by group membership. The per-role
-  `DEPLOYMENT_MODE` override only opts OUT on a swarm host, never opts
-  IN on a non-swarm host.
+- **Per-role opt-OUT** of a swarm: a role MAY set `compose_mode_force: compose` in its `vars/main.yml` to stay on the compose path, as [web-app-bigbluebutton](../../../roles/web-app-bigbluebutton/vars/main.yml) does.
+  The value wins over `DEPLOYMENT_MODE` for that role.
+- **No per-role opt-IN**: `compose_mode_force: swarm` bootstraps no cluster.
+  Under `DEPLOYMENT_MODE: compose` the stack of such a role has nowhere to run.
 
 ## Manager identification
 
-Among the hosts in `svc-swarm-node`, the cluster manager is identified
-by additional membership in `svc-swarm-manager`. v1 scope:
-exactly ONE host. Workers are derived as
-`svc-swarm-node − svc-swarm-manager` — no duplicated list in
-`group_vars`.
+The cluster managers are the hosts of `svc-swarm-node` that are also in `svc-swarm-manager`.
+The first host of `svc-swarm-manager` initialises the cluster, and every further one joins it as a manager.
+Every host of `svc-swarm-node` outside `svc-swarm-manager` joins as a worker, so `group_vars` holds no list of workers.
 
-A deploy with zero or more than one manager fails at
-inventory-validation time, never at runtime.
+The bootstrap in [svc-swarm-node](../../../roles/svc-swarm-node/) fails when `svc-swarm-manager` is empty or names a host that is missing from `svc-swarm-node`.
+The inventory validator finds neither mistake, so the error appears during the deploy.
+A deployment that plans WireGuard meshes with `cli.administration.inventory.mesh` MUST NOT have more than one host in `svc-swarm-manager`, because the planner refuses it.
 
 ## Reverse proxy under swarm
 
@@ -73,11 +67,10 @@ no equivalent in Traefik without a non-trivial Yaegi-plugin port.
 Traefik migration is tracked as a Future Extension once edge-HA
 becomes worth the porting effort.
 
-Upstream resolution under swarm goes through the overlay network via
-the `tasks.<service>` DNS form, returning every healthy task IP. The
-per-app `upstream` block stays under openresty's control, so
-HTTP-aware load balancing (`proxy_next_upstream`, future weighting,
-future sticky sessions) is uniform across both modes.
+The upstream of a role deployed as a Swarm stack goes through the overlay network.
+openresty resolves the service name, `<entity>:<port>` or `<entity>_<service>:<port>`, at request time.
+The name leads to the virtual IP of the Swarm service, which spreads the connections over its tasks.
+A role that stays on compose or sets `force_bridge` is reached on its local port instead.
 
 ## Volume model
 
@@ -131,13 +124,13 @@ and rollback granularity across unrelated apps.
 
 | Capability            | v1                                            | Future                                    |
 | --------------------- | --------------------------------------------- | ----------------------------------------- |
-| Cluster managers      | Single                                        | Raft-quorum HA (3+)                       |
+| Cluster managers      | One or more, Raft-quorum HA from three        | -                                         |
 | Edge proxy            | openresty pinned to manager (single replica)  | Traefik / multi-replica edge HA           |
 | CI runner             | GitHub-hosted DinD                            | Self-hosted via `svc-runner` (014)        |
-| NFS for databases     | Out of scope (DB stays local + pinned)        | Per-engine NFS-tuning requirement         |
-| Secrets               | env-file (existing)                           | `docker secret` (Raft-encrypted)          |
-| Volume migration      | Greenfield (manual rsync documented)          | Automated migration                       |
-| LB strategy           | Round-robin via `tasks.<service>` upstream    | Weighted / sticky / active healthchecks   |
+| NFS for databases     | Out of scope (central DB local + pinned)      | Per-engine NFS-tuning requirement         |
+| Secrets               | env-file, `docker secret` where a role asks   | `docker secret` for every role            |
+| Volume migration      | Greenfield, no migration steps                | Automated migration                       |
+| LB strategy           | Virtual IP of the Swarm service               | Weighted / sticky / active healthchecks   |
 | Kubernetes backend    | Out of scope                                  | Third render backend (additive)           |
 
 ## See also
