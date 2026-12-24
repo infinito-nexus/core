@@ -1,0 +1,7 @@
+---
+enabled: "{{ (lookup('config', 'web-app-drupal', 'services.sso.enabled') | bool) and (lookup('config', 'web-app-drupal', 'services.drupal.login.method.sso.enabled') | bool) }}"
+required: false
+mechanism: module
+source: upstream
+bridges:
+  - sso

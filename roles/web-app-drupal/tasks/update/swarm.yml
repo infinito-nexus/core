@@ -1,0 +1,15 @@
+---
+- name: "▶️ Start the own database of {{ application_id }}, which a pause has stopped"
+  ansible.builtin.command: container service scale {{ (lookup('database', application_id, 'service_name') ~ '=1') | quote }}
+  changed_when: false
+  when: lookup('database', application_id, 'local') | bool
+
+- name: "⚙️ Run '{{ drupal_command }}' for {{ application_id }}"
+  ansible.builtin.command: >-
+    container run --rm
+    --env-file {{ lookup('container', application_id, 'files.env') | quote }}
+    --network {{ lookup('database', application_id, 'network') | quote }}
+    --volume {{ DRUPAL_UPLOAD_MOUNT | quote }}
+    {{ DRUPAL_UPDATE_ARGS }} {{ DRUPAL_IMAGE | quote }} infinito-drupal {{ drupal_command }}
+  register: drupal_answer
+  changed_when: drupal_answer.stdout_lines | last == 'updated'

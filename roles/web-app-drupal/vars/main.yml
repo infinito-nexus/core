@@ -1,0 +1,121 @@
+---
+application_id: "web-app-drupal"
+entity_name: "{{ application_id | entity_name }}"
+
+DRUPAL_VERSION: "{{ lookup('config', application_id, 'services.drupal.version') }}"
+DRUPAL_BASE_IMAGE: "{{ lookup('config', application_id, 'services.drupal.image') }}"
+DRUPAL_PHPREDIS_VERSION: "{{ lookup('config', application_id, 'services.drupal.phpredis_version') }}"
+DRUPAL_IMAGE_FILES: "{{ lookup('pipe', 'cd ' ~ ([application_id | abs_role_path_by_application_id, 'files'] | path_join | quote) ~ ' && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum') }}"
+DRUPAL_IMAGE_TAG: "{{ DRUPAL_VERSION }}-{{ ((DRUPAL_IMAGE_FILES ~ DRUPAL_PHPREDIS_VERSION) | hash('sha256'))[:12] }}"
+DRUPAL_IMAGE: "{{ lookup('image', application_id, 'drupal', version=DRUPAL_IMAGE_TAG) }}"
+DRUPAL_CONTAINER: "{{ lookup('config', application_id, 'services.drupal.name') }}"
+DRUPAL_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
+DRUPAL_SERVICE: "{{ lookup('container_service', application_id, entity_name) }}"
+DRUPAL_REPLICAS: "{{ groups[application_id] | length }}"
+DRUPAL_WEB_USER: "{{ lookup('users', 'www-data').username }}"
+DRUPAL_WEB_UID: "{{ lookup('users', 'www-data').uid }}"
+
+DRUPAL_UPDATE_DIR: "{{ [lookup('container', application_id, 'directories.volumes'), 'update'] | path_join }}"
+DRUPAL_UPDATE_DUMP: "{{ [DRUPAL_UPDATE_DIR, 'before-update.sql'] | path_join }}"
+DRUPAL_UPDATE_SECONDS: "{{ lookup('timeout', 3600) | int }}"
+DRUPAL_UPDATE_MOUNT: "/update"
+DRUPAL_UPDATE_ARGS: >-
+  --user {{ DRUPAL_WEB_USER | quote }} --env DRUPAL_REDIS={} --volume {{ (DRUPAL_UPDATE_DIR ~ ':' ~ DRUPAL_UPDATE_MOUNT) | quote }}
+
+DRUPAL_UPLOAD_CONFIG: "{{ [lookup('container', application_id, 'directories.instance'), 'php-upload.ini'] | path_join }}"
+DRUPAL_UPLOAD_MOUNT: "{{ DRUPAL_UPLOAD_CONFIG }}:{{ lookup('volume', application_id, 'php_upload').target }}:ro"
+DRUPAL_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.drupal.upload.max_size') }}"
+DRUPAL_PHP_MEMORY_LIMIT: "{{ lookup('service_memory_mb', application_id, entity_name, 0.25) }}M"
+
+DRUPAL_ADMINISTRATOR:
+  mail: "{{ lookup('users', 'platform_administrator').email }}"
+  name: "{{ lookup('users', 'platform_administrator').username }}"
+  password: "{{ lookup('users', 'platform_administrator').password }}"
+
+DRUPAL_LOGIN_SSO: "{{ lookup('config', application_id, 'addons.openid_connect.enabled') | bool }}"
+DRUPAL_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.drupal.login.method.native.enabled') | bool }}"
+DRUPAL_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.drupal.login.method.registration.enabled') | bool }}"
+
+DRUPAL_EMAIL: "{{ lookup('email', application_id) }}"
+DRUPAL_SITE_NAME: "{{ lookup('design', application_id).label }}"
+
+DRUPAL_DATABASE:
+  database: "{{ lookup('database', application_id, 'name') }}"
+  host: "{{ lookup('database', application_id, 'host') }}"
+  password: "{{ lookup('database', application_id, 'password') }}"
+  port: "{{ lookup('database', application_id, 'port') | string }}"
+  username: "{{ lookup('database', application_id, 'username') }}"
+
+DRUPAL_RBAC_GROUPS:
+  administrator: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
+  editor: "/{{ lookup('rbac_group_path', application_id=application_id, role='editor') }}"
+DRUPAL_SSO_POLICY:
+  administrator: "{{ DRUPAL_ADMINISTRATOR.name }}"
+  administratorGroup: "{{ DRUPAL_RBAC_GROUPS.administrator }}"
+  groupRoles: "{{ {DRUPAL_RBAC_GROUPS.administrator: 'administrator', DRUPAL_RBAC_GROUPS.editor: 'content_editor'} }}"
+  groupsClaim: "{{ RBAC.GROUP.CLAIM }}"
+  localForm: "{{ DRUPAL_LOGIN_NATIVE | bool }}"
+  loginLabel: "{{ OIDC.BUTTON_TEXT }}"
+  logoutUrl: "{{ OIDC.CLIENT.LOGOUT_URL }}"
+  usernameClaim: "{{ OIDC.ATTRIBUTES.USERNAME }}"
+DRUPAL_TOR_CLIENT:
+  http_client_config:
+    proxy: "{{ lookup('tor_socks_proxy') }}"
+DRUPAL_ISSUER_IS_ONION: "{{ (OIDC.CLIENT.ISSUER_URL | urlsplit('hostname') | network_of) == 'tor' }}"
+DRUPAL_SETTINGS: >-
+  {{ {
+       'hash_salt': lookup('config', application_id, 'secrets.credentials.hash_salt'),
+       'reverse_proxy_addresses': NETWORK_TRUSTED_PROXY_CIDRS,
+       'trusted_host_patterns': lookup('network_siblings', lookup('domain', application_id)) | map('regex_escape') | map('regex_replace', '^(.+)$', '^\1$') | list,
+     }
+     | combine({'infinito_sso': DRUPAL_SSO_POLICY} if DRUPAL_LOGIN_SSO | bool else {})
+     | combine(DRUPAL_TOR_CLIENT if (DRUPAL_LOGIN_SSO | bool) and (DRUPAL_ISSUER_IS_ONION | bool) else {}) }}
+
+DRUPAL_MAILER_SMTP:
+  host: "{{ DRUPAL_EMAIL.host }}"
+  options:
+    auto_tls: "{{ DRUPAL_EMAIL.tls | bool }}"
+  password: "{{ DRUPAL_EMAIL.password if DRUPAL_EMAIL.auth | bool else none }}"
+  port: "{{ DRUPAL_EMAIL.port | int }}"
+  scheme: "{{ 'smtps' if DRUPAL_EMAIL.tls | bool else 'smtp' }}"
+  user: "{{ DRUPAL_EMAIL.username if DRUPAL_EMAIL.auth | bool else none }}"
+DRUPAL_MAILER_OFF:
+  host: "null"
+  options: {}
+  password: null
+  port: null
+  scheme: "null"
+  user: null
+DRUPAL_CONFIG:
+  openid_connect.settings:
+    always_save_userinfo: true
+    connect_existing_users: false
+    override_registration_settings: true
+    user_login_display: "{{ 'hidden' if not DRUPAL_LOGIN_SSO | bool else 'below' if DRUPAL_LOGIN_NATIVE | bool else 'replace' }}"
+  openid_connect.settings.generic:
+    enabled: "{{ DRUPAL_LOGIN_SSO | bool }}"
+    settings:
+      authorization_endpoint: "{{ OIDC.CLIENT.AUTHORIZE_URL }}"
+      client_id: "{{ OIDC.CLIENT.ID }}"
+      client_secret: "{{ OIDC.CLIENT.SECRET }}"
+      prompt:
+        login: ""
+      token_endpoint: "{{ OIDC.CLIENT.TOKEN_URL }}"
+      userinfo_endpoint: "{{ OIDC.CLIENT.USER_INFO_URL }}"
+  system.mail:
+    interface:
+      default: symfony_mailer
+    mailer_dsn: "{{ DRUPAL_MAILER_SMTP if DRUPAL_EMAIL.enabled | bool else DRUPAL_MAILER_OFF }}"
+  system.site:
+    mail: "{{ DRUPAL_EMAIL['from'] }}"
+    name: "{{ DRUPAL_SITE_NAME }}"
+  user.settings:
+    register: "{{ 'visitors' if DRUPAL_LOGIN_REGISTRATION | bool else 'admin_only' }}"
+    verify_mail: "{{ DRUPAL_EMAIL.enabled | bool }}"
+DRUPAL_REDIS_ENGINE: "{{ lookup('engine', 'redis', application_id) }}"
+DRUPAL_REDIS:
+  connection:
+    host: "{{ DRUPAL_REDIS_ENGINE.host }}"
+    password: "{{ [DRUPAL_REDIS_ENGINE.username, DRUPAL_REDIS_ENGINE.password] if DRUPAL_REDIS_ENGINE.password | length > 0 else none }}"
+    port: "{{ DRUPAL_REDIS_ENGINE.port | int }}"
+  prefix: "{{ DRUPAL_REDIS_ENGINE.prefix }}"

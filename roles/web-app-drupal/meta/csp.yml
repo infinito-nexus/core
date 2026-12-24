@@ -1,0 +1,13 @@
+---
+flags:
+  script-src-elem:
+    unsafe-inline: false
+  script-src-attr:
+    unsafe-inline: false
+hashes:
+  script-src-elem: |2
+
+      if (localStorage.getItem('Drupal.navigation.sidebarExpanded') !== 'false' && (window.matchMedia('(min-width: 1024px)').matches)) {
+        document.documentElement.setAttribute('data-admin-toolbar', 'expanded');
+      }
+whitelist: {}

@@ -27,6 +27,7 @@ path-style, are listed at the end.
 | `web-app-odoo` | S3 `ir_attachment` / attachment-storage module |
 | `web-app-erpnext` | frappe S3 backups + file storage |
 | `web-app-joomla` | S3 storage plugin |
+| `web-app-drupal` | S3 file system module (e.g. `s3fs`) |
 
 ### Possible — upstream S3 support still to confirm
 

@@ -1,0 +1,10 @@
+{
+    "name": "infinito-nexus/drupal-infinito-sso",
+    "type": "drupal-custom-module",
+    "description": "Turns the groups of the platform sign-in into Drupal roles and ends the session at the provider on logout.",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "drupal/core": "^11",
+        "drupal/openid_connect": "^1.7"
+    }
+}

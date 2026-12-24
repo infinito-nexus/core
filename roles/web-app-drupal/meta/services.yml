@@ -1,0 +1,144 @@
+---
+# nocheck: garbage-collector-required - the cron of Drupal, which the standard recipe switches on, removes old sessions, logs and temporary files; the role sets none of its values
+# nocheck: seaweedfs-required - object storage not implemented for this role
+sso:
+  bond: 1
+  enabled: "{{ 'web-app-keycloak' in group_names }}"
+  shared: "{{ 'web-app-keycloak' in group_names }}"
+  flavor: oidc
+  profile:
+    languages: [en]
+    overwritten:
+      - administrator
+      - editor
+    marker: '#edit-roles-[\w-]+\[data-infinito-sso-locked\]'
+# nocheck: dynamic-flag
+javascript:
+  bond: 1
+  enabled: true
+  shared: true
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+email:
+  bond: 1
+  enabled: "{{ 'web-app-email' in group_names }}"
+  shared: "{{ 'web-app-email' in group_names }}"
+# nocheck: playwright-service-flag - DB engine, no Playwright surface
+mariadb:
+  bond: 1
+  enabled: true # nocheck: dynamic-flag
+  shared: "{{ 'svc-db-mariadb' in group_names }}"
+# nocheck: playwright-service-flag - cache engine, no Playwright surface
+redis:
+  bond: 1
+  backup:
+    disabled: true
+  enabled: true # nocheck: dynamic-flag
+  shared: "{{ 'svc-db-redis' in group_names }}"
+  cpus: "0.25"
+  mem_reservation: 128m
+  mem_limit: 256m
+  pids_limit: 256
+drupal:
+  healthcheck:
+    flavor: curl
+    path: user/login
+    hostname: "{{ lookup('domain', 'web-app-drupal') }}"
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  image: drupal
+  version: 11.5.1-php8.4-apache
+  custom: true
+  phpredis_version: 6.4.0
+  update:
+    - key: phpredis_version
+      type: http_regex
+      url: https://pecl.php.net/rest/r/redis/allreleases.xml
+      pattern: "<v>([0-9.]+)</v><s>stable</s>"
+  name: drupal
+  min_storage: 1GB
+  backup:
+    stop_required: false
+  upload:
+    max_size: 120M
+  login:
+    method:
+      sso:
+        enabled: "{{ lookup('login_method', 'web-app-drupal', 'sso') }}"
+      native:
+        enabled: "{{ lookup('login_method', 'web-app-drupal', 'native') }}"
+      registration:
+        enabled: "{{ lookup('login_method', 'web-app-drupal', 'registration') }}"
+  ports:
+    local:
+      http: 7954
+    internal:
+      http: 80
+  run_after:
+    - web-app-matomo
+    - web-app-keycloak
+    - web-app-email
+  lifecycle: alpha
+  cpus: "0.5"
+  mem_reservation: 256m
+  mem_limit: 1g
+  pids_limit: 512
+design:
+  bond: 1
+  enabled: "{{ 'web-svc-design' in group_names }}"
+  shared: "{{ 'web-svc-design' in group_names }}"
+  title: "{{ SOFTWARE_NAME }} Drupal - CMS"
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+
+# nocheck: playwright-service-flag
+# nocheck: variants-coverage - sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+tor:
+  bond: 0.5
+  enabled: "{{ 'svc-net-tor' in group_names }}"
+  shared: true # nocheck: dynamic-flag
+# nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
+container_backup: # nocheck: bond-baseline backup host joins outside the variant topology
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
+stack:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally (045 decision 3); no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true

@@ -16,7 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -901,6 +901,10 @@ msgctxt "rbac:web-app-erpnext:customer:description"
 msgid "ERPNext customer (portal access, can view own quotes/orders)"
 msgstr ""
 
+msgctxt "rbac:web-app-drupal:editor:description"
+msgid "Editor in Drupal, maps onto the built-in `content_editor` role and may write and publish content."
+msgstr ""
+
 msgctxt "rbac:web-app-joomla:editor:description"
 msgid "Editor in Joomla, maps onto the built-in `Editor` user group (id 4) and may edit every article in the frontend."
 msgstr ""
@@ -1696,6 +1700,10 @@ msgstr "Plateforme de communauté open-source pour collecter, voter sur et prior
 msgctxt "role:web-app-joomla:description"
 msgid "Open-source content management system for building websites, intranets, and online applications without writing code"
 msgstr "Système de gestion de contenu open-source pour la construction de sites web, de réseaux d'entreprise et d'applications en ligne sans écrire de code"
+
+msgctxt "role:web-app-drupal:description"
+msgid "Open-source content management system for the sites of larger organisations and public offices"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dsk-qbittorrent:description"

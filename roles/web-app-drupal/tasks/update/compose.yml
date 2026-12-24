@@ -1,0 +1,9 @@
+---
+# include-gated: when: IS_COMPOSE_MODE
+- name: "⚙️ Run '{{ drupal_command }}' for {{ application_id }}"
+  ansible.builtin.command: >-
+    compose run --rm --no-TTY {{ DRUPAL_UPDATE_ARGS }} drupal infinito-drupal {{ drupal_command }}
+  args:
+    chdir: "{{ lookup('container', application_id, 'directories.instance') }}"
+  register: drupal_answer
+  changed_when: drupal_answer.stdout_lines | last == 'updated'

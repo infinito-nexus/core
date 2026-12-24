@@ -1,0 +1,7 @@
+name: Infinito SSO
+type: module
+description: Turns the groups of the platform sign-in into Drupal roles and ends the session at the provider on logout.
+package: Infinito.Nexus
+core_version_requirement: ^11
+dependencies:
+  - openid_connect:openid_connect

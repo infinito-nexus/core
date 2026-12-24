@@ -1,0 +1,13 @@
+_meta:
+  version: '1.0'
+  entity_type: menu_link_content
+  uuid: 1f6f0c53-7a0e-4a35-9d3b-64f0f6a9c2d8
+  bundle: menu_link_content
+  default_langcode: en
+default:
+  title:
+    - value: Home
+  menu_name:
+    - value: main
+  link:
+    - uri: 'internal:/'

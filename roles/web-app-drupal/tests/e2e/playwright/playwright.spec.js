@@ -1,0 +1,9 @@
+require("./test-guest-persona");
+require("./test-biber-persona");
+require("./test-administrator-persona");
+require("./test-publish");
+require("./test-rbac-groups");
+require("./test-login-methods");
+require("./test-phone-menu");
+require("./test-sso-logout");
+require("./test-profile-lock");

@@ -1,0 +1,49 @@
+---
+- name: "⬆️ Run the database updates of {{ application_id }} while no visitor writes"
+  block:
+    - name: "⏹️ Stop the site of {{ application_id }}"
+      ansible.builtin.command: >-
+        container {{ 'service scale --detach ' ~ (DRUPAL_SERVICE | quote) ~ '=0' if IS_SWARM_MODE | bool else 'stop ' ~ (DRUPAL_SERVICE | quote) }}
+      changed_when: true
+      when: drupal_site_image.rc == 0
+      notify:
+        - compose-build
+        - compose-up
+
+    - name: "⏳ Wait until every replica of {{ application_id }} has ended"
+      ansible.builtin.command: container service ps --format {{ '{{.CurrentState}}' }} {{ DRUPAL_SERVICE | quote }}
+      register: drupal_replicas
+      changed_when: false
+      retries: 60
+      delay: 5
+      until: drupal_replicas.stdout_lines | reject('match', '(Complete|Shutdown|Failed|Rejected|Orphaned|Remove)\\b') | length == 0
+      when: IS_SWARM_MODE | bool
+
+    - name: "⬆️ Update the database of {{ application_id }} with the new image"
+      include_tasks: "{{ role_path }}/tasks/update/{{ DEPLOYMENT_MODE }}.yml"
+      vars:
+        drupal_command: "update {{ DRUPAL_UPDATE_MOUNT }} {{ DRUPAL_UPDATE_SECONDS }}"
+
+  rescue:
+    - name: "🔍 Look for a dump that was not brought back to {{ application_id }}" # nocheck: rescue-recovery - without a left dump the old database is back, so the old release can serve it again before the deploy ends red
+      ansible.builtin.stat:
+        path: "{{ DRUPAL_UPDATE_DUMP }}"
+      register: drupal_dump
+
+    - name: "↩️ Start the unchanged site of {{ application_id }} again"
+      ansible.builtin.command: >-
+        container {{ 'service scale --detach ' ~ (DRUPAL_SERVICE | quote) ~ '=' ~ DRUPAL_REPLICAS if IS_SWARM_MODE | bool else 'start ' ~ (DRUPAL_SERVICE | quote) }}
+      register: drupal_start
+      changed_when: drupal_start.rc == 0
+      failed_when: false
+      when: not drupal_dump.stat.exists
+
+    - name: "🛑 Report the failed update of {{ application_id }}"
+      ansible.builtin.fail:
+        msg: >-
+          '{{ ansible_failed_task.name }}' failed.
+          {% if drupal_dump.stat.exists %}The site stays off, because the old database is still in {{ DRUPAL_UPDATE_DUMP }}: bring it back with infinito-drupal restore.
+          {% elif drupal_start.rc == 0 %}The site runs unchanged on {{ drupal_site_image.stdout | trim }} again.
+          {% else %}The database is as it was before, but no old site was there to start again.
+          {% endif %}
+          The README of {{ application_id }} names the next steps.

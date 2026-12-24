@@ -1,0 +1,4 @@
+---
+canonical:
+  - drupal.cms.{{ DOMAIN_PRIMARY }}
+aliases: []

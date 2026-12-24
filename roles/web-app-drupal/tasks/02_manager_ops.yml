@@ -1,0 +1,27 @@
+---
+- name: "🔍 Resolve the node that holds '{{ DRUPAL_CONTAINER }}' and its local id"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: DRUPAL
+    resolve_compose_cid: "{{ DRUPAL_CONTAINER_ADDRESS }}"
+
+- name: "📦 Install the site of {{ application_id }} on an empty database"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver - runtime-resolved CID, delegated to the hosting node
+    container exec --user {{ DRUPAL_WEB_USER | quote }} {{ DRUPAL_LOCAL_CID | quote }}
+    infinito-drupal install {{ DRUPAL_SITE_NAME | quote }} {{ DRUPAL_EMAIL['from'] | quote }}
+  register: drupal_install
+  changed_when: drupal_install.stdout_lines | last == 'installed'
+  timeout: "{{ lookup('timeout', 1200) | int }}"
+  delegate_to: "{{ DRUPAL_HOST_NODE }}"
+
+- name: "👤 Converge the local administrator of {{ application_id }}"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver - runtime-resolved CID, delegated to the hosting node
+      container exec --interactive --user {{ DRUPAL_WEB_USER | quote }} {{ DRUPAL_LOCAL_CID | quote }}
+      drush php:script /opt/drupal/administrator.php
+    stdin: "{{ DRUPAL_ADMINISTRATOR | to_json }}"
+  register: drupal_administrator
+  changed_when: drupal_administrator.stdout_lines | last == 'changed'
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ DRUPAL_HOST_NODE }}"
