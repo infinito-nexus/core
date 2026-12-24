@@ -134,7 +134,6 @@
       ADAPTER_CONTRACT: {{ GITLAB_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       {{ adapter_clients() }}
       ADAPTER_PORT: "{{ GITLAB_MCP_PORT }}"
-      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
     expose:
       - "{{ GITLAB_MCP_PORT }}"
     {{ lookup('container_networks', own_network_only=True, provider_self_alias=False) | indent(4) }}
