@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
@@ -261,6 +262,27 @@ def handler(settings: Settings, lock: threading.Lock) -> type[BaseHTTPRequestHan
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    """
+    Args:
+        host: the bind address; one containing ``:`` binds an IPv6 socket that
+            accepts IPv4 as well, whatever ``net.ipv6.bindv6only`` holds.
+        port: the TCP port.
+        request_handler: the request handler class.
+    """
+
+    def __init__(
+        self, host: str, port: int, request_handler: type[BaseHTTPRequestHandler]
+    ) -> None:
+        self.address_family = socket.AF_INET6 if ":" in host else socket.AF_INET
+        super().__init__((host, port), request_handler)
+
+    def server_bind(self) -> None:
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def parse_settings(argv: list[str]) -> tuple[str, int, Settings]:
     """
     Args:
@@ -290,9 +312,7 @@ def parse_settings(argv: list[str]) -> tuple[str, int, Settings]:
 
 def main() -> None:
     host, port, settings = parse_settings(sys.argv[1:])
-    ThreadingHTTPServer(
-        (host, port), handler(settings, threading.Lock())
-    ).serve_forever()
+    Server(host, port, handler(settings, threading.Lock())).serve_forever()
 
 
 if __name__ == "__main__":
