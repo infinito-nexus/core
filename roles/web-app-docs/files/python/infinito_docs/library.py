@@ -251,7 +251,8 @@ class Library(Sites, Queue, Builder):
                 [
                     "git",
                     "clone",
-                    "--mirror",
+                    "--bare",
+                    "--single-branch",
                     "--quiet",
                     self.repository,
                     str(partial),
@@ -263,8 +264,15 @@ class Library(Sites, Queue, Builder):
             )
             shutil.rmtree(self.mirror, ignore_errors=True)
             partial.replace(self.mirror)
-        else:
-            self._git("remote", "update", "--prune")
+        branch = self._git("symbolic-ref", "HEAD").strip()
+        self._git(
+            "fetch",
+            "--quiet",
+            "--prune",
+            "origin",
+            f"+{branch}:{branch}",
+            "+refs/tags/*:refs/tags/*",
+        )
         self._forget_refs()
         self.request(LATEST, background=True)
         self._refresh_stale_sites()

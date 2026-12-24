@@ -1,12 +1,19 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
-const { assertCspResponseHeader, assertCspMetaParity, gotoOnion } = require("./personas");
+const {
+  assertCspResponseHeader,
+  assertCspMetaParity,
+  gotoOnion,
+  installCspViolationObserver,
+  readCspViolations,
+} = require("./personas");
 const { isServiceEnabled } = require("./service-gating");
 
 exports.register = function (shared) {
   test("guest: login serves CSP, refuses wrong and empty credentials, never reaches the desk", async ({ page }) => {
     test.setTimeout(resolveTimeout(90_000));
+    await installCspViolationObserver(page);
     const response = await shared.gotoLogin(page);
     expect(response, "Expected an OpenPost login response").toBeTruthy();
     expect(response.status(), "Expected the OpenPost login status to be < 400").toBeLessThan(400);
@@ -24,6 +31,11 @@ exports.register = function (shared) {
     await expect(page.getByRole("alert").or(page.locator('[role="status"], .text-destructive')).first(),
       "guest: wrong credentials must produce a visible error").toBeVisible({ timeout: resolveTimeout(30_000) });
     expect(shared.onLoginPage(page), "guest must remain on the login page after a rejected sign-in").toBe(true);
+    const blocked = await readCspViolations(page);
+    expect(
+      blocked.filter((violation) => violation.blockedURI === "eval"),
+      "guest: the OpenPost page must not try to run eval",
+    ).toEqual([]);
 
     await gotoOnion(page, `${shared.env.appBaseUrl}/settings`, { waitUntil: "domcontentloaded" });
     await expect
