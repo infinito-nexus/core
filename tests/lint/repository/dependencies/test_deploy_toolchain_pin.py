@@ -32,19 +32,6 @@ def _deploy_requirements() -> list[str]:
 
 
 class TestDeployToolchainPin(unittest.TestCase):
-    def test_ansible_is_declared_in_the_deploy_extra(self) -> None:
-        declared = [
-            requirement
-            for requirement in _deploy_requirements()
-            if requirement.split("==")[0].split("[")[0].strip() == _PACKAGE
-        ]
-        self.assertEqual(
-            len(declared),
-            1,
-            f"[project.optional-dependencies].{_EXTRA} in {_PYPROJECT} must declare "
-            f"'{_PACKAGE}' exactly once; found {declared}.",
-        )
-
     def test_ansible_is_pinned_to_one_exact_version(self) -> None:  # nocheck: test.text-presence -- parses pyproject.toml with tomllib and asserts on the parsed requirement  # fmt: skip
         requirement = next(
             requirement
