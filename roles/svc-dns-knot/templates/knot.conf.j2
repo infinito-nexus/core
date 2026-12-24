@@ -1,6 +1,6 @@
 server:
   rundir: "{{ KNOT_RUNDIR_TARGET }}"
-  listen: [ 0.0.0.0@53 ]
+  listen: [ {% for address in query('bind_any', application_id, families=True) %}{{ address }}@53{{ ', ' if not loop.last }}{% endfor %} ]
 
 log:
   - target: stdout
