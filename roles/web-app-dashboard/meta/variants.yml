@@ -19,7 +19,7 @@
     matomo:
       enabled: true
       shared: true
-    # variant-pin: web-app-keycloak#reciprocal
+    # variant-pin: web-app-keycloak#0
     sso:
       enabled: true
       shared: true

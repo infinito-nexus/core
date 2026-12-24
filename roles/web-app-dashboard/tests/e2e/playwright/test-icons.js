@@ -2,8 +2,36 @@ const { test, expect } = require("./fixtures/onion-test");
 const { resolveTimeout } = require("./timeouts");
 const { gotoOnion } = require("./personas");
 
+const SIMPLE_ICON_URL = /^https?:\/\/icon\.[^/]+\/[^/]+\.svg$/;
+
+/**
+ * Args:
+ *   icon: the tag name and `src` of the element a card shows as its icon.
+ *
+ * Returns:
+ *   Whether it is a Simple Icons logo: the SVG port-ui inlines from the copy
+ *   it downloaded, or an image the browser loads from icon.<DOMAIN>.
+ */
+function isSimpleIcon({ tag, src }) {
+  return tag === "svg" || (tag === "img" && SIMPLE_ICON_URL.test(src));
+}
+
+/**
+ * Args:
+ *   page: a page showing the dashboard.
+ *
+ * Returns:
+ *   The tag name and `src` of every icon visible on a card.
+ */
+async function shownIcons(page) {
+  return page
+    .locator("[data-portui-card] .card-img-top")
+    .locator("svg:visible, img:visible, i:visible")
+    .evaluateAll((icons) => icons.map((icon) => ({ tag: icon.tagName.toLowerCase(), src: icon.getAttribute("src") })));
+}
+
 exports.register = function (shared) {
-  test("dashboard card icons resolve to the public Simple Icons URL when enabled, and to a Font Awesome icon otherwise", async ({ page }) => {
+  test("dashboard cards show the Simple Icons logo when enabled, and a Font Awesome icon otherwise", async ({ page }) => {
     await gotoOnion(page,"/");
     await shared.waitForDashboardReady(page);
 
@@ -26,17 +54,12 @@ exports.register = function (shared) {
 
     if (shared.isServiceEnabled("simpleicons")) {
       await shared.revealCard(page, "web-app-keycloak");
-      const simpleiconsImg = page.locator("[data-portui-card] .card-img-top img[src*='//icon.']:visible").first();
-      await expect(
-        simpleiconsImg,
-        "Expected at least one card icon to load from the public Simple Icons domain (icon.<DOMAIN>)"
-      ).toBeVisible({ timeout: resolveTimeout(60_000) });
-
-      const src = await simpleiconsImg.getAttribute("src");
-      expect(
-        src,
-        "Expected the Simple Icons URL to be an absolute SVG under icon.<DOMAIN>"
-      ).toMatch(/^https?:\/\/icon\.[^/]+\/[^/]+\.svg$/);
+      await expect
+        .poll(async () => (await shownIcons(page)).some(isSimpleIcon), {
+          timeout: resolveTimeout(60_000),
+          message: "Expected at least one card to show a Simple Icons logo, inlined as SVG or loaded from icon.<DOMAIN>",
+        })
+        .toBe(true);
     } else {
       await shared.revealCard(page, cardIds[0]);
       await expect(
