@@ -24,6 +24,14 @@ REFUSALS = load_yaml(str(Path(__file__).with_name("refusals.yml")))["refusals"]
 GRANTED = load_yaml(str(PROJECT_ROOT / "group_vars/all/17_resource.yml"))[
     "KUBERNETES_POD_PIDS_LIMIT"
 ]
+WRITTEN = (
+    "/opt/compose/",
+    "/etc/infinito.nexus/selfsigned",
+    "/etc/letsencrypt/live/",
+    "/etc/nginx/",
+    "/usr/share/nginx/well-known/",
+    "/var/www/",
+)
 SCHEMA_CACHE = PROJECT_ROOT / "build" / "kubeconform-cache"
 # Exception: every worker loads all of Ansible, so one per core of a large host fills its memory.
 MAX_WORKERS = 4
@@ -33,7 +41,7 @@ def _written(path: str) -> dict[str, WrittenFile] | None:
     file = WrittenFile(b"KEY=value")
     if path.endswith((".crt", ".pem")):
         return {"": file}
-    if not path.startswith("/opt/compose/"):
+    if not path.startswith(WRITTEN):
         return None
     if "." in path.rsplit("/", 1)[-1].lstrip("."):
         return {"": file}

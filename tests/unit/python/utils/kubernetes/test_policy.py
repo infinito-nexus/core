@@ -17,8 +17,9 @@ def _on(
     *networks: str,
     ports: tuple[tuple[int, str], ...] = (),
     proxied: tuple[tuple[int, str], ...] = (),
+    public: tuple[tuple[int, str], ...] = (),
 ) -> Attached:
-    return Attached(frozenset(networks), ports, proxied)
+    return Attached(frozenset(networks), ports, proxied, public)
 
 
 def _policies(
@@ -90,6 +91,29 @@ class TestNetworkPolicies(unittest.TestCase):
             _openings(policies["opens-web"]),
         )
 
+    def test_everyone_reaches_a_public_port_and_nothing_else(self) -> None:
+        web, metrics = (443, "TCP"), (9090, "TCP")
+        policies = _policies(
+            {"edge": _on(ports=(web, metrics), public=(web,))}, role=ENTRY
+        )
+        self.assertEqual(
+            [{"ports": [{"port": 443, "protocol": "TCP"}]}],
+            policies["opens-edge"]["ingress"],
+        )
+
+    def test_the_entry_point_alone_may_call_every_role(self) -> None:
+        def callable_by_label(role: str) -> list[dict[str, str]]:
+            closed = _policies({"x": _on()}, role=role)["closed"]
+            return [
+                target["namespaceSelector"]["matchLabels"]
+                for rule in closed["egress"]
+                for target in rule["to"]
+                if "ports" not in rule and "namespaceSelector" in target
+            ]
+
+        self.assertEqual([{MANAGED_LABEL: MANAGER}], callable_by_label(ENTRY))
+        self.assertEqual([], callable_by_label("web-app-x"))
+
     def test_only_the_services_on_a_foreign_network_reach_it(self) -> None:
         policies = _policies(
             {"app": _on("svc-db-y"), "worker": _on("svc-db-y"), "docs": _on()},
@@ -120,19 +144,6 @@ class TestNetworkPolicies(unittest.TestCase):
             },
             blocks,
         )
-
-    def test_the_entry_point_alone_may_call_every_role(self) -> None:
-        def callable_by_label(role: str) -> list[dict[str, str]]:
-            closed = _policies({"x": _on()}, role=role)["closed"]
-            return [
-                target["namespaceSelector"]["matchLabels"]
-                for rule in closed["egress"]
-                for target in rule["to"]
-                if "ports" not in rule and "namespaceSelector" in target
-            ]
-
-        self.assertEqual([{MANAGED_LABEL: MANAGER}], callable_by_label(ENTRY))
-        self.assertEqual([], callable_by_label("web-app-x"))
 
 
 if __name__ == "__main__":

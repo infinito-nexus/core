@@ -71,7 +71,11 @@ def join_nodes(devices: Path, env: Mapping[str, str]) -> None:
     inventory["all"]["children"] |= {
         "svc-k3s-member": {
             "hosts": {
-                host: {**DOCKER_VARS, "k3s_node_ip": address}
+                host: {
+                    **DOCKER_VARS,
+                    "k3s_node_ip": address,
+                    "k3s_public_ip": address,
+                }
                 for host, address in addresses.items()
             }
         },

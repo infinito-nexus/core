@@ -8,6 +8,7 @@ Args:
     files: the Compose file and its overrides, the last one wins.
     written_below: directories the deploy wrote. A bind mount of a file or a
         folder there becomes Secrets, any other bind mount is refused.
+    registry: the registry name of the images the role builds.
     services: the services of the role's configuration, with their ``min_storage``.
     primary: the service whose ``min_storage`` counts where none is declared.
     storage_classes: the StorageClass per kind of volume.
@@ -17,6 +18,9 @@ Args:
     timeout: seconds one start wave may take.
     grace: seconds a container may stay in a state it does not leave by itself.
     recreate: whether pods that did not change start anew as well.
+
+Returns:
+    images: the images the role built, as the cluster names them.
 """
 
 from __future__ import annotations
@@ -88,12 +92,53 @@ class ActionModule(ActionBase):
 
         return written
 
-    def _translate(self, args: dict[str, Any], task_vars: dict[str, Any]) -> str:
+    def _import(
+        self,
+        services: dict[str, dict[str, Any]],
+        args: dict[str, Any],
+        task_vars: dict[str, Any],
+    ) -> list[str]:
+        """Bring the images the role builds into the cluster.
+
+        Args:
+            services: the services of the role; each one that runs a built image
+                gets the name of that image in the cluster.
+            args: the arguments of the task.
+            task_vars: the variables of the task.
+
+        Returns:
+            The names in the cluster.
+        """
+        names = {item.get("image") for item in services.values() if item.get("build")}
+        names.discard(None)
+        if not names:
+            return []
+        found = self._execute_module(
+            module_name="kubernetes_image",
+            module_args={
+                "state": "imported",
+                "role": args["role"],
+                "registry": args["registry"],
+                "images": sorted(names),
+            },
+            task_vars=task_vars,
+        )
+        if found.get("failed"):
+            raise RenderError(str(found.get("msg")))
+        for service in services.values():
+            if service.get("image") in names:
+                service["image"] = found["images"][service["image"]]
+        return sorted(found["images"].values())
+
+    def _translate(
+        self, args: dict[str, Any], task_vars: dict[str, Any]
+    ) -> tuple[str, list[str]]:
         role, read = args["role"], self._reader(task_vars)
         model: dict[str, Any] = {}
         for path in args["files"]:
             model = merge(model, load_yaml_str(read(path).decode()) or {})
         model = interpolate(model, {}, role)
+        images = self._import(model["services"], args, task_vars)
         rendered = render(
             model,
             Context(
@@ -112,7 +157,7 @@ class ActionModule(ActionBase):
                 closed_ranges=tuple(args["closed_ranges"]),
             ),
         )
-        return json.dumps({"base": rendered.base, "waves": rendered.waves})
+        return json.dumps({"base": rendered.base, "waves": rendered.waves}), images
 
     def run(
         self, tmp: Any = None, task_vars: dict[str, Any] | None = None
@@ -121,11 +166,12 @@ class ActionModule(ActionBase):
         result = super().run(tmp, task_vars)
         args = self._task.args
         try:
-            manifests = self._translate(args, task_vars)
+            manifests, images = self._translate(args, task_vars)
         except RenderError as exc:
             return {**result, "failed": True, "msg": str(exc)}
         return {
             **result,
+            "images": images,
             **self._execute_module(
                 module_name="kubernetes_stack",
                 module_args={

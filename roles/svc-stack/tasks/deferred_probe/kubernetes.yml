@@ -1,0 +1,9 @@
+---
+- name: "☸️ Ask for the files that roles wrote for OpenResty without a new vhost"
+  ansible.builtin.debug:
+    msg: "OpenResty reads its files from the cluster, so the last ones follow now."
+  changed_when: true
+  notify: reload-openresty
+
+- name: "☸️ Bring them into the cluster before the vhosts are probed"
+  ansible.builtin.meta: flush_handlers

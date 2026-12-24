@@ -17,6 +17,7 @@ from .test_stack_entry import _write
 STACK = Path("roles/svc-stack")
 REAL = (
     STACK / "tasks/deferred_probe.yml",
+    STACK / "tasks/deferred_probe/kubernetes.yml",
     STACK / "tasks/deferred_probe/restart.yml",
     STACK / ROLE_FILE_VARS_MAIN,
     STACK / ROLE_FILE_DEFAULTS_MAIN,
@@ -68,6 +69,9 @@ PLAYBOOK = """---
       listen: restart-openresty
       ansible.builtin.debug:
         msg: restart
+    - name: Record the files that reach the cluster
+      listen: reload-openresty
+      ansible.builtin.shell: echo '"cluster"' >> "$STUB_PROBE_LOG"
   tasks:
     - name: Queue one vhost per phase
       ansible.builtin.set_fact:
@@ -101,8 +105,11 @@ PLAYBOOK = """---
 """
 
 
-def run_phases() -> dict:
-    """Returns:
+def run_phases(*, kubernetes: bool) -> dict:
+    """Args:
+        kubernetes: whether the play deploys to a Kubernetes cluster.
+
+    Returns:
         the queue left after each probe point and the vhosts each probe sent.
 
     Raises:
@@ -122,7 +129,13 @@ def run_phases() -> dict:
         report, probes = workdir / "report.json", workdir / "probes.log"
         _write(
             workdir / "extra.json",
-            json.dumps({"queue": QUEUE, "report_out": str(report)}),
+            json.dumps(
+                {
+                    "queue": QUEUE,
+                    "report_out": str(report),
+                    "IS_KUBERNETES_MODE": kubernetes,
+                }
+            ),
         )
         env = {
             **os.environ,
@@ -191,7 +204,7 @@ class TestTheStagesProbeTheirPhases(unittest.TestCase):
 class TestDeferredProbePhases(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.observed = run_phases()
+        cls.observed = run_phases(kubernetes=False)
 
     def test_the_loader_probe_skips_the_vhosts_of_server_roles(self) -> None:
         self.assertEqual(self.observed["probes"][0], ["self.example", "shared.example"])
@@ -200,6 +213,17 @@ class TestDeferredProbePhases(unittest.TestCase):
     def test_the_server_probe_takes_the_rest_and_empties_the_queue(self) -> None:
         self.assertEqual(self.observed["probes"][1], ["app.example"])
         self.assertEqual(self.observed["after_server"], [])
+
+    def test_kubernetes_hands_over_the_files_before_each_probe(self) -> None:
+        self.assertEqual(
+            run_phases(kubernetes=True)["probes"],
+            [
+                "cluster",
+                ["self.example", "shared.example"],
+                "cluster",
+                ["app.example"],
+            ],
+        )
 
 
 if __name__ == "__main__":

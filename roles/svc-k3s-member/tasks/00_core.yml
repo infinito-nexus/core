@@ -8,6 +8,23 @@
       svc-k3s-member pins no k3s release for the processor type
       {{ ansible_facts['architecture'] }} of {{ inventory_hostname }}.
 
+- name: "✅ Refuse an address for the other servers that this host does not carry"
+  ansible.builtin.assert:
+    that: K3S_INTERFACE | length > 0
+    fail_msg: >-
+      k3s_node_ip is {{ k3s_node_ip }}, which is not the first IPv4 address of
+      any interface of {{ inventory_hostname }}. The apps on this host would
+      not reach those on the other servers.
+
+- name: "✅ Refuse an address for visitors that this host does not carry"
+  ansible.builtin.assert:
+    that: k3s_public_ip in ansible_facts['all_ipv4_addresses'] + ansible_facts['all_ipv6_addresses']
+    fail_msg: >-
+      k3s_public_ip is {{ k3s_public_ip }}, which is on no interface of
+      {{ inventory_hostname }}. The apps would take every visitor for a pod.
+      Behind a router that translates addresses, name the address on this
+      side of the router.
+
 - name: "🛡️ Bound the ports of the cluster to its own servers"
   ansible.builtin.include_role:
     name: svc-net-firewall
@@ -63,6 +80,15 @@
     group: root
     mode: "0600"
   register: k3s_config
+
+- name: "📄 Name the images the servers pass to each other"
+  ansible.builtin.copy:
+    content: "{{ {'mirrors': {KUBERNETES_REGISTRY: {}}} | to_nice_yaml }}"
+    dest: "{{ [K3S_CONFIG_DIR, 'registries.yaml'] | path_join }}"
+    owner: root
+    group: root
+    mode: "0600"
+  register: k3s_registries
 
 - name: "📄 Write the unit of k3s"
   ansible.builtin.template: # nocheck: stack-host-template  every node of the cluster runs its own k3s

@@ -40,6 +40,10 @@ NETWORK_KUBERNETES_CLOSED_CIDRS: >-
   }}
 # Param: k3s_node_ip - address under which the other servers of the k3s cluster reach this host
 k3s_node_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
+# Param: k3s_public_ip - address of this host that visitors arrive on; on any other one the apps see a pod instead of the visitor
+k3s_public_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
+# Param: KUBERNETES_REGISTRY - registry name of the images a role builds. The servers of svc-k3s-member pass such images to each other under it, so it resolves nowhere
+KUBERNETES_REGISTRY: "{{ 'images.infinito.internal' if (groups['svc-k3s-member'] | default([])) else '' }}"
 NETWORK_CONTAINER_BRIDGE_RESOLVER: false
 NETWORK_NESTED_DOCKER_BIP: "192.168.67.1/24"
 NETWORK_NESTED_DOCKER_ADDRESS_POOLS:

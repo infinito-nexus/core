@@ -1,0 +1,51 @@
+---
+# Param: application_id - the role whose rendered files go into the cluster
+# Param: kubernetes_recreate - whether pods that did not change start anew as well
+- name: "🔐 kubernetes: generate CA trust override (env + CA mount, no wrapper)"
+  ansible.builtin.command: "{{ lookup('compose_ca_inject_cmd', application_id, wrapper=False) }}"
+  when: lookup('ca_injected', application_id)
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛞 kubernetes: apply '{{ application_id }}' and wait until it runs"
+  kubernetes_stack:
+    role: "{{ application_id }}"
+    files: "{{ lookup('compose_file_args', application_id) | split | reject('equalto', '-f') | list }}"
+    written_below:
+      - "{{ DIR_COMPOSITIONS }}"
+      - "{{ CA_TRUST.cert_host }}"
+      - "{{ CA_TRUST.bundle_host }}"
+      - "{{ CA_TRUST.wrapper_host }}"
+      - "{{ CA_TRUST.php_ini_host }}"
+      - "{{ lookup('nginx', 'files.configuration') }}"
+      - "{{ lookup('nginx', 'directories.configuration.base') }}"
+      - "{{ lookup('nginx', 'directories.data.www') }}"
+      - "{{ lookup('nginx', 'directories.data.well_known') }}"
+      - "{{ LETSENCRYPT_LIVE_PATH }}"
+      - "{{ TLS_SELFSIGNED_BASE_PATH }}"
+    registry: "{{ KUBERNETES_REGISTRY }}"
+    services: "{{ lookup('config', application_id, 'services') }}"
+    primary: "{{ application_id | entity_name }}"
+    storage_classes: "{{ KUBERNETES_STORAGE_CLASSES }}"
+    pids_limit: "{{ KUBERNETES_POD_PIDS_LIMIT }}"
+    closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+    timeout: "{{ lookup('timeout', 1200) | int }}"
+    grace: "{{ lookup('timeout', 180) | int }}"
+    recreate: "{{ kubernetes_recreate }}"
+  register: _kubernetes_stack
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "📦 kubernetes: hold the built images on every server, so the app can move there"
+  kubernetes_image:
+    state: held
+    role: "{{ application_id }}"
+    registry: "{{ KUBERNETES_REGISTRY }}"
+    images: "{{ _kubernetes_stack.images }}"
+  register: _kubernetes_held
+  retries: 5
+  delay: 10
+  until: _kubernetes_held is succeeded
+  when: _kubernetes_stack.images | length > 0
+  loop: "{{ groups['svc-k3s-member'] | default([]) }}"
+  loop_control:
+    loop_var: k3s_server
+  delegate_to: "{{ k3s_server }}"

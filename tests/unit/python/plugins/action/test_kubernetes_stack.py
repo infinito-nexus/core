@@ -72,6 +72,9 @@ class TestKubernetesStack(unittest.TestCase):
                         }
                     },
                 }
+            if module_name == "kubernetes_image":
+                names = module_args["images"]
+                return {"images": {name: f"{name}-in-cluster" for name in names}}
             sent.update(module_args)
             return {"changed": True}
 
@@ -81,6 +84,7 @@ class TestKubernetesStack(unittest.TestCase):
                 "role": "web-app-x",
                 "files": [COMPOSE, OVERRIDE],
                 "written_below": ["/opt/compose/"],
+                "registry": "images.example",
                 "services": {"app": {"min_storage": "2GB"}},
                 "primary": "app",
                 "storage_classes": {"replicated": "fast"},
@@ -112,7 +116,7 @@ class TestKubernetesStack(unittest.TestCase):
 
     def test_the_result_of_the_module_is_the_result_of_the_task(self) -> None:
         result, _sent = self.run_action(FILES)
-        self.assertEqual({"changed": True}, result)
+        self.assertEqual({"changed": True, "images": []}, result)
 
     def test_the_namespace_carries_what_the_module_looks_for(self) -> None:
         sent, base, _pod = self.translated()
@@ -185,10 +189,11 @@ class TestKubernetesStack(unittest.TestCase):
             for item in manifests["base"]
             if item["kind"] == "Secret"
         }
-        self.assertEqual(
-            inside, base64.b64decode(secrets["app-env"]["SSL_CERT_FILE"]).decode()
-        )
         pod = manifests["waves"][0][0]["spec"]["template"]["spec"]
+        environment = pod["containers"][0]["envFrom"][0]["secretRef"]["name"]
+        self.assertEqual(
+            inside, base64.b64decode(secrets[environment]["SSL_CERT_FILE"]).decode()
+        )
         (mount,) = [
             item
             for item in pod["containers"][0]["volumeMounts"]

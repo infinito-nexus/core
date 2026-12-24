@@ -1,6 +1,15 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛑 Refuse a certificate challenge that only one server of the cluster can answer"
+  ansible.builtin.assert:
+    that: CERTBOT_ACME_CHALLENGE_METHOD != 'webroot' or (TLS_MODE | lower) != 'letsencrypt'
+    fail_msg: >-
+      The proxy runs on every server of the cluster, but the webroot challenge
+      writes its answer to one of them, so Let's Encrypt would miss it. Set
+      CERTBOT_ACME_CHALLENGE_METHOD to a DNS provider.
+  when: IS_KUBERNETES_MODE
+
 - name: "✅ Ensure the full openresty config tree exists before any http-include writer"
   directory_batch:
     entries: >-
@@ -9,7 +18,7 @@
            {'path': LETSENCRYPT_WEBROOT_PATH, 'mode': '0755'},
            {'path': LETSENCRYPT_BASE_PATH, 'mode': '0755'},
            {'path': TLS_SELFSIGNED_BASE_PATH, 'mode': '0755'},
-         ] }}
+         ] + ([{'path': LETSENCRYPT_LIVE_PATH, 'mode': '0700'}] if IS_KUBERNETES_MODE else []) }}
 
 - name: 🔎 Stat the nginx.conf path
   ansible.builtin.stat:
@@ -41,5 +50,6 @@
   when:
     - lookup('validate') | bool
     - IS_STACK_HOST | bool
+    - not IS_KUBERNETES_MODE
 
 - include_tasks: utils/once/flag.yml

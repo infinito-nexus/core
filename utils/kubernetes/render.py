@@ -17,7 +17,6 @@ from utils.kubernetes.compose import pairs
 from utils.kubernetes.container import Container
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.model import (
-    CONTENT_ANNOTATION,
     MANAGED_LABEL,
     MANAGER,
     REPLICATED,
@@ -25,6 +24,7 @@ from utils.kubernetes.model import (
     SERVICE_LABEL,
     SHARED,
     Context,
+    Reach,
     Rendered,
     dns_label,
     is_one_shot,
@@ -57,10 +57,15 @@ _UNSUPPORTED = {
     "runtime": "needs a RuntimeClass",
     "ulimits": "Kubernetes has no per-container ulimit",
 }
-_DEPLOY_KEYS = frozenset({"labels", "replicas", "resources", "restart_policy"})
+_DEPLOY_KEYS = frozenset({"labels", "mode", "replicas", "resources", "restart_policy"})
+_MODES = ("replicated", "global")
 _ONE_AFTER_THE_OTHER = {
     "type": "RollingUpdate",
     "rollingUpdate": {"maxSurge": 0, "maxUnavailable": 1},
+}
+_BESIDE_THE_OLD_ONE = {
+    "type": "RollingUpdate",
+    "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0},
 }
 _TRANSLATED = frozenset(
     {
@@ -131,16 +136,15 @@ class _Role(Container):
     def pod(
         self, name: str, label: str, service: Mapping[str, Any]
     ) -> tuple[dict[str, Any], bool]:
-        environment, env_digest = self.environment(name, label, service)
-        file_volumes, file_mounts, digests, group = self.files(name, service)
-        volumes, mounts, written, exclusive = self.storage(name, service)
+        file_volumes, file_mounts, group = self.files(name, service)
+        volumes, mounts, exclusive = self.storage(name, service)
         if group is None and any(not mount.get("readOnly") for mount in mounts):
             group = self.volume_group(name, service)
         container: dict[str, Any] = {
             "name": label,
             "image": service["image"],
             "resources": self.resources(name, service),
-            **environment,
+            **self.environment(name, label, service),
             **self.probes(name, service),
         }
         if service.get("entrypoint") is not None:
@@ -215,16 +219,8 @@ class _Role(Container):
                 {"ip": address, "hostnames": names}
                 for address, names in aliases.items()
             ]
-        digest = hashlib.sha256(
-            "".join([env_digest, *digests, *written]).encode()
-        ).hexdigest()
-        template = {
-            "metadata": {
-                "labels": self.metadata(label, label)["labels"],
-                "annotations": {CONTENT_ANNOTATION: digest},
-            },
-            "spec": spec,
-        }
+        labels = self.metadata(label, label)["labels"]
+        template = {"metadata": {"labels": labels}, "spec": spec}
         return template, exclusive
 
     def check_keys(self, name: str, service: Mapping[str, Any]) -> None:
@@ -291,7 +287,18 @@ class _Role(Container):
             raise self.fail(name, "image", "is missing")
         label = dns_label(name, self.role)
         template, exclusive = self.pod(name, label, service)
-        replicas = int((service.get("deploy") or {}).get("replicas", 1))
+        deploy = service.get("deploy") or {}
+        replicas, mode = int(deploy.get("replicas", 1)), deploy.get("mode", _MODES[0])
+        if mode not in _MODES:
+            raise self.fail(name, "deploy.mode", f"{mode!r} has no translation")
+        everywhere = mode == "global"
+        if everywhere and (exclusive or is_one_shot(name, self.services)):
+            raise self.fail(
+                name,
+                "deploy.mode",
+                "one copy per server needs a service that runs on and has no volume "
+                f"of class {REPLICATED!r}",
+            )
         if is_one_shot(name, self.services):
             template["spec"]["restartPolicy"] = "OnFailure"
             identity = hashlib.sha256(
@@ -315,6 +322,19 @@ class _Role(Container):
                 "deploy.replicas",
                 f"{replicas} replicas cannot share a volume of class {REPLICATED!r}",
             )
+        if everywhere:
+            return {
+                "apiVersion": "apps/v1",
+                "kind": "DaemonSet",
+                "metadata": self.metadata(label, label),
+                "spec": {
+                    "updateStrategy": _BESIDE_THE_OLD_ONE,
+                    "selector": {
+                        "matchLabels": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
+                    },
+                    "template": template,
+                },
+            }
         if replicas > 1:
             template["spec"]["topologySpreadConstraints"] = [
                 {
@@ -366,6 +386,9 @@ class _Role(Container):
                 ]
             else:
                 spec["clusterIP"] = "None"
+            if Reach.EVERYONE in ports.values():
+                spec["type"] = "LoadBalancer"
+                spec["externalTrafficPolicy"] = "Local"
             result.append(
                 {
                     "apiVersion": "v1",
@@ -385,7 +408,14 @@ class _Role(Container):
             services[dns_label(name, self.role)] = Attached(
                 networks=networks & set(service.get("networks") or ()),
                 ports=tuple(ports),
-                proxied=tuple(port for port in ports if behind_proxy and ports[port]),
+                proxied=tuple(
+                    port
+                    for port, reach in ports.items()
+                    if behind_proxy and reach is Reach.PROXY
+                ),
+                public=tuple(
+                    port for port, reach in ports.items() if reach is Reach.EVERYONE
+                ),
             )
         own = (self.model.get("networks") or {}).get(self.role) or {}
         return network_policies(

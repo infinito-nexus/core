@@ -35,15 +35,18 @@ flowchart TB
 - **Encrypted at rest:** Passwords and keys are encrypted in the state of the cluster. The run fails when they are not.
 - **Encrypted in transit:** Traffic between apps on different servers runs through WireGuard. The run fails when it does not.
 - **Closed ports:** The internal ports of the cluster accept only its own servers.
+- **Shared images:** An image that a role builds is handed to one server, and the others fetch it from there. No registry has to run, and the image stays available when a server is lost.
+- **Reachable on every server:** Each server answers on ports 80 and 443, so the websites stay reachable when one of them is lost. List the addresses of all servers in the DNS records.
 - **Bounded processes:** No pod can start more than `KUBERNETES_POD_PIDS_LIMIT` processes, and each server keeps some process numbers for itself, so a runaway app cannot take it down.
 - **One at a time:** A new release or configuration restarts one server after the other, each only when the one before is ready again. The run stops at the first one that does not come back, so the majority stays up.
 
 ## Requirements
 
 - Each control server needs 2 CPUs and 2 GB of memory for k3s itself, plus what the apps need.
-- The clock of all servers must agree, and they must reach each other on TCP 2379, 2380, 6443 and 10250 and on UDP 51820.
+- The clock of all servers must agree, and they must reach each other on TCP 2379, 2380, 5001, 6443 and 10250 and on UDP 51820.
 - No host of the cluster may be in the group `svc-net-wireguard`, because both need the UDP ports 51820 and 51821.
-- Set `k3s_node_ip` for a host whose default route does not lead to the other servers.
+- Set `k3s_node_ip` for a host whose default route does not lead to the other servers. It must be the first IPv4 address of its interface.
+- Set `k3s_public_ip` for a host that visitors reach on another address than the one of its default route. On an address the cluster does not know, the apps see a pod instead of the visitor, and rules that allow only certain addresses fail. The address must be on an interface of the host. Behind a router that translates addresses, that is the one on this side of the router.
 - Set `networks.internet.dns` when the apps should ask your own name server. Otherwise they ask `NETWORK_PUBLIC_DNS_RESOLVERS`.
 
 ## Operations

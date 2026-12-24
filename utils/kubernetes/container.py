@@ -8,7 +8,12 @@ from collections.abc import Mapping
 from typing import Any
 
 from utils.kubernetes.content import Content
-from utils.kubernetes.model import is_loopback, seconds
+from utils.kubernetes.model import (
+    Reach,
+    is_every_address,
+    is_loopback,
+    seconds,
+)
 from utils.sizes import docker_to_bytes
 
 _PUBLIC_PORT = "{} is open on every address; only the edge publishes ports"
@@ -182,18 +187,18 @@ class Container(Content):
 
     def ports(
         self, name: str, service: Mapping[str, Any]
-    ) -> dict[tuple[int, str], bool]:
+    ) -> dict[tuple[int, str], Reach]:
         """
         Args:
             name: the Compose service, for an error.
             service: its settings.
 
         Returns:
-            Every port the service declares, by number and protocol, with
-            whether it is published on the loopback address of the server,
-            where the reverse proxy picks it up under Compose.
+            Who calls each port the service declares, by number and protocol. A
+            port on the loopback address of the server is the one the reverse
+            proxy picks up under Compose.
         """
-        found: dict[tuple[int, str], bool] = {}
+        found: dict[tuple[int, str], Reach] = {}
         for item in service.get("ports") or []:
             if isinstance(item, Mapping):
                 published, target = str(item.get("published") or ""), item["target"]
@@ -202,15 +207,29 @@ class Container(Content):
                 text, _, protocol = str(item).partition("/")
                 host, _, target = text.rpartition(":")
                 address, _, published = host.rpartition(":")
+            reach = Reach.PROXY if published else Reach.NOBODY
             if published and not is_loopback(address):
-                raise self.fail(name, "ports", _PUBLIC_PORT.format(published))
+                if self.role != self.context.entry:
+                    raise self.fail(name, "ports", _PUBLIC_PORT.format(published))
+                if not is_every_address(address):
+                    raise self.fail(
+                        name,
+                        "ports",
+                        f"{item!r} names one address of the server, and a public "
+                        "port is open on all of them",
+                    )
+                if published != str(target):
+                    raise self.fail(
+                        name, "ports", f"{item!r} changes the number of a public port"
+                    )
+                reach = Reach.EVERYONE
             if not str(target).isdigit():
                 raise self.fail(name, "ports", f"{item!r} names no single port")
             key = (int(target), str(protocol or "tcp").upper())
-            found[key] = found.get(key, False) or bool(published)
+            found[key] = max(reach, found.get(key, reach))
         for item in service.get("expose") or []:
             text, _, protocol = str(item).partition("/")
             if not text.isdigit():
                 raise self.fail(name, "expose", f"{item!r} names no single port")
-            found.setdefault((int(text), (protocol or "tcp").upper()), False)
+            found.setdefault((int(text), (protocol or "tcp").upper()), Reach.NOBODY)
         return found

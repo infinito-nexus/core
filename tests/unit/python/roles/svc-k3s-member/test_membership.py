@@ -48,6 +48,17 @@ def templar(host: str, holders: tuple[str, ...] = (), **extra: Any) -> Templar:
         "K3S": {},
         "inventory_hostname": host,
         "ansible_play_hosts": nodes,
+        "ansible_facts": {
+            "architecture": "x86_64",
+            "default_ipv4": {"address": "203.0.113.1", "interface": "eth0"},
+            "lo": {"device": "lo"},
+            "eth0": {"device": "eth0", "ipv4": {"address": "203.0.113.1"}},
+            "br_lan": {
+                "device": "br-lan",
+                "ipv4": {"address": "192.0.2.1"},
+                "ipv4_secondaries": [{"address": "192.0.2.99"}],
+            },
+        },
         "groups": {"svc-k3s-server": SERVERS, "svc-k3s-member": nodes},
         "hostvars": {
             node: {
@@ -57,6 +68,7 @@ def templar(host: str, holders: tuple[str, ...] = (), **extra: Any) -> Templar:
             for index, node in enumerate(nodes, start=1)
         },
         "k3s_node_ip": "192.0.2.1",
+        "k3s_public_ip": "192.0.2.1",
         "k3s_issued": {
             "results": [
                 {"content": base64.b64encode(f"{token}\n".encode()).decode()}
@@ -142,6 +154,38 @@ class TestConfiguration(unittest.TestCase):
                 config = self.config("a1", DOCKER_IN_CONTAINER=inside)
                 self.assertIs(not inside, config["protect-kernel-defaults"])
                 self.assertIs(inside, "kube-proxy-arg" in config)
+
+    def test_only_visitors_are_sent_to_the_public_address(self) -> None:
+        inner, public = "192.0.2.1", "203.0.113.1"
+        for host, between_nodes in (
+            ("s1", {"node-ip": inner, "advertise-address": inner}),
+            ("a1", {"node-ip": inner}),
+        ):
+            with self.subTest(host=host):
+                config = self.config(host, k3s_public_ip=public)
+                self.assertEqual(
+                    {**between_nodes, "node-external-ip": public},
+                    {
+                        key: config[key]
+                        for key in config
+                        if config[key] in (inner, public)
+                    },
+                )
+
+    def test_the_tunnel_takes_the_interface_that_leads_to_the_other_servers(
+        self,
+    ) -> None:
+        for host in ("s1", "a1"):
+            with self.subTest(host=host):
+                self.assertEqual("br-lan", self.config(host)["flannel-iface"])
+
+    def test_an_address_that_is_not_the_first_of_its_interface_finds_none(self) -> None:
+        for address in ("192.0.2.99", "198.51.100.200"):
+            with self.subTest(address=address):
+                found = templar("s1", k3s_node_ip=address).template(
+                    trusted("{{ K3S_INTERFACE }}")
+                )
+                self.assertFalse(found)
 
     def test_an_own_name_server_replaces_the_public_ones(self) -> None:
         for dns, expected in (("", ["192.0.2.53"]), ("192.0.2.9", ["192.0.2.9"])):

@@ -37,7 +37,7 @@ ARGUMENT_SPEC = {
 }
 
 CLAIM = "PersistentVolumeClaim"
-WORKLOADS = ("Deployment", "Job", "StatefulSet")
+WORKLOADS = ("DaemonSet", "Deployment", "Job", "StatefulSet")
 KINDS = (*WORKLOADS, "NetworkPolicy", CLAIM, "Secret", "Service")
 COLUMNS = (
     "custom-columns=KIND:.kind,NAME:.metadata.name,"
@@ -106,8 +106,9 @@ def is_running(item):
         item: a workload as the cluster reports it.
 
     Returns:
-        Whether a Job is complete or parked, or every replica of another
-        workload runs its current template.
+        Whether a Job is complete or parked, a DaemonSet runs its current
+        template on every server it is meant for, or every replica of another
+        workload does.
 
     Raises:
         StackError: a Job used up its attempts.
@@ -118,13 +119,15 @@ def is_running(item):
         if "Failed" in held:
             raise StackError(f"{label(item)} failed: {held['Failed']}")
         return "Complete" in held or item["spec"].get("suspend", False)
-    wanted = item["spec"]["replicas"]
+    if item["kind"] == "DaemonSet":
+        wanted = status.get("desiredNumberScheduled") or 1
+        fields = ("updatedNumberScheduled", "numberAvailable")
+    else:
+        wanted = item["spec"]["replicas"]
+        fields = ("replicas", "updatedReplicas", "availableReplicas")
     return status.get("observedGeneration", 0) >= item["metadata"][
         "generation"
-    ] and all(
-        status.get(field, 0) == wanted
-        for field in ("replicas", "updatedReplicas", "availableReplicas")
-    )
+    ] and all(status.get(field, 0) == wanted for field in fields)
 
 
 def current(pods, mark):

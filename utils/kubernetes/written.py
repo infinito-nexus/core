@@ -7,7 +7,12 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.errors import RenderError
-from utils.kubernetes.model import OBJECT_LIMIT, WrittenFile, dns_label
+from utils.kubernetes.model import (
+    OBJECT_LIMIT,
+    WrittenFile,
+    content_name,
+    dns_label,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -84,12 +89,14 @@ def mounted(
     mount = {"mountPath": target, "readOnly": True}
     if "" in files:
         name = dns_label(f"file-{base[:40]}-{identity}", role)
+        data = {"content": files[""].content}
+        secret = content_name(name, data)
         return Mounted(
-            {name: {"content": files[""].content}},
-            {name: source},
+            {secret: data},
+            {secret: source},
             {
                 "name": name,
-                "secret": {"secretName": name, "defaultMode": _mode(files[""])},
+                "secret": {"secretName": secret, "defaultMode": _mode(files[""])},
             },
             {"name": name, "subPath": "content", **mount},
         )
@@ -100,7 +107,11 @@ def mounted(
             f"most {FOLDER_LIMIT} of a folder as Secrets, so it needs a volume"
         )
     name = dns_label(f"dir-{base[:40]}-{identity}", role)
-    parts = {f"{name}-{index}": part for index, part in enumerate(_parts(files))}
+    parts, secrets = {}, {}
+    for index, part in enumerate(_parts(files)):
+        data = {_key(path): files[path].content for path in part}
+        secret = content_name(f"{name}-{index}", data)
+        parts[secret], secrets[secret] = part, data
     content = {
         "projected": {
             "sources": [
@@ -122,10 +133,7 @@ def mounted(
         }
     }
     return Mounted(
-        {
-            secret: {_key(path): files[path].content for path in part}
-            for secret, part in parts.items()
-        },
+        secrets,
         {secret: str(PurePosixPath(source, part[0])) for secret, part in parts.items()},
         {"name": name, **(content if files else {"emptyDir": {}})},
         {"name": name, **mount},

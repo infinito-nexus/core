@@ -103,13 +103,18 @@ class TestCaTrustWithoutEngine(unittest.TestCase):
             if item["kind"] == "Secret"
         }
         self.assertLessEqual(
-            {mount["name"] for mount in container["volumeMounts"]}, secrets
+            {
+                volume["secret"]["secretName"]
+                for volume in deployment["spec"]["template"]["spec"]["volumes"]
+            },
+            secrets,
         )
         self.assertNotIn("command", container)
         environment = next(
             item
             for item in rendered.manifests()
-            if item["kind"] == "Secret" and item["metadata"]["name"] == "app-env"
+            if item["kind"] == "Secret"
+            and item["metadata"]["name"].startswith("app-env-")
         )
         self.assertEqual(
             base64.b64decode(environment["data"]["SSL_CERT_FILE"]).decode(), bundle

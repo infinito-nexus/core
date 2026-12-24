@@ -1,5 +1,7 @@
 node-name: "{{ inventory_hostname }}"
 node-ip: "{{ k3s_node_ip }}"
+node-external-ip: "{{ k3s_public_ip }}"
+flannel-iface: "{{ K3S_INTERFACE }}"
 token-file: "{{ K3S_TOKEN_FILE }}"
 protect-kernel-defaults: {{ (not (DOCKER_IN_CONTAINER | bool)) | lower }}
 resolv-conf: "{{ K3S_RESOLV_CONF }}"
@@ -14,14 +16,16 @@ kube-proxy-arg:
   - "conntrack-max-per-core=0"
 {% endif %}
 {% if K3S_IS_SERVER | bool %}
+{# Exception: k3s tells the other nodes the address for visitors otherwise, and there the firewall lets no node in. #}
+advertise-address: "{{ k3s_node_ip }}"
 agent-token-file: "{{ K3S_AGENT_TOKEN_FILE }}"
 secrets-encryption: true
 flannel-backend: wireguard-native
 cluster-cidr: "{{ NETWORK_KUBERNETES_POD_CIDR }}"
 service-cidr: "{{ NETWORK_KUBERNETES_SERVICE_CIDR }}"
 cluster-dns: "{{ NETWORK_KUBERNETES_DNS_RESOLVER }}"
+embedded-registry: true
 write-kubeconfig-mode: "0600"
 disable:
   - traefik
-  - servicelb
 {% endif %}

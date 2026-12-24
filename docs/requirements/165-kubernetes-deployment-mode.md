@@ -39,8 +39,8 @@ Counted on `main` at `ed91c3b3` by a static scan of all 138 roles with a compose
 - 97 roles call `container exec`, 842 times in total. A lint sends every target through `lookup('container_address')`, and every call goes through the project's own `container` wrapper.
 - `docker stack config` resolves override files, `env_file` entries and durations, and needs no running Swarm.
 - The plan for database clusters on Kubernetes (branch `k8s-db-plan`, October 2026) covers the data tier and leaves application rendering to a later requirement. This is that requirement. The plan's mode trigger, inventory groups and rule of a closed mode set apply here as well.
-- The backend in `utils/kubernetes` translates every role variant without a cluster. Measured on 2026-12-23 over all 344 variants: 227 become manifests, and their 3851 objects, 910 network policies among them, pass strict schema validation for Kubernetes 1.37.4. The other 117 variants of 53 roles are refused with a recorded reason. By roles, the largest groups are a path of the server that the deploy does not write, such as the model cache (10 roles), a port open to everyone beside the entry point, such as SSH and mail (8), a `ulimit` (5), the host network (5) and the central databases, whose clusters are slice 3 (5).
-- A folder that the deploy writes and the app only reads becomes Secrets, up to 8 MiB per folder. A folder the app writes to needs a volume. Jitsi has such folders, and so has the flavour of Matrix that is left out.
+- The backend in `utils/kubernetes` translates every role variant without a cluster. Measured on 2026-12-23 over all 344 variants: 228 become manifests, and their objects, more than 3850 with over 900 network policies among them, pass strict schema validation for Kubernetes 1.37.4. The other 116 variants of 52 roles are refused with a recorded reason. By roles, the largest groups are a path of the server that the deploy does not write, such as the model cache (9 roles), a port open to everyone beside the entry point, such as SSH and mail (8), a `ulimit` (5), the central databases, whose clusters are slice 3 (5), and a network of its own kind, such as the one of the host (4).
+- A folder that the deploy writes and the app only reads becomes Secrets, up to 8 MiB per folder. A folder the app writes to needs a volume. Jitsi and the CDN have such folders, and so has the flavour of Matrix that is left out.
 - In a deployment with self-signed certificates every container gets the root certificate as a file and the variables that point to it, as under Swarm. A program that reads neither has to name the file itself.
 - Discourse, Grafana and Loki join a network that their compose file names by hand. No role registers as its provider, so no policy can be derived, and the translator refuses these variants instead of cutting the connection silently.
 
@@ -51,15 +51,15 @@ Counted on `main` at `ed91c3b3` by a static scan of all 138 roles with a compose
 | Source of truth | The rendered compose file, translated by the backend in `utils/kubernetes` | No role gets a second definition. The backend also covers start order, one-off jobs, storage classes and a memory check. `kompose` loses `extra_hosts`, network aliases, `sysctls` and `ulimits`; a Helm chart per role would double the maintenance. |
 | Unknown options | An error, never a silent drop. Options without effect are named as a warning. | A dropped option shows up weeks later as a broken app. |
 | Distribution | k3s with embedded etcd, exact version pinned, traffic between servers encrypted with `--flannel-backend=wireguard-native`; a customer's cluster is used only through its API | Small (2 GB per server documented), enforces network policies by default. Its default network is not encrypted, while Swarm's is. Talos replaces the whole operating system; RKE2 needs twice the memory. |
-| Bundled parts | Traefik and ServiceLB off | openresty takes ports 80 and 443. |
-| Entry point | `svc-prx-openresty` runs inside the cluster, on at least two servers | Its Lua pipeline has no counterpart in any gateway. Keeping it on one host in compose was dropped: that host would be a single point of failure, and a customer's cluster gives no access to its hosts. ingress-nginx is retired since March 2026. |
+| Bundled parts | Traefik off, [ServiceLB](https://docs.k3s.io/networking/networking-services) on | openresty replaces Traefik. ServiceLB gives it ports 80 and 443 on every server through a Service of type `LoadBalancer`, the same object a customer's cluster answers with its own load balancer. Opening the ports on the pod itself was dropped: the Pod Security level `baseline` forbids it. kube-vip was dropped: it needs a spare address in the network of the servers, which many hosting providers do not give. |
+| Entry point | `svc-prx-openresty` runs inside the cluster, one copy on every server. The DNS names of the apps list the addresses of all servers. It is the only role with ports that are open to everyone | Its Lua pipeline has no counterpart in any gateway. Keeping it on one host in compose was dropped: that host would be a single point of failure, and a customer's cluster gives no access to its hosts. ingress-nginx is retired since March 2026. |
 | Namespaces | One per role, named like the role id | Matches one stack per role today; rights and policies end at the role. |
 | Names between roles | Explicit names of the form `<service>.<role>.svc`, as the lookups already return them | DNS search domains were dropped: with two providers that both hold a `redis`, the first one wins and receives the credentials. |
 | Services | A stable cluster address where a compose service declares its ports, a headless Service where it declares none | Clients that remember an address keep working when a pod moves. Making every Service headless was dropped for that reason. A port that a role uses but does not declare fails on the first deploy. |
 | Network policy | Deny by default. The provider lists its consumers by namespace name, taken from the service registry, and opens only its shared network on the declared ports | A label that the consumer sets on itself was dropped: anyone who may label a namespace would get in, and the provider's private services would be open too. |
 | Storage | App volumes go to a replicated class, database volumes to the local disk of their server, because the database cluster copies the data itself. An inventory map names the real storage classes. Services of one role that share a volume run on the same server; a class for shared access is needed only where they run several copies | 22 of the 102 roles with a named volume share one between services, Nextcloud, GitLab and Mastodon among them. One NFS server, as under Swarm, would stop every app when it fails. Candidate for the own cluster is Longhorn (documented minimum: 3 servers with 4 CPUs and 4 GiB each); a customer's cluster brings its own classes. |
 | Configuration and secrets | All of it becomes immutable Secrets named by content; encryption at rest is switched on when the cluster is created | Rendered config files often hold passwords. k3s does not encrypt by default. External Secrets with OpenBao is rated alpha and stays out for now. |
-| Images | Built outside the cluster, pushed to a registry that every server can reach, referenced by the digest that the push returned | Asking the registry for the digest later would let a foreign push win. Kaniko is archived; BuildKit in the cluster conflicts with the strict pod level. |
+| Images | Built outside the cluster and named by their content. In the own cluster one server imports the image and the others fetch it from there through the [registry mirror of k3s](https://docs.k3s.io/installation/registry-mirror); every server then holds it, so an app can move without any registry. A customer's cluster takes images from a registry that every server can reach, referenced by the digest that the push returned | An own registry would need a stable address, storage and access rules, and would stop every move when it fails. Asking a registry for the digest later would let a foreign push win. Kaniko is archived; BuildKit in the cluster conflicts with the strict pod level. |
 | Process limit | One limit for every pod, 4096 (`KUBERNETES_POD_PIDS_LIMIT`), the highest value a role asks for. The own value of a role, mostly 64 to 1024, is not enforced on Kubernetes | The kubelet of the pinned release has one limit for all pods of a server. Lowering it at the start of each container was dropped: that limit counts per user on the whole server, so it would hit neighbours and protect less. Kubernetes 1.38 brings a [limit per pod](https://kubernetes.io/docs/concepts/policy/pid-limiting/) as an alpha feature that is off by default; it replaces this rule once it is stable. |
 | `container exec` | The wrapper sends a Kubernetes target to `kubectl exec` | One place instead of 97 roles. |
 | Applying | Namespace and network policies first, workloads after them; `kubectl apply --server-side`; workloads of the role that are gone from the new set end before the new ones start, its other objects are deleted at the end, volumes never. A volume that exists keeps its class and never shrinks; it grows where its class can | A pod that starts before its policy is unprotected for a moment. A renamed service and its predecessor must never write to one volume. `kubectl`'s own pruning by ApplySet is still alpha. |
@@ -91,13 +91,19 @@ Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12
 - [ ] Naming a disabled role in a Kubernetes inventory fails validation.
 - [ ] `roles/svc-k3s-member` installs k3s in the pinned version.
 - [ ] The cluster it creates encrypts its Secrets at rest.
-- [ ] The cluster runs neither Traefik nor ServiceLB.
+- [ ] The cluster runs no Traefik.
+- [ ] openresty answers on ports 80 and 443 of every server.
+- [ ] The log of openresty shows the address of the visitor, as it does under Compose.
 - [ ] A second run of the role changes nothing.
 - [ ] The translator turns the rendered stack of a role into objects that pass strict schema validation and a server-side dry run.
-- [ ] One app without a database is reachable through openresty over TLS, and its Playwright suite is green in GitHub CI.
+- [ ] One app without a database is reachable through openresty over TLS.
+- [ ] The Playwright suite of that app is green in GitHub CI.
 - [ ] A second deploy with the same input restarts no pod.
-- [ ] An update stops the old pod of a service before the new one starts, as Swarm does.
-- [ ] An option removed from the role removes its object from the cluster and leaves every volume in place.
+- [ ] An update stops the old pod of a service before the new one starts, as Swarm does. The entry point is the only exception.
+- [ ] An update of the entry point starts the new pod of a server before the old one stops.
+- [ ] The websites stay reachable when openresty refuses its new configuration.
+- [ ] An option removed from the role removes its object from the cluster.
+- [ ] A volume stays when the option that brought it is removed from the role.
 - [ ] A deploy after a failed one-off job runs that job again.
 - [ ] A pod trusts the certificate authority of a deployment with self-signed certificates.
 
@@ -110,14 +116,22 @@ Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12
 - [ ] `container inspect` answers for a pod as it does for a container.
 - [ ] `container logs` shows the log of a pod.
 - [ ] `container restart` starts a pod anew.
-- [ ] Images built during the deploy are pulled by every node from the internal registry.
+- [ ] An image built during the deploy is on every server of the cluster afterwards.
+- [ ] A pod of a built image starts on another server while the server that built it is down.
 - [ ] One app with PostgreSQL and Keycloak login is green in CI, including its login and logout specs.
-- [ ] Backup and restore of its volume and its database are proven with a marker written before the backup.
+- [ ] A marker written into its volume before the backup is back after the restore.
+- [ ] A marker written into its database before the backup is back after the restore.
 
 ### Slice 3: a server fails
 
-- [ ] PostgreSQL, MariaDB, Redis and OpenLDAP run as clusters over three servers, with their own requirement based on the plan in `k8s-db-plan`.
-- [ ] On three servers, killing any one of them leaves the entry point, the apps and the databases usable after five minutes at most.
+- [ ] The database clusters have their own requirement, based on the plan in `k8s-db-plan`.
+- [ ] PostgreSQL runs as a cluster over three servers.
+- [ ] MariaDB runs as a cluster over three servers.
+- [ ] Redis runs as a cluster over three servers.
+- [ ] OpenLDAP runs as a cluster over three servers.
+- [ ] On three servers, killing any one of them leaves the entry point usable after five minutes at most.
+- [ ] On three servers, killing any one of them leaves the apps usable after five minutes at most.
+- [ ] On three servers, killing any one of them leaves the databases usable after five minutes at most.
 - [ ] The interruption is measured per part and documented.
 
 ### Slice 4: a customer's cluster
@@ -147,9 +161,14 @@ Based on the design review by Security 2.0 of 2026-12-22 (findings F1 to F15). E
 
 Before slice 1 is merged:
 
-- [ ] Pods run without root, with a read-only root filesystem, no added capabilities, the default seccomp profile and no service account token.
+- [ ] Pods run without root.
+- [ ] Pods run with a read-only root filesystem.
+- [ ] Pods get no added capabilities.
+- [ ] Pods run with the default seccomp profile.
+- [ ] Pods get no service account token.
 - [ ] Every exception names its reason in the role's `meta/services.yml`, and a lint fails without one.
-- [ ] An exception covers only its own workload: an admission policy refuses a second root pod and every host-network pod in the same namespace (F3).
+- [ ] An exception covers only its own workload: an admission policy refuses a second root pod in the same namespace (F3).
+- [ ] An admission policy refuses every pod with the network of its server in a namespace with an exception (F3).
 - [ ] No namespace gets the level `privileged` (F3).
 - [ ] Every compose key, nested ones included, is translated, named as a warning or refused (F6).
 - [ ] The render refuses a pod whose containers together ask for more processes than the cluster grants one pod (F6).
@@ -162,9 +181,12 @@ Before slice 1 is merged:
 
 Before slice 2 is merged:
 
-- [ ] A consumer reaches the provider's shared service and none of its private ones, such as a local Redis (F1).
+- [ ] A consumer reaches the provider's shared service (F1).
+- [ ] A consumer reaches none of the provider's private services, such as a local Redis (F1).
 - [ ] A namespace that labels itself as a consumer gets no access (F8).
 - [ ] The proxy reaches only the proxied port of roles with a vhost (F2).
+- [ ] An app sees the address of the visitor, also when visitors arrive on another address of the server than the other servers do.
+- [ ] A pod that sends an `X-Forwarded-For` of its own to the entry point does not change the address an app sees.
 - [ ] No pod reaches the storage, registry, kubelet or API ports of any server, its own included (F4).
 - [ ] A marker sent between pods on two servers is not readable on the server network (F5).
 - [ ] `container exec` leaves no secret in the process list or the API audit log (F14).
@@ -177,7 +199,9 @@ Later, low severity: node label under a protected prefix (F11), keyed content ha
 |---|---|
 | Docker and k3s on one host | Dropped as a requirement: cluster servers run no Docker. Building images needs Docker only on the machine that deploys. |
 | Requests from the host | Dropped as well: the proxy is a pod, so its namespace is the allowed caller. |
-| The entry point needs a public address that moves when a server dies | Compare the k3s service load balancer, kube-vip and DNS with several addresses in the CI lab. |
+| The entry point must stay reachable when a server dies | Every server answers, and DNS lists them all; a browser tries the next address. Prove in the CI lab that this works, and that the address of the visitor arrives. Behind a router that translates addresses it does not arrive. |
+| New Let's Encrypt certificates | The DNS challenge, which is the default, needs no file on the proxy. The webroot challenge lays its answer on one server only while the proxy runs on all of them, so the role refuses it on Kubernetes. |
+| Renewed Let's Encrypt certificates | A timer renews them on one server, and only the next deploy brings them to the proxy. The renewal has to apply the proxy again, which brings a new Secret and rolls its pods, before the first production cluster. |
 | The backend enforces the Pod Security level `baseline`, not yet `restricted`, and emits neither a non-root default nor image digests | Add them in slice 1; the security criteria above are the measure. |
 | Prometheus scrapes Gitea, Jenkins, Matrix and OpenBao, and Grafana and Loki read from Prometheus, over a network named by hand | Register these connections in `meta/networks.yml`, so that the policy follows from the registry as for every other provider. |
 | Many images start as root or write into their own root filesystem | The first run per role shows it. `web-app-mini-qr`, for example, rewrites its page on start. |

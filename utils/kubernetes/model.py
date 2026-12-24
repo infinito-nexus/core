@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import ipaddress
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from enum import IntEnum
 from typing import Any
 
 from utils.kubernetes.errors import RenderError, unsupported
@@ -13,7 +16,6 @@ ROLE_LABEL = "infinito.nexus/role"
 SERVICE_LABEL = "app.kubernetes.io/name"
 MANAGED_LABEL = "app.kubernetes.io/managed-by"
 MANAGER = "infinito"
-CONTENT_ANNOTATION = "infinito.nexus/content"
 OBJECT_LIMIT = 1024 * 1024
 
 REPLICATED = "replicated"
@@ -22,6 +24,14 @@ SHARED = "shared"
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|us|h|m|s)")
 _SECONDS = {"us": 1e-6, "ms": 1e-3, "s": 1.0, "m": 60.0, "h": 3600.0}
 _DNS_LABEL = re.compile(r"[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?")
+
+
+class Reach(IntEnum):
+    """Who calls a port beside the services of the role and its consumers."""
+
+    NOBODY = 0
+    PROXY = 1
+    EVERYONE = 2
 
 
 @dataclass(frozen=True)
@@ -67,7 +77,8 @@ class Context:
             ``""``. Such a bind mount becomes read-only Secrets. ``None`` stands
             for every other path, which is refused.
         pids_limit: how many processes the cluster grants one pod.
-        entry: the role of the entry point, which reaches every web app.
+        entry: the role of the entry point, which reaches every web app and is
+            the only one with a port that is open to everyone.
         closed_ranges: the addresses of the servers and the ranges of pods and
             Services, which an app does not reach as part of the internet.
         liveness: the services whose meta asks for a liveness probe.
@@ -106,6 +117,24 @@ class Rendered:
 
 def is_loopback(address: str) -> bool:
     return address.startswith("127.") or address.strip("[]") == "::1"
+
+
+def is_every_address(address: str) -> bool:
+    return not address or ipaddress.ip_address(address.strip("[]")).is_unspecified
+
+
+def content_name(name: str, data: Mapping[str, bytes]) -> str:
+    """
+    Args:
+        name: what a Secret holds.
+        data: its content per key.
+
+    Returns:
+        The name of the Secret, which follows the content: new content starts
+        new pods, and a pod that still runs keeps the files it started with.
+    """
+    digest = hashlib.sha256(repr(sorted(data.items())).encode()).hexdigest()
+    return f"{name}-{digest[:10]}"
 
 
 def seconds(value: Any) -> float:

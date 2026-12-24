@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import base64
-import hashlib
-import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -18,6 +16,7 @@ from utils.kubernetes.model import (
     SERVICE_LABEL,
     SHARED,
     Context,
+    content_name,
     dns_label,
 )
 from utils.kubernetes.written import Mounted, mounted
@@ -59,16 +58,13 @@ class Content:
             labels[SERVICE_LABEL] = service
         return {"name": name, "namespace": self.role, "labels": labels}
 
-    def secret(self, name: str, data: Mapping[str, bytes], source: str) -> str:
+    def secret(self, name: str, data: Mapping[str, bytes], source: str) -> None:
         """Add a Secret.
 
         Args:
             name: its name.
             data: its content per key.
             source: the file or key named when the content is too large.
-
-        Returns:
-            The digest of the content.
         """
         encoded = {
             key: base64.b64encode(value).decode() for key, value in sorted(data.items())
@@ -84,13 +80,13 @@ class Content:
             "kind": "Secret",
             "metadata": self.metadata(name),
             "type": "Opaque",
+            "immutable": True,
             "data": encoded,
         }
-        return hashlib.sha256(json.dumps(encoded).encode()).hexdigest()
 
     def environment(
         self, name: str, label: str, service: Mapping[str, Any]
-    ) -> tuple[dict[str, Any], str]:
+    ) -> dict[str, Any]:
         values: dict[str, bytes] = {}
         files = service.get("env_file") or []
         for item in [files] if isinstance(files, (str, Mapping)) else files:
@@ -110,17 +106,16 @@ class Content:
             text = str(value).lower() if isinstance(value, bool) else str(value)
             values[key] = text.encode()
         if not values:
-            return {}, ""
-        secret = f"{label}-env"
-        digest = self.secret(secret, values, f"service {name!r}: env_file")
-        return {"envFrom": [{"secretRef": {"name": secret}}]}, digest
+            return {}
+        secret = content_name(f"{label}-env", values)
+        self.secret(secret, values, f"service {name!r}: env_file")
+        return {"envFrom": [{"secretRef": {"name": secret}}]}
 
     def files(
         self, name: str, service: Mapping[str, Any]
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], int | None]:
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int | None]:
         volumes: list[dict[str, Any]] = []
         mounts: list[dict[str, Any]] = []
-        digests: list[str] = []
         group: int | None = None
         for section in ("configs", "secrets"):
             for reference in service.get(section) or []:
@@ -134,10 +129,10 @@ class Content:
                 path = declared.get("file")
                 if not path:
                     raise self.fail(name, section, f"{source!r} names no file")
-                secret = dns_label(f"{section[:-1]}-{source}", self.role)
-                digests.append(
-                    self.secret(secret, {"content": self.context.read_file(path)}, path)
-                )
+                volume = dns_label(f"{section[:-1]}-{source}", self.role)
+                data = {"content": self.context.read_file(path)}
+                secret = content_name(volume, data)
+                self.secret(secret, data, path)
                 mode = entry.get("mode", 0o444)
                 mode = int(mode, 8) if isinstance(mode, str) else int(mode)
                 owner, owner_group = (
@@ -163,19 +158,19 @@ class Content:
                 )
                 volumes.append(
                     {
-                        "name": secret,
+                        "name": volume,
                         "secret": {"secretName": secret, "defaultMode": mode},
                     }
                 )
                 mounts.append(
                     {
-                        "name": secret,
+                        "name": volume,
                         "mountPath": target,
                         "subPath": "content",
                         "readOnly": True,
                     }
                 )
-        return volumes, mounts, digests, group
+        return volumes, mounts, group
 
     def scratch(
         self, name: str, key: str, target: str, size: Any
@@ -216,10 +211,9 @@ class Content:
 
     def storage(
         self, name: str, service: Mapping[str, Any]
-    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str], bool]:
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
         volumes: dict[str, dict[str, Any]] = {}
         mounts: list[dict[str, Any]] = []
-        digests: list[str] = []
         exclusive = False
         declared = self.model.get("volumes") or {}
         for item in service.get("volumes") or []:
@@ -241,10 +235,8 @@ class Content:
                 bound = self.bind(name, str(source), target, read_only)
                 volumes[bound.volume["name"]] = bound.volume
                 mounts.append(bound.mount)
-                digests.extend(
+                for secret, data in bound.secrets.items():
                     self.secret(secret, data, bound.sources[secret])
-                    for secret, data in bound.secrets.items()
-                )
                 continue
             spec = self.context.volumes.get(source)
             if spec is None:
@@ -291,4 +283,4 @@ class Content:
             )
             volumes[volume["name"]] = volume
             mounts.append(mount)
-        return list(volumes.values()), mounts, digests, exclusive
+        return list(volumes.values()), mounts, exclusive

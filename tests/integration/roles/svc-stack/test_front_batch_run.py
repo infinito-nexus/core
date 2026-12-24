@@ -256,6 +256,7 @@ def run_batch(
     nest_late: bool = False,
     guard: bool = False,
     refuse_guard: bool = False,
+    kubernetes: bool = False,
 ) -> dict:
     """Args:
         plan: the front batch plan.
@@ -266,6 +267,7 @@ def run_batch(
         nest_late: whether the warm-up enters a bridged role outside the plan.
         guard: whether the role of ALPHA and LATE ships a stack guard.
         refuse_guard: whether that guard refuses the role.
+        kubernetes: whether the play deploys to a Kubernetes cluster.
 
     Returns:
         the batch events in order, the refusal message and the record left
@@ -284,6 +286,7 @@ def run_batch(
                 {
                     "stub_plan": plan,
                     "IS_STACK_HOST": True,
+                    "IS_KUBERNETES_MODE": kubernetes,
                     "reload_changed": reload_changed,
                     "nest_late": nest_late,
                     "refuse_guard": refuse_guard,
@@ -357,6 +360,17 @@ class TestFrontBatchRun(unittest.TestCase):
         self.assertEqual(
             observed["served"], {"web-app-alpha": True, "web-svc-beta": True}
         )
+
+    def test_kubernetes_leaves_the_config_test_to_the_reload(self) -> None:
+        observed = run_batch(
+            [BETA],
+            probe={"web-svc-beta.example": 200},
+            test_rc=1,
+            test_stderr="nginx: [emerg] unknown directive",
+            kubernetes=True,
+        )
+        self.assertEqual((observed["refusal"], observed["calls"]), ("", []))
+        self.assertEqual(observed["events"][-2:], [_front(BETA), "reload"])
 
     def test_each_guard_runs_in_its_role_scope_before_any_vhost_renders(
         self,

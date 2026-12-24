@@ -353,6 +353,29 @@ class TestIsRunning(unittest.TestCase):
         item["metadata"]["generation"] = 3
         self.assertFalse(_MOD.is_running(item))
 
+    def test_one_copy_per_server_counts_every_server(self) -> None:
+        item = {
+            "kind": "DaemonSet",
+            "metadata": {"name": "edge", "generation": 1},
+            "status": {
+                "observedGeneration": 1,
+                "desiredNumberScheduled": 3,
+                "updatedNumberScheduled": 3,
+                "numberAvailable": 2,
+            },
+        }
+        self.assertFalse(_MOD.is_running(item))
+        item["status"]["numberAvailable"] = 3
+        self.assertTrue(_MOD.is_running(item))
+
+    def test_a_copy_per_server_on_no_server_does_not_run(self) -> None:
+        item = {
+            "kind": "DaemonSet",
+            "metadata": {"name": "edge", "generation": 1},
+            "status": {"observedGeneration": 1, "desiredNumberScheduled": 0},
+        }
+        self.assertFalse(_MOD.is_running(item))
+
 
 class TestCurrent(unittest.TestCase):
     def test_a_pod_the_update_has_yet_to_replace_does_not_count(self) -> None:

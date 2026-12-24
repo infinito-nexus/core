@@ -1,5 +1,12 @@
 ---
 # Param: front_proxy_probe_phases - the stack phases (entered, preload, server, late) whose queued vhosts this probe takes and drops from the queue.
+- name: "☸️ Hand the last files of the roles to OpenResty"
+  ansible.builtin.include_tasks: deferred_probe/kubernetes.yml
+  when:
+    - IS_KUBERNETES_MODE
+    - front_proxy_deferred_due | length > 0
+    - inventory_hostname == groups['svc-prx-openresty'][0]
+
 - name: "🔍 Probe the vhosts this play queued"
   when:
     - front_proxy_deferred_due | length > 0

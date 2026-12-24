@@ -64,6 +64,7 @@ letsencrypt_webroot:
   mounts:
     - service: openresty
       target: "{{ LETSENCRYPT_WEBROOT_PATH }}"
+      when: &on_the_host "{{ not IS_KUBERNETES_MODE }}"
 
 letsencrypt_base:
   type: bind
@@ -72,6 +73,16 @@ letsencrypt_base:
   mounts:
     - service: openresty
       target: "{{ LETSENCRYPT_BASE_PATH }}"
+      when: *on_the_host
+
+letsencrypt_live:
+  type: bind
+  source: "{{ LETSENCRYPT_LIVE_PATH }}"
+  read_only: true
+  mounts:
+    - service: openresty
+      target: "{{ LETSENCRYPT_LIVE_PATH }}"
+      when: "{{ IS_KUBERNETES_MODE }}"
 
 tls_selfsigned_base:
   type: bind
@@ -88,3 +99,4 @@ docker_sock:
   mounts:
     - service: openresty
       target: /var/run/docker.sock
+      when: *on_the_host

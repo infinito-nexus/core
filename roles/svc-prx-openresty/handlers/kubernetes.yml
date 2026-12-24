@@ -1,0 +1,14 @@
+---
+- name: "☸️ Bring the files of the proxy into the cluster"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/apply.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    application_id: svc-prx-openresty
+    kubernetes_recreate: false
+
+- name: "📌 Remember whether the proxy took new files"
+  ansible.builtin.set_fact:
+    openresty_reload: "{{ _kubernetes_stack }}"
+  changed_when: false

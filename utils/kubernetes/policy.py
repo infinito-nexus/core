@@ -46,11 +46,13 @@ class Attached:
             it lies on the network that role shares.
         ports: the ports it declares, as ``(port, protocol)``.
         proxied: those among them the entry point forwards to.
+        public: those among them that are open to everyone.
     """
 
     networks: frozenset[str]
     ports: tuple[tuple[int, str], ...] = ()
     proxied: tuple[tuple[int, str], ...] = ()
+    public: tuple[tuple[int, str], ...] = ()
 
 
 def _in(key: str, values: Iterable[str]) -> dict[str, Any]:
@@ -163,14 +165,15 @@ def network_policies(
     for name, item in sorted(services.items()):
         rules = [
             {
-                "from": [_namespaces(callers)],
+                **source,
                 "ports": [
                     {"port": port, "protocol": protocol} for port, protocol in ports
                 ],
             }
-            for callers, ports in (
-                (consumers, shared.get(name)),
-                ([entry], item.proxied),
+            for source, ports in (
+                ({"from": [_namespaces(consumers)]}, shared.get(name)),
+                ({"from": [_namespaces([entry])]}, item.proxied),
+                ({}, item.public),
             )
             if ports
         ]

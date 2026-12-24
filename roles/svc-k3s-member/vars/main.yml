@@ -49,9 +49,13 @@ K3S_EVICTION_THRESHOLDS:
   - pid.available<10%
 K3S_NODE_PORTS: 30000-32767
 K3S_GUARDED_PORTS:
-  tcp: "{{ [2379, 2380, K3S_API_PORT, 10250, K3S_NODE_PORTS] }}"
+  tcp: "{{ [2379, 2380, 5001, K3S_API_PORT, 10250, K3S_NODE_PORTS] }}"
   udp: "{{ [51820, 51821, K3S_NODE_PORTS] }}"
 K3S_POD_INTERFACES: [lo, cni0, flannel-wg, flannel-wg-v6]
+# Exception: flannel announces the first address of the interface it is given, so one that carries k3s_node_ip behind another address does not count.
+K3S_INTERFACE: >-
+  {{ ansible_facts.values() | select('mapping') | selectattr('ipv4', 'defined')
+     | selectattr('ipv4.address', 'equalto', k3s_node_ip) | map(attribute='device') | first | default('') }}
 K3S_ADDRESSES: "{{ groups['svc-k3s-member'] | map('extract', hostvars, 'k3s_node_ip') | list }}"
 K3S_PEERS:
   ipv4: "{{ K3S_ADDRESSES | reject('search', ':') | list }}"

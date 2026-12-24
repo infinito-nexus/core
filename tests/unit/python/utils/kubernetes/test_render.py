@@ -4,7 +4,6 @@ from typing import ClassVar
 
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.model import (
-    CONTENT_ANNOTATION,
     OBJECT_LIMIT,
     Context,
     Volume,
@@ -34,7 +33,7 @@ def service(**extra):
     return {"image": "app:1", **RESOURCES, **extra}
 
 
-def build(services, storage=None, files=None, liveness=(), **sections):
+def build(services, storage=None, files=None, liveness=(), role=ROLE, **sections):
     content = {**FILES, **(files or {})}
 
     def written(source):
@@ -50,7 +49,7 @@ def build(services, storage=None, files=None, liveness=(), **sections):
     return render(
         {"services": services, **sections},
         Context(
-            ROLE,
+            role,
             storage or {},
             content.__getitem__,
             written,
@@ -72,6 +71,15 @@ def objects(rendered, kind):
 
 def pod(rendered, name="app", kind="Deployment"):
     return objects(rendered, kind)[name]["spec"]["template"]
+
+
+def secret(rendered, holds):
+    (found,) = [
+        item
+        for name, item in objects(rendered, "Secret").items()
+        if name.rpartition("-")[0] == holds
+    ]
+    return found
 
 
 def container(rendered, name="app"):
@@ -149,7 +157,6 @@ class TestKeys(unittest.TestCase):
 
     @staticmethod
     def openings(rendered):
-        """Return the calling roles and ports of every service that is open."""
         return {
             name: [
                 (
@@ -163,6 +170,17 @@ class TestKeys(unittest.TestCase):
             for name, item in objects(rendered, "NetworkPolicy").items()
             if name.startswith("opens-")
         }
+
+    def test_a_service_is_closed_before_its_secrets_arrive(self):
+        rendered = build(
+            {"app": service(environment={"TOKEN": "x"}, ports=["127.0.0.1:8001:80"])},
+            networks={"default": {}, ENTRY: {PROVIDER: True}},
+        )
+        kinds = [item["kind"] for item in rendered.base]
+        policies = ["closed", "opens-app"]
+        self.assertEqual(["Namespace", *["NetworkPolicy"] * len(policies)], kinds[:3])
+        self.assertEqual(set(policies), set(objects(rendered, "NetworkPolicy")))
+        self.assertIn("Secret", kinds[3:])
 
     def test_the_policies_follow_the_networks_of_the_role(self):
         services = {
@@ -180,9 +198,6 @@ class TestKeys(unittest.TestCase):
             "svc-db-x": {PROVIDER: True},
         }
         behind_proxy = build(services, networks={**networks, ENTRY: {PROVIDER: True}})
-        kinds = [item["kind"] for item in behind_proxy.base]
-        self.assertEqual(["Namespace", *["NetworkPolicy"] * 4], kinds[:5])
-        self.assertNotIn("NetworkPolicy", kinds[5:])
         self.assertEqual(
             {"closed", "opens-login", "opens-web", "uses-svc-db-x"},
             set(objects(behind_proxy, "NetworkPolicy")),
@@ -413,11 +428,23 @@ class TestStorage(unittest.TestCase):
         first, second = rendered(b"one"), rendered(b"two")
         mount = container(first)["volumeMounts"][0]
         self.assertEqual((mount["mountPath"], mount["readOnly"]), ("/proxy.cfg", True))
-        self.assertIn(mount["name"], objects(first, "Secret"))
-        self.assertNotEqual(
-            pod(first)["metadata"]["annotations"],
-            pod(second)["metadata"]["annotations"],
-        )
+        (volume,) = pod(first)["spec"]["volumes"]
+        self.assertEqual(mount["name"], volume["name"])
+        self.assertIn(volume["secret"]["secretName"], objects(first, "Secret"))
+        self.assertNotEqual(pod(first), pod(second))
+
+    def test_a_pod_that_still_runs_keeps_the_files_it_started_with(self):
+        def names(content):
+            rendered = build(
+                {"app": service(volumes=["/opt/app/conf.d:/etc/conf.d:ro"])},
+                files={"/opt/app/conf.d/one.conf": content},
+            )
+            found = objects(rendered, "Secret")
+            self.assertTrue(all(item["immutable"] for item in found.values()))
+            return set(found)
+
+        self.assertEqual(names(b"1"), names(b"1"))
+        self.assertTrue(names(b"1").isdisjoint(names(b"2")))
 
     def test_a_change_in_a_written_folder_rolls_the_pod(self):
         def rendered(files):
@@ -497,25 +524,22 @@ class TestContent(unittest.TestCase):
             "other": service(),
         }
 
-    def digests(self, files=None):
+    def pods(self, files=None):
         rendered = build(self.services(), files=files, **self.CONFIG)
-        return {
-            name: pod(rendered, name)["metadata"]["annotations"][CONTENT_ANNOTATION]
-            for name in ("app", "other")
-        }
+        return {name: pod(rendered, name) for name in ("app", "other")}
 
     def test_env_and_files_become_secrets(self):
-        secrets = objects(build(self.services(), **self.CONFIG), "Secret")
-        self.assertEqual(base64.b64decode(secrets["app-env"]["data"]["TOKEN"]), b"one")
-        self.assertEqual(
-            base64.b64decode(secrets["config-conf"]["data"]["content"]), b"mode = a\n"
-        )
+        rendered = build(self.services(), **self.CONFIG)
+        token = secret(rendered, "app-env")["data"]["TOKEN"]
+        self.assertEqual(base64.b64decode(token), b"one")
+        content = secret(rendered, "config-conf")["data"]["content"]
+        self.assertEqual(base64.b64decode(content), b"mode = a\n")
 
     def test_changed_content_rolls_only_the_pods_that_use_it(self):
-        before = self.digests()
+        before = self.pods()
         for path in FILES:
             with self.subTest(path):
-                after = self.digests({path: FILES[path] + b"B=2\n"})
+                after = self.pods({path: FILES[path] + b"B=2\n"})
                 self.assertNotEqual(before["app"], after["app"])
                 self.assertEqual(before["other"], after["other"])
 
@@ -585,6 +609,61 @@ class TestNetwork(unittest.TestCase):
                 self.assertRaisesRegex(RenderError, "only the edge publishes"),
             ):
                 build({"app": service(ports=[port])})
+
+    def test_the_entry_point_opens_its_ports_on_every_server(self):
+        public = {"target": 443, "published": 443, "mode": "host"}
+        rendered = build(
+            {
+                "app": service(
+                    ports=[public], expose=["9145"], deploy={"mode": "global"}
+                )
+            },
+            role=ENTRY,
+        )
+        spec = objects(rendered, "Service")["app"]["spec"]
+        self.assertEqual(spec["type"], "LoadBalancer")
+        self.assertEqual(spec["externalTrafficPolicy"], "Local")
+        opened = objects(rendered, "NetworkPolicy")["opens-app"]["spec"]["ingress"]
+        self.assertEqual(opened, [{"ports": [{"port": 443, "protocol": "TCP"}]}])
+        self.assertIn("app", objects(rendered, "DaemonSet"))
+
+    def test_the_new_entry_point_runs_before_the_old_one_stops(self):
+        rendered = build({"app": service(deploy={"mode": "global"})}, role=ENTRY)
+        strategy = objects(rendered, "DaemonSet")["app"]["spec"]["updateStrategy"]
+        self.assertEqual(
+            strategy["rollingUpdate"], {"maxSurge": 1, "maxUnavailable": 0}
+        )
+
+    def test_a_port_of_one_address_never_opens_to_everyone(self):
+        for address in ("10.0.0.1", "[2001:db8::1]"):
+            with (
+                self.subTest(address),
+                self.assertRaisesRegex(RenderError, "one address of the server"),
+            ):
+                build({"app": service(ports=[f"{address}:9000:9000"])}, role=ENTRY)
+        for address in ("0.0.0.0", "[::]"):  # noqa: S104  test string, not a bind
+            with self.subTest(address):
+                build({"app": service(ports=[f"{address}:443:443"])}, role=ENTRY)
+
+    def test_a_port_on_loopback_and_on_every_address_is_public(self):
+        ports = ["127.0.0.1:443:443", "443:443"]
+        for order in (ports, ports[::-1]):
+            with self.subTest(order):
+                rendered = build({"app": service(ports=order)}, role=ENTRY)
+                spec = objects(rendered, "Service")["app"]["spec"]
+                self.assertEqual(spec["type"], "LoadBalancer")
+
+    def test_a_public_port_keeps_its_number(self):
+        with self.assertRaisesRegex(RenderError, "changes the number"):
+            build({"app": service(ports=["443:8443"])}, role=ENTRY)
+
+    def test_one_copy_per_server_takes_no_replicated_volume(self):
+        with self.assertRaisesRegex(RenderError, "one copy per server"):
+            build(
+                {"app": service(volumes=["data:/data"], deploy={"mode": "global"})},
+                REPLICATED,
+                volumes={"data": None},
+            )
 
     def test_a_service_without_a_port_still_resolves(self):
         rendered = build({"app": service()})

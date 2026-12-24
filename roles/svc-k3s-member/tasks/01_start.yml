@@ -31,7 +31,7 @@
 
 - name: "🔍 Compare what k3s last started with to its release and configuration"
   ansible.builtin.copy: &k3s_started_with
-    content: "{{ [K3S_SHA256, k3s_config.checksum, k3s_service.checksum] | join('\n') }}\n"
+    content: "{{ [K3S_SHA256, k3s_config.checksum, k3s_registries.checksum, k3s_service.checksum] | join('\n') }}\n"
     dest: "{{ K3S_STARTED_WITH }}"
     owner: root
     group: root
