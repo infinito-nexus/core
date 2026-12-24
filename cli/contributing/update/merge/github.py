@@ -59,7 +59,7 @@ def items(gh: Gh, path: str, jq: str) -> list[dict[str, Any]]:
     Returns:
         the objects, across all pages.
     """
-    out = gh(["api", "--paginate", path, "--jq", jq]).decode("utf-8")
+    out = gh(["api", "--paginate", path, "--jq", jq])
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 

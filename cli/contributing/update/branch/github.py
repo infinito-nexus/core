@@ -72,38 +72,53 @@ def update_branch(gh: Gh, repo: str, number: int, head_sha: str) -> None:
     )
 
 
-def _poll_pull_request(
-    gh: Gh,
-    repo: str,
-    number: int,
-    done: Callable[[dict[str, Any]], bool],
-) -> dict[str, Any]:
-    pr = pull_request(gh, repo, number)
+def poll(read: Callable[[], Any], done: Callable[[Any], bool]) -> Any:
+    """
+    Args:
+        read: asks GitHub once.
+        done: whether an answer needs no further question.
+
+    Returns:
+        the first answer that is done, or the last one once ``POLL_ATTEMPTS``
+        are used up.
+    """
+    found = read()
     for _ in range(POLL_ATTEMPTS - 1):
-        if done(pr):
+        if done(found):
             break
         time.sleep(POLL_WAIT_SECONDS)
-        pr = pull_request(gh, repo, number)
-    return pr
+        found = read()
+    return found
 
 
 def settled_pull_request(gh: Gh, repo: str, number: int) -> dict[str, Any]:
     """GitHub computes ``mergeable`` in the background and serves ``null`` until done."""
-    return _poll_pull_request(gh, repo, number, lambda pr: pr["mergeable"] is not None)
+    return poll(
+        lambda: pull_request(gh, repo, number),
+        lambda pr: pr["mergeable"] is not None,
+    )
 
 
 def moved_pull_request(gh: Gh, repo: str, number: int, head_sha: str) -> dict[str, Any]:
-    return _poll_pull_request(
-        gh,
-        repo,
-        number,
+    return poll(
+        lambda: pull_request(gh, repo, number),
         lambda pr: pr["state"] != "open" or pr["head"]["sha"] != head_sha,
     )
 
 
-def upsert_comment(gh: Gh, repo: str, number: int, body: str) -> None:
-    """A person quoting ``MARKER`` must not get their comment overwritten."""
-    text = f"{MARKER}\n{body}"
+def upsert_comment(gh: Gh, repo: str, number: int, marker: str, body: str) -> None:
+    """
+    A person quoting *marker* must not get their comment overwritten, and a
+    sticky comment quoting a stranger's text must not pass for another one.
+
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        number: the pull request that gets the comment.
+        marker: the HTML comment that opens this kind of sticky comment.
+        body: the text below the marker.
+    """
+    text = f"{marker}\n{body}"
     own = [
         comment
         for comment in items(
@@ -111,7 +126,7 @@ def upsert_comment(gh: Gh, repo: str, number: int, body: str) -> None:
             f"repos/{repo}/issues/{number}/comments?per_page=100",
             ".[] | {id, body, login: .user.login}",
         )
-        if comment["login"] == COMMENT_AUTHOR and MARKER in comment["body"]
+        if comment["login"] == COMMENT_AUTHOR and comment["body"].startswith(marker)
     ]
     if own:
         gh(
