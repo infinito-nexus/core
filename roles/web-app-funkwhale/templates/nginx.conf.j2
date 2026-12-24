@@ -10,7 +10,7 @@ map $http_upgrade $connection_upgrade {
 
 server {
 {% for target in query('bind_any', application_id, 80, families=True, always=True) %}
-    listen {{ target }};
+    listen {{ '%7s' | format(target) }};
 {% endfor %}
 
     server_name _;
