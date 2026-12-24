@@ -31,6 +31,8 @@ from utils.kubernetes.model import (
     order,
     seconds,
 )
+from utils.kubernetes.policy import Attached, network_policies
+from utils.networks.kubernetes import CONSUMERS, PROVIDER
 
 _IGNORED = {
     "build": "the image is built and pushed before the render",
@@ -39,8 +41,8 @@ _IGNORED = {
     "expose": "read for the Service",
     "labels": "Docker metadata",
     "logging": "the node agent collects the container's output",
-    "networks": "a Service carries the name; a NetworkPolicy the isolation",
-    "pids_limit": "the kubelet limits the processes of every pod of a node",
+    "networks": "read for the NetworkPolicies",
+    "pids_limit": "compared with the one limit the kubelet has for every pod",
     "pull_policy": "the image tag decides",
     "restart": "read for the workload type",
 }
@@ -55,9 +57,11 @@ _UNSUPPORTED = {
     "runtime": "needs a RuntimeClass",
     "ulimits": "Kubernetes has no per-container ulimit",
 }
-_DEPLOY_KEYS = frozenset(
-    {"labels", "replicas", "resources", "restart_policy", "update_config"}
-)
+_DEPLOY_KEYS = frozenset({"labels", "replicas", "resources", "restart_policy"})
+_ONE_AFTER_THE_OTHER = {
+    "type": "RollingUpdate",
+    "rollingUpdate": {"maxSurge": 0, "maxUnavailable": 1},
+}
 _TRANSLATED = frozenset(
     {
         "cap_add",
@@ -106,6 +110,9 @@ _SAFE_SYSCTLS = frozenset(
         "net.ipv4.tcp_syncookies",
     }
 )
+_IGNORED_SYSCTLS = {
+    "net.ipv6.conf.all.disable_ipv6": "the pod network decides which addresses exist",
+}
 _NODE_LOSS_SECONDS = 60
 _LOST_NODE = [
     {
@@ -167,8 +174,14 @@ class _Role(Container):
             pod_security["supplementalGroups"] = [
                 int(item) for item in service["group_add"]
             ]
-        if service.get("sysctls"):
-            settings = pairs(service["sysctls"], "=", f"{self.role}: {name}: sysctls")
+        settings = {
+            key: value
+            for key, value in pairs(
+                service.get("sysctls"), "=", f"{self.role}: {name}: sysctls"
+            ).items()
+            if key not in _IGNORED_SYSCTLS
+        }
+        if settings:
             for key in settings.keys() - _SAFE_SYSCTLS:
                 raise self.fail(name, "sysctls", f"{key} needs a declared exception")
             pod_security["sysctls"] = [
@@ -229,6 +242,16 @@ class _Role(Container):
                 raise self.fail(
                     name, f"deploy.{key}", "the backend does not know this key"
                 )
+        processes, granted = (
+            int(service.get("pids_limit") or 0),
+            self.context.pids_limit,
+        )
+        if not 0 <= processes <= granted:
+            raise self.fail(
+                name,
+                "pids_limit",
+                f"{processes}, but the cluster grants a pod {granted}",
+            )
         attached = service.get("networks")
         for network, entry in attached.items() if isinstance(attached, Mapping) else ():
             if entry:
@@ -236,13 +259,30 @@ class _Role(Container):
                     name, f"networks.{network}", "only a bare attachment is translated"
                 )
 
-    def check_networks(self) -> None:
+    def role_networks(self) -> frozenset[str]:
+        """
+        Returns:
+            The roles whose network this role joins or shares.
+
+        Raises:
+            RenderError: another network leads out of the role, or keeps one of
+                its services apart from the others.
+        """
+        found = set()
         for network, entry in (self.model.get("networks") or {}).items():
-            if (entry or {}).get("internal"):
-                raise RenderError(
-                    f"{self.role}: network {network!r} is internal, and no "
-                    "NetworkPolicy closes it yet"
+            if {CONSUMERS, PROVIDER} & set(entry or ()):
+                found.add(network)
+            elif entry or any(
+                network in attached and "default" not in attached
+                for attached in (
+                    service.get("networks") or () for service in self.services.values()
                 )
+            ):
+                raise RenderError(
+                    f"{self.role}: network {network!r} is written by hand, and no "
+                    "NetworkPolicy stands for it yet"
+                )
+        return frozenset(found)
 
     def workload(self, name: str) -> dict[str, Any]:
         service = self.services[name]
@@ -263,7 +303,11 @@ class _Role(Container):
                 "metadata": self.metadata(
                     dns_label(f"{label[:54]}-{identity}", self.role), label
                 ),
-                "spec": {"backoffLimit": 6, "template": template},
+                "spec": {
+                    "backoffLimit": 6,
+                    "suspend": replicas == 0,
+                    "template": template,
+                },
             }
         if exclusive and replicas != 1:
             raise self.fail(
@@ -288,7 +332,9 @@ class _Role(Container):
             "metadata": self.metadata(label, label),
             "spec": {
                 "replicas": replicas,
-                "strategy": {"type": "Recreate" if exclusive else "RollingUpdate"},
+                "strategy": _ONE_AFTER_THE_OTHER
+                if replicas > 1
+                else {"type": "Recreate"},
                 "selector": {
                     "matchLabels": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
                 },
@@ -301,13 +347,23 @@ class _Role(Container):
         for name, service in self.services.items():
             ports = self.ports(name, service)
             if is_one_shot(name, self.services):
+                if ports:
+                    raise self.fail(name, "ports", "a task that ends serves nobody")
                 continue
             label = dns_label(name, self.role)
             spec: dict[str, Any] = {
                 "selector": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
             }
             if ports:
-                spec["ports"] = ports
+                spec["ports"] = [
+                    {
+                        "name": f"{protocol.lower()}-{port}",
+                        "port": port,
+                        "targetPort": port,
+                        "protocol": protocol,
+                    }
+                    for port, protocol in ports
+                ]
             else:
                 spec["clusterIP"] = "None"
             result.append(
@@ -319,6 +375,26 @@ class _Role(Container):
                 }
             )
         return result
+
+    def policies(self) -> list[dict[str, Any]]:
+        networks = self.role_networks()
+        behind_proxy = self.context.entry in networks - {self.role}
+        services = {}
+        for name, service in self.services.items():
+            ports = self.ports(name, service)
+            services[dns_label(name, self.role)] = Attached(
+                networks=networks & set(service.get("networks") or ()),
+                ports=tuple(ports),
+                proxied=tuple(port for port in ports if behind_proxy and ports[port]),
+            )
+        own = (self.model.get("networks") or {}).get(self.role) or {}
+        return network_policies(
+            self.role,
+            services,
+            own.get(CONSUMERS) or (),
+            self.context.entry,
+            self.context.closed_ranges,
+        )
 
     def render(self) -> Rendered:
         labels = [dns_label(name, self.role) for name in self.services]
@@ -337,7 +413,7 @@ class _Role(Container):
                     f"the class {SHARED!r}",
                 )
         services = self.service_objects()
-        self.check_networks()
+        policies = self.policies()
         namespace = {
             "apiVersion": "v1",
             "kind": "Namespace",
@@ -354,6 +430,7 @@ class _Role(Container):
         return Rendered(
             base=[
                 namespace,
+                *policies,
                 *self.secrets.values(),
                 *self.claims.values(),
                 *services,

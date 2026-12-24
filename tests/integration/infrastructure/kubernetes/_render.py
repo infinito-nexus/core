@@ -13,14 +13,15 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.loader import filter_loader, lookup_loader, test_loader
 from ansible.template import Templar, trust_as_template
 
+from utils import PROJECT_ROOT
 from utils.cache.applications import get_application_defaults
+from utils.cache.files import read_text
 from utils.cache.reset import _reset_rendered_caches_for_tests
 from utils.cache.variants import get_variants, with_variants
 from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_TEMPL_COMPOSE
 
-PROJECT_ROOT = Path(__file__).resolve().parents[4]
 ROLES = PROJECT_ROOT / "roles"
-TEMPLATE = Path("templates/compose.yml.j2")
 HOSTS = ("n1", "n2", "n3")
 LEFT_OUT = (
     "svc-ai-robot",
@@ -50,7 +51,11 @@ def jobs() -> list[tuple[str, int]]:
         template, sorted by variant; a role without variants has variant 0.
     """
     available = get_variants(roles_dir=ROLES, readonly=True)
-    roles = [path.parents[1].name for path in ROLES.glob(f"*/{TEMPLATE}")]
+    roles = [
+        path.name
+        for path in ROLES.iterdir()
+        if (path / ROLE_FILE_TEMPL_COMPOSE).is_file()
+    ]
     return sorted(
         (
             (role, index)
@@ -82,7 +87,7 @@ def _layer(paths: list[Path]) -> dict[str, Any]:
 
 
 def _credentials(role: str) -> dict[str, str]:
-    path = ROLES / role / "meta" / "secrets.yml"
+    path = ROLES / role / ROLE_FILE_META_SECRETS
     data = load_yaml_any(str(path), default_if_missing={}) if path.is_file() else {}
     declared = data.get("credentials") if isinstance(data, Mapping) else None
     return {key: f"fixture-{key}" for key in declared or {}}
@@ -171,7 +176,8 @@ def render(job: tuple[str, int]) -> tuple[str, int, dict[str, str]]:
     with tempfile.TemporaryDirectory() as scratch:
         source = Path(scratch) / "compose.yml.j2"
         source.write_text(
-            "#jinja2: lstrip_blocks: True\n" + (ROLES / role / TEMPLATE).read_text()
+            "#jinja2: lstrip_blocks: True\n"
+            + read_text(str(ROLES / role / ROLE_FILE_TEMPL_COMPOSE))
         )
         templar = Templar(loader=DataLoader(), variables=_variables(role, variant))
         try:

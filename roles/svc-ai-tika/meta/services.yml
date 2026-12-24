@@ -8,7 +8,7 @@ tika:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   bond: 1
   enabled: true
   shared: true

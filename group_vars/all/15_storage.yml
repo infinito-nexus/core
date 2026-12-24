@@ -9,6 +9,10 @@ STORAGE_NFS_CLIENT_SRC: "{{ lookup('nfs_client_src') }}"
 
 STORAGE_NFS_CONTROLLER_SRC: "{{ lookup('nfs_client_src', 'controller') }}"
 
+# Param: KUBERNETES_STORAGE_CLASSES - StorageClass per kind of volume; a local-path volume is lost with its server
+KUBERNETES_STORAGE_CLASSES:
+  replicated: local-path
+
 storage:
   backend: local
   nfs:

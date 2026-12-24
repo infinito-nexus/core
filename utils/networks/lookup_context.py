@@ -29,11 +29,16 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class NetworkLookupContext:
-    """What a network lookup needs to call the renderers."""
+    """What a network lookup needs to call the renderers.
+
+    Attributes:
+        roles: the applications whose inventory group has a host.
+    """
 
     vars: dict[str, Any]
     templar: Any
     deployment_mode: str
+    roles: tuple[str, ...]
     registry: dict[str, dict[str, Any]]
     lookup_config: Callable[[str, str, Any], Any]
     lookup_database: Callable[[str, str], Any]
@@ -66,6 +71,8 @@ def build_context(
         "applications", loader=lookup._loader, templar=templar
     ).run([], variables=vars_)[0]
 
+    groups = resolve_var(templar, vars_.get("groups", {})) or {}
+
     config_lookup = lookup_loader.get("config", loader=lookup._loader, templar=templar)
     database_lookup = lookup_loader.get(
         "database", loader=lookup._loader, templar=templar
@@ -81,6 +88,9 @@ def build_context(
         vars=vars_,
         templar=templar,
         deployment_mode=deployment_mode,
+        roles=tuple(
+            name for name, hosts in groups.items() if hosts and name in applications
+        ),
         registry=build_service_registry_from_applications(applications),
         lookup_config=_lookup_config,
         lookup_database=_lookup_database,

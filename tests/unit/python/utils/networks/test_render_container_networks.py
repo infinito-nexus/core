@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from utils.cache.yaml import load_yaml_str
+from utils.networks.kubernetes import CONSUMERS, PROVIDER
 from utils.networks.render import (
     compute_external_network_roles,
     render_compose_networks,
@@ -13,7 +15,66 @@ from utils.networks.render import (
 from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
 
 
-class TestKubernetesNamesTheDefaultNetworkAlone(unittest.TestCase):
+class TestKubernetesNamesANetworkLikeItsRole(unittest.TestCase):
+    REGISTRY: ClassVar = {
+        name: {
+            "role": role,
+            "entity_name": name,
+            "overlay": {
+                "modes": modes,
+                "topology": "shared_net",
+                "consumer": {"kind": "services_flags", "key": name},
+            },
+        }
+        for name, role, modes in (
+            ("redis", "svc-db-redis", ["compose", "swarm"]),
+            ("etcd", "svc-dcs-etcd", ["compose"]),
+            ("gitea", "web-app-gitea", ["swarm"]),
+        )
+    }
+    USES: ClassVar = {
+        "web-app-gitea": ("redis", "etcd"),
+        "web-app-taiga": ("gitea",),
+        "web-app-odoo": ("redis",),
+    }
+
+    def shared(self, application_id):
+        return {
+            "application_id": application_id,
+            "registry": self.REGISTRY,
+            "lookup_config": lambda app, path, default: (
+                path.split(".")[1] in self.USES.get(app, ()) or default
+            ),
+        }
+
+    def test_the_provider_lists_the_roles_that_use_it(self):
+        rendered = render_compose_networks(
+            **self.arguments | self.shared("web-app-gitea"),
+            roles=("web-app-taiga", "web-app-odoo", "web-app-gitea"),
+        )
+        self.assertEqual(
+            {
+                "default": {},
+                "svc-db-redis": {PROVIDER: True},
+                "web-app-gitea": {CONSUMERS: ["web-app-taiga"]},
+            },
+            load_yaml_str(rendered)["networks"],
+        )
+
+    def test_a_service_names_the_networks_it_joins(self):
+        for options, joined in (
+            ({}, {"svc-db-redis", "web-app-gitea"}),
+            ({"own_network_only": True}, {"web-app-gitea"}),
+            ({"roles_exclude": ["web-app-gitea"]}, {"svc-db-redis"}),
+        ):
+            with self.subTest(options=options):
+                rendered = render_container_networks(
+                    **self.arguments | self.shared("web-app-gitea"), **options
+                )
+                self.assertEqual(
+                    {"default", *joined}, set(load_yaml_str(rendered)["networks"])
+                )
+
     def setUp(self):
         self.arguments = {
             "application_id": "web-app-gitea",

@@ -18,6 +18,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoes
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.manager.value_generator import ValueGenerator
+from utils.modes import KUBERNETES, STACK_MODES, SWARM
 from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_VARS_MAIN
 
 ROLE = "roles/web-app-openclaw"
@@ -26,7 +27,6 @@ NGINX_TEMPLATE = "roles/sys-svc-webserver-core/templates/nginx.conf.j2"
 SECRET = "sso_proxy_secret"
 POINTER = 8
 NGINX_DEFAULT_BUCKET = 64
-MODES = {"compose": False, "swarm": True}
 
 
 def _environment() -> Environment:
@@ -87,11 +87,11 @@ def header_names(header: str) -> list[str]:
     return re.findall(r"^\s*proxy_set_header\s+(\S+)\s", rendered, re.MULTILINE)
 
 
-def bucket_size(swarm: bool) -> int:
+def bucket_size(mode: str) -> int:
     """Return the proxy_headers_hash_bucket_size the rendered nginx.conf sets.
 
     Args:
-        swarm: the value of IS_SWARM_MODE.
+        mode: the value of DEPLOYMENT_MODE.
 
     Returns:
         The last value the config sets, nginx's default when it sets none.
@@ -110,7 +110,9 @@ def bucket_size(swarm: bool) -> int:
         _environment()
         .get_template(NGINX_TEMPLATE)
         .render(
-            IS_SWARM_MODE=swarm,
+            IS_SWARM_MODE=mode == SWARM,
+            IS_KUBERNETES_MODE=mode == KUBERNETES,
+            IS_CLUSTER_MODE=mode in (SWARM, KUBERNETES),
             NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="resolver 192.0.2.53;",
             WEBSERVER_PROXY_WORKER_PROCESSES=1,
             WEBSERVER_PROXY_WORKER_CONNECTIONS=256,
@@ -157,8 +159,8 @@ class TestTrustedProxyHeader(unittest.TestCase):
         self.assertFalse(fits(self.header, NGINX_DEFAULT_BUCKET))
 
     def test_every_header_the_vhost_sets_fits_the_configured_bucket(self):
-        for mode, swarm in MODES.items():
-            bucket = bucket_size(swarm)
+        for mode in STACK_MODES:
+            bucket = bucket_size(mode)
             for name in header_names(self.header):
                 with self.subTest(mode=mode, length=len(name)):
                     self.assertTrue(fits(name, bucket), f"bucket {bucket}")

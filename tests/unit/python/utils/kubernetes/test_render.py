@@ -8,12 +8,16 @@ from utils.kubernetes.model import (
     OBJECT_LIMIT,
     Context,
     Volume,
+    WrittenFile,
     seconds,
 )
 from utils.kubernetes.render import render
+from utils.networks.kubernetes import CONSUMERS, PROVIDER
 
 ROLE = "web-app-demo"
+ENTRY = "svc-entry"
 FILES = {"/env/app.env": b"TOKEN=one\n", "/cfg/app.conf": b"mode = a\n"}
+PIDS = 512
 RESOURCES = {"cpus": 2, "mem_limit": "1g", "mem_reservation": "512m"}
 REPLICATED = {"data": Volume("longhorn", "replicated", "5Gi")}
 SHARED = {"data": Volume("longhorn-rwx", "shared", "5Gi")}
@@ -32,13 +36,27 @@ def service(**extra):
 
 def build(services, storage=None, files=None, liveness=(), **sections):
     content = {**FILES, **(files or {})}
+
+    def written(source):
+        if source in content:
+            return {"": WrittenFile(content[source])}
+        folder = f"{source}/"
+        return {
+            path.removeprefix(folder): WrittenFile(found)
+            for path, found in content.items()
+            if path.startswith(folder)
+        } or None
+
     return render(
         {"services": services, **sections},
         Context(
             ROLE,
             storage or {},
             content.__getitem__,
-            content.__contains__,
+            written,
+            PIDS,
+            ENTRY,
+            ("192.0.2.10",),
             frozenset(liveness),
         ),
     )
@@ -79,10 +97,16 @@ class TestKeys(unittest.TestCase):
             "runtime": "runsc",
             "cap_add": ["NET_ADMIN"],
             "tmpfs": ["/run:noexec"],
-            "sysctls": {"net.ipv6.conf.all.disable_ipv6": 1},
+            "sysctls": {"net.core.somaxconn": 1024},
         }.items():
             with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
                 build({"app": service(**{key: value})})
+
+    def test_the_pod_network_decides_about_ipv6(self):
+        rendered = build(
+            {"app": service(sysctls={"net.ipv6.conf.all.disable_ipv6": "1"})}
+        )
+        self.assertNotIn("sysctls", pod(rendered)["spec"]["securityContext"])
 
     def test_a_nested_key_without_a_translation_fails(self):
         gpu = {"reservations": {"devices": [{"driver": "nvidia"}]}}
@@ -94,11 +118,88 @@ class TestKeys(unittest.TestCase):
             with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
                 build({"app": service(**extra)})
 
-    def test_an_internal_network_fails(self):
-        with self.assertRaisesRegex(RenderError, "'back' is internal"):
-            build({"app": service()}, networks={"back": {"internal": True}})
+    def test_more_processes_than_the_cluster_grants_fail(self):
+        build({"app": service(pids_limit=PIDS)})
+        for asked in (PIDS + 1, -1):
+            with (
+                self.subTest(asked),
+                self.assertRaisesRegex(RenderError, "grants a pod"),
+            ):
+                build({"app": service(pids_limit=asked)})
 
-    def test_a_published_port_is_named_before_the_internal_network(self):
+    def test_a_network_that_separates_or_leads_out_fails(self):
+        for entry, joined in (
+            ({"internal": True}, ()),
+            ({"external": True}, ()),
+            (None, {"back": None}),
+        ):
+            with (
+                self.subTest(entry),
+                self.assertRaisesRegex(RenderError, "'back' is written by hand"),
+            ):
+                build(
+                    {"app": service(networks=joined)},
+                    networks={"default": {}, "back": entry},
+                )
+
+    def test_a_network_beside_the_default_one_changes_nothing(self):
+        services = {"app": service(networks={"default": {}, "back": None})}
+        rendered = build(services, networks={"default": {}, "back": None})
+        self.assertEqual({"closed"}, set(objects(rendered, "NetworkPolicy")))
+
+    @staticmethod
+    def openings(rendered):
+        """Return the calling roles and ports of every service that is open."""
+        return {
+            name: [
+                (
+                    rule["from"][0]["namespaceSelector"]["matchExpressions"][0][
+                        "values"
+                    ],
+                    [port["port"] for port in rule["ports"]],
+                )
+                for rule in item["spec"]["ingress"]
+            ]
+            for name, item in objects(rendered, "NetworkPolicy").items()
+            if name.startswith("opens-")
+        }
+
+    def test_the_policies_follow_the_networks_of_the_role(self):
+        services = {
+            "login": service(ports=["127.0.0.1:16000:4180/tcp"]),
+            "web": service(
+                ports=["127.0.0.1:8001:80"],
+                expose=["9000"],
+                networks={"default": {}, ENTRY: {}, ROLE: {}, "svc-db-x": {}},
+            ),
+            "worker": service(ports=["5000"], networks={"default": {}, ENTRY: {}}),
+        }
+        networks = {
+            "default": {},
+            ROLE: {CONSUMERS: ["web-app-a"]},
+            "svc-db-x": {PROVIDER: True},
+        }
+        behind_proxy = build(services, networks={**networks, ENTRY: {PROVIDER: True}})
+        kinds = [item["kind"] for item in behind_proxy.base]
+        self.assertEqual(["Namespace", *["NetworkPolicy"] * 4], kinds[:5])
+        self.assertNotIn("NetworkPolicy", kinds[5:])
+        self.assertEqual(
+            {"closed", "opens-login", "opens-web", "uses-svc-db-x"},
+            set(objects(behind_proxy, "NetworkPolicy")),
+        )
+        self.assertEqual(
+            {
+                "opens-login": [([ENTRY], [4180])],
+                "opens-web": [(["web-app-a"], [80, 9000]), ([ENTRY], [80])],
+            },
+            self.openings(behind_proxy),
+        )
+        self.assertEqual(
+            {"opens-web": [(["web-app-a"], [80, 9000])]},
+            self.openings(build(services, networks=networks)),
+        )
+
+    def test_a_published_port_is_named_before_the_network(self):
         with self.assertRaisesRegex(RenderError, "only the edge publishes"):
             build(
                 {"app": service(ports=["2201:22"])},
@@ -177,6 +278,11 @@ class TestResources(unittest.TestCase):
         resources = container(build({"app": service(deploy=promise)}))["resources"]
         self.assertEqual(resources["requests"]["cpu"], "1500m")
 
+    def test_more_cpu_promised_than_allowed_fails(self):
+        promise = {"resources": {"reservations": {"cpus": "1.5"}}}
+        with self.assertRaisesRegex(RenderError, "more than its limit"):
+            build({"app": service(cpus="1.0", deploy=promise)})
+
     def test_several_pods_spread_over_the_nodes(self):
         spec = pod(build({"app": service(deploy={"replicas": 2})}))["spec"]
         (rule,) = spec["topologySpreadConstraints"]
@@ -196,8 +302,34 @@ class TestResources(unittest.TestCase):
         rendered = build({"app": service(deploy={"replicas": 3})})
         self.assertEqual(objects(rendered, "Deployment")["app"]["spec"]["replicas"], 3)
 
+    def test_an_update_never_starts_a_pod_beside_the_old_one(self):
+        def strategy(replicas):
+            rendered = build({"app": service(deploy={"replicas": replicas})})
+            return objects(rendered, "Deployment")["app"]["spec"]["strategy"]
+
+        self.assertEqual(strategy(1), {"type": "Recreate"})
+        self.assertEqual(strategy(2)["rollingUpdate"]["maxSurge"], 0)
+
 
 class TestOrder(unittest.TestCase):
+    def test_a_parked_one_shot_waits_to_be_started(self):
+        for replicas, parked in ((0, True), (1, False)):
+            with self.subTest(replicas):
+                job = service(restart="no", deploy={"replicas": replicas})
+                (found,) = objects(build({"install": job}), "Job").values()
+                self.assertEqual(found["spec"]["suspend"], parked)
+
+    def test_a_restart_on_failure_alone_makes_no_job(self):
+        restart = {"restart_policy": {"condition": "on-failure"}}
+        for extra in ({"restart": "on-failure"}, {"deploy": restart}):
+            with self.subTest(extra):
+                rendered = build({"app": service(**extra)})
+                self.assertEqual({"app"}, set(objects(rendered, "Deployment")))
+
+    def test_a_task_that_ends_serves_no_port(self):
+        with self.assertRaisesRegex(RenderError, "serves nobody"):
+            build({"app": service(restart="no", expose=["8080"])})
+
     def test_a_one_shot_is_a_job_before_its_dependents(self):
         done = {"migrate": {"condition": "service_completed_successfully"}}
         rendered = build({"web": service(depends_on=done), "migrate": service()})
@@ -286,6 +418,34 @@ class TestStorage(unittest.TestCase):
             pod(first)["metadata"]["annotations"],
             pod(second)["metadata"]["annotations"],
         )
+
+    def test_a_change_in_a_written_folder_rolls_the_pod(self):
+        def rendered(files):
+            return build(
+                {"app": service(volumes=["/opt/app/conf.d:/etc/conf.d:ro"])},
+                files=files,
+            )
+
+        one = {"/opt/app/conf.d/one.conf": b"1"}
+        first = rendered(one)
+        self.assertEqual(
+            container(first)["volumeMounts"][0]["mountPath"], "/etc/conf.d"
+        )
+        source = pod(first)["spec"]["volumes"][0]["projected"]["sources"][0]["secret"]
+        self.assertIn(source["name"], objects(first, "Secret"))
+        for changed in (
+            {"/opt/app/conf.d/one.conf": b"2"},
+            {**one, "/opt/app/conf.d/two.conf": b"2"},
+        ):
+            with self.subTest(sorted(changed)):
+                self.assertNotEqual(pod(first), pod(rendered(changed)))
+
+    def test_a_folder_the_service_writes_to_needs_a_volume(self):
+        with self.assertRaisesRegex(RenderError, "may write to"):
+            build(
+                {"app": service(volumes=["/opt/app/data:/data"])},
+                files={"/opt/app/data/seed": b"1"},
+            )
 
     def test_a_host_path_is_refused(self):
         with self.assertRaisesRegex(RenderError, "host file system"):

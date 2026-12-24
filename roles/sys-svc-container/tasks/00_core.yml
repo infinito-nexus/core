@@ -84,6 +84,15 @@
     owner: root
     group: root
 
+- name: 📦 Install the part of the wrapper that reaches the pods
+  become: true
+  ansible.builtin.copy:
+    src: python/container_kubernetes.py
+    dest: "{{ [BIN_CONTAINER | dirname, 'container-kubernetes'] | path_join }}"
+    mode: "0755"
+    owner: root
+    group: root
+
 - name: "✅ Assert that required services are available"
   include_tasks: "01_assert_requirements.yml"
   when: lookup('validate', 'sys-svc-container') | bool

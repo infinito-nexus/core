@@ -215,6 +215,25 @@ class TestProxyPassLookup(unittest.TestCase):
             "    proxy_pass http://$proxy_pass_upstream/logout;",
         )
 
+    def test_kubernetes_names_the_service_in_full(self):
+        out = _run(["web-app-baserow"], variables={"DEPLOYMENT_MODE": "kubernetes"})
+        self.assertEqual(
+            out[0],
+            'set $proxy_pass_upstream "baserow.web-app-baserow.svc.cluster.local:80";\n'
+            "    proxy_pass http://$proxy_pass_upstream$request_uri;",
+        )
+
+    def test_kubernetes_refuses_an_app_forced_to_compose(self):
+        with self.assertRaisesRegex(AnsibleError, "forces compose"):
+            _run(
+                ["web-app-baserow"],
+                variables={
+                    "DEPLOYMENT_MODE": "kubernetes",
+                    "compose_mode_force": "compose",
+                    "application_id": "web-app-baserow",
+                },
+            )
+
     def test_a_forced_scope_still_forces_its_own_app(self):
         out = _run(
             ["web-app-baserow", "application", "http"],

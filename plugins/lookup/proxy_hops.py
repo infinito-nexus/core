@@ -5,6 +5,7 @@ Usage:
 
     {{ lookup('proxy_hops', application_id) }}   # compose: ['192.168.41.1', '192.168.201.1']
                                                  # swarm:   ['192.168.107.0/24']
+                                                 # kubernetes: ['10.42.0.0/16']
 
 Returns what :func:`utils.networks.proxy.proxy_hops` derives from the networks
 the service_registry attaches.
@@ -18,6 +19,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import KUBERNETES
 from utils.networks.lookup_context import build_context, resolve_var
 from utils.networks.proxy import proxy_hops
 from utils.networks.render import compute_external_network_roles
@@ -51,6 +53,9 @@ class LookupModule(LookupBase):
             )
 
         def subnets(roles: list[str]) -> list[str]:
+            if ctx.deployment_mode == KUBERNETES:
+                pods = ctx.vars["NETWORK_KUBERNETES_POD_CIDR"]
+                return [str(resolve_var(ctx.templar, pods))]
             return role_subnets.run([roles], variables=ctx.vars)[0]
 
         try:

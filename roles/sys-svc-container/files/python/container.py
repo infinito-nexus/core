@@ -6,6 +6,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 import select
 import shlex
 import stat
@@ -468,6 +469,7 @@ def exec_timeout_prefix() -> list[str]:
     return ["timeout", "--foreground", "--kill-after=15", str(seconds)]
 
 
+_POD = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*")
 _EXEC_VALUE_OPTIONS = frozenset(
     {"-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir", "--detach-keys"}
 )
@@ -527,6 +529,25 @@ def drop_interactive(args: list[str]) -> list[str]:
     return kept + args[index:]
 
 
+def pod_target(cmd: str, args: list[str]) -> str:
+    """
+    Args:
+        cmd: the subcommand.
+        args: its arguments.
+
+    Returns:
+        The `<role>/<service>` *args* names; empty when it names a container.
+    """
+    if cmd == "inspect" and "container" not in " ".join(args).replace("=", " ").split():
+        return ""
+    if cmd == "exec":
+        index = 0
+        while index < len(args) and args[index].startswith("-"):
+            index += 2 if args[index] in _EXEC_VALUE_OPTIONS else 1
+        args = args[index : index + 1]
+    return next((item for item in args if _POD.fullmatch(item)), "")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="container",
@@ -564,12 +585,17 @@ def main() -> int:
     if cmd == "docker":
         return exec_docker(["docker", *args], debug=debug)
 
+    pod_program = str(Path(__file__).with_name("container-kubernetes"))
     if cmd == "exec":
         if stdin_exhausted():
             args = drop_interactive(args)
+        program = pod_program if pod_target(cmd, args) else "docker"
         return exec_docker(
-            [*exec_timeout_prefix(), "docker", "exec", *args], debug=debug
+            [*exec_timeout_prefix(), program, "exec", *args], debug=debug
         )
+
+    if cmd in {"inspect", "logs", "restart"} and pod_target(cmd, args):
+        return exec_docker([pod_program, cmd, *args], debug=debug)
 
     return passthrough_any(cmd, args, debug=debug)
 

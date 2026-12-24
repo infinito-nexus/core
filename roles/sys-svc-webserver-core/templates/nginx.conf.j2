@@ -8,6 +8,8 @@ http
 {
 {% if IS_SWARM_MODE %}
   resolver 127.0.0.11 valid=10s ipv6=off;
+{% elif IS_KUBERNETES_MODE %}
+  {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
 {% endif %}
   map $http_upgrade $connection_upgrade {
     default upgrade;
@@ -66,7 +68,7 @@ http
   {% endfor %}
 }
 stream{
-{% if IS_SWARM_MODE %}
+{% if IS_CLUSTER_MODE %}
   {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
 {% endif %}
   include {{ lookup('nginx','directories.configuration.streams') }}*.conf;

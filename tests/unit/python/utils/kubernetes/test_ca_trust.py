@@ -5,12 +5,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 from utils.kubernetes.compose import merge
-from utils.kubernetes.model import Context
+from utils.kubernetes.model import Context, WrittenFile
 from utils.kubernetes.render import render
 
-PROJECT_ROOT = Path(__file__).resolve().parents[5]
 CA_TRUST = load_yaml(str(PROJECT_ROOT / "group_vars/all/02_tls.yml"))["CA_TRUST"]
 WRAPPER_HOST = "/usr/local/bin/ca-trust-wrapper"
 
@@ -69,7 +69,13 @@ class TestCaTrustWithoutEngine(unittest.TestCase):
         rendered = render(
             merge(self.model, self.override()),
             Context(
-                "web-app-demo", {}, self.files.__getitem__, self.files.__contains__
+                "web-app-demo",
+                {},
+                self.files.__getitem__,
+                lambda path: {"": WrittenFile(self.files[path], path == WRAPPER_HOST)},
+                512,
+                "svc-entry",
+                (),
             ),
         )
         deployment = next(

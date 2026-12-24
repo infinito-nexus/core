@@ -22,24 +22,30 @@ TEMPLATE = "roles/sys-svc-webserver-core/templates/nginx.conf.j2"
 STREAMS_DIR = "/etc/openresty/streams/"
 NETWORKS = load_yaml(str(PROJECT_ROOT / "group_vars/all/08_networks.yml"))
 RESOLVER = NETWORKS["NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER"]
+CLUSTER_DNS = "192.0.2.10"
 COMPOSE_STREAM_BLOCK = f"stream{{\n  include {STREAMS_DIR}*.conf;\n}}\n"
 
 
-def _directive() -> str:
+def _directive(kubernetes: bool) -> str:
     env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
     env.filters["on_off"] = on_off
     return env.from_string(NETWORKS["NETWORK_DOCKER_DNS_NGINX_DIRECTIVE"]).render(
-        **NETWORKS
+        {
+            **NETWORKS,
+            "IS_KUBERNETES_MODE": kubernetes,
+            "NETWORK_KUBERNETES_DNS_RESOLVER": CLUSTER_DNS,
+        }
     )
 
 
-def render(swarm: bool, directive: str | None = None) -> str:
+def render(swarm: bool, directive: str | None = None, kubernetes: bool = False) -> str:
     """Render nginx.conf the way Ansible's template module does.
 
     Args:
         swarm: the value of IS_SWARM_MODE.
         directive: the value of NETWORK_DOCKER_DNS_NGINX_DIRECTIVE; the one
             group_vars renders when None.
+        kubernetes: the value of IS_KUBERNETES_MODE.
     """
     env = Environment(
         loader=FileSystemLoader(str(PROJECT_ROOT)),
@@ -63,7 +69,9 @@ def render(swarm: bool, directive: str | None = None) -> str:
 
     return env.get_template(TEMPLATE).render(
         IS_SWARM_MODE=swarm,
-        NETWORK_DOCKER_DNS_NGINX_DIRECTIVE=directive or _directive(),
+        IS_KUBERNETES_MODE=kubernetes,
+        IS_CLUSTER_MODE=swarm or kubernetes,
+        NETWORK_DOCKER_DNS_NGINX_DIRECTIVE=directive or _directive(kubernetes),
         WEBSERVER_PROXY_WORKER_PROCESSES=1,
         WEBSERVER_PROXY_WORKER_CONNECTIONS=256,
         WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE=512,
@@ -98,6 +106,12 @@ class TestStreamResolver(unittest.TestCase):
 
     def test_compose_keeps_its_former_stream_block(self):
         self.assertEqual(_stream_block(render(False)), COMPOSE_STREAM_BLOCK)
+
+    def test_kubernetes_asks_the_cluster_for_web_and_stream_upstreams(self):
+        self.assertEqual(
+            _resolvers(render(False, kubernetes=True)),
+            [f"{CLUSTER_DNS} valid=30s ipv6=off"] * 2,
+        )
 
     def test_compose_has_no_resolver_at_all(self):
         self.assertEqual(_resolvers(render(False)), [])

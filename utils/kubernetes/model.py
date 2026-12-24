@@ -40,6 +40,21 @@ class Volume:
 
 
 @dataclass(frozen=True)
+class WrittenFile:
+    """A file the deploy wrote.
+
+    Attributes:
+        content: its bytes.
+        executable: whether a pod may run it.
+        private: whether only root may read it.
+    """
+
+    content: bytes
+    executable: bool = False
+    private: bool = False
+
+
+@dataclass(frozen=True)
 class Context:
     """What the render needs beside the Compose model.
 
@@ -47,15 +62,24 @@ class Context:
         role: the role id, which is also the namespace.
         volumes: the declared storage per top-level volume key.
         read_file: returns the content of a file the deploy wrote.
-        is_written: whether the deploy wrote that path, as a file. Such a bind
-            mount becomes a read-only Secret; every other one is refused.
+        written: returns what the deploy wrote at that path: the files of a
+            folder by their path below it, or a single file under the path
+            ``""``. Such a bind mount becomes read-only Secrets. ``None`` stands
+            for every other path, which is refused.
+        pids_limit: how many processes the cluster grants one pod.
+        entry: the role of the entry point, which reaches every web app.
+        closed_ranges: the addresses of the servers and the ranges of pods and
+            Services, which an app does not reach as part of the internet.
         liveness: the services whose meta asks for a liveness probe.
     """
 
     role: str
     volumes: Mapping[str, Volume]
     read_file: Callable[[str], bytes]
-    is_written: Callable[[str], bool]
+    written: Callable[[str], Mapping[str, WrittenFile] | None]
+    pids_limit: int
+    entry: str
+    closed_ranges: tuple[str, ...]
     liveness: frozenset[str] = frozenset()
 
 
@@ -64,7 +88,8 @@ class Rendered:
     """The manifests of one role.
 
     Attributes:
-        base: namespace, Secrets, claims and Services; applied first.
+        base: namespace, its policies, Secrets, claims and Services; applied
+            first and in this order.
         waves: workloads in start order; each wave converges before the next.
     """
 
@@ -123,12 +148,12 @@ def is_one_shot(name: str, services: Mapping[str, Mapping[str, Any]]) -> bool:
 
     Returns:
         Whether the service runs to completion: another service waits for that,
-        or its restart policy never starts it again after success.
+        or its restart policy never starts it again. ``on-failure`` alone says
+        nothing about it, servers carry it too.
     """
     deploy = services[name].get("deploy") or {}
     policy = (deploy.get("restart_policy") or {}).get("condition")
-    restart = str(services[name].get("restart") or "").split(":")[0]
-    if policy in ("none", "on-failure") or restart in ("no", "on-failure"):
+    if policy == "none" or str(services[name].get("restart")) == "no":
         return True
     return any(
         condition.get("condition") == "service_completed_successfully"

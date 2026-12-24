@@ -14,20 +14,30 @@ from typing import Any
 
 from utils.cache.yaml import dump_yaml_str, load_yaml, load_yaml_str
 from utils.kubernetes.errors import RenderError
-from utils.kubernetes.model import SHARED, Context, Volume
+from utils.kubernetes.model import SHARED, Context, Volume, WrittenFile
 from utils.kubernetes.render import render as manifests
+from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 
 from ._render import PROJECT_ROOT, RUNTIME, jobs, render
 
 REFUSALS = load_yaml(str(Path(__file__).with_name("refusals.yml")))["refusals"]
+GRANTED = load_yaml(str(PROJECT_ROOT / "group_vars/all/17_resource.yml"))[
+    "KUBERNETES_POD_PIDS_LIMIT"
+]
 SCHEMA_CACHE = PROJECT_ROOT / "build" / "kubeconform-cache"
+# Exception: every worker loads all of Ansible, so one per core of a large host fills its memory.
+MAX_WORKERS = 4
 
 
-def _is_written(path: str) -> bool:
-    name = path.rsplit("/", 1)[-1]
-    return (
-        path.startswith("/opt/compose/") and "." in name.lstrip(".")
-    ) or path.endswith((".crt", ".pem"))
+def _written(path: str) -> dict[str, WrittenFile] | None:
+    file = WrittenFile(b"KEY=value")
+    if path.endswith((".crt", ".pem")):
+        return {"": file}
+    if not path.startswith("/opt/compose/"):
+        return None
+    if "." in path.rsplit("/", 1)[-1].lstrip("."):
+        return {"": file}
+    return {"one.conf": file, "sub/two.sh": WrittenFile(b"#!/bin/sh", executable=True)}
 
 
 def _context(role: str, model: dict[str, Any]) -> Context:
@@ -38,7 +48,10 @@ def _context(role: str, model: dict[str, Any]) -> Context:
             for name in model.get("volumes") or {}
         },
         read_file=lambda path: b"KEY=value",
-        is_written=_is_written,
+        written=_written,
+        pids_limit=GRANTED,
+        entry=REVERSE_PROXY_APPLICATION_ID,
+        closed_ranges=("10.42.0.0/16", "192.0.2.10"),
     )
 
 
@@ -50,7 +63,7 @@ class TestRoleManifests(unittest.TestCase):
 
     def translate(self) -> dict[str, str]:
         refused: dict[str, str] = {}
-        workers = len(os.sched_getaffinity(0))
+        workers = min(MAX_WORKERS, len(os.sched_getaffinity(0)))
         with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
             for role, variant, result in pool.map(render, jobs(), chunksize=8):
                 key = f"{role}#{variant}"

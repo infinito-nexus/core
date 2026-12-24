@@ -81,6 +81,8 @@ openbao:
   update_order: stop-first
 ```
 
+Under Kubernetes the key has no effect: every service stops the old pod before the new one starts, a service with several copies one copy after the other.
+
 ## GPU
 
 [00_core.yml](tasks/00_core.yml) stats `/dev/nvidia0` and `SYS_SVC_CONTAINER_GPU_DRIVER` (`/usr/bin/nvidia-smi`). A host counts as a GPU host only when both exist: then [gpu.yml](tasks/00_core/gpu.yml) installs the container toolkit and publishes the devices, and [`lookup('gpu', …)`](../../plugins/lookup/gpu.py) hands them to every service that declares `gpu: true`.

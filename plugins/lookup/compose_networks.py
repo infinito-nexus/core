@@ -91,5 +91,6 @@ class LookupModule(LookupBase):
                 internal_only=bool(kwargs.get("internal_only", False)),
                 bridge_mtu=bridge_mtu,
                 engine_overlay=_internal_overlay(ctx, str(application_id), kwargs),
+                roles=ctx.roles,
             )
         ]

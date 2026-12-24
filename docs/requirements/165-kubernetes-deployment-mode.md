@@ -39,7 +39,10 @@ Counted on `main` at `ed91c3b3` by a static scan of all 138 roles with a compose
 - 97 roles call `container exec`, 842 times in total. A lint sends every target through `lookup('container_address')`, and every call goes through the project's own `container` wrapper.
 - `docker stack config` resolves override files, `env_file` entries and durations, and needs no running Swarm.
 - The plan for database clusters on Kubernetes (branch `k8s-db-plan`, October 2026) covers the data tier and leaves application rendering to a later requirement. This is that requirement. The plan's mode trigger, inventory groups and rule of a closed mode set apply here as well.
-- The backend in `utils/kubernetes` translates every role variant without a cluster. Measured on 2026-12-23 over all 344 variants: 201 become manifests, and their 2280 objects pass strict schema validation for Kubernetes 1.37.4. The other 143 variants of 59 roles are refused with a recorded reason. The largest group, 39 variants of 14 roles, binds a folder that the deploy writes itself; one change in the translator can solve all of them.
+- The backend in `utils/kubernetes` translates every role variant without a cluster. Measured on 2026-12-23 over all 344 variants: 227 become manifests, and their 3851 objects, 910 network policies among them, pass strict schema validation for Kubernetes 1.37.4. The other 117 variants of 53 roles are refused with a recorded reason. By roles, the largest groups are a path of the server that the deploy does not write, such as the model cache (10 roles), a port open to everyone beside the entry point, such as SSH and mail (8), a `ulimit` (5), the host network (5) and the central databases, whose clusters are slice 3 (5).
+- A folder that the deploy writes and the app only reads becomes Secrets, up to 8 MiB per folder. A folder the app writes to needs a volume. Jitsi has such folders, and so has the flavour of Matrix that is left out.
+- In a deployment with self-signed certificates every container gets the root certificate as a file and the variables that point to it, as under Swarm. A program that reads neither has to name the file itself.
+- Discourse, Grafana and Loki join a network that their compose file names by hand. No role registers as its provider, so no policy can be derived, and the translator refuses these variants instead of cutting the connection silently.
 
 ## Decisions
 
@@ -57,14 +60,15 @@ Counted on `main` at `ed91c3b3` by a static scan of all 138 roles with a compose
 | Storage | App volumes go to a replicated class, database volumes to the local disk of their server, because the database cluster copies the data itself. An inventory map names the real storage classes. Services of one role that share a volume run on the same server; a class for shared access is needed only where they run several copies | 22 of the 102 roles with a named volume share one between services, Nextcloud, GitLab and Mastodon among them. One NFS server, as under Swarm, would stop every app when it fails. Candidate for the own cluster is Longhorn (documented minimum: 3 servers with 4 CPUs and 4 GiB each); a customer's cluster brings its own classes. |
 | Configuration and secrets | All of it becomes immutable Secrets named by content; encryption at rest is switched on when the cluster is created | Rendered config files often hold passwords. k3s does not encrypt by default. External Secrets with OpenBao is rated alpha and stays out for now. |
 | Images | Built outside the cluster, pushed to a registry that every server can reach, referenced by the digest that the push returned | Asking the registry for the digest later would let a foreign push win. Kaniko is archived; BuildKit in the cluster conflicts with the strict pod level. |
+| Process limit | One limit for every pod, 4096 (`KUBERNETES_POD_PIDS_LIMIT`), the highest value a role asks for. The own value of a role, mostly 64 to 1024, is not enforced on Kubernetes | The kubelet of the pinned release has one limit for all pods of a server. Lowering it at the start of each container was dropped: that limit counts per user on the whole server, so it would hit neighbours and protect less. Kubernetes 1.38 brings a [limit per pod](https://kubernetes.io/docs/concepts/policy/pid-limiting/) as an alpha feature that is off by default; it replaces this rule once it is stable. |
 | `container exec` | The wrapper sends a Kubernetes target to `kubectl exec` | One place instead of 97 roles. |
-| Applying | Namespace and network policies first, workloads after them; `kubectl apply --server-side`; objects of the role that are gone from the new set are deleted, volumes never | A pod that starts before its policy is unprotected for a moment. `kubectl`'s own pruning by ApplySet is still alpha. |
+| Applying | Namespace and network policies first, workloads after them; `kubectl apply --server-side`; workloads of the role that are gone from the new set end before the new ones start, its other objects are deleted at the end, volumes never. A volume that exists keeps its class and never shrinks; it grows where its class can | A pod that starts before its policy is unprotected for a moment. A renamed service and its predecessor must never write to one volume. `kubectl`'s own pruning by ApplySet is still alpha. |
 | Databases | PostgreSQL through CloudNativePG. MariaDB and OpenLDAP keep the writer elector they have under Swarm, with a Kubernetes Lease as its lock. Redis through its operator after a pilot, with the own Sentinel setup as the fallback | The databases must survive the loss of a server. The MariaDB operator was dropped: failover bugs [1628](https://github.com/mariadb-operator/mariadb-operator/issues/1628) and [2013](https://github.com/mariadb-operator/mariadb-operator/issues/2013) are open, and the second lets the data of two servers drift apart. |
 | CI | Compose, Swarm and Kubernetes are spread over the variants of a role like the other axes, with a random start. In pull request 4638 a Kubernetes run is started by hand after every push | Every mode is covered over time without a third full pass. |
 
 ### Roles that do not fit as they are
 
-Decided by the operator on 2026-12-22, one by one.
+Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12-23.
 
 | Role | Decision | Consequence |
 |---|---|---|
@@ -74,23 +78,38 @@ Decided by the operator on 2026-12-22, one by one.
 | `web-app-bigbluebutton` | Left out; Jitsi is offered instead | Its containers come from BigBlueButton's own Docker project, which the translator never sees. |
 | `web-app-proxmox` | Left out | It is bound to one server and its virtualisation, and does not run under Swarm either. |
 | `web-app-matrix` | The compose flavour is used | The default flavour runs a second Docker with all rights inside one container. |
+| `web-app-discourse` | Built once, then the finished image is handed to the cluster | Discourse supports only its own build tool, which needs Docker on the machine that builds. The forum itself then runs as a pod and survives the loss of a server. |
 
 ## Acceptance Criteria
 
 ### Slice 1: one simple app, end to end
 
-- [ ] `DEPLOYMENT_MODE` resolves to `kubernetes` when the inventory has hosts in `svc-k3s-member`; an inventory with Swarm and Kubernetes groups fails validation.
+- [ ] `DEPLOYMENT_MODE` resolves to `kubernetes` when the inventory has hosts in `svc-k3s-member`.
+- [ ] An inventory with Swarm and Kubernetes groups fails validation.
 - [ ] Every lookup and filter that branches on the mode has a `kubernetes` arm or raises. None falls back to compose.
-- [ ] A role opts in with `modes.kubernetes.enabled: true` in its `meta/services.yml`. A missing entry means disabled, and naming such a role in a Kubernetes inventory fails validation.
-- [ ] `roles/svc-k3s-member` installs a pinned k3s with secrets encryption, without Traefik and ServiceLB, and changes nothing on a second run.
+- [ ] A role runs on Kubernetes only with `modes.kubernetes.enabled: true` in its `meta/services.yml`; a missing entry means disabled.
+- [ ] Naming a disabled role in a Kubernetes inventory fails validation.
+- [ ] `roles/svc-k3s-member` installs k3s in the pinned version.
+- [ ] The cluster it creates encrypts its Secrets at rest.
+- [ ] The cluster runs neither Traefik nor ServiceLB.
+- [ ] A second run of the role changes nothing.
 - [ ] The translator turns the rendered stack of a role into objects that pass strict schema validation and a server-side dry run.
 - [ ] One app without a database is reachable through openresty over TLS, and its Playwright suite is green in GitHub CI.
 - [ ] A second deploy with the same input restarts no pod.
+- [ ] An update stops the old pod of a service before the new one starts, as Swarm does.
 - [ ] An option removed from the role removes its object from the cluster and leaves every volume in place.
+- [ ] A deploy after a failed one-off job runs that job again.
+- [ ] A pod trusts the certificate authority of a deployment with self-signed certificates.
 
 ### Slice 2: an app with database and login
 
-- [ ] `container exec` works against a pod, including `-i`, `-e` without the value in any process list, and the exit code. A user switch that the pod cannot do fails with a message that names the role.
+- [ ] `container exec` against a pod passes on the input (`-i`).
+- [ ] `container exec` against a pod passes on the variables (`-e`).
+- [ ] `container exec` against a pod ends with the exit code of the command.
+- [ ] A user switch that the pod cannot do fails with a message that names the role.
+- [ ] `container inspect` answers for a pod as it does for a container.
+- [ ] `container logs` shows the log of a pod.
+- [ ] `container restart` starts a pod anew.
 - [ ] Images built during the deploy are pulled by every node from the internal registry.
 - [ ] One app with PostgreSQL and Keycloak login is green in CI, including its login and logout specs.
 - [ ] Backup and restore of its volume and its database are proven with a marker written before the backup.
@@ -98,19 +117,28 @@ Decided by the operator on 2026-12-22, one by one.
 ### Slice 3: a server fails
 
 - [ ] PostgreSQL, MariaDB, Redis and OpenLDAP run as clusters over three servers, with their own requirement based on the plan in `k8s-db-plan`.
-- [ ] On three servers, killing any one of them leaves the entry point, the apps and the databases usable. The interruption is measured per part and documented.
+- [ ] On three servers, killing any one of them leaves the entry point, the apps and the databases usable after five minutes at most.
+- [ ] The interruption is measured per part and documented.
 
 ### Slice 4: a customer's cluster
 
 - [ ] The same deploy works against a cluster that is reachable only through its API, without access to its servers.
-- [ ] A document names what the customer's cluster must provide: storage classes, enforced network policies, image access, a way in from outside and the rights of the deploy account.
+- [ ] A document names what the customer's cluster must provide: storage classes, enforced network policies, image access, a way in from outside, a limit of 4096 processes per pod, which Kubernetes does not set by itself, and the rights of the deploy account.
+- [ ] A deploy to a customer's cluster says that it cannot confirm the process limit.
+- [ ] The deploy account gets no `nodes/proxy` right to read that limit, because that right is as good as running commands in every pod of the server.
 
 ### Slice 5: all apps
 
 - [ ] Every role is either green in CI on Kubernetes or listed with the reason why it is not possible.
-- [ ] The agent broker starts, lists and stops the agent of a user as a pod in a namespace of its own for agents. Its service account may do this in that namespace only, and every agent pod runs in the sandbox runtime.
-- [ ] Matrix runs in its compose flavour on Kubernetes, and choosing the other flavour fails validation.
-- [ ] A Kubernetes installation runs no role in compose, except `svc-runner` on its own server outside the cluster. Naming an impossible role fails validation.
+- [ ] The agent broker starts the agent of a user as a pod in a namespace of its own for agents.
+- [ ] The agent broker lists the pods of the agents.
+- [ ] The agent broker stops the pod of an agent.
+- [ ] The broker's service account may do this in that namespace only.
+- [ ] Every agent pod runs in the sandbox runtime.
+- [ ] Matrix runs in its compose flavour on Kubernetes.
+- [ ] Choosing the other flavour of Matrix fails validation.
+- [ ] A Kubernetes installation runs no role in compose, except `svc-runner` on its own server outside the cluster.
+- [ ] Naming an impossible role fails validation.
 - [ ] A guide describes the move of an existing installation through backup and restore.
 
 ### Security, from slice 1
@@ -121,8 +149,13 @@ Before slice 1 is merged:
 
 - [ ] Pods run without root, with a read-only root filesystem, no added capabilities, the default seccomp profile and no service account token.
 - [ ] Every exception names its reason in the role's `meta/services.yml`, and a lint fails without one.
-- [ ] An exception covers only its own workload: an admission policy refuses a second root pod and every host-network pod in the same namespace. No namespace gets the level `privileged` (F3).
-- [ ] Every compose key, nested ones included, is translated, named as a warning or refused; the process limit of a role holds inside its pod (F6).
+- [ ] An exception covers only its own workload: an admission policy refuses a second root pod and every host-network pod in the same namespace (F3).
+- [ ] No namespace gets the level `privileged` (F3).
+- [ ] Every compose key, nested ones included, is translated, named as a warning or refused (F6).
+- [ ] The render refuses a pod whose containers together ask for more processes than the cluster grants one pod (F6).
+- [ ] Each server of the own cluster keeps process numbers for itself (F6).
+- [ ] Each server of the own cluster evicts pods before it runs out of process numbers (F6).
+- [ ] Every container has a memory limit (F6).
 - [ ] A pod that connects at once on its first start reaches neither another namespace nor its server (F7).
 - [ ] No pod mounts `docker.sock`.
 - [ ] No secret value appears in a command line, a log or a non-Secret object.
@@ -145,11 +178,12 @@ Later, low severity: node label under a protected prefix (F11), keyed content ha
 | Docker and k3s on one host | Dropped as a requirement: cluster servers run no Docker. Building images needs Docker only on the machine that deploys. |
 | Requests from the host | Dropped as well: the proxy is a pod, so its namespace is the allowed caller. |
 | The entry point needs a public address that moves when a server dies | Compare the k3s service load balancer, kube-vip and DNS with several addresses in the CI lab. |
-| The backend does not yet emit network policies, Pod Security levels, a non-root default or image digests | Add them in slice 1; the security criteria above are the measure. |
+| The backend enforces the Pod Security level `baseline`, not yet `restricted`, and emits neither a non-root default nor image digests | Add them in slice 1; the security criteria above are the measure. |
+| Prometheus scrapes Gitea, Jenkins, Matrix and OpenBao, and Grafana and Loki read from Prometheus, over a network named by hand | Register these connections in `meta/networks.yml`, so that the policy follows from the registry as for every other provider. |
 | Many images start as root or write into their own root filesystem | The first run per role shows it. `web-app-mini-qr`, for example, rewrites its page on start. |
 | `web-svc-collabora` asks for `SYS_ADMIN` and turns seccomp and AppArmor off | The [vendor's Kubernetes setup](https://sdk.collaboraonline.com/docs/installation/Kubernetes.html) needs no added rights and no root, only its own seccomp profile on every server. The own cluster installs that profile with the server; a customer's cluster must provide it. Refused until then. |
 | `web-app-pihole` asks for `NET_ADMIN` | The [vendor](https://docs.pi-hole.net/docker/) needs it only when Pi-hole is the DHCP server, and the role publishes no DHCP port. The right is dropped from the role for every mode, once its compose deploy is green without it. |
-| About 20 roles run `exec` as another user, which `kubectl exec` cannot do | Decide per role: run the pod as that user, or switch inside the container. |
+| About 20 roles run `exec` as another user, which `kubectl exec` cannot do | The wrapper switches inside the container when the pod runs as root, and refuses otherwise. Such a role then runs its pod as that user. |
 | The CI job limit | Kubernetes takes places in the existing rotation and adds no rows. |
 
 ## Procedure

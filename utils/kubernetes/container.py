@@ -32,7 +32,7 @@ _BASELINE_CAPABILITIES = frozenset(
     }
 )
 _RESOURCE_KEYS = {
-    "limits": frozenset({"cpus", "memory", "pids"}),
+    "limits": frozenset({"cpus", "memory"}),
     "reservations": frozenset({"cpus", "memory"}),
 }
 
@@ -68,6 +68,12 @@ class Container(Content):
         millis = round(float(cpus) * 1000)
         promised = reserved.get("cpus")
         requested = millis // 4 if promised is None else round(float(promised) * 1000)
+        if requested > millis:
+            raise self.fail(
+                name,
+                "deploy.resources.reservations.cpus",
+                f"it promises {promised} CPUs, more than its limit of {cpus}",
+            )
         return {
             "limits": {"cpu": f"{millis}m", "memory": str(docker_to_bytes(limit))},
             "requests": {
@@ -174,37 +180,37 @@ class Container(Content):
         parts = shlex.split(value) if isinstance(value, str) else value
         return [str(part).replace("$(", "$$(") for part in parts]
 
-    def ports(self, name: str, service: Mapping[str, Any]) -> list[dict[str, Any]]:
-        found: dict[tuple[int, str], None] = {}
+    def ports(
+        self, name: str, service: Mapping[str, Any]
+    ) -> dict[tuple[int, str], bool]:
+        """
+        Args:
+            name: the Compose service, for an error.
+            service: its settings.
+
+        Returns:
+            Every port the service declares, by number and protocol, with
+            whether it is published on the loopback address of the server,
+            where the reverse proxy picks it up under Compose.
+        """
+        found: dict[tuple[int, str], bool] = {}
         for item in service.get("ports") or []:
             if isinstance(item, Mapping):
-                if item.get("published") and not is_loopback(
-                    str(item.get("host_ip", ""))
-                ):
-                    raise self.fail(
-                        name, "ports", _PUBLIC_PORT.format(item["published"])
-                    )
-                found[(int(item["target"]), str(item.get("protocol", "tcp")))] = None
-                continue
-            text, _, protocol = str(item).partition("/")
-            host, _, target = text.rpartition(":")
-            address, _, published = host.rpartition(":")
+                published, target = str(item.get("published") or ""), item["target"]
+                address, protocol = str(item.get("host_ip", "")), item.get("protocol")
+            else:
+                text, _, protocol = str(item).partition("/")
+                host, _, target = text.rpartition(":")
+                address, _, published = host.rpartition(":")
             if published and not is_loopback(address):
                 raise self.fail(name, "ports", _PUBLIC_PORT.format(published))
-            if not target.isdigit():
+            if not str(target).isdigit():
                 raise self.fail(name, "ports", f"{item!r} names no single port")
-            found[(int(target), protocol or "tcp")] = None
+            key = (int(target), str(protocol or "tcp").upper())
+            found[key] = found.get(key, False) or bool(published)
         for item in service.get("expose") or []:
             text, _, protocol = str(item).partition("/")
             if not text.isdigit():
                 raise self.fail(name, "expose", f"{item!r} names no single port")
-            found[(int(text), protocol or "tcp")] = None
-        return [
-            {
-                "name": f"{protocol}-{port}",
-                "port": port,
-                "targetPort": port,
-                "protocol": protocol.upper(),
-            }
-            for port, protocol in found
-        ]
+            found.setdefault((int(text), (protocol or "tcp").upper()), False)
+        return found

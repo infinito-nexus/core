@@ -50,6 +50,8 @@ def render(debug: bool) -> str:
 
     return env.get_template(TEMPLATE).render(
         IS_SWARM_MODE=False,
+        IS_KUBERNETES_MODE=False,
+        IS_CLUSTER_MODE=False,
         WEBSERVER_PROXY_WORKER_PROCESSES=1,
         WEBSERVER_PROXY_WORKER_CONNECTIONS=256,
         WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE=512,

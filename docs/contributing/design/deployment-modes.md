@@ -16,25 +16,23 @@ compose → swarm → kubernetes
 - **swarm** (v1) is opt-in per host via Ansible group membership.
   Adds: multi-host cluster, overlay networks, NFS-backed shared
   volumes, rolling updates, placement constraints.
-- **kubernetes** (future) is reserved as a third render backend
-  consuming the same per-role inputs.
+- **kubernetes** (in development) translates the rendered compose file of a role into Kubernetes objects with [render.py](../../../utils/kubernetes/render.py).
 
-Adding `kubernetes` MUST be additive — a new render path that consumes
-the same per-role declarations (`replicas`, `update_order`, `placement`,
-volumes, networks). It MUST NOT require touching every role.
+The `kubernetes` mode MUST stay additive: it consumes the same per-role declarations (`replicas`, `update_order`, `placement`, volumes, networks) and MUST NOT need a second definition of a role.
 
 ## Mode selection trigger
 
-The trigger is **group membership**, not a per-role flag.
+The trigger is **the groups of the inventory**, not a per-role flag.
+One inventory runs one mode; the first matching row wins.
 
-| Host's `group_names` contains      | Resolved `DEPLOYMENT_MODE` |
-| ---------------------------------- | -------------------------- |
-| `svc-swarm-node`            | `swarm`                    |
-| anything else                      | `compose`                  |
+| The inventory has                                      | Resolved `DEPLOYMENT_MODE` |
+| ------------------------------------------------------ | -------------------------- |
+| a host in `svc-k3s-member` or in `svc-k8s-api`         | `kubernetes`               |
+| more than one host in `svc-swarm-node`                 | `swarm`                    |
+| anything else                                          | `compose`                  |
 
-`DEPLOYMENT_MODE` is defined at a single point of truth in
-[group_vars/all/18_swarm.yml](../../../group_vars/all/18_swarm.yml) as
-`{{ 'swarm' if 'svc-swarm-node' in group_names else 'compose' }}`.
+`DEPLOYMENT_MODE` is defined at a single point of truth in [18_swarm.yml](../../../group_vars/all/18_swarm.yml).
+The inventory validator refuses an inventory that names Swarm and Kubernetes groups together.
 
 Refinements:
 
@@ -46,6 +44,18 @@ Refinements:
   mode is exclusively triggered by group membership. The per-role
   `DEPLOYMENT_MODE` override only opts OUT on a swarm host, never opts
   IN on a non-swarm host.
+- **Per-role opt-IN** under Kubernetes: a role with a compose stack runs there only when its `meta/services.yml` declares `modes.kubernetes.enabled: true`.
+  The inventory validator refuses every other one.
+
+## Kubernetes cluster
+
+| Group | Hosts |
+| ----- | ----- |
+| `svc-k3s-member` | every server of a cluster that [svc-k3s-member](../../../roles/svc-k3s-member/) installs |
+| `svc-k3s-server` | the control servers among them: 1 host, or an odd number of at least 3 |
+| `svc-k8s-api` | the one host that talks to a cluster which already exists |
+
+`STACK_HOST` is the host of `svc-k8s-api`, or the first control server.
 
 ## Manager identification
 
@@ -116,6 +126,12 @@ ON by default for east-west traffic confidentiality. Disable via
 `swarm.network.encryption: false` only for performance-sensitive
 deployments with alternative segmentation.
 
+Under Kubernetes every role runs in a namespace of its own, and a network that a role shares becomes network policies.
+The entries of `meta/networks.yml` that name `swarm` apply to Kubernetes too.
+A role that nobody uses is closed; a consumer reaches only the services on the shared network, and only on the ports they declare.
+An app reaches the internet, but not the servers of the cluster.
+A network that a compose template names by hand has no provider to derive a policy from: when it separates services or carries settings of its own, the deploy stops and names it.
+
 ## Configuration blocks
 
 An inventory value of `storage` or `swarm` replaces the whole `group_vars/all` default, so the inventory validator checks every such block in the inventory's `host_vars` and `group_vars` before the playbook starts. A block may set only the keys of its default, each with the type of the default value or a Jinja expression. `storage.backend` is `local` or `nfs`, and an `nfs` backend sets `storage.nfs.server`. A `swarm` block sets `network.encryption`, `registry.host` and `registry.port`; `manager.advertise_addr` may be left out.
@@ -139,11 +155,12 @@ and rollback granularity across unrelated apps.
 | Secrets               | env-file (existing)                           | `docker secret` (Raft-encrypted)          |
 | Volume migration      | Greenfield (manual rsync documented)          | Automated migration                       |
 | LB strategy           | Round-robin via `tasks.<service>` upstream    | Weighted / sticky / active healthchecks   |
-| Kubernetes backend    | Out of scope                                  | Third render backend (additive)           |
+| Kubernetes backend    | Out of scope                                  | [svc-k3s-member](../../../roles/svc-k3s-member/), in development |
 
 ## See also
 
 - [svc-swarm-node](../../../roles/svc-swarm-node/)
+- [svc-k3s-member](../../../roles/svc-k3s-member/)
 - [svc-storage-nfs-server](../../../roles/svc-storage-nfs-server/)
 - [svc-storage-nfs-client](../../../roles/svc-storage-nfs-client/)
 - [svc-prx-openresty](../../../roles/svc-prx-openresty/)

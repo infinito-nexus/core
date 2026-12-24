@@ -54,20 +54,23 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-
-from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm, require_stack_mode
 from utils.networks.attachments import (
     STREAM_RELAY,
     _coerce_bool,
     _compute_attachments,
     _drops_default,
     _is_consumer,
+    _joins,
     _own_shared_net_provider,
     _shared_network_key,
     _suppress_default,
+    network_consumers,
 )
-from utils.networks.kubernetes import kubernetes_networks
-from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
+from utils.networks.kubernetes import (
+    kubernetes_compose_networks,
+    kubernetes_container_networks,
+)
 
 BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
 BRIDGE_GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
@@ -212,9 +215,6 @@ def _check_internal_name(name: str) -> None:
         raise ValueError(f"no valid internal network name: {name!r}")
 
 
-_MODES = (COMPOSE, SWARM, KUBERNETES)
-
-
 def render_compose_networks(
     *,
     application_id: str,
@@ -229,11 +229,12 @@ def render_compose_networks(
     internal_only: bool = False,
     bridge_mtu: int | None = None,
     engine_overlay: bool = False,
+    roles: tuple[str, ...] = (),
 ) -> str:
     """
     Args:
         application_id: role the compose file belongs to.
-        deployment_mode: compose or swarm.
+        deployment_mode: compose, swarm or kubernetes.
         registry: service registry built from the merged applications.
         entity_name: role id to entity name.
         lookup_config: config value accessor.
@@ -250,15 +251,31 @@ def render_compose_networks(
         engine_overlay: also declare the stack-scoped, non-attachable
             engine-internal overlay ``internal`` on
             ``networks.internal.subnet`` (swarm only).
+        roles: the roles the inventory deploys, from which kubernetes lists the
+            consumers of the network this role shares.
 
     Returns:
-        The top-level ``networks:`` block, or ``""`` when it holds none. On
-        kubernetes it names the ``default`` network alone.
+        The top-level ``networks:`` block, or ``""`` when it holds none.
     """
     if node_local:
         deployment_mode = "compose"
-    if require_arm(deployment_mode, _MODES, "render_compose_networks") == KUBERNETES:
-        return kubernetes_networks(internal)
+    if require_stack_mode(deployment_mode) == KUBERNETES:
+        attachments, _ = _compute_attachments(
+            registry, application_id, deployment_mode, lookup_config, lookup_database
+        )
+        return kubernetes_compose_networks(
+            application_id,
+            [att["role"] for att in attachments],
+            network_consumers(
+                registry,
+                application_id,
+                deployment_mode,
+                roles,
+                lookup_config,
+                lookup_database,
+            ),
+            internal,
+        )
     if internal_only:
         lines = ["networks:"]
         if deployment_mode != "swarm" and bridge_mtu is not None:
@@ -344,34 +361,6 @@ def _alias_lines(aliases: list[str] | None) -> list[str]:
     return ["    aliases:", *(f"      - {alias}" for alias in aliases)]
 
 
-def _joins(
-    att: dict[str, Any],
-    own_network_only: bool,
-    reverse_proxy: bool,
-    roles_only: list[str] | None,
-    roles_exclude: list[str] | None,
-) -> bool:
-    """Args:
-        att: one attachment of ``_compute_attachments``.
-        own_network_only, reverse_proxy, roles_only, roles_exclude: as in
-            :func:`render_container_networks`.
-
-    Returns:
-        Whether the service joins the attachment's network.
-    """
-    if att["is_provider"] and att["topology"] == "default_net":
-        return False
-    if (
-        own_network_only
-        and not att["is_provider"]
-        and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
-    ):
-        return False
-    if roles_only is not None and att["role"] not in roles_only:
-        return False
-    return not (roles_exclude and att["role"] in roles_exclude)
-
-
 def render_container_networks(
     *,
     application_id: str,
@@ -398,7 +387,7 @@ def render_container_networks(
     """
     Args:
         application_id: role the service belongs to.
-        deployment_mode: compose or swarm.
+        deployment_mode: compose, swarm or kubernetes.
         registry: service registry built from the merged applications.
         entity_name: role id to entity name.
         lookup_config: config value accessor.
@@ -433,9 +422,20 @@ def render_container_networks(
     """
     if node_local:
         deployment_mode = "compose"
-    if require_arm(deployment_mode, _MODES, "render_container_networks") == KUBERNETES:
-        return kubernetes_networks(
-            (*([] if internal is None else [internal]), *serves), aliases or ()
+    if require_stack_mode(deployment_mode) == KUBERNETES:
+        attachments, _ = _compute_attachments(
+            registry, application_id, deployment_mode, lookup_config, lookup_database
+        )
+        return kubernetes_container_networks(
+            [
+                att["role"]
+                for att in attachments
+                if _joins(
+                    att, own_network_only, reverse_proxy, roles_only, roles_exclude
+                )
+            ],
+            (*([] if internal is None else [internal]), *serves),
+            aliases or (),
         )
     if internal is not None:
         _check_internal_name(internal)

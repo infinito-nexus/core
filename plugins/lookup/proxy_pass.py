@@ -19,7 +19,7 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.networks.proxy import (
     render_proxy_pass,
     render_stream_proxy_pass,
@@ -83,8 +83,15 @@ class LookupModule(LookupBase):
         if scope_application_id and scope_application_id != application_id:
             mode_force = ""
         deployment_mode = require_arm(
-            _as_str(mode_force) or real_deployment_mode, (COMPOSE, SWARM), "proxy_pass"
+            _as_str(mode_force) or real_deployment_mode,
+            (COMPOSE, SWARM, KUBERNETES),
+            "proxy_pass",
         )
+        if real_deployment_mode == KUBERNETES and deployment_mode != KUBERNETES:
+            raise AnsibleError(
+                f"proxy_pass: {application_id!r} forces {deployment_mode}, and the "
+                "proxy inside the cluster reaches no container outside of it"
+            )
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)

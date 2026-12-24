@@ -29,3 +29,6 @@
 
 - ansible.builtin.import_tasks: swarm.yml
   when: compose_mode == 'swarm'
+
+- ansible.builtin.import_tasks: kubernetes.yml
+  when: compose_mode == 'kubernetes'

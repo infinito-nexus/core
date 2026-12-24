@@ -1,5 +1,5 @@
 """Mode-aware nginx ``proxy_pass`` directive renderer and the addresses its
-requests reach an application from (compose/swarm), SPOT.
+requests reach an application from (compose/swarm/kubernetes), SPOT.
 
 Trip-wire: the swarm oauth2 endpoint must forward ``$uri$is_args$args``, not
 ``$request_uri`` — during the ``error_page 401 = @oauth2_start`` jump the original
@@ -15,15 +15,19 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.kubernetes.model import dns_label
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.networks.address import subnet_gateway
 from utils.roles.applications.config import get
+from utils.roles.db.kubernetes import service_host
 from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+_MODES = (COMPOSE, SWARM, KUBERNETES)
 _UPSTREAM_VAR = "proxy_pass_upstream"
+CLUSTER_DOMAIN = "cluster.local"
 REVERSE_PROXY_APPLICATION_ID = "svc-prx-openresty"
 UPSTREAM_SCHEMES = ("http", "https")
 
@@ -91,8 +95,9 @@ def resolve_upstream(
     local port to the host, so the overlay-attached proxy reaches it at
     ``host.docker.internal:<local>`` via the host gateway (the caller sets
     this off the real DEPLOYMENT_MODE, since such apps force a compose-style
-    render). Missing swarm internal port hard-fails."""
-    require_arm(deployment_mode, (COMPOSE, SWARM), "resolve_upstream")
+    render). Kubernetes: the full name of the Service, because nginx's
+    ``resolver`` knows no search domains. A missing internal port hard-fails."""
+    require_arm(deployment_mode, _MODES, "resolve_upstream")
     entity = entity_name(application_id)
     if not entity:
         raise ValueError(
@@ -111,7 +116,7 @@ def resolve_upstream(
             )
         )
 
-    if host_gateway or deployment_mode != "swarm":
+    if host_gateway or deployment_mode == COMPOSE:
         port = _as_str(local_port) or _config_port("local")
         if not port:
             raise ValueError(
@@ -137,9 +142,12 @@ def resolve_upstream(
     port = _as_str(internal_port) or _config_port("internal")
     if not port:
         raise ValueError(
-            f"resolve_upstream: swarm upstream for {application_id!r} needs "
-            f"services.{entity}.ports.internal.{port_kind} (or internal_port=)"
+            f"resolve_upstream: {deployment_mode} upstream for {application_id!r} "
+            f"needs services.{entity}.ports.internal.{port_kind} (or internal_port=)"
         )
+    if deployment_mode == KUBERNETES:
+        host = service_host(dns_label(service_key, application_id), application_id)
+        return f"{host}.{CLUSTER_DOMAIN}:{port}"
     if service_key == entity:
         return f"{entity}:{port}"
     return f"{entity}_{service_key}:{port}"
@@ -151,7 +159,7 @@ def _compose_suffix(tail: str) -> str:
     return ""
 
 
-def _swarm_tail(tail: str) -> str:
+def _variable_tail(tail: str) -> str:
     if tail == "oauth2":
         return "$uri$is_args$args"
     if tail.startswith("/"):
@@ -166,7 +174,8 @@ def render_proxy_pass(
     host_gateway: bool = False,
     scheme: str = UPSTREAM_SCHEMES[0],
 ) -> str:
-    """``proxy_pass`` directive; swarm prepends a ``set`` line (request-time DNS).
+    """``proxy_pass`` directive; swarm and kubernetes prepend a ``set`` line
+    (request-time DNS).
 
     A ``host_gateway`` upstream resolves through ``host.docker.internal`` in
     ``/etc/hosts`` (host gateway), which the request-time ``resolver`` cannot
@@ -178,16 +187,16 @@ def render_proxy_pass(
     container network, never a public route."""
     if not authority:
         raise ValueError("render_proxy_pass: authority must be non-empty")
-    require_arm(deployment_mode, (COMPOSE, SWARM), "render_proxy_pass")
+    require_arm(deployment_mode, _MODES, "render_proxy_pass")
     if scheme not in UPSTREAM_SCHEMES:
         raise ValueError(
             f"render_proxy_pass: scheme {scheme!r} not in {UPSTREAM_SCHEMES}"
         )
 
-    if deployment_mode == "swarm" and not host_gateway:
+    if deployment_mode != COMPOSE and not host_gateway:
         return (
             f'set ${_UPSTREAM_VAR} "{authority}";\n'
-            f"    proxy_pass {scheme}://${_UPSTREAM_VAR}{_swarm_tail(tail)};"
+            f"    proxy_pass {scheme}://${_UPSTREAM_VAR}{_variable_tail(tail)};"
         )
     return f"proxy_pass {scheme}://{authority}{_compose_suffix(tail)};"
 
@@ -199,18 +208,19 @@ def render_stream_proxy_pass(
 
     Args:
         authority: upstream ``host:port`` from :func:`resolve_upstream`.
-        deployment_mode: ``compose`` or ``swarm``, after any per-role override.
+        deployment_mode: compose, swarm or kubernetes, after any per-role
+            override.
         host_gateway: the upstream resolves through ``host.docker.internal``.
 
     Returns:
-        Under swarm a ``set`` line and a ``proxy_pass`` of that variable, so the
-        stream ``resolver`` looks the upstream up per connection; otherwise
-        the literal directive.
+        Under swarm and kubernetes a ``set`` line and a ``proxy_pass`` of that
+        variable, so the stream ``resolver`` looks the upstream up per
+        connection; otherwise the literal directive.
     """
     if not authority:
         raise ValueError("render_stream_proxy_pass: authority must be non-empty")
-    require_arm(deployment_mode, (COMPOSE, SWARM), "render_stream_proxy_pass")
-    if deployment_mode == "swarm" and not host_gateway:
+    require_arm(deployment_mode, _MODES, "render_stream_proxy_pass")
+    if deployment_mode != COMPOSE and not host_gateway:
         return f'set ${_UPSTREAM_VAR} "{authority}";\n    proxy_pass ${_UPSTREAM_VAR};'
     return f"proxy_pass {authority};"
 
@@ -225,9 +235,11 @@ def proxy_hops(
 
     Args:
         application_id: the proxied application.
-        deployment_mode: ``compose`` or ``swarm``, after any per-role override.
+        deployment_mode: compose, swarm or kubernetes, after any per-role
+            override.
         network_roles: role id to the provider roles whose networks it joins.
-        subnets: role ids to their ``networks.local.subnet``, in order.
+        subnets: role ids to their ``networks.local.subnet``, in order; under
+            kubernetes the range of the pods, whichever the role.
 
     Returns:
         Under compose the gateway of the application's own network and of
@@ -235,14 +247,15 @@ def proxy_hops(
         a published port, which Docker forwards from the gateway of whichever
         of those networks it routes the container through. Under swarm the
         subnets of the overlays the application shares with the proxy, which
-        reaches it from its task address there.
+        reaches it from its task address there; under kubernetes the range of
+        the pods, one of which the proxy is.
 
     Raises:
-        ValueError: under swarm the application shares no overlay with the
-            proxy.
+        ValueError: under swarm or kubernetes the application shares no network
+            with the proxy.
     """
-    require_arm(deployment_mode, (COMPOSE, SWARM), "proxy_hops")
-    if deployment_mode != "swarm":
+    require_arm(deployment_mode, _MODES, "proxy_hops")
+    if deployment_mode == COMPOSE:
         roles = list(dict.fromkeys([application_id, *network_roles(application_id)]))
         return list(dict.fromkeys(subnet_gateway(subnet) for subnet in subnets(roles)))
     proxy_networks = network_roles(REVERSE_PROXY_APPLICATION_ID)

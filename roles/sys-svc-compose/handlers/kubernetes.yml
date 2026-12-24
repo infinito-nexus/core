@@ -1,0 +1,53 @@
+---
+- name: "🛡️ Guard instance dir at kubernetes flush"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/guard_instance_dir.yml') }}"
+  run_once: true
+  listen:
+    - compose-up
+    - compose-service-up
+    - container-recreate
+    - kubernetes-deploy
+
+- name: "🔐 kubernetes: generate CA trust override (env + CA mount, no wrapper)"
+  ansible.builtin.command: "{{ lookup('compose_ca_inject_cmd', application_id, wrapper=False) }}"
+  listen:
+    - compose-up
+    - compose-service-up
+    - container-recreate
+    - kubernetes-deploy
+  when: lookup('ca_injected', application_id)
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛞 kubernetes: apply the role and wait until it runs"
+  kubernetes_stack: &kubernetes_stack
+    role: "{{ application_id }}"
+    files: "{{ lookup('compose_file_args', application_id) | split | reject('equalto', '-f') | list }}"
+    written_below:
+      - "{{ DIR_COMPOSITIONS }}"
+      - "{{ CA_TRUST.cert_host }}"
+      - "{{ CA_TRUST.bundle_host }}"
+      - "{{ CA_TRUST.wrapper_host }}"
+      - "{{ CA_TRUST.php_ini_host }}"
+    services: "{{ lookup('config', application_id, 'services') }}"
+    primary: "{{ application_id | entity_name }}"
+    storage_classes: "{{ KUBERNETES_STORAGE_CLASSES }}"
+    pids_limit: "{{ KUBERNETES_POD_PIDS_LIMIT }}"
+    closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+    timeout: "{{ lookup('timeout', 1200) | int }}"
+    grace: "{{ lookup('timeout', 180) | int }}"
+    recreate: false
+  listen:
+    - compose-up
+    - compose-service-up
+    - kubernetes-deploy
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔄 kubernetes: start every pod anew so in-container state is reloaded"
+  kubernetes_stack:
+    <<: *kubernetes_stack
+    recreate: true
+  listen: container-recreate
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"

@@ -158,6 +158,45 @@ class TestResolveUpstream(unittest.TestCase):
         self.assertEqual(out, "127.0.0.1:8017")
 
 
+class TestKubernetes(unittest.TestCase):
+    def test_the_upstream_is_the_full_name_of_the_service(self):
+        for service, port, expected in (
+            ("", "", "baserow.web-app-baserow.svc.cluster.local:80"),
+            ("sso-proxy", "4180", "sso-proxy.web-app-baserow.svc.cluster.local:4180"),
+            ("API_v2", "81", "api-v2.web-app-baserow.svc.cluster.local:81"),
+        ):
+            with self.subTest(service):
+                out = resolve_upstream(
+                    _apps(),
+                    "web-app-baserow",
+                    service,
+                    "http",
+                    "kubernetes",
+                    internal_port=port,
+                )
+                self.assertEqual(out, expected)
+
+    def test_the_name_is_looked_up_per_request(self):
+        for out in (
+            render_proxy_pass("app.role.svc.cluster.local:80", "kubernetes"),
+            render_stream_proxy_pass(
+                "app.role.svc.cluster.local:389", "kubernetes", False
+            ),
+        ):
+            with self.subTest(out):
+                self.assertTrue(out.startswith("set $proxy_pass_upstream "))
+
+    def test_the_proxy_calls_from_the_range_of_the_pods(self):
+        def hops(joined):
+            return proxy_hops(
+                _APP, "kubernetes", joined.__getitem__, lambda roles: ["10.42.0.0/16"]
+            )
+
+        self.assertEqual(hops(_JOINED["swarm"]), ["10.42.0.0/16"])
+        with self.assertRaises(ValueError):
+            hops({**_JOINED["swarm"], _APP: [_APP]})
+
+
 class TestRenderProxyPassSwarm(unittest.TestCase):
     def test_app_request_uri(self):
         out = render_proxy_pass("baserow_application:80", "swarm", tail="request")

@@ -11,7 +11,7 @@ GIB = 2**30
 def manifests(services):
     return render(
         {"services": services},
-        Context("web-app-demo", {}, {}.__getitem__, {}.__contains__),
+        Context("web-app-demo", {}, {}.__getitem__, {}.get, 512, "svc-entry", ()),
     ).manifests()
 
 

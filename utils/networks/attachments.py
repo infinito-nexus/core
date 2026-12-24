@@ -10,14 +10,29 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from utils.modes import KUBERNETES, SWARM
 from utils.networks import STREAM_RELAY
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
-UNPROVEN_STREAM_RELAY_MODES = frozenset({"swarm"})
+UNPROVEN_STREAM_RELAY_MODES = frozenset({SWARM, KUBERNETES})
+
+
+def _applies(modes: Iterable[str] | None, deployment_mode: str) -> bool:
+    """
+    Args:
+        modes: the ``modes`` of an overlay.
+        deployment_mode: compose, swarm or kubernetes.
+
+    Returns:
+        Whether the overlay applies. Kubernetes takes the entries of swarm:
+        both reach a provider over its network, never over a port of the host.
+    """
+    wanted = SWARM if deployment_mode == KUBERNETES else deployment_mode
+    return wanted in (modes or [])
 
 
 def stream_relay_active(
@@ -51,7 +66,7 @@ def stream_relay_active(
     proxy_modes = lookup_config(
         REVERSE_PROXY_APPLICATION_ID, "networks.overlay.modes", []
     )
-    if deployment_mode not in (proxy_modes or []):
+    if not _applies(proxy_modes, deployment_mode):
         return False
     role = entry.get("role") or ""
     switch = str(relay.get("switch") or "").strip()
@@ -184,7 +199,7 @@ def _compute_attachments(
         )
         if relay:
             relays.append(relay)
-        if deployment_mode not in overlay.get("modes", []):
+        if not _applies(overlay.get("modes"), deployment_mode):
             continue
 
         is_provider = application_id == entry.get("role")
@@ -199,7 +214,7 @@ def _compute_attachments(
                         continue
                     if not peer_overlay.get("proxy_resolvable"):
                         continue
-                    if deployment_mode not in peer_overlay.get("modes", []):
+                    if not _applies(peer_overlay.get("modes"), deployment_mode):
                         continue
                     if "canonical" in peer:
                         continue
@@ -222,7 +237,7 @@ def _compute_attachments(
                             continue
                         if not peer_overlay.get("proxy_resolvable"):
                             continue
-                        if deployment_mode not in peer_overlay.get("modes", []):
+                        if not _applies(peer_overlay.get("modes"), deployment_mode):
                             continue
                         if "canonical" in peer:
                             continue
@@ -258,6 +273,44 @@ def _compute_attachments(
     return attachments + relays, default_aliases
 
 
+def network_consumers(
+    registry: dict[str, dict[str, Any]],
+    application_id: str,
+    deployment_mode: str,
+    roles: Iterable[str],
+    lookup_config: Callable[[str, str, Any], Any],
+    lookup_database: Callable[[str, str], Any],
+) -> list[str]:
+    """
+    Args:
+        registry: service registry built from the merged applications.
+        application_id: the role that provides a network.
+        deployment_mode: compose, swarm or kubernetes.
+        roles: the roles the inventory deploys.
+        lookup_config: config value accessor.
+        lookup_database: database value accessor.
+
+    Returns:
+        The roles that join the network ``application_id`` provides, sorted.
+    """
+    provided = [
+        entry
+        for entry in registry.values()
+        if "canonical" not in entry
+        and entry.get("role") == application_id
+        and (entry.get("overlay") or {}).get("topology")
+        and _applies(entry["overlay"].get("modes"), deployment_mode)
+    ]
+    return sorted(
+        role
+        for role in set(roles) - {application_id}
+        if any(
+            _is_consumer(entry, role, lookup_config, lookup_database)
+            for entry in provided
+        )
+    )
+
+
 def _suppress_default(
     application_id: str, lookup_database: Callable[[str, str], Any]
 ) -> bool:
@@ -283,6 +336,34 @@ def _drops_default(
         <project>_default not found`` on the ``<entity>`` bridge.
     """
     return bool(attachments) and _suppress_default(application_id, lookup_database)
+
+
+def _joins(
+    att: dict[str, Any],
+    own_network_only: bool,
+    reverse_proxy: bool,
+    roles_only: list[str] | None,
+    roles_exclude: list[str] | None,
+) -> bool:
+    """Args:
+        att: one attachment of :func:`_compute_attachments`.
+        own_network_only, reverse_proxy, roles_only, roles_exclude: as in
+            :func:`utils.networks.render.render_container_networks`.
+
+    Returns:
+        Whether the service joins the attachment's network.
+    """
+    if att["is_provider"] and att["topology"] == "default_net":
+        return False
+    if (
+        own_network_only
+        and not att["is_provider"]
+        and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
+    ):
+        return False
+    if roles_only is not None and att["role"] not in roles_only:
+        return False
+    return not (roles_exclude and att["role"] in roles_exclude)
 
 
 def _own_shared_net_provider(

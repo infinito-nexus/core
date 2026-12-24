@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -21,6 +20,7 @@ from utils.kubernetes.model import (
     Context,
     dns_label,
 )
+from utils.kubernetes.written import Mounted, mounted
 from utils.sizes import docker_to_bytes
 
 _READABLE_BY_ALL = 0o004
@@ -189,23 +189,30 @@ class Content:
             "mountPath": target,
         }
 
-    def written_file(
-        self, path: str, target: str
-    ) -> tuple[dict[str, Any], dict[str, Any], str]:
-        base = re.sub(r"[^a-z0-9]+", "-", path.rsplit("/", 1)[-1].lower()).strip("-")
-        identity = hashlib.sha256(path.encode()).hexdigest()[:8]
-        secret = dns_label(f"file-{base[:40]}-{identity}", self.role)
-        digest = self.secret(secret, {"content": self.context.read_file(path)}, path)
-        return (
-            {"name": secret, "secret": {"secretName": secret, "defaultMode": 0o444}},
-            {
-                "name": secret,
-                "mountPath": target,
-                "subPath": "content",
-                "readOnly": True,
-            },
-            digest,
-        )
+    def bind(self, name: str, source: str, target: str, read_only: bool) -> Mounted:
+        """
+        Args:
+            name: the Compose service, for an error.
+            source: a path of the host.
+            target: the path in the container.
+            read_only: whether the service only reads it.
+
+        Returns:
+            What the deploy wrote there, as Secrets and a mount.
+        """
+        files = self.context.written(source)
+        if files is None:
+            raise self.fail(
+                name, "volumes", f"{source!r} is a path of the host file system"
+            )
+        if "" not in files and not read_only:
+            raise self.fail(
+                name,
+                "volumes",
+                f"{source!r} is a folder the service may write to, and a Secret is "
+                "read-only; it needs a volume, or ':ro' when the service only reads",
+            )
+        return mounted(self.role, source, target, files)
 
     def storage(
         self, name: str, service: Mapping[str, Any]
@@ -230,16 +237,15 @@ class Content:
                 source, _, rest = str(item).partition(":")
                 target, _, options = rest.partition(":")
                 read_only = "ro" in options.split(",")
-            if source not in declared and self.context.is_written(str(source)):
-                volume, mount, digest = self.written_file(str(source), target)
-                volumes[volume["name"]] = volume
-                mounts.append(mount)
-                digests.append(digest)
-                continue
             if source not in declared:
-                raise self.fail(
-                    name, "volumes", f"{source!r} is a path of the host file system"
+                bound = self.bind(name, str(source), target, read_only)
+                volumes[bound.volume["name"]] = bound.volume
+                mounts.append(bound.mount)
+                digests.extend(
+                    self.secret(secret, data, bound.sources[secret])
+                    for secret, data in bound.secrets.items()
                 )
+                continue
             spec = self.context.volumes.get(source)
             if spec is None:
                 raise self.fail(
