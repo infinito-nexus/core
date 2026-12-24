@@ -9,6 +9,7 @@ from . import PROJECT_ROOT
 FIXTURE = (
     PROJECT_ROOT / "roles/web-app-semaphore/tests/e2e/playwright/workspace-fixture.js"
 )
+PERSONA_UTILS = PROJECT_ROOT / "roles/test-e2e-playwright/files/personas/utils"
 INTERNALS = PROJECT_ROOT / "tests/unit/javascript/utils/internals.js"
 DRIVER = (
     PROJECT_ROOT
@@ -21,7 +22,7 @@ NAME = "auth.pw.ws-00000000-0000-4000-8000-000000000000.ws.main.example.invalid"
 class TestSharedTargetRequestReachesTheTarget(unittest.TestCase):
     def _run(self, scenario: str) -> dict:
         """Args:
-            scenario: `pinned` posts through `sharedTargetRequest`, `outside` posts through it to a host outside its origin, `by-name` posts from plain Node, which resolves the instance name.
+            scenario: `pinned` posts through `sharedTargetRequest`, `outside` posts through it to a host outside its origin, `token` asks for an admin token with the shared persona helper through it, `by-name` posts from plain Node, which resolves the instance name.
 
         Returns:
             `seen`, the SNI names the stand-in target at 127.0.0.1 received, and `outcome`, the error message of the post.
@@ -36,6 +37,7 @@ class TestSharedTargetRequestReachesTheTarget(unittest.TestCase):
                 "NAME": NAME,
                 "FIXTURE": str(FIXTURE),
                 "INTERNALS": str(INTERNALS),
+                "PERSONA_UTILS": str(PERSONA_UTILS),
             },
             timeout=60,
             check=False,
@@ -45,6 +47,13 @@ class TestSharedTargetRequestReachesTheTarget(unittest.TestCase):
 
     def test_the_instance_name_reaches_the_target_address_as_sni(self) -> None:
         self.assertEqual(self._run("pinned")["seen"], [NAME])
+
+    def test_the_persona_token_helper_posts_through_the_client(self) -> None:
+        result = self._run("token")
+        self.assertEqual(result["seen"], [NAME])
+        self.assertRegex(
+            result["outcome"], "^POST .*/realms/master/protocol/openid-connect/token "
+        )
 
     def test_a_url_outside_the_origin_never_connects(self) -> None:
         result = self._run("outside")
