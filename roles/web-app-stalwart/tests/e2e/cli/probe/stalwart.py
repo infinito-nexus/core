@@ -4,6 +4,7 @@
     stalwart.py message <address> <mailbox> <subject> <flags> <epoch>
     stalwart.py absent account|domain <name>
     stalwart.py routing
+    stalwart.py recovery
 
 Args:
     message: exit 0 when <address> holds exactly one <subject> in <mailbox>, carrying
@@ -19,10 +20,15 @@ Args:
         bounce for a message a Sieve script generated. A forward probe is
         submitted authenticated as NO_REPLY_EMAIL. A transport error while
         sending or polling counts as not yet, within the same poll budget.
+    recovery: point the Keycloak directory at an issuer that does not exist and
+        reload the settings until Stalwart offers its own sign-in page, as after a
+        start without Keycloak. Then put the issuer back without a reload and wait
+        until the health check of the container brings Keycloak back.
 
 Environment: STALWART_ADMIN_USER, STALWART_ADMIN_PASSWORD, STALWART_CONTAINER (the
 local container that runs the JMAP call), STALWART_JMAP_URL (the JMAP endpoint inside
-that container), MAIL_DOMAIN and, for routing, ADMIN_EMAIL, STALWART_ALIASES_JSON,
+that container), MAIL_DOMAIN, for recovery STALWART_OIDC_ISSUER (empty
+without SSO) and, for routing, ADMIN_EMAIL, STALWART_ALIASES_JSON,
 STALWART_FORWARDS_JSON and, when forwards are declared, NO_REPLY_EMAIL and
 NO_REPLY_SMTP_PASSWORD.
 """
@@ -412,6 +418,50 @@ def routing() -> int:
     return 0 if all(results) else 1
 
 
+def own_page() -> bool:
+    answer = http(f"../api/discover/recovery@{env('MAIL_DOMAIN')}", None, "")
+    return answer["authorization_endpoint"] == "/login"
+
+
+def recovery() -> int:
+    issuer = os.environ["STALWART_OIDC_ISSUER"]
+    if not issuer:
+        print("SKIP: Stalwart signs nobody in through Keycloak")
+        return 0
+    directory = next(
+        d["id"] for d in jmap("x:Directory/get") if d.get("issuerUrl") == issuer
+    )
+
+    def point_at(url: str) -> bool:
+        change = {"update": {directory: {"issuerUrl": url}}}
+        answer = call(ADMIN_USING, "x:Directory/set", change, "")
+        return directory in (answer.get("updated") or {})
+
+    def fall_back() -> bool:
+        call(
+            ADMIN_USING,
+            "x:Action/set",
+            {"create": {"a": {"@type": "ReloadSettings"}}},
+            "",
+        )
+        return own_page()
+
+    try:
+        lost = wait_for(
+            "the directory names an issuer that does not exist",
+            lambda: point_at(f"{issuer}/gone"),
+        ) and wait_for("Stalwart offers its own sign-in page", fall_back)
+    finally:
+        restored = wait_for(
+            "the directory names Keycloak again", lambda: point_at(issuer)
+        )
+    healed = restored and wait_for(
+        "the health check brought the sign-in through Keycloak back",
+        lambda: not own_page(),
+    )
+    return 0 if lost and healed else 1
+
+
 def main(argv: list[str]) -> int:
     action, args = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
     if action == "message" and len(args) == 5:
@@ -420,6 +470,8 @@ def main(argv: list[str]) -> int:
         return absent(*args)
     if action == "routing" and not args:
         return routing()
+    if action == "recovery" and not args:
+        return recovery()
     print(__doc__, file=sys.stderr)
     return 2
 

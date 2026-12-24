@@ -17,7 +17,8 @@ _ARGV_KEY = re.compile(
 )
 _EXPRESSION = re.compile(r"\{\{(.*?)\}\}")
 _CREDENTIAL = re.compile(
-    r"(?i)(?:password|passwd|pwd|secret|token|api_?key|private_?key|credential)"
+    r"(?i)(?:password|passwd|pwd|secret|token|api_?key|private_?key|credential"
+    r"|login\.data\b)"
 )
 _DESCRIBES_CREDENTIAL = re.compile(
     r"(?i)(?:password|passwd|pwd|secret|token|api_?key|private_?key|credential)\w*"
