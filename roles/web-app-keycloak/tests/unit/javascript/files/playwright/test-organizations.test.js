@@ -8,37 +8,46 @@ const path = require("node:path");
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../../..");
 const { loadInternals } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/internals.js"));
 const timeouts = require(path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/timeouts.js"));
+const { decodeDotenvJsonList } = require(path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/personas/utils/dotenv.js"));
 
 const SPEC = path.join(PROJECT_ROOT, "roles/web-app-keycloak/tests/e2e/playwright/test-organizations.js");
-const GROUP = "keycloak organizations: workspace tasks";
+const GROUPS = [
+  "keycloak organizations: workspace tasks",
+  "keycloak organizations: workspace members",
+  "keycloak organizations: workspace invitations",
+];
 const BUDGET_VARIABLE = "INFINITO_PLAYWRIGHT_GLOBAL_TIMEOUT_MS";
 const RUN_START_VARIABLE = "INFINITO_PLAYWRIGHT_RUN_START_MS";
+const ENABLED_VARIABLE = "SEMAPHORE_WORKSPACES_ENABLED";
+const SUITES_VARIABLE = "SEMAPHORE_WORKSPACES_SUITES_JSON";
 const REACHED_SETUP ="the attempt reached the group's setup";
 
 /**
  * Loads the spec the way a fresh Playwright worker does for one attempt.
  *
  * Args:
+ *   title: the group to load.
  *   outputDir: the run's output dir every attempt shares.
  *
  * Returns:
- *   The beforeAll and afterAll hooks the workspace group registers, in order.
+ *   The beforeAll and afterAll hooks the group registers, in order, and the
+ *   reasons of the skips that apply to it.
  */
-function workspaceGroup(outputDir) {
-  const hooks = { beforeAll: [], afterAll: [] };
+function workspaceGroup(title, outputDir) {
+  const hooks = { beforeAll: [], afterAll: [], skips: [] };
   let group = null;
   const playwrightTest = Object.assign(() => {}, {
     describe: Object.assign(() => {}, {
-      serial: (title, body) => {
-        group = title;
+      serial: (name, body) => {
+        group = name;
         body();
       },
     }),
-    skip: () => {},
+    skip: (condition, reason) => group === title && condition && hooks.skips.push(reason),
     setTimeout: () => {},
     afterEach: () => {},
-    beforeAll: (hook) => group === GROUP && hooks.beforeAll.push(hook),
-    afterAll: (hook) => group === GROUP && hooks.afterAll.push(hook),
+    beforeAll: (hook) => group === title && hooks.beforeAll.push(hook),
+    afterAll: (hook) => group === title && hooks.afterAll.push(hook),
     info: () => ({ project: { outputDir } }),
   });
   const globals = {};
@@ -50,6 +59,7 @@ function workspaceGroup(outputDir) {
       "node:path": path,
       "@playwright/test": { test: playwrightTest, expect: () => ({}) },
       "./timeouts": { ...timeouts, resolveTimeout: (ms) => ms },
+      "./personas": new Proxy({ decodeDotenvJsonList }, { get: (own, name) => own[name] ?? (() => undefined) }),
     },
     globals,
   );
@@ -61,13 +71,14 @@ function workspaceGroup(outputDir) {
  * Runs one attempt of the group: its beforeAll hooks, then every afterAll hook.
  *
  * Args:
+ *   title: the group to run.
  *   outputDir: the run's output dir every attempt shares.
  *
  * Returns:
  *   The message the beforeAll failed with.
  */
-async function attempt(outputDir) {
-  const hooks = workspaceGroup(outputDir);
+async function attempt(title, outputDir) {
+  const hooks = workspaceGroup(title, outputDir);
   const browser = {
     newContext: async () => {
       throw new Error(REACHED_SETUP);
@@ -85,15 +96,14 @@ async function attempt(outputDir) {
 
 /**
  * Args:
- *   budget: the suite budget in milliseconds.
+ *   variables: the environment variables the body runs with.
  *   body: receives a fresh output dir.
  */
-async function withRun(budget, body) {
-  const names = [BUDGET_VARIABLE, RUN_START_VARIABLE];
+async function withEnvironment(variables, body) {
+  const names = Object.keys(variables);
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   const outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "keycloak-organizations-"));
-  process.env[BUDGET_VARIABLE] = String(budget);
-  process.env[RUN_START_VARIABLE] = String(Date.now());
+  Object.assign(process.env, variables);
   try {
     await body(outputDir);
   } finally {
@@ -108,21 +118,63 @@ async function withRun(budget, body) {
   }
 }
 
+/**
+ * Args:
+ *   budget: the suite budget in milliseconds.
+ *   body: receives a fresh output dir.
+ */
+function withRun(budget, body) {
+  return withEnvironment({ [BUDGET_VARIABLE]: String(budget), [RUN_START_VARIABLE]: String(Date.now()) }, body);
+}
+
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("a retry the suite budget cannot hold fails before it touches the browser, and so does the next", async () => {
+  for (const title of GROUPS) {
+    await withRun(1, async (outputDir) => {
+      assert.equal(await attempt(title, outputDir), REACHED_SETUP, title);
+      await pause(5);
+      for (const retry of [2, 3]) {
+        assert.match(
+          await attempt(title, outputDir),
+          /^the time budget refuses this retry: attempt 2 /,
+          `${title}, attempt ${retry}`,
+        );
+      }
+    });
+  }
+});
+
+test("a retry the suite budget can hold reaches the group's setup", async () => {
+  for (const title of GROUPS) {
+    await withRun(3_600_000, async (outputDir) => {
+      assert.equal(await attempt(title, outputDir), REACHED_SETUP, title);
+      assert.equal(await attempt(title, outputDir), REACHED_SETUP, title);
+    });
+  }
+});
+
+test("a refused retry of one group leaves the first attempt of the others alone", async () => {
   await withRun(1, async (outputDir) => {
-    assert.equal(await attempt(outputDir), REACHED_SETUP);
+    const [first, ...others] = GROUPS;
+    await attempt(first, outputDir);
     await pause(5);
-    for (const retry of [2, 3]) {
-      assert.match(await attempt(outputDir), /^the workspace tasks refuse this retry: attempt 2 /, `attempt ${retry}`);
+    assert.match(await attempt(first, outputDir), /refuses this retry/);
+    for (const title of others) {
+      assert.equal(await attempt(title, outputDir), REACHED_SETUP, title);
     }
   });
 });
 
-test("a retry the suite budget can hold reaches the group's setup", async () => {
-  await withRun(3_600_000, async (outputDir) => {
-    assert.equal(await attempt(outputDir), REACHED_SETUP);
-    assert.equal(await attempt(outputDir), REACHED_SETUP);
-  });
+test("each group runs for its own suite only", async () => {
+  const suites = ["partners-keycloak", "partners-keycloak-1", "partners-keycloak-2"];
+  for (const [index, suite] of suites.entries()) {
+    const variables = { [ENABLED_VARIABLE]: "true", [SUITES_VARIABLE]: JSON.stringify([suite, "partners-gitea"]) };
+    await withEnvironment(variables, (outputDir) => {
+      const running = GROUPS.filter(
+        (title) => !workspaceGroup(title, outputDir).skips.some((reason) => reason.startsWith(SUITES_VARIABLE)),
+      );
+      assert.deepEqual(running, [GROUPS[index]], suite);
+    });
+  }
 });
