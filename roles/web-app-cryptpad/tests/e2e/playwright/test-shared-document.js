@@ -20,6 +20,22 @@ const {
 
 const OWN_HOSTS = [env.baseUrl, env.sandboxUrl, env.oidcIssuerUrl].filter(Boolean).map((url) => new URL(url).host);
 
+/**
+ * Args:
+ *   request: a request of a recorded page.
+ *
+ * Returns:
+ *   Whether the sign-in page asks for a part of itself, such as its style, on another host of the platform.
+ */
+function isPartOfSignInPage(request) {
+  if (!env.oidcIssuerUrl || request.isNavigationRequest()) {
+    return false;
+  }
+  const { origin, hostname } = new URL(env.oidcIssuerUrl);
+  const platform = hostname.slice(hostname.indexOf("."));
+  return request.frame().url().startsWith(`${origin}/`) && new URL(request.url()).hostname.endsWith(platform);
+}
+
 function formulaBar(app) {
   const editor = app.frameLocator("iframe[name='frameEditor']");
   return { name: editor.locator("#ce-cell-name"), content: editor.locator("#ce-cell-content") };
@@ -69,7 +85,9 @@ async function recordTraffic(page) {
     }
     const body = request.postDataBuffer();
     traffic.sent.push(url.origin + url.pathname + url.search, body === null ? "" : body.toString("latin1"));
-    traffic.hosts.add(url.host);
+    if (!isPartOfSignInPage(request)) {
+      traffic.hosts.add(url.host);
+    }
   });
   page.on("websocket", (socket) => {
     traffic.hosts.add(new URL(socket.url()).host);

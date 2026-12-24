@@ -10,7 +10,9 @@ test("administrator: CryptPad's own check page finds no error, and each address 
   await expect(page.locator(".report .summary"), "the check page finishes").toContainText(/[1-9]\d* \/ \d+ tests passed/, {
     timeout: resolveTimeout(90_000),
   });
-  expect(await page.locator(".cp-test-status.error:not(.warning, .info)").allInnerTexts()).toEqual([]);
+  const errors = await page.locator(".cp-test-status.error:not(.warning, .info)").allInnerTexts();
+  const expected = env.baseUrl.startsWith("https:") ? [] : [expect.stringContaining("HTTP Strict Transport Security")];
+  expect(errors, "only an address without TLS goes without HSTS").toEqual(expected);
 
   for (const address of [env.baseUrl, env.sandboxUrl]) {
     const answer = await gotoOnion(page, `${address}/`);
