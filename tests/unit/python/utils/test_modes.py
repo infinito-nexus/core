@@ -68,10 +68,10 @@ class TestTheInventoryDecides(unittest.TestCase):
         self.assertEqual(SWARM, resolve("DEPLOYMENT_MODE", groups, "w1"))
         self.assertEqual("m1", resolve("STACK_HOST", groups, "w1"))
 
-    def test_a_k3s_node_is_kubernetes_and_the_first_server_is_the_api_host(
+    def test_a_k3s_member_is_kubernetes_and_the_first_server_is_the_api_host(
         self,
     ) -> None:
-        groups = {"svc-k3s-node": ["s1", "s2", "a1"], "svc-k3s-server": ["s1", "s2"]}
+        groups = {"svc-k3s-member": ["s1", "s2", "a1"], "svc-k3s-server": ["s1", "s2"]}
         self.assertEqual(KUBERNETES, resolve("DEPLOYMENT_MODE", groups, "a1"))
         self.assertEqual("s1", resolve("STACK_HOST", groups, "a1"))
 

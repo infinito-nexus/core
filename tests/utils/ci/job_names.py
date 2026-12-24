@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 
+from cli.administration.deploy.ci import runs
 from tests.utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.github.variant.axes import (
@@ -24,6 +25,7 @@ from utils.github.variant.axes import (
 )
 from utils.github.variant.network import NETWORK_DEPLOY_MODES
 from utils.github.variant.vpn import VPN_DEPLOY_MODES
+from utils.modes import COMPOSE
 from utils.networks.reachability import CLEARNET
 from utils.roles.display import display_names
 from utils.symbol_glossary import to_emoji
@@ -32,7 +34,7 @@ WORKFLOWS = PROJECT_ROOT / ".github" / "workflows"
 
 DEPLOY_WORKFLOW = "call-test-deploy.yml"
 
-_MODE_NAMES = {"docker": "compose", "swarm": "swarm", "host": "host"}
+_MODE_NAMES = {mode: COMPOSE if mode == "docker" else mode for mode in runs.MODES}
 
 _NAME_RE = re.compile(r"name: (.+)$", re.MULTILINE)
 
@@ -97,7 +99,7 @@ def deploy_job_name(
     """The job display name GitHub emits for an ``app`` deploy in ``mode``.
 
     Args:
-        mode: ``'docker'`` (compose), ``'swarm'`` or ``'host'``.
+        mode: a status mode of ``runs.MODES``; compose is ``'docker'`` there.
         app: role id, e.g. ``'web-app-matomo'``.
         variant: the row's variant index, e.g. ``'0'`` (``''`` = none).
         network: the node network mode the row deploys in.

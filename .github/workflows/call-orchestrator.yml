@@ -23,7 +23,7 @@ on:
         type: boolean
         default: false
       mode:
-        description: "Deploy modes rows may be drawn from: 'auto' rotates every row over the modes its role offers; a subset of 'host compose swarm' keeps only the rows those modes can take."
+        description: "Deploy modes rows may be drawn from: 'auto' rotates every row over the modes its role offers; a subset of 'host compose swarm kubernetes' keeps only the rows those modes can take."
         required: false
         type: string
         default: "auto"

@@ -80,7 +80,7 @@ class TestRoleDeployModes(unittest.TestCase):
         role = self.fx.write("web-svc-probe", "probe:\n  enabled: true\n", stack=True)
         self.assertEqual(
             role_deploy_modes(role, "web-svc-probe"),
-            {"compose": True, "swarm": True},
+            {"compose": True, "swarm": True, "kubernetes": False},
         )
 
     def test_a_stackless_role_without_a_declaration_is_host_only(self) -> None:

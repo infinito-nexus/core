@@ -68,7 +68,7 @@ GHCR publication uses the workflow `GITHUB_TOKEN`; optional Docker Hub secrets a
 
 ### 9. Deploy Tests 🚀
 
-The two deploy-test workflows listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md) (compose and swarm modes) run in parallel once DNS and mirroring have completed. Both cover all deployment types (`INFINITO_DISCOVER_ALL`, lifecycle-filtered to the `INFINITO_LIFECYCLES` envelope), not just the `web-*` server scope.
+[call-test-deploy.yml](../../../../.github/workflows/call-test-deploy.yml), listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md), runs once DNS and mirroring have completed. Its matrix rotates every variant over the modes its role offers: host, compose, swarm and kubernetes. Kubernetes counts only for a role that declares `modes.kubernetes.enabled: true`, and it adds no job, because it is one more value of the rotation. The matrix covers all deployment types (`INFINITO_DISCOVER_ALL`, lifecycle-filtered to the `INFINITO_LIFECYCLES` envelope), not just the `web-*` server scope.
 
 #### Diff-driven app selection 🎯
 

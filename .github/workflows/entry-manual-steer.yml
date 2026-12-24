@@ -43,6 +43,7 @@ on:
           - "host"
           - "compose"
           - "swarm"
+          - "kubernetes"
       filesystem:
         description: "🗄️ Filesystem pool the rows are spread over. Empty: ext4, btrfs, zfs"
         required: false

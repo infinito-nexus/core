@@ -36,15 +36,28 @@ class TestBuildRows(unittest.TestCase):
         statuses = runs.parse_role_statuses(_JOBS)
         urls = runs.parse_role_urls(_JOBS)
         rows = {r[0]: r for r in status._build_rows(statuses, urls)}
-        self.assertEqual(rows["web-app-x"][4], "https://gh/cx https://gh/sx")
-        self.assertEqual(rows["web-app-y"][4], "https://gh/sy")
+        self.assertEqual(rows["web-app-x"][-1], "https://gh/cx https://gh/sx")
+        self.assertEqual(rows["web-app-y"][-1], "https://gh/sy")
 
     def test_emoji_cells_and_total(self) -> None:
         statuses = runs.parse_role_statuses(_JOBS)
-        rows = {r[0]: r for r in status._build_rows(statuses, {})}
-        self.assertEqual(rows["web-app-x"][1:4], (runs.PASS, runs.FAIL, runs.FAIL))
-        self.assertEqual(rows["web-app-y"][1:4], (runs.MISSING, runs.PASS, runs.PASS))
-        self.assertEqual(rows["web-app-z"][1:4], (runs.FAIL, runs.PASS, runs.FAIL))
+        rows = {
+            app: dict(zip(status._COLUMNS, cells, strict=False))
+            for app, *cells in status._build_rows(statuses, {})
+        }
+        idle = {"kubernetes": runs.MISSING, "host": runs.MISSING}
+        self.assertEqual(
+            rows["web-app-x"],
+            {"docker": runs.PASS, "swarm": runs.FAIL, **idle, "total": runs.FAIL},
+        )
+        self.assertEqual(
+            rows["web-app-y"],
+            {"docker": runs.MISSING, "swarm": runs.PASS, **idle, "total": runs.PASS},
+        )
+        self.assertEqual(
+            rows["web-app-z"],
+            {"docker": runs.FAIL, "swarm": runs.PASS, **idle, "total": runs.FAIL},
+        )
 
 
 class TestRender(unittest.TestCase):
@@ -54,7 +67,7 @@ class TestRender(unittest.TestCase):
         )
         out = status._render_table(rows)
         header = out.splitlines()[0]
-        self.assertRegex(header, r"docker\s+swarm\s+total\s+run")
+        self.assertEqual(header.split(), ["role", *runs.MODES, "total", "run"])
         self.assertIn("https://gh/sx", out)
 
     def test_string_format_fields(self) -> None:
@@ -64,7 +77,16 @@ class TestRender(unittest.TestCase):
         out = status._render_string(rows)
         line = next(line for line in out.splitlines() if line.startswith("web-app-y"))
         self.assertEqual(
-            line, f"web-app-y {runs.MISSING} {runs.PASS} {runs.PASS} https://gh/sy"
+            line.split(),
+            [
+                "web-app-y",
+                runs.MISSING,
+                runs.PASS,
+                runs.MISSING,
+                runs.MISSING,
+                runs.PASS,
+                "https://gh/sy",
+            ],
         )
 
 

@@ -316,13 +316,32 @@ class TestNetworkStates(unittest.TestCase):
                     network.disabled_services("multi", deployed, mode=mode), ""
                 )
 
-    def test_host_only_roles_without_a_stack_stay_in_a_swarm_row(self) -> None:
-        self.assertEqual(
-            network.disabled_services(
-                "multi", ["svc-net-wireguard", "svc-opt-swapfile"], mode="swarm"
-            ),
-            "",
-        )
+    def test_a_kubernetes_row_disables_the_partners_that_do_not_declare_it(
+        self,
+    ) -> None:
+        offers = {
+            "svc-ai-litellm": {"compose": True, "swarm": True, "kubernetes": True},
+            "svc-db-postgres": {"compose": True, "swarm": True, "kubernetes": False},
+        }
+        with mock.patch.object(
+            network,
+            "role_deploy_modes",
+            side_effect=lambda _role_dir, role_name: offers[role_name],
+        ):
+            self.assertEqual(
+                network.disabled_services("clearnet", offers, mode="kubernetes"),
+                "tor svc-db-postgres",
+            )
+
+    def test_host_only_roles_without_a_stack_stay_in_a_cluster_row(self) -> None:
+        for mode in ("swarm", "kubernetes"):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    network.disabled_services(
+                        "multi", ["svc-net-wireguard", "svc-opt-swapfile"], mode=mode
+                    ),
+                    "",
+                )
 
     def test_the_swarm_entry_carries_the_compose_only_token(self) -> None:
         deployed = ["svc-ai-litellm", "svc-ai-freellmapi"]
@@ -574,6 +593,7 @@ class TestAssign(unittest.TestCase):
                 _row("web-app-a", 0, ("host",)),
                 _row("web-app-a", 0, ("compose",), pin_network="tor"),
                 _row("web-app-a", 0, ("swarm",)),
+                _row("web-app-a", 0, ("kubernetes",)),
             ],
             sweep=0,
             network_input="auto",
@@ -583,11 +603,14 @@ class TestAssign(unittest.TestCase):
             entry["mode"]: entry["label"].split(display_names().encode("web-app-a"))[0]
             for entry in entries
         }
-        self.assertEqual({"host", "compose", "swarm"}, set(prefixes))
+        self.assertEqual(set(axes.MODES), set(prefixes))
         self.assertEqual(
             1, len({len(prefix.replace("️", "")) for prefix in prefixes.values()})
         )
-        self.assertIn(to_emoji("direct"), prefixes["host"])
+        for mode in ("host", "kubernetes"):
+            with self.subTest(mode=mode):
+                self.assertIn(axes.LOCAL_GLYPH, prefixes[mode])
+                self.assertIn(to_emoji("direct"), prefixes[mode])
 
     def test_the_provider_row_never_takes_the_clearnet_state(self) -> None:
         provider = network.tor_provider()
@@ -928,7 +951,7 @@ class TestSortKey(unittest.TestCase):
     def test_the_mode_sorts_in_deploy_order_not_alphabetically(self) -> None:
         entries = [
             {"apps": "web-app-a", "variant": "0", "mode": mode, "network": "clearnet"}
-            for mode in ("host", "swarm", "compose")
+            for mode in reversed(axes.MODES)
         ]
         ordered = sorted(entries, key=axes.sort_key)
         self.assertEqual([e["mode"] for e in ordered], list(axes.MODES))
@@ -958,7 +981,7 @@ class TestParseLabel(unittest.TestCase):
         ]["label"]
 
     def test_a_label_round_trips_through_the_parser(self) -> None:
-        for mode in ("compose", "swarm", "host"):
+        for mode in axes.MODES:
             with self.subTest(mode):
                 title = self._title(mode, "web-app-a", "0")
                 label = axes.parse_label(title)

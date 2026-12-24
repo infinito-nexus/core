@@ -234,10 +234,10 @@ class TestMetaLookup(unittest.TestCase):
         )
         self.assertEqual(
             get_role_skip(role_dir, role_name="svc-storage-nfs-client"),
-            ["compose", "swarm"],
+            ["compose", "swarm", "kubernetes"],
         )
 
-    def test_skip_absent_modes_returns_empty(self) -> None:
+    def test_only_the_opt_in_mode_is_skipped_undeclared(self) -> None:
         role_dir = self.fx.write(
             "web-app-yourls",
             """
@@ -245,7 +245,9 @@ class TestMetaLookup(unittest.TestCase):
               lifecycle: beta
             """,
         )
-        self.assertEqual(get_role_skip(role_dir, role_name="web-app-yourls"), [])
+        self.assertEqual(
+            get_role_skip(role_dir, role_name="web-app-yourls"), ["kubernetes"]
+        )
 
     def test_partial_modes_default_enabled(self) -> None:
         role_dir = self.fx.write(
@@ -257,7 +259,9 @@ class TestMetaLookup(unittest.TestCase):
                   enabled: true
             """,
         )
-        self.assertEqual(get_role_skip(role_dir, role_name="web-app-yourls"), [])
+        self.assertEqual(
+            get_role_skip(role_dir, role_name="web-app-yourls"), ["kubernetes"]
+        )
 
     def test_modes_enabled_non_bool_raises(self) -> None:
         role_dir = self.fx.write(

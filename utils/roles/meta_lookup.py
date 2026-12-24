@@ -29,7 +29,7 @@ import yaml
 
 from utils.cache.yaml import load_yaml_any
 from utils.github.variant.pools import ARCHITECTURES
-from utils.modes import CI_STACK_MODES, MODES, OPT_IN_MODES
+from utils.modes import MODES, OPT_IN_MODES, STACK_MODES
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_TESTS
 
@@ -303,7 +303,7 @@ def get_role_skip(role: PathLike, *, role_name: str | None = None) -> list[str]:
     role_dir, name = _resolve_role(role, role_name)
     return [
         mode
-        for mode in CI_STACK_MODES
+        for mode in STACK_MODES
         if not get_role_mode_enabled(role_dir, mode=mode, role_name=name)
     ]
 
@@ -317,7 +317,7 @@ def get_role_test_skips(
         role_name: canonical name when ``role`` is a path with another basename.
         kind: a test kind block of ``meta/tests.yml`` (e.g. ``cli``) whose own
             ``skip`` names the outer deploy modes that kind of test does not
-            run in, each drawn from ``CI_STACK_MODES``; ``None`` reads the
+            run in, each drawn from ``STACK_MODES``; ``None`` reads the
             role-level ``skip``, each drawn from ``MODES``.
 
     Returns:
@@ -328,7 +328,7 @@ def get_role_test_skips(
     if tests is None:
         return []
     where = "skip" if kind is None else f"{kind}.skip"
-    allowed = MODES if kind is None else CI_STACK_MODES
+    allowed = MODES if kind is None else STACK_MODES
     section = tests if kind is None else tests.get(kind)
     if section is None:
         return []

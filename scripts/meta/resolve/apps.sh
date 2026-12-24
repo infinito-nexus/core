@@ -12,7 +12,7 @@ set -euo pipefail
 #   INFINITO_CI_CHUNK              chunk index to emit (required)
 #   INFINITO_CI_SWEEP              sweep number driving the axis rotations
 #   INFINITO_CI_OFFSET             regular rows to skip before filling the chunks
-#   INFINITO_MODES                 'auto' or a subset of 'host compose swarm'
+#   INFINITO_MODES                 'auto' or a subset of 'host compose swarm kubernetes'
 #   INFINITO_WHITELIST             optional space-separated app ids to keep
 #   INFINITO_PRIORITY              optional space-separated app ids to lead
 #   INFINITO_NETWORK               auto|clearnet|tor|multi

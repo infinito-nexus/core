@@ -14,14 +14,15 @@ HOST = "host"
 STACK_MODES: tuple[str, ...] = (COMPOSE, SWARM, KUBERNETES)
 """The modes a role with a container stack of its own can be deployed in."""
 
+CLUSTER_MODES: tuple[str, ...] = (SWARM, KUBERNETES)
+"""The stack modes that spread a role over several servers."""
+
+LOCAL_STACK_MODES: tuple[str, ...] = (COMPOSE, SWARM)
+"""The stack modes a developer machine deploys; Kubernetes runs in CI only."""
+
 MODES: tuple[str, ...] = (*STACK_MODES, HOST)
-"""Every mode a role may toggle; ``host`` is for roles without a stack."""
-
-CI_STACK_MODES: tuple[str, ...] = (COMPOSE, SWARM)
-"""The stack modes that have an arm in ``call-test-deploy.yml``."""
-
-CI_MODES: tuple[str, ...] = (*CI_STACK_MODES, HOST)
-"""The values of the mode axis of the deploy matrix."""
+"""Every mode a role may toggle, and the mode axis of the CI deploy matrix;
+``host`` is for roles without a stack."""
 
 OPT_IN_MODES: frozenset[str] = frozenset({KUBERNETES})
 """Modes a role supports only when it says so. A role from an external

@@ -121,8 +121,8 @@ class TestValidateSwarmTopology(unittest.TestCase):
 
     def test_kubernetes_accepts_a_reference_or_an_existing_cluster(self):
         for groups in (
-            {"svc-k3s-node": ["n1"], "svc-k3s-server": ["n1"]},
-            {"svc-k3s-node": ["a", "b", "c", "d"], "svc-k3s-server": ["a", "b", "c"]},
+            {"svc-k3s-member": ["n1"], "svc-k3s-server": ["n1"]},
+            {"svc-k3s-member": ["a", "b", "c", "d"], "svc-k3s-server": ["a", "b", "c"]},
             {"svc-k8s-api": ["localhost"]},
             {"svc-swarm-node": ["n1", "n2"]},
         ):
@@ -163,20 +163,25 @@ class TestValidateSwarmTopology(unittest.TestCase):
 
     def test_kubernetes_refuses_broken_groups(self):
         for expected, groups in {
-            "is empty": {"svc-k3s-node": ["a"]},
+            "is empty": {"svc-k3s-member": ["a"]},
             "has 2 hosts; it must hold 1 host": {
-                "svc-k3s-node": ["a", "b"],
+                "svc-k3s-member": ["a", "b"],
                 "svc-k3s-server": ["a", "b"],
             },
             "has 2 hosts; it must hold 1": {"svc-k8s-api": ["a", "b"]},
             "names an existing cluster": {
                 "svc-k8s-api": ["a"],
-                "svc-k3s-node": ["a"],
+                "svc-k3s-member": ["a"],
                 "svc-k3s-server": ["a"],
             },
-            "which is not in 'svc-k3s-node'": {
-                "svc-k3s-node": ["a"],
+            "which is not in 'svc-k3s-member'": {
+                "svc-k3s-member": ["a"],
                 "svc-k3s-server": ["b"],
+            },
+            "both need the UDP ports": {
+                "svc-k3s-member": ["a"],
+                "svc-k3s-server": ["a"],
+                "svc-net-wireguard": ["a", "elsewhere"],
             },
         }.items():
             with self.subTest(expected=expected):

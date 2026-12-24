@@ -76,7 +76,7 @@ def categories_of(role_id: str) -> set[str]:
 
 _MARKER_ROLES = {
     SWARM: frozenset({"svc-swarm-node", "svc-swarm-manager"}),
-    KUBERNETES: frozenset({"svc-k3s-node", "svc-k3s-server", "svc-k8s-api"}),
+    KUBERNETES: frozenset({"svc-k3s-member", "svc-k3s-server", "svc-k8s-api"}),
 }
 
 

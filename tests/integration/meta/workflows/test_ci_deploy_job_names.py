@@ -5,7 +5,7 @@ import unittest
 from cli.administration.deploy.ci import runs
 from tests.utils.ci.job_names import deploy_job_name, orchestrator_prefix
 
-MODES = ("docker", "swarm", "host")
+MODES = runs.MODES
 SAMPLE_APP = "web-app-matomo"
 SAMPLE_VARIANTS = ("", "0", "2")
 

@@ -17,9 +17,10 @@ from utils.roles.meta_lookup import get_role_mode_enabled
 from .loaders import load_yaml_file
 
 MANAGER_GROUP = "svc-swarm-manager"
-K3S_NODE_GROUP = "svc-k3s-node"
+K3S_MEMBER_GROUP = "svc-k3s-member"
 K3S_SERVER_GROUP = "svc-k3s-server"
 K8S_API_GROUP = "svc-k8s-api"
+MESH_GROUP = "svc-net-wireguard"
 
 
 def _collect_groups(inv_dir) -> dict[str, list[str]]:
@@ -47,7 +48,7 @@ def validate_kubernetes_topology(inv_dir) -> list[str]:
         inv_dir: inventory directory whose ``*.yml`` files are merged.
     """
     groups = _collect_groups(inv_dir)
-    nodes = groups.get(K3S_NODE_GROUP, [])
+    nodes = groups.get(K3S_MEMBER_GROUP, [])
     servers = groups.get(K3S_SERVER_GROUP, [])
     api = groups.get(K8S_API_GROUP, [])
     if not (nodes or servers or api):
@@ -61,13 +62,13 @@ def validate_kubernetes_topology(inv_dir) -> list[str]:
     if api and (nodes or servers):
         errs.append(
             f"Group '{K8S_API_GROUP}' names an existing cluster, but "
-            f"'{K3S_NODE_GROUP}' or '{K3S_SERVER_GROUP}' asks for one to be set up"
+            f"'{K3S_MEMBER_GROUP}' or '{K3S_SERVER_GROUP}' asks for one to be set up"
         )
     if len(api) > 1:
         errs.append(f"Group '{K8S_API_GROUP}' has {len(api)} hosts; it must hold 1")
     if nodes and not servers:
         errs.append(
-            f"Group '{K3S_NODE_GROUP}' has hosts but '{K3S_SERVER_GROUP}' is empty"
+            f"Group '{K3S_MEMBER_GROUP}' has hosts but '{K3S_SERVER_GROUP}' is empty"
         )
     elif not is_valid_quorum_size(len(servers)):
         errs.append(
@@ -75,9 +76,15 @@ def validate_kubernetes_topology(inv_dir) -> list[str]:
             "it must hold 1 host or an odd number of at least 3"
         )
     errs.extend(
-        f"Group '{K3S_SERVER_GROUP}' lists host '{host}', which is not in '{K3S_NODE_GROUP}'"
+        f"Group '{K3S_SERVER_GROUP}' lists host '{host}', which is not in '{K3S_MEMBER_GROUP}'"
         for host in servers
         if host not in nodes
+    )
+    errs.extend(
+        f"Host '{host}' is in '{K3S_MEMBER_GROUP}' and in '{MESH_GROUP}'; "
+        "both need the UDP ports 51820 and 51821"
+        for host in groups.get(MESH_GROUP, [])
+        if host in nodes
     )
     return errs
 
@@ -90,7 +97,7 @@ def validate_kubernetes_roles(inv_dir, roles_dir) -> list[str]:
         roles_dir: the repository's roles directory.
     """
     groups = _collect_groups(inv_dir)
-    if not (groups.get(K3S_NODE_GROUP) or groups.get(K8S_API_GROUP)):
+    if not (groups.get(K3S_MEMBER_GROUP) or groups.get(K8S_API_GROUP)):
         return []
     return [
         f"Group '{group}' has hosts, but the role does not run in kubernetes mode: "

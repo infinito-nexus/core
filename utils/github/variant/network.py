@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.modes import CLUSTER_MODES, COMPOSE
 from utils.networks.reachability import (
     CLEARNET,
     MULTI,
@@ -205,7 +206,7 @@ def network_states(
     Returns:
         Every state under ``auto``, the pinned state alone when the row can
         take it and nothing otherwise. A deploy mode that carries no network
-        axis (host) only ever yields ``clearnet``.
+        axis (host, kubernetes) only ever yields ``clearnet``.
     """
     if mode not in NETWORK_DEPLOY_MODES:
         states = [state for state in states if state == CLEARNET]
@@ -230,24 +231,25 @@ def combinations(
     ]
 
 
-def _compose_only(app: str) -> bool:
-    """Whether a role ships a stack that runs in compose but not in swarm.
+def _stays_on_compose(app: str, mode: str | None) -> bool:
+    """Whether a role ships a stack that runs in compose but not in *mode*.
 
     Args:
         app: application id.
+        mode: the row's deploy mode; only the cluster modes refuse a stack.
 
     Returns:
         ``False`` for host roles without a stack and for malformed role meta,
         which the row must not lose over a lint finding.
     """
     role_dir = ROLES_DIR / app
-    if not role_has_stack(role_dir):
+    if mode not in CLUSTER_MODES or not role_has_stack(role_dir):
         return False
     try:
         offered = role_deploy_modes(role_dir, role_name=app)
     except MetaServicesShapeError:
         return False
-    return offered.get("compose") is True and offered.get("swarm") is False
+    return offered.get(COMPOSE) is True and offered.get(mode) is not True
 
 
 def disabled_services(
@@ -264,15 +266,15 @@ def disabled_services(
         Tor when the node serves no network that needs it, every deployed
         partner (:func:`_partner_networks`) the node serves none of the
         networks of, since the deploy refuses that partner there, and on a
-        swarm row every deployed compose-only partner (:func:`_compose_only`),
-        which a swarm node cannot host.
+        cluster row every deployed partner that cannot run on that cluster
+        (:func:`_stays_on_compose`).
     """
     tokens = [] if TOR in NODE_MODES[state] else [TOR_SERVICE]
     for name in services:
         networks = _partner_networks(name)
-        if (networks is not None and not set(NODE_MODES[state]) & set(networks)) or (
-            # nocheck: deployment-mode-exhaustive  a CI row runs one of CI_MODES
-            mode == "swarm" and _compose_only(name)
-        ):
+        unreachable = networks is not None and not set(NODE_MODES[state]) & set(
+            networks
+        )
+        if unreachable or _stays_on_compose(name, mode):
             tokens.append(name)
     return " ".join(tokens)

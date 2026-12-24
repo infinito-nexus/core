@@ -81,6 +81,30 @@ class TestComposeSwarmColumns(unittest.TestCase):
             self.assertFalse(rows["r2"].compose)
             self.assertFalse(rows["r2"].swarm)
 
+    def test_only_a_role_that_declares_kubernetes_is_deployed_there(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            roles_dir = Path(td) / "roles"
+            roles_dir.mkdir()
+            self._build(roles_dir)
+            _mk_role(
+                roles_dir,
+                "r3",
+                "r3:\n  enabled: true\n  modes:\n    kubernetes:\n      enabled: true\n",
+            )
+
+            with mock.patch(
+                "cli.meta.roles.applications.complexity.model._tested_apps",
+                return_value={"r2", "r3"},
+            ):
+                for compute in (
+                    compute_complexity_rows,
+                    compute_variant_complexity_rows,
+                ):
+                    with self.subTest(compute=compute.__name__):
+                        rows = {r.name: r for r in compute(roles_dir)}
+                        self.assertFalse(rows["r2"].test_kubernetes)
+                        self.assertTrue(rows["r3"].test_kubernetes)
+
     def test_swarm_runs_every_variant_including_all_off(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             roles_dir = Path(td) / "roles"

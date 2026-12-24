@@ -17,16 +17,13 @@ from typing import TYPE_CHECKING
 from cli.meta.ci.iterate import commands
 from cli.meta.ci.iterate.classify import DOC_SEED, SEED
 from utils.github.variant.network import TOR_SERVICE
+from utils.modes import COMPOSE, LOCAL_STACK_MODES, SWARM
 from utils.networks.reachability import CLEARNET, MULTI
 from utils.roles.display import VARIANT_SEPARATOR
 
 if TYPE_CHECKING:
     from cli.meta.ci.iterate.catalog import Catalog, Row
     from cli.meta.ci.iterate.classify import Change
-
-COMPOSE = "compose"
-SWARM = "swarm"
-MODES = (COMPOSE, SWARM)
 
 
 def mode_of(loop: str) -> str:
@@ -287,7 +284,7 @@ def presubmit(
     cuts: list[dict] = []
     for seed in seeds:
         own = catalog.rows(seed)
-        for mode in MODES:
+        for mode in LOCAL_STACK_MODES:
             tested = (
                 [r for r in own if _tested(r, mode)]
                 if own

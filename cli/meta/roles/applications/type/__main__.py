@@ -10,7 +10,7 @@ from . import PROJECT_ROOT
 
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from utils.modes import CI_STACK_MODES
+from utils.modes import STACK_MODES
 from utils.roles.validation.invokable import list_invokables_by_type
 
 
@@ -32,7 +32,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--skip-mode",
-        choices=CI_STACK_MODES,
+        choices=STACK_MODES,
         help="Exclude roles whose services.yml primary entity sets "
         "modes.<mode>.enabled: false for this deployment mode "
         "(test-deploy discovery opt-out).",

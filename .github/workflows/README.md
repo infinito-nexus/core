@@ -189,7 +189,7 @@ row would otherwise be assigned. Two spellings are accepted:
 | Separator | Axis | Values |
 |---|---|---|
 | `#` | variants | comma-separated indices |
-| `@` | deploy mode | `compose`, `swarm`, `host` |
+| `@` | deploy mode | `compose`, `swarm`, `kubernetes`, `host` |
 | `+` | network mode | `clearnet`, `tor`, `multi` |
 | `%` | distro | `arch`, `debian`, `ubuntu`, `fedora`, `centos` |
 | `/` | filesystem | `zfs`, `btrfs`, `ext4` |
@@ -347,11 +347,10 @@ It is off by default because it runs two jobs per engine, an `in-place` and a `r
 `cron-test-swarm-data.yml` runs the same suite nightly on the default branch when `INFINITO_CI_SWARM_DATA_NIGHTLY` is `true`, and on manual dispatch.
 Image bumps of the HA database stack (the engine images and the `haproxy`, `sentinel` and `etcd` pins in `svc-db-*` and `svc-dcs-etcd` `meta/services.yml`) arrive through `cron-update.yml` like any other bump and pass that gate whenever it is switched on.
 
-A role offers at most two modes in practice — swarm needs its own stack, host
-needs the absence of one — so a row flips between its two modes on consecutive
-sweeps. The network turns on `sweep // 2` so it does not flip in lockstep: a
-row with two modes and two network modes walks all four combinations over four
-sweeps instead of only two. Distro and
+A role offers at most three modes in practice (swarm and kubernetes need its own stack, host needs the absence of one), so a row walks through its modes on consecutive sweeps.
+The network turns on `sweep // 2` so it does not move in lockstep: with two network modes a row reaches every combination its modes can take within four sweeps when its role offers two modes, and within eight when it offers three.
+Only compose and swarm rows carry the network axis; kubernetes and host rows run on `clearnet`.
+Distro and
 filesystem read the position like an odometer, the distro as the low digit, so
 consecutive rows walk every pairing of the two pools rather than a diagonal
 through it. Turning both on the position directly would cover only as many

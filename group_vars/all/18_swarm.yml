@@ -1,7 +1,7 @@
 ---
 DEPLOYMENT_MODE: >-
   {{
-    'kubernetes' if ((groups['svc-k3s-node'] | default([])) + (groups['svc-k8s-api'] | default([])))
+    'kubernetes' if ((groups['svc-k3s-member'] | default([])) + (groups['svc-k8s-api'] | default([])))
     else 'swarm' if (groups['svc-swarm-node'] | default([]) | length) > 1
     else 'compose'
   }}

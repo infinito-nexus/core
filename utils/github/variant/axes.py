@@ -6,11 +6,11 @@ decided here, all as a deterministic rotation over the row's position in the
 can be reproduced by re-running the same sweep, and so consecutive sweeps
 cover the combinations instead of sampling them:
 
-* **mode** -- which of ``compose``/``swarm``/``host`` the row deploys in,
-  drawn from the modes the role actually offers. In practice that is at most
-  two: swarm requires the role to ship its own stack, host requires it not to.
-  ``(position + sweep) % len(offered)`` therefore flips a row between its two
-  modes on consecutive sweeps.
+* **mode** -- which of :data:`utils.modes.MODES` the row deploys in, drawn
+  from the modes the role actually offers. In practice that is at most three:
+  swarm and kubernetes require the role to ship its own stack, host requires it
+  not to. ``(position + sweep) % len(offered)`` therefore walks a row through
+  its modes on consecutive sweeps.
 
 * **network** -- which node network mode (``clearnet``, ``tor``, ``multi``)
   the row deploys in, drawn from the modes its role can be served in. Driven

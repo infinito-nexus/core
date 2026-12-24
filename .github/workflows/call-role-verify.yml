@@ -85,6 +85,7 @@ jobs:
     env:
       APP_ID: ${{ matrix.apps }}
       INFINITO_DEPLOY_MODE: ${{ matrix.mode }}
+      LAB: ${{ matrix.mode == 'swarm' || matrix.mode == 'kubernetes' }}
       INFINITO_DISTROS: ${{ matrix.distro }}
       INFINITO_DOCKER_FILESYSTEM_PICK: ${{ matrix.filesystem }}
       INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
@@ -123,11 +124,11 @@ jobs:
         run: ./scripts/install/apt.sh jq iproute2
 
       - name: "🔍 Name the swarm after the role"
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         run: ./scripts/github/custom_roles/verify/swarm_name.sh
 
       - name: "📥 Load swarm topology SPOT into job env"
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         run: scripts/tests/deploy/swarm/utils/topology/export.sh
 
       - name: 🔧 Set up Python
@@ -141,7 +142,7 @@ jobs:
         run: ./scripts/github/custom_roles/verify/install.sh
 
       - name: 📥 Pull the pinned custom roles
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         run: make roles-pull
 
       - name: "🔬 Provide and pin the row's vulnerability databases"
@@ -151,7 +152,7 @@ jobs:
         run: ./scripts/github/custom_roles/verify/databases.sh "${ENGINE}"
 
       - name: "🚀 Drill the role on its swarm"
-        if: ${{ matrix.mode == 'swarm' }}
+        if: ${{ env.LAB == 'true' }}
         timeout-minutes: 350
         env:
           variant: ${{ matrix.variant }}
@@ -161,7 +162,7 @@ jobs:
         run: ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/distros.sh "${SCRIPTS}/00_one.sh" 2>&1 | tee "/tmp/ansible-${APP_ID}.log"
 
       - name: 🚀 Deploy the role
-        if: ${{ matrix.mode != 'swarm' }}
+        if: ${{ env.LAB != 'true' }}
         timeout-minutes: 350
         env:
           apps: ${{ matrix.apps }}
@@ -172,10 +173,10 @@ jobs:
         run: ./scripts/tests/deploy/job/entry.sh ./scripts/tests/deploy/ci/all.sh 2>&1 | tee "/tmp/ansible-${APP_ID}.log"
 
       - name: 🚫 Fail on deprecation warnings
-        if: ${{ matrix.mode != 'swarm' }}
+        if: ${{ env.LAB != 'true' }}
         run: ./scripts/tests/deploy/ci/assert_no_deprecation_warnings.sh "/tmp/ansible-${APP_ID}.log"
 
       - name: "🧹 Cleanup"
-        if: ${{ always() && matrix.mode == 'swarm' }}
+        if: ${{ always() && env.LAB == 'true' }}
         timeout-minutes: 15
         run: scripts/tests/deploy/swarm/utils/clean/teardown.sh

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 
-from utils.modes import CI_MODES
+from utils.modes import MODES
 
 _FAILED_ONLY = {
     "strict": "--strict",
@@ -207,7 +207,7 @@ _ARGUMENTS = (
     ),
     _arg(
         "--mode",
-        choices=("auto", *CI_MODES),
+        choices=("auto", *MODES),
         default=None,
         help="Override the carried deploy mode pool.",
     ),

@@ -30,7 +30,7 @@ from typing import Any
 import jinja2
 from ansible.errors import AnsibleFilterError
 
-from utils.modes import KUBERNETES, SWARM
+from utils.modes import CLUSTER_MODES
 from utils.roles.applications.form_schema import ENV_NAME
 
 _MISSING: Any = object()
@@ -74,7 +74,7 @@ def dotenv_quote(ctx: jinja2.runtime.Context, value: Any = _MISSING) -> str:
     except Exception:  # pragma: no cover
         mode = ""
 
-    if mode in (SWARM, KUBERNETES):
+    if mode in CLUSTER_MODES:
         return _passthrough_swarm(value)
     return _quote_compose_style(value)
 
@@ -107,7 +107,7 @@ def dotenv_unquote(ctx: jinja2.runtime.Context, value: Any = _MISSING) -> str:
     except Exception:  # pragma: no cover
         mode = ""
 
-    if mode in (SWARM, KUBERNETES):
+    if mode in CLUSTER_MODES:
         return text
     return _unquote_compose_style(text)
 
