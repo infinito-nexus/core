@@ -19,7 +19,7 @@ The role uses a multi-stage Dockerfile:
 
 ## Configuration
 
-The default configuration in `meta/services.yml` builds the Hugo documentation from `https://github.com/gohugoio/hugoDocs.git` at the tag pinned as `services.hugo.source_version`.
+The default configuration in `meta/services.yml` builds the Hugo documentation from `https://github.com/gohugoio/hugoDocs.git` at the tag pinned as `services.hugo.source_version`. Every build empties the Google Analytics ID of the source, so no page loads its tag.
 
 To host your own Hugo site, override `services.hugo.source_repository` and `services.hugo.source_version` in your inventory. Example:
 
