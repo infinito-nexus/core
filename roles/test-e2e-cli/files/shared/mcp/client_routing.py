@@ -5,6 +5,10 @@ import socket
 import sys
 
 CONNECT_TIMEOUT_SECONDS = 5
+ADDRESS_KEYS = (
+    ("IPAddress", "IPPrefixLen"),
+    ("GlobalIPv6Address", "GlobalIPv6PrefixLen"),
+)
 
 
 def attached_subnets(networks):
@@ -13,14 +17,18 @@ def attached_subnets(networks):
         networks: the engine's ``NetworkSettings.Networks`` mapping.
 
     Returns:
-        The subnets of every network the client holds an address on.
+        The IPv4 and IPv6 subnets of every network the client holds an
+        address on.
     """
     subnets = []
     for settings in networks.values():
-        address = settings.get("IPAddress")
-        prefix = settings.get("IPPrefixLen")
-        if address and prefix:
-            subnets.append(ipaddress.ip_network(f"{address}/{prefix}", strict=False))
+        for address_key, prefix_key in ADDRESS_KEYS:
+            address = settings.get(address_key)
+            prefix = settings.get(prefix_key)
+            if address and prefix:
+                subnets.append(
+                    ipaddress.ip_network(f"{address}/{prefix}", strict=False)
+                )
     return subnets
 
 
@@ -33,7 +41,8 @@ def check(client, endpoint, subnets):
 
     Returns:
         None when the endpoint resolves inside the client's networks and
-        accepts a connection, else the reason.
+        every address of a family the client holds accepts a connection,
+        else the reason.
     """
     host, port = endpoint["host"], int(endpoint["port"])
     try:
@@ -41,7 +50,10 @@ def check(client, endpoint, subnets):
             {
                 info[4][0]
                 for info in socket.getaddrinfo(
-                    host, port, socket.AF_INET, socket.SOCK_STREAM
+                    host,
+                    port,
+                    type=socket.SOCK_STREAM,
+                    flags=socket.AI_ADDRCONFIG,
                 )
             }
         )
@@ -58,13 +70,16 @@ def check(client, endpoint, subnets):
             f"network the client is attached to; the name fell through to the "
             f"dns-search wildcard instead of the provider's network"
         )
-    try:
-        socket.create_connection((resolved[0], port), CONNECT_TIMEOUT_SECONDS).close()
-    except OSError as error:
-        return (
-            f"{host} ({resolved[0]}) resolves but port {port} is unreachable: {error}"
-        )
-    print(f"[OK] {client} -> {endpoint['id']}: {host} {resolved[0]}:{port}")
+    for address in resolved:
+        try:
+            socket.create_connection((address, port), CONNECT_TIMEOUT_SECONDS).close()
+        except OSError as error:
+            return (
+                f"{host} ({address}) resolves but port {port} is unreachable: {error}"
+            )
+    print(
+        f"[OK] {client} -> {endpoint['id']}: {host} {', '.join(resolved)} port {port}"
+    )
     return None
 
 
