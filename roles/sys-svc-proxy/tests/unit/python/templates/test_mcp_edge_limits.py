@@ -126,6 +126,7 @@ class TestRateKey(unittest.TestCase):
             lookup=lambda *_a, **_k: declared_limits("web-app-moodle"),
         )
         self.assertIn("map $binary_remote_addr $mcp_web_app_moodle_key {", rendered)
+        self.assertIn("  default $binary_remote_addr;\n}", rendered)
         self.assertIn("limit_req_zone  $mcp_web_app_moodle_key ", rendered)
         self.assertIn("limit_conn_zone $mcp_web_app_moodle_key ", rendered)
 
