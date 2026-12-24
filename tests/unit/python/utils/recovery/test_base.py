@@ -1,6 +1,7 @@
 # covers: utils/recovery/base.py
 from __future__ import annotations
 
+import errno
 import os
 import tempfile
 import unittest
@@ -79,6 +80,25 @@ class TestDirectoryRecovery(unittest.TestCase):
             self.assertEqual(
                 os.getxattr(target / "restored.txt", "user.oc.id"), b"space-1"
             )
+
+    def _restore_flags(self, acl_error: int) -> str:
+        with tempfile.TemporaryDirectory() as td:
+            source, target = self._mk(td)
+            with (
+                mock.patch(
+                    "utils.recovery.base.os.getxattr",
+                    side_effect=OSError(acl_error, os.strerror(acl_error)),
+                ),
+                mock.patch("utils.recovery.base.subprocess.run") as run,
+            ):
+                _Recovery(str(source), str(target)).restore()
+            return run.call_args.args[0][1]
+
+    def test_acls_stay_out_where_the_target_takes_none(self) -> None:
+        self.assertEqual(self._restore_flags(errno.ENOTSUP), "-aHX")
+
+    def test_acls_are_carried_to_a_target_without_entries_yet(self) -> None:
+        self.assertEqual(self._restore_flags(errno.ENODATA), "-aHAX")
 
     def test_missing_unit_refuses(self) -> None:
         with tempfile.TemporaryDirectory() as td:
