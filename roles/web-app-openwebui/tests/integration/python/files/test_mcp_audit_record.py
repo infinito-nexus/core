@@ -35,6 +35,7 @@ class TestMcpAuditRecord(unittest.TestCase):
                 ["bash", str(SCRIPT)],
                 env={
                     **os.environ,
+                    "BASH_ENV": "",
                     "PATH": f"{tmp}:{os.environ['PATH']}",
                     "SINCE": "1",
                     "SERVICE": "mcp_adapter",
@@ -59,7 +60,7 @@ class TestMcpAuditRecord(unittest.TestCase):
 
     def test_a_record_of_another_consumer_fails_and_shows_the_last_log(self) -> None:
         done, _ = self._run(
-            'echo \'{"consumer":"web-app-n8n"}\'', budget=1, swarm="false"
+            'echo \'{"consumer":"web-app-n8n"}\'', budget=5, swarm="false"
         )
         self.assertEqual(done.returncode, 1)
         self.assertIn("web-app-n8n", done.stderr)
