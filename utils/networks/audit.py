@@ -22,6 +22,7 @@ from utils.cache.yaml import load_yaml_any
 from utils.roles.lifecycle import RETIRED, retired
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS
 from utils.roles.meta_lookup import get_role_lifecycle
+from utils.tests.layout import LANGUAGES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
@@ -74,6 +75,11 @@ _IPV6_RANGE = re.compile(r"::|subnet6|ipv6|ip6\b|/64\b|/128\b")
 _SURFACE = re.compile(
     r"(?i)\b(?:listen|bind|resolver|nftables|iptables|ip6tables|ipv4|ipv6|subnet)\b"
     r"|(?<![\w.])\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?![\w.])"
+)
+_JAVASCRIPT_SURFACE = re.compile(
+    r"(?i)\b(?:dgram|resolver|nftables|iptables|ip6tables|ipv4|ipv6|subnet)\b"
+    r"|\.listen\((?!\s*\))"
+    r"|[\"'`/@]\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(?![\w.])"
 )
 _ANSIBLE_PROSE = re.compile(r"^\s*(?:-\s+)?(?:name|listen):|^\s*#")
 _NGINX_LISTEN = re.compile(
@@ -269,11 +275,21 @@ def role_findings(role_dir: Path) -> list[str]:
     return findings
 
 
+def _surface_of(path: Path) -> re.Pattern[str]:
+    if path.name.removesuffix(".j2").endswith(LANGUAGES["javascript"]):
+        return _JAVASCRIPT_SURFACE
+    return _SURFACE
+
+
 def has_network_surface(role_dir: Path) -> bool:
     """Whether a role holds listen, bind, address, resolver or firewall code.
 
     The role's ``tests/`` folder does not count: its Playwright specs run in
-    the test runner's browser, never on the host.
+    the test runner's browser, never on the host. In JavaScript ``bind`` ties
+    a function to its object, a ``listen`` method can add browser events and
+    an SVG path can spell four dotted numbers, so there ``bind`` does not
+    count, ``.listen(`` counts with an argument, and an address counts where
+    it opens a string or follows ``/`` or ``@``.
 
     Args:
         role_dir: the role directory.
@@ -282,8 +298,9 @@ def has_network_surface(role_dir: Path) -> bool:
         text = _text_of(path)
         if text is None:
             continue
+        surface = _surface_of(path)
         if any(
-            _SURFACE.search(line)
+            surface.search(line)
             for line in text.splitlines()
             if not _ANSIBLE_PROSE.match(line)
         ):
