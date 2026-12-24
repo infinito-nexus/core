@@ -1,0 +1,153 @@
+--- a/server/src/routes/notify.ts
++++ b/server/src/routes/notify.ts
+@@ -60,7 +60,7 @@
+   const s = path + "?" + paramsToStringSortedByName(params);
+   const hmac = crypto.createHmac(
+     "sha1",
+-    "G7f387ylIll8yuskuf2373rNBmcxqWYFfHhdsd78f3uekfs77EOLR8wofw"
++    process.env.POLIS_MAIL_LINK_KEY as string
+   );
+   hmac.setEncoding("hex");
+   hmac.write(s);
+--- a/server/src/email/senders.ts
++++ b/server/src/email/senders.ts
+@@ -6,60 +6,49 @@
+ // You should have received a copy of the GNU Affero General Public License along with this program.
+ // If not, see < http://www.gnu.org/licenses/>.
+ 
+-import {
+-  SESv2Client,
+-  SendEmailCommand,
+-  SendEmailCommandOutput,
+-} from "@aws-sdk/client-sesv2";
++import nodemailer from "nodemailer";
+ import Config from "../config";
+ import logger from "../utils/logger";
+ 
+-const sesClient = new SESv2Client({
+-  region: Config.AWS_REGION || "us-east-1",
+-  endpoint: Config.SESEndpoint,
+-  ...(Config.AWS_ACCESS_KEY_ID && Config.AWS_SECRET_ACCESS_KEY
+-    ? {
+-        credentials: {
+-          accessKeyId: Config.AWS_ACCESS_KEY_ID,
+-          secretAccessKey: Config.AWS_SECRET_ACCESS_KEY,
+-        },
+-      }
+-    : {}),
+-});
++const startTls = process.env.SMTP_STARTTLS === "true";
++
++const mailServer = process.env.SMTP_HOST
++  ? nodemailer.createTransport({
++      host: process.env.SMTP_HOST,
++      port: Number(process.env.SMTP_PORT),
++      secure: process.env.SMTP_TLS === "true",
++      requireTLS: startTls,
++      ignoreTLS: !startTls,
++      auth: process.env.SMTP_USERNAME
++        ? {
++            user: process.env.SMTP_USERNAME,
++            pass: process.env.SMTP_PASSWORD,
++          }
++        : undefined,
++    })
++  : undefined;
++
++function addressOf(recipient: string): string {
++  const named = /<([^<>]+)>$/.exec(recipient);
++  return named ? named[1] : recipient;
++}
+ 
+ async function sendTextEmail(
+   sender: string,
+   recipient: string,
+   subject: string,
+   text: string,
+-): Promise<SendEmailCommandOutput> {
+-  const params = {
+-    Destination: {
+-      ToAddresses: [recipient],
+-    },
+-    Content: {
+-      Simple: {
+-        Subject: {
+-          Charset: "UTF-8",
+-          Data: subject,
+-        },
+-        Body: {
+-          Html: {
+-            Charset: "UTF-8",
+-            Data: `${text} + <br><i>Polis is powered by donations from people like you. Donate at <a href="https://donorbox.org/geo-polis">https://donorbox.org/geo-polis</a>.</i><br>`,
+-          },
+-          Text: {
+-            Charset: "UTF-8",
+-            Data: `${text} - Polis is powered by donations from people like you. Donate at https://donorbox.org/geo-polis.`,
+-          },
+-        },
+-      },
+-    },
+-    FromEmailAddress: sender,
+-  };
+-
+-  const command = new SendEmailCommand(params);
+-  return sesClient.send(command);
++): Promise<void> {
++  if (!mailServer) {
++    logger.info("polis_email_not_sent_without_mail_server");
++    return;
++  }
++  await mailServer.sendMail({
++    from: sender,
++    to: { name: "", address: addressOf(recipient) },
++    subject,
++    text,
++  });
+ }
+ 
+ async function sendMultipleTextEmails(
+@@ -67,7 +56,7 @@
+   recipientArray: string[] = [],
+   subject: string,
+   text: string,
+-): Promise<PromiseSettledResult<SendEmailCommandOutput | void>[]> {
++): Promise<PromiseSettledResult<void>[]> {
+   const emailPromises = recipientArray.map((email) =>
+     sendTextEmail(sender, email, subject, text),
+   );
+--- a/server/package.json
++++ b/server/package.json
+@@ -85,6 +85,7 @@
+     "jwks-rsa": "^3.2.0",
+     "lru-cache": "~3.2.0",
+     "morgan": "^1.10.0",
++    "nodemailer": "11.1.0",
+     "openai": "^4.104.0",
+     "optimist": "~0.6.1",
+     "pg": "~8.16.3",
+--- a/server/package-lock.json
++++ b/server/package-lock.json
+@@ -55,6 +55,7 @@
+         "jwks-rsa": "^3.2.0",
+         "lru-cache": "~3.2.0",
+         "morgan": "^1.10.0",
++        "nodemailer": "11.1.0",
+         "openai": "^4.104.0",
+         "optimist": "~0.6.1",
+         "pg": "~8.16.3",
+@@ -16062,6 +16063,15 @@
+       "resolved": "https://registry.npmjs.org/node-releases/-/node-releases-2.0.19.tgz",
+       "integrity": "sha512-xxOWJsBKtzAq7DY0J+DTzuz58K8e7sJbdgwkbMWQe8UYB6ekmsQ45q0M/tJDsGaZmbC+l7n57UV8Hl5tHxO9uw=="
+     },
++    "node_modules/nodemailer": {
++      "version": "11.1.0",
++      "resolved": "https://registry.npmjs.org/nodemailer/-/nodemailer-11.1.0.tgz",
++      "integrity": "sha512-Bg69Z1Pb+k6fYoeoyJsNLmRWflW+sINpDq8+Ad5QDyEOT32qk/NpH6elDIqkrcEe7PHLrlRN+RJZp6z0nDFN0w==",
++      "license": "MIT-0",
++      "engines": {
++        "node": ">=20.0.0"
++      }
++    },
+     "node_modules/nodemon": {
+       "version": "2.0.22",
+       "resolved": "https://registry.npmjs.org/nodemon/-/nodemon-2.0.22.tgz",

@@ -1,0 +1,133 @@
+--- a/server/src/routes/comments.ts
++++ b/server/src/routes/comments.ts
+@@ -11,6 +11,7 @@
+ import { isModerator, polisTypes } from "../utils/common";
+ import { MPromise } from "../utils/metered";
+ import { votesPost } from "./votes";
++import Config from "../config";
+ import logger from "../utils/logger";
+ import pg from "../db/pg-query";
+ import {
+@@ -707,9 +708,8 @@
+   }
+ }
+ 
+-// TODO: Use dynamic url domain
+ function createProdModerationUrl(zinvite: string): string {
+-  return "https://pol.is/m/" + zinvite;
++  return Config.getServerUrl() + "/m/" + zinvite;
+ }
+ 
+ function getNumberOfCommentsWithModerationStatus(
+--- a/server/src/routes/notify.ts
++++ b/server/src/routes/notify.ts
+@@ -202,7 +202,7 @@
+         const conv = a[1];
+         const conversation_id = a[2];
+ 
+-        const url = conv.parent_url || "https://pol.is/" + conversation_id;
++        const url = conv.parent_url || Config.getServerUrl() + "/" + conversation_id;
+ 
+         const pid_to_ptpt = {};
+         candidates.forEach((c: { pid: number }) => {
+--- a/server/src/routes/api/v3/feeds.ts
++++ b/server/src/routes/api/v3/feeds.ts
+@@ -237,7 +237,7 @@
+           ? new Date(item.timestamp).toUTCString()
+           : new Date().toUTCString();
+         const guid = `${requestReportId}-${section}-${item.timestamp}`;
+-        const link = `https://pol.is/report/${requestReportId}#consensus-${section}`;
++        const link = `${Config.getServerUrl()}/report/${requestReportId}#consensus-${section}`;
+ 
+         // Parse and reconstruct the full narrative structure
+         let contentHtml = "<p>Consensus analysis available</p>";
+@@ -328,7 +328,7 @@
+   <channel>
+     <title>Pol.is Consensus Updates - Report ${requestReportId}</title>
+     <description>Cross-group consensus changes and updates for conversation ${requestReportId}</description>
+-    <link>https://pol.is/report/${requestReportId}</link>
++    <link>${Config.getServerUrl()}/report/${requestReportId}</link>
+     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+     <generator>Pol.is RSS Generator</generator>
+     <language>en-us</language>
+@@ -415,7 +415,7 @@
+           <channel>
+             <title>Pol.is Topic Hierarchy - Report ${requestReportId}</title>
+             <description>No topics available yet for conversation ${requestReportId}</description>
+-            <link>https://pol.is/report/${requestReportId}</link>
++            <link>${Config.getServerUrl()}/report/${requestReportId}</link>
+             <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+           </channel>
+         </rss>
+@@ -489,7 +489,7 @@
+           const title = topicData.topic_name || `Topic ${clusterId}`;
+           const pubDate = new Date(topicData.created_at).toUTCString();
+           const guid = `${requestReportId}-${layer}-${clusterId}-${topicData.created_at}`;
+-          const link = `https://pol.is/report/${requestReportId}#topic-${layer}-${clusterId}`;
++          const link = `${Config.getServerUrl()}/report/${requestReportId}#topic-${layer}-${clusterId}`;
+ 
+           rssItems.push(`
+         <item>
+@@ -512,7 +512,7 @@
+   <channel>
+     <title>Pol.is Topic Hierarchy - Report ${requestReportId}</title>
+     <description>Hierarchical clustering results and topic organization for conversation ${requestReportId}</description>
+-    <link>https://pol.is/report/${requestReportId}</link>
++    <link>${Config.getServerUrl()}/report/${requestReportId}</link>
+     <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
+     <generator>Pol.is Delphi RSS Generator</generator>
+     <language>en-us</language>
+--- a/server/src/config.ts
++++ b/server/src/config.ts
+@@ -5,7 +5,7 @@
+ const devHostname: string = process.env.API_DEV_HOSTNAME || "localhost:5000";
+ const devMode: boolean = isTrue(process.env.DEV_MODE);
+ const domainOverride: string | null = process.env.DOMAIN_OVERRIDE || null;
+-const prodHostname: string = process.env.API_PROD_HOSTNAME || "pol.is";
++const publicUrl = process.env.POLIS_PUBLIC_URL as string;
+ const serverPort: number = parseInt(
+   process.env.API_SERVER_PORT || process.env.PORT || "5000",
+   10
+@@ -42,24 +42,7 @@
+   serverPort,
+ 
+   getServerNameWithProtocol: (req: any): string => {
+-    if (devMode) {
+-      // usually localhost:5000
+-      return `${req.protocol}://${req.headers.host}`;
+-    }
+-    if (domainOverride) {
+-      return `${req.protocol}://${domainOverride}`;
+-    }
+-    if (req.headers.host.includes("preprod.pol.is")) {
+-      return "https://preprod.pol.is";
+-    }
+-    if (req.headers.host.includes("embed.pol.is")) {
+-      return "https://embed.pol.is";
+-    }
+-    if (req.headers.host.includes("survey.pol.is")) {
+-      return "https://survey.pol.is";
+-    }
+-
+-    return `https://${prodHostname}`;
++    return `${req.protocol}://${req.headers.host}`;
+   },
+ 
+   getServerHostname: (): string => {
+@@ -69,14 +52,14 @@
+     if (domainOverride) {
+       return domainOverride;
+     }
+-    return prodHostname;
++    return new URL(publicUrl).host;
+   },
+ 
+   getServerUrl: (): string => {
+     if (devMode) {
+       return `http://${devHostname}`;
+     } else {
+-      return `https://${prodHostname}`;
++      return publicUrl;
+     }
+   },
+ 

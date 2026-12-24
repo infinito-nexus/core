@@ -1,0 +1,76 @@
+--- a/client-participation/js/templates/participation.handlebars
++++ b/client-participation/js/templates/participation.handlebars
+@@ -352,8 +352,7 @@
+         text-align: center;
+       "
+       >
+-        {{> linkPrivacy}}
+-        {{> linkTos}}
++        <a href="/source.tar.gz" download>Source code</a>
+         <div id="polis-donate">
+           <i>Polis is powered by support from people like you. Contribute <a href="/donate">here</a>.</i>
+         </div>
+--- a/client-admin/src/components/landers/lander-footer.js
++++ b/client-admin/src/components/landers/lander-footer.js
+@@ -20,8 +20,10 @@
+           <Link href="https://creativecommons.org/licenses/by/4.0/">CC-BY 4.0</Link>.
+         </Box>
+         <Box sx={{ mb: [2, null, 3] }}>
+-          © {new Date().getFullYear()} The Authors <Link href="tos">TOS</Link>{' '}
+-          <Link href="privacy">Privacy</Link>
++          © {new Date().getFullYear()} The Authors{' '}
++          <Link href="/source.tar.gz" download>
++            Source code
++          </Link>
+         </Box>
+         <div id="polis-donate">
+           <i>
+--- a/client-admin/src/components/MainLayout.js
++++ b/client-admin/src/components/MainLayout.js
+@@ -46,6 +46,15 @@
+           <Box sx={{ mb: [0, 0, 3] }}>
+             <Link sx={{ variant: 'links.nav' }} to="/home/about">About</Link>
+           </Box>
++          <Box sx={{ mb: [0, 0, 3] }}>
++            <Box
++              as="a"
++              sx={{ variant: 'links.nav', whiteSpace: 'nowrap' }}
++              href="/source.tar.gz"
++              download>
++              Source code
++            </Box>
++          </Box>
+           {ops ? (
+             <Box sx={{ mb: [0, 0, 3] }}>
+               <Link sx={{ variant: 'links.nav', whiteSpace: 'nowrap' }} to={`/ops`}>
+--- a/client-report/src/index.js
++++ b/client-report/src/index.js
+@@ -37,6 +37,9 @@
+     return process.env.AUTH_CLIENT_ID ? (
+       <AuthProvider {...oidcConfig}>
+         <App />
++        <p style={{ textAlign: "center" }}>
++          <a href="/source.tar.gz" download>Source code</a>
++        </p>
+       </AuthProvider>
+     ) : (
+       <div>
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -1817,8 +1817,6 @@
+     app.get(/^\/conversations(\/.*)?/, fetchIndexForAdminPage);
+     app.get(/^\/signout(\/.*)?/, fetchIndexForAdminPage);
+     app.get(/^\/signin(\/.*)?/, fetchIndexForAdminPage);
+-    app.get(/^\/privacy$/, fetchIndexForAdminPage);
+-    app.get(/^\/tos$/, fetchIndexForAdminPage);
+     app.get(/^\/donate$/, fetchIndexForAdminPage);
+ 
+     app.get(/^\/report\/r?[0-9][0-9A-Za-z]+(\/.*)?/, fetchIndexForReportPage);
+--- /dev/null
++++ b/MODIFIED.md
+@@ -0,0 +1,5 @@
++# Modified version
++
++This is a modified version of [Polis](https://github.com/compdemocracy/polis). The file `VERSION` names the release it is based on.
++Infinito.Nexus changed it on 2026-12-24 for its role `web-app-polis` and builds it with [infinito/Dockerfile](infinito/Dockerfile).
++The licence is in [LICENSE](LICENSE).

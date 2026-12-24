@@ -1,0 +1,182 @@
+---
+# nocheck: garbage-collector-required  every byte the role keeps sits in the PostgreSQL of the database service; the other containers write no file that outlives them
+polis:
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  # nocheck: default-placement-manager  role-wide: the PostgreSQL store of the database service cannot live on NFS, and the backup dumps it on the stack host
+  placement: manager
+  custom: polis
+  repository: https://github.com/compdemocracy/polis.git
+  ref: v2.55.1
+  ref_kind: tag
+  ref_commit: c510fc7b56cd4982120d98c3f827cea7642f0866
+  name: polis
+  participation: guest
+  log_level: warn
+  token_lifespan_seconds: 1800
+  healthcheck:
+    flavor: http
+    path: api/v3/testDatabase
+  ports:
+    internal:
+      http: 5000
+    local:
+      http: 7953
+  run_after:
+    - web-app-keycloak
+    - web-app-email
+  lifecycle: alpha
+  backup:
+    stop_required: false
+  min_storage: 2GB
+  cpus: "1.0"
+  mem_reservation: 256m
+  mem_limit: 1g
+  pids_limit: 256
+file-server:
+  custom: polis-file-server
+  name: polis-file-server
+  healthcheck:
+    flavor: http
+    path: index_admin.html
+  ports:
+    internal:
+      http: 8080
+  cpus: "0.5"
+  mem_reservation: 64m
+  mem_limit: 256m
+  pids_limit: 128
+math:
+  custom: polis-math
+  name: polis-math
+  environment: polis
+  log_level: warning
+  healthcheck:
+    test:
+      - CMD
+      - python
+      - -c
+      - "import os,socket,psycopg2 as p;c=p.connect(os.environ['DATABASE_URL']).cursor();c.execute(\"SELECT 1 FROM pg_locks JOIN pg_stat_activity a USING (pid) WHERE locktype='advisory' AND granted AND a.application_name=%s\",('math-python:'+os.environ['MATH_ENV']+'@'+socket.gethostname(),));raise SystemExit(c.fetchone() is None)"
+  # nocheck: single-replica  the poller writes under one advisory lock, so a second replica would only wait for it
+  replicas: 1
+  cpus: "1.0"
+  mem_reservation: 512m
+  mem_limit: 2g
+  pids_limit: 256
+database:
+  image: postgres
+  # nocheck: docker-version  migration 000019 compares the queue catalog with a fingerprint that PostgreSQL 19 does not match, and 18 moved the data directory; upstream runs 17
+  version: "17-alpine"
+  name: polis-database
+  healthcheck:
+    test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "polis", "-d", "polis"]
+  ports:
+    internal:
+      postgres: 5432
+  backup:
+    stop_required: true
+  # nocheck: single-replica  one PostgreSQL without replication; a second replica would open the same data directory
+  replicas: 1
+  cpus: "1.0"
+  mem_reservation: 256m
+  mem_limit: 1g
+  pids_limit: 256
+# nocheck: playwright-service-flag, dynamic-flag  build base of the server, never run as a container
+node-server:
+  image: node
+  # nocheck: docker-version  base the server Dockerfile of the pinned ref names
+  version: 22.23.4-alpine
+  enabled: false
+# nocheck: playwright-service-flag, dynamic-flag  build base of the web pages, never run as a container
+node-clients:
+  image: node
+  # nocheck: docker-version  base the file-server Dockerfile of the pinned ref names
+  version: 24.22.1-alpine
+  enabled: false
+# nocheck: playwright-service-flag, dynamic-flag  build base of the migration runner, never run as a container
+rust:
+  image: rust
+  # nocheck: docker-version  toolchain that queue-rs/rust-toolchain.toml of the pinned ref names
+  version: 1.98.1-alpine
+  enabled: false
+# nocheck: playwright-service-flag, dynamic-flag  build base of the statistics worker, never run as a container
+python:
+  image: python
+  # nocheck: docker-version  delphi/requirements.lock of the pinned ref is resolved for Python 3.12
+  version: 3.12-slim
+  enabled: false
+# nocheck: dynamic-flag  Polis has no sign-in without OIDC, so sso is a hard dependency
+sso: # nocheck: login-methods  Reason: the pages are a public OIDC client with no password form and no local accounts, so Keycloak is the only way in
+  bond: 1
+  enabled: true # nocheck: dynamic-flag
+  shared: true
+  flavor: oidc
+  oidc:
+    clients:
+      polis: polis
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+email:
+  bond: 1
+  enabled: "{{ 'web-app-email' in group_names }}"
+  shared: "{{ 'web-app-email' in group_names }}"
+design:
+  bond: 1
+  enabled: "{{ 'web-svc-design' in group_names }}"
+  shared: "{{ 'web-svc-design' in group_names }}"
+# nocheck: shared-provider a custom role pulled from its own repository registers the key; without it the key resolves to no role and nothing changes
+cosmos:
+  flavor: colors
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+# nocheck: playwright-service-flag
+# nocheck: variants-coverage  sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+tor:
+  bond: 0.5
+  enabled: "{{ 'svc-net-tor' in group_names }}"
+  shared: true # nocheck: dynamic-flag
+# nocheck: playwright-service-flag, dynamic-flag
+container_backup: # nocheck: bond-baseline
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
+stack:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally (045 decision 3); no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true

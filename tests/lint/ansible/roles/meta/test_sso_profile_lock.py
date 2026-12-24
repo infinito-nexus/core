@@ -129,6 +129,7 @@ NONE_NEEDED: dict[str, str] = {
     "web-app-phpldapadmin": "edits LDAP live",
     "web-app-phpmyadmin": "gate only, no own profile",
     "web-app-pihole": "gate only, no own profile",
+    "web-app-polis": "OIDC claims read at account creation only, no profile page",
     "web-app-postmarks": "gate only, no own profile",
     "web-app-prometheus": "gate only, no own profile",
     "web-app-proxmox": "gate only, no own profile",

@@ -1,0 +1,59 @@
+--- a/server/src/utils/file-fetcher.ts
++++ b/server/src/utils/file-fetcher.ts
+@@ -31,7 +31,7 @@
+       x = x.pipe(
+         replaceStream(
+           '"REPLACE_THIS_WITH_PRELOAD_DATA"',
+-          JSON.stringify(preloadData)
++          () => JSON.stringify(preloadData).replace(/</g, "\\u003c")
+         )
+       );
+     }
+--- a/client-participation/js/templates/vote-view.handlebars
++++ b/client-participation/js/templates/vote-view.handlebars
+@@ -233,17 +233,18 @@
+           {{s.importantCheckboxDesc}}
+         </span>
+       </label>
+-      <i class="svgIcon" style="
++      <button type="button" id="importantHelp" class="svgIcon" style="
+         display: inline-block;
+         position: relative;
+         top: 2px;
+-        width: 17px;
++        width: 25px;
++        padding: 4px;
++        border: 0;
++        background: none;
+         fill: #8a8a8a;
+         "
+-        data-text="{{s.importantCheckboxDesc}}"
+-        onclick="alert(this.dataset.text)"
+-        aria-hidden="true"
+-        >{{> iconFaCircleQuestion}}</i>
++        aria-label="{{s.importantCheckboxDesc}}"
++        >{{> iconFaCircleQuestion}}</button>
+     </div>
+     {{/if}}
+     <div
+--- a/client-participation/js/views/vote-view.js
++++ b/client-participation/js/views/vote-view.js
+@@ -39,6 +39,7 @@
+     "click #importantToggle": "importantToggle",
+     "click #modSubmit": "participantModerated",
+ 
++    "click #importantHelp": "importantHelpClicked",
+     "click #showTranslationButtonVoteView": "showTranslationClicked",
+     "click #hideTranslationButtonVoteView": "hideTranslationClicked"
+   },
+@@ -153,6 +154,10 @@
+     return ctx;
+   },
+ 
++  importantHelpClicked: function (e) {
++    alert(e.currentTarget.getAttribute("aria-label"));
++  },
++
+   showTranslationClicked: function (e) {
+     e.preventDefault();
+     this.model.set({

@@ -1,0 +1,62 @@
+---
+application_id: "web-app-polis"
+entity_name: "{{ application_id | entity_name }}"
+
+POLIS_CONTAINER: "{{ lookup('config', application_id, 'services.polis.name') }}"
+POLIS_PORT: "{{ lookup('config', application_id, 'services.polis.ports.internal.http') }}"
+POLIS_REF: "{{ lookup('config', application_id, 'services.polis.ref') }}"
+POLIS_URL: "{{ lookup('tls', application_id, 'url.origin') }}"
+POLIS_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.polis.log_level') }}"
+
+POLIS_FILE_SERVER_CONTAINER: "{{ lookup('config', application_id, 'services.file-server.name') }}"
+POLIS_FILE_SERVER_PORT: "{{ lookup('config', application_id, 'services.file-server.ports.internal.http') }}"
+
+POLIS_MATH_CONTAINER: "{{ lookup('config', application_id, 'services.math.name') }}"
+POLIS_MATH_ENVIRONMENT: "{{ lookup('config', application_id, 'services.math.environment') }}"
+POLIS_MATH_LOG_LEVEL: "{{ 'DEBUG' if lookup('debug') | bool else lookup('config', application_id, 'services.math.log_level') | upper }}"
+
+POLIS_DATABASE_CONTAINER: "{{ lookup('config', application_id, 'services.database.name') }}"
+POLIS_DATABASE_PORT: "{{ lookup('config', application_id, 'services.database.ports.internal.postgres') }}"
+POLIS_DATABASE_NAME: "{{ entity_name }}"
+POLIS_DATABASE_USER: "{{ entity_name }}"
+POLIS_DATABASE_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.database_password') }}"
+POLIS_DATABASE_URL: "postgres://{{ POLIS_DATABASE_USER }}:{{ POLIS_DATABASE_PASSWORD }}@database:{{ POLIS_DATABASE_PORT }}/{{ POLIS_DATABASE_NAME }}?sslmode=disable"
+
+POLIS_PARTICIPATION: "{{ lookup('config', application_id, 'services.polis.participation') }}"
+POLIS_PARTICIPATION_MODES: ["guest", "verified"]
+POLIS_PARTICIPANT_SIGNING_KEY: "{{ lookup('config', application_id, 'secrets.credentials.participant_signing_key') }}"
+POLIS_MAIL_LINK_KEY: "{{ lookup('config', application_id, 'secrets.credentials.mail_link_key') }}"
+POLIS_LOGIN_CODE_PEPPER: "{{ lookup('config', application_id, 'secrets.credentials.login_code_pepper') }}"
+
+POLIS_OIDC_CLIENT_ID: "{{ lookup('config', application_id, 'services.sso.oidc.clients.polis') }}"
+POLIS_USER_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='user') }}"
+POLIS_ADMINISTRATOR_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
+
+POLIS_EMAIL: "{{ lookup('email', application_id) }}"
+
+POLIS_PATCH_FILES:
+  - access.patch
+  - foreign-hosts.patch
+  - inline-script.patch
+  - mail.patch
+  - public-address.patch
+  - sign-in.patch
+  - source-offer.patch
+POLIS_PATCH_DIR_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'patch'] | path_join }}"
+
+POLIS_BUILD_ARGS:
+  AUTH_AUDIENCE: "{{ POLIS_OIDC_CLIENT_ID }}"
+  AUTH_CLIENT_ID: "{{ POLIS_OIDC_CLIENT_ID }}"
+  AUTH_ISSUER: "{{ OIDC.CLIENT.ISSUER_URL }}"
+  POLIS_COMMIT: "{{ lookup('config', application_id, 'services.polis.ref_commit') }}"
+  POLIS_HOSTNAME: "{{ lookup('domain', application_id) }}"
+  POLIS_MATH_GID: "{{ lookup('users', 'nobody').gid }}"
+  POLIS_MATH_UID: "{{ lookup('users', 'nobody').uid }}"
+  POLIS_NODE_CLIENTS_BASE: "{{ lookup('image', application_id, 'node-clients', tag_only=True) }}"
+  POLIS_NODE_GID: "{{ lookup('users', 'node').gid }}"
+  POLIS_NODE_SERVER_BASE: "{{ lookup('image', application_id, 'node-server', tag_only=True) }}"
+  POLIS_NODE_UID: "{{ lookup('users', 'node').uid }}"
+  POLIS_PATCH_FILES: "{{ POLIS_PATCH_FILES | join(' ') }}"
+  POLIS_PYTHON_BASE: "{{ lookup('image', application_id, 'python', tag_only=True) }}"
+  POLIS_REPOSITORY: "{{ lookup('config', application_id, 'services.polis.repository') }}"
+  POLIS_RUST_BASE: "{{ lookup('image', application_id, 'rust', tag_only=True) }}"
