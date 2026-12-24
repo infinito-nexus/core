@@ -1,0 +1,15 @@
+[
+  {
+    "id": "demo",
+    "certificate": "-----BEGIN CERTIFICATE-----\nZGVtbw==\n-----END CERTIFICATE-----",
+    "releases": [
+      {
+        "version": "4.0.0",
+        "rawPhpVersionSpec": ">=8.2",
+        "rawPlatformVersionSpec": ">=35 <=36",
+        "isNightly": false,
+        "download": "https://example.test/demo/4.0.0/demo.tar.gz",
+        "signature": "c2lnbmF0dXJl"
+      },
+      {
+  

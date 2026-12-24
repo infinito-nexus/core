@@ -18,13 +18,14 @@ from utils.cache.yaml import dump_yaml_str
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_DIR_META_ADDONS
 from utils.update.addons import (
+    NEXTCLOUD_APPSTORE_CATALOG,
     CatalogCandidate,
     CatalogResult,
     CatalogSuggestion,
     collect_addon_entries,
     discover_addon_updates,
 )
-from utils.update.base import is_semver, version_flavor, version_key
+from utils.update.base import is_semver, version_flavor
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -32,11 +33,15 @@ if TYPE_CHECKING:
 
 INTEGRATION_AXIS_PREFIXES: tuple[str, ...] = ("web-app-", "web-svc-")
 
+NEXTCLOUD_APPS_URL = "https://apps.nextcloud.com/api/v1/apps.json"
+
 PROTOCOL_TERMS: frozenset[str] = frozenset({"ldap", "oidc", "openid", "saml"})
 
 _TOKEN = re.compile(r"[a-z0-9]+")
 
 _ADDON_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+
+_PLATFORM_SPEC = re.compile(r">=(\d+)[.\d]* <=(\d+)[.\d]*")
 
 Listing = list[tuple[str, str]]
 
@@ -55,21 +60,49 @@ def parse_github_directories(body: str) -> Listing:
 
 
 def parse_nextcloud_apps(body: str) -> Listing:
-    """Return ``(app id, newest stable release)`` for every app of the Nextcloud app store.
+    """Return ``(app id, "")`` for every app of the Nextcloud app store.
 
     Args:
         body: JSON answer of ``GET /api/v1/apps.json``.
     """
-    listing: Listing = []
-    for app in json.loads(body):
-        stable = [
-            str(release.get("version", ""))
-            for release in app.get("releases") or []
-            if is_semver(str(release.get("version", "")))
-            and not version_flavor(str(release.get("version", "")))
-        ]
-        listing.append((app["id"], max(stable, key=version_key, default="")))
-    return listing
+    return [(app["id"], "") for app in json.loads(body)]
+
+
+def nextcloud_app_releases(body: str, app_id: str, major: int) -> dict[str, str]:
+    """Return the stable releases of a Nextcloud app that support a server major.
+
+    A release counts only when its store entry names the lowest and the
+    highest server version it supports and *major* lies between the two.
+
+    Args:
+        body: JSON answer of ``GET /api/v1/apps.json``.
+        app_id: the app's id in the store.
+        major: major version of the Nextcloud server.
+
+    Returns:
+        The download URL of each such release, by version.
+
+    Raises:
+        LookupError: the store lists no such app, or its entry lacks a field.
+        TypeError: the body is JSON of another shape.
+        ValueError: the body is no JSON.
+    """
+    app = next((app for app in json.loads(body) if app["id"] == app_id), None)
+    if app is None:
+        raise LookupError(f"the store lists no app '{app_id}'")
+    supported = {}
+    for release in app["releases"]:
+        version = release["version"]
+        platform = _PLATFORM_SPEC.fullmatch(release["rawPlatformVersionSpec"])
+        if (
+            platform
+            and int(platform[1]) <= major <= int(platform[2])
+            and not release["isNightly"]
+            and is_semver(version)
+            and not version_flavor(version)
+        ):
+            supported[version] = release["download"]
+    return supported
 
 
 @dataclass(frozen=True)
@@ -96,8 +129,8 @@ CATALOG_ADAPTERS: Mapping[str, CatalogAdapter] = {
         parse=parse_github_directories,
         mechanism="addon",
     ),
-    "nextcloud-appstore": CatalogAdapter(
-        url="https://apps.nextcloud.com/api/v1/apps.json",
+    NEXTCLOUD_APPSTORE_CATALOG: CatalogAdapter(
+        url=NEXTCLOUD_APPS_URL,
         page="https://apps.nextcloud.com/apps/{upstream_id}",
         parse=parse_nextcloud_apps,
         mechanism="plugin",

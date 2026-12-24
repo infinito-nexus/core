@@ -1,0 +1,40 @@
+---
+- name: "🔍 Check whether the container CLI is installed"
+  ansible.builtin.stat:
+    path: "{{ BIN_CONTAINER }}"
+  register: sys_svc_mail_smtp_container_cli
+
+- name: "🛑 Refuse to start the relay while docker publishes its port"
+  when: sys_svc_mail_smtp_container_cli.stat.exists
+  block:
+    - name: "🔍 List the listening sockets of the host with their processes"
+      ansible.builtin.command:
+        argv: [ss, -Htlnpu]
+      register: sys_svc_mail_smtp_listeners
+      changed_when: false
+
+    - name: "🔍 Find the containers that publish the relay's port"
+      ansible.builtin.command:
+        argv:
+          - container
+          - ps
+          - --filter
+          - publish=25
+          - --format
+          - "{{ '{{.Names}}\t{{.Label \"com.docker.compose.project.working_dir\"}}\t{{.Label \"com.docker.stack.namespace\"}}' }}"
+      register: sys_svc_mail_smtp_publishers
+      changed_when: false
+
+    - name: "🛑 Fail when a container or swarm service still holds the relay's port"
+      ansible.builtin.assert:
+        that: sys_svc_mail_smtp_held | length == 0
+        quiet: true
+        fail_msg: |-
+          {{ inventory_hostname }} has no mail provider in this inventory, so its local mail relay needs port 25, but docker still listens on {{ sys_svc_mail_smtp_held | join(', ') }}.
+          {{ sys_svc_mail_smtp_publishers.stdout | relay_port_holders(BIN_COMPOSE) | join('\n') }}
+          This is usually the mail server of an earlier deploy. This deploy did not touch it.
+          To keep email, put web-app-email and its mail provider back into the inventory and deploy again.
+          To switch email off, run the stop command above and deploy again. It keeps every volume and database, so the stored mail stays. Never add --volumes to it.
+          The way back to the stored mail stands in docs/administration/configuration/email.md, "Switching email off".
+      vars:
+        sys_svc_mail_smtp_held: "{{ sys_svc_mail_smtp_listeners.stdout | relay_port_docker_addresses }}"

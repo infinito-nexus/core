@@ -29,3 +29,13 @@
         owner: "root"
         group: "{{ MEDIAWIKI_USER_GID }}"
         mode: "0640"
+
+- name: "📋 MEDIAWIKI | Stage the composer helpers the container mounts"
+  stack_host_copy:
+    src: "install/helpers/{{ item }}"
+    dest: "{{ [ MEDIAWIKI_CONFIG_DIR, item ] | path_join }}"
+    mode: "0644"
+  loop:
+    - composer_install.sh
+    - strip_require_dev.php
+  notify: compose-up

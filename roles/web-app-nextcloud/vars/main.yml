@@ -29,11 +29,11 @@ NEXTCLOUD_USER_OIDC_ALLOW_INSECURE_HTTP: "{{ lookup('network_siblings', NEXTCLOU
 
 NEXTCLOUD_PLUGIN_ITEMS: "{{ lookup('config', application_id, 'addons') | dict2items }}"
 NEXTCLOUD_PINNED_PLUGINS: >-
-  {{ NEXTCLOUD_PLUGIN_ITEMS
-     | selectattr('value.config.archive', 'defined')
-     | selectattr('value.enabled', 'true')
-     | map(attribute='key') | list
-     + (['user_oidc'] if lookup('sso_oidc_plugin') == 'user_oidc' else []) }}
+  {{ ((NEXTCLOUD_PLUGIN_ITEMS | selectattr('value.config.archive', 'defined') | list
+       + NEXTCLOUD_PLUGIN_ITEMS | selectattr('value.version', 'defined') | selectattr('value.version') | list)
+      | selectattr('value.enabled', 'true')
+      | map(attribute='key') | list
+      + (['user_oidc'] if lookup('sso_oidc_plugin') == 'user_oidc' else [])) | unique }}
 NEXTCLOUD_PLUGINS_PINNED: "{{ NEXTCLOUD_PINNED_PLUGINS | length > 0 }}"
 NEXTCLOUD_UPLOAD_MAX_SIZE: "{{ lookup('config', application_id, 'services.proxy.upload.max_size') }}"
 NEXTCLOUD_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.nextcloud.log_level') }}"

@@ -18,6 +18,7 @@ This is a hard lint: a malformed entry fails the test. It rejects:
 * a non-string ``version`` (a pin MUST be quoted),
 * a non-string ``group``,
 * an invalid ``update.catalog`` (outside the supported-adapter set),
+* the catalog ``nextcloud-appstore`` without a ``version`` pin,
 * a non-mapping ``config``,
 * an unknown top-level key (everything app-specific goes under ``config:``),
 * a literal secret inlined under a secret-named ``config`` key.
@@ -45,6 +46,7 @@ from utils.roles.mapping import ROLE_DIR_META_ADDONS
 from utils.update.addons import (
     ADDON_KEYS,
     MECHANISMS,
+    NEXTCLOUD_APPSTORE_CATALOG,
     SOURCES,
     SUPPORTED_CATALOGS,
     UPDATE_KEYS,
@@ -214,6 +216,15 @@ class TestAddonsSchema(unittest.TestCase):
                                 f"{prefix} 'update.catalog' {catalog!r} is not a "
                                 f"supported adapter; allowed: "
                                 f"{sorted(SUPPORTED_CATALOGS)}. ({rel})"
+                            )
+                        if catalog == NEXTCLOUD_APPSTORE_CATALOG and not spec.get(
+                            "version"
+                        ):
+                            errors.append(
+                                f"{prefix} comes from the catalog {catalog!r} but "
+                                f"lacks the key 'version', so every deploy would "
+                                f"install the release the store offers that day; "
+                                f"pin one. ({rel})"
                             )
                         if "monitored" in update and not isinstance(
                             update.get("monitored"), bool

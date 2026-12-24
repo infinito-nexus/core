@@ -149,6 +149,7 @@ webmail:
   healthcheck:
     flavor: curl
   version: "1.7.7-apache"
+  name: stalwart_webmail
   backup:
     stop_required: false
   cpus: "0.3"
@@ -169,6 +170,7 @@ clamav:
   shared: false
   image: clamav/clamav-debian
   version: "1.5.5"
+  name: stalwart_clamav
   ports:
     internal:
       milter: 7357

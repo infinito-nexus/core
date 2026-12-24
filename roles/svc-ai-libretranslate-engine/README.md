@@ -49,6 +49,7 @@ out, so the image carries the engine and its models and nothing else.
 | `model_store` | `true` reads the selected models from the model store; `false` keeps `loading_model` |
 | `directions` | `both` or `from_source` |
 | `gpu` | run on CUDA and assert the device arrived |
+| `telemetry` | `false` stops the usage reports that the onnxruntime library in the CPU image sends to Microsoft, from the running container and from the image build |
 | `ports.local.http` | host-bound port |
 
 ### loading_model

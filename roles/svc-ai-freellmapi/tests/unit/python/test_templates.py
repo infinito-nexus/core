@@ -1,5 +1,6 @@
 # covers: roles/svc-ai-freellmapi/** roles/svc-ai-freellmapi/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import json
+import shlex
 import unittest
 from types import SimpleNamespace
 
@@ -9,6 +10,7 @@ from jinja2.nativetypes import NativeEnvironment
 
 from plugins.filter.dotenv import FilterModule
 from utils import PROJECT_ROOT
+from utils.cache.files import read_text
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.roles.mapping import (
@@ -63,9 +65,36 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
         self.env.filters["dotenv_quote"] = FilterModule().filters()["dotenv_quote"]
         self.env.filters["combine"] = CoreFilters().filters()["combine"]
         self.env.filters["to_json"] = json.dumps
+        self.env.filters["quote"] = CoreFilters().filters()["quote"]
         self.template = self.env.get_template(
             "roles/svc-ai-freellmapi/templates/env.j2"
         )
+
+    def rendered_argv(self, command, *, runtime_user):
+        """Render a shell task's command and split it the way the shell does.
+
+        Args:
+            command: raw value of the task's ``ansible.builtin.shell`` command.
+            runtime_user: FREELLMAPI_RUNTIME_USER.
+
+        Returns:
+            The argument vector the shell passes to ``container``.
+        """
+        lookups = {
+            "container_address": lambda app, service: f"address-of-{app}-{service}",
+            "path_absolute": lambda path: str(PROJECT_ROOT / path),
+            "file": lambda path: read_text(path).rstrip(),
+        }
+        context = {
+            "application_id": "svc-ai-freellmapi",
+            "FREELLMAPI_RUNTIME_USER": runtime_user,
+            "lookup": lambda kind, *terms: lookups[kind](*terms),
+        }
+        address = load_yaml(ROLE / ROLE_FILE_VARS_MAIN)["FREELLMAPI_CONTAINER_ADDRESS"]
+        context["FREELLMAPI_CONTAINER_ADDRESS"] = self.env.from_string(address).render(
+            context
+        )
+        return shlex.split(self.env.from_string(command).render(context))
 
     def render(self, config, *, mock_enabled=False):
         return self.template.render(
@@ -231,7 +260,7 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
         )
         self.assertEqual(report["when"], "freellmapi_admin.changed | bool")
         payload = self.env.from_string(
-            reconcile["ansible.builtin.command"]["stdin"]
+            reconcile["ansible.builtin.shell"]["stdin"]
         ).render(
             FREELLMAPI_ADMIN={
                 "email": "admin@example.test",
@@ -259,12 +288,14 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
 
     def test_reconcile_waits_until_the_server_owns_a_migrated_database(self):
         wait, reconcile = load_yaml_any(ROLE / "tasks/01_admin.yml")[:2]
-        argv = wait["ansible.builtin.command"]["argv"]
-        exec_argv = reconcile["ansible.builtin.command"]["argv"]
+        argv = self.rendered_argv(wait["ansible.builtin.shell"], runtime_user="node")
+        exec_argv = self.rendered_argv(
+            reconcile["ansible.builtin.shell"]["cmd"], runtime_user="node"
+        )
         self.assertEqual(argv[:2], ["container", "inspect"])
+        self.assertEqual(argv[-1], "address-of-svc-ai-freellmapi-freellmapi")
         self.assertEqual(argv[-1], exec_argv[exec_argv.index("--user") + 2])
-        status_format = self.env.from_string(argv[argv.index("--format") + 1])
-        self.assertEqual(status_format.render(), "{{.State.Health.Status}}")
+        self.assertEqual(argv[argv.index("--format") + 1], "{{.State.Health.Status}}")
         until = self.env.from_string("{{ " + wait["until"] + " }}")
         register = wait["register"]
         verdicts = {
@@ -284,15 +315,22 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
 
     def test_reconcile_runs_as_the_unprivileged_user_the_entrypoint_drops_to(self):
         reconcile = load_yaml_any(ROLE / "tasks/01_admin.yml")[1]
-        argv = reconcile["ansible.builtin.command"]["argv"]
         users = get_user_defaults()
         runtime_user = self.env.from_string(
             load_yaml(ROLE / ROLE_FILE_VARS_MAIN)["FREELLMAPI_RUNTIME_USER"]
         ).render(lookup=lambda kind, key: {"users": users}[kind][key])
-        user = self.env.from_string(argv[argv.index("--user") + 1]).render(
-            FREELLMAPI_RUNTIME_USER=runtime_user
+        argv = self.rendered_argv(
+            reconcile["ansible.builtin.shell"]["cmd"], runtime_user=runtime_user
         )
-        self.assertEqual(user, users["node"]["username"])
+        self.assertEqual(argv[argv.index("--user") + 1], users["node"]["username"])
+
+    def test_reconcile_hands_the_script_to_node_as_one_unchanged_argument(self):
+        reconcile = load_yaml_any(ROLE / "tasks/01_admin.yml")[1]
+        argv = self.rendered_argv(
+            reconcile["ansible.builtin.shell"]["cmd"], runtime_user="node"
+        )
+        script = read_text(str(ROLE / "files/javascript/reconcile_admin.js"))
+        self.assertEqual(argv[-2:], ["-e", script.rstrip() + "\nmain();"])
 
     def test_marked_result_survives_image_import_output(self):
         from ansible.plugins.test.core import TestModule

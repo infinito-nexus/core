@@ -5,6 +5,7 @@ mechanism: plugin
 source: upstream
 bridges:
   - bigbluebutton
+version: "3.0.0"
 update:
   monitored: true
   catalog: nextcloud-appstore

@@ -5,6 +5,7 @@ mechanism: plugin
 source: upstream
 bridges:
   - sso
+version: "6.7.0"
 update:
   monitored: true
   catalog: nextcloud-appstore

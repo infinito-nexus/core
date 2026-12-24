@@ -204,6 +204,25 @@ class TestADedicatedStoreIsReadInItsRunningDatabase(unittest.TestCase):
     def test_a_stopped_database_stops_the_deploy_before_any_query(self):
         self.assertIn(ENGINE_DOWN, _guard(_dedicated(""), shared=False))
 
+    def test_the_stop_names_the_command_that_writes_the_lost_marker_back(self):
+        tasks = load_yaml_any(str(GUARD), default_if_missing=[])
+        message = next(
+            assertion["fail_msg"]
+            for task, _ in _walk(tasks, [])
+            if ENGINE_DOWN in task["name"]
+            and (assertion := _module(task, "assert")) is not None
+        )
+        command = message[message.index("mkdir -p") :]
+        self.assertEqual(
+            _render(
+                command,
+                STALWART_STORE_MARKER_FILE="/opt/compose/stalwart/store.layout",
+                STALWART_STORE_LAYOUT_VERSION=_layout_version(),
+            ).strip(),
+            "mkdir -p /opt/compose/stalwart && "
+            f"echo {_written_marker().strip()} > /opt/compose/stalwart/store.layout",
+        )
+
     def test_a_store_from_before_1_0_is_migrated(self):
         results = {**_dedicated("4f2a9c1e7b3d\n", "bigint"), MIGRATION: _rows("bytea")}
         self.assertEqual(_guard(results, shared=False), PASS)

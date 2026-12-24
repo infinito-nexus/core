@@ -10,7 +10,7 @@ import unittest
 
 from ansible.plugins.filter.core import b64encode, to_json
 from ansible.template import Templar, trust_as_template
-from jinja2 import Environment
+from jinja2 import Environment, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
@@ -95,6 +95,61 @@ class TestEnableStageAfterInstall(unittest.TestCase):
             with self.subTest(stdout=result["stdout"]):
                 self.assertFalse(_runs(self.enable, result))
                 self.assertFalse(_runs(self.queue, result))
+
+
+def install_shell(version: str, archive: str) -> dict:
+    """Args:
+        version: the addon's ``version`` pin.
+        archive: the addon's ``config.archive`` pin.
+
+    Returns:
+        The rendered shell arguments of the install task.
+    """
+    task = next(
+        task
+        for task in _tasks(INSTALL)
+        if "nextcloud plugin" in task.get("name", "") and "retries" in task
+    )
+    env = Environment(autoescape=select_autoescape(default_for_string=False))
+    env.filters["quote"] = shlex.quote
+    facts = {
+        "plugin_key": "bbb",
+        "plugin_version": version,
+        "plugin_archive": archive,
+        "NEXTCLOUD_DOCKER_EXEC_OCC": "OCC",
+        "NEXTCLOUD_DOCKER_EXEC_INTERACTIVE": "EXEC",
+        "NEXTCLOUD_DOCKER_WORK_DIRECTORY": "/var/www/html",
+        "lookup": lambda _kind, path: path,
+        "omit": "OMITTED",
+    }
+    facts["plugin_store_pinned"] = (
+        env.from_string(task["vars"]["plugin_store_pinned"]).render(facts) == "True"
+    )
+    for name in (
+        "plugin_newest_install",
+        "plugin_pinned_install",
+        "plugin_pinned_script",
+    ):
+        facts[name] = env.from_string(task["vars"][name]).render(facts)
+    return {
+        key: env.from_string(value).render(facts)
+        for key, value in task["ansible.builtin.shell"].items()
+    }
+
+
+class TestInstallCommand(unittest.TestCase):
+    def test_a_version_pin_installs_that_release_through_the_script(self):
+        command = install_shell("3.0.0", "")["cmd"]
+        self.assertEqual(
+            command.splitlines()[-1], "EXEC php -- /var/www/html bbb 3.0.0"
+        )
+
+    def test_an_unpinned_or_archived_plugin_installs_through_occ(self):
+        for version, archive in (("", ""), ("v10.2.1", "https://example.test/a.tgz")):
+            with self.subTest(version=version):
+                shell = install_shell(version, archive)
+                self.assertEqual(shell["cmd"].splitlines()[-1], "OCC app:install bbb")
+                self.assertEqual(shell["stdin"], "OMITTED")
 
 
 OCC = "/var/www/html/occ"

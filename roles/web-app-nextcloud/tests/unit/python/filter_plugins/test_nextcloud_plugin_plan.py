@@ -145,6 +145,49 @@ class TestNextcloudPluginPlan(unittest.TestCase):
         self.assertEqual(plan["install"], ["deck"])
 
 
+class TestVersionPin(unittest.TestCase):
+    PINNED = _items(("bbb", {"enabled": True, "version": "3.0.0"}))
+
+    def _plan(self, **app_list) -> dict:
+        plan = nextcloud_plugin_plan(self.PINNED, app_list)
+        return {stage: apps for stage, apps in plan.items() if apps}
+
+    def test_a_missing_pinned_plugin_is_installed(self):
+        self.assertEqual(self._plan(), {"install": ["bbb"]})
+
+    def test_a_plugin_at_its_pin_skips_the_install(self):
+        self.assertEqual(self._plan(enabled={"bbb": "3.0.0"}), {"configure": ["bbb"]})
+        self.assertEqual(
+            self._plan(disabled={"bbb": "3.0.0 (installed 3.0.0)"}),
+            {"enable": ["bbb"]},
+        )
+        self.assertEqual(self._plan(disabled={"bbb": "3.0.0"}), {"enable": ["bbb"]})
+
+    def test_a_plugin_off_its_pin_goes_through_install(self):
+        for version in ("2.9.4", "3.1.0", "3.0.0-beta.1", True):
+            with self.subTest(version=version):
+                self.assertEqual(
+                    self._plan(enabled={"bbb": version}), {"install": ["bbb"]}
+                )
+                self.assertEqual(
+                    self._plan(disabled={"bbb": f"{version} (installed 3.0.0)"}),
+                    {"install": ["bbb"]},
+                )
+
+    def test_a_pinned_plugin_never_installs_in_the_background(self):
+        plan = nextcloud_plugin_plan(
+            _items(("recognize", {**BACKGROUND, "version": "12.0.2"})), _apps()
+        )
+        self.assertEqual(plan["background"], [])
+        self.assertEqual(plan["install"], ["recognize"])
+
+    def test_an_emptied_pin_tracks_the_store(self):
+        plan = nextcloud_plugin_plan(
+            _items(("bbb", {"enabled": True, "version": ""})), _apps(enabled=("bbb",))
+        )
+        self.assertEqual(plan["configure"], ["bbb"])
+
+
 BACKGROUND = {"enabled": True, "config": {"background_install": True}}
 
 

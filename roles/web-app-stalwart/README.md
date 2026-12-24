@@ -415,7 +415,10 @@ A failed `final` swaps nothing: Stalwart 0.16 serves the database `stalwart` aga
 
 The marker lives outside the stack and its volumes, so it survives `docker stack rm`, `docker compose down`, a crashed database and the stop and start cycle of `backup.project_hard_restart`.
 A host that carries the marker therefore redeploys while its dedicated database is down, as in the restore of [`svc-bkp-nfs-2-local`](../svc-bkp-nfs-2-local/README.md) (`docker stack rm`, restore, redeploy).
+A full compose deploy without this role removes the instance directory, and with it the marker, `migrate-v016` and `.mailu-import.done`; the volumes stay.
 A dedicated store on a host without the marker, such as a 0.16 host or a host whose instance directory was lost, needs its database running before the deploy: start the database service of the stack the host last deployed, then deploy.
+When that stack is gone and the host ran Stalwart 1.x, write the marker back with the command the failing deploy prints, then deploy again; Stalwart 1.x refuses to start on a store from before 1.0.
+Turn `import_mailu` off before that deploy, or the import from Mailu runs again and brings back mail that was deleted since.
 Before a host that carries the marker goes back to a 0.16 store, through `stalwart-migrate rollback` or a backup taken under 0.16, delete the marker, so the next deploy reads the store.
 
 ## Verifying a production server

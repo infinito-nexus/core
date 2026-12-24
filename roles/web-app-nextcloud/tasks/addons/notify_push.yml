@@ -11,11 +11,7 @@
   when: nextcloud_notify_push_chmod is changed
   block:
     - name: "🔄 compose | restart {{ NEXTCLOUD_NOTIFY_PUSH_CONTAINER }}"
-      ansible.builtin.command:
-        argv:
-          - container
-          - restart
-          - "{{ NEXTCLOUD_NOTIFY_PUSH_CONTAINER }}"
+      ansible.builtin.shell: "container restart {{ lookup('container_address', application_id, NEXTCLOUD_NOTIFY_PUSH_SERVICE) }}"
       changed_when: true
       when: IS_COMPOSE_MODE
 

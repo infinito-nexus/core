@@ -47,6 +47,7 @@ s1:
     internal:
       http: 8000
   lifecycle: beta
+  telemetry: false
 
 docs:
   bond: 0.5

@@ -1,14 +1,9 @@
 ---
 - name: "⏳ Wait until FreeLLMAPI has migrated its database and answers HTTP"
-  ansible.builtin.command:
-    argv:
-      - container
-      - inspect
-      - --type
-      - container
-      - --format
-      - "{% raw %}{{.State.Health.Status}}{% endraw %}"
-      - "{{ FREELLMAPI_CONTAINER }}" # nocheck: container-exec-resolver  Compose-only role runs on its inventory host
+  ansible.builtin.shell: >-
+    container inspect --type container
+    --format '{% raw %}{{.State.Health.Status}}{% endraw %}'
+    {{ FREELLMAPI_CONTAINER_ADDRESS }}
   register: freellmapi_health
   until: freellmapi_health.stdout | trim == 'healthy'
   retries: 60
@@ -16,18 +11,11 @@
   changed_when: false
 
 - name: "🔐 Reconcile dashboard administrator and verify HTTP login"
-  ansible.builtin.command:
-    argv:
-      - container
-      - exec
-      - -i
-      - --user
-      - "{{ FREELLMAPI_RUNTIME_USER }}"
-      - "{{ FREELLMAPI_CONTAINER }}" # nocheck: container-exec-resolver  Compose-only role runs on its inventory host
-      - node
-      - --input-type=commonjs
-      - -e
-      - "{{ lookup('file', lookup('path_absolute', 'roles/svc-ai-freellmapi/files/javascript/reconcile_admin.js')) ~ '\nmain();' }}"
+  ansible.builtin.shell: # nocheck: container-exec-stack-host-gate  Compose-only role runs on its inventory host
+    cmd: "container exec -i --user {{ FREELLMAPI_RUNTIME_USER | quote }}
+      {{ FREELLMAPI_CONTAINER_ADDRESS }}
+      node --input-type=commonjs
+      -e {{ (lookup('file', lookup('path_absolute', 'roles/svc-ai-freellmapi/files/javascript/reconcile_admin.js')) ~ '\nmain();') | quote }}"
     stdin: >-
       {{ {
         'admin': FREELLMAPI_ADMIN,

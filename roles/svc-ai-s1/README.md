@@ -29,6 +29,7 @@ Self-hosted System One decision service. It answers typed questions (`choice`, `
 | `services.s1.laya.checkpoints` | checkpoints the `laya` flavor preloads, each a `name` and the `subfolder` of the bundle it lives in, empty for the root |
 | `services.s1.jeff.ref` | upstream commit the `torch` and `onnx` flavors build from; upstream publishes no tags |
 | `services.s1.jeff.model_repo` | Hugging Face repository those flavors read from the model store, pinned in `meta/networks.yml` |
+| `services.s1.telemetry` | `false` stops the usage reports that the onnxruntime library of the `onnx` flavor sends to Microsoft |
 | `secrets.credentials.api_key` | bearer key the server accepts |
 
 ## Limits that shape the caller

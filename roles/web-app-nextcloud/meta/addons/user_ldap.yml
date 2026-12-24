@@ -2,13 +2,9 @@
 enabled: "{{ lookup('config', 'web-app-nextcloud', 'services.ldap.enabled') }}"
 required: true
 mechanism: plugin
-source: upstream
+source: bundled
 bridges:
   - ldap
-update:
-  monitored: true
-  catalog: nextcloud-appstore
-  upstream_id: user_ldap
 config:
   user_directory:
     enabled: true

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 #
 # Install a MediaWiki extension into the running container, idempotent.
-# Runs ON THE HOSTING NODE (delegated); targets the local container via
-# `container exec` / `container cp`.
 #
 # Required env, supplied by the calling Ansible task:
 #   EXT_NAME                   extension name (subdir under extensions/)
@@ -23,8 +21,7 @@ container exec "$ADDRESS" bash -lc "
   fi
 "
 
-# nocheck: container-cp - EXT_TARBALL is downloaded on the node this script runs on
-container cp "${EXT_TARBALL}" "${ADDRESS}:/tmp/${EXT_NAME}.tar.gz"
+container exec -i "$ADDRESS" sh -c "cat > /tmp/${EXT_NAME}.tar.gz" <"${EXT_TARBALL}"
 
 container exec "$ADDRESS" bash -lc "
   set -e

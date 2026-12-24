@@ -20,6 +20,7 @@ ROLE_REMOVERS = {
     "sys-ctl-cln-docker",
     "sys-ctl-rpr-container-soft",
     "sys-svc-compose",
+    "sys-svc-mail-smtp",
 }
 
 

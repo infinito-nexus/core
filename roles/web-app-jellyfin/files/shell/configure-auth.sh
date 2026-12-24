@@ -149,8 +149,8 @@ install_ldap_plugin() {
   fi
   python3 -m zipfile -e "${tmp}/ldap.zip" "${tmp}/ldap"
   container exec "${CT}" mkdir -p "/config/plugins/LDAP Authentication_${JELLYFIN_LDAP_PLUGIN_VERSION}"
-  # nocheck: container-cp - plugin payload is staged in a script-local tmp dir on the same node
-  container cp "${tmp}/ldap/." "${CT}:/config/plugins/LDAP Authentication_${JELLYFIN_LDAP_PLUGIN_VERSION}"
+  tar -C "${tmp}/ldap" --numeric-owner -cf - . \
+    | container exec -i "${CT}" tar -C "/config/plugins/LDAP Authentication_${JELLYFIN_LDAP_PLUGIN_VERSION}" -xpf -
   rm -rf "${tmp}"
   log "installed LDAP plugin ${JELLYFIN_LDAP_PLUGIN_VERSION} from GitHub release"
 }

@@ -82,7 +82,7 @@ A redeploy of an unchanged version includes [`03_upgrade/02_cached_updates.yml`]
 
 1. `occ app:list --enabled --output=json` reads the installed app versions.
 2. `occ config:list updatenotification --output=json` reads the newest release per app that the daily `updatenotification` background job found.
-3. `occ app:update <id>` runs for every enabled app whose stored release is newer than the installed one, never for an app pinned through `archive` and never for `user_oidc` while it is the selected OIDC plugin and `NEXTCLOUD_USER_OIDC_PIN` overlays it.
+3. `occ app:update <id>` runs for every enabled app whose stored release is newer than the installed one, never for an app pinned through `archive` or `version` and never for `user_oidc` while it is the selected OIDC plugin and `NEXTCLOUD_USER_OIDC_PIN` overlays it.
 
 An app the background job has not checked yet is not updated until its next run.
 

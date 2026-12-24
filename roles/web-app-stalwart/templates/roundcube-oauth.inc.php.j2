@@ -30,7 +30,8 @@ $config['oauth_identity_uri'] = '{{ OIDC.CLIENT.USER_INFO_URL }}';
 $config['oauth_logout_uri'] = '{{ OIDC.CLIENT.LOGOUT_URL }}';
 $config['oauth_scope'] = 'openid email profile';
 {% if STALWART_OIDC_SOCKS_PROXY %}
-$config['http_client'] = ['proxy' => '{{ STALWART_OIDC_SOCKS_PROXY }}'];
+$config['http_client'] = ['proxy' => '{{ STALWART_OIDC_SOCKS_PROXY }}', 'connect_timeout' => {{ lookup('timeout', 5, network='tor') }}];
+$config['oauth_timeout'] = {{ lookup('timeout', 10, network='tor') }};
 {% endif %}
 $config['oauth_auth_parameters'] = [];
 $config['oauth_identity_fields'] = ['email', '{{ OIDC.ATTRIBUTES.USERNAME }}'];

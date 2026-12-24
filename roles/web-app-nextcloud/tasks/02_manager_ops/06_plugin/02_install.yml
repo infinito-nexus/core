@@ -5,6 +5,7 @@
     plugin_incompatible: "{{ plugin_value.config.incompatible_plugins | default(plugin_value.incompatible_plugins | default([])) }}"
     plugin_mandatory: "{{ plugin_value.config.mandatory | default(plugin_value.mandatory | default(false)) }}"
     plugin_archive: "{{ plugin_value.config.archive | default(plugin_value.archive | default('')) }}"
+    plugin_version: "{{ plugin_value.version | default('') }}"
   changed_when: false
 
 - name: "⬇️ Stage the pinned {{ plugin_key }} archive release"
@@ -47,11 +48,21 @@
   failed_when: false
 
 - name: 📦 install {{ plugin_key }} nextcloud plugin
-  ansible.builtin.shell: |
-    {{ NEXTCLOUD_DOCKER_EXEC_OCC }} config:app:delete settings appstore-fetcher-lastFailure >/dev/null 2>&1 || true
-    {{ NEXTCLOUD_DOCKER_EXEC_OCC }} app:install {{ plugin_key }}
-  args:
+  ansible.builtin.shell:
+    cmd: |
+      {{ NEXTCLOUD_DOCKER_EXEC_OCC }} config:app:delete settings appstore-fetcher-lastFailure >/dev/null 2>&1 </dev/null || true
+      {{ plugin_pinned_install if plugin_store_pinned else plugin_newest_install }}
+    stdin: "{{ plugin_pinned_script if plugin_store_pinned else omit }}"
     executable: /bin/bash
+  vars:
+    plugin_store_pinned: "{{ plugin_version | length > 0 and plugin_archive | length == 0 }}"
+    plugin_newest_install: "{{ NEXTCLOUD_DOCKER_EXEC_OCC }} app:install {{ plugin_key }}"
+    plugin_pinned_install: >-
+      {{ NEXTCLOUD_DOCKER_EXEC_INTERACTIVE }} php -- {{ NEXTCLOUD_DOCKER_WORK_DIRECTORY | quote }}
+      {{ plugin_key | quote }} {{ plugin_version | quote }}
+    plugin_pinned_script: |-
+      <?php define("OC_CONSOLE", 1); [, $serverRoot, $appId, $pinned] = $argv; require_once "$serverRoot/lib/base.php"; chdir($serverRoot); ?>{{ lookup('file', 'php/utils/install_pinned_app.php') }}
+      exit(installPinnedApp($appId, $pinned));
   register: install_result
   retries: 6
   delay: 30
@@ -60,6 +71,11 @@
     not (install_result | nextcloud_install_status).ok
     and not (install_result | nextcloud_install_status).unavailable
   changed_when: (install_result | nextcloud_install_status).changed
+
+- name: "⏭️ Keep the installed {{ plugin_key }}, which is newer than its pin"
+  ansible.builtin.debug:
+    msg: "{{ install_result.stdout }}"
+  when: "'newer than the pinned' in install_result.stdout"
 
 - name: "🛑 Mandatory plugin {{ plugin_key }} not installable on this Nextcloud version"
   ansible.builtin.fail:

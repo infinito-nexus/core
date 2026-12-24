@@ -12,6 +12,7 @@ from urllib.parse import urlencode, urlparse
 from utils.docker.image.ref import dockerhub_repo, is_dockerhub
 from utils.docker.registry import fetch_registry_tags
 from utils.update.base import captured_versions
+from utils.update.catalog import NEXTCLOUD_APPS_URL, nextcloud_app_releases
 from utils.update.docker.tags import (
     fetch_dockerhub_tags,
     fetch_ghcr_tags,
@@ -19,7 +20,7 @@ from utils.update.docker.tags import (
     is_ghcr,
     is_mcr,
 )
-from utils.update.fetch import TIMEOUT_SECONDS, documents, get
+from utils.update.fetch import TIMEOUT_SECONDS, document, documents, get
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,6 +96,34 @@ def npm_versions(package: str) -> list[str]:
     except (OSError, ValueError):
         return []
     return list((payload.get("versions") or {}).keys())
+
+
+def nextcloud_app_versions(app_id: str, major: int) -> list[str]:
+    """Return the app store releases of a Nextcloud app that support a server major.
+
+    Args:
+        app_id: the app's id in the store.
+        major: major version of the Nextcloud server.
+
+    Returns:
+        The stable releases; nothing, reported on stderr, when the store
+        cannot be read, answers no app list or lists no such app.
+    """
+    try:
+        return list(nextcloud_app_releases(document(NEXTCLOUD_APPS_URL), app_id, major))
+    except (
+        OSError,
+        ValueError,
+        LookupError,
+        TypeError,
+        http.client.HTTPException,
+    ) as error:
+        print(
+            f"[source] WARN {app_id}: no release read from {NEXTCLOUD_APPS_URL}: "
+            f"{type(error).__name__}: {error}",
+            file=sys.stderr,
+        )
+        return []
 
 
 def http_regex_versions(

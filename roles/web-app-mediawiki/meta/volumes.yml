@@ -37,3 +37,19 @@ php_hardening:
   mounts:
     - service: mediawiki
       target: /usr/local/etc/php/conf.d/zz-infinito-hardening.ini
+
+composer_install:
+  type: config
+  source: "{{ [lookup('container', 'web-app-mediawiki', 'directories.config'), 'composer_install.sh'] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: mediawiki
+      target: /tmp/composer_install.sh
+
+strip_require_dev:
+  type: config
+  source: "{{ [lookup('container', 'web-app-mediawiki', 'directories.config'), 'strip_require_dev.php'] | path_join }}"
+  mode: "0644"
+  mounts:
+    - service: mediawiki
+      target: /tmp/strip_require_dev.php

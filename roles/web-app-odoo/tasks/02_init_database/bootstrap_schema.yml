@@ -13,7 +13,7 @@
   until: odoo_init.rc == 0
 
 - name: "🔄 Restart Odoo container after initialization (compose)"
-  ansible.builtin.command: container restart {{ ODOO_CONTAINER }}
+  ansible.builtin.shell: "container restart {{ ODOO_CONTAINER_ADDRESS }}"
   changed_when: true
   when: IS_COMPOSE_MODE
 

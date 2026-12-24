@@ -28,6 +28,7 @@ ROLES = Path(PROJECT_ROOT) / "roles"
 ENGINE_ENV = ROLES / ENGINE / "templates" / "env.j2"
 DOCKERFILES = ("files/Dockerfile", "templates/Dockerfile.j2")
 DESIGN_FLAG = "services.design.enabled"
+TELEMETRY_FLAG = f"services.{ENGINE_SERVICE}.telemetry"
 FRONT_DESIGN_READ = f"LIBRETRANSLATE_ENGINE_FRONT_ID, '{DESIGN_FLAG}'"
 RESOLVER = "resolver 127.0.0.11 valid=30s ipv6=off;"
 NGINX_VARS = (
@@ -149,6 +150,8 @@ def _title_findings(template: str, design_enabled: bool, title) -> list[str]:
             return design_enabled
         if name == "design" and terms == (FRONT,):
             return _Design(title)
+        if name == "config" and terms == (ENGINE, TELEMETRY_FLAG):
+            return _config(*terms)
         raise LookupError(f"{name}{terms}")
 
     env = _environment()

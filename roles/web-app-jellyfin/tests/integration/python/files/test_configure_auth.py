@@ -1,8 +1,10 @@
+import hashlib
 import os
 import re
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from typing import NamedTuple
 
@@ -33,6 +35,7 @@ CONFIGURE_CALLS = [
     ),
     (f"{API}/System/Configuration/branding", TOKEN_HEADER),
 ]
+LDAP_PAYLOAD = {"LDAP-Auth.dll": b"MZ $x `y`\n", "locale/de/meta.json": b"{}"}
 
 
 class _Scenario(NamedTuple):
@@ -86,7 +89,7 @@ def _records(path: Path) -> list[list[str]]:
     ]
 
 
-def _run(root: Path, scenario: _Scenario) -> _Run:
+def _run(root: Path, scenario: _Scenario, **overrides: str) -> _Run:
     stubs, log, tmp, container_tmp, config = (
         root / name for name in ("bin", "log", "tmp", "container-tmp", "config")
     )
@@ -125,6 +128,7 @@ def _run(root: Path, scenario: _Scenario) -> _Run:
             "JELLYFIN_OIDC_ROLE_CLAIM": "roles",
             "JELLYFIN_OIDC_USERNAME_CLAIM": "preferred_username",
             "JELLYFIN_OIDC_DISABLE_HTTPS": "true",
+            **overrides,
         },
         timeout=60,
         check=False,
@@ -237,6 +241,56 @@ class TestConfigureAuthKeepsTheTokenOffArgv(unittest.TestCase):
                         argv for argv in run.argvs if any(path in a for a in argv)
                     ]
                     self.assertEqual(touches[-1][:2], ["container", "exec"])
+
+
+class TestConfigureAuthInstallsTheLdapPlugin(unittest.TestCase):
+    def install(self, checksum: str | None = None) -> tuple[_Run, Path]:
+        """Run the install phase with the LDAP plugin on.
+
+        Args:
+            checksum: expected MD5 of the archive, the real one when unset.
+
+        Returns:
+            The run and the plugin directory inside the stubbed container.
+        """
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        archive = root / "ldap.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            for name, content in LDAP_PAYLOAD.items():
+                bundle.writestr(name, content)
+        packed = archive.read_bytes()  # nocheck: cache-read tempdir fixture
+        digest = hashlib.md5(packed, usedforsecurity=False).hexdigest()
+        run = _run(
+            root / "run",
+            SCENARIOS["install"],
+            STUB_LDAP_ZIP=str(archive),
+            JELLYFIN_LDAP_ENABLED="true",
+            JELLYFIN_LDAP_PLUGIN_URL="http://plugins.test/ldap.zip",
+            JELLYFIN_LDAP_PLUGIN_VERSION="22",
+            JELLYFIN_LDAP_PLUGIN_MD5=checksum or digest,
+        )
+        return run, root / "run/config/plugins/LDAP Authentication_22"
+
+    def test_the_payload_arrives_complete_in_the_plugin_directory(self) -> None:
+        run, plugin = self.install()
+        self.assertEqual(run.returncode, 0, run.output)
+        arrived = {}
+        for path in plugin.rglob("*"):  # nocheck: project-walk tempdir
+            if path.is_file():
+                body = path.read_bytes()  # nocheck: cache-read tempdir
+                arrived[path.relative_to(plugin).as_posix()] = body
+        self.assertEqual(arrived, LDAP_PAYLOAD)
+
+    def test_the_payload_needs_no_container_cp(self) -> None:
+        run, _ = self.install()
+        verbs = {argv[1] for argv in run.argvs if argv[0] == "container"}
+        self.assertEqual(verbs, {"exec"})
+
+    def test_a_payload_with_another_checksum_stays_out(self) -> None:
+        run, plugin = self.install(checksum="0" * 32)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("checksum mismatch", run.output)
+        self.assertFalse(plugin.exists())
 
 
 if __name__ == "__main__":

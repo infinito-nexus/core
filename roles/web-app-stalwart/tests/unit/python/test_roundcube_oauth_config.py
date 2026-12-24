@@ -1,12 +1,15 @@
+# covers: roles/web-app-stalwart/templates/roundcube-oauth.inc.php.j2
 """Which OAuth settings the Roundcube include emits, per SSO state and issuer network."""
 
 from __future__ import annotations
 
+import re
 import unittest
 
 from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from utils.cache.files import read_text
+from utils.networks.reachability import TOR
 
 from . import PROJECT_ROOT
 
@@ -17,11 +20,36 @@ TEMPLATE = (
     / "templates"
     / "roundcube-oauth.inc.php.j2"
 )
+SOCKS_PROXY = "socks5h://host.docker.internal:9050"
+CLEARNET = {
+    "sso_enabled": True,
+    "login_native": False,
+    "socks_proxy": "",
+    "tor_multiplier": 3,
+}
+ONION = {**CLEARNET, "socks_proxy": SOCKS_PROXY}
+LIMITS = re.compile(
+    r"'connect_timeout' => (\d+)\];\s*\$config\['oauth_timeout'\] = (\d+);"
+)
 
 
 def _render(
-    *, sso_enabled: bool = True, socks_proxy: str = "", login_native: bool = False
+    *, sso_enabled: bool, login_native: bool, socks_proxy: str, tor_multiplier: int
 ) -> str:
+    """
+    Args:
+        sso_enabled: whether the role signs people in through Keycloak.
+        login_native: whether the native login method is on.
+        socks_proxy: the proxy that reaches an onion issuer, empty on clearnet.
+        tor_multiplier: what the ``timeout`` lookup multiplies a Tor request by.
+
+    Returns:
+        The rendered PHP include.
+    """
+
+    def lookup(name: str, base: int, *, network: str) -> int:
+        return base * {("timeout", TOR): tor_multiplier}[(name, network)]
+
     env = Environment(
         trim_blocks=True,
         lstrip_blocks=True,
@@ -29,6 +57,7 @@ def _render(
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters["bool"] = bool
+    env.globals["lookup"] = lookup
     return env.from_string(read_text(TEMPLATE)).render(
         STALWART_SSO_ENABLED=sso_enabled,
         STALWART_LOGIN_NATIVE=login_native,
@@ -47,32 +76,52 @@ def _render(
     )
 
 
+def _limits(tor_multiplier: int) -> tuple[int, int]:
+    """
+    Args:
+        tor_multiplier: what the ``timeout`` lookup multiplies a Tor request by.
+
+    Returns:
+        The connect and the total limit rendered for an onion issuer.
+    """
+    rendered = _render(**{**ONION, "tor_multiplier": tor_multiplier})
+    ((connect, total),) = LIMITS.findall(rendered)
+    return int(connect), int(total)
+
+
 class TestRoundcubeOauthConfig(unittest.TestCase):
     def test_an_onion_issuer_routes_the_back_channel_through_tor(self):
-        rendered = _render(socks_proxy="socks5h://host.docker.internal:9050")
         self.assertIn(
-            "$config['http_client'] = ['proxy' => 'socks5h://host.docker.internal:9050'];",
-            rendered,
+            f"$config['http_client'] = ['proxy' => '{SOCKS_PROXY}'", _render(**ONION)
         )
 
     def test_the_proxy_must_hand_the_name_to_tor_to_resolve(self):
         """socks5:// resolves locally, which is what cURL refuses to do for .onion."""
-        rendered = _render(socks_proxy="socks5h://host.docker.internal:9050")
-        self.assertNotIn("'proxy' => 'socks5://", rendered)
+        self.assertNotIn("'proxy' => 'socks5://", _render(**ONION))
 
-    def test_a_clearnet_issuer_gets_no_proxy_at_all(self):
-        self.assertNotIn("http_client", _render())
+    def test_an_onion_issuer_stretches_the_connect_and_the_total_limit(self):
+        connect, total = _limits(1)
+        self.assertGreater(connect, 0)
+        self.assertGreater(total, connect)
+        self.assertEqual(_limits(3), (3 * connect, 3 * total))
+        self.assertEqual(_limits(7), (7 * connect, 7 * total))
+
+    def test_a_clearnet_issuer_keeps_the_roundcube_client_defaults(self):
+        rendered = _render(**CLEARNET)
+        self.assertNotIn("http_client", rendered)
+        self.assertNotIn("oauth_timeout", rendered)
 
     def test_the_login_form_hands_over_to_keycloak_while_native_is_off(self):
-        self.assertIn("$config['oauth_login_redirect'] = true;", _render())
+        self.assertIn("$config['oauth_login_redirect'] = true;", _render(**CLEARNET))
 
     def test_the_native_login_method_keeps_the_login_form(self):
         self.assertIn(
-            "$config['oauth_login_redirect'] = false;", _render(login_native=True)
+            "$config['oauth_login_redirect'] = false;",
+            _render(**{**CLEARNET, "login_native": True}),
         )
 
     def test_nothing_is_emitted_without_sso(self):
-        rendered = _render(sso_enabled=False, socks_proxy="socks5h://tor:9050")
+        rendered = _render(**{**ONION, "sso_enabled": False})
         self.assertNotIn("$_SERVER['HTTPS']", rendered)
         self.assertNotIn("oauth_client_id", rendered)
         self.assertNotIn("http_client", rendered)

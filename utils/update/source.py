@@ -8,15 +8,21 @@ from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml
 from utils.docker.registry import manifest_exists
+from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.security.suppressions import drop_image_tag_entries
 from utils.update import checksum, rolling
-from utils.update.addons import GITHUB_RELEASES_CATALOG, iter_addon_files
-from utils.update.base import is_maintained, is_semver, newer_version
+from utils.update.addons import (
+    GITHUB_RELEASES_CATALOG,
+    NEXTCLOUD_APPSTORE_CATALOG,
+    iter_addon_files,
+)
+from utils.update.base import is_maintained, is_semver, newer_version, version_key
 from utils.update.pins import archive_index, bump_archive, key_line, top_level_line
 from utils.update.repository import git_ls_remote_tags, git_ref_resolves
 from utils.update.upstream import (
     http_regex_versions,
+    nextcloud_app_versions,
     npm_versions,
     registry_v2_tags,
     script_versions,
@@ -31,7 +37,14 @@ UNWATCHED_MARKER = "unwatched-version"
 UPDATE_KEY = "update"
 DEFAULT_KEY = "version"
 REF_KEY = "ref"
-TYPES = ("git_tags", "registry_tags", "npm", "http_regex", "script")
+TYPES = (
+    "git_tags",
+    "registry_tags",
+    "npm",
+    "http_regex",
+    "script",
+    "nextcloud_app",
+)
 
 
 @dataclass(frozen=True)
@@ -74,6 +87,17 @@ class VersionSourceUpdate:
     latest: str
 
 
+def application_major(repo_root: Path, role: str) -> int:
+    """Return the major version a role pins for its own application.
+
+    Args:
+        repo_root: repository root.
+        role: role whose primary entity in ``meta/services.yml`` is read.
+    """
+    services = load_yaml(str(repo_root / "roles" / role / ROLE_FILE_META_SERVICES))
+    return version_key(services[entity_name(role)][DEFAULT_KEY])[0]
+
+
 def candidates(entry: VersionSourceEntry, repo_root: Path) -> list[str]:
     """Return every upstream version the entry's declared source offers.
 
@@ -98,6 +122,10 @@ def candidates(entry: VersionSourceEntry, repo_root: Path) -> list[str]:
     elif kind == "script":
         found = script_versions(
             repo_root, entry.role, str(source["path"]), entry.current
+        )
+    elif kind == "nextcloud_app":
+        found = nextcloud_app_versions(
+            str(source["upstream_id"]), application_major(repo_root, entry.role)
         )
     else:
         return []
@@ -125,13 +153,13 @@ def addon_sources(spec: Any) -> list[dict[str, Any]]:
         return []
     if "type" in declared:
         return [declared]
-    if (
-        declared.get("monitored")
-        and declared.get("catalog") == GITHUB_RELEASES_CATALOG
-        and declared.get("upstream_id")
-    ):
+    if not declared.get("monitored") or not declared.get("upstream_id"):
+        return []
+    if declared.get("catalog") == GITHUB_RELEASES_CATALOG:
         repository = f"https://github.com/{declared['upstream_id']}.git"
         return [{**declared, "type": "git_tags", "repository": repository}]
+    if declared.get("catalog") == NEXTCLOUD_APPSTORE_CATALOG:
+        return [{**declared, "type": "nextcloud_app"}]
     return []
 
 

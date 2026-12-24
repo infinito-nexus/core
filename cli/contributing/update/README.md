@@ -140,6 +140,20 @@ update:
   upstream_id: ONLYOFFICE/onlyoffice-nextcloud
 ```
 
+A monitored addon of the `nextcloud-appstore` catalog omits `type` too.
+Its `upstream_id` is the app id in the [Nextcloud app store](https://apps.nextcloud.com):
+
+```yaml
+version: "3.0.0"
+update:
+  monitored: true
+  catalog: nextcloud-appstore
+  upstream_id: bbb
+```
+
+The updater proposes the newest stable release whose store entry names a lowest and a highest Nextcloud version around the major the role pins in `meta/services.yml`.
+It withholds a release for a later server, and reports an app that left the store or an answer it cannot read on stderr.
+
 An addon's `config.archive` stays a literal URL that carries the pinned version:
 
 ```yaml

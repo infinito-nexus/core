@@ -1,9 +1,9 @@
 ---
 - name: "⏳ Wait until database container for '{{ application_id }}' is healthy"
-  ansible.builtin.command: >-
+  ansible.builtin.shell: >-
     container inspect --type container
-    --format={% raw %}{{.State.Health.Status}}{% endraw %}
-    {{ lookup('database', application_id, 'container') }}
+    --format='{% raw %}{{.State.Health.Status}}{% endraw %}'
+    {{ lookup('database', application_id, 'address') }}
   register: _app_db_health
   retries: 60
   delay: 2

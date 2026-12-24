@@ -9,6 +9,7 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
+from utils.cache.files import read_text
 from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_META_SERVICES
 from utils.update import repository, rolling, upstream
 from utils.update import source as module
@@ -520,10 +521,67 @@ class TestAddons(unittest.TestCase):
                 (
                     "web-app-example/addons/broken.version: unknown update.type "
                     "'carrier_pigeon', expected one of git_tags, registry_tags, npm, "
-                    "http_regex, script"
+                    "http_regex, script, nextcloud_app"
                 ),
             ],
         )
+
+
+STORE_LISTING = read_text(
+    str(Path(__file__).parent / "fixtures/nextcloud_appstore/apps.json")
+)
+STORE_ADDON = """\
+---
+enabled: true
+version: "{version}"
+update:
+  monitored: true
+  catalog: nextcloud-appstore
+  upstream_id: {app_id}
+"""
+
+
+class TestNextcloudAppstore(unittest.TestCase):
+    def _proposed(self, app_id: str, version: str, server: str) -> list[str]:
+        """Args:
+            app_id: the app the addon pins.
+            version: the pinned release.
+            server: the Nextcloud image tag the role pins.
+
+        Returns:
+            The versions the updater proposes against the fixture listing.
+        """
+        root = _addon_repo({app_id: STORE_ADDON.format(app_id=app_id, version=version)})
+        services = root / "roles" / "web-app-example" / ROLE_FILE_META_SERVICES
+        services.write_text(
+            f"example:\n  image: nextcloud\n  version: {server}\n", encoding="utf-8"
+        )
+        with mock.patch.object(upstream, "document", return_value=STORE_LISTING):
+            updates = module.find_outdated_updates(root, rolling.FIXED)
+        return [update.latest for update in updates]
+
+    def test_the_newest_supported_release_is_proposed(self) -> None:
+        self.assertEqual(self._proposed("demo", "3.0.0", "34-fpm-alpine"), ["3.1.0"])
+
+    def test_a_newer_release_for_a_later_server_is_not_proposed(self) -> None:
+        self.assertEqual(self._proposed("demo", "3.1.0", "34-fpm-alpine"), [])
+        self.assertEqual(self._proposed("lagging", "1.4.0", "34-fpm-alpine"), [])
+
+    def test_the_proposal_follows_the_pinned_server(self) -> None:
+        self.assertEqual(self._proposed("demo", "3.1.0", "35.0.2-fpm"), ["4.0.0"])
+
+    def test_a_pin_ahead_of_every_supported_release_stays(self) -> None:
+        self.assertEqual(self._proposed("demo", "4.0.0", "34-fpm-alpine"), [])
+
+    def test_an_unpinned_or_unmonitored_addon_is_no_source(self) -> None:
+        pinned = STORE_ADDON.format(app_id="demo", version="3.0.0")
+        root = _addon_repo(
+            {
+                "unpinned": pinned.replace('version: "3.0.0"\n', ""),
+                "unmonitored": pinned.replace("monitored: true", "monitored: false"),
+            }
+        )
+        self.assertEqual(module.collect_entries(root), [])
 
 
 class TestSemverPins(unittest.TestCase):

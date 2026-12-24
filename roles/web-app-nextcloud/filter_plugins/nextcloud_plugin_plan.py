@@ -21,19 +21,21 @@ def nextcloud_plugin_plan(plugin_items, app_list):
       plugin_items: ``dict2items`` of the role's ``addons`` config, in order;
         an enabled entry turns its ``incompatible_plugins`` off and itself on,
         a disabled entry turns itself off, and a later entry wins.
-      app_list: parsed ``occ app:list --output=json``.
+      app_list: parsed ``occ app:list --output=json``; a disabled app's version
+        carries the suffix `` (installed <version>)``.
 
     Returns:
       dict of app ids:
         disable    - wanted off and enabled right now
-        install    - wanted on and not installed, or shipped as a pinned archive
+        install    - wanted on and not installed, installed at another release
+                     than its ``version`` pin, or shipped as a pinned archive
         background - wanted on, not installed, marked ``background_install``,
                      neither pinned nor mandatory; disjoint from ``install``
         enable     - wanted on, installed, not enabled
         configure  - wanted on and already enabled
     """
-    enabled_now = set((app_list or {}).get("enabled") or {})
-    installed = enabled_now | set((app_list or {}).get("disabled") or {})
+    enabled_now = (app_list or {}).get("enabled") or {}
+    installed = {**((app_list or {}).get("disabled") or {}), **enabled_now}
 
     wanted: dict[str, bool] = {}
     for item in plugin_items:
@@ -57,7 +59,9 @@ def nextcloud_plugin_plan(plugin_items, app_list):
         plugin = item["value"]
         if not wanted.get(key):
             continue
-        if _setting(plugin, "archive", ""):
+        pinned = plugin.get("version", "")
+        off_pin = pinned and str(installed.get(key)).split(" ")[0] != pinned
+        if _setting(plugin, "archive", "") or off_pin:
             plan["install"].append(key)
         elif key not in installed:
             background = _flag(_setting(plugin, "background_install", False))

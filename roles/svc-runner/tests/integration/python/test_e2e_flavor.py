@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -94,7 +95,9 @@ class TestLocalFlavorSuite(_Suite):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("ALL CHECKS PASSED", run.stdout)
         self.assertNotIn(EXTERNAL_MARK, run.stdout)
-        self.assertEqual([call for call in self.calls() if call.startswith("cp ")], [])
+        self.assertEqual(
+            [call for call in self.calls() if call.startswith(("cp ", "exec -i "))], []
+        )
         self.assertEqual(
             sorted(self.root_probes()),
             sorted(
@@ -126,16 +129,43 @@ class TestLocalFlavorSuite(_Suite):
 class TestGithubFlavorSuite(_Suite):
     flavor = "github"
 
-    def test_the_suite_copies_the_checkout_and_runs_external(self) -> None:
+    def checkout(self) -> Path:
         _install("noop.sh", self.install / "1" / "run.sh")
+        src = self.root / "checkout"
+        _install("noop.sh", src / "scripts" / "run.sh")
+        (src / "scripts" / "run.sh").chmod(0o755)
+        self.env["RUNNER_SRC_DIR"] = str(src)
+        return src
+
+    def run_with_tar_status(self, status: int) -> subprocess.CompletedProcess:
+        self.checkout()
+        self.env["STUB_REAL_TAR"] = str(shutil.which("tar"))
+        self.env["STUB_TAR_STATUS"] = str(status)
+        _install("tar_status.sh", self.root / "bin" / "tar")
+        return self.run_suite()
+
+    def test_a_checkout_changing_during_the_copy_still_deploys(self) -> None:
+        run = self.run_with_tar_status(1)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertTrue([call for call in self.calls() if "make install" in call])
+
+    def test_a_checkout_tar_cannot_read_stops_the_suite(self) -> None:
+        run = self.run_with_tar_status(2)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertEqual([call for call in self.calls() if "make install" in call], [])
+
+    def test_the_suite_copies_the_checkout_and_runs_external(self) -> None:
+        src = self.checkout()
         run = self.run_suite()
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn(EXTERNAL_MARK, run.stdout)
-        src = self.env["RUNNER_SRC_DIR"]
         self.assertEqual(
-            [call for call in self.calls() if call.startswith("cp ")],
-            [f"cp {src}/. runner-1:{src}"],
+            [call for call in self.calls() if call.startswith(("cp ", "exec -i "))],
+            [f"exec -i --user root runner-1 tar -C {src} -xpf -"],
         )
+        with tarfile.open(f"{self.log}.stdin") as archive:
+            modes = {member.name: member.mode for member in archive if member.isreg()}
+        self.assertEqual(modes, {"./scripts/run.sh": 0o755})
         self.assertEqual(self.root_probes(), [])
 
     def test_a_missing_runner_binary_fails(self) -> None:

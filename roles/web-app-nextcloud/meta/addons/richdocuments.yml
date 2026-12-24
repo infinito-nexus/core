@@ -5,6 +5,7 @@ mechanism: plugin
 source: upstream
 bridges:
   - collabora
+version: "11.1.5"
 update:
   monitored: true
   catalog: nextcloud-appstore
@@ -20,3 +21,6 @@ config:
     - appid: "richdocuments"
       configkey: "disable_certificate_verification"
       configvalue: 0
+    - appid: "richdocuments"
+      configkey: "preview_conversion_timeout"
+      configvalue: "{{ lookup('timeout', 5, network=(NEXTCLOUD_COLLABORA_URL | urlsplit('hostname') | network_of)) }}"

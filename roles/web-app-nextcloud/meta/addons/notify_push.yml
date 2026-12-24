@@ -3,6 +3,7 @@ enabled: "{{ lookup('config', 'web-app-nextcloud', 'services.notify_push.enabled
 required: false
 mechanism: plugin
 source: upstream
+version: "1.5.1"
 update:
   monitored: true
   catalog: nextcloud-appstore

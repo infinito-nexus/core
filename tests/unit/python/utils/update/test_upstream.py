@@ -12,9 +12,11 @@ import urllib.error
 from email.message import Message
 from pathlib import Path
 
+from utils.cache.files import read_text
 from utils.update import upstream as module
 
 ROLE = "web-app-example"
+APPSTORE = Path(__file__).parent / "fixtures/nextcloud_appstore"
 PRINTED = subprocess.CompletedProcess([], 0, stdout="1.2.3\n", stderr="")
 
 
@@ -109,6 +111,48 @@ class TestNpmVersions(unittest.TestCase):
     def test_an_unreachable_registry_lists_nothing(self) -> None:
         with mock.patch.object(module, "get", side_effect=OSError("down")):
             self.assertEqual(module.npm_versions("example"), [])
+
+
+class TestNextcloudAppVersions(unittest.TestCase):
+    def _versions(self, app_id: str, **answer) -> tuple[list[str], str]:
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(module, "document", **answer),
+            contextlib.redirect_stderr(stderr),
+        ):
+            return module.nextcloud_app_versions(app_id, 34), stderr.getvalue()
+
+    def test_the_supported_releases_are_listed(self) -> None:
+        listing = read_text(str(APPSTORE / "apps.json"))
+        self.assertEqual(
+            self._versions("demo", return_value=listing), (["3.1.0", "3.0.0"], "")
+        )
+
+    def test_an_app_gone_from_the_store_lists_nothing_and_says_so(self) -> None:
+        listing = read_text(str(APPSTORE / "apps.json"))
+        versions, stderr = self._versions("gone", return_value=listing)
+        self.assertEqual(versions, [])
+        self.assertIn("WARN gone", stderr)
+        self.assertIn("the store lists no app 'gone'", stderr)
+
+    def test_a_broken_answer_lists_nothing_and_says_so(self) -> None:
+        for body in (
+            read_text(str(APPSTORE / "broken.txt")),
+            '{"detail": "Request was throttled."}',
+            '[{"id": "demo"}]',
+            "",
+        ):
+            with self.subTest(body=body[:30]):
+                versions, stderr = self._versions("demo", return_value=body)
+                self.assertEqual(versions, [])
+                self.assertIn("WARN demo: no release read from", stderr)
+
+    def test_an_unreachable_store_lists_nothing_and_says_so(self) -> None:
+        for error in (OSError("down"), http.client.IncompleteRead(b"[")):
+            with self.subTest(error=error):
+                versions, stderr = self._versions("demo", side_effect=error)
+                self.assertEqual(versions, [])
+                self.assertIn(type(error).__name__, stderr)
 
 
 class TestScriptVersions(unittest.TestCase):

@@ -24,6 +24,14 @@ Typically, `sys-svc-mail` decides whether to:
 - Use Mailu (via `sys-svc-mail-msmtp`), **or**
 - Fall back to this role (`sys-svc-mail-smtp`) and send via `localhost`.
 
+## Switching email off
+
+The relay needs port 25 on the loopback.
+A mail server that an earlier deploy started keeps that port when its listen address covers the loopback, as it does in swarm mode, inside a container host and wherever `networks.internet.ip4` is unset.
+The deploy then stops in this role before it changes the relay, and it does not touch the mail server.
+Its message names the container and the command that stops it.
+[Switching email off](../../docs/administration/configuration/email.md#switching-email-off-) describes what happens to the stored mail.
+
 ## Purpose
 
 The main goals of this role are:
