@@ -1,0 +1,25 @@
+(function () {
+  const LOGOUT_URL = {{ lookup('sso', application_id, 'logout_url') | to_json }};
+
+  function logoutLink(className) {
+    const link = document.createElement("a");
+    link.className = className;
+    link.href = LOGOUT_URL;
+    link.textContent = "Logout";
+    link.setAttribute("data-injected-logout", "true");
+    return link;
+  }
+
+  function addLogout() {
+    if (document.querySelector("[data-injected-logout]")) return;
+    const menu = document.querySelector(".dropdown-profile-pic .dropdown-menu");
+    if (menu) {
+      menu.appendChild(document.createElement("li")).appendChild(logoutLink("dropdown-item"));
+    } else if (document.querySelector(".bottom-nav")) {
+      document.querySelector("header").appendChild(logoutLink("nav-link ms-3"));
+    }
+  }
+
+  new MutationObserver(addLogout).observe(document.documentElement, { childList: true, subtree: true });
+  addLogout();
+})();

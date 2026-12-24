@@ -16,5 +16,5 @@ test("baseline: the canonical domain leads to a sign-in", async ({ page }) => {
   }
   expect(new URL(page.url()).hostname).toBe(canonicalDomain);
   assertCspResponseHeader(response, "front page");
-  await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
 });

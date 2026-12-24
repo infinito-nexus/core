@@ -6,6 +6,6 @@ test.use({ ignoreHTTPSErrors: true });
 
 test("guest: front page -> sign-in -> no monitor in sight", async ({ page }) => {
   await runGuestFlow(page);
-  if (!isServiceEnabled("sso")) await expect(page.getByRole("button", { name: "Login" })).toBeVisible();
+  if (!isServiceEnabled("sso")) await expect(page.getByRole("button", { name: "Log in" })).toBeVisible();
   await expect(page.getByTestId("monitor-list")).toHaveCount(0);
 });

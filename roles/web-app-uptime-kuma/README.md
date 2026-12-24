@@ -85,6 +85,7 @@ The app offers no single sign-on, only a switch that turns its own sign-in off.
 Without that header the app refuses its socket interface, its metrics, its badges and every status page but the open one.
 Without the gate the app's own sign-in comes back together with its container.
 In both cases only the deploy creates the first account, and nobody can open the app's own tunnel.
+With its own sign-in off the app also hides its sign-out, so [javascript.js.j2](./templates/javascript.js.j2) adds an entry that ends the session at the proxy: in the account menu, and on a phone in the header.
 The file replaces functions of the app, so run its tests and the specs after each new version of the image.
 The security policy blocks two things on these pages, and the specs expect both: a bundled library asks for the global object through `eval` and falls back to `window`, and the status page carries its data inline and asks the server for it when the browser refuses.
 
