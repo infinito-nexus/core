@@ -34,7 +34,8 @@ GHCR, or other external services. Run them with `make test-external`.
   as much as needed for a meaningful result.
 - [test_urls_reachable.py](../../../../tests/external/repository/test_urls_reachable.py)
   scans git-tracked plus untracked-but-not-ignored text files for literal
-  public `http://` and `https://` URLs.
+  public `http://` and `https://` URLs. Of a `.patch` file it reads only the
+  lines the patch adds, because the rest is the text of the patched project.
 - The URL reachability check skips template placeholders and reserved local or
   example hosts such as `localhost` and `*.example`.
 - The URL reachability check treats HTTP `401`, `403`, and `405` as reachable
