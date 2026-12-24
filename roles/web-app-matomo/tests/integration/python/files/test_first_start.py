@@ -366,6 +366,24 @@ class TestFirstStart(unittest.TestCase):
         self.assertEqual(_content(outside), "kept")
         self.assertFalse((self.volume / RECORD).is_symlink())
 
+    def test_an_older_image_does_not_replace_a_volume_cut_short(self) -> None:
+        self._write(self.volume, OLDER)
+        self.assertEqual(self._upgrade("killed"), (KILLED, ""))
+        for shipped, code, printed in (
+            ("5.9.0", 1, ""),
+            ("5.14.3", 0, "serving\n"),
+        ):
+            with self.subTest(shipped=shipped):
+                version = f"    public const VERSION = '{shipped}';\n"
+                self._write(self.release, {"core/Version.php": version})
+                copies = self._copies()
+
+                process = self._spawn(self._start_command(), "none")
+                out, err = process.communicate(timeout=30)
+
+                self.assertEqual((process.returncode, out), (code, printed), err)
+                self.assertEqual(self._copies() - copies, 1 - code)
+
     def test_an_upgrade_cut_short_serves_whole_code_and_is_repeated(self) -> None:
         self._write(self.volume, OLDER)
         self.assertEqual(self._upgrade("killed"), (KILLED, ""))

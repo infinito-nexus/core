@@ -252,9 +252,9 @@ class Move(NamedTuple):
 RSYNC = "rsync -aHAX --numeric-ids --delete"
 
 
-def refuse_difference(old, new, options=""):
+def refuse_difference(old, new):
     difference = run_command(
-        f"{RSYNC} {options} --dry-run --itemize-changes {old}/ {new}/"
+        f"{RSYNC} --checksum --dry-run --itemize-changes {old}/ {new}/"
     )
     if difference:
         raise RuntimeError(f"The copy of {old} differs: {difference}")
@@ -279,7 +279,7 @@ def copy_volume(move):
         call_libc("syncfs", disk)
     finally:
         os.close(disk)
-    refuse_difference(move.source, move.partial, "--checksum")
+    refuse_difference(move.source, move.partial)
 
 
 def refuse_users(moves):

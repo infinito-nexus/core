@@ -141,11 +141,16 @@ class FakeHost:
         *options, source, target = arguments
         source, target = Path(source), Path(target)
         if "--dry-run" in options:
-            step = "compare" if "--checksum" in options else "recheck"
+            step = "compare" if target.name.endswith(".partial") else "recheck"
             self.events.append(f"{step} {source.parent.name}")
             if step == "recheck" and self.on_recheck:
                 self.on_recheck(source.parent.name)
-            same = read_tree(source) == read_tree(target)
+            seen = str if "--checksum" in options else len
+            old, new = (
+                {name: seen(text) for name, text in read_tree(tree).items()}
+                for tree in (source, target)
+            )
+            same = old == new
             return "" if same else ">fc.t...... changed"
         self.events.append(f"copy {source.parent.name}")
         if "--delete" in options:

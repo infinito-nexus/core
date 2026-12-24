@@ -24,6 +24,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 BLOBS = Path("docker/registry/v2/blobs/sha256")
@@ -160,18 +161,25 @@ def storage_root(cache: str, target: str) -> Path:
     return Path(sources[0])
 
 
-def serves(cache: str, url: str) -> bool:
+def serves(cache: str, url: str, seconds: float) -> bool:
     """Args:
         cache: the container to ask from inside.
         url: a manifest or blob it may serve.
+        seconds: how long the answer may take.
 
     Returns:
-        Whether it answers with that content.
+        Whether it answers with that content in time.
     """
     argv = ["wget", "-q", "-O", "/dev/null", "--header", f"Accept: {ACCEPT}", url]
-    done = subprocess.run(
-        ["container", "exec", cache, *argv], capture_output=True, check=False
-    )
+    try:
+        done = subprocess.run(
+            ["container", "exec", cache, *argv],
+            capture_output=True,
+            check=False,
+            timeout=seconds,
+        )
+    except subprocess.TimeoutExpired:
+        return False
     return done.returncode == 0
 
 
@@ -192,14 +200,19 @@ def outage_misses(cache: str, paths: list[str], port: str, timeout: int) -> list
     isolation = ["--network", "none", f"--volumes-from={cache}:ro"]
     command = [*config["Entrypoint"], *config["Cmd"]]
     process = ["--entrypoint", command[0], config["Image"], *command[1:]]
-    copy = run("create", *isolation, *env, *process).split()[0]
+    copy = f"registry-cache-outage-{uuid.uuid4().hex}"
     try:
+        run("create", "--name", copy, *isolation, *env, *process)
         run("start", copy)
         deadline = time.time() + timeout
         gone = []
         for path in paths:
             url = f"http://127.0.0.1:{port}/v2/{path}"
-            while not (served := serves(copy, url)) and time.time() < deadline:
+            while True:
+                left = max(deadline - time.time(), POLL_SECONDS)
+                served = serves(copy, url, left)
+                if served or time.time() >= deadline:
+                    break
                 time.sleep(POLL_SECONDS)
             if not served:
                 gone.append(path)
@@ -211,7 +224,9 @@ def outage_misses(cache: str, paths: list[str], port: str, timeout: int) -> list
             for path in gone
         ]
     finally:
-        run("rm", "--force", copy)
+        subprocess.run(
+            ["container", "rm", "--force", copy], capture_output=True, check=False
+        )
 
 
 def settled_requests(
@@ -270,7 +285,7 @@ def pull(reference: str) -> float:
 
 def remove(reference: str) -> None:
     """Args:
-        reference: what to remove from the local image store, if present.
+    reference: what to remove from the local image store, if present.
     """
     subprocess.run(["container", "rmi", reference], capture_output=True, check=False)
 

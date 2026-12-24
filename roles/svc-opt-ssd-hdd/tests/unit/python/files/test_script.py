@@ -287,6 +287,18 @@ class TestFailedMove(StorageOptimizerCase):
         self.assertIn(str(new), self.output.getvalue())
         self.assert_on_the_old_copy(host)
 
+    def test_a_write_that_keeps_the_size_is_noticed(self):
+        host = FakeHost(self.root, SHOP)
+        name, text = next(iter(host.volumes["shop_files"].items()))
+
+        def write(volume):
+            if volume == "shop_files":
+                (host.data("shop_files") / name).write_text(text.swapcase())
+
+        host.on_recheck = write
+        self.assertIn("differs", str(self.run_script(host)))
+        self.assert_on_the_old_copy(host)
+
     def test_a_volume_that_a_foreign_process_mounts_is_not_copied(self):
         host = FakeHost(self.root, SHOP)
         with planted_mounts("/volumes/shop_files/_data", "/seen"):

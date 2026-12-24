@@ -62,6 +62,9 @@ if [[ "${MODE}" == "update" ]] && [[ "${PURGE}" != "true" ]] &&
 	EOF
 	exit 1
 fi
+if [[ -n "${bundles:-}" ]]; then
+	"${PYTHON:-python3}" -m utils.inventory.bundle_apps "${bundles}" --only "${apps:-}" >/dev/null
+fi
 rm -f "${TORN_DOWN_MARKER}"
 
 run_pre_purge() {

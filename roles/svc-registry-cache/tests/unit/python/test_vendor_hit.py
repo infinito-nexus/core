@@ -75,7 +75,7 @@ def _pull_log(image: str, layer_status: int) -> list[str]:
 
 class _Cache:
     """Args:
-        root: the storage root of one vendor cache.
+    root: the storage root of one vendor cache.
     """
 
     def __init__(self, root: Path) -> None:
@@ -164,9 +164,9 @@ class TestSecondPull(unittest.TestCase):
 
 class _Engine:
     """Args:
-        cache: the storage of the one vendor cache.
-        lost: what the copy of that cache does not serve.
-        faults: what happens during a command, by its name.
+    cache: the storage of the one vendor cache.
+    lost: what the copy of that cache does not serve.
+    faults: what happens during a command, by its name.
     """
 
     def __init__(
@@ -203,6 +203,14 @@ class _Engine:
         key = command[2] if name == "inspect" else name
         return SimpleNamespace(stdout=self.answers[key], stderr="")
 
+    def created(self) -> tuple[str, list[str]]:
+        """Returns:
+        The name of the one copy and the rest of its create command.
+        """
+        (command,) = [c for c in self.commands if c[0] == "create"]
+        at = command.index("--name")
+        return command[at + 1], command[:at] + command[at + 2 :]
+
     def pull(self, reference: str) -> None:
         if "@" not in reference:
             self.served.add(TAG)
@@ -215,6 +223,10 @@ class _Engine:
 
 def _refuse() -> None:
     raise VENDOR_HIT.subprocess.CalledProcessError(1, ["container"], "", "refused")
+
+
+def _hang() -> None:
+    raise VENDOR_HIT.subprocess.TimeoutExpired(["container"], 1)
 
 
 def _stop() -> None:
@@ -260,9 +272,9 @@ class TestOutage(unittest.TestCase):
 
         VENDOR_HIT.prove(ENTRY, ENV)
 
-        (created,) = [c for c in engine.commands if c[0] == "create"]
+        _, command = engine.created()
         self.assertEqual(
-            " ".join(created),
+            " ".join(command),
             "create --network none --volumes-from=live:ro "
             "--env REGISTRY_PROXY_TTL=720h --entrypoint /with-ca-trust.sh "
             "registry:3 /entrypoint.sh /config.yml",
@@ -274,7 +286,26 @@ class TestOutage(unittest.TestCase):
         with self.assertRaises(VENDOR_HIT.subprocess.CalledProcessError):
             VENDOR_HIT.prove(ENTRY, ENV)
 
-        self.assertEqual(engine.commands[-1], ["rm", "--force", "copy"])
+        name, _ = engine.created()
+        self.assertEqual(engine.commands[-1], ["rm", "--force", name])
+
+    def test_two_copies_never_share_a_name(self) -> None:
+        names = set()
+        for _ in range(2):
+            engine = self._engine()
+            VENDOR_HIT.prove(ENTRY, ENV)
+            names.add(engine.created()[0])
+
+        self.assertEqual(len(names), 2)
+
+    def test_an_answer_that_hangs_is_a_miss_and_the_copy_is_removed(self) -> None:
+        engine = self._engine(exec=_hang)
+
+        found, _ = VENDOR_HIT.prove(ENTRY, ENV)
+
+        self.assertEqual(len(found), 4)
+        name, _ = engine.created()
+        self.assertEqual(engine.commands[-1], ["rm", "--force", name])
 
     def test_a_refused_copy_is_reported_without_its_environment(self) -> None:
         (setting,) = LIVE["Env"]
@@ -306,7 +337,8 @@ class TestOutage(unittest.TestCase):
             VENDOR_HIT.main()
 
         self.assertEqual(stopped.exception.code, 128 + signal.SIGTERM)
-        self.assertEqual(engine.commands[-1], ["rm", "--force", "copy"])
+        name, _ = engine.created()
+        self.assertEqual(engine.commands[-1], ["rm", "--force", name])
 
 
 class TestRequests(unittest.TestCase):

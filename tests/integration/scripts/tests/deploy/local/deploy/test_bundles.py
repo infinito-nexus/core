@@ -28,7 +28,8 @@ class TestBundles(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.deploy = Path(tmp.name) / DEPLOY
+        self.checkout = Path(tmp.name)
+        self.deploy = self.checkout / DEPLOY
         for script in SCRIPTS:
             target = self.deploy / script
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -80,6 +81,18 @@ class TestBundles(unittest.TestCase):
                 self.assertEqual(done.returncode, 2, done.stdout)
                 self.assertIn("not in the bundles: web-app-moodle", done.stderr)
                 self.assertNotIn("selection apps=", done.stdout)
+
+    def test_a_refused_selection_keeps_the_note_of_the_torn_down_stack(self) -> None:
+        marker = self.checkout / ".stack-torn-down"
+        for apps, code, stays in (
+            ("web-app-moodle", 2, True),
+            ("web-app-gitea", 0, False),
+        ):
+            with self.subTest(apps=apps):
+                marker.write_text("torn down\n")
+                done = self._run(mode="reinstall", apps=apps)
+                self.assertEqual(done.returncode, code, done.stderr)
+                self.assertEqual(marker.is_file(), stays)
 
 
 if __name__ == "__main__":
