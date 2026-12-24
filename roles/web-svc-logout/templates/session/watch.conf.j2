@@ -34,29 +34,39 @@ rewrite_by_lua_block {
       return ngx.exit(ngx.HTTP_UNAUTHORIZED)
     end
 
-    local expired, scopes, parent = {}, { "" }, ngx.var.server_name
+    local expired, size, scopes, parent = {}, 0, { "" }, ngx.var.server_name
     while parent:find(".", 1, true) do
       scopes[#scopes + 1] = "; Domain=" .. parent
       parent = parent:match("%.(.*)$")
     end
     local function expire(cookie, folder)
       for _, scope in ipairs(scopes) do
-        expired[#expired + 1] = cookie .. "; Path=" .. folder .. scope .. "; Max-Age=0"
+        local line = cookie .. "; Path=" .. folder .. scope .. "; Max-Age=0"
+        size = size + #"Set-Cookie: \r\n" + #line
+        expired[#expired + 1] = line
       end
-    end
-    for name in cookies:gmatch(";%s*([^=;]+)") do
-      expire(name .. "=", "/")
     end
     local path = ngx.var.request_uri:match("^[^?;]*")
     local unsweepable = #path > 256 or select(2, path:gsub("/", "")) > 16
-    local slash = 1
-    path = unsweepable and "/" or path
-    while slash do
-      local folder = path:sub(1, slash)
-      slash = path:find("/", slash + 1, true)
+    local folders = { "/" }
+    for stop in (unsweepable and "" or path:sub(2) .. "/"):gmatch("()/") do
+      for last = stop, stop + 1 do
+        local folder = path:sub(1, last)
+        if folder ~= folders[#folders] then
+          folders[#folders + 1] = folder
+        end
+      end
+    end
+    for _, folder in ipairs(folders) do
       for _, cookie in ipairs({ "infinito_sso_session=", "infinito_sso_watched=", "=nameless" }) do
         expire(cookie, folder)
-        expire(cookie, path:sub(1, (slash or 0) - 1))
+      end
+    end
+    for depth, folder in ipairs(folders) do
+      for name in cookies:gmatch(";%s*([^=;]+)") do
+        if depth == 1 or size < 192 * 1024 then
+          expire(name .. "=", folder)
+        end
       end
     end
     ngx.header["Set-Cookie"] = expired

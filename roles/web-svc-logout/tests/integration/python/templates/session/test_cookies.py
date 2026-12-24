@@ -77,6 +77,21 @@ class TestTheCookiesOfTheWatch(unittest.TestCase):
                     [f"{SWEPT} wiped", "-"],
                 )
 
+    def test_the_sweep_takes_the_cookies_of_the_folders_it_answers(self):
+        for folder in ("/app", "/app/", "/app/page"):
+            with self.subTest(folder):
+                self.assertEqual(
+                    drive(
+                        NODE,
+                        SIGNED_IN,
+                        f'plant(forum, "admin=u; Path={folder}")',
+                        logout(SID),
+                        page("forum", "/app/page"),
+                        'names_sent_to(forum, "/app/page")',
+                    )[-2:],
+                    [f"302 http://{ONION}/app/page - wiped", "-"],
+                )
+
     def test_the_largest_sweep_fits_into_the_header_of_an_answer(self):
         folders = "/a" * 15
         target = "/" + "a" * (255 - len(folders)) + folders

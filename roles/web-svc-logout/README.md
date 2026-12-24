@@ -49,7 +49,7 @@ These stay signed in on the onion address after a logout on the clearnet:
 
 - A login with SAML, with LDAP or with an application's own password form. It carries no Keycloak session id, so only a logout that starts on the onion address ends it.
 - An application without this service (`services.logout.enabled: false`), for example LiteLLM. The proxy does not watch its address.
-- A session whose cookie has a path of its own. The sweep deletes the cookies of `/`.
+- A session whose cookie has a path of its own, when the first page load after the logout asks for an address outside that path. The browser does not send the cookie there, so the sweep does not see it.
 - A session whose token lies in the browser storage or in memory, in a browser that does not count the http onion address as a secure context. Such a browser ignores the order to clear the storage (`Clear-Site-Data`).
 - A login inside a frame, in a browser that keeps the cookies of a frame apart. Keycloak holds a separate session for that frame.
 - A login whose Keycloak session has expired, or holds only applications without a front-channel address, when an application then logs out with an `id_token_hint` and without a return address. The proxy cannot tell Keycloak's answer from the question whether to log out.

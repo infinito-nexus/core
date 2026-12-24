@@ -34,7 +34,7 @@
       if known ~= mark then
         sessions:delete("m:" .. (known or ""))
       end
-      keep("m:" .. mark, true)
+      extends(mark)
       keep("s:" .. opened, mark)
       cookies[#cookies + 1] = "{{ name }}=" .. mark .. "; Path=/; Max-Age=" .. life .. "; HttpOnly; SameSite={{ 'None; Secure' if secure else 'Lax' }}"
       ngx.header["Set-Cookie"] = cookies

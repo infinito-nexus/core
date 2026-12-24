@@ -29,6 +29,12 @@
     return mark and sessions:get("m:" .. mark)
   end
 
+  local function extends(mark)
+    if not sessions:expire("m:" .. mark, life) then
+      traced(sessions:add("m:" .. mark, true, life))
+    end
+  end
+
   local function ends(mark)
     return mark and sessions:replace("m:" .. mark, false, life)
   end

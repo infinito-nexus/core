@@ -55,6 +55,18 @@ class TestOnlyKeycloakOpensASession(unittest.TestCase):
             "-",
         )
 
+    def test_a_logout_during_a_sign_in_stays_a_logout(self):
+        self.assertEqual(
+            drive(
+                NODE,
+                SIGNED_IN,
+                'another_worker_ends_after_the_next_read("m:")',
+                opens(SID),
+                NEXT,
+            )[-1],
+            f"{SWEPT} wiped",
+        )
+
     def test_a_logout_with_a_made_up_mark_leaves_no_entry(self):
         self.assertEqual(
             drive(

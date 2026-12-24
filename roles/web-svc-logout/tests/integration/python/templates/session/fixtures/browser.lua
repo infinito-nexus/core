@@ -1,6 +1,6 @@
 local now, visits, uses = 0, 0, 0
 local browser, jars = "first", {}
-local memory, held, refused, declared = {}, {}, nil, true
+local memory, held, ending, refused, declared = {}, {}, nil, nil, true
 local forwarded, answer = "", {}
 local logged, out = {}, {}
 
@@ -35,7 +35,11 @@ function dict:get(key)
   if not entry then return nil end
   uses = uses + 1
   entry.used = uses
-  return entry.value
+  local value = entry.value
+  if ending and key:sub(1, #ending) == ending then
+    entry.value, ending = false, nil
+  end
+  return value
 end
 
 function dict:set(key, value, life)
@@ -52,6 +56,11 @@ function dict:set(key, value, life)
   uses = uses + 1
   memory[key] = { value = value, ends = now + life, used = uses }
   return true, nil, forced
+end
+
+function dict:add(key, value, life)
+  if entry_of(key) then return false, "exists", false end
+  return self:set(key, value, life)
 end
 
 function dict:replace(key, value, life)
@@ -314,6 +323,10 @@ function two_workers_read(prefix)
   for key, entry in pairs(memory) do
     if key:sub(1, #prefix) == prefix then held[key] = entry end
   end
+end
+
+function another_worker_ends_after_the_next_read(prefix)
+  ending = prefix
 end
 
 function both_have_answered()
