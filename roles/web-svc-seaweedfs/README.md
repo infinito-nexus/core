@@ -16,7 +16,6 @@ The role serves one canonical domain:
 
 The browser interfaces for the filer and master are served by [web-app-seaweedfs](../web-app-seaweedfs/), which reaches this role over the shared object-store network.
 A node running this role without the console keeps its object store and its S3 endpoint; it simply has no browser console.
-To move the files of an application from MinIO, see [Move from MinIO to SeaweedFS](../../docs/administration/minio-to-seaweedfs.md).
 
 Per-consumer S3 identities are rendered into `s3.json`: each consuming role receives an access key and bucket-scoped `Read`, `Write`, `WriteAcp`, `List`, and `Tagging` actions, and consumers marked `public` additionally receive anonymous read on their bucket.
 A `public` consumer that also sets `object_acl: true` gets no anonymous read: an unsigned `GET` then succeeds only for objects the app uploaded with the `public-read` ACL, so its `private` objects stay unreadable by key.

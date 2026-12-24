@@ -2,11 +2,6 @@
 
 > **End of life.** Infinito.Nexus neither maintains nor tests this role, and the default `INFINITO_LIFECYCLES` envelope keeps it out of every CI round. Deploy it at your own risk and take support from [www.min.io](https://www.min.io).
 
-The vendor no longer maintains this edition of MinIO and has [archived the project](https://github.com/minio/minio).
-Known [security holes](https://github.com/minio/minio/security/advisories) in it stay open.
-MinIO MUST NOT be reachable from the internet.
-The successor is [SeaweedFS](../web-svc-seaweedfs/), and the guide [Move from MinIO to SeaweedFS](../../docs/administration/minio-to-seaweedfs.md) shows how to change over.
-
 ## Description
 
 **MinIO** is an S3-compatible object storage service for files, media, backups, and AI artifacts, self-hosted for performance and control.
