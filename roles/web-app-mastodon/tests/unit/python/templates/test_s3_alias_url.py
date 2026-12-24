@@ -7,13 +7,12 @@ import unittest.mock as mock
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
-from plugins.lookup.bind_any import LookupModule as BindAny
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 APP = "web-app-mastodon"
-LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 PROVIDER = "web-svc-seaweedfs"
 PROVIDER_HOST = "api.seaweedfs.s3.example.com"
 ONION_HOST = "microblog." + "a" * 56 + ".onion"
@@ -90,7 +89,9 @@ def _render_env(objstore: dict, served_on: list[str]) -> dict[str, str]:
     )
     served_scheme = {APP: WEB_SCHEME[served_on[0]], PROVIDER: WEB_SCHEME[PROVIDER]}
 
-    def lookup(name: str, *terms: str):
+    def lookup(name: str, *terms: str, **options: str):
+        if name == "bind_any":
+            return as_lookup(bind_any(False)(*terms, **options))
         if name == "objstore":
             return objstore[terms[1]]
         if name == "tls" and terms[1:] == ("protocols.web",):
@@ -113,7 +114,6 @@ def _render_env(objstore: dict, served_on: list[str]) -> dict[str, str]:
     rendered = env.get_template(f"roles/{APP}/templates/env.j2").render(
         application_id=APP,
         HOST_TIMEZONE="UTC",
-        MASTODON_BIND_HOST=BindAny().run([APP], variables=LEGACY)[0],
         MASTODON_ALLOWED_PRIVATE_ADDRESSES="",
         POSTGRES_ALLOWED_AVG_CONNECTIONS=5,
         MASTODON_OIDC_ENABLED=False,
