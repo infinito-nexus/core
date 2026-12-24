@@ -61,6 +61,11 @@ test("hugo serves rendered HTML with a non-empty <title>", async ({ page }) => {
   ).toBe(false);
 });
 
+test("hugo pages carry no Google tag", async ({ page }) => {
+  await gotoOnion(page, `${appBaseUrl}/`);
+  await expect(page.locator('script[src*="googletagmanager.com"]')).toHaveCount(0);
+});
+
 // Persona scenarios.
 // Bodies live in the shared helper roles/test-e2e-playwright/files/personas.js
 // so every role's persona flow stays consistent.

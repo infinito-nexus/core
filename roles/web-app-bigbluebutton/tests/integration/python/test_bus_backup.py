@@ -1,3 +1,4 @@
+# covers: roles/web-app-bigbluebutton/** roles/web-app-bigbluebutton/tests/integration/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-bkp-volume-2-local/**
 from __future__ import annotations
 
 import importlib.util
