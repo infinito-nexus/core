@@ -7,7 +7,7 @@
     entrypoint: ["whisper-server"]
     command:
       - "--host"
-      - "0.0.0.0"
+      - "{{ lookup('bind_any', application_id) }}"
       - "--port"
       - "{{ SPEECH_PORT }}"
       - "--model"
@@ -41,7 +41,7 @@
     {{ lookup('compose_only', 'container_name', PIPER_CONTAINER) }}
     command:
       - "--host"
-      - "0.0.0.0"
+      - "{{ lookup('bind_any', application_id) }}"
       - "--port"
       - "{{ PIPER_PORT }}"
       - "--model"
