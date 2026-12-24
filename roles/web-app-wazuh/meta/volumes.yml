@@ -1,100 +1,57 @@
 ---
 manager_api_configuration:
   type: volume
-  name: wazuh_manager_api_configuration
+  name: wazuh5_manager_api_configuration
   mounts:
     - service: manager
-      target: /var/ossec/api/configuration
+      target: /var/wazuh-manager/api/configuration
 manager_etc:
   type: volume
-  name: wazuh_manager_etc
+  name: wazuh5_manager_etc
   mounts:
     - service: manager
-      target: /var/ossec/etc
+      target: /etc/wazuh-manager
 manager_logs:
   type: volume
-  name: wazuh_manager_logs
+  name: wazuh5_manager_logs
   mounts:
     - service: manager
-      target: /var/ossec/logs
+      target: /var/wazuh-manager/logs
 manager_queue:
   type: volume
-  name: wazuh_manager_queue
+  name: wazuh5_manager_queue
   mounts:
     - service: manager
-      target: /var/ossec/queue
-manager_vd:
-  type: volume
-  name: wazuh_manager_vd
-  backup: false
-  mounts:
-    - service: manager
-      target: /var/ossec/queue/vd
-manager_vd_updater:
-  type: volume
-  name: wazuh_manager_vd_updater
-  backup: false
-  mounts:
-    - service: manager
-      target: /var/ossec/queue/vd_updater
+      target: /var/wazuh-manager/queue
 manager_var_multigroups:
   type: volume
-  name: wazuh_manager_var_multigroups
+  name: wazuh5_manager_var_multigroups
   backup: false
   mounts:
     - service: manager
-      target: /var/ossec/var/multigroups
-manager_integrations:
+      target: /var/wazuh-manager/var/multigroups
+manager_data:
   type: volume
-  name: wazuh_manager_integrations
+  name: wazuh5_manager_data
+  backup: false
   mounts:
     - service: manager
-      target: /var/ossec/integrations
-manager_active_response:
-  type: volume
-  name: wazuh_manager_active_response
-  mounts:
-    - service: manager
-      target: /var/ossec/active-response/bin
-manager_agentless:
-  type: volume
-  name: wazuh_manager_agentless
-  mounts:
-    - service: manager
-      target: /var/ossec/agentless
-manager_wodles:
-  type: volume
-  name: wazuh_manager_wodles
-  mounts:
-    - service: manager
-      target: /var/ossec/wodles
-manager_filebeat_etc:
-  type: volume
-  name: wazuh_manager_filebeat_etc
-  mounts:
-    - service: manager
-      target: /etc/filebeat
-manager_filebeat_var:
-  type: volume
-  name: wazuh_manager_filebeat_var
-  mounts:
-    - service: manager
-      target: /var/lib/filebeat
+      target: /var/wazuh-manager/data
 indexer_data:
   type: volume
-  name: wazuh_indexer_data
+  name: wazuh5_indexer_data
   mounts:
     - service: indexer
       target: /var/lib/wazuh-indexer
 dashboard_config:
   type: volume
-  name: wazuh_dashboard_config
+  name: wazuh5_dashboard_config
   mounts:
     - service: dashboard
-      target: /usr/share/wazuh-dashboard/data/wazuh/config
+      target: /usr/share/wazuh-dashboard/config
 dashboard_custom:
   type: volume
-  name: wazuh_dashboard_custom
+  name: wazuh5_dashboard_custom
   mounts:
     - service: dashboard
       target: /usr/share/wazuh-dashboard/plugins/wazuh/public/assets/custom
@@ -120,62 +77,34 @@ indexer_entrypoint:
   mounts:
     - service: indexer
       target: *entrypoint_target
-wazuh_manager_conf:
+dashboard_entrypoint:
   type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'wazuh_manager.conf' ] | path_join }}"
-  mode: "0444"
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'dashboard-entrypoint.sh' ] | path_join }}"
+  mode: "0555"
+  mounts:
+    - service: dashboard
+      target: *entrypoint_target
+manager_entrypoint:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'manager-entrypoint.sh' ] | path_join }}"
+  mode: "0555"
   mounts:
     - service: manager
-      target: /wazuh-config-mount/etc/ossec.conf
-wazuh_indexer_yml:
-  type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'wazuh.indexer.yml' ] | path_join }}"
-  mode: "0444"
-  mounts:
-    - service: indexer
-      target: /usr/share/wazuh-indexer/config/opensearch.yml
-internal_users_yml:
-  type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'internal_users.yml' ] | path_join }}"
-  mode: "0444"
-  mounts:
-    - service: indexer
-      target: /usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml
-config_yml:
+      target: *entrypoint_target
+indexer_security_config_yml:
   type: config
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'config.yml' ] | path_join }}"
   mode: "0444"
   mounts:
     - service: indexer
-      target: /usr/share/wazuh-indexer/config/opensearch-security/config.yml
-indexer_roles_yml:
-  type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'roles.yml' ] | path_join }}"
-  mode: "0444"
-  mounts:
-    - service: indexer
-      target: /usr/share/wazuh-indexer/config/opensearch-security/roles.yml
-roles_mapping_yml:
-  type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'roles_mapping.yml' ] | path_join }}"
-  mode: "0444"
-  mounts:
-    - service: indexer
-      target: /usr/share/wazuh-indexer/config/opensearch-security/roles_mapping.yml
+      target: /infinito-security/config.yml
 opensearch_dashboards_yml:
   type: secret
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'opensearch_dashboards.yml' ] | path_join }}"
   mode: "0444"
   mounts:
     - service: dashboard
-      target: /usr/share/wazuh-dashboard/config/opensearch_dashboards.yml
-dashboard_wazuh_yml:
-  type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'wazuh.yml' ] | path_join }}"
-  mode: "0444"
-  mounts:
-    - service: dashboard
-      target: /usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml
+      target: /infinito-config/opensearch_dashboards.yml
 
 wazuh_certs_dir:
   type: bind
@@ -185,45 +114,69 @@ wazuh_certs_dir:
     - service: certs_generator
       target: /certificates/
 # nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
-root_ca_manager_pem:
-  type: bind
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', 'root-ca-manager.pem' ] | path_join }}"
-  read_only: true
-  swarm_safe: false
-  mounts:
-    - service: manager
-      target: /etc/ssl/root-ca.pem
-# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
-manager_filebeat_pem:
-  type: bind
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.manager.name') ~ '.pem' ] | path_join
-    }}"
-  read_only: true
-  swarm_safe: false
-  mounts:
-    - service: manager
-      target: /etc/ssl/filebeat.pem
-# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
-manager_filebeat_key_pem:
-  type: bind
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.manager.name') ~ '-key.pem' ] |
-    path_join }}"
-  read_only: true
-  swarm_safe: false
-  mounts:
-    - service: manager
-      target: /etc/ssl/filebeat.key
-# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
 root_ca_pem:
   type: bind
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', 'root-ca.pem' ] | path_join }}"
   read_only: true
   swarm_safe: false
   mounts:
+    - service: manager
+      target: /etc/wazuh-manager/ca/root-ca.pem
+    - service: manager
+      target: /etc/wazuh-manager/certs/indexer-ca.pem
     - service: indexer
       target: /usr/share/wazuh-indexer/config/certs/root-ca.pem
     - service: dashboard
       target: /usr/share/wazuh-dashboard/certs/root-ca.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+manager_root_ca_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', 'root-ca.pem' ] | path_join }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: manager
+      target: /etc/wazuh-manager/certs/root-ca.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+manager_remoted_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.manager.name') ~ '-remoted.pem' ] |
+    path_join }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: manager
+      target: /etc/wazuh-manager/certs/remoted.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+manager_remoted_key_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.manager.name') ~ '-remoted-key.pem' ]
+    | path_join }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: manager
+      target: /etc/wazuh-manager/certs/remoted-key.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+manager_apid_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.manager.name') ~ '-apid.pem' ] |
+    path_join }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: manager
+      target: /etc/wazuh-manager/certs/apid.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+manager_apid_key_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.manager.name') ~ '-apid-key.pem' ] |
+    path_join }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: manager
+      target: /etc/wazuh-manager/certs/apid-key.pem
 # nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
 indexer_key_pem:
   type: bind
@@ -233,7 +186,7 @@ indexer_key_pem:
   swarm_safe: false
   mounts:
     - service: indexer
-      target: /usr/share/wazuh-indexer/config/certs/wazuh.indexer.key
+      target: /usr/share/wazuh-indexer/config/certs/indexer-key.pem
 # nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
 indexer_cert_pem:
   type: bind
@@ -243,7 +196,7 @@ indexer_cert_pem:
   swarm_safe: false
   mounts:
     - service: indexer
-      target: /usr/share/wazuh-indexer/config/certs/wazuh.indexer.pem
+      target: /usr/share/wazuh-indexer/config/certs/indexer.pem
 # nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
 admin_cert_pem:
   type: bind
@@ -262,3 +215,23 @@ admin_key_pem:
   mounts:
     - service: indexer
       target: /usr/share/wazuh-indexer/config/certs/admin-key.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+dashboard_cert_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.console.name') ~ '.pem' ] | path_join
+    }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: dashboard
+      target: /usr/share/wazuh-dashboard/certs/dashboard.pem
+# nocheck: meta-volume-file-bind-should-be-config  Reason: generated at deploy time by certs_generator in this same stack; placement: manager guarantees the bind source exists on the scheduled node.
+dashboard_key_pem:
+  type: bind
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs', lookup('config', 'web-app-wazuh', 'services.console.name') ~ '-key.pem' ] |
+    path_join }}"
+  read_only: true
+  swarm_safe: false
+  mounts:
+    - service: dashboard
+      target: /usr/share/wazuh-dashboard/certs/dashboard-key.pem

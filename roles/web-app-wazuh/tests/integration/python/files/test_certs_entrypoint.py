@@ -20,15 +20,17 @@ NODES = """nodes:
     - name: wazuh-manager
       ip: wazuh-manager
 """
-INDEXER = "1000:1001"
-MANAGER = "999:998"
+SERVICE_FILES = (
+    "root-ca.pem",
+    "wazuh-indexer.pem",
+    "wazuh-indexer-key.pem",
+    "wazuh-manager.pem",
+    "wazuh-manager-key.pem",
+)
+ADMIN_FILES = ("admin.pem", "admin-key.pem")
 SETTINGS = {
-    "CERT_TOOL_VERSION": "4.14",
-    "WAZUH_MANAGER_NODE": "wazuh-manager",
-    "WAZUH_INDEXER_UID": "1000",
-    "WAZUH_INDEXER_GID": "1001",
-    "WAZUH_MANAGER_UID": "999",
-    "WAZUH_MANAGER_GID": "998",
+    "WAZUH_CERTS_TOOL_URL": "file:///wazuh-certs-tool.sh",
+    "WAZUH_SERVICE_GID": "1001",
 }
 
 
@@ -89,30 +91,25 @@ class TestCertsEntrypoint(unittest.TestCase):
     def downloads(self) -> list[str]:
         return self.log.read_text().splitlines()  # nocheck: cache-read tempdir
 
-    def test_a_container_owns_every_file_it_mounts(self) -> None:
+    def test_the_services_share_every_file_but_the_admin_pair(self) -> None:
         self.generate()
-        mounted = {
-            "root-ca.pem": INDEXER,
-            "admin.pem": INDEXER,
-            "admin-key.pem": INDEXER,
-            "wazuh-indexer.pem": INDEXER,
-            "wazuh-indexer-key.pem": INDEXER,
-            "root-ca-manager.pem": MANAGER,
-            "wazuh-manager.pem": MANAGER,
-            "wazuh-manager-key.pem": MANAGER,
-        }
-        owners = self.written(self.owners)
-        self.assertEqual({name: owners.get(name) for name in mounted}, mounted)
+        self.assertEqual(
+            self.written(self.owners),
+            dict.fromkeys(SERVICE_FILES, "0:1001") | dict.fromkeys(ADMIN_FILES, "0:0"),
+        )
 
-    def test_the_manager_trusts_the_ca_of_the_other_containers(self) -> None:
+    def test_the_key_of_the_ca_never_reaches_the_certificates(self) -> None:
         self.generate()
-        files = self.written(self.certificates)
-        self.assertEqual(files["root-ca-manager.pem"], files["root-ca.pem"])
+        modes = {p.name: p.stat().st_mode & 0o777 for p in self.certificates.iterdir()}
+        self.assertEqual(
+            modes,
+            dict.fromkeys(SERVICE_FILES, 0o640) | dict.fromkeys(ADMIN_FILES, 0o600),
+        )
 
-    def test_only_the_owner_reads_a_file(self) -> None:
+    def test_a_file_the_tool_no_longer_issues_goes_away(self) -> None:
+        (self.certificates / "root-ca-manager.key").write_text("old\n")
         self.generate()
-        modes = {oct(p.stat().st_mode & 0o777) for p in self.certificates.iterdir()}
-        self.assertEqual(modes, {"0o400"})
+        self.assertNotIn("root-ca-manager.key", self.written(self.certificates))
 
     def test_certificates_in_use_survive_a_run_that_cannot_make_new_ones(
         self,

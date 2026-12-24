@@ -31,7 +31,7 @@ else
       -H 'Content-Type: application/json' \
       -d @- \
     | tr -d '\r' \
-    | awk 'tolower($1)=="token:"{print $2; exit}'
+    | awk 'tolower($1)=="token:" && !seen++ {print $2}'
   )"
 fi
 

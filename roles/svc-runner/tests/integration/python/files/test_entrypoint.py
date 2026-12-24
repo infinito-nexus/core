@@ -109,7 +109,7 @@ class TestRunnerEntrypoint(unittest.TestCase):
         self.assertEqual(
             {key: options.get(key) for key in ("--url", "--token", "--name")},
             {
-                "--url": "https://github.com/acme/widgets",
+                "--url": "https://github.com/acme/widgets",  # nocheck: url
                 "--token": TOKEN,
                 "--name": REGISTRATION["RUNNER_NAME"],
             },
