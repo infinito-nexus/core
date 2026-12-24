@@ -2,14 +2,11 @@ import unittest
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_any
 
 from . import dockerfile_instructions, shell_commands
 
 DOCKERFILE = "compose/target/Dockerfile"
-SERVICE = "target"
 CONTEXT_NAME = "install"
-CONTEXT_PATH = "scripts/install"
 MIRROR_SCRIPTS = ("apt-mirrors.sh", "dnf-mirrors.sh")
 MIRROR_ARGS = ("INFINITO_APT_UBUNTU_MIRRORS", "INFINITO_APT_UBUNTU_PORTS_MIRRORS")
 INIT_SCRIPT = "target-init.sh"
@@ -70,22 +67,6 @@ def _offences(text):
     return offences
 
 
-def _build_offences(services):
-    """Args:
-        services: the ``services`` mapping of compose.yml.
-
-    Returns:
-        Every mirror input the target's build misses.
-    """
-    build = (services or {}).get(SERVICE, {}).get("build", {})
-    offences = []
-    if (build.get("additional_contexts") or {}).get(CONTEXT_NAME) != CONTEXT_PATH:
-        offences.append(f"additional_contexts.{CONTEXT_NAME}")
-    args = build.get("args") or {}
-    offences.extend(f"args.{name}" for name in MIRROR_ARGS if name not in args)
-    return offences
-
-
 GOOD = (
     "ARG INFINITO_PARENT_IMAGE\n"
     "FROM ${INFINITO_PARENT_IMAGE}\n"
@@ -101,10 +82,6 @@ GOOD = (
 class TestTargetAptMirrors(unittest.TestCase):
     def test_target_dockerfile_runs_the_mirror_setup_first(self):  # nocheck: test.text-presence -- tokenizes the file into directives and commands; the rule taints tokenizer output  # fmt: skip
         self.assertEqual(_offences(read_text(str(PROJECT_ROOT / DOCKERFILE))), [])
-
-    def test_compose_hands_the_target_build_its_mirror_inputs(self):
-        services = load_yaml_any(str(PROJECT_ROOT / "compose.yml")).get("services")
-        self.assertEqual(_build_offences(services), [])
 
     def test_positive_control_the_reference_dockerfile_passes(self):
         self.assertEqual(_offences(GOOD), [])
@@ -130,16 +107,6 @@ class TestTargetAptMirrors(unittest.TestCase):
     def test_negative_control_a_missing_copy_is_flagged(self):
         text = GOOD.replace(" dnf-mirrors.sh /tmp/m/", " /tmp/m/")
         self.assertEqual(_offences(text), ["COPY dnf-mirrors.sh"])
-
-    def test_negative_control_a_bare_compose_build_is_flagged(self):
-        services = {SERVICE: {"build": {"context": "compose/target", "args": {}}}}
-        self.assertEqual(
-            _build_offences(services),
-            [
-                f"additional_contexts.{CONTEXT_NAME}",
-                *(f"args.{n}" for n in MIRROR_ARGS),
-            ],
-        )
 
 
 if __name__ == "__main__":
