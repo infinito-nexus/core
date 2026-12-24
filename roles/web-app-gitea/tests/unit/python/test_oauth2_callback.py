@@ -136,6 +136,7 @@ def render_env(
         GITEA_LOGIN_REGISTRATION=False,
         GITEA_LOGIN_2FA=False,
         GITEA_LOGIN_2FA_ENFORCED=False,
+        GITEA_ACTIONS_ENABLED=False,
     )
     return dict(
         line.split("=", 1)

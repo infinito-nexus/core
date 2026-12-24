@@ -41,7 +41,7 @@
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📋 List the tokens of the store account"
-  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/workspaces/api.yml"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/api.yml"
   vars:
     gitea_api_method: GET
     gitea_api_path: "/users/{{ GITEA_WORKSPACES_STORE_USERNAME }}/tokens?limit=50"
@@ -50,7 +50,7 @@
     gitea_api_expect: [200]
 
 - name: "🗑 Revoke every store token whose expires_at has passed"
-  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/workspaces/api.yml"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/api.yml"
   vars:
     gitea_api_method: DELETE
     gitea_api_path: "/users/{{ GITEA_WORKSPACES_STORE_USERNAME }}/tokens/{{ gitea_store_token_expired_id }}"

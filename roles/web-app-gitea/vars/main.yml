@@ -53,6 +53,7 @@ GITEA_PATCH_DIR: "patch"
 GITEA_PATCH_FILES:
   - "oauth2/redirect-uri-public-url.patch"
   - "oauth2/account-linking-by-name.patch"
+  - "actions/fork-approval.patch"
 GITEA_PATCH_DIR_HOST_ABS: "{{ [lookup('container', application_id, 'directories.instance'), GITEA_PATCH_DIR] | path_join }}"
 
 GITEA_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.gitea.log_level') }}"
@@ -96,6 +97,50 @@ GITEA_WORKSPACES_ORGANIZATION_BODY:
 GITEA_WORKSPACES_STORE_BODY:
   admin: false
   max_repo_creation: 0
+
+GITEA_ACTIONS_ENABLED: "{{ lookup('config', application_id, 'services.gitea.actions.enabled') | bool }}"
+GITEA_ACTIONS_REGISTRATION_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.actions_registration_token') }}"
+GITEA_ACTIONS_INSTANCE_URL: "{{ lookup('container_url', application_id, 'gitea') }}"
+GITEA_ACTIONS_PROJECT: "gitea-actions"
+GITEA_ACTIONS_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'actions'] | path_join }}"
+GITEA_ACTIONS_RUNNER_SERVICE: "actions-runner"
+GITEA_ACTIONS_ENGINE_SERVICE: "actions-engine"
+GITEA_ACTIONS_EGRESS_SERVICE: "actions-egress"
+GITEA_ACTIONS_RUNTIME: "runsc"
+GITEA_ACTIONS_NETWORK: "actions"
+GITEA_ACTIONS_NETWORK_CONFIG: "{{ lookup('config', application_id, 'services.gitea.actions.network') }}"
+GITEA_ACTIONS_LABELS: "{{ lookup('config', application_id, 'services.gitea.actions.labels') }}"
+GITEA_ACTIONS_TIMEOUT: "{{ lookup('config', application_id, 'services.gitea.actions.timeout') }}"
+GITEA_ACTIONS_DISK: "{{ lookup('config', application_id, 'services.gitea.actions.disk') }}"
+GITEA_ACTIONS_JOB_IMAGE: "{{ lookup('image', application_id, 'actions-job', tag_only=True) }}"
+GITEA_ACTIONS_JOB_ARCHIVE: "{{ GITEA_ACTIONS_JOB_IMAGE | regex_replace('[/:]', '_') }}.tar"
+GITEA_ACTIONS_STATE_FILE: ".runner"
+GITEA_ACTIONS_ENGINE_URL: "tcp://{{ GITEA_ACTIONS_ENGINE_SERVICE }}:{{ lookup('config', application_id, 'services.actions-engine.ports.internal.docker') }}"
+GITEA_ACTIONS_EGRESS_PORT: "{{ lookup('config', application_id, 'services.actions-egress.ports.internal.http') }}"
+GITEA_ACTIONS_EGRESS_URL: "http://{{ GITEA_ACTIONS_EGRESS_SERVICE }}:{{ GITEA_ACTIONS_EGRESS_PORT }}"
+GITEA_ACTIONS_EGRESS_CLOSED: >-
+  {{ (GITEA_ACTIONS_EGRESS_CLOSED_RANGES
+      + (NETWORK_PRIVATE_CIDRS.values() | list)
+      + lookup('role_subnets', NETWORK_ROLE_SUBNET_EXCEPTION_ROLES)
+      + (query('node_hosts') | map('extract', hostvars, ['ansible_facts', 'all_ipv4_addresses']) | flatten)
+      + (query('node_hosts') | map('extract', hostvars, ['ansible_facts', 'all_ipv6_addresses']) | flatten)
+      + (query('node_hosts') | map('extract', hostvars, ['networks', 'internet', 'ip4']) | select | list)
+      + (query('node_hosts') | map('extract', hostvars, ['networks', 'internet', 'ip6']) | select | list))
+     | gitea_outermost_networks }}
+GITEA_ACTIONS_EGRESS_CLOSED_RANGES:
+  - "0.0.0.0/8"
+  - "100.64.0.0/10"
+  - "127.0.0.0/8"
+  - "168.63.129.16/32"
+  - "169.254.0.0/16"
+  - "192.0.0.0/24"
+  - "198.18.0.0/15"
+  - "224.0.0.0/3"
+  - "::/127"
+  - "64:ff9b::/96"
+  - "fc00::/7"
+  - "fe80::/10"
+  - "ff00::/8"
 
 GITEA_MCP_ENABLED: "{{ lookup('config', application_id, 'services.giteamcp.enabled') | bool }}"
 GITEA_MCP_SERVICE_KEY: "{{ lookup('config', application_id, 'mcp.endpoint.service_key') }}"

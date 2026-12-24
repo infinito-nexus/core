@@ -1,0 +1,41 @@
+---
+- name: "🔎 Find the registration of the runner"
+  ansible.builtin.stat:
+    path: "{{ [GITEA_ACTIONS_DIR, 'state', GITEA_ACTIONS_STATE_FILE] | path_join }}"
+  register: gitea_actions_state
+
+- name: "🛑 Stop the runner project of {{ application_id }}"
+  ansible.builtin.command:
+    argv:
+      - container
+      - compose
+      - -p
+      - "{{ GITEA_ACTIONS_PROJECT }}"
+      - down
+      - --volumes
+      - --remove-orphans
+  register: gitea_actions_down
+  changed_when: gitea_actions_down.stderr is search('(Removed|Stopped)')
+
+- name: "🧹 Take the runner out of Gitea"
+  when: gitea_actions_state.stat.exists and gitea_actions_state.stat.size > 0
+  block:
+    - name: "📖 Read the registration of the runner"
+      ansible.builtin.slurp:
+        src: "{{ gitea_actions_state.stat.path }}"
+      register: gitea_actions_registration
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+    - name: "🗑️ Delete the runner from the instance"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/api.yml"
+      vars:
+        gitea_api_method: DELETE
+        gitea_api_path: "/admin/actions/runners/{{ (gitea_actions_registration.content | b64decode | from_json).id }}"
+        gitea_api_body: {}
+        gitea_api_sudo: ""
+        gitea_api_expect: [204, 404]
+
+- name: "🧹 Remove the runner project directory"
+  ansible.builtin.file:
+    path: "{{ GITEA_ACTIONS_DIR }}"
+    state: absent

@@ -1,0 +1,32 @@
+log:
+  level: info
+runner:
+  file: "/data/{{ GITEA_ACTIONS_STATE_FILE }}"
+  capacity: 1
+  timeout: {{ GITEA_ACTIONS_TIMEOUT }}
+  labels:
+    {% for label in GITEA_ACTIONS_LABELS %}
+    - "{{ label }}:docker://{{ GITEA_ACTIONS_JOB_IMAGE }}"
+    {% endfor %}
+  default_image: "{{ GITEA_ACTIONS_JOB_IMAGE }}"
+  node_download: false
+  tool_cache_mode: none
+cache:
+  enabled: false
+container:
+  network: host
+  privileged: false
+  valid_volumes: []
+  docker_host: "-"
+  force_pull: false
+  require_docker: true
+  docker_timeout: 10m
+health_check:
+  enabled: true
+  min_free_disk_space_mb: 1024
+  script: /usr/local/bin/ready.sh
+  interval: 1s
+  timeout: 10s
+metrics:
+  enabled: true
+  addr: "127.0.0.1:{{ lookup('config', application_id, 'services.' ~ GITEA_ACTIONS_RUNNER_SERVICE ~ '.ports.internal.http') }}"
