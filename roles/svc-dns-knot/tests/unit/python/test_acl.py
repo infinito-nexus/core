@@ -5,6 +5,7 @@ import unittest
 
 import jinja2
 
+from tests.utils.templating import bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_VOLUMES, ROLE_FILE_VARS_MAIN
@@ -45,7 +46,11 @@ def render(template=TEMPLATE, primary=True, keys=None, addresses=ADDRESSES, type
         undefined=jinja2.StrictUndefined,
         autoescape=jinja2.select_autoescape(default_for_string=False),
     )
+    environment.globals["query"] = lambda _name, *terms, **options: bind_any(False)(
+        *terms, **options
+    )
     text = environment.from_string(template).render(
+        application_id="svc-dns-knot",
         knot_primary=primary,
         knot_workspace_keys=KEYS if keys is None else keys,
         KNOT_ZONE=ZONE,
