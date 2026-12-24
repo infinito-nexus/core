@@ -42,3 +42,6 @@ the cluster after the join phase.
   the families of the other flavor fails the deploy; a deploy with
   `--migrate` replaces the bridge in place, see the
   [IPv6 guide](../../docs/administration/configuration/ipv6.md#swarm-).
+- **IPv4 control plane:** Nodes join, exchange cluster state and carry overlay
+  traffic over IPv4 in every flavor, because the overlays hold no IPv6 and a
+  joined node cannot move its addresses.
