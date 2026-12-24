@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -346,6 +346,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-discourse:moderator:description"
 msgid "Can moderate topics, posts and users without access to the site settings"
+msgstr ""
+
+msgctxt "rbac:web-app-etherpad:user:description"
+msgid "Can open the start page, create pads and write in every pad of this Etherpad"
 msgstr ""
 
 msgctxt "rbac:web-app-semaphore:operator:description"
@@ -2449,6 +2453,10 @@ msgstr "Haqqında hər masa rolunun əvvəlliyi, giriş hesabı onun faylları a
 msgctxt "role:svc-db-mariadb:description"
 msgid "Shared relational database server for applications needing central SQL storage, run in Docker"
 msgstr "Docker-da işləyir"
+
+msgctxt "role:web-app-etherpad:description"
+msgid "Shared text pages that several people write at the same time in the browser"
+msgstr ""
 
 msgctxt "rbac:web-app-shopware:editor:description"
 msgid "Shopware catalogue and content editor (products, categories, media and shopping experiences through the Editor ACL role)"

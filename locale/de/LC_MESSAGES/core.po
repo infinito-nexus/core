@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -393,6 +393,10 @@ msgstr "Kann die Einstellungen und den Zugriff anderer Benutzer auf jeder erfass
 msgctxt "rbac:web-app-discourse:moderator:description"
 msgid "Can moderate topics, posts and users without access to the site settings"
 msgstr "Kann Themen, Beiträge und Benutzer moderieren, ohne Zugriff auf die Seiteneinstellungen"
+
+msgctxt "rbac:web-app-etherpad:user:description"
+msgid "Can open the start page, create pads and write in every pad of this Etherpad"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-semaphore:operator:description"
@@ -2597,6 +2601,10 @@ msgstr "Gemeinsame Prämisse jeder Desktop-Rolle, das Login-Konto, zu dem seine 
 msgctxt "role:svc-db-mariadb:description"
 msgid "Shared relational database server for applications needing central SQL storage, run in Docker"
 msgstr "Freigegebener relationaler Datenbankserver für Anwendungen, die einen zentralen SQL-Speicher benötigen, ausgeführt in Docker"
+
+msgctxt "role:web-app-etherpad:description"
+msgid "Shared text pages that several people write at the same time in the browser"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-shopware:editor:description"

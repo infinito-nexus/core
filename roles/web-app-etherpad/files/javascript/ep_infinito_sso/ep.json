@@ -1,0 +1,22 @@
+{
+  "parts": [
+    {
+      "name": "sso",
+      "hooks": {
+        "loadSettings": "ep_infinito_sso/index",
+        "preAuthorize": "ep_infinito_sso/index",
+        "authenticate": "ep_infinito_sso/index",
+        "authorize": "ep_infinito_sso/index",
+        "getAuthorId": "ep_infinito_sso/index",
+        "import": "ep_infinito_sso/index",
+        "socketio": "ep_infinito_sso/index",
+        "handleMessage": "ep_infinito_sso/index",
+        "eejsBlock_editbarMenuRight": "ep_infinito_sso/index",
+        "eejsBlock_userlist": "ep_infinito_sso/index",
+        "eejsBlock_indexCustomStyles": "ep_infinito_sso/index",
+        "eejsBlock_indexCustomScripts": "ep_infinito_sso/index",
+        "eejsBlock_indexWrapper": "ep_infinito_sso/index"
+      }
+    }
+  ]
+}

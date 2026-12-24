@@ -1,0 +1,146 @@
+---
+# nocheck: garbage-collector-required  pads are user content and Etherpad keeps no leftovers beside them; the login sessions expire on their own
+# nocheck: seaweedfs-required  Etherpad stores pads in postgres and takes no uploads into object storage
+sso:
+  bond: 1
+  enabled: "{{ 'web-app-keycloak' in group_names }}"
+  shared: "{{ 'web-app-keycloak' in group_names }}"
+  flavor: oauth2
+  header_trust:
+    proxy_secret: sso_proxy_secret
+    switch: "lookup('sso', application_id, 'is_proxy_gated')"
+    files: [files/javascript/ep_infinito_sso/index.js]
+  oauth2:
+    origin:
+      host: etherpad
+      port: "{{ lookup('config', 'web-app-etherpad', 'services.etherpad.ports.internal.http') }}"
+    allowed_groups:
+      - "{{ lookup('rbac_group_path', application_id='web-app-etherpad', role='administrator') }}"
+      - "{{ lookup('rbac_group_path', application_id='web-app-etherpad', role='user') }}"
+    acl:
+      whitelist: "{{ lookup('config', 'web-app-etherpad', 'services.etherpad.guests.paths') if (lookup('config', 'web-app-etherpad', 'services.etherpad.guests.enabled') | bool) else [] }}"
+    restricted_locations:
+      - location: /admin
+        groups:
+          - "{{ lookup('rbac_group_path', application_id='web-app-etherpad', role='administrator') }}"
+    claim_headers: [NAME]
+  profile:
+    languages: [en]
+    overwritten: [name]
+    marker: '#myusernameedit\[data-infinito-sso-locked\]'
+# nocheck: dynamic-flag
+javascript:
+  bond: 1
+  enabled: true
+  shared: true
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+design:
+  bond: 1
+  enabled: "{{ 'web-svc-design' in group_names }}"
+  shared: "{{ 'web-svc-design' in group_names }}"
+# nocheck: dynamic-flag, playwright-service-flag
+# nocheck: email  Etherpad sends no mail of its own
+email:
+  enabled: false
+  shared: false
+# nocheck: shared
+# nocheck: dynamic-flag
+# nocheck: playwright-service-flag  DB engine, no browser-visible surface of its own
+postgres:
+  bond: 1
+  enabled: true
+  shared: "{{ 'svc-db-postgres' in group_names }}"
+# nocheck: playwright-service-flag
+# nocheck: variants-coverage  sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+tor:
+  bond: 0.5
+  enabled: "{{ 'svc-net-tor' in group_names }}"
+  shared: true # nocheck: dynamic-flag
+# nocheck: playwright-service-flag  self-provider
+etherpad:
+  enabled: true
+  shared: true
+  bond: 1
+  guests:
+    enabled: false
+    paths:
+      - /p/
+      - /static/
+      - /socket.io/
+      - /pad-socket-token
+      - /padbootstrap-
+      - /timeSliderBootstrap-
+      - /pluginfw/plugin-definitions.json
+      - /locales
+      - /favicon.ico
+      - /manifest.json
+      - /_extendExpressSessionLifetime
+  healthcheck:
+    flavor: wget
+    path: health
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  image: etherpad/etherpad
+  version: "3.3.30"
+  name: etherpad
+  min_storage: 512MB
+  cpus: "1.0"
+  mem_reservation: 256m
+  mem_limit: 1g
+  pids_limit: 512
+  # nocheck: single-replica  Etherpad holds the open pads and their socket.io rooms in the memory of one process, so writers on two replicas would not see each other
+  replicas: 1
+  ports:
+    internal:
+      http: 9001
+    local:
+      http: 7955
+      sso: 16516
+      sso_onion: 16554
+  run_after:
+    - web-app-keycloak
+    - web-app-matomo
+  lifecycle: alpha
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
+stack:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally (045 decision 3); no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true
