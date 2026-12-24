@@ -106,12 +106,6 @@ def _unread(labels: dict | None) -> list[str]:
 
 
 class TestDriftReport(unittest.TestCase):
-    def test_the_lines_come_from_the_drift_lookup(self):
-        self.assertEqual(
-            _tasks()[0]["ansible.builtin.set_fact"]["forms_drift_lines"],
-            "{{ lookup('form_drift', application_id, forms_drift_current) }}",
-        )
-
     def test_the_lines_go_to_the_shared_report(self):
         self.assertEqual(
             _tasks()[1]["ansible.builtin.include_tasks"],

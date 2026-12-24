@@ -24,17 +24,15 @@ The check walks backwards from each ``test.skip(`` occurrence to the
 nearest enclosing ``if (`` and asserts that condition contains an
 allowed token.
 
-Rule 12 (200-body content check): in every deny-check helper that
-handles ``status === 200`` (under
-``roles/test-e2e-playwright/files/personas/utils/prometheus.js`` and
-``…/matomo.js``), the 200-branch MUST contain BOTH:
+Rule 12 (200-body content check): in every helper under
+``roles/test-e2e-playwright/files/personas/utils/``, a branch taken on
+``status === 200`` or ``probe.status() === 200`` MUST contain BOTH:
 
 * a body read (``await probe.text()`` / ``await probe.body()``), AND
 * a body-content assertion (a ``test()`` of the body / a
   ``.test(body)`` / ``.includes(`` against role-specific markers).
 
-The 200-branch is delimited by the matching closing brace of the
-``if`` / ``else if`` that introduced ``status === 200``.
+The branch ends at its closing brace, without braces at its semicolon.
 """
 
 from __future__ import annotations
@@ -48,10 +46,12 @@ from . import PROJECT_ROOT
 
 PERSONAS_DIR = PROJECT_ROOT / "roles" / "test-e2e-playwright" / "files" / "personas"
 _FLOW_FILES: tuple[str, ...] = ("biber.js", "admin.js", "guest.js")
-_DENY_HELPER_FILES: tuple[str, ...] = ("prometheus.js", "matomo.js")
 
 _TEST_SKIP_RE = re.compile(r"\btest\.skip\s*\(", re.MULTILINE)
-_STATUS_200_RE = re.compile(r"\b(?:status\s*===\s*200|=== 200|status\s*==\s*200)\b")
+_CONDITION = r"(?:[^(){};]|\([^(){};]*\))*"
+_IF_200_RE = re.compile(
+    rf"\bif\s*\({_CONDITION}?\bstatus(?:\(\))?\s*={{2,3}}\s*200\b{_CONDITION}\)\s*"
+)
 
 _ALLOWED_SKIP_GUARDS: tuple[str, ...] = (
     "PERSONA_BIBER_BLOCKED",
@@ -63,10 +63,9 @@ _ALLOWED_SKIP_GUARDS: tuple[str, ...] = (
     "skipUnlessServiceEnabled",
 )
 
-_BODY_READ_RE = re.compile(r"\bawait\s+probe\.(?:text|body)\s*\(\s*\)")
+_BODY_READ_RE = re.compile(r"\bawait\s+\w+\.(?:text|body)\s*\(\s*\)")
 _BODY_ASSERT_RE = re.compile(
-    r"\.test\s*\(\s*body\s*\)|\bbody\.(?:includes|match|search)\s*\(|"
-    r"\bisMatomoLogin\b|\bisPrometheus\b|\bshowsAdminUi\b"
+    r"\.test\s*\(\s*body\s*\)|\bbody\.(?:includes|match|search)\s*\("
 )
 
 
@@ -123,13 +122,34 @@ def _enclosing_if_condition(text: str, idx: int) -> str | None:
     return None
 
 
+def _unproven_200_branches(text: str) -> list[tuple[int, str]]:
+    """
+    Args:
+        text: a persona helper.
+
+    Returns:
+        ``(line, problem)`` of every branch on a status of 200 that takes the
+        page for the expected one without looking at it.
+    """
+    found = []
+    for match in _IF_200_RE.finditer(text):
+        start = match.end()
+        braced = text.startswith("{", start)
+        end = _balanced_block_end(text, start) if braced else text.find(";", start)
+        block = text[start:end]
+        line = text[: match.start()].count("\n") + 1
+        if not _BODY_READ_RE.search(block):
+            found.append((line, "does not read the body with `await probe.text()`"))
+        elif not _BODY_ASSERT_RE.search(block):
+            found.append((line, "asserts no marker with `<re>.test(body)`"))
+    return found
+
+
 class TestPersonaStrictMode(unittest.TestCase):
     def test_persona_skips_only_via_explicit_opt_out(self):  # nocheck: test.text-presence -- policy lint over every persona flow file  # fmt: skip
         offenders: list[str] = []
         for fname in _FLOW_FILES:
             path = PERSONAS_DIR / fname
-            if not path.is_file():
-                continue
             text = read_text(str(path))
             for m in _TEST_SKIP_RE.finditer(text):
                 cond = _enclosing_if_condition(text, m.start())
@@ -162,50 +182,36 @@ class TestPersonaStrictMode(unittest.TestCase):
             )
 
     def test_deny_helpers_validate_body_on_200(self):  # nocheck: test.text-presence -- policy lint over every persona deny helper  # fmt: skip
-        offenders: list[str] = []
-        utils_dir = PERSONAS_DIR / "utils"
-        for fname in _DENY_HELPER_FILES:
-            path = utils_dir / fname
-            if not path.is_file():
-                continue
-            text = read_text(str(path))
-            for m in _STATUS_200_RE.finditer(text):
-                brace_idx = text.find("{", m.end())
-                if brace_idx < 0:
-                    continue
-                end_idx = _balanced_block_end(text, brace_idx)
-                if end_idx is None:
-                    continue
-                block = text[brace_idx + 1 : end_idx]
-                if not _BODY_READ_RE.search(block):
-                    line_no = text[: m.start()].count("\n") + 1
-                    offenders.append(
-                        f"{path.relative_to(PROJECT_ROOT)} line {line_no}: "
-                        f"`status === 200` branch does NOT read the body "
-                        f"(no `await probe.text()` / `await probe.body()`). "
-                        f"A 200-hop is only acceptable "
-                        f"after validating the body matches role-specific "
-                        f"markers."
-                    )
-                    continue
-                if not _BODY_ASSERT_RE.search(block):
-                    line_no = text[: m.start()].count("\n") + 1
-                    offenders.append(
-                        f"{path.relative_to(PROJECT_ROOT)} line {line_no}: "
-                        f"`status === 200` branch reads the body but does "
-                        f"NOT assert role-specific markers (no "
-                        f"`<re>.test(body)` / `body.includes(...)` / "
-                        f"`isMatomoLogin` / `isPrometheus` / `showsAdminUi`). "
-                        f"An unchecked 200 with the "
-                        f"wrong body is a misconfigured proxy / "
-                        f"denial-as-200 surface and MUST fail loudly."
-                    )
+        helpers = sorted((PERSONAS_DIR / "utils").glob("*.js"))
+        self.assertTrue(helpers)
+        offenders = [
+            f"  - {path.relative_to(PROJECT_ROOT)} line {line}: the branch on a "
+            f"status of 200 {problem}"
+            for path in helpers
+            for line, problem in _unproven_200_branches(read_text(str(path)))
+        ]
+        self.assertFalse(
+            offenders,
+            "A 200 with the wrong body is a misconfigured proxy or a page that "
+            "should have been denied, and MUST fail loudly:\n" + "\n".join(offenders),
+        )
 
-        if offenders:
-            self.fail(
-                "Deny-helper 200-body-content violations:\n"
-                + "\n".join(f"  - {o}" for o in offenders)
-            )
+    def test_a_200_nobody_looked_at_is_found(self):
+        unproven = (
+            "if (status === 200) { return true; }\n"
+            "if (ready() && probe.status() === 200) return true;\n"
+            "if (status === 200) { const body = await probe.text(); return true; }\n"
+        )
+        proven = (
+            "if (answer.status() === 200) {\n"
+            "  const body = await answer.text();\n"
+            "  return /Log in/.test(body);\n"
+            "}\n"
+            "const page = answer.status() === 200 ? await answer.text() : null;\n"
+        )
+        self.assertEqual(
+            [1, 2, 3], [line for line, _ in _unproven_200_branches(unproven + proven)]
+        )
 
 
 if __name__ == "__main__":  # pragma: no cover
