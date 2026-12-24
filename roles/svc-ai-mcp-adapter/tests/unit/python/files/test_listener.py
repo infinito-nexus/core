@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import ipaddress
 import socket
 import threading
 import unittest
@@ -49,6 +50,13 @@ class TestServer(unittest.TestCase):
         port = server.server_address[1]
         self.assertEqual(self._status(f"http://127.0.0.1:{port}/"), 204)
 
+    def test_an_empty_address_binds_every_ipv4_address(self):
+        server = self._serve("")
+        self.assertEqual(server.socket.family, socket.AF_INET)
+        self.assertEqual(server.server_address[0], str(ipaddress.IPv4Address(0)))
+        port = server.server_address[1]
+        self.assertEqual(self._status(f"http://127.0.0.1:{port}/"), 204)
+
     def test_an_ipv6_address_serves_both_families(self):
         try:
             server = self._serve("::")
@@ -78,10 +86,19 @@ class TestServe(unittest.TestCase):
         server.assert_called_once_with("::", 8080, _Ok)
         server.return_value.serve_forever.assert_called_once_with()
 
-    def test_serve_refuses_a_missing_bind_address(self):
+    def test_serve_binds_every_ipv4_address_without_a_named_one(self):
         module = load()
         with (
             mock.patch.dict("os.environ", {"ADAPTER_PORT": "8080"}, clear=True),
+            mock.patch.object(module, "Server") as server,
+        ):
+            module.serve(_Ok)
+        server.assert_called_once_with("", 8080, _Ok)
+
+    def test_serve_refuses_a_missing_port(self):
+        module = load()
+        with (
+            mock.patch.dict("os.environ", {}, clear=True),
             mock.patch.object(module, "Server") as server,
             self.assertRaises(KeyError),
         ):
