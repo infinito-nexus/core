@@ -108,6 +108,20 @@ credentials it holds.
 With SSO disabled the role uses the Internal directory and the bot's derived
 account password.
 
+### First sign-in
+
+At a first sign-in Stalwart creates the account and every group of the token that it does not hold yet.
+The WebUI sends several requests at once, and a browser can hang up in the middle.
+Stalwart can then remember an address as unknown although it has just been created, and refuse the account.
+With SSO enabled the role limits this in two ways (`tasks/06_oidc.yml`):
+
+- It creates the role groups that the inventory grants its accounts (`STALWART_ROLE_GROUPS`), so their first sign-in normally has no address to create.
+- It lets Stalwart forget an unknown address within about a second (`STALWART_CACHE_SETTINGS`).
+  Everybody else, whose account or group Stalwart creates at the first sign-in, may see the login page once more and signs in again.
+
+The same setting covers unknown domains, missing DNS records and links or pictures the spam filter could not fetch, so Stalwart asks for them again after about a second.
+Groups and setting stay in Stalwart when SSO is turned off.
+
 ### Login methods
 
 `services.stalwart.login.method` declares `sso`, `native` and `2fa`:
