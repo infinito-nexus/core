@@ -39,7 +39,6 @@
       ADAPTER_CONTRACT: {{ QDRANT_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       {{ adapter_clients() }}
       ADAPTER_PORT: "{{ QDRANT_MCP_PORT }}"
-      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_AUTH_FORMAT: "{key}"
       ADAPTER_UPSTREAM_AUTH_HEADER: api-key
     expose:
