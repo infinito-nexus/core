@@ -10,7 +10,7 @@ from utils.cache.yaml import load_yaml_any
 if TYPE_CHECKING:
     from pathlib import Path
 
-KINDS = ("security", "redeploy", "bind")
+KINDS = ("security", "redeploy", "comment")
 KEYS = {"kind", "path", "line", "reason"}
 
 
