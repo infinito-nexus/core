@@ -1474,10 +1474,11 @@ exports.register = function (shared) {
 
     test("workspace egress: only the listed targets answer", async ({ browser }) => {
       requireWorkspaces("2");
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       const listed = `${address}:${SSH_PORT}`;
-      await withWorkspace(shared, browser, LABEL, listed, async (fixture) => {
+      await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
+        await applied(fixture.page, await operations(fixture.page), fixture.workspace, pickedCore(), listed);
         const verdicts = await egressVerdicts(fixture, [`proxy:listed=${listed}`, `proxy:unlisted=${UNLISTED_PUBLIC}`]);
         expect(verdicts["proxy-listed"], `${LABEL}: the listed target ${listed} must answer through the proxy`).toBe("allowed 200");
         expect(verdicts["proxy-unlisted"], `${LABEL}: the proxy itself must refuse the unlisted ${UNLISTED_PUBLIC}`).toBe("refused 403");

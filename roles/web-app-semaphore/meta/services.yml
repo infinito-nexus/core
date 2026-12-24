@@ -392,6 +392,7 @@ export-runner:
 egress:
   image: ubuntu
   version: "24.04"
+  follow: latest
   custom: semaphore_egress
   stack_host: true
   name: semaphore-egress

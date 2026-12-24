@@ -62,11 +62,12 @@ def load(path, name):
     return module
 
 
-def render(name, targets, platform=PLATFORM):
+def render(name, targets, platform=PLATFORM, closed=None):
     """Args:
     name: ``squid.conf`` or ``hosts``.
     targets: the pinned targets.
     platform: the platform services the proxy lets through.
+    closed: the addresses the proxy never lets through, ``CLOSED`` when None.
 
     Returns:
         The rendered file.
@@ -75,7 +76,7 @@ def render(name, targets, platform=PLATFORM):
     return environment.from_string(read_text(str(TEMPLATES / f"{name}.j2"))).render(
         semaphore_workspace_platform=platform,
         semaphore_workspace_targets=targets,
-        semaphore_workspace_closed=CLOSED,
+        semaphore_workspace_closed=CLOSED if closed is None else closed,
         SEMAPHORE_EGRESS_HOSTS_FILE=HOSTS_FILE,
         SEMAPHORE_EGRESS_TLS_CERT=EGRESS_VARIABLES["SEMAPHORE_EGRESS_TLS_CERT"],
         SEMAPHORE_EGRESS_TLS_KEY=EGRESS_VARIABLES["SEMAPHORE_EGRESS_TLS_KEY"],
@@ -416,6 +417,19 @@ def connect_pairs(config, method="CONNECT"):
     ]
 
 
+def named_lines(config, keyword):
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+        keyword: a directive whose first value is a name, such as ``acl``.
+
+    Returns:
+        ``{name: the fields after it}`` of every line of that directive.
+    """
+    lines = (line.split() for line in config.splitlines())
+    return {fields[1]: fields[2:] for fields in lines if fields[:1] == [keyword]}
+
+
 def admits_reverse_name(config, host, port):
     """
     Args:
@@ -429,7 +443,7 @@ def admits_reverse_name(config, host, port):
         owner of the address chooses that name.
     """
     lines = [line.split() for line in config.splitlines()]
-    acls = {fields[1]: fields[2:] for fields in lines if fields[:1] == ["acl"]}
+    acls = named_lines(config, "acl")
 
     def matches(name):
         kind, *values = acls[name]
@@ -469,6 +483,82 @@ def order_findings(config):
     return findings
 
 
+def port_findings(config):
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+
+    Returns:
+        Every ``ssl-bump`` port a runner reaches: Squid answers a ``CONNECT``
+        its ``http_access`` rules deny with ``200`` there.
+    """
+    return [
+        f"http_port {line.split()[1]} answers a refused CONNECT with 200"
+        for line in config.splitlines()
+        if line.startswith("http_port ")
+        and "ssl-bump" in line.split()
+        and not line.split()[1].startswith("127.0.0.1:")
+    ]
+
+
+def peer_findings(config):
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+
+    Returns:
+        Every peer on a port of the same Squid that is probed only once: Squid
+        probes before it listens, so it is dead until a first tunnel failed.
+    """
+    tries = re.search(r"(?m)^connect_retries (\d+)$", config)
+    if tries and int(tries[1]) > 1:
+        return []
+    ports = named_lines(config, "http_port")
+    return [
+        f"cache_peer {host}:{port} is dead until a tunnel failed"
+        for host, (_, port, *_) in named_lines(config, "cache_peer").items()
+        if f"{host}:{port}" in ports
+    ]
+
+
+def reads_client_hello(config, host, port):
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+        host: the host of the ``CONNECT`` request a runner sends.
+        port: its port.
+
+    Returns:
+        Whether Squid hands the tunnel to its inner ``ssl-bump`` port, which
+        takes a ``cache_peer_access`` and a ``never_direct`` rule: without the
+        first the peer is no way out, without the second Squid goes direct.
+    """
+    lines = [line.split() for line in config.splitlines()]
+    acls = named_lines(config, "acl")
+
+    def matches(reference):
+        name = reference.removeprefix("!")
+        kind, *values = acls[name]
+        hit = {
+            "method": "CONNECT" in values,
+            "myportname": False,
+            "dstdomain": host in values,
+            "port": str(port) in values,
+        }[kind]
+        return hit != reference.startswith("!")
+
+    def allowed(prefix):
+        return any(
+            all(matches(reference) for reference in fields[len(prefix) :])
+            for fields in lines
+            if fields[: len(prefix)] == prefix
+        )
+
+    return allowed(["cache_peer_access", "sni_check", "allow"]) and allowed(
+        ["never_direct", "allow"]
+    )
+
+
 def bump_action(config, host, port, sni):
     """
     Args:
@@ -479,8 +569,9 @@ def bump_action(config, host, port, sni):
             for a client hello without one or a protocol that sends none.
 
     Returns:
-        What the ``ssl_bump`` rules do with the tunnel, ``splice`` or
-        ``terminate``: the first matching rule of step 1, after a ``peek``
+        What Squid does with the tunnel, ``splice`` or ``terminate``: a
+        tunnel the inner port never sees is spliced, for the others counts
+        the first matching ``ssl_bump`` rule of step 1, after a ``peek``
         the first matching rule of step 2. Where no rule matches Squid
         splices, as it does without any ``ssl_bump`` rule. ``ssl::server_name``
         falls back to the ``CONNECT`` host before step 2 and wherever the
@@ -489,18 +580,11 @@ def bump_action(config, host, port, sni):
         ``SEMAPHORE_EGRESS_SNI_HELPER`` matches only from step 2 on and only
         for a client hello that names a server.
     """
-    lines = config.splitlines()
-    acls = {
-        fields[1]: fields[2:]
-        for fields in (line.split() for line in lines)
-        if fields[:1] == ["acl"]
-    }
-    helpers = {
-        fields[1]: fields[2:]
-        for fields in (line.split() for line in lines)
-        if fields[:1] == ["external_acl_type"]
-    }
-    rules = [line.split()[1:] for line in lines if line.startswith("ssl_bump ")]
+    if not reads_client_hello(config, host, port):
+        return "splice"
+    acls = named_lines(config, "acl")
+    helpers = named_lines(config, "external_acl_type")
+    rules = [rule.split() for rule in re.findall(r"(?m)^ssl_bump (.+)$", config)]
 
     def matches(reference, step):
         name = reference.removeprefix("!")
@@ -587,17 +671,10 @@ def image_findings(dockerfile, config):
             written["tls-key"] = command[command.index("-keyout") + 1]
         if "sni_sent.sh" in command:
             written["external_acl_type"] = command[command.index("sni_sent.sh") + 1]
-    lines = config.splitlines()
-    port_line = next(line for line in lines if line.startswith("http_port "))
+    port_line = re.search(r"(?m)^http_port .* ssl-bump .*$", config)[0]
     options = dict(field.split("=", 1) for field in port_line.split() if "=" in field)
-    options["external_acl_type"] = next(
-        (
-            line.split()[-1]
-            for line in lines
-            if line.startswith("external_acl_type sni_sent ")
-        ),
-        None,
-    )
+    helper = named_lines(config, "external_acl_type").get("sni_sent")
+    options["external_acl_type"] = helper[-1] if helper else None
     build_args = EGRESS_VARIABLES["SEMAPHORE_EGRESS_BUILD_ARGS"]
     environment = Environment(autoescape=select_autoescape(default_for_string=False))
     for option in ("tls-cert", "tls-key", "external_acl_type"):
@@ -930,12 +1007,56 @@ class TestWorkspaceEgress(unittest.TestCase):
 
     def test_negative_control_a_peeked_ssh_tunnel_is_reported(self):
         config = render("squid.conf", [])
-        planted = config.replace("ssl_bump splice step1\n", "")
+        last = "cache_peer_access sni_check deny all"
+        planted = config.replace(
+            last,
+            "\n".join(
+                [
+                    f"{rule} allow !sni_port CONNECT platform_3_host platform_3_port"
+                    for rule in ("cache_peer_access sni_check", "never_direct")
+                ]
+                + [last]
+            ),
+        )
         self.assertNotEqual(planted, config)
         self.assertEqual(
             sni_findings(planted, PLATFORM),
             ["git.example.org:2201 is not spliced unread"],
         )
+
+    def test_no_port_the_runners_reach_reads_tls(self):
+        config = render("squid.conf", self.pin(PUBLIC))
+        self.assertEqual(port_findings(config) + peer_findings(config), [])
+
+    def test_negative_control_a_front_port_that_reads_tls_is_reported(self):
+        config = render("squid.conf", [])
+        planted = re.sub(r"(?m)^(http_port \d+)$", r"\1 ssl-bump", config)
+        self.assertNotEqual(planted, config)
+        self.assertTrue(port_findings(planted))
+
+    def test_negative_control_an_inner_port_probed_only_once_is_reported(self):
+        config = render("squid.conf", [])
+        planted = re.sub(r"(?m)^connect_retries .*\n", "", config)
+        self.assertNotEqual(planted, config)
+        self.assertTrue(peer_findings(planted))
+
+    def test_negative_control_a_tls_pair_that_skips_the_inner_port_is_reported(self):
+        config = render("squid.conf", [])
+        for rule in ("cache_peer_access sni_check allow", "never_direct allow"):
+            with self.subTest(rule):
+                planted = "\n".join(
+                    line
+                    for line in config.splitlines()
+                    if not (line.startswith(rule) and "platform_1_" in line)
+                )
+                self.assertNotEqual(planted, config)
+                self.assertEqual(
+                    sni_findings(planted, PLATFORM),
+                    [
+                        f"semaphore.example.org:443 lets the SNI {sni} through"
+                        for sni in (None, SERVED_ELSEWHERE, "git.example.org")
+                    ],
+                )
 
     def test_squid_reads_the_certificate_the_image_build_writes(self):
         dockerfile = read_text(str(EGRESS_DOCKERFILE))

@@ -67,7 +67,10 @@ services:
         {{ build_arg }}: "{{ build_value }}"
         {% endfor %}
     {{ lookup('compose_restart', node_local=True) }}
-    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
+    labels:
+      infinito.semaphore-egress.config-sha256: "{{ (lookup('template', 'roles/web-app-semaphore/templates/workspace/squid.conf.j2', template_vars={'semaphore_workspace_closed': SEMAPHORE_WORKSPACE_CLOSED}) ~ lookup('template', 'roles/web-app-semaphore/templates/workspace/hosts.j2')) | hash('sha256') }}"
+      {{ DOCKER_LOG_LABEL }}: {{ application_id | to_json }}
+    {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2', template_vars={'logging_labels_declared': true}) | indent(4) }}
     init: true
     read_only: true
     cap_drop:
