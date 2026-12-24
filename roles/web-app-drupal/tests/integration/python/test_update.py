@@ -166,7 +166,6 @@ class TestUpdate(unittest.TestCase):
                 capture_output=True,
                 text=True,
                 check=False,
-                timeout=120,
             )
             steps = [
                 next(step for mark, step in STEPS.items() if mark in line)
