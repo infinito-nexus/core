@@ -447,9 +447,10 @@ belong to the entry's group, and the entry's `cancel-in-progress` reaches them.
 one, so a run whose only live job is theirs stays outside the entry's group and
 waits for the fallback.
 
-The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on every
-matrix axis: `mode`, `network`, `distro`, `filesystem`, `apps` and `variant`.
-The workspace, agents-local and agents-saas jobs hold the same kind of group on
+The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on
+`matrix.artifact`, the name `artifact_slug` in `utils/github/variant/label.py`
+builds from every matrix axis that tells two deployments apart, so two rows of
+one run never wait for each other. The workspace, agents-local and agents-saas jobs hold the same kind of group on
 their own axes. Each key ends in a scope that the repository variable
 `CI_CONCURRENCY_SCOPE` sets: by default the pull request number, else the ref,
 so an identical deployment from another run of the same pull request or branch

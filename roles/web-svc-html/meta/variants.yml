@@ -8,6 +8,9 @@
     docs:
       enabled: false
       shared: false
+    dashboard:
+      enabled: true
+      shared: true
     matomo:
       enabled: true
       shared: true
@@ -23,6 +26,9 @@
     docs:
       enabled: true
       shared: true
+    dashboard:
+      enabled: false
+      shared: false
     matomo:
       enabled: false
       shared: false
