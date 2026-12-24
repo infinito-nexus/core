@@ -129,6 +129,12 @@ Keycloak 26.8.2 answers `401` to an admin REST API call whose token lacks the bu
 
 Every run writes the valid redirect URIs, the valid post logout redirect URIs and the web origins of the deployment's client, which `meta/forms.yml` declares as the enforced fields of the `client` form. In the admin console the shared lock renderer of [sys-front-inj-javascript](../sys-front-inj-javascript/README.md) renders them read-only while the page edits that client: each control shows the inventory path of its value as its hover title, one banner lists the fields, and a double-click with a confirmation unlocks a field until the page turns to another client. Every other client, the built-in ones and those an admin creates, stays editable. The inline loader fetches the renderer from `/infinito/field-lock.<sha1>.js` only on pages under `/admin/`, so the login and account pages carry none of it.
 
+## Logout Panel
+
+The logout panel is the script that adds "Log out everywhere" and the live status of each application to Keycloak's logout page. The page loads it from `/infinito/logout-panel.<sha1>.js` ([panel.conf.j2](templates/nginx/logout/panel.conf.j2)) instead of carrying it inline. The panel holds the texts of every language, which every other Keycloak page would carry for nothing. The hash in the name changes with the content, so a browser may keep the file without asking again.
+
+On a server with two networks the vhost also serves `/infinito/logout-return/<network>` and `/infinito/logout-return/dashboard/<network>` ([return.conf.j2](templates/nginx/logout/return.conf.j2)). A logout that starts on an onion page returns over them, so that Keycloak's logout page names no onion address. Both prefixes stand in the valid post logout redirect URIs. [network_modes.md](../../docs/contributing/design/network_modes.md#logout-across-networks) describes the way.
+
 ## Usage Client
 
 `services.keycloak.usage_client.enabled` in [services.yml](meta/services.yml) ships `false`; variant 0 turns it on. Switched on, it adds the confidential client `usage` to the application realm; `KEYCLOAK_USAGE_CLIENT_ID` in [vars/main.yml](vars/main.yml) is its only definition. A deploy on an existing realm creates the client and converges its service account ([18_usage_client](tasks/update/18_usage_client/enabled.yml)); a deploy with the switch off deletes it together with its service account.

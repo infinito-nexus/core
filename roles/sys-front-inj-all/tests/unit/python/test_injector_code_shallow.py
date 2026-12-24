@@ -27,10 +27,6 @@ BASE_URL = {
         CLEARNET: f"https://matomo.{DOMAIN}/",
         TOR: f"http://matomo.{ONION}/",
     },
-    "web-svc-logout": {
-        CLEARNET: f"https://logout.{DOMAIN}/",
-        TOR: f"http://logout.{ONION}/",
-    },
     "web-app-dashboard": {
         CLEARNET: f"https://dash.{DOMAIN}/",
         TOR: f"http://dash.{ONION}/",
@@ -44,6 +40,7 @@ INJECTORS = {
 OIDC = {
     "CLIENT": {
         "LOGOUT_URL": "https://auth.example/realms/x/protocol/openid-connect/logout",
+        "LOGOUT_RETURN_URL": "https://auth.example/infinito/logout-return/",
         "ID": "infinito",
     }
 }
@@ -81,6 +78,7 @@ def _config(variables, application_id, key, default):
 STUBS = {
     "tls": _tls,
     "domain": lambda variables, application_id: variables["_canonical"],
+    "logout_networks": lambda variables, application_id: ["tor"],
     "config": _config,
 }
 
