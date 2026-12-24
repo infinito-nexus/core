@@ -54,7 +54,7 @@ test("wazuh dashboard: script-src-elem unsafe-inline and worker-src blob: are de
     shared.env.adminPassword,
   );
 
-  const response = await gotoOnion(page, `${shared.env.appBaseUrl}/app/home`);
+  const response = await gotoOnion(page, `${shared.env.appBaseUrl}/app/wz-home`);
   expect(response, "Expected Wazuh dashboard home response").toBeTruthy();
   expect(
     response.status(),

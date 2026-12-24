@@ -8,6 +8,9 @@ primary domain.
 ``enabled: false`` on the same binding takes the application out of the
 dashboard: no card and no Apps menu entry, and the tile-reachability targets
 and the CSP frame-ancestors already follow the same flag.
+
+Only a ``web-app-*`` role has a card. Any other ``web-*`` role enables the
+binding to let the dashboard embed its pages, and gets no card for it.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from ansible.errors import AnsibleError
 from ansible.module_utils.parsing.convert_bool import boolean
 
 DASHBOARD_SERVICE = "dashboard"
+CARD_ROLE_PREFIX = "web-app-"
 CARD_TARGET_KEY = "card"
 ENABLED_KEY = "enabled"
 ENABLED_PATH = f"services.{DASHBOARD_SERVICE}.{ENABLED_KEY}"

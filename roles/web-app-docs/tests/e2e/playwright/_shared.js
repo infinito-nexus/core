@@ -1,4 +1,4 @@
-const { expect } = require("@playwright/test");
+const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const {
   normalizeBaseUrl,
@@ -9,14 +9,36 @@ const appBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL,
 const canonicalDomain = requireDotenvValue(process.env.CANONICAL_DOMAIN, "CANONICAL_DOMAIN");
 const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 
-async function fetchVersions(request) {
+const FIRST_CLONE_MS = 900_000;
+
+async function readVersions(request) {
   const response = await request.get(`${appBaseUrl}/api/versions`, { timeout: resolveTimeout(30_000) });
   expect(response.status(), "Expected the versions api to answer").toBe(200);
   return response.json();
 }
 
+async function fetchVersions(request) {
+  const budget = resolveTimeout(FIRST_CLONE_MS);
+  test.setTimeout(test.info().timeout + budget); // the first clone of the documented repository
+  let versions = [];
+  await expect
+    .poll(
+      async () => {
+        versions = await readVersions(request);
+        return versions[0].phase;
+      },
+      {
+        message: "Expected the first clone of the documented repository to end",
+        timeout: budget,
+        intervals: [5_000],
+      },
+    )
+    .not.toBe("fetching");
+  return versions;
+}
+
 async function versionState(request, name) {
-  const version = (await fetchVersions(request)).find((candidate) => candidate.name === name);
+  const version = (await readVersions(request)).find((candidate) => candidate.name === name);
   return version ? version.state : "unknown";
 }
 

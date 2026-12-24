@@ -339,7 +339,9 @@ class _ClientEnvRender:
     def test_the_flag_resolves_to_a_boolean(self) -> None:
         for mode, rendered in self.rendered.items():
             with self.subTest(mode=mode):
-                self.assertIn(_entries(rendered)["MCP_TEST_ENABLED"], ("true", "false"))
+                self.assertIn(
+                    _entries(rendered)["MCP_CLIENT_ENABLED"], ("true", "false")
+                )
 
 
 def _register(base: type, name: str, **attributes: object) -> None:
