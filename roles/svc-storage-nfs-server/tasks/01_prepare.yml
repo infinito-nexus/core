@@ -55,7 +55,10 @@
   ansible.builtin.set_fact:
     svc_storage_nfs_server_allowed_ips: >-
       {{
-        ((groups['svc-swarm-node']
+        (groups['svc-swarm-node']
+         | default([inventory_hostname], true)
+         | swarm_peer_ipv6(hostvars, NETWORK_IPV6_ACTIVE | bool))
+        + ((groups['svc-swarm-node']
           | default([])
           | map('extract', hostvars, ['ansible_facts', 'default_ipv4', 'address'])
           | select('defined')
