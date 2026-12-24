@@ -3,4 +3,6 @@ meshes: []
 local:
   index: 62
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/taigaio/taiga-docker/issues/165
+  pr: https://github.com/taigaio/taiga-back/pull/280
