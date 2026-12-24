@@ -316,6 +316,36 @@ class TestNetworkSurface(_RoleTree):
         self.assertTrue(has_network_surface(self.role))
         self.assertEqual(audit_role(self.role).state, UNDECLARED)
 
+    def test_a_javascript_bind_event_helper_or_svg_path_is_no_surface(self):
+        for name in ("shared.js", "globe.mjs", "tool.cjs", "design.js.j2"):
+            self.write(
+                f"files/{name}",
+                "function bind() {\n"
+                "this.#listen();\n"
+                "this.listen();\n"
+                "const write = process.stdout.write.bind(process.stdout);\n"
+                'const ICON = ["M8 7.2a.8.8 0 1 0 0 1.6.8.8 0 1 0 0-1.6Z"];\n',
+            )
+        self.assertFalse(has_network_surface(self.role))
+        self.assertEqual(audit_role(self.role).state, NO_SURFACE)
+
+    def test_a_javascript_server_or_address_is_a_surface(self):
+        for index, line in enumerate(
+            (
+                "server.listen(8080);\n",
+                "server.listen(\n  PORT,\n);\n",
+                'const socket = require("dgram").createSocket("udp4");\n',
+                'const HOST = "0.0.0.0";\n',
+                'const API = "http://10.0.0.5:8080";\n',
+            )
+        ):
+            with self.subTest(line=line):
+                name = f"files/server-{index}.js"
+                self.write(name, line)
+                self.assertTrue(has_network_surface(self.role))
+                self.assertEqual(audit_role(self.role).state, UNDECLARED)
+                (self.role / name).unlink()
+
 
 class TestAuditRole(_RoleTree):
     def test_a_declared_role_reports_its_state_and_findings(self):
