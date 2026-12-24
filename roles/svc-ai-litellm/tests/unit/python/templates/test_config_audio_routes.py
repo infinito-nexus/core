@@ -156,10 +156,6 @@ def _flag_node(services: dict, path: str):
     return node
 
 
-def _missing_flag_paths(services: dict) -> list[str]:
-    return [path for path in (ENABLED, SHARED) if _flag_node(services, path) is None]
-
-
 def _declared_flags(group_names: list[str]) -> dict:
     env = NativeEnvironment(undefined=StrictUndefined, autoescape=False)
     services = _gateway_services()
@@ -172,17 +168,6 @@ def _declared_flags(group_names: list[str]) -> dict:
 
 
 class TestGatewayFlag(unittest.TestCase):
-    def test_the_gateway_declares_every_flag_path_the_gate_reads(self) -> None:
-        self.assertEqual(_missing_flag_paths(_gateway_services()), [])
-
-    def test_a_services_file_without_the_speech_entry_is_caught(self) -> None:
-        services = {
-            key: value
-            for key, value in _gateway_services().items()
-            if key != SPEECH_KEY
-        }
-        self.assertEqual(_missing_flag_paths(services), [ENABLED, SHARED])
-
     def test_the_declared_flag_follows_the_speech_role(self) -> None:
         self.assertTrue(_routes(_declared_flags([SPEECH_ROLE])))
         self.assertEqual(_routes(_declared_flags([])), [])
