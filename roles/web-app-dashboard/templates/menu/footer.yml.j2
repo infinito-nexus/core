@@ -9,7 +9,7 @@
       icon:
         class: fas fa-book
       url: {{ lookup('tls', 'web-app-docs', 'url.base') }}
-      iframe: {{ lookup('config','web-app-docs', 'services.dashboard.enabled') }}
+      iframe: {{ lookup('menu_frame', 'web-app-docs', lookup('tls', 'web-app-docs', 'url.base')) }}
 
 {% endif %}
 
@@ -20,7 +20,7 @@
       icon:
         class: "fas fa-chalkboard-teacher"
       url: {{ lookup('tls', 'web-app-navigator', 'url.base') }}
-      iframe: {{ lookup('config','web-app-navigator', 'services.dashboard.enabled') }}
+      iframe: {{ lookup('menu_frame', 'web-app-navigator', lookup('tls', 'web-app-navigator', 'url.base')) }}
 
 {% endif %}
     - name: Solutions
