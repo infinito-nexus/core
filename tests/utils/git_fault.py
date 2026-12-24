@@ -26,7 +26,7 @@ kinds = ("ls-remote", "clone", "fetch", "--dry-run")
 call = " ".join(arg for arg in sys.argv[1:] if arg in kinds)
 if call and "--get-url" not in sys.argv and (call not in seen or {permanent}):
     faults.write_text("\\n".join([*seen, call]))
-    sys.exit("fatal: unable to access 'https://github.com/x/y/': {message}")
+    sys.exit("fatal: unable to access 'https://git.example.com/x/y/': {message}")
 os.execv({git!r}, ["git", *sys.argv[1:]])
 """
 TIMED_OUT = "Connection timed out after 300048 milliseconds"

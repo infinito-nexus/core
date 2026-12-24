@@ -99,7 +99,7 @@ class SysUtilGitPullTests(unittest.TestCase):
         timed_out = sut.RunResult(
             128,
             "",
-            "fatal: unable to access 'https://github.com/x/y/': "
+            "fatal: unable to access 'https://git.example.com/x/y/': "
             "Connection timed out after 300048 milliseconds",
         )
         with (
