@@ -20,6 +20,7 @@ const base = shared.env.appBaseUrl;
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 const MODES = ["light", "dark"];
+const HOME = "/app/wz-home";
 const HEADER = ".euiHeader.primaryHeader";
 const MARK = ".header__homeLoaderNavButton img";
 const SUBMIT = "[data-test-subj='submit']";
@@ -101,23 +102,22 @@ function loginViews() {
 function appViews() {
   const app = (name, path, ready) => ({ name, url: `${base}${path}`, prepare: shown(ready) });
   return [
-    app("home", "/app/home#/", "text=Manage your data"),
-    { name: "navigation", url: `${base}/app/home?view=navigation#/`, prepare: opened("text=Manage your data", "[data-test-subj='toggleNavButton']", ".euiCollapsibleNav") },
-    { name: "user-menu", url: `${base}/app/home?view=user-menu#/`, prepare: opened("text=Manage your data", `${HEADER} .euiAvatar--user`, ".euiPopover__panel") },
-    { name: "help-menu", url: `${base}/app/home?view=help-menu#/`, prepare: opened("text=Manage your data", "[data-test-subj='helpMenuButton']", ".euiPopover__panel") },
+    { name: "navigation", url: `${base}${HOME}?view=navigation`, prepare: opened(HEADER, "[data-test-subj='toggleNavButton']", ".euiCollapsibleNav") },
+    { name: "user-menu", url: `${base}${HOME}?view=user-menu`, prepare: opened(HEADER, `${HEADER} .euiAvatar--user`, ".euiPopover__panel") },
+    { name: "help-menu", url: `${base}${HOME}?view=help-menu`, prepare: opened(HEADER, "[data-test-subj='helpMenuButton']", ".euiPopover__panel") },
     app("endpoints", "/app/endpoints-summary", DEPLOY),
-    app("overview", "/app/wz-home", DEPLOY),
+    app("overview", HOME, DEPLOY),
     app("endpoint-groups", "/app/endpoint-groups", ".euiTableRow:has-text('default')"),
     app("rules", "/app/rules", "text=Rules (4,"),
     app("decoders", "/app/decoders", "text=Decoders (1,"),
     app("cdb-lists", "/app/cdb-lists", ".euiTableRow:has-text('audit-keys')"),
-    app("server-status", "/app/server-status", "text=wazuh-analysisd"),
+    app("server-status", "/app/server-status", "text=wazuh-manager-analysisd"),
     app("statistics", "/app/statistics", "text=Listener Engine"),
     app("threat-hunting", "/app/threat-hunting", "text=Generate report"),
     app("mitre-attack", "/app/mitre-attack", "text=Framework"),
     app("vulnerability-detection", "/app/vulnerability-detection", "text=Inventory"),
     app("ruleset-test", "/app/ruleset-test", "text=Clear session"),
-    app("wazuh-security", "/app/security", ".euiTableRow:has-text('wazuh-wui') .euiBadge"),
+    app("wazuh-security", "/app/security", ".euiTableRow:has-text('wazuh-internal-client') .euiBadge"),
     app("app-settings", "/app/app-settings", "text=App current settings"),
     app("about", "/app/about", "text=App version"),
     app("discover", "/app/discover#/", "text=Available fields"),
@@ -154,7 +154,7 @@ exports.register = function () {
   test("design: corporate tokens apply in light and dark mode", async ({ page }) => {
     skipUnlessServiceEnabled("design");
     await signIn(page);
-    await open(page, "/app/home#/", HEADER);
+    await open(page, HOME,HEADER);
     await assertDesignTokens(page, "wazuh");
   });
 
@@ -247,14 +247,14 @@ exports.register = function () {
     const title = decodeDotenvQuotedValue(process.env.DESIGN_TITLE);
     test.skip(!markUrl && !title, "logo and title replacement are disabled for this role");
     await signIn(page);
-    await open(page, "/app/home#/", MARK);
+    await open(page, HOME,MARK);
     if (title) await expect(page).toHaveTitle(new RegExp(`${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
     if (markUrl) {
       await expect(page.locator(MARK)).toHaveAttribute("src", markUrl);
       for (const icon of await page.locator("link[rel~='icon']").all()) {
         await expect(icon).toHaveAttribute("href", faviconUrl);
       }
-      const html = await (await apiGetOnion(page.request, `${base}/app/home`)).text();
+      const html = await (await apiGetOnion(page.request, `${base}${HOME}`)).text();
       expect(html, "the loading screen shows the generated mark").toContain(`src="${markUrl}"`);
       for (const url of [markUrl, faviconUrl, decodeDotenvQuotedValue(process.env.DESIGN_LOGIN_URL)]) {
         expect((await apiGetOnion(page.request, new URL(url, page.url()).href)).ok(), `${url} is served same-origin`).toBe(true);
@@ -266,14 +266,14 @@ exports.register = function () {
     skipUnlessServiceEnabled("design");
     await page.emulateMedia({ colorScheme: "light" });
     await signIn(page);
-    await open(page, "/app/home#/", HEADER);
+    await open(page, HOME,HEADER);
     const html = page.locator("html");
     expect(await html.getAttribute("data-design-theme"), "the browser preference decides while dark mode is off").toBeNull();
     const light = await tokenValue(page, "--design-surface-1", "color");
     try {
       await setDarkMode(page, true);
       await gotoOnion(page, "about:blank");
-      await open(page, "/app/home#/", HEADER);
+      await open(page, HOME,HEADER);
       await expect(html).toHaveAttribute("data-design-theme", "dark");
       expect(await tokenValue(page, "--design-surface-1", "color"), "the surface token follows dark mode").not.toBe(light);
       await assertToken(page, "body", "background-color", "--design-surface-1", "page in dark mode");
@@ -283,7 +283,7 @@ exports.register = function () {
       await setDarkMode(page, null);
     }
     await gotoOnion(page, "about:blank");
-    await open(page, "/app/home#/", HEADER);
+    await open(page, HOME,HEADER);
     await expect.poll(() => html.getAttribute("data-design-theme"), { message: "dark mode off hands the choice back to the browser" }).toBeNull();
   });
 
@@ -307,7 +307,7 @@ exports.register = function () {
     skipUnlessServiceEnabled("design");
     await signIn(page);
     await open(page, "/app/server-status", ".euiBreadcrumbWrapper--last");
-    await expect(page.getByText(/You have no permissions|wazuh-modulesd|wazuh-analysisd/).first()).toBeVisible({ timeout: resolveTimeout(60_000) });
+    await expect(page.getByText(/You have no permissions|wazuh-manager-modulesd|wazuh-manager-analysisd/).first()).toBeVisible({ timeout: resolveTimeout(60_000) });
     await expect(page.getByText("You have no permissions")).toHaveCount(0);
   });
 

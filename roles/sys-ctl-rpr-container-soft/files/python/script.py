@@ -29,6 +29,7 @@ from pathlib import Path
 
 COMPOSE_PROJECT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 COMPOSE_WORKING_DIR = re.compile(r"/[A-Za-z0-9._/-]*")
+WORKING_DIR_LABEL = "com.docker.compose.project.working_dir"
 
 # ---------------------------
 # Shell helpers
@@ -44,7 +45,7 @@ def bash(command: str) -> list[str]:
     stdout = out.splitlines()
     stderr = err.decode("utf-8", errors="replace").strip()
     output = [line.decode("utf-8", errors="replace") for line in stdout]
-    if process.returncode > 0:
+    if process.returncode != 0:
         print(command, out, err)
         raise RuntimeError(stderr or f"Command failed with code {process.returncode}")
     return output
@@ -151,7 +152,7 @@ def get_compose_project_info(container: str) -> tuple[str, str]:
         f"container inspect --type container -f '{{{{ index .Config.Labels \"com.docker.compose.project\" }}}}' {container}"
     )
     out_workdir = print_bash(
-        f"container inspect --type container -f '{{{{ index .Config.Labels \"com.docker.compose.project.working_dir\" }}}}' {container}"
+        f"container inspect --type container -f '{{{{ index .Config.Labels \"{WORKING_DIR_LABEL}\" }}}}' {container}"
     )
 
     project = out_project[0].strip() if out_project else ""
@@ -189,6 +190,19 @@ def paused(project_path: str, state_file: str) -> bool:
         return handle.read().strip() == "stopped"
 
 
+def require_node_outside_swarm() -> None:
+    """Refuse a restart of the docker daemon on a swarm node.
+
+    Raises:
+        RuntimeError: the node belongs to a swarm.
+    """
+    state = print_bash("container info --format '{{.Swarm.LocalNodeState}}'")
+    if state != ["inactive"]:
+        raise RuntimeError(
+            "a restart of docker would stop every swarm task on this node"
+        )
+
+
 def main(
     base_directory: str,
     manipulation_services: list[str],
@@ -201,10 +215,11 @@ def main(
     )
 
     unhealthy_container_names = print_bash(
-        "container ps --filter label=com.docker.compose.project --filter health=unhealthy --format '{{.Names}}'"
+        f"container ps --filter label={WORKING_DIR_LABEL} --filter health=unhealthy "
+        "--format '{{.Names}}'"
     )
     exited_lines = print_bash(
-        "container ps --filter label=com.docker.compose.project --filter status=exited "
+        f"container ps --filter label={WORKING_DIR_LABEL} --filter status=exited "
         "--format '{{.Names}}\t{{.Status}}'"
     )
     exited_container_names = [
@@ -249,6 +264,7 @@ def main(
             if "port is already allocated" in str(e):
                 print("Detected port allocation problem. Executing recovery steps...")
                 try:
+                    require_node_outside_swarm()
                     log_kill(
                         "port-conflict recovery: compose down + systemctl restart docker",
                         project,
