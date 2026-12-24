@@ -78,6 +78,8 @@ SYFT_ID_QUALIFIER = "package-id"
 UPSTREAM_QUALIFIER = re.compile(r"([?&])upstream=([^&#]+)")
 MAJOR_VERSION = re.compile(r"[0-9]+")
 MEM_LIMIT = re.compile(r"(?=[0-9.]*[1-9])[0-9]+(\.[0-9]+)?[bkmg]", re.IGNORECASE)
+MEM_UNITS = {"b": 1, "k": 2**10, "m": 2**20, "g": 2**30}
+GO_MEMORY_SHARE = 0.9
 HOST_ROOT = "/host"
 IMAGE_ROOT = "/image"
 WORK = "/work"
@@ -1656,6 +1658,20 @@ class Layout:
     sbom_tag: str | None = None
 
 
+def go_memory_limit(mem_limit: str) -> str:
+    """
+    Args:
+        mem_limit: the memory cap of an engine container, a :data:`MEM_LIMIT`.
+
+    Returns:
+        The ``GOMEMLIMIT`` of the engine in bytes, :data:`GO_MEMORY_SHARE` of
+        the cap. Every engine is a Go program, whose garbage collector does
+        not know the cap and lets the heap grow until the kernel kills it.
+    """
+    size = float(mem_limit[:-1]) * MEM_UNITS[mem_limit[-1].lower()]
+    return str(int(size * GO_MEMORY_SHARE))
+
+
 def run_argv(
     layout: Layout,
     engine: str,
@@ -1670,7 +1686,8 @@ def run_argv(
 
     Args:
         layout: where the run keeps its files and its CPU and memory caps;
-            a cap that is ``None`` adds no flag, and the CPU cap is lowered
+            a cap that is ``None`` adds no flag, the memory cap also sets
+            :func:`go_memory_limit`, and the CPU cap is lowered
             to the CPUs this process may use because the engine rejects a
             cap above the host's CPUs.
         engine: the engine, which picks its database mount and environment.
@@ -1693,8 +1710,10 @@ def run_argv(
     options = ["--rm", "--name", container]
     if layout.cpus is not None:
         options += ["--cpus", str(min(layout.cpus, len(os.sched_getaffinity(0))))]
+    environment = {"TMPDIR": f"{WORK}/{scratch}", **ENGINE_ENV[engine], **extra_env}
     if layout.mem_limit is not None:
         options += ["--memory", layout.mem_limit, "--memory-swap", layout.mem_limit]
+        environment["GOMEMLIMIT"] = go_memory_limit(layout.mem_limit)
     mounts = ["-v", f"{layout.sbom}:{SBOM}", "-v", f"{layout.work}:{WORK}"]
     if engine in SCANNERS:
         mounts += ["-v", f"{layout.databases / engine}:{CACHE}"]
@@ -1709,7 +1728,6 @@ def run_argv(
             ]
         else:
             mounts += ["-v", f"{DOCKER_SOCKET}:{DOCKER_SOCKET}:ro"]
-    environment = {"TMPDIR": f"{WORK}/{scratch}", **ENGINE_ENV[engine], **extra_env}
     return (*layout.runtime, *options, *mounts, *_env(environment), image, *args)
 
 
