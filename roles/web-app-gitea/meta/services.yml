@@ -200,6 +200,7 @@ gitea:
       artifacts: 14
 # nocheck: playwright-service-flag  test-actions.js gates on GITEA_ACTIONS_ENABLED, the one switch behind all four entries
 # nocheck: shared, dynamic-flag  the runner belongs to this role alone and follows services.gitea.actions.enabled, not another role's presence
+# nocheck: image-volumes  Reason: /data is the host folder state/ that templates/actions/compose.yml.j2 mounts there, so no anonymous volume appears
 actions-runner:
   enabled: "{{ lookup('config', 'web-app-gitea', 'services.gitea.actions.enabled') | bool }}"
   shared: false
@@ -225,6 +226,7 @@ actions-runner:
     retries: 40
 # nocheck: playwright-service-flag  test-actions.js gates on GITEA_ACTIONS_ENABLED, the one switch behind all four entries
 # nocheck: shared, dynamic-flag  the engine belongs to this role alone and follows services.gitea.actions.enabled, not another role's presence
+# nocheck: image-volumes  Reason: /var/lib/docker is the host folder engine/ that templates/actions/compose.yml.j2 mounts there, so no anonymous volume appears
 actions-engine:
   enabled: "{{ lookup('config', 'web-app-gitea', 'services.gitea.actions.enabled') | bool }}"
   shared: false
@@ -235,6 +237,7 @@ actions-engine:
   version: "29.10.0-dind"
   name: gitea-actions-engine
   stack_host: true
+  # nocheck: min-storage-headroom  Reason: the engine's own disk holds the job image, the containers and the build cache of the jobs, and services.gitea.actions.disk lets it grow to 10g
   min_storage: 10GB
   cpus: 2.0
   mem_reservation: 512m
@@ -252,6 +255,7 @@ actions-engine:
       - "{{ lookup('image', 'web-app-gitea', 'actions-job', tag_only=True) }}"
 # nocheck: playwright-service-flag  test-actions.js gates on GITEA_ACTIONS_ENABLED, the one switch behind all four entries
 # nocheck: shared, dynamic-flag  the proxy belongs to this role alone and follows services.gitea.actions.enabled, not another role's presence
+# nocheck: image-volumes  Reason: /var/log/squid and /var/spool/squid are the tmpfs that templates/actions/compose.yml.j2 mounts there, so no anonymous volume appears
 actions-egress:
   enabled: "{{ lookup('config', 'web-app-gitea', 'services.gitea.actions.enabled') | bool }}"
   shared: false
