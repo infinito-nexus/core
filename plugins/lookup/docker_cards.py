@@ -10,6 +10,7 @@ from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.config import get
 from utils.roles.applications.dashboard import (
+    CARD_ROLE_PREFIX,
     DASHBOARD_SERVICE,
     card_is_displayed,
     card_target_key,
@@ -52,12 +53,12 @@ class LookupModule(LookupBase):
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
         ).run([], variables=variables, roles_dir=roles_dir)[0]
 
-        pattern = str(Path(roles_dir) / "web-app-*")
+        pattern = str(Path(roles_dir) / f"{CARD_ROLE_PREFIX}*")
         for role_path in glob.glob(pattern):
             role_dir = role_path.rstrip("/")
             role_basename = Path(role_dir).name
 
-            if not role_basename.startswith("web-app-"):
+            if not role_basename.startswith(CARD_ROLE_PREFIX):
                 continue
 
             vars_path = str(Path(role_dir) / ROLE_FILE_VARS_MAIN)
