@@ -23,6 +23,8 @@ mounts happen later, driven by the Docker engine at container start.
 - **Ephemeral probe mount:** Mounts the export, writes a marker, then
   unmounts; failures surface immediately at deploy time, never at first
   container boot.
+- **IPv6 server:** `storage.nfs.server` takes an IPv4 address, a host name or
+  an IPv6 address without brackets.
 - **Strict assertion:** Missing `storage.nfs.server` or
   fails the deploy with a precise error.
 - **Node-local backups:** After the state mount, binds the node's own
