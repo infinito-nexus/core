@@ -38,7 +38,9 @@ from tests.utils.knot_keys import (
     build,
     cloudflare_zones,
     ds_output,
+    hostvars,
 )
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
 from utils.cache.yaml import load_yaml_str
 
@@ -172,6 +174,9 @@ def render(expression, context):
         environment.filters.update(module.filters())
     environment.tests.update(CoreTests().tests())
     environment.globals["now"] = ansible_now
+    environment.globals["lookup"] = lambda _name, *terms: as_lookup(
+        bind_any(context["dual_stack"])(*terms)
+    )
     return environment.from_string(expression).render(**context)
 
 
@@ -196,12 +201,13 @@ def delegation_step():
     return {"vars": include["vars"], "block": delegate_tasks()}
 
 
-def step_context(step, keys, zone, zones):
+def step_context(step, keys, zone, zones, dual_stack=False):
     """Args:
         step: the delegation step, as ``delegation_step`` builds it.
         keys: the keys ``keymgr -j <zone> list`` prints on the primary.
         zone: the subzone of the knot flavor.
         zones: ``(name, status)`` of every Cloudflare zone the token reads.
+        dual_stack: whether every knot host runs ``standard``.
 
     Returns:
         The variables its tasks read, rendered task by task as the step sets
@@ -211,7 +217,8 @@ def step_context(step, keys, zone, zones):
     context = {
         "groups": {"svc-dns-knot": list(HOSTS)},
         "SEMAPHORE_DNS": {"flavor": "knot", "zone": zone.upper()},
-        "hostvars": {h: {"networks": {"internet": v}} for h, v in HOSTS.items()},
+        "hostvars": hostvars(HOSTS, dual_stack),
+        "dual_stack": dual_stack,
         "semaphore_knot_keys": {"stdout": json.dumps(keys)},
         "semaphore_knot_ds": {"stdout": ds_output(f"{zone}.", FIRST_KSK, SECOND_KSK)},
     }
@@ -359,6 +366,12 @@ class TestKnotDelegationStep(unittest.TestCase):
                 self.assertEqual(
                     task[INCLUDE_ROLE]["name"], "sys-dns-cloudflare-records"
                 )
+
+    def test_the_step_hands_over_the_ipv6_glue_of_standard_hosts(self):
+        context = step_context(
+            delegation_step(), [ZSK, NEW_ZONE_KSK], ZONE, active(PARENT), True
+        )
+        self.assertEqual(context["semaphore_knot_delegation"], build(HOSTS, True))
 
     def test_the_step_writes_into_the_longest_active_zone_above_the_subzone(self):
         step = delegation_step()
