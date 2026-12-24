@@ -7,6 +7,7 @@ address" - it needs a matcher for the one subnet it owns.
 
 from __future__ import annotations
 
+import contextlib
 import ipaddress
 
 
@@ -99,6 +100,21 @@ def is_global_ip(value) -> bool:
     if address.version == 6 and address.ipv4_mapped is not None:
         return False
     return address.is_global and not address.is_multicast
+
+
+def bracketed_host(host: str) -> str:
+    """Return ``host`` in the form that may stand before a ``:``.
+
+    Args:
+        host: an IP address of either family or a host name.
+
+    Returns:
+        An IPv6 address in brackets; everything else unchanged.
+    """
+    with contextlib.suppress(ValueError):
+        if ipaddress.ip_address(host).version == 6:
+            return f"[{host}]"
+    return host
 
 
 def subnet_host(subnet: str, host: int) -> str:
