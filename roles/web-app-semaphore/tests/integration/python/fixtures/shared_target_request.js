@@ -1,5 +1,6 @@
 const https = require("node:https");
 const net = require("node:net");
+const path = require("node:path");
 const { loadInternals } = require(process.env.INTERNALS);
 
 /**
@@ -40,6 +41,31 @@ function postByName(url) {
   });
 }
 
+/**
+ * Args:
+ *   request: the client under test.
+ *   origin: the origin of the instance.
+ *
+ * Returns:
+ *   A promise that settles with the `keycloakAdminToken` of the shared persona helpers, sent through `request`.
+ */
+function tokenThroughPersonas(request, origin) {
+  const timeouts = { "../../timeouts": { resolveTimeout: (ms) => ms } };
+  const onion = loadInternals(
+    path.join(process.env.PERSONA_UTILS, "onion.js"),
+    ["apiFetchOnion", "apiGetOnion"],
+    { ...timeouts, "./network": { isTorUrl: () => false } },
+    { setTimeout },
+  );
+  const { keycloakAdminToken } = loadInternals(
+    path.join(process.env.PERSONA_UTILS, "keycloak.js"),
+    ["keycloakAdminToken"],
+    { ...timeouts, "./onion": onion },
+    {},
+  );
+  return keycloakAdminToken(request, origin, "administrator", "example");
+}
+
 const seen = [];
 const server = net.createServer((socket) => {
   socket.once("data", (hello) => {
@@ -63,7 +89,12 @@ server.listen(0, "127.0.0.1", async () => {
         { "node:https": https, "./timeouts": { resolveTimeout: (ms) => ms } },
         { Buffer, URL, URLSearchParams },
       );
-      await sharedTargetRequest(origin, "127.0.0.1").post(url, { form: { grant_type: "password" } });
+      const request = sharedTargetRequest(origin, "127.0.0.1");
+      if (process.env.SCENARIO === "token") {
+        await tokenThroughPersonas(request, origin);
+      } else {
+        await request.post(url, { form: { grant_type: "password" } });
+      }
     }
   } catch (error) {
     outcome = error.message;
