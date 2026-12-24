@@ -243,7 +243,7 @@ The superseded-PR collector of [cron-update-gc.yml](../../../../../.github/workf
 ## `INFINITO_PLAYWRIGHT_KEEP` 🎬
 
 Controls whether Playwright keeps trace, screenshot, and video for every test or only for failing tests in the deploy-test workflow ([call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml)).
-For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-).
+For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-%EF%B8%8F).
 
 **Default behaviour (variable not set or set to any value other than `true`):**
 Artefacts are retained only when a test fails.

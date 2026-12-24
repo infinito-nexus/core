@@ -6,6 +6,7 @@ from plugins.lookup.registry_vendors import registry_of
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.docker.image.ref import DOCKER_HUB_REGISTRIES
+from utils.env.handlers.infinito.cache.registries import image_registries
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 CONSTRUCTOR = PROJECT_ROOT / "tasks" / "stages" / "01_constructor.yml"
@@ -34,6 +35,16 @@ class TestBootstrapOrder(unittest.TestCase):
                 if registry and registry not in DOCKER_HUB_REGISTRIES:
                     offenders.append(f"{role}.{key}: {image}")
         self.assertEqual(offenders, [])
+
+
+class TestTrustedRealms(unittest.TestCase):
+    def test_every_trusted_realm_is_the_https_origin_of_a_served_vendor(self):
+        services = PROJECT_ROOT / "roles/svc-registry-cache" / ROLE_FILE_META_SERVICES
+        trusted = load_yaml(str(services))["vendor"]["trusted_realms"]
+        self.assertLessEqual(set(trusted), set(image_registries()))
+        for vendor, origin in trusted.items():
+            with self.subTest(vendor=vendor):
+                self.assertRegex(origin, r"^https://[a-z0-9.-]+$")
 
 
 if __name__ == "__main__":

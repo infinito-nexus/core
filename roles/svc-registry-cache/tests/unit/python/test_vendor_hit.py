@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import signal
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
+from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 SCRIPT = PROJECT_ROOT / "roles/svc-registry-cache/tests/e2e/cli/vendor_hit.py"
 IMAGE = "ghcr.io/jwilder/dockerize"
@@ -15,6 +23,25 @@ INDEX = "sha256:" + "1" * 64
 MANIFEST = "sha256:" + "2" * 64
 LAYER = "sha256:" + "3" * 64
 PAYLOAD = b"layer"
+REPOSITORY = "jwilder/dockerize"
+TAG = "manifests/v0.17.1"
+COPY = f"http://127.0.0.1:5000/v2/{REPOSITORY}/"
+ENTRY = {"image": IMAGE, "version": "v0.17.1", "digest": INDEX}
+ENV = {
+    "REGISTRY_CACHE_TEST_DATA_TARGET": "/data",
+    "REGISTRY_CACHE_TEST_FRONT": "192.168.205.1:5002",
+    "REGISTRY_CACHE_TEST_FRONT_CONTAINER": "front",
+    "REGISTRY_CACHE_TEST_IMAGES": json.dumps([ENTRY]),
+    "REGISTRY_CACHE_TEST_TIMEOUT": "0",
+    "REGISTRY_CACHE_TEST_VENDOR_PORT": "5000",
+    "REGISTRY_CACHE_TEST_VENDOR_SERVICES": json.dumps({"ghcr.io": "vendor-ghcr-io"}),
+}
+LIVE = {
+    "Cmd": ["/entrypoint.sh", "/config.yml"],
+    "Entrypoint": ["/with-ca-trust.sh"],
+    "Env": ["REGISTRY_PROXY_TTL=720h"],
+    "Image": "registry:3",
+}
 
 
 def _load():
@@ -131,6 +158,135 @@ class TestSecondPull(unittest.TestCase):
 
         self.assertEqual(len(found), 1)
         self.assertIn("502", found[0])
+
+
+class _Engine:
+    """Args:
+        cache: the storage of the one vendor cache.
+        lost: what the copy of that cache does not serve.
+        faults: what happens during a command, by its name.
+    """
+
+    def __init__(
+        self, cache: _Cache, lost: str | None, faults: dict[str, Callable[[], None]]
+    ) -> None:
+        self.cache = cache
+        self.lost = lost
+        self.faults = faults
+        self.commands: list[list[str]] = []
+        self.served: set[str] = set()
+        mounts = [{"Destination": "/data", "Source": str(cache.root)}]
+        self.answers = {
+            "create": "copy\n",
+            "logs": "\n".join(_pull_log(IMAGE, 200)),
+            "ps": "live\n",
+            "{{json .Config}}": json.dumps(LIVE),
+            "{{json .Mounts}}": json.dumps(mounts),
+            "{{.State.Status}} {{.State.ExitCode}}": "exited 2\n",
+        }
+
+    def run(self, argv: list[str], **_options: object) -> SimpleNamespace:
+        command = argv[1:]
+        name, reference = command[0], command[-1]
+        self.commands.append(command)
+        if name in self.faults:
+            self.faults[name]()
+        if name == "exec":
+            served = reference.removeprefix(COPY) in self.served - {self.lost}
+            return SimpleNamespace(returncode=int(not served))
+        if name == "pull":
+            self.pull(reference)
+        if name in ("pull", "rm", "rmi", "start"):
+            return SimpleNamespace(stdout="", stderr="")
+        key = command[2] if name == "inspect" else name
+        return SimpleNamespace(stdout=self.answers[key], stderr="")
+
+    def pull(self, reference: str) -> None:
+        if "@" not in reference:
+            self.served.add(TAG)
+            return
+        self.served |= {f"manifests/{INDEX}", f"manifests/{MANIFEST}", f"blobs/{LAYER}"}
+        for digest in (INDEX, MANIFEST, LAYER):
+            if not self.cache.path(digest).exists():
+                self.cache.store(digest)
+
+
+def _refuse() -> None:
+    raise VENDOR_HIT.subprocess.CalledProcessError(1, ["container"], "", "refused")
+
+
+def _stop() -> None:
+    signal.raise_signal(signal.SIGTERM)
+
+
+class TestOutage(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cache = _Cache(Path(tmp.name))
+        sleep = unittest.mock.patch.object(VENDOR_HIT.time, "sleep")
+        sleep.start()
+        self.addCleanup(sleep.stop)
+
+    def _engine(self, lost: str | None = None, **faults: Callable[[], None]) -> _Engine:
+        engine = _Engine(self.cache, lost, faults)
+        run = unittest.mock.patch.object(VENDOR_HIT.subprocess, "run", engine.run)
+        run.start()
+        self.addCleanup(run.stop)
+        return engine
+
+    def test_an_image_the_copy_serves_completely_is_a_hit(self) -> None:
+        self._engine()
+
+        self.assertEqual(VENDOR_HIT.prove(ENTRY, ENV), ([], 1))
+
+    def test_a_part_the_copy_does_not_serve_is_a_miss(self) -> None:
+        parts = (TAG, f"manifests/{INDEX}", f"manifests/{MANIFEST}", f"blobs/{LAYER}")
+        for part in parts:
+            with self.subTest(part=part):
+                self._engine(lost=part)
+
+                found, _ = VENDOR_HIT.prove(ENTRY, ENV)
+
+                self.assertEqual(len(found), 1)
+                self.assertIn(f"{REPOSITORY}/{part} (exited 2)", found[0])
+
+    def test_the_copy_runs_the_live_command_without_a_network_on_read_only_storage(
+        self,
+    ) -> None:
+        engine = self._engine()
+
+        VENDOR_HIT.prove(ENTRY, ENV)
+
+        (created,) = [c for c in engine.commands if c[0] == "create"]
+        self.assertEqual(
+            " ".join(created),
+            "create --network none --volumes-from=live:ro "
+            "--env REGISTRY_PROXY_TTL=720h --entrypoint /with-ca-trust.sh "
+            "registry:3 /entrypoint.sh /config.yml",
+        )
+
+    def test_a_copy_that_cannot_start_is_removed(self) -> None:
+        engine = self._engine(start=_refuse)
+
+        with self.assertRaises(VENDOR_HIT.subprocess.CalledProcessError):
+            VENDOR_HIT.prove(ENTRY, ENV)
+
+        self.assertEqual(engine.commands[-1], ["rm", "--force", "copy"])
+
+    def test_the_copy_is_removed_when_the_harness_stops_the_test(self) -> None:
+        engine = self._engine(exec=_stop)
+        before = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+
+        with (
+            unittest.mock.patch.dict(VENDOR_HIT.os.environ, ENV),
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            VENDOR_HIT.main()
+
+        self.assertEqual(stopped.exception.code, 128 + signal.SIGTERM)
+        self.assertEqual(engine.commands[-1], ["rm", "--force", "copy"])
 
 
 class TestRequests(unittest.TestCase):

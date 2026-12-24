@@ -7,8 +7,10 @@ Environment:
         records every request a pull makes.
     REGISTRY_CACHE_TEST_IMAGES: JSON list of ``{image, version, digest}``, one
         image per vendor registry to prove.
-    REGISTRY_CACHE_TEST_TIMEOUT: seconds to wait for a log line or a stored
-        blob to appear.
+    REGISTRY_CACHE_TEST_TIMEOUT: seconds to wait for a log line, a stored
+        blob or the copy without a network to appear.
+    REGISTRY_CACHE_TEST_VENDOR_PORT: port a vendor cache listens on inside
+        its container.
     REGISTRY_CACHE_TEST_VENDOR_SERVICES: JSON map of vendor registry to the
         compose service of its cache.
 """
@@ -18,6 +20,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -27,6 +30,12 @@ BLOBS = Path("docker/registry/v2/blobs/sha256")
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 REQUEST = re.compile(
     r'"(?:GET|HEAD) /v2/(?P<path>\S+) HTTP/[0-9.]+" (?P<status>[0-9]{3})\b'
+)
+ACCEPT = (
+    "application/vnd.oci.image.index.v1+json, "
+    "application/vnd.oci.image.manifest.v1+json, "
+    "application/vnd.docker.distribution.manifest.list.v2+json, "
+    "application/vnd.docker.distribution.manifest.v2+json"
 )
 KINDS = ("manifests", "blobs")
 SERVED = 200
@@ -121,24 +130,88 @@ def run(*argv: str) -> str:
     return done.stdout + done.stderr
 
 
-def storage_root(service: str, target: str) -> Path:
+def cache_container(service: str) -> str:
     """Args:
         service: the compose service of one vendor cache.
-        target: its storage root inside the container.
 
     Returns:
-        The host path of that storage root.
+        The id of its running container.
     """
     ids = run(
         "ps", "-q", "--filter", f"label=com.docker.compose.service={service}"
     ).split()
     if len(ids) != 1:
         raise SystemExit(f"FAIL: {len(ids)} running containers for {service}")
-    mounts = json.loads(run("inspect", "--format", "{{json .Mounts}}", ids[0]))
+    return ids[0]
+
+
+def storage_root(cache: str, target: str) -> Path:
+    """Args:
+        cache: the container of one vendor cache.
+        target: its storage root inside the container.
+
+    Returns:
+        The host path of that storage root.
+    """
+    mounts = json.loads(run("inspect", "--format", "{{json .Mounts}}", cache))
     sources = [m["Source"] for m in mounts if m.get("Destination") == target]
     if len(sources) != 1:
-        raise SystemExit(f"FAIL: {service} mounts no single volume at {target}")
+        raise SystemExit(f"FAIL: {cache} mounts no single volume at {target}")
     return Path(sources[0])
+
+
+def serves(cache: str, url: str) -> bool:
+    """Args:
+        cache: the container to ask from inside.
+        url: a manifest or blob it may serve.
+
+    Returns:
+        Whether it answers with that content.
+    """
+    argv = ["wget", "-q", "-O", "/dev/null", "--header", f"Accept: {ACCEPT}", url]
+    done = subprocess.run(
+        ["container", "exec", cache, *argv], capture_output=True, check=False
+    )
+    return done.returncode == 0
+
+
+def outage_misses(cache: str, paths: list[str], port: str, timeout: int) -> list[str]:
+    """Args:
+        cache: the container of one vendor cache.
+        paths: every ``<repository>/<manifests|blobs>/<reference>`` it has
+            served before.
+        port: the port it listens on inside the container.
+        timeout: seconds to wait for the answers.
+
+    Returns:
+        What a copy of the cache, started on its storage without a network,
+        does not serve of *paths*; empty when it serves them all.
+    """
+    config = json.loads(run("inspect", "--format", "{{json .Config}}", cache))
+    env = [flag for item in config["Env"] for flag in ("--env", item)]
+    isolation = ["--network", "none", f"--volumes-from={cache}:ro"]
+    entrypoint, *command = [*config["Entrypoint"], *config["Cmd"]]
+    process = ["--entrypoint", entrypoint, config["Image"], *command]
+    copy = run("create", *isolation, *env, *process).split()[0]
+    try:
+        run("start", copy)
+        deadline = time.time() + timeout
+        gone = []
+        for path in paths:
+            url = f"http://127.0.0.1:{port}/v2/{path}"
+            while not (served := serves(copy, url)) and time.time() < deadline:
+                time.sleep(POLL_SECONDS)
+            if not served:
+                gone.append(path)
+        state = run(
+            "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}", copy
+        ).strip()
+        return [
+            f"without a network the cache does not serve {path} ({state})"
+            for path in gone
+        ]
+    finally:
+        run("rm", "--force", copy)
 
 
 def settled_requests(
@@ -208,19 +281,22 @@ def prove(entry: dict[str, str], env: dict[str, str]) -> tuple[list[str], int]:
         env: the process environment.
 
     Returns:
-        Why the image's second pull missed the cache, empty for a hit, and
-        how many blobs that pull fetched.
+        Why the image's second pull missed the cache or what of it was gone
+        without the vendor, empty for a hit, and how many blobs that pull
+        fetched.
     """
     image, digest = entry["image"], entry["digest"]
-    vendor = image.split("/", 1)[0]
+    vendor, repository = image.split("/", 1)
     services = json.loads(env["REGISTRY_CACHE_TEST_VENDOR_SERVICES"])
     if vendor not in services:
         return [f"the front serves no {vendor}"], 0
     front = env["REGISTRY_CACHE_TEST_FRONT"]
     container = env["REGISTRY_CACHE_TEST_FRONT_CONTAINER"]
     timeout = int(env["REGISTRY_CACHE_TEST_TIMEOUT"])
-    root = storage_root(services[vendor], env["REGISTRY_CACHE_TEST_DATA_TARGET"])
-    reference = f"{front}/{image}:{entry['version']}@{digest}"
+    cache = cache_container(services[vendor])
+    root = storage_root(cache, env["REGISTRY_CACHE_TEST_DATA_TARGET"])
+    tagged = f"{front}/{image}:{entry['version']}"
+    reference = f"{tagged}@{digest}"
     pinned = f"{front}/{image}@{digest}"
 
     remove(pinned)
@@ -233,12 +309,26 @@ def prove(entry: dict[str, str], env: dict[str, str]) -> tuple[list[str], int]:
     started = pull(reference)
     second = settled_requests(container, started, image, digest, started + timeout)
     after = snapshot(root)
+    pull(tagged)
+    remove(tagged)
     remove(pinned)
     blobs = sum(key.startswith("blobs/") for key in second)
-    return misses(second, before, after, digest), blobs
+    parts = [f"manifests/{entry['version']}", *sorted(second)]
+    outage = outage_misses(
+        cache,
+        [f"{repository}/{part}" for part in parts],
+        env["REGISTRY_CACHE_TEST_VENDOR_PORT"],
+        timeout,
+    )
+    return misses(second, before, after, digest) + outage, blobs
+
+
+def _terminate(signum, _frame):
+    raise SystemExit(128 + signum)
 
 
 def main() -> int:
+    signal.signal(signal.SIGTERM, _terminate)
     env = dict(os.environ)
     if not json.loads(env["REGISTRY_CACHE_TEST_VENDOR_SERVICES"]):
         print("SKIP: the registry cache serves no vendor registry on this host")
@@ -256,7 +346,10 @@ def main() -> int:
             failed = True
             print(f"vendor-cache MISS {vendor} {pinned}: " + "; ".join(found))
         else:
-            print(f"vendor-cache HIT {vendor} {pinned}: {blobs} blobs from the cache")
+            print(
+                f"vendor-cache HIT {vendor} {pinned}: {blobs} blobs from the cache, "
+                f"{entry['version']} served without a network"
+            )
     return 1 if failed else 0
 
 

@@ -299,6 +299,18 @@ class TestActSharedPipCache(unittest.TestCase):
         self.assertEqual(workflow, WORKFLOW)
 
 
+class TestMatrixRowsShareOneDockerDaemon(unittest.TestCase):
+    def test_the_rows_of_both_agents_workflows_run_one_after_the_other(self) -> None:
+        for name in ("call-test-agents-local.yml", "call-test-agents-saas.yml"):
+            with self.subTest(workflow=name):
+                source = PROJECT_ROOT / ".github" / "workflows" / name
+                done, _argv, _shared, _created, workflow = run_act(
+                    DB_PATH, overrides={"ACT_WORKFLOW": str(source)}
+                )
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn("    strategy:\n      max-parallel: 1\n", workflow)
+
+
 class TestVulnerabilityDatabaseBind(unittest.TestCase):
     def test_the_shared_databases_sit_at_the_host_path_in_the_job_container(
         self,

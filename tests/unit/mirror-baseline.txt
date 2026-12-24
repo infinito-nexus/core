@@ -99,7 +99,6 @@ roles/web-app-espocrm/templates/config-override.php.j2
 roles/web-app-espocrm/templates/design.js.j2
 roles/web-app-fider/files/shell/design-logo-object.sh
 roles/web-app-fider/templates/javascript.js.j2
-roles/web-app-friendica/files/shell/friendica-init-gate.sh
 roles/web-app-friendica/files/shell/patch/ldapauth_autocreate.sh
 roles/web-app-friendica/files/shell/patch/local_config.sh
 roles/web-app-friendica/files/shell/sync_addon.sh
