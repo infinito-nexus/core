@@ -6,4 +6,5 @@ overlay:
   modes: [compose, swarm]
   topology: shared_net
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/lmstudio-ai/lms/issues/678
