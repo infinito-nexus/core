@@ -1804,8 +1804,9 @@ function publishedTargetCa(lines, address, what) {
  *   address: the IPv4 address of the shared target.
  *
  * Returns:
- *   `get`, `post`, `put` and `delete` taking the `headers`, `data`, `form` and
- *   `timeout` options of a Playwright APIRequestContext, each sent from Node
+ *   `get`, `post`, `put`, `delete` and, with the `method` option, `fetch` taking
+ *   the `headers`, `data`, `form` and `timeout` options of a Playwright
+ *   APIRequestContext, each sent from Node
  *   to `address` with `<name>` as SNI and Host, and refusing a URL outside
  *   `origin`, without verifying the certificate. A response offers
  *   `status()`, `ok()`, `headers()`, `text()` and `json()`.
@@ -1858,7 +1859,13 @@ function sharedTargetRequest(origin, address) {
       request.end(body === null ? undefined : body);
     });
   };
-  return { get: send("GET"), post: send("POST"), put: send("PUT"), delete: send("DELETE") };
+  return {
+    fetch: (url, options) => send(options.method)(url, options),
+    get: send("GET"),
+    post: send("POST"),
+    put: send("PUT"),
+    delete: send("DELETE"),
+  };
 }
 
 /**
