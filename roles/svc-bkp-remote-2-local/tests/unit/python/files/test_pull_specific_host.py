@@ -93,7 +93,7 @@ class PullSpecificHostTests(unittest.TestCase):
         good_line = f"{self.type_dir}{NEWEST}\n"
         cases = {
             "machine id with a command": ("sha256sum", f"$(touch {marker})\n"),
-            "machine id with a path": ("sha256sum", "../" * 30),
+            "machine id with a path": ("sha256sum", "../a" * 16),
             "empty machine id": ("sha256sum", ""),
             "type with a command": ("find", f"x; touch {marker}\n"),
             "type with a substitution": ("find", f"$(touch {marker})\n"),
