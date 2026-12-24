@@ -86,7 +86,7 @@ EOF
 git add tests/unit/test_pre_commit_hook_failure.py
 
 echo "Attempting to commit the failing unit test — pre-commit hook must block it."
-if git commit -m "test: failing unit test (should be blocked)"; then
+if targets=test-unit git commit -m "test: failing unit test (should be blocked)"; then
 	echo "[FAIL] Commit should have been blocked by pre-commit hook." >&2
 	exit 1
 fi
