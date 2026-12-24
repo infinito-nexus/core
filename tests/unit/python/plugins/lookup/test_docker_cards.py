@@ -5,6 +5,7 @@ import tempfile
 import unittest
 import unittest.mock as mock
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from ansible.errors import AnsibleError
 from jinja2 import Environment, StrictUndefined, select_autoescape
@@ -15,6 +16,8 @@ from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
     ROLE_FILE_VARS_MAIN,
 )
+
+ONION = f"{'a' * 56}.onion"
 
 _SPEC = importlib.util.spec_from_file_location(
     "lookup_plugins_docker_cards",
@@ -143,6 +146,18 @@ class DummyCanonicalUrlLookup:
         return [f"{scheme}://{app_domains[key]}"]
 
 
+class DummyNetworkUrlLookup:
+    """
+    Deterministic network_url stub.
+    Emulates: lookup('network_url', url) on a vhost of the node onion.
+    """
+
+    def run(self, terms, variables=None, **kwargs):
+        if not variables["domain"].endswith(".onion"):
+            return list(terms)
+        return [f"http://{urlsplit(terms[0]).hostname.split('.')[0]}.{ONION}"]
+
+
 class TestDockerCardsLookup(unittest.TestCase):
     def setUp(self):
         self.test_roles_dir = tempfile.mkdtemp(prefix="test_roles_")
@@ -194,6 +209,8 @@ logo:
                 return DummyTlsResolveLookup(templar)
             if name == "canonical_url":
                 return DummyCanonicalUrlLookup()
+            if name == "network_url":
+                return DummyNetworkUrlLookup()
             raise AnsibleError(f"Unexpected lookup requested: {name}")
 
         docker_cards_module.lookup_loader.get = _patched_get
@@ -384,6 +401,23 @@ logo:
         result = self._run_lookup(docker_cards_module.LookupModule(), fake_variables)
 
         self.assertEqual(result[0][0]["url"], "https://client.myportfolio.com")
+
+    def test_card_url_follows_the_network_of_the_rendered_vhost(self):
+        for domain, url in (
+            (f"dashboard.{ONION}", f"http://client.{ONION}"),
+            ("dashboard.myportfolio.com", "https://client.myportfolio.com"),
+        ):
+            with self.subTest(domain):
+                fake_variables = self._card_target_variables(
+                    {"enabled": True, "card": "client"}
+                )
+                fake_variables["domain"] = domain
+
+                result = self._run_lookup(
+                    docker_cards_module.LookupModule(), fake_variables
+                )
+
+                self.assertEqual(result[0][0]["url"], url)
 
     def test_card_url_without_card_key_targets_the_primary_domain(self):
         fake_variables = self._card_target_variables({"enabled": True})

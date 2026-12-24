@@ -14,6 +14,7 @@ from utils.roles.applications.dashboard import (
     DASHBOARD_SERVICE,
     card_is_displayed,
     card_target_key,
+    card_target_url,
 )
 from utils.roles.applications.services.sso import get_sso_config
 from utils.roles.mapping import (
@@ -153,9 +154,13 @@ class LookupModule(LookupBase):
                 card_key = card_target_key(application_id, dashboard_cfg)
                 try:
                     if card_key:
-                        target_url = lookup_loader.get(
-                            "canonical_url", loader=self._loader, templar=self._templar
-                        ).run([application_id, card_key], variables=variables)[0]
+                        target_url = card_target_url(
+                            application_id,
+                            card_key,
+                            variables,
+                            loader=self._loader,
+                            templar=self._templar,
+                        )
                     else:
                         target_url = lookup_loader.get(
                             "tls", loader=self._loader, templar=self._templar

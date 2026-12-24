@@ -30,6 +30,26 @@ class RolesWithServiceCardTests(RolesWithServiceHarness, unittest.TestCase):
             ("element.example.com", "https://element.example.com"),
         )
 
+    def test_dashboard_card_follows_the_network_of_the_rendered_vhost(self):
+        applications = self._card_target_role("dashboard", card="element")
+        for vhost, expected in (
+            (
+                f"dashboard.{ONION}",
+                (f"element.{ONION}", f"http://element.{ONION}"),
+            ),
+            (
+                "dashboard.example.com",
+                ("element.example.com", "https://element.example.com"),
+            ),
+        ):
+            with self.subTest(vhost):
+                entry = self._run(["dashboard"], applications, vars_={"domain": vhost})[
+                    0
+                ][0]
+                self.assertEqual(
+                    (entry["canonical_domain"], entry["canonical_url"]), expected
+                )
+
     def test_dashboard_card_domain_follows_the_onion_url(self):
         applications = self._card_target_role("dashboard", card="element")
         entry = self._run(
