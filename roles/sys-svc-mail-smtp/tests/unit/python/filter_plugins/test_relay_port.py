@@ -85,7 +85,8 @@ class TestRelayPortHolders(unittest.TestCase):
             [
                 (
                     "The port belongs to container own-mail. Stop it with: "
-                    "docker update --restart=no own-mail && docker stop own-mail"
+                    "container update --restart=no own-mail "
+                    "&& container stop own-mail"
                 )
             ],
         )

@@ -73,7 +73,10 @@ def relay_port_holders(ps_output: str, compose: str) -> list[str]:
             stop = f"docker stack rm {shlex.quote(stack)}"
         else:
             container = shlex.quote(name)
-            stop = f"docker update --restart=no {container} && docker stop {container}"
+            stop = (
+                f"container update --restart=no {container} "
+                f"&& container stop {container}"
+            )
         holders.append(f"The port belongs to container {name}. Stop it with: {stop}")
     return holders or [SWARM_HOLDER]
 
