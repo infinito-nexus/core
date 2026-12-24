@@ -69,6 +69,7 @@ from utils.networks.reachability import network, network_of
 from utils.roles.applications.dashboard import (
     CARD_ROLE_PREFIX,
     DASHBOARD_SERVICE,
+    card_fits_frame,
     card_target_key,
     card_target_url,
 )
@@ -292,6 +293,14 @@ class LookupModule(LookupBase):
                 if "iframe" in block
                 else bool(block.get("enabled"))
             )
+            if lists_dashboard_cards and iframe:
+                iframe = card_fits_frame(
+                    str(role_id),
+                    canonical_url,
+                    vars_,
+                    loader=self._loader,
+                    templar=self._templar,
+                )
             entry: dict[str, Any] = {
                 "id": str(role_id),
                 "canonical_domain": canonical,

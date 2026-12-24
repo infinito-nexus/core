@@ -12,6 +12,7 @@ from utils.roles.applications.config import get
 from utils.roles.applications.dashboard import (
     CARD_ROLE_PREFIX,
     DASHBOARD_SERVICE,
+    card_fits_frame,
     card_is_displayed,
     card_target_key,
     card_target_url,
@@ -181,6 +182,13 @@ class LookupModule(LookupBase):
                     strict=False,
                     default=False,
                 )
+            iframe = iframe and card_fits_frame(
+                application_id,
+                url,
+                variables,
+                loader=self._loader,
+                templar=self._templar,
+            )
 
             card = {
                 "id": application_id,

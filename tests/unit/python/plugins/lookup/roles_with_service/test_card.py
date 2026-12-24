@@ -50,6 +50,25 @@ class RolesWithServiceCardTests(RolesWithServiceHarness, unittest.TestCase):
                     (entry["canonical_domain"], entry["canonical_url"]), expected
                 )
 
+    def test_dashboard_frames_only_a_card_that_stays_in_the_network_of_the_page(self):
+        applications = self._card_target_role("dashboard")
+        onion = {"web-app-chat": f"matrix.{ONION}"}
+        for case, vhost, hosts, handover, framed in (
+            ("same network", f"dashboard.{ONION}", onion, frozenset(), True),
+            ("handover", f"dashboard.{ONION}", onion, {"web-app-chat"}, False),
+            ("no onion sibling", f"dashboard.{ONION}", {}, frozenset(), False),
+            ("clearnet", "dashboard.example.com", {}, {"web-app-chat"}, True),
+        ):
+            with self.subTest(case):
+                entry = self._run(
+                    ["dashboard"],
+                    applications,
+                    vars_={"domain": vhost},
+                    url_hosts=hosts,
+                    handover=handover,
+                )[0][0]
+                self.assertEqual(entry["iframe"], framed)
+
     def test_dashboard_card_domain_follows_the_onion_url(self):
         applications = self._card_target_role("dashboard", card="element")
         entry = self._run(

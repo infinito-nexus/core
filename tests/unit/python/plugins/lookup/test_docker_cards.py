@@ -158,6 +158,18 @@ class DummyNetworkUrlLookup:
         return [f"http://{urlsplit(terms[0]).hostname.split('.')[0]}.{ONION}"]
 
 
+class DummyNetworkHandoverLookup:
+    """
+    Deterministic network_handover stub.
+    Emulates: lookup('network_handover', app_id, domain) with a clearnet canonical domain.
+    """
+
+    def run(self, terms, variables=None, **kwargs):
+        app_id, domain = terms
+        reachability = variables["applications"][app_id].get("networks", {})
+        return [reachability.get("handover", False) and domain.endswith(".onion")]
+
+
 class TestDockerCardsLookup(unittest.TestCase):
     def setUp(self):
         self.test_roles_dir = tempfile.mkdtemp(prefix="test_roles_")
@@ -211,6 +223,8 @@ logo:
                 return DummyCanonicalUrlLookup()
             if name == "network_url":
                 return DummyNetworkUrlLookup()
+            if name == "network_handover":
+                return DummyNetworkHandoverLookup()
             raise AnsibleError(f"Unexpected lookup requested: {name}")
 
         docker_cards_module.lookup_loader.get = _patched_get
@@ -418,6 +432,27 @@ logo:
                 )
 
                 self.assertEqual(result[0][0]["url"], url)
+
+    def test_a_card_that_leaves_the_network_of_the_page_is_no_frame(self):
+        for case, vhost, handover, framed in (
+            ("same network", f"dashboard.{ONION}", False, True),
+            ("handover", f"dashboard.{ONION}", True, False),
+            ("clearnet", "dashboard.myportfolio.com", True, True),
+        ):
+            with self.subTest(case):
+                fake_variables = self._card_target_variables(
+                    {"enabled": True, "card": "client"}
+                )
+                fake_variables["domain"] = vhost
+                fake_variables["applications"]["portfolio"]["networks"] = {
+                    "handover": handover
+                }
+
+                result = self._run_lookup(
+                    docker_cards_module.LookupModule(), fake_variables
+                )
+
+                self.assertEqual(result[0][0]["iframe"], framed)
 
     def test_card_url_without_card_key_targets_the_primary_domain(self):
         fake_variables = self._card_target_variables({"enabled": True})

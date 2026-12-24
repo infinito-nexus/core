@@ -43,6 +43,9 @@ class _DummyTemplar:
     def __init__(self, available_variables):
         self.available_variables = available_variables
 
+    def template(self, value):
+        return value
+
 
 class RolesWithServiceHarness:
     @classmethod

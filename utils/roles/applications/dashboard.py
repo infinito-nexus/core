@@ -16,10 +16,13 @@ binding to let the dashboard embed its pages, and gets no card for it.
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 from ansible.errors import AnsibleError
 from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.plugins.loader import lookup_loader
+
+from utils.networks.reachability import network_of
 
 DASHBOARD_SERVICE = "dashboard"
 CARD_ROLE_PREFIX = "web-app-"
@@ -111,3 +114,36 @@ def card_target_url(
     if "domain" in variables:
         url = run("network_url", url)
     return url.strip().rstrip("/")
+
+
+def card_fits_frame(
+    application_id: str,
+    url: str,
+    variables: dict[str, Any],
+    *,
+    loader: Any,
+    templar: Any,
+) -> bool:
+    """Return whether the dashboard page being rendered may show a card in its frame.
+
+    The page admits frames of its own network only, so a card whose URL lies in
+    another network, or hands over to one, opens as a plain link instead.
+
+    Args:
+        application_id: the role the card belongs to.
+        url: the card's URL.
+        variables: the templating variables; without ``domain``, the vhost being
+            rendered, no page limits the frame.
+        loader: the DataLoader of the calling lookup.
+        templar: the templar of the calling lookup.
+
+    Returns:
+        ``False`` when the page would refuse the frame.
+    """
+    host = urlsplit(url).hostname
+    if not host or "domain" not in variables:
+        return True
+    if network_of(host) != network_of(str(templar.template(variables["domain"]))):
+        return False
+    handover = lookup_loader.get("network_handover", loader=loader, templar=templar)
+    return not handover.run([application_id, host], variables=variables)[0]
