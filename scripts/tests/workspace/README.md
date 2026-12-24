@@ -19,9 +19,8 @@ separate jobs with a budget each.
 | base | [base/02_system.sh](base/02_system.sh) | Shows disk usage and purges cached state |
 | base | [base/03_build.sh](base/03_build.sh) | Builds the local Docker image |
 | base | [base/04_bootstrap.sh](base/04_bootstrap.sh) | Bootstraps the development environment and starts the stack |
-| base | [base/05_commit.sh](base/05_commit.sh) | Validates pre-commit hook enforcement and `--no-verify` bypass |
-| base | [base/06_test.sh](base/06_test.sh) | Runs the full validation suite |
-| base | [base/07_console.sh](base/07_console.sh) | Smoke-tests the interactive console REPL |
+| base | [base/05_commit.sh](base/05_commit.sh) | Validates pre-commit hook enforcement and `--no-verify` bypass; its last commit runs the full test suite through the hook |
+| base | [base/06_console.sh](base/06_console.sh) | Smoke-tests the interactive console REPL |
 | compose | [compose/01_minimal.sh](compose/01_minimal.sh) | Compose deploy on minimal hardware with service exclusion |
 | compose | [compose/02_performance.sh](compose/02_performance.sh) | Compose deploy of the full application set on performance hardware |
 | compose | [compose/03_reuse.sh](compose/03_reuse.sh) | Compose redeploy reusing existing inventory and packages |

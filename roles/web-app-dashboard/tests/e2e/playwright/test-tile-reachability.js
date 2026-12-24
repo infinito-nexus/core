@@ -402,6 +402,7 @@ exports.register = function (shared) {
         await shared.waitForDashboardReady(page);
         await shared.revealCard(page, target.id);
         await assertTileLoadsInIframe(page, target);
+        await shared.expectFrameLoaded(page, target.canonical_domain);
         await assertTabButtonOpensNewTab(page, context, target);
       });
     } else {
