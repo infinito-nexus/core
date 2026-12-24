@@ -16,7 +16,7 @@ function registerBiberBaseline() {
     await shared.withBiberInGroup(browser, `${shared.env.rbacGroupPathPrefix}readonly-auditor`, () =>
       runBiberFlow(page, {
         biberInteraction: async (p) => {
-          await expect(p.locator("body")).toContainText(/home|manage|dev tools/i, {
+          await expect(p.locator("body")).toContainText(/overview/i, {
             timeout: resolveTimeout(30_000),
           });
         },

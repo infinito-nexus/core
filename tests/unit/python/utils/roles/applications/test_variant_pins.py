@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from utils.roles.applications.variant.pins import (
     VariantPinConflictError,
     VariantPinError,
+    intended_index,
     pins_of,
     resolve_pins,
 )
@@ -172,6 +173,24 @@ class VariantPinTestCase(unittest.TestCase):
         with self.assertRaises(VariantPinError) as caught:
             self.resolve({"web-app-openproject": 1})
         self.assertIn("in 2 variants", str(caught.exception))
+
+    def test_an_index_picks_one_of_two_candidates(self) -> None:
+        self.variants["web-app-nextcloud"][0] = {
+            "services": {"openproject": {"enabled": True}}
+        }
+
+        def intended(target: str) -> int:
+            return intended_index(
+                "web-app-nextcloud",
+                "web-app-openproject",
+                target,
+                roles_dir=self.roles_dir,
+                variants_per_app=self.variants,
+            )
+
+        self.assertEqual((intended("0"), intended("3")), (0, 3))
+        with self.assertRaisesRegex(VariantPinError, "in 2 variants"):
+            intended("1")
 
     def test_reciprocal_without_a_back_reference_raises(self) -> None:
         self.pin_openproject("reciprocal")
