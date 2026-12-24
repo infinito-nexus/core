@@ -130,7 +130,7 @@ class TestUpdatePrDedupe(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = UpdatePrFixture(tmp)
             fixture.env["UPDATE_PINS"] = rolling.ROLLING
-            branch = f"update/pins-20251231-{fixture.fingerprint()[:7]}"
+            branch = f"update/pins-rolling-20251231-{fixture.fingerprint()[:7]}"
             result = fixture.open_pr(branch)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn(
@@ -139,6 +139,35 @@ class TestUpdatePrDedupe(unittest.TestCase):
                 f" -f labels[]={ROLLING.name}",
                 read_text(str(fixture.gh_log)).splitlines(),
             )
+
+    def test_a_proposal_of_the_other_mode_is_not_a_duplicate(self) -> None:
+        cases = (
+            (rolling.FIXED, "update/pins-rolling-20251231", "update/pins-20260101"),
+            (rolling.ROLLING, "update/pins-20251231", "update/pins-rolling-20260101"),
+        )
+        for pins, open_branch, pushed_branch in cases:
+            with self.subTest(pins=pins), tempfile.TemporaryDirectory() as tmp:
+                fixture = UpdatePrFixture(tmp)
+                fixture.env["UPDATE_PINS"] = pins
+                suffix = fixture.fingerprint()[:7]
+                result = fixture.open_pr(f"{open_branch}-{suffix}")
+                self.assertNotIn("already carries this exact change", result.stdout)
+                self.assertIn(
+                    f"Pushing change to branch {pushed_branch}-{suffix}", result.stdout
+                )
+
+    def test_a_rolling_run_looks_for_duplicates_in_its_own_scope_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = UpdatePrFixture(tmp)
+            fixture.env["UPDATE_PINS"] = rolling.ROLLING
+            fixture.env["UPDATE_DEDUPE_PREFIX"] = "update/pins-web-app-x-"
+            fixture.open_pr("update/pins-rolling-web-app-x-20251231-0000000")
+            listing = next(
+                line
+                for line in read_text(str(fixture.gh_log)).splitlines()
+                if line.startswith("pr list") and "--state open" in line
+            )
+            self.assertIn('startswith("update/pins-rolling-web-app-x-")', listing)
 
     def test_a_missing_or_unknown_mode_aborts_before_any_commit(self) -> None:
         for pins in (None, "nightly"):

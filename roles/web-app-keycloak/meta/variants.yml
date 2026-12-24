@@ -77,8 +77,8 @@
       email:
         policy: external
     dashboard:
-      enabled: false
-      shared: false
+      enabled: true
+      shared: true
     email:
       enabled: true
       shared: true

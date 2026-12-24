@@ -63,7 +63,7 @@ suitecrm:
   version: 8.2-apache
   custom: true
   app_version: 8.10.4
-  phpredis_version: 6.3.0
+  phpredis_version: 6.4.0
   update:
     - key: app_version
       type: git_tags
@@ -71,8 +71,9 @@ suitecrm:
       match: "v"
       strip: true
     - key: phpredis_version
-      type: git_tags
-      repository: https://github.com/phpredis/phpredis.git
+      type: http_regex
+      url: https://pecl.php.net/rest/r/redis/allreleases.xml
+      pattern: "<v>([0-9.]+)</v><s>stable</s>"
   name: suitecrm
   min_storage: 376MB
   cpus: 1.5
