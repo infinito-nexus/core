@@ -80,7 +80,7 @@ n8n:
   backup:
     stop_required: true
   image: n8nio/n8n
-  version: "3.7.5"
+  version: "3.7.6"
   update:
     type: http_regex
     url: https://raw.githubusercontent.com/n8n-io/n8n/stable/package.json

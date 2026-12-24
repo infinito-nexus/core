@@ -9,7 +9,7 @@
 const { inflateRawSync } = require("node:zlib");
 const { test, expect } = require("./fixtures/onion-test");
 const { resolveTimeout } = require("./timeouts");
-const { decodeDotenvJsonList, gotoOnion } = require("./personas");
+const { apiGetOnion, decodeDotenvJsonList, gotoOnion } = require("./personas");
 
 const dashboardTargetRoles = decodeDotenvJsonList(
   process.env.DASHBOARD_TARGET_ROLES_JSON,
@@ -285,7 +285,8 @@ async function assertTileNavigatesTopLevel(page, context, target) {
     `tile href MUST point at ${target.canonical_domain}, got ${href}`
   ).toBe(true);
 
-  const framingProbe = await page.request.get(
+  const framingProbe = await apiGetOnion(
+    page.request,
     target.canonical_url || `https://${target.canonical_domain}`,
     { ignoreHTTPSErrors: true }
   );
@@ -318,10 +319,12 @@ async function assertTileNavigatesTopLevel(page, context, target) {
     await popup
       .waitForLoadState("domcontentloaded", { timeout: resolveTimeout(30_000) })
       .catch(() => {});
-    expect(
-      referencesHost(popup.url(), landingDomain(target)),
-      `Expected new-tab URL to address ${landingDomain(target)}, got ${popup.url()}`
-    ).toBe(true);
+    await expect
+      .poll(() => referencesHost(popup.url(), landingDomain(target)), {
+        timeout: resolveTimeout(30_000),
+        message: `Expected the new tab to address ${landingDomain(target)} after clicking the ${target.id} tile`,
+      })
+      .toBe(true);
     await popup.close();
     return;
   }
@@ -402,6 +405,7 @@ exports.register = function (shared) {
         await shared.waitForDashboardReady(page);
         await shared.revealCard(page, target.id);
         await assertTileLoadsInIframe(page, target);
+        await shared.expectFrameLoaded(page, target.canonical_domain);
         await assertTabButtonOpensNewTab(page, context, target);
       });
     } else {
