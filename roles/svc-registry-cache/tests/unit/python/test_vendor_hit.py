@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import json
 import signal
 import tempfile
@@ -273,6 +275,24 @@ class TestOutage(unittest.TestCase):
             VENDOR_HIT.prove(ENTRY, ENV)
 
         self.assertEqual(engine.commands[-1], ["rm", "--force", "copy"])
+
+    def test_a_refused_copy_is_reported_without_its_environment(self) -> None:
+        (setting,) = LIVE["Env"]
+        refused = VENDOR_HIT.subprocess.CalledProcessError(
+            1, ["container", "create", "--env", setting], "", "refused"
+        )
+        self._engine(create=unittest.mock.Mock(side_effect=refused))
+        before = signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+
+        with (
+            unittest.mock.patch.dict(VENDOR_HIT.os.environ, ENV),
+            contextlib.redirect_stdout(io.StringIO()) as printed,
+        ):
+            self.assertEqual(VENDOR_HIT.main(), 1)
+
+        self.assertIn("container create: refused", printed.getvalue())
+        self.assertNotIn(setting, printed.getvalue())
 
     def test_the_copy_is_removed_when_the_harness_stops_the_test(self) -> None:
         engine = self._engine(exec=_stop)

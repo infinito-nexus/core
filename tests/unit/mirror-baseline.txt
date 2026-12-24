@@ -10,7 +10,6 @@ roles/svc-ai-s1/files/shell/build.sh
 roles/svc-ai-s1/files/shell/entrypoint.sh
 roles/svc-bkp-remote-2-local/templates/script.sh.j2
 roles/svc-bkp-secrets-2-local/files/shell/script.sh
-roles/svc-bkp-volume-2-local/files/shell/ensure_subject_subvolume.sh
 roles/svc-cache-package/files/shell/bootstrap.sh
 roles/svc-cache-package/files/shell/ca.sh
 roles/svc-cache-package/files/shell/cert-gen.sh

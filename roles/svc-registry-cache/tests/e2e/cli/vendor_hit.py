@@ -190,8 +190,8 @@ def outage_misses(cache: str, paths: list[str], port: str, timeout: int) -> list
     config = json.loads(run("inspect", "--format", "{{json .Config}}", cache))
     env = [flag for item in config["Env"] for flag in ("--env", item)]
     isolation = ["--network", "none", f"--volumes-from={cache}:ro"]
-    entrypoint, *command = [*config["Entrypoint"], *config["Cmd"]]
-    process = ["--entrypoint", entrypoint, config["Image"], *command]
+    command = [*config["Entrypoint"], *config["Cmd"]]
+    process = ["--entrypoint", command[0], config["Image"], *command[1:]]
     copy = run("create", *isolation, *env, *process).split()[0]
     try:
         run("start", copy)
@@ -340,7 +340,7 @@ def main() -> int:
         try:
             found, blobs = prove(entry, env)
         except subprocess.CalledProcessError as exc:
-            command = " ".join(exc.cmd)
+            command = " ".join(exc.cmd[:2])
             found, blobs = [f"{command}: {exc.stdout}{exc.stderr}".strip()], 0
         if found:
             failed = True
