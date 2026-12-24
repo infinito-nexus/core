@@ -1,0 +1,18 @@
+---
+data:
+  type: volume
+  name: uptime_kuma_data
+  nfs:
+    uid: "{{ lookup('users', 'node').uid }}"
+    gid: "{{ lookup('users', 'node').gid }}"
+    mode: "0770"
+  mounts:
+    - service: uptime-kuma
+      target: /app/data
+gate:
+  type: config
+  source: "{{ [lookup('container', 'web-app-uptime-kuma', 'directories.instance'), 'gate.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: uptime-kuma
+      target: /opt/infinito/gate.js

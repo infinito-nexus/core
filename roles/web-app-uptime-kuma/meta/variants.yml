@@ -1,0 +1,62 @@
+---
+- services:
+    docs:
+      enabled: false
+      shared: false
+    dashboard:
+      enabled: true
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    mariadb:
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    sso:
+      enabled: true
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    design:
+      enabled: true
+      shared: true
+    email:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+    uptime-kuma:
+      status_page:
+        public: true
+- services:
+    docs:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: false
+      shared: false
+    logout:
+      enabled: false
+      shared: false
+    mariadb:
+      shared: false
+    matomo:
+      enabled: false
+      shared: false
+    sso:
+      enabled: false
+      shared: false
+    prometheus:
+      enabled: false
+      shared: false
+    design:
+      enabled: false
+      shared: false
+    email:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true

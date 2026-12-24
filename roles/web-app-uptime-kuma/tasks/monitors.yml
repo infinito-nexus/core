@@ -1,0 +1,72 @@
+---
+- name: "🔍 Resolve the node that holds '{{ UPTIME_KUMA_CONTAINER }}' and its local id"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: UPTIME_KUMA
+    resolve_compose_cid: "{{ UPTIME_KUMA_CONTAINER_ADDRESS }}"
+
+- name: "⏳ Wait until '{{ UPTIME_KUMA_CONTAINER }}' has migrated its database and answers"
+  ansible.builtin.command:
+    argv:
+      - container
+      - inspect
+      - --type
+      - container
+      - --format
+      - "{% raw %}{{.State.Health.Status}}{% endraw %}"
+      - "{{ UPTIME_KUMA_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+  register: uptime_kuma_health
+  until: uptime_kuma_health.stdout | trim == 'healthy'
+  retries: 60
+  delay: 5
+  changed_when: false
+  delegate_to: "{{ UPTIME_KUMA_HOST_NODE }}"
+
+- name: "📡 Bring the account, the monitors and the status page in line with the deploy"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ UPTIME_KUMA_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - node
+      - --input-type=commonjs
+      - -e
+      - "{{ lookup('file', 'javascript/reconcile.js') ~ '\nmain();' }}"
+    stdin: "{{ lookup('template', 'wishes.json.j2') }}"
+  register: uptime_kuma_reconcile
+  changed_when: false
+  failed_when: false
+  delegate_to: "{{ UPTIME_KUMA_HOST_NODE }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📦 Keep the marked result, not the log lines of the app's own modules"
+  ansible.builtin.set_fact:
+    uptime_kuma_results: >-
+      {{ uptime_kuma_reconcile.stdout_lines
+         | select('match', '^' ~ UPTIME_KUMA_RESULT_PREFIX)
+         | map('regex_replace', '^' ~ UPTIME_KUMA_RESULT_PREFIX, '')
+         | map('from_json') | list }}
+
+- name: "✅ Require that Uptime Kuma took over the deploy"
+  ansible.builtin.assert:
+    that:
+      - uptime_kuma_results | length == 1
+      - uptime_kuma_results | rejectattr('ok') | list | length == 0
+    fail_msg: >-
+      Uptime Kuma could not take over the account, the monitors or the status page:
+      {{ (uptime_kuma_results | rejectattr('ok') | map(attribute='reason') | list
+          + uptime_kuma_reconcile.stderr_lines[-1:]) | join('; ') }}
+      (exit code {{ uptime_kuma_reconcile.rc }})
+    quiet: true
+
+- name: "🔁 Report what changed in Uptime Kuma"
+  ansible.builtin.debug:
+    msg:
+      added: "{{ uptime_kuma_results[0].added }}"
+      edited: "{{ uptime_kuma_results[0].edited }}"
+      removed: "{{ uptime_kuma_results[0].removed }}"
+      updated: "{{ uptime_kuma_results[0].updated }}"
+  changed_when: true
+  when: uptime_kuma_results[0].changed | bool

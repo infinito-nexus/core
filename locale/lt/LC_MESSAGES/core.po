@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -2801,6 +2801,10 @@ msgstr "Unifikuota sisteminė pranešimo paslauga, siunčianti pranešimus apie 
 msgctxt "category:update:title"
 msgid "Updates & Package Management"
 msgstr "Atnaujinimai ir paketų tvarkymas"
+
+msgctxt "role:web-app-uptime-kuma:description"
+msgid "Uptime monitor that watches every deployed app and shows the result on one simple status page"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "logout:partial_hint"

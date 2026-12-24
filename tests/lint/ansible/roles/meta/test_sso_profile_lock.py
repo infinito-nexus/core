@@ -133,6 +133,7 @@ NONE_NEEDED: dict[str, str] = {
     "web-app-prometheus": "gate only, no own profile",
     "web-app-proxmox": "gate only, no own profile",
     "web-app-seaweedfs": "gate only, no own profile",
+    "web-app-uptime-kuma": "gate only, no own profile",
     "web-app-wazuh": "no stored profile",
     "web-app-workspace": "gate only, no own profile",
     "web-app-worldmonitor": "gate only, no own profile",
