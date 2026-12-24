@@ -41,7 +41,6 @@
       ADAPTER_CONTRACT: {{ BASEROW_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       {{ adapter_clients() }}
       ADAPTER_PORT: "{{ BASEROW_MCP_PORT }}"
-      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
       ADAPTER_UPSTREAM_PATH_SUFFIX: "sse"
     expose:
       - "{{ BASEROW_MCP_PORT }}"
