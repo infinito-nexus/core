@@ -6,4 +6,6 @@ local:
 reachability:
   single_mode: true # nocheck: network-reachability  Synapse derives server_name and every MXID from one domain
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/spantaleev/matrix-docker-ansible-deploy/issues/5987
+  pr: https://github.com/spantaleev/matrix-docker-ansible-deploy/pull/5988
