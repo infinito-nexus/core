@@ -3,7 +3,7 @@
 Environment:
     BROKER_PORT:              port to listen on.
     BROKER_HOST:              address to listen on; one containing ``:`` binds a
-                              dual-stack IPv6 socket.
+                              dual-stack IPv6 socket, none every IPv4 address.
     BROKER_KEY:               bearer Open WebUI presents.
     BROKER_ALIAS:             name agents resolve the broker by.
     ENGINE_SOCKET:            filtered engine socket of the socket proxy.
@@ -289,7 +289,7 @@ class Server(ThreadingHTTPServer):
 
 def main():
     threading.Thread(target=reaper, daemon=True).start()
-    server = Server(ENV["BROKER_HOST"], PORT, Handler)
+    server = Server(ENV.get("BROKER_HOST", ""), PORT, Handler)
     log("listening", port=PORT, mode=ENV["ENGINE_MODE"])
     try:
         server.serve_forever()
