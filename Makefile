@@ -1003,7 +1003,7 @@ roles-clean:
 # Usage: make roles-pull [inventory=<path>]
 # Example: make roles-pull inventory=inventories/production/devices.yml
 # Note: without inventory only the pinned roles that are missing or pinned differently are placed and nothing is removed; test, lint and compose-up run it that way.
-# Param inventory: inventory file whose group_vars/host_vars declare applications.<group>.custom and .source, overriding the manifest pin of the same role (optional).
+# Param inventory: inventory file whose group_vars/host_vars declare a private role as applications.<group>.custom and .source, or run an official role from a fork as applications.<role>.fork (optional).
 roles-pull: install
 	@"$${PYTHON}" -m cli.administration.roles.pull $(if $(inventory),'$(inventory)')
 
