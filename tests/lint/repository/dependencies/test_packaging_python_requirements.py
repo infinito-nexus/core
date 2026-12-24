@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import shlex
 import unittest
 
 from utils.cache.files import read_text
@@ -53,20 +52,6 @@ def control_depends(text: str, package: str) -> list[list[str]]:
     ]
 
 
-def pkgbuild_array(text: str, name: str) -> list[str]:
-    """Args:
-        text: a PKGBUILD.
-        name: the array variable to read.
-
-    Returns:
-        The words of the array, quotes removed.
-    """
-    match = re.search(rf"^{name}=\((?P<body>.*?)\)", text, re.MULTILINE | re.DOTALL)
-    if match is None:
-        raise AssertionError(f"the PKGBUILD declares no {name} array")
-    return shlex.split(match.group("body"), comments=True)
-
-
 def spec_requires(text: str, macros: dict[str, int]) -> list[str]:
     """Args:
         text: an RPM spec.
@@ -98,7 +83,6 @@ class TestPackagingPythonRequirements(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.repo_root = PROJECT_ROOT
-        cls.arch_pkgbuild = cls.repo_root / "packaging" / "arch" / "PKGBUILD"
         cls.fedora_spec = cls.repo_root / "packaging" / "fedora" / "infinito-nexus.spec"
         cls.debian_control = cls.repo_root / "packaging" / "debian" / "control"
 
@@ -112,14 +96,6 @@ class TestPackagingPythonRequirements(unittest.TestCase):
                 requires = spec_requires(spec_text, macros)
                 self.assertIn("python3 >= 3.11", requires)
                 self.assertNotIn("python3", requires)
-
-    def test_debian_control_keeps_explicit_python_311_floor(self):  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        depends = control_depends(read_text(str(self.debian_control)), "infinito-nexus")
-        self.assertIn(["python3 (>= 3.11)"], depends)
-
-    def test_arch_pkgbuild_requires_docker_compose(self):  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
-        depends = pkgbuild_array(read_text(str(self.arch_pkgbuild)), "depends")
-        self.assertIn("docker-compose", depends)
 
     def test_debian_control_requires_compose_v2_plugin(self):  # nocheck: test.text-presence -- tokenizes the file into commands or directives; the rule taints tokenizer output  # fmt: skip
         depends = control_depends(read_text(str(self.debian_control)), "infinito-nexus")

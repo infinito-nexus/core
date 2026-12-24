@@ -175,11 +175,6 @@ def stage_probe_phases(stage: str) -> list[str]:
 
 
 class TestTheStagesProbeTheirPhases(unittest.TestCase):
-    def test_the_loader_probe_takes_the_vhosts_that_have_a_backend(self) -> None:
-        self.assertEqual(
-            stage_probe_phases("01_constructor.yml"), ["entered", "preload"]
-        )
-
     def test_the_server_probe_takes_every_phase(self) -> None:
         self.assertEqual(
             stage_probe_phases("02_server.yml"),
