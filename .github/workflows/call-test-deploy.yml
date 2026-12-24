@@ -625,6 +625,31 @@ jobs:
           path: /tmp/playwright-artifacts/
           if-no-files-found: ignore
 
+      - name: "🧾 Write the role proof of this row"
+        continue-on-error: true
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
+        shell: bash
+        env:
+          TITLE: ${{ matrix.label }}
+        run: |
+          python3 -m utils.github.role_proof row \
+            --commit "${GITHUB_SHA}" \
+            --title "${TITLE}" \
+            --role "${APP_ID}" \
+            --runtimes "/tmp/role-runtimes-${APP_ID}.csv" \
+            --log "/tmp/ansible-${APP_ID}.log" \
+            --reports /tmp/playwright-artifacts \
+            --output /tmp/role-proof.json
+
+      - name: "⬆️ Upload the role proof"
+        continue-on-error: true
+        if: ${{ always() && !env.ACT && !inputs.custom_roles }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: role-proof-${{ matrix.artifact }}
+          path: /tmp/role-proof.json
+          if-no-files-found: warn
+
       - name: "🧹 Cleanup"
         if: ${{ always() && matrix.mode == 'swarm' }}
         timeout-minutes: 15

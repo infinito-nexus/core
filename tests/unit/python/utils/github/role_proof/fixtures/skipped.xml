@@ -1,0 +1,20 @@
+<testsuites id="" name="" tests="2" failures="0" skipped="2" errors="0" time="0.2931410000000001">
+<testsuite name="skipped.spec.js" timestamp="2026-12-24T05:35:24.671Z" hostname="" tests="2" failures="0" skipped="2" time="0.001" errors="0">
+<testcase name="mcp answers" classname="skipped.spec.js">
+<properties>
+<property name="skip" value="MCP is switched off in this round">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+<testcase name="tor only" classname="skipped.spec.js">
+<properties>
+<property name="skip" value="clearnet round">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+</testsuite>
+</testsuites>

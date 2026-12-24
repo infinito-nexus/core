@@ -19,6 +19,7 @@ flowchart TB
     eprc -->|"fork PRs: privileged prebuild"| imgbuild["call-images-build-ci.yml"]
     eprc -->|"fork PRs: privileged prebuild"| imgmirror["call-images-mirror-missing.yml"]
     eman --> orch
+    eman -->|"after the orchestrator"| proof["role-proof: comment and status on the pull request"]
 
     subgraph orchestrator["call-orchestrator.yml jobs"]
         waitfork["wait-fork-prereq-run"] --> forkready["fork-prereqs-ready"]
@@ -68,6 +69,18 @@ flowchart TB
 [call-test.yml](call-test.yml) runs `make test` once per suite on its own runner: `integration`, `unit`, and `lint-external` (the external and lint suites side by side), each passing its share of the suites as `targets`. The three jobs together run exactly the four suites of `make test`, `fail-fast` is off so every suite reports, and the `🧪 Test` job fails unless all three passed. Each job restores the JUnit reports of its suite's last run (same branch first, then `main`) so the longest-first order and the worker split see real durations, drops every restored report the run did not rewrite before the summary and the upload, and saves its fresh reports per commit.
 
 [call-lint.yml](call-lint.yml) keys the ansible-lint stamp `build/ansible-lint.stamp` ([stamp.sh](../../scripts/lint/ansible/stamp.sh)) by the fingerprint of everything ansible-lint reads, tool versions included. A run whose inputs a green run already linted restores the stamp and skips ansible-lint; the playbook syntax check always runs. Only a run that did not restore the stamp and linted green saves one.
+
+### Role proof
+
+Every deploy row uploads its test results as the small artifact `role-proof-<row>`, except in a run with private custom roles.
+After the orchestrator, green or red, the `role-proof` job of [entry-manual-steer.yml](entry-manual-steer.yml) turns them into one comment, the run summary and the commit status `role-proof`.
+[pull-request.md](../../docs/contributing/artefact/git/pull-request.md#role-proof-) says when it runs and what the results mean.
+
+The job holds a write token, so it checks out the default branch and runs [role_proof](../../utils/github/role_proof/__main__.py) from there.
+It treats every result file as data from a stranger: a file counts only when each field is valid, it names the tested commit, and its axes and title fit exactly one job of the run.
+Job results, job numbers and changed files come from the GitHub API only.
+A fault of the job itself leaves the status pending or absent and does not turn the run red.
+Every job of a batch counts as a row, also one whose title the job cannot read, and the job that plans a batch counts when it broke.
 
 ## Sweeps and chunks
 

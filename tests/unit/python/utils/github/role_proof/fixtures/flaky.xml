@@ -1,0 +1,13 @@
+<testsuites id="" name="" tests="2" failures="0" skipped="0" errors="0" time="0.536244">
+<testsuite name="flaky.spec.js" timestamp="2026-12-24T05:35:23.789Z" hostname="" tests="2" failures="0" skipped="0" time="0.013" errors="0">
+<testcase name="landing page answers" classname="flaky.spec.js" time="0.005">
+</testcase>
+<testcase name="login works on the second try" classname="flaky.spec.js" time="0.008">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/flaky-login-works-on-the-second-try/error-context.md]]
+]]>
+</system-out>
+</testcase>
+</testsuite>
+</testsuites>

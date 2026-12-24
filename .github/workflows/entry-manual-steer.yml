@@ -147,3 +147,37 @@ jobs:
       vpn: ${{ inputs.vpn }}
       meshes: ${{ inputs.meshes }}
     secrets: inherit
+
+  role-proof:
+    name: 🧾 Role proof
+    needs: ci-orchestrator
+    if: ${{ !cancelled() && !github.event.repository.fork && !inputs.custom_roles }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: ⬇️ Checkout the default branch
+        continue-on-error: true
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: 🧾 Publish which touched role passed which tests
+        continue-on-error: true
+        timeout-minutes: 12
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          python3 -m utils.github.role_proof report \
+            --repo "${GITHUB_REPOSITORY}" \
+            --base "${BASE}" \
+            --sha "${GITHUB_SHA}" \
+            --run-id "${GITHUB_RUN_ID}" \
+            --summary "${GITHUB_STEP_SUMMARY}"
