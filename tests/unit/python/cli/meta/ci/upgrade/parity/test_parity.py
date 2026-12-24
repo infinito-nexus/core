@@ -1,4 +1,4 @@
-# covers: cli/meta/ci/upgrade/parity/allow.yml group_vars/all/08_networks.yml
+# covers: cli/meta/ci/upgrade/parity/allow.yml group_vars/all/08_networks.yml roles/svc-net-tor-smtp/files/python/tor_smtp_gateway.py
 import io
 import ipaddress
 import tempfile
@@ -8,6 +8,7 @@ from pathlib import Path
 
 from cli.meta.ci.upgrade.parity import allow, diffs, scheme
 from cli.meta.ci.upgrade.parity.__main__ import main
+from utils.cache.files import PROJECT_ROOT, read_text
 
 RELEASE_PASS = (
     "=== matrix-deploy: round 1/1 inv=/x variants={} apps=['a'] PASS 1 (sync) ==="
@@ -352,24 +353,42 @@ class TestAllow(unittest.TestCase):
                 )
             )
 
-    def test_the_shipped_bind_moves_are_allowed_only_with_the_hardcoded_address(self):
+    def test_no_shipped_entry_allows_a_new_bind_address(self):
         shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
         env = "/opt/compose/api/.env/env"
         compose = "/opt/compose/fider/compose.yml"
+        dashboard = "/opt/compose/dashboard/compose.yml"
+        gateway = "/opt/compose/tor-smtp/tor_smtp_gateway.py"
         for path, line in (
             (env, "API_HOST=0.0.0.0"),
             (env, "BRIDGY_BIND=0.0.0.0:8080"),
             (compose, '      ADAPTER_HOST: "0.0.0.0"'),
+            (dashboard, "    env_file:"),
+            (gateway, 'LISTEN_HOST = os.environ["TOR_SMTP_LISTEN_HOST"]'),
         ):
-            self.assertEqual(allow.allowance_for(path, "+", line, shipped).kind, "bind")
-            self.assertIsNone(allow.allowance_for(path, "-", line, shipped))
-        for path, line in (
-            (env, "API_HOST=::"),
-            (env, "API_HOST="),
-            (env, "BRIDGY_BIND=[::]:8080"),
-            (compose, '      ADAPTER_HOST: "::"'),
-        ):
-            self.assertIsNone(allow.allowance_for(path, "+", line, shipped))
+            with self.subTest(line=line):
+                self.assertIsNone(allow.allowance_for(path, "+", line, shipped))
+
+    def test_the_shipped_tor_smtp_entry_covers_the_comment_alone(self):
+        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
+        gateway = "/opt/compose/tor-smtp/tor_smtp_gateway.py"
+        comment = next(
+            line
+            for line in read_text(
+                str(
+                    PROJECT_ROOT
+                    / "roles/svc-net-tor-smtp/files/python/tor_smtp_gateway.py"
+                )
+            ).splitlines()
+            if line.startswith("# nocheck:") and "TOR_SMTP_LISTEN_HOST" in line
+        )
+        for sign in "-+":
+            self.assertEqual(
+                allow.allowance_for(gateway, sign, comment, shipped).kind, "comment"
+            )
+            self.assertIsNone(
+                allow.allowance_for(gateway, sign, f"X = 1  {comment}", shipped)
+            )
 
     def test_the_shipped_unspecified_range_guards_are_security(self):
         shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
@@ -393,30 +412,6 @@ class TestAllow(unittest.TestCase):
             allow.allowance_for(
                 moodle, "+", "MOODLE_EGRESS_BLOCKED_HOSTS=127.0.0.0/8", shipped
             )
-        )
-
-    def test_the_shipped_tor_smtp_bind_is_allowed_only_with_the_hardcoded_address(self):
-        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
-        env = "/opt/compose/tor-smtp/.env/env"
-        gateway = "/opt/compose/tor-smtp/tor_smtp_gateway.py"
-        self.assertEqual(
-            allow.allowance_for(env, "+", "TOR_SMTP_LISTEN_HOST=0.0.0.0", shipped).kind,
-            "bind",
-        )
-        self.assertIsNone(
-            allow.allowance_for(env, "+", "TOR_SMTP_LISTEN_HOST=::", shipped)
-        )
-        self.assertEqual(
-            allow.allowance_for(
-                gateway,
-                "+",
-                'LISTEN_HOST = os.environ["TOR_SMTP_LISTEN_HOST"]',
-                shipped,
-            ).kind,
-            "bind",
-        )
-        self.assertIsNone(
-            allow.allowance_for(gateway, "+", 'LISTEN_HOST = "::"', shipped)
         )
 
     def test_the_shipped_swarm_stamps_are_redeploys(self):
@@ -457,39 +452,6 @@ class TestAllow(unittest.TestCase):
         ):
             with self.subTest(line=line):
                 self.assertIsNone(allow.allowance_for(compose, "+", line, shipped))
-
-    def test_the_shipped_dashboard_env_file_is_a_bind_only_where_added(self):
-        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
-        dashboard = "/opt/compose/dashboard/compose.yml"
-        for line in ("    env_file:", "    - /opt/compose/dashboard/.env/env"):
-            with self.subTest(line=line):
-                self.assertEqual(
-                    allow.allowance_for(dashboard, "+", line, shipped).kind, "bind"
-                )
-                self.assertIsNone(allow.allowance_for(dashboard, "-", line, shipped))
-                self.assertIsNone(
-                    allow.allowance_for(
-                        "/opt/compose/matomo/compose.yml", "+", line, shipped
-                    )
-                )
-
-    def test_the_shipped_tor_smtp_docstring_may_count_six_rendered_keys(self):
-        shipped = allow.read_allowances(Path(allow.__file__).with_name("allow.yml"))
-        gateway = "/opt/compose/tor-smtp/tor_smtp_gateway.py"
-        for sign, line in (
-            (
-                "-",
-                "Environment (compose supplies the first five from the role config; the last two",
-            ),
-            (
-                "+",
-                "Environment (compose supplies the first six from the role config; the last",
-            ),
-        ):
-            with self.subTest(line=line):
-                self.assertEqual(
-                    allow.allowance_for(gateway, sign, line, shipped).kind, "bind"
-                )
 
     def test_a_mapping_root_is_refused(self):
         with self.assertRaises(TypeError):
