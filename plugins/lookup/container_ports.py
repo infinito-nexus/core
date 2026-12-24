@@ -84,7 +84,6 @@ Discourse's launcher file, whose ``expose:`` list is what becomes ``docker run
 from __future__ import annotations
 
 import contextlib
-import ipaddress
 from collections.abc import Mapping
 from typing import Any
 
@@ -93,6 +92,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import trust_as_template
 
+from utils.networks.address import bracketed_host
 from utils.networks.lookup_context import resolve_var
 from utils.roles.applications.config import get
 
@@ -139,13 +139,6 @@ def _transports_of(term: Mapping) -> list[str]:
                 f"got {transport!r}"
             )
     return wanted
-
-
-def _bind_host(address: str) -> str:
-    with contextlib.suppress(ValueError):
-        if ipaddress.ip_address(address).version == 6:
-            return f"[{address}]"
-    return address
 
 
 def _addresses_of(declared: Any) -> list[str]:
@@ -218,7 +211,7 @@ def _short_line(
     suffix = f"/{transport}" if transport else ""
     if term["publish"] == "ephemeral":
         return f'  - "{container}{suffix}"'
-    head = f"{_bind_host(ip)}:" if ip else ""
+    head = f"{bracketed_host(ip)}:" if ip else ""
     return f'  - "{head}{published}:{container}{suffix}"'
 
 
