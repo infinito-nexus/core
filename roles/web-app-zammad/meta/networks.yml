@@ -8,4 +8,6 @@ overlay:
   consumer:
     kind: mcp_client
 ipv6:
-  state: verified
+  state: unsupported
+  issue: https://github.com/zammad/zammad/issues/6693
+  pr: https://github.com/zammad/zammad/pull/6694
