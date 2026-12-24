@@ -319,6 +319,27 @@ class TestDockerHubTagsFallback(unittest.TestCase):
             self.assertEqual(fetch_dockerhub_tags("php"), ["8.6"])
 
 
+class TestGhcrPaging(unittest.TestCase):
+    def test_a_release_behind_the_first_page_is_found(self) -> None:
+        listing = {
+            "n=1000": (
+                200,
+                {"Link": '</v2/example/app/tags/list?last=v1.0.0>; rel="next"'},
+                b'{"tags": ["v1.0.0"]}',
+            ),
+            "last=v1.0.0": (200, {}, b'{"tags": ["v2.0.0"]}'),
+        }
+
+        def _request(url, *_args, **_kwargs):
+            return listing[url.partition("?")[2]]
+
+        with mock.patch.object(registry, "_request", side_effect=_request):
+            self.assertEqual(
+                docker.fetch_image_tags("ghcr.io/example/app", "v1.0.0"),
+                ["v1.0.0", "v2.0.0"],
+            )
+
+
 _MCR_TAGS = "https://mcr.microsoft.com/v2/dotnet/runtime/tags/list?n=100"
 _MCR_NEXT = "https://mcr.microsoft.com/v2/dotnet/runtime/tags/list?last=a"
 

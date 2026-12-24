@@ -42,7 +42,7 @@ applications:
 `.github/workflows/update.yml` looks for a newer core release on every core release dispatch and once a day. It pins the newest tag in `infinito.yml` and the verify caller on the branch `update/infinito-<tag>`, opens a pull request and turns on auto-merge, so a green verify merges it. It needs:
 
 - the repository secret `INFINITO_ROLE_TOKEN`, a token with write access to contents, pull requests and workflows;
-- auto-merge allowed in the repository settings, and the verify check required on the default branch.
+- auto-merge allowed in the repository settings, and the verify check required on the default branch. Without them the run fails, and the pull request waits for a person.
 
 `.github/workflows/release.yml` tags the next patch release after such a pull request merged. Minor and major releases stay manual.
 
