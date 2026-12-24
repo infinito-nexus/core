@@ -9,7 +9,7 @@ if [[ "${STUB_SERVER:?}" == down ]]; then
 fi
 case "$*" in
 *"-H ldapi:///"*"(olcOverlay=${STUB_OVERLAY:-none})"*)
-	printf 'dn: olcOverlay={0}%s,olcDatabase={1}mdb,cn=config\n\n' "${STUB_OVERLAY}"
+	printf 'dn: olcOverlay={0}%s,olcDatabase={1}mdb,cn=config\n\n%*s\n' "${STUB_OVERLAY}" 200000 ""
 	;;
 *"-H ldapi:///"*) ;;
 *) printf 'dn:\n\n' ;;
