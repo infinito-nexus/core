@@ -51,4 +51,7 @@ done
 
 [[ ${failed} -eq 0 ]] || exit 1
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash "${here}/shared/mcp/client_routing.sh"
+
 echo "ALL CHECKS PASSED"

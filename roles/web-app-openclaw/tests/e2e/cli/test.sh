@@ -89,6 +89,9 @@ if [[ "${MCP_TEST_ENABLED}" != "true" ]]; then
     exit 0
 fi
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash "${here}/shared/mcp/client_routing.sh"
+
 attempt=0
 while :; do
     reached=0

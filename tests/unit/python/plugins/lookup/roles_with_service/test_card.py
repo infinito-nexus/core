@@ -48,6 +48,12 @@ class RolesWithServiceCardTests(RolesWithServiceHarness, unittest.TestCase):
             ("matrix.example.com", "https://matrix.example.com"),
         )
 
+    def test_dashboard_leaves_out_an_embeddable_role_without_a_card(self):
+        applications = self._card_target_role("dashboard")
+        applications["web-svc-pages"] = applications["web-app-chat"]
+        ids = [entry["id"] for entry in self._run(["dashboard"], applications)[0]]
+        self.assertEqual(ids, ["web-app-chat"])
+
     def test_dashboard_unknown_card_key_fails_loudly(self):
         applications = self._card_target_role("dashboard", card="nope")
         with self.assertRaisesRegex(AnsibleError, "nope"):

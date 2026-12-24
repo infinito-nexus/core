@@ -11,8 +11,9 @@ from . import PROJECT_ROOT
 
 SCRIPT_PATH = PROJECT_ROOT / "roles/web-app-wazuh/files/python/api_administrators.py"
 ENV = {
-    "API_USERNAME": "wazuh-wui",
+    "API_USERNAME": "wazuh",
     "API_PASSWORD": "s3cret",
+    "WAZUH_API_CA": "/etc/wazuh-manager/certs/root-ca.pem",
     "WAZUH_RBAC_RULE_NAME": "infinito_administrators",
     "WAZUH_RBAC_BACKEND_ROLES": json.dumps(["admin"]),
     "WAZUH_RBAC_API_ROLE": "administrator",
@@ -38,6 +39,7 @@ class TestApiAdministratorsErrors(unittest.TestCase):
     def test_an_api_error_carries_the_wazuh_error_body(self):
         with (
             patch("urllib.request.urlopen", _refuse),
+            patch("ssl.create_default_context"),
             patch.dict("os.environ", ENV),
             self.assertRaises(RuntimeError) as raised,
         ):
