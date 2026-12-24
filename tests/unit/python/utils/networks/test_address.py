@@ -12,7 +12,11 @@ import ipaddress
 import re
 import unittest
 
-from utils.networks.address import subnet_address_regex, subnet_gateway
+from utils.networks.address import (
+    bracketed_host,
+    subnet_address_regex,
+    subnet_gateway,
+)
 
 UNIVERSE = ipaddress.ip_network("192.168.0.0/16")
 
@@ -178,6 +182,18 @@ class TestSubnetGateway(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             subnet_gateway("10.0.0.1/32")
         self.assertIn("/32", str(caught.exception))
+
+
+class TestBracketedHost(unittest.TestCase):
+    def test_an_ipv6_address_is_bracketed(self) -> None:
+        for address in ("::", "::1", "fd3c:9a51:7e02:5::1"):
+            with self.subTest(address=address):
+                self.assertEqual(bracketed_host(address), f"[{address}]")
+
+    def test_everything_else_stays(self) -> None:
+        for host in ("127.0.0.1", "nas.example.org", "[fd00::1]", ""):
+            with self.subTest(host=host):
+                self.assertEqual(bracketed_host(host), host)
 
 
 class TestBothAgreeOnEveryRoleSubnet(unittest.TestCase):
