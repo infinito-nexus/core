@@ -32,6 +32,7 @@ from utils.kubernetes.model import (
     seconds,
 )
 from utils.kubernetes.policy import Attached, network_policies
+from utils.kubernetes.storage import fill_volumes
 from utils.networks.kubernetes import CONSUMERS, PROVIDER
 
 _IGNORED = {
@@ -118,16 +119,6 @@ _SAFE_SYSCTLS = frozenset(
 _IGNORED_SYSCTLS = {
     "net.ipv6.conf.all.disable_ipv6": "the pod network decides which addresses exist",
 }
-_NODE_LOSS_SECONDS = 60
-_LOST_NODE = [
-    {
-        "key": f"node.kubernetes.io/{state}",
-        "operator": "Exists",
-        "effect": "NoExecute",
-        "tolerationSeconds": _NODE_LOSS_SECONDS,
-    }
-    for state in ("not-ready", "unreachable")
-]
 
 
 class _Role(Container):
@@ -163,11 +154,23 @@ class _Role(Container):
             "containers": [container],
             "automountServiceAccountToken": False,
             "enableServiceLinks": False,
-            "tolerations": _LOST_NODE,
+            "tolerations": [
+                {
+                    "key": f"node.kubernetes.io/{state}",
+                    "operator": "Exists",
+                    "effect": "NoExecute",
+                    "tolerationSeconds": self.context.node_loss_seconds,
+                }
+                for state in ("not-ready", "unreachable")
+            ],
         }
         if volumes or file_volumes:
             unique = {item["name"]: item for item in [*volumes, *file_volumes]}
             spec["volumes"] = list(unique.values())
+        account = self.user(name, service["user"]) if service.get("user") else {}
+        filler = fill_volumes(container, volumes, account)
+        if filler:
+            spec["initContainers"] = filler
         pod_security: dict[str, Any] = {"seccompProfile": {"type": "RuntimeDefault"}}
         if group is not None:
             pod_security["fsGroup"] = group
@@ -280,6 +283,9 @@ class _Role(Container):
                 )
         return frozenset(found)
 
+    def own_pods(self, label: str) -> dict[str, str]:
+        return {ROLE_LABEL: self.role, SERVICE_LABEL: label}
+
     def workload(self, name: str) -> dict[str, Any]:
         service = self.services[name]
         self.check_keys(name, service)
@@ -329,9 +335,7 @@ class _Role(Container):
                 "metadata": self.metadata(label, label),
                 "spec": {
                     "updateStrategy": _BESIDE_THE_OLD_ONE,
-                    "selector": {
-                        "matchLabels": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
-                    },
+                    "selector": {"matchLabels": self.own_pods(label)},
                     "template": template,
                 },
             }
@@ -341,9 +345,7 @@ class _Role(Container):
                     "maxSkew": 1,
                     "topologyKey": "kubernetes.io/hostname",
                     "whenUnsatisfiable": "ScheduleAnyway",
-                    "labelSelector": {
-                        "matchLabels": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
-                    },
+                    "labelSelector": {"matchLabels": self.own_pods(label)},
                 }
             ]
         return {
@@ -355,9 +357,7 @@ class _Role(Container):
                 "strategy": _ONE_AFTER_THE_OTHER
                 if replicas > 1
                 else {"type": "Recreate"},
-                "selector": {
-                    "matchLabels": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
-                },
+                "selector": {"matchLabels": self.own_pods(label)},
                 "template": template,
             },
         }
@@ -371,9 +371,7 @@ class _Role(Container):
                     raise self.fail(name, "ports", "a task that ends serves nobody")
                 continue
             label = dns_label(name, self.role)
-            spec: dict[str, Any] = {
-                "selector": {ROLE_LABEL: self.role, SERVICE_LABEL: label}
-            }
+            spec: dict[str, Any] = {"selector": self.own_pods(label)}
             if ports:
                 spec["ports"] = [
                     {

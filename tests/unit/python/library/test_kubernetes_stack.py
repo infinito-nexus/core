@@ -335,23 +335,26 @@ class TestIsRunning(unittest.TestCase):
         job["spec"]["suspend"] = False
         self.assertFalse(_MOD.is_running(job))
 
-    def test_a_replica_of_the_old_template_does_not_count(self) -> None:
-        item = {
+    @staticmethod
+    def _deployed(generation: int, replicas: int) -> dict:
+        return {
             "kind": "Deployment",
-            "metadata": {"name": "app", "generation": 2},
+            "metadata": {"name": "app", "generation": generation},
             "spec": {"replicas": 1},
             "status": {
                 "observedGeneration": 2,
-                "replicas": 2,
+                "replicas": replicas,
                 "updatedReplicas": 1,
                 "availableReplicas": 1,
             },
         }
-        self.assertFalse(_MOD.is_running(item))
-        item["status"]["replicas"] = 1
-        self.assertTrue(_MOD.is_running(item))
-        item["metadata"]["generation"] = 3
-        self.assertFalse(_MOD.is_running(item))
+
+    def test_a_replica_of_the_old_template_does_not_count(self) -> None:
+        self.assertFalse(_MOD.is_running(self._deployed(generation=2, replicas=2)))
+        self.assertTrue(_MOD.is_running(self._deployed(generation=2, replicas=1)))
+
+    def test_a_status_from_before_the_change_does_not_count(self) -> None:
+        self.assertFalse(_MOD.is_running(self._deployed(generation=3, replicas=1)))
 
     def test_one_copy_per_server_counts_every_server(self) -> None:
         item = {
@@ -402,6 +405,19 @@ class TestTroubles(unittest.TestCase):
             [("x-1: 0/4 nodes are available: 4 Insufficient memory.", False)],
             _MOD.troubles([pod]),
         )
+
+    def test_a_failing_step_before_the_app_is_named(self) -> None:
+        def waits(reason: str, **more: dict) -> list[dict]:
+            return [{"state": {"waiting": {"reason": reason}}, **more}]
+
+        ended = {"terminated": {"exitCode": 1, "message": "cp: no space left\n"}}
+        status = {
+            "initContainerStatuses": waits("CrashLoopBackOff", lastState=ended),
+            "containerStatuses": waits("PodInitializing"),
+        }
+        found = _MOD.troubles([{"metadata": {"name": "x-1"}, "status": status}])
+        self.assertEqual([True, False], [stuck for _, stuck in found])
+        self.assertRegex(found[0][0], "CrashLoopBackOff.*1.*cp: no space left$")
 
 
 if __name__ == "__main__":

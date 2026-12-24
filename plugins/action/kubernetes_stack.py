@@ -13,6 +13,7 @@ Args:
     primary: the service whose ``min_storage`` counts where none is declared.
     storage_classes: the StorageClass per kind of volume.
     pids_limit: how many processes the cluster grants one pod.
+    node_loss_seconds: how long a pod stays on a server that no longer answers.
     closed_ranges: the addresses of the servers and the ranges of pods and
         Services, which an app does not reach as part of the internet.
     timeout: seconds one start wave may take.
@@ -153,6 +154,7 @@ class ActionModule(ActionBase):
                 read_file=read,
                 written=self._written(args["written_below"], task_vars),
                 pids_limit=int(args["pids_limit"]),
+                node_loss_seconds=int(args["node_loss_seconds"]),
                 entry=REVERSE_PROXY_APPLICATION_ID,
                 closed_ranges=tuple(args["closed_ranges"]),
             ),

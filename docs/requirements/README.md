@@ -15,6 +15,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [148 - Faster and More Specific Test Selection with passledger](148-faster-and-more-specific-test-selection-with-passledger.md)
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
 - [165 - Kubernetes as the Third Deployment Mode](165-kubernetes-deployment-mode.md)
+- [168 - Database Clusters on Kubernetes](168-database-clusters-on-kubernetes.md)
 
 ## Archive
 

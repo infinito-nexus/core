@@ -38,11 +38,13 @@ Counted on `main` at `ed91c3b3` by a static scan of all 138 roles with a compose
 - Every deploy under Swarm already works from one fully rendered compose file, so a backend can start there instead of in 138 templates.
 - 97 roles call `container exec`, 842 times in total. A lint sends every target through `lookup('container_address')`, and every call goes through the project's own `container` wrapper.
 - `docker stack config` resolves override files, `env_file` entries and durations, and needs no running Swarm.
-- The plan for database clusters on Kubernetes (branch `k8s-db-plan`, October 2026) covers the data tier and leaves application rendering to a later requirement. This is that requirement. The plan's mode trigger, inventory groups and rule of a closed mode set apply here as well.
+- [Requirement 168](168-database-clusters-on-kubernetes.md) covers the database clusters. This requirement covers everything they stand on, and how the apps are rendered.
 - The backend in `utils/kubernetes` translates every role variant without a cluster. Measured on 2026-12-23 over all 344 variants: 228 become manifests, and their objects, more than 3850 with over 900 network policies among them, pass strict schema validation for Kubernetes 1.37.4. The other 116 variants of 52 roles are refused with a recorded reason. By roles, the largest groups are a path of the server that the deploy does not write, such as the model cache (9 roles), a port open to everyone beside the entry point, such as SSH and mail (8), a `ulimit` (5), the central databases, whose clusters are slice 3 (5), and a network of its own kind, such as the one of the host (4).
 - A folder that the deploy writes and the app only reads becomes Secrets, up to 8 MiB per folder. A folder the app writes to needs a volume. Jitsi and the CDN have such folders, and so has the flavour of Matrix that is left out.
+- Docker fills an empty volume with the files the image holds at that path. Kubernetes mounts it empty. A step before the app copies them, with the image of the app itself. As with Docker, a volume that holds anything is left alone, and one the app emptied is filled again.
 - In a deployment with self-signed certificates every container gets the root certificate as a file and the variables that point to it, as under Swarm. A program that reads neither has to name the file itself.
 - Discourse, Grafana and Loki join a network that their compose file names by hand. No role registers as its provider, so no policy can be derived, and the translator refuses these variants instead of cutting the connection silently.
+- Measured on 2026-12-24 on three servers and one worker, as containers on one machine whose kernel has no WireGuard, so without encryption between the servers: Tika, Socialhome and the logout service start and answer. Seven more apps did so on a single server. Tika answers again 136 seconds after its server is killed. Without the server of the name service no app finds another by name for 377 seconds, as long as CoreDNS keeps the 300 seconds Kubernetes waits by default for a lost server. `svc-k3s-member` therefore sets `KUBERNETES_NODE_LOSS_SECONDS` for every pod that names no time of its own. With it the names are back after 114 to 141 seconds. While one server is lost, OpenResty goes on answering on ports 80 and 443 of the others, and the app behind it is back after 108 seconds. The image of the one test role that builds one lay on every server. A server whose disk was full for a moment takes apps again five minutes after the space is back, because `svc-k3s-member` asks for 6 percent of free space instead of the 15 percent of k3s. The deploy itself stops on that machine at the missing encryption, so these apps were applied step by step with its modules, and OpenResty ran without IPv6 and Lua.
 
 ## Decisions
 
@@ -104,6 +106,8 @@ Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12
 - [ ] The websites stay reachable when openresty refuses its new configuration.
 - [ ] An option removed from the role removes its object from the cluster.
 - [ ] A volume stays when the option that brought it is removed from the role.
+- [ ] A new volume starts with the files its image holds at that path.
+- [ ] A file the app deleted from its volume does not come back when the pod starts again, as long as the volume holds anything else.
 - [ ] A deploy after a failed one-off job runs that job again.
 - [ ] A pod trusts the certificate authority of a deployment with self-signed certificates.
 
@@ -124,7 +128,6 @@ Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12
 
 ### Slice 3: a server fails
 
-- [ ] The database clusters have their own requirement, based on the plan in `k8s-db-plan`.
 - [ ] PostgreSQL runs as a cluster over three servers.
 - [ ] MariaDB runs as a cluster over three servers.
 - [ ] Redis runs as a cluster over three servers.
@@ -132,12 +135,16 @@ Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12
 - [ ] On three servers, killing any one of them leaves the entry point usable after five minutes at most.
 - [ ] On three servers, killing any one of them leaves the apps usable after five minutes at most.
 - [ ] On three servers, killing any one of them leaves the databases usable after five minutes at most.
-- [ ] The interruption is measured per part and documented.
+- [ ] On three servers, killing any one of them leaves the apps able to find each other by name after five minutes at most.
+- [ ] The volume of an app on a dead server is released without anyone's help, early enough for those five minutes.
+- [ ] A server that is only cut off from the others writes nothing more to a volume that was released from it.
+- [ ] A CI run measures the interruption of each part.
+- [ ] The document of the mode names the measured interruption of each part.
 
 ### Slice 4: a customer's cluster
 
 - [ ] The same deploy works against a cluster that is reachable only through its API, without access to its servers.
-- [ ] A document names what the customer's cluster must provide: storage classes, enforced network policies, image access, a way in from outside, a limit of 4096 processes per pod, which Kubernetes does not set by itself, and the rights of the deploy account.
+- [ ] A document names what the customer's cluster must provide: storage classes that release the volumes of a dead server by themselves, enforced network policies, image access, a way in from outside, a limit of 4096 processes per pod, which Kubernetes does not set by itself, and the rights of the deploy account.
 - [ ] A deploy to a customer's cluster says that it cannot confirm the process limit.
 - [ ] The deploy account gets no `nodes/proxy` right to read that limit, because that right is as good as running commands in every pod of the server.
 
@@ -200,11 +207,13 @@ Later, low severity: node label under a protected prefix (F11), keyed content ha
 | Docker and k3s on one host | Dropped as a requirement: cluster servers run no Docker. Building images needs Docker only on the machine that deploys. |
 | Requests from the host | Dropped as well: the proxy is a pod, so its namespace is the allowed caller. |
 | The entry point must stay reachable when a server dies | Every server answers, and DNS lists them all; a browser tries the next address. Prove in the CI lab that this works, and that the address of the visitor arrives. Behind a router that translates addresses it does not arrive. |
+| A dead server keeps its volumes | Kubernetes lets a pod leave a lost server after the 60 seconds the backend sets, but [detaches its volume by force only after another six minutes](https://kubernetes.io/docs/concepts/cluster-administration/node-shutdown/#storage-force-detach-on-timeout), too late for the five minutes of slice 3. The storage has to end the lost pods itself. Longhorn can, but [its default is to do nothing](https://longhorn.io/docs/1.13.1/references/settings/#pod-deletion-policy-when-node-is-down). Measure it on three servers in slice 3, with a server that is off and with one that is only cut off. |
 | New Let's Encrypt certificates | The DNS challenge, which is the default, needs no file on the proxy. The webroot challenge lays its answer on one server only while the proxy runs on all of them, so the role refuses it on Kubernetes. |
 | Renewed Let's Encrypt certificates | A timer renews them on one server, and only the next deploy brings them to the proxy. The renewal has to apply the proxy again, which brings a new Secret and rolls its pods, before the first production cluster. |
 | The backend enforces the Pod Security level `baseline`, not yet `restricted`, and emits neither a non-root default nor image digests | Add them in slice 1; the security criteria above are the measure. |
 | Prometheus scrapes Gitea, Jenkins, Matrix and OpenBao, and Grafana and Loki read from Prometheus, over a network named by hand | Register these connections in `meta/networks.yml`, so that the policy follows from the registry as for every other provider. |
 | Many images start as root or write into their own root filesystem | The first run per role shows it. `web-app-mini-qr`, for example, rewrites its page on start. |
+| The step that fills a new volume runs as root where the role names no user | It holds only the rights to copy files with their owners. It runs as the user of the app as soon as the role names one, so it ends with the last role that names none. An image without a shell cannot run it, and neither can one that holds files the user of the app may not read. The pod then stops before the app starts, and the deploy names the reason. Pods that share a volume would fill it at the same time, so whoever builds shared volumes lets one go first. |
 | `web-svc-collabora` asks for `SYS_ADMIN` and turns seccomp and AppArmor off | The [vendor's Kubernetes setup](https://sdk.collaboraonline.com/docs/installation/Kubernetes.html) needs no added rights and no root, only its own seccomp profile on every server. The own cluster installs that profile with the server; a customer's cluster must provide it. Refused until then. |
 | `web-app-pihole` asks for `NET_ADMIN` | The [vendor](https://docs.pi-hole.net/docker/) needs it only when Pi-hole is the DHCP server, and the role publishes no DHCP port. The right is dropped from the role for every mode, once its compose deploy is green without it. |
 | About 20 roles run `exec` as another user, which `kubectl exec` cannot do | The wrapper switches inside the container when the pod runs as root, and refuses otherwise. Such a role then runs its pod as that user. |

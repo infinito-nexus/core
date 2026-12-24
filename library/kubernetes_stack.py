@@ -168,13 +168,18 @@ def troubles(pods):
             for condition in status.get("conditions") or []
             if condition["type"] == "PodScheduled" and condition["status"] == "False"
         )
-        for container in status.get("containerStatuses") or []:
+        for container in [
+            *(status.get("initContainerStatuses") or []),
+            *(status.get("containerStatuses") or []),
+        ]:
             waiting = (container.get("state") or {}).get("waiting")
             if waiting:
                 ended = (container.get("lastState") or {}).get("terminated") or {}
                 line = f"{name}: {waiting.get('reason')}: {waiting.get('message', '')}"
                 if "exitCode" in ended:
                     line += f" (last exit code {ended['exitCode']})"
+                if ended.get("message"):
+                    line += f": {ended['message'].strip()}"
                 found.append((line, waiting.get("reason") in STUCK))
     return found
 

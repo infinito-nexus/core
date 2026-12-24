@@ -27,6 +27,7 @@ It always has 3 control servers and 1 worker, so losing one server leaves a majo
 [`kubernetes.override.yml`](../../../../compose/swarm/kubernetes.override.yml) gives these four containers a cgroup namespace of their own and volumes for the data of k3s, because the kubelet works neither on the runner's cgroup tree nor on an overlay filesystem.
 
 [`utils.tests.kubernetes.matrix`](../../../../utils/tests/kubernetes/matrix.py) deploys one pinned variant and deploys it again as an update.
+A CI row names every role that does not run in this mode in `disable`. A start by hand has to do the same; the validation of the inventory lists the roles that are missing there.
 The backup drill, the drain and the steps 05 to 08 exist only for swarm.
 The filesystem of the matrix row reaches Docker's data in the containers, not the data of k3s.
 

@@ -58,6 +58,8 @@ kubectl get nodes
 kubectl get pods --all-namespaces
 ```
 
+A pod leaves a lost server after `KUBERNETES_NODE_LOSS_SECONDS`. A changed value reaches the apps with their next deploy. The pods of the cluster itself, the name service among them, keep the old one until they are created anew with `kubectl --namespace kube-system rollout restart deployment`.
+
 A control server that is lost for good is removed with `kubectl delete node <name>` on one of the others. Install the replacement under the same or a new name, list it in both groups and run the deploy again. It then joins the existing cluster.
 
 ## Further Resources

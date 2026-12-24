@@ -1,6 +1,6 @@
 # OpenResty
 
-This role deploys OpenResty with Docker Compose, Swarm or Kubernetes, validates its configuration, and restarts it on changes.
+This role deploys OpenResty with Docker Compose or Swarm, validates its configuration, and restarts it on changes.
 
 ## Description
 

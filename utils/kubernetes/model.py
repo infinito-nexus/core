@@ -77,6 +77,8 @@ class Context:
             ``""``. Such a bind mount becomes read-only Secrets. ``None`` stands
             for every other path, which is refused.
         pids_limit: how many processes the cluster grants one pod.
+        node_loss_seconds: how long a pod stays on a server that no longer
+            answers.
         entry: the role of the entry point, which reaches every web app and is
             the only one with a port that is open to everyone.
         closed_ranges: the addresses of the servers and the ranges of pods and
@@ -89,6 +91,7 @@ class Context:
     read_file: Callable[[str], bytes]
     written: Callable[[str], Mapping[str, WrittenFile] | None]
     pids_limit: int
+    node_loss_seconds: int
     entry: str
     closed_ranges: tuple[str, ...]
     liveness: frozenset[str] = frozenset()

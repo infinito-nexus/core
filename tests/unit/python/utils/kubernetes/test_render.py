@@ -17,6 +17,7 @@ ROLE = "web-app-demo"
 ENTRY = "svc-entry"
 FILES = {"/env/app.env": b"TOKEN=one\n", "/cfg/app.conf": b"mode = a\n"}
 PIDS = 512
+NODE_LOSS_SECONDS = 45
 RESOURCES = {"cpus": 2, "mem_limit": "1g", "mem_reservation": "512m"}
 REPLICATED = {"data": Volume("longhorn", "replicated", "5Gi")}
 SHARED = {"data": Volume("longhorn-rwx", "shared", "5Gi")}
@@ -54,6 +55,7 @@ def build(services, storage=None, files=None, liveness=(), role=ROLE, **sections
             content.__getitem__,
             written,
             PIDS,
+            NODE_LOSS_SECONDS,
             ENTRY,
             ("192.0.2.10",),
             frozenset(liveness),
@@ -303,13 +305,13 @@ class TestResources(unittest.TestCase):
         (rule,) = spec["topologySpreadConstraints"]
         self.assertEqual(rule["topologyKey"], "kubernetes.io/hostname")
 
-    def test_a_pod_leaves_a_lost_node_within_a_minute(self):
+    def test_a_pod_leaves_a_lost_node_after_the_time_of_the_cluster(self):
         tolerations = pod(build({"app": service()}))["spec"]["tolerations"]
         self.assertEqual(
             {item["key"]: item["tolerationSeconds"] for item in tolerations},
             {
-                "node.kubernetes.io/not-ready": 60,
-                "node.kubernetes.io/unreachable": 60,
+                "node.kubernetes.io/not-ready": NODE_LOSS_SECONDS,
+                "node.kubernetes.io/unreachable": NODE_LOSS_SECONDS,
             },
         )
 
@@ -413,6 +415,17 @@ class TestStorage(unittest.TestCase):
                 )
                 security = pod(rendered)["spec"]["securityContext"]
                 self.assertEqual(security.get("fsGroup"), group)
+
+    def test_a_volume_is_filled_before_the_app_and_by_its_user(self):
+        rendered = build(
+            {"app": service(user="10:20", **self.MOUNT)},
+            REPLICATED,
+            volumes={"data": {}},
+        )
+        (filler,) = pod(rendered)["spec"]["initContainers"]
+        self.assertEqual(filler["image"], container(rendered)["image"])
+        self.assertEqual(filler["securityContext"]["runAsUser"], 10)
+        self.assertNotIn("initContainers", pod(build({"app": service()}))["spec"])
 
     def test_a_volume_without_a_class_fails(self):
         with self.assertRaisesRegex(RenderError, "no class and size"):

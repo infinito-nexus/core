@@ -21,9 +21,7 @@ from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 from ._render import PROJECT_ROOT, RUNTIME, jobs, render
 
 REFUSALS = load_yaml(str(Path(__file__).with_name("refusals.yml")))["refusals"]
-GRANTED = load_yaml(str(PROJECT_ROOT / "group_vars/all/17_resource.yml"))[
-    "KUBERNETES_POD_PIDS_LIMIT"
-]
+RESOURCES = load_yaml(str(PROJECT_ROOT / "group_vars/all/17_resource.yml"))
 WRITTEN = (
     "/opt/compose/",
     "/etc/infinito.nexus/selfsigned",
@@ -57,7 +55,8 @@ def _context(role: str, model: dict[str, Any]) -> Context:
         },
         read_file=lambda path: b"KEY=value",
         written=_written,
-        pids_limit=GRANTED,
+        pids_limit=RESOURCES["KUBERNETES_POD_PIDS_LIMIT"],
+        node_loss_seconds=RESOURCES["KUBERNETES_NODE_LOSS_SECONDS"],
         entry=REVERSE_PROXY_APPLICATION_ID,
         closed_ranges=("10.42.0.0/16", "192.0.2.10"),
     )

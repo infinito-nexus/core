@@ -1,5 +1,3 @@
-"""Which host founds the k3s cluster, which one joins, and with which secret."""
-
 from __future__ import annotations
 
 import base64
@@ -18,6 +16,7 @@ from . import PROJECT_ROOT
 ROLE = PROJECT_ROOT / "roles" / "svc-k3s-member"
 SERVERS = ["s1", "s2", "s3"]
 ISSUED = ("server", "agent-issued", "agent-chosen")
+NODE_LOSS_SECONDS = 45
 
 
 def trusted(value: Any) -> Any:
@@ -78,6 +77,7 @@ def templar(host: str, holders: tuple[str, ...] = (), **extra: Any) -> Templar:
         "k3s_founds": False,
         "DOCKER_IN_CONTAINER": False,
         "KUBERNETES_POD_PIDS_LIMIT": 4096,
+        "KUBERNETES_NODE_LOSS_SECONDS": NODE_LOSS_SECONDS,
         "NETWORK_KUBERNETES_DNS_RESOLVER": "198.51.100.138",
         "NETWORK_KUBERNETES_POD_CIDR": "198.51.100.0/25",
         "NETWORK_KUBERNETES_SERVICE_CIDR": "198.51.100.128/25",
@@ -147,6 +147,36 @@ class TestConfiguration(unittest.TestCase):
         refused = {"agent-token-file", "cluster-cidr", "disable", "secrets-encryption"}
         self.assertLessEqual(refused, set(self.config("s1")))
         self.assertTrue(refused.isdisjoint(self.config("a1")))
+
+    def test_the_name_service_leaves_a_lost_server_as_soon_as_an_app(self) -> None:
+        arguments = self.config("s1")["kube-apiserver-arg"]
+        self.assertEqual(
+            {
+                f"default-{state}-toleration-seconds={NODE_LOSS_SECONDS}"
+                for state in ("not-ready", "unreachable")
+            },
+            set(arguments),
+        )
+        self.assertNotIn("kube-apiserver-arg", self.config("a1"))
+
+    def test_a_full_disk_has_to_free_less_than_its_threshold_again(self) -> None:
+        options = dict(
+            option.split("=", 1) for option in self.config("a1")["kubelet-arg"]
+        )
+        limits = dict(
+            limit.split("<")
+            for limit in options["eviction-hard"].split(",")
+            if "fs." in limit
+        )
+        margins = dict(
+            margin.split("=")
+            for margin in options["eviction-minimum-reclaim"].split(",")
+        )
+        self.assertEqual(set(limits), set(margins))
+        for disk, limit in limits.items():
+            with self.subTest(disk=disk):
+                self.assertRegex(margins[disk], r"^[1-9]\d*%$")
+                self.assertLess(int(margins[disk][:-1]), int(limit[:-1]))
 
     def test_only_a_node_inside_a_container_leaves_the_host_limits_alone(self) -> None:
         for inside in (True, False):

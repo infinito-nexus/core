@@ -74,6 +74,7 @@ class TestCaTrustWithoutEngine(unittest.TestCase):
                 self.files.__getitem__,
                 lambda path: {"": WrittenFile(self.files[path], path == WRAPPER_HOST)},
                 512,
+                60,
                 "svc-entry",
                 (),
             ),

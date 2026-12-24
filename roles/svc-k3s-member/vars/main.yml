@@ -47,6 +47,10 @@ K3S_EVICTION_THRESHOLDS:
   - imagefs.available<5%
   - nodefs.available<5%
   - pid.available<10%
+# Exception: k3s sets 10% here, and a server whose disk was full for a moment would stay without apps until 15% are free.
+K3S_EVICTION_MARGINS:
+  - imagefs.available=1%
+  - nodefs.available=1%
 K3S_NODE_PORTS: 30000-32767
 K3S_GUARDED_PORTS:
   tcp: "{{ [2379, 2380, 5001, K3S_API_PORT, 10250, K3S_NODE_PORTS] }}"

@@ -10,6 +10,7 @@ kubelet-arg:
   - "system-reserved=pid={{ K3S_RESERVED_PIDS }}"
   - "kube-reserved=pid={{ K3S_RESERVED_PIDS }}"
   - "eviction-hard={{ K3S_EVICTION_THRESHOLDS | join(',') }}"
+  - "eviction-minimum-reclaim={{ K3S_EVICTION_MARGINS | join(',') }}"
 {% if DOCKER_IN_CONTAINER | bool %}
 {# Exception: the kernel lets only the host change nf_conntrack_max, and kube-proxy stops when it cannot. #}
 kube-proxy-arg:
@@ -20,6 +21,9 @@ kube-proxy-arg:
 advertise-address: "{{ k3s_node_ip }}"
 agent-token-file: "{{ K3S_AGENT_TOKEN_FILE }}"
 secrets-encryption: true
+kube-apiserver-arg:
+  - "default-not-ready-toleration-seconds={{ KUBERNETES_NODE_LOSS_SECONDS }}"
+  - "default-unreachable-toleration-seconds={{ KUBERNETES_NODE_LOSS_SECONDS }}"
 flannel-backend: wireguard-native
 cluster-cidr: "{{ NETWORK_KUBERNETES_POD_CIDR }}"
 service-cidr: "{{ NETWORK_KUBERNETES_SERVICE_CIDR }}"

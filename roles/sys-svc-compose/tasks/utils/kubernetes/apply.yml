@@ -27,6 +27,7 @@
     primary: "{{ application_id | entity_name }}"
     storage_classes: "{{ KUBERNETES_STORAGE_CLASSES }}"
     pids_limit: "{{ KUBERNETES_POD_PIDS_LIMIT }}"
+    node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS }}"
     closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
     timeout: "{{ lookup('timeout', 1200) | int }}"
     grace: "{{ lookup('timeout', 180) | int }}"

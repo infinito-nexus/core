@@ -89,6 +89,7 @@ class TestKubernetesStack(unittest.TestCase):
                 "primary": "app",
                 "storage_classes": {"replicated": "fast"},
                 "pids_limit": 4096,
+                "node_loss_seconds": 60,
                 "closed_ranges": ["192.0.2.10"],
                 "timeout": 600,
                 "grace": 60,
