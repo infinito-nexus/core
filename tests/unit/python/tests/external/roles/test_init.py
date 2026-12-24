@@ -9,6 +9,7 @@ import unittest.mock as mock
 import requests
 
 from tests.external import roles
+from utils.roles.mapping import ROLE_FILE_DEFAULTS_MAIN
 
 
 def _fetch(status: int) -> str:
@@ -20,7 +21,7 @@ def _fetch(status: int) -> str:
         mock.patch.object(roles.requests, "get", return_value=response),
         contextlib.redirect_stdout(io.StringIO()),
     ):
-        return roles.fetch_mdad_file(unittest.TestCase(), "defaults/main.yml")
+        return roles.fetch_mdad_file(unittest.TestCase(), ROLE_FILE_DEFAULTS_MAIN)
 
 
 class TestFetchMdadFile(unittest.TestCase):
