@@ -5,6 +5,7 @@ member:
   enabled: "{{ 'svc-k3s-member' in group_names }}"
   shared: "{{ 'svc-k3s-member' in group_names }}"
   bond: 1
+  mandatory: true
 server:
   modes:
     compose:
