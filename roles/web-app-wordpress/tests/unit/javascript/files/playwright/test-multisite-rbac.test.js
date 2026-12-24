@@ -21,7 +21,12 @@ const MEMBERSHIPS = `${ENV.keycloakBaseUrl}/admin/realms/${ENV.realmName}/users/
 const personas = loadInternals(
   path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/personas/utils/keycloak.js"),
   ["keycloakAdminAddUserToGroup", "keycloakRemoveUserFromGroupViaRest"],
-  {},
+  {
+    "./onion": {
+      apiGetOnion: (request, url, options) => request.get(url, options),
+      apiFetchOnion: (request, url, options) => request.fetch(url, options),
+    },
+  },
   {},
 );
 const { withBiberInGroup } = loadInternals(
@@ -46,17 +51,18 @@ function browserOverRealm(lostRemovals) {
   const held = new Set();
   let removals = 0;
   const request = {
-    post: async () => response({ access_token: "probe-token" }),
     get: async (url) => {
       if (url.includes("/users?username=")) return response([USER]);
       if (url.includes("/group-by-path/")) return response(GROUP);
       return response([...held].map(() => GROUP));
     },
-    put: async (url) => {
-      held.add(url.slice(MEMBERSHIPS.length + 1));
-      return response(null);
-    },
-    delete: async (url) => {
+    fetch: async (url, { method }) => {
+      if (method === "POST") return response({ access_token: "probe-token" });
+      if (method === "PUT") {
+        held.add(url.slice(MEMBERSHIPS.length + 1));
+        return response(null);
+      }
+      assert.equal(method, "DELETE");
       removals += 1;
       if (removals <= lostRemovals) throw new Error("Proxy connection timed out");
       held.delete(url.slice(MEMBERSHIPS.length + 1));
