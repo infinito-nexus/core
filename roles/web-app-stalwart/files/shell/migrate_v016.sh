@@ -52,6 +52,7 @@ migrate() {
   if [ -t 0 ] && [ -t 1 ]; then
     tty=(-it)
   fi
+  # shellcheck disable=SC2153
   container run --rm "${tty[@]}" --user 0:0 --network "$NETWORK" \
     -v "${SOURCE_DIR}:${SOURCE_MOUNT}:ro" \
     -v "${TARGET_DIR}:${TARGET_MOUNT}:ro" \
