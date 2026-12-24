@@ -46,6 +46,29 @@ LAB = {
 }
 
 
+class TestBridgeConfig(unittest.TestCase):
+    def test_an_ipv4_network_leaves_ipv6_off(self):
+        self.assertEqual(
+            {
+                "ipv4.address": "10.192.245.1/24",
+                "ipv4.nat": "true",
+                "ipv6.address": "none",
+            },
+            showroom.bridge_config(["10.192.245.0/24"]),
+        )
+
+    def test_a_dual_stack_network_gets_a_gateway_and_nat_in_both_families(self):
+        self.assertEqual(
+            {
+                "ipv4.address": "10.192.245.1/24",
+                "ipv4.nat": "true",
+                "ipv6.address": "fd3f:6fa1:8374:f5::1/64",
+                "ipv6.nat": "true",
+            },
+            showroom.bridge_config(["10.192.245.0/24", "fd3f:6fa1:8374:f5::/64"]),
+        )
+
+
 class TestBudget(unittest.TestCase):
     def test_a_list_within_the_budget_passes(self):
         self.assertEqual(
@@ -237,6 +260,7 @@ class TestRegistry(unittest.TestCase):
     def test_every_filter_is_registered(self):
         self.assertEqual(
             {
+                "showroom_bridge_config",
                 "showroom_budget_errors",
                 "showroom_kvm_errors",
                 "showroom_instances",
