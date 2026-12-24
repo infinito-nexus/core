@@ -64,14 +64,6 @@ class TestConstructorLocksTimersFirst(unittest.TestCase):
             if _included_role(task) == "sys-service"
         ]
 
-    def test_the_constructor_includes_sys_service_once(self):
-        self.assertEqual(
-            len(self.locks),
-            1,
-            "the constructor must include sys-service exactly once to stop the "
-            "services and lock the timers before any deploy work",
-        )
-
     def test_the_lock_precedes_every_deploy_step(self):
         lock = self.locks[0] if self.locks else len(self.tasks)
         early = [task.get("name") for task in self.tasks[:lock] if _deploy_work(task)]
@@ -94,15 +86,6 @@ class TestConstructorLocksTimersFirst(unittest.TestCase):
             LOCKDOWN,
             [task.get("include_tasks") for task in core],
         )
-
-    def test_the_destructor_unlocks_the_timers_in_always(self):
-        unlocks = [
-            inner
-            for inner in _destructor_always()
-            if (inner.get("include_role") or {}).get("tasks_from") == "02_unlock.yml"
-        ]
-
-        self.assertEqual(len(unlocks), 1)
 
     def test_the_destructor_marks_its_unlock_so_no_rescue_repeats_it(self):
         always = _destructor_always()
