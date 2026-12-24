@@ -28,12 +28,15 @@ def fetch_mdad_file(case: unittest.TestCase, path: str) -> str:
         path: repository-relative path inside MDAD.
 
     Returns:
-        The file's text. A refused connection or timeout skips *case* with a
-        warning annotation; any status other than 200 fails it.
+        The file's text. A refused connection, a timeout, a rate limit or a
+        server error skips *case* with a warning annotation; any other status
+        than 200 fails it.
     """
     url = f"{_mdad_raw_base()}/{path}"
     try:
         response = requests.get(url, timeout=_MDAD_TIMEOUT_SECONDS)
+        if response.status_code == 429 or response.status_code >= 500:
+            response.raise_for_status()
     except requests.RequestException as exc:
         warning(
             f"{url} was not checked ({type(exc).__name__}: {exc})",

@@ -77,6 +77,12 @@ delegates **interactive** authentication to Keycloak:
   Stalwart scopes access to mail, contacts, calendars and files
   (`STALWART_OIDC_TOKEN_VALIDATION`). Tokens of the `stalwart-webui` client get
   full access, because the WebUI Application names it as its `oauthClientId`.
+- Stalwart asks for Keycloak only during the first 30 seconds after its start.
+  When Keycloak comes up later, for example after a reboot, Stalwart keeps its
+  own sign-in page and refuses every Keycloak token. The container's health check
+  ([`files/shell/healthcheck.sh`](files/shell/healthcheck.sh)) notices this and
+  makes Stalwart read its settings again as soon as Keycloak answers. Mail keeps
+  flowing meanwhile and nothing restarts.
 
 **Design constraint (validated against the live JMAP schema):** Stalwart's
 authentication directory is *Internal XOR one external directory* — there is no
@@ -108,19 +114,19 @@ credentials it holds.
 With SSO disabled the role uses the Internal directory and the bot's derived
 account password.
 
-### When Keycloak is away
+### First sign-in
 
-Stalwart opens the Keycloak issuer at its start and on a settings reload, and gives up after 30 seconds without an answer.
-A server that started without Keycloak keeps receiving and sending mail, but refuses every SSO login with "Not configured", also after Keycloak is back.
+At a first sign-in Stalwart creates the account and every group of the token that it does not hold yet.
+The WebUI sends several requests at once, and a browser can hang up in the middle.
+Stalwart can then remember an address as unknown although it has just been created, and refuse the account.
+With SSO enabled the role limits this in two ways (`tasks/06_oidc.yml`):
 
-The container healthcheck ([`healthcheck.sh`](files/shell/healthcheck.sh)) repairs this without a restart.
-It asks Stalwart which sign-in server it uses, and once Keycloak answers it sends Stalwart the signal to reload its settings.
-A reload opens every directory again, and each one whose issuer is gone, such as the one of an earlier Keycloak address, adds about 30 seconds.
-It never reloads while the sign-in works or while Keycloak is down, because a reload without Keycloak drops a sign-in that works.
-The container stays healthy while logins fail, because Swarm would replace it and stop the mail too.
-Its output starts with `Logins fail:` or `Logins work again:` and stands in the health log of the container.
+- It creates the role groups that the inventory grants its accounts (`STALWART_ROLE_GROUPS`), so their first sign-in normally has no address to create.
+- It lets Stalwart forget an unknown address within about a second (`STALWART_CACHE_SETTINGS`).
+  Everybody else, whose account or group Stalwart creates at the first sign-in, may see the login page once more and signs in again.
 
-The deploy runs the same script after its own restart (`tasks/11_oidc_restart.yml`), and fails when the sign-in stays down.
+The same setting covers unknown domains, missing DNS records and links or pictures the spam filter could not fetch, so Stalwart asks for them again after about a second.
+Groups and setting stay in Stalwart when SSO is turned off.
 
 ### Login methods
 

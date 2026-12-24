@@ -8,7 +8,6 @@ STALWART_VOLUMES_DIR: "{{ lookup('container', application_id, 'directories.volum
 STALWART_CONFIG_DIR: "{{ [ STALWART_VOLUMES_DIR, 'etc' ] | path_join }}"
 STALWART_CONFIG_FILE: "{{ [ STALWART_CONFIG_DIR, 'config.json' ] | path_join }}"
 STALWART_HEALTHCHECK_FILE: "{{ [ STALWART_CONFIG_DIR, 'healthcheck.sh' ] | path_join }}"
-STALWART_HEALTHCHECK_CONTAINER_FILE: "{{ lookup('volume', application_id, 'healthcheck').target }}"
 
 container_port: "{{ lookup('config', application_id, 'services.stalwart.ports.internal.http') }}"
 STALWART_LOCAL_BASE_URL: "http://localhost:{{ container_port }}"
@@ -52,6 +51,9 @@ STALWART_OIDC_SOCKS_PROXY: "{{ lookup('tor_socks_proxy') if STALWART_OIDC_ONION_
 STALWART_OIDC_TOKEN_VALIDATION:
   skipAudienceValidation: true
   unscopedTokens: "interoperable"
+# Stalwart 1.3.2 can keep "address unknown" for an address that a parallel or aborted first sign-in has just created, and refuses the account until the entry expires (default 1 h). The API refuses 0; with 1 ms the entry ends within about a second.
+STALWART_CACHE_SETTINGS:
+  negativeTtl: 1
 
 STALWART_CONTAINER: "{{ lookup('config', application_id, 'services.stalwart.name') }}"
 STALWART_DATABASE_SHARED: "{{ lookup('database', application_id, 'shared') | bool }}"
@@ -99,6 +101,19 @@ STALWART_ADMIN_USER: "{{ lookup('users', 'stalwartadmin').username }}"
 STALWART_ADMIN_PASSWORD: "{{ lookup('users', 'stalwartadmin').password }}"
 
 STALWART_USERS: "{{ lookup('stalwart_users') }}"
+STALWART_ROLE_GROUPS: >-
+  {%- set people = {} -%}
+  {%- for key, user in STALWART_USERS.items() if 'bot' not in (user.roles | default([])) -%}
+  {%-   set _ = people.update({key: user}) -%}
+  {%- endfor -%}
+  {%- set held = [] -%}
+  {%- for app_id, entry in (lookup('applications')
+        | rbac_access_catalogue(lookup('deployment').groups | rbac_requestable_app_ids, RBAC.GROUP.NAME)).items() -%}
+  {%-   for role in entry.roles if people | rbac_members(app_id, role.role) -%}
+  {%-     set _ = held.append(role.path) -%}
+  {%-   endfor -%}
+  {%- endfor -%}
+  {{ held }}
 
 STALWART_DMARC_RUF: "{{ lookup('config', application_id, 'users.platform_administrator.email') }}"
 STALWART_DMARC_RUA_USER: "{{ lookup('config', application_id, 'services.stalwart.dmarc.rua_user') }}"

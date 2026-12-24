@@ -60,9 +60,9 @@ stalwart:
       match: "v2."
   name: stalwart
   healthcheck:
-    test: ["CMD", "sh", "{{ lookup('volume', 'web-app-stalwart', 'healthcheck').target }}", "health"]
-    # nocheck: healthcheck-timing-override  the script waits 40s for a reload that reconnects the sign-in server; its limits add up to 66s
-    timeout: 70s
+    test: ["CMD", "{{ lookup('volume', 'web-app-stalwart', 'healthcheck').target }}"]
+    interval: 30s # nocheck: healthcheck-timing-override  the check also brings the sign-in back after Keycloak was away, nobody signs in until then
+    timeout: 60s # nocheck: healthcheck-timing-override  the four requests of healthcheck.sh may take 55 s together, Keycloak over Tor is slow
   guide_companions:
     - web-app-email
   backup:
