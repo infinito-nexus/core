@@ -68,19 +68,22 @@ class TestMcpAuditRecord(unittest.TestCase):
 
     def test_a_start_that_used_up_the_budget_still_reads_the_log(self) -> None:
         with mock.patch.dict(os.environ, {"SECONDS": "5"}):
-            done, _ = self._run(
+            done, spent = self._run(
                 'echo \'{"consumer":"web-app-n8n"}\'', budget=5, swarm="false"
             )
         self.assertEqual(done.returncode, 1)
         self.assertIn("web-app-n8n", done.stderr)
+        self.assertLess(spent, 5)
 
     def test_a_later_empty_read_does_not_hide_the_last_log(self) -> None:
-        done, _ = self._run(
-            'mkdir "${0%/*}/read" 2>/dev/null || exec sleep 20\n'
-            'echo \'{"consumer":"web-app-n8n"}\'',
-            budget=7,
-            swarm="false",
-        )
+        with tempfile.TemporaryDirectory() as reads:
+            done, _ = self._run(
+                f"mkdir '{reads}/first' 2>/dev/null || {{ mkdir '{reads}/later'; exec sleep 20; }}\n"
+                'echo \'{"consumer":"web-app-n8n"}\'',
+                budget=10,
+                swarm="false",
+            )
+            self.assertIn("later", os.listdir(reads))
         self.assertEqual(done.returncode, 1)
         self.assertIn("web-app-n8n", done.stderr)
 
