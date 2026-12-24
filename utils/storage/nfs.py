@@ -6,6 +6,7 @@ from pathlib import PurePosixPath
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.networks.address import bracketed_host
 from utils.roles.applications.mounts import normalize_volumes_meta
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -67,7 +68,7 @@ def mount_opts(version, runtime):
 
 def client_src(server, version, flavor, state_path_value):
     use_root = flavor == "kernel" and int(version) >= 4
-    return f"{server}:{'/' if use_root else state_path_value}"
+    return f"{bracketed_host(server)}:{'/' if use_root else state_path_value}"
 
 
 def _role_forces_other_mode(application_id):
