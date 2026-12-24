@@ -7,12 +7,15 @@ import unittest
 
 from jinja2 import ChainableUndefined, Environment, FunctionLoader
 
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import read_text
+from utils.cache.yaml import load_yaml_str
 from utils.roles.applications.mcp_bearer import adapter_providers
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
 from . import PROJECT_ROOT
 
+MACRO = "roles/svc-ai-mcp-adapter/templates/clients.yml.j2"
 RENDERED = re.compile(r"^\s*ADAPTER_CLIENTS:\s*(.+)$", re.MULTILINE)
 
 
@@ -82,6 +85,50 @@ def rendered_clients(provider: str) -> list[list[str]]:
         f"roles/{provider}/{ROLE_FILE_TEMPL_COMPOSE}"
     ).render(application_id=provider)
     return [json.loads(json.loads(value)) for value in RENDERED.findall(rendered)]
+
+
+def rendered_environment(dual: bool) -> str:
+    """Args:
+        dual: whether the provider's network is dual-stack.
+
+    Returns:
+        A sidecar's ``environment`` block that holds the macro alone.
+    """
+
+    def lookup(name, *terms, **options):
+        if name == "bind_any":
+            return as_lookup(bind_any(dual)(*terms, **options))
+        return admitted(*terms)
+
+    environment = Environment(
+        autoescape=False,  # noqa: S701 - renders a compose YAML file, not markup
+        keep_trailing_newline=True,
+        lstrip_blocks=True,
+        trim_blocks=True,
+    )
+    environment.filters["to_json"] = json.dumps
+    environment.globals["lookup"] = lookup
+    return environment.from_string(
+        read_text(str(PROJECT_ROOT / MACRO))
+        + "    environment:\n      {{ adapter_clients() }}\n      ADAPTER_PORT: '1'\n"
+    ).render(application_id="web-app-fider")
+
+
+class TestAdapterHost(unittest.TestCase):
+    def test_an_ipv4_network_adds_no_line(self):
+        clients = json.dumps(json.dumps(admitted("web-app-fider")))
+        self.assertEqual(
+            f"    environment:\n      ADAPTER_CLIENTS: {clients}\n      ADAPTER_PORT: '1'\n",
+            rendered_environment(dual=False),
+        )
+
+    def test_a_dual_stack_network_opens_one_socket_for_both_families(self):
+        environment = load_yaml_str(rendered_environment(dual=True))["environment"]
+        self.assertEqual("::", environment["ADAPTER_HOST"])
+        self.assertEqual("1", environment["ADAPTER_PORT"])
+        self.assertEqual(
+            admitted("web-app-fider"), json.loads(environment["ADAPTER_CLIENTS"])
+        )
 
 
 class TestAdapterClients(unittest.TestCase):
