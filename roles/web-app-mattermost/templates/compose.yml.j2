@@ -47,7 +47,6 @@
       ADAPTER_CONTRACT: {{ MATTERMOST_MCP_CONTRACT | to_json | to_json | replace('$', '$$') }}
       {{ adapter_clients() }}
       ADAPTER_PORT: "{{ MATTERMOST_MCP_PORT }}"
-      ADAPTER_HOST: "{{ lookup('bind_any', application_id) }}"
     expose:
       - "{{ MATTERMOST_MCP_PORT }}"
     {{ lookup('container_healthcheck', 'mattermostmcp') | indent(4) }}
