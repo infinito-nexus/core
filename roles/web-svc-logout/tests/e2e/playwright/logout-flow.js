@@ -2,7 +2,9 @@ const crypto = require("node:crypto");
 const { expect } = require("@playwright/test");
 
 const {
+  ACCOUNT_CLIENT,
   OIDC_LOGIN_READY_FLAG,
+  accountTokens,
   apiFetchOnion,
   apiGetOnion,
   clickOidcLoginLink,
@@ -78,11 +80,12 @@ const GATED_SESSIONS = {
 };
 
 /**
- * Return the URLs this pass can reach: the onion pass goes through Tor and
- * reaches every network, the clearnet pass has no Tor proxy.
- *
  * Args:
  *   urls: the URLs of every network the node serves.
+ *
+ * Returns:
+ *   The URLs this pass can reach: every network for the onion pass, which goes
+ *   through Tor, and the clearnet for the other one.
  */
 function reachableThisPass(urls) {
   return isOnionTarget() ? urls : urls.filter((url) => !isTorUrl(url));
@@ -93,7 +96,6 @@ const logoutEnv = {
   backchannelTargets: decodeDotenvJsonList(process.env.BACKCHANNEL_TARGETS_JSON, "BACKCHANNEL_TARGETS_JSON"),
   biberPassword: requireDotenvValue(process.env.BIBER_PASSWORD, "BIBER_PASSWORD"),
   biberUsername: requireDotenvValue(process.env.BIBER_USERNAME, "BIBER_USERNAME"),
-  clientId: requireDotenvValue(process.env.OIDC_CLIENT_ID, "OIDC_CLIENT_ID"),
   cookieRefresh: requireDotenvValue(process.env.SSO_PROXY_COOKIE_REFRESH, "SSO_PROXY_COOKIE_REFRESH"),
   dashboardUrls: reachableThisPass(decodeDotenvJsonList(process.env.DASHBOARD_URLS_JSON, "DASHBOARD_URLS_JSON")),
   everywhereMarker: requireDotenvValue(process.env.LOGOUT_EVERYWHERE_MARKER, "LOGOUT_EVERYWHERE_MARKER"),
@@ -102,7 +104,6 @@ const logoutEnv = {
   proxyTargetUrls: reachableThisPass(decodeDotenvJsonList(process.env.PROXY_TARGET_URLS_JSON, "PROXY_TARGET_URLS_JSON")),
   keycloakThemeEnabled: decodeDotenvQuotedValue(process.env.KEYCLOAK_THEME_ENABLED || "") === "true",
   synapseUrl: decodeDotenvQuotedValue(process.env.MATRIX_SYNAPSE_URL || ""),
-  tokenUrl:requireDotenvValue(process.env.KEYCLOAK_TOKEN_URL, "KEYCLOAK_TOKEN_URL"),
 };
 
 /**
@@ -294,11 +295,12 @@ async function expectLoginAsksForCredentials(page) {
 }
 
 /**
- * Sign in to Synapse through Keycloak and return the access token of that
- * Synapse session, which is bound to the Keycloak session of the context.
- *
  * Args:
  *   page: a page of the context that signs in.
+ *
+ * Returns:
+ *   The access token of a new Synapse session, which is bound to the Keycloak
+ *   session of the context.
  */
 async function signInToSynapse(page) {
   const base = logoutEnv.synapseUrl.replace(/\/$/, "");
@@ -393,26 +395,18 @@ async function expectSynapseSession(request, accessToken, expected) {
 }
 
 /**
- * Return a fresh token set of biber from the shared client, in a Keycloak
- * session of its own that endTokenSession ends.
- *
  * Args:
- *   request: an API request context.
+ *   browser: the Playwright browser.
+ *
+ * Returns:
+ *   A fresh token set of biber, in a Keycloak session of its own that
+ *   endTokenSession ends.
  */
-async function biberTokens(request) {
-  const response = await apiFetchOnion(request, logoutEnv.tokenUrl, {
-    method: "POST",
-    form: {
-      client_id: logoutEnv.clientId,
-      grant_type: "password",
-      scope: "openid",
-      username: logoutEnv.biberUsername,
-      password: logoutEnv.biberPassword,
-    },
-    timeout: resolveTimeout(30_000),
+function biberTokens(browser) {
+  return accountTokens(browser, logoutEnv.issuerUrl, {
+    username: logoutEnv.biberUsername,
+    password: logoutEnv.biberPassword,
   });
-  expect(response.status(), "biber must get a fresh token").toBe(200);
-  return response.json();
 }
 
 /**
@@ -423,7 +417,7 @@ async function biberTokens(request) {
 async function endTokenSession(request, refreshToken) {
   await apiFetchOnion(request, logoutEnv.logoutUrl, {
     method: "POST",
-    form: { client_id: logoutEnv.clientId, refresh_token: refreshToken },
+    form: { client_id: ACCOUNT_CLIENT, refresh_token: refreshToken },
     timeout: resolveTimeout(30_000),
   }).catch((error) => console.warn(`ending the token session of the check failed: ${error}`));
 }
@@ -440,14 +434,15 @@ function accountRestHeaders(accessToken) {
 }
 
 /**
- * Return the applications Keycloak lists for biber, read with a fresh token of
- * biber and the Account REST API.
- *
  * Args:
+ *   browser: the Playwright browser.
  *   request: an API request context.
+ *
+ * Returns:
+ *   The applications the Account REST API lists for biber.
  */
-async function accountApplications(request) {
-  const { access_token: accessToken, refresh_token: refreshToken } = await biberTokens(request);
+async function accountApplications(browser, request) {
+  const { access_token: accessToken, refresh_token: refreshToken } = await biberTokens(browser);
   try {
     const response = await apiFetchOnion(request, `${logoutEnv.accountUrl.replace(/\/$/, "")}/applications`, {
       method: "GET",
@@ -463,11 +458,12 @@ async function accountApplications(request) {
 
 /**
  * Args:
+ *   browser: the Playwright browser.
  *   request: an API request context of another device than the one whose
  *     sessions end.
  */
-async function endEveryOtherSession(request) {
-  const { access_token: accessToken, refresh_token: refreshToken } = await biberTokens(request);
+async function endEveryOtherSession(browser, request) {
+  const { access_token: accessToken, refresh_token: refreshToken } = await biberTokens(browser);
   try {
     const response = await apiFetchOnion(request, `${logoutEnv.accountUrl.replace(/\/$/, "")}/sessions`, {
       method: "DELETE",
@@ -551,11 +547,12 @@ function base64url(value) {
 }
 
 /**
- * Return a logout token signed with a key Keycloak never published.
- *
  * Args:
  *   audience: the client id the token pretends to be for.
  *   overrides: claims that replace the valid ones, such as a foreign `iss`.
+ *
+ * Returns:
+ *   A logout token signed with a key Keycloak never published.
  */
 function forgedLogoutToken(audience, overrides = {}) {
   const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });

@@ -39,10 +39,6 @@ async function keycloakSignOutFromMasterAdminConsole(page, issuerBaseUrl) {
   await page.context().clearCookies().catch(() => {});
 }
 
-// -----------------------------------------------------------------------------
-// Test configuration
-// -----------------------------------------------------------------------------
-
 const appBaseUrl = normalizeBaseUrl(process.env.APP_BASE_URL || "");
 const issuerBaseUrl = normalizeBaseUrl(process.env.ISSUER_BASE_URL || "");
 const realmName = decodeDotenvQuotedValue(process.env.KEYCLOAK_REALM_NAME);
@@ -81,7 +77,6 @@ test("keycloak enforces Content-Security-Policy and exposes canonical domain fro
   const diagnostics = attachDiagnostics(page);
   const accountUrl = `${appBaseUrl}/realms/${realmName}/account/`;
 
-  // The account console navigates to the issuer login as soon as its script runs, which discards this document's body, so it is read as soon as it arrives.
   const documentHtmlPromise = page
     .waitForResponse(
       (candidate) =>
@@ -230,7 +225,6 @@ test("super administrator onboards mapache in the admin console and mapache sign
   await expect(page.locator("body")).toContainText(/personal\s*info|account|profile|signing\s*in/i, { timeout: resolveTimeout(60_000) });
 
   if (emailMailbox) {
-    // The mailbox attribute reads LDAP `mail`, which a timer job sets after the admin console creates the user, so only the secondary address is deterministic here.
     await expect(
       page.getByLabel(emailLabel).first(),
       "Under the mailbox policy the account console MUST show the external address as the secondary email"
@@ -290,32 +284,6 @@ test("biber: normal-realm biber logs in through account interface and logs out",
   await expectNoCspViolations(page, diagnostics, "keycloak normal-realm account (biber)");
 });
 
-// Persona scenarios — auth-provider exception.
-//
-// web-app-keycloak IS the OIDC / OAuth2 / LDAP-federation auth provider
-// itself. The generic persona-flow runners assume a downstream app
-// behind a Keycloak chain; for keycloak that journey is circular (the
-// "app" behind keycloak IS keycloak). The persona-equivalent coverage
-// for this role lives in the bespoke role-specific tests above:
-//
-//   - "keycloak enforces Content-Security-Policy and exposes canonical
-//     domain from applications lookup"
-//                              → guest persona equivalent.
-//   - "master-realm super administrator logs into Keycloak admin
-//     console and logs out"   → administrator persona equivalent.
-//   - "normal-realm administrator logs in through account interface
-//     and logs out"            → administrator persona via account UI.
-//   - "biber: normal-realm biber logs in through account interface and
-//     logs out"                → biber persona via account UI.
-//
-// No generic persona scenarios are emitted; the auth-provider role is
-// part of the auth-less / circular-dependency persona-collapse
-// exception.
-
-// Persona scenarios.
-// Bodies live in the shared persona helpers under
-// roles/test-e2e-playwright/files/personas/{guest,biber,admin}.js.
-
 test("the logout panel carries the German catalogue from the core translations", async ({ page }) => {
   test.skip(!logoutPanelEnabled, "KEYCLOAK_LOGOUT_PANEL_ENABLED=false");
   const expected = JSON.parse(decodeDotenvQuotedValue(process.env.LOGOUT_PANEL_DE_JSON || "") || "{}");
@@ -351,4 +319,5 @@ require("./test-console-rbac").register();
 require("./test-email-policy").register();
 require("./test-usage-client").register();
 require("./test-managed-client-lock").register();
+require("./test-shared-client").register();
 require("./test-organizations").register();

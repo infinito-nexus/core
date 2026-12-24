@@ -20,19 +20,16 @@ exports.register = function (shared) {
       ).toBe(true);
     });
 
-    test("biber can edit middleName via Keycloak Account REST API and value persists", async ({ page }) => {
+    test("biber can edit middleName via Keycloak Account REST API and value persists", async ({ browser, page }) => {
       skipUnlessServiceEnabled("sso");
       expect(shared.env.oidcIssuerUrl, "OIDC_ISSUER_URL must be set in env").toBeTruthy();
-      expect(shared.env.oidcClientId, "OIDC_CLIENT_ID must be set in env").toBeTruthy();
 
       await gotoOnion(page, `${shared.env.oidcIssuerUrl}/.well-known/openid-configuration`);
 
       const probe = `MN-${Date.now()}`;
       const result = await page.evaluate(shared.setMiddleNameViaAccountRest, {
         issuer: shared.env.oidcIssuerUrl,
-        clientId: shared.env.oidcClientId,
-        username: shared.env.biberUsername,
-        password: shared.env.biberPassword,
+        accessToken: await shared.biberAccountToken(browser),
         middleName: probe,
         withRestore: true,
       });

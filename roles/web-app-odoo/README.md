@@ -133,9 +133,12 @@ After deployment, Odoo is accessible at:
 - Database operations use the master password for security
 - WebSocket connections are routed through port 8072
 
-### HTTPS OAuth Redirect Fix
+### OAuth Sign-In
 
-The role includes a custom `auth_oauth_https` addon that fixes OAuth redirect URIs when running behind a reverse proxy with TLS termination. The standard `auth_oauth` module may incorrectly generate HTTP redirect URIs. This addon overrides the behavior to use the `web.base.url` system parameter, ensuring HTTPS is always used.
+The role includes a custom `auth_oauth_https` addon that changes two things of the standard `auth_oauth` module:
+
+- **HTTPS redirect URIs:** behind a reverse proxy with TLS termination the standard module may generate HTTP redirect URIs. The addon uses the `web.base.url` system parameter instead, so HTTPS is always used.
+- **Authorization code flow for Keycloak:** the standard module accepts any access token the browser brings, also one that Keycloak issued to another application. The addon asks Keycloak for a code, redeems it with the client secret and a PKCE verifier bound to the browser session, and refuses a token from the browser. The Odoo.com provider keeps the standard flow, and a provider that is switched off signs nobody in.
 
 ### Inspecting the Container
 

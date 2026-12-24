@@ -1,13 +1,19 @@
-const { createHash, randomBytes, randomUUID } = require("node:crypto");
+const { randomBytes, randomUUID } = require("node:crypto");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 const { admitAttempt, finishAttempt, isSplitRealmOidc, resolveTimeout } = require("./timeouts");
 const {
   apiFetchOnion,
+  accountTokens,
+  authorizeCode,
+  codeFlowTokens,
   decodeDotenvQuotedValue,
+  htmlAttribute,
   keycloakAdminToken,
+  loginFormAction,
   normalizeBaseUrl,
   requireDotenvValue,
+  submitCodeLogin,
   waitForEmailInMailbox,
   webmailSsoLogin,
 } = require("./personas");
@@ -96,7 +102,6 @@ const INVITE = "workspace.invite.";
 const PROBE_PREFIX = "orgprobe";
 const PROBE_CALLBACK = "orgprobe/callback";
 const STORE_SCOPE = "openid organization:*";
-const ACCOUNT_CONSOLE = "account-console";
 const REALM_MANAGEMENT = "realm-management";
 const EVENT_RIGHTS = ["manage-events", "manage-realm"];
 const AGE_ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -167,19 +172,6 @@ function probePassword() {
 
 function ageRecipient() {
   return `age1${[...randomBytes(58)].map((byte) => AGE_ALPHABET[byte % AGE_ALPHABET.length]).join("")}`;
-}
-
-function htmlAttribute(value) {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCharCode(parseInt(code, 16)))
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, "&");
-}
-
-function formAction(html) {
-  const match = /<form\b[^>]*\baction="([^"]*\/login-actions\/authenticate[^"]*)"/i.exec(html);
-  return match ? htmlAttribute(match[1]) : "";
 }
 
 function actionTokenHref(html) {
@@ -480,72 +472,12 @@ function redirectFor(client) {
   return `${absolute.slice(0, -1)}${PROBE_CALLBACK}`;
 }
 
-async function submitLogin(request, client, user, scope) {
-  const verifier = randomBytes(32).toString("base64url");
-  const state = randomUUID();
-  const redirectUri = redirectFor(client);
-  const query = new URLSearchParams({
-    client_id: client.clientId,
-    redirect_uri: redirectUri,
-    response_type: "code",
-    scope,
-    state,
-    nonce: randomUUID(),
-    code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-    code_challenge_method: "S256",
-  });
-  let response = await request.get(`${realmUrl}/protocol/openid-connect/auth?${query}`, {
-    maxRedirects: 0,
-    timeout: resolveTimeout(CALL_MS),
-  });
-  if (response.status() === 200) {
-    const action = formAction(await response.text());
-    expect(action, `the sign-in page of ${client.clientId} must show the login form`).toBeTruthy();
-    response = await request.post(action, {
-      form: { username: user.username, password: user.password, credentialId: "" },
-      maxRedirects: 0,
-      timeout: resolveTimeout(CALL_MS),
-    });
-  }
-  return { response, verifier, state, redirectUri };
+function loginOf({ client, secret }) {
+  return { issuer: realmUrl, clientId: client.clientId, redirectUri: redirectFor(client), secret };
 }
 
-async function authorize(request, client, user, scope) {
-  const { response, verifier, state, redirectUri } = await submitLogin(request, client, user, scope);
-  expect(response.status(), `${user.username} signing in to ${client.clientId} must be redirected back`).toBe(302);
-  const location = new URL(response.headers()["location"], issuerBaseUrl);
-  expect(`${location.origin}${location.pathname}`, `the redirect of ${client.clientId} must reach its redirect URI`).toBe(
-    redirectUri,
-  );
-  expect(location.searchParams.get("state"), `the redirect of ${client.clientId} must return its state`).toBe(state);
-  const code = location.searchParams.get("code");
-  expect(code, `the redirect of ${client.clientId} must carry a code`).toBeTruthy();
-  return { code, verifier, redirectUri };
-}
-
-async function exchange(request, client, secret, grant) {
-  const form = {
-    grant_type: "authorization_code",
-    code: grant.code,
-    redirect_uri: grant.redirectUri,
-    client_id: client.clientId,
-    code_verifier: grant.verifier,
-  };
-  const response = await request.post(tokenUrl, {
-    form: secret ? { ...form, client_secret: secret } : form,
-    timeout: resolveTimeout(CALL_MS),
-  });
-  expect(response.status(), `the code of ${client.clientId} must exchange for tokens`).toBe(200);
-  return response.json();
-}
-
-async function signIn(browser, target, user, scope) {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
-  try {
-    return await exchange(context.request, target.client, target.secret, await authorize(context.request, target.client, user, scope));
-  } finally {
-    await context.close();
-  }
+function signIn(browser, target, user, scope) {
+  return codeFlowTokens(browser, loginOf(target), user, scope);
 }
 
 async function userinfo(request, accessToken) {
@@ -771,7 +703,7 @@ async function semaphoreOidcSignIn(request, user) {
     timeout: resolveTimeout(CALL_MS),
   });
   expect(form.status(), "Semaphore's OIDC login must reach Keycloak's sign-in page").toBe(200);
-  const action = formAction(await form.text());
+  const action = loginFormAction(await form.text());
   expect(action, "Semaphore's OIDC login must show Keycloak's login form").toBeTruthy();
   const landed = await request.post(action, {
     form: { username: user.username, password: user.password, credentialId: "" },
@@ -1363,7 +1295,7 @@ function registerWorkspaceTasks() {
         expect(authUrl, "OpenBao must hand out an authorization URL").toBeTruthy();
         const openbaoState = new URL(authUrl).searchParams.get("state");
         expect(new URL(authUrl).searchParams.get("client_id"), "OpenBao must sign in through its own client").toBe(openbaoClientId);
-        const foreign = await authorize(openbao.request, ctx.semaphore.client, user, "openid");
+        const foreign = await authorizeCode(openbao.request, loginOf(ctx.semaphore), user, "openid");
         const callback = await apiFetchOnion(
           openbao.request,
           `${openbaoBaseUrl}/v1/auth/oidc/oidc/callback?${new URLSearchParams({ state: openbaoState, code: foreign.code })}`,
@@ -1383,7 +1315,7 @@ function registerWorkspaceTasks() {
         expect([302, 303, 307], "Gitea must send the browser to Keycloak").toContain(start.status());
         const keycloakAuth = new URL(start.headers()["location"]);
         expect(keycloakAuth.searchParams.get("client_id"), "Gitea must sign in through its own client").toBe(giteaClientId);
-        const foreign = await authorize(request, ctx.semaphore.client, user, "openid");
+        const foreign = await authorizeCode(request, loginOf(ctx.semaphore), user, "openid");
         const callbackQuery = new URLSearchParams({ code: foreign.code, state: keycloakAuth.searchParams.get("state") });
         await request.get(`${giteaBaseUrl}${source}/callback?${callbackQuery}`, {
           maxRedirects: 0,
@@ -1593,7 +1525,7 @@ function registerWorkspaceTasks() {
       const byAddress = { username: erased.email, password: erased.password };
       const control = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
-        await authorize(control.request, ctx.store.client, byAddress, "openid");
+        await authorizeCode(control.request, loginOf(ctx.store), byAddress, "openid");
       } finally {
         await control.close();
       }
@@ -1610,7 +1542,7 @@ function registerWorkspaceTasks() {
       ).toEqual([]);
       const refused = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
-        const { response } = await submitLogin(refused.request, ctx.store.client, byAddress, "openid");
+        const { response } = await submitCodeLogin(refused.request, loginOf(ctx.store), byAddress, "openid");
         expect(response.status(), "a login with the erased address must find no account").not.toBe(302);
       } finally {
         await refused.close();
@@ -1687,8 +1619,7 @@ function registerClientsAndRecipient() {
       const recipient = users.recipient;
       const own = ageRecipient();
       const foreign = ageRecipient();
-      const accountConsole = { client: await clientNamed(kc, ACCOUNT_CONSOLE), secret: "" };
-      const tokens = await signIn(browser, accountConsole, recipient, "openid");
+      const tokens = await accountTokens(browser, realmUrl, recipient);
       const headers = { ...bearer(tokens.access_token), Accept: "application/json" };
       const profile = await api.get(`${realmUrl}/account`, { headers, timeout: resolveTimeout(CALL_MS) });
       expect(profile.status(), "the account API must answer the user").toBe(200);

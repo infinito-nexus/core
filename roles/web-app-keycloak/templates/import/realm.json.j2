@@ -438,71 +438,34 @@
   "webAuthnPolicyPasswordlessAvoidSameAuthenticatorRegister": false,
   "webAuthnPolicyPasswordlessAcceptableAaguids": [],
   "webAuthnPolicyPasswordlessExtraOrigins": [],
+{% set service_accounts = (
+  [[KEYCLOAK_USAGE_SERVICE_ACCOUNT, KEYCLOAK_USAGE_CLIENT_ID, KEYCLOAK_USAGE_CLIENT_ROLES]]
+  if KEYCLOAK_USAGE_CLIENT_ENABLED | bool else []
+) + (
+  [
+    [KEYCLOAK_WORKSPACE_MEMBERS_SERVICE_ACCOUNT, KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ID, KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ROLES],
+    [KEYCLOAK_EXPORT_SERVICE_ACCOUNT, KEYCLOAK_EXPORT_CLIENT_ID, KEYCLOAK_EXPORT_CLIENT_ROLES]
+  ]
+  if KEYCLOAK_ORGANIZATIONS_ENABLED | bool else []
+) %}
   "users": [
+{% for username, client_id, client_roles in service_accounts %}
     {
-      "username": "service-account-{{ KEYCLOAK_REALM }}",
+      "username": "{{ username }}",
       "emailVerified": false,
-      "createdTimestamp": 1737925519602,
       "enabled": true,
       "totp": false,
-      "serviceAccountClientId": "{{ KEYCLOAK_REALM }}",
+      "serviceAccountClientId": "{{ client_id }}",
       "disableableCredentialTypes": [],
       "requiredActions": [],
       "realmRoles": [
         "default-roles-{{ KEYCLOAK_REALM }}"
       ],
+      "clientRoles": {{ {KEYCLOAK_CONSOLE_ROLE_CLIENT: client_roles} | to_json }},
       "notBefore": 0,
       "groups": []
-    }
-{% if KEYCLOAK_USAGE_CLIENT_ENABLED | bool %}
-    ,{
-      "username": "{{ KEYCLOAK_USAGE_SERVICE_ACCOUNT }}",
-      "emailVerified": false,
-      "enabled": true,
-      "totp": false,
-      "serviceAccountClientId": "{{ KEYCLOAK_USAGE_CLIENT_ID }}",
-      "disableableCredentialTypes": [],
-      "requiredActions": [],
-      "realmRoles": [
-        "default-roles-{{ KEYCLOAK_REALM }}"
-      ],
-      "clientRoles": {{ {KEYCLOAK_CONSOLE_ROLE_CLIENT: KEYCLOAK_USAGE_CLIENT_ROLES} | to_json }},
-      "notBefore": 0,
-      "groups": []
-    }
-{% endif %}
-{% if KEYCLOAK_ORGANIZATIONS_ENABLED | bool %}
-    ,{
-      "username": "{{ KEYCLOAK_WORKSPACE_MEMBERS_SERVICE_ACCOUNT }}",
-      "emailVerified": false,
-      "enabled": true,
-      "totp": false,
-      "serviceAccountClientId": "{{ KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ID }}",
-      "disableableCredentialTypes": [],
-      "requiredActions": [],
-      "realmRoles": [
-        "default-roles-{{ KEYCLOAK_REALM }}"
-      ],
-      "clientRoles": {{ {KEYCLOAK_CONSOLE_ROLE_CLIENT: KEYCLOAK_WORKSPACE_MEMBERS_CLIENT_ROLES} | to_json }},
-      "notBefore": 0,
-      "groups": []
-    }
-    ,{
-      "username": "{{ KEYCLOAK_EXPORT_SERVICE_ACCOUNT }}",
-      "emailVerified": false,
-      "enabled": true,
-      "totp": false,
-      "serviceAccountClientId": "{{ KEYCLOAK_EXPORT_CLIENT_ID }}",
-      "disableableCredentialTypes": [],
-      "requiredActions": [],
-      "realmRoles": [
-        "default-roles-{{ KEYCLOAK_REALM }}"
-      ],
-      "clientRoles": {{ {KEYCLOAK_CONSOLE_ROLE_CLIENT: KEYCLOAK_EXPORT_CLIENT_ROLES} | to_json }},
-      "notBefore": 0,
-      "groups": []
-    }
-{% endif %}
+    }{{ "" if loop.last else "," }}
+{% endfor %}
   ],
   "scopeMappings": [
     {
