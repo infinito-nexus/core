@@ -12,7 +12,8 @@ class Server(ThreadingHTTPServer):
 
     Args:
         host: the bind address; one containing ``:`` binds an IPv6 socket that
-            accepts IPv4 as well, whatever ``net.ipv6.bindv6only`` holds.
+            accepts IPv4 as well, whatever ``net.ipv6.bindv6only`` holds, and
+            an empty one binds every IPv4 address.
         port: the TCP port.
         handler: the request handler class.
     """
@@ -34,8 +35,9 @@ def serve(handler):
         handler: the request handler class.
 
     Environment:
-        ADAPTER_HOST: address to listen on, see :class:`Server`.
+        ADAPTER_HOST: address to listen on, see :class:`Server`; unset on an
+            IPv4-only network.
         ADAPTER_PORT: port to listen on.
     """
-    host, port = os.environ["ADAPTER_HOST"], int(os.environ["ADAPTER_PORT"])
+    host, port = os.environ.get("ADAPTER_HOST", ""), int(os.environ["ADAPTER_PORT"])
     Server(host, port, handler).serve_forever()
