@@ -156,6 +156,23 @@ async function revealCard(page, id) {
   }
 }
 
+/**
+ * Args:
+ *   page: a page showing the dashboard with an embedded page.
+ *   embedded: the URL or host the iframe shows, for the failure message.
+ * Passes once the iframe shows a document of a web server. A page whose
+ *   frame-ancestors or X-Frame-Options refuse the dashboard leaves Chromium's
+ *   error document in the iframe, and in Firefox a frame without a URL whose
+ *   evaluate() never returns.
+ */
+async function expectFrameLoaded(page, embedded) {
+  const iframe = page.locator("#main iframe").first();
+  await expect(async () => {
+    const frame = await (await iframe.elementHandle()).contentFrame();
+    expect(frame?.url(), `Expected ${embedded} to load in the dashboard's iframe`).toMatch(/^https?:/);
+  }).toPass({ timeout: resolveTimeout(30_000) });
+}
+
 async function waitForResourceResponse(records, partialUrl, label) {
   await expect
     .poll(
@@ -181,6 +198,7 @@ module.exports = {
   expectNoUnexpectedDiagnostics,
   dashboardData,
   revealCard,
+  expectFrameLoaded,
   waitForDashboardReady,
   waitForResourceResponse,
 };
