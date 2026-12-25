@@ -1,0 +1,16 @@
+<testsuites id="" name="" tests="3" failures="0" skipped="1" errors="0" time="0.300928">
+<testsuite name="passed.spec.js" timestamp="2026-12-24T05:35:21.987Z" hostname="" tests="3" failures="0" skipped="1" time="0.008" errors="0">
+<testcase name="landing page answers" classname="passed.spec.js" time="0.006">
+</testcase>
+<testcase name="login works" classname="passed.spec.js" time="0.001">
+</testcase>
+<testcase name="tor only" classname="passed.spec.js">
+<properties>
+<property name="skip" value="clearnet round">
+</property>
+</properties>
+<skipped>
+</skipped>
+</testcase>
+</testsuite>
+</testsuites>

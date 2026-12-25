@@ -76,6 +76,38 @@ If you are unsure whether other roles are affected, you MUST run the full pipeli
 
 A push to a fork branch runs the pipeline only when the fork sets the repository variable `CI_RUN_ON_BRANCH_PUSH` to `true`, see [configuration.md](../../tools/github/actions/configuration.md). Without it, start the pipeline through [manual CI](../../../../.github/workflows/entry-manual-steer.yml).
 
+## Role Proof 🧾
+
+A [manual run](../../../../.github/workflows/entry-manual-steer.yml) on a branch with an open pull request into `main` ends in one comment on that pull request.
+The comment names the tested commit and lists every role the pull request touches, with the installations that ran it, the test numbers and a link to each job.
+An installation is one deploy job, which the CI documentation calls a row.
+A later run replaces the comment, and the run summary holds the same table.
+
+| Proof | Meaning |
+|---|---|
+| ✅ passed | A test of the role passed in this installation, and none of it failed there. |
+| ✅ covered | CI cannot deploy the role on its own, and an installation of another role ran it. |
+| ⚠️ not proven here | Another installation decided about the role, this one adds no proof. |
+| ⚠️ passed or covered, but not green | The job broke, or a test of another role failed in it. Open the job, because a test run that was killed shows only what passed before. |
+| ❌ MISSING | No installation proves the role; the reason stands beside it. |
+
+| Reason beside MISSING | What you do |
+|---|---|
+| No installation ran it. | Start the manual run with an empty `whitelist`, which follows your diff, or name every touched role in it. A role below the stages CI tests by itself also needs its stage in `lifecycles`. |
+| It was installed, but no test of it ran. | Add a [browser test](../files/role/playwright.specs.js.md) or a [command line test](../../../../roles/test-e2e-cli/README.md). |
+| A test failed or left no readable report. | Open the job, repair the cause, push and start a new run. |
+| Its tests were skipped, or skipped part of their checks. | Read the SKIP line, then run an installation that has what the line names, or change the test. |
+| The log does not show the result. | Start the run with `mode` set to `compose`, because the log of a swarm deploy does not hold the result of a command line test. |
+
+- Before you ask for a merge, the comment SHOULD name the head commit and list no role as MISSING.
+- A push makes the comment outdated, because the proof counts for the named commit only.
+- A flaky test counts as passed and is shown as flaky.
+- A command line test that prints a line starting with `SKIP` does not count as passed. The comment shows the line, with `...` in place of each word that could be a secret or an address or that no file of the role holds. Keep values of the running system out of such a line.
+- A later run does not add to an earlier one, so let one run cover every touched role.
+- The commit status `role-proof` is green only when no touched role is missing and every installation of the run is green. No ruleset requires it. The [automatic merge](../../tools/github/actions/configuration.md#automatic-merge-) of an update pull request waits for every status, so there a missing role stops it.
+- The status turns pending when the last job of the run starts to judge. When it stays pending, that job broke or the pull request changed meanwhile. The job stays green in both cases, so read its log; run it again, or start a new run after a push.
+- A run in a fork, a pull request from a fork, a cancelled run and a run with private custom roles write no proof, so the comment and the status of an earlier run stay.
+
 ## Drafts 📝
 
 You SHOULD open a Pull Request as a **draft** while your change is still in progress. Every push to a draft runs the fast tests only (security scan, lint, tests and install test), and no reviewer time is spent until you mark it ready.

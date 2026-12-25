@@ -1,0 +1,70 @@
+<testsuites id="" name="" tests="2" failures="1" skipped="0" errors="0" time="0.7806400000000001">
+<testsuite name="failed.spec.js" timestamp="2026-12-24T05:35:22.661Z" hostname="" tests="2" failures="1" skipped="0" time="0.019" errors="0">
+<testcase name="landing page answers" classname="failed.spec.js" time="0.005">
+</testcase>
+<testcase name="login works" classname="failed.spec.js" time="0.014">
+<system-out>
+<![CDATA[
+[[ATTACHMENT|test-results/failed-login-works/error-context.md]]
+
+[[ATTACHMENT|test-results/failed-login-works-retry1/error-context.md]]
+
+[[ATTACHMENT|test-results/failed-login-works-retry2/error-context.md]]
+]]>
+</system-out>
+<failure message="expect(received).toBe(expected) // Object.is equality" type="expect.toBe">
+<![CDATA[  failed.spec.js:7:1 › login works ─────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 502
+
+       6 |
+       7 | test("login works", async () => {
+    >  8 |   expect(502).toBe(200);
+         |               ^
+       9 | });
+      10 |
+        at /tmp/e2e/tests/failed.spec.js:8:15
+
+    Error Context: ../out/failed/test-results/failed-login-works/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 502
+
+       6 |
+       7 | test("login works", async () => {
+    >  8 |   expect(502).toBe(200);
+         |               ^
+       9 | });
+      10 |
+        at /tmp/e2e/tests/failed.spec.js:8:15
+
+    Error Context: ../out/failed/test-results/failed-login-works-retry1/error-context.md
+
+    Retry #2 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: 200
+    Received: 502
+
+       6 |
+       7 | test("login works", async () => {
+    >  8 |   expect(502).toBe(200);
+         |               ^
+       9 | });
+      10 |
+        at /tmp/e2e/tests/failed.spec.js:8:15
+
+    Error Context: ../out/failed/test-results/failed-login-works-retry2/error-context.md
+]]>
+</failure>
+</testcase>
+</testsuite>
+</testsuites>
