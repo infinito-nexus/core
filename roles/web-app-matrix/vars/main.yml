@@ -86,7 +86,18 @@ MATRIX_ELEMENT_FORCE_VERIFICATION: "{{ lookup('config', application_id, 'service
 MATRIX_ELEMENT_MAP_STYLE_URL: "{{ lookup('config', application_id, 'services.element.map_style_url') }}"
 MATRIX_ELEMENT_LEGAL_LABELS: "{{ lookup('i18n_catalogue', 'legal', 'roles/web-svc-legal/locale/legal.yml', catalogs=lookup('path_absolute', 'roles/web-svc-legal')).en }}"
 MATRIX_ELEMENT_LEGAL_LINKS: "{{ service_provider.legal | legal_entry_links(lookup('domain', application_id)) }}"
+MATRIX_ELEMENT_FOOTER_LINKS: "{{ MATRIX_ELEMENT_LEGAL_LINKS | legal_link_texts(MATRIX_ELEMENT_LEGAL_LABELS) }}"
 MATRIX_ELEMENT_PRIVACY_URLS: "{{ MATRIX_ELEMENT_LEGAL_LINKS | selectattr('topic', 'equalto', 'privacy') | map(attribute='url') | list }}"
+
+MATRIX_ELEMENT_LEGAL_CONFIG: >-
+  {{ {'branding': {'auth_footer_links': MATRIX_ELEMENT_FOOTER_LINKS},
+      'terms_and_conditions_links': MATRIX_ELEMENT_FOOTER_LINKS}
+     | combine({'privacy_policy_url': MATRIX_ELEMENT_PRIVACY_URLS[0]} if MATRIX_ELEMENT_PRIVACY_URLS else {})
+     if MATRIX_ELEMENT_FOOTER_LINKS else {} }}
+MATRIX_ELEMENT_BRANDING: >-
+  {{ ({'auth_header_logo_url': MATRIX_DESIGN_LOGO_URL} if MATRIX_DESIGN_LOGO_URL else {})
+     | combine({'welcome_background_url': ''} if MATRIX_DESIGN_ENABLED | bool else {})
+     | combine(MATRIX_ELEMENT_LEGAL_CONFIG.get('branding', {})) }}
 
 MATRIX_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 MATRIX_DESIGN_TITLE: "{{ (lookup('design', application_id).title or '') if MATRIX_DESIGN_ENABLED | bool else '' }}"

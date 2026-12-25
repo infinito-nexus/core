@@ -77,8 +77,8 @@
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
     menu:
-      enabled: false
-      shared: false
+      enabled: true
+      shared: true
     dashboard:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true

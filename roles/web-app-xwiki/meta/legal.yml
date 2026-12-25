@@ -115,6 +115,7 @@ ai:
   interaction: true
   synthetic: true
   models: provider
+  service: litellm
 publishes_user_content: true
 native_entry:
   route: selector

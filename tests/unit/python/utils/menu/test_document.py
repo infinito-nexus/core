@@ -145,6 +145,12 @@ class TestMenuFile(unittest.TestCase):
         self.assertEqual(document["labels"]["de"]["legal_group"], "Rechtliches")
         self.assertEqual(document["logo"], "https://asset.example/logo.png")
 
+    def test_an_entry_without_an_address_keeps_its_identifier(self) -> None:
+        contact = {"id": "matrix", "name": "Matrix", "identifier": "@c:example.org"}
+        document = bar_document([contact], MENU, "", "")
+
+        self.assertEqual(document["entries"], [contact])
+
 
 class TestPortUi(unittest.TestCase):
     def test_the_dashboard_gets_english_names_and_its_link_keys(self) -> None:

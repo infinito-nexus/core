@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from utils.design.spec import UI_PREFIXES
 from utils.legal.facts import collect, is_on
 
 NO_ROUTE = "none"
@@ -41,6 +42,22 @@ def entry_links(legal: dict[str, Any], domain: str) -> list[dict[str, str]]:
         for topic in ENTRY_TOPICS
     )
     return [item for item in found if item["url"]]
+
+
+def link_texts(
+    links: list[dict[str, str]], labels: dict[str, str]
+) -> list[dict[str, str]]:
+    """
+    Args:
+        links: what ``entry_links`` returns.
+        labels: label key mapped to its text, the catalogue of one language.
+
+    Returns:
+        ``{url, text}`` per link, in the same order.
+    """
+    return [
+        {"url": link["url"], "text": labels[f"legal_{link['topic']}"]} for link in links
+    ]
 
 
 def redirects(
@@ -96,14 +113,16 @@ def unlinked_sites(
         domains: application id mapped to its domains, ``lookup('domains')``.
 
     Returns:
-        ``<role> (<domain>)`` for every deployed site that shows the legal
-        links neither through the platform bar (``services.menu.enabled``)
-        nor through a native entry (``legal.native_entry.route`` other than
-        ``none``), sorted.
+        ``<role> (<domain>)`` for every deployed site of a role that can carry
+        the platform bar (``UI_PREFIXES``) and shows the legal links neither
+        through that bar (``services.menu.enabled``) nor through a native
+        entry (``legal.native_entry.route`` other than ``none``), sorted.
     """
     facts = collect(applications, deployed, domains)
     return sorted(
         f"{app} ({site})"
         for app, site in facts["sites"].items()
-        if route_of(facts["roles"][app]) == NO_ROUTE and not _bar_on(applications[app])
+        if app.startswith(UI_PREFIXES)
+        and route_of(facts["roles"][app]) == NO_ROUTE
+        and not _bar_on(applications[app])
     )

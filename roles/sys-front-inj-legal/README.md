@@ -6,7 +6,7 @@ Injects the consent popup and the cookie settings of [web-svc-legal](../web-svc-
 
 ## Overview
 
-[sys-front-inj-all](../sys-front-inj-all/README.md) adds this feature to every vhost while `web-svc-legal` is deployed and its `services.legal.popup` is true.
+[sys-front-inj-all](../sys-front-inj-all/README.md) adds this feature to every vhost while `web-svc-legal` is deployed. `services.legal.popup` of that role switches only the popup; the legal links, the notice on AI systems and the cookie settings stay.
 The script is served from the CDN; its per-site settings travel in the `data-config` attribute of the script tag, so no inline script needs a hash.
 
 ## Features
@@ -15,8 +15,8 @@ The script is served from the CDN; its per-site settings travel in the `data-con
 - One choice holds for every site under the base domain (`infinito_consent` cookie, declared as essential in `web-svc-legal/meta/legal.yml`).
 - The cookie settings on the cookie page change or withdraw the choice; a withdrawal deletes the cookies of categories that need consent and reloads the page so the tracker stops at once.
 - For a role whose `meta/legal.yml` declares `native_entry.route: selector`, the same script appends the imprint and the privacy section of the site to the element the selector names; where the selector matches nothing, the page stays unchanged.
-- For a role that declares `native_entry.route: redirect`, [templates/redirect.conf.j2](templates/redirect.conf.j2) answers every address of `native_entry.paths` with a redirect to the generated page, the privacy address to the section of the site. [sys-front-inj-all](../sys-front-inj-all/README.md) renders it into every vhost while `web-svc-legal` is deployed, also with the popup off.
-- On the sites of a role whose `meta/legal.yml` declares `ai.interaction: true`, the same script shows a notice at the top of the page that a person talks to an AI system there, with a link to the AI notice, before the first interaction. Dismissing it sets the mark `ai=1` in the consent cookie, so it shows once per browser across the base domain. The cookie carries the popup's own mark `seen=1` as well; neither mark is a consent category or reaches the consent log.
+- For a role that declares `native_entry.route: redirect`, [templates/redirect.conf.j2](templates/redirect.conf.j2) answers every address of `native_entry.paths` with a redirect to the generated page, the privacy address to the section of the site. [sys-front-inj-all](../sys-front-inj-all/README.md) renders it into every vhost while `web-svc-legal` is deployed.
+- On the sites of a role whose `meta/legal.yml` declares `ai.interaction: true` and whose `ai.service`, if it names one, is on, the same script shows a notice at the top of the page that a person talks to an AI system there, with a link to the AI notice, before the first interaction. Dismissing it sets the mark `ai=1` in the consent cookie, so it shows once per browser across the base domain. The cookie carries the popup's own mark `seen=1` as well; neither mark is a consent category or reaches the consent log.
 - The popup is a labelled dialog, focuses its first button and works by keyboard and screen reader. It stays hidden inside the dashboard frame, where the dashboard page itself asks.
 
 ## Consent log

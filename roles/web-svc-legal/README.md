@@ -32,7 +32,7 @@ A role with `native_entry.route: setting` writes the links of the filter `legal_
 
 ## Legal links on every site
 
-The role pulls in [web-svc-menu](../web-svc-menu/README.md), so wherever the legal pages are deployed the platform bar is too. The deploy fails and names every deployed site that shows the legal links neither through the platform bar (`services.menu.enabled`) nor through a native entry (`native_entry.route` other than `none`), as the lookup `legal_unlinked` lists them.
+The role pulls in [web-svc-menu](../web-svc-menu/README.md), so wherever the legal pages are deployed the platform bar is too. The deploy fails and names every deployed `web-app-` or `web-svc-` site that shows the legal links neither through the platform bar (`services.menu.enabled`) nor through a native entry (`native_entry.route` other than `none`), as the lookup `legal_unlinked` lists them.
 
 ## End-to-end checks
 
@@ -41,13 +41,13 @@ The shared Playwright runner [test-e2e-playwright](../test-e2e-playwright/README
 ## Instance values
 
 Set under `service_provider.legal` in the inventory; an empty value leaves its part out:
-`representative`, `register`, `vat_id`, `supervisory_authority`, `professional_rules`, `editorial_responsible`, `dispute_resolution` (`unwilling` or `willing` with `dispute_board`), `dsa_contact`, `officer` (`name`, `email`, `address`), `authority` (`name`, `address`, `url`), `processors` (list of `name`, `purpose`, `country` and, outside the EEA, `safeguard`), `providers` and `statements` (`accessibility`, `terms`).
+`representative`, `register`, `vat_id`, `supervisory_authority`, `professional_rules`, `editorial_responsible`, `dispute_resolution` (`unwilling` or `willing` with `dispute_board`), `dsa_contact` (empty for `service_provider.contact.email`), `officer` (`name`, `email`, `address`), `authority` (`name`, `address`, `url`), `processors` (list of `name`, `purpose`, `country` and, outside the EEA, `safeguard`), `providers` and `statements` (`accessibility`, `terms`).
 
-A role whose AI or upstream provider the operator chooses declares `recipients: instance` on that processing entry of its `meta/legal.yml` instead of fixed recipients. The inventory then names them under `service_provider.legal.providers.<role>` as a list of `name`, `country` and, outside the EEA, `safeguard`, `[]` when the instance runs its own models; the privacy notice lists them in place of the marker, and the deploy fails naming every such key the inventory leaves out.
+A role whose AI or upstream provider the operator chooses declares `recipients: instance` on that processing entry of its `meta/legal.yml` instead of fixed recipients. The inventory then names them under `service_provider.legal.providers.<role>` as a list of `name`, `country` and, outside the EEA, `safeguard`, `[]` when the instance runs its own models; the privacy notice lists them in place of the marker, and the deploy fails naming every such key the inventory leaves out. A role that names the service its AI runs through in `ai.service` needs the key only while that service is on.
 
 ## Consent
 
-[sys-front-inj-legal](../sys-front-inj-legal/README.md) injects the consent popup into every site while this role is deployed and `services.legal.popup` is true.
+[sys-front-inj-legal](../sys-front-inj-legal/README.md) injects the consent popup into every site while this role is deployed; `services.legal.popup: false` switches the popup off and leaves the legal links and the cookie settings in place.
 The visitor's choice holds for every site under the base domain, and each consent event is logged pseudonymously by the proxy.
 
 ## Register of checked blocks

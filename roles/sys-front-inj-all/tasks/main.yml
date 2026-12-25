@@ -38,7 +38,7 @@
     public: true
   when: inj_enabled.menu
 
-- name: "🟢 Activate the consent popup for '{{ domain }}'"
+- name: "🟢 Activate the legal script for '{{ domain }}'"
   include_role:
     name: sys-front-inj-legal
     public: true

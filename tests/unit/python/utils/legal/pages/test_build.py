@@ -69,9 +69,16 @@ class TestImprint(unittest.TestCase):
         chat_only = _pages(["web-app-chat"], copy.deepcopy(INSTANCE), None)
         self.assertNotIn("dsa", _anchors(chat_only["imprint"]))
 
-    def test_missing_dsa_contact_fails_naming_the_key(self):
+    def test_an_empty_dsa_contact_is_the_contact_address_of_the_provider(self):
         instance = copy.deepcopy(INSTANCE)
         instance["legal"]["dsa_contact"] = ""
+        part = _section(_pages(DEPLOYED, instance, None)["imprint"], "dsa")
+        self.assertIn(instance["contact"]["email"], str(part["blocks"]))
+
+    def test_no_contact_address_at_all_fails_naming_the_key(self):
+        instance = copy.deepcopy(INSTANCE)
+        instance["legal"]["dsa_contact"] = ""
+        instance["contact"]["email"] = ""
         with self.assertRaisesRegex(ValueError, "service_provider.legal.dsa_contact"):
             _pages(DEPLOYED, instance, None)
 

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from utils.legal.native import entry_links, redirects
+from utils.legal.facts import in_use
+from utils.legal.native import entry_links, link_texts, redirects
 
 
 def _addresses(legal: Any) -> dict[str, Any]:
@@ -42,4 +43,6 @@ class FilterModule:
         return {
             "legal_redirects": legal_redirects,
             "legal_entry_links": legal_entry_links,
+            "legal_link_texts": link_texts,
+            "legal_in_use": in_use,
         }

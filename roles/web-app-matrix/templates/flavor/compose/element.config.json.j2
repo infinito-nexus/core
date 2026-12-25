@@ -10,14 +10,7 @@
     },
     "logout_redirect_url": "{{ OIDC.CLIENT.LOGOUT_URL if MATRIX_OIDC_ENABLED | bool else MATRIX_BASE_URL }}",
     "brand": {{ (MATRIX_DESIGN_TITLE or 'Element') | to_json }},
-{% if MATRIX_DESIGN_ENABLED | bool %}
-    "branding": {
-{% if MATRIX_DESIGN_LOGO_URL %}
-        "auth_header_logo_url": {{ MATRIX_DESIGN_LOGO_URL | to_json }},
-{% endif %}
-        "welcome_background_url": ""
-    },
-{% endif %}
+    "branding": {{ MATRIX_ELEMENT_BRANDING | to_json }},
     "integrations_ui_url": "https://scalar.vector.im/",
     "integrations_rest_url": "https://scalar.vector.im/api", {# nocheck: url #}
     "integrations_widgets_urls": [
@@ -39,15 +32,8 @@
         "https://matrix.org": false,
         "https://matrix-client.matrix.org": false {# nocheck: url #}
     },
-{% if MATRIX_ELEMENT_LEGAL_LINKS %}
-    "terms_and_conditions_links": [
-{% for link in MATRIX_ELEMENT_LEGAL_LINKS %}
-        {
-            "url": {{ link.url | to_json }},
-            "text": {{ MATRIX_ELEMENT_LEGAL_LABELS['legal_' ~ link.topic] | to_json }}
-        }{{ ',' if not loop.last else '' }}
-{% endfor %}
-    ],
+{% if MATRIX_ELEMENT_FOOTER_LINKS %}
+    "terms_and_conditions_links": {{ MATRIX_ELEMENT_FOOTER_LINKS | to_json }},
 {% else %}
     "terms_and_conditions_links": [
         {

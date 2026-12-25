@@ -103,7 +103,7 @@
       enabled: false
       shared: false
     menu:
-      enabled: false
-      shared: false
+      enabled: true
+      shared: true
     tor:
       enabled: true

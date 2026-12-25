@@ -2,9 +2,31 @@ from __future__ import annotations
 
 from typing import Any
 
-from utils.legal.schema import INSTANCE_DECLARED, recipients_problems
+from utils.legal.schema import (
+    INSTANCE_DECLARED,
+    processors_problems,
+    recipients_problems,
+)
 
 PROVIDERS = "legal.providers"
+PROCESSORS = "service_provider.legal.processors"
+
+
+def require_processors(instance: dict[str, Any], vocabulary: dict[str, Any]) -> None:
+    """
+    Args:
+        instance: the merged ``service_provider`` mapping.
+        vocabulary: the mapping ``utils.legal.vocabulary.load_vocabulary`` returns.
+
+    Raises:
+        ValueError: an entry of ``service_provider.legal.processors`` breaks
+            the schema, naming its key.
+    """
+    problems = processors_problems(
+        PROCESSORS, instance["legal"]["processors"], vocabulary
+    )
+    if problems:
+        raise ValueError("; ".join(problems))
 
 
 def _choosing(roles: dict[str, dict[str, Any]]) -> list[str]:

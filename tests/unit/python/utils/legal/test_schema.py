@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 
 from tests.unit.python.utils.legal._fixtures import VOCABULARY, gitea, silent
-from utils.legal.schema import validate
+from utils.legal.schema import processors_problems, validate
 
 
 def _web(declaration):
@@ -145,6 +145,33 @@ class TestAi(unittest.TestCase):
         declaration = gitea()
         declaration["ai"]["synthetic"] = "no"
         self.assertEqual(_web(declaration), ["ai.synthetic: must be true or false"])
+
+    def test_a_service_belongs_to_a_role_with_ai(self):
+        declaration = gitea()
+        declaration["ai"]["service"] = "litellm"
+        self.assertEqual(len(_web(declaration)), 1)
+        declaration["ai"].update(interaction=True, models="provider")
+        self.assertEqual(_web(declaration), [])
+
+
+class TestProcessors(unittest.TestCase):
+    def _problems(self, **changes):
+        host = {"name": "Host", "purpose": "operation", "country": "DE", **changes}
+        return processors_problems("processors", [host], VOCABULARY)
+
+    def test_a_processor_in_the_eea_passes(self):
+        self.assertEqual(self._problems(), [])
+
+    def test_a_transfer_without_safeguard_and_a_country_name_are_refused(self):
+        self.assertEqual(
+            self._problems(country="US"),
+            ["processors[0]: missing `safeguard` for the transfer to US"],
+        )
+        self.assertEqual(
+            self._problems(country="Germany"),
+            ["processors[0].country: `Germany` is no ISO 3166-1 alpha-2 code"],
+        )
+        self.assertEqual(self._problems(country="US", safeguard="adequacy"), [])
 
 
 class TestNativeEntry(unittest.TestCase):

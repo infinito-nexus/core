@@ -16,6 +16,7 @@ TOP_KEYS = (
 REQUIRED_TOP_KEYS = TOP_KEYS[:-1]
 PROCESSING_KEYS = ("purpose", "data", "basis", "retention", "recipients", "evidence")
 RECIPIENT_KEYS = ("name", "country")
+PROCESSOR_KEYS = ("name", "purpose", "country")
 STORAGE_KEYS = (
     "name",
     "kind",
@@ -113,6 +114,39 @@ def recipients_problems(
     return problems
 
 
+def processors_problems(
+    where: str, value: Any, vocabulary: dict[str, Any]
+) -> list[str]:
+    """
+    Args:
+        where: the key path the messages name.
+        value: a list of ``{name, purpose, country, safeguard}`` processors.
+        vocabulary: the mapping ``utils.legal.vocabulary.load_vocabulary`` returns.
+
+    Returns:
+        One message per problem; empty when every processor is valid.
+    """
+    wrong = _list(where, value)
+    if wrong is not None:
+        return wrong
+    problems: list[str] = []
+    for index, processor in enumerate(value):
+        here = f"{where}[{index}]"
+        found = _keys(here, processor, PROCESSOR_KEYS, ("safeguard",))
+        if not found:
+            if not _text(processor["name"]):
+                found.append(f"{here}.name: must be a non-empty string")
+            found += _term(
+                f"{here}.purpose",
+                processor["purpose"],
+                vocabulary["purposes"],
+                "purposes",
+            )
+            found += _country(here, processor, vocabulary)
+        problems += found
+    return problems
+
+
 def _processing(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]:
     problems = _keys(where, entry, PROCESSING_KEYS, ())
     if problems:
@@ -173,7 +207,7 @@ def _host(entry: Any, where: str, vocabulary: dict[str, Any]) -> list[str]:
 
 
 def _ai(value: Any, vocabulary: dict[str, Any]) -> list[str]:
-    problems = _keys("ai", value, AI_KEYS, ())
+    problems = _keys("ai", value, AI_KEYS, ("service",))
     if problems:
         return problems
     for flag in ("interaction", "synthetic"):
@@ -188,6 +222,11 @@ def _ai(value: Any, vocabulary: dict[str, Any]) -> list[str]:
     if uses_ai == (value["models"] == "none"):
         problems.append(
             "ai.models: `none` exactly when neither `interaction` nor `synthetic` holds"
+        )
+    if "service" in value and not (uses_ai and _text(value["service"])):
+        problems.append(
+            "ai.service: names the service of the role its AI runs through, only "
+            "while `interaction` or `synthetic` holds"
         )
     return problems
 

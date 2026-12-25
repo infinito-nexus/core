@@ -12,6 +12,7 @@ BAR_KEYS = (
     "url",
     "target",
     "anchor",
+    "identifier",
 )
 PORT_UI_KEYS = ("url", "iframe", "target", "onclick", "identifier")
 

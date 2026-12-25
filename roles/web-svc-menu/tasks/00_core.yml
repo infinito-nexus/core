@@ -29,3 +29,11 @@
     src: "css/{{ MENU_BAR_STYLE_NAME }}"
     dest: "{{ [MENU_CSS_DIR, MENU_BAR_STYLE_NAME] | path_join }}"
     mode: "0644"
+
+- name: "🔍 Redirect {{ lookup('domain', 'web-svc-menu') }} to web-svc-cdn"
+  include_role:
+    name: web-opt-rdr-domains
+  vars:
+    web_opt_rdr_domains_mappings:
+      - source: "{{ lookup('domain', 'web-svc-menu') }}"
+        target: "{{ lookup('domain', 'web-svc-cdn') }}"

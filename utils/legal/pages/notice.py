@@ -118,11 +118,11 @@ def imprint(instance: dict[str, Any], publishes: bool) -> dict[str, Any]:
             )
         )
     if publishes:
-        contact = text(instance, "legal.dsa_contact")
+        contact = text(instance, "legal.dsa_contact") or text(instance, "contact.email")
         if not contact:
             raise ValueError(
-                "service_provider.legal.dsa_contact is required while a deployed "
-                "role publishes content of its users"
+                "service_provider.legal.dsa_contact or service_provider.contact.email "
+                "is required while a deployed role publishes content of its users"
             )
         sections.append(
             section(

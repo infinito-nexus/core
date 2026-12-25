@@ -45,7 +45,8 @@
   }
 
   function entryText(entry, translate) {
-    return entry.label ? translate(entry.label) : entry.name;
+    const text = entry.label ? translate(entry.label) : entry.name;
+    return entry.url || !entry.identifier ? text : `${text}: ${entry.identifier}`;
   }
 
   function entryTitle(entry, translate) {
@@ -124,9 +125,11 @@
     const title = entryTitle(entry, context.translate);
     const children = entry.children || [];
     if (children.length === 0) {
-      const link = doc.createElement("a");
-      link.href = entryHref(entry, context.hostname);
-      if (entry.target) link.target = entry.target;
+      const href = entryHref(entry, context.hostname);
+      const link = doc.createElement(href ? "a" : "span");
+      if (href) link.href = href;
+      else link.className = "plain";
+      if (href && entry.target) link.target = entry.target;
       if (title) link.title = title;
       if (depth === 0) link.appendChild(svgIcon(doc, iconPath(entry.icon)));
       const label = doc.createElement("span");

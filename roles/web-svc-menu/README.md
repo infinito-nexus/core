@@ -6,7 +6,7 @@ The platform bar is a slim strip of 40 px across the bottom of every page of an 
 
 ## Overview
 
-This role owns the one menu definition of the instance, `services.menu.entries` in [services.yml](./meta/services.yml), and renders it once per network into a menu file in the CDN, next to the bar script and its stylesheet. [web-app-dashboard](../web-app-dashboard/) renders its header and footer from the same definition. [sys-front-inj-menu](../sys-front-inj-menu/) loads the bar into the pages of every application whose `services.menu.enabled` is on. The role runs no container.
+This role owns the one menu definition of the instance, `services.menu.entries` in [services.yml](./meta/services.yml), and renders it once per network into a menu file in the CDN, next to the bar script and its stylesheet. [web-app-dashboard](../web-app-dashboard/) renders its header and footer from the same definition. [sys-front-inj-menu](../sys-front-inj-menu/) loads the bar into the pages of every application whose `services.menu.enabled` is on. The role runs no container and serves no page; its own address redirects to [web-svc-cdn](../web-svc-cdn/).
 
 ## Features
 

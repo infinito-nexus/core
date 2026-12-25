@@ -27,7 +27,7 @@ python3 -m cli.contributing.role.legal web-app-gitea web-app-nextcloud
 | `processing` | list | One entry per processing of personal data; `[]` when there is none. |
 | `storage` | list | Every cookie and every key of browser storage the role sets; `[]` when there is none. |
 | `external_hosts` | list | Every host outside the instance the browser of a visitor contacts; `[]` when there is none. |
-| `ai` | mapping | `interaction` (a person talks to an AI system), `synthetic` (the role generates synthetic content), `models` (`none` exactly when both are false). |
+| `ai` | mapping | `interaction` (a person talks to an AI system), `synthetic` (the role generates synthetic content), `models` (`none` exactly when both are false), optional `service` (key of `meta/services.yml` the AI runs through, such as `litellm`): while that service is off, the role counts as one without AI and its processing entries of purpose `ai` drop out. |
 | `publishes_user_content` | bool | Whether the role shows content of its users to other persons; adds the contact points of the Digital Services Act. |
 | `native_entry` | mapping | Required exactly for a role with a web face (`meta/server.yml` or `meta/domains.yml`), forbidden otherwise. |
 
@@ -69,7 +69,7 @@ python3 -m cli.contributing.role.legal web-app-gitea web-app-nextcloud
 
 A role with route `setting` points its application's options at `service_provider.legal.imprint` and at `service_provider.legal.privacy` followed by `#<domain>`, the section of its site; both are empty while the legal role is not deployed.
 
-On an instance that deploys the legal role, the deploy of `web-svc-legal` fails and names every deployed site whose `services.menu.enabled` is off and whose route is `none`.
+On an instance that deploys the legal role, the deploy of `web-svc-legal` fails and names every deployed `web-app-` or `web-svc-` site whose `services.menu.enabled` is off and whose route is `none`.
 
 ## Vocabularies 📚
 

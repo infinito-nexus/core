@@ -265,7 +265,7 @@
     if (target) { settings(target); }
     var choice = read();
     var undecided = !choice || !choice.marks.seen || (asks() && choice.grants.statistics === undefined);
-    if (undecided && window.top === window.self && !target) { open(); }
+    if (config.popup && undecided && window.top === window.self && !target) { open(); }
   }
 
   if (document.readyState === "loading") {

@@ -176,6 +176,11 @@ menu:
           url: "{{ service_provider.legal.report }}"
           frame: web-svc-html
           iframe: "{{ lookup('config', 'web-app-dashboard', 'services.legal.enabled') }}"
+# nocheck: dynamic-flag, playwright-service-flag  every page loads the bar's script, stylesheet and entries from the CDN
+cdn:
+  bond: 1
+  enabled: true
+  shared: true
 # nocheck: dynamic-flag, playwright-service-flag  the static pages of web-svc-html are the page the bar spec opens in the round of this role
 html:
   bond: 1
@@ -199,7 +204,7 @@ semaphore:
   shared: "{{ 'web-app-semaphore' in group_names }}"
   control: false # nocheck: semaphore-contract  the role runs no container, so Semaphore has nothing to pause
   status: started
-# nocheck: bond-baseline, variants-coverage, playwright-service-flag  the role runs no container and serves no vhost, so no variant round has a polarity to exercise
+# nocheck: bond-baseline, variants-coverage, playwright-service-flag  the role runs no container and its address only redirects to the CDN, so no variant round has a polarity to exercise
 prometheus:
   bond: 0.5
   enabled: "{{ 'web-app-prometheus' in group_names }}"

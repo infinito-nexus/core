@@ -31,6 +31,13 @@ test("a label missing in the language falls back to English", () => {
   assert.equal(bar.entryText({ name: "Chess" }, translate), "Chess");
 });
 
+test("an entry without an address shows its identifier", () => {
+  const translate = bar.makeTranslator(LABELS, "de");
+  const matrix = { name: "Matrix", identifier: "@contact:example.org" };
+  assert.equal(bar.entryText(matrix, translate), "Matrix: @contact:example.org");
+  assert.equal(bar.entryText({ ...matrix, url: "https://chat.example" }, translate), "Matrix");
+});
+
 test("an entry anchored to the site points at this site's section", () => {
   const privacy = { url: "https://html.example/privacy.html", anchor: "site" };
   assert.equal(bar.entryHref(privacy, "cloud.example"), "https://html.example/privacy.html#cloud.example");

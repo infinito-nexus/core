@@ -7,6 +7,8 @@ from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
 
+AI_PURPOSE = "ai"
+
 
 def is_on(value: Any) -> bool:
     """
@@ -17,6 +19,34 @@ def is_on(value: Any) -> bool:
         Whether the flag is switched on.
     """
     return value is True or (isinstance(value, str) and value.strip().lower() == "true")
+
+
+def in_use(application: dict[str, Any]) -> dict[str, Any]:
+    """
+    Args:
+        application: one role of the merged ``applications`` tree.
+
+    Returns:
+        Its ``legal`` declaration, empty without one. While the service
+        ``ai.service`` names is off, the application talks to no AI system,
+        so the declaration comes back without its AI processing and with
+        every ``ai`` fact off.
+    """
+    declaration = application.get("legal")
+    if not isinstance(declaration, dict):
+        return {}
+    service = declaration.get("ai", {}).get("service")
+    if service is None or is_on(application["services"][service]["enabled"]):
+        return declaration
+    return {
+        **declaration,
+        "processing": [
+            entry
+            for entry in declaration["processing"]
+            if entry["purpose"] != AI_PURPOSE
+        ],
+        "ai": {"interaction": False, "synthetic": False, "models": "none"},
+    }
 
 
 def shared_providers(
@@ -72,12 +102,13 @@ def collect(
 
     Returns:
         ``roles`` (deployed role mapped to its ``legal`` declaration),
-        ``sites`` (role with a web face mapped to its canonical domain),
-        ``shared`` (role mapped to the deployed providers it uses) and
-        ``licences`` (role mapped to its ``license`` meta). A role counts as
-        deployed when the host lists it or a listed role uses it as a shared
-        service; a deployed role without a declaration is left out, the lint
-        ``test_legal_declared`` keeps that from happening in the repository.
+        ``sites`` (role with a web face, one that declares ``native_entry``,
+        mapped to its canonical domain), ``shared`` (role mapped to the
+        deployed providers it uses) and ``licences`` (role mapped to its
+        ``license`` meta). A role counts as deployed when the host lists it
+        or a listed role uses it as a shared service; a deployed role without
+        a declaration is left out, the lint ``test_legal_declared`` keeps that
+        from happening in the repository.
     """
     registry = build_service_registry_from_applications(applications)
     listed = [app for app in deployed if app in applications]
@@ -96,7 +127,7 @@ def _declared(
     applications: dict[str, Any], every: list[str]
 ) -> dict[str, dict[str, Any]]:
     return {
-        app: applications[app]["legal"]
+        app: in_use(applications[app])
         for app in every
         if isinstance(applications.get(app, {}).get("legal"), dict)
     }
@@ -108,7 +139,7 @@ def _sites(
     return {
         app: get_domain(domains, app)
         for app in listed
-        if app in roles and app in domains
+        if "native_entry" in roles.get(app, {}) and app in domains
     }
 
 

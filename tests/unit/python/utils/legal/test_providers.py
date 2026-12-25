@@ -4,7 +4,7 @@ from __future__ import annotations
 import unittest
 
 from tests.unit.python.utils.legal._fixtures import VOCABULARY, gitea, silent
-from utils.legal.providers import merged, undeclared
+from utils.legal.providers import merged, require_processors, undeclared
 from utils.legal.schema import validate
 
 KEY = "service_provider.legal.providers.svc-ai-demo"
@@ -77,6 +77,21 @@ class TestMerged(unittest.TestCase):
                 _instance({"svc-ai-demo": [provider]}),
                 VOCABULARY,
             )
+
+
+class TestProcessors(unittest.TestCase):
+    def _instance(self, country):
+        host = {"name": "Host", "purpose": "operation", "country": country}
+        return {"legal": {"processors": [host]}}
+
+    def test_a_valid_processor_passes(self):
+        self.assertIsNone(require_processors(self._instance("DE"), VOCABULARY))
+
+    def test_a_transfer_without_safeguard_names_the_inventory_key(self):
+        with self.assertRaisesRegex(
+            ValueError, r"service_provider\.legal\.processors\[0\]: missing `safeguard`"
+        ):
+            require_processors(self._instance("US"), VOCABULARY)
 
 
 if __name__ == "__main__":

@@ -39,10 +39,32 @@
       enabled: false
       shared: false
     design:
-      enabled: false
-      shared: false
+      enabled: true
+      shared: true
     menu:
       enabled: false
       shared: false
+    tor:
+      enabled: true
+- services:
+    docs:
+      enabled: false
+      shared: false
+    dashboard:
+      enabled: false
+      shared: false
+    matomo:
+      enabled: false
+      shared: false
+    prometheus:
+      enabled: false
+      shared: false
+    design:
+      enabled: false
+      shared: false
+    # variant-pin: web-svc-menu#without-docs
+    menu:
+      enabled: true
+      shared: true
     tor:
       enabled: true

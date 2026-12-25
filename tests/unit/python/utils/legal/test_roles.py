@@ -8,7 +8,11 @@ from pathlib import Path
 from tests.unit.python.utils.legal._fixtures import VOCABULARY
 from utils.legal.roles import declaration_problems
 from utils.legal.vocabulary import consent_categories, load_vocabulary
-from utils.roles.mapping import ROLE_FILE_META_LEGAL, ROLE_FILE_META_SERVER
+from utils.roles.mapping import (
+    ROLE_FILE_META_LEGAL,
+    ROLE_FILE_META_SERVER,
+    ROLE_FILE_META_SERVICES,
+)
 
 _SILENT = """\
 processing: []
@@ -66,6 +70,20 @@ class TestDeclarationProblems(unittest.TestCase):
 
     def test_valid_file_without_web_face_passes(self):
         (self.role / ROLE_FILE_META_LEGAL).write_text(_SILENT, encoding="utf-8")
+        self.assertEqual(declaration_problems(self.role, VOCABULARY), [])
+
+    def test_the_service_of_the_ai_must_exist_in_the_role(self):
+        (self.role / ROLE_FILE_META_LEGAL).write_text(
+            _SILENT.replace(
+                "{interaction: false, synthetic: false, models: none}",
+                "{interaction: true, synthetic: false, models: provider, service: gate}",
+            ),
+            encoding="utf-8",
+        )
+        services = self.role / ROLE_FILE_META_SERVICES
+        services.write_text("other: {enabled: true}\n", encoding="utf-8")
+        self.assertEqual(len(declaration_problems(self.role, VOCABULARY)), 1)
+        services.write_text("gate: {enabled: true}\n", encoding="utf-8")
         self.assertEqual(declaration_problems(self.role, VOCABULARY), [])
 
 

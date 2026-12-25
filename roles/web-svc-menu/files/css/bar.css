@@ -90,6 +90,7 @@ ul {
 }
 
 a,
+.plain,
 button {
   box-sizing: border-box;
   display: flex;
@@ -105,6 +106,11 @@ button {
   background: transparent;
   border: 0;
   border-radius: 4px;
+}
+
+.plain {
+  cursor: text;
+  user-select: text;
 }
 
 a:hover,
@@ -150,6 +156,7 @@ button:focus-visible {
 }
 
 .popup a,
+.popup .plain,
 .popup button {
   width: 100%;
   min-height: 32px;

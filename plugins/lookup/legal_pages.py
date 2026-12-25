@@ -10,7 +10,7 @@ from utils.legal.facts import collect
 from utils.legal.pages.build import build_pages
 from utils.legal.pages.render import render_all
 from utils.legal.pages.sources import register, texts
-from utils.legal.providers import merged
+from utils.legal.providers import merged, require_processors
 from utils.legal.vocabulary import load_vocabulary
 
 KWARGS = ("applications", "deployed", "domains", "instance", "statistics")
@@ -42,6 +42,7 @@ class LookupModule(LookupBase):
         )
         vocabulary = load_vocabulary(root)
         try:
+            require_processors(kwargs["instance"], vocabulary)
             facts["roles"] = merged(facts["roles"], kwargs["instance"], vocabulary)
             models = build_pages(
                 facts,

@@ -14,5 +14,3 @@
       shared: true
     tor:
       enabled: true
-    # variant-pin: web-svc-html#without-menu
-    html: {}

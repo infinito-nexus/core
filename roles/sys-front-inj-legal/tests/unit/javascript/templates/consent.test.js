@@ -26,6 +26,7 @@ const CONFIG = {
   domain: "example.test",
   endpoint: "/consent",
   measured: true,
+  popup: true,
   remove: ["_pk_id.*"],
   statistics: { before: "none", after: "full" },
 };
@@ -178,6 +179,20 @@ test("the AI notice stays away once confirmed and keeps the statistics open", ()
   const next = loadPage({ config, cookies: Object.fromEntries(page.jar) });
   assert.equal(next.notice(), null);
   assert.notEqual(next.dialog(), null);
+});
+
+test("switching the popup off keeps the legal links and the AI notice", () => {
+  const page = loadPage({
+    config: {
+      popup: false,
+      selector: "footer",
+      imprint_url: "https://html.example.test/imprint.html",
+      ai_url: "https://html.example.test/ai.html",
+    },
+  });
+  assert.equal(page.dialog(), null);
+  assert.equal(page.place.children.length, 1);
+  assert.notEqual(page.notice(), null);
 });
 
 test("the native entry links only the pages that have an address", () => {
