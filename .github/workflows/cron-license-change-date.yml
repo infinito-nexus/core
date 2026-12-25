@@ -59,6 +59,7 @@ jobs:
           UPDATE_BRANCH_PREFIX: update/license-change-date
           UPDATE_COMMIT_MESSAGE: "update(license): stamp the Change Date"
           UPDATE_PR_TITLE: "update(license): stamp the Change Date"
-          UPDATE_PR_BODY: "Automated daily stamp of the Business Source License Change Date in `LICENSE.md`: the day of this stamp plus four years, in UTC. `tests/unit/python/utils/licensing/test_change_date.py` fails when the date does not match the author date of the commit that last changed `LICENSE.md`."
+          UPDATE_PR_BODY: "Automated daily stamp of the Business Source License Change Date in `LICENSE.md`: the day of this stamp plus four years, in UTC. `tests/integration/meta/test_license_change_date.py` fails when the date does not match the author date of the commit that last changed `LICENSE.md`."
           UPDATE_BASE_BRANCH: main
+          UPDATE_PINS: fixed
         run: bash scripts/github/update/open/pr.sh LICENSE.md

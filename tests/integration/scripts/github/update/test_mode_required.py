@@ -5,8 +5,10 @@ import subprocess
 import unittest
 
 from utils.cache.files import PROJECT_ROOT
+from utils.cache.yaml import load_yaml
 
 SHIMS = ("image_versions.sh", "repository_refs.sh", "version_sources.sh")
+CALLED = tuple(f"scripts/github/update/{name}" for name in (*SHIMS, "open/pr.sh"))
 
 
 class TestUpdaterShimsRequireTheMode(unittest.TestCase):
@@ -29,6 +31,22 @@ class TestUpdaterShimsRequireTheMode(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("UPDATE_PINS", result.stderr)
                 self.assertEqual(result.stdout, "")
+
+    def test_every_workflow_step_that_calls_one_sets_update_pins(self) -> None:
+        calls = 0
+        for path in sorted((PROJECT_ROOT / ".github" / "workflows").glob("*.yml")):
+            workflow = load_yaml(path)
+            for name, job in workflow["jobs"].items():
+                for step in job.get("steps", []):
+                    if not any(script in step.get("run", "") for script in CALLED):
+                        continue
+                    calls += 1
+                    scopes = (workflow, job, step)
+                    with self.subTest(workflow=path.name, job=name, step=step["name"]):
+                        self.assertTrue(
+                            any("UPDATE_PINS" in s.get("env", {}) for s in scopes)
+                        )
+        self.assertGreater(calls, 0)
 
 
 if __name__ == "__main__":
