@@ -1,3 +1,4 @@
+# covers: roles/**
 import unittest
 
 from utils.cache.yaml import load_yaml_any

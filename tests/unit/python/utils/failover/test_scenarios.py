@@ -1,3 +1,4 @@
+# covers: utils/failover/procedures.py utils/failover/scenarios.py utils/failover/swarm/commands.py utils/failover/targets.py
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: utils/failover/procedures.py utils/failover/sampling.py utils/failover/scenarios.py utils/failover/targets.py
 from __future__ import annotations
 
 import itertools

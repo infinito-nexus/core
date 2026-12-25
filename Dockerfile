@@ -31,9 +31,12 @@ RUN set -euo pipefail; \
 COPY default.env ${INFINITO_SRC_DIR}/default.env
 COPY scripts/install ${INFINITO_SRC_DIR}/scripts/install
 
+ARG INFINITO_APT_UBUNTU_MIRRORS
+ARG INFINITO_APT_UBUNTU_PORTS_MIRRORS
+
 # hadolint ignore=SC1090
 RUN set -euo pipefail; \
-  source <(grep -hE '^INFINITO_(FILESYSTEM_INSTALL_SCRIPT|APT_UBUNTU_MIRRORS|APT_UBUNTU_PORTS_MIRRORS)=' "${INFINITO_SRC_DIR}/default.env"); \
+  source <(grep -hE '^INFINITO_FILESYSTEM_INSTALL_SCRIPT=' "${INFINITO_SRC_DIR}/default.env"); \
   INFINITO_APT_UBUNTU_MIRRORS="${INFINITO_APT_UBUNTU_MIRRORS:?}" \
   INFINITO_APT_UBUNTU_PORTS_MIRRORS="${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?}" \
   /bin/bash "${INFINITO_SRC_DIR}/scripts/install/apt-mirrors.sh"; \
@@ -79,6 +82,8 @@ COPY utils/cache/gitignore.py ${INFINITO_SRC_DIR}/utils/cache/gitignore.py
 COPY utils/roles/__init__.py ${INFINITO_SRC_DIR}/utils/roles/__init__.py
 COPY utils/roles/custom.py ${INFINITO_SRC_DIR}/utils/roles/custom.py
 COPY utils/roles/mapping.py ${INFINITO_SRC_DIR}/utils/roles/mapping.py
+COPY utils/tests/__init__.py ${INFINITO_SRC_DIR}/utils/tests/__init__.py
+COPY utils/tests/layout.py ${INFINITO_SRC_DIR}/utils/tests/layout.py
 COPY utils/install ${INFINITO_SRC_DIR}/utils/install
 
 ARG INFINITO_LINT_RUNNER
@@ -131,11 +136,12 @@ CMD ["/sbin/init"]
 
 FROM toolchain AS full
 
-ARG NIX_CONFIG
-
 COPY . ${INFINITO_SRC_DIR}
 
 # hadolint ignore=SC3040
-RUN set -euo pipefail; \
-  export NIX_CONFIG="${NIX_CONFIG:-}"; \
+RUN --mount=type=secret,id=nix_config set -euo pipefail; \
+  if [ -f /run/secrets/nix_config ]; then \
+    NIX_CONFIG="$(cat /run/secrets/nix_config)"; \
+    export NIX_CONFIG; \
+  fi; \
   "${INFINITO_SRC_DIR}/scripts/docker/entry.sh" --compile -- true

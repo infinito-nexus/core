@@ -183,6 +183,12 @@ USB_SIZE_MB=$((PULLED_MB * 2 + 256))
 echo "    ${PULLED_MB}M pulled; sizing the loop image to ${USB_SIZE_MB}M (2x pulled tree + headroom, floor 2G)"
 docker exec "${BACKUP_NODE}" bash "${BKP_IN_NODE}/02_luks_device.sh" \
 	"${USB_IMG}" "${DEV_MOUNT}" "${DEV_DEST}" "${USB_MAPPER}" "${USB_PASS}" "${USB_SIZE_MB}"
+# Args: source node, source directory, entry below it, target node, target directory
+copy_tree() {
+	docker exec "$1" tar --acls --xattrs -C "$2" -cf - "$3" |
+		docker exec -i "$4" tar --acls --xattrs --numeric-owner -C "$5" -xf -
+}
+
 drill_device_teardown() {
 	docker exec "${BACKUP_NODE}" umount "${DEV_MOUNT}" 2>/dev/null || true                # nocheck: shell-or-true -- teardown runs from any exit path; the device may never have been mounted
 	docker exec "${BACKUP_NODE}" cryptsetup luksClose "${USB_MAPPER}" 2>/dev/null || true # nocheck: shell-or-true -- teardown runs from any exit path; the mapper may never have been opened
@@ -266,8 +272,7 @@ echo "==> [8/9] recover local root -> live NFS export via the recover CLI"
 DR_RESTORE_STAGE="/var/tmp/dr-restore-src"
 docker exec "${NFS_SERVER}" bash "${BKP_IN_NODE}/05_wipe_export.sh" \
 	"${NFS_VOL_DIR}" "${DR_MARKER}" "${DR_RESTORE_STAGE}"
-docker exec "${BACKUP_NODE}" tar -C "${RESTORE_ROOT}/${SRC_REL}" -cf - . |
-	docker exec -i "${NFS_SERVER}" tar --numeric-owner -C "${DR_RESTORE_STAGE}" -xf -
+copy_tree "${BACKUP_NODE}" "${RESTORE_ROOT}/${SRC_REL}" . "${NFS_SERVER}" "${DR_RESTORE_STAGE}"
 docker exec "${NFS_SERVER}" sh -c \
 	"PYTHONPATH='${NODE_SRC}' python3 -m cli.administration.recover nfs '${DR_RESTORE_STAGE}:${NFS_VOL_DIR}' localhost --no-safety-backup"
 if ! docker exec "${NFS_SERVER}" test -e "${NFS_VOL_DIR}/${DR_MARKER}"; then
@@ -326,8 +331,7 @@ if [ -n "${VOL_MARKER_REL}" ]; then
 	else
 		DR_VOL_STAGE="/var/tmp/dr-volume-restore"
 		docker exec "${MGR}" bash -c "rm -rf '${DR_VOL_STAGE}'; mkdir -p '${DR_VOL_STAGE}'"
-		docker exec "${BACKUP_NODE}" tar -C "${RESTORE_ROOT}" -cf - "${VOL_SRC_REL}" |
-			docker exec -i "${MGR}" tar --numeric-owner -C "${DR_VOL_STAGE}" -xf -
+		copy_tree "${BACKUP_NODE}" "${RESTORE_ROOT}" "${VOL_SRC_REL}" "${MGR}" "${DR_VOL_STAGE}"
 		docker exec "${MGR}" sh -c \
 			"PYTHONPATH='${NODE_SRC}' python3 -m cli.administration.recover volume '${DR_VOL_STAGE}/${VOL_SRC_REL}' localhost --no-safety-backup"
 		echo "    volume '${VOL_NAME}' recovered from generation ${VOL_GEN} via the recover CLI"
@@ -343,8 +347,7 @@ else
 		docker exec "${NFS_SERVER}" rm -f "${NFS_VOL_DIR}/${DR_MARKER}"
 		DR_VOL_STAGE="/var/tmp/dr-volume-restore"
 		docker exec "${MGR}" bash -c "rm -rf '${DR_VOL_STAGE}'; mkdir -p '${DR_VOL_STAGE}'"
-		docker exec "${BACKUP_NODE}" tar -C "${RESTORE_ROOT}" -cf - "${SRC_REL}" |
-			docker exec -i "${MGR}" tar --numeric-owner -C "${DR_VOL_STAGE}" -xf -
+		copy_tree "${BACKUP_NODE}" "${RESTORE_ROOT}" "${SRC_REL}" "${MGR}" "${DR_VOL_STAGE}"
 		docker exec "${MGR}" mkdir -p "${VOL_MOUNTPOINT}"
 		docker exec "${MGR}" mount --bind "${VOL_PATH}" "${VOL_MOUNTPOINT}"
 		_vol_rc=0
@@ -371,8 +374,7 @@ if [ "${SECRETS_TRIGGERED}" -eq 1 ]; then
 	if [ -n "${SEC_FILES}" ]; then
 		DR_SEC_STAGE="/var/tmp/dr-secrets-restore"
 		docker exec "${MGR}" bash -c "rm -rf '${DR_SEC_STAGE}'; mkdir -p '${DR_SEC_STAGE}'"
-		docker exec "${BACKUP_NODE}" tar -C "${SEC_FILES}" -cf - . |
-			docker exec -i "${MGR}" tar --numeric-owner -C "${DR_SEC_STAGE}" -xf -
+		copy_tree "${BACKUP_NODE}" "${SEC_FILES}" . "${MGR}" "${DR_SEC_STAGE}"
 		docker exec "${MGR}" rm -f "${SECRETS_DIR}/${DR_MARKER}"
 		docker exec "${MGR}" sh -c \
 			"PYTHONPATH='${NODE_SRC}' python3 -m cli.administration.recover secrets '${DR_SEC_STAGE}' localhost --no-safety-backup"

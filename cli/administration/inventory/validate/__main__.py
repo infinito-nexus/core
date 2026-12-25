@@ -20,6 +20,7 @@ from cli.administration.inventory.validate.applications import (  # noqa: E402
 )
 from cli.administration.inventory.validate.hosts import validate_host_keys  # noqa: E402
 from cli.administration.inventory.validate.loaders import (  # noqa: E402
+    inventory_files,
     load_inventory_files,
     load_yaml_file,
 )
@@ -28,6 +29,9 @@ from cli.administration.inventory.validate.mail import (  # noqa: E402
 )
 from cli.administration.inventory.validate.pinned_passwords import (  # noqa: E402
     validate_pinned_passwords,
+)
+from cli.administration.inventory.validate.removed_roles import (  # noqa: E402
+    validate_removed_roles,
 )
 from cli.administration.inventory.validate.swarm_storage import (  # noqa: E402
     validate_swarm_storage,
@@ -95,6 +99,11 @@ def _inventory_errors(args: argparse.Namespace, defaults: dict) -> list[str]:
 
 def main() -> None:
     args = _arguments()
+    removed = validate_removed_roles(
+        inventory_files(args.inventory_dir), args.roles_dir
+    )
+    if removed:
+        _fail("\n\n".join(removed))
     contract = read_contract(args.roles_dir)
     user_defaults = get_user_defaults(roles_dir=args.roles_dir)
     if not contract.defaults:

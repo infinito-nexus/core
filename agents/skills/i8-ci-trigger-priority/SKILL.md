@@ -177,7 +177,7 @@ them apart before ignoring it:
 - **the role id is wrong.** Candidates assembled from memory or from a
   conversation get prefixes wrong: `web-svc-openresty` warns, `svc-prx-openresty`
   resolves. Check `roles/` for the id before dropping the candidate.
-- **the role is outside the envelope.** `web-app-minio` warns whatever is
+- **the role is outside the envelope.** `web-app-jira` warns whatever is
   pinned, because its `lifecycle` is `eol`. That candidate does not belong on a
   verification line at all; no run will judge it.
 

@@ -8,13 +8,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from utils.cache.files import iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
-from . import PROJECT_ROOT, modules_under, python_modules, write_fixture_tree
+from . import PROJECT_ROOT, is_unit, modules_under, python_modules, write_fixture_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-UNIT = "tests/unit/"
 _STARTERS = {
     "subprocess": {
         "run",
@@ -67,77 +67,77 @@ _FOREIGN = {
 # tests start a process and move to tests/integration/ in the runner follow-up lane.
 WITHOUT_RUNNER = frozenset(
     {
-        "tests/unit/javascript/roles/web-app-bluesky/files/login-broker/server.test.js",
-        "tests/unit/javascript/roles/web-app-bluesky/files/pds_migrations.test.js",
-        "tests/unit/javascript/roles/web-app-gitea/files/playwright/test-workspaces.test.js",
-        "tests/unit/javascript/roles/web-app-postmarks/files/patch_site_name.test.js",
-        "tests/unit/javascript/roles/web-app-postmarks/files/sso/patch_server.test.js",
-        "tests/unit/php/roles/web-app-espocrm/files/seed/ConfigTest.php",
-        "tests/unit/php/roles/web-app-espocrm/files/seed/RbacTest.php",
-        "tests/unit/php/roles/web-app-joomla/files/ConfigureDbTest.php",
-        "tests/unit/php/roles/web-app-joomla/files/LoginMethodsTest.php",
-        "tests/unit/php/roles/web-app-joomla/files/ToggleDebugTest.php",
-        "tests/unit/php/roles/web-app-lam/files/LoginSearchTest.php",
-        "tests/unit/php/roles/web-app-magento/files/rbac/ReconcileAdminUsersTest.php",
-        "tests/unit/php/roles/web-app-matomo/files/ConfigConvergeTest.php",
-        "tests/unit/php/roles/web-app-matomo/files/ConvergeSuperuserPasswordTest.php",
-        "tests/unit/php/roles/web-app-matomo/files/InfinitoRbacLoginTest.php",
-        "tests/unit/php/roles/web-app-matomo/files/MintTokenAuthTest.php",
-        "tests/unit/php/roles/web-app-matomo/files/RbacReconcileTest.php",
-        "tests/unit/php/roles/web-app-matomo/files/TwoFactorRequiredTest.php",
-        "tests/unit/php/roles/web-app-mediawiki/files/install/helpers/StripRequireDevTest.php",
-        "tests/unit/php/roles/web-app-moodle/files/build/ConfigTest.php",
-        "tests/unit/php/roles/web-app-moodle/files/build/local/mfaenforce/classes/ObserverTest.php",
-        "tests/unit/php/roles/web-app-moodle/files/provision/AiGatewayTest.php",
-        "tests/unit/php/roles/web-app-moodle/files/provision/MfaGraceTest.php",
-        "tests/unit/php/roles/web-app-moodle/files/provision/PluginConfigTest.php",
-        "tests/unit/php/roles/web-app-moodle/files/provision/RbacTest.php",
-        "tests/unit/php/roles/web-app-nextcloud/files/addons/notify_push/websocket/PatchTest.php",
-        "tests/unit/php/roles/web-app-nextcloud/files/addons/notify_push/websocket/ProbeTest.php",
-        "tests/unit/php/roles/web-app-nextcloud/files/utils/MigrationStateTest.php",
-        "tests/unit/php/roles/web-app-shopware/files/shopware_script.php",
-        "tests/unit/php/roles/web-app-snipe-it/files/apply/RbacSyncTest.php",
-        "tests/unit/php/roles/web-app-snipe-it/files/login_rbac/src/LoginRbacServiceProviderTest.php",
-        "tests/unit/php/roles/web-app-snipe-it/files/login_rbac/src/SyncRolesOnLoginTest.php",
-        "tests/unit/php/roles/web-app-suitecrm/files/RealignAdminPasswordTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/CoreVersionsTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/ManagedOptionsTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/RealignAdminPasswordTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/SchemaPendingTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/ai_engine/NetworkMcpTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/multisite/SitesTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/mu-plugins/InfinitoAiEngineNetworkTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/mu-plugins/InfinitoManagedOptionsTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/mu-plugins/InfinitoNetworkOriginsTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/mu-plugins/InfinitoOidcRbacMapperMultisiteTest.php",
-        "tests/unit/php/roles/web-app-wordpress/files/mu-plugins/InfinitoOidcRbacMapperTest.php",
-        "tests/unit/php/roles/web-app-yourls/files/UpgradeDatabaseTest.php",
-        "tests/unit/ruby/roles/web-app-bigbluebutton/files/greenlight/ensure_admin_test.rb",
-        "tests/unit/ruby/roles/web-app-bigbluebutton/files/greenlight/reconcile_roles_test.rb",
-        "tests/unit/ruby/roles/web-app-decidim/files/initializers/same_origin_storage_test.rb",
-        "tests/unit/ruby/roles/web-app-discourse/files/apply_settings_test.rb",
-        "tests/unit/ruby/roles/web-app-discourse/files/plugins/infinito-rbac-login/plugin_test.rb",
-        "tests/unit/ruby/roles/web-app-discourse/files/reconcile_staff_test.rb",
-        "tests/unit/ruby/roles/web-app-discourse/files/verify_settings_test.rb",
-        "tests/unit/ruby/roles/web-app-gitlab/files/provision_mcp_token_test.rb",
-        "tests/unit/ruby/roles/web-app-gitlab/files/reconcile_rbac_test.rb",
-        "tests/unit/ruby/roles/web-app-gitlab/files/run_steps_test.rb",
-        "tests/unit/ruby/roles/web-app-mastodon/files/00_oidc_http_discovery_test.rb",
-        "tests/unit/ruby/roles/web-app-mastodon/files/api_session_skip_test.rb",
-        "tests/unit/ruby/roles/web-app-mastodon/files/ensure/sso_identities_test.rb",
-        "tests/unit/ruby/roles/web-app-mastodon/files/zz_oidc_role_sync_test.rb",
-        "tests/unit/ruby/roles/web-app-nextcloud/files/addons/openproject/ensure_nextcloud_storage_test.rb",
-        "tests/unit/ruby/roles/web-app-nextcloud/files/utils/doorkeeper_allow_onion_redirect_test.rb",
-        "tests/unit/ruby/roles/web-app-openproject/files/addons/gitlab/ensure_gitlab_webhook_test.rb",
-        "tests/unit/ruby/roles/web-app-openproject/files/drain_jobs_test.rb",
-        "tests/unit/ruby/roles/web-app-openproject/files/ensure_admin_user_test.rb",
-        "tests/unit/ruby/roles/web-app-openproject/files/reconcile_admins_test.rb",
-        "tests/unit/ruby/roles/web-app-zammad/files/apply/ldap_source_test.rb",
-        "tests/unit/ruby/roles/web-app-zammad/files/apply/login_methods_test.rb",
-        "tests/unit/ruby/roles/web-app-zammad/files/apply/oidc_settings_test.rb",
-        "tests/unit/ruby/roles/web-app-zammad/files/apply/sso_authorizations_test.rb",
-        "tests/unit/ruby/roles/web-app-zammad/templates/zz/network_origins_test.rb",
-        "tests/unit/ruby/roles/web-app-zammad/templates/zz/oidc/group_role_mapping_test.rb",
+        "roles/web-app-bluesky/tests/unit/javascript/files/login-broker/server.test.js",
+        "roles/web-app-bluesky/tests/unit/javascript/files/pds_migrations.test.js",
+        "roles/web-app-gitea/tests/unit/javascript/files/playwright/test-workspaces.test.js",
+        "roles/web-app-postmarks/tests/unit/javascript/files/patch_site_name.test.js",
+        "roles/web-app-postmarks/tests/unit/javascript/files/sso/patch_server.test.js",
+        "roles/web-app-espocrm/tests/unit/php/files/seed/ConfigTest.php",
+        "roles/web-app-espocrm/tests/unit/php/files/seed/RbacTest.php",
+        "roles/web-app-joomla/tests/unit/php/files/ConfigureDbTest.php",
+        "roles/web-app-joomla/tests/unit/php/files/LoginMethodsTest.php",
+        "roles/web-app-joomla/tests/unit/php/files/ToggleDebugTest.php",
+        "roles/web-app-lam/tests/unit/php/files/LoginSearchTest.php",
+        "roles/web-app-magento/tests/unit/php/files/rbac/ReconcileAdminUsersTest.php",
+        "roles/web-app-matomo/tests/unit/php/files/ConfigConvergeTest.php",
+        "roles/web-app-matomo/tests/unit/php/files/ConvergeSuperuserPasswordTest.php",
+        "roles/web-app-matomo/tests/unit/php/files/InfinitoRbacLoginTest.php",
+        "roles/web-app-matomo/tests/unit/php/files/MintTokenAuthTest.php",
+        "roles/web-app-matomo/tests/unit/php/files/RbacReconcileTest.php",
+        "roles/web-app-matomo/tests/unit/php/files/TwoFactorRequiredTest.php",
+        "roles/web-app-mediawiki/tests/unit/php/files/install/helpers/StripRequireDevTest.php",
+        "roles/web-app-moodle/tests/unit/php/files/build/ConfigTest.php",
+        "roles/web-app-moodle/tests/unit/php/files/build/local/mfaenforce/classes/ObserverTest.php",
+        "roles/web-app-moodle/tests/unit/php/files/provision/AiGatewayTest.php",
+        "roles/web-app-moodle/tests/unit/php/files/provision/MfaGraceTest.php",
+        "roles/web-app-moodle/tests/unit/php/files/provision/PluginConfigTest.php",
+        "roles/web-app-moodle/tests/unit/php/files/provision/RbacTest.php",
+        "roles/web-app-nextcloud/tests/unit/php/files/addons/notify_push/websocket/PatchTest.php",
+        "roles/web-app-nextcloud/tests/unit/php/files/addons/notify_push/websocket/ProbeTest.php",
+        "roles/web-app-nextcloud/tests/unit/php/files/utils/MigrationStateTest.php",
+        "roles/web-app-shopware/tests/unit/php/files/shopware_script.php",
+        "roles/web-app-snipe-it/tests/unit/php/files/apply/RbacSyncTest.php",
+        "roles/web-app-snipe-it/tests/unit/php/files/login_rbac/src/LoginRbacServiceProviderTest.php",
+        "roles/web-app-snipe-it/tests/unit/php/files/login_rbac/src/SyncRolesOnLoginTest.php",
+        "roles/web-app-suitecrm/tests/unit/php/files/RealignAdminPasswordTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/CoreVersionsTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/ManagedOptionsTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/RealignAdminPasswordTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/SchemaPendingTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/ai_engine/NetworkMcpTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/multisite/SitesTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/mu-plugins/InfinitoAiEngineNetworkTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/mu-plugins/InfinitoManagedOptionsTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/mu-plugins/InfinitoNetworkOriginsTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/mu-plugins/InfinitoOidcRbacMapperMultisiteTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/mu-plugins/InfinitoOidcRbacMapperTest.php",
+        "roles/web-app-yourls/tests/unit/php/files/UpgradeDatabaseTest.php",
+        "roles/web-app-bigbluebutton/tests/unit/ruby/files/greenlight/ensure_admin_test.rb",
+        "roles/web-app-bigbluebutton/tests/unit/ruby/files/greenlight/reconcile_roles_test.rb",
+        "roles/web-app-decidim/tests/unit/ruby/files/initializers/same_origin_storage_test.rb",
+        "roles/web-app-discourse/tests/unit/ruby/files/apply_settings_test.rb",
+        "roles/web-app-discourse/tests/unit/ruby/files/plugins/infinito-rbac-login/plugin_test.rb",
+        "roles/web-app-discourse/tests/unit/ruby/files/reconcile_staff_test.rb",
+        "roles/web-app-discourse/tests/unit/ruby/files/verify_settings_test.rb",
+        "roles/web-app-gitlab/tests/unit/ruby/files/provision_mcp_token_test.rb",
+        "roles/web-app-gitlab/tests/unit/ruby/files/reconcile_rbac_test.rb",
+        "roles/web-app-gitlab/tests/unit/ruby/files/run_steps_test.rb",
+        "roles/web-app-mastodon/tests/unit/ruby/files/00_oidc_http_discovery_test.rb",
+        "roles/web-app-mastodon/tests/unit/ruby/files/api_session_skip_test.rb",
+        "roles/web-app-mastodon/tests/unit/ruby/files/ensure/sso_identities_test.rb",
+        "roles/web-app-mastodon/tests/unit/ruby/files/zz_oidc_role_sync_test.rb",
+        "roles/web-app-nextcloud/tests/unit/ruby/files/addons/openproject/ensure_nextcloud_storage_test.rb",
+        "roles/web-app-nextcloud/tests/unit/ruby/files/utils/doorkeeper_allow_onion_redirect_test.rb",
+        "roles/web-app-openproject/tests/unit/ruby/files/addons/gitlab/ensure_gitlab_webhook_test.rb",
+        "roles/web-app-openproject/tests/unit/ruby/files/drain_jobs_test.rb",
+        "roles/web-app-openproject/tests/unit/ruby/files/ensure_admin_user_test.rb",
+        "roles/web-app-openproject/tests/unit/ruby/files/reconcile_admins_test.rb",
+        "roles/web-app-zammad/tests/unit/ruby/files/apply/ldap_source_test.rb",
+        "roles/web-app-zammad/tests/unit/ruby/files/apply/login_methods_test.rb",
+        "roles/web-app-zammad/tests/unit/ruby/files/apply/oidc_settings_test.rb",
+        "roles/web-app-zammad/tests/unit/ruby/files/apply/sso_authorizations_test.rb",
+        "roles/web-app-zammad/tests/unit/ruby/templates/zz/network_origins_test.rb",
+        "roles/web-app-zammad/tests/unit/ruby/templates/zz/oidc/group_role_mapping_test.rb",
     }
 )
 
@@ -250,7 +250,7 @@ def helper_starts(python: Iterable[tuple[str, ast.Module]]) -> dict[str, set[str
     """
     found: dict[str, set[str]] = {}
     for rel, tree in python:
-        if not rel.startswith("tests/") or rel.startswith(UNIT):
+        if not is_static_test_path(rel) or is_unit(rel):
             continue
         aliases = _aliases(tree)
         found[_dotted(rel)] = {
@@ -378,12 +378,12 @@ def offenders(
     found: list[str] = []
     starting: set[str] = set()
     for rel, tree in python:
-        if rel.startswith(UNIT):
+        if is_unit(rel):
             hits = python_starts(rel, tree)
             starting.update([rel] if hits else [])
             found.extend(hit for hit in hits if rel not in allowed)
     for rel, content in foreign:
-        if rel.startswith(UNIT):
+        if is_unit(rel):
             hits = foreign_starts(rel, content)
             starting.update([rel] if hits else [])
             found.extend(hit for hit in hits if rel not in allowed)
@@ -416,7 +416,7 @@ def helper_offenders(python: list[tuple[str, ast.Module]]) -> list[str]:
     return sorted(
         hit
         for rel, tree in python
-        if rel.startswith(UNIT)
+        if is_unit(rel)
         for hit in helper_uses(rel, tree, helpers)
     )
 
@@ -427,7 +427,7 @@ class TestUnitTestsStartNoProcess(unittest.TestCase):
         foreign = [
             (rel, read_text(str(path)))
             for path in iter_project_files(extensions=tuple(_FOREIGN))
-            if (rel := str(path).replace(f"{PROJECT_ROOT}/", "")).startswith(UNIT)
+            if is_unit(rel := str(path).replace(f"{PROJECT_ROOT}/", ""))
         ]
         found = offenders(python, foreign, WITHOUT_RUNNER)
         self.assertEqual(

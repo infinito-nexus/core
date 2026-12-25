@@ -506,7 +506,7 @@ SCRIPT_INPUTS = {
         "SiteSetting.site_title = {{ FIXTURE_SETTINGS['site_title'] | to_json }}\n"
     ),
     "files/users.rb": "user.email = 'admin@example.com'\n",
-    "files/playwright/settings.js": "config.siteTitle = 'Fixed';\n",
+    "tests/e2e/playwright/settings.js": "config.siteTitle = 'Fixed';\n",
     "files/apply.lua": "site_title = 'Fixed'\n",
     "templates/env.j2": "site_title='Fixed'\n",
 }

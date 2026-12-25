@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 from cli.administration.roles.marker import placed_roles
 from utils.cache.applications import get_application_defaults, get_variants
 from utils.manager.credential_key import OVERRIDE_SECTION, SECRETS_KEY
-from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY, is_custom
+from utils.roles.custom import CUSTOM_KEY, FORK_KEY, SOURCE_KEY, is_custom
 from utils.roles.entity.name import entity_name
 from utils.roles.mode_switches import MODE_SWITCHES
 
@@ -31,7 +31,7 @@ class RoleContract:
             opens with ``# nocheck: inventory-open-subtree``; any key below
             one of them is legal.
         pulled: the roles a pull placed under ``roles/``; their
-            ``custom``/``source`` keys are legal, as are those of a
+            ``custom``/``source``/``fork`` keys are legal, as are those of a
             ``web-app-cst-*`` application.
     """
 
@@ -58,7 +58,7 @@ def read_contract(roles_dir: str) -> RoleContract:
 
 def _declares_custom_role(app_id: str, key: str, pulled: Collection[str]) -> bool:
     external = is_custom(app_id) or app_id in pulled
-    return external and key.split(".", 1)[0] in (CUSTOM_KEY, SOURCE_KEY)
+    return external and key.split(".", 1)[0] in (CUSTOM_KEY, SOURCE_KEY, FORK_KEY)
 
 
 def _mode_switch_keys(app_id: str) -> set[str]:

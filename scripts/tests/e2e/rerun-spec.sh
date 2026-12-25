@@ -30,7 +30,7 @@ role="$1"
 shift
 
 repo_root="$(cd "$(dirname "$0")/../../.." && pwd)"
-role_playwright_dir="$repo_root/roles/$role/files/playwright"
+role_playwright_dir="$repo_root/roles/$role/tests/e2e/playwright"
 spec_src="$role_playwright_dir/playwright.spec.js"
 services_yml="$repo_root/roles/test-e2e-playwright/meta/services.yml"
 

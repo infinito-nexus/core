@@ -1,3 +1,4 @@
+# covers: utils/cache/yaml.py utils/roles/patroni_config.py
 import unittest
 
 from utils.cache.yaml import load_yaml_str

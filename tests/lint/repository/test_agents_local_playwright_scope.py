@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from tests.utils import PROJECT_ROOT
+from tests.utils.ci.matrix import INIT_VARS_HOOK as HOOK
+from tests.utils.ci.matrix import include_rows, init_vars
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_DEFAULTS_MAIN
 
@@ -15,24 +17,20 @@ PLAYWRIGHT = PROJECT_ROOT / "roles" / "test-e2e-playwright"
 DEFAULTS = PLAYWRIGHT / ROLE_FILE_DEFAULTS_MAIN
 FILTER = PLAYWRIGHT / "filter_plugins" / "discover_playwright_roles.py"
 JOB = "agents-local"
-HOOK = "INIT_VARS_EXTRA"
 ONLY = "test_e2e_playwright_only_roles"
 SKIP = "test_e2e_playwright_skip_roles"
 
 
-def skip_roles(workflow: Path) -> object:
+def skip_roles(workflow: Path) -> list[object]:
     """Args:
         workflow: the agents-local workflow file.
 
     Returns:
-        The value the job's ``INIT_VARS_EXTRA`` gives the skip list, parsed the
-        way ``selection.sh`` composes the init vars, or ``None``.
+        Per matrix row the value the job's ``INIT_VARS_EXTRA`` gives the skip
+        list, or ``None``.
     """
     job = load_yaml_any(str(workflow))["jobs"][JOB]
-    fragment = str((job.get("env") or {}).get(HOOK) or "")
-    if not fragment:
-        return None
-    return json.loads(f'{{"RUNTIME": "dev", {fragment}}}').get(SKIP)
+    return [init_vars(job, row).get(SKIP) for row in include_rows(job)]
 
 
 def check(workflow: Path = WORKFLOW, defaults: Path = DEFAULTS) -> list[str]:
@@ -46,10 +44,11 @@ def check(workflow: Path = WORKFLOW, defaults: Path = DEFAULTS) -> list[str]:
         skipped.
     """
     expected = load_yaml_any(str(defaults))[ONLY]
-    actual = skip_roles(workflow)
-    if actual != expected:
-        return [f"{workflow.name}: {HOOK} sets {SKIP} to {actual!r}, not {expected!r}"]
-    return []
+    return [
+        f"{workflow.name}: {HOOK} sets {SKIP} to {actual!r}, not {expected!r}"
+        for actual in skip_roles(workflow)
+        if actual != expected
+    ]
 
 
 class TestAgentsLocalPlaywrightScope(unittest.TestCase):

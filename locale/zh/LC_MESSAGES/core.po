@@ -38,6 +38,10 @@ msgctxt "menu:Artificial Intelligence:description"
 msgid "AI tools and frameworks for running, managing, and experimenting with models."
 msgstr "AI用于运行,管理和实验模型的工具和框架."
 
+msgctxt "role:web-app-presenton:description"
+msgid "AI writer of presentations that turns a few sentences into slides to edit and download as PowerPoint or PDF"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-gnt-cursor:description"
 msgid "AI-first code editor installed on the workstation, whose endpoint override stays an operator step"
@@ -380,6 +384,10 @@ msgctxt "rbac:web-app-openproject:user:description"
 msgid "Can sign in to OpenProject and work in the projects they are a member of"
 msgstr ""
 
+msgctxt "rbac:web-app-presenton:user:description"
+msgid "Can sign in to Presenton and work on their own presentations, without administration"
+msgstr ""
+
 msgctxt "rbac:web-app-semaphore:user:description"
 msgid "Can sign in to Semaphore through LDAP and work in the projects they are a member of"
 msgstr ""
@@ -394,6 +402,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-homeassistant:user:description"
 msgid "Can sign in to the hub through the directory and use it without administrator rights"
+msgstr ""
+
+msgctxt "rbac:web-app-jellyfin:native-app-user:description"
+msgid "Can sign in to the native Jellyfin apps with the directory password while services.jellyfin.native_apps.enabled is on beside single sign-on"
 msgstr ""
 
 msgctxt "rbac:web-app-wordpress:author:description"
@@ -736,6 +748,10 @@ msgctxt "category:sys.dns:description"
 msgid "DNS providers, records, and rDNS management (Cloudflare, Hetzner, etc.)."
 msgstr "DNS 供应商、记录和rDNS管理 (云浮,赫兹纳等.)。 。 。"
 
+msgctxt "role:web-app-pihole:description"
+msgid "DNS sinkhole for blocking ads and trackers, with a web admin dashboard"
+msgstr ""
+
 msgctxt "role:sys-dns-cloudflare-records:description"
 msgid "Data-driven role for managing Cloudflare DNS records (A/AAAA, CNAME, MX, NS, TXT, SRV, DS) across apps and environments"
 msgstr ""
@@ -1056,10 +1072,6 @@ msgctxt "category:sys.front:description"
 msgid "Frontend helpers for reverse-proxied apps (injection, shared assets, CDN plumbing)."
 msgstr "逆向代理应用程序的前端助手 (注入、共享资产、CDN管道)。 。 。"
 
-msgctxt "rbac:web-app-minio:readwrite:description"
-msgid "Full S3 access to every bucket and object, without MinIO administration"
-msgstr ""
-
 msgctxt "rbac:web-app-wazuh:administrator:description"
 msgid "Full administrative access: agents, rules, and security configuration."
 msgstr ""
@@ -1074,6 +1086,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-funkwhale:settings-manager:description"
 msgid "Funkwhale settings manager (edits the instance settings)"
+msgstr ""
+
+msgctxt "role:web-app-romm:description"
+msgid "Game library that shows the own retro games with pictures and plays them in the browser"
 msgstr ""
 
 msgctxt "menu:Leisure:description"
@@ -1592,11 +1608,6 @@ msgctxt "category:svc.net:description"
 msgid "Network setup (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
 msgstr "网络设置 (DNS,让我们加密HTTP,WireGuard等.)"
 
-# translated-by: libretranslate
-msgctxt "role:web-app-pihole:description"
-msgid "Network-wide DNS sinkhole for blocking ads and trackers across all devices, with DHCP and a web admin dashboard"
-msgstr "全网络DNS槽孔,用于在所有设备上屏蔽广告和跟踪器,并配有DHCP和一个网络管理员仪表板"
-
 msgctxt "paused:channel_newsletter"
 msgid "Newsletter"
 msgstr ""
@@ -1636,10 +1647,9 @@ msgctxt "category:update:description"
 msgid "OS & package updates"
 msgstr ""
 
-# translated-by: libretranslate
 msgctxt "role:sys-svc-objstore:description"
-msgid "Object-storage layer for SeaweedFS/MinIO backend resolution and per-consumer bucket and credential provisioning"
-msgstr "SeaweedFS/MinIO后端分辨率和每个消费者的桶和证书供给的存储层"
+msgid "Object-storage layer for SeaweedFS backend resolution and per-consumer bucket and credential provisioning"
+msgstr ""
 
 msgctxt "rbac:web-app-odoo:manager:description"
 msgid "Odoo business manager (internal user with the Sales, Accounting, Inventory and Project administrator rights)"
@@ -1866,6 +1876,10 @@ msgctxt "menu:Commerce:description"
 msgid "Platforms for building and managing online shops, product catalogs, and digital sales channels, including payment, inventory, and customer features."
 msgstr ""
 
+msgctxt "rbac:web-app-romm:editor:description"
+msgid "Plays, and also edits, matches and deletes games, platforms and pictures; uploads when the operator allows it"
+msgstr ""
+
 msgctxt "logout:keep_closed"
 msgid "Please do not close this page yet."
 msgstr "请先不要关闭此页面。"
@@ -1981,10 +1995,6 @@ msgstr ""
 
 msgctxt "rbac:web-app-wazuh:security-analyst:description"
 msgid "Reads alerts, logs, and dashboards. No security-configuration or RBAC-management access."
-msgstr ""
-
-msgctxt "rbac:web-app-minio:readonly:description"
-msgid "Reads objects and bucket locations in every bucket"
 msgstr ""
 
 msgctxt "role:web-app-worldmonitor:description"
@@ -2177,6 +2187,10 @@ msgctxt "role:sys-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
 msgstr "排定的系统计时器更新任务 Les's 加密 SSL/ TLS 证书 通过 Certbot 并重新装入 NGINX 之后"
 
+msgctxt "rbac:web-app-romm:player:description"
+msgid "Sees the game library, plays in the browser and keeps own saves"
+msgstr ""
+
 msgctxt "role:svc-ai-freellmapi:description"
 msgid "Selectable FreeLLMAPI gateway for provider routing with OpenAI and Anthropic compatible APIs"
 msgstr ""
@@ -2210,11 +2224,6 @@ msgstr "自动托管的 HTML5 在浏览器中浏览和运行轻量级引擎演�
 msgctxt "role:svc-db-openldap:description"
 msgid "Self-hosted LDAP directory service for centralized user, group, and schema management with TLS-secured access"
 msgstr "为集中用户、组和计划管理提供自办LDAP目录服务,可使用TLS安全访问"
-
-# translated-by: libretranslate
-msgctxt "role:web-app-minio:description"
-msgid "Self-hosted S3-compatible object storage for files, media, backups, and AI artifacts"
-msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-ai-s1:description"

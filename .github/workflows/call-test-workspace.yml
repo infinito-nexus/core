@@ -54,7 +54,7 @@ jobs:
     needs: prepare
 
     concurrency:
-      group: infinito-workspace-${{ matrix.image }}-${{ matrix.track }}
+      group: infinito-workspace-${{ matrix.image }}-${{ matrix.track }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}
       cancel-in-progress: false
       queue: max
 

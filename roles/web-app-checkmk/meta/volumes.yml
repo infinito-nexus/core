@@ -5,6 +5,13 @@ checkmk_data:
   mounts:
     - service: checkmk
       target: /omd/sites
+checkmk_clear_runtime_hook:
+  type: config
+  source: "{{ [lookup('container', 'web-app-checkmk', 'directories.instance'), 'clear-runtime.sh'] | path_join }}"
+  mode: "0555"
+  mounts:
+    - service: checkmk
+      target: /docker-entrypoint.d/pre-entrypoint/clear-runtime
 checkmk_pool:
   type: bind
   source: "{{ lookup('config', 'web-app-checkmk', 'services.checkmk.local_check_dir') }}"

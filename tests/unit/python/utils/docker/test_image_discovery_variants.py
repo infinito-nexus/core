@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.docker.image.discovery import iter_role_images
+from utils.docker.image.discovery import iter_mirrored_images, iter_role_images
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 BASE = """---
@@ -100,6 +100,27 @@ class TestImageDiscoveryVersionVariants(unittest.TestCase):
             derived = {ref.version: ref.derived for ref in iter_role_images(Path(tmp))}
 
         self.assertEqual({"v1.9.6": False, "v1.9.6-cuda": True}, derived)
+
+    def test_the_mirror_leaves_out_a_service_that_opts_out_with_its_variants(
+        self,
+    ) -> None:
+        for policy, mirrored in (
+            ("skip", set()),
+            ("force", {"v1.9.6", "v1.9.6-cuda"}),
+        ):
+            with self.subTest(policy=policy), tempfile.TemporaryDirectory() as tmp:
+                services = Path(tmp) / "roles" / "svc-demo" / ROLE_FILE_META_SERVICES
+                services.parent.mkdir(parents=True)
+                services.write_text(
+                    f"{WITH_VARIANTS}  mirror_policy: {policy}\n", encoding="utf-8"
+                )
+                self.assertEqual(
+                    mirrored, {ref.version for ref in iter_mirrored_images(Path(tmp))}
+                )
+                self.assertEqual(
+                    {"v1.9.6", "v1.9.6-cuda"},
+                    {ref.version for ref in iter_role_images(Path(tmp))},
+                )
 
     def test_blank_and_non_list_variants_are_ignored(self) -> None:
         for declaration in (

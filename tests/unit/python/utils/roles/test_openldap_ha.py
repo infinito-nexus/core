@@ -1,3 +1,4 @@
+# covers: roles/svc-db-openldap/templates/ldif/configuration/**
 import hashlib
 import re
 import unittest

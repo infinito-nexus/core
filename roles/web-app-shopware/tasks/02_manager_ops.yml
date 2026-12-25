@@ -69,6 +69,18 @@
 - name: "🚿 Flush compose handlers"
   meta: flush_handlers
 
+- name: "⏳ Wait until the Shopware init has finished (swarm)"
+  ansible.builtin.script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/swarm/job_state.sh') }}"
+  environment:
+    JOB: "{{ lookup('container_service', application_id, 'init') }}"
+  register: shopware_init_state
+  changed_when: false
+  retries: 120
+  delay: 10
+  until: shopware_init_state.rc != 1
+  failed_when: shopware_init_state.rc != 0
+  when: IS_SWARM_MODE
+
 - name: "🔍 Resolve Shopware web hosting node + container id"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
-from utils.annotations.suppress import is_suppressed_at, marker_reason
+from utils.annotations.suppress import is_suppressed_at, marker_reason, rules_on_line
 from utils.cache.files import read_text
 from utils.update.base import is_semver, version_flavor
 
@@ -19,6 +19,9 @@ MODES = (FIXED, ROLLING)
 PINS_FLAG = "--pins"
 MIN_REASON_CHARS = 10
 _COMMIT_PART = re.compile(r"(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}")
+_SOLE_MARKER = re.compile(
+    rf"\s*#\s*nocheck\s*:\s*{RULE}(?![\w-]|\s*,).*$", re.IGNORECASE
+)
 
 
 class LocatedPin(Protocol):
@@ -77,6 +80,21 @@ def declared_reason(lines: Sequence[str], line: int) -> str | None:
     while above >= 0 and not lines[above].strip():
         above -= 1
     return marker_reason(lines[above], RULE) if above >= 0 else None
+
+
+def drop_marker(line: str) -> str:
+    """Args:
+        line: one source line without its line break.
+
+    Returns:
+        *line* without a comment whose marker names this rule alone, so a pin
+        that reached a release stops being declared rolling; a comment that
+        names further rules, in its list or in a later marker, is kept.
+    """
+    match = _SOLE_MARKER.search(line)
+    if match is None or rules_on_line(match.group(0)) != {RULE}:
+        return line
+    return line[: match.start()]
 
 
 def require(pins: str) -> str:

@@ -4,7 +4,8 @@ import re
 import unittest
 from pathlib import Path
 
-from utils.cache.files import iter_project_files, read_text
+from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
+from utils.tests.layout import is_static_test_path
 
 SEARCH_EXTS = (".yml", ".yaml", ".j2", ".jinja2", ".tmpl", ".py")
 
@@ -224,7 +225,7 @@ def _scan_filter_usage(
             continue
 
         path_real = os.path.realpath(path)
-        is_test_path = "/tests/" in path or path.endswith("tests")
+        is_test_path = is_static_test_path(os.path.relpath(path, PROJECT_ROOT))
 
         # Bind loop variables via default args so each iteration gets its
         # own snapshot — without this, all closures share the LAST values

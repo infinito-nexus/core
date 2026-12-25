@@ -61,7 +61,7 @@ Remove the MCP client roles, or pin `mcp.enabled: false` for this role. The toke
 
 ## Addons
 
-`meta/addons/` declares the integrations GitLab serves from the application itself. Every entry is `required: false` and follows the service flag of its bridged partner, so it is off unless that partner is part of the deployment — except where the partner is end of life, in which case the flag is a literal `false` that no inventory can turn on. Nothing is installed at deploy time; an administrator activates the integration per project or instance-wide, and `files/playwright/addons/<id>.spec.js` asserts the surface it is configured on.
+`meta/addons/` declares the integrations GitLab serves from the application itself. Every entry is `required: false` and follows the service flag of its bridged partner, so it is off unless that partner is part of the deployment — except where the partner is end of life, in which case the flag is a literal `false` that no inventory can turn on. Nothing is installed at deploy time; an administrator activates the integration per project or instance-wide, and `tests/e2e/playwright/addons/<id>.spec.js` asserts the surface it is configured on.
 
 | Addon | Mechanism | Source | Bridges | Enabled when |
 | --- | --- | --- | --- | --- |

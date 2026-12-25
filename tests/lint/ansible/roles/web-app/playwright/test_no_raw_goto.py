@@ -10,7 +10,7 @@ behaviour-identical drop-in on clearnet (single attempt, same return value).
 
 Forbidden: ``page.goto(...)``. Allowed: ``gotoOnion(page, ...)``.
 
-Scope: role specs + companions under ``roles/*/files/playwright/`` and the
+Scope: role specs + companions under ``roles/*/tests/e2e/playwright/`` and the
 persona-flow files. The onion primitive itself (``personas/utils/`` — where
 ``gotoOnion`` wraps the one legitimate raw ``page.goto``) is exempt because it is
 not part of the target set.
@@ -51,7 +51,7 @@ def _strip_comments(text: str) -> str:
 
 
 def _target_files() -> list:
-    files = sorted(PROJECT_ROOT.glob("roles/*/files/playwright/**/*.js"))
+    files = sorted(PROJECT_ROOT.glob("roles/*/tests/e2e/playwright/**/*.js"))
     files += [
         _PERSONA_FLOW_DIR / name
         for name in _PERSONA_FLOW_FILES

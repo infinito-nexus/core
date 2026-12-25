@@ -1,3 +1,4 @@
+# covers: plugins/lookup/patroni_config.py utils/cache/yaml.py
 import unittest
 
 from ansible._internal._datatag._tags import TrustedAsTemplate

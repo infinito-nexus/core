@@ -11,6 +11,7 @@ MAPPED_GROUPS = {
     "readonly_group": "readonly_auditor",
 }
 DEFAULT_ROUTE = "uiSettings.overrides.defaultRoute"
+API_HOSTS = "wazuh_core.hosts"
 API_FIELDS = {"api_url": "url", "api_port": "port", "api_username": "username"}
 
 
@@ -23,12 +24,12 @@ def _security(mapping: dict) -> dict:
     return held
 
 
-def _dashboard(dashboards: dict, api: dict) -> dict:
+def _dashboard(dashboards: dict) -> dict:
     held = {}
     if DEFAULT_ROUTE in dashboards:
         held["default_route"] = str(dashboards[DEFAULT_ROUTE])
-    hosts = api.get("hosts") or []
-    host = next(iter(hosts[0].values()), {}) if hosts else {}
+    hosts = dashboards.get(API_HOSTS) or {}
+    host = next(iter(hosts.values()), None) or {}
     for field, key in API_FIELDS.items():
         if key in host:
             held[field] = host[key]
@@ -39,8 +40,8 @@ def wazuh_rendered(results: Any) -> dict:
     """Return the managed values the security and dashboard files a previous deploy left hold.
 
     Args:
-        results: the slurp loop results over ``roles_mapping.yml``,
-            ``opensearch_dashboards.yml`` and ``wazuh.yml``.
+        results: the slurp loop results over ``roles_mapping.yml`` and
+            ``opensearch_dashboards.yml``.
 
     Returns:
         The forms ``security`` and ``dashboard`` of the role's meta/forms.yml,
@@ -56,10 +57,8 @@ def wazuh_rendered(results: Any) -> dict:
     held = {}
     if "roles_mapping.yml" in files:
         held["security"] = _security(files["roles_mapping.yml"])
-    if "opensearch_dashboards.yml" in files and "wazuh.yml" in files:
-        held["dashboard"] = _dashboard(
-            files["opensearch_dashboards.yml"], files["wazuh.yml"]
-        )
+    if "opensearch_dashboards.yml" in files:
+        held["dashboard"] = _dashboard(files["opensearch_dashboards.yml"])
     return held
 
 

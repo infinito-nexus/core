@@ -13,11 +13,12 @@ from __future__ import annotations
 import re
 import unittest
 
+from utils.mail.provider import MAIL_WRAPPER, provider_roles
 from utils.roles.guide import guide_deployable
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 from utils.roles.meta_lookup import get_role_guide_companions
 
-from . import load_role_meta, role_dirs
+from . import ROLES_DIR, load_role_meta, role_dirs
 
 GATE = re.compile(r"'([a-z0-9-]+)' in group_names")
 
@@ -35,6 +36,47 @@ def _mandatory_providers(services: dict) -> set[str]:
         if isinstance(entry, dict) and entry.get("mandatory") is True:
             providers.update(GATE.findall(str(entry.get("enabled", ""))))
     return providers
+
+
+def providers_without_wrapper(providers: list[str], companions: dict[str, list[str]]):
+    """
+    Args:
+        providers: mail provider roles that carry a replay.
+        companions: ``guide_companions`` per role.
+
+    Returns:
+        The providers whose companions miss the mail wrapper.
+    """
+    return [p for p in providers if MAIL_WRAPPER not in companions.get(p, [])]
+
+
+class TestGuideCompanionsNameMailWrapper(unittest.TestCase):
+    def test_flags_provider_without_wrapper(self) -> None:
+        self.assertEqual(
+            providers_without_wrapper(
+                ["web-app-a", "web-app-b"],
+                {"web-app-a": [MAIL_WRAPPER], "web-app-b": ["web-app-keycloak"]},
+            ),
+            ["web-app-b"],
+        )
+
+    def test_every_replayable_provider_names_the_wrapper(self) -> None:
+        replayable = [
+            role
+            for role in provider_roles(ROLES_DIR)
+            if role != MAIL_WRAPPER and guide_deployable(role)
+        ]
+        companions = {
+            role: get_role_guide_companions(ROLES_DIR / role, role_name=role)
+            for role in replayable
+        }
+        self.assertEqual(
+            providers_without_wrapper(replayable, companions),
+            [],
+            f"add {MAIL_WRAPPER} to guide_companions of the provider's primary "
+            "entry in meta/services.yml, or the README replay fails inventory "
+            "validation",
+        )
 
 
 class TestGuideCompanionsCoverMandatory(unittest.TestCase):

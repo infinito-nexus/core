@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/placement.py
 import unittest
 
 from plugins.filter.swarm.placement import swarm_placement_rules

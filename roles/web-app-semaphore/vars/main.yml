@@ -207,29 +207,14 @@ SEMAPHORE_RUNNER_UID: "{{ lookup('volume', application_id, 'semaphore_runner_tok
 SEMAPHORE_RUNNER_GID: "{{ lookup('volume', application_id, 'semaphore_runner_token').gid }}"
 SEMAPHORE_RUNNER_BUILD_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'runner' ] | path_join }}"
 SEMAPHORE_RUNNER_DOCKERFILE: "{{ lookup('path_absolute', 'roles/web-app-semaphore/files/runner/Dockerfile') }}"
-SEMAPHORE_RUNNER_SOURCE_DIR: "{{ lookup('path_absolute', 'roles/web-app-semaphore/files') }}"
-SEMAPHORE_RUNNER_SOURCE_GLOBS:
-  - "shell/repository/*"
-  - "shell/opentofu/*"
-  - "shell/runner/*"
-  - "runner/patch/*"
-  - "python/*"
-  - "python/bao/*"
-  - "python/provision/*"
-  - "python/provision/dns/*"
-  - "python/prune/*"
-  - "python/sandbox/*"
-  - "opentofu/*"
-  - "opentofu/records/*"
-  - "opentofu/records/.*"
-  - "opentofu/zone/*"
-  - "opentofu/zone/.*"
-  - "opentofu/modules/*/*"
-  - "opentofu/roots/*/*"
-  - "opentofu/roots/*/.*"
-SEMAPHORE_RUNNER_SOURCES: >-
-  {{ query('fileglob', *(SEMAPHORE_RUNNER_SOURCE_GLOBS | map('regex_replace', '^', SEMAPHORE_RUNNER_SOURCE_DIR ~ '/') | list))
-     | sort }}
+SEMAPHORE_RUNNER_SOURCE_DIR: "{{ lookup('path_absolute', 'roles/web-app-semaphore') }}"
+SEMAPHORE_RUNNER_SOURCE_SKIP: '(^|/)(__pycache__|\.terraform|\.pytest_cache)/|\.py[co]$'
+SEMAPHORE_RUNNER_SOURCE_PATHS: >-
+  {{ query('community.general.filetree', SEMAPHORE_RUNNER_SOURCE_DIR)
+     | selectattr('state', 'equalto', 'file') | map(attribute='path')
+     | reject('search', SEMAPHORE_RUNNER_SOURCE_SKIP) | sort }}
+SEMAPHORE_RUNNER_SOURCES: "{{ SEMAPHORE_RUNNER_SOURCE_PATHS | map('regex_replace', '^', SEMAPHORE_RUNNER_SOURCE_DIR ~ '/') | list }}"
+SEMAPHORE_RUNNER_SOURCES_ARCHIVE: "{{ [ SEMAPHORE_RUNNER_BUILD_DIR, 'sources.tar' ] | path_join }}"
 SEMAPHORE_RUNNER_SERVER_URL: "http://{{ SEMAPHORE_SERVICE }}:{{ SEMAPHORE_CONTAINER_PORT }}"
 SEMAPHORE_RUNNER_TMP: "{{ lookup('volume', application_id, 'semaphore_runner_work').target }}"
 SEMAPHORE_RUNNER_REPOSITORY: "/opt/app-control"
@@ -267,7 +252,7 @@ SEMAPHORE_RUNNER_INPUTS:
   SEMAPHORE_KEEPASSXC_SHA256: "{{ SEMAPHORE_KEEPASSXC_SHA256 }}"
   SEMAPHORE_RUNNER_DOCKERFILE_DIGEST: "{{ lookup('file', SEMAPHORE_RUNNER_DOCKERFILE) | hash('sha256') }}"
   SEMAPHORE_RUNNER_REPOSITORY_DIGEST: >-
-    {{ SEMAPHORE_RUNNER_SOURCES | map('relpath', SEMAPHORE_RUNNER_SOURCE_DIR) | zip(query('file', *SEMAPHORE_RUNNER_SOURCES)) | list | to_json | hash('sha256') }}
+    {{ SEMAPHORE_RUNNER_SOURCE_PATHS | zip(query('file', *SEMAPHORE_RUNNER_SOURCES, rstrip=False)) | list | to_json | hash('sha256') }}
   SEMAPHORE_RUNNER_USER: "{{ SEMAPHORE_RUNNER_USER }}"
   SEMAPHORE_RUNNER_UID: "{{ SEMAPHORE_RUNNER_UID }}"
   SEMAPHORE_RUNNER_GID: "{{ SEMAPHORE_RUNNER_GID }}"

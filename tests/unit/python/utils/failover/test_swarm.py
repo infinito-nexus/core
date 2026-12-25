@@ -1,3 +1,4 @@
+# covers: compose/swarm/failover/lab-sizes.yml group_vars/all/05_paths.yml roles/svc-db-mariadb/vars/main.yml roles/svc-db-postgres/vars/main.yml roles/svc-db-redis/vars/main.yml roles/svc-dcs-etcd/vars/main.yml
 from __future__ import annotations
 
 import tempfile

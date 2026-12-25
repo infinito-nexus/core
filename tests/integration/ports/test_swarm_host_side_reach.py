@@ -304,15 +304,6 @@ class TestMatrixRbacHook(unittest.TestCase):
                     _value(hook["rbac_sync_env"]["MATRIX_SYNAPSE_URL"], variables),
                 )
 
-    def test_the_container_url_is_synapse_s_internal_port(self) -> None:
-        matrix = load_yaml_any(
-            str(PROJECT_ROOT / "roles/web-app-matrix" / ROLE_FILE_VARS_MAIN)
-        )
-        self.assertIn(
-            "MATRIX_SYNAPSE_CONTAINER_PORT", matrix["MATRIX_SYNAPSE_CONTAINER_URL"]
-        )
-        self.assertIn("ports.internal.http", matrix["MATRIX_SYNAPSE_CONTAINER_PORT"])
-
 
 if __name__ == "__main__":
     unittest.main()

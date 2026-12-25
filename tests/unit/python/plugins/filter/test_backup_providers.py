@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/backup_providers.py
 from __future__ import annotations
 
 import unittest

@@ -4,8 +4,8 @@ from __future__ import annotations
 import unittest
 
 from cli.contributing.role.repository import render as render_module
-from cli.contributing.role.repository.pin import Core
-from cli.contributing.role.repository.render import CALLER, PIN_FILE
+from cli.contributing.role.repository.pin import PIN_FILE, Core
+from cli.contributing.role.repository.render import CALLER
 from cli.contributing.role.verify.hashes import caller_drift, pinned_template, read_pin
 from tests.unit.python.cli.contributing.role.repository._fixtures import (
     APPLICATION,

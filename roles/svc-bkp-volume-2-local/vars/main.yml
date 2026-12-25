@@ -18,7 +18,6 @@
 # - BKP_VOLUME_2_LOCAL_MAINTENANCE_CLEAR: Command that rewrites the signal with no application once the run ended
 # - BKP_VOLUME_2_LOCAL_VOLUMES_CODE_DERIVED: Docker volume names declaring derived: code; the restore drill keeps them instead of emptying them
 # - BKP_VOLUME_2_LOCAL_TEST_SRC_DIR:     Repository checkout on the CLI test host the drill imports utils and the recover CLI from; swarm CI overrides it with the node checkout
-# baudolo matches --images-* exactly, so the refs carry the swarm registry prefix.
 # CLI-ready variables render these lists as argument strings.
 
 application_id: svc-bkp-volume-2-local

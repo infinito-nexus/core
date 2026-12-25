@@ -1,3 +1,4 @@
+# covers: utils/failover/checker.py utils/failover/procedures.py utils/failover/runner.py utils/failover/sampling.py utils/failover/scenarios.py
 from __future__ import annotations
 
 import unittest

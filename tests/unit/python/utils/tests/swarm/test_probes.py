@@ -1,3 +1,4 @@
+# covers: utils/tests/swarm/probes.py
 import pathlib
 import tempfile
 import unittest

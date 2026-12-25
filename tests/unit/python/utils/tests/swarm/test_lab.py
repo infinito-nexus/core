@@ -1,3 +1,4 @@
+# covers: roles/**
 import os
 import unittest
 import unittest.mock as mock

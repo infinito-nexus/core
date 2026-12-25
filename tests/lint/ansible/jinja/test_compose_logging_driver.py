@@ -1,6 +1,6 @@
 """Every container logs to journald unless a reasoned marker says otherwise.
 
-Scanned shapes, in role templates, vars, defaults and files:
+Scanned shapes, in role templates, vars, defaults, files and e2e tests:
 
 * a compose ``logging:`` block whose ``driver:`` is not ``journald``, in block
   or in flow style;
@@ -30,7 +30,7 @@ from . import PROJECT_ROOT
 RULE = "logging-driver"
 ALLOWED_DRIVER = "journald"
 SCAN_EXTENSIONS = (".j2", ".yml", ".yaml", ".json", ".sh", ".py")
-SCAN_DIRS = ("/templates/", "/vars/", "/defaults/", "/files/")
+SCAN_DIRS = ("/templates/", "/vars/", "/defaults/", "/files/", "/tests/e2e/")
 
 _LOGGING_BLOCK = re.compile(r"^(?P<indent>\s*)-?\s*logging:\s*(?:#.*)?$")
 _LOGGING_FLOW = re.compile(r"^\s*-?\s*logging:\s*\{(?P<body>[^}]*)\}")

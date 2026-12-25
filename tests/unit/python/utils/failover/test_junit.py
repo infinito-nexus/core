@@ -1,3 +1,4 @@
+# covers: utils/failover/junit.py
 from __future__ import annotations
 
 import tempfile

@@ -22,7 +22,7 @@
   run_once: true
   loop:
     - "{{ _cli_env_template }}"
-    - "{{ lookup('path_absolute', 'roles', application_id, 'files/test/test.sh') }}"
+    - "{{ lookup('path_absolute', 'roles', application_id, 'tests/e2e/cli/test.sh') }}"
 
 - name: "❌ Fail if a CLI test asset is missing for {{ application_id }}"
   ansible.builtin.fail:
@@ -89,7 +89,7 @@
 
     - name: 📦 Stage CLI test assets for {{ application_id }}
       ansible.builtin.copy:
-        src: "{{ lookup('path_absolute', 'roles', application_id, 'files/test') }}/"
+        src: "{{ lookup('path_absolute', 'roles', application_id, 'tests/e2e/cli') }}/"
         dest: "{{ _cli_stage_dir }}/"
         mode: "0755"
       delegate_to: "{{ CLI_HOST_NODE }}"

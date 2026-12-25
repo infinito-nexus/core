@@ -11,9 +11,9 @@
 #   repository they belong to, so its git worktrees run in the same runner.
 # Param infinito_test_runner_exec <checkout> [docker exec options] -- <command>:
 #   runs <command> in the runner with <checkout> as working directory and
-#   INFINITO_SRC_DIR, and a TMPDIR of its own; refuses a checkout that is, or
-#   whose git dir, common dir or object alternates are, outside the mounted
-#   roots.
+#   INFINITO_SRC_DIR, a TMPDIR of its own and git trusting <checkout>, whose
+#   owner is rarely the runner's user; refuses a checkout that is, or whose git
+#   dir, common dir or object alternates are, outside the mounted roots.
 
 _infinito_test_runner_repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 # shellcheck source=scripts/meta/env/container_cpu.sh
@@ -199,6 +199,9 @@ infinito_test_runner_exec() {
 	docker exec --workdir "${checkout}" \
 		-e INFINITO_SRC_DIR="${checkout}" \
 		-e TMPDIR="${tmpdir}" \
+		-e GIT_CONFIG_COUNT=1 \
+		-e GIT_CONFIG_KEY_0=safe.directory \
+		-e GIT_CONFIG_VALUE_0="${checkout}" \
 		"${cpu_env[@]}" \
 		"${options[@]}" \
 		"${name}" "${cpu_pin[@]}" "$@"

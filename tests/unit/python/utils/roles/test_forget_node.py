@@ -1,3 +1,4 @@
+# covers: roles/**
 import unittest
 
 from utils.roles.forget_node import ForgetNodeError, forget_node_plan

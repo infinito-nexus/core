@@ -117,6 +117,11 @@ on:
         required: false
         type: boolean
         default: false
+      part:
+        description: "Which part of the pipeline runs. 'all': everything. 'fast': security scan, lint, tests and install test only, no image and no deploy, for a draft pull request. 'deploy': everything but these four, for a commit whose fast part is green already. The fast part ends in a check of its own name, so it never passes for the whole pipeline."
+        required: false
+        type: string
+        default: "all"
 
 permissions:
   actions: read
@@ -140,7 +145,7 @@ jobs:
       lifecycles: ${{ inputs.lifecycles }}
       sweep: ${{ inputs.sweep != '' && inputs.sweep || github.run_number }}
       chunk_size: ${{ inputs.chunk_size }}
-      fork_prereqs: true
+      fork_prereqs: ${{ inputs.part != 'fast' }}
       image_wait_attempts: ${{ inputs.image_wait_attempts }}
       image_wait_sleep_seconds: ${{ inputs.image_wait_sleep_seconds }}
     secrets:
@@ -149,6 +154,7 @@ jobs:
       CUSTOM_ROLES_APP_PRIVATE_KEY: ${{ secrets.CUSTOM_ROLES_APP_PRIVATE_KEY }}
 
   security-codeql:
+    if: ${{ inputs.part != 'deploy' }}
     needs: validate-selection
     permissions:
       contents: read
@@ -157,22 +163,26 @@ jobs:
     uses: ./.github/workflows/cron-security-codeql.yml
 
   lint:
+    if: ${{ inputs.part != 'deploy' }}
     needs: validate-selection
     uses: ./.github/workflows/call-lint.yml
     with:
       role_skeleton: ${{ inputs.role_skeleton }}
 
   test:
+    if: ${{ inputs.part != 'deploy' }}
     needs: validate-selection
     uses: ./.github/workflows/call-test.yml
     with:
       role_skeleton: ${{ inputs.role_skeleton }}
 
   vulnerability-db:
+    if: ${{ inputs.part != 'fast' }}
     needs: validate-selection
     uses: ./.github/workflows/call-vulnerability-db.yml
 
   build-ci-images:
+    if: ${{ inputs.part != 'fast' }}
     needs: validate-selection
     permissions:
       contents: read
@@ -194,6 +204,7 @@ jobs:
       distros: "arch debian ubuntu fedora centos"
 
   images-mirror-missing:
+    if: ${{ inputs.part != 'fast' }}
     needs: validate-selection
     permissions:
       contents: read
@@ -211,8 +222,8 @@ jobs:
       ${{ !cancelled()
           && inputs.deploy
           && inputs.resume_from_chunk <= 0
-          && needs.lint.result == 'success'
-          && needs.test.result == 'success'
+          && (inputs.part == 'deploy' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success' }}
@@ -273,8 +284,8 @@ jobs:
       ${{ !cancelled()
           && inputs.deploy
           && inputs.resume_from_chunk <= 1
-          && needs.lint.result == 'success'
-          && needs.test.result == 'success'
+          && (inputs.part == 'deploy' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -322,8 +333,8 @@ jobs:
       ${{ !cancelled()
           && inputs.deploy
           && inputs.resume_from_chunk <= 2
-          && needs.lint.result == 'success'
-          && needs.test.result == 'success'
+          && (inputs.part == 'deploy' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -373,8 +384,8 @@ jobs:
       ${{ !cancelled()
           && inputs.deploy
           && inputs.resume_from_chunk <= 3
-          && needs.lint.result == 'success'
-          && needs.test.result == 'success'
+          && (inputs.part == 'deploy' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -425,8 +436,8 @@ jobs:
     if: >-
       ${{ !cancelled()
           && inputs.resume_from_chunk <= 4
-          && needs.lint.result == 'success'
-          && needs.test.result == 'success'
+          && (inputs.part == 'deploy' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -478,8 +489,8 @@ jobs:
     if: >-
       ${{ !cancelled()
           && inputs.resume_from_chunk <= 5
-          && needs.lint.result == 'success'
-          && needs.test.result == 'success'
+          && (inputs.part == 'deploy' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || needs.test.result == 'success')
           && needs.build-ci-images.result == 'success'
           && needs.images-mirror-missing.result == 'success'
           && needs.vulnerability-db.result == 'success'
@@ -553,11 +564,17 @@ jobs:
     uses: ./.github/workflows/call-test-swarm-data.yml
 
   test-install:
+    if: ${{ inputs.part != 'deploy' }}
     needs: validate-selection
     uses: ./.github/workflows/call-test-install.yml
 
   test-workspace:
-    if: ${{ inputs.workspace == 'true' || (inputs.workspace == 'auto' && (inputs.whitelist == '' || inputs.whitelist == '__ALL__')) }}
+    if: >-
+      ${{ !cancelled()
+          && (inputs.workspace == 'true' || (inputs.workspace == 'auto' && (inputs.whitelist == '' || inputs.whitelist == '__ALL__')))
+          && (inputs.part == 'deploy' || needs.lint.result == 'success')
+          && (inputs.part == 'deploy' || needs.test.result == 'success')
+          && needs.images-mirror-missing.result == 'success' }}
     uses: ./.github/workflows/call-test-workspace.yml
     with:
       workspace_track: ${{ inputs.workspace_track }}
@@ -584,11 +601,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.0
-      - name: 🐞 Open or append issues for failed roles
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      - name: 🐞 Report failed roles and settle repaired reports
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -m cli.meta.ci.report_failures --run-id "${{ github.run_id }}" --repo "${{ github.repository }}"
+        run: python3 -m cli.meta.ci.report_failures --run-id "${{ github.run_id }}" --repo "${{ github.repository }}" --author "github-actions[bot]" --history 30
       - name: "📥 Load the GHCR mirror prefix SPOT into job env"
         if: ${{ !cancelled() }}
         run: grep '^INFINITO_GHCR_MIRROR_PREFIX=' default.env >> "$GITHUB_ENV"
@@ -599,7 +615,7 @@ jobs:
         run: python3 -m cli.meta.ci.runtime_vulnerabilities --run-id "${{ github.run_id }}" --repo "${{ github.repository }}" --ref "${GITHUB_REF}" --dir "${RUNNER_TEMP}/rescue-diagnostics"
 
   done:
-    name: 🏁 Finish pipeline
+    name: "${{ inputs.part == 'fast' && '⚡ Finish fast tests' || '🏁 Finish pipeline' }}"
     needs:
       - validate-selection
       - build-ci-images

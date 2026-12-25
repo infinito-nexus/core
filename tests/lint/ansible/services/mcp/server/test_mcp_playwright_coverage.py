@@ -8,7 +8,7 @@ hostile question of.
 
 Two relations per role whose ``meta/mcp.yml`` is enabled:
 
-* it ships at least one file under ``files/playwright/`` whose name carries
+* it ships at least one file under ``tests/e2e/playwright/`` whose name carries
   ``mcp``, so the surface has a spec rather than being covered incidentally by
   a persona test;
 * a role serving MCP additionally asserts the unauthenticated case somewhere in
@@ -70,14 +70,14 @@ def _enabled_mcp_roles() -> dict[str, str]:
 
 
 def _mcp_specs(role: str) -> list[Path]:
-    directory = PROJECT_ROOT / "roles" / role / "files" / "playwright"
+    directory = PROJECT_ROOT / "roles" / role / "tests" / "e2e" / "playwright"
     return sorted(p for p in directory.glob("*.js") if "mcp" in p.name)
 
 
 class TestMcpPlaywrightCoverage(unittest.TestCase):
     def test_every_enabled_surface_has_a_spec(self) -> None:
         missing = [
-            f"{role}: its MCP surface is enabled but files/playwright/ holds no "
+            f"{role}: its MCP surface is enabled but tests/e2e/playwright/ holds no "
             f"mcp spec, so nothing exercises it from outside the deploy"
             for role in sorted(_enabled_mcp_roles())
             if not _mcp_specs(role)

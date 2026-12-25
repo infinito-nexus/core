@@ -17,10 +17,6 @@ location {{location}}
 
   client_max_body_size {{ webserver_client_max_body_size | default(lookup('config', application_id, 'services.' ~ (proxy_service_key | default(application_id | entity_name)) ~ '.upload.max_size', '100m')) }};
 
-  if ($request_uri ~* "(^|/)(\.|%2e){2}(;|%3b)") {
-    return 400;
-  }
-
   {{ lookup('proxy_pass', application_id, proxy_service_key | default(application_id | entity_name), 'http', tail='request', local_port=http_port, internal_port=proxy_internal_port | default('')) }}
 
   proxy_set_header Authorization $http_authorization;

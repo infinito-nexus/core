@@ -1,4 +1,5 @@
 #!/bin/sh
+# nocheck: mirrored-unit-test - starts Patroni as another user inside the engine image; utils/failover runs it on a live cluster
 # Param: $1 - mounted patroni.yml secret (root-owned, 0400)
 # Param: $2 - postgres-owned copy Patroni and patronictl read
 # Param: DB_REPLICATION_SUBNET - CIDR of the engine-internal overlay pg_hba admits replication from

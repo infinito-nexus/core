@@ -8,7 +8,7 @@ from itertools import chain
 from pathlib import Path
 
 from cli.contributing.mirror.providers import GHCRProvider
-from utils.docker.image.discovery import iter_role_images, iter_runner_images
+from utils.docker.image.discovery import iter_mirrored_images, iter_runner_images
 
 
 def _validate_positive_int(value: str) -> int:
@@ -82,7 +82,7 @@ def main() -> int:
 
     last_start_ts: float | None = None
 
-    for img in chain(iter_role_images(repo_root), iter_runner_images(repo_root)):
+    for img in chain(iter_mirrored_images(repo_root), iter_runner_images(repo_root)):
         total += 1
         src = f"docker://{img.source}"
         dest = f"docker://{provider.image_ref(img)}"

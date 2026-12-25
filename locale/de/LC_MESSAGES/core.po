@@ -38,6 +38,10 @@ msgctxt "menu:Artificial Intelligence:description"
 msgid "AI tools and frameworks for running, managing, and experimenting with models."
 msgstr "KI-Tools und Frameworks zum Ausführen, Verwalten und Experimentieren mit Modellen."
 
+msgctxt "role:web-app-presenton:description"
+msgid "AI writer of presentations that turns a few sentences into slides to edit and download as PowerPoint or PDF"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-gnt-cursor:description"
 msgid "AI-first code editor installed on the workstation, whose endpoint override stays an operator step"
@@ -434,6 +438,10 @@ msgctxt "rbac:web-app-openproject:user:description"
 msgid "Can sign in to OpenProject and work in the projects they are a member of"
 msgstr "Kann sich bei OpenProject anmelden und in den Projekten arbeiten, in denen er Mitglied ist"
 
+msgctxt "rbac:web-app-presenton:user:description"
+msgid "Can sign in to Presenton and work on their own presentations, without administration"
+msgstr ""
+
 # translated-by: claude
 msgctxt "rbac:web-app-semaphore:user:description"
 msgid "Can sign in to Semaphore through LDAP and work in the projects they are a member of"
@@ -453,6 +461,10 @@ msgstr "Kann sich bei Taiga anmelden und in den Projekten arbeiten, die ihn einl
 msgctxt "rbac:web-app-homeassistant:user:description"
 msgid "Can sign in to the hub through the directory and use it without administrator rights"
 msgstr "Kann sich über das Verzeichnis beim Hub anmelden und ihn ohne Administratorrechte nutzen"
+
+msgctxt "rbac:web-app-jellyfin:native-app-user:description"
+msgid "Can sign in to the native Jellyfin apps with the directory password while services.jellyfin.native_apps.enabled is on beside single sign-on"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-wordpress:author:description"
@@ -804,6 +816,10 @@ msgctxt "category:sys.dns:description"
 msgid "DNS providers, records, and rDNS management (Cloudflare, Hetzner, etc.)."
 msgstr "DNS-Anbieter, Datensätze und rDNS-Verwaltung (Cloudflare, Hetzner usw.)."
 
+msgctxt "role:web-app-pihole:description"
+msgid "DNS sinkhole for blocking ads and trackers, with a web admin dashboard"
+msgstr ""
+
 # translated-by: claude
 msgctxt "role:sys-dns-cloudflare-records:description"
 msgid "Data-driven role for managing Cloudflare DNS records (A/AAAA, CNAME, MX, NS, TXT, SRV, DS) across apps and environments"
@@ -1132,11 +1148,6 @@ msgid "Frontend helpers for reverse-proxied apps (injection, shared assets, CDN 
 msgstr "Frontend-Helfer für Reverse-Proxied-Apps (Injektion, Shared Assets, CDN Sanitär)."
 
 # translated-by: claude
-msgctxt "rbac:web-app-minio:readwrite:description"
-msgid "Full S3 access to every bucket and object, without MinIO administration"
-msgstr "Voller S3-Zugriff auf jeden Bucket und jedes Objekt, ohne MinIO-Administration"
-
-# translated-by: claude
 msgctxt "rbac:web-app-wazuh:administrator:description"
 msgid "Full administrative access: agents, rules, and security configuration."
 msgstr "Voller Administratorzugriff: Agenten, Regeln und Sicherheitskonfiguration."
@@ -1155,6 +1166,10 @@ msgstr "Funkwhale-Moderator (bearbeitet Meldungen, Domain- und Kontomoderation)"
 msgctxt "rbac:web-app-funkwhale:settings-manager:description"
 msgid "Funkwhale settings manager (edits the instance settings)"
 msgstr "Funkwhale-Einstellungsverwalter (bearbeitet die Instanzeinstellungen)"
+
+msgctxt "role:web-app-romm:description"
+msgid "Game library that shows the own retro games with pictures and plays them in the browser"
+msgstr ""
 
 # translated-by: claude
 msgctxt "menu:Leisure:description"
@@ -1712,11 +1727,6 @@ msgctxt "category:svc.net:description"
 msgid "Network setup (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
 msgstr "Netzwerkaufbau (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
 
-# translated-by: libretranslate
-msgctxt "role:web-app-pihole:description"
-msgid "Network-wide DNS sinkhole for blocking ads and trackers across all devices, with DHCP and a web admin dashboard"
-msgstr "Netzwerkweites DNS-Sinkhole zum Blockieren von Anzeigen und Trackern auf allen Geräten mit DHCP und einem Web-Admin-Dashboard"
-
 msgctxt "paused:channel_newsletter"
 msgid "Newsletter"
 msgstr "Newsletter"
@@ -1756,10 +1766,9 @@ msgctxt "category:update:description"
 msgid "OS & package updates"
 msgstr "OS & Package Updates"
 
-# translated-by: libretranslate
 msgctxt "role:sys-svc-objstore:description"
-msgid "Object-storage layer for SeaweedFS/MinIO backend resolution and per-consumer bucket and credential provisioning"
-msgstr "Objektspeicherschicht für SeaweedFS/MinIO Backend-Auflösung und Pro-Consumer-Bucket und Credential Provisioning"
+msgid "Object-storage layer for SeaweedFS backend resolution and per-consumer bucket and credential provisioning"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-odoo:manager:description"
@@ -1997,6 +2006,10 @@ msgctxt "menu:Commerce:description"
 msgid "Platforms for building and managing online shops, product catalogs, and digital sales channels, including payment, inventory, and customer features."
 msgstr "Plattformen zum Aufbau und zur Verwaltung von Onlineshops, Produktkatalogen und digitalen Vertriebskanälen, einschließlich Zahlungs-, Lager- und Kundenfunktionen."
 
+msgctxt "rbac:web-app-romm:editor:description"
+msgid "Plays, and also edits, matches and deletes games, platforms and pictures; uploads when the operator allows it"
+msgstr ""
+
 msgctxt "logout:keep_closed"
 msgid "Please do not close this page yet."
 msgstr "Bitte schließen Sie diese Seite noch nicht."
@@ -2118,11 +2131,6 @@ msgstr "Nur-Lese-Zugriff auf Dashboards und Alarme. Keine Aktionen an Agenten, R
 msgctxt "rbac:web-app-wazuh:security-analyst:description"
 msgid "Reads alerts, logs, and dashboards. No security-configuration or RBAC-management access."
 msgstr "Liest Alarme, Logs und Dashboards. Kein Zugriff auf Sicherheitskonfiguration oder RBAC-Verwaltung."
-
-# translated-by: claude
-msgctxt "rbac:web-app-minio:readonly:description"
-msgid "Reads objects and bucket locations in every bucket"
-msgstr "Liest Objekte und Bucket-Standorte in jedem Bucket"
 
 # translated-by: claude
 msgctxt "role:web-app-worldmonitor:description"
@@ -2324,6 +2332,10 @@ msgctxt "role:sys-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
 msgstr "Geplanter Systemd-Timer-Auftrag zur Erneuerung von Let's Encrypt SSL/TLS-Zertifikaten über Certbot und Nachladen von NGINX danach"
 
+msgctxt "rbac:web-app-romm:player:description"
+msgid "Sees the game library, plays in the browser and keeps own saves"
+msgstr ""
+
 # translated-by: claude
 msgctxt "role:svc-ai-freellmapi:description"
 msgid "Selectable FreeLLMAPI gateway for provider routing with OpenAI and Anthropic compatible APIs"
@@ -2358,11 +2370,6 @@ msgstr "Selbst gehostete HTML5-Spiel-Sandbox zum Durchsuchen und Ausführen von 
 msgctxt "role:svc-db-openldap:description"
 msgid "Self-hosted LDAP directory service for centralized user, group, and schema management with TLS-secured access"
 msgstr "Selbst gehosteter LDAP-Verzeichnisdienst für zentralisierte Benutzer-, Gruppen- und Schemaverwaltung mit TLS-gesichertem Zugriff"
-
-# translated-by: libretranslate
-msgctxt "role:web-app-minio:description"
-msgid "Self-hosted S3-compatible object storage for files, media, backups, and AI artifacts"
-msgstr "Selbst gehosteter S3-kompatibler Objektspeicher für Dateien, Medien, Backups und KI-Artefakte"
 
 # translated-by: libretranslate
 msgctxt "role:svc-ai-s1:description"

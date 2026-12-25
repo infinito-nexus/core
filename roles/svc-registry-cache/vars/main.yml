@@ -33,6 +33,7 @@ REGISTRY_CACHE_VENDOR_SERVICES: "{{ dict(REGISTRY_CACHE_VENDORS | zip(REGISTRY_C
 REGISTRY_CACHE_ENV_DIR: "{{ lookup('container', application_id, 'directories.env') }}"
 REGISTRY_CACHE_VENDOR_ENV_FILES: "{{ dict(REGISTRY_CACHE_VENDOR_SERVICES.values() | zip(REGISTRY_CACHE_VENDOR_SERVICES.values() | map('regex_replace', '^', REGISTRY_CACHE_ENV_DIR)
   | map('regex_replace', '$', '.env'))) }}"
+REGISTRY_CACHE_TRUSTED_REALMS: "{{ lookup('config', application_id, 'services.vendor.trusted_realms') }}"
 REGISTRY_CACHE_VENDOR_PORT: "{{ lookup('config', application_id, 'services.vendor.ports.internal.registry') }}"
 REGISTRY_CACHE_FRONT_CONTAINER: "{{ lookup('config', application_id, 'services.front.name') }}"
 REGISTRY_CACHE_FRONT_HOST: "{{ lookup('subnet_gateway') }}"

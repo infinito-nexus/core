@@ -73,7 +73,7 @@ uses the saved login. Remove conflicting authentication exports from the shell
 that starts Claude or Code; repository-local settings and machine-wide managed
 policies retain their normal Claude precedence.
 
-The role ships persistent CLI tests under `files/test/` and a `test.env.j2`
+The role ships persistent CLI tests under `tests/e2e/cli/` and a `test.env.j2`
 entry for the existing CLI harness. A unified-profile deploy also installs and
 runs these tests immediately as the workstation user. They check the deployed
 settings and use temporary homes to exercise the actual `claude-mode`, Claude
