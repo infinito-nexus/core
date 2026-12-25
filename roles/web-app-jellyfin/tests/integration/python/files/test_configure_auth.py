@@ -340,7 +340,9 @@ class TestConfigureAuthSetsUpSso(unittest.TestCase):
     def _phase(self, phase: str, mode: _Mode, refused_url: str = "") -> _Run:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        return _run(Path(tmp.name), _Scenario(phase, True, [], [], *mode, refused_url))
+        return _run(
+            Path(tmp.name), _Scenario(phase, SET_UP, [], [], *mode, refused_url)
+        )
 
     def test_a_refused_sso_setup_stops_the_deploy_while_sso_is_the_only_way_in(
         self,
@@ -392,7 +394,7 @@ class TestConfigureAuthInstallsTheDirectoryPlugin(unittest.TestCase):
                 installed.parent.mkdir()
                 installed.write_text("previous")
         for phase in ("install", "configure"):
-            run = _run(root / phase, _Scenario(phase, True, [], [], *mode), config)
+            run = _run(root / phase, _Scenario(phase, SET_UP, [], [], *mode), config)
             self.assertEqual(run.returncode, 0, run.output)
             yield plugins, settings
 
