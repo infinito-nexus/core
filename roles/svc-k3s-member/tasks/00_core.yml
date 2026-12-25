@@ -8,6 +8,17 @@
       svc-k3s-member pins no k3s release for the processor type
       {{ ansible_facts['architecture'] }} of {{ inventory_hostname }}.
 
+- name: "🔍 Learn the addresses of a host that came without the ip command"
+  when: ansible_facts['interfaces'] is not defined
+  block:
+    - name: "📦 Install the ip command Ansible reads the addresses with"
+      package_install: # nocheck: package-install only for a host whose addresses Ansible could not read
+        id: iproute
+
+    - name: "🔍 Read the addresses of this host"
+      ansible.builtin.setup:
+        gather_subset: network
+
 - name: "✅ Refuse an address for the other servers that this host does not carry"
   ansible.builtin.assert:
     that: K3S_INTERFACE | length > 0
