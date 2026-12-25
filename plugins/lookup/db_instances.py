@@ -63,15 +63,7 @@ class LookupModule(LookupBase):
             return value
 
         app_id = str(_templated(terms[0] if terms else vars_.get("application_id")))
-        mode = require_arm(
-            _templated(vars_.get("DEPLOYMENT_MODE", "compose")),
-            (COMPOSE, SWARM),
-            "db_instances",
-        )
-        groups = vars_.get("groups", {}) or {}
         try:
-            if kwargs.get("coordination_store_needed"):
-                return [coordination_store_needed(groups, mode)]
             if kwargs.get("coordination_store"):
                 return [coordination_store()]
             if kwargs.get("ha_engines"):
@@ -93,7 +85,15 @@ class LookupModule(LookupBase):
                 ]
         except DbInstancesError as exc:
             raise AnsibleError(str(exc)) from exc
+        mode = require_arm(
+            _templated(vars_.get("DEPLOYMENT_MODE", "compose")),
+            (COMPOSE, SWARM),
+            "db_instances",
+        )
+        groups = vars_.get("groups", {}) or {}
         try:
+            if kwargs.get("coordination_store_needed"):
+                return [coordination_store_needed(groups, mode)]
             result = engine_model(
                 app_id,
                 groups,

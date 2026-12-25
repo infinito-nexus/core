@@ -87,6 +87,27 @@ class TestDbInstancesLookup(unittest.TestCase):
         )
         self.assertEqual(needed, [True])
 
+    def test_kubernetes_learns_which_engines_exist(self):
+        for question in ("ha_engines", "primary_probes", "coordination_store"):
+            with self.subTest(question=question):
+                answers = [
+                    LookupModule().run(
+                        [], variables={"DEPLOYMENT_MODE": mode}, **{question: True}
+                    )
+                    for mode in ("swarm", "kubernetes")
+                ]
+                self.assertTrue(answers[0][0])
+                self.assertEqual(*answers)
+
+    def test_kubernetes_is_refused_the_instances_of_an_engine(self):
+        for question in ({}, {"coordination_store_needed": True}):
+            with self.subTest(question=question), self.assertRaises(ValueError):
+                LookupModule().run(
+                    ["svc-db-postgres"],
+                    variables={"DEPLOYMENT_MODE": "kubernetes"},
+                    **question,
+                )
+
     def test_too_many_terms(self):
         with self.assertRaises(AnsibleError):
             _run(["svc-db-postgres", "x"])
