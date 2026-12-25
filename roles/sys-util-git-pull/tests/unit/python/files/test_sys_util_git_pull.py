@@ -95,6 +95,22 @@ class SysUtilGitPullTests(unittest.TestCase):
             self.assertEqual(2, m_run.call_count)
             m_sleep.assert_called()  # backoff happened at least once
 
+    def test_run_checked_retries_a_connect_timeout_of_git(self) -> None:
+        timed_out = sut.RunResult(
+            128,
+            "",
+            "fatal: unable to access 'https://git.example.com/x/y/': "
+            "Connection timed out after 300048 milliseconds",
+        )
+        with (
+            patch.object(
+                sut, "run", side_effect=[timed_out, sut.RunResult(0, "ok", "")]
+            ),
+            patch("sys_util_git_pull.time.sleep"),
+        ):
+            r = sut.run_checked(["git", "ls-remote"], cwd=None, verbose=False)
+        self.assertEqual("ok", r.stdout)
+
     @patch("sys_util_git_pull.os.listdir")
     def test_is_dir_empty_true_for_missing_dir(self, m_listdir: MagicMock) -> None:
         m_listdir.side_effect = FileNotFoundError()

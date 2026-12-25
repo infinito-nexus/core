@@ -8,6 +8,8 @@
 
 Checkmk Raw bundles its own monitoring core (Nagios), RRD storage, and an Apache-served web GUI, so it needs no external database. All state lives on one persistent volume mounted at `/omd/sites`, and the GUI is served under the OMD site path (`/cmk/check_mk/`). The image `checkmk/check-mk-raw` is pinned in `meta/services.yml`; Checkmk renamed the Raw image to `check-mk-community` from 2.5, so bump the tag only after reviewing the upstream [version notes](https://docs.checkmk.com/latest/en/cmk_versions.html).
 
+The volume also holds the site's runtime files (`tmp/`), pid files included. Every container start removes those pid files through [clear-runtime.sh](files/shell/clear-runtime.sh), a `pre-entrypoint` hook of the image: after a killed container or a restored backup, Checkmk could otherwise take another process for its own Apache and never start the GUI.
+
 ## Features
 
 - **Open-source monitoring:**
