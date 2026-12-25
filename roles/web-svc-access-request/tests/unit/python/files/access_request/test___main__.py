@@ -96,7 +96,7 @@ class TestServer(unittest.TestCase):
         try:
             server = self._serve("::")
         except OSError as exc:
-            self.skipTest(f"no IPv6 socket here: {exc}")
+            raise unittest.SkipTest(f"no IPv6 socket here: {exc}") from exc
 
         self.assertEqual(
             0, server.socket.getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY)
@@ -106,7 +106,7 @@ class TestServer(unittest.TestCase):
         try:
             ipv6 = self._status(f"http://[::1]:{port}/")
         except OSError as exc:
-            self.skipTest(f"no IPv6 loopback here: {exc}")
+            raise unittest.SkipTest(f"no IPv6 loopback here: {exc}") from exc
         self.assertEqual(204, ipv6)
 
 
