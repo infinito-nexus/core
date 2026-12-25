@@ -24,4 +24,5 @@ LLM_PROVIDER=compatible
 LLM_MODEL={{ AI_AGENT_MODEL | dotenv_quote }}
 OPENAI_COMPATIBLE_BASE_URL={{ LITELLM_OPENAI_BASE_LOCAL_URL | dotenv_quote }}
 OPENAI_COMPATIBLE_API_KEY={{ lookup('litellm_api_key', application_id) | dotenv_quote }}
+NOD_GATEWAY_WAIT_SECONDS={{ NOD_GATEWAY_WAIT_SECONDS }}
 {% endif %}

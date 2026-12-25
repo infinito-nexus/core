@@ -44,6 +44,14 @@ runtime_proxy:
     - service: runtime
       target: /app/docker-proxy.mjs
 
+gateway_waiter:
+  type: config
+  source: "{{ [lookup('container', 'web-app-nod', 'directories.config'), 'await_gateway.mjs'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: nod
+      target: /usr/local/lib/await_gateway.mjs
+
 firewall:
   type: config
   source: "{{ [lookup('container', 'web-app-nod', 'directories.config'), 'firewall.sh'] | path_join }}"

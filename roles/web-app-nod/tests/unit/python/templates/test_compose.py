@@ -112,6 +112,7 @@ def render(**variables) -> dict:
         NOD_BUILD_CONTEXTS={},
         NOD_DOCKERFILES=SERVICES["stack"]["checkout"]["build"]["dockerfiles"],
         NOD_FIREWALL_SCRIPT=VOLUMES["firewall"]["mounts"][0]["target"],
+        NOD_GATEWAY_WAITER=VOLUMES["gateway_waiter"]["mounts"][0]["target"],
         NOD_HOME=VOLUMES["workspace_tools"]["mounts"][0]["target"],
         NOD_RUNTIME_PROXY_FILE=VOLUMES["runtime_proxy"]["mounts"][0]["target"],
         NOD_REF=SERVICES["nod"]["ref"],
@@ -157,6 +158,19 @@ class TestWalls(unittest.TestCase):
             if service.get("read_only") is not True
         }
         self.assertEqual(writable, {"workspace"})
+
+    def test_every_service_starts_the_scripts_it_mounts(self) -> None:
+        mounts = [
+            (mount["service"], mount["target"])
+            for volume in VOLUMES.values()
+            if volume["type"] == "config"
+            for mount in volume["mounts"]
+        ]
+        for name, script in mounts:
+            with self.subTest(service=name, script=script):
+                service = self.services[name]
+                start = service.get("entrypoint", []) + service.get("command", [])
+                self.assertIn(script, start)
 
     def test_browser_and_workspace_live_behind_their_own_firewall(self) -> None:
         for name, firewall in FIREWALLS.items():

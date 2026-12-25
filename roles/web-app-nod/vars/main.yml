@@ -34,6 +34,10 @@ NOD_BUILD_CONTEXTS: >-
       NOD_BASES['docker-cli']: 'docker-image://' ~ lookup('image', application_id, 'docker-cli', tag_only=True),
       NOD_BASES['rust']: 'docker-image://' ~ lookup('image', application_id, 'rust', tag_only=True)} }}
 
+NOD_GATEWAY_WAITER_HOST: "{{ lookup('volume', application_id, 'gateway_waiter').source }}"
+NOD_GATEWAY_WAITER: "{{ lookup('volume', application_id, 'gateway_waiter').target }}"
+NOD_GATEWAY_WAIT_SECONDS: "{{ lookup('config', application_id, 'services.nod.gateway_wait_seconds') }}"
+
 NOD_OWNER: "{{ lookup('config', application_id, 'services.nod.owner') }}"
 NOD_OWNER_USERNAME: "{{ lookup('users', NOD_OWNER).username }}"
 NOD_ACCESS_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.access_token') }}"

@@ -48,7 +48,7 @@ A change of the owner hands the whole Nod to the new person, with all conversati
 
 ### Language model
 
-When LiteLLM is usable, Nod talks to the shared gateway with a key of its own. The model must support tool calls and at least 64,000 tokens of context. Nod asks the same model whether an action is safe, so a weak model makes that check weak too. Without LiteLLM the page opens and asks for a model, which the owner sets under **Settings → Models**.
+When LiteLLM is usable, Nod talks to the shared gateway with a key of its own. The model must support tool calls and at least 64,000 tokens of context. Nod asks the same model whether an action is safe, so a weak model makes that check weak too. Nod reads the list of models only while it starts, so its start waits up to five minutes for the gateway. Without LiteLLM the page opens and asks for a model, which the owner sets under **Settings → Models**.
 
 ### Connection to n8n
 

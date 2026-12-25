@@ -97,16 +97,16 @@ class Nod {
   }
 }
 
-const ROUTES = {
-  "GET /api/models": () => undefined,
-  "POST /api/models/endpoints": (nod, { url }) => nod.connect(url),
-  "PUT /api/models/selection": (nod, selection) => Object.assign(nod, { selection }) && undefined,
-  "PUT /api/models/backups": (nod, { backups }) => Object.assign(nod, { backups }) && undefined,
-  "DELETE /api/models/connections": (nod, _, id) => nod.disconnect(id),
-  "GET /api/state": (nod) => nod.state(),
-  "POST /api/messages": (nod, { text }) => nod.hear(text),
-  "POST /api/thread/stop": (nod) => Object.assign(nod, { stopped: true }) && undefined,
-};
+const ROUTES = new Map([
+  ["GET /api/models", () => undefined],
+  ["POST /api/models/endpoints", (nod, { url }) => nod.connect(url)],
+  ["PUT /api/models/selection", (nod, selection) => Object.assign(nod, { selection }) && undefined],
+  ["PUT /api/models/backups", (nod, { backups }) => Object.assign(nod, { backups }) && undefined],
+  ["DELETE /api/models/connections", (nod, _, id) => nod.disconnect(id)],
+  ["GET /api/state", (nod) => nod.state()],
+  ["POST /api/messages", (nod, { text }) => nod.hear(text)],
+  ["POST /api/thread/stop", (nod) => Object.assign(nod, { stopped: true }) && undefined],
+]);
 
 /**
  * @param {object} t test context, which stops the server again.
@@ -116,9 +116,11 @@ const ROUTES = {
 async function apiOf(t, nod) {
   const port = await serve(t, async (request, body, response) => {
     const admitted = request.headers.host === HOST && request.headers.authorization === `Bearer ${TOKEN}`;
-    response.statusCode = admitted ? 200 : 403;
     const [route, id] = `${request.method} ${request.url}`.split(/(?<=connections)\//);
-    response.end(JSON.stringify(admitted ? (await ROUTES[route](nod, body && JSON.parse(body), id)) || nod.view() : {}));
+    const answer = ROUTES.get(route);
+    const known = typeof answer === "function";
+    response.statusCode = !admitted ? 403 : known ? 200 : 404;
+    response.end(JSON.stringify(admitted && known ? (await answer(nod, body && JSON.parse(body), id)) || nod.view() : {}));
   });
   return clientOf({ port, publicUrl: `https://${HOST}`, token: TOKEN });
 }

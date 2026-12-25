@@ -58,6 +58,7 @@ def render(litellm: bool) -> dict[str, str]:
         NOD_ACCESS_TOKEN="token",
         NOD_BROWSER_CONTAINER="nod-browser-main",
         NOD_DATA_ROOT="/var/lib/nod",
+        NOD_GATEWAY_WAIT_SECONDS=300,
         NOD_LITELLM_ENABLED=litellm,
         NOD_PORT_INTERNAL=4310,
         NOD_PUBLIC_URL="https://nod.example.test",

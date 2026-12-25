@@ -25,6 +25,7 @@ nod:
       - CMD
       - node
       - /app/healthcheck.mjs
+  gateway_wait_seconds: 300
   ports:
     internal:
       http: 4310
