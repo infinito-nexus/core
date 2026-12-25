@@ -18,6 +18,7 @@ COMPAT_CHECKOUT_FIXUPS=(
 	baseline-leaf-akid
 	baseline-pins-fixed
 	baseline-single-pass
+	baseline-bridge-mtu
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
@@ -53,14 +54,20 @@ COMPAT_PINS=(
 	'web-app-mediawiki|  version: "1.46"|  version: "1.46.2"'
 )
 
+COMPAT_NETWORKS="plugins/lookup/compose_networks.py"
+COMPAT_NETWORKS_MTU=(
+	'        mtu = resolve_var(ctx.templar, ctx.vars.get("SYS_DOCKER_DAEMONM_MTU"))'
+	'        if mtu and "    driver: bridge" in blocks[0].splitlines():'
+	"            blocks[0] += f'    driver_opts:\n      com.docker.network.driver.mtu: \"{mtu}\"\n'"
+	'        return blocks'
+)
+
 COMPAT_TEST_GATES=(
 	"tasks/stages/02_server.yml:test-e2e-playwright"
 	"tasks/stages/03_destructor.yml:test-e2e-cli"
 )
 
 # Param: $1 filesystem root
-# pacman 7 runs XferCommand as DownloadUser; a baseline before v17.0.0 points
-# XferCommand at its curl downloader, which as alpm cannot write the sync db.
 compat_arch_pacman_download_user() {
 	local conf="${1%/}/etc/pacman.conf"
 	[[ -f "${conf}" ]] || return 0
@@ -194,6 +201,22 @@ compat_baseline_single_pass() {
 		-v anchor="${COMPAT_SWARM_DRILL}" -v next_round="$(printf '%s\n' "${COMPAT_SWARM_NEXT_ROUND[@]}")" '
 		$0 == anchor { print next_round; done++ }
 		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	'
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_bridge_mtu() {
+	local file="${1%/}/${COMPAT_NETWORKS}"
+	if [[ ! -f "${file}" ]] || grep -qF bridge_mtu "${file}"; then
+		echo "[compat] baseline-bridge-mtu: ${COMPAT_NETWORKS} is gone or writes the MTU already; drop this fixup" >&2
+		return 0
+	fi
+	_compat_rewrite "${file}" "no single returned block in ${file}" \
+		-v mtu="$(printf '%s\n' "${COMPAT_NETWORKS_MTU[@]//\\/\\\\}")" '
+		$0 == "        return [" { print "        blocks = ["; open = 1; next }
+		{ print }
+		open && $0 == "        ]" { print mtu; open = 0; done++ }
 		END { exit done == 1 ? 0 : 1 }
 	'
 }

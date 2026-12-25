@@ -3,7 +3,6 @@
   set_fact:
     compose_repository_path: "{{ [ lookup('container', application_id, 'directories.services'), 'repository/' ] | path_join }}"
 
-# Exception: ansible-core 2.21.6 to 2.22.1 crashes on a shallow clone that came from a branch and whose HEAD is on none now (https://github.com/ansible/ansible/issues/87881)
 - name: "🔀 Put an existing '{{ application_id }}' clone back on a branch"
   ansible.builtin.command:
     argv:

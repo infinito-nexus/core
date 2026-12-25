@@ -14,7 +14,6 @@
   register: stalwart_running_config
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
-# Exception: a deploy with a new database password gives it to PostgreSQL only after this guard, so the target keeps the running one.
 - name: "📄 Write the 1.x target configuration for stalwart-migrate"
   stack_host_copy:
     content: "{{ stalwart_running_config.content | b64decode | from_json | combine({'database': STALWART_MIGRATE_TARGET_DATABASE}) | to_nice_json }}\n"
