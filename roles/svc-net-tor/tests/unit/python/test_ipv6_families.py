@@ -112,7 +112,11 @@ def _query(dual: bool):
 
 
 def _environment(cls, dual: bool):
-    env = cls(undefined=StrictUndefined, trim_blocks=True)
+    env = cls(
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        autoescape=select_autoescape(default_for_string=False),
+    )
     env.filters.update(FilterModule().filters())
     env.tests.update(TestModule().tests())
     query = _query(dual)
