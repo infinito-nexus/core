@@ -21,10 +21,11 @@ RUN : "${DRUPAL_PHPREDIS_VERSION:?}" \
 
 WORKDIR /opt/drupal
 
-RUN rm -rf /opt/drupal/*
 COPY drupal/composer.json ./
 COPY drupal/composer.lock.json ./composer.lock
-RUN composer install --no-dev --no-interaction --no-progress --optimize-autoloader \
+RUN rm -rf vendor web/core \
+  && chown -R root:root web \
+  && composer install --no-dev --no-interaction --no-progress --optimize-autoloader \
   && composer clear-cache \
   && grep -F "const VERSION = '${DRUPAL_VERSION%%-*}';" web/core/lib/Drupal.php \
   && rm web/core/authorize.php web/core/install.php web/core/rebuild.php web/update.php
@@ -38,5 +39,5 @@ COPY php/settings.php web/sites/default/settings.php
 
 RUN : "${DRUPAL_WEB_USER:?}" \
   && install -d -o "${DRUPAL_WEB_USER}" -g "${DRUPAL_WEB_USER}" cache config private web/sites/default/files \
-  && find composer.lock web/modules/custom web/sites/default/settings.php -type f -print0 \
+  && find composer.lock web/.htaccess web/index.php web/modules/custom web/sites/default/settings.php -type f -print0 \
     | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16 > build-id

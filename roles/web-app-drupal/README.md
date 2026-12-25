@@ -83,6 +83,7 @@ An older release cannot work with a newer database. Restore the backup of the da
 - The cache prefix holds a hash of code and configuration, so an old and a new site never share cached pages. Each deploy clears the cache once, and cached pages leave Redis after seven days.
 - The container that updates the database runs without Redis and keeps its cache in memory. Drupal would otherwise take the database, and the next update would read a cache that the site itself never clears.
 - A refused local sign-in empties the session before the logout. The logout alone leaves the account in the session data, and drawing the 403 page stores it again.
+- The image build keeps the folder `web/` of the base image and deletes only `web/core` and `vendor` before Composer runs. An earlier build deleted the whole folder in a layer of its own. On a server whose Docker uses fuse-overlayfs, Composer still saw the deleted files and did not write them again, so the finished image had no `web/index.php`. The build now stops when that file or `web/.htaccess` is missing.
 - The PHP unit tests run in processes of their own, because a test of Shopware declares the same Symfony classes.
 
 ## End-to-end tests
