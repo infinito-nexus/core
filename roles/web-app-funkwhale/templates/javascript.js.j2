@@ -1,3 +1,4 @@
+{% include 'roles/sys-front-inj-javascript/templates/profile_lock.js.j2' %}
 (() => {
   const icons = {{ FUNKWHALE_ICONS_URL | to_inline_js }};
   window.IconifyProviders = {"": {resources: [icons]}};
@@ -7,4 +8,3 @@
   arrows.replaceSync(["next", "previous"].map((way) => rule(way, "ltr", "") + rule(way, "rtl", ":dir(rtl)")).join(" "));
   document.adoptedStyleSheets.push(arrows);
 })();
-{% include 'roles/sys-front-inj-javascript/templates/profile_lock.js.j2' %}
