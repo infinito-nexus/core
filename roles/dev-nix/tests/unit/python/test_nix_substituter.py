@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import Mock
 
 from jinja2 import Environment, select_autoescape
 
@@ -92,6 +93,13 @@ class TestNixSubstituter(unittest.TestCase):
     def test_any_other_inventory_names_no_substituter(self) -> None:
         settings = _settings(_conf(read_text(str(TEMPLATE)), {KEY: NEXUS}, "role"))
         self.assertNotIn("extra-substituters", settings)
+
+    def test_an_app_that_pulls_the_role_in_does_not_lend_it_its_name(self) -> None:
+        env = Environment(autoescape=select_autoescape(default_for_string=False))
+        raw = load_yaml(str(ROLE / ROLE_FILE_VARS_MAIN))["DEV_NIX_PACKAGE_CACHE"]
+        lookup = Mock(return_value=NEXUS)
+        env.from_string(raw).render(application_id="web-app-navigator", lookup=lookup)
+        self.assertEqual(lookup.call_args.args[1], ROLE.name)
 
     def test_the_guard_reports_a_conf_without_the_substituter(self) -> None:
         template = read_text(str(TEMPLATE))
