@@ -17,11 +17,14 @@ from utils.kubernetes.errors import RenderError
 from utils.kubernetes.model import SHARED, Context, Volume, WrittenFile
 from utils.kubernetes.render import render as manifests
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from ._render import PROJECT_ROOT, RUNTIME, jobs, render
 
 REFUSALS = load_yaml(str(Path(__file__).with_name("refusals.yml")))["refusals"]
-RESOURCES = load_yaml(str(PROJECT_ROOT / "group_vars/all/17_resource.yml"))
+MEMBER = load_yaml(
+    str(PROJECT_ROOT / "roles/svc-k3s-member" / ROLE_FILE_META_SERVICES)
+)["member"]
 WRITTEN = (
     "/opt/compose/",
     "/etc/infinito.nexus/selfsigned",
@@ -54,8 +57,8 @@ def _context(role: str, model: dict[str, Any]) -> Context:
         },
         read_file=lambda path: b"KEY=value",
         written=_written,
-        pids_limit=RESOURCES["KUBERNETES_POD_PIDS_LIMIT"],
-        node_loss_seconds=RESOURCES["KUBERNETES_NODE_LOSS_SECONDS"],
+        pids_limit=MEMBER["pod_pids_limit"],
+        node_loss_seconds=MEMBER["node_loss_seconds"],
         entry=REVERSE_PROXY_APPLICATION_ID,
         closed_ranges=("10.42.0.0/16", "192.0.2.10"),
     )
