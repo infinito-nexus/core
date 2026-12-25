@@ -10,6 +10,7 @@ const env = {
   off: decodeDotenvJsonList(process.env.MENU_OFF_ROLES_JSON, "MENU_OFF_ROLES_JSON"),
   framed: decodeDotenvJsonList(process.env.MENU_FRAME_ROLES_JSON, "MENU_FRAME_ROLES_JSON"),
   dashboardUrl: decodeDotenvQuotedValue(process.env.MENU_DASHBOARD_URL || "").replace(/\/+$/, ""),
+  legal: process.env.MENU_LEGAL_DEPLOYED === "true",
   privacyUrl: decodeDotenvQuotedValue(process.env.MENU_PRIVACY_URL || ""),
 };
 

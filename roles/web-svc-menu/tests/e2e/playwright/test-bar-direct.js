@@ -13,10 +13,12 @@ function register() {
       await expect(nav, `${target.id}: the landmark is labelled`).toHaveAttribute("aria-label", /\S/);
       const height = await nav.evaluate((element) => element.getBoundingClientRect().height);
       expect(height, `${target.id}: the bar is 40 px high`).toBe(40);
-      await expect(
-        page.locator(`${HOST} .legal button`),
-        `${target.id}: the legal group stands in the bar`,
-      ).toBeVisible();
+      const legal = page.locator(`${HOST} .legal button`);
+      if (env.legal) {
+        await expect(legal, `${target.id}: the legal group stands in the bar`).toBeVisible();
+      } else {
+        await expect(legal, `${target.id}: no legal group without web-svc-legal`).toHaveCount(0);
+      }
       if (env.dashboardUrl) {
         const home = page.locator(`${HOST} .wide .entry-home a`);
         await expect(home, `${target.id}: the home entry leads to the dashboard`).toHaveAttribute(
@@ -24,8 +26,9 @@ function register() {
           new RegExp(`^${env.dashboardUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
         );
       }
-      if (env.privacyUrl) {
-        await page.locator(`${HOST} .legal button`).click();
+      if (env.legal) {
+        expect(env.privacyUrl, "web-svc-legal publishes the privacy notice").not.toBe("");
+        await legal.click();
         const privacy = page.locator(`${HOST} .legal .entry-privacy a`);
         await expect(privacy, `${target.id}: the privacy entry is offered`).toBeVisible();
         const host = new URL(page.url()).hostname;

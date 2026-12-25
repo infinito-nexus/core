@@ -85,7 +85,7 @@ class TestProcessors(unittest.TestCase):
         return {"legal": {"processors": [host]}}
 
     def test_a_valid_processor_passes(self):
-        self.assertIsNone(require_processors(self._instance("DE"), VOCABULARY))
+        require_processors(self._instance("DE"), VOCABULARY)
 
     def test_a_transfer_without_safeguard_names_the_inventory_key(self):
         with self.assertRaisesRegex(

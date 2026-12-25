@@ -56,22 +56,54 @@
   delay: 2
   changed_when: false
 
-- name: "🕶️ Mask {{ MATOMO_IP_MASK_BYTES }} bytes of every stored visitor IP"
-  ansible.builtin.shell:
-    cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
-      container exec -i {{ MATOMO_LOCAL_CID | quote }}
-      {{ lookup('timeout', 30) | curl }} -S
-      -H {{ ('Host: ' ~ MATOMO_LOCAL_HOST) | quote }}
-      --data-binary @- {{ matomo_index_php_url | quote }}
-    stdin: >-
-      {{ {'module': 'API', 'method': 'PrivacyManager.setAnonymizeIpSettings',
-          'anonymizeIPEnable': 1, 'maskLength': MATOMO_IP_MASK_BYTES,
-          'useAnonymizedIpForVisitEnrichment': 1,
-          'format': 'json', 'token_auth': matomo_token_value} | urlencode }}
-    stdin_add_newline: false
-  register: matomo_ip_anonymize
-  until: matomo_ip_anonymize.stdout is search('"result":\s*"success"')
-  retries: 30
-  delay: 2
-  changed_when: false
+- name: "🕶️ Mask the visitor IPs Matomo stores"
   when: MATOMO_IP_ANONYMIZE | bool
+  block:
+    - name: "🔎 Read the privacy settings Matomo stores"
+      ansible.builtin.shell:
+        cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+          container exec -i {{ MATOMO_LOCAL_CID | quote }}
+          {{ lookup('timeout', 30) | curl }} -S
+          -H {{ ('Host: ' ~ MATOMO_LOCAL_HOST) | quote }}
+          --data-binary @- {{ matomo_index_php_url | quote }}
+        stdin: >-
+          {{ {'module': 'API', 'method': 'PrivacyManager.getAnonymisationSettings',
+              'format': 'json', 'token_auth': matomo_token_value} | urlencode }}
+        stdin_add_newline: false
+      register: matomo_privacy_stored
+      until: "'\"ipAddressMaskLength\":' in matomo_privacy_stored.stdout"
+      retries: 30
+      delay: 2
+      changed_when: false
+
+    - name: "🕶️ Mask at least {{ MATOMO_IP_MASK_BYTES }} bytes of every stored visitor IP"
+      ansible.builtin.shell:
+        cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+          container exec -i {{ MATOMO_LOCAL_CID | quote }}
+          {{ lookup('timeout', 30) | curl }} -S
+          -H {{ ('Host: ' ~ MATOMO_LOCAL_HOST) | quote }}
+          --data-binary @- {{ matomo_index_php_url | quote }}
+        stdin: >-
+          {{ {'module': 'API', 'method': 'PrivacyManager.setAnonymizeIpSettings',
+              'anonymizeIPEnable': 1,
+              'ipAddressMaskLength': [matomo_privacy.ipAddressMaskLength | int, MATOMO_IP_MASK_BYTES | int] | max,
+              'useAnonymizedIpForVisitEnrichment': 1,
+              'anonymizeUserId': matomo_privacy.anonymizeUserId | int,
+              'anonymizeOrderId': matomo_privacy.anonymizeOrderId | int,
+              'anonymizeReferrer': matomo_privacy.anonymizeReferrer,
+              'forceCookielessTracking': matomo_privacy.forceCookielessTracking | int,
+              'randomizeConfigId': matomo_privacy.randomizeConfigId | int,
+              'passwordConfirmation': MATOMO_ADMIN_PASSWORD if matomo_privacy.randomizeConfigId else '',
+              'format': 'json', 'token_auth': matomo_token_value} | urlencode }}
+        stdin_add_newline: false
+      register: matomo_ip_anonymize
+      until: matomo_ip_anonymize.stdout is search('"value":\s*true')
+      retries: 30
+      delay: 2
+      changed_when: true
+      when: not (matomo_ip_masked | bool)
+      vars:
+        matomo_privacy: "{{ matomo_privacy_stored.stdout | from_json }}"
+        matomo_ip_masked: >-
+          {{ matomo_privacy.ipAnonymizerEnabled and matomo_privacy.useAnonymizedIpForVisitEnrichment
+             and matomo_privacy.ipAddressMaskLength | int >= MATOMO_IP_MASK_BYTES | int }}
