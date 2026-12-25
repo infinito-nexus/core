@@ -223,6 +223,11 @@ kind the matrix *assigned*, which a deploy is allowed to fall back from, so
 pinning it would both misstate what the job ran on and turn the kind into a
 demand, failing the retrigger on the very condition the fallback absorbs.
 
+A role whose stage lies outside the run's `lifecycles` has no row, so no job deploys it.
+When the priority line or the whitelist names it, the plan says `not deployed: <role> (<stage>)` below its table, and the selection check says the same in one warning.
+A manual run that names such a role in `priority` or `whitelist` aborts instead, and the message gives the stage to add to `lifecycles`.
+A whitelist that comes from the diff never aborts a manual run for this reason.
+
 ### Mode, network, distro, filesystem and architecture
 
 A row deploys its node in one network mode, handed to the inventory as
@@ -367,6 +372,7 @@ The deploy-time scan of `sys-ctl-hlth-runtime` then runs Syft and that engine on
 [call-test-agents-local.yml](call-test-agents-local.yml) has no engine axis and runs beside the orchestrator, so it does not reuse the run's artifacts: it pins Grype, whose database every pinned deploy reads anyway, and downloads only that database into `build/vulnerability-db` before its deploy.
 For the same reason it does not deploy the run's `ci-<sha>` image: it and [call-test-agents-saas.yml](call-test-agents-saas.yml) build the image of their checkout on the runner with [build_deploy_image.sh](../../scripts/github/runner/build_deploy_image.sh) before the deploy, since a lightweight PR scope, a fork's `pull_request` run and the nightly cron build no `ci-<sha>` image, and the orchestrator's build is not ordered before them.
 Under act these steps are skipped: the deploy draws its engine and refreshes the shared host directory `INFINITO_VULNERABILITY_DB_HOST_PATH`, which [workflow.sh](../../scripts/tests/deploy/act/workflow.sh) binds into the job container at the same path.
+`call-test-agents-local.yml` splits the agents bundle into two rows that run side by side, because one deploy of the whole bundle does not fit into its 240 minute limit on a slow runner. [test_agents_local_parts.py](../../tests/integration/meta/workflows/test_agents_local_parts.py) fails when a role, a CLI test or two roles that need each other are in none of the rows. Two roles that do not need each other may never meet in one deploy.
 `cron-images-mirror-all.yml` writes the findings of its `scan` job per image and per CVE into the job summary and the `vulnerability-findings` artifact; dispatched with `issues: false` it is a dry run that leaves the issues untouched.
 
 ### Stopping on failure
@@ -406,6 +412,46 @@ refuses. Green roles stay off the priority line. `--any-axes` refuses
 `--strict` and `--roles-only`: the first would leave the unfinished roles out,
 the second is already covered.
 
+### Failure reports
+
+`report-main-failures` ends every run on `main`, green or red, unless the run deploys `custom_roles`. It calls `cli.meta.ci.report_failures`, which works in two steps:
+
+1. It opens an issue `CI failure: <role>` with the label `💥 ci-failure` for every role whose deploy failed, or comments on the open one. Every failed deploy is one row.
+2. It reads the rows of all open reports back and closes a report as completed once every row is proven repaired. The closing comment links the job that proves each row. While one row lacks its proof the issue stays untouched and the job log names the open rows.
+
+A row is proven by a deploy job on `main` that meets all of these:
+
+- It succeeded in a newer run than the last failure of its combination. A cancelled or skipped job proves nothing.
+- It ran the same role, variant, mode, network, mesh state and architecture.
+- It ran on the same distro when that combination failed at least twice and always on that distro. The report and the runs the job reads count for this. The same goes for the filesystem.
+
+The last rule misses a fault of one distro or filesystem that was seen only once, or on two different ones: a pass elsewhere closes the report, and the next failure opens a new one. The closing comment therefore names the distro and filesystem each row passed on.
+The vulnerability engine is not compared, because a report does not record it.
+The filesystem is the kind the matrix assigned, not the one a fallback used.
+A run is newer when its id is higher. A re-run keeps its id, so a pass of a newer run counts even if the re-run failed after it.
+A variant is gone when its number is past the last one. A new variant that took over the number of a removed one is not told apart.
+
+These reports stay open, and the job log says why:
+
+- The role or the variant no longer exists.
+- Somebody else opened the issue, or somebody reopened it.
+- The body or a comment of the reporting account does not read back as this program wrote it. A note above the first line is enough for that.
+- GitHub does not serve the comments or does not close the issue. The job goes on with the next report.
+
+Among the earlier runs only pushes to `main` count, because GitHub lists a pull request from the branch `main` of a fork under the same branch name.
+Only the body and the comments of the account named by `--author` count.
+`--history` says how many earlier runs may hold a proof. The job reads them again on every run.
+The current run costs one request per 30 jobs, an earlier one per 100. With 30 earlier runs of 124 to 247 jobs, one call costs about 75 to 110 requests.
+GitHub answers a full page of a large run with 502 now and then. That run is read again in pages of 30.
+No earlier run is read while no report is open.
+`GITHUB_TOKEN` allows 1,000 requests per hour and repository.
+
+To see what a run on `main` would do, without writing anything:
+
+```sh
+python3 -m cli.meta.ci.report_failures --run-id <id> --repo infinito-nexus/core --author "github-actions[bot]" --history 30 --dry-run
+```
+
 ## Cancellation
 
 ```mermaid
@@ -429,9 +475,10 @@ belong to the entry's group, and the entry's `cancel-in-progress` reaches them.
 one, so a run whose only live job is theirs stays outside the entry's group and
 waits for the fallback.
 
-The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on every
-matrix axis: `mode`, `network`, `distro`, `filesystem`, `apps` and `variant`.
-The workspace, agents-local and agents-saas jobs hold the same kind of group on
+The `deploy` job of `call-test-deploy.yml` holds a job-level group keyed on
+`matrix.artifact`, the name `artifact_slug` in `utils/github/variant/label.py`
+builds from every matrix axis that tells two deployments apart, so two rows of
+one run never wait for each other. The workspace, agents-local and agents-saas jobs hold the same kind of group on
 their own axes. Each key ends in a scope that the repository variable
 `CI_CONCURRENCY_SCOPE` sets: by default the pull request number, else the ref,
 so an identical deployment from another run of the same pull request or branch
@@ -464,6 +511,11 @@ flowchart TB
     branchprot["branch_protection_rule"] --> scorecard
     pushmain["push: main"] --> updatewf
     prtarget["pull_request_target: opened, reopened"] --> depclose["entry-pr-open-dependabot-close.yml"]
+    prtarget --> branchname["entry-pr-open-branch-name.yml"]
+    prready["pull_request_target: ready_for_review"] --> branchname
+    prtarget --> conflict["entry-pr-change-conflict-notice.yml"]
+    prsync["pull_request_target: synchronize"] --> conflict
+    pushmain --> conflict
     prdone["workflow_run: 🔀 Pull Request completed"] -->|"success on update/*, dependabot/*"| greenmerge["entry-pr-green-update-merge.yml"]
     prdone -->|"failure on the base-merged assertion"| basemerge["entry-pr-red-base-merge.yml"]
     basemerge -.->|"update-branch fires synchronize"| eprcagain["entry-pr-change-orchestrate.yml"]

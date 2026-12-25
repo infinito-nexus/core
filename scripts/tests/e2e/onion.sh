@@ -29,16 +29,16 @@ echo "[INFO] onion smoke: http://${ONION_HOST} via socks5://${SOCKS} (${RETRIES}
 
 attempt=1
 while [[ "${attempt}" -le "${RETRIES}" ]]; do
-	if curl --fail --silent --show-error --location \
+	if result="$(curl --fail --silent --location \
 		--socks5-hostname "${SOCKS}" \
+		--proxy-user "${RANDOM}${RANDOM}-${attempt}:circuit" \
 		--max-time 30 \
-		-o /dev/null -w '%{http_code}' \
-		"http://${ONION_HOST}/" >/tmp/onion_smoke_code 2>/tmp/onion_smoke_err; then
-		code="$(cat /tmp/onion_smoke_code)"
-		echo "[OK] ${ONION_HOST} responded (HTTP ${code}) on attempt ${attempt}"
+		-o /dev/null -w 'HTTP %{http_code} %{errormsg}' \
+		"http://${ONION_HOST}/")"; then
+		echo "[OK] ${ONION_HOST} responded (${result% }) on attempt ${attempt}"
 		exit 0
 	fi
-	echo "[WAIT] attempt ${attempt}/${RETRIES} failed ($(tail -1 /tmp/onion_smoke_err 2>/dev/null)); retrying in ${SLEEP_SECONDS}s ..."
+	echo "[WAIT] attempt ${attempt}/${RETRIES} failed (${result}); retrying in ${SLEEP_SECONDS}s ..."
 	attempt=$((attempt + 1))
 	sleep "${SLEEP_SECONDS}"
 done

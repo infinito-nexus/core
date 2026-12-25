@@ -74,6 +74,7 @@ find_matching_run() {
         [
           .[]
           | .workflow_runs[]?
+          | select(.conclusion != "skipped")
           | select(
               if $pr_head_sha != "" then
                 (.head_sha // "") == $pr_head_sha

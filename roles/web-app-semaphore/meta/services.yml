@@ -118,6 +118,15 @@ semaphore:
       - workspace-runners-4
       - workspace-runners-5
       - workspace-runners-6
+      - workspace-runners-7
+      - workspace-runners-8
+      - workspace-runners-9
+      - workspace-runners-10
+      - workspace-runners-11
+      - workspace-runners-12
+      - workspace-runners-13
+      - workspace-runners-14
+      - workspace-runners-15
       - provision
       - provision-1
       - provision-2
@@ -132,6 +141,8 @@ semaphore:
       - task-token
       - foreign-deploy
       - partners-keycloak
+      - partners-keycloak-1
+      - partners-keycloak-2
       - partners-seaweedfs
       - partners-gitea
       - partners-openbao

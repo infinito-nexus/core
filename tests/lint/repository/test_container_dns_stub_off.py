@@ -25,7 +25,10 @@ def _turns_stub_off(commands):
             continue
         target = argv[argv.index(">") + 1 :][:1]
         if (
-            any(SETTING in word for word in argv[1 : argv.index(">")])
+            any(
+                SETTING in word.replace("\\n", "\n").splitlines()
+                for word in argv[1 : argv.index(">")]
+            )
             and target
             and target[0].startswith(DROP_IN_DIR)
         ):
@@ -51,6 +54,14 @@ class TestContainerDnsStubOff(unittest.TestCase):
             _turns_stub_off(
                 shell_commands(
                     "printf '[Resolve]\\nDNSStubListener=yes\\n' >"
+                    "/etc/systemd/resolved.conf.d/x.conf\n"
+                )
+            )
+        )
+        self.assertFalse(
+            _turns_stub_off(
+                shell_commands(
+                    "printf '[Resolve]\\n#DNSStubListener=no\\n' >"
                     "/etc/systemd/resolved.conf.d/x.conf\n"
                 )
             )

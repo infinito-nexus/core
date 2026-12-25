@@ -9,6 +9,7 @@ import subprocess
 import zipfile
 from functools import partial
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -58,7 +59,7 @@ def items(gh: Gh, path: str, jq: str) -> list[dict[str, Any]]:
     Returns:
         the objects, across all pages.
     """
-    out = gh(["api", "--paginate", path, "--jq", jq]).decode("utf-8")
+    out = gh(["api", "--paginate", path, "--jq", jq])
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
@@ -68,6 +69,20 @@ def open_pull_requests(gh: Gh, repo: str, sha: str) -> list[dict[str, Any]]:
         pr
         for pr in items(gh, f"repos/{repo}/commits/{sha}/pulls?per_page=100", ".[]")
         if pr["state"] == "open" and pr["head"]["sha"] == sha
+    ]
+
+
+def pushes(gh: Gh, repo: str, branch: str) -> list[dict[str, Any]]:
+    """Every push GitHub recorded for *branch*, its deletions left out."""
+    ref = quote(f"refs/heads/{branch}")
+    return [
+        event
+        for event in items(
+            gh,
+            f"repos/{repo}/activity?ref={ref}&per_page=100",
+            ".[] | {activity_type, actor: .actor.login, after}",
+        )
+        if event["activity_type"] != "branch_deletion"
     ]
 
 

@@ -33,15 +33,18 @@ jobs:
   detect-pr-scope:
     name: 🔎 Detect PR scope
     if: >-
-      ${{ github.event.pull_request.draft == false
-          && (github.event_name == 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository)
+      ${{ (github.event_name == 'pull_request' || (github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name != github.repository))
           && (github.event.action != 'labeled' || contains(fromJSON('["🧩 Subset", "🛡️ Trusted", "🏃 Marathon"]'), github.event.label.name)) }}
     runs-on: ubuntu-26.04
+    permissions:
+      checks: read
+      contents: read
     outputs:
       scope: ${{ steps.resolve.outputs.scope }}
       run_ci_orchestrator: ${{ steps.resolve.outputs.run_ci_orchestrator }}
       fast_lane: ${{ steps.lane.outputs.fast_lane }}
       deploy: ${{ steps.resolve.outputs.deploy }}
+      part: ${{ steps.part.outputs.part }}
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -66,6 +69,17 @@ jobs:
           python3 -m cli.contributing.update.lane
           --repo "$REPOSITORY" --pr "$PR_NUMBER" --base "$BASE_BRANCH"
           --rules "$AUTO_MERGE_RULES" --output "$GITHUB_OUTPUT"
+
+      - name: ✂️ Resolve the part of the pipeline this event needs
+        id: part
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          FAST_CHECK: "ci-orchestrator / ⚡ Finish fast tests"
+        run: ./scripts/meta/resolve/pr/part.sh
 
   validation:
     name: 🧭 PR scope
@@ -127,8 +141,11 @@ jobs:
     needs:
       - detect-pr-scope
       - validation
+      - detect-affected-roles
     if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
     uses: ./.github/workflows/call-resolve-priority.yml
+    with:
+      listed: ${{ contains(github.event.pull_request.labels.*.name, '🧩 Subset') && needs.detect-affected-roles.outputs.whitelist || '' }}
 
   ci-orchestrator:
     needs:
@@ -151,8 +168,9 @@ jobs:
       priority: ${{ needs.resolve-priority.outputs.priority }}
       role_skeleton: ${{ needs.detect-role-skeleton-scope.outputs.affected == 'true' }}
       chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
-      deploy: ${{ needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
-      workspace: ${{ (needs.detect-pr-scope.outputs.fast_lane == 'true' || needs.detect-pr-scope.outputs.deploy != 'true') && 'false' || 'auto' }}
+      part: ${{ needs.detect-pr-scope.outputs.part }}
+      deploy: ${{ needs.detect-pr-scope.outputs.part != 'fast' && needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
+      workspace: ${{ (needs.detect-pr-scope.outputs.part == 'fast' || needs.detect-pr-scope.outputs.fast_lane == 'true' || needs.detect-pr-scope.outputs.deploy != 'true') && 'false' || 'auto' }}
 
   detect-agents-scope:
     name: 🤖 Detect agent changes
@@ -176,7 +194,7 @@ jobs:
   agents-local:
     name: "🤖 Agents (local)"
     needs: [detect-pr-scope, validation, detect-agents-scope]
-    if: ${{ github.event_name == 'pull_request' && needs.detect-agents-scope.outputs.affected == 'true' && needs.detect-pr-scope.outputs.fast_lane != 'true' }}
+    if: ${{ github.event_name == 'pull_request' && needs.detect-agents-scope.outputs.affected == 'true' && needs.detect-pr-scope.outputs.part != 'fast' && needs.detect-pr-scope.outputs.fast_lane != 'true' }}
     permissions:
       contents: read
       packages: read
@@ -209,9 +227,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
     runs-on: ubuntu-26.04
     outputs:
-      checkout_ref: ${{ steps.out.outputs.checkout_ref }}
       image_tag: ${{ steps.out.outputs.image_tag }}
-      trusted: ${{ contains(github.event.pull_request.labels.*.name, '🛡️ Trusted') }}
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -236,8 +252,10 @@ jobs:
       - name: 🛡️ Require the maintainer Trusted label
         shell: bash
         env:
-          TRUSTED: ${{ needs.prepare-fork-merge-ref.outputs.trusted }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/github/gate/trusted_label.sh
 
   build-ci-images-fork:
@@ -250,24 +268,22 @@ jobs:
     uses: ./.github/workflows/call-images-build-ci.yml
     with:
       distros: "arch debian ubuntu fedora centos"
-      checkout_ref: ${{ needs.prepare-fork-merge-ref.outputs.trusted == 'true' && github.event.pull_request.head.sha || needs.prepare-fork-merge-ref.outputs.checkout_ref }}
-      source_repository: ${{ needs.prepare-fork-merge-ref.outputs.trusted == 'true' && github.event.pull_request.head.repo.full_name || github.repository }}
+      checkout_ref: ${{ github.event.pull_request.head.sha }}
+      source_repository: ${{ github.event.pull_request.head.repo.full_name }}
       image_tag: ${{ needs.prepare-fork-merge-ref.outputs.image_tag }}
       concurrency_channel: pr-target-build-producer
       allow_unsafe_checkout: true
 
   images-mirror-missing-fork:
-    needs:
-      - prepare-fork-merge-ref
-      - fork-trust-gate
+    needs: fork-trust-gate
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/call-images-mirror-missing.yml
     with:
       repo_root: _pr_source
-      source_repository: ${{ github.repository }}
-      source_ref: ${{ needs.prepare-fork-merge-ref.outputs.checkout_ref }}
+      source_repository: ${{ github.event.pull_request.head.repo.full_name }}
+      source_ref: ${{ github.event.pull_request.head.sha }}
       source_path: _pr_source
       concurrency_channel: pr-target-mirror-producer
       concurrency_key: pr-${{ github.event.pull_request.number }}

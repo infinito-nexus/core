@@ -24,7 +24,21 @@ Before the full pipeline runs, CI detects the scope of the PR based on the chang
 
 - Documentation-only and agent-only PRs MUST pass a lightweight gate without running the full orchestrator.
 - All other scopes MUST run the full [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml).
-- The branch prefix MUST match the detected scope, otherwise the `validate-pr-branch-prefix` job fails.
+- The branch name MUST follow [branch.md](branch.md) and its prefix MUST match the detected scope, otherwise the `validate-pr-branch-prefix` job fails.
+
+## Draft Pull Requests 📝
+
+The `✂️ Resolve the part of the pipeline this event needs` step runs [part.sh](../../../../scripts/meta/resolve/pr/part.sh) and hands the orchestrator one of three parts:
+
+| Part | When | What runs |
+|---|---|---|
+| `fast` | the PR is a draft | security scan, lint, code tests and install test; no image, no deploy |
+| `deploy` | the PR is ready and the fast part is green on the same commit | everything but these four |
+| `all` | every other case | everything |
+
+- A green fast part ends in the check `⚡ Finish fast tests`, the other two in `🏁 Finish pipeline`. A draft that was marked ready therefore never looks proven before its deploys ran.
+- A draft MAY lag its base: the tests run on GitHub's merge of the branch with its base. A ready PR MUST contain its base commit, so the commit the fast part tested and the commit the deploys use are the same tree.
+- A draft from a fork gets the fast part without any repository secret. A fork's branch never skips the fast part, because a fork can write a check of that name itself.
 
 ## Pipeline Stages 🏗️
 
@@ -32,7 +46,7 @@ The orchestrator runs the following stages in order:
 
 ### 1. Fork Prerequisites ⏳
 
-For fork PRs, CI waits for privileged images built by the `pull_request_target` event before proceeding. That build and the mirror producer run only for a fork PR that carries the maintainer-applied `🛡️ Trusted` label; for an untrusted fork the `🛡️ Gate fork trust` job fails instead, and the waiting `pull_request` run fails fast with it. The label also switches the build source to the PR head — see [Trusted fork PRs](#trusted-fork-prs-).
+For fork PRs, CI waits for privileged images built by the `pull_request_target` event before proceeding. That build and the mirror producer run only for the commit a maintainer released with the `🛡️ Trusted` label; for every other fork commit the `🛡️ Gate fork trust` job fails instead, and the waiting `pull_request` run fails fast with it. See [Trusted fork PRs](#trusted-fork-prs-).
 
 ### 2. Security 🛡️
 
@@ -62,7 +76,7 @@ The `code-quality-gate` requires linting, code tests, and security checks to all
 
 [call-images-mirror-missing.yml](../../../../.github/workflows/call-images-mirror-missing.yml) mirrors any missing upstream images in parallel with the DNS tests so later deploy jobs pull from GHCR instead of Docker Hub, MCR, or other external registries. This shields CI from upstream rate limits, geo-blocking, and transient registry outages.
 
-Fork PRs cannot publish mirror packages directly, so their runs wait for the `pull_request_target` mirror producer before continuing. The producer runs only for trusted PRs ([🛡️ Trusted](#trusted-fork-prs-)) and is the only fork-facing job that receives the Docker Hub credentials. It checks the fork tree out with `core.symlinks=false` and refuses any symlink left in it, so the scan reads the tree's own files and nothing outside it. See [mirror.md](../image/mirror.md) for the mirroring architecture and naming convention.
+Fork PRs cannot publish mirror packages directly, so their runs wait for the `pull_request_target` mirror producer before continuing. The producer runs only for a released commit ([🛡️ Trusted](#trusted-fork-prs-)) and is the only fork-facing job that receives the Docker Hub credentials. It checks the fork tree out with `core.symlinks=false` and refuses any symlink left in it, so the scan reads the tree's own files and nothing outside it. See [mirror.md](../image/mirror.md) for the mirroring architecture and naming convention.
 
 GHCR publication uses the workflow `GITHUB_TOKEN`; optional Docker Hub secrets are used only to reduce source-side Docker Hub rate limits while mirroring. See [authentication.md](../../tools/ghcr/authentication.md).
 
@@ -78,14 +92,15 @@ The two deploy-test workflows listed in the `Infrastructure tests` table of [wor
 2. **Any other non-empty `whitelist`** (forwarded from `entry-manual-steer.yml` and similar). The explicit value MUST win over the diff and is passed through verbatim.
 3. **Diff vs `origin/main`**, applied only when the `whitelist` input is empty:
    - **Skipped paths:** `.md` and `.rst` files and everything under `tests/` outside `roles/<role>/...` neither seed a role nor widen the deploy.
-   - **Role tests:** a path under `tests/` whose first `roles/<role>/` segment names an existing role (for example `tests/unit/python/roles/<role>/...`) seeds that role instead of being skipped.
+   - **Role tests:** a path under `roles/<role>/tests/` seeds that role like any other file of it. When a pull request changes nothing but tests no deploy runs, [scope.sh](../../../../scripts/meta/resolve/pr/scope.sh) skips the deploy jobs altogether.
    - **No diff at all**, OR **any other changed path outside `roles/<role>/...`**, OR **only skipped paths**: no whitelist is set, so the full deploy across the workflow's scope runs.
    - **All remaining changed paths under `roles/<role>/...`**: the changed roles become the seed set, and the candidates are the transitive closure of those seeds expanded upwards over `dependencies` and shared services. In other words, every role whose prerequisite set as defined by [combined resolver](../../../../cli/meta/roles/applications/resolution/combined/resolver.py) contains one of the seeds is a candidate, together with the seeds themselves. The closure reads each role's services as the union of `meta/services.yml`, every `meta/variants.yml` entry, and every nested `services` demand another role makes of it, so it contains every round's closure.
    - **Includers**: a role whose task or handler files run a seed through `include_role`/`import_role` ([`role_includes`](../../../../utils/roles/invocations.py)), transitively, counts as a seed itself, because each of its rounds runs the seed's tasks. An include whose task or enclosing block requires the included role in `group_names` is skipped: it only runs where the round deploys that role anyway.
+   - **Roles without `application_id`**: no round closure can contain such a seed, so the applications that run or read it take its place ([users.py](../../../../cli/meta/roles/applications/resolution/affected/users.py)). The search follows includes, galaxy dependencies, quoted role names, `roles/<role>` paths and bare YAML values, whatever condition guards them, over other roles without `application_id` until it meets an application.
 
 Each role in that closure is then narrowed to the variants that actually reach a seed: variant `i` of a role is kept only when round `i`'s closure — walked on the same variant-merged services maps [the matrix planner](../../../../cli/administration/deploy/development/inventory/planner.py) builds its rounds from, and therefore variant-aware at every generation of the chain — contains one of the seeds. A role whose variants do not all qualify enters the whitelist as a `role#0,2` selection token, so an image bump in a provider no longer redeploys the variants that switch that provider off. This applies to every auto-derived whitelist — the weekly update PRs, Dependabot, and any other diff-driven run — because they all resolve through this one path.
 
-The reverse closure is fail-safe: any seed that is not modellable in the resolver (no `application_id`, so no round closure can contain it) MUST trigger a fall-back to a full deploy, as MUST any resolver runtime error. The closure MUST NOT silently shrink the deploy matrix on partial information. A seed role and every includer keep every variant, because the code they run changed. Every other role none of whose rounds contains a seed is left out of the whitelist, including one reached only through a `run_after` edge: `run_after` is an ordering hint the planner never follows, so no round of that role deploys the seed's change.
+The reverse closure is fail-safe: a seed without `application_id` MUST trigger a fall-back to a full deploy when code outside `roles/` names it or a role on its way to an application, or when no application reaches it, as MUST any resolver runtime error. The closure MUST NOT silently shrink the deploy matrix on partial information. A seed role and every includer keep every variant, because the code they run changed. Every other role none of whose rounds contains a seed is left out of the whitelist, including one reached only through a `run_after` edge: `run_after` is an ordering hint the planner never follows, so no round of that role deploys the seed's change.
 
 The PR-scope short-circuits in [scope.sh](../../../../scripts/meta/resolve/pr/scope.sh) (documentation-only, agent-only) still apply at the entry layer. They skip the orchestrator entirely and are independent of the diff-driven whitelist resolution above.
 
@@ -106,7 +121,7 @@ roles:
 ```
 ````
 
-With the label set, the `detect-affected-roles` job in [entry-pr-change-orchestrate.yml](../../../../.github/workflows/entry-pr-change-orchestrate.yml) calls [pr_affected_roles.sh](../../../../scripts/github/resolve/pr_affected_roles.sh), which runs the [cli.meta.ci.subset_roles](../../../../cli/meta/ci/subset_roles.py) module. The module reads the first fenced block whose YAML carries a `roles:` key (the heading text is not matched) and emits that list as the `whitelist` output, which flows into the deploy tests as precedence rung 2 above. Without the label, the diff-driven precedence applies.
+With the label set, the `detect-affected-roles` job in [entry-pr-change-orchestrate.yml](../../../../.github/workflows/entry-pr-change-orchestrate.yml) calls [pr_affected_roles.sh](../../../../scripts/github/resolve/pr_affected_roles.sh), which runs the [cli.meta.ci.subset_roles](../../../../cli/meta/ci/subset_roles.py) module. The module reads the first fenced block whose YAML carries a `roles:` key (the heading text is not matched) and emits that list as the `whitelist` output, which flows into the deploy tests as precedence rung 2 above. The priority line then holds only those changed roles that the list names. Without the label, the diff-driven precedence applies.
 
 The subset path fails the run when:
 
@@ -147,21 +162,21 @@ See [configuration.md](../../tools/github/actions/configuration.md) for all repo
 
 Fork PRs run under the `pull_request` event without write permissions. Privileged steps (image builds, package writes) run via `pull_request_target`. The fork CI waits for those privileged images before proceeding. See [pull-request.md](pull-request.md) for the contributor-facing fork workflow.
 
-For an **untrusted** fork PR the privileged `pull_request_target` jobs stop at the `🛡️ Gate fork trust` job: it fails, so neither the image build nor the mirror producer runs fork content next to the `packages: write` token, and the fork's `pull_request` run fails its prerequisite wait as soon as that run ends. The merge-ref expressions in `build-ci-images-fork` stay as a fallback only. Because `actions/checkout` otherwise refuses to fetch a PR ref under `pull_request_target`, the source checkouts set `allow-unsafe-pr-checkout: true`; the lint `tests/lint/repository/test_workflow_fork_checkout_gated.py` fails any `pull_request_target` job with such a checkout that does not need the gate.
+For an **untrusted** fork PR the privileged `pull_request_target` jobs stop at the `🛡️ Gate fork trust` job: it fails, so neither the image build nor the mirror producer runs fork content next to the `packages: write` token, and the fork's `pull_request` run fails its prerequisite wait as soon as that run ends. Because `actions/checkout` otherwise refuses to fetch a PR ref under `pull_request_target`, the source checkouts set `allow-unsafe-pr-checkout: true`; the lint `tests/lint/repository/test_workflow_fork_checkout_gated.py` fails any `pull_request_target` job with such a checkout that does not need the gate.
 
 ### Trusted fork PRs 🔓
 
-When a maintainer applies the `🛡️ Trusted` label, the fork PR is treated as deliberately released code:
+When a maintainer applies the `🛡️ Trusted` label, the commit at the head of the fork PR is treated as deliberately released code:
 
-- The privileged `pull_request_target` build switches its **build source** from the base merge ref to the **raw PR head** (`head.repo.full_name` @ `head.sha`).
+- The privileged `pull_request_target` build and the mirror producer check out that commit by its id (`head.repo.full_name` @ `head.sha`), so a push that arrives in between is not picked up.
 - The trusted mirror producer receives the Docker Hub mirror credentials; untrusted fork PRs get no privileged job at all.
 - A fork-sourced build imports the shared `buildcache-<arch>` registry cache but never exports to it, so only base-sourced builds write the cache every trusted build reads.
-- The built image **keeps the merge-SHA tag** (`ci-<merge_sha>`) so the `pull_request` orchestrator finds it unchanged — no consumer workflow has to know about the label.
+- The built image **keeps the merge-SHA tag** (`ci-<merge_sha>`) so the `pull_request` orchestrator finds it unchanged and no consumer workflow has to know about the label.
 
 Security gates:
 
-- The `🛡️ Trusted` label is the only way a fork PR reaches the privileged build and mirror. Restrict who may set the label via repository label permissions / branch protection so only maintainers can grant it. The label stays on the PR across later pushes, so review every new head before CI uses it, or remove the label first.
+- The `🛡️ Trusted` label is the only way a fork PR reaches the privileged build and mirror. Restrict who may set the label via repository label permissions / branch protection so only maintainers can grant it. Only the event that sets the label opens the gate. The label stays on the PR across later pushes but releases none of them: read the new commit, remove the label and apply it again. Set `🧩 Subset` or `🏃 Marathon` before `🛡️ Trusted`, because the run a later label starts finds the gate closed.
 - Build-orchestration scripts (`scripts/image/push.sh` and the helper checkout) always come from the base repo at `github.sha`; only the Docker build **context** (`_src`) is the fork head. `persist-credentials: false` keeps the token out of the source checkout, and `USE_NIX_TOKEN` stays disabled for fork-sourced builds.
 - Fork `pull_request` runs always receive a read-only token (GitHub-enforced); the label never grants write tokens or secrets to the untrusted event.
 
-Both events carry a `labeled` trigger, so applying the `🛡️ Trusted` label starts fresh runs that already observe it: the `pull_request_target` build switches to the PR head, and the `pull_request` run waits in `wait-fork-prereq-run` until that build has published the images — no extra push is needed. (Re-running an existing run does not pick up a new label, because GitHub replays the original event payload.) Only the labels CI reads (`🧩 Subset`, `🛡️ Trusted`, `🏃 Marathon`) start a fresh run; any other label gets a concurrency group of its own and skips every job, so it neither cancels nor restarts the running pipeline.
+Both events carry a `labeled` trigger, so applying the `🛡️ Trusted` label starts fresh runs that already observe it: the `pull_request_target` build takes the released commit, and the `pull_request` run waits in `wait-fork-prereq-run` until that build has published the images. No extra push is needed. (Re-running an existing run does not pick up a new label, because GitHub replays the original event payload.) Only the labels CI reads (`🧩 Subset`, `🛡️ Trusted`, `🏃 Marathon`) start a fresh run; any other label gets a concurrency group of its own and skips every job, so it neither cancels nor restarts the running pipeline.

@@ -14,6 +14,7 @@ set -euo pipefail
 #   INFINITO_CI_OFFSET             regular rows to skip before filling the chunks
 #   INFINITO_MODES                 'auto' or a subset of 'host compose swarm'
 #   INFINITO_WHITELIST             optional space-separated app ids to keep
+#   INPUT_WHITELIST                whitelist as a person typed it into a workflow, empty when the diff supplied it; unset outside of one
 #   INFINITO_PRIORITY              optional space-separated app ids to lead
 #   INFINITO_NETWORK               auto|clearnet|tor|multi
 #   INFINITO_DISTROS               distro pool the rows are spread over; empty: all
@@ -60,8 +61,13 @@ run_meta_cli() {
 	esac
 }
 
+named=()
+if [[ -v INPUT_WHITELIST ]]; then
+	named=(--named "${INPUT_WHITELIST}")
+fi
+
 matrix_json="$(
-	run_meta_cli -m cli.meta.ci.matrix \
+	run_meta_cli -m cli.meta.ci.matrix "${named[@]}" \
 		--index "${INFINITO_CI_CHUNK:?INFINITO_CI_CHUNK must be set to the chunk index to emit}" \
 		--sweep "${INFINITO_CI_SWEEP}" \
 		--offset "${INFINITO_CI_OFFSET}" \

@@ -152,11 +152,11 @@ flowchart TB
 
 | Guarantee | Enforced by |
 | --- | --- |
-| The `auto` alias exists and every other alias still resolves | [test_config_model_list.py](../../tests/unit/python/roles/svc-ai-litellm/templates/test_config_model_list.py), and the role's own routing probe on every deploy |
+| The `auto` alias exists and every other alias still resolves | [test_config_model_list.py](../../roles/svc-ai-litellm/tests/unit/python/templates/test_config_model_list.py), and the role's own routing probe on every deploy |
 | The callback names the file the role mounts | the same test, reading the target out of [meta/volumes.yml](../../roles/svc-ai-litellm/meta/volumes.yml) rather than repeating it |
 | A gateway with no router alias loads no hook | the same test |
 | The alias raises rather than serving a default | the same test |
-| A request whose demands exceed a model's capabilities never reaches it | [test_router_hook.py](../../tests/unit/python/roles/svc-ai-litellm/templates/test_router_hook.py), against an injected catalog |
+| A request whose demands exceed a model's capabilities never reaches it | [test_router_hook.py](../../roles/svc-ai-litellm/tests/unit/python/templates/test_router_hook.py), against an injected catalog |
 | A declaration wins over the catalog, and an uncatalogued route claims nothing | the same test |
 | The decision repeats for the same request | the same test |
 | A request stays local while a local model can serve it, switch or not | the same test, over the switch and over a prompt carrying a secret |
@@ -164,10 +164,10 @@ flowchart TB
 | Each factor carries the weight `services.yml` gives it, and a zero weight removes it | the same test, rendering the hook with the shipped weights and with a single-factor one |
 | No weighting sends a restricted request out of the cluster | the same test, weighting speed alone with the fallback switch on |
 | The shipped weights keep locality worth at least the other factors combined | the same test, reading them out of [meta/services.yml](../../roles/svc-ai-litellm/meta/services.yml) rather than repeating them |
-| A measured rate reaches `traits.speed`, and a declared one outranks it | [test_config_model_list.py](../../tests/unit/python/roles/svc-ai-litellm/templates/test_config_model_list.py) |
-| The cold first sample is discarded, one slow sample does not move the median, and an unreachable model keeps its rate | [test_measure_speed.py](../../tests/unit/python/roles/svc-ai-litellm/files/test_measure_speed.py) |
+| A measured rate reaches `traits.speed`, and a declared one outranks it | [test_config_model_list.py](../../roles/svc-ai-litellm/tests/unit/python/templates/test_config_model_list.py) |
+| The cold first sample is discarded, one slow sample does not move the median, and an unreachable model keeps its rate | [test_measure_speed.py](../../roles/svc-ai-litellm/tests/unit/python/files/test_measure_speed.py) |
 | A model that already carries a rate sends no request, and the remeasure switch sends them again | the same test |
-| An embedding model, a deprecated model and a model that denies system messages are never routed to | [test_router_hook.py](../../tests/unit/python/roles/svc-ai-litellm/templates/test_router_hook.py), against an injected catalog |
+| An embedding model, a deprecated model and a model that denies system messages are never routed to | [test_router_hook.py](../../roles/svc-ai-litellm/tests/unit/python/templates/test_router_hook.py), against an injected catalog |
 | A demanded capability must be proven, while a disqualifier needs explicit evidence | the same test, over an uncatalogued local route and a catalogued embedding one |
 | A prose deprecation value is not read as a date | the same test, modelling the catalog's `sample_spec` stub |
 | The expected bill counts the output price, and a long answer can invert the input-price order | the same test |
@@ -177,9 +177,9 @@ flowchart TB
 | An option the router never offered is refused | the same test |
 | An unreachable decider rejects rather than falling back to another one | the same test |
 | The cold first request gets the longer budget, and a single-sample run keeps its one measurement | the same test |
-| The alias is served and is not read as a route without a backend | [probe.py](../../roles/svc-ai-litellm/files/test/probe.py), run on every gateway deploy |
-| The alias routes rather than falling back, proven by the model that answers | [probe.py](../../roles/svc-ai-litellm/files/test/probe.py), on every gateway deploy that serves more than one declared window |
-| A consumer selecting `auto` receives a completion | [test-system-one-router.js](../../roles/web-app-openwebui/files/playwright/test-system-one-router.js) |
+| The alias is served and is not read as a route without a backend | [probe.py](../../roles/svc-ai-litellm/tests/e2e/cli/probe.py), run on every gateway deploy |
+| The alias routes rather than falling back, proven by the model that answers | [probe.py](../../roles/svc-ai-litellm/tests/e2e/cli/probe.py), on every gateway deploy that serves more than one declared window |
+| A consumer selecting `auto` receives a completion | [test-system-one-router.js](../../roles/web-app-openwebui/tests/e2e/playwright/test-system-one-router.js) |
 
 ## Acceptance Criteria
 

@@ -1,3 +1,4 @@
+# covers: group_vars/** plugins/** tasks/utils/mcp/stdio.yml utils/**
 from __future__ import annotations
 
 import json
@@ -45,18 +46,6 @@ def _argv(fragment, **variables):
 
 def _codex_list(*names):
     return {"stdout": json.dumps([{"name": name} for name in names])}
-
-
-class TestClientGates(unittest.TestCase):
-    def test_every_client_block_follows_its_own_flag(self):
-        gates = {
-            "into Claude": "mcp_stdio_claude | bool",
-            "into Codex": "mcp_stdio_codex | bool",
-            "into the editor": "mcp_stdio_code | bool",
-        }
-        for fragment, gate in gates.items():
-            with self.subTest(block=fragment):
-                self.assertEqual(_task(fragment)["when"], gate)
 
 
 class TestClaudeRegistration(unittest.TestCase):

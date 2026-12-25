@@ -3,6 +3,8 @@ import re
 import unittest
 from pathlib import Path
 
+from utils.tests.layout import is_static_test_path
+
 
 class TestNoApplicationsVariableUsage(unittest.TestCase):
     """
@@ -26,7 +28,9 @@ class TestNoApplicationsVariableUsage(unittest.TestCase):
                 if file.endswith(".pyc"):
                     continue
                 file_path = str(Path(root) / file)
-                if str(Path(file_path).resolve()) == str(Path(__file__).resolve()):
+                if is_static_test_path(
+                    Path(file_path).relative_to(PROJECT_ROOT).as_posix()
+                ):
                     continue
                 try:
                     with Path(file_path).open(encoding="utf-8") as f:

@@ -4,7 +4,7 @@ This page covers Playwright end-to-end test requirements, runner integration, an
 For implementation guidance when writing or updating role-local files, see
 [the `playwright.spec.js` authoring skill](../../../../agents/skills/i8-file-role-playwright-spec/SKILL.md) and
 [Agent `playwright.env.j2`](../../../../agents/skills/i8-file-role-playwright-env/SKILL.md).
-For what the `files/playwright/playwright.spec.js` of a role MUST contain, see
+For what the `tests/e2e/playwright/playwright.spec.js` of a role MUST contain, see
 [`playwright.spec.js` (role file rules)](../../artefact/files/role/playwright.specs.js.md).
 
 ## Framework 🧰
@@ -17,7 +17,7 @@ For what the `files/playwright/playwright.spec.js` of a role MUST contain, see
 ## When to Write ✍️
 
 - You MUST provide Playwright tests for every `web-*` role.
-- For when a spec MUST be added or updated (including the `javascript.js` / `style.css` trigger), see the Triggers section of [`playwright.spec.js`](../../artefact/files/role/playwright.specs.js.md#triggers-when-to-add-or-update-a-scenario-).
+- For when a spec MUST be added or updated (including the `javascript.js` / `style.css` trigger), see the Triggers section of [`playwright.spec.js`](../../artefact/files/role/playwright.specs.js.md#triggers-when-to-add-or-update-a-scenario-%EF%B8%8F).
 
 ## Role-Local Files 📁
 
@@ -25,7 +25,7 @@ Every Playwright-enabled role MUST provide exactly these two files:
 
 | File | Purpose |
 |---|---|
-| `files/playwright/playwright.spec.js` | Test scenarios executed by the Playwright runner |
+| `tests/e2e/playwright/playwright.spec.js` | Test scenarios executed by the Playwright runner |
 | `templates/playwright.env.j2` | Rendered `.env` passed to the Playwright container |
 
 `playwright.config.js` MUST remain centralized in `roles/test-e2e-playwright/files/` and `package.json` in `roles/test-e2e-playwright/templates/package.json.j2` (rendered per-deploy into the staging dir). You MUST NOT duplicate or override either per role.
@@ -45,7 +45,7 @@ The `test-e2e-playwright` role discovers Playwright-enabled roles through the pr
 
 1. stages the test project
 2. renders `.env` from `playwright.env.j2`
-3. copies `files/playwright/playwright.spec.js` into the project as `tests/playwright.spec.js`
+3. copies `tests/e2e/playwright/playwright.spec.js` into the project as `tests/playwright.spec.js`
 4. renders the central `templates/package.json.j2` and copies the central `files/playwright.config.js` into the staging dir
 5. waits until the app is reachable
 6. runs Playwright in Docker
@@ -75,6 +75,8 @@ Set the variable for the contexts you need:
 | any other value, unset, or empty | `retain-on-failure` | `only-on-failure` | `retain-on-failure` |
 
 A role that ships `templates/playwright.secrets.j2` overrides both rows: its run sets `INFINITO_PLAYWRIGHT_NO_CAPTURE=true` and mounts `/run/spec-secrets`, which alone keeps the switch on, and that turns trace, screenshot, video, the HTML report and the design gallery off and keeps `test-results` inside the container; `updateSnapshots: "none"` makes a missing snapshot fail instead of being written into the stage dir. Playwright still writes `error-context.md` and the failure snapshot there, and both go with the `--rm` container. See [Spec secrets](../../../../roles/test-e2e-playwright/README.md#spec-secrets).
+
+A role without that template can render `INFINITO_PLAYWRIGHT_NO_CAPTURE=true` in its `templates/playwright.env.j2`, which turns the same captures and reports off for the whole run. `web-app-matrix` does so while Element forces the device verification, because its specs handle a recovery key.
 
 ## File Requirements 📄
 
@@ -116,7 +118,7 @@ make replay
 ./scripts/replay.sh recordings/login.spec.ts
 ```
 
-Generated files are persisted in the local workspace (git-ignored). Copy the relevant parts into `files/playwright/playwright.spec.js` and adapt them.
+Generated files are persisted in the local workspace (git-ignored). Copy the relevant parts into `tests/e2e/playwright/playwright.spec.js` and adapt them.
 
 ## Development Procedure 📋
 

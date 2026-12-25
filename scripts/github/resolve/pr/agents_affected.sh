@@ -13,6 +13,8 @@
 #                        CLI, an AI role (a role whose meta/main.yml carries
 #                        the galaxy tag `ai`), an AI service role, an
 #                        agent-platform role or the agents bundle inventory.
+#                        A role's unit, integration, lint and external tests
+#                        do not count: no deploy reads them.
 
 set -euo pipefail
 
@@ -21,7 +23,8 @@ set -euo pipefail
 
 pattern='^(agents/|cli/agents/|roles/svc-ai-|roles/web-app-workspace/|roles/web-app-agent-fixture/|roles/dsk-agentbox/|inventories/bundles/servers/agents/)'
 
-changed="$(git diff --name-only "${BASE_SHA}" HEAD)"
+changed="$(git diff --no-renames --name-only "${BASE_SHA}" HEAD |
+	sed -E '\#^roles/[^/]+/tests/(unit|integration|lint|external)/#d')"
 
 ai_role_changed() {
 	local role meta

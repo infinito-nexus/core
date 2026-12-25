@@ -50,7 +50,7 @@ Key settings in `meta/services.yml` and `meta/server.yml`:
 
 ## Persona contract opt-outs
 
-Both authenticated Playwright personas are blocked, and both are covered by bespoke tests in `files/playwright/playwright.spec.js` instead.
+Both authenticated Playwright personas are blocked, and both are covered by bespoke tests in `tests/e2e/playwright/playwright.spec.js` instead.
 
 The `administrator` persona is blocked because Decidim's admin is a Devise account seeded by `files/ruby/ensure_admin_user.rb` and Devise signs in by e-mail address. The role's Playwright env therefore exposes `ADMIN_EMAIL` and no `ADMIN_USERNAME`, which is the variable the shared admin helper reads.
 

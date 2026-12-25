@@ -33,6 +33,12 @@ class TestReads(unittest.TestCase):
         self.assertEqual(github.items(gh, "repos/x", ".[]"), [{"a": 1}, {"a": 2}])
         gh.assert_called_once_with(["api", "--paginate", "repos/x", "--jq", ".[]"])
 
+    def test_a_line_separator_inside_a_text_does_not_split_an_object(self):
+        gh = Mock(return_value='{"body": "a\u0085b\u2028c"}\n'.encode())
+        self.assertEqual(
+            github.items(gh, "repos/x", ".[]"), [{"body": "a\u0085b\u2028c"}]
+        )
+
     def test_open_pull_requests_drop_closed_ones_and_other_heads(self):
         prs = [
             {"number": 1, "state": "open", "head": {"sha": SHA}},
@@ -42,6 +48,17 @@ class TestReads(unittest.TestCase):
         gh = Mock(return_value=lines(*prs))
         found = github.open_pull_requests(gh, REPO, SHA)
         self.assertEqual([pr["number"] for pr in found], [1])
+
+    def test_pushes_ask_for_the_quoted_branch_and_drop_deletions(self):
+        created = {"activity_type": "branch_creation", "actor": "bot", "after": SHA}
+        deleted = {"activity_type": "branch_deletion", "actor": "me", "after": "0" * 40}
+        gh = Mock(return_value=lines(created, deleted))
+        self.assertEqual(github.pushes(gh, REPO, "update/a&b"), [created])
+        path = gh.call_args.args[0][2]
+        self.assertEqual(
+            path,
+            f"repos/{REPO}/activity?ref=refs/heads/update/a%26b&per_page=100",
+        )
 
     def test_changed_paths_keep_the_old_name_of_a_rename(self):
         files = [

@@ -1,0 +1,22 @@
+---
+- name: "👥 Create, promote and disable RomM accounts after the role groups"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/rbac/sync.yml') }}"
+  vars:
+    rbac_sync_application_id: "{{ application_id }}"
+    rbac_sync_enabled: "{{ ROMM_OIDC_ENABLED | bool }}"
+    rbac_sync_mode: "{{ DEPLOYMENT_MODE }}"
+    rbac_sync_skip_unchanged: false
+    rbac_sync_roles: [administrator, editor, player]
+    rbac_sync_service_key: "{{ entity_name }}"
+    rbac_sync_service_name: ""
+    rbac_sync_container: "{{ ROMM_CONTAINER }}"
+    rbac_sync_kind: container
+    rbac_sync_user: ""
+    rbac_sync_argv: [bash, -c, "python3 {{ ROMM_ADMIN_SCRIPT | quote }} && exec python3 -"]
+    rbac_sync_script: "{{ lookup('file', role_path ~ '/files/python/rbac_sync.py') }}"
+    rbac_sync_modules: []
+    rbac_sync_env:
+      ROMM_RBAC_PROTECTED: "{{ [ROMM_ADMIN.username] | to_json }}"
+    rbac_sync_attributes: []
+    rbac_sync_members_env:
+      - { name: RBAC_MEMBERS, role: "*", field: "" }

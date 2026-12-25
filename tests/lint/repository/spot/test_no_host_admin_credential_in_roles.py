@@ -82,7 +82,7 @@ class TestNoHostAdminCredentialInRoles(unittest.TestCase):
     def test_roles_use_the_platform_administrator(self) -> None:
         findings: list[str] = []
 
-        for path in iter_non_ignored_files(extensions=_SUFFIXES):
+        for path in iter_non_ignored_files(extensions=_SUFFIXES, exclude_tests=True):
             rel = str(path).replace(f"{PROJECT_ROOT}/", "")
             if not rel.startswith("roles/") or rel.startswith(OWNER_ROLE):
                 continue

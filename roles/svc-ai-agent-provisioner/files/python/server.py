@@ -1,4 +1,4 @@
-# nocheck: mirrored-unit-test - wires the committed utils.orchestrator and utils.agents libraries to the instance-API HTTP surface and the lease reaper from the environment at import, and is exercised end to end by files/test/test.sh
+# nocheck: mirrored-unit-test - wires the committed utils.orchestrator and utils.agents libraries to the instance-API HTTP surface and the lease reaper from the environment at import, and is exercised end to end by tests/e2e/cli/test.sh
 """Deployable control-plane server for svc-ai-agent-provisioner.
 
 The server is a thin transport: every decision lives in the committed,

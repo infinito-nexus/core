@@ -1,6 +1,7 @@
 # covers: meta/distros.yml
 from __future__ import annotations
 
+import gzip
 import http.client
 import io
 import lzma
@@ -145,6 +146,14 @@ class TestArchIndexMirrorFallback(unittest.TestCase):
 
         self.assertIs(outcome.available, True, outcome.detail)
 
+    def test_an_xz_database_with_padding_is_read_from_the_first_mirror(self) -> None:
+        padded = lzma.compress(gzip.decompress(_arch_db("git")[1])) + bytes(4)
+
+        outcome, _ = _probe_arch("git", lambda _url: (200, padded))
+
+        self.assertIs(outcome.available, True, outcome.detail)
+        self.assertIn(ARCH_FIRST, outcome.detail)
+
     def test_every_mirror_failing_leaves_availability_unknown(self) -> None:
         outcome, _ = _probe_arch("git", lambda url: None)
 
@@ -172,6 +181,35 @@ class TestArchIndexMirrorFallback(unittest.TestCase):
             if _host(url) == ARCH_FIRST:
                 return status, whole[: len(whole) // 2]
             return status, whole
+
+        outcome, _ = _probe_arch("git", answer)
+
+        self.assertIs(outcome.available, True, outcome.detail)
+        self.assertIn(ARCH_SECOND, outcome.detail)
+
+    def test_a_gzip_stream_without_its_trailer_moves_the_whole_index_on(
+        self,
+    ) -> None:
+        status, whole = _arch_db("git")
+
+        def answer(url: str) -> tuple[int, bytes]:
+            if _host(url) == ARCH_FIRST:
+                return status, whole[:-8]
+            return status, whole
+
+        outcome, _ = _probe_arch("git", answer)
+
+        self.assertIs(outcome.available, True, outcome.detail)
+        self.assertIn(ARCH_SECOND, outcome.detail)
+
+    def test_a_tar_cut_at_a_member_boundary_moves_the_whole_index_on(self) -> None:
+        raw = gzip.decompress(_arch_db("bash", "git")[1])
+        cut = gzip.compress(raw[:1024])
+
+        def answer(url: str) -> tuple[int, bytes]:
+            if _host(url) == ARCH_FIRST:
+                return 200, cut
+            return _arch_db("bash", "git")
 
         outcome, _ = _probe_arch("git", answer)
 

@@ -242,10 +242,6 @@ redis:
   mem_reservation: 0.2g
   mem_limit: 0.3g
   pids_limit: 512
-# nocheck: playwright-service-flag — object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — object store; storage check needs a UI login, but Gitea's personas are blocked (PERSONA_ADMINISTRATOR_BLOCKED/PERSONA_BIBER_BLOCKED), so it has no automatable Playwright login surface
 seaweedfs:
   bond: 1

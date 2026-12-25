@@ -147,7 +147,7 @@ jitsi role stays off, unshared means MDAD raises web, prosody, jicofo and jvb
 inside the runner container and owns the client config itself. The unshared
 branch serves on `matrix_server_fqn_jitsi`, which needs a routed domain before
 it is reachable from outside the runner. Per-addon specs live under
-`files/playwright/addons/`.
+`tests/e2e/playwright/addons/`.
 
 `services.matrix.plugins.hookshot` follows the deployment of the partners its
 connection addons bind, so the bridge comes up wherever `web-app-gitlab` or
@@ -202,11 +202,12 @@ In addition to the persona and CSP specs:
 - `test-element-call.js` opens the Element home view and verifies a call-widget control surfaces when `services.matrix.conferencing.element_call=true` (skipped otherwise).
 - `test-bridge-roster.js` probes the Synapse `/_matrix/client/v3/profile/{bot}` endpoint for every enabled bridge and fails on 5xx (skipped when no bridge is enabled).
 - `test-rbac-profile.js` checks the admin flag of the administrator and of biber through the Synapse admin API, and checks that an OIDC login of biber overwrites a stale display name and has bound biber's email.
+- `test-device-verification.js` signs the administrator in on two devices with `services.element.force_verification` on and SSO off, and checks that the recovery key confirms the second one. The key lives in the memory of the run only, so every run first resets the digital identity of the administrator with the password, and a recovery key created by hand stops working. While the setting is on, `templates/playwright.env.j2` sets `INFINITO_PLAYWRIGHT_NO_CAPTURE=true`, so the run records no trace, screenshot or video that could show the key.
 - `test-login-methods.js` checks with SSO on that Element's `config.json` carries the SSO redirect and the registration default, that `#/login` lands on Keycloak, and that the administrator still signs in through the Synapse password API.
 
 ## LDAP coverage
 
-With `ldap` on and `sso` off, [`files/playwright/test-rbac-profile.js`](./files/playwright/test-rbac-profile.js) signs `biber` in through the Synapse LDAP auth provider and asserts the display name from the directory full name. The administrator persona is the Synapse administrator that [`tasks/flavor/compose/utils/stack_host_provisioning.yml`](./tasks/flavor/compose/utils/stack_host_provisioning.yml) registers natively with `register_new_matrix_user -a`. An administrator sign-in through the LDAP auth provider is a follow-up.
+With `ldap` on and `sso` off, [`tests/e2e/playwright/test-rbac-profile.js`](./tests/e2e/playwright/test-rbac-profile.js) signs `biber` in through the Synapse LDAP auth provider and asserts the display name from the directory full name. The administrator persona is the Synapse administrator that [`tasks/flavor/compose/utils/stack_host_provisioning.yml`](./tasks/flavor/compose/utils/stack_host_provisioning.yml) registers natively with `register_new_matrix_user -a`. An administrator sign-in through the LDAP auth provider is a follow-up.
 
 ## Further Resources
 

@@ -12,9 +12,9 @@
   `viewer` member is not covered by Playwright because a spec can trigger
   neither, nor by a unit test, because the repository has no SQL test harness.
   Options: a claim-to-role mapping upstream in `OIDCFinish`.
-- Add `files/playwright/test-seaweedfs.js` now that the administrator persona
+- Add `tests/e2e/playwright/test-seaweedfs.js` now that the administrator persona
   runs. The only bucket-write surface is the admin Media view; the model is
-  `roles/web-app-pixelfed/files/playwright/test-seaweedfs.js`. The
+  `roles/web-app-pixelfed/tests/e2e/playwright/test-seaweedfs.js`. The
   `# nocheck: seaweedfs-playwright` marker in `meta/services.yml` comes off with
   it.
 - The task "Apply all Listmonk settings" in `tasks/02_manager_ops.yml` reports

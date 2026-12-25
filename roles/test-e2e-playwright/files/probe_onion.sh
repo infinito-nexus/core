@@ -12,5 +12,6 @@ domain="${2:?onion domain required}"
 max_time="${3:?max time required}"
 
 code="$(curl --silent --show-error --max-time "${max_time}" --socks5-hostname "${socks}" \
+  --proxy-user "$(cat /proc/sys/kernel/random/uuid):circuit" \
   -o /dev/null -w '%{http_code}' "http://${domain}/")"
 [ "${code}" -lt 500 ]

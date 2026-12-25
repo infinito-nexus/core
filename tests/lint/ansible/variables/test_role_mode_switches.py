@@ -234,7 +234,7 @@ def declaration_findings(
 def _role_texts() -> dict[str, dict[str, str]]:
     prefix = f"{ROLES_DIR}{os.sep}"
     index: dict[str, dict[str, str]] = {}
-    for path in iter_project_files():
+    for path in iter_project_files(exclude_tests=True):
         if not path.startswith(prefix):
             continue
         role, _, relative = path[len(prefix) :].partition(os.sep)

@@ -1,3 +1,4 @@
+# covers: meta/categories.yml meta/distros.yml roles/web-app-email/vars/main.yml roles/web-app-keycloak/vars/main.yml
 from __future__ import annotations
 
 import tempfile

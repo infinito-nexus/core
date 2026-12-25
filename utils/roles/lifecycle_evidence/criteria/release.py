@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from utils.roles.lifecycle_evidence.model import Release
 
 HOTFIX_LABEL = "🚑 hotfix"
-OWN_TREES = ("tasks", "templates", "files")
+OWN_TREES = ("tasks", "templates", "files", "tests/e2e")
 
 
 def hotfix_reason(labels: list[str]) -> str | None:
@@ -31,7 +31,7 @@ def release_criterion(release: Release) -> Criterion:
 
     Returns:
         The ``release`` criterion: met when a tag holds the role and no later
-        commit to its ``tasks/``, ``templates/`` or ``files/`` is a hotfix.
+        commit to its :data:`OWN_TREES` is a hotfix.
     """
     if release.tag is None:
         return Criterion("release", FAILED, "in no tagged release yet", ())

@@ -26,6 +26,7 @@ Repository variables are set under **Settings → Secrets and variables → Acti
 | `CI_CONCURRENCY` | [call-validation.yml](../../../../../.github/workflows/call-validation.yml), [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | Deploy chunks are sized from the runner slots [default.env](../../../../../default.env) declares (`INFINITO_CI_CONCURRENCY`, 20) | The jobs the account runs at once, e.g. `500` on GitHub Enterprise; a chunk never outgrows the 256-row matrix cap. Both workflows forward it as `INFINITO_CI_CONCURRENCY`, so the batch count and every chunk's cut agree |
 | `CI_JOB_LIMIT` | [call-validation.yml](../../../../../.github/workflows/call-validation.yml), [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | No run job cap (`INFINITO_CI_JOB_LIMIT`, 0): the declared chunk blocks bound a sweep | A positive deploy-planning budget for one workflow run, forwarded as `INFINITO_CI_JOB_LIMIT`: deploy rows get what is left after the jobs the run reserves, other jobs are not stopped by it, and a value at or below the reserved jobs plus the worst entry-workflow overhead aborts deploy planning (see [slots](../../../../../.github/workflows/README.md#how-many-chunks-a-sweep-spends)); a standalone `call-test-deploy.yml` dispatch needs the same minimum |
 | `CI_CONCURRENCY_SCOPE` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml), [call-test-workspace.yml](../../../../../.github/workflows/call-test-workspace.yml), [call-test-agents-local.yml](../../../../../.github/workflows/call-test-agents-local.yml), [call-test-agents-saas.yml](../../../../../.github/workflows/call-test-agents-saas.yml) | Their job-level groups end in the pull request number, else the ref (a `pull_request_target` run's ref is always `refs/heads/main`): an identical matrix entry queues only behind a run of the same pull request or branch, others run in parallel | `repo` to serialize every identical entry across all branches, e.g. while an external budget such as a provider key's rate limit allows only one at a time |
+| `WITHDRAWN_RELEASE_TAGS` | [cron-release-highest.yml](../../../../../.github/workflows/cron-release-highest.yml), [call-release-version.yml](../../../../../.github/workflows/call-release-version.yml) | Every version tag may be released, and the highest one carries `latest` | Space-separated version tags whose images were taken back, e.g. `v1.2.3 v1.2.4`: the nightly backfill passes over them, a release of one of them fails, and `latest` belongs to the highest tag that is left |
 
 ## Provider keys: variable or secret? 🔑
 
@@ -37,7 +38,7 @@ printed by a task that echoes its own arguments.
 
 An unset key is not an error. The provider's route stays unpublished, the
 gateway serves whatever local backend the round deploys, and
-[the litellm CLI test](../../../../../roles/svc-ai-litellm/files/test/probe.py)
+[the litellm CLI test](../../../../../roles/svc-ai-litellm/tests/e2e/cli/probe.py)
 asserts the absence rather than skipping.
 
 They travel as `INFINITO_API_OPENAI_KEY`, `INFINITO_API_ANTHROPIC_KEY` and
@@ -176,8 +177,9 @@ An update PR merges itself only when all of these hold; otherwise the job prints
 
 1. Its `🔀 Pull Request` run of the `pull_request` event concluded `success`.
 2. `infinito-nexus-updater[bot]` opened it from `update/*`, or `dependabot[bot]` from `dependabot/*`, in this repository, against the default branch, not as a draft, and it carries the `⬆️ update` label.
-3. Every latest check run on its head commit completed as `success`, `skipped` or `neutral`, and every commit status is `success`. A check still running counts as not green; no later run retries the merge.
-4. Every role under `roles/<role>/` the PR changes appears in the `role` column of a `role-runtimes-*` artifact of that run. A PR that changes no role needs no artifact; a missing artifact proves nothing. A PR on the [`CI_AUTO_MERGE_RULES`](#ci_auto_merge_rules-) fast lane skips this condition.
+3. The repository's activity log names that bot as the only account that pushed to the branch, from its creation to the tested head. After a push of anybody else, an admin included, a maintainer merges the PR by hand.
+4. Every latest check run on its head commit completed as `success`, `skipped` or `neutral`, and every commit status is `success`. A check still running counts as not green; no later run retries the merge.
+5. Every role under `roles/<role>/` the PR changes appears in the `role` column of a `role-runtimes-*` artifact of that run. A PR that changes no role needs no artifact; a missing artifact proves nothing. A PR on the [`CI_AUTO_MERGE_RULES`](#ci_auto_merge_rules-) fast lane skips this condition.
 
 The merge goes through `PUT /repos/{owner}/{repo}/pulls/{number}/merge` with `merge_method=merge` and the tested head `sha`, so a commit pushed after the run makes it fail instead of merging untested code. `gh pr merge` is not used because it refuses a PR the ruleset still blocks before the server can apply the App's bypass. The token comes from the separate merge App in the `auto-merge` environment, which becomes a bypass actor of the `Main` ruleset in `pull_request` mode only once the [prerequisites](secrets.md#prerequisites-for-the-bypass-) hold; until then the merge step fails and the PR stays open for a manual merge. Setup: [secrets.md](secrets.md#merge_app_client_id-and-merge_app_private_key-).
 
@@ -242,7 +244,7 @@ The superseded-PR collector of [cron-update-gc.yml](../../../../../.github/workf
 ## `INFINITO_PLAYWRIGHT_KEEP` 🎬
 
 Controls whether Playwright keeps trace, screenshot, and video for every test or only for failing tests in the deploy-test workflow ([call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml)).
-For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-).
+For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-%EF%B8%8F).
 
 **Default behaviour (variable not set or set to any value other than `true`):**
 Artefacts are retained only when a test fails.

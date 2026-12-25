@@ -16,6 +16,8 @@ set -euo pipefail
 #
 # Required env (set by the compose-deploy recipe from `bundles=`):
 #   bundles            comma-separated bundle names
+# Optional env (set by the compose-deploy recipe from `apps=`):
+#   apps               comma-separated apps of these bundles to deploy; unset deploys all of them
 # Optional env (forwarded to apps/reinstall/selection.sh):
 #   full_cycle         false (default) | true (set by `full_cycle=`)
 #   INFINITO_DISTRO             arch|debian|ubuntu|fedora|centos
@@ -33,7 +35,7 @@ export bundles
 
 echo "=== resolving bundles: ${bundles} ==="
 
-apps="$("${PYTHON}" -m utils.inventory.bundle_apps "${bundles}")"
+apps="$("${PYTHON}" -m utils.inventory.bundle_apps "${bundles}" --only "${apps:-}")"
 export apps
 
 echo "apps        = ${apps}"

@@ -115,11 +115,8 @@ def consumes_objstore(role: str) -> bool:
     block = load_yaml_any(str(meta), default_if_missing={})
     if not isinstance(block, Mapping):
         return False
-    for engine in ("seaweedfs", "minio"):
-        entry = block.get(engine)
-        if isinstance(entry, Mapping) and entry.get("enabled") is not False:
-            return True
-    return False
+    entry = block.get("seaweedfs")
+    return isinstance(entry, Mapping) and entry.get("enabled") is not False
 
 
 APPLIES = {

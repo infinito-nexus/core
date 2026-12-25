@@ -94,9 +94,11 @@ A client-only block MUST NOT declare an `endpoint`.
 
 ## Public exposure
 
-`exposure: public` puts the endpoint on the role's own vhost, so it inherits what that vhost already provides: routing through the shared proxy, TLS from the platform certificate, `client_max_body_size` from `upload.max_size` (see [settings.md](settings.md)), and the proxy read timeout of the location it is mounted in.
+`exposure: public` puts the endpoint on the role's own vhost, so it inherits routing through the shared proxy and TLS from the platform certificate. The body size and the read timeout of its path come from the role's `meta/mcp.yml`: `limits.request_bytes` and `limits.stream_seconds`.
 
-Rate limiting is not among them. The proxy ships no `limit_req` or `limit_conn` anywhere, so a public MCP endpoint is only as protected as its own authentication and its declared `limits`. An operator exposing one to the open internet has to put a rate limiter in front of the vhost; the platform will not supply one.
+The proxy also limits how much one client address can ask of the path a public endpoint declares. [zones.conf.j2](../../../../../roles/sys-svc-proxy/templates/mcp/zones.conf.j2) gives each role its own request zone and connection zone and sets the request rate. [directives.conf.j2](../../../../../roles/sys-svc-proxy/templates/mcp/directives.conf.j2) sets the burst, which is how far a client may run ahead of that rate, and the number of requests it may have in progress at once. All three numbers are `limits.concurrent_requests` from the role's `meta/mcp.yml`: with `4`, a client gets 4 requests per second on average, may run ahead by 4 requests, and may have 4 requests in progress at once. A request beyond the burst, or beyond the number in progress, is answered with status `429`.
+
+[vhost.conf.j2](../../../../../roles/sys-svc-proxy/templates/mcp/vhost.conf.j2) includes the directives for an endpoint that is enabled, declares `exposure: public` and sits behind no SSO proxy ACL. `web-app-moodle` and `web-app-wordpress` declare `exposure: public`. Their tasks write the zones through [mcp_edge_limits.yml](../../../../../roles/sys-svc-webserver-core/tasks/utils/mcp_edge_limits.yml) before the vhost refers to them. The limits count per client address, so clients behind one address share them, all addresses together have no cap, and they replace no sign-in.
 
 Prefer `exposure: internal`. A client inside the container network reaches the endpoint without any of this.
 

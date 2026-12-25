@@ -78,6 +78,11 @@ on:
         required: false
         type: string
         default: ""
+      lifecycles:
+        description: "♻️ Lifecycle envelope for discovery (comma/space-separated)."
+        required: false
+        type: string
+        default: ""
       distros:
         description: "🐧 Distro pool the matrix spreads its rows over. Empty: every declared distro."
         required: false
@@ -151,6 +156,7 @@ jobs:
         id: discover
         shell: bash
         env:
+          INPUT_WHITELIST: ${{ inputs.whitelist }}
           INFINITO_WHITELIST: ${{ steps.resolve_wl.outputs.whitelist }}
           INFINITO_PRIORITY: ${{ inputs.priority }}
           INFINITO_MODES: ${{ inputs.modes }}
@@ -222,7 +228,7 @@ jobs:
       - name: 📦 Relocate Docker data-root onto /mnt when roomier
         if: ${{ !env.ACT }}
         shell: bash
-        run: ./scripts/github/runner/relocate_docker_dataroot.sh
+        run: ./scripts/github/runner/relocate_docker_dataroot.sh 75
 
       - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
         if: ${{ !env.ACT }}

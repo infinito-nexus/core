@@ -1,5 +1,5 @@
 <?php
-// nocheck: mirrored-unit-test - boots the SuiteCRM legacy runtime (include/entryPoint.php, BeanFactory, sugar caches) that exists only inside the app container; files/playwright/test-design.js asserts its effects on the live app
+// nocheck: mirrored-unit-test - boots the SuiteCRM legacy runtime (include/entryPoint.php, BeanFactory, sugar caches) that exists only inside the app container; tests/e2e/playwright/test-design.js asserts its effects on the live app
 
 /**
  * Converge the corporate design carriers of SuiteCRM. Fed to `php` on stdin behind one line that defines $DESIGN_PAYLOAD (Base64 of JSON).
