@@ -24,7 +24,7 @@ Before the full pipeline runs, CI detects the scope of the PR based on the chang
 
 - Documentation-only and agent-only PRs MUST pass a lightweight gate without running the full orchestrator.
 - All other scopes MUST run the full [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml).
-- The branch prefix MUST match the detected scope, otherwise the `validate-pr-branch-prefix` job fails.
+- The branch name MUST follow [branch.md](branch.md) and its prefix MUST match the detected scope, otherwise the `validate-pr-branch-prefix` job fails.
 
 ## Draft Pull Requests 📝
 
