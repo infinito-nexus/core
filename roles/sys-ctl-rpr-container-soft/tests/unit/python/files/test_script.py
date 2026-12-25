@@ -1,6 +1,8 @@
+import re
 import tempfile
 import types
 import unittest
+import unittest.mock as mock
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 
@@ -95,13 +97,9 @@ class TestRepairDockerSoft(unittest.TestCase):
         def fake_print_bash(cmd):
             cmd_log.append(cmd)
 
-            if cmd.startswith(
-                "container ps --filter label=com.docker.compose.project --filter health=unhealthy"
-            ):
+            if "--filter health=unhealthy" in cmd:
                 return ["app1-web-1", "db-1"]
-            if cmd.startswith(
-                "container ps --filter label=com.docker.compose.project --filter status=exited"
-            ):
+            if "--filter status=exited" in cmd:
                 return ["app1-worker-1"]
 
             if cmd.startswith(
@@ -248,6 +246,228 @@ class TestRepairDockerSoft(unittest.TestCase):
 
         self.assertEqual(errors, 0)
         self.assertFalse([c for c in cmd_log if c.startswith("compose ")])
+
+    def test_a_container_without_labels_is_never_described_in_full(self):
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            return []
+
+        with (
+            unittest.mock.patch.object(self.script, "print_bash", fake_print_bash),
+            self.assertRaises(RuntimeError),
+        ):
+            self.script.get_compose_project_info("app1-web-1")
+
+        self.assertTrue(cmd_log)
+        self.assertEqual([c for c in cmd_log if ".Config.Labels" not in c], [])
+
+    def repair(self, base: Path, *workdirs: str) -> tuple[int, int]:
+        """
+        Args:
+            base: the base directory handed to the script.
+            workdirs: the working directory label of each failed container.
+
+        Returns:
+            The exit code of the script and the number of its compose commands.
+        """
+        cmd_log = []
+        labels = {f"web-{number}": label for number, label in enumerate(workdirs)}
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if cmd.startswith("container ps"):
+                return list(labels) if "health=unhealthy" in cmd else []
+            if "com.docker.compose.project.working_dir" in cmd:
+                return [labels[cmd.split()[-1]]]
+            if "container inspect" in cmd:
+                return ["app1"]
+            return []
+
+        with (
+            unittest.mock.patch.object(self.script, "print_bash", fake_print_bash),
+            unittest.mock.patch.object(self.script, "log_kill"),
+        ):
+            code = self.script.main(
+                str(base),
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+            )
+        return code, len([c for c in cmd_log if c.startswith("compose ")])
+
+    def test_only_a_project_below_the_base_directory_is_restarted(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root) / "compose"
+            other = Path(root) / "compose-other"
+            nested = base / "app1" / "workspaces" / "team"
+            for directory in (nested, other):
+                directory.mkdir(parents=True)
+            for directory in (base, base / "app1", nested, other):
+                (directory / "compose.yml").write_text("services: {}\n")
+            (base / "linked").symlink_to(other)
+
+            for workdir in (base / "app1", nested):
+                with self.subTest(workdir=workdir):
+                    self.assertEqual(self.repair(base, str(workdir)), (0, 1))
+            for workdir in (
+                str(base),
+                str(other),
+                f"{base}/../compose-other",
+                str(base / "linked"),
+            ):
+                with self.subTest(workdir=workdir):
+                    self.assertEqual(self.repair(base, workdir), (0, 0))
+
+    def test_a_working_directory_in_a_symlink_loop_does_not_stop_the_next_repair(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            (base / "app1").mkdir()
+            (base / "app1" / "compose.yml").write_text("services: {}\n")
+            (base / "loop").symlink_to(base / "loop")
+            self.assertEqual(
+                self.repair(base, str(base / "loop"), str(base / "app1")), (1, 1)
+            )
+
+
+class TestCommandStatus(unittest.TestCase):
+    def test_a_command_killed_by_a_signal_is_a_failure(self):
+        script = load_script_module()
+        killed = mock.Mock(returncode=-9)
+        killed.communicate.return_value = (b"", b"")
+
+        with (
+            mock.patch.object(script.subprocess, "Popen", return_value=killed),
+            self.assertRaises(RuntimeError),
+        ):
+            script.bash("compose restart")
+
+
+class TestSwarmTask(unittest.TestCase):
+    def _repair(self, labels):
+        """
+        Args:
+            labels: the labels of the one container that exited with an error.
+
+        Returns:
+            The exit code of a repair on that node, and the compose commands
+            it ran.
+        """
+        script = load_script_module()
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if cmd.startswith("container ps"):
+                listed = set(re.findall(r"label=(\S+)", cmd)) <= set(labels)
+                if "status=exited" in cmd and listed:
+                    return ["app1_web.1.x2c\tExited (137) 12 minutes ago"]
+                return []
+            if cmd.startswith("container inspect"):
+                return [
+                    labels.get(key, "") for key in re.findall(r'Labels "(\S+)"', cmd)
+                ]
+            return []
+
+        with (
+            mock.patch.object(script, "print_bash", fake_print_bash),
+            mock.patch.object(
+                script.os.path, "isfile", lambda path: path == "/BASE/app1/compose.yml"
+            ),
+        ):
+            code = script.main(
+                "/BASE",
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+            )
+        return code, [cmd for cmd in cmd_log if cmd.startswith("compose ")]
+
+    def test_a_dead_task_of_an_image_compose_built_is_left_to_the_swarm(self):
+        code, commands = self._repair({"com.docker.compose.project": "app1"})
+
+        self.assertEqual(code, 0)
+        self.assertEqual(commands, [])
+
+    def test_a_dead_container_compose_started_is_restarted(self):
+        code, commands = self._repair(
+            {
+                "com.docker.compose.project": "app1",
+                "com.docker.compose.project.working_dir": "/BASE/app1",
+            }
+        )
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            commands, ['compose --chdir "/BASE/app1" --project "app1" restart']
+        )
+
+
+class TestPortConflict(unittest.TestCase):
+    COMPOSE = 'compose --chdir "/BASE/app1" --project "app1"'
+
+    def _repair(self, swarm_state):
+        """
+        Args:
+            swarm_state: the swarm state the engine reports for the node.
+
+        Returns:
+            The exit code of a repair that meets a port conflict, and the
+            commands it ran beside the ones that only read.
+        """
+        script = load_script_module()
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if "health=unhealthy" in cmd:
+                return ["app1-web-1"]
+            if "com.docker.compose.project.working_dir" in cmd:
+                return ["/BASE/app1"]
+            if cmd.startswith("container inspect"):
+                return ["app1"]
+            if "LocalNodeState" in cmd:
+                return [swarm_state]
+            if cmd == f"{self.COMPOSE} restart":
+                raise RuntimeError("Bind for :::80 failed: port is already allocated")
+            return []
+
+        with (
+            mock.patch.object(script, "print_bash", fake_print_bash),
+            mock.patch.object(
+                script.os.path, "isfile", lambda path: path == "/BASE/app1/compose.yml"
+            ),
+        ):
+            code = script.main(
+                "/BASE",
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+            )
+        return code, [cmd for cmd in cmd_log if not cmd.startswith("container ")]
+
+    def test_a_swarm_node_keeps_its_docker_daemon_and_reports_the_conflict(self):
+        for swarm_state in ("active", "locked"):
+            with self.subTest(swarm_state=swarm_state):
+                code, commands = self._repair(swarm_state)
+
+                self.assertEqual(code, 1)
+                self.assertEqual(commands, [f"{self.COMPOSE} restart"])
+
+    def test_a_node_outside_a_swarm_recreates_the_project_on_a_fresh_daemon(self):
+        code, commands = self._repair("inactive")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            commands,
+            [
+                f"{self.COMPOSE} restart",
+                f"{self.COMPOSE} down",
+                "systemctl restart docker",
+                f"{self.COMPOSE} up -d",
+            ],
+        )
 
 
 if __name__ == "__main__":

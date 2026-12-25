@@ -177,12 +177,13 @@ def check_data_minimisation() -> None:
         value = flag(path, key)
         check(label, value is False, f"{path} {key}={value!r}")
     if SSO_ENABLED:
-        status = public_status("POST", "/api/v1/auth/register")
-        check(
-            "the proxy refuses password self-registration",
-            status == 403,
-            f"HTTP {status}",
-        )
+        for path in ("/api/v1/auth/register", "/api/v1/auth/register/"):
+            status = public_status("POST", path)
+            check(
+                f"the proxy refuses password self-registration at {path}",
+                status == 403,
+                f"HTTP {status}",
+            )
     else:
         value = flag("/auth/config", "registration_enabled")
         check(

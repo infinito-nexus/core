@@ -8,12 +8,8 @@ from typing import TYPE_CHECKING, Any
 from yaml import YAMLError
 
 from cli.administration.roles.manifest import STATUSES
-from cli.contributing.role.repository.pin import Core, parse_core
-from cli.contributing.role.repository.render import (
-    PIN_FILE,
-    ROLES_DIR,
-    repository_name,
-)
+from cli.contributing.role.repository.pin import PIN_FILE, Core, parse_core
+from cli.contributing.role.repository.render import ROLES_DIR, repository_name
 from utils.cache.yaml import load_yaml_str
 from utils.roles.mapping import ROLE_FILE_META_MAIN
 

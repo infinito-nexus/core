@@ -139,11 +139,12 @@ CMD ["/sbin/init"]
 
 FROM toolchain AS full
 
-ARG NIX_CONFIG
-
 COPY . ${INFINITO_SRC_DIR}
 
 # hadolint ignore=SC3040
-RUN set -euo pipefail; \
-  export NIX_CONFIG="${NIX_CONFIG:-}"; \
+RUN --mount=type=secret,id=nix_config set -euo pipefail; \
+  if [ -f /run/secrets/nix_config ]; then \
+    NIX_CONFIG="$(cat /run/secrets/nix_config)"; \
+    export NIX_CONFIG; \
+  fi; \
   "${INFINITO_SRC_DIR}/scripts/docker/entry.sh" --compile -- true

@@ -264,6 +264,43 @@ def build_ldap_role_entries(applications, users, ldap, group_names=None):
     return result
 
 
+def ldap_created_member_entries(applications, users, ldap, group_names, created_dns):
+    """Return the ldap_entries entries that put new users into existing groups.
+
+    Args:
+        applications: the merged applications mapping.
+        users: mapping of user key to user record, as directory_users.
+        ldap: the LDAP variable tree.
+        group_names: inventory groups of the host.
+        created_dns: DNs of the user entries this run created.
+    """
+    created = {
+        key: user
+        for key, user in users.items()
+        if ldap_user_dn(
+            user, ldap["USER"]["ATTRIBUTES"]["ID"], ldap["DN"]["OU"]["USERS"]
+        )
+        in created_dns
+    }
+    entries = []
+    for dn, entry in build_ldap_role_entries(
+        applications, created, ldap, group_names
+    ).items():
+        attributes = {
+            "member": [
+                value for value in entry.get("member", []) if value in created_dns
+            ],
+            "memberUid": entry.get("memberUid", []),
+        }
+        attributes = {name: values for name, values in attributes.items() if values}
+        if attributes:
+            entries.append({"dn": dn, "attributes": attributes})
+    return entries
+
+
 class FilterModule:
     def filters(self):
-        return {"build_ldap_role_entries": build_ldap_role_entries}
+        return {
+            "build_ldap_role_entries": build_ldap_role_entries,
+            "ldap_created_member_entries": ldap_created_member_entries,
+        }

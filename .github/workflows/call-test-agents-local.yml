@@ -19,25 +19,33 @@ env:
 
 jobs:
   agents-local:
-    name: "🤖 Agents (${{ matrix.mode }})"
+    name: "🤖 Agents (${{ matrix.mode }}, ${{ matrix.part }})"
     runs-on: ubuntu-26.04
     timeout-minutes: 355
 
     concurrency:
-      group: "infinito-agents-local-${{ matrix.mode }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
+      group: "infinito-agents-local-${{ matrix.mode }}-${{ matrix.part }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}"
       cancel-in-progress: false
       queue: max
 
     strategy:
       fail-fast: ${{ github.event_name == 'pull_request' || github.event_name == 'pull_request_target' }}
       matrix:
-        mode: [compose]
+        include:
+          - mode: compose
+            part: tools
+            apps: "svc-db-openldap,svc-db-postgres,web-app-email,svc-ai-ollama,svc-ai-litellm,svc-ai-agent-broker,web-app-openwebui,web-app-gitea,web-app-nextcloud,web-app-zammad,web-app-workspace"
+            cli_skip: '["web-app-docs", "svc-ai-agent-broker", "svc-ai-s1"]'
+          - mode: compose
+            part: platform
+            apps: "web-app-keycloak,svc-db-openldap,svc-db-postgres,web-app-email,web-app-stalwart,svc-ai-ollama,svc-ai-litellm,svc-ai-agent-broker,svc-ai-agent-orchestrator,svc-ai-agent-provisioner,web-app-agent-fixture,web-app-openproject,web-app-matrix,web-app-weblate"
+            cli_skip: '["web-app-docs"]'
 
     env:
       INFINITO_DEPLOY_MODE: ${{ matrix.mode }}
       INIT_VARS_EXTRA: >-
         "test_e2e_playwright_skip_roles": "{{ lookup('deployment').running }}",
-        "TEST_E2E_CLI_SKIP_ROLES": ["web-app-docs"]
+        "TEST_E2E_CLI_SKIP_ROLES": ${{ matrix.cli_skip }}
 
     steps:
       - name: 🧹 Free disk space
@@ -109,12 +117,13 @@ jobs:
         shell: bash
         run: make agents-preseed
 
-      - name: 🐳 Deploy the agents bundle (compose)
+      - name: 🐳 Deploy the ${{ matrix.part }} part of the agents bundle (compose)
         timeout-minutes: 240
         shell: bash
-        run: ./scripts/tests/deploy/job/entry.sh make compose-deploy bundles=agents variant=0
+        run: ./scripts/tests/deploy/job/entry.sh make compose-deploy bundles=agents apps="${{ matrix.apps }}" variant=0
 
       - name: 🧪 Play every agent scenario (${{ matrix.mode }})
+        if: ${{ matrix.part == 'platform' }}
         timeout-minutes: 120
         shell: bash
         run: |
@@ -122,7 +131,7 @@ jobs:
           python -m cli.agents.scenarios --mode "${{ matrix.mode }}" 2>&1 | tee "/tmp/agents-verify-${{ matrix.mode }}.log"
 
       - name: 📊 Result table (id, mode, result, duration, log)
-        if: always()
+        if: ${{ always() && matrix.part == 'platform' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -142,7 +151,7 @@ jobs:
         if: ${{ always() && !env.ACT }}
         uses: actions/upload-artifact@v7
         with:
-          name: agents-verify-${{ matrix.mode }}
+          name: agents-verify-${{ matrix.mode }}-${{ matrix.part }}
           path: |
             /tmp/agents-verify-${{ matrix.mode }}.log
             /tmp/agents-scenarios/

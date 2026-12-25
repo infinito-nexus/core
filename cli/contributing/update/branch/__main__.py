@@ -153,7 +153,7 @@ def _run_update(args: argparse.Namespace) -> int:
 
 def _run_comment(args: argparse.Namespace) -> int:
     body = BODIES[args.kind].format(ref=args.base_ref, sha=args.base_sha)
-    github.upsert_comment(merge_github.run_gh, args.repo, args.pr, body)
+    github.upsert_comment(merge_github.run_gh, args.repo, args.pr, github.MARKER, body)
     print(f"#{args.pr}: {args.kind} comment written.")
     return 0
 

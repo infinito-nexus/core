@@ -7,6 +7,9 @@
     force: true
   check_mode: true
   register: bluesky_social_app_probe
+  until: bluesky_social_app_probe is succeeded
+  retries: 3
+  delay: 10
 
 - name: 🔎 Find design sources the configuration no longer wants in the checkout
   ansible.builtin.find:
@@ -32,6 +35,10 @@
     version: "{{ BLUESKY_SOCIAL_APP_REF }}"
     force: true
   register: bluesky_social_app_clone
+  until: bluesky_social_app_clone is succeeded
+  retries: 3
+  delay: 10
+  changed_when: true
   when: >-
     bluesky_social_app_probe is changed
     or (bluesky_social_app_theme_left is not skipped and bluesky_social_app_theme_left.matched > 0)

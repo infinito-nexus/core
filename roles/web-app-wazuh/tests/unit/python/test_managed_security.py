@@ -12,7 +12,7 @@ from utils.cache.yaml import load_yaml_str
 ROLE = PROJECT_ROOT / "roles" / "web-app-wazuh"
 TEMPLATES = ROLE / "templates"
 FILTER = ROLE / "filter_plugins" / "wazuh_rendered.py"
-RENDERED = ("roles_mapping.yml", "opensearch_dashboards.yml", "wazuh.yml")
+RENDERED = ("roles_mapping.yml", "opensearch_dashboards.yml")
 SINKS = {
     "WAZUH_SECURITY": {
         "admin_group": "/roles/web-app-wazuh/administrator",
@@ -20,10 +20,10 @@ SINKS = {
         "readonly_group": "/roles/web-app-wazuh/readonly-auditor",
     },
     "WAZUH_DASHBOARD": {
-        "default_route": "/app/home",
+        "default_route": "/app/wz-home",
         "api_url": "https://wazuh.manager",
         "api_port": 55000,
-        "api_username": "wazuh-wui",
+        "api_username": "wazuh-internal-client",
     },
 }
 
@@ -46,13 +46,12 @@ def _render(name: str) -> str:
         WAZUH_RBAC_ADMIN_LDAP_CN="web-app-wazuh-administrator",
         WAZUH_RBAC_ANALYST_LDAP_CN="web-app-wazuh-security-analyst",
         WAZUH_RBAC_READONLY_LDAP_CN="web-app-wazuh-readonly-auditor",
-        WAZUH_DASHBOARD_SERVICE_USERNAME="dashboard",
         WAZUH_DASHBOARD_INTERNAL_PORT=5601,
+        WAZUH_DASHBOARD_ROOT_CA="/usr/share/wazuh-dashboard/certs/root-ca.pem",
         WAZUH_INDEXER_URL="https://wazuh.indexer:9200",
         WAZUH_DESIGN_ENABLED=False,
         WAZUH_OIDC_ENABLED=False,
         WAZUH_API_HOST_ID="default",
-        WAZUH_WUI_PASSWORD="unused",
     )
 
 
@@ -75,7 +74,7 @@ class TestTheDriftReadsWhatTheTemplatesRender(unittest.TestCase):
 
     def test_a_form_whose_file_the_slurp_did_not_read_is_skipped(self) -> None:
         slurped = _slurped()
-        slurped[2] = {"item": "wazuh.yml", "failed": True}
+        slurped[1] = {"item": "opensearch_dashboards.yml", "failed": True}
         held = _filter()(slurped)
         self.assertNotIn("dashboard", held)
         self.assertEqual(SINKS["WAZUH_SECURITY"], held["security"])
@@ -84,7 +83,6 @@ class TestTheDriftReadsWhatTheTemplatesRender(unittest.TestCase):
 class TestOpenSearchLocksTheManagedSecurity(unittest.TestCase):
     def test_every_managed_role_mapping_is_reserved(self) -> None:
         mappings = load_yaml_str(_render("roles_mapping.yml"))
-        mappings.pop("_meta")
         self.assertEqual({True}, {entry["reserved"] for entry in mappings.values()})
 
 

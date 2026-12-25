@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param $1: upgrade | check | backup | target | prepare | sync | final | status | report | all, the steps of "Upgrading from 0.16" in roles/web-app-stalwart/README.md.
+# Param $1: tool | upgrade | check | backup | target | prepare | sync | final | status | report | all, the steps of "Upgrading from 0.16" in roles/web-app-stalwart/README.md.
 # Param migrate.env: the values the deploy rendered next to this script.
 set -euo pipefail
 umask 077
@@ -12,6 +12,7 @@ readonly UPGRADE_OVERRIDE="${HERE}/compose.upgrade.yml"
 readonly SOURCE_MOUNT=/migrate/source
 readonly TARGET_MOUNT=/migrate/target
 readonly STATE_MOUNT=/migrate/state
+readonly SOURCE_SERIES=v0.16
 readonly HEALTH_TIMEOUT_SECONDS=300
 
 # shellcheck source=/dev/null
@@ -58,17 +59,6 @@ migrate() {
     "$IMAGE" "$@"
 }
 
-read_series() {
-  local help banner
-  help="$(container run --rm --user 0:0 "$IMAGE" --help)"
-  banner="$(grep -m1 -E 'Stalwart v[0-9]+\.[0-9]+ deployment to v[0-9]+\.[0-9]+' <<< "$help")" \
-    || die "${IMAGE} does not name its source and target series in its --help output"
-  [[ "$banner" =~ Stalwart\ (v[0-9]+\.[0-9]+)\ deployment\ to\ (v[0-9]+\.[0-9]+) ]] \
-    || die "${IMAGE} does not name its source and target series in '${banner}'"
-  SOURCE_SERIES="${BASH_REMATCH[1]}"
-  TARGET_SERIES="${BASH_REMATCH[2]}"
-}
-
 running_image() {
   container inspect --type container --format '{{.Config.Image}}' "$STALWART_ADDRESS" \
     || die "no Stalwart container found; start the stack this host last deployed"
@@ -78,15 +68,9 @@ running_image_id() {
   container inspect --type container --format '{{.Image}}' "$STALWART_ADDRESS"
 }
 
-required_image() {
-  local current
-  current="$(running_image)"
-  echo "${current%:*}:${SOURCE_SERIES}"
-}
-
 pull_required_image_id() {
-  container pull -q "$(required_image)" > /dev/null
-  container image inspect --format '{{.Id}}' "$(required_image)"
+  container pull -q "$SOURCE_IMAGE" > /dev/null
+  container image inspect --format '{{.Id}}' "$SOURCE_IMAGE"
 }
 
 wait_healthy() {
@@ -104,38 +88,46 @@ wait_healthy() {
   die "Stalwart did not become healthy within ${HEALTH_TIMEOUT_SECONDS}s after the upgrade"
 }
 
+phase_tool() {
+  local help banner target
+  help="$(container run --rm --user 0:0 "$IMAGE" --help)"
+  banner="$(grep -m1 -oE "Stalwart .*${SOURCE_SERIES}[^0-9].*deployment to v[0-9]+" <<< "$help")" \
+    || die "${IMAGE} offers no migration of a Stalwart ${SOURCE_SERIES} deployment; its --help says: ${help}"
+  target="${banner##* }"
+  [ "$target" = "${TARGET_VERSION%%.*}" ] \
+    || die "the role deploys Stalwart ${TARGET_VERSION}, but ${IMAGE} writes ${target} stores"
+  echo "tool: ${IMAGE} migrates ${SOURCE_SERIES} stores to ${target} for Stalwart ${TARGET_VERSION}"
+}
+
 phase_upgrade() {
-  read_series
-  local current required required_id
+  phase_tool
+  local current required_id
   current="$(running_image)"
   [[ "${current##*:}" == "${SOURCE_SERIES}."* || "${current##*:}" == "${SOURCE_SERIES}" ]] \
     || die "Stalwart runs ${current}, outside the ${SOURCE_SERIES} series that ${IMAGE} migrates"
-  required="$(required_image)"
   required_id="$(pull_required_image_id)"
   if [ "$(running_image_id)" = "$required_id" ]; then
     echo "upgrade: ${current} already is the last ${SOURCE_SERIES} release"
     return 0
   fi
   if [ "$DEPLOYMENT_MODE" = "swarm" ]; then
-    container service update --image "$required" "${STALWART_SERVICE:?}"
+    container service update --image "$SOURCE_IMAGE" "${STALWART_SERVICE:?}"
   else
-    printf 'services:\n  %s:\n    image: "%s"\n' "$COMPOSE_SERVICE" "$required" > "$UPGRADE_OVERRIDE"
+    printf 'services:\n  %s:\n    image: "%s"\n' "$COMPOSE_SERVICE" "$SOURCE_IMAGE" > "$UPGRADE_OVERRIDE"
     compose --chdir "$STACK_DIR" -f "$UPGRADE_OVERRIDE" up -d "$COMPOSE_SERVICE"
   fi
   wait_healthy
-  [ "$(running_image_id)" = "$required_id" ] || die "Stalwart still runs ${current} after the upgrade to ${required}"
-  echo "upgrade: ${current} -> ${required}"
+  [ "$(running_image_id)" = "$required_id" ] || die "Stalwart still runs ${current} after the upgrade to ${SOURCE_IMAGE}"
+  echo "upgrade: ${current} -> ${SOURCE_IMAGE}"
 }
 
 phase_check() {
-  read_series
+  phase_tool
   local current required_id networks
   current="$(running_image)"
   required_id="$(pull_required_image_id)"
   [ "$(running_image_id)" = "$required_id" ] \
-    || die "Stalwart runs ${current}, not the last ${SOURCE_SERIES} release $(required_image); run the upgrade phase first"
-  [[ "$TARGET_VERSION" == "${TARGET_SERIES}."* ]] \
-    || die "the role deploys Stalwart ${TARGET_VERSION}, but ${IMAGE} writes ${TARGET_SERIES} stores"
+    || die "Stalwart runs ${current}, not the last ${SOURCE_SERIES} release ${SOURCE_IMAGE}; run the upgrade phase first"
   # shellcheck disable=SC2016
   networks="$(container inspect --type container --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$STALWART_ADDRESS")"
   [[ " ${networks} " == *" ${NETWORK} "* ]] \
@@ -143,7 +135,7 @@ phase_check() {
   ! database_exists "$DB_V016" || die "database ${DB_V016} exists, the swap ran already"
   [ "$(psql_admin "$DB" "$LAYOUT_SQL")" = "bigint" ] || die "database ${DB} holds no 0.16 store"
   [ ! -e "$MARKER" ] || die "${MARKER} marks this host as migrated; remove it only if the store really is 0.16"
-  echo "check: ${current} is the last ${SOURCE_SERIES} release on a 0.16 store in database ${DB}; ${IMAGE} writes ${TARGET_SERIES} for ${TARGET_VERSION}; network ${NETWORK}"
+  echo "check: ${current} is the last ${SOURCE_SERIES} release on a 0.16 store in database ${DB}; network ${NETWORK}"
 }
 
 phase_backup() {
@@ -240,7 +232,7 @@ hold_lock() {
 }
 
 case "${1:-}" in
-  status | report)
+  tool | status | report)
     "phase_$1"
     ;;
   upgrade | check | backup | target | prepare | sync | final | all)
@@ -248,7 +240,7 @@ case "${1:-}" in
     "phase_$1"
     ;;
   *)
-    echo "usage: $0 upgrade|check|backup|target|prepare|sync|final|status|report|all" >&2
+    echo "usage: $0 tool|upgrade|check|backup|target|prepare|sync|final|status|report|all" >&2
     exit 2
     ;;
 esac

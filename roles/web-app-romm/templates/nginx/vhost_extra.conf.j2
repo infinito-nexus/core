@@ -1,0 +1,43 @@
+{% set _picture_sources = ["'self'", 'data:', 'blob:', lookup('cdn', 'web-svc-cdn').urls.root] %}
+{% if lookup('config', application_id, 'services.matomo.enabled') | bool %}
+{% set _ = _picture_sources.append(lookup('tls', 'web-app-matomo', 'url.origin')) %}
+{% endif %}
+add_header Content-Security-Policy $csp always;
+add_header Content-Security-Policy "img-src {{ _picture_sources | join(' ') }}" always;
+add_header Content-Security-Policy $upstream_http_content_security_policy always;
+
+set $romm_embedder_policy "";
+if ($request_uri ~ "^/rom/.*/(ejs|jsdos)(\?|$)") {
+  set $romm_embedder_policy "credentialless";
+}
+add_header Cross-Origin-Embedder-Policy $romm_embedder_policy always;
+
+location = /_infinito/romm-session {
+  internal;
+  {{ lookup('proxy_pass', application_id, entity_name, 'http', tail='/api/users/me', local_port=http_port) }}
+  {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
+
+  {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
+
+  {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
+
+  proxy_pass_request_body off;
+  proxy_set_header Content-Length "";
+}
+
+{% with sso_proxy_enabled = false, proxy_lua_enabled = false, location = '^~ /assets/romm/resources/', webserver_location_extra_configuration = 'auth_request /_infinito/romm-session;' %}
+{% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+{% endwith %}
+
+{% if ROMM_OIDC_ENABLED | bool %}
+set $romm_account_call "$request_method:$uri";
+if ($romm_account_call ~ "^POST:/api/(users(/invite-link|/register)?|forgot-password|reset-password)[/\s]*$") {
+  return 403;
+}
+
+{% with sso_proxy_enabled = false, proxy_lua_enabled = false, location = '= ' ~ ROMM_OIDC_CALLBACK_PATH, webserver_location_extra_configuration = 'proxy_intercept_errors on; error_page 401 403 = @romm_refused;' %}
+{% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+{% endwith %}
+
+{% include 'roles/web-app-romm/templates/nginx/refused.conf.j2' %}
+{% endif %}

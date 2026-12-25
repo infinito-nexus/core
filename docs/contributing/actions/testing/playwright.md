@@ -17,7 +17,7 @@ For what the `tests/e2e/playwright/playwright.spec.js` of a role MUST contain, s
 ## When to Write ✍️
 
 - You MUST provide Playwright tests for every `web-*` role.
-- For when a spec MUST be added or updated (including the `javascript.js` / `style.css` trigger), see the Triggers section of [`playwright.spec.js`](../../artefact/files/role/playwright.specs.js.md#triggers-when-to-add-or-update-a-scenario-).
+- For when a spec MUST be added or updated (including the `javascript.js` / `style.css` trigger), see the Triggers section of [`playwright.spec.js`](../../artefact/files/role/playwright.specs.js.md#triggers-when-to-add-or-update-a-scenario-%EF%B8%8F).
 
 ## Role-Local Files 📁
 
@@ -75,6 +75,8 @@ Set the variable for the contexts you need:
 | any other value, unset, or empty | `retain-on-failure` | `only-on-failure` | `retain-on-failure` |
 
 A role that ships `templates/playwright.secrets.j2` overrides both rows: its run sets `INFINITO_PLAYWRIGHT_NO_CAPTURE=true` and mounts `/run/spec-secrets`, which alone keeps the switch on, and that turns trace, screenshot, video, the HTML report and the design gallery off and keeps `test-results` inside the container; `updateSnapshots: "none"` makes a missing snapshot fail instead of being written into the stage dir. Playwright still writes `error-context.md` and the failure snapshot there, and both go with the `--rm` container. See [Spec secrets](../../../../roles/test-e2e-playwright/README.md#spec-secrets).
+
+A role without that template can render `INFINITO_PLAYWRIGHT_NO_CAPTURE=true` in its `templates/playwright.env.j2`, which turns the same captures and reports off for the whole run. `web-app-matrix` does so while Element forces the device verification, because its specs handle a recovery key.
 
 ## File Requirements 📄
 

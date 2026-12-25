@@ -99,6 +99,8 @@ Each service in host vars MAY carry a `mirror_policy` field that controls how th
 | `force` | Always overwrite `image`/`version` from the mirror |
 | `skip` | Never touch this service |
 
+A service that declares `mirror_policy: skip` in `meta/services.yml` is left out of the mirror altogether: sync copies no image of it, the wait script waits for none, and `mirrors.yml` does not name it, so every deploy pulls from the upstream registry. Use it for an image that the project may run but not pass on, such as one that carries a component without a licence. The version updaters and the image scan still cover the image.
+
 ## Adding a New Mirrored Image 🆕
 
 No manual registration is needed. Images declared in a role are automatically discovered and included in the next mirror run. See [origin.md](origin.md) for the correct declaration format.

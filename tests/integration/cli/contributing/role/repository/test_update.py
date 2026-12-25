@@ -22,6 +22,13 @@ UPDATE = WORKFLOWS / "update.yml"
 RELEASE = WORKFLOWS / "release.yml"
 PIN = Path(".github", "scripts", "pin.sh")
 TAG = "v17.0.1"
+GH = """#!/usr/bin/env bash
+echo "$1 $2" >>"$GH_LOG"
+case "$1 $2" in
+"pr view") echo PR_1 ;;
+"api graphql") exit "$AUTO_MERGE" ;;
+esac
+"""
 
 
 def _yaml(path: Path):
@@ -78,6 +85,71 @@ class TestUpdateScript(RepositoryCase, unittest.TestCase):
                 _yaml(root / "infinito.yml")["core"],
             ),
         )
+
+
+class TestUpdatePullRequest(RepositoryCase, unittest.TestCase):
+    def _git(self, folder: Path, *args: str) -> str:
+        done = subprocess.run(
+            ["git", *args],
+            cwd=folder,
+            env=self.env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return done.stdout
+
+    def _update(self, auto_merge: int) -> int:
+        root = self.render(manifest(SYSTEM_SERVICE))
+        core, self.origin, tools = (
+            root.parent / name for name in ("core", "origin", "tools")
+        )
+        for folder in (core, self.origin, tools):
+            folder.mkdir()
+        gh = tools / "gh"
+        gh.write_text(GH, encoding="utf-8")
+        gh.chmod(0o755)
+        self.log = tools / "log"
+        self.env = {
+            **os.environ,
+            "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+            "GH_TOKEN": "unused",
+            "GH_LOG": str(self.log),
+            "AUTO_MERGE": str(auto_merge),
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"url.file://{core}.insteadOf",
+            "GIT_CONFIG_VALUE_0": SYSTEM_SERVICE["core"]["repository"],
+            **dict.fromkeys(("GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"), "test"),
+            **dict.fromkeys(("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"), "test@test"),
+        }
+        self._git(core, "init")
+        self._git(core, "commit", "--allow-empty", "-m", "release")
+        self._git(core, "tag", TAG)
+        self._git(self.origin, "init", "--bare")
+        self._git(root, "init")
+        self._git(root, "add", ".")
+        self._git(root, "commit", "-m", "role")
+        self._git(root, "remote", "add", "origin", str(self.origin))
+        script = root / PIN.with_name("update.sh")
+        return subprocess.run(
+            ["bash", str(script)], env=self.env, check=False, capture_output=True
+        ).returncode
+
+    def _assert_asked_only(self) -> None:
+        self.assertIn(f"update/infinito-{TAG}", self._git(self.origin, "branch"))
+        self.assertEqual(
+            ["pr create", "pr view", "api graphql"],
+            read_text(str(self.log)).split("\n")[:-1],
+        )
+
+    def test_a_new_release_opens_a_pull_request_that_merges_itself_later(self):
+        self.assertEqual(self._update(auto_merge=0), 0)
+        self._assert_asked_only()
+
+    def test_a_refused_auto_merge_is_red_and_merges_nothing(self):
+        self.assertEqual(self._update(auto_merge=1), 1)
+        self._assert_asked_only()
 
 
 if __name__ == "__main__":

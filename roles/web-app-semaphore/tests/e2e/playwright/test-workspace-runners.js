@@ -166,13 +166,13 @@ const EGRESS_SCRIPT = [
   '  target="${rest#*=}"',
   '  target="${target//GATEWAY/${gateway}}"',
   '  if [ "${via}" = proxy ]; then',
-  "    code=\"$(curl -s -o /dev/null -w '%{http_connect}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" --proxytunnel \"telnet://${target}\" </dev/null 2>/dev/null)\"",
+  "    code=\"$(curl -s -o /dev/null -w '%{http_connect}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" --proxytunnel \"http://${target}\" </dev/null 2>/dev/null)\"",
   "    rc=$? expected=200",
   '  elif [ "${via}" = forward ]; then',
   "    code=\"$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 10 --proxy \"http://${EGRESS_PROXY:-unset}\" \"http://${target}/v1/sys/health?standbyok=true\" </dev/null 2>/dev/null)\"",
   "    rc=$? expected=200",
   "  else",
-  "    code=\"$(curl -s -o /dev/null -w '%{num_connects}' --connect-timeout 5 --max-time 5 --noproxy '*' \"telnet://${target}\" </dev/null 2>/dev/null)\"",
+  "    code=\"$(curl -s -o /dev/null -w '%{num_connects}' --connect-timeout 5 --max-time 5 --noproxy '*' \"http://${target}\" </dev/null 2>/dev/null)\"",
   "    expected=1",
   "  fi",
   '  if [ "${code}" = "${expected}" ]; then verdict=allowed; else verdict=refused; fi',
@@ -226,9 +226,9 @@ const ISOLATION_SCRIPT = [
   'verdict read-other "${code}" 200',
   "code=\"$(curl -s -o /dev/null -w '%{http_code}' \"${proxy[@]}\" --max-time 20 \"${other_state}\" 2>/dev/null)\"",
   'verdict state-other "${code}" 200',
-  "code=\"$(curl -s -o /dev/null -w '%{http_connect}' --connect-timeout 10 --max-time 10 \"${proxy[@]}\" --proxytunnel \"telnet://${other_runner}:80\" </dev/null 2>/dev/null)\"",
+  "code=\"$(curl -s -o /dev/null -w '%{http_connect}' --connect-timeout 10 --max-time 10 \"${proxy[@]}\" --proxytunnel \"http://${other_runner}:80\" </dev/null 2>/dev/null)\"",
   'verdict runner-other-proxy "${code}" 200',
-  "code=\"$(curl -s -o /dev/null -w '%{num_connects}' --connect-timeout 5 --max-time 5 --noproxy '*' \"telnet://${other_runner}:80\" </dev/null 2>/dev/null)\"",
+  "code=\"$(curl -s -o /dev/null -w '%{num_connects}' --connect-timeout 5 --max-time 5 --noproxy '*' \"http://${other_runner}:80\" </dev/null 2>/dev/null)\"",
   'verdict runner-other-direct "${code}" 1',
   "curl -s -o /dev/null \"${proxy[@]}\" \"${tls[@]}\" --max-time 20 -X POST -H @- \"${origin}/v1/auth/token/revoke-self\" <<<\"X-Vault-Token: ${token}\" 2>/dev/null || true",
   ...TWIN_FUNCTIONS,
@@ -1330,7 +1330,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a second apply changes nothing", async ({ page }) => {
-      requireWorkspaces("6");
+      requireWorkspaces("13");
       test.setTimeout(resolveTimeout(BASE_MS + RUNNER_ONLINE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1361,7 +1361,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a stopped destroy finishes when run again", async ({ page }) => {
-      requireWorkspaces("1");
+      requireWorkspaces("7");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1515,7 +1515,7 @@ exports.register = function (shared) {
     });
 
     test("workspace isolation: a task of one workspace reads nothing of another", async ({ browser }) => {
-      requireWorkspaces("2");
+      requireWorkspaces("10");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * PROBE_TASK_MS));
       const state = new URL(requireDotenvValue(process.env.PROVISION_STATE_ENDPOINT, "PROVISION_STATE_ENDPOINT")).origin;
       const tokenFile = requireDotenvValue(process.env.SEMAPHORE_RUNNER_TOKEN_FILE, "SEMAPHORE_RUNNER_TOKEN_FILE");
@@ -1580,7 +1580,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: no vault password and no vault block", async ({ browser }) => {
-      requireWorkspaces("2");
+      requireWorkspaces("8");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1603,7 +1603,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: SSH key and host keys come from OpenBao", async ({ browser }) => {
-      requireWorkspaces("2");
+      requireWorkspaces("9");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1660,7 +1660,7 @@ exports.register = function (shared) {
     });
 
     test("members: a new member holds the role at the first login", async ({ page, browser }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("14");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1888,7 +1888,7 @@ exports.register = function (shared) {
     });
 
     test("members: a retried remove finishes", async ({ page }) => {
-      requireWorkspaces("5");
+      requireWorkspaces("15");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 6 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1943,7 +1943,7 @@ exports.register = function (shared) {
     });
 
     test("inventory commit: a task runs exactly the given commit", async ({ page }) => {
-      requireWorkspaces("4");
+      requireWorkspaces("11");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const address = privateTargetAddress();
       await signIn(page);
@@ -2122,7 +2122,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: no admin token outlives its task", async ({ page }) => {
-      requireWorkspaces("4");
+      requireWorkspaces("11");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2159,7 +2159,7 @@ exports.register = function (shared) {
     });
 
     test("workspace roles: a task runner runs templates and changes nothing", async ({ page, browser }) => {
-      requireWorkspaces("4");
+      requireWorkspaces("12");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + PROBE_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);

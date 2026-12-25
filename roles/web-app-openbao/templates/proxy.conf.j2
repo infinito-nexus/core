@@ -18,7 +18,7 @@ server
 
   {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
 
-  location = /v1/sys/metrics {
+  location ^~ /v1/sys/metrics {
     deny all;
   }
 

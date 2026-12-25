@@ -111,10 +111,49 @@ web-app-example:
 - `url`, `version` and `path` follow the inventory `source` above, with two limits: `url` MUST be the `https` URL of a public repository without credentials, and `version` MUST be a release tag `vX.Y.Z` or `X.Y.Z`. A moving tag such as `latest`, a prerelease, a branch and a commit are refused. A private role, and every role that needs SSH, stays in the inventory.
 - `commit` is the full 40-hex commit the tag resolves to; an annotated tag counts by the commit it peels to. A tag that resolves to another commit stops the pull with a message naming the role and both commits, like `pip --hash`.
 - `infinito` names the core release tag and commit the role was verified against, `license` an SPDX id of [licenses.yml](../../meta/licenses.yml), `status` one of `verified`, `incompatible` and `deprecated`, and `verified` the verify run, its date and the sha256 of its job list.
-- `bundled: true` makes every core checkout pull the role, so its tests and service providers are always loaded. `bundled: false` lists it without pulling it; an inventory opts in by naming the role as a group a host joins, without `applications.<role>.custom` and `source`, and the pull then fetches exactly the registry's repository and commit, verified like a bundled role.
+- `bundled: true` makes every core checkout pull the role, so its tests and service providers are always loaded. `bundled: false` lists it without pulling it; an inventory opts in by naming the role as a group a host joins, without `applications.<role>.custom` and `source`, and the pull then fetches exactly the registry's repository and commit, verified like a bundled role, unless the inventory runs [a fork of it](#run-your-own-fork-of-an-official-role-).
 - Every field is required; an entry with the deprecated `web-app-cst-` prefix needs only `url`, `version`, `commit` and `path` and is always pulled.
-- A listed role needs neither `custom: true` nor a `source` in the inventory. `custom: true` or a `source` on a listed name stops the pull, because the registry wins over an inventory role; declare the plain name to use the pinned official role. Only a deprecated `web-app-cst-` entry still accepts an inventory `source` as an override of its pin.
+- A listed role needs neither `custom: true` nor a `source` in the inventory. `custom: true` or a `source` on a listed name stops the pull, because the registry wins over an inventory role; declare the plain name to use the pinned official role, or [run your own fork of it](#run-your-own-fork-of-an-official-role-). Only a deprecated `web-app-cst-` entry still accepts an inventory `source` as an override of its pin.
 - The `update-custom-roles` job of [cron-update.yml](../../.github/workflows/cron-update.yml) runs `python -m cli.contributing.update.custom_roles` and opens a PR that moves each pin to the newest release tag of its repository and its commit.
+
+### Run Your Own Fork of an Official Role 🍴
+
+An inventory MAY run a role the registry lists from a fork, for example while a change waits for the original to take it:
+
+```yaml
+applications:
+  web-app-example:
+    fork:
+      url: https://github.com/<account>/i8-role-example.git
+      version: v1.1.0
+```
+
+- The entry MUST lie under a top-level `applications` in a `*.yml` file of `group_vars` or `host_vars`, like the one of a private role.
+  The pull overlooks an entry in a file with another suffix or under `vars` of the inventory file, and places the pinned original without a message.
+- `url` follows the `source` above.
+  During development an absolute local directory MAY stand in for it, without `version`.
+- `version` MUST be a release tag `vX.Y.Z` or `X.Y.Z`, or a full 40-hex commit.
+  Any other tag, for example `v1.1.0-rc.1`, is refused; name its commit instead.
+  Core pins no commit for a fork, so a release tag its owner moves brings the new code with the next inventory pull; a full commit rules that out.
+- `fork` takes no `path`, because the role stays in the directory the registry entry names.
+- `fork` stands alone: it MUST NOT share the role with `custom: true` or a `source`.
+- A role the registry lists with `bundled: false` still needs a host in its group.
+- A role inside core and a private role cannot be forked this way, and the pull stops before it fetches anything.
+  Change a role inside core in a fork of core, and point the `source` of a private role at your repository.
+
+Core has neither pinned nor verified the fork, so you answer for its code yourself.
+One checkout holds one copy of a role: a `fork` in the `host_vars` of one host applies to every host the checkout deploys.
+
+The pull prints one line per fork with its commit and the pin it stands in for, and `infinito administration roles list` shows that pin in the column `FORK OF`.
+It warns, and goes on, when the `infinito.yml` of the fork names another core release than the one that runs, or none.
+
+To go back, delete the `fork` entry and pull with the inventory again, or deploy; the pinned original replaces the fork, even a newer one.
+`make roles-pull` without `inventory` keeps the fork, and so do `make test` and `make lint`; each of them warns that its checks read the fork.
+Run `make roles-clean` and then `make roles-pull` to check the pinned original.
+For a role with `bundled: false` those two only remove the fork; delete the entry and pull with the inventory to get the original.
+
+To offer the change to the original, open a pull request from your fork to the repository the registry entry names in `url`.
+Once its maintainers release the change and the registry pins that release, update core and delete the `fork` entry.
 
 ### Pull 🔄
 

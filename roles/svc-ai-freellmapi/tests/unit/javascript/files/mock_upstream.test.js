@@ -88,6 +88,31 @@ test("a pinned tool_choice is called; a tool result or tool_choice none yields t
   );
 });
 
+test("without a pinned tool_choice the stub calls a tool it needs no invented arguments for", () => {
+  const lookup = {
+    type: "function",
+    function: { name: "get_item", parameters: { type: "object", properties: { item: { type: "string" } }, required: ["item"] } },
+  };
+  const list = { type: "function", function: { name: "list_items", parameters: { type: "object", properties: {} } } };
+  const call = mock.toolCall({ tools: [lookup, list], messages: [ASK] });
+  assert.equal(call.function.name, "list_items");
+  assert.deepEqual(JSON.parse(call.function.arguments), {});
+  assert.equal(mock.toolCall({ tools: [lookup], messages: [ASK] }).function.name, "get_item");
+});
+
+test("a tool with optional properties only counts as one without arguments, unless it is pinned", () => {
+  const lookup = {
+    type: "function",
+    function: { name: "get_item", parameters: { type: "object", properties: { item: { type: "string" } }, required: ["item"] } },
+  };
+  const paged = { type: "function", function: { name: "list_items", parameters: { type: "object", properties: { limit: { type: "integer" } } } } };
+  const call = mock.toolCall({ tools: [lookup, paged], messages: [ASK] });
+  assert.equal(call.function.name, "list_items");
+  assert.deepEqual(JSON.parse(call.function.arguments), {});
+  const pinned = mock.toolCall({ tools: [lookup, paged], tool_choice: { type: "function", function: { name: "list_items" } }, messages: [ASK] });
+  assert.deepEqual(JSON.parse(pinned.function.arguments), { limit: 0 });
+});
+
 test("the chat tool round trip the LiteLLM protocol validation drives", async () => {
   await withServer(async (base) => {
     const body = { model: MODEL, messages: [ASK], tools: [PROBE], tool_choice: { type: "function", function: { name: "infinito_probe" } } };

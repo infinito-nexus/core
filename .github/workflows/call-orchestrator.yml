@@ -587,11 +587,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.0
-      - name: 🐞 Open or append issues for failed roles
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      - name: 🐞 Report failed roles and settle repaired reports
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 -m cli.meta.ci.report_failures --run-id "${{ github.run_id }}" --repo "${{ github.repository }}"
+        run: python3 -m cli.meta.ci.report_failures --run-id "${{ github.run_id }}" --repo "${{ github.repository }}" --author "github-actions[bot]" --history 30
       - name: "📥 Load the GHCR mirror prefix SPOT into job env"
         if: ${{ !cancelled() }}
         run: grep '^INFINITO_GHCR_MIRROR_PREFIX=' default.env >> "$GITHUB_ENV"

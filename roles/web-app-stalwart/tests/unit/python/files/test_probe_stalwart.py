@@ -250,6 +250,104 @@ class TestRoutingForward(unittest.TestCase):
         )
 
 
+class TestRoutingOutside(unittest.TestCase):
+    COPY = "team@outside.test"
+
+    def setUp(self):
+        self.copies = [self.COPY]
+        self.login_error = None
+
+    def _mail(self, subject, content_type, recipient):
+        return (
+            f"Subject: {subject}\r\nContent-Type: {content_type}\r\n\r\n{recipient}"
+        ).encode()
+
+    def _routing(self, queue, mails):
+        """
+        Args:
+            queue: creation time and recipients of each message in the queue.
+            mails: the messages in the mailbox of the sender.
+
+        Returns:
+            The exit code of the check and what it wrote to stderr.
+        """
+        alias = {
+            "address": f"team@{_DOMAIN}",
+            "local": True,
+            "destinations": self.copies,
+        }
+        entries = [
+            {"createdAt": created, "recipients": recipients}
+            for created, recipients in queue
+        ]
+        imap = mock.Mock()
+        imap.select.return_value = ("OK", [])
+        imap.search.return_value = (
+            "OK",
+            [b" ".join(b"%d" % number for number in range(len(mails)))],
+        )
+        imap.fetch.side_effect = lambda number, _: ("OK", [(b"", mails[int(number)])])
+        env = {
+            **_ROUTING_ENV,
+            "STALWART_ALIASES_JSON": json.dumps([alias]),
+            "STALWART_FORWARDS_JSON": "[]",
+        }
+        err = io.StringIO()
+        with (
+            mock.patch.dict(_M.os.environ, env),
+            mock.patch.object(_M.time, "sleep"),
+            mock.patch.object(_M.smtplib, "SMTP", _Stalwart122().session),
+            mock.patch.object(_M, "jmap", return_value=entries),
+            mock.patch.object(
+                _M, "login", return_value=imap, side_effect=self.login_error
+            ),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(err),
+        ):
+            return _M.routing(), err.getvalue()
+
+    def test_a_queued_copy_counts_as_sent_and_prints_no_state(self):
+        queue = [("2100-01-01T00:00:00Z", {self.COPY: "scheduled"})]
+        self.assertEqual(self._routing(queue, []), (0, ""))
+
+    def test_a_missing_copy_shows_only_mail_about_its_destination(self):
+        report = "multipart/report; report-type=delivery-status"
+        foreign = f"other{self.COPY}"
+        result, err = self._routing(
+            [
+                ("2000-01-01T00:00:00Z", {self.COPY: "retried"}),
+                ("2100-01-01T00:00:00Z", {"else@outside.test": "scheduled"}),
+                ("2100-01-01T00:00:00Z", {foreign: "scheduled"}),
+            ],
+            [
+                self._mail("Failed to deliver", report, self.COPY),
+                self._mail("Foreign report", report, foreign),
+                self._mail("Private words", "text/plain", self.COPY),
+            ],
+        )
+
+        self.assertEqual(result, 1)
+        self.assertIn('{"team@outside.test": "retried"}', err)
+        self.assertIn("Failed to deliver", err)
+        self.assertNotIn("else@outside.test", err)
+        self.assertNotIn(foreign, err)
+        self.assertNotIn("Foreign report", err)
+        self.assertNotIn("Private words", err)
+
+    def test_a_mailbox_that_stays_away_still_names_every_missing_copy(self):
+        self.copies = [self.COPY, "second@outside.test"]
+        self.login_error = ConnectionRefusedError("refused")
+        result, err = self._routing([], [])
+
+        self.assertEqual(result, 1)
+        for copy in self.copies:
+            with self.subTest(copy=copy):
+                self.assertIn(
+                    f"{copy}: no evidence, ConnectionRefusedError: refused",
+                    err.splitlines(),
+                )
+
+
 class TestHttp(unittest.TestCase):
     def setUp(self):
         patcher = mock.patch.dict(_M.os.environ, _ENV)
@@ -287,6 +385,54 @@ class TestHttp(unittest.TestCase):
 
     def test_a_hung_exec_is_a_transport_error_the_poll_retries(self):
         self.assertTrue(issubclass(subprocess.TimeoutExpired, _M.TRANSIENT_ERRORS))
+
+
+class TestRecovery(unittest.TestCase):
+    KEYCLOAK = "https://auth.example.org/realms/main"
+
+    def _recover(self, heals):
+        """Run the probe against a stand-in Stalwart.
+
+        Args:
+            heals: whether the health check reloads once the issuer is right.
+
+        Returns:
+            The exit code and the issuer the directory names afterwards.
+        """
+        state = {"issuer": self.KEYCLOAK, "loaded": self.KEYCLOAK}
+
+        def call(_using, method, arguments, _act_as):
+            if method == "x:Directory/get":
+                return {"list": [{"id": "b", "issuerUrl": state["issuer"]}]}
+            if method == "x:Directory/set":
+                state["issuer"] = arguments["update"]["b"]["issuerUrl"]
+                return {"updated": {"b": None}}
+            state["loaded"] = state["issuer"]
+            return {}
+
+        def http(*_args):
+            if heals and state["issuer"] == self.KEYCLOAK:
+                state["loaded"] = self.KEYCLOAK
+            missed = state["loaded"] != self.KEYCLOAK
+            page = "/login" if missed else f"{self.KEYCLOAK}/auth"
+            return {"authorization_endpoint": page}
+
+        env = {"MAIL_DOMAIN": _DOMAIN, "STALWART_OIDC_ISSUER": self.KEYCLOAK}
+        with (
+            mock.patch.dict(_M.os.environ, env),
+            mock.patch.object(_M.time, "sleep"),
+            mock.patch.object(_M, "call", call),
+            mock.patch.object(_M, "http", http),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            return _M.recovery(), state["issuer"]
+
+    def test_a_health_check_that_reloads_passes(self):
+        self.assertEqual(self._recover(heals=True), (0, self.KEYCLOAK))
+
+    def test_a_stalwart_that_stays_on_its_own_page_fails_and_keeps_its_issuer(self):
+        self.assertEqual(self._recover(heals=False), (1, self.KEYCLOAK))
 
 
 class TestCliPlacement(unittest.TestCase):

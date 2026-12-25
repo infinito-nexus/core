@@ -9,7 +9,7 @@ For the env contract see the [`playwright.env.j2` skill](../../../../../agents/s
 ## File placement 📁
 
 - The spec MUST be at `roles/<role>/tests/e2e/playwright/playwright.spec.js`. The role-relative path is the SPOT constant `ROLE_FILE_PLAYWRIGHT_SPEC` in [mapping.py](../../../../../utils/roles/mapping.py); registered as optional on `ROLE_TYPE_APPLICATION`, disallowed elsewhere.
-- Companion `.js` helpers (role-local utility modules, like `web-app-dashboard/tests/e2e/playwright/dashboard-card-flow.js`) MAY live next to the spec under the same `tests/e2e/playwright/` directory. The runner (`roles/test-e2e-playwright/tasks/02_run_one.yml`) globs every `*.js` in that directory and stages them into the same `tests/` tree, so the spec can `require("./<helper>")` without any further wiring.
+- Companion `.js` helpers (role-local utility modules, like `web-svc-logout/tests/e2e/playwright/logout-flow.js`) MAY live next to the spec under the same `tests/e2e/playwright/` directory. The runner (`roles/test-e2e-playwright/tasks/02_run_one.yml`) globs every `*.js` in that directory and stages them into the same `tests/` tree, so the spec can `require("./<helper>")` without any further wiring.
 - Each scenario MUST live in its own `test-*.js` module (e.g. `test-login-oidc.js`, `test-seaweedfs.js`). `playwright.spec.js` is the thin aggregator that `require()`s every scenario module, keeping each case atomic and individually inspectable. The runner globs every `*.js`, so no extra wiring is needed.
 - Binary fixtures (sample images, videos, …) MUST live under `roles/<role>/tests/e2e/playwright/fixtures/`. The `*.js` glob does not ship binaries or subdirectories, so the runner stages the whole `fixtures/` directory next to the tests; specs load a fixture via `path.join(__dirname, "fixtures", "<name>")`.
 - `playwright.config.js` and `package.json` are central, NOT per-role. See [Playwright Tests → Role-Local Files](../../../actions/testing/playwright.md#role-local-files-).
@@ -64,7 +64,8 @@ Documentation MUST be brought into alignment, not the other way around.
 
 Cross-service probes (biber denied at prometheus, biber denied at matomo, dashboard tile reachability) are NOT part of the per-role biber persona.
 They live in the provider's own spec (`web-app-{prometheus,matomo,dashboard}/tests/e2e/playwright/playwright.spec.js`), parameterised once over the provider's `<NAME>_TARGET_ROLES_JSON` manifest.
-For the dashboard, the parameterised scenario delegates to `web-app-dashboard/tests/e2e/playwright/dashboard-card-flow.js::runDashboardCardScenario(page, context, target)`, which owns the tile visibility / iframe-embed / "Tab" pop-out assertions in one SPOT.
+For the dashboard, `web-app-dashboard/tests/e2e/playwright/test-tile-reachability.js` holds the parameterised scenario and owns the tile visibility / iframe-embed / page-loads-in-the-iframe / "Tab" pop-out assertions in one SPOT.
+Its sibling `test-menu-frames.js` opens every other page the dashboard links into its iframe, such as the imprint, and fails on each one the browser refuses to frame.
 
 ### `administrator`: single-app authenticated journey
 
@@ -85,7 +86,7 @@ For the dashboard, the parameterised scenario delegates to `web-app-dashboard/te
 ```
 
 Cross-service probes are NOT part of the per-role administrator persona.
-Dashboard tile reachability is owned by `web-app-dashboard/tests/e2e/playwright/playwright.spec.js`, which delegates the per-target body to the `runDashboardCardScenario` helper in `dashboard-card-flow.js` (tile visible → click loads in `#main iframe` → header "Tab" button pops the embed into a fresh browser tab). That helper is the SPOT for dashboard-tile mechanics; consumer specs MUST NOT reimplement any of those assertions.
+Dashboard tile reachability is owned by `web-app-dashboard/tests/e2e/playwright/test-tile-reachability.js` (tile visible → click embeds the app in `#main iframe` → the page loads there → header "Tab" button pops the embed into a fresh browser tab). That module is the SPOT for dashboard-tile mechanics; consumer specs MUST NOT reimplement any of those assertions.
 Prometheus admin-reach and scrape parity are owned by `web-app-prometheus/tests/e2e/playwright/playwright.spec.js`.
 Matomo admin-reach and tracker presence are owned by `web-app-matomo/tests/e2e/playwright/playwright.spec.js`.
 Each provider parameterises the assertion over its `<NAME>_TARGET_ROLES_JSON` manifest.
@@ -234,7 +235,7 @@ Non-exhaustive; new services inherit the same shape (real end-to-end check that 
 
 | Service | Assertion at the gate |
 | --- | --- |
-| `dashboard` | The consumer role's spec does NOT exercise the dashboard tile. `web-app-dashboard/tests/e2e/playwright/playwright.spec.js` parameterises one tile-reachability test per consumer over `DASHBOARD_TARGET_ROLES_JSON` and delegates the body to `runDashboardCardScenario(page, context, target)` from the sibling `dashboard-card-flow.js` SPOT (tile visibility, click → `#main iframe` embed, header "Tab" button → new browser tab). Consumer specs MUST NOT reimplement any tile / iframe / tab assertions. |
+| `dashboard` | The consumer role's spec does NOT exercise the dashboard tile. `web-app-dashboard/tests/e2e/playwright/test-tile-reachability.js` parameterises one tile-reachability test per consumer over `DASHBOARD_TARGET_ROLES_JSON` (tile visibility, click → `#main iframe` embed, the page loads there, header "Tab" button → new browser tab). Consumer specs MUST NOT reimplement any tile / iframe / tab assertions. |
 | `oidc` | Visit protected URL, assert redirect to Keycloak's `openid-connect/auth`, log in, assert redirect back, assert authenticated UI. |
 | `ldap` | LDAP-bind path. MUST exercise admin AND `biber`. |
 | `oauth2` | Protected path triggers oauth2-proxy → Keycloak → callback; `/oauth2/sign_out` re-engages the gate. |

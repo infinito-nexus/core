@@ -5,6 +5,8 @@ const {
   apiFetchOnion,
   decodeDotenvQuotedValue,
   gotoOnion,
+  keycloakAdminAddUserToGroup,
+  keycloakRemoveUserFromGroupViaRest,
   normalizeBaseUrl,
   performKeycloakLoginForm,
   requireDotenvValue,
@@ -29,8 +31,58 @@ const loginMethodSso    = process.env.LOGIN_METHOD_SSO_ENABLED === "true";
 const loginMethodLdap   = process.env.LOGIN_METHOD_LDAP_ENABLED === "true";
 const loginMethodNative = process.env.LOGIN_METHOD_NATIVE_ENABLED === "true";
 const loginFormShown    = loginMethodLdap || loginMethodNative;
+const nativeAppsOpen    = process.env.JELLYFIN_NATIVE_APPS_OPEN === "true";
+const nativeAppsGroupPath = decodeDotenvQuotedValue(process.env.JELLYFIN_NATIVE_APPS_GROUP_PATH);
 
 const BREAK_GLASS_CLIENT = 'MediaBrowser Client="playwright", Device="break-glass", DeviceId="infinito-break-glass", Version="1.0.0"';
+const CLEANUP_DEADLINE_MS = 90_000;
+
+/**
+ * Args:
+ *   browser: Playwright browser the Keycloak administration session runs in.
+ *   groupPath: Keycloak path of the group biber joins.
+ *   action: async callback that runs while biber is a member.
+ * Returns: true when biber was added for the action, false when already a member.
+ */
+async function withBiberInGroup(browser, groupPath, action) {
+  expect(groupPath, "the Keycloak group path must be set").toBeTruthy();
+  expect(keycloakBaseUrl, "KEYCLOAK_BASE_URL must be set").toBeTruthy();
+  expect(keycloakRealm, "KEYCLOAK_REALM_NAME must be set").toBeTruthy();
+  expect(keycloakAdminUsername, "KEYCLOAK_ADMIN_USERNAME must be set").toBeTruthy();
+  expect(keycloakAdminPassword, "KEYCLOAK_ADMIN_PASSWORD must be set").toBeTruthy();
+  const keycloak = await browser.newContext({ ignoreHTTPSErrors: true });
+  let joined = false;
+  try {
+    joined = await keycloakAdminAddUserToGroup(
+      keycloak.request,
+      keycloakBaseUrl,
+      keycloakRealm,
+      groupPath,
+      biberUsername,
+      keycloakAdminUsername,
+      keycloakAdminPassword,
+    );
+    await action();
+  } finally {
+    if (joined) {
+      await expect(async () => {
+        await keycloakRemoveUserFromGroupViaRest(
+          keycloak.request,
+          keycloakBaseUrl,
+          keycloakRealm,
+          keycloakAdminUsername,
+          keycloakAdminPassword,
+          groupPath,
+          biberUsername,
+        );
+      })
+        .toPass({ timeout: resolveTimeout(CLEANUP_DEADLINE_MS) })
+        .catch((err) => console.warn(`Cleanup removal of biber from ${groupPath} failed: ${err}`));
+    }
+    await keycloak.close().catch(() => {});
+  }
+  return joined;
+}
 
 async function gotoLogin(page) {
   await gotoOnion(page, `${jellyfinBaseUrl}/web/`, { waitUntil: "domcontentloaded" });
@@ -76,17 +128,41 @@ async function signInViaLdap(page, username, password, label) {
 
 /**
  * Args:
+ *   page: Playwright page whose request context asks the Jellyfin API.
+ *   username: name the way a native app sends it.
+ *   password: password the way a native app sends it.
+ */
+async function authenticateByName(page, username, password) {
+  return apiFetchOnion(page.request, `${jellyfinBaseUrl}/Users/AuthenticateByName`, {
+    method: "POST",
+    headers: { "X-Emby-Authorization": BREAK_GLASS_CLIENT },
+    data: { Username: username, Pw: password },
+  });
+}
+
+/**
+ * Args:
+ *   page: Playwright page whose request context asks the Jellyfin API as the local administrator.
+ * Returns: the directory plugin the server lists, undefined without one, and the headers of the administrator session.
+ */
+async function directoryPlugin(page) {
+  const login = await authenticateByName(page, adminUsername, adminNativePassword);
+  expect(login.status(), "the administrator must authenticate against the Jellyfin API").toBe(200);
+  const headers = { "X-Emby-Token": (await login.json()).AccessToken };
+  const plugins = await apiFetchOnion(page.request, `${jellyfinBaseUrl}/Plugins`, { method: "GET", headers });
+  expect(plugins.status(), "GET /Plugins must answer for the administrator").toBe(200);
+  return { plugin: (await plugins.json()).find(({ Name }) => /ldap/i.test(Name)), headers };
+}
+
+/**
+ * Args:
  *   page: Playwright page the API session of the local account is handed to.
  *   username: local Jellyfin account, normally the break-glass administrator.
  *   password: its local password.
  *   label: assertion label.
  */
 async function signInViaBreakGlass(page, username, password, label) {
-  const response = await apiFetchOnion(page.request, `${jellyfinBaseUrl}/Users/AuthenticateByName`, {
-    method: "POST",
-    headers: { "X-Emby-Authorization": BREAK_GLASS_CLIENT },
-    data: { Username: username, Pw: password },
-  });
+  const response = await authenticateByName(page, username, password);
   expect(response.status(), `${label}: POST /Users/AuthenticateByName must sign the local account in`).toBe(200);
   const session = await response.json();
   await gotoLogin(page);
@@ -154,11 +230,16 @@ async function signInViaOidc(page, username, password, label) {
   await assertAuthenticated(page, label);
 }
 
-async function sessionUser(page, label) {
+async function sessionToken(page, label) {
   const credentials = await page.evaluate(() => window.localStorage.getItem("jellyfin_credentials"));
   expect(credentials, `${label}: the Jellyfin web client must store its credentials after sign-in`).toBeTruthy();
   const token = JSON.parse(credentials).Servers.map((server) => server.AccessToken).find(Boolean);
   expect(token, `${label}: the stored Jellyfin credentials must carry an access token`).toBeTruthy();
+  return token;
+}
+
+async function sessionUser(page, label) {
+  const token = await sessionToken(page, label);
   const response = await apiFetchOnion(page.request, `${jellyfinBaseUrl}/Users/Me`, {
     method: "GET",
     headers: { "X-Emby-Token": token },
@@ -241,7 +322,11 @@ module.exports = {
     loginMethodLdap,
     loginMethodNative,
     loginFormShown,
+    nativeAppsOpen,
+    nativeAppsGroupPath,
   },
+  authenticateByName,
+  directoryPlugin,
   gotoLogin,
   onLoginSurface,
   assertAuthenticated,
@@ -250,8 +335,10 @@ module.exports = {
   signInViaOidc,
   signInViaBreakGlass,
   signInAsLocalAdministrator,
+  sessionToken,
   sessionUser,
   sessionIsAdministrator,
+  withBiberInGroup,
   logout,
   beforeEach,
   skipUnlessServiceDisabled,

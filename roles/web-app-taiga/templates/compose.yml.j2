@@ -64,8 +64,7 @@ build:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
-      taiga:
+    {{ lookup('container_networks', internal='taiga') | indent(4) }}
 
   {% set service_name = TAIGA_FRONT_SERVICE %}
   {{ service_name }}:
@@ -107,8 +106,7 @@ build:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
-      taiga:
+    {{ lookup('container_networks', internal='taiga') | indent(4) }}
 
   {% set service_name = TAIGA_PROTECTED_SERVICE %}
   {{ service_name }}:

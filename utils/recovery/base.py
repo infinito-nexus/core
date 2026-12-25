@@ -1,8 +1,8 @@
 """Abstract recover flow shared by every ``svc-bkp-*`` role.
 
 A recover mirrors a snapshot into a live target directory
-(``rsync -aHAX --delete``), so the target's current state would be lost
-without a net. The flow therefore first runs the role's deployed backup
+(``rsync -aHAX --delete``, without ``-A`` where the target takes no ACLs),
+so the target's current state would be lost without a net. The flow therefore first runs the role's deployed backup
 service (``systemctl start`` on the role's unit), which applies the
 usual differential backup logic to the live data before anything is
 overwritten. Roles subclass :class:`DirectoryRecovery`, set
@@ -17,6 +17,8 @@ is the remote's concern.
 
 from __future__ import annotations
 
+import errno
+import os
 import subprocess
 from abc import ABC
 from pathlib import Path
@@ -25,6 +27,15 @@ from pathlib import Path
 def is_remote(location: str) -> bool:
     """A location not starting with ``/`` is a remote ``[user@]host:/path``."""
     return not location.startswith("/")
+
+
+def stores_acls(directory: Path) -> bool:
+    """Whether the file system of ``directory`` takes POSIX ACLs, unlike NFSv4."""
+    try:
+        os.getxattr(directory, "system.posix_acl_access")
+    except OSError as error:
+        return error.errno != errno.ENOTSUP
+    return True
 
 
 class DirectoryRecovery(ABC):
@@ -84,10 +95,13 @@ class DirectoryRecovery(ABC):
             subprocess.run(["systemctl", "start", unit], check=True)
 
     def restore(self) -> None:
+        keep_acls = is_remote(str(self.target_dir)) or stores_acls(self.target_dir)
+        if not keep_acls:
+            print(f"NOTE: {self.target_dir} takes no ACLs, restoring without them")
         subprocess.run(
             [
                 "rsync",
-                "-aHAX",
+                "-aHAX" if keep_acls else "-aHX",
                 "--numeric-ids",
                 "--delete",
                 *self.rsync_extra_args,

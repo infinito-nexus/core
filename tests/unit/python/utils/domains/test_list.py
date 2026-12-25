@@ -61,8 +61,8 @@ class TestDomainList(unittest.TestCase):
             )
             self.write_role(
                 roles_dir,
-                "web-app-minio",
-                "web-app-minio",
+                "web-app-fixture",
+                "web-app-fixture",
                 {
                     "server": {
                         "domains": {

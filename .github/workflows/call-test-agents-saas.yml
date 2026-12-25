@@ -228,7 +228,7 @@ jobs:
       - name: 📦 Relocate Docker data-root onto /mnt when roomier
         if: ${{ !env.ACT }}
         shell: bash
-        run: ./scripts/github/runner/relocate_docker_dataroot.sh
+        run: ./scripts/github/runner/relocate_docker_dataroot.sh 75
 
       - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
         if: ${{ !env.ACT }}

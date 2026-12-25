@@ -1,8 +1,8 @@
-# covers: ansible.cfg meta/categories.yml plugins/lookup/minio.py plugins/lookup/objstore.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py utils/tls/common.py
+# covers: ansible.cfg meta/categories.yml plugins/lookup/objstore.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/domains/__init__.py utils/domains/application_domain_index.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py utils/tls/common.py
 """Unit tests for ``plugins/lookup/objstore.py``.
 
-The lookup branches on which object-store engine (seaweedfs|minio) the
-consumer has enabled and yields a uniform S3 connection payload.
+The lookup branches on which object-store engine the consumer has enabled and
+yields a uniform S3 connection payload.
 ``get_merged_applications`` is mocked so the tests stay hermetic.
 """
 
@@ -169,15 +169,15 @@ class ObjstoreLookupTests(unittest.TestCase):
     def test_named_canonical_siblings_do_not_win_over_the_api(self):
         applications = {
             "web-app-foo": {
-                "services": {"minio": {"enabled": True, "shared": True}},
+                "services": {"seaweedfs": {"enabled": True, "shared": True}},
                 "secrets": {"credentials": {"objstore_secret_key": "sk"}},
             },
-            "web-app-minio": {
-                "services": {"minio": {"name": "minio-central"}},
+            "web-svc-seaweedfs": {
+                "services": {"seaweedfs": {"name": "seaweedfs-central"}},
                 "domains": {
                     "canonical": {
-                        "console": "console.minio.s3.example.com",
-                        "api": "api.minio.s3.example.com",
+                        "console": "console.seaweedfs.s3.example.com",
+                        "api": "api.seaweedfs.s3.example.com",
                     }
                 },
             },
@@ -185,8 +185,8 @@ class ObjstoreLookupTests(unittest.TestCase):
 
         out = self._run(["web-app-foo"], applications)[0]
 
-        self.assertEqual(out["public_domain"], "api.minio.s3.example.com")
-        self.assertEqual(out["public_endpoint"], "https://api.minio.s3.example.com")
+        self.assertEqual(out["public_domain"], "api.seaweedfs.s3.example.com")
+        self.assertEqual(out["public_endpoint"], "https://api.seaweedfs.s3.example.com")
 
     def test_credentialed_url_percent_encodes_both_halves(self):
         applications = {
@@ -302,20 +302,20 @@ class ObjstoreLookupTests(unittest.TestCase):
     def test_public_url_scheme_follows_provider_tls(self):
         applications = {
             "web-app-foo": {
-                "services": {"minio": {"enabled": True, "shared": True}},
+                "services": {"seaweedfs": {"enabled": True, "shared": True}},
                 "secrets": {"credentials": {"objstore_secret_key": "sk"}},
             },
-            "web-app-minio": {
-                "services": {"minio": {"name": "minio-central"}},
+            "web-svc-seaweedfs": {
+                "services": {"seaweedfs": {"name": "seaweedfs-central"}},
                 "server": {"tls": {"enabled": False}},
-                "domains": {"canonical": {"api": "api.minio.s3.example.com"}},
+                "domains": {"canonical": {"api": "api.seaweedfs.s3.example.com"}},
             },
         }
 
         out = self._run(["web-app-foo"], applications)[0]
 
-        self.assertEqual(out["public_domain"], "api.minio.s3.example.com")
-        self.assertEqual(out["public_url"], "http://api.minio.s3.example.com/foo")
+        self.assertEqual(out["public_domain"], "api.seaweedfs.s3.example.com")
+        self.assertEqual(out["public_url"], "http://api.seaweedfs.s3.example.com/foo")
 
     def test_seaweedfs_dedicated_matches_embedded_instance(self):
         applications = {
@@ -341,40 +341,6 @@ class ObjstoreLookupTests(unittest.TestCase):
         self.assertEqual(out["env"], "/opt/compose/foo/.env/objstore.env")
         self.assertEqual(out["image"], "chrislusf/seaweedfs")
         self.assertEqual(out["version"], "latest")
-
-    def test_minio_shared_defaults_port_9000(self):
-        applications = {
-            "web-app-foo": {
-                "services": {"minio": {"enabled": True, "shared": True}},
-                "secrets": {"credentials": {"objstore_secret_key": "sk"}},
-            },
-            "web-app-minio": {"services": {"minio": {"name": "minio-central"}}},
-        }
-
-        out = self._run(["web-app-foo"], applications)[0]
-
-        self.assertEqual(out["id"], "web-app-minio")
-        self.assertEqual(out["engine"], "minio")
-        self.assertTrue(out["enabled"])
-        self.assertTrue(out["shared"])
-        self.assertFalse(out["local"])
-        self.assertEqual(out["host"], "minio-central")
-        self.assertEqual(out["port"], 9000)
-        self.assertEqual(out["network"], "minio")
-        self.assertEqual(out["url"], "http://minio-central:9000")
-
-    def test_multiple_engines_enabled_raises(self):
-        applications = {
-            "web-app-foo": {
-                "services": {
-                    "seaweedfs": {"enabled": True, "shared": False},
-                    "minio": {"enabled": True, "shared": False},
-                }
-            }
-        }
-
-        with self.assertRaises(AnsibleError):
-            self._run(["web-app-foo"], applications)
 
     def test_secret_key_and_public_passthrough(self):
         applications = {
@@ -600,51 +566,6 @@ class ObjstoreSameOriginProxyTests(unittest.TestCase):
             "the route loops back to the central provider's vhost, which holds "
             "no bucket of an embedded store",
         )
-
-
-class MinioSecretTests(unittest.TestCase):
-    REFERENCE = "kv/platform/web-app-foo#objstore_secret_key"
-    APPLICATIONS: ClassVar[dict] = {
-        "web-app-foo": {
-            "services": {"minio": {"enabled": True, "shared": True}},
-            "secrets": {"credentials": {"objstore_secret_key": {"openbao": REFERENCE}}},
-        },
-        "web-app-minio": {"services": {"minio": {"name": "minio-central"}}},
-    }
-
-    @classmethod
-    def setUpClass(cls):
-        cls.mod = _load_module("plugins/lookup/minio.py", "lookup_minio")
-
-    def _run(self, terms):
-        vars_ = {"DIR_COMPOSITIONS": "/opt/compose/"}
-        lookup = self.mod.LookupModule()
-        lookup._templar = _DummyTemplar(vars_)
-        lookup._loader = mock.MagicMock()
-        with mock.patch.object(self.mod, "lookup_loader") as loader_mock:
-            loader_mock.get.return_value = mock.MagicMock(
-                run=lambda *_a, **_k: [self.APPLICATIONS]
-            )
-            return lookup.run(terms, variables=vars_)[0]
-
-    def test_an_openbao_secret_key_resolves_like_the_config_lookup(self):
-        store = mock.MagicMock()
-        store.read.return_value = "a/b+c=d"
-        with mock.patch.object(openbao_client, "session_client", return_value=store):
-            self.assertEqual(self._run(["web-app-foo", "secret_key"]), "a/b+c=d")
-        (read,) = store.read.call_args_list
-        self.assertEqual(str(read.args[0]), self.REFERENCE)
-
-    def test_a_value_beside_the_secret_reads_no_openbao(self):
-        unreachable = openbao_client.OpenBaoError("no BAO_ADDR outside a deploy")
-        with mock.patch.object(
-            openbao_client, "session_client", side_effect=unreachable
-        ):
-            self.assertEqual(
-                self._run(["web-app-foo", "url"]), "http://minio-central:9000"
-            )
-            with self.assertRaisesRegex(AnsibleError, "no BAO_ADDR"):
-                self._run(["web-app-foo", "secret_key"])
 
 
 if __name__ == "__main__":
