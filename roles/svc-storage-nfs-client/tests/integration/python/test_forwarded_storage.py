@@ -56,9 +56,14 @@ class TestForwardedStorage(unittest.TestCase):
             if created.returncode != 0:
                 self.skipTest(f"no network namespace here: {created.stderr}")
             self.addCleanup(self._run, ["ip", "netns", "del", name])
+            self._switch(name, "net.ipv6.conf.default.accept_dad=0")
         for role in PREFIXES:
             self._connect(role)
-        self._forward()
+        self._switch(
+            self.names["node"],
+            "net.ipv4.ip_forward=1",
+            "net.ipv6.conf.all.forwarding=1",
+        )
         listener = subprocess.Popen(
             [*self._python("server"), LISTEN, STORAGE_PORT, OTHER_PORT],
             stdout=subprocess.PIPE,
@@ -99,14 +104,15 @@ class TestForwardedStorage(unittest.TestCase):
         for family, prefix in PREFIXES[role].items():
             self._must(f"ip {family} -n {far} route add default via {prefix}1")
 
-    def _forward(self) -> None:
-        command = (
-            f"ip netns exec {self.names['node']} sysctl -w "
-            "net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1"
-        )
-        switched = self._run(command.split())
-        if switched.returncode != 0:
-            self.skipTest(f"forwarding cannot be switched on: {switched.stderr}")
+    def _switch(self, name: str, *settings: str) -> None:
+        """
+        Args:
+            name: the namespace that takes the settings.
+            settings: kernel settings as key=value.
+        """
+        done = self._run(["ip", "netns", "exec", name, "sysctl", "-w", *settings])
+        if done.returncode != 0:
+            self.skipTest(f"{settings} cannot be switched: {done.stderr}")
 
     def _load(self, interfaces: list[dict[str, str]]) -> None:
         """
