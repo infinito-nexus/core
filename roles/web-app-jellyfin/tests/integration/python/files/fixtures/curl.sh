@@ -7,6 +7,7 @@ record() {
 record argv curl "$@"
 url=""
 body=""
+output=""
 prev=""
 files=()
 for arg in "$@"; do
@@ -17,11 +18,15 @@ for arg in "$@"; do
   if [ "${prev}" = "-H" ] && [ "${arg:0:1}" = "@" ]; then
     files+=("${arg:1}")
   fi
+  if [ "${prev}" = "-o" ]; then
+    output="${arg}"
+  fi
   prev="${arg}"
 done
 for file in "${files[@]}"; do
   record headers "${url}" "${file}" "$(cat "${file}")"
 done
+[ "${url}" != "${STUB_REFUSED_URL}" ] || exit 22
 case "${url}" in
   */Users/AuthenticateByName)
     case "${body}" in
@@ -32,5 +37,6 @@ case "${url}" in
   */Users/ForgotPassword)
     printf '{"Pin":"%s"}' "${STUB_PIN}" > "${STUB_CONFIG}/passwordreset.json"
     ;;
+  */ldap-plugin.zip) cp "${STUB_PLUGIN}" "${output}" ;;
   */Users/*/Password) : > "${STUB_LOG}/password-accepted" ;;
 esac
