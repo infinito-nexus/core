@@ -13,6 +13,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
@@ -34,6 +35,12 @@ BASE = {
     "RESOURCE_MEM_LIMIT": "1g",
     "RESOURCE_MEM_RESERVATION": "256m",
     "RESOURCE_PIDS_LIMIT": "512",
+    "SANDBOX_NODE_LABEL": "kata-capable",
+    "SWARM_NODE_LABEL_HOST_ID": "infinito.host_id",
+    "SWARM_NODE_LABEL_STACK_HOST": "infinito.stack_host",
+    "SWARM_SERVICE_LABEL_DB_ENDPOINT": "infinito.db_endpoint",
+    "SWARM_SERVICE_LABEL_SEED_WAIT": "infinito.seed_wait",
+    "db_instance": None,
     "groups": {},
 }
 
@@ -60,6 +67,8 @@ def _render(resources=None, **overrides) -> str:
         answers.get(key, "")
     )
     environment.filters["swarm_restart_condition"] = lambda value: value
+    environment.filters["swarm_deploy"] = swarm_deploy
+    environment.filters["swarm_deploy_replicas"] = swarm_deploy_replicas
 
     def _lookup(name, *args, **kwargs):
         if name == "applications":

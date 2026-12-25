@@ -1,7 +1,7 @@
 ---
 - name: "⏳ snipe-it: wait until settings table is seeded"
   ansible.builtin.shell:
-    cmd: "container exec -i {{ SNIPE_IT_CONTAINER_ADDRESS }} php"
+    cmd: "container exec -i {{ SNIPE_IT_LOCAL_CID | quote }} php" # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
     stdin: "{{ lookup('file', 'php/wait_settings.php') }}"
   register: snipe_sso_settings_ready
   retries: 60
@@ -12,11 +12,11 @@
 
 - name: "🔎 snipe-it: read the stored remote user settings meta/forms.yml manages"
   ansible.builtin.shell:
-    cmd: >-
+    cmd: >- # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
       container exec -i
       -e SNIPE_IT_SETTINGS_MODE=read
       -e SNIPE_IT_SETTINGS={{ SNIPE_IT_REMOTE_USER_SETTINGS | to_json | b64encode | quote }}
-      {{ SNIPE_IT_CONTAINER_ADDRESS }} php
+      {{ SNIPE_IT_LOCAL_CID | quote }} php
     stdin: "{{ lookup('file', 'php/apply/settings.php') }}"
   register: snipe_it_remote_user_stored
   changed_when: false
@@ -28,11 +28,11 @@
 
 - name: "📌 snipe-it: write the managed remote user settings that differ via Setting model"
   ansible.builtin.shell:
-    cmd: >-
+    cmd: >- # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
       container exec -i
       -e SNIPE_IT_SETTINGS_MODE=write
       -e SNIPE_IT_SETTINGS={{ SNIPE_IT_REMOTE_USER_SETTINGS | to_json | b64encode | quote }}
-      {{ SNIPE_IT_CONTAINER_ADDRESS }} php
+      {{ SNIPE_IT_LOCAL_CID | quote }} php
     stdin: "{{ lookup('file', 'php/apply/settings.php') }}"
   register: snipe_it_remote_user_written
   changed_when: snipe_it_remote_user_written.stdout | trim == 'changed'
@@ -40,14 +40,14 @@
 
 - name: "🧹 snipe-it: clear Laravel caches after a remote user settings change"
   ansible.builtin.shell:
-    cmd: "container exec {{ SNIPE_IT_CONTAINER_ADDRESS }} php artisan optimize:clear"
+    cmd: "container exec {{ SNIPE_IT_LOCAL_CID | quote }} php artisan optimize:clear" # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
   when: snipe_it_remote_user_written is changed
   changed_when: true
 
 - name: "🔒 snipe-it: the SSO header bridge logs in only proxy-secret requests"
   ansible.builtin.shell:
-    cmd: >-
-      container exec {{ SNIPE_IT_CONTAINER_ADDRESS }} sh -c
+    cmd: >- # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
+      container exec {{ SNIPE_IT_LOCAL_CID | quote }} sh -c
       '{{ 30 | curl }} -s -o /dev/null -w "%{http_code}" -H "Host: $2" -H "X-Forwarded-Preferred-Username: $1" {{ item.proxy_header }} http://localhost/login'
       _ {{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).username | quote }} {{ SNIPE_IT_DOMAIN | quote }}
   loop:

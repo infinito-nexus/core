@@ -36,6 +36,9 @@ from cli.administration.inventory.validate.removed_roles import (  # noqa: E402
 from cli.administration.inventory.validate.swarm_storage import (  # noqa: E402
     validate_swarm_storage,
 )
+from cli.administration.inventory.validate.topology import (  # noqa: E402
+    validate_swarm_topology,
+)
 from cli.administration.inventory.validate.users import compare_user_keys  # noqa: E402
 from cli.administration.inventory.validate.variables import (  # noqa: E402
     read_variables,
@@ -81,6 +84,7 @@ def _inventory_errors(args: argparse.Namespace, defaults: dict) -> list[str]:
     known = read_variables()
     return [
         *validate_host_keys(set(defaults), args.inventory_dir),
+        *validate_swarm_topology(args.inventory_dir),
         *validate_inventory_variables(
             args.inventory_dir, known, legacy_api_keys(known)
         ),

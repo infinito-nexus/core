@@ -3,7 +3,7 @@
 # Param: gitea_store_token_now - moment of the rotation run, RFC 3339 with a numeric offset in UTC
 # Returns: gitea_store_token, a mapping of exactly token and expires_at for platform/data/store/gitea
 - name: "🔍 Resolve {{ application_id }} hosting node + container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: gitea
     resolve_output_prefix: GITEA

@@ -4,6 +4,10 @@ application_id: "web-app-semaphore"
 SEMAPHORE_SERVICE: "semaphore"
 SEMAPHORE_CONTAINER_PORT: "{{ lookup('config', application_id, 'services.semaphore.ports.internal.http') }}"
 SEMAPHORE_NAME: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.name') }}"
+SEMAPHORE_DATABASE_PSQL: >-
+  {{ lookup('database', application_id, 'client') }} -U {{ lookup('database', application_id, 'username') | quote }}
+  -d {{ lookup('database', application_id, 'name') | quote }} -v ON_ERROR_STOP=1 -qtA
+SEMAPHORE_DATABASE_PASSWORD: "{{ lookup('database', application_id, 'password') }}"
 SEMAPHORE_VERSION: "{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.version') }}"
 SEMAPHORE_BUILDER_IMAGE: >-
   {{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~ '.builder_image') }}:{{ lookup('config', application_id, 'services.' ~ SEMAPHORE_SERVICE ~
@@ -385,6 +389,7 @@ SEMAPHORE_DEPLOY_FIXTURE_PLATFORM_CREDENTIALS:
     svc-dns-knot:
       - transfer_tsig_secret
     web-app-semaphore:
+      - database_password
       - export_s3_access_key
       - export_s3_secret_key
       - route53_access_key_id

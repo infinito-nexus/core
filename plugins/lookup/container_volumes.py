@@ -92,7 +92,8 @@ def _file_reference(
         entry: the canonical entry; ``mode`` is an octal string, ``uid`` and
             ``gid`` own the file in the container.
         mount: the entry's mount for this service; its ``uid`` and ``gid``
-            override the entry's.
+            override the entry's. A value that is not templated must be a
+            numeric id.
         render_jinja: renders a templated owner; None leaves it as written.
     """
     reference: dict[str, Any] = {"source": semantic_name, "target": target}
@@ -101,8 +102,13 @@ def _file_reference(
         if value is None:
             continue
         text = str(value)
-        if render_jinja is not None and ("{{" in text or "{%" in text):
-            text = str(render_jinja(text))
+        if "{{" in text or "{%" in text:
+            if render_jinja is not None:
+                text = str(render_jinja(text))
+        elif isinstance(value, bool) or not text.strip().isdigit():
+            raise AnsibleFilterError(
+                f"container_volumes: {owner} must be a numeric id, got {value!r}"
+            )
         reference[owner] = text
     mode_value = entry.get("mode")
     if mode_value:
@@ -154,10 +160,19 @@ def container_volumes(
     extra_secrets: list[dict[str, Any]] | None = None,
     render_jinja: Callable[[str], str] | None = None,
     maintenance_dir: str | None = None,
+    instance: dict[str, Any] | None = None,
 ) -> str:
     """Return the per-service mount block (``volumes:`` + ``configs:`` +
     ``secrets:``) as a YAML string starting at column 0.
+
+    Args:
+        maintenance_dir: DIR_MAINTENANCE, mounted read-only when the role
+            sets ``services.maintenance.enabled``.
+        instance: an HA database instance from ``db_instances``; named
+            volumes then mount the instance key ``<semantic>_<host_id>``
+            that ``compose_volumes(instances=...)`` declares.
     """
+    instance_suffix = f"_{instance['host_id']}" if instance else ""
     if not isinstance(applications, dict):
         raise AnsibleFilterError("container_volumes: 'applications' must be a dict")
     if not isinstance(application_id, str) or not application_id.strip():
@@ -210,7 +225,9 @@ def container_volumes(
             if vtype == "volume":
                 read_only = bool(mount.get("read_only", volume_level_ro))
                 volumes_block.append(
-                    _short_form_volume(semantic_name, target, read_only)
+                    _short_form_volume(
+                        semantic_name + instance_suffix, target, read_only
+                    )
                 )
 
             elif vtype == "bind":
@@ -240,6 +257,19 @@ def container_volumes(
                 if tmpfs_options:
                     tmpfs_entry["tmpfs"] = tmpfs_options
                 volumes_block.append(tmpfs_entry)
+
+            elif vtype in ("config", "secret") and entry.get("per_instance"):
+                if not instance:
+                    continue
+                (configs_block if vtype == "config" else secrets_block).append(
+                    _file_reference(
+                        semantic_name + instance_suffix,
+                        target,
+                        entry,
+                        mount,
+                        render_jinja,
+                    )
+                )
 
             elif vtype == "config":
                 configs_block.append(
@@ -332,6 +362,7 @@ class LookupModule(LookupBase):
             extra_secrets=kwargs.get("extra_secrets"),
             render_jinja=render_jinja,
             maintenance_dir=maintenance_dir,
+            instance=kwargs.get("instance"),
         )
         if rendered and not rendered.startswith("\n"):
             rendered = "\n" + rendered

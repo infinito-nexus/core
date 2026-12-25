@@ -15,7 +15,8 @@ from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 ROLES = PROJECT_ROOT / "roles"
 ROLE_NAME = "sys-ctl-mtn-mailbox-watch"
 ROLE = ROLES / ROLE_NAME
-OPENLDAP_CORE = ROLES / "svc-db-openldap" / "tasks" / "00_core.yml"
+OPENLDAP_TASKS = ROLES / "svc-db-openldap" / "tasks"
+OPENLDAP_CORE_FILES = ("00_core.yml", "07_standalone.yml")
 VERSION_SUFFIX = ".1.2.3.infinito.nexus"
 
 
@@ -66,7 +67,12 @@ def watch_entry_points(mailbox: bool) -> set[str]:
     env = Environment(autoescape=select_autoescape(default_for_string=False))
     env.filters["bool"] = bool
     loaded = set()
-    for task, conditions in _flatten(load_yaml_any(str(OPENLDAP_CORE)), []):
+    core = [
+        task
+        for name in OPENLDAP_CORE_FILES
+        for task in load_yaml_any(str(OPENLDAP_TASKS / name))
+    ]
+    for task, conditions in _flatten(core, []):
         include = task.get("ansible.builtin.include_role") or task.get("include_role")
         if not include or include.get("name") != ROLE_NAME:
             continue

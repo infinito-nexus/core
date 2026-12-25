@@ -9,7 +9,7 @@ from utils.cache.files import PROJECT_ROOT
 ROLE = PROJECT_ROOT / "roles" / "web-app-mastodon"
 STACK_HOST = ROLE / "tasks" / "stack_host.yml"
 READERS = ("06_design.yml", "07_login_methods.yml")
-RESOLVER = "roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml"
+RESOLVER = "roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml"
 
 
 def _load(path) -> list[dict]:

@@ -11,6 +11,7 @@ Files:
 Environment:
     RBAC_SYNC_CONTAINER_BIN, RBAC_SYNC_CID: how to reach the database container.
     PGPASSWORD: password of the PeerTube database user.
+    PGHOST, PGPORT: the HA write endpoint; empty in standalone form.
     PEERTUBE_DB_USER, PEERTUBE_DB_NAME: the PeerTube database user and database.
     PEERTUBE_ROOT_USERNAME: the local root account, never handed to the plugin.
     PEERTUBE_RBAC_ROLE_IDS: JSON ``{role: PeerTube role id}`` of administrator and moderator.
@@ -37,6 +38,8 @@ import os
 import subprocess
 from pathlib import Path
 
+CONNECTION = ("PGHOST", "PGPORT")
+
 
 def psql(environ, run, script, names):
     """Return the output of one SQL file run through psql in the database container.
@@ -48,7 +51,7 @@ def psql(environ, run, script, names):
         names: variables the SQL reads, forwarded into the container by name.
     """
     argv = [environ["RBAC_SYNC_CONTAINER_BIN"], "exec", "-i", "-e", "PGPASSWORD"]
-    for name in names:
+    for name in [name for name in CONNECTION if environ.get(name)] + list(names):
         argv += ["-e", name]
     argv += [
         environ["RBAC_SYNC_CID"],

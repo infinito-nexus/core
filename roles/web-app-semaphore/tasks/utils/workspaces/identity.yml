@@ -1,7 +1,7 @@
 ---
 # Param: semaphore_project_token - an admin API token that stays valid while this file runs
-# Param: SEMAPHORE_LOCAL_CID     - the Semaphore container, from resolve_host_cid.yml
-# Param: SEMAPHORE_HOST_NODE     - the node that runs it, from resolve_host_cid.yml
+# Param: SEMAPHORE_LOCAL_CID     - the Semaphore container, from swarm/resolve/host_cid.yml
+# Param: SEMAPHORE_HOST_NODE     - the node that runs it, from swarm/resolve/host_cid.yml
 # Sets: semaphore_workspaces_identity - project_id and templates (workspace, members, user) of the Workspaces project, on every play host
 # Sets: semaphore_store_rotation_identity - project_id and template_id of rotate store credentials, on every play host
 # Sets: semaphore_task_entities_identity - project_id and template_id of prune task entities, on every play host

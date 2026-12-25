@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING, Any
+
+from utils.tests.swarm.shape import TOPOLOGY_KEY, node_shape
 
 if TYPE_CHECKING:
     import ipaddress
@@ -9,19 +10,21 @@ if TYPE_CHECKING:
 
 RESERVED_PER_SUBNET = 3
 GLOBAL = "global"
-LAB_WORKER_NAME = re.compile(r"INFINITO_SWARM_WRK\d+_NAME")
 
 
-def lab_swarm_nodes(env: Mapping[str, str]) -> int:
+def lab_swarm_nodes(env: Mapping[str, str], topology: str | None = None) -> int:
     """
     Args:
         env: the parsed ``default.env``.
+        topology: the lab shape, ``standalone`` or ``ha``; ``None`` reads
+            ``INFINITO_SWARM_DB_TOPOLOGY`` from ``env``.
 
     Returns:
-        The nodes of the CI swarm lab: the manager plus one worker per
-        ``INFINITO_SWARM_WRK<N>_NAME``, the names ``extend_inventory`` joins.
+        The swarm nodes of that CI lab shape, the managers and workers
+        ``extend_inventory`` joins.
     """
-    return 1 + sum(1 for key in env if LAB_WORKER_NAME.fullmatch(key))
+    managers, workers = node_shape(env, topology or env[TOPOLOGY_KEY])
+    return len(managers) + len(workers)
 
 
 def _literal_true(value: Any, *, default: bool) -> bool:

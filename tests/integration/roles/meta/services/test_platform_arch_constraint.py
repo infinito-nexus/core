@@ -1,8 +1,9 @@
 """A role that pins itself to a CPU architecture reaches the swarm renderer.
 
 `platform_arch` on a service is only meaningful if
-`roles/sys-svc-container/templates/deploy.yml.j2` turns it into a placement
-constraint, so the declaration and its consumer are asserted together.
+`roles/sys-svc-container/templates/deploy.yml.j2` reads it and
+`plugins/filter/swarm/deploy.py` turns it into a placement constraint, so the
+declaration and its consumers are asserted together.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from ansible.module_utils.parsing.convert_bool import boolean
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.resource_filter import resource_filter
+from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -53,6 +55,8 @@ def _swarm_constraints(service_name: str) -> list[str]:
         bool=boolean,
         resource_filter=resource_filter,
         swarm_restart_condition=str,
+        swarm_deploy=swarm_deploy,
+        swarm_deploy_replicas=swarm_deploy_replicas,
     )
     answers = {
         "applications": {APPLICATION_ID: {"services": SERVICES}},
@@ -68,9 +72,15 @@ def _swarm_constraints(service_name: str) -> list[str]:
         RESOURCE_MEM_LIMIT="1g",
         RESOURCE_MEM_RESERVATION="256m",
         RESOURCE_PIDS_LIMIT="512",
+        SANDBOX_NODE_LABEL="kata-capable",
+        SWARM_NODE_LABEL_HOST_ID="infinito.host_id",
+        SWARM_NODE_LABEL_STACK_HOST="infinito.stack_host",
+        SWARM_SERVICE_LABEL_DB_ENDPOINT="infinito.db_endpoint",
+        SWARM_SERVICE_LABEL_SEED_WAIT="infinito.seed_wait",
         compose_mode="swarm",
         application_id=APPLICATION_ID,
         service_name=service_name,
+        db_instance=None,
         groups={},
     )
     lines = [line.strip() for line in rendered.splitlines()]

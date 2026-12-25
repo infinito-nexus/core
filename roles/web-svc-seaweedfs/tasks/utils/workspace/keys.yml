@@ -4,7 +4,7 @@
 # Param: _seaweedfs_ws_record_read    - slurp result of that record when it exists
 # Returns: seaweedfs_ws_record, the record the identity is built from
 - name: "🔍 Resolve the OpenBao node and container"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: openbao
     resolve_service_name: "{{ lookup('container_service', SEAWEEDFS_OPENBAO_ID, 'openbao') if IS_SWARM_MODE else '' }}"

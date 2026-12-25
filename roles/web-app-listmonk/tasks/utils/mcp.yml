@@ -7,6 +7,7 @@
 
 - name: "🔑 Converge the read-only Listmonk API identity the MCP adapter presents"
   ansible.builtin.shell: >-
+    IFS= read -r PGPASSWORD || :; : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
     {{ LISTMONK_EXEC_DATABASE }}
     -v role_name={{ LISTMONK_MCP_UPSTREAM_ROLE | quote }}
     -v username={{ LISTMONK_MCP_UPSTREAM_USER | quote }}
@@ -14,7 +15,9 @@
     -v ON_ERROR_STOP=1
     -f -
   args:
-    stdin: "{{ lookup('file', 'sql/mcp_identity.sql') }}"
+    stdin: |-
+      {{ LISTMONK_DATABASE_PASSWORD }}
+      {{ lookup('file', 'sql/mcp_identity.sql') }}
   register: listmonk_mcp_identity
   changed_when: "'INSERT 0 1' in listmonk_mcp_identity.stdout_lines or 'UPDATE 1' in listmonk_mcp_identity.stdout_lines"
   failed_when: >-
@@ -25,7 +28,7 @@
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔍 Resolve {{ application_id }} hosting node + container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "listmonk"
     resolve_output_prefix: LISTMONK_IDENTITY

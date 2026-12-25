@@ -130,9 +130,8 @@
           ansible.builtin.shell:
             cmd: >-
               IFS= read -r PGPASSWORD && : "${PGPASSWORD:?arrived empty on stdin}" && export PGPASSWORD &&
-              container exec -i -e PGPASSWORD
-              {{ lookup('database', application_id, 'address') }}
-              psql -v ON_ERROR_STOP=1 -U {{ MATRIX_POSTGRES_USER | quote }}
+              {{ lookup('database', application_id, 'client') }}
+              -v ON_ERROR_STOP=1 -U {{ MATRIX_POSTGRES_USER | quote }}
               -d {{ MATRIX_POSTGRES_DATABASE | quote }}
               -v hash={{ (matrix_mdad_password_hash.stdout_lines | last | trim) | quote }}
               -v name={{ lookup('mxid', MATRIX_ADMINISTRATOR_USERNAME) | quote }}

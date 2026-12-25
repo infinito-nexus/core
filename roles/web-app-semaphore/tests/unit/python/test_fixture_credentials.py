@@ -12,8 +12,10 @@ from tests.utils.openbao_stub import OpenBaoStub
 from utils import openbao_client
 from utils.cache import ROLES_DIR
 from utils.cache.yaml import load_yaml_any
+from utils.roles.applications.services.database import has_single_database_service
 from utils.roles.mapping import (
     ROLE_FILE_META_SECRETS,
+    ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_USERS,
     ROLE_FILE_VARS_MAIN,
 )
@@ -27,6 +29,7 @@ ROOT = "fixture/platform"
 RUNNING = ["web-app-openbao", "web-app-semaphore", "web-svc-seaweedfs"]
 CONSUMERS = ["web-app-nextcloud"]
 TOKEN = "s.fixture-reader"
+DATABASE_PASSWORD = "database_password"
 
 
 def _load():
@@ -58,6 +61,24 @@ def declared():
 
 def secrets(running=RUNNING, consumers=CONSUMERS):
     return fixture.semaphore_fixture_secrets(declared(), ROOT, running, consumers)
+
+
+def generated_credentials(application_id):
+    """Args:
+        application_id: the role whose inventory credentials are wanted.
+
+    Returns:
+        The credential names the inventory generates for the role: its
+        ``meta/secrets.yml`` credentials plus ``database_password`` when it
+        consumes exactly one database, as ``utils/manager/inventory.py`` adds it.
+    """
+    role = ROLES_DIR / application_id
+    names = set(load_yaml_any(str(role / ROLE_FILE_META_SECRETS))["credentials"])
+    services = load_yaml_any(str(role / ROLE_FILE_META_SERVICES)) or {}
+    applications = {application_id: {"services": services}}
+    if has_single_database_service(applications, application_id):
+        names.add(DATABASE_PASSWORD)
+    return names
 
 
 def _tasks(node):
@@ -108,11 +129,16 @@ class TestFixtureSecrets(unittest.TestCase):
 
     def test_every_declared_credential_is_one_its_role_declares(self):
         for application_id, names in declared()["applications"].items():
-            schema = load_yaml_any(
-                str(ROLES_DIR / application_id / ROLE_FILE_META_SECRETS)
-            )
             with self.subTest(application_id=application_id):
-                self.assertEqual(sorted(set(names) - set(schema["credentials"])), [])
+                self.assertEqual(
+                    sorted(set(names) - generated_credentials(application_id)), []
+                )
+
+    def test_negative_control_a_role_without_a_database_gets_no_database_password(
+        self,
+    ):
+        self.assertIn(DATABASE_PASSWORD, generated_credentials("web-app-semaphore"))
+        self.assertNotIn(DATABASE_PASSWORD, generated_credentials("svc-dns-knot"))
         users = set()
         for path in ROLES_DIR.glob(f"*/{ROLE_FILE_META_USERS}"):
             users |= set(load_yaml_any(str(path)) or {})

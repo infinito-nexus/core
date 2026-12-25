@@ -2,7 +2,7 @@
 # Param: keycloak_subject_username - username of the user in the client realm OIDC.CLIENT.REALM
 # Output: keycloak_subject - the user's Keycloak id, the sub claim of its sign-in
 - name: "🔍 Keycloak subject | Resolve the Keycloak node and container"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: keycloak
     resolve_service_name: "{{ lookup('container_service', 'web-app-keycloak', 'keycloak') }}"

@@ -7,6 +7,7 @@ import jinja2
 from ansible.module_utils.parsing.convert_bool import boolean
 
 from plugins.filter.resource_filter import resource_filter
+from plugins.filter.swarm.deploy import swarm_deploy, swarm_deploy_replicas
 from plugins.filter.swarm.restart_condition import swarm_restart_condition
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -68,6 +69,8 @@ def render(swarm: bool = True, flavor: str = "public") -> str:
             "bool": boolean,
             "resource_filter": resource_filter,
             "swarm_restart_condition": swarm_restart_condition,
+            "swarm_deploy": swarm_deploy,
+            "swarm_deploy_replicas": swarm_deploy_replicas,
             "abs_role_path_by_application_id": lambda application_id: (
                 f"roles/{application_id}"
             ),

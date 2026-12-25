@@ -33,6 +33,10 @@ Two call forms:
   rather than repeating the literal, which nothing keeps in step with the
   mount it describes.
 
+  ``lookup('volume', application_id, name, field='source')`` — return the
+  entry's host-side ``source`` rendered, so a task that writes a bind,
+  config or secret file derives its destination from the registry too.
+
   ``lookup('volume', application_id)`` — return the WHOLE canonical
   registry as a dict keyed by semantic name. Useful for tasks that loop
   over every declared volume (e.g. NFS subdir pre-creation). Returns
@@ -91,6 +95,23 @@ class LookupModule(LookupBase):
                 f"volume lookup: no entry named {name!r} in canonical "
                 f"meta/volumes.yml for role {application_id!r}"
             )
+
+        field = kwargs.get("field")
+        if field == "source":
+            source = self._render(application_id, name, entry, "source")
+            if not source:
+                raise AnsibleError(
+                    f"volume lookup: entry {name!r} of role {application_id!r} "
+                    "has no source"
+                )
+            if "{{" in source or "{%" in source:
+                raise AnsibleError(
+                    f"volume lookup: source of {name!r} in role {application_id!r} "
+                    f"did not render: {source}"
+                )
+            return [source]
+        if field is not None:
+            raise AnsibleError(f"volume lookup: unknown field {field!r}")
 
         docker_name = entry.get("name", "")
         mounts = entry.get("mounts", [])

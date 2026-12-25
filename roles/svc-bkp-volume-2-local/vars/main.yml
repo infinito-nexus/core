@@ -9,6 +9,9 @@
 # - BKP_VOLUME_2_LOCAL_SNAPSHOT_DIR:     Directory holding the launcher and the modules it imports; the launcher binary links into it
 # - BKP_VOLUME_2_LOCAL_SNAPSHOT_MODULES: Files of files/python/baudolo/ the launcher runs, with their modes
 # - BKP_VOLUME_2_LOCAL_SNAPSHOT_MODE:    services.volume-2-local.snapshot_mode normalised; YAML reads a bare off/no/false as a boolean
+# - BKP_VOLUME_2_LOCAL_HA_GATE_BIN:      Wrapper that lets only a database primary/writer dump and fails on a missing dump
+# - BKP_VOLUME_2_LOCAL_HA_GATE_ARGS:     Gate argv prefixed to the backup command; empty on a host without local HA instances
+# - BKP_VOLUME_2_LOCAL_HA_HOSTS:        Hosts holding a dumped database instance in HA form; each runs the backup unit
 # - BKP_VOLUME_2_LOCAL_REPO_NAME:        Directory under <backups-dir>/<machine-hash>/; MUST match cli/administration/recover/full.py's volume repo
 # - BKP_VOLUME_2_LOCAL_MAINTENANCE_BIN:  Writer and reader of the maintenance signal FILE_MAINTENANCE_BACKUP
 # - BKP_VOLUME_2_LOCAL_STOPPING:         Application ids whose services declare backup.stop_required true (for --stopping)
@@ -28,6 +31,11 @@ BKP_VOLUME_2_LOCAL_SNAPSHOT_MODULES:
   snapshot.py: "0755"
   hard_restart.py: "0644"
 BKP_VOLUME_2_LOCAL_SUBVOLUME_BIN: "{{ [ DIR_BIN, 'baudolo-subject-subvolume' ] | path_join }}"
+BKP_VOLUME_2_LOCAL_HA_GATE_BIN: "{{ [ DIR_BIN, 'baudolo-ha-gate' ] | path_join }}"
+BKP_VOLUME_2_LOCAL_HA_GATE_DIR: "{{ [ '/etc', SOFTWARE_DOMAIN, 'backup' ] | path_join }}"
+BKP_VOLUME_2_LOCAL_HA_GATE_CONFIG: "{{ [ BKP_VOLUME_2_LOCAL_HA_GATE_DIR, 'ha-instances.json' ] | path_join }}"
+BKP_VOLUME_2_LOCAL_HA_HOSTS: "{{ lookup('db_backup', 'hosts') }}"
+BKP_VOLUME_2_LOCAL_HA_LOCAL: "{{ lookup('db_backup', 'local', bin_dir=DIR_BIN) }}"
 BKP_VOLUME_2_LOCAL_MAINTENANCE_BIN: "{{ [ DIR_BIN, 'baudolo-maintenance' ] | path_join }}"
 BKP_VOLUME_2_LOCAL_MAINTENANCE_TMPFILES: /etc/tmpfiles.d/infinito-maintenance.conf
 BKP_VOLUME_2_LOCAL_MAINTENANCE_CLEAR: "{{ BKP_VOLUME_2_LOCAL_MAINTENANCE_BIN }} clear --file {{ FILE_MAINTENANCE_BACKUP }}"
@@ -117,8 +125,21 @@ BKP_VOLUME_2_LOCAL_CLI_ARGS_LIST:
   - "{{ BKP_VOLUME_2_LOCAL_VOLUMES_DISABLED_CLI }}"
   - "{{ BKP_VOLUME_2_LOCAL_HARD_RESTART_CLI }}"
 
+BKP_VOLUME_2_LOCAL_HA_GATE_ARGS: >-
+  {{
+    [
+      BKP_VOLUME_2_LOCAL_HA_GATE_BIN,
+      '--config', BKP_VOLUME_2_LOCAL_HA_GATE_CONFIG,
+      '--backups-dir', DIR_BACKUPS,
+      '--repo-name', BKP_VOLUME_2_LOCAL_REPO_NAME,
+      '--'
+    ]
+    if (BKP_VOLUME_2_LOCAL_HA_LOCAL | length) > 0
+    else []
+  }}
+
 BKP_VOLUME_2_LOCAL_EXEC: >-
-  {{ BKP_VOLUME_2_LOCAL_SNAPSHOT_BIN }}
+  {{ (BKP_VOLUME_2_LOCAL_HA_GATE_ARGS + [BKP_VOLUME_2_LOCAL_SNAPSHOT_BIN]) | join(' ') }}
   --mode {{ BKP_VOLUME_2_LOCAL_SNAPSHOT_MODE }}
   --state-file {{ APP_CONTROL_STATE_FILE }}
   --maintenance-bin {{ BKP_VOLUME_2_LOCAL_MAINTENANCE_BIN }}

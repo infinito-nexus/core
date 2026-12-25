@@ -10,11 +10,17 @@ from utils.networks.swarm_capacity import (
     swarm_address_demand,
     usable_addresses,
 )
+from utils.tests.swarm.shape import node_shape
 
 LAB_NODES = 3
 
+HA_LAB_NODES = 4
+
 LAB_ENV = {
     "INFINITO_SWARM_BACKUP_NAME": "swarm-bkp-01",
+    "INFINITO_SWARM_DB_TOPOLOGY": "standalone",
+    "INFINITO_SWARM_MGR2_NAME": "swarm-mgr-02",
+    "INFINITO_SWARM_MGR3_NAME": "swarm-mgr-03",
     "INFINITO_SWARM_MGR_NAME": "swarm-mgr-01",
     "INFINITO_SWARM_NFS_NAME": "nfs-server",
     "INFINITO_SWARM_PROXMOX_NAME": "swarm-pve-01",
@@ -53,8 +59,26 @@ class TestSwarmCapacity(unittest.TestCase):
         new = ipaddress.IPv4Network("192.168.88.0/24")
         self.assertLessEqual(_demand(WORLDMONITOR, LAB_NODES), usable_addresses(new))
 
-    def test_the_lab_counts_one_node_per_worker_name(self) -> None:
+    def test_the_standalone_lab_counts_its_manager_and_both_workers(self) -> None:
         self.assertEqual(lab_swarm_nodes(LAB_ENV), LAB_NODES)
+        self.assertEqual(lab_swarm_nodes(LAB_ENV, "standalone"), LAB_NODES)
+
+    def test_the_ha_lab_counts_three_managers_and_one_worker(self) -> None:
+        self.assertEqual(lab_swarm_nodes(LAB_ENV, "ha"), HA_LAB_NODES)
+        ha_env = {**LAB_ENV, "INFINITO_SWARM_DB_TOPOLOGY": "ha"}
+        self.assertEqual(lab_swarm_nodes(ha_env), HA_LAB_NODES)
+
+    def test_the_count_is_the_node_list_extend_inventory_builds(self) -> None:
+        for topology in ("standalone", "ha"):
+            with self.subTest(topology=topology):
+                managers, workers = node_shape(LAB_ENV, topology)
+                self.assertEqual(
+                    lab_swarm_nodes(LAB_ENV, topology), len(managers) + len(workers)
+                )
+
+    def test_an_unknown_topology_is_refused(self) -> None:
+        with self.assertRaises(SystemExit):
+            lab_swarm_nodes(LAB_ENV, "five")
 
     def test_worker_ips_are_not_counted_as_nodes(self) -> None:
         names_only = {

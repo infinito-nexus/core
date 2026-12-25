@@ -24,6 +24,7 @@ const REFUSED_NO_RECIPIENT = "export refused: the owner holds no age recipient";
 const PRESIGNED = /X-Amz-Signature=/;
 const AMZ_DATE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/;
 const PERSISTENCE_PROBE = `set -u
+# nocheck: inline-python  probe.sh runs this text from the PROBE_SCRIPT task variable on the runner, where no file of this suite exists
 exec python3 - "$@" <<'PY'
 import os, sys, tempfile
 PSEUDO = {"cgroup", "cgroup2", "devpts", "mqueue", "proc", "sysfs"}

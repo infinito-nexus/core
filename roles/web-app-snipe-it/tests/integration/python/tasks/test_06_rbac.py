@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from utils.cache.files import read_text
+
 _unit = importlib.import_module(
     "roles.web-app-snipe-it.tests.unit.python.tasks.test_06_rbac"
 )
@@ -25,7 +27,8 @@ def _run_converge(owner: str, log: Path, cache: Path) -> subprocess.CompletedPro
       The finished converge script.
     """
     return subprocess.run(
-        ["sh", "-c", _converge_script(), "_", owner, str(log), str(cache)],
+        ["sh", "-s", "--", owner, str(log), str(cache)],
+        input=read_text(str(_converge_script())),
         capture_output=True,
         text=True,
         check=False,

@@ -188,6 +188,16 @@ class PixelfedRbacSyncTests(unittest.TestCase):
         for argv, _ in fake.calls:
             self.assertNotIn("secret", argv)
 
+    def test_the_ha_endpoint_reaches_the_client_only_when_set(self):
+        endpoint = load_module().endpoint
+        self.assertEqual([], endpoint(ENVIRON))
+        self.assertEqual(
+            ["-h", "mariadb", "-P", "3306"],
+            endpoint(
+                {**ENVIRON, "PIXELFED_DB_HOST": "mariadb", "PIXELFED_DB_PORT": "3306"}
+            ),
+        )
+
     def test_a_converged_site_writes_nothing_and_says_so(self):
         fake = FakeMariadb([account(4, "alice", is_admin=1), account(6, "biber")], [])
         output = self.run_main(fake, [member("alice")])

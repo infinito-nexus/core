@@ -8,8 +8,8 @@
     rbac_sync_skip_unchanged: true
     rbac_sync_roles: "{{ (PENPOT_RBAC_TEAM_ROLES | list) + ['@users'] }}"
     rbac_sync_service_key: "{{ lookup('database', application_id, 'type') }}"
-    rbac_sync_service_name: "{{ lookup('database', application_id, 'service_name') }}"
-    rbac_sync_container: "{{ lookup('database', application_id, 'container') }}"
+    rbac_sync_service_name: "{{ lookup('database', application_id, 'client_service') }}"
+    rbac_sync_container: "{{ lookup('database', application_id, 'address') }}"
     rbac_sync_kind: container
     rbac_sync_user: ""
     rbac_sync_argv:
@@ -25,6 +25,8 @@
     rbac_sync_modules: []
     rbac_sync_env:
       PGPASSWORD: "{{ PENPOT_DATABASE_PASSWORD }}"
+      PGHOST: "{{ lookup('database', application_id, 'client_host') }}"
+      PGPORT: "{{ lookup('database', application_id, 'client_port') }}"
       PENPOT_RBAC_OWNER_EMAIL: "{{ PENPOT_ADMIN_EMAIL }}"
       PENPOT_RBAC_TEAM_ID: "{{ PENPOT_RBAC_TEAM_ID }}"
       PENPOT_RBAC_TEAM_NAME: "{{ PENPOT_RBAC_TEAM_NAME }}"

@@ -23,8 +23,8 @@
     rbac_sync_skip_unchanged: true
     rbac_sync_roles: "{{ PEERTUBE_RBAC_ROLES }}"
     rbac_sync_service_key: postgres
-    rbac_sync_service_name: "{{ lookup('database', application_id, 'service_name') }}"
-    rbac_sync_container: "{{ lookup('database', application_id, 'container') }}"
+    rbac_sync_service_name: "{{ lookup('database', application_id, 'client_service') }}"
+    rbac_sync_container: "{{ lookup('database', application_id, 'address') }}"
     rbac_sync_kind: host
     rbac_sync_user: ""
     rbac_sync_argv: []
@@ -34,6 +34,8 @@
       - { name: reconcile-roles.sql, content: "{{ lookup('file', role_path ~ '/files/sql/rbac/reconcile-roles.sql') }}" }
     rbac_sync_env:
       PGPASSWORD: "{{ lookup('database', application_id, 'password') }}"
+      PGHOST: "{{ lookup('database', application_id, 'client_host') }}"
+      PGPORT: "{{ lookup('database', application_id, 'client_port') }}"
       PEERTUBE_DB_USER: "{{ lookup('database', application_id, 'username') }}"
       PEERTUBE_DB_NAME: "{{ lookup('database', application_id, 'name') }}"
       PEERTUBE_ROOT_USERNAME: "{{ PEERTUBE_ROOT_USERNAME }}"

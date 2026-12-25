@@ -18,6 +18,7 @@ from cli.meta.ci.failure_rows import (
     tied_axes,
 )
 from utils.github.variant.pools import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
+from utils.github.variant.topology import TOPOLOGIES
 from utils.networks.reachability import NODE_MODES
 
 ROLE = "web-app-nextcloud"
@@ -33,6 +34,7 @@ EVERY_ROW = [
         ("", *FILESYSTEMS),
         ("", *ARCHITECTURES),
         (False, True),
+        ("", *TOPOLOGIES),
     )
 ]
 
@@ -161,6 +163,7 @@ class TestProof(unittest.TestCase):
             "mode": ("swarm",),
             "variant": ("0", "0-1", ""),
             "architecture": ("arm64",),
+            "db_topology": TOPOLOGIES,
         }
         for axis, values in others.items():
             for value in values:

@@ -1,6 +1,6 @@
 ---
 # Param: netns_request_argv   - argv running python3 on stdin in the namespace (<prefix>_NETNS_PYTHON of utils/netns.yml)
-# Param: netns_request_host    - node holding the namespace (<prefix>_HOST_NODE of utils/swarm/resolve_host_cid.yml)
+# Param: netns_request_host    - node holding the namespace (<prefix>_HOST_NODE of utils/swarm/resolve/host_cid.yml)
 # Param: netns_request_method  - request method
 # Param: netns_request_url     - absolute http:// URL inside the namespace
 # Param: netns_request_headers - request headers mapping; {} sends none

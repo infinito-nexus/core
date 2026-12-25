@@ -73,7 +73,7 @@ def _includes(task, target, **expected_vars):
 
 def _is_backend_resolver(task):
     return _includes(
-        task, "swarm/resolve_host_cid.yml", resolve_output_prefix="PENPOT_BACKEND"
+        task, "swarm/resolve/host_cid.yml", resolve_output_prefix="PENPOT_BACKEND"
     )
 
 

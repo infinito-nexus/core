@@ -31,11 +31,21 @@
     - compose-up
     - compose-build
 
+- name: "📋 Copy the Python helpers of the Odoo entrypoint"
+  copy:
+    src: "python/entrypoint/"
+    dest: "{{ [ lookup('container', application_id, 'directories.volumes'), 'entrypoint' ] | path_join }}/"
+    mode: "0644"
+    directory_mode: "0755"
+  notify:
+    - compose-up
+    - compose-build
+
 - name: "🐳 Docker Compose Up for '{{ application_id }}'"
   meta: flush_handlers
 
 - name: "🔍 Resolve Odoo hosting node + local container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: "{{ ODOO_SERVICE }}"
     resolve_output_prefix: ODOO

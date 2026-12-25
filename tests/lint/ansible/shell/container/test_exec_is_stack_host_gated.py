@@ -28,7 +28,7 @@ and considers a container-exec line "gated" when ANY of:
   enclosing block's), whose every exec enters ``{{ <PREFIX>_LOCAL_CID }}``
   (at most piped through ``quote``, ``trim`` or ``string``) as its container
   operand, and ahead of which an include of
-  ``{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}``
+  ``{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}``
   with the literal ``resolve_output_prefix: <PREFIX>`` has run on every
   path. Such a task executes exactly once, on the node hosting the service,
   against the container id the resolver read there, so no manager-only
@@ -93,7 +93,7 @@ _INCLUDE_KEYS = frozenset(
         "ansible.builtin.import_tasks",
     }
 )
-_RESOLVE_HOST_CID = "roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml"
+_RESOLVE_HOST_CID = "roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml"
 _RESOLVER_INCLUDE = re.compile(
     r"\s*\{\{\s*lookup\(\s*(['\"])path_absolute\1\s*,\s*(['\"])"
     + re.escape(_RESOLVE_HOST_CID)
@@ -427,14 +427,14 @@ def _unconditional(task: dict[str, Any]) -> bool:
 
 
 def _resolver_prefix(task: dict) -> str | None:
-    """Read the prefix a resolve_host_cid.yml include sets its facts under.
+    """Read the prefix a swarm/resolve/host_cid.yml include sets its facts under.
 
     Args:
       task: one parsed task.
 
     Returns:
       The literal ``resolve_output_prefix`` when the task includes exactly
-      resolve_host_cid.yml through ``lookup('path_absolute', …)``, otherwise
+      swarm/resolve/host_cid.yml through ``lookup('path_absolute', …)``, otherwise
       None; a templated prefix is None too.
     """
     for key in _INCLUDE_KEYS:
@@ -1314,7 +1314,7 @@ class TestContainerExecStackHostGate(unittest.TestCase):
                 "`include_tasks: ...` whose include carries that gate;\n"
                 "  - run the task with `run_once: true` and `delegate_to: "
                 '"{{ <PREFIX>_HOST_NODE }}"` against `{{ <PREFIX>_LOCAL_CID }}`, '
-                "after an unconditional resolve_host_cid.yml include with "
+                "after an unconditional swarm/resolve/host_cid.yml include with "
                 "`resolve_output_prefix: <PREFIX>`;\n"
                 "  - or, for diagnostic-only paths that should attempt on "
                 "workers anyway, add `# nocheck: container-exec-stack-host"

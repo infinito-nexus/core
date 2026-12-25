@@ -52,6 +52,8 @@ def drain(holders: str, pull: str, load: str) -> tuple[int, list[str]]:
             MGR=MGR,
             WRK1=WRK1,
             WRK2=WRK2,
+            SWARM_LAB_MANAGERS=MGR,
+            SWARM_LAB_WORKERS=f"{WRK1} {WRK2}",
             INITIAL_NODE=WRK1,
             RESCHED_TIMEOUT="3",
             SWARM_DRILL_ENV=str(drill_env),

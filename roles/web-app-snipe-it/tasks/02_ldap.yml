@@ -1,7 +1,7 @@
 ---
 - name: "⏳ snipe-it: wait until settings table is seeded"
   ansible.builtin.shell:
-    cmd: "container exec -i {{ SNIPE_IT_CONTAINER_ADDRESS }} php"
+    cmd: "container exec -i {{ SNIPE_IT_LOCAL_CID | quote }} php" # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
     stdin: "{{ lookup('file', 'php/wait_settings.php') }}"
   register: snipe_settings_ready
   retries: 60
@@ -12,11 +12,11 @@
 
 - name: "🔎 snipe-it: read the stored LDAP settings meta/forms.yml manages"
   ansible.builtin.shell:
-    cmd: >-
+    cmd: >- # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
       container exec -i
       -e SNIPE_IT_SETTINGS_MODE=read
       -e SNIPE_IT_SETTINGS={{ SNIPE_IT_LDAP_SETTINGS | to_json | b64encode | quote }}
-      {{ SNIPE_IT_CONTAINER_ADDRESS }} php
+      {{ SNIPE_IT_LOCAL_CID | quote }} php
     stdin: "{{ lookup('file', 'php/apply/settings.php') }}"
   register: snipe_it_ldap_stored
   changed_when: false
@@ -28,11 +28,11 @@
 
 - name: "📌 snipe-it: write the managed LDAP settings that differ via Setting model"
   ansible.builtin.shell:
-    cmd: >-
+    cmd: >- # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
       container exec -i
       -e SNIPE_IT_SETTINGS_MODE=write
       -e SNIPE_IT_SETTINGS={{ SNIPE_IT_LDAP_SETTINGS | to_json | b64encode | quote }}
-      {{ SNIPE_IT_CONTAINER_ADDRESS }} php
+      {{ SNIPE_IT_LOCAL_CID | quote }} php
     stdin: "{{ lookup('file', 'php/apply/settings.php') }}"
   register: snipe_it_ldap_written
   changed_when: snipe_it_ldap_written.stdout | trim == 'changed'
@@ -40,13 +40,13 @@
 
 - name: "🔑 snipe-it: apply the LDAP port and bind credential via Setting model"
   ansible.builtin.shell:
-    cmd: >-
+    cmd: >- # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
       IFS= read -r APP_KEY && IFS= read -r LDAP_BIND_PASSWORD_B64 && : "${APP_KEY:?arrived empty on stdin}" && : "${LDAP_BIND_PASSWORD_B64:?arrived empty on stdin}"
       && export APP_KEY LDAP_BIND_PASSWORD_B64 && container exec -i
       -e APP_KEY
       -e LDAP_SERVER_PORT={{ LDAP.SERVER.PORT | quote }}
       -e LDAP_BIND_PASSWORD_B64
-      {{ SNIPE_IT_CONTAINER_ADDRESS }} php
+      {{ SNIPE_IT_LOCAL_CID | quote }} php
     stdin: |-
       {{ SNIPE_IT_APP_KEY }}
       {{ LDAP.BIND_CREDENTIAL | b64encode }}
@@ -57,6 +57,6 @@
 
 - name: "🧹 snipe-it: clear Laravel caches after an LDAP settings change"
   ansible.builtin.shell:
-    cmd: "container exec -i {{ SNIPE_IT_CONTAINER_ADDRESS }} php artisan optimize:clear"
+    cmd: "container exec -i {{ SNIPE_IT_LOCAL_CID | quote }} php artisan optimize:clear" # nocheck: container-exec-resolver  SNIPE_IT_LOCAL_CID is resolved on SNIPE_IT_HOST_NODE
   when: snipe_it_ldap_written is changed or snipe_it_ldap_credential is changed
   changed_when: true

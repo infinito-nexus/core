@@ -1,6 +1,6 @@
 ---
 - name: "🔍 Resolve Mattermost hosting node + container id"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: mattermost
     resolve_service_name: "{{ lookup('container_service', 'web-app-mattermost', 'mattermost') }}"
@@ -73,8 +73,8 @@
   ansible.builtin.shell:
     cmd: >-
       IFS= read -r MM_TOKEN && : "${MM_TOKEN:?arrived empty on stdin}" && export MM_TOKEN &&
-      exec {{ (NEXTCLOUD_MM_NETNS_ENTER + ['bash', '-s']) | map('quote') | join(' ') }}
-    stdin: "{{ nextcloud_mm_token ~ '\n' ~ lookup('file', 'shell/addons/mattermost/provision_oauth_app.sh') }}"
+      exec {{ (NEXTCLOUD_MM_NETNS_ENTER + ['python3', '-']) | map('quote') | join(' ') }}
+    stdin: "{{ nextcloud_mm_token ~ '\n' ~ lookup('file', 'python/addons/mattermost/provision_oauth_app.py') }}"
   environment:
     MM_LOCAL_URL: "{{ nextcloud_mm_local_url }}"
     MM_APP_NAME: Nextcloud

@@ -119,6 +119,21 @@ class PeertubeRbacSyncTests(unittest.TestCase):
                 read <= set(forwarded), f"{read - set(forwarded)} not forwarded"
             )
 
+    def test_the_ha_endpoint_is_forwarded_by_name_only_when_set(self):
+        for host, port, expected in (
+            ("", "", []),
+            ("postgres", "5432", ["PGHOST", "PGPORT"]),
+        ):
+            with self.subTest(host=host):
+                database = FakeDatabase([], "UNCHANGED\n")
+                environ = {**self.environ(), "PGHOST": host, "PGPORT": port}
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.mod.main(environ, run=database)
+                head = 1 + len(expected)
+                for _, forwarded, _ in database.runs:
+                    self.assertEqual(["PGPASSWORD", *expected], forwarded[:head])
+                    self.assertNotIn("PGHOST", forwarded[head:])
+
     def test_a_dismissed_wizard_is_reported_beside_an_unchanged_role(self):
         output = self.run_main(
             FakeDatabase([], "UNCHANGED\nCHANGED alice setup wizard dismissed\n")
