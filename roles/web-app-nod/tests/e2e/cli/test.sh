@@ -52,7 +52,7 @@ address_of() {
 
 gateways_of() {
 	container inspect --type container \
-		-f '{{range .NetworkSettings.Networks}}{{if .Gateway}}{{println .Gateway}}{{end}}{{end}}' "$1" | awk NF
+		-f '{{range .NetworkSettings.Networks}}{{if .Gateway}}{{println .Gateway}}{{end}}{{end}}' "$1" | awk '/^[0-9.]+$/'
 }
 
 refuses_both() {
@@ -114,6 +114,8 @@ for name in "${NOD_CONTAINER}" "${NOD_BROWSER_CONTAINER}" "${NOD_WORKSPACE_CONTA
 	[[ "${mounts}" != *docker.sock* ]] || fail "${name} holds the Docker socket"
 done
 echo "[OK]   only the small Docker proxy holds the Docker socket"
+
+bash "${here}/workflow/run.sh" || fail "Nod does not build and run a workflow in n8n"
 
 for name in "${NOD_CONTAINER}" "${NOD_RUNTIME_CONTAINER}" "${NOD_BROWSER_CONTAINER}" "${PROXY_CONTAINER}"; do
 	if container logs "${name}" 2>&1 | grep -F -f <(printf '%s\n' "${NOD_TOKEN}") >/dev/null; then
