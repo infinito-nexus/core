@@ -4,6 +4,7 @@ import unittest
 
 from .test_policies import (
     INVITE_METADATA,
+    STORE_PROBES,
     effective,
     literal_vars,
     own_policy,
@@ -296,6 +297,51 @@ class TestTheStoreTokenIsDenied(unittest.TestCase):
             'path "platform/data/provision/*" {\n  capabilities = ["update"]\n}',
         )
         self.assertNotEqual(denial_findings(grants), [])
+
+
+def secret_id_findings(grants: dict[str, set[str]]) -> list[str]:
+    """Args:
+        grants: the capabilities of the store policy per path pattern.
+
+    Returns:
+        Every path of the store AppRole in ``STORE_PROBES`` whose effective
+        capabilities differ from the ones listed there.
+    """
+    return [
+        f"{path}: {sorted(effective(grants, path))}"
+        for path, expected in STORE_PROBES.items()
+        if path.startswith("auth/approle/role/store/")
+        and effective(grants, path) != expected
+    ]
+
+
+class TestTheStoreDestroysSecretIdsByValueOnly(unittest.TestCase):
+    def test_the_store_destroys_a_secret_id_by_its_value_only(self) -> None:
+        self.assertEqual(secret_id_findings(parse(render("store"))), [])
+
+    def test_control_a_destroy_by_accessor_fails(self) -> None:
+        source = template_source("store").replace(
+            "/secret-id/destroy", "/secret-id-accessor/destroy"
+        )
+        self.assertNotEqual(source, template_source("store"))
+        self.assertEqual(
+            secret_id_findings(parse(render("store", source))),
+            [
+                "auth/approle/role/store/secret-id/destroy: []",
+                "auth/approle/role/store/secret-id-accessor/destroy: ['update']",
+            ],
+        )
+
+    def test_control_a_list_of_the_store_accessors_fails(self) -> None:
+        source = template_source("store").replace(
+            '/secret-id" {\n  capabilities = ["update"]',
+            '/secret-id" {\n  capabilities = ["update", "list"]',
+        )
+        self.assertNotEqual(source, template_source("store"))
+        self.assertEqual(
+            secret_id_findings(parse(render("store", source))),
+            ["auth/approle/role/store/secret-id: ['list', 'update']"],
+        )
 
 
 MEMBERS_GRANTS = {"platform/data/store/invites/*": {"read"}}
