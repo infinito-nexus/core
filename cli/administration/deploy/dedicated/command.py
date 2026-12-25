@@ -4,13 +4,15 @@ import argparse
 import os
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
+from cli.administration.inventory.validate.removed_roles import validate_removed_roles
 from cli.administration.roles.pull import pull_or_exit
 
 from .apps import validate_application_ids
 from .modes import add_dynamic_mode_args, build_modes_from_args, load_modes_from_yaml
-from .openbao import OpenBaoPreflightError
+from .openbao import OpenBaoPreflightError, inventory_files
 from .openbao import prepare as openbao_prepare
 from .paths import INVENTORY_VALIDATOR_PATH, MODES_FILE, PLAYBOOK_PATH, PROJECT_ROOT
 from .runner import run_ansible_playbook
@@ -209,12 +211,32 @@ def pull_custom_roles(args: Any) -> None:
         pull_or_exit(args.inventory)
 
 
+def stop_on_removed_roles(args: Any) -> None:
+    """End the deploy when its inventory still names a role that left the repository.
+
+    Args:
+        args: parsed wrapper args; with a ``limit`` only the play judges, host
+            by host, because the inventory may hold servers it does not touch.
+    """
+    if args.limit:
+        return
+    files = set(inventory_files(args.inventory))
+    if Path(args.inventory).is_file():
+        files.add(Path(args.inventory))
+    removed = validate_removed_roles(files, str(PROJECT_ROOT / "roles"))
+    if removed:
+        print("\n[ERROR] " + "\n\n".join(removed) + "\n", file=sys.stderr)
+        raise SystemExit(1)
+
+
 def run_from_args(
     args: Any,
     passthrough: list[str],
     modes_spec: dict[str, Any],
 ) -> int:
     """Validate, build the mode map, and dispatch to the playbook runner."""
+    stop_on_removed_roles(args)
+
     validate_application_ids(args.inventory, args.id)
 
     modes: dict[str, Any] = build_modes_from_args(modes_spec, args)

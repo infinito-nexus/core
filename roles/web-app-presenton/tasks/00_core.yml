@@ -1,0 +1,44 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🧹 Register the garbage collector of {{ application_id }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  vars:
+    garbage_collector_service_key: presenton
+    garbage_collector_environment:
+      PRESENTON_GARBAGE_COLLECTOR_DIRECTORY: "{{ [PRESENTON_DATA_DIRECTORY, 'exports'] | path_join }}"
+      PRESENTON_GARBAGE_COLLECTOR_MINUTES_ROUTINE: "{{ lookup('config', application_id, 'services.presenton.garbage_collector.minutes.routine') }}"
+      PRESENTON_GARBAGE_COLLECTOR_MINUTES_PRESSURE: "{{ lookup('config', application_id, 'services.presenton.garbage_collector.minutes.pressure') }}"
+
+- name: "🌉 Stage the sign-in bridge of '{{ application_id }}'"
+  stack_host_copy:
+    src: python/server.py
+    dest: "{{ PRESENTON_SERVER_HOST }}"
+    mode: "0444"
+  notify: compose-up
+
+- name: "🖨️ Stage the settings of the browser that renders an export"
+  stack_host_copy:
+    src: shell/chromium.sh
+    dest: "{{ PRESENTON_CHROMIUM_HOST }}"
+    mode: "0444"
+  notify: compose-up
+
+- name: "🚪 Stage the web server front that takes every session from the bridge"
+  stack_host_copy:
+    src: nginx/nginx.conf
+    dest: "{{ PRESENTON_NGINX_HOST }}"
+    mode: "0444"
+  notify: compose-up
+  when: PRESENTON_SSO_ENABLED | bool
+
+- name: "🧪 Stage the mock model of the test rounds"
+  stack_host_copy:
+    src: javascript/mock_model.js
+    dest: "{{ PRESENTON_MOCK_HOST }}"
+    mode: "0444"
+  notify: compose-up
+  when: PRESENTON_MOCK_ENABLED | bool
+
+- name: "🚿 Flush compose handlers for '{{ application_id }}'"
+  ansible.builtin.meta: flush_handlers

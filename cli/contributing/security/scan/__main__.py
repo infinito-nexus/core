@@ -27,13 +27,19 @@ OS_NAME = "linux"
 ARCHITECTURE = "amd64"
 
 
-def mirror_ref(ref: ImageRef) -> str:
-    """Return the GHCR mirror repository of a pinned image.
+def scanned_repository(ref: ImageRef) -> str:
+    """Return the repository the scan reads a pinned image from.
+
+    Returns:
+        the GHCR mirror copy, or the upstream repository of an image the
+        mirror carries no copy of.
 
     Raises:
         SystemExit: the mirror namespace cannot be resolved.
     """
-    mirrored = mirror_image(f"{ref.registry}/{ref.name}")
+    if not ref.mirrored:
+        return ref.addressable
+    mirrored = mirror_image(ref.addressable)
     if mirrored is None:
         raise SystemExit(
             "the GHCR mirror is not resolvable: set INFINITO_GHCR_MIRROR_PREFIX "
@@ -47,35 +53,35 @@ def resolve_digests(
     digest_of: Callable[[str, str], str | None],
     workers: int,
 ) -> tuple[dict[str, list[ImageRef]], dict[str, str], list[str]]:
-    """Group the pinned images by the digest their mirror copy serves.
+    """Group the pinned images by the digest their repository serves.
 
     Args:
         refs: the pinned images.
-        digest_of: ``(mirror repository, tag) -> digest``.
+        digest_of: ``(repository, tag) -> digest``.
         workers: parallel registry requests.
 
     Returns:
-        ``(refs by digest, mirror repository by digest, errors)``.
+        ``(refs by digest, repository by digest, errors)``.
     """
-    mirrors = [mirror_ref(ref) for ref in refs]
+    repositories = [scanned_repository(ref) for ref in refs]
     with ThreadPoolExecutor(max_workers=workers) as pool:
         digests = list(
             pool.map(
                 lambda pair: digest_of(pair[0], pair[1].version),
-                zip(mirrors, refs, strict=True),
+                zip(repositories, refs, strict=True),
             )
         )
     grouped: dict[str, list[ImageRef]] = {}
     sources: dict[str, str] = {}
     errors = []
-    for ref, mirror, digest in zip(refs, mirrors, digests, strict=True):
+    for ref, repository, digest in zip(refs, repositories, digests, strict=True):
         if digest is None:
             errors.append(
-                f"{ref.role}:{ref.service} {mirror}:{ref.version}: the mirror served no digest"
+                f"{ref.role}:{ref.service} {repository}:{ref.version}: the registry served no digest"
             )
             continue
         grouped.setdefault(digest, []).append(ref)
-        sources.setdefault(digest, mirror)
+        sources.setdefault(digest, repository)
     return grouped, sources, errors
 
 
@@ -337,8 +343,8 @@ def scan_config(p: ModuleType, workers: int):
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
         description=(
-            "Build a Syft SBOM of every pinned role image straight from the GHCR "
-            "mirror, cached by digest, and scan the SBOM tree with Trivy, Grype "
+            "Build a Syft SBOM of every pinned role image straight from its "
+            "registry, cached by digest, and scan the SBOM tree with Trivy, Grype "
             f"and OSV at the threshold and suppressions of {ROLE}."
         )
     )

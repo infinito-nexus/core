@@ -1,0 +1,40 @@
+---
+application_id: "web-app-presenton"
+entity_name: "{{ application_id | entity_name }}"
+
+PRESENTON_CONTAINER: "{{ lookup('config', application_id, 'services.presenton.name') }}"
+PRESENTON_URL: "{{ lookup('tls', application_id, 'url.base') }}"
+PRESENTON_DATA_DIRECTORY: "{{ lookup('volume', application_id, 'data').target }}"
+
+PRESENTON_SERVER_HOST: "{{ lookup('volume', application_id, 'server').source }}"
+PRESENTON_CHROMIUM_HOST: "{{ lookup('volume', application_id, 'chromium').source }}"
+PRESENTON_NGINX_HOST: "{{ lookup('volume', application_id, 'nginx').source }}"
+
+PRESENTON_DATABASE_URL: "postgresql://{{ lookup('database', application_id, 'username') }}:{{ lookup('database', application_id, 'password') }}@{{ lookup('database',
+  application_id, 'host') }}:{{ lookup('database', application_id, 'port') }}/{{ lookup('database', application_id, 'name') }}"
+
+PRESENTON_SSO_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') | bool }}"
+PRESENTON_SSO_PROXY_HEADER: "X-Infinito-Sso-Proxy"
+PRESENTON_SSO_PROXY_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.sso_proxy_secret') }}"
+PRESENTON_ADMINISTRATOR_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
+
+PRESENTON_MOCK_ENABLED: "{{ lookup('config', application_id, 'services.mock.enabled') | bool }}"
+PRESENTON_MOCK_CONTAINER: "{{ lookup('config', application_id, 'services.mock.name') }}"
+PRESENTON_MOCK_PORT: "{{ lookup('config', application_id, 'services.mock.ports.internal.http') }}"
+PRESENTON_MOCK_HOST: "{{ lookup('volume', application_id, 'mock').source }}"
+
+PRESENTON_TRACKING_DISABLED: "{{ (not (lookup('config', application_id, 'services.presenton.telemetry') | bool)) | string | lower }}"
+PRESENTON_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') | bool }}"
+PRESENTON_MODEL_SETTINGS: >-
+  {{ {'LLM': 'litellm', 'LITELLM_BASE_URL': 'http://mock:' ~ PRESENTON_MOCK_PORT ~ '/v1', 'LITELLM_API_KEY': 'mock', 'LITELLM_MODEL': 'mock'}
+     if PRESENTON_MOCK_ENABLED
+     else {'LLM': 'litellm', 'LITELLM_BASE_URL': LITELLM_OPENAI_BASE_LOCAL_URL, 'LITELLM_API_KEY': lookup('litellm_api_key', application_id), 'LITELLM_MODEL': LITELLM_CHAT_MODEL}
+     if PRESENTON_LITELLM_ENABLED
+     else {} }}
+PRESENTON_PROVIDER_SETTINGS: >-
+  {{ PRESENTON_MODEL_SETTINGS | combine({
+       'LLM_MAX_OUTPUT_TOKENS': lookup('config', application_id, 'services.presenton.llm_max_output_tokens') | string,
+       'DISABLE_ANONYMOUS_TRACKING': PRESENTON_TRACKING_DISABLED,
+       'DISABLE_IMAGE_GENERATION': true,
+       'WEB_GROUNDING': false,
+     }) }}

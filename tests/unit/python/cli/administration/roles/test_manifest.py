@@ -323,7 +323,7 @@ class TestOfficialEntry(_ManifestCase):
     def test_placed_copy_of_the_role_is_no_in_tree_role(self):
         write(
             self.roles / OFFICIAL / MARKER_FILE,
-            marker_text(OFFICIAL, OFFICIAL, "x", "", ""),
+            marker_text(OFFICIAL, OFFICIAL, "x", "", "", ""),
         )
         _registry, errors = self.read_registry({OFFICIAL: official()})
         self.assertEqual([], errors)

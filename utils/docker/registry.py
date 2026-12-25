@@ -147,7 +147,7 @@ def _request(url: str, repo: str, method: str, accept: str | None):
 
 
 def fetch_registry_tags(
-    image: str, max_pages: int = 30, last: str | None = None
+    image: str, max_pages: int = 100, last: str | None = None
 ) -> list[str]:
     """Return all tags for *image* from its registry.
 
@@ -158,9 +158,9 @@ def fetch_registry_tags(
 
     Args:
         image: image name, with or without registry host.
-        max_pages: pages of 1000 tags to read at most; 30 keeps every
-            listing measured on 2026-12-07 (node: 9373 tags) complete with
-            room to grow, since a listing cut at the cap is unusable.
+        max_pages: pages of 1000 tags to read at most; 100 keeps every
+            listing measured on 2026-12-24 (open-webui: 44147 tags) complete
+            with room to grow, since a listing cut at the cap is unusable.
         last: pagination cursor to start after.
 
     Returns:

@@ -12,8 +12,10 @@
 - include_role:
     name: sys-service
   vars:
+    system_service_tpl_after: docker.service
     system_service_tpl_exec_start_pre: '{{ BIN_LOCK }} {{ SYS_SERVICE_GROUP_MANIPULATION | join(" ")  }} --ignore {{ SYS_SERVICE_OPTIMIZE_DRIVE }} {{ SYS_SERVICE_BACKUP_REMOTE_2_LOCAL
-      }} {{ SYS_SERVICE_GROUP_CLEANUP | join(" ")  }} --timeout "{{ SYS_TIMEOUT_STORAGE_OPTIMIZER }}"'
+      }} {{ SYS_SERVICE_GROUP_CLEANUP | difference([SYS_SERVICE_CLEANUP_DOCKER]) | join(" ")  }} --timeout "{{ SYS_TIMEOUT_STORAGE_OPTIMIZER }}"'
     system_service_tpl_exec_start: "{{ system_service_script_exec }} --mass-storage-path {{ OPT_DRIVE_MASS_STORAGE_PATH }} --rapid-storage-path {{ OPT_DRIVE_RAPID_STORAGE_PATH
       }}"
+    system_service_tpl_timeout_stop_sec: 15min
     system_service_force_linear_sync: false

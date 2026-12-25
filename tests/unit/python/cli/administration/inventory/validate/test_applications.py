@@ -51,7 +51,8 @@ class TestOptedInOfficialRole(unittest.TestCase):
             "demo:\n  enabled: true\n", encoding="utf-8"
         )
         (role / MARKER_FILE).write_text(
-            marker_text("web-app-demo", "web-app-demo", "x", "", ""), encoding="utf-8"
+            marker_text("web-app-demo", "web-app-demo", "x", "", "", ""),
+            encoding="utf-8",
         )
         self.assertEqual([], self.errors())
 
@@ -164,6 +165,19 @@ class TestCompareApplicationKeys(unittest.TestCase):
         defaults = {"web-app-demo": {"services": {}}}
         self.assertEqual([], _compare(apps, defaults, pulled={"web-app-demo"}))
         self.assertEqual(5, len(_compare(apps, defaults)))
+
+    def test_a_fork_is_legal_on_a_pulled_role_only(self):
+        fork = {"fork": {"url": "https://x/y.git", "version": "v1.0.0"}}
+        defaults = {"web-app-demo": {"services": {}}}
+        apps = {"web-app-demo": fork}
+        self.assertEqual([], _compare(apps, defaults, pulled={"web-app-demo"}))
+        self.assertEqual(
+            [
+                f"src: Missing default for web-app-demo: {key}"
+                for key in ("fork", "fork.url", "fork.version")
+            ],
+            sorted(_compare(apps, defaults)),
+        )
 
     def test_declaration_keys_on_an_in_tree_role_are_flagged(self):
         apps = {"app1": {"custom": True, "source": {"url": "https://x/y.git"}}}

@@ -20,7 +20,8 @@ from cli.contributing.role.official.registry import (
     incompatible,
     open_issue,
 )
-from cli.contributing.role.repository.render import CALLER, PIN_FILE, ROLES_DIR
+from cli.contributing.role.repository.pin import PIN_FILE
+from cli.contributing.role.repository.render import CALLER, ROLES_DIR
 from cli.contributing.role.submit.run import JOB_LIST_FILE
 from cli.contributing.role.verify.hashes import sha256
 from tests.integration.cli.contributing.role.submit._fixtures import (

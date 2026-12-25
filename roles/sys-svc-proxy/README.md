@@ -46,3 +46,12 @@ security_headers:
 | `hsts.*` | `Strict-Transport-Security` | the server block of every TLS vhost, via [nginx_ssl_header.j2](../sys-front-tls/templates/nginx_ssl_header.j2); an onion vhost has no TLS and gets none |
 
 The `security_headers` filter rejects unknown keys, wrong types, unknown `Referrer-Policy` tokens, and `preload` without `include_subdomains` or below a one-year `max_age`.
+
+## Refused paths
+
+NGINX picks a location by the decoded and normalised path, but hands the application the path as the client wrote it. A path both sides may read differently is answered with `400` before a location is chosen. The query string is never looked at.
+
+| Snippet | Refuses | Where it is rendered |
+|---|---|---|
+| [dot_dot.conf.j2](templates/paths/dot_dot.conf.j2) | a `..` between two separators (`/` or `;`, plain or percent-encoded), and a plain backslash | the vhost of every application, via [server.conf.j2](../sys-front-inj-all/templates/server.conf.j2); [web-svc-loki](../web-svc-loki/) and [web-svc-seaweedfs](../web-svc-seaweedfs/) render no such hook and include the snippet themselves |
+| [nameless_segment.conf.j2](templates/paths/nameless_segment.conf.j2) | a segment that consists of `;` parameters only | the vhost of a Java application, which drops such a segment, via its `extra_template` |

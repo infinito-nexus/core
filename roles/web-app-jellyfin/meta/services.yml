@@ -87,6 +87,8 @@ jellyfin:
         enabled: "{{ lookup('login_method', 'web-app-jellyfin', 'ldap') }}"
       native:
         enabled: "{{ lookup('login_method', 'web-app-jellyfin', 'native') }}"
+  native_apps:
+    enabled: false
   security:
     suppressions:
       # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands

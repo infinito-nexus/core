@@ -225,6 +225,22 @@ class TestMain(unittest.TestCase):
         gh = FakeGh(reads=[moved], update_fails=True)
         self.assertEqual(self.update_main(gh), (0, ""))
 
+    def test_the_comment_command_writes_the_sticky_comment_of_its_kind(self):
+        argv = ["--repo", REPO, "comment", "--pr", "7", "--kind", branch_main.MANUAL]
+        argv += ["--base-ref", "main", "--base-sha", BASE_SHA]
+        with (
+            patch.object(branch_github, "upsert_comment", autospec=True) as upsert,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(branch_main.main(argv), 0)
+        upsert.assert_called_once_with(
+            merge_github.run_gh,
+            REPO,
+            7,
+            branch_github.MARKER,
+            branch_main.BODIES[branch_main.MANUAL].format(ref="main", sha=BASE_SHA),
+        )
+
     def test_a_short_sha_is_rejected_before_any_call(self):
         gh = FakeGh()
         argv = ["--repo", REPO, "update", "--pr", "7", "--sha", "abc1234"]

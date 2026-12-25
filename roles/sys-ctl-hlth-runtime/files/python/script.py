@@ -402,7 +402,7 @@ def parse_args(argv=None):
     parser.add_argument(
         "--host-exclude-names",
         required=True,
-        help="JSON: directory names the host scan skips at any depth",
+        help="JSON: directory names or relative paths the host scan skips at any depth",
     )
     parser.add_argument(
         "--environment", required=True, help="Deployment environment of the node"
@@ -1637,7 +1637,8 @@ class Layout:
             inside the node's own cache directory, which keeps the host's
             engine reports, see :func:`report_cache_path`.
         excludes: absolute host paths the host scan skips.
-        exclude_names: directory names the host scan skips at any depth.
+        exclude_names: directory names or relative paths the host scan skips at
+            any depth.
         image_mount: whether Syft reads a container image through a read-only
             image mount instead of exporting it through the Docker socket,
             see :func:`syft_image_mount`.
