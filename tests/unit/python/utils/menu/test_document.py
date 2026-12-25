@@ -1,3 +1,4 @@
+# covers: utils/menu/definition.py utils/menu/document.py
 from __future__ import annotations
 
 import json

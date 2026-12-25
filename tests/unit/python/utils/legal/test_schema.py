@@ -1,3 +1,4 @@
+# covers: tests/unit/python/utils/legal/_fixtures.py utils/legal/schema.py
 from __future__ import annotations
 
 import unittest

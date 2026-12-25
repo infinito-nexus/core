@@ -18,13 +18,90 @@ processing:
     recipients: []
     evidence: roles/web-app-suitecrm/README.md
 storage:
-  - name: PHPSESSID
+  - name: SCRMSESSID
     kind: cookie
     purpose: authentication
     category: essential
     lifetime: session
     party: instance
-    evidence: roles/web-app-suitecrm/README.md
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/config/services.yaml
+  - name: XSRF-TOKEN
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/config/core_services.yaml
+  - name: loginErrorMessage
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/include/MVC/SugarApplication.php
+  - name: ck_login_id_20
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/include/MVC/SugarApplication.php
+  - name: ck_login_language_20
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/include/MVC/SugarApplication.php
+  - name: "ck_login_theme_*"
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/include/MVC/SugarApplication.php
+  - name: sugar_user_theme
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/include/MVC/SugarApplication.php
+  - name: sugar_panel_collase
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/jssource/src_files/include/EditView/Panels.js
+  - name: "*_divs"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/jssource/src_files/include/SubPanel/SubPanelTiles.js
+  - name: "*_sp_tab"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/jssource/src_files/include/SubPanel/SubPanelTiles.js
+  - name: scrm-session-storage
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/core/app/core/src/lib/services/local-storage/local-storage.service.ts
+  - name: scrm-sticky-session-storage
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/core/app/core/src/lib/services/local-storage/local-storage.service.ts
 external_hosts: []
 ai:
   interaction: false
@@ -32,5 +109,5 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The SuiteCRM theme renders its own footer and offers no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: none
+  reason: "The app sends a visitor without a login to the identity provider, and the browser renders its pages after they have loaded, so no place exists when the entries are inserted; the platform bar carries the legal entries."

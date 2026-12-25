@@ -1,6 +1,69 @@
 ---
 processing: []
-storage: []
+storage:
+  - name: mig-language
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/i18n.js
+  - name: mig-theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/themeSwitch.js
+  - name: mig-matrix-widths
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/matrix/view.js
+  - name: mig-gh-cache
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/github/api.js
+  - name: mig-gh-token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/github/api.js
+  - name: mig-font-size
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/wire/design.js
+  - name: mig-font-family
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/wire/design.js
+  - name: mig-veil
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/wire/design.js
+  - name: mig-zoom
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/infinito-nexus/meta/blob/v2.3.0/src/wire/design.js
 external_hosts: []
 ai:
   interaction: false
@@ -9,4 +72,4 @@ ai:
 publishes_user_content: false
 native_entry:
   route: none
-  reason: "Pre-rendered static graph of the roles with no footer or menu of its own; the platform bar carries the legal entries."
+  reason: "The only link place of the page is its bottom bar of 32 pixels, and the platform bar of 40 pixels lies over it at the same edge; the platform bar carries the legal entries."

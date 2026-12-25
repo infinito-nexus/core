@@ -23,7 +23,9 @@ class LookupModule(LookupBase):
             recipients to the instance while the inventory declares none.
         """
         if terms or "instance" not in kwargs:
-            raise AnsibleError("lookup('legal_undeclared', instance=...) takes no terms")
+            raise AnsibleError(
+                "lookup('legal_undeclared', instance=...) takes no terms"
+            )
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=self._templar

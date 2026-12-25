@@ -17,7 +17,154 @@ processing:
     retention: account
     recipients: []
     evidence: roles/web-app-joomla/README.md
-storage: []
+storage:
+  - name: "*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/libraries/src/Session/Storage/JoomlaStorage.php
+  - name: "joomla_remember_me_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/plugins/authentication/cookie/src/Extension/Cookie.php
+  - name: joomla_user_state
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/plugins/user/joomla/src/Extension/Joomla.php
+  - name: atumSidebarState
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/templates/administrator/atum/js/template.es6.js
+  - name: userColorScheme
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/templates/administrator/atum/js/template.es6.js
+  - name: osColorScheme
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/templates/administrator/atum/js/template.es6.js
+  - name: coreSwitchState
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/com_templates/js/admin-template-toggle-switch.es6.js
+  - name: diffSwitchState
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/com_templates/js/admin-template-toggle-switch.es6.js
+  - name: helpIndex.lastClick
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/com_admin/js/admin-help.es6.js
+  - name: "joomla-tablecolumns-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/system/js/table-columns.es6.js
+  - name: workflow-graph-state
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/com_workflow/src/store/store.es6.js
+  - name: joomla.mediamanager
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/com_media/src/store/plugins/persisted-state.es6.js
+  - name: Joomla.com_modules.new.search
+    kind: session_storage
+    purpose: search
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/com_modules/js/admin-module-search.es6.js
+  - name: Joomla.com_scheduler.new.search
+    kind: session_storage
+    purpose: search
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/com_scheduler/js/admin-view-select-task-search.es6.js
+  - name: autoTourId
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/plg_system_guidedtours/js/guidedtours.es6.js
+  - name: currentStepId
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/plg_system_guidedtours/js/guidedtours.es6.js
+  - name: previousStepUrl
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/plg_system_guidedtours/js/guidedtours.es6.js
+  - name: skipTour
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/plg_system_guidedtours/js/guidedtours.es6.js
+  - name: stepCount
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/plg_system_guidedtours/js/guidedtours.es6.js
+  - name: tourId
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/plg_system_guidedtours/js/guidedtours.es6.js
+  - name: tourToken
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/media_source/plg_system_guidedtours/js/guidedtours.es6.js
 external_hosts: []
 ai:
   interaction: false
@@ -25,6 +172,5 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: selector
-  selector: "footer.container-footer"
-  reason: "Selector read in https://raw.githubusercontent.com/joomla/joomla-cms/5.4-dev/templates/cassiopeia/index.php, shown only when the template has footer modules"
+  route: none
+  reason: "With single sign-on a visitor without a login is sent to the identity provider at once, so the first page is the sign-in page and never a page of Joomla; the platform bar carries the legal entries."

@@ -14,6 +14,6 @@
 # A deprecated web-app-cst-<name> entry needs only url, version, commit and path.
 web-app-cst-cosmos:
   url: https://github.com/kevinveenbirkenbach/cosmos.git
-  version: v0.10.0
-  commit: a14ce66eae3886a6498a54e63ae606c014f9381f
+  version: v0.11.1
+  commit: 67f4c6c56129657b7b15234932d016cfa2dba76d
   path: ansible/roles/web-app-cst-cosmos

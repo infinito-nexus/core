@@ -1,3 +1,4 @@
+# covers: group_vars/all/00_general.yml locale/** plugins/lookup/** roles/web-svc-legal/locale/** roles/web-svc-menu/files/menu_i18n.yml roles/web-svc-menu/meta/services.yml utils/**
 from __future__ import annotations
 
 import unittest

@@ -1,3 +1,4 @@
+# covers: utils/cache/base.py utils/menu/definition.py
 from __future__ import annotations
 
 import unittest

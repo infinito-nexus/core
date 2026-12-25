@@ -13,6 +13,7 @@ from utils.menu.sources import (
     contact_children,
     followus_children,
 )
+from utils.roles.applications.dashboard import link_fits_frame
 
 MENU_APPLICATION = "web-svc-menu"
 ENTRIES_PATH = "services.menu.entries"
@@ -52,7 +53,9 @@ class LookupModule(LookupBase):
             )[0]
 
         def _fits_frame(application_id: str, url: str) -> bool:
-            return _run("menu_frame", application_id, url)
+            return link_fits_frame(
+                application_id, url, variables, loader=self._loader, templar=templar
+            )
 
         contact = dict(kwargs["contact"])
         try:

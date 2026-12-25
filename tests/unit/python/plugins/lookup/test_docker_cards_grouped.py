@@ -1,3 +1,4 @@
+# covers: plugins/lookup/docker_cards_grouped.py
 import unittest
 
 from ansible.errors import AnsibleError

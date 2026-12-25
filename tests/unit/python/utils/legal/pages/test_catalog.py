@@ -1,3 +1,4 @@
+# covers: utils/legal/pages/catalog.py
 from __future__ import annotations
 
 import unittest

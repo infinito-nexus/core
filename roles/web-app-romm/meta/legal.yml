@@ -89,6 +89,27 @@ storage:
     lifetime: deletion
     party: instance
     evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/views/Player/EmulatorJS.vue
+  - name: "player:*"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/composables/useIsolatedLaunch/index.ts
+  - name: "ejs-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/EmulatorJS/EmulatorJS/blob/v4.2.3/data/src/emulator.js
+  - name: "*/*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/utils/ruffleSaves.ts
   - name: "romm:*"
     kind: local_storage
     purpose: content
@@ -117,6 +138,20 @@ storage:
     lifetime: deletion
     party: instance
     evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/services/pending-asset.ts
+  - name: /data/saves
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/components/Player/EmulatorJSCacheDialog.vue
+  - name: "EmulatorJS-*"
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/EmulatorJS/EmulatorJS/blob/v4.2.3/data/src/emulator.js
   - name: romm-api-cache
     kind: cache
     purpose: operation
@@ -129,7 +164,7 @@ ai:
   interaction: false
   synthetic: false
   models: none
-publishes_user_content: false
+publishes_user_content: true
 native_entry:
   route: none
   reason: "RomM is a single-page application without a footer and without an option for legal links; the platform bar carries the legal entries."

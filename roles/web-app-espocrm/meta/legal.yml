@@ -23,7 +23,7 @@ storage:
     category: essential
     lifetime: years_10
     party: instance
-    evidence: https://raw.githubusercontent.com/espocrm/espocrm/master/client/src/app.js
+    evidence: https://raw.githubusercontent.com/espocrm/espocrm/10.1.9/client/src/app.js
 external_hosts: []
 ai:
   interaction: false
@@ -33,4 +33,4 @@ publishes_user_content: false
 native_entry:
   route: selector
   selector: "#footer"
-  reason: "Element read in https://raw.githubusercontent.com/espocrm/espocrm/master/client/res/templates/site/master.tpl"
+  reason: "Element read in https://raw.githubusercontent.com/espocrm/espocrm/10.1.9/client/res/templates/site/master.tpl"

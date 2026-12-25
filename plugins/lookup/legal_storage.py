@@ -25,7 +25,9 @@ class LookupModule(LookupBase):
             needs consent.
         """
         if list(terms) != ["consent"]:
-            raise AnsibleError("lookup('legal_storage', 'consent') expects the term 'consent'")
+            raise AnsibleError(
+                "lookup('legal_storage', 'consent') expects the term 'consent'"
+            )
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=self._templar

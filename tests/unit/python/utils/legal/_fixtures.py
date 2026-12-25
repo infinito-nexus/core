@@ -36,7 +36,11 @@ _GITEA: dict[str, Any] = {
             "basis": "contract",
             "retention": "account",
             "recipients": [
-                {"name": "Mirror host", "country": "US", "safeguard": "standard_clauses"}
+                {
+                    "name": "Mirror host",
+                    "country": "US",
+                    "safeguard": "standard_clauses",
+                }
             ],
             "evidence": "services.gitea.mirror",
         },
@@ -131,9 +135,7 @@ INSTANCE: dict[str, Any] = {
         "dsa_contact": "dsa@example.org",
         "officer": {"name": "", "email": "", "address": ""},
         "authority": {"name": "", "address": "", "url": ""},
-        "processors": [
-            {"name": "Host GmbH", "purpose": "operation", "country": "DE"}
-        ],
+        "processors": [{"name": "Host GmbH", "purpose": "operation", "country": "DE"}],
         "statements": {"accessibility": "", "terms": ""},
     },
 }
@@ -154,7 +156,10 @@ def applications() -> dict[str, Any]:
             },
             "web-app-keycloak": {
                 "legal": _KEYCLOAK,
-                "license": {"spdx": "Apache-2.0", "url": "https://keycloak.org/license"},
+                "license": {
+                    "spdx": "Apache-2.0",
+                    "url": "https://keycloak.org/license",
+                },
                 "services": {
                     "keycloak": {"enabled": True, "shared": True, "provides": "sso"}
                 },

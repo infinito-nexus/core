@@ -18,20 +18,62 @@ processing:
     recipients: []
     evidence: roles/web-app-pretix/README.md
 storage:
-  - name: pretix_session
+  - name: "*pretix_session"
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: days_14
     party: instance
-    evidence: roles/web-app-pretix/README.md
-  - name: pretix_csrftoken
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/settings.py
+  - name: "*pretix_csrftoken"
     kind: cookie
     purpose: security
     category: essential
     lifetime: years_1
     party: instance
-    evidence: https://github.com/pretix/pretix/blob/master/src/pretix/settings.py
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/settings.py
+  - name: pretix_language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/settings.py
+  - name: "cookie-consent-*"
+    kind: local_storage
+    purpose: consent
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/static/pretixpresale/js/ui/cookieconsent.js
+  - name: "cookie-consent-*"
+    kind: session_storage
+    purpose: consent
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/static/pretixpresale/js/ui/cookieconsent.js
+  - name: scrollpos
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/static/pretixpresale/js/ui/main.js
+  - name: dndShowMoveButtons
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/static/pretixcontrol/js/ui/dragndroplist.js
+  - name: csrfReloadPerformed
+    kind: session_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/static/pretixbase/js/csrfcookieretry.js
 external_hosts: []
 ai:
   interaction: false
@@ -39,5 +81,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "Pretix renders the footer of its shop and control panel from its own templates; the role's injected script inserts the entry, since the templates expose no fixed legal address."
+  route: selector
+  selector: "footer"
+  reason: "The only footer element of the start page, rendered by the server, read in https://github.com/pretix/pretix/blob/v2026.10.2/src/pretix/control/templates/pretixcontrol/auth/base.html"

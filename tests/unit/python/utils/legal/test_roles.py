@@ -1,3 +1,4 @@
+# covers: tests/unit/python/utils/legal/_fixtures.py utils/legal/roles.py utils/legal/vocabulary.py utils/roles/mapping.py
 from __future__ import annotations
 
 import tempfile

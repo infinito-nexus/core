@@ -24,5 +24,6 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: the castling.club pages are rendered by the Node.js app, which has no option or fixed address for legal links
+  route: selector
+  selector: ".container > p.small.align-right"
+  reason: "Last paragraph of the start page, rendered by the server, read in https://github.com/stephank/castling.club/blob/9425d14be5c78941fbb4d5efecda6ee4dff34eb9/assets/tmpl/index.html.ejs"

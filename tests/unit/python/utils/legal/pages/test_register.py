@@ -1,3 +1,4 @@
+# covers: utils/legal/pages/register.py
 from __future__ import annotations
 
 import unittest
