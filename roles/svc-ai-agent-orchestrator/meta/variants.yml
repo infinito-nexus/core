@@ -15,3 +15,5 @@
       shared: false
     postgres:
       shared: false
+    socket-proxy:
+      enabled: false # nocheck: variants-static-override  the base stays literally on for every host with a Docker engine, and only this role reads the flag, through lookup('config')

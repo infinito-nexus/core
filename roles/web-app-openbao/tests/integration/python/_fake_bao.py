@@ -47,6 +47,16 @@ def denied(path):
     sys.exit(2)
 
 
+def listing(names):
+    if os.environ.get("BAO_FORMAT") == "json":
+        print(json.dumps(names, indent=2))
+        return
+    print("Keys")
+    print("----")
+    for name in names:
+        print(name)
+
+
 def kv(args):
     state = load()
     verb = args[0]
@@ -63,14 +73,13 @@ def kv(args):
                 children.add(head + slash)
         if not children:
             missing(mount + "/metadata/" + prefix)
-        print("Keys")
-        print("----")
-        for child in sorted(children):
-            print(child)
+        listing(sorted(children))
         return
     if verb == "metadata" and args[1] == "delete":
         path = positional(args[2:])[0]
         state["kv"].setdefault(mount, {}).pop(path, None)
+        if path == os.environ.get("FAKE_BAO_REWRITTEN"):
+            state["kv"][mount][path] = ["v1"]
         state["deleted"].append(mount + "/" + path)
         save(state)
         return
@@ -113,10 +122,7 @@ def auth(verb, args):
         names = sorted(name[len(prefix):] for name in held if name.startswith(prefix))
         if not names:
             missing(path)
-        print("Keys")
-        print("----")
-        for name in names:
-            print(name)
+        listing(names)
         return
     if path not in held:
         missing(path)
@@ -167,6 +173,9 @@ def raft(args):
 
 
 def main(args):
+    refused = os.environ.get("FAKE_BAO_REFUSE", "")
+    if refused and " ".join(args).startswith(refused):
+        denied(" ".join(args))
     if args[0] == "kv":
         kv(args[1:])
     elif args[0] == "policy":
@@ -191,7 +200,11 @@ def install(scratch: Path) -> dict[str, str]:
         scratch: an empty directory the fake ``container`` and ``bao`` and their state live in.
 
     Returns:
-        The environment a command runs with to reach the fakes.
+        The environment a command runs with to reach the fakes. A caller may add
+        ``FAKE_BAO_REFUSE``, the start of the ``bao`` arguments answered with a
+        403, ``FAKE_BAO_REWRITTEN``, the secret path another writer fills again
+        right after its deletion, and ``BAO_FORMAT=json``, which prints each
+        listing the way the CLI does under that variable.
     """
     container = scratch / "container"
     if not container.is_symlink():

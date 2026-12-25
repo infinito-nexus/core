@@ -14,5 +14,11 @@ case "$1 $2" in
 	mkdir -p "$STUB_VOLUMES/$3"
 	echo "$3"
 	;;
+"ps -q") printf '%s\n' "$STUB_RUNNING" | grep -E "${4#name=}" ;;
+"restart "*)
+	marker=gone
+	[ ! -f "$STUB_MARKER" ] || marker=there
+	echo "restart $2, marker $marker" >>"$STUB_LOG"
+	;;
 *) exit 1 ;;
 esac

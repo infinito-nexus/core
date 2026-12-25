@@ -24,8 +24,9 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
-    {{ lookup('container_depends_on', application_id, extra={'socket-proxy': {'condition': 'service_healthy'}}) | indent(4) }}
+    {{ lookup('container_depends_on', application_id, extra=({'socket-proxy': {'condition': 'service_healthy'}} if AGENT_ORCHESTRATOR_SOCKET_PROXY_ENABLED | bool else {})) | indent(4) }}
 
+  {% if AGENT_ORCHESTRATOR_SOCKET_PROXY_ENABLED | bool %}
   {% set service_name = 'socket-proxy' %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
@@ -49,7 +50,14 @@
       - "-shutdowngracetime=5"
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
+  {% endif %}
 
 {{ lookup('compose_networks') }}
 
+{% if AGENT_ORCHESTRATOR_SOCKET_PROXY_ENABLED | bool %}
 {{ lookup('compose_volumes') }}
+{% else %}
+{% set stack = lookup('compose_volumes') | from_yaml %}
+{% set mounted = stack.volumes | dict2items | rejectattr('key', 'equalto', 'engine_socket') | list | items2dict %}
+{{ stack | combine({'volumes': mounted}) | to_nice_yaml(indent=2, sort_keys=False) }}
+{% endif %}

@@ -19,6 +19,7 @@ AGENT_ORCHESTRATOR_LOCK_DIR: "{{ [AGENT_ORCHESTRATOR_STATE_DIR, 'locks'] | path_
 AGENT_ORCHESTRATOR_BOARD_URL: "{{ lookup('config', application_id, 'services.agent-orchestrator.board_url') }}"
 AGENT_ORCHESTRATOR_REQUEST_TIMEOUT: "{{ lookup('config', application_id, 'services.agent-orchestrator.request_timeout') }}"
 AGENT_ORCHESTRATOR_LANE_CONTAINER: "{{ lookup('env', 'INFINITO_INFRA_RUNNER_CONTAINER') }}"
+AGENT_ORCHESTRATOR_SOCKET_PROXY_ENABLED: "{{ lookup('config', application_id, 'services.socket-proxy.enabled') | bool }}"
 AGENT_ORCHESTRATOR_SOCKET_PROXY_NAME: "{{ lookup('config', application_id, 'services.socket-proxy.name') }}"
 AGENT_ORCHESTRATOR_ENGINE_SOCKET: "{{ [lookup('volume', application_id, 'engine_socket').target, 'engine.sock'] | path_join }}"
 AGENT_ORCHESTRATOR_POLL_INTERVAL: "{{ lookup('config', application_id, 'services.agent-orchestrator.poll_interval') }}"

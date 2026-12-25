@@ -32,5 +32,18 @@
         - compose-up
         - container-recreate
 
+    - name: "🩹 Stage the template patch and the listener script into the build context"
+      stack_host_copy:
+        src: "{{ item }}"
+        dest: "{{ [ lookup('container', DASHBOARD_APPLICATION_ID, 'directories.instance'), item | dirname ] | path_join }}/"
+        mode: "0644"
+      loop:
+        - patch/inline-handlers.patch
+        - javascript/handlers.js
+      notify:
+        - compose-build
+        - compose-up
+        - container-recreate
+
     - name: "👔 Dashboard manager-side operations (file deploys + container exec)"
       include_tasks: 02_manager_ops.yml

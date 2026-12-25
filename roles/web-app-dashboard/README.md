@@ -10,7 +10,7 @@ Tailored for creative professionals and developers, this role streamlines the pr
 
 ## Purpose
 
-The purpose of tthis role is to simplify the deployment and management of a personal or professional portfolio. By focusing on usability and a clean presentation, the role helps you:
+The purpose of this role is to simplify the deployment and management of a personal or professional portfolio. By focusing on usability and a clean presentation, the role helps you:
 
 - Quickly launch a professional-looking website.
 - Customize and update your portfolio content effortlessly.
@@ -33,6 +33,27 @@ The purpose of tthis role is to simplify the deployment and management of a pers
 - **YAML-Driven Configuration**: Define all content & structure easily in `config.yaml`.
 - **Fast Access**: Automatic cache management ensures lightning-fast load times.
 - **Login methods**: SSO only. The dashboard keeps no accounts of its own, so its one sign-in entry is the Keycloak `Login` link that `oidc.js` renders while `services.sso.enabled` is true; there is no local form, no registration and no break-glass account to protect, so `meta/services.yml` marks the `sso` key `nocheck: login-methods` instead of declaring a `login.method` block.
+
+## Content Security Policy
+
+No script directive of the start page holds `'unsafe-inline'`.
+port-ui renders inline event handlers, so the image build applies `files/patch/inline-handlers.patch` and adds `files/javascript/handlers.js`, which holds the listeners.
+The build fails when a new port-ui version no longer matches the patch.
+
+A menu entry in a host-specific `config.yaml.j2` MAY set `onclick` to one of these calls:
+
+- `toggleFullscreen()`
+- `openIframeInNewTab()`
+- `location.reload(true)`
+- `window.print()`
+- `setFullWidth(!initFullWidthFromUrl())`
+
+Any other value does nothing on the page and raises an error in the browser console.
+
+`flags.img-src.any-origin: false` in `meta/csp.yml` limits images to the hosts the page uses: its own domain, the hosts of the platform logo and favicon, and the enabled design, Simple Icons, Matomo and mirror services.
+A host-specific `config.yaml.j2` that loads images from elsewhere needs the host in the inventory at `applications.web-app-dashboard.csp.whitelist.img-src`.
+The list of the inventory replaces the one in `meta/csp.yml`, so it MUST repeat the entry that stands there.
+An image that redirects to another host needs that host in the list too.
 
 ## Further Resources
 

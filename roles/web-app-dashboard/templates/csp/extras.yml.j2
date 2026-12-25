@@ -1,0 +1,10 @@
+{% set design_logo = (lookup('config', application_id, 'services.design.enabled') | bool) and lookup('design', application_id).logo is string %}
+{% set image_sources = [] if design_logo else [service_provider.platform.logo | string, service_provider.platform.favicon | string] %}
+{% set image_origins = namespace(list=['data:']) %}
+{% for source in image_sources %}
+{% set image_origin = lookup('network_url', ('https:' ~ source) if source.startswith('//') else source) | regex_search('^https?://[^/?#]+', ignorecase=True) %}
+{% if image_origin %}
+{% set image_origins.list = image_origins.list + [image_origin] %}
+{% endif %}
+{% endfor %}
+img-src: {{ image_origins.list | unique | list | to_json }}
