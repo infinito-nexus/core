@@ -6,8 +6,10 @@ const path = require("node:path");
 const PROJECT_ROOT = path.resolve(__dirname, "../../../../../../..");
 const { loadInternals } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/internals.js"));
 const { plantedCopy } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/plant.js"));
+const { askedSuites, suiteGaps } = require("./suite-gates");
 
 const SPEC = path.join(PROJECT_ROOT, "roles/web-app-semaphore/tests/e2e/playwright/test-provision.js");
+const SUITE = "provision";
 const URL_UNDER_TEST = new URL("https://pve.example.org:8606/api2/json/version");
 
 /**
@@ -253,4 +255,14 @@ test("negative control: a check that drops the RRSIG requirement takes the unsig
   const dropped = plantedCopy(KNOT, "answer.texts.includes(text) && signed", "answer.texts.includes(text)");
   const { expectTxtOnSecondaries } = loadKnot(dropped, '""', { 5301: UNSIGNED });
   await expectTxtOnSecondaries([{ host: "10.0.0.2", port: 5301 }], "a.example.test", "seen", "write");
+});
+
+test("every suite a provision test asks for is declared and the reverse", async () => {
+  const asked = await askedSuites(path.basename(SPEC), (part) => part);
+  assert.deepEqual(suiteGaps(SUITE, asked), { undeclared: [], unasked: [] });
+});
+
+test("negative control: provision tests that ask for an undeclared part are reported", async () => {
+  const asked = await askedSuites(path.basename(SPEC), (part) => (part === "5" ? "99" : part));
+  assert.deepEqual(suiteGaps(SUITE, asked), { undeclared: [`${SUITE}-99`], unasked: [`${SUITE}-5`] });
 });

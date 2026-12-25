@@ -69,6 +69,7 @@ def finding(key, cve, severity, fixed, package="zlib"):
         fixed=fixed,
         ids=(cve,),
         severity=severity,
+        location="nginx:1.31 (alpine 3.22.1)" if fixed else "usr/lib/libz.so.1",
     )
 
 
