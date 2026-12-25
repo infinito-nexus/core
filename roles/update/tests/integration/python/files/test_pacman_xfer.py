@@ -98,6 +98,15 @@ class _Handler(http.server.BaseHTTPRequestHandler):
     def _cut(self):
         self._send(cut=True)
 
+    def _stall(self):
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(DATA)))
+        self.end_headers()
+        self.wfile.write(DATA[:1000])
+        self.wfile.flush()
+        self.connection.recv(1)
+        self.close_connection = True
+
 
 class TestPacmanXfer(unittest.TestCase):
     def setUp(self):
@@ -109,6 +118,7 @@ class TestPacmanXfer(unittest.TestCase):
         self.stub("sleep", SLEEP_STUB)
         self.sleep_log = self.root / "sleeps"
         self.output = self.root / "core.db.part"
+        self.arguments = ["{url}"]
         self.plain_env = dict(os.environ)
         self.plain_env["no_proxy"] = self.plain_env["NO_PROXY"] = "127.0.0.1"
         self.env = dict(self.plain_env)
@@ -131,9 +141,9 @@ class TestPacmanXfer(unittest.TestCase):
 
         Args:
             plan: one step per request, the last one repeats: "ok", "cut"
-                (half the body, then a reset) or "reset" (before any
-                response), an HTTP status code, or a (status, Retry-After)
-                tuple.
+                (half the body, then a reset), "stall" (a few bytes, then
+                silence) or "reset" (before any response), an HTTP status
+                code, or a (status, Retry-After) tuple.
 
         Returns:
             The running mirror and the URL of PATH on it.
@@ -164,12 +174,14 @@ class TestPacmanXfer(unittest.TestCase):
         if partial is not None:
             self.output.write_text(partial)
         done = subprocess.run(
-            ["bash", str(SCRIPT), str(self.output), url],
+            ["bash", str(SCRIPT), str(self.output)]
+            + [argument.format(url=url) for argument in self.arguments],
             env=self.env if env is None else env,
             capture_output=True,
             timeout=60,
             check=False,
         )
+        self.log = done.stderr.decode()
         after = read_text(str(self.output)) if self.output.exists() else None
         return done.returncode, mirror, after
 
@@ -300,6 +312,60 @@ class TestPacmanXfer(unittest.TestCase):
         self.xfer([(500, "4"), "ok"])
         self.assertEqual(self.sleeps(), ["2"])
 
+    def test_next_mirror_cuts_a_stalled_signature_and_retries_it(self):
+        self.arguments = ["{url}.sig", "next-mirror"]
+        code, mirror, after = self.xfer(["stall", "ok"])
+        self.assertEqual(code, 0)
+        self.assertEqual(mirror.hits, 2)
+        self.assertEqual(after, BODY)
+        self.assertIn("failed: curl exit 28, HTTP 200", self.log)
+
+    def test_every_failed_try_is_logged_with_its_number_and_reason(self):
+        code, mirror, _ = self.xfer([503, "reset", "ok"])
+        file = f"core.db from 127.0.0.1:{mirror.server_address[1]}"
+        self.assertEqual(code, 0)
+        self.assertIn(f"Try 1/4 of {file} failed: curl exit 22, HTTP 503", self.log)
+        self.assertRegex(self.log, f"Try 2/4 of {file} failed: curl exit (52|56), ")
+        self.assertNotIn("Try 3/4", self.log)
+
+    def test_the_log_hides_the_login_of_a_mirror(self):
+        self.arguments = ["http://robot:dummy-pass@127.0.0.1:1/core.db"]
+        code, _, _ = self.xfer(["ok"])
+        self.assertEqual(code, 7)
+        self.assertIn("Try 4/4 of core.db from 127.0.0.1:1 failed", self.log)
+        self.assertNotIn("dummy-pass", self.log)
+
+    def test_the_next_mirror_resumes_a_stalled_package(self):
+        self.arguments = ["{url}", "next-mirror"]
+        code, _, after = self.xfer(["stall"])
+        self.assertEqual(code, 28)
+        self.assertEqual(after, BODY[:1000])
+        code, mirror, _ = self.xfer(["ok"])
+        self.assertEqual(code, 0)
+        self.assertEqual(mirror.ranges, ["bytes=1000-"])
+        after = self.output.read_text()  # nocheck: cache-read  rewritten per run
+        self.assertEqual(after, BODY)
+
+    def test_an_unknown_third_argument_is_refused(self):
+        self.arguments = ["{url}", "nextmirror"]
+        code, mirror, _ = self.xfer(["ok"])
+        self.assertEqual(code, 2)
+        self.assertEqual(mirror.hits, 0)
+
+    def test_next_mirror_tries_a_package_once(self):
+        self.arguments = ["{url}", "next-mirror"]
+        code, mirror, _ = self.xfer([503])
+        self.assertEqual(code, 22)
+        self.assertEqual(mirror.hits, 1)
+        self.assertEqual(self.sleeps(), [])
+        self.assertIn("Try 1/1 ", self.log)
+
+    def test_next_mirror_still_retries_a_signature(self):
+        self.arguments = ["{url}.sig", "next-mirror"]
+        code, mirror, _ = self.xfer([503, 503, "ok"])
+        self.assertEqual(code, 0)
+        self.assertEqual(mirror.hits, 3)
+
     def test_curl_gets_a_connect_timeout(self):
         argv_log = self.root / "curl-argv"
         self.stub("curl", CURL_STUB)
@@ -309,6 +375,7 @@ class TestPacmanXfer(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("--connect-timeout", argv)
         self.assertEqual(argv[argv.index("--connect-timeout") + 1], "5")
+        self.assertNotIn("--speed-time", argv)
 
 
 if __name__ == "__main__":

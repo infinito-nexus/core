@@ -1,5 +1,8 @@
 ---
-enabled: "{{ lookup('config', 'web-app-jellyfin', 'services.ldap.enabled') | bool }}"
+enabled: >-
+  {{ (lookup('config', 'web-app-jellyfin', 'services.ldap.enabled') | bool)
+     and ((lookup('config', 'web-app-jellyfin', 'services.jellyfin.native_apps.enabled') | bool)
+          or not (lookup('config', 'web-app-jellyfin', 'services.sso.enabled') | bool)) }}
 required: false
 mechanism: plugin
 source: upstream

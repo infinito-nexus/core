@@ -11,10 +11,15 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
+from cli.contributing.role.repository.pin import PIN_FILE
 from utils.cache.files import read_text
 from utils.roles.custom import MANIFEST_FILE, CustomRoleError, manifest_version
 
+from .fork import core_release
+
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from .declaration import Source
 
 
@@ -27,11 +32,14 @@ class Staged(NamedTuple):
             that commit (or in the local checkout); empty for none.
         commit: the full SHA a pinned version resolved to; empty for a
             local source.
+        core: the core release the ``infinito.yml`` of a fork names; empty
+            for none and for every source that is no fork.
     """
 
     provenance: str
     version: str
     commit: str
+    core: str
 
 
 _COPY_IGNORE = shutil.ignore_patterns(".git", ".claude", "__pycache__")
@@ -77,11 +85,11 @@ def check(group: str, source: Source, placements: list[Path], roles_dir: Path) -
     }
     if f"refs/heads/{source.version}" in refs:
         raise CustomRoleError(
-            f"{group}: source.version '{source.version}' names a branch; pin a tag or a full commit SHA"
+            f"{group}: {source.label('version')} '{source.version}' names a branch; pin a tag or a full commit SHA"
         )
     if f"refs/tags/{source.version}" not in refs:
         raise CustomRoleError(
-            f"{group}: source.version '{source.version}' is neither a tag nor a full commit SHA"
+            f"{group}: {source.label('version')} '{source.version}' is neither a tag nor a full commit SHA"
         )
 
 
@@ -101,17 +109,17 @@ def stage(group: str, source: Source, target: Path) -> Staged:
         CustomRoleError: the source cannot be read, or it holds an entry,
             such as a link to an absolute path, the pull refuses to unpack.
     """
+    path = source.label("path")
     if source.version is None:
         content = Path(source.url) / source.path
         if not content.is_dir():
-            raise CustomRoleError(
-                f"{group}: source.path is not a directory in the source"
-            )
+            raise CustomRoleError(f"{group}: {path} is not a directory in the source")
         shutil.copytree(content, target, symlinks=True, ignore=_COPY_IGNORE)
         return Staged(
             source.describe(),
-            manifest_version(lambda name: _local_text(Path(source.url) / name)),
+            manifest_version(lambda name: local_text(Path(source.url) / name)),
             "",
+            _core(source, lambda name: local_text(Path(source.url) / name)),
         )
     with tempfile.TemporaryDirectory(prefix="infinito-custom-role-") as scratch:
         _git(scratch, ["init", "--quiet", "--bare"], f"{group}: git init failed")
@@ -143,27 +151,30 @@ def stage(group: str, source: Source, target: Path) -> Staged:
         kind = _git(
             scratch,
             ["cat-file", "-t", tree],
-            f"{group}: source.path is not a directory in the source",
+            f"{group}: {path} is not a directory in the source",
         )
         if kind.decode().strip() != "tree":
-            raise CustomRoleError(
-                f"{group}: source.path is not a directory in the source"
-            )
+            raise CustomRoleError(f"{group}: {path} is not a directory in the source")
         archive = _git(
             scratch,
             ["archive", "--format=tar", tree],
-            f"{group}: git archive of source.path failed",
+            f"{group}: git archive of {path} failed",
         )
         version = manifest_version(lambda name: _blob_text(scratch, commit, name))
+        core = _core(source, lambda name: _blob_text(scratch, commit, name))
     target.mkdir()
     try:
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(target, filter="data")
     except tarfile.TarError as exc:
         raise CustomRoleError(
-            f"{group}: source.path holds an entry the pull refuses to unpack: {exc}"
+            f"{group}: {path} holds an entry the pull refuses to unpack: {exc}"
         ) from exc
-    return Staged(source.provenance(commit), version, commit)
+    return Staged(source.provenance(commit), version, commit, core)
+
+
+def _core(source: Source, read: Callable[[str], str | None]) -> str:
+    return "" if source.replaces is None else core_release(read(PIN_FILE))
 
 
 def _check_pin(group: str, source: Source, commit: str) -> None:
@@ -175,7 +186,13 @@ def _check_pin(group: str, source: Source, commit: str) -> None:
         )
 
 
-def _local_text(path: Path) -> str | None:
+def local_text(path: Path) -> str | None:
+    """Args:
+        path: a file at the root of a local checkout.
+
+    Returns:
+        Its text; ``None`` for a missing file, a link or one that is no UTF-8.
+    """
     if path.is_symlink() or not path.is_file():
         return None
     try:
@@ -196,7 +213,9 @@ def _check_local(
     group: str, source: Source, placements: list[Path], roles_dir: Path
 ) -> None:
     if not Path(source.url).is_dir():
-        raise CustomRoleError(f"{group}: source.url {source.url} is not a directory")
+        raise CustomRoleError(
+            f"{group}: {source.label('url')} {source.url} is not a directory"
+        )
     role = (Path(source.url) / source.path).resolve()
     for placement in placements:
         resolved = placement.resolve()

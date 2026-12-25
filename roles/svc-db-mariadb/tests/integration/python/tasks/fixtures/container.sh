@@ -8,4 +8,8 @@ while [ "$#" -gt 0 ]; do
     *) shift; break ;;
   esac
 done
+if [ "$1" = sh ]; then
+  shift
+  set -- bash "$@"
+fi
 exec "$@"

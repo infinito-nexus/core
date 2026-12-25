@@ -1,3 +1,4 @@
+{% include 'roles/sys-svc-proxy/templates/paths/nameless_segment.conf.j2' %}
 {% include 'roles/web-app-jenkins/templates/nginx/metrics_deny.conf.j2' %}
 {% if JENKINS_OIDC_ENABLED | bool %}
 

@@ -247,6 +247,89 @@ class TestRepairDockerSoft(unittest.TestCase):
         self.assertEqual(errors, 0)
         self.assertFalse([c for c in cmd_log if c.startswith("compose ")])
 
+    def test_a_container_without_labels_is_never_described_in_full(self):
+        cmd_log = []
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            return []
+
+        with (
+            unittest.mock.patch.object(self.script, "print_bash", fake_print_bash),
+            self.assertRaises(RuntimeError),
+        ):
+            self.script.get_compose_project_info("app1-web-1")
+
+        self.assertTrue(cmd_log)
+        self.assertEqual([c for c in cmd_log if ".Config.Labels" not in c], [])
+
+    def repair(self, base: Path, *workdirs: str) -> tuple[int, int]:
+        """
+        Args:
+            base: the base directory handed to the script.
+            workdirs: the working directory label of each failed container.
+
+        Returns:
+            The exit code of the script and the number of its compose commands.
+        """
+        cmd_log = []
+        labels = {f"web-{number}": label for number, label in enumerate(workdirs)}
+
+        def fake_print_bash(cmd):
+            cmd_log.append(cmd)
+            if cmd.startswith("container ps"):
+                return list(labels) if "health=unhealthy" in cmd else []
+            if "com.docker.compose.project.working_dir" in cmd:
+                return [labels[cmd.split()[-1]]]
+            if "container inspect" in cmd:
+                return ["app1"]
+            return []
+
+        with (
+            unittest.mock.patch.object(self.script, "print_bash", fake_print_bash),
+            unittest.mock.patch.object(self.script, "log_kill"),
+        ):
+            code = self.script.main(
+                str(base),
+                manipulation_services=[],
+                timeout=None,
+                state_file=".app-control-state",
+            )
+        return code, len([c for c in cmd_log if c.startswith("compose ")])
+
+    def test_only_a_project_below_the_base_directory_is_restarted(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root) / "compose"
+            other = Path(root) / "compose-other"
+            nested = base / "app1" / "workspaces" / "team"
+            for directory in (nested, other):
+                directory.mkdir(parents=True)
+            for directory in (base, base / "app1", nested, other):
+                (directory / "compose.yml").write_text("services: {}\n")
+            (base / "linked").symlink_to(other)
+
+            for workdir in (base / "app1", nested):
+                with self.subTest(workdir=workdir):
+                    self.assertEqual(self.repair(base, str(workdir)), (0, 1))
+            for workdir in (
+                str(base),
+                str(other),
+                f"{base}/../compose-other",
+                str(base / "linked"),
+            ):
+                with self.subTest(workdir=workdir):
+                    self.assertEqual(self.repair(base, workdir), (0, 0))
+
+    def test_a_working_directory_in_a_symlink_loop_does_not_stop_the_next_repair(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            (base / "app1").mkdir()
+            (base / "app1" / "compose.yml").write_text("services: {}\n")
+            (base / "loop").symlink_to(base / "loop")
+            self.assertEqual(
+                self.repair(base, str(base / "loop"), str(base / "app1")), (1, 1)
+            )
+
 
 class TestCommandStatus(unittest.TestCase):
     def test_a_command_killed_by_a_signal_is_a_failure(self):

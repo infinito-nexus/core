@@ -8,6 +8,8 @@ server
 
   {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
 
+  {% include 'roles/sys-svc-proxy/templates/paths/dot_dot.conf.j2' %}
+
   client_max_body_size {{ webserver_client_max_body_size }};
 
   location = {{ LOKI_PUSH_PATH }} {

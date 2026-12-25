@@ -1,0 +1,18 @@
+---
+- name: "♻️ Restart {{ application_id }} (compose)"
+  ansible.builtin.command: container restart {{ JELLYFIN_NAME }}
+  changed_when: true
+  when: IS_COMPOSE_MODE
+
+- name: "♻️ Restart {{ application_id }} (swarm)"
+  ansible.builtin.command: "container service update --force {{ lookup('container_service', application_id, 'jellyfin') }}"
+  changed_when: true
+  timeout: "{{ lookup('timeout', 600) | int }}"
+  when: IS_SWARM_MODE
+
+- name: "🔍 Re-resolve the {{ application_id }} node + container after the restart"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: jellyfin
+    resolve_output_prefix: JELLYFIN
+    resolve_compose_cid: "{{ JELLYFIN_NAME }}"

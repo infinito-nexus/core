@@ -172,6 +172,22 @@ class TestMain(_BundleFsMixin, unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("no role groups", err)
 
+    def test_only_prints_the_named_part(self):
+        self.write_bundle(self.servers, "edu", ["moodle", "nextcloud", "openwebui"])
+        code, out, err = self._run(["edu", "--only", "openwebui, moodle"])
+        self.assertEqual((code, out, err), (0, "moodle,openwebui\n", ""))
+
+    def test_an_empty_only_prints_the_whole_bundle(self):
+        self.write_bundle(self.servers, "edu", ["moodle", "nextcloud"])
+        code, out, _ = self._run(["edu", "--only", ""])
+        self.assertEqual((code, out), (0, "moodle,nextcloud\n"))
+
+    def test_only_outside_the_bundle_returns_2(self):
+        self.write_bundle(self.servers, "edu", ["moodle"])
+        code, out, err = self._run(["edu", "--only", "moodle,zammad,gitea"])
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("not in the bundles: gitea, zammad", err)
+
 
 class TestResolveVars(_BundleFsMixin, unittest.TestCase):
     def write_vars_bundle(self, name: str, body: str) -> None:

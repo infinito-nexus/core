@@ -1,3 +1,5 @@
 ---
 # Param: NFSv4 minor versions ganesha offers to clients (comma-separated).
 SVC_STORAGE_NFS_SERVER_MINOR_VERSIONS: "0, 1, 2"
+# Param: addresses and CIDR blocks that mount the exports beside the storage nodes.
+SVC_STORAGE_NFS_SERVER_STATE_ALLOWED_CIDRS: []

@@ -52,11 +52,11 @@ jobs:
         run: make security-apparmor-teardown
 
       - name: 🔑 Login to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/github/runner/pull_with_retry.sh --login
 
       - name: 🔍 Resolve image coordinates
         shell: bash

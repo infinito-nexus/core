@@ -34,11 +34,6 @@ else
 	exit 1
 fi
 
-checkout_ref="${sha}"
+echo "image_tag=ci-${sha}" >>"${GITHUB_OUTPUT}"
 
-{
-	echo "checkout_ref=${checkout_ref}"
-	echo "image_tag=ci-${sha}"
-} >>"${GITHUB_OUTPUT}"
-
-echo "Resolved fork PR merge ref ${ref} -> ${sha} (checkout_ref=${checkout_ref})"
+echo "Resolved fork PR merge ref ${ref} -> ${sha}"

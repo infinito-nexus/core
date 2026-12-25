@@ -11,13 +11,6 @@ config:
   type: volume
   name: opentalk_config
 
-minio:
-  type: volume
-  name: opentalk_minio
-  mounts:
-    - service: minio
-      target: /data
-
 rabbit:
   type: volume
   name: opentalk_rabbit
