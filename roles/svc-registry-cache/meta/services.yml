@@ -88,6 +88,10 @@ vendor:
   ports:
     internal:
       registry: 5000
+  trusted_realms:
+    docker.elastic.co: "https://docker-auth.elastic.co" # nocheck: url
+    registry.gitlab.com: "https://gitlab.com"
+    registry.opencode.de: "https://gitlab.opencode.de"
   lifecycle: beta
 # nocheck: dynamic-flag  the front has no group of its own; it is up exactly when the vendor caches it fronts are
 front:
@@ -143,6 +147,9 @@ test:
     - image: mcr.microsoft.com/oss/kubernetes/pause
       version: "3.10"
       digest: sha256:2b5d81a9d7f04299f45ed1b6822de018188f463914fcbf5592f39087c9adead1
+    - image: registry.gitlab.com/gitlab-org/build/cng/cfssl-self-sign
+      version: v19.7.0
+      digest: sha256:ce7db340da6de17d943806f45983bb1119879d4eab591c36b710fdce9805c19e
 
 # nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
 docs:

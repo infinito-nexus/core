@@ -1,0 +1,4 @@
+---
+canonical:
+  - games.{{ DOMAIN_PRIMARY }}
+aliases: []

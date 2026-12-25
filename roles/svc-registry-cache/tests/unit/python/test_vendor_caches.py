@@ -27,6 +27,7 @@ ENV_DIR = "/opt/compose/registry-cache/env/"
 TTL = "168h"
 CONSTRUCTOR = PROJECT_ROOT / "tasks" / "stages" / "01_constructor.yml"
 VENDORS = ["docker-registry.kixdesk.com", "ghcr.io", "mcr.microsoft.com"]
+TRUSTED_REALMS = {"registry.example": "https://login.example"}
 GATEWAY = "192.168.205.1"
 EVERY_IPV4 = socket.inet_ntoa(bytes(4))
 METHODS = ("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "TRACE")
@@ -123,7 +124,11 @@ def _vendor_env(vendor):
         line.split("=", 1)
         for line in _environment()
         .from_string(read_text(str(VENDOR_ENV)))
-        .render(registry_cache_vendor=vendor, REGISTRY_CACHE_PROXY_TTL=TTL)
+        .render(
+            registry_cache_vendor=vendor,
+            REGISTRY_CACHE_PROXY_TTL=TTL,
+            REGISTRY_CACHE_TRUSTED_REALMS=TRUSTED_REALMS,
+        )
         .splitlines()
         if line
     )
@@ -282,8 +287,17 @@ class TestVendorCaches(unittest.TestCase):
                         "TZ": "UTC",
                         "REGISTRY_PROXY_REMOTEURL": f"https://{vendor}",
                         "REGISTRY_PROXY_TTL": TTL,
+                        "REGISTRY_PROXY_EXEC_COMMAND": "printenv",
+                        "get": "{}",
                     },
                 )
+
+    def test_a_vendor_with_its_login_on_another_host_trusts_that_host_only(self):
+        self.assertEqual(
+            _vendor_env("registry.example")["REGISTRY_PROXY_TRUSTEDREALMS"],
+            "[https://login.example]",
+        )
+        self.assertNotIn("REGISTRY_PROXY_TRUSTEDREALMS", _vendor_env("ghcr.io"))
 
     def test_every_vendor_env_file_lives_in_the_role_env_directory(self):
         self.assertEqual(

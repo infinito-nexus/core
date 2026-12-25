@@ -1,5 +1,5 @@
 ---
-- name: "🖼️ Push the directory photos of the Jellyfin accounts"
+- name: "🖼️ Push the directory photos and open the accounts for the native apps"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/rbac/sync.yml') }}"
   vars:
     rbac_sync_application_id: "{{ application_id }}"
@@ -22,4 +22,5 @@
       JELLYFIN_API_CLIENT: "{{ JELLYFIN_API_CLIENT }}"
       JELLYFIN_ADMIN_USERNAME: "{{ JELLYFIN_ADMIN_USERNAME }}"
       JELLYFIN_ADMIN_PASSWORD: "{{ JELLYFIN_ADMIN_PASSWORD }}"
+      JELLYFIN_NATIVE_APPS_OPEN: "{{ JELLYFIN_NATIVE_APPS_OPEN | string | lower }}"
     rbac_sync_members_env: []

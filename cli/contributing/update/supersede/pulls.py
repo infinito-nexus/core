@@ -57,15 +57,7 @@ def post_comment(gh: Gh, repo: str, number: int, body: str) -> None:
     )
 
 
-def comment_and_close(gh: Gh, repo: str, number: int, body: str) -> None:
-    """
-    Args:
-        gh: runs ``gh`` with the given arguments and returns its stdout.
-        repo: ``owner/name``.
-        number: the pull request to close.
-        body: the comment that explains why.
-    """
-    post_comment(gh, repo, number, body)
+def close(gh: Gh, repo: str, number: int) -> None:
     gh(
         [
             "api",
@@ -76,6 +68,18 @@ def comment_and_close(gh: Gh, repo: str, number: int, body: str) -> None:
             "state=closed",
         ]
     )
+
+
+def comment_and_close(gh: Gh, repo: str, number: int, body: str) -> None:
+    """
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        number: the pull request to close.
+        body: the comment that explains why.
+    """
+    post_comment(gh, repo, number, body)
+    close(gh, repo, number)
 
 
 def open_pull_request(gh: Gh, repo: str, number: int) -> PullRequest | None:

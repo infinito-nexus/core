@@ -1,6 +1,7 @@
 server
 {
     server_name {{ domain }};
+    access_log off;
 {% for target in query('bind_any', 'sys-front-tls', 80, families=True, always=True) %}
     listen {{ target }};
 {% endfor %}

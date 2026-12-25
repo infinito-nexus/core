@@ -1,0 +1,41 @@
+---
+data:
+  type: volume
+  name: presenton_data
+  mounts:
+    - service: presenton
+      target: /app_data
+
+server:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-presenton', 'directories.config'), 'server.py' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: presenton
+      target: /app/servers/fastapi/server.py
+
+chromium:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-presenton', 'directories.config'), 'chromium.sh' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: presenton
+      target: /etc/chromium.d/infinito
+
+nginx:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-presenton', 'directories.config'), 'nginx.conf' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: presenton
+      target: /etc/nginx/nginx.conf
+      when: "{{ lookup('config', 'web-app-presenton', 'services.sso.enabled') | bool }}"
+
+mock:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-presenton', 'directories.config'), 'mock_model.js' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: mock
+      target: /opt/infinito/mock_model.js
+      when: "{{ lookup('config', 'web-app-presenton', 'services.mock.enabled') | bool }}"

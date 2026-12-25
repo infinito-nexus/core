@@ -1,0 +1,12 @@
+table inet {{ FIREWALL_TABLE }}
+delete table inet {{ FIREWALL_TABLE }}
+table inet {{ FIREWALL_TABLE }} {
+  chain forward {
+    type filter hook forward priority -150; policy accept;
+{% if SVC_STORAGE_NFS_CLIENT_MESH_NAMES | length > 0 %}
+    iifname != { "{{ SVC_STORAGE_NFS_CLIENT_MESH_NAMES | join('", "') }}" } meta l4proto { tcp, udp } th dport 2049 drop
+{% else %}
+    meta l4proto { tcp, udp } th dport 2049 drop
+{% endif %}
+  }
+}

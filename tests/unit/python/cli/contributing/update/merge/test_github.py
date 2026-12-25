@@ -33,6 +33,12 @@ class TestReads(unittest.TestCase):
         self.assertEqual(github.items(gh, "repos/x", ".[]"), [{"a": 1}, {"a": 2}])
         gh.assert_called_once_with(["api", "--paginate", "repos/x", "--jq", ".[]"])
 
+    def test_a_line_separator_inside_a_text_does_not_split_an_object(self):
+        gh = Mock(return_value='{"body": "a\u0085b\u2028c"}\n'.encode())
+        self.assertEqual(
+            github.items(gh, "repos/x", ".[]"), [{"body": "a\u0085b\u2028c"}]
+        )
+
     def test_open_pull_requests_drop_closed_ones_and_other_heads(self):
         prs = [
             {"number": 1, "state": "open", "head": {"sha": SHA}},

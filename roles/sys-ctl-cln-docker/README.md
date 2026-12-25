@@ -32,6 +32,7 @@ Regular pruning ensures:
 
 - **Anonymous Volume Cleanup:** Integrates with `sys-ctl-cln-anon-volumes` to remove stale volumes.
 - **Size-Gated Docker Prune:** Removes every unused image and the build cache with `container system prune -a -f` only while a filesystem exceeds `SIZE_PERCENT_CLEANUP_DISC_SPACE`; below it, `container system prune -f` removes stopped containers, unused networks, dangling images and dangling build cache.
+- **Lock:** Waits until no backup, repair or storage move runs, because those keep containers stopped and a prune deletes stopped containers.
 - **Systemd Integration:** Registers a systemd unit and timer for automated cleanup.
 - **Scheduled Execution:** Runs daily (or as configured) based on `SYS_SCHEDULE_CLEANUP_DOCKER`.
 - **Force Execution Mode:** When `CLEANUP=true`, cleanup is executed immediately.

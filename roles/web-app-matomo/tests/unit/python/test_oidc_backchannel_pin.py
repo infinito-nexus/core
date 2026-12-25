@@ -50,6 +50,7 @@ def compose_services() -> dict:
         MATOMO_OIDC_PLUGIN_SOURCE="https://plugins.example.org/oidc.zip",
         MATOMO_OIDC_PLUGIN_ARCHIVE="oidc.zip",
         MATOMO_RELEASE_DIR=RELEASE_DIR,
+        MATOMO_RUNTIME_OWNER="33:33",
         DOCKER_BIND_HOST="127.0.0.1",
         MATOMO_BOOTSTRAP_SERVICE="bootstrap",
         MATOMO_BOOTSTRAP_NAME="matomo-bootstrap",

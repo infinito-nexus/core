@@ -19,7 +19,9 @@ Args:
         account's active Sieve script redirects a copy to it: Stalwart sends no
         bounce for a message a Sieve script generated. A forward probe is
         submitted authenticated as NO_REPLY_EMAIL. A transport error while
-        sending or polling counts as not yet, within the same poll budget.
+        sending or polling counts as not yet, within the same poll budget. When
+        a copy to an outside destination is missing, the queue entries and the
+        delivery reports that name this destination go to stderr.
     recovery: point the Keycloak directory at an issuer that does not exist and
         reload the settings until Stalwart offers its own sign-in page, as after a
         start without Keycloak. Then put the issuer back without a reload and wait
@@ -46,8 +48,12 @@ import ssl
 import subprocess
 import sys
 import time
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 HOST = "127.0.0.1"
 IMAPS_PORT = 993
@@ -60,20 +66,6 @@ POLL_DELAY = 5
 ADMIN_USING = ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"]
 SIEVE_USING = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:sieve"]
 BLOB_USING = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:blob"]
-MONTHS = (
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-)
 TRANSIENT_ERRORS = (
     OSError,
     imaplib.IMAP4.error,
@@ -114,6 +106,16 @@ def login(address: str) -> imaplib.IMAP4_SSL:
     return imap
 
 
+@contextlib.contextmanager
+def session(address: str) -> Iterator[imaplib.IMAP4]:
+    imap = login(address)
+    try:
+        yield imap
+    finally:
+        with contextlib.suppress(imaplib.IMAP4.error, OSError):
+            imap.logout()
+
+
 def matching(imap: imaplib.IMAP4, mailbox: str, subject: str) -> list[bytes]:
     typ, _ = imap.select(f'"{mailbox}"', readonly=True)
     if typ != "OK":
@@ -134,12 +136,8 @@ def matching(imap: imaplib.IMAP4, mailbox: str, subject: str) -> list[bytes]:
 
 
 def message(address: str, mailbox: str, subject: str, flags: str, epoch: str) -> int:
-    imap = login(address)
-    try:
+    with session(address) as imap:
         hits = matching(imap, mailbox, subject)
-    finally:
-        with contextlib.suppress(imaplib.IMAP4.error, OSError):
-            imap.logout()
     if len(hits) != 1:
         print(
             f"{address}/{mailbox}: {len(hits)} messages titled {subject}",
@@ -289,22 +287,16 @@ def send(sender: str, recipient: str, subject: str, password: str = "") -> None:
 
 
 def since_yesterday() -> str:
-    day = time.gmtime(time.time() - 86400)
-    return f"{day.tm_mday}-{MONTHS[day.tm_mon - 1]}-{day.tm_year}"
+    return imaplib.Time2Internaldate(datetime.now(UTC) - timedelta(days=1))[1:12]
 
 
 def received(address: str, subject: str) -> bool:
-    imap = login(address)
-    try:
+    with session(address) as imap:
         return any(matching(imap, mailbox, subject) for mailbox in MAILBOXES)
-    finally:
-        with contextlib.suppress(imaplib.IMAP4.error, OSError):
-            imap.logout()
 
 
-def bounced(address: str, destination: str, subject: str) -> bool:
-    imap = login(address)
-    try:
+def recent_mail(address: str) -> Iterator[bytes]:
+    with session(address) as imap:
         for mailbox in MAILBOXES:
             typ, _ = imap.select(f'"{mailbox}"', readonly=True)
             if typ != "OK":
@@ -312,24 +304,57 @@ def bounced(address: str, destination: str, subject: str) -> bool:
             typ, data = imap.search(None, "SINCE", since_yesterday())
             for number in (data[0] or b"").split() if typ == "OK" and data else []:
                 typ, parts = imap.fetch(number, "(BODY.PEEK[])")
-                for part in parts or []:
-                    if (
-                        isinstance(part, tuple)
-                        and destination.encode() in part[1]
-                        and subject.encode() in part[1]
-                    ):
-                        return True
-    finally:
-        with contextlib.suppress(imaplib.IMAP4.error, OSError):
-            imap.logout()
-    return False
+                yield from (part[1] for part in parts or [] if isinstance(part, tuple))
+
+
+def names(text: str, address: str) -> bool:
+    pattern = rf"(?<![\w.+-]){re.escape(address)}(?![\w-]|\.\w)"
+    return re.search(pattern, text) is not None
+
+
+def bounced(address: str, destination: str, subject: str) -> bool:
+    with contextlib.closing(recent_mail(address)) as mails:
+        return any(
+            names(mail.decode(errors="replace"), destination)
+            and subject.encode() in mail
+            for mail in mails
+        )
 
 
 def queued(destination: str, since: float) -> bool:
     return any(
-        destination in json.dumps(item.get("recipients"))
+        names(json.dumps(item.get("recipients")), destination)
         and datetime.fromisoformat(item["createdAt"]).timestamp() >= since
         for item in jmap("x:QueuedMessage/get")
+    )
+
+
+def outbound_state(address: str, destination: str) -> str:
+    """
+    Args:
+        address: the mailbox a bounce would reach.
+        destination: the outside address whose copy is missing.
+
+    Returns:
+        the number of messages in the queue, one line per queued message for
+        the destination with its recipients' state, and one per recent delivery
+        report of the mailbox that names the destination with its subject.
+    """
+    queue = jmap("x:QueuedMessage/get")
+    waiting = [
+        f"queued {item['createdAt']}: {recipients}"
+        for item in queue
+        if names(recipients := json.dumps(item.get("recipients")), destination)
+    ]
+    reports = [
+        f"delivery report: {message['Subject']}"
+        for mail in recent_mail(address)
+        if names(mail.decode(errors="replace"), destination)
+        and (message := email.message_from_bytes(mail)).get_param("report-type")
+        == "delivery-status"
+    ]
+    return "\n".join(
+        [f"{destination}: {len(queue)} messages in the queue", *waiting, *reports]
     )
 
 
@@ -360,24 +385,12 @@ def routing() -> int:
         recipient = (
             alias["address"] if alias["local"] else f"nobody-{run_id}{alias['address']}"
         )
-        cases.append(
-            (
-                f"infinito-alias-{run_id}-{index}",
-                recipient,
-                alias["destinations"],
-                False,
-            )
-        )
+        subject = f"infinito-alias-{run_id}-{index}"
+        cases.append((subject, recipient, alias["destinations"], False))
     for index, forward in enumerate(forwards):
         destinations = [forward["address"], *forward["destinations"]]
-        cases.append(
-            (
-                f"infinito-forward-{run_id}-{index}",
-                forward["address"],
-                destinations,
-                True,
-            )
-        )
+        subject = f"infinito-forward-{run_id}-{index}"
+        cases.append((subject, forward["address"], destinations, True))
     submitter, password = (
         (env("NO_REPLY_EMAIL"), env("NO_REPLY_SMTP_PASSWORD")) if forwards else ("", "")
     )
@@ -387,7 +400,7 @@ def routing() -> int:
             send(submitter, recipient, subject, password)
         else:
             send(sender, recipient, subject)
-    results = []
+    results, missing = [], []
     for subject, recipient, destinations, forwarded in cases:
         for destination in destinations:
             if domain_of(destination) == domain:
@@ -407,14 +420,20 @@ def routing() -> int:
                     )
                 )
             else:
-                results.append(
-                    wait_for(
-                        f"{subject} ({recipient}) left for {destination}",
-                        lambda d=destination, s=subject: (
-                            queued(d, started) or bounced(sender, d, s)
-                        ),
-                    )
+                left = wait_for(
+                    f"{subject} ({recipient}) left for {destination}",
+                    lambda d=destination, s=subject: (
+                        queued(d, started) or bounced(sender, d, s)
+                    ),
                 )
+                results.append(left)
+                if not left:
+                    missing.append(destination)
+    for destination in missing:
+        try:
+            print(outbound_state(sender, destination), file=sys.stderr)
+        except TRANSIENT_ERRORS as error:
+            print(f"{destination}: no evidence, {describe(error)}", file=sys.stderr)
     return 0 if all(results) else 1
 
 

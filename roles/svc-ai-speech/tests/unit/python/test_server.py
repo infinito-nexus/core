@@ -17,8 +17,9 @@ import ipaddress
 import math
 import re
 import unittest
+from functools import partial
 from pathlib import Path
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
 
 from ansible.plugins.filter.core import FilterModule
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
@@ -33,12 +34,18 @@ from utils.cache.files import read_text
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.docker.image.architecture_tags import architecture_tags
+from utils.networks.render import render_container_networks
+from utils.roles.applications.services.registry import discover_role_services
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import (
+    ROLE_FILE_META_NETWORKS,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROLE = "svc-ai-speech"
 SERVICE = "speech"
@@ -131,9 +138,17 @@ def _role_vars(kernel: str) -> dict:
     return values
 
 
-def _compose(role_vars: dict, dual: bool = False) -> tuple[dict, dict[str, list[dict]]]:
+def _no_networks(**_options) -> str:
+    return ""
+
+
+def _compose(
+    role_vars: dict, networks: Callable[..., str], dual: bool = False
+) -> tuple[dict, dict[str, list[dict]]]:
     """Args:
         role_vars: the rendered role variables.
+        networks: renders the ``networks:`` block of a service from the
+            options its template passes to ``container_networks``.
         dual: whether the role network is dual-stack.
 
     Returns:
@@ -148,6 +163,8 @@ def _compose(role_vars: dict, dual: bool = False) -> tuple[dict, dict[str, list[
             volume_calls.setdefault(terms[0], []).append(kwargs)
         if name == "container_image":
             volume_calls.setdefault(f"{terms[1]}:image", []).append(kwargs)
+        if name == "container_networks":
+            return networks(**kwargs)
         if name == "template":
             return BUILD_BLOCK
         if name == "bind_any":
@@ -202,7 +219,7 @@ class ServiceCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        services, cls.volume_calls = _compose(cls.role_vars)
+        services, cls.volume_calls = _compose(cls.role_vars, _no_networks)
         cls.service = services[cls.name]
 
     def assert_serves(self, entity: dict, route: str) -> None:
@@ -210,11 +227,44 @@ class ServiceCase(unittest.TestCase):
         port = str(entity["ports"]["internal"]["http"])
 
         self.assertEqual(_option(command, "--host"), str(ipaddress.IPv4Address(0)))
-        dual, _calls = _compose(self.role_vars, dual=True)
+        dual, _calls = _compose(self.role_vars, _no_networks, dual=True)
         self.assertEqual(_option(dual[self.name]["command"], "--host"), "::")
         self.assertEqual(_option(command, "--port"), port)
         self.assertEqual(self.service["expose"], [port])
         self.assertEqual(_option(command, "--inference-path"), route)
+
+
+class TestNetworkNames(unittest.TestCase):
+    def test_only_the_transcription_server_answers_to_the_role_name(self) -> None:
+        registry = discover_role_services(
+            ROLE,
+            {
+                "services": _services(),
+                "networks": load_yaml(str(ROLE_DIR / ROLE_FILE_META_NETWORKS)),
+            },
+        )
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                services, _calls = _compose(
+                    ServiceCase.role_vars,
+                    partial(
+                        render_container_networks,
+                        application_id=ROLE,
+                        deployment_mode=mode,
+                        registry=registry,
+                        entity_name=entity_name,
+                        lookup_config=lambda _role, _path, default: default,
+                        lookup_database=lambda _role, _key: None,
+                    ),
+                )
+
+                self.assertEqual(
+                    {name: service["networks"] for name, service in services.items()},
+                    {
+                        SERVICE: {SERVICE: {"aliases": [SERVICE]}},
+                        PIPER: {SERVICE: {}},
+                    },
+                )
 
 
 class TestServer(ServiceCase):
@@ -274,7 +324,7 @@ class TestServer(ServiceCase):
         )
 
     def test_an_arm64_host_pulls_the_arm64_build_of_the_pinned_commit(self) -> None:
-        _services, calls = _compose(_role_vars(ARM64_KERNEL))
+        _services, calls = _compose(_role_vars(ARM64_KERNEL), _no_networks)
         commit = _entity()["version"].removeprefix("main-")
 
         self.assertEqual(

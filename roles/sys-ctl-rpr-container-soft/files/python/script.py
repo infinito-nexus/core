@@ -25,6 +25,7 @@ import re
 import subprocess
 import syslog
 import time
+from pathlib import Path
 
 COMPOSE_PROJECT_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
 COMPOSE_WORKING_DIR = re.compile(r"/[A-Za-z0-9._/-]*")
@@ -146,7 +147,6 @@ def get_compose_project_info(container: str) -> tuple[str, str]:
     """
     Resolve project name and working dir from Docker labels.
     STRICT: Raises RuntimeError if labels are missing/unreadable.
-    On failure: dump *everything* Docker knows about the container.
     """
     out_project = print_bash(
         f"container inspect --type container -f '{{{{ index .Config.Labels \"com.docker.compose.project\" }}}}' {container}"
@@ -157,13 +157,6 @@ def get_compose_project_info(container: str) -> tuple[str, str]:
 
     project = out_project[0].strip() if out_project else ""
     workdir = out_workdir[0].strip() if out_workdir else ""
-
-    if not project or not workdir:
-        print("DEBUG: compose label lookup failed – dumping the full state")
-        try:
-            print_bash(f"container inspect --type container {container}")
-        except Exception as e:
-            print(f"DEBUG: the state dump failed completely: {e}")
 
     if not project:
         raise RuntimeError(f"No compose project label found for container {container}")
@@ -216,7 +209,6 @@ def main(
     timeout: int | None,
     state_file: str,
 ) -> int:
-    _ = base_directory
     errors = 0
     wait_while_manipulation_running(
         manipulation_services, waiting_time=600, timeout=timeout
@@ -240,9 +232,14 @@ def main(
     for container in failed_containers:
         try:
             project, workdir = get_compose_project_info(container)
+            parents = Path(workdir).resolve().parents
         except Exception as e:
-            print(f"Error reading compose labels for {container}: {e}")
+            print(f"Error locating the compose project of {container}: {e}")
             errors += 1
+            continue
+
+        if Path(base_directory).resolve() not in parents:
+            print(f"Skipping {project}: {workdir} is not below {base_directory}.")
             continue
 
         compose_file_path = os.path.join(workdir, "compose.yml")
@@ -315,7 +312,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "base_directory",
         type=str,
-        help="(Unused in STRICT mode) Base directory where Docker Compose configurations are located.",
+        help="Directory that holds the compose projects; a project from anywhere else is left alone.",
     )
     args = parser.parse_args()
     services = normalize_services_arg(args.manipulation, args.manipulation_string)

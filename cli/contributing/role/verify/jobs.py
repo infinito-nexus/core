@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from cli.contributing.role.repository.render import PIN_FILE
+from cli.contributing.role.repository.pin import PIN_FILE
 from cli.contributing.role.verify.hashes import sha256
 from cli.meta.ci import matrix, query
 from utils.github.variant import axes, network, pools, vpn

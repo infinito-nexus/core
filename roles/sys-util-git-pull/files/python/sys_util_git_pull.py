@@ -22,6 +22,7 @@ TRANSIENT_MARKERS = (
     "Recv failure",
     "Could not resolve host",
     "Failed to connect",
+    "Connection timed out",
     "Operation timed out",
     "The requested URL returned error: 5",
     "HTTP/2 stream",

@@ -130,6 +130,7 @@ flowchart TD
     FS -->|btrfs| WHERE{"how is the data root carried?"}
     WHERE -->|"a directory on a btrfs filesystem<br>e.g. / is btrfs, /var/lib/docker is a dir"| CARVE["the deploy carves it into a subvolume<br>snapshots work"]
     WHERE -->|"already its own subvolume,<br>including a partition mounted at the data root"| READY["nothing to do<br>snapshots work"]
+    WHERE -->|"a plain directory mounted at the data root,<br>e.g. a docker volume"| LIVE
     FS -->|zfs| DATASET{"is it a dataset mountpoint?"}
     DATASET -->|yes| READY
     DATASET -->|"a directory inside a dataset"| LIVE

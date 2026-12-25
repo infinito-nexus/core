@@ -13,6 +13,12 @@
   package_install: # nocheck: package-install the controller installs it too, by delegation from the NFS server role
     id: nfs-client
 
+- name: "🛡️ Forward no container of this node to the shared storage"
+  ansible.builtin.include_role:
+    name: svc-net-firewall
+  vars:
+    FIREWALL_FRAGMENT_ROLE: svc-storage-nfs-client
+
 - name: "🔧 Match NFSv4 idmap to the ganesha test server"
   when: RUNTIME in ['dev', 'act']
   block:

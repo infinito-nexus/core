@@ -10,6 +10,7 @@ CHECKMK_ADMIN_PASSWORD: "{{ lookup('config', application_id, 'secrets.credential
 
 CHECKMK_VERSION: "{{ lookup('config', application_id, 'services.checkmk.version') }}"
 CHECKMK_SITE_DIR: "{{ [lookup('volume', application_id, 'checkmk_data').target, CHECKMK_SITE] | path_join }}"
+CHECKMK_CLEAR_RUNTIME_HOOK_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'clear-runtime.sh'] | path_join }}"
 CHECKMK_THEMES_DIR: "{{ [CHECKMK_SITE_DIR, 'share/check_mk/web/htdocs/themes'] | path_join }}"
 CHECKMK_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 CHECKMK_DESIGN_LOGO_ENABLED: "{{ CHECKMK_DESIGN_ENABLED | bool and lookup('design', application_id).logo is string }}"

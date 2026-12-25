@@ -1,9 +1,0 @@
----
-meshes: []
-local:
-  index: 37
-overlay:
-  modes: [compose, swarm]
-  topology: shared_net
-  consumer:
-    key: minio

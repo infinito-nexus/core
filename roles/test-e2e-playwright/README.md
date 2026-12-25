@@ -122,7 +122,7 @@ All three are used as central defaults for every app role.
 ### Staging & reports
 
 - `TEST_E2E_PLAYWRIGHT_STAGE_BASE_DIR` (default: `/tmp/test-e2e-playwright`)
-- `TEST_E2E_PLAYWRIGHT_REPORTS_BASE_DIR` (default: `/var/lib/infinito/logs/test-e2e-playwright`)
+- `TEST_E2E_PLAYWRIGHT_REPORTS_BASE_DIR` (default: `/var/lib/infinito/logs/test-e2e-playwright`). Only root opens it: the trace of a failed test holds what the browser typed and received. Read a report with `sudo`.
 
 ### Playwright runtime
 

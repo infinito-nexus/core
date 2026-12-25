@@ -132,6 +132,23 @@ class TestValidateInventory(unittest.TestCase):
         result = self.run_script(expected_code=1)
         self.assertIn("Missing default for user 'alice': key 'extra'", result.stderr)
 
+    def test_a_removed_role_gets_its_own_message_alone(self):
+        (self.inventory_dir / "devices.yml").write_text(
+            dump_yaml_str(
+                {
+                    "all": {"children": {"web-app-minio": {"hosts": {"server": {}}}}},
+                    "applications": {"app1": {"services": {"minio": {}, "other": 1}}},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        result = self.run_script(expected_code=1)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertIn("devices.yml: group web-app-minio", result.stderr)
+        self.assertIn("applications.app1.services.minio", result.stderr)
+
     def test_missing_application_key_fails(self):
         (self.inventory_dir / "missing_key.yml").write_text(
             dump_yaml_str(
