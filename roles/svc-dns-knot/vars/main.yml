@@ -6,7 +6,8 @@ KNOT_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ entity_name ~
 KNOT_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, KNOT_CONTAINER) }}"
 KNOT_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.public.dns') }}"
 KNOT_DUAL_STACK: "{{ ':' in lookup('bind_any', application_id) }}"
-KNOT_BIND_HOSTS: "{{ [networks.internet.ip4, KNOT_DUAL_STACK | bool | ternary(networks.internet.ip6, '')] }}"
+KNOT_ANSWERS_IPV6: "{{ (KNOT_DUAL_STACK | bool) and networks.internet.ip6 not in ['', defaults_networks.internet.ip6] }}"
+KNOT_BIND_HOSTS: "{{ [networks.internet.ip4, KNOT_ANSWERS_IPV6 | bool | ternary(networks.internet.ip6, '')] }}"
 
 KNOT_VOLUMES_DIR: "{{ lookup('container', application_id, 'directories.volumes') }}"
 KNOT_CONF_FILE: "{{ [ KNOT_VOLUMES_DIR, 'knot.conf' ] | path_join }}"
