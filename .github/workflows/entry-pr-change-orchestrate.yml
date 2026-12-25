@@ -141,8 +141,11 @@ jobs:
     needs:
       - detect-pr-scope
       - validation
+      - detect-affected-roles
     if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
     uses: ./.github/workflows/call-resolve-priority.yml
+    with:
+      listed: ${{ contains(github.event.pull_request.labels.*.name, '🧩 Subset') && needs.detect-affected-roles.outputs.whitelist || '' }}
 
   ci-orchestrator:
     needs:
@@ -224,9 +227,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name != github.repository && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
     runs-on: ubuntu-26.04
     outputs:
-      checkout_ref: ${{ steps.out.outputs.checkout_ref }}
       image_tag: ${{ steps.out.outputs.image_tag }}
-      trusted: ${{ contains(github.event.pull_request.labels.*.name, '🛡️ Trusted') }}
     steps:
       - name: ⬇️ Checkout
         uses: actions/checkout@v7.0.0
@@ -251,8 +252,10 @@ jobs:
       - name: 🛡️ Require the maintainer Trusted label
         shell: bash
         env:
-          TRUSTED: ${{ needs.prepare-fork-merge-ref.outputs.trusted }}
+          EVENT_ACTION: ${{ github.event.action }}
+          EVENT_LABEL: ${{ github.event.label.name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: bash scripts/github/gate/trusted_label.sh
 
   build-ci-images-fork:
@@ -265,24 +268,22 @@ jobs:
     uses: ./.github/workflows/call-images-build-ci.yml
     with:
       distros: "arch debian ubuntu fedora centos"
-      checkout_ref: ${{ needs.prepare-fork-merge-ref.outputs.trusted == 'true' && github.event.pull_request.head.sha || needs.prepare-fork-merge-ref.outputs.checkout_ref }}
-      source_repository: ${{ needs.prepare-fork-merge-ref.outputs.trusted == 'true' && github.event.pull_request.head.repo.full_name || github.repository }}
+      checkout_ref: ${{ github.event.pull_request.head.sha }}
+      source_repository: ${{ github.event.pull_request.head.repo.full_name }}
       image_tag: ${{ needs.prepare-fork-merge-ref.outputs.image_tag }}
       concurrency_channel: pr-target-build-producer
       allow_unsafe_checkout: true
 
   images-mirror-missing-fork:
-    needs:
-      - prepare-fork-merge-ref
-      - fork-trust-gate
+    needs: fork-trust-gate
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/call-images-mirror-missing.yml
     with:
       repo_root: _pr_source
-      source_repository: ${{ github.repository }}
-      source_ref: ${{ needs.prepare-fork-merge-ref.outputs.checkout_ref }}
+      source_repository: ${{ github.event.pull_request.head.repo.full_name }}
+      source_ref: ${{ github.event.pull_request.head.sha }}
       source_path: _pr_source
       concurrency_channel: pr-target-mirror-producer
       concurrency_key: pr-${{ github.event.pull_request.number }}

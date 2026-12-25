@@ -11,6 +11,8 @@
 # Param: run $4 - file the node torrc includes
 set -eu
 
+RELAY_PHASES='1 2'
+
 fail() {
     echo "[tor-chutney] ERROR: $*" >&2
     exit 1
@@ -56,8 +58,10 @@ run() {
         echo "[tor-chutney] ${address} is on this node: starting the chutney network"
         cd "${checkout}"
         rm -f net/nodes/*/pid
-        ./chutney start
-        ./chutney wait_for_bootstrap
+        for phase in ${RELAY_PHASES}; do
+            CHUTNEY_LAUNCH_PHASE=${phase} ./chutney start
+            CHUTNEY_LAUNCH_PHASE=${phase} ./chutney wait_for_bootstrap
+        done
     else
         echo "[tor-chutney] joining the chutney network on ${address}"
     fi

@@ -165,27 +165,26 @@ def compose_volumes(
             )
         }
 
-    for engine in ("seaweedfs", "minio"):
-        engine_enabled = bool(
-            get(
-                applications=applications,
-                application_id=application_id,
-                config_path=f"services.{engine}.enabled",
-                strict=False,
-                default=False,
-            )
+    seaweedfs_enabled = bool(
+        get(
+            applications=applications,
+            application_id=application_id,
+            config_path="services.seaweedfs.enabled",
+            strict=False,
+            default=False,
         )
-        engine_shared = bool(
-            get(
-                applications=applications,
-                application_id=application_id,
-                config_path=f"services.{engine}.shared",
-                strict=False,
-                default=False,
-            )
+    )
+    seaweedfs_shared = bool(
+        get(
+            applications=applications,
+            application_id=application_id,
+            config_path="services.seaweedfs.shared",
+            strict=False,
+            default=False,
         )
-        if engine_enabled and not engine_shared:
-            volumes[engine] = {"name": f"{entity_name(application_id)}_{engine}"}
+    )
+    if seaweedfs_enabled and not seaweedfs_shared:
+        volumes["seaweedfs"] = {"name": f"{role_entity}_seaweedfs"}
 
     sso = get_sso_config(applications, application_id)
 

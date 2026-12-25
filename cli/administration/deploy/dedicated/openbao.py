@@ -6,6 +6,7 @@ from typing import Any
 
 from utils.cache.users.openbao import USERS_KEY, user_references
 from utils.cache.yaml import load_yaml_tagged
+from utils.inventory.applications import INVENTORY_SUFFIXES, application_maps
 from utils.openbao_client import (
     CREDENTIALS_PATH,
     LOGIN_ENV,
@@ -15,7 +16,6 @@ from utils.openbao_client import (
     references,
 )
 
-INVENTORY_SUFFIXES = (".yml", ".yaml")
 HOST_VARS = "host_vars"
 VARS_DIRS = ("group_vars", HOST_VARS)
 HOST_PATTERN_MARKS = ("[", ":")
@@ -103,17 +103,6 @@ def inventory_files(inventory: str) -> list[Path]:
     return files
 
 
-def _applications(node: Any) -> Iterator[Mapping[str, Any]]:
-    if not isinstance(node, Mapping):
-        return
-    applications = node.get("applications")
-    if isinstance(applications, Mapping):
-        yield applications
-    for value in node.values():
-        if isinstance(value, Mapping) and value is not applications:
-            yield from _applications(value)
-
-
 def _users(node: Any) -> Iterator[Mapping[str, Any]]:
     if not isinstance(node, Mapping):
         return
@@ -146,7 +135,7 @@ def inventory_references(inventory: str) -> list[tuple[str, Reference]]:
         document = load_yaml_tagged(path)
         entries: list[tuple[str, Reference]] = []
         try:
-            for applications in _applications(document):
+            for applications in application_maps(document):
                 for application_id, config in applications.items():
                     prefix = f"{application_id}.{'.'.join(CREDENTIALS_PATH)}"
                     entries.extend(references(_credentials(config), prefix))

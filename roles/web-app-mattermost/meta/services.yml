@@ -99,8 +99,7 @@ mattermost:
       username: "{{ lookup('email', 'web-app-mattermost').username }}"
       from: "{{ lookup('email', 'web-app-mattermost')['from'] }}"
     s3:
-      enabled: "{{ lookup('config', 'web-app-mattermost', 'services.seaweedfs.enabled') | bool or lookup('config', 'web-app-mattermost', 'services.minio.enabled')
-        | bool }}"
+      enabled: "{{ lookup('config', 'web-app-mattermost', 'services.seaweedfs.enabled') | bool }}"
       bucket: "{{ lookup('objstore', 'web-app-mattermost', 'bucket') }}"
       endpoint: "{{ lookup('objstore', 'web-app-mattermost', 'endpoint') }}"
       region: "{{ lookup('objstore', 'web-app-mattermost', 'region') }}"
@@ -120,10 +119,6 @@ redis:
     disabled: true
   enabled: false # nocheck: dynamic-flag
   shared: "{{ 'svc-db-redis' in group_names }}"
-# nocheck: playwright-service-flag — object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

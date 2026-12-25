@@ -152,6 +152,30 @@ class TestWaitForImages(unittest.TestCase):
             self.assertNotIn("Privileged run 9", result.stdout + result.stderr)
             self.assertIn("Timed out waiting for CI images", result.stderr)
 
+    def test_a_later_run_that_skipped_every_job_does_not_end_the_wait(self) -> None:
+        building = {
+            "id": 7,
+            "status": "in_progress",
+            "conclusion": None,
+            "created_at": "2026-10-04T12:41:18Z",
+            "head_sha": HEAD_SHA,
+            "display_title": RUN_TITLE,
+            "pull_requests": [],
+        }
+        skipped = {
+            **building,
+            "id": 9,
+            "status": "completed",
+            "conclusion": "skipped",
+            "created_at": "2026-10-04T12:45:00Z",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            result = wait_for_images(tmp, runs=[building, skipped], WAIT_ATTEMPTS="2")
+            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+            self.assertIn("Privileged run 7 ", result.stdout)
+            self.assertNotIn("Privileged run 9", result.stdout + result.stderr)
+            self.assertIn("Timed out waiting for CI images", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

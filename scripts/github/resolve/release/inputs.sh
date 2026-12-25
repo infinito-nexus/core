@@ -7,6 +7,9 @@
 # Usage:
 #   inputs.sh VERSION_TAG
 # Requires GITHUB_OUTPUT to be exported (provided by the runner).
+#
+# Env:
+#   WITHDRAWN_RELEASE_TAGS  space-separated tags whose images were taken back
 set -euo pipefail
 
 version_tag="$1"
@@ -14,6 +17,10 @@ version_tag="$1"
 	echo "ERROR: tag input is required"
 	exit 1
 }
+if [[ " ${WITHDRAWN_RELEASE_TAGS:-} " == *" ${version_tag} "* ]]; then
+	echo "ERROR: ${version_tag} was withdrawn, WITHDRAWN_RELEASE_TAGS names it"
+	exit 1
+fi
 
 owner="$(_helpers/scripts/meta/resolve/repository/owner.sh)"
 repo_prefix="$(_helpers/scripts/meta/resolve/repository/name.sh)"

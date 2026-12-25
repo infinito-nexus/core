@@ -87,7 +87,7 @@ commit message why the role is exempt and removing it from this list.
 - [x] [web-app-bluesky](../../roles/web-app-bluesky/): variant-A+ login-broker. Biber MAY require the broker's app-password handoff; document the outcome of the audit.
 - [x] [web-app-flowise](../../roles/web-app-flowise/): OIDC via oauth2-proxy. [test-biber-persona.js](../../roles/web-app-flowise/tests/e2e/playwright/test-biber-persona.js) carries two `sso`-gated `biber:` scenarios (oauth2 gate refusal, `mcp` role group sign-in) reading `BIBER_USERNAME` / `BIBER_PASSWORD`; `PERSONA_BIBER_BLOCKED` is gone from `templates/playwright.env.j2`.
 - [x] [web-app-jenkins](../../roles/web-app-jenkins/): OIDC plus LDAP variant.
-- [x] [web-app-minio](../../roles/web-app-minio/): OIDC plus LDAP variant.
+- [x] `web-app-minio` (the role was removed later): OIDC plus LDAP variant.
 - [x] [web-app-taiga](../../roles/web-app-taiga/): OIDC.
 - [x] [web-app-gitea](../../roles/web-app-gitea/): OIDC plus optional LDAP.
 - [x] [web-app-postmarks](../../roles/web-app-postmarks/): [test-biber-persona.js](../../roles/web-app-postmarks/tests/e2e/playwright/test-biber-persona.js) carries an `sso`-gated `biber:` scenario asserting the oauth2 gate refuses biber outside the postmarks administrator group; `PERSONA_BIBER_BLOCKED` is gone from `templates/playwright.env.j2`.

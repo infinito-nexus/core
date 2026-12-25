@@ -45,7 +45,7 @@ snapshot_subtree() {
 	local name="$1" src="$2"
 	local dest="${DEST_DIR}/${name}"
 	mkdir -p "${dest}"
-	local args=(-a)
+	local args=(-aA)
 	if [[ -n "${PREVIOUS_FILES}" && -d "${PREVIOUS_FILES}/${name}" ]]; then
 		args+=(--link-dest "${PREVIOUS_FILES}/${name}/")
 	fi
