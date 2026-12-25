@@ -280,7 +280,7 @@
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container logs --since 10m {{ OPENBAO_LOCAL_CID | quote }} 2>&1
     | grep -F '"type":"response"'
-    | grep -F '"path":"{{ OPENBAO_TENANT_MOUNT }}/data/{{ (openbao_store_audit_probe.stdout | trim).split(' ')[0] }}"'
+    | grep -F {{ ('"path":"' ~ OPENBAO_TENANT_MOUNT ~ '/data/' ~ (openbao_store_audit_probe.stdout | trim).split(' ')[0] ~ '"') | quote }}
     | grep -E '"operation":"(create|update)"'
     | grep -F '"display_name":"approle"'
     | grep -cF '"role_name":"{{ OPENBAO_STORE_APPROLE }}"'

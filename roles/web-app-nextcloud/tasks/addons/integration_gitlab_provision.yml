@@ -26,7 +26,7 @@
       {{ NEXTCLOUD_GITLAB_LOCAL_CID | quote }}
       /srv/gitlab/bin/rails runner -e production -
     stdin: |-
-      {{ nextcloud_gl_client_secret_current.stdout | trim }}
+      {{ (nextcloud_gl_client_secret_current.stdout | trim | length > 0) | ternary('1', '') }}
       {{ lookup('file', 'ruby/addons/gitlab/provision_oauth_app.rb') }}
   delegate_to: "{{ NEXTCLOUD_GITLAB_HOST_NODE }}"
   register: nextcloud_gl_provision

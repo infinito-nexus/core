@@ -33,12 +33,8 @@ def print_used_disc_space(backup_dir):
 
 
 def is_directory_used_by_another_process(directory_path):
-    command = "lsof " + directory_path
-    process = subprocess.Popen(  # noqa: S602 - directory_path comes from Ansible-templated config (host-trusted), never user input
-        [command], stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True
-    )
-    process.communicate()
-    return not process.wait() > bool(0)
+    process = subprocess.run(["lsof", directory_path], capture_output=True, check=False)
+    return process.returncode == 0
 
 
 def is_larger_than_maximum_backup_size(maximum_backup_size_percent, backup_dir):
