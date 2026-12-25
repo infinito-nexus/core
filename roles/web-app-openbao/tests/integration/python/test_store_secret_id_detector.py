@@ -47,7 +47,7 @@ def run_count(reply: str, rc: int = 0) -> tuple[dict[str, Any], list[str]]:
     )
     with tempfile.TemporaryDirectory() as scratch:
         Path(scratch, "container").symlink_to(FIXTURES / "container_exec.sh")
-        Path(scratch, "bao").symlink_to(FIXTURES / "bao_list.sh")
+        Path(scratch, "bao").symlink_to(FIXTURES / "bao" / "list.sh")
         Path(scratch, "reply").write_text(reply, encoding="utf-8")
         calls = Path(scratch, "calls")
         completed = subprocess.run(

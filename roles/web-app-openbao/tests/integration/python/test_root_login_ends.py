@@ -43,7 +43,7 @@ class TestTheRootLoginEndsWithItsStep(unittest.TestCase):
         self.bin = self.workdir / "bin"
         self.bin.mkdir()
         (self.bin / "container").symlink_to(FIXTURES / "container_exec.sh")
-        (self.bin / "bao").symlink_to(FIXTURES / "bao_root_login.sh")
+        (self.bin / "bao").symlink_to(FIXTURES / "bao" / "root_login.sh")
 
     def _environment(self, refuses: str) -> dict[str, str]:
         return {

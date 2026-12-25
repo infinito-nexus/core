@@ -14,7 +14,7 @@ from .test_audit_device import FAKE_CONTAINER, ROLE_DIR, hashed, jinja_env, role
 
 PROBE_PATH = "ws-audit-probe/1730000000-4242"
 PROBE_VALUE = "store-audit-0123456789abcdef0123456789abcdef"
-FAKE_BAO = Path(__file__).parent / "fixtures" / "bao_store_audit.sh"
+FAKE_BAO = Path(__file__).parent / "fixtures" / "bao" / "store_audit.sh"
 
 
 def tasks() -> list[dict[str, Any]]:
