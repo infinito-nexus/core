@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from ansible.plugins.filter.core import FilterModule
 from ansible.plugins.test.core import TestModule
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, select_autoescape
 from jinja2.nativetypes import NativeEnvironment
 
 from plugins.lookup.bind_any import BIND_ANY_DUAL_STACK, BIND_ANY_IPV4
@@ -42,7 +42,11 @@ def _query(subnet6: str):
 
 
 def _environment(cls, subnet6: str):
-    env = cls(undefined=StrictUndefined, trim_blocks=True)
+    env = cls(
+        undefined=StrictUndefined,
+        trim_blocks=True,
+        autoescape=select_autoescape(default_for_string=False),
+    )
     env.filters.update(FilterModule().filters())
     env.tests.update(TestModule().tests())
     query = _query(subnet6)
