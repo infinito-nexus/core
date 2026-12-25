@@ -219,7 +219,9 @@ class TestFirstStart(unittest.TestCase):
             ["Post 2"],
         )
 
-    def test_a_network_that_was_never_connected_stays_off_alone(self) -> None:
+    def test_a_route_with_an_account_that_was_never_connected_publishes_nothing(
+        self,
+    ) -> None:
         self.network.accounts = ACCOUNTS[1:]
         self.network.statuses = [status(1)]
         runner = self.crossposter({"mode": "auto"})
@@ -227,10 +229,38 @@ class TestFirstStart(unittest.TestCase):
             runner.tick()
             self.network.statuses.append(status(2))
             runner.tick()
-        self.assertEqual(
-            [path for path, _ in self.network.writes],
-            ["/api/v1/publications", "/api/v1/publications/pub-1/publish-now"],
-        )
-        self.assertEqual(self.network.writes[0][1]["social_account_ids"], ["acc-li"])
-        self.assertIn("route press", logged.output[0])
+        self.assertEqual(self.network.writes, [])
+        self.assertIn("route press: paused", logged.output[0])
         self.assertIn("x-press", logged.output[0])
+        self.network.accounts = list(ACCOUNTS)
+        runner.tick()
+        self.network.statuses.append(status(3))
+        runner.tick()
+        self.assertEqual(
+            [
+                (body["source_text"], body["social_account_ids"])
+                for path, body in self.network.writes
+                if path == "/api/v1/publications"
+            ],
+            [("Post 3", ["acc-x"]), ("Post 3", ["acc-li"])],
+        )
+
+    def test_an_account_that_leaves_later_does_not_stop_the_other_network(
+        self,
+    ) -> None:
+        self.network.statuses = [status(1)]
+        runner = self.crossposter({"mode": "auto"})
+        runner.tick()
+        self.network.accounts = ACCOUNTS[1:]
+        self.network.statuses.append(status(2))
+        with self.assertLogs("crossposter", "WARNING") as logged:
+            runner.tick()
+        self.assertEqual(
+            [
+                body["social_account_ids"]
+                for path, body in self.network.writes
+                if path == "/api/v1/publications"
+            ],
+            [["acc-li"]],
+        )
+        self.assertIn("the other targets go on", logged.output[0])
