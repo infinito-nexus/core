@@ -367,7 +367,9 @@ class TestRenderIpv6Off(unittest.TestCase):
         },
     }
 
-    def _render(self, state, dual, *, mode="compose", subnet6_of=True, **extra):
+    def _render(
+        self, state, dual, *, mode="compose", subnet6_of=True, appended="", **extra
+    ):
         calls = []
 
         def _subnet6_of(role, deployment_mode):
@@ -387,7 +389,17 @@ class TestRenderIpv6Off(unittest.TestCase):
             subnet6_of=_subnet6_of if subnet6_of else None,
             **extra,
         )
-        return load_yaml_str(rendered), calls
+        return load_yaml_str(rendered + appended), calls
+
+    def test_a_network_that_a_template_appends_joins_the_networks(self):
+        internal = {"internal": "sandbox", "egress": True, "reach": ("postgres",)}
+        for extra in ({}, internal):
+            with self.subTest(extra=extra):
+                service, _ = self._render(
+                    "pending", {self.PROVIDER}, appended="\n  taiga:\n", **extra
+                )
+                self.assertEqual(service["sysctls"], {IPV6_OFF_SYSCTL: "1"})
+                self.assertIn("taiga", service["networks"])
 
     def test_an_unverified_role_on_a_dual_stack_network_keeps_ipv6_off(self):
         for state in ("pending", "unsupported", ""):
