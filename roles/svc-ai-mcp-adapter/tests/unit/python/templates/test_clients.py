@@ -5,7 +5,12 @@ import json
 import re
 import unittest
 
-from jinja2 import ChainableUndefined, Environment, FunctionLoader
+from jinja2 import (
+    ChainableUndefined,
+    Environment,
+    FunctionLoader,
+    select_autoescape,
+)
 
 from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import read_text
@@ -101,7 +106,7 @@ def rendered_environment(dual: bool) -> str:
         return admitted(*terms)
 
     environment = Environment(
-        autoescape=False,  # noqa: S701 - renders a compose YAML file, not markup
+        autoescape=select_autoescape(default_for_string=False),
         keep_trailing_newline=True,
         lstrip_blocks=True,
         trim_blocks=True,
