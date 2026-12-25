@@ -1,4 +1,4 @@
-# covers: plugins/lookup/openpost_relay_domains.py utils/networks/render.py
+# covers: plugins/lookup/openpost_relay_domains.py utils/networks/render.py roles/web-app-openpost/templates/relay.conf.j2
 from __future__ import annotations
 
 import ipaddress

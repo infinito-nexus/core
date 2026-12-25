@@ -4,7 +4,7 @@
     config: "{{ lookup('database', application_id) }}"
     query_file: "{{ role_path }}/files/sql/breakglass/admin.sql"
     named_args:
-      email: "{{ OPENPOST_ADMIN_EMAIL }}"
+      user_id: "{{ openpost_breakglass_session.user.id }}"
     mask_values: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   register: openpost_breakglass_promotion
   changed_when: openpost_breakglass_promotion.stdout is search('UPDATE [1-9]')

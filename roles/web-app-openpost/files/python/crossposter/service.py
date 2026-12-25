@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from crossposter import adapt, notify, retry, store, web
-from crossposter.openpost import TargetError
+from crossposter.openpost import SocialSetError, TargetError
 from crossposter.sources.mastodon import MastodonSource
 from crossposter.sources.peertube import PeerTubeSource
 from crossposter.sources.pixelfed import PixelfedSource
@@ -121,9 +121,9 @@ class Service:
     def detect(self, route: Route) -> None:
         source = self.sources[route.name]
         try:
-            destinations = self._targets(route)
             cursor = self.store.cursor(route.name, route.source.identity)
             if cursor is None:
+                self._require_every_target(route)
                 self.store.advance(
                     route.name, route.source.identity, source.newest_cursor(), []
                 )
@@ -131,6 +131,7 @@ class Service:
                     "route %s activated; existing posts are not forwarded", route.name
                 )
                 return
+            destinations = self._targets(route)
             items = source.fetch(cursor)
         except TargetError as error:
             LOG.warning(
@@ -172,6 +173,13 @@ class Service:
             item, destination.platform, route.template(destination.platform), route.mode
         )
 
+    def _require_every_target(self, route: Route) -> None:
+        try:
+            self.openpost.destinations(route.targets)
+        except SocialSetError as error:
+            if not error.connected:
+                raise
+
     def _targets(self, route: Route) -> list[Destination]:
         try:
             return self.openpost.destinations(route.targets)
@@ -182,18 +190,17 @@ class Service:
             return error.connected
 
     def _destination(self, route: Route, account_id: str) -> Destination:
+        status, reason = GONE, "the target account left the route"
         try:
-            destinations = self._targets(route)
+            destinations = self.openpost.destinations(route.targets)
         except TargetError as error:
-            raise web.RequestError(
-                account_id, TARGETS_UNAVAILABLE, {}, str(error)
-            ) from error
+            destinations = error.connected
+            if not destinations or not isinstance(error, SocialSetError):
+                status, reason = TARGETS_UNAVAILABLE, str(error)
         for destination in destinations:
             if destination.account_id == account_id:
                 return destination
-        raise web.RequestError(
-            account_id, GONE, {}, "the target account left the route"
-        )
+        raise web.RequestError(account_id, status, {}, reason)
 
     def _media(
         self, route: Route, plan: adapt.Plan, folder: Path

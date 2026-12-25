@@ -5,11 +5,15 @@ import re
 import sqlite3
 import unittest
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROLE_DIR = PROJECT_ROOT / "roles/web-app-openpost"
 SQL = Path(__file__).with_name("fixtures")
@@ -27,6 +31,7 @@ class OpenPost:
         self.database = sqlite3.connect(":memory:")
         self.second_factors: set[str] = set()
         self.workspaces: list[dict] = []
+        self.signed_in: Callable[[], object] = lambda: None
         self.execute(SQL / "users.sql", {})
         self.execute(SQL / "identities.sql", {})
 
@@ -34,9 +39,12 @@ class OpenPost:
         statement = re.sub(r"%\((\w+)\)s", r":\1", read_text(str(path)))
         return self.database.execute(statement, arguments)
 
-    def accounts(self) -> dict[str, tuple[str, bool]]:
+    def accounts(self) -> dict[str, tuple[int, str, bool]]:
         rows = self.execute(SQL / "accounts.sql", {})
-        return {email: (password, bool(admin)) for email, password, admin in rows}
+        return {
+            email: (user, password, bool(admin))
+            for user, email, password, admin in rows
+        }
 
     def add(self, email: str, password: str, admin: bool) -> None:
         account = {"email": email, "password_hash": password, "is_admin": admin}
@@ -47,7 +55,7 @@ class OpenPost:
         self.execute(SQL / "link.sql", {"email": email})
 
     def admins(self) -> list[str]:
-        return [email for email, (_, admin) in self.accounts().items() if admin]
+        return [email for email, (_, _, admin) in self.accounts().items() if admin]
 
     def query(self, path: str, arguments: dict) -> str:
         return f"UPDATE {self.execute(Path(path), arguments).rowcount}"
@@ -56,12 +64,13 @@ class OpenPost:
         accounts = self.accounts()
         if body["email"] not in accounts:
             return 401, {}
-        password, admin = accounts[body["email"]]
+        user_id, password, admin = accounts[body["email"]]
         if password != body["password"]:
             return 401, {}
         if body["email"] in self.second_factors:
             return 200, {"requires_mfa": True, "mfa_token": "challenge"}
-        user = {"is_admin": admin}
+        user = {"id": user_id, "is_admin": admin}
+        self.signed_in()
         return 200, {"token": "session", "requires_mfa": False, "user": user}
 
     def register(self, body: dict) -> tuple[int, object]:
@@ -209,6 +218,18 @@ class TestBreakglass(unittest.TestCase):
             self.deploy()
         self.assertIn("single sign-on", str(failure.exception))
         self.assertEqual(self.openpost.admins(), [])
+
+    def test_the_rights_go_to_the_account_that_signed_in(self) -> None:
+        self.openpost.add("early@example.org", "secret", admin=True)
+        self.openpost.add(EMAIL, PASSWORD, admin=False)
+
+        def reassign() -> None:
+            self.openpost.execute(SQL / "move.sql", {"old": EMAIL, "new": "moved"})
+            self.openpost.add(EMAIL, "of somebody else", admin=False)
+
+        self.openpost.signed_in = reassign
+        self.deploy()
+        self.assertEqual(self.openpost.admins(), ["early@example.org", "moved"])
 
     def test_a_password_changed_in_the_desk_is_set_back(self) -> None:
         self.openpost.add(EMAIL, "changed in the desk", admin=True)

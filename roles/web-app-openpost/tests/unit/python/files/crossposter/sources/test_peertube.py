@@ -79,3 +79,28 @@ class TestPolling(unittest.TestCase):
                 "https://video.example", "press_channel", "token"
             ).fetch("2026-10-22T09:00:00.000Z")
         self.assertEqual([item.title for item in items], ["Conference talk"])
+
+    def test_a_long_backlog_is_read_from_its_oldest_video_and_none_is_lost(
+        self,
+    ) -> None:
+        sample = fixture("peertube/videos.json")["data"][0]
+        backlog = [
+            dict(sample, name=f"video {index:03}", publishedAt=f"2026-11-{index:03}")
+            for index in reversed(range(250))
+        ]
+
+        def listing(url: str, headers: dict[str, str]) -> object:
+            parsed = urllib.parse.urlparse(url)
+            if parsed.path.startswith("/api/v1/videos/"):
+                return fake_get_json(url, headers)
+            query = dict(urllib.parse.parse_qsl(parsed.query))
+            start = int(query["start"])
+            return {"data": backlog[start : start + int(query["count"])]}
+
+        source = peertube.PeerTubeSource("https://video.example", "press_channel", "")
+        cursor, seen = "2026-11", []
+        with patch.object(peertube.web, "get_json", listing):
+            while items := source.fetch(cursor):
+                seen += [item.title for item in items]
+                cursor = items[-1].cursor
+        self.assertEqual(seen, [f"video {index:03}" for index in range(250)])

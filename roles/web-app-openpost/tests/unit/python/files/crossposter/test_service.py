@@ -21,7 +21,7 @@ from crossposter.config import (
     Targets,
 )
 from crossposter.notify import Mail
-from crossposter.openpost import Destination, TargetError
+from crossposter.openpost import Destination, SocialSetError, TargetError
 from crossposter.sources import Media, SourceItem
 from PIL import Image
 
@@ -385,6 +385,50 @@ class TestLostTargets(ServiceFixture, unittest.TestCase):
             [("acc-x", "drafted")],
         )
         self.assertIn("accounts are not connected", logged.output[0])
+
+    def test_a_route_is_not_activated_while_one_of_its_accounts_is_missing(
+        self,
+    ) -> None:
+        runner, database, client = self.build("auto", [post(101)])
+        client.connected = DESTINATIONS[:1]
+        runner.tick()
+        self.assertEqual((database.cursors, client.created), ({}, []))
+        client.connected = list(DESTINATIONS)
+        runner.tick()
+        self.assertEqual(database.cursors, {"press": "100"})
+
+    def test_a_queued_post_waits_for_its_account_while_the_other_one_goes_on(
+        self,
+    ) -> None:
+        runner, database, client = self.build("auto", [post(101)])
+        database.cursors["press"] = "100"
+        runner.detect(runner.routes["press"])
+        client.connected = DESTINATIONS[:1]
+        runner.deliver_due()
+        self.assertEqual(
+            {row["target"]: row["state"] for row in database.items},
+            {"acc-x": "submitted", "acc-li": "pending"},
+        )
+        client.connected = list(DESTINATIONS)
+        runner.deliver_due()
+        self.assertEqual({row["state"] for row in database.items}, {"submitted"})
+
+    def test_a_queued_post_for_an_account_taken_out_of_the_set_fails_for_good(
+        self,
+    ) -> None:
+        runner, database, client = self.build("auto", [post(101)])
+        database.cursors["press"] = "100"
+        runner.detect(runner.routes["press"])
+
+        def members(_targets: Targets) -> list[Destination]:
+            raise SocialSetError("no text rules for ['discord']", DESTINATIONS[:1])
+
+        client.destinations = members
+        runner.deliver_due()
+        self.assertEqual(
+            {row["target"]: row["state"] for row in database.items},
+            {"acc-x": "submitted", "acc-li": "dead_lettered"},
+        )
 
     def test_a_queued_post_waits_for_a_target_that_vanished(self) -> None:
         runner, database, client = self.build("auto", [post(101)])

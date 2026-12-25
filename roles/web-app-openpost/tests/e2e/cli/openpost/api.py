@@ -387,8 +387,10 @@ def release(token: str, publication: dict, action: str) -> tuple[int, object]:
 
 def discard(token: str, publication: str) -> int:
     status, body = call("GET", f"/publications/{publication}", token=token)
-    if status != 200 or not isinstance(body, dict):
+    if status != 200:
         return status
+    if not isinstance(body, dict):
+        sys.exit(f"[FAIL] publication {publication} came back unreadable: {body!r}")
     query = urllib.parse.urlencode(
         {"confirm": "true", "expected_revision": body["revision"]}
     )
