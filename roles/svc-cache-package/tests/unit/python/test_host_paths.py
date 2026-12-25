@@ -409,6 +409,18 @@ class TestOneBootstrapAtATime(unittest.TestCase):
         self.assertTrue(_wait_fails(1, "", DAEMON_DOWN))
 
 
+class TestNexusPort(unittest.TestCase):
+    def test_nexus_is_published_on_the_docker_bind_host(self) -> None:
+        self.assertEqual(
+            _compose_services()["package"]["container_ports"][0],
+            [["package", "http", render.BIND_HOST]],
+        )
+
+    def test_a_swarm_render_publishes_no_nexus_port(self) -> None:
+        services = load_yaml_str(render.compose(compose_mode=False))["services"]
+        self.assertNotIn("container_ports", services["package"])
+
+
 class TestFrontendPorts(unittest.TestCase):
     def test_the_declared_local_ports_reach_the_frontend(self) -> None:
         expected = [["frontend", "http"], ["frontend", "https"]]
