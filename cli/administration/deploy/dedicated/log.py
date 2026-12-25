@@ -14,6 +14,18 @@ def default_log_path() -> str:
     return str(Path(tempfile.gettempdir()) / f"infinito-deploy-{os.geteuid()}.log")
 
 
+def log_path(repo_root: str) -> str:
+    """
+    Args:
+        repo_root: the directory ansible-playbook starts in.
+
+    Returns:
+        The file ansible-playbook makes of ANSIBLE_LOG_PATH, as an absolute path.
+    """
+    named = os.path.expandvars(os.environ.get("ANSIBLE_LOG_PATH") or default_log_path())
+    return os.path.normpath(Path(repo_root).absolute() / Path(named).expanduser())
+
+
 def open_private_log(path: str) -> int:
     """Create the log of a deploy for its owner alone and return its size so far.
 

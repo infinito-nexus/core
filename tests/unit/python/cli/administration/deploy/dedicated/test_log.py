@@ -1,3 +1,4 @@
+# covers: ansible.cfg meta/distros.yml
 from __future__ import annotations
 
 import errno
@@ -8,7 +9,13 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-from cli.administration.deploy.dedicated.log import default_log_path, open_private_log
+from ansible.config.manager import resolve_path
+
+from cli.administration.deploy.dedicated.log import (
+    default_log_path,
+    log_path,
+    open_private_log,
+)
 
 
 class TestOpenPrivateLog(unittest.TestCase):
@@ -71,13 +78,25 @@ class TestOpenPrivateLog(unittest.TestCase):
             open_private_log(str(self.log))
         self.assertEqual(errno.ENXIO, refused.exception.errno)
         reader = os.open(self.log, os.O_RDONLY | os.O_NONBLOCK)
-        self.addCleanup(os.close, reader)
-        with self.assertRaises(PermissionError):
+        with os.fdopen(reader), self.assertRaises(PermissionError):
             open_private_log(str(self.log))
 
     def test_two_accounts_share_no_default_log(self) -> None:
         with unittest.mock.patch("os.geteuid", side_effect=[0, 1000]):
             self.assertNotEqual(default_log_path(), default_log_path())
+
+    def test_the_log_is_the_file_ansible_writes_to(self) -> None:
+        for named in ("~/a.log", "$HOME/a.log", "logs/../a.log", "/var/log/a.log", ""):
+            with (
+                self.subTest(named=named),
+                unittest.mock.patch.dict(
+                    "os.environ", {"ANSIBLE_LOG_PATH": named, "HOME": "/home/someone"}
+                ),
+            ):
+                self.assertEqual(
+                    resolve_path(named or default_log_path(), basedir="/repo"),
+                    log_path("/repo"),
+                )
 
     def test_a_device_keeps_its_mode(self) -> None:
         before = self._mode(Path("/dev/null"))
