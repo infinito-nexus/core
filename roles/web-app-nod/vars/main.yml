@@ -1,0 +1,47 @@
+---
+application_id: "web-app-nod"
+entity_name: "{{ application_id | entity_name }}"
+domain: "{{ lookup('domain', application_id) }}"
+http_port: "{{ lookup('config', application_id, 'services.nod.ports.local.http') }}"
+
+NOD_CONTAINER: "{{ lookup('config', application_id, 'services.nod.name') }}"
+NOD_REF: "{{ lookup('config', application_id, 'services.nod.ref') }}"
+NOD_PORT_INTERNAL: "{{ lookup('config', application_id, 'services.nod.ports.internal.http') }}"
+NOD_PUBLIC_URL: "{{ lookup('tls', application_id, 'url.origin') }}"
+NOD_DATA_ROOT: "{{ lookup('volume', application_id, 'nod_data').target }}"
+
+NOD_RUNTIME_CONTAINER: "{{ lookup('config', application_id, 'services.runtime.name') }}"
+NOD_RUNTIME_URL: "tcp://runtime:{{ lookup('config', application_id, 'services.runtime.ports.internal.http') }}"
+NOD_BROWSER_CONTAINER: "{{ lookup('config', application_id, 'services.browser.name') }}"
+NOD_BROWSER_NETWORK_CONTAINER: "{{ lookup('config', application_id, 'services.browser-network.name') }}"
+NOD_WORKSPACE_CONTAINER: "{{ lookup('config', application_id, 'services.workspace.name') }}"
+NOD_WORKSPACE_NETWORK_CONTAINER: "{{ lookup('config', application_id, 'services.workspace-network.name') }}"
+NOD_RUNTIME_PROXY_FILE: "{{ lookup('volume', application_id, 'runtime_proxy').target }}"
+NOD_HOME: "{{ lookup('volume', application_id, 'workspace_tools').target }}"
+NOD_FIREWALL_SCRIPT_HOST: "{{ lookup('volume', application_id, 'firewall').source }}"
+NOD_FIREWALL_SCRIPT: "{{ lookup('volume', application_id, 'firewall').target }}"
+# nocheck: host-local-fact  the role runs in compose mode only, where the host rendering this file is the host whose published ports the firewall closes; the guard refuses a host that lists no address
+NOD_HOST_IPV4: "{{ ansible_facts['all_ipv4_addresses'] | default([]) }}"
+NOD_HOST_ADDRESSES: >-
+  {{ ([networks.internet.ip4]
+      + (NOD_HOST_IPV4 | reject('match', '(10|127|169[.]254|172[.](1[6-9]|2[0-9]|3[01])|192[.]168)[.]') | list))
+     | unique | sort }}
+
+NOD_DOCKERFILES: "{{ lookup('config', application_id, 'services.stack.checkout.build.dockerfiles') }}"
+NOD_BASES: "{{ lookup('config', application_id, 'services.stack.checkout.build.bases') }}"
+NOD_BUILD_CONTEXTS: >-
+  {{ {NOD_BASES['node']: 'docker-image://' ~ lookup('image', application_id, 'runtime', tag_only=True),
+      NOD_BASES['docker-cli']: 'docker-image://' ~ lookup('image', application_id, 'docker-cli', tag_only=True),
+      NOD_BASES['rust']: 'docker-image://' ~ lookup('image', application_id, 'rust', tag_only=True)} }}
+
+NOD_OWNER: "{{ lookup('config', application_id, 'services.nod.owner') }}"
+NOD_OWNER_USERNAME: "{{ lookup('users', NOD_OWNER).username }}"
+NOD_ACCESS_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.access_token') }}"
+NOD_VAULT_KEY: "{{ lookup('config', application_id, 'secrets.credentials.vault_key') | regex_replace('^base64:', '') }}"
+
+NOD_SSO_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') | bool }}"
+NOD_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') | bool }}"
+
+NOD_N8N_ENABLED: "{{ lookup('config', application_id, 'services.n8n.enabled') | bool }}"
+NOD_N8N_CONNECTED_BY_DEPLOY: "{{ NOD_N8N_ENABLED | bool and NOD_OWNER == 'platform_administrator' }}"
+NOD_N8N_URL: "{{ lookup('container_url', 'web-app-n8n', 'n8n') }}"

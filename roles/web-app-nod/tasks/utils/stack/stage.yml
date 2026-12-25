@@ -1,0 +1,14 @@
+---
+- name: "📂 Load the handlers that restart {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/load/handlers.yml') }}"
+  vars:
+    handler_role_name: "sys-svc-compose"
+
+- name: "🧱 Stage the firewall of the browser and the workspace"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-nod/files/shell/firewall.sh') }}"
+        dest: "{{ NOD_FIREWALL_SCRIPT_HOST }}"
+        mode: "0555"
+        notify: ["compose-up"]
