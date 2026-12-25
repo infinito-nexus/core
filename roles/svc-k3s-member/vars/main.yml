@@ -54,8 +54,8 @@ K3S_GUARDED_PORTS:
   udp: "{{ [51820, 51821, K3S_NODE_PORTS] }}"
 K3S_POD_INTERFACES: [lo, cni0, flannel-wg, flannel-wg-v6]
 K3S_INTERFACE: >-
-  {{ ansible_facts.values() | select('mapping') | selectattr('ipv4', 'defined')
-     | selectattr('ipv4.address', 'equalto', k3s_node_ip) | map(attribute='device') | first | default('') }}
+  {{ (ansible_facts.values() | select('mapping') | selectattr('device', 'defined') | selectattr('ipv4', 'defined')
+      | selectattr('ipv4.address', 'equalto', k3s_node_ip) | map(attribute='device') | list + ['']) | first }}
 K3S_ADDRESSES: "{{ groups['svc-k3s-member'] | map('extract', hostvars, 'k3s_node_ip') | list }}"
 K3S_PEERS:
   ipv4: "{{ K3S_ADDRESSES | reject('search', ':') | list }}"

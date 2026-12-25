@@ -50,6 +50,7 @@ def templar(host: str, holders: tuple[str, ...] = (), **extra: Any) -> Templar:
         "ansible_facts": {
             "architecture": "x86_64",
             "default_ipv4": {"address": "203.0.113.1", "interface": "eth0"},
+            "locally_reachable_ips": {"ipv4": ["127.0.0.0/8"], "ipv6": ["::1"]},
             "lo": {"device": "lo"},
             "eth0": {"device": "eth0", "ipv4": {"address": "203.0.113.1"}},
             "br_lan": {
