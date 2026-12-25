@@ -27,6 +27,9 @@ hermes:
   min_storage: 1146MB
   bot_desktop:
     location: auto
+  speech:
+    language: ""
+    model: small
   cpus: "2.0"
   mem_reservation: 2g
   mem_limit: 4g

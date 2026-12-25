@@ -22,6 +22,10 @@ model:
 {% endif %}
 bot_desktop:
   placement: {{ HERMES_BOT_DESKTOP_LOCATION | to_json }}
+stt:
+  language: {{ HERMES_SPEECH_LANGUAGE | to_json }}
+  local:
+    model: {{ HERMES_SPEECH_MODEL | to_json }}
 {% if HERMES_WEBUI_ENABLED | bool %}
 dashboard:
 {% if 'theme' in HERMES_DASHBOARD_CONFIG %}
