@@ -307,7 +307,7 @@ compose-app-restart:
 # Param mode: initialize | reinstall | update (default: initialize)
 # Param apps: comma-separated app ids (e.g. web-app-matomo,web-app-keycloak)
 # Param purge: true | false (default: false) — purge entities before deploy
-# Param bundles: comma-separated bundle names; overrides apps when set
+# Param bundles: comma-separated bundle names; with apps set, only those apps of the bundles are deployed
 # Param disable: comma-separated service names to render as disabled
 # Param full_cycle: true | false — when true, also run the update pass
 # Param variant: matrix round index to pin the redeploy to a specific variant

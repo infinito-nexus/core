@@ -10,15 +10,16 @@ set -euo pipefail
 #   bundles            optional. Comma-separated bundle names. When
 #                               set, routes to bundles/fresh.sh (initialize
 #                               or reinstall) or bundles/update.sh (update).
-#                               apps is ignored in this case (it
-#                               gets resolved from the bundles).
+#                               apps then names the part of the
+#                               bundles to deploy; unset deploys all
+#                               of them, an app outside them exits 2.
 #   apps               optional. Comma-separated app ids. When set
 #                               (and bundles is not), routes to the
 #                               selection.sh of the chosen verb.
 #                               Short Make alias: apps
 #   purge     true | false (default: false). When true and
-#                               apps is set, runs the entity purge
-#                               before the deploy.
+#                               apps is set (and bundles is not), runs
+#                               the entity purge before the deploy.
 #                               Short Make alias: purge
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -60,6 +61,9 @@ if [[ "${MODE}" == "update" ]] && [[ "${PURGE}" != "true" ]] &&
 		mode=reinstall for a fresh baseline. Both remove ${TORN_DOWN_MARKER}.
 	EOF
 	exit 1
+fi
+if [[ -n "${bundles:-}" ]]; then
+	"${PYTHON:-python3}" -m utils.inventory.bundle_apps "${bundles}" --only "${apps:-}" >/dev/null
 fi
 rm -f "${TORN_DOWN_MARKER}"
 
