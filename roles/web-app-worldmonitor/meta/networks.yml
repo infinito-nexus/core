@@ -3,4 +3,6 @@ meshes: []
 local:
   index: 88
 ipv6:
-  state: pending
+  state: unsupported
+  issue: https://github.com/koala73/worldmonitor/issues/12910
+  pr: https://github.com/koala73/worldmonitor/pull/12912
