@@ -25,8 +25,8 @@
   notify: compose-up
 
 - name: "🚪 Stage the web server front that takes every session from the bridge"
-  stack_host_copy:
-    src: nginx/nginx.conf
+  stack_host_template:
+    src: nginx/nginx.conf.j2
     dest: "{{ PRESENTON_NGINX_HOST }}"
     mode: "0444"
   notify: compose-up
