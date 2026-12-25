@@ -38,7 +38,7 @@ CONFIGURE_CALLS = [(SSO_CONFIGURATION, TOKEN_HEADER), (BRANDING, TOKEN_HEADER)]
 
 class _Scenario(NamedTuple):
     phase: str
-    password_accepted: bool
+    server_state: tuple[str, ...]
     writes: list[str]
     calls: list[tuple[str, str]]
     sso: bool = True
@@ -46,20 +46,24 @@ class _Scenario(NamedTuple):
     refused_url: str = ""
 
 
+INSTALL_CALLS = [
+    (f"{API}/Repositories", TOKEN_HEADER),
+    (f"{API}/Packages/Installed/SSO%20Authentication", TOKEN_HEADER),
+]
+SET_UP = ("wizard-closed", "password-accepted")
+
 SCENARIOS = {
-    "install": _Scenario(
-        "install",
-        True,
-        [TOKEN_HEADER],
-        [
-            (f"{API}/Repositories", TOKEN_HEADER),
-            (f"{API}/Packages/Installed/SSO%20Authentication", TOKEN_HEADER),
-        ],
+    "install": _Scenario("install", SET_UP, [TOKEN_HEADER], INSTALL_CALLS),
+    "first-start-refuses-the-user": _Scenario(
+        "install", ("starting",), [TOKEN_HEADER], INSTALL_CALLS
     ),
-    "configure": _Scenario("configure", True, [TOKEN_HEADER], CONFIGURE_CALLS),
+    "wizard-step-fails-once": _Scenario(
+        "install", ("remote-access-fails-once",), [TOKEN_HEADER], INSTALL_CALLS
+    ),
+    "configure": _Scenario("configure", SET_UP, [TOKEN_HEADER], CONFIGURE_CALLS),
     "password-reset": _Scenario(
         "configure",
-        False,
+        ("wizard-closed",),
         [PIN_TOKEN_HEADER, TOKEN_HEADER],
         [(f"{API}/Users/a1b2c3d4/Password", PIN_TOKEN_HEADER), *CONFIGURE_CALLS],
     ),
@@ -150,8 +154,8 @@ def _run(root: Path, scenario: _Scenario, config: Path | None = None) -> _Run:
         directory.mkdir(parents=True, exist_ok=True)
     for name in STUBS:
         (stubs / name).symlink_to(FIXTURES / f"{name}.sh")
-    if scenario.password_accepted:
-        (log / "password-accepted").touch()
+    for state in scenario.server_state:
+        (log / state).touch()
     done = subprocess.run(
         ["bash", str(SCRIPT)],
         input="\n".join(
@@ -227,6 +231,38 @@ class TestConfigureAuthExtraction(unittest.TestCase):
         for expression in self.expressions:
             with self.subTest(expression=expression):
                 self.assertEqual(_apply(expression, '{"Error":"Unauthorized"}'), "")
+
+
+def _requested(run: _Run, path: str) -> int:
+    return sum(f"{API}{path}" in argv for argv in run.argvs if argv[0] == "curl")
+
+
+class TestConfigureAuthClosesTheWizard(unittest.TestCase):
+    def _run_scenario(self, scenario: _Scenario) -> _Run:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return _run(Path(tmp.name), scenario)
+
+    def test_a_failed_later_step_is_retried_until_the_wizard_is_completed(self):
+        run = self._run_scenario(SCENARIOS["wizard-step-fails-once"])
+        self.assertEqual(run.returncode, 0, run.output)
+        self.assertEqual(_requested(run, "/Startup/RemoteAccess"), 2)
+        self.assertEqual(_requested(run, "/Startup/Complete"), 1)
+
+    def test_a_completed_wizard_is_left_after_one_refused_request(self):
+        run = self._run_scenario(SCENARIOS["configure"])
+        self.assertEqual(run.returncode, 0, run.output)
+        self.assertEqual(_requested(run, "/Startup/Configuration"), 1)
+        self.assertEqual(_requested(run, "/Startup/User"), 0)
+        self.assertEqual(_requested(run, "/Users/AuthenticateByName"), 1)
+
+    def test_a_wizard_that_never_completes_fails_without_a_password_reset(self):
+        run = self._run_scenario(
+            _Scenario("install", ("remote-access-broken",), [], [])
+        )
+        self.assertNotEqual(run.returncode, 0, run.output)
+        self.assertEqual(_requested(run, "/Users/ForgotPassword"), 0)
+        self.assertEqual(run.headers, [])
 
 
 class TestConfigureAuthKeepsTheTokenOffArgv(unittest.TestCase):

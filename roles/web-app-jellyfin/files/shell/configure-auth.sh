@@ -42,7 +42,7 @@ trap '[ -z "${AUTH_HEADER_FILE}" ] || container exec "${CT}" rm -f "${AUTH_HEADE
 
 wait_up() {
   for _ in $(seq 1 60); do
-    ${CURL} -fsS -o /dev/null "${API}/System/Info/Public" && return 0
+    ${CURL} -fsS -o /dev/null "${API}/Branding/Configuration" && return 0
     sleep 5
   done
   log "Jellyfin did not become ready at ${API}"; return 1
@@ -50,14 +50,18 @@ wait_up() {
 
 complete_wizard() {
   ${CURL} -fsS -X POST "${API}/Startup/Configuration" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
-    -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  ${CURL} -fsS "${API}/Startup/User" -H "${CLIENT_HDR}" >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  post_json "${API}/Startup/User" \
+    -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' >/dev/null \
+    && ${CURL} -fsS "${API}/Startup/User" -H "${CLIENT_HDR}" >/dev/null \
+    && post_json "${API}/Startup/User" \
     "{\"Name\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\",\"Password\":\"$(json_escape "${JELLYFIN_ADMIN_PASSWORD}")\"}" \
-    -H "${CLIENT_HDR}" >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  ${CURL} -fsS -X POST "${API}/Startup/RemoteAccess" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
-    -d '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}' >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  ${CURL} -fsS -X POST "${API}/Startup/Complete" -H "${CLIENT_HDR}" >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+    -H "${CLIENT_HDR}" >/dev/null \
+    && ${CURL} -fsS -X POST "${API}/Startup/RemoteAccess" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
+    -d '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}' >/dev/null \
+    && ${CURL} -fsS -X POST "${API}/Startup/Complete" -H "${CLIENT_HDR}" >/dev/null
+}
+
+wizard_completed() {
+  [[ "$(${CURL} -fsS "${API}/System/Info/Public")" == *'"StartupWizardCompleted":true'* ]]
 }
 
 authenticate() {
@@ -112,17 +116,22 @@ realign_admin_password() {
 
 seed_admin_and_get_token() {
   for _ in $(seq 1 40); do
-    complete_wizard
+    if complete_wizard; then log "completed the setup wizard"; fi
     TOKEN="$(get_token || true)"
-    if [ -n "${TOKEN:-}" ]; then
+    if [ -n "${TOKEN:-}" ] && wizard_completed; then
       use_token "${TOKEN}" || return 1
       return 0
     fi
     sleep 3
   done
+  if [ -n "${TOKEN:-}" ]; then
+    log "ERROR: the administrator authenticates but the setup wizard is still open"
+    return 1
+  fi
   realign_admin_password || return 1
   TOKEN="$(get_token)" || TOKEN=""
   [ -n "${TOKEN:-}" ] || return 1
+  wizard_completed || return 1
   use_token "${TOKEN}"
 }
 

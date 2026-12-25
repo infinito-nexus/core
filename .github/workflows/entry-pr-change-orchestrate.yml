@@ -141,8 +141,11 @@ jobs:
     needs:
       - detect-pr-scope
       - validation
+      - detect-affected-roles
     if: ${{ github.event_name == 'pull_request' && needs.detect-pr-scope.outputs.run_ci_orchestrator == 'true' }}
     uses: ./.github/workflows/call-resolve-priority.yml
+    with:
+      listed: ${{ contains(github.event.pull_request.labels.*.name, '🧩 Subset') && needs.detect-affected-roles.outputs.whitelist || '' }}
 
   ci-orchestrator:
     needs:
