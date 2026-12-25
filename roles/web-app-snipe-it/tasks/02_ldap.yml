@@ -28,6 +28,7 @@
 
 - name: "🛡️ snipe-it: check the profile fields before the mapping is written"
   include_tasks: utils/profile_guard.yml
+  when: not (DEMO | bool)
 
 - name: "📌 snipe-it: write the managed LDAP settings that differ via Setting model"
   ansible.builtin.shell:
