@@ -8,7 +8,10 @@ from typing import TYPE_CHECKING, NamedTuple
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.github.variant.markers import broken_baselines
-from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
+from utils.roles.mapping import (
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_META_VARIANTS,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -87,10 +90,12 @@ class Selection(NamedTuple):
 class Baseline(NamedTuple):
     """Attributes:
     role: the role id.
-    tag: the oldest candidate tag, empty when the role has none.
+    tag: the release pass 1 deploys, empty when the role has none: the
+        oldest candidate, or the newest release of a ``latest`` run.
     selections: every dependency that found a candidate, oldest tag first.
-    skipped: ``(tag, reason)`` per tag that offered a candidate but is
-        marked broken in a ``meta/migration.yml``, newest first; with an
+    skipped: ``(tag, reason)`` per tag that offered a candidate, or that a
+        ``latest`` run would have taken, but is marked broken in a
+        ``meta/migration.yml``, newest first; with an
         empty *tag* it names why no baseline is left.
     """
 
@@ -159,7 +164,7 @@ def dependencies(services: Any, prefix: str = "") -> dict[str, Dependency]:
     return found
 
 
-def _tag_key(tag: str) -> tuple[int, int, int]:
+def tag_key(tag: str) -> tuple[int, int, int]:
     match = RELEASE_TAG.match(tag)
     if match is None:
         raise ValueError(f"not a release tag: {tag!r}")
@@ -211,7 +216,7 @@ def resolve(
     fallbacks: dict[str, Selection] = {}
     walked: dict[str, dict[str, Dependency]] = {}
     skipped: list[tuple[str, str]] = []
-    releases = sorted((tag for tag in tags if RELEASE_TAG.match(tag)), key=_tag_key)
+    releases = sorted((tag for tag in tags if RELEASE_TAG.match(tag)), key=tag_key)
     for tag in reversed(releases):
         if len(picks) == len(pending):
             break
@@ -230,7 +235,7 @@ def resolve(
     chosen = [picks.get(path) or fallbacks[path] for path in {**fallbacks, **picks}]
     if not chosen:
         return Baseline(role, "", (), tuple(skipped))
-    origin_tag = min((selection.tag for selection in chosen), key=_tag_key)
+    origin_tag = min((selection.tag for selection in chosen), key=tag_key)
     at_origin = walked[origin_tag]
     selections = sorted(
         (
@@ -242,7 +247,7 @@ def resolve(
             )
             for selection in chosen
         ),
-        key=lambda selection: (_tag_key(selection.tag), selection.dependency),
+        key=lambda selection: (tag_key(selection.tag), selection.dependency),
     )
     return Baseline(role, origin_tag, tuple(selections), tuple(skipped))
 
@@ -265,8 +270,8 @@ def release_tags(root: Path = PROJECT_ROOT) -> tuple[str, ...]:
     """Returns:
     the release tags of *root* from :data:`BASELINE_FLOOR` on.
     """
-    floor = _tag_key(BASELINE_FLOOR)
-    return tuple(tag for tag in all_release_tags(root) if _tag_key(tag) >= floor)
+    floor = tag_key(BASELINE_FLOOR)
+    return tuple(tag for tag in all_release_tags(root) if tag_key(tag) >= floor)
 
 
 def services_in_tags(
@@ -378,7 +383,7 @@ def variant_tags(role: str, index: int, root: Path = PROJECT_ROOT) -> tuple[str,
 
 
 @functools.cache
-def _baseline_in(role: str, tags: tuple[str, ...]) -> Baseline:
+def baseline_in(role: str, tags: tuple[str, ...]) -> Baseline:
     current = load_yaml_any(
         PROJECT_ROOT / "roles" / role / ROLE_FILE_META_SERVICES, default_if_missing={}
     )
@@ -390,9 +395,9 @@ def _baseline_in(role: str, tags: tuple[str, ...]) -> Baseline:
     return resolve(role, current, tags, documents.get, broken=broken_baselines(role))
 
 
-def baseline_of(
+def candidate_tags(
     role: str, mode: str, architecture: str | None = None, variant: str = ""
-) -> Baseline:
+) -> tuple[str, ...]:
     """Args:
     role: the role id.
     mode: the deploy mode of the migration row; only a release tag whose
@@ -412,13 +417,16 @@ def baseline_of(
     if indices:
         declared = set(variant_tags(role, max(indices)))
         tags = tuple(tag for tag in tags if tag in declared)
-    return _baseline_in(role, tags)
+    return tags
 
 
-def baseline_tag(
+def baseline_of(
     role: str, mode: str, architecture: str | None = None, variant: str = ""
-) -> str:
-    return baseline_of(role, mode, architecture, variant).tag
+) -> Baseline:
+    """Args:
+    role, mode, architecture, variant: see :func:`candidate_tags`.
+    """
+    return baseline_in(role, candidate_tags(role, mode, architecture, variant))
 
 
 def versions(baseline: Baseline) -> str:

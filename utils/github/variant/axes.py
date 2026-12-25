@@ -58,13 +58,14 @@ import os
 from typing import TYPE_CHECKING
 
 from utils.github.variant import instructions
-from utils.github.variant.baseline import Baseline, baseline_of, versions
+from utils.github.variant.baseline import Baseline, versions
 from utils.github.variant.label import (
     LABEL_RE,
     LOCAL_GLYPH,
     artifact_slug,
     parse_label,
 )
+from utils.github.variant.latest import baselines_for
 from utils.github.variant.migration import (
     migration_glyph,
     pinned_migration_states,
@@ -180,7 +181,7 @@ def assign(
     vpn_mode: str = "auto",
     variants_per_app: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     migration_mode: str = "disabled",
-    baselines: Callable[[str, str, str, str], Baseline] = baseline_of,
+    baselines: Callable[[str, str, str, str], Baseline] | None = None,
 ) -> list[dict[str, str]]:
     """Turn ordered discovery rows into CI matrix entries.
 
@@ -209,15 +210,16 @@ def assign(
             switches the tor gate off is never offered a Tor network mode.
         migration_mode: ``auto`` rotates the migration axis over the rows
             whose role has a baseline, ``enabled`` migrates all of them,
-            ``disabled`` none and never resolves a baseline. A row's
-            ``pin_migration`` pins it like the other pins.
+            ``latest`` too but from the newest release, ``disabled`` none and
+            never resolves a baseline. A row's ``pin_migration`` pins it like
+            the other pins.
         baselines: the resolved baseline of a role in a deploy mode on a CPU
             architecture for the row's variant indices; its tag is empty when
             no release can deploy the role in that mode on that architecture
-            with those variants. A migrating row draws
-            only from the architectures that have one, and a
-            ``pin_migration`` on narrows the regular rotation to the modes
-            that have one.
+            with those variants. A migrating row draws only from the
+            architectures that have one, and a ``pin_migration`` on narrows
+            the regular rotation to the modes that have one. ``None`` takes the
+            lookup of ``migration_mode`` (:func:`utils.github.variant.latest.baselines_for`).
 
     Returns:
         one entry per (row, mode, network) the run deploys, each stamped with
@@ -241,6 +243,7 @@ def assign(
         empty on every other row.
     """
     codec = display_names()
+    baselines = baselines or baselines_for(migration_mode)
     entries: list[dict[str, str]] = []
     for position, row in enumerate(rows):
         app = row["name"]

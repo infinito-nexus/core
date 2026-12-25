@@ -48,7 +48,7 @@ import sys
 from cli.meta.ci import matrix, query, stages
 from utils.cache.applications import get_variants
 from utils.github.variant import axes, migration, network, pools, selection, vpn
-from utils.github.variant.baseline import baseline_tag
+from utils.github.variant.latest import baseline_tag
 from utils.roles.display import display_names
 
 
@@ -91,8 +91,8 @@ def problems(
         discovered_for: a line holding every role of *tokens*, whose
             discovery is queried instead, so checks of single tokens of one
             line share one query; empty queries *tokens* alone.
-        migration_mode: the run's migration axis; ``enabled`` or
-            ``disabled`` refuses a migration pin that contradicts it.
+        migration_mode: the run's migration axis; ``enabled``, ``latest``
+            or ``disabled`` refuses a migration pin that contradicts it.
 
     Returns:
         ``(errors, warnings)``; every warning names a token whose role the
@@ -189,7 +189,13 @@ def problems(
                     pin_vpn=pin.vpn,
                     pin_migration=pin.migration,
                     baselines={
-                        mode: baseline_tag(pin.app, mode, pin.architecture, variant_csv)
+                        mode: baseline_tag(
+                            pin.app,
+                            mode,
+                            pin.architecture,
+                            variant_csv,
+                            migration_mode=migration_mode,
+                        )
                         for mode in offered
                     }
                     if migrating

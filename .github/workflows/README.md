@@ -304,17 +304,16 @@ left has no baseline, so its rows install fresh instead of failing, and
 `tests/lint/ansible/roles/meta/test_migration_markers.py` refuses an entry
 missing a key, naming no release tag or one older than `BASELINE_FLOOR`
 (stale), or scoping an unknown role.
-`python -m cli.meta.ci.baseline [--mode <mode>] [--architecture <arch>] [--variant <i>] <role>`
-prints, per mode and architecture, the baseline and, per dependency, its
-version there and at `HEAD` and which rule chose it. Versions without a
-leading numeric major are ignored. The baseline is deterministic; only whether
-a row upgrades or installs fresh rotates. Only a row whose role has a baseline
-in the row's mode can migrate:
+`python -m cli.meta.ci.baseline [--mode <mode>] [--architecture <arch>] [--variant <i>] [--latest] <role>` prints, per mode and architecture, the baseline (with `--latest` the one a `latest` run takes) and, per dependency, its version there and at `HEAD` and which rule chose it.
+Versions without a leading numeric major are ignored.
+The baseline is deterministic; only whether a row upgrades or installs fresh rotates.
+Only a row whose role has a baseline in the row's mode can migrate:
 
 | Value | Effect |
 |---|---|
 | `auto` | rotates the axis over the rows with a baseline; a priority row runs both a fresh and a migration deploy |
 | `enabled` | every row with a baseline migrates |
+| `latest` | every row migrates from the newest release that can deploy it, whether or not a dependency version changed since; a tag marked broken for the role is skipped |
 | `disabled` | no row migrates and no baseline is resolved |
 
 Every row's title carries one migration glyph after the engine glyph, 🪜 for

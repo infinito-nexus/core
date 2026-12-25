@@ -74,7 +74,7 @@ on:
         type: string
         default: auto
       migration:
-        description: "🪜 Migration axis: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'disabled' none."
+        description: "🪜 Migration axis: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'latest' every row from the newest release, 'disabled' none."
         required: false
         type: string
         default: auto
@@ -178,7 +178,7 @@ on:
         required: false
         type: choice
         default: auto
-        options: [auto, enabled, disabled]
+        options: [auto, enabled, latest, disabled]
       meshes:
         description: "🕸️ WireGuard layout meshed swarm rows deploy. Empty: the development lab's"
         required: false

@@ -17,7 +17,7 @@ set -euo pipefail
 #   INPUT_WHITELIST                whitelist as a person typed it into a workflow, empty when the diff supplied it; unset outside of one
 #   INFINITO_PRIORITY              optional space-separated app ids to lead
 #   INFINITO_NETWORK               auto|clearnet|tor|multi
-#   INFINITO_MIGRATION             auto|enabled|disabled
+#   INFINITO_MIGRATION             auto|enabled|latest|disabled
 #   INFINITO_DISTROS               distro pool the rows are spread over; empty: all
 #   INFINITO_DOCKER_FILESYSTEM_ALLOWED  filesystem pool; empty: all
 #   INFINITO_ARCHITECTURES         architecture pool; empty: amd64 and arm64

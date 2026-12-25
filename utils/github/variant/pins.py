@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from utils.cache import PROJECT_ROOT
+from utils.github.variant.migration import ENFORCED
 from utils.github.variant.network import combinations, network_states
 from utils.github.variant.pools import ARCHITECTURES, DEVICE_ARCHITECTURES, rotate
 from utils.github.variant.vpn import VPN_DEPLOY_MODES, pinned_vpn_states
@@ -75,7 +76,7 @@ def check_pins(
     ``pairs`` (:func:`row_pairs`) adds the distro and architecture
     combinations the row's packages are published for. ``baselines`` maps a
     deploy mode to the role's baseline tag in it
-    (:func:`utils.github.variant.baseline.baseline_of`), empty or absent where
+    (:func:`utils.github.variant.latest.baselines_for`), empty or absent where
     no release can deploy that mode on the pinned architecture.
     """
     if pin_mode is not None and pin_mode not in offered:
@@ -87,7 +88,7 @@ def check_pins(
         )
     modes = (pin_mode,) if pin_mode else offered
     migratable = any(baselines.get(mode) for mode in modes)
-    held = {"enabled": True, "disabled": False}.get(migration_mode)
+    held = {"disabled": False, **dict.fromkeys(ENFORCED, True)}.get(migration_mode)
     if (
         pin_migration is not None
         and held is not None

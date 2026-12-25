@@ -10,7 +10,9 @@ if TYPE_CHECKING:
 
     from utils.github.variant.baseline import Baseline
 
-MIGRATION_MODES = ("auto", "enabled", "disabled")
+MIGRATION_MODES = ("auto", "enabled", "latest", "disabled")
+
+ENFORCED = ("enabled", "latest")
 
 MIGRATION_WORDS = {"on": True, "off": False}
 
@@ -41,7 +43,7 @@ def migration_states(baseline: str, *, migration_mode: str = "auto") -> list[boo
     """
     if not baseline or migration_mode == "disabled":
         return [False]
-    if migration_mode == "enabled":
+    if migration_mode in ENFORCED:
         return [True]
     return [False, True]
 
@@ -55,7 +57,7 @@ def pinned_migration_states(
     migration_mode: the run's axis mode.
     """
     states = migration_states(baseline, migration_mode=migration_mode)
-    if migration_mode in ("enabled", "disabled") or pin is None:
+    if migration_mode in (*ENFORCED, "disabled") or pin is None:
         return states
     return [state for state in states if state == pin]
 
@@ -81,7 +83,7 @@ def rotated_migration(
     """
     if not baseline or migration_mode == "disabled":
         return False
-    if migration_mode == "enabled":
+    if migration_mode in ENFORCED:
         return True
     if pin is not None:
         return pin

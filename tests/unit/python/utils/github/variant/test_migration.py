@@ -119,6 +119,15 @@ class TestAssign(unittest.TestCase):
             [("web-app-old", "true", "v9.1.0"), ("web-app-new", "false", "")],
         )
 
+    def test_latest_migrates_every_row_with_a_baseline(self) -> None:
+        for pin in (None, True):
+            with self.subTest(pin=pin):
+                (entry,) = _assign(
+                    [_row("web-app-old", pin_migration=pin)],
+                    migration_mode="latest",
+                )
+                self.assertEqual(entry["migration"], "true")
+
     def test_disabled_never_asks_for_a_baseline(self) -> None:
         def refuse(app: str, mode: str, architecture: str, variant: str) -> str:
             raise AssertionError(
@@ -205,7 +214,7 @@ class TestAssign(unittest.TestCase):
         self.assertEqual([e["migration"] for e in entries], ["true"])
 
     def test_a_pin_against_the_held_axis_is_refused(self) -> None:
-        for mode, pin in (("enabled", False), ("disabled", True)):
+        for mode, pin in (("enabled", False), ("latest", False), ("disabled", True)):
             with (
                 self.subTest(mode=mode),
                 self.assertRaisesRegex(SystemExit, "contradicts"),
