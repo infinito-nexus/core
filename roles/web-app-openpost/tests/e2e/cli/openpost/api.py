@@ -385,6 +385,16 @@ def release(token: str, publication: dict, action: str) -> tuple[int, object]:
     )
 
 
+def discard(token: str, publication: str) -> int:
+    status, body = call("GET", f"/publications/{publication}", token=token)
+    if status != 200 or not isinstance(body, dict):
+        return status
+    query = urllib.parse.urlencode(
+        {"confirm": "true", "expected_revision": body["revision"]}
+    )
+    return call("DELETE", f"/publications/{publication}?{query}", token=token)[0]
+
+
 def renditions(token: str, publication: str) -> list[dict]:
     status, body = call("GET", f"/publications/{publication}", token=token)
     found = body.get("renditions") if status == 200 and isinstance(body, dict) else None

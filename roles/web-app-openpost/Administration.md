@@ -1,14 +1,38 @@
 # Administration
 
+## First installation on a server that already runs
+
+The deploy needs no person for the technical part.
+It creates the database and its account, the bucket in `web-svc-seaweedfs`, the client `openpost-web` in the existing Keycloak realm, one app each on the deployed Mastodon and Pixelfed, and the break-glass account with the organisation workspace.
+It only adds what is missing, so a second deploy leaves all of it as it is, and a deploy that stopped halfway goes on where it stopped.
+
+Deploy OpenPost together with the providers it uses, because the client is written while Keycloak is deployed and the bucket while the object store is.
+
+A person then does these steps once, in this order:
+
+1. Read the message **Name the networks that stay off without their keys** in the deploy log.
+   Every network it names is unavailable until its keys are in the inventory; all others work.
+2. Sign in at `https://publish.<DOMAIN_PRIMARY>/` with the e-mail address and password of the break-glass account.
+   The organisation workspace belongs to this account, so nobody else sees it yet.
+3. Invite the people who publish under **Settings → Workspace → Members**, each with a role.
+4. Let each invited person sign in with the Keycloak button and accept the invitation.
+5. Connect the social accounts in the organisation workspace.
+   For the Mastodon, Pixelfed and PeerTube of the same server enter the canonical address with `https://`, not an alias: an alias is unknown to the relay (see [Egress guard and relay](#egress-guard-and-relay)).
+6. Plan a post a few minutes ahead, open it on the network once it is out, and delete it there.
+
+Deleting a post in OpenPost removes it from OpenPost only.
+What was published stays on the network until somebody deletes it there.
+
+Leave `services.crossposter.routes` empty on the first day; without a route the crossposter does not run at all.
+
 ## Accounts and workspaces
 
 OpenPost separates people (accounts) from the places they publish from (workspaces).
 Connected social accounts, drafts, schedules and media belong to a workspace, and only its members see them.
 Every member holds a workspace role, and only roles with publishing rights may publish or schedule.
 
-The first account of a fresh instance becomes the instance admin.
-The deploy registers the break-glass account first for that reason (see [Break-glass instance admin](#break-glass-instance-admin)).
-Instance admins manage users, provider apps and instance settings under **Settings → Instance**; workspace owners invite members and assign their roles under **Settings → Workspace → Team**.
+The first account of a fresh instance becomes the instance admin, which is why the deploy registers the break-glass account right after the start (see [Break-glass instance admin](#break-glass-instance-admin)).
+Instance admins manage users, provider apps and instance settings under **Settings → Instance**; workspace admins invite members and assign their roles under **Settings → Workspace → Members**.
 
 ## Single sign-on
 
@@ -28,18 +52,29 @@ The role configures OpenPost's instance-wide OIDC provider against its own confi
 - OpenPost ships no LDAP adapter, so the role declares no `ldap` service.
   Directory accounts sign in through Keycloak, which federates OpenLDAP, over OIDC.
 - OpenPost never links an SSO identity to an existing account with the same e-mail address automatically.
-  The break-glass account therefore uses its own address, and a person who already holds a local account keeps signing in with its password until an instance admin removes the local account and the person signs in through Keycloak again.
-- For workspaces that require SSO, `OPENPOST_SSO_BREAK_GLASS_EMAILS` names instance admins that may still enter with their password plus TOTP or a passkey during an identity-provider outage.
-  Add the break-glass address to that list through the inventory once the account has a second factor.
+  The break-glass account therefore uses its own address, and a person who already holds a local account keeps signing in with its password until they delete that account under **Settings → Security** and sign in through Keycloak again.
+- For workspaces that require SSO, OpenPost lets the instance admins on its list **SSO break-glass emails** enter with their password plus TOTP or a passkey during an identity-provider outage.
+  The role renders no value for `OPENPOST_SSO_BREAK_GLASS_EMAILS`; an instance admin fills the list under **Settings → Configuration → Authentication** and restarts OpenPost.
+  Name an instance admin with a local password and a second factor there, not `openpost-breakglass`, which must stay without one.
+- Values saved under **Settings → Configuration** win over what the deploy renders, and a later deploy does not reset them.
 - OpenPost also offers a trusted-proxy sign-in (`OPENPOST_PROXY_AUTH_SECRET`, header `X-OpenPost-Proxy-User`).
   The role does not enable it; it is the fallback for a deployment that has to front OpenPost with `oauth2-proxy` instead of native OIDC, and it then requires the proxy to strip client-supplied `X-OpenPost-Proxy-*` headers.
 
 ## Break-glass instance admin
 
-The deploy bootstraps the local account `openpost-breakglass` (password generated into the inventory) as the first OpenPost account, which makes it the instance admin.
-Use it when Keycloak is unavailable: open `https://publish.<DOMAIN_PRIMARY>/` and sign in with the e-mail address and password from the inventory.
+The deploy bootstraps the local account `openpost-breakglass` (password generated into the inventory) and keeps it an instance admin.
+OpenPost makes a registered account an admin only when it is the very first one; when a person signed in through Keycloak before the break-glass account existed, the deploy grants the rights itself.
+It never grants them to an account that is linked to a single sign-on identity and stops with that reason instead.
+Use the account when Keycloak is unavailable: open `https://publish.<DOMAIN_PRIMARY>/` and sign in with the e-mail address and password from the inventory.
 When the inventory password changes, for example through credential rotation, the deploy writes its bcrypt hash into the existing account, so a password changed in the UI is reset on the next deploy as well.
-If the deploy reports that the break-glass account can neither sign in nor be registered, another account became the first instance admin; sign in with that account and repair the break-glass account, or restore the database from backup.
+Do not add a second factor to this account: the deploy signs in with the password alone and stops with a message once OpenPost asks for more.
+If the deploy reports that the break-glass account can neither sign in nor be registered, the HTTP status in the message names the cause:
+
+- **409** (registration open): another account holds its address or its user name.
+  The usual reason is a new e-mail address of the platform administrator, from which the address of the break-glass account is derived: sign in with the old address, change the sign-in e-mail of the account and deploy again.
+  An account of another person has to be deleted by that person under **Settings → Security**; OpenPost offers no other account the right to do it.
+- **403** (registration closed, as on every server without Keycloak): OpenPost refuses before it looks at names, so first check whether the account still exists under its old address and repair it as for 409.
+  If the account is really gone, restore the database from backup, or open the registration under **Settings → Configuration** or with a deploy that includes Keycloak, and close it again afterwards.
 
 ## Egress guard and relay
 
@@ -61,13 +96,16 @@ The role therefore runs an `nginx` stream relay next to OpenPost:
 - TLS stays end to end between OpenPost and OpenResty; in self-signed mode OpenPost trusts the platform CA through the compose CA injection.
 
 Every destination that is not one of these aliases still passes through the guard unchanged.
+That includes a sibling the server does not run, whose name then resolves like any other name on the internet, and every alias domain of a sibling, which the shared proxy only redirects.
+The role network carries IPv4 only, because the guard refuses a name as soon as one of its addresses is private, and an IPv6 address of a Docker network always is.
+The relay keeps no state: while the shared proxy restarts, a connection fails at the latest after `services.relay.timeouts.connect`, and the next one goes through once the proxy listens again.
 A sibling instance that runs on another host is covered as long as the shared proxy of this host serves its vhost; a Fediverse instance outside the deployment needs no relay because it resolves to public addresses.
 OpenPost's Mastodon registration accepts `https` on port 443 only, so the relay requires TLS on the sibling vhosts.
 
 ## Provider credentials
 
 Developer app credentials live in the central `API` mapping of `group_vars/all/18_api.yml` and are overridden in the vault-encrypted inventory.
-A network whose entry is incomplete (`lookup('api_enabled', '<provider>')` is false) is not configured in OpenPost and cannot be connected.
+A network whose entry is incomplete (`lookup('api_enabled', '<provider>')` is false) is not configured in OpenPost and cannot be connected; the deploy names every such network and goes on with the others.
 
 | `API` entry | OpenPost setting | Networks |
 |---|---|---|
@@ -80,8 +118,10 @@ A network whose entry is incomplete (`lookup('api_enabled', '<provider>')` is fa
 
 Mastodon, Pixelfed, PeerTube and Bluesky need no operator credentials: PeerTube exchanges the user's password once for tokens, and Bluesky uses an app password.
 For Mastodon and Pixelfed the deploy registers an `OpenPost` app on every deployed sibling instance once, stores its credentials in `fediverse-apps.json` in the role's config directory and renders them into `MASTODON_SERVERS` and `PIXELFED_SERVERS`, named by the instance's canonical URL with a trailing slash.
-OpenPost v7.22.9 can register apps on any other instance by itself, but its code exchange then checks provider readiness against the bare host name the dialog sends and refuses with `provider operation is not ready: needs_configuration`; an external instance therefore needs the same pinning through those two variables.
-The name has to differ from the URL, because OpenPost hides a server named exactly like its URL from the connect dialog, which then falls back to its own registration and accepts only `https://` instances.
+When an administrator of the sibling deletes that app, remove its entry from `fediverse-apps.json` and deploy again; the deploy then registers a new one.
+OpenPost registers an app on any other Mastodon or Pixelfed by itself.
+Enter such an instance with its scheme, `https://mastodon.example`: with the bare host name the code exchange does not find the app OpenPost just registered and refuses with `provider operation is not ready: needs_configuration`.
+The pinned entries carry a name that differs from their URL, because OpenPost hides a server named exactly like its URL from the connect dialog, which then falls back to its own registration and accepts only `https://` instances.
 Its code exchange strips the trailing slash, so readiness still matches the canonical URL, and onion instances served over plain HTTP connect through the pinned app.
 Pixelfed registers API apps without an owner, and Laravel Passport 13 then treats them as `client_credentials` clients and rejects every token whose user ID equals the app's client ID, which on a fresh instance is the administrator and app number 1.
 The deploy therefore makes the Pixelfed administrator the owner of OpenPost's Pixelfed app on every run.
@@ -89,13 +129,13 @@ Every callback URL has the form `https://publish.<DOMAIN_PRIMARY>/api/v1/account
 
 ## Provider simulator
 
-Variant 0 of `meta/variants.yml` starts a WireMock `simulator` on the role network that answers for X, Facebook, Instagram, YouTube and TikTok under their real API host names.
+Variant 0 of `meta/variants.yml` starts a WireMock `simulator` on the role network that answers for X, Facebook, Instagram, YouTube and TikTok under their real API host names, and as a Mastodon nobody pinned under `mastodon.invalid`.
 Next to it runs the fake `provider`, a small stateful Python service built from `files/provider/Dockerfile` and the `files/python/provider/` package that plays LinkedIn on `www.linkedin.com` and `api.linkedin.com`: members sign up on `/signup`, grant OpenPost access on the consent page, and the fake keeps the tokens, images and posts it receives.
 The deploy signs a certificate for all those names with a per-deploy test CA in the role's config directory, OpenPost trusts that CA through `SSL_CERT_DIR`, and the role renders `simulator-<provider>` credentials instead of the `API` entries for the simulated providers.
 The keystore that carries the certificate uses WireMock's built-in keystore password, so WireMock starts without any password on its command line.
 The variants that run the fake also declare its `provider` domain and vhost, so the shared proxy serves it on `provider.publish.<DOMAIN_PRIMARY>` in compose and swarm alike; Playwright routes `https://www.linkedin.com/` there, the CLI probe signs its member up there, and `/__fake/linkedin/posts` lists what OpenPost delivered.
-The mappings live in `files/simulator/openpost.json`; a post whose text contains `[simulate-429]`, `[simulate-503]` or `[simulate-400]` gets that answer from the X endpoint once.
-OpenPost v7.22.9 retries a 429 by itself after the reset header, but treats a 503 to a write as an ambiguous delivery: the destination stays in "Manual review required", its retry is refused, and after confirming on the network that nothing was posted the post has to be published again to that destination.
+The mappings live in `files/simulator/openpost.json`; a post whose text contains `[simulate-429]` or `[simulate-503]` gets that answer from the X endpoint once, one with `[simulate-503-always]` or `[simulate-400]` every time.
+OpenPost retries a 429 by itself after the reset header, but treats a 503 to a write as an ambiguous delivery: the destination stays in "Manual review required", its retry is refused, and after confirming on the network that nothing was posted the post has to be published again to that destination.
 A destination that failed with a definite rejection can be retried on its own.
 TikTok renditions need `content_posting_method`, `privacy_level` and `music_usage_confirmed`, YouTube renditions need `privacy` and `category_id` and wait for the media analysis to finish, and LinkedIn Organization Pages stay off, so a LinkedIn account connects as the member's personal profile.
 The simulator and the fake provider never run in production; leave the variant to CI and local tests.
@@ -166,7 +206,7 @@ applications:
 |---|---|
 | `source.platform` | `mastodon`, `pixelfed` or `peertube`. |
 | `source.account` | Mastodon or Pixelfed username, or PeerTube channel name. |
-| `source.token` | Read token of the source account, vault-encrypted. It reaches the container as a secret file, never as an environment variable. |
+| `source.token` | Read token of the source account, vault-encrypted; leave it empty for PeerTube. It reaches the container as a secret file, never as an environment variable. |
 | `filters.visibility` | Visibilities that are forwarded, usually `[public]`. |
 | `filters.tags` | Forward only posts carrying one of these hashtags; empty forwards every post. |
 | `filters.media` | `any`, `required` or `none`. |
@@ -176,8 +216,19 @@ applications:
 
 A route is left out of the deployed configuration while the OpenPost service of its `source.platform` (`services.mastodon`, `services.pixelfed` or `services.peertube`) is disabled, for example PeerTube on an onion-only deployment, since PeerTube refuses the onion.
 The deploy validates every remaining route against OpenPost and fails with the route name and the field when a platform is unknown, a token is missing or a target is not connected.
+A PeerTube route needs no token, because PeerTube lists public videos to everybody.
 Connect the target accounts and create the Social Set in OpenPost before adding the route.
-On the CI rounds with the provider simulator the routes carry no token: the deploy mints read tokens on the local instances, connects the local Mastodon account and creates the empty Social Sets that the CLI probe fills.
+The members of an existing Social Set never stop a deploy, because editors change them in the desk.
+When a target is disconnected later, only its route is affected: the other targets of the route go on, and a route without any target pauses.
+The log of the crossposter names a paused route and a lost account of `targets.accounts`; an account that left a Social Set is not named, because OpenPost no longer lists it.
+
+A paused route keeps its place.
+**Once a target is back, it forwards everything that was posted in the meantime, and in `auto` mode it publishes it.**
+To leave those posts out, give the route a new `name` and deploy before you connect the target again: a new name is a new activation.
+Posts that were already queued when the last target left are retried up to `retry.max_attempts` and then reported as failed.
+
+A Social Set may hold networks the crossposter has no text rules for, such as Discord; it skips them and names them in the log.
+On the CI rounds with the provider simulator the routes carry no token: the deploy mints read tokens on the local instances, connects the local Mastodon account and creates the empty Social Sets that the tests fill; the tests then wait two polls until the routes are active.
 
 ### Review and auto
 
@@ -185,10 +236,16 @@ In `review` mode an editor finds the crossposted post among the drafts of the de
 In `auto` mode the crossposter publishes immediately.
 A post with a content warning, or with mentions that a commercial network cannot resolve, always becomes a draft.
 
-Activating a route forwards none of the account's existing posts: its cursor starts at the newest post.
+Activating a route forwards none of the account's existing posts: its cursor starts at the newest post, and it starts only once a target of the route is connected.
+Changing the platform, the address or the account of a route counts as a new activation, so the posts of the new account stay where they are.
+So does the first start after an update from a role version that did not store the source of a route.
+A post found under `review` is delivered with the mode the route has at delivery time.
+Before you switch a route to `auto`, list the items (see [Failed deliveries](#failed-deliveries)) and wait until none is `pending`.
 Each poll costs a route one request plus one per further page of new posts (at most five), and on PeerTube one more per new video, so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
 An author keeps a single post local by adding the `#nocrosspost` hashtag.
-Posts that OpenPost itself published to Mastodon are never forwarded again, so one account can be source and target.
+Posts that OpenPost itself published to Mastodon are never forwarded again, so one Mastodon account can be source and target.
+Pixelfed and PeerTube do not tell which application published a post.
+Never use a Pixelfed or PeerTube account as source and target at once: in `auto` mode its posts would travel in circles.
 
 ### Attribution and X cost
 
@@ -201,8 +258,8 @@ Text is shortened to each network's limit without breaking words, links or hasht
 | Platform | How to create the read token |
 |---|---|
 | Mastodon | Preferences → Development → New application with the `read` scope, then copy the access token. |
-| Pixelfed | Settings → Applications → Personal access tokens, create one with the `read` scope. |
-| PeerTube | `POST /api/v1/users/token` with the local OAuth client and the account's password; PeerTube channel listings are public, the token only identifies the crossposter. |
+| Pixelfed | Settings → Applications → Personal access tokens, create one with the `read` scope. If the page offers no token, an administrator first creates a personal access client on the Pixelfed server with `php artisan passport:client --personal`. |
+| PeerTube | None needed: PeerTube lists the public videos of a channel to everybody, and its tokens end after a day. |
 
 ### Failed deliveries
 
@@ -218,6 +275,7 @@ container exec <crossposter container> python -m crossposter list --config /conf
 ```
 
 A dead-lettered item stays in that state; publish the post again from the OpenPost desk when the cause is fixed.
+An item whose draft somebody deleted in OpenPost ends as `discarded` and is not asked for again.
 
 ## Unsupported features and workarounds
 
@@ -270,6 +328,8 @@ Run these checks against real platforms after onboarding a network and after eve
 6. Record the result in the matrix below.
 
 ## Verified combinations
+
+Each row names the version it was recorded with; the role pins a later one, so repeat a check before you rely on it.
 
 | Network | Content type | OpenPost version | Date | Result |
 |---|---|---|---|---|

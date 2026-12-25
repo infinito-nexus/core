@@ -81,8 +81,13 @@ class TestQueries(unittest.TestCase):
 
         crossposter_store.migrate()
         crossposter_store.lock()
-        crossposter_store.cursor("press")
-        crossposter_store.advance("press", "2", [(ITEM, "x-press", "x")])
+        crossposter_store.cursor("press", "mastodon https://microblog.example press")
+        crossposter_store.advance(
+            "press",
+            "mastodon https://microblog.example press",
+            "2",
+            [(ITEM, "x-press", "x")],
+        )
         crossposter_store.due()
         crossposter_store.open_publications()
         crossposter_store.unnotified()
@@ -172,6 +177,12 @@ class TestTransitions(unittest.TestCase):
             with self.assertRaises(store.InvalidTransitionError):
                 store.transition(state, "submitted")
 
+    def test_a_deleted_publication_is_discarded_and_never_sent_again(self) -> None:
+        for state in ("drafted", "submitted"):
+            self.assertEqual(store.transition(state, "deleted"), "discarded")
+        with self.assertRaises(store.InvalidTransitionError):
+            store.transition("discarded", "resend")
+
     def test_unknown_events_are_refused(self) -> None:
         with self.assertRaises(store.InvalidTransitionError):
             store.transition("pending", "teleported")
@@ -179,5 +190,13 @@ class TestTransitions(unittest.TestCase):
     def test_every_state_is_listed(self) -> None:
         self.assertEqual(
             set(store.STATES),
-            {"pending", "drafted", "submitted", "published", "failed", "dead_lettered"},
+            {
+                "pending",
+                "drafted",
+                "submitted",
+                "published",
+                "failed",
+                "discarded",
+                "dead_lettered",
+            },
         )

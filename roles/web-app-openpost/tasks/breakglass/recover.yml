@@ -51,8 +51,9 @@
     msg: >-
       OpenPost refused the break-glass sign-in, its registration (HTTP
       {{ openpost_breakglass_register.status }}) and the sign-in after the password
-      realignment. Another account already became the first instance admin; follow
-      the break-glass procedure in Administration.md.
+      realignment. HTTP 403 means that other accounts exist and registration is
+      closed, HTTP 409 that the address or the username is taken; follow the
+      break-glass procedure in Administration.md.
   when:
     - openpost_breakglass_relogin is not skipped
     - openpost_breakglass_relogin.status != 200

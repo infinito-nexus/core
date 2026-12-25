@@ -67,7 +67,7 @@ class PeerTubeSource:
     def __init__(self, base_url: str, account: str, token: str) -> None:
         self.base_url = base_url.rstrip("/")
         self.channel = account
-        self.headers = {"Authorization": f"Bearer {token}"}
+        self.headers: dict[str, str] = {}
 
     def _page(self, start: int) -> list[dict]:
         query = urllib.parse.urlencode(
