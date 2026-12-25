@@ -3,8 +3,8 @@
     "required_version": ">= 1.10.0",
     "required_providers": {
       "dns": {"source": "hashicorp/dns", "version": "3.6.2"},
-      "aws": {"source": "hashicorp/aws", "version": "6.71.0"},
-      "cloudflare": {"source": "cloudflare/cloudflare", "version": "5.28.1"}
+      "aws": {"source": "hashicorp/aws", "version": "6.75.0"},
+      "cloudflare": {"source": "cloudflare/cloudflare", "version": "5.30.0"}
     },
     "backend": {
       "s3": {

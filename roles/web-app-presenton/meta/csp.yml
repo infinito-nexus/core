@@ -1,0 +1,4 @@
+---
+flags:
+  script-src-elem:
+    unsafe-inline: true # nocheck: csp-unsafe  Reason: every page of the pinned release boots from inline scripts Next.js writes per page, and without the flag the page stays on its loading screen; the journey from the prompt to the PPTX and PDF export raises no other violation

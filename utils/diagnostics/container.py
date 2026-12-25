@@ -5,7 +5,7 @@ from Ansible ``rescue:`` blocks; the lint forbids those).
 Captures a full failure snapshot on the current level (all containers with
 their logs and inspect, all swarm services with ps and logs, the systemd
 journal, host resources), then RECURSES: it copies itself and its sibling
-modules (``best_effort``, ``host``) into every running container that carries
+modules (``best_effort``, ``host``, ``trust_bundle``) into every running container that carries
 python3 and a container runtime (DiD) and repeats the capture there, pulling each
 nested snapshot back under ``containers/<name>/nested/`` - from the outermost
 caller down to the deepest runtime, however deep the nesting goes.
@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import best_effort
 import host
+import trust_bundle
 
 _PROBE_TIMEOUT = 30
 _NESTED_TIMEOUT = 600
@@ -113,6 +114,22 @@ def collect_container_logs(out: Path, rt: str) -> list[str]:
     return containers
 
 
+def collect_trust_bundle(out: Path, rt: str, name: str) -> None:
+    report = Path(
+        trust_bundle.__file__
+    ).read_bytes()  # nocheck: cache-read - one-shot copy into the container
+    result = best_effort.run(
+        [rt, "exec", "-i", name, "python3", "-I", "-", "/proc/1/environ"],
+        timeout=_PROBE_TIMEOUT,
+        stdin=report,
+    )
+    best_effort.record(
+        out / "containers" / f"{best_effort.sanitize(name)}.trust-bundle.txt",
+        result.stdout + result.stderr,
+        result.returncode,
+    )
+
+
 def collect_runtime(
     out: Path, rt: str, containers: list[str]
 ) -> tuple[list[str], list[str]]:
@@ -166,6 +183,7 @@ def collect_runtime(
                 [rt, "exec", name, *argv],
                 timeout=probe_timeout,
             )
+        collect_trust_bundle(out, rt, name)
         if "postgres" in name:
             best_effort.capture(
                 out / "containers",
@@ -256,6 +274,7 @@ def recurse(
         self_path,
         Path(best_effort.__file__).resolve(),
         Path(host.__file__).resolve(),
+        Path(trust_bundle.__file__).resolve(),
     )
     nested_n = 0
     nested_out = f"/tmp/rescue-nested-{stamp}-{os.getpid()}"  # noqa: S108 - staging dir inside the inspected container, removed after the tar pull

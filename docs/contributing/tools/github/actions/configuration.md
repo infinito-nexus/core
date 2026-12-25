@@ -11,10 +11,11 @@ Repository variables are set under **Settings → Secrets and variables → Acti
 | `CI_SYNC_MAIN_SOURCE_REPOSITORY` | [entry-push-latest.yml](../../../../../.github/workflows/entry-push-latest.yml) | Syncs `main` from `infinito-nexus/core` before CI scope discovery | `<owner>/<repo>` to use another source, or `false`, empty, or the current repository to skip |
 | `CI_RUN_ON_MAIN` | [entry-push-latest.yml](../../../../../.github/workflows/entry-push-latest.yml) | Pushes to `main` skip CI | `true` to run CI on `main` pushes too |
 | `CI_RUN_ON_BRANCH_PUSH` | [entry-push-latest.yml](../../../../../.github/workflows/entry-push-latest.yml) | Pushes to any other branch skip CI; a branch with an open PR is covered by its PR run either way | `true` to run CI on pushes to branches without an open PR |
-| `CI_ENABLE_AUTO_UPDATES` | [cron-update.yml](../../../../../.github/workflows/cron-update.yml), [cron-role-reverify.yml](../../../../../.github/workflows/cron-role-reverify.yml), [entry-pr-open-dependabot-close.yml](../../../../../.github/workflows/entry-pr-open-dependabot-close.yml), [entry-pr-change-dependabot-label.yml](../../../../../.github/workflows/entry-pr-change-dependabot-label.yml), [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) | Update jobs skipped; the official roles are not re-verified; Dependabot PRs auto-closed; no update PR is labelled or merged automatically | `true` to allow update PRs (workflow-driven and Dependabot), the daily re-verify of the official roles, and their automatic merge |
+| `CI_ENABLE_AUTO_UPDATES` | [cron-update.yml](../../../../../.github/workflows/cron-update.yml), [cron-role-reverify.yml](../../../../../.github/workflows/cron-role-reverify.yml), [cron-lifecycle-wave.yml](../../../../../.github/workflows/cron-lifecycle-wave.yml), [entry-pr-open-dependabot-close.yml](../../../../../.github/workflows/entry-pr-open-dependabot-close.yml), [entry-pr-change-dependabot-label.yml](../../../../../.github/workflows/entry-pr-change-dependabot-label.yml), [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) | Update jobs skipped; the official roles are not re-verified; Dependabot PRs auto-closed; no update PR is labelled or merged automatically | `true` to allow update PRs (workflow-driven and Dependabot), the daily re-verify of the official roles, and their automatic merge |
+| `LIFECYCLE_AGENT_ACCOUNTS` | [cron-lifecycle-wave.yml](../../../../../.github/workflows/cron-lifecycle-wave.yml) | No login counts as an agent account; GitHub bot accounts still never count as external review | Space-separated GitHub logins of agent accounts, whose approvals the lifecycle evidence never counts as external review |
 | `CI_ENABLE_ROLE_DISPATCH` | [entry-push-tag-dispatch-roles.yml](../../../../../.github/workflows/entry-push-tag-dispatch-roles.yml) | A core release tag notifies no `i8-role-*` repository | `true` to send `infinito-core-release` through the Roles App to every `i8-role-*` repository that installed it; needs the `ROLES_APP_*` secrets of the `updater` environment, see [secrets.md](secrets.md) |
 | `CI_AUTO_MERGE_RULES` | [entry-pr-change-orchestrate.yml](../../../../../.github/workflows/entry-pr-change-orchestrate.yml), [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) | Every update PR runs the deploy matrix and merges only on its deploy proof | A JSON array of fast-lane rules, see [below](#ci_auto_merge_rules-); needs `CI_ENABLE_AUTO_UPDATES=true` |
-| `CI_ENABLE_AUTO_BASE_MERGE` | [entry-pr-red-base-merge.yml](../../../../../.github/workflows/entry-pr-red-base-merge.yml) | A pull request whose validation fails for lagging its base stays red until someone merges the base | `true` to merge the base into such a pull request automatically, or comment when that cannot happen |
+| `CI_ENABLE_AUTO_BASE_MERGE` | [entry-pr-red-base-merge.yml](../../../../../.github/workflows/entry-pr-red-base-merge.yml), [cron-update-gc.yml](../../../../../.github/workflows/cron-update-gc.yml) (leaves a PR to the repair while it may still merge) | A pull request whose validation fails for lagging its base stays red until someone merges the base | `true` to merge the base into such a pull request automatically, or comment when that cannot happen |
 | `CI_ENABLE_AUTO_TRANSLATIONS` | [entry-pr-translate.yml](../../../../../.github/workflows/entry-pr-translate.yml) | Pull requests against `main` open no translation PRs | `true` to machine-translate the entries a PR leaves empty or fuzzy, one PR per language |
 | `PLAYWRIGHT_KEEP_ALL` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | Playwright keeps trace, screenshot and video only when a test fails | `true` to keep them for every test (passing runs included); the workflow forwards it as `INFINITO_PLAYWRIGHT_KEEP` |
 | `API_OPENAI_KEY` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | The gateway publishes no `openai/*` model, and the CLI test asserts their absence | An OpenAI key, to deploy and test the route |
@@ -24,6 +25,8 @@ Repository variables are set under **Settings → Secrets and variables → Acti
 | `INFINITO_MAIL_PRODUCTION_RESOLVER` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | Those assertions resolve through the runner's own resolver | A DNS server address, to resolve the records against it instead; ignored while `INFINITO_MAIL_PRODUCTION_HOST` is unset |
 | `CI_CONCURRENCY` | [call-validation.yml](../../../../../.github/workflows/call-validation.yml), [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | Deploy chunks are sized from the runner slots [default.env](../../../../../default.env) declares (`INFINITO_CI_CONCURRENCY`, 20) | The jobs the account runs at once, e.g. `500` on GitHub Enterprise; a chunk never outgrows the 256-row matrix cap. Both workflows forward it as `INFINITO_CI_CONCURRENCY`, so the batch count and every chunk's cut agree |
 | `CI_JOB_LIMIT` | [call-validation.yml](../../../../../.github/workflows/call-validation.yml), [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml) | No run job cap (`INFINITO_CI_JOB_LIMIT`, 0): the declared chunk blocks bound a sweep | A positive deploy-planning budget for one workflow run, forwarded as `INFINITO_CI_JOB_LIMIT`: deploy rows get what is left after the jobs the run reserves, other jobs are not stopped by it, and a value at or below the reserved jobs plus the worst entry-workflow overhead aborts deploy planning (see [slots](../../../../../.github/workflows/README.md#how-many-chunks-a-sweep-spends)); a standalone `call-test-deploy.yml` dispatch needs the same minimum |
+| `CI_CONCURRENCY_SCOPE` | [call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml), [call-test-workspace.yml](../../../../../.github/workflows/call-test-workspace.yml), [call-test-agents-local.yml](../../../../../.github/workflows/call-test-agents-local.yml), [call-test-agents-saas.yml](../../../../../.github/workflows/call-test-agents-saas.yml) | Their job-level groups end in the pull request number, else the ref (a `pull_request_target` run's ref is always `refs/heads/main`): an identical matrix entry queues only behind a run of the same pull request or branch, others run in parallel | `repo` to serialize every identical entry across all branches, e.g. while an external budget such as a provider key's rate limit allows only one at a time |
+| `WITHDRAWN_RELEASE_TAGS` | [cron-release-highest.yml](../../../../../.github/workflows/cron-release-highest.yml), [call-release-version.yml](../../../../../.github/workflows/call-release-version.yml) | Every version tag may be released, and the highest one carries `latest` | Space-separated version tags whose images were taken back, e.g. `v1.2.3 v1.2.4`: the nightly backfill passes over them, a release of one of them fails, and `latest` belongs to the highest tag that is left |
 
 ## Provider keys: variable or secret? 🔑
 
@@ -35,7 +38,7 @@ printed by a task that echoes its own arguments.
 
 An unset key is not an error. The provider's route stays unpublished, the
 gateway serves whatever local backend the round deploys, and
-[the litellm CLI test](../../../../../roles/svc-ai-litellm/files/test/probe.py)
+[the litellm CLI test](../../../../../roles/svc-ai-litellm/tests/e2e/cli/probe.py)
 asserts the absence rather than skipping.
 
 They travel as `INFINITO_API_OPENAI_KEY`, `INFINITO_API_ANTHROPIC_KEY` and
@@ -70,7 +73,7 @@ This keeps fork branch pushes aligned with the canonical default branch so diff-
 
 > ⚠️ **Forced overwrite — do not work in `main`.**
 > When the sync runs, the current repository's `main` is **force-pushed** from the source repository's `main`. Any commit that exists only on the fork's `main` is **discarded without warning** on the next push to any covered branch.
-> Never commit or merge work directly into `main` on a synced repository. Always work on a `feature/**`, `fix/**`, or `hotfix/**` branch; treat `main` as a read-only mirror of the source.
+> Never commit or merge work directly into `main` on a synced repository. Always work on a `feature/**` or `fix/**` branch; treat `main` as a read-only mirror of the source.
 > If you must use `main` as a working branch, disable the sync first (see **To disable the sync** below).
 
 **Default behaviour (variable not set):**
@@ -99,7 +102,7 @@ Set the variable to `false`, `0`, `no`, `off`, `none`, an empty value, or the cu
 
 ## `CI_RUN_ON_MAIN` 🎯
 
-Controls whether pushes to `main` trigger the CI pipeline. Pushes to all other branches covered by the workflow (`feature/**`, `hotfix/**`, `fix/**`, `update/**`, `chore/**`, `alert-autofix-*`) are gated by `CI_RUN_ON_BRANCH_PUSH` instead.
+Controls whether pushes to `main` trigger the CI pipeline. Pushes to all other branches covered by the workflow (`feature/**`, `fix/**`, `update/**`, `chore/**`, `alert-autofix-*`) are gated by `CI_RUN_ON_BRANCH_PUSH` instead.
 
 **Default behaviour (variable not set or set to any value other than `true`):**
 Pushes to `main` are gated out at the `run-policy` job and CI is skipped.
@@ -174,8 +177,9 @@ An update PR merges itself only when all of these hold; otherwise the job prints
 
 1. Its `🔀 Pull Request` run of the `pull_request` event concluded `success`.
 2. `infinito-nexus-updater[bot]` opened it from `update/*`, or `dependabot[bot]` from `dependabot/*`, in this repository, against the default branch, not as a draft, and it carries the `⬆️ update` label.
-3. Every latest check run on its head commit completed as `success`, `skipped` or `neutral`, and every commit status is `success`. A check still running counts as not green; no later run retries the merge.
-4. Every role under `roles/<role>/` the PR changes appears in the `role` column of a `role-runtimes-*` artifact of that run. A PR that changes no role needs no artifact; a missing artifact proves nothing. A PR on the [`CI_AUTO_MERGE_RULES`](#ci_auto_merge_rules-) fast lane skips this condition.
+3. The repository's activity log names that bot as the only account that pushed to the branch, from its creation to the tested head. After a push of anybody else, an admin included, a maintainer merges the PR by hand.
+4. Every latest check run on its head commit completed as `success`, `skipped` or `neutral`, and every commit status is `success`. A check still running counts as not green; no later run retries the merge.
+5. Every role under `roles/<role>/` the PR changes appears in the `role` column of a `role-runtimes-*` artifact of that run. A PR that changes no role needs no artifact; a missing artifact proves nothing. A PR on the [`CI_AUTO_MERGE_RULES`](#ci_auto_merge_rules-) fast lane skips this condition.
 
 The merge goes through `PUT /repos/{owner}/{repo}/pulls/{number}/merge` with `merge_method=merge` and the tested head `sha`, so a commit pushed after the run makes it fail instead of merging untested code. `gh pr merge` is not used because it refuses a PR the ruleset still blocks before the server can apply the App's bypass. The token comes from the separate merge App in the `auto-merge` environment, which becomes a bypass actor of the `Main` ruleset in `pull_request` mode only once the [prerequisites](secrets.md#prerequisites-for-the-bypass-) hold; until then the merge step fails and the PR stays open for a manual merge. Setup: [secrets.md](secrets.md#merge_app_client_id-and-merge_app_private_key-).
 
@@ -183,7 +187,7 @@ After every merge the job comments on the PR with the merged commit, why it merg
 
 ## `CI_AUTO_MERGE_RULES` 🚀
 
-Declares which update PRs take the fast lane: the merger waives the deploy proof of their changed roles, and their PR run skips the deploy matrix and the workspace test when the rule already matches as the run starts, so they merge as soon as everything else is green. The idea is that a patch release should never break a system, so waiting hours for the deploy matrix buys little. The push run on `main` deploys the change afterwards only while [`CI_RUN_ON_MAIN`](#ci_run_on_main-) is `true`; with it unset, a fast-lane change is deployed by no CI run at all.
+Declares which update PRs take the fast lane: the merger waives the deploy proof of their changed roles, and their PR run skips the deploy matrix, the workspace test and the agents test when the rule already matches as the run starts, so they merge as soon as everything else is green. The idea is that a patch release should never break a system, so waiting hours for the deploy matrix buys little. The push run on `main` deploys the change afterwards only while [`CI_RUN_ON_MAIN`](#ci_run_on_main-) is `true`; with it unset, a fast-lane change is deployed by no CI run at all.
 
 **Default behaviour (variable not set or empty):** no fast lane. Every update PR runs the full pipeline and merges only on its deploy proof, as [Automatic merge](#automatic-merge-) describes.
 
@@ -210,7 +214,7 @@ Delete the variable, or set it to an empty value, to turn the fast lane off agai
 - An invalid value fails the merge job loudly and merges nothing. The PR workflow prints a warning and runs the full pipeline for every PR, so a typo never turns unrelated PRs red.
 - The PR workflow reads the labels when its run starts; the merger reads them again when it decides. The updater labels a PR right after opening it, so the run can still miss the labels and run the full deploy matrix and workspace test; that only costs time. The merger then matches the rule and waives the role deploy proof, but the deploy jobs that did run must still be green like every other check.
 
-**How it works:** the `🔎 Detect PR scope` job of [entry-pr-change-orchestrate.yml](../../../../../.github/workflows/entry-pr-change-orchestrate.yml) runs `python3 -m cli.contributing.update.lane`. On a match it passes `deploy: false` and `workspace: false` to [call-orchestrator.yml](../../../../../.github/workflows/call-orchestrator.yml), which skips deploy batches 0 to 3 and the workspace test matrix. Lint, tests, CodeQL, the image builds, the mirror and the DNS test still run. [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) then matches the same rules, skips the role deploy proof for that PR, merges it and comments with the rule that matched.
+**How it works:** the `🔎 Detect PR scope` job of [entry-pr-change-orchestrate.yml](../../../../../.github/workflows/entry-pr-change-orchestrate.yml) runs `python3 -m cli.contributing.update.lane`. On a match it passes `deploy: false` and `workspace: false` to [call-orchestrator.yml](../../../../../.github/workflows/call-orchestrator.yml), which skips deploy batches 0 to 3 and the workspace test matrix, and the `🤖 Agents (local)` job does not start. Lint, tests, CodeQL, the image builds, the mirror and the DNS test still run. [entry-pr-green-update-merge.yml](../../../../../.github/workflows/entry-pr-green-update-merge.yml) then matches the same rules, skips the role deploy proof for that PR, merges it and comments with the rule that matched.
 
 ## `CI_ENABLE_AUTO_BASE_MERGE` 🔀
 
@@ -229,6 +233,8 @@ The workflow listens on `workflow_run` of `🔀 Pull Request`, so it runs `main`
 2. `update` mints an updater App token narrowed to `contents` and `pull-requests` write and calls `PUT /repos/{owner}/{repo}/pulls/{number}/update-branch` with the failed head as `expected_head_sha`, so a push made meanwhile wins. The App's merge commit fires `synchronize`, so CI restarts on its own. When GitHub refuses the merge, the job reads the pull request again: a moved head or a closed pull request ends silently, `mergeable: false` is a conflict, any other refusal gets the manual comment and fails the job.
 3. `comment` writes one sticky comment per pull request with `GITHUB_TOKEN`, found by a hidden marker among the comments `github-actions[bot]` wrote and edited on every later event. It names the base commit and either announces the automatic merge or asks for a manual one, calling out a conflict when GitHub reports one.
 
+The superseded-PR collector of [cron-update-gc.yml](../../../../../.github/workflows/cron-update-gc.yml) reacts to the same failed runs. While this variable is `true`, it leaves an older update pull request alone as long as the repair may still merge it: the assertion step failed, the head still lags its base, and the pull request is neither a draft nor reported conflicting. It takes over once the head no longer lags its base, or once the repair can only ask for a manual merge.
+
 | Variable value | Behaviour |
 |---|---|
 | *(not set / empty)* | Skipped ✓ |
@@ -238,7 +244,7 @@ The workflow listens on `workflow_run` of `🔀 Pull Request`, so it runs `main`
 ## `INFINITO_PLAYWRIGHT_KEEP` 🎬
 
 Controls whether Playwright keeps trace, screenshot, and video for every test or only for failing tests in the deploy-test workflow ([call-test-deploy.yml](../../../../../.github/workflows/call-test-deploy.yml)).
-For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-).
+For the full propagation chain, the inventory override, and the local equivalents, see [Playwright Tests](../../../actions/testing/playwright.md#artefact-retention-%EF%B8%8F).
 
 **Default behaviour (variable not set or set to any value other than `true`):**
 Artefacts are retained only when a test fails.

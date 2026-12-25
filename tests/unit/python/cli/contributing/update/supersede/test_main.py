@@ -1,4 +1,4 @@
-# covers: cli/contributing/update/branch/github.py cli/contributing/update/supersede/__main__.py
+# covers: cli/contributing/update/branch/github.py cli/contributing/update/supersede/__main__.py cli/contributing/update/supersede/pulls.py
 from __future__ import annotations
 
 import io

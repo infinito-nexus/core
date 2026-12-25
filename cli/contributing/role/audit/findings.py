@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from cli.administration.roles.declaration import entity_collisions
+from cli.administration.roles.collisions import entity_collisions
 from cli.administration.roles.manifest import read_manifest
 from cli.contributing.role.repository.render import (
     LICENSE_FILE,
@@ -151,7 +151,7 @@ def _names(
 ) -> list[Finding]:
     name = role.name
     errors = [error] if (error := role_name_error(name)) else []
-    errors.extend(entity_collisions(dict.fromkeys([name]), core.roles_dir))
+    errors.extend(entity_collisions([name], core.roles_dir))
     entity = entity_name(name)
     errors.extend(
         f"{name}: {MANIFEST_FILE} lists {listed} from {source.url}, which holds "

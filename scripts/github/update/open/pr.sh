@@ -18,7 +18,12 @@ esac
 
 UPDATE_BASE_BRANCH="${UPDATE_BASE_BRANCH:-master}"
 UPDATE_BRANCH_SUFFIX="${UPDATE_BRANCH_SUFFIX:-$(date +%Y%m%d)}"
+ROLLING_BRANCH_PREFIX="${UPDATE_BRANCH_PREFIX}-rolling"
 UPDATE_DEDUPE_PREFIX="${UPDATE_DEDUPE_PREFIX:-${UPDATE_BRANCH_PREFIX}-}"
+if [[ "${UPDATE_PINS}" == rolling ]]; then
+	UPDATE_DEDUPE_PREFIX="${ROLLING_BRANCH_PREFIX}-${UPDATE_DEDUPE_PREFIX#"${UPDATE_BRANCH_PREFIX}-"}"
+	UPDATE_BRANCH_PREFIX="${ROLLING_BRANCH_PREFIX}"
+fi
 
 if ! command -v gh >/dev/null 2>&1; then
 	echo "ERROR: gh CLI not found." >&2
@@ -99,6 +104,14 @@ for entry in "${OPEN_PRS[@]}"; do
 	pr_branch="${entry##*$'\t'}"
 	pr_cross_repo="${entry#*$'\t'}"
 	pr_cross_repo="${pr_cross_repo%%$'\t'*}"
+	pr_pins=fixed
+	if [[ "${pr_branch}" == "${ROLLING_BRANCH_PREFIX}-"* ]]; then
+		pr_pins=rolling
+	fi
+	if [[ "${pr_pins}" != "${UPDATE_PINS}" ]]; then
+		echo "  open PR #${pr_num} (${pr_branch}): ${pr_pins} pins, not this ${UPDATE_PINS} run"
+		continue
+	fi
 	if [[ "${pr_cross_repo}" == "false" && "${pr_branch}" == *"-${LOCAL_FP:0:7}" ]]; then
 		echo "  open PR #${pr_num} (${pr_branch}): branch name carries this fingerprint"
 		DUPLICATE_PR="${pr_num}"

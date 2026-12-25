@@ -35,6 +35,7 @@ HEALTH_RUNTIME_HOST_EXCLUDE_NAMES:
   - node_modules
   - .git
   - .cache
+  - .ansible/tmp
 HEALTH_RUNTIME_HOST_EXCLUDES_BUILTIN:
   - /proc
   - /sys

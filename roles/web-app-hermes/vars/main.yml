@@ -4,7 +4,6 @@ entity_name: "{{ application_id | entity_name }}"
 domain: "{{ lookup('domain', application_id) }}"
 http_port: "{{ lookup('config', application_id, 'services.hermes.ports.local.http') }}"
 
-HERMES_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 HERMES_CONTAINER: "{{ lookup('config', application_id, 'services.hermes.name') }}"
 HERMES_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 HERMES_PORT_INTERNAL: "{{ lookup('config', application_id, 'services.hermes.ports.internal.http') }}"

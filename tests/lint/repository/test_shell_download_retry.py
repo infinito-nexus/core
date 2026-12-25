@@ -55,7 +55,7 @@ _LOOP_END_RE = re.compile(r"^\s*done\b")
 _LEAVES_ON_SUCCESS_RE = re.compile(r"&&\s*(?:exit\s+0|break|return(?:\s+0)?)\s*$")
 _SLEEP_RE = re.compile(r"^\s*sleep\s+\S")
 
-_GLOBS = ("roles/*/files/**/*.sh", "scripts/**/*.sh")
+_GLOBS = ("roles/*/files/**/*.sh", "roles/*/tests/e2e/**/*.sh", "scripts/**/*.sh")
 
 
 def _retried_lines(lines: list[str]) -> set[int]:

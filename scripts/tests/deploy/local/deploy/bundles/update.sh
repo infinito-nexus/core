@@ -16,6 +16,8 @@ set -euo pipefail
 #
 # Required env (set by the compose-deploy recipe from `bundles=`):
 #   bundles            comma-separated bundle names
+# Optional env (set by the compose-deploy recipe from `apps=`):
+#   apps               comma-separated apps of these bundles to update; unset updates all of them
 # Optional env (forwarded to apps/update/selection.sh):
 #   INFINITO_DEBUG              true (default) | false
 #   INFINITO_DISTRO             arch|debian|ubuntu|fedora|centos
@@ -37,7 +39,7 @@ export INFINITO_DEBUG
 
 echo "=== resolving bundles: ${bundles} ==="
 
-apps="$("${PYTHON}" -m utils.inventory.bundle_apps "${bundles}")"
+apps="$("${PYTHON}" -m utils.inventory.bundle_apps "${bundles}" --only "${apps:-}")"
 export apps
 
 echo "apps  = ${apps}"

@@ -65,7 +65,8 @@ _SOURCE_ARGUMENTS = (
             "exact selection that failed -- variant, deploy mode and onion "
             "state included. A token whose one pinned axis the role no longer "
             "offers is remapped to that axis' nearest value that deploys, or "
-            "dropped when none does; stderr names each. A leftover scope "
+            "dropped when none does, and so is a role whose stage the carried "
+            "lifecycles leave out; stderr names each. A leftover scope "
             "argument is accepted and ignored."
         ),
     ),

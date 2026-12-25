@@ -1,0 +1,20 @@
+---
+application_id: "web-app-romm"
+entity_name: "{{ application_id | entity_name }}"
+
+ROMM_CONTAINER: "{{ lookup('config', application_id, 'services.romm.name') }}"
+ROMM_URL: "{{ lookup('tls', application_id, 'url.origin') }}"
+ROMM_CONFIG_DIR: "{{ lookup('container', application_id, 'directories.config') }}"
+ROMM_START_SCRIPT: "{{ lookup('volume', application_id, 'start').target }}"
+ROMM_ADMIN_SCRIPT: "{{ lookup('volume', application_id, 'admin_account').target }}"
+ROMM_LIBRARY_ROOT: "{{ lookup('config', application_id, 'services.romm.library.root') }}"
+
+ROMM_LOGIN_SSO: "{{ lookup('config', application_id, 'services.romm.login.method.sso.enabled') | bool }}"
+ROMM_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.romm.login.method.native.enabled') | bool }}"
+ROMM_OIDC_ENABLED: "{{ (lookup('config', application_id, 'services.sso.enabled') | bool) and (ROMM_LOGIN_SSO | bool) }}"
+ROMM_OIDC_CALLBACK_PATH: "/api/oauth/openid"
+ROMM_ADMIN: "{{ lookup('users', 'romm-breakglass' if ROMM_OIDC_ENABLED | bool else 'platform_administrator') }}"
+
+ROMM_REFUSED_TEXTS: "{{ lookup('i18n_catalogue', 'access_request', 'roles/web-svc-access-request/files/access_request_i18n.yml') }}"
+ROMM_REFUSED_STYLE: "{{ lookup('template', lookup('path_absolute', 'roles/web-app-romm/templates/nginx/refused.css.j2')) }}"
+ROMM_DESIGN_PALETTE: "{{ lookup('design_palette', lookup('config', 'web-svc-design', 'services.design.colors.base')) }}"

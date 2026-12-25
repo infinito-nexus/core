@@ -5,6 +5,7 @@ import unittest
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text, repository_files
+from utils.tests.layout import is_static_test_path
 
 WIPER = "scripts/system/cache/clean.sh"
 TARGET = "clean-cache"
@@ -56,6 +57,7 @@ def _scanned() -> list[str]:
         for rel in repository_files()
         if rel.startswith(SCANNED_PREFIXES)
         and rel.endswith(SCANNED_SUFFIXES)
+        and not is_static_test_path(rel)
         and rel != WIPER
     ]
 

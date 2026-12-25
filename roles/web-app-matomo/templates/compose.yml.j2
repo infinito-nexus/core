@@ -11,6 +11,7 @@
         MATOMO_OIDC_PLUGIN_SOURCE: "{{ MATOMO_OIDC_PLUGIN_SOURCE }}"
         MATOMO_OIDC_PLUGIN_ARCHIVE: "{{ MATOMO_OIDC_PLUGIN_ARCHIVE }}"
         MATOMO_RELEASE_DIR: "{{ MATOMO_RELEASE_DIR }}"
+        MATOMO_RUNTIME_OWNER: "{{ MATOMO_RUNTIME_OWNER }}"
     {{ lookup('container_ports', ['matomo', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
