@@ -2,7 +2,6 @@
 # Shopware initialization script (POSIX sh)
 # - Root phase: fix volumes & permissions, then switch to www-data
 # - First run: perform system:install
-# - Every run: run DB migrations + rebuild cache + compile assets & themes
 # - Verifies admin bundles exist, otherwise exits with error
 
 set -eu
@@ -125,11 +124,13 @@ if [ "$DATA_VERSION" != "$CODE_VERSION" ]; then
   log "Updating Shopware data from ${DATA_VERSION:-an unrecorded version} to ${CODE_VERSION}..."
   $PHP_BIN bin/console cache:clear
   $PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console system:update:finish --skip-asset-build
-  $PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console plugin:refresh
-  $PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console plugin:update:all --skip-asset-build
   $PHP_BIN bin/console system:config:set deployment.version "$CODE_VERSION"
   log "Shopware data updated to ${CODE_VERSION}."
 fi
+
+log "Updating the data of plugins the image ships in a newer version..."
+$PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console plugin:refresh
+$PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console plugin:update:all --skip-asset-build
 
 log "Running database migrations..."
 $PHP_BIN -d memory_limit="$PHP_MEMORY_LIMIT" bin/console database:migrate --all

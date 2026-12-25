@@ -32,10 +32,28 @@ if [[ "$current_sha" == "$declared_sha" ]]; then
   exit 0
 fi
 
+write_marker() {
+  if ! container exec -u "$run_as" -e "SHA=$declared_sha" "$container" \
+    sh -c "printf '%s' \"\$SHA\" > '$marker'"; then
+    echo "[FAIL] Password was set but the marker could not be written." >&2
+    exit 1
+  fi
+}
+
 if ! info="$(container exec -u "$run_as" "$container" \
   php "$occ" user:info "$admin_user" --output=json 2>&1)"; then
-  echo "[FAIL] occ user:info failed for '$admin_user': $info" >&2
-  exit 1
+  if [[ "$info" != *"user not found"* ]]; then
+    echo "[FAIL] occ user:info failed for '$admin_user': $info" >&2
+    exit 1
+  fi
+  if ! output="$(container exec -u "$run_as" -e OC_PASS "$container" \
+    php "$occ" user:add --password-from-env --group=admin "$admin_user" 2>&1)"; then
+    echo "[FAIL] occ user:add failed for '$admin_user': $output" >&2
+    exit 1
+  fi
+  write_marker
+  echo "[CHANGED] Administrator '$admin_user' was missing and is created with the declared password."
+  exit 0
 fi
 
 backend="$(printf '%s' "$info" | sed -n 's/.*"backend":"\([^"]*\)".*/\1/p')"
@@ -55,10 +73,6 @@ if ! output="$(container exec -u "$run_as" -e OC_PASS "$container" \
   exit 1
 fi
 
-if ! container exec -u "$run_as" -e "SHA=$declared_sha" "$container" \
-  sh -c "printf '%s' \"\$SHA\" > '$marker'"; then
-  echo "[FAIL] Password was reset but the marker could not be written." >&2
-  exit 1
-fi
+write_marker
 
 echo "[CHANGED] Administrator password did not match the declared one, and does now."

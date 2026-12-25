@@ -65,6 +65,12 @@
   timeout: "{{ lookup('timeout', 3600) | int }}"
   delegate_to: "{{ STACK_HOST }}"
 
+- name: "🧩 POSTGRES | Check the extensions while the old server still runs"
+  ansible.builtin.include_tasks:
+    file: extensions.yml
+    apply:
+      run_once: true
+
 - name: "🗑️ POSTGRES | Remove the upgrade build context"
   ansible.builtin.file:
     path: "{{ postgres_upgrade_context.path }}"

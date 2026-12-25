@@ -12,9 +12,7 @@ broken:
   - tag: v17.0.0
     scope:
       - web-svc-api
-      - web-app-gitea
       - web-app-mattermost
-      - web-app-nextcloud
       - web-app-opencloud
       - web-app-openproject
     task: "🛑 Fail on vhosts OpenResty still does not serve"

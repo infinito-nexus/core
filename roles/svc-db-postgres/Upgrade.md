@@ -13,6 +13,8 @@ When several older clusters exist, the one whose `global/pg_control` changed las
 | Nothing | PostgreSQL initialises `<pinned>/docker` |
 | A cluster in `<pinned>/docker` | Starts on it |
 | An older cluster | Upgrades it, see below |
+| An older cluster with an extension no deployed role brings | Stops while the old server still runs and names the database |
+| A `base` or `global` directory without the rest of a cluster | Stops, a move to another disk broke off; bring the other half back or restore the backup |
 | A newer cluster | Stops, a downgrade is impossible |
 | A cluster whose `global/pg_control` became `pg_control.old` and no newer cluster | Stops, an upgrade broke after `pg_upgrade --link` started; restore the backup |
 

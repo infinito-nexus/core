@@ -22,7 +22,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from plugins.lookup.users import LookupModule as UsersLookup
-from tests.utils.role_users import declared_universe
+from tests.utils.role.users import declared_universe
 from utils.tests.caches import reset_caches
 
 from . import PROJECT_ROOT

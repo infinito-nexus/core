@@ -18,6 +18,7 @@
       - "{{ MEDIAWIKI_HTML_DIR }}"
       - "{{ MEDIAWIKI_EXTENSIONS_SEED_MOUNT }}"
       - "{{ MEDIAWIKI_EXTENSIONS_VERSION_MARKER }}"
+      - "{{ MEDIAWIKI_EXTENSIONS_UPDATED_MARKER }}"
     stdin: "{{ lookup('file', 'shell/refresh_extensions.sh') }}"
   environment:
     CA_CONTAINER_ENABLED: "0"

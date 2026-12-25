@@ -1,0 +1,17 @@
+---
+- name: "📦 Carry Roundcube's database out of the container this deploy replaces"
+  ansible.builtin.script:
+    cmd: "{{ [role_path, 'files/shell/carry_over_webmail_db.sh'] | path_join }}"
+  environment:
+    WEBMAIL_CONTAINER: "{{ STALWART_CONTAINER }}_webmail"
+    WEBMAIL_DB_FILE: "{{ STALWART_WEBMAIL_DB_FILE }}"
+    WEBMAIL_DB_VOLUME: "{{ lookup('volume', application_id, 'webmail_db').name }}"
+    WEBMAIL_PROJECT: "{{ application_id | entity_name }}"
+    WEBMAIL_VOLUME_KEY: webmail_db
+  register: stalwart_webmail_db_carry_over
+  changed_when: "'COPIED' in stalwart_webmail_db_carry_over.stdout"
+
+- name: "📢 Say where Roundcube's database went"
+  ansible.builtin.debug:
+    msg: "{{ stalwart_webmail_db_carry_over.stdout | trim }}"
+  when: stalwart_webmail_db_carry_over is changed

@@ -11,11 +11,14 @@ use Espo\Core\Authentication\Oidc\UserProvider\UserRepository;
 use Espo\Core\Utils\Config;
 use Espo\Core\Utils\Log;
 use Espo\Entities\User;
+use Espo\ORM\EntityManager;
 
 /**
- * OIDC user provider that admits only members of a declared role group.
+ * OIDC user provider that admits only members of a declared role group and leaves an account the
+ * teams no role group grants.
  *
  * Config (written by files/php/seed/rbac.php):
+ *   oidcTeamsIds                     ids of the teams the role groups grant
  *   oidcGroupClaim                   name of the groups claim
  *   oidcUsernameClaim                name of the username claim
  *   infinitoOidcAllowedGroups        group paths whose members may sign in
@@ -27,6 +30,7 @@ class GroupUserProvider implements UserProvider
     public function __construct(
         private DefaultUserProvider $defaultUserProvider,
         private UserRepository $userRepository,
+        private EntityManager $entityManager,
         private Sync $sync,
         private Config $config,
         private AclCacheClearer $aclCacheClearer,
@@ -46,7 +50,7 @@ class GroupUserProvider implements UserProvider
             return null;
         }
 
-        $user = $this->defaultUserProvider->get($userInfo);
+        $user = $this->signIn($username, $userInfo);
 
         if ($user !== null && !$protected) {
             $isAdministrator = array_intersect($groups, $this->configList('infinitoOidcAdministratorGroups')) !== [];
@@ -61,6 +65,53 @@ class GroupUserProvider implements UserProvider
         $raw = $userInfo->get((string) $this->config->get('oidcUsernameClaim'));
 
         return is_string($raw) && $raw !== '' ? $this->sync->normalizeUsername($raw) : '';
+    }
+
+    private function signIn(string $username, UserInfo $userInfo): ?User
+    {
+        $ownTeams = $this->ownTeams($username === '' ? null : $this->userRepository->findByUsername($username));
+
+        return $ownTeams === []
+            ? $this->defaultUserProvider->get($userInfo)
+            : $this->signInKeepingTeams($userInfo, $ownTeams);
+    }
+
+    /**
+     * @return string[] ids of the account's teams that no role group grants
+     */
+    private function ownTeams(?User $user): array
+    {
+        if ($user === null) {
+            return [];
+        }
+
+        $user->loadLinkMultipleField('teams');
+
+        return array_values(array_diff($user->getLinkMultipleIdList('teams'), $this->configList('oidcTeamsIds')));
+    }
+
+    /**
+     * @param string[] $teams ids of the teams EspoCRM's own sign-in synchronisation takes away
+     */
+    private function signInKeepingTeams(UserInfo $userInfo, array $teams): ?User
+    {
+        $user = $this->entityManager->getTransactionManager()->run(function () use ($userInfo, $teams): ?User {
+            $user = $this->defaultUserProvider->get($userInfo);
+
+            if ($user !== null) {
+                $user->loadLinkMultipleField('teams');
+                $user->set('teamsIds', array_values(array_unique([...$user->getLinkMultipleIdList('teams'), ...$teams])));
+                $this->userRepository->save($user);
+            }
+
+            return $user;
+        });
+
+        if ($user !== null) {
+            $this->aclCacheClearer->clearForUser($user);
+        }
+
+        return $user;
     }
 
     private function demote(?User $user): void

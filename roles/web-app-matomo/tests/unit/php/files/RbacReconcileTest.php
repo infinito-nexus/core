@@ -396,21 +396,45 @@ final class RbacReconcileTest extends TestCase
         $this->assertSame("UNCHANGED\n", $stdout);
     }
 
-    public function testAnEmailHeldByAnotherAccountFailsTheMember(): void
+    public function testAnEmailHeldByAnotherAccountRefusesTheMemberWhileTheOthersConverge(): void
+    {
+        [$stdout, $stderr, $code, $after] = $this->runScript(
+            self::protectedLogins([]),
+            self::members(['view' => [self::member('carol'), self::member('dave')]]),
+            self::installation(['other' => ['email' => 'carol@example.org', 'superuser_access' => 0]], [], [])
+        );
+
+        $this->assertSame(0, $code, $stderr);
+        $this->assertSame('', $stderr);
+        $this->assertArrayNotHasKey('carol', $after['users']);
+        $this->assertSame('carol@example.org', $after['users']['other']['email']);
+        $this->assertSame([1 => 'view', 2 => 'view'], $after['access']['dave']);
+        $this->assertSame(
+            "CHANGED created dave\nCHANGED access view dave\n"
+            . "REFUSED carol its e-mail address belongs to the Matomo account other\n",
+            $stdout
+        );
+    }
+
+    public function testARefusedMemberWithAnAccountKeepsItsEmailAndGetsItsAccess(): void
     {
         [$stdout, $stderr, $code, $after] = $this->runScript(
             self::protectedLogins([]),
             self::members(['view' => [self::member('carol')]]),
-            self::installation(['other' => ['email' => 'carol@example.org', 'superuser_access' => 0]], [], [])
+            self::installation(
+                [
+                    'carol' => ['email' => 'old@example.org', 'superuser_access' => 0],
+                    'other' => ['email' => 'carol@example.org', 'superuser_access' => 0],
+                ],
+                ['carol' => [1 => 'view', 2 => 'view']],
+                []
+            )
         );
 
-        $this->assertSame(1, $code);
-        $this->assertStringContainsString(
-            '[FAIL] carol: the e-mail carol@example.org belongs to the Matomo account other',
-            $stderr
-        );
-        $this->assertArrayNotHasKey('carol', $after['users']);
-        $this->assertSame('', $stdout);
+        $this->assertSame(0, $code, $stderr);
+        $this->assertSame('old@example.org', $after['users']['carol']['email']);
+        $this->assertSame([1 => 'view', 2 => 'view'], $after['access']['carol']);
+        $this->assertSame("REFUSED carol its e-mail address belongs to the Matomo account other\n", $stdout);
     }
 
     public function testAnEmailHeldByAProtectedAccountSkipsTheMember(): void

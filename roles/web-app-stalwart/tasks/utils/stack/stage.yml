@@ -77,3 +77,9 @@
     mode: "0644"
   register: stalwart_clamav_conf
   when: STALWART_ANTIVIRUS_ENABLED | bool
+
+- name: "📦 Carry Roundcube's database onto its volume"
+  include_tasks: webmail_db.yml
+  when:
+    - IS_STACK_HOST | bool
+    - IS_COMPOSE_MODE

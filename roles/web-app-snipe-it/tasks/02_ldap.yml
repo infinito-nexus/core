@@ -26,6 +26,9 @@
   vars:
     forms_drift_current: "{{ {'ldap': snipe_it_ldap_stored.stdout | from_json} }}"
 
+- name: "🛡️ snipe-it: check the profile fields before the mapping is written"
+  include_tasks: utils/profile_guard.yml
+
 - name: "📌 snipe-it: write the managed LDAP settings that differ via Setting model"
   ansible.builtin.shell:
     cmd: >-

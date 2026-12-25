@@ -1,0 +1,57 @@
+---
+- name: "🔍 Read the image of the GitLab container"
+  ansible.builtin.shell:
+    cmd: "container inspect --type container --format '{% raw %}{{.Config.Image}}{% endraw %}' {{ GITLAB_WEBSERVICE_ADDRESS }}"
+  register: gitlab_container_image
+  changed_when: false
+  failed_when:
+    - gitlab_container_image.rc != 0
+    - gitlab_container_image.stderr is not search('no such (container|object)', ignorecase=true)
+  when: IS_COMPOSE_MODE | bool
+
+- name: "🔍 Read the image of the GitLab swarm service"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - inspect
+      - --format
+      - "{% raw %}{{.Spec.TaskTemplate.ContainerSpec.Image}}{% endraw %}"
+      - "{{ GITLAB_WEBSERVICE_SERVICE }}"
+  register: gitlab_service_image
+  changed_when: false
+  failed_when:
+    - gitlab_service_image.rc != 0
+    - gitlab_service_image.stderr is not search('no such service', ignorecase=true)
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  when: IS_SWARM_MODE | bool
+
+- name: "🛡️ Protect the data an older GitLab still rewrites"
+  vars:
+    gitlab_installed_image: "{{ gitlab_service_image if IS_SWARM_MODE | bool else gitlab_container_image }}"
+  when:
+    - gitlab_installed_image.rc == 0
+    - gitlab_installed_image.stdout | trim is not search('[:@]' ~ (GITLAB_VERSION | regex_escape) ~ '(@sha256:[0-9a-f]{64})?$')
+  block:
+    - name: "⬇️ Read the background migrations the installed GitLab has not finished"
+      database_query:
+        config: "{{ GITLAB_DATABASE }}"
+        query_file: "{{ [role_path, 'files/sql/select/unfinished-background-migrations.sql'] | path_join }}"
+        expect_rows: true
+      register: gitlab_unfinished_migrations
+      changed_when: false
+      run_once: "{{ IS_SWARM_MODE | bool }}"
+      failed_when:
+        - gitlab_unfinished_migrations.rc | default(1) != 0
+        - gitlab_unfinished_migrations.stderr | default('') is not search('relation "batched_background_migrations" does not exist')
+
+    - name: "🛑 Refuse to replace GitLab before it finished its background migrations"
+      ansible.builtin.fail:
+        msg: >-
+          The installed {{ gitlab_installed_image.stdout | trim }} still has to finish
+          {% for job, table, state in gitlab_unfinished_migrations.rows %}{{ job }} on {{ table }} ({{ state }}){{ ', ' if not loop.last else '' }}{% endfor %}
+          before {{ GITLAB_VERSION }} can migrate its database. Its containers are unchanged.
+          Open Admin > Monitoring > Background migrations, retry what failed, resume what is paused,
+          wait until the lists Queued, Finalizing and Failed are empty, then deploy again.
+      when: gitlab_unfinished_migrations.rows | length > 0

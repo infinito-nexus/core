@@ -8,9 +8,16 @@
     - "{{ STALWART_MIGRATE_DIR }}"
     - "{{ STALWART_MIGRATE_TARGET_CONFIG | dirname }}"
 
-- name: "📄 Render the 1.x target configuration for stalwart-migrate"
+- name: "📖 Read the store configuration the running Stalwart signs in with"
+  ansible.builtin.slurp: # nocheck: stack-host-consumer (the role includes its store guard on the stack host only)
+    src: "{{ STALWART_CONFIG_FILE }}"
+  register: stalwart_running_config
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+# Exception: a deploy with a new database password gives it to PostgreSQL only after this guard, so the target keeps the running one.
+- name: "📄 Write the 1.x target configuration for stalwart-migrate"
   stack_host_copy:
-    content: "{{ lookup('template', 'config.json.j2') | from_json | combine({'database': STALWART_MIGRATE_TARGET_DATABASE}) | to_nice_json }}\n"
+    content: "{{ stalwart_running_config.content | b64decode | from_json | combine({'database': STALWART_MIGRATE_TARGET_DATABASE}) | to_nice_json }}\n"
     dest: "{{ STALWART_MIGRATE_TARGET_CONFIG }}"
     mode: "0600"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

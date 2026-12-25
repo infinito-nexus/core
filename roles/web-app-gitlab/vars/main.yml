@@ -8,6 +8,9 @@ GITLAB_USER: "{{ lookup('users', 'git').username }}"
 GITLAB_UID: "{{ lookup('users', 'git').uid }}"
 GITLAB_GID: "{{ lookup('users', 'git').gid }}"
 
+GITLAB_VERSION: "{{ lookup('config', application_id, 'services.webservice.version') }}"
+GITLAB_DATABASE: "{{ lookup('database', application_id) }}"
+
 GITLAB_HOSTNAME: "{{ lookup('container_hostname', application_id) }}"
 GITLAB_TLS_ENABLED: "{{ lookup('tls', application_id, 'enabled') | bool }}"
 GITLAB_WEB_PORT: "{{ lookup('tls', application_id, 'ports.web') }}"
@@ -100,6 +103,8 @@ GITLAB_GITALY_SERVICE_NAME: "gitaly"
 GITLAB_SHELL_SERVICE_NAME: "shell"
 GITLAB_MIGRATIONS_SERVICE_NAME: "migrations"
 
+GITLAB_WEBSERVICE_ADDRESS: "{{ lookup('container_address', application_id, GITLAB_WEBSERVICE_SERVICE_NAME) }}"
+GITLAB_WEBSERVICE_SERVICE: "{{ lookup('container_service', application_id, GITLAB_WEBSERVICE_SERVICE_NAME) }}"
 GITLAB_WEBSERVICE_CONTAINER: "{{ lookup('config', application_id, 'services.webservice.name') }}"
 GITLAB_SIDEKIQ_CONTAINER: "{{ lookup('config', application_id, 'services.sidekiq.name') }}"
 GITLAB_WORKHORSE_CONTAINER: "{{ lookup('config', application_id, 'services.workhorse.name') }}"

@@ -12,3 +12,19 @@
         dest: "{{ [FLOWISE_BUILD_DIR, 'Dockerfile'] | path_join }}"
         mode: "0644"
         notify: []
+
+- name: "🛟 Carry the files inside the old container over into the volume"
+  ansible.builtin.script:
+    cmd: >-
+      {{ [role_path, 'files/shell/rescue_home.sh'] | path_join | quote }}
+      {{ DEPLOYMENT_MODE | quote }}
+      {{ FLOWISE_SERVICE | quote }}
+      {{ FLOWISE_DATA_DIR | quote }}
+      {{ FLOWISE_DATA_VOLUME | quote }}
+      node:node
+    executable: /bin/bash
+  environment:
+    CA_CONTAINER_ENABLED: "0"
+  register: flowise_home_rescue
+  changed_when: "'RESCUED' in flowise_home_rescue.stdout"
+  when: IS_STACK_HOST | bool

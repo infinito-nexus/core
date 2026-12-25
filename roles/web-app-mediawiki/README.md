@@ -53,6 +53,7 @@ The `mediawiki_extensions` volume holds the extensions bundled with the image ne
 - A volume without the record whose bundled `extension.json` files equal the image's, such as one Docker just seeded, only gets the record.
 - On any other difference, including a patch release, it replaces the volume content with the image's bundled extensions and records the new version. The addons are then missing from the volume, so the addon install fetches them again from the `REL<major>_<minor>` branch of the new version and runs composer for them, and `update.php` runs afterwards.
 - A record newer than the image stops the deploy and leaves the volume untouched.
+- `.infinito-mediawiki-updated` records the version whose `update.php` succeeded. Until it equals the image's version, every deploy runs `update.php` again, so a version change whose deploy stopped before or in the update is finished by the next one.
 
 ## AI editing assistant
 

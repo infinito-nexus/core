@@ -16,3 +16,8 @@
 - name: "📊 Report how many users got their email marked verified"
   ansible.builtin.debug:
     msg: "{{ kc_email_verified.stdout_lines | select('match', '^summary ') | list }}"
+
+- name: "⚠️ Name the inventory users Keycloak refuses"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/update/06_users/email/refused.yml"
+  vars:
+    kc_email_lines: "{{ kc_email_verified.stdout_lines }}"

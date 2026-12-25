@@ -109,7 +109,10 @@
           - -c
           - "{{ lookup('file', role_path ~ '/files/python/bind_sso_subjects.py') }}"
       environment:
-        BASEROW_SSO_DIRECTORY_USERS: "{{ keycloak_directory_users | to_json }}"
+        BASEROW_SSO_DIRECTORY_USERS: "{{ keycloak_directory_users[baserow_sso_first:baserow_sso_first + BASEROW_SSO_BIND_BATCH_SIZE] | to_json }}" # nocheck: task-environment-secret  baserow_sso_first is a position in the directory, no credential
+      loop: "{{ range(0, [keycloak_directory_users | length, 1] | max, BASEROW_SSO_BIND_BATCH_SIZE) | list }}"
+      loop_control:
+        loop_var: baserow_sso_first
       register: baserow_sso_subjects
       no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
       changed_when: "'BIND_STATE=changed' in baserow_sso_subjects.stdout"
@@ -118,5 +121,7 @@
 
     - name: "📋 Report the accounts left unbound"
       ansible.builtin.debug:
-        msg: "{{ baserow_sso_subjects.stdout_lines | select('match', '^skipped ') | list }}"
-      when: baserow_sso_subjects.stdout_lines | select('match', '^skipped ') | list | length > 0
+        msg: "{{ baserow_sso_unbound }}"
+      vars:
+        baserow_sso_unbound: "{{ baserow_sso_subjects.results | map(attribute='stdout_lines') | flatten | select('match', '^skipped ') | unique | list }}"
+      when: baserow_sso_unbound | length > 0

@@ -20,3 +20,12 @@
     rbac_sync_attributes: []
     rbac_sync_members_env:
       - { name: RBAC_MEMBERS, role: "*", field: "" }
+
+- name: "⚠️ List the Matomo members whose e-mail address another account holds"
+  ansible.builtin.debug:
+    msg: "{{ ['Give the Matomo account named at the end of each line another e-mail address and deploy again:'] + matomo_rbac_refusals }}"
+  vars:
+    matomo_rbac_refusals: "{{ rbac_sync_run.stdout_lines | select('search', '(?<![A-Z])REFUSED ') | list }}"
+  when:
+    - MATOMO_OIDC_ENABLED | bool
+    - matomo_rbac_refusals | length > 0
