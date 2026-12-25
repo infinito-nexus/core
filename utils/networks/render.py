@@ -390,7 +390,8 @@ def render_container_networks(
 
     Returns:
         The per-service ``networks:`` attachment, starting with a newline and
-        4-space indented by the caller, or ``""`` for none.
+        4-space indented by the caller, or ``""`` for none. ``networks:`` is
+        its last block, so a template may append further networks to it.
     """
     if node_local:
         deployment_mode = "compose"
@@ -418,17 +419,10 @@ def render_container_networks(
                         lines.append(f"  {host}: {{}}")
                         if networks[host]["topology"] != STREAM_RELAY:
                             reached.append(networks[host]["role"])
-        lines.extend(
-            ipv6_off_lines(
-                application_id,
-                reached,
-                deployment_mode,
-                subnet6_of,
-                lookup_config,
-                ipv6,
-            )
+        off = ipv6_off_lines(
+            application_id, reached, deployment_mode, subnet6_of, lookup_config, ipv6
         )
-        return "\n" + "\n".join(lines)
+        return "\n" + "\n".join([*off, *lines])
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )
@@ -487,9 +481,7 @@ def render_container_networks(
     if len(lines) == 1:
         return ""
 
-    lines.extend(
-        ipv6_off_lines(
-            application_id, joined, deployment_mode, subnet6_of, lookup_config, ipv6
-        )
+    off = ipv6_off_lines(
+        application_id, joined, deployment_mode, subnet6_of, lookup_config, ipv6
     )
-    return "\n" + "\n".join(lines)
+    return "\n" + "\n".join([*off, *lines])
