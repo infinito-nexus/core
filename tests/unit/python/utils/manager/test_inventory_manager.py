@@ -383,6 +383,32 @@ class TestInventoryManager(TestCase):
                 )
                 self.assertNotIn("sso_proxy_cookie_secret", creds)
 
+    def test_only_an_application_with_object_storage_gets_its_key(self):
+        for enabled in (True, False):
+            with self.subTest(enabled=enabled), tempfile.TemporaryDirectory() as tmpdir:
+                role_path = Path(tmpdir) / "role"
+                (role_path / "meta").mkdir(parents=True)
+                (role_path / "vars").mkdir()
+                (role_path / ROLE_FILE_VARS_MAIN).write_text(
+                    "application_id: app_test\n", encoding="utf-8"
+                )
+                (role_path / ROLE_FILE_META_SERVICES).write_text(
+                    f"seaweedfs:\n  enabled: {str(enabled).lower()}\n  shared: false\n",
+                    encoding="utf-8",
+                )
+                inventory_path = Path(tmpdir) / "inventory.yml"
+                inventory_path.write_text("{}", encoding="utf-8")
+                inventory = InventoryManager(
+                    role_path=role_path,
+                    inventory_path=inventory_path,
+                    vault_pw="dummy",
+                    overrides={},
+                ).apply_schema()
+                secrets = inventory["applications"]["app_test"]["secrets"]
+                self.assertEqual(
+                    "objstore_secret_key" in secrets.get("credentials", {}), enabled
+                )
+
     def test_non_plain_algorithm_encrypts_and_sets_vaultscalar(self):
         """
         For non-plain algorithms, apply_schema must generate a value (via ValueGenerator)
