@@ -1,0 +1,1 @@
+# nocheck: role-files-layout - a Drupal module. Drupal finds its classes and hooks only at these places below the module directory.

@@ -1,0 +1,4 @@
+---
+roles:
+  editor:
+    description: Editor in Drupal, maps onto the built-in `content_editor` role and may write and publish content.

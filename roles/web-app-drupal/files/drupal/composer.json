@@ -1,0 +1,51 @@
+{
+    "name": "infinito/drupal",
+    "description": "Drupal with the modules the platform needs",
+    "type": "project",
+    "repositories": [
+        {
+            "type": "composer",
+            "url": "https://packages.drupal.org/8"
+        }
+    ],
+    "require": {
+        "composer/installers": "2.4.0",
+        "drupal/core-composer-scaffold": "11.5.1",
+        "drupal/core-recommended": "11.5.1",
+        "drupal/olivero": "2.0.0",
+        "drupal/openid_connect": "1.7.0",
+        "drupal/redis": "1.11.0",
+        "drush/drush": "13.8.1"
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "drupal/core-composer-scaffold": true,
+            "symfony/runtime": true
+        },
+        "platform": {
+            "php": "8.4.1"
+        },
+        "sort-packages": true
+    },
+    "extra": {
+        "drupal-scaffold": {
+            "locations": {
+                "web-root": "web/"
+            }
+        },
+        "installer-paths": {
+            "web/core": [
+                "type:drupal-core"
+            ],
+            "web/modules/contrib/{$name}": [
+                "type:drupal-module"
+            ],
+            "web/themes/contrib/{$name}": [
+                "type:drupal-theme"
+            ]
+        }
+    }
+}

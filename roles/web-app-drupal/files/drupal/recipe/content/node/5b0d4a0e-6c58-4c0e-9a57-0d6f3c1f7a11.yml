@@ -1,0 +1,16 @@
+_meta:
+  version: '1.0'
+  entity_type: node
+  uuid: 5b0d4a0e-6c58-4c0e-9a57-0d6f3c1f7a11
+  bundle: page
+  default_langcode: en
+default:
+  uid:
+    - target_id: 1
+  status:
+    - value: true
+  title:
+    - value: Welcome
+  body:
+    - value: <p>This site is new. Its first pages will follow soon.</p>
+      format: basic_html

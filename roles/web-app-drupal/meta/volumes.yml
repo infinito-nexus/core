@@ -1,0 +1,30 @@
+---
+files:
+  type: volume
+  name: drupal_files
+  mounts:
+    - service: drupal
+      target: /opt/drupal/web/sites/default/files
+
+private:
+  type: volume
+  name: drupal_private
+  mounts:
+    - service: drupal
+      target: /opt/drupal/private
+
+php_upload:
+  type: config
+  source: "{{ [lookup('container', 'web-app-drupal', 'directories.instance'), 'php-upload.ini'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: drupal
+      target: /usr/local/etc/php/conf.d/uploads.ini
+
+php_hardening:
+  type: config
+  source: "{{ FILE_PHP_HARDENING_INI }}"
+  mode: "0444"
+  mounts:
+    - service: drupal
+      target: /usr/local/etc/php/conf.d/zz-infinito-hardening.ini

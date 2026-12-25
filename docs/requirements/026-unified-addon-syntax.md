@@ -57,6 +57,7 @@ Each row was a migration target and now states what its `meta/addons/` declares 
 | [web-app-mediawiki](../../roles/web-app-mediawiki/) | `extension` | 8 | 3 | `discourse`, `litellm`, `peertube`, `seaweedfs`, `sso`, `translate` |
 | [web-app-xwiki](../../roles/web-app-xwiki/) | `extension` | 3 | 0 | `ldap`, `litellm`, `sso` |
 | [web-app-joomla](../../roles/web-app-joomla/) | `plugin` | 1 | 0 | `sso` |
+| [web-app-drupal](../../roles/web-app-drupal/) | `module` | 3 | 2 | `sso` |
 | [web-app-matrix](../../roles/web-app-matrix/) | `addon`, `bridge`, `module` | 12 | 0 | `gitlab`, `jira`, `jitsi`, `litellm`, `n8n`, `prometheus` |
 | [web-app-discourse](../../roles/web-app-discourse/) | `plugin`, `theme` | 12 | 1 | `bigbluebutton`, `jitsi`, `ldap`, `litellm`, `mastodon`, `matrix`, `mattermost`, `prometheus`, `sso`, `translate` |
 | [web-app-pretix](../../roles/web-app-pretix/) | `plugin` | 1 | 0 | `sso` |

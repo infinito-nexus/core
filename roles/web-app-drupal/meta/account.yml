@@ -1,0 +1,6 @@
+---
+account_policy:
+  username_max_length: 60
+  username_pattern: "[A-Za-z0-9@+_.'-]+"
+  source: https://git.drupalcode.org/project/drupal/-/blob/11.5.1/core/modules/user/src/Plugin/Validation/Constraint/UserNameConstraintValidator.php#L33-L60
+  agent_reachable: true

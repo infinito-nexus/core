@@ -1,0 +1,32 @@
+---
+- name: "📄 Render the PHP limits of {{ application_id }}"
+  stack_host_template:
+    src: php-upload.ini.j2
+    dest: "{{ DRUPAL_UPLOAD_CONFIG }}"
+    mode: "0644"
+  notify: compose-up
+
+- name: "📦 Stage the image sources of {{ application_id }}"
+  stack_host_copy:
+    src: "{{ item }}/"
+    dest: "{{ [lookup('container', application_id, 'directories.instance'), item] | path_join }}/"
+    mode: "0644"
+    directory_mode: "0755"
+  loop:
+    - drupal
+    - php
+    - shell
+  notify:
+    - compose-build
+    - compose-up
+
+- name: "⬆️ Update the database of {{ application_id }} before a new image takes over"
+  include_tasks: 01_update.yml
+  when: IS_STACK_HOST | bool
+
+- name: "🚿 Build and start {{ application_id }}"
+  meta: flush_handlers
+
+- name: "👔 Converge the site of {{ application_id }}"
+  include_tasks: 02_manager_ops.yml
+  when: IS_STACK_HOST | bool

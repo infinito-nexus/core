@@ -1,0 +1,55 @@
+---
+- name: "📁 Create the directory for the database dump of {{ application_id }}"
+  ansible.builtin.file:
+    path: "{{ DRUPAL_UPDATE_DIR }}"
+    state: directory
+    owner: "{{ DRUPAL_WEB_UID }}"
+    mode: "0700"
+
+- name: "🔍 Look for a dump that an unfinished update of {{ application_id }} has left"
+  ansible.builtin.stat:
+    path: "{{ DRUPAL_UPDATE_DUMP }}"
+  register: drupal_left_dump
+
+- name: "🛑 Keep {{ application_id }} as it is while its old database waits in a dump"
+  ansible.builtin.fail:
+    msg: >-
+      {{ DRUPAL_UPDATE_DUMP }} holds the database from before an update that did not end.
+      Bring it back with infinito-drupal restore, or delete it. The README of {{ application_id }} names the steps.
+  when: drupal_left_dump.stat.exists
+
+- name: "🔍 Read the image the site of {{ application_id }} runs"
+  ansible.builtin.command: >- # nocheck: container-exec-resolver - compose keeps the name of a stopped container, and swarm reads the service instead
+    {% if IS_COMPOSE_MODE | bool %}container inspect --type container --format {{ '{{.Config.Image}}' }}
+    {% else %}container service inspect --format {{ '{{.Spec.TaskTemplate.ContainerSpec.Image}}' }}
+    {% endif %}{{ DRUPAL_SERVICE | quote }}
+  register: drupal_site_image
+  changed_when: false
+  failed_when: drupal_site_image.rc != 0 and 'no such' not in drupal_site_image.stderr | lower
+
+- name: "⚖️ Compare the database of {{ application_id }} with the new image"
+  when: IS_COMPOSE_MODE | bool or drupal_site_image.rc == 0
+  block:
+    - name: "🔨 Build the image that replaces the one of {{ application_id }}"
+      ansible.builtin.command: compose build drupal
+      args:
+        chdir: "{{ lookup('container', application_id, 'directories.instance') }}" # nocheck: compose-chdir-in-task - the image is built from the rendered compose file in both modes
+      register: drupal_build
+      changed_when: true
+      timeout: "{{ lookup('timeout', 3600) | int }}"
+      retries: 3
+      delay: 30
+      until: drupal_build is succeeded
+      when: drupal_site_image.stdout | trim != DRUPAL_IMAGE
+      notify:
+        - compose-build
+        - compose-up
+
+    - name: "❓ Ask whether the database of {{ application_id }} needs updates"
+      include_tasks: "{{ role_path }}/tasks/update/{{ DEPLOYMENT_MODE }}.yml"
+      vars:
+        drupal_command: "pending {{ DRUPAL_UPDATE_MOUNT }}"
+
+    - name: "⬆️ Update the database of {{ application_id }}"
+      include_tasks: update/main.yml
+      when: drupal_answer.stdout_lines | last == 'pending'

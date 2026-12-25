@@ -1,0 +1,12 @@
+---
+account:
+  path: /user/
+  fields:
+    administrator:
+      source: rbac.administrator
+      mode: enforced
+      selector: "#edit-roles-administrator[data-infinito-sso-locked]"
+    editor:
+      source: rbac.editor
+      mode: enforced
+      selector: "#edit-roles-content-editor[data-infinito-sso-locked]"

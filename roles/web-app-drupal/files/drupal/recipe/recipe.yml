@@ -1,0 +1,38 @@
+name: Infinito.Nexus site
+description: Drupal's Standard site with basic pages, the Olivero theme and a home page.
+type: Site
+recipes:
+  - core/recipes/standard
+  - core/recipes/page_content_type
+install:
+  - olivero
+config:
+  import:
+    olivero:
+      - block.block.olivero_account_menu
+      - block.block.olivero_breadcrumbs
+      - block.block.olivero_content
+      - block.block.olivero_main_menu
+      - block.block.olivero_messages
+      - block.block.olivero_page_title
+      - block.block.olivero_primary_admin_actions
+      - block.block.olivero_primary_local_tasks
+      - block.block.olivero_secondary_local_tasks
+      - block.block.olivero_site_branding
+  actions:
+    system.site:
+      simpleConfigUpdate:
+        page.front: /node/1
+    system.theme:
+      simpleConfigUpdate:
+        default: olivero
+    user.role.content_editor:
+      grantPermissions:
+        - administer node published status
+        - administer url aliases
+        - create url aliases
+      grantPermissionsForEachNodeType:
+        - create %bundle content
+        - delete %bundle revisions
+        - delete own %bundle content
+        - edit any %bundle content
