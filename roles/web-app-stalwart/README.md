@@ -77,6 +77,12 @@ delegates **interactive** authentication to Keycloak:
   Stalwart scopes access to mail, contacts, calendars and files
   (`STALWART_OIDC_TOKEN_VALIDATION`). Tokens of the `stalwart-webui` client get
   full access, because the WebUI Application names it as its `oauthClientId`.
+- Stalwart asks for Keycloak only during the first 30 seconds after its start.
+  When Keycloak comes up later, for example after a reboot, Stalwart keeps its
+  own sign-in page and refuses every Keycloak token. The container's health check
+  ([`files/shell/healthcheck.sh`](files/shell/healthcheck.sh)) notices this and
+  makes Stalwart read its settings again as soon as Keycloak answers. Mail keeps
+  flowing meanwhile and nothing restarts.
 
 **Design constraint (validated against the live JMAP schema):** Stalwart's
 authentication directory is *Internal XOR one external directory* — there is no
@@ -108,6 +114,20 @@ credentials it holds.
 With SSO disabled the role uses the Internal directory and the bot's derived
 account password.
 
+### First sign-in
+
+At a first sign-in Stalwart creates the account and every group of the token that it does not hold yet.
+The WebUI sends several requests at once, and a browser can hang up in the middle.
+Stalwart can then remember an address as unknown although it has just been created, and refuse the account.
+With SSO enabled the role limits this in two ways (`tasks/06_oidc.yml`):
+
+- It creates the role groups that the inventory grants its accounts (`STALWART_ROLE_GROUPS`), so their first sign-in normally has no address to create.
+- It lets Stalwart forget an unknown address within about a second (`STALWART_CACHE_SETTINGS`).
+  Everybody else, whose account or group Stalwart creates at the first sign-in, may see the login page once more and signs in again.
+
+The same setting covers unknown domains, missing DNS records and links or pictures the spam filter could not fetch, so Stalwart asks for them again after about a second.
+Groups and setting stay in Stalwart when SSO is turned off.
+
 ### Login methods
 
 `services.stalwart.login.method` declares `sso`, `native` and `2fa`:
@@ -115,7 +135,7 @@ account password.
 - `sso` gates `STALWART_SSO_ENABLED` together with `services.sso.enabled`, so it decides whether the authentication singleton points at the Keycloak OIDC directory (`tasks/06_oidc.yml`) and whether Roundcube logs in over OAuth (`templates/roundcube-oauth.inc.php.j2`). Turning it off on a server that already uses the OIDC directory does not point the singleton back at the Internal directory.
 - `native` is the Internal directory password. Under SSO it only steers Roundcube: `oauth_login_redirect` sends the sign-in straight to Keycloak while `native` is off and shows the password form next to the SSO button while it is on. Without SSO the Internal directory is the only sign-in, so the stack guard [`tasks/utils/stack/guard.yml`](tasks/utils/stack/guard.yml) refuses `native: false` there.
 - `2fa` is the TOTP second factor accounts enrol in the WebUI Account Manager. Stalwart offers it only under the Internal directory and has no server switch for it, so the stack guard refuses a value that differs from "SSO off". Stalwart cannot require the second factor either, so `login.method.2fa.enforced` only offers it here.
-- **Break-glass:** the recovery admin `STALWART_ADMIN_USER` always signs in through Stalwart's own form at `/account/login`, with and without SSO; `files/playwright/test-login-native.js` proves it in every mode.
+- **Break-glass:** the recovery admin `STALWART_ADMIN_USER` always signs in through Stalwart's own form at `/account/login`, with and without SSO; `tests/e2e/playwright/test-login-native.js` proves it in every mode.
 
 ## WebUI sign-in
 
@@ -262,7 +282,7 @@ The source's folders merge into the target's folders under the same Message-ID d
 
 Not migrated: CalDAV/CardDAV data, Mailu's own forward and autoreply settings (declare forwards in the inventory) and Mailu's fetchmail jobs. Stalwart v0.16 has no fetcher for external IMAP or POP3 accounts; replace such a job with forwarding at the external provider.
 
-The cutover is covered end to end by [`files/test/test.sh`](files/test/test.sh), which runs as this role's CLI test whenever `web-app-mailu` is co-deployed in compose. The whole scenario runs inside the deployed host and needs nothing from the environment around it: it stores mail in both directions in the legacy Mailu, seeds a mailbox that is no inventory user (with a subfolder, flags, a fixed internal date and an active Sieve script), a mailbox in a domain Stalwart does not serve and, in matrix **variant 1**, a mapped mailbox, runs [`files/python/migrate_from_mailu.py`](files/python/migrate_from_mailu.py) with the argv a real cutover uses, and asserts over IMAP and JMAP that everything arrived where it belongs, that the Sieve script files new mail, that the foreign domain was not created and that a second run imports nothing. No redeploy is involved; the cutover is a docker-level data move.
+The cutover is covered end to end by [`tests/e2e/cli/test.sh`](tests/e2e/cli/test.sh), which runs as this role's CLI test whenever `web-app-mailu` is co-deployed in compose. The whole scenario runs inside the deployed host and needs nothing from the environment around it: it stores mail in both directions in the legacy Mailu, seeds a mailbox that is no inventory user (with a subfolder, flags, a fixed internal date and an active Sieve script), a mailbox in a domain Stalwart does not serve and, in matrix **variant 1**, a mapped mailbox, runs [`files/python/migrate_from_mailu.py`](files/python/migrate_from_mailu.py) with the argv a real cutover uses, and asserts over IMAP and JMAP that everything arrived where it belongs, that the Sieve script files new mail, that the foreign domain was not created and that a second run imports nothing. No redeploy is involved; the cutover is a docker-level data move.
 
 ## Aliases and Forwards
 
@@ -290,7 +310,7 @@ applications:
 - A forward keeps the message in the account and sends a copy to every destination. The role writes the Sieve script `infinito-forward` (`redirect :copy`) into the account and activates it; a user script that was active is chained through `include`, so personal filters keep working. Removing a forward from the inventory leaves the script in place; delete `infinito-forward` in the account's filter settings to stop it. The role raises the user-script limits `maxRedirects` and `maxOutMessages` to the widest forward and reloads the settings; under SSO the restart of [`tasks/11_oidc_restart.yml`](tasks/11_oidc_restart.yml) applies them instead, because a reload opens the OIDC issuer and Keycloak deploys after Stalwart.
 - Every user the role provisions an account for forwards the same way when its `forward` in the [users](../../docs/contributing/artefact/files/plugins/lookup/users.md) names another user: the account `<username>@<mail domain>` keeps its mail and the `email` of the named user receives a copy. The named user MUST carry a `mailbox` account, otherwise the deploy fails. A forward declared under `services.stalwart.forwards` for the same account adds its destinations. The platform administrator forwards to the administrator, so the system mail addressed to `platformadmin` reaches the administrator's mailbox.
 
-[`files/test/test.sh`](files/test/test.sh) sends through every declared alias, catch-all and forward, and waits until each destination inside the mail domain holds its copy. The forwards, those of the users included, are sent through only in the rounds that deploy Stalwart as a primary app. A transport error while sending or polling counts as not yet, within the same poll budget. An alias destination outside it counts once Stalwart queued the copy or the bounce naming it and the subject reaches the sender, which proves Stalwart expanded the alias and attempted the delivery. A forward destination outside it counts once the account's active Sieve script redirects a copy to it, because Stalwart sends no bounce for a message a Sieve script generated. Matrix **variant 1** declares one of each.
+[`tests/e2e/cli/test.sh`](tests/e2e/cli/test.sh) sends through every declared alias, catch-all and forward, and waits until each destination inside the mail domain holds its copy. The forwards, those of the users included, are sent through only in the rounds that deploy Stalwart as a primary app. A transport error while sending or polling counts as not yet, within the same poll budget. An alias destination outside it counts once Stalwart queued the copy or the bounce naming it and the subject reaches the sender, which proves Stalwart expanded the alias and attempted the delivery. A forward destination outside it counts once the account's active Sieve script redirects a copy to it, because Stalwart sends no bounce for a message a Sieve script generated. Matrix **variant 1** declares one of each.
 
 ### Alias domains
 
@@ -327,12 +347,13 @@ A deploy without the marker reads the store:
 
 Migrate the store with [`stalwart-migrate`](https://github.com/stalwartlabs/stalwart-migrate) into a new database and swap it in under the role's database name. That name is fixed to `stalwart` ([`plugins/lookup/database.py`](../../plugins/lookup/database.py) derives it from the entity name), so the migration targets a second database that later takes over the name.
 
-A deploy whose store guard finds a 0.16 store migrates it on its own ([`tasks/store_guard/migrate.yml`](tasks/store_guard/migrate.yml)): it stages `migrate-v016/migrate.sh` in the role's instance directory (`STALWART_MIGRATE_SCRIPT`, a copy of [`files/shell/migrate_v016.sh`](files/shell/migrate_v016.sh)), the values it reads in `migrate.env` ([`templates/migrate.env.j2`](templates/migrate.env.j2)) and the target configuration, runs the phases below from `upgrade` to `final`, reads the store layout again and deploys Stalwart 1.x on the migrated store. Mail is down from the stop in `final` until the deploy starts 1.x. A failing phase stops the deploy with the 0.16 store and server back in place. The deploy runs the script as an async job and polls it every `STALWART_MIGRATE_ASYNC_POLL` seconds, so a dropped SSH connection does not end the deploy; after `STALWART_MIGRATE_ASYNC_TIME` seconds (6 h, scaled by `TIMEOUT_FACTOR`) Ansible kills the script and fails the deploy, while a `stalwart-migrate` container it started keeps running and Stalwart stays stopped when the kill hits `final`. Every phase but `status` and `report` takes `migrate-v016/migrate.lock` and stops at once while another run holds it or a `stalwart-migrate` container still runs. The phases also run by hand, as root:
+A deploy whose store guard finds a 0.16 store migrates it on its own ([`tasks/store_guard/migrate.yml`](tasks/store_guard/migrate.yml)): it stages `migrate-v016/migrate.sh` in the role's instance directory (`STALWART_MIGRATE_SCRIPT`, a copy of [`files/shell/migrate_v016.sh`](files/shell/migrate_v016.sh)), the values it reads in `migrate.env` ([`templates/migrate.env.j2`](templates/migrate.env.j2)) and the target configuration, runs the phases below from `upgrade` to `final`, reads the store layout again and deploys Stalwart 1.x on the migrated store. Mail is down from the stop in `final` until the deploy starts 1.x. A failing phase stops the deploy with the 0.16 store and server back in place. The deploy runs the script as an async job and polls it every `STALWART_MIGRATE_ASYNC_POLL` seconds, so a dropped SSH connection does not end the deploy; after `STALWART_MIGRATE_ASYNC_TIME` seconds (6 h, scaled by `TIMEOUT_FACTOR`) Ansible kills the script and fails the deploy, while a `stalwart-migrate` container it started keeps running and Stalwart stays stopped when the kill hits `final`. Every phase but `tool`, `status` and `report` takes `migrate-v016/migrate.lock` and stops at once while another run holds it or a `stalwart-migrate` container still runs. The phases also run by hand, as root:
 
 | Phase | Steps below |
 |---|---|
-| `upgrade` | 1: pulls the floating tag of the source series the `stalwart_migrate` image names in its `--help` banner (`v0.16`, the last 0.16 release) and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
-| `check` | 1: the running Stalwart must be that exact image and the role's `version` must belong to the banner's target series; plus the guard's own conditions: 0.16 store, no swap yet, no marker |
+| `tool` | the `--help` banner of the `stalwart_migrate` image must name `v0.16` as a source and the major version the role deploys as the target; `upgrade` and `check` start with this phase |
+| `upgrade` | 1: pulls the floating tag `v0.16`, the last 0.16 release, and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
+| `check` | 1: the running Stalwart must be that exact image; plus the guard's own conditions: 0.16 store, no swap yet, no marker |
 | `backup` | 2, the database dump only |
 | `target` | 3 |
 | `prepare` | 5, interactive on a terminal; without one it accepts the recommended answer of every question `stalwart-migrate` marks as not answered in `migrate-v016/state/answers.toml` |
@@ -342,9 +363,14 @@ A deploy whose store guard finds a 0.16 store migrates it on its own ([`tasks/st
 | `report` | the `error` and `verify` rows of `stalwart-migrate report`; `final` prints them itself when it fails |
 | `all` | `upgrade` to `final` in order |
 
-Then deploy again (step 8). The steps by hand:
+Then deploy again (step 8).
 
-1. Make sure the server runs Stalwart `v0.16.27`; `stalwart-migrate` reads no other release. Upgrade an older 0.16 server with the previous revision of this role first.
+In the rounds that deploy Stalwart as a primary app, the role's CLI test runs the `tool` phase against the pinned `stalwart_migrate` image ([`tests/e2e/cli/verify/tool.sh`](tests/e2e/cli/verify/tool.sh)), with or without a 0.16 store on the host.
+A tool release whose banner no longer names `v0.16` or the deployed major version therefore fails in CI.
+
+The steps by hand:
+
+1. Make sure the server runs Stalwart `v0.16.27`; `stalwart-migrate` reads no other 0.16 release. Upgrade an older 0.16 server with the previous revision of this role first.
 2. Back up the database `stalwart` (for example `pg_dump -Fc -d stalwart -f stalwart-v016.dump`) and the role's volumes.
 3. As a PostgreSQL superuser, create the empty target database, owned by the role's database user:
 
@@ -353,14 +379,14 @@ Then deploy again (step 8). The steps by hand:
    ```
 
 4. Copy the rendered `config.json` (`STALWART_CONFIG_FILE`, `etc/config.json` in the role's volumes directory) into a new directory and set its `"database"` to `"stalwart_v1"`. This file is the `--target`.
-5. Answer the conversion questions and copy the data while 0.16 keeps serving. Run the tool on the network the `stalwart` container reaches its database on (`docker inspect stalwart`), so the hosts in both files resolve:
+5. Answer the conversion questions and copy the data while 0.16 keeps serving. Run the tool in the release that `services.stalwart_migrate.version` pins ([`meta/services.yml`](meta/services.yml)), on the network the `stalwart` container reaches its database on (`docker inspect stalwart`), so the hosts in both files resolve:
 
    ```sh
    docker run --rm -it --network <stalwart-network> \
      -v <volumes-dir>/etc:/etc/stalwart:ro \
      -v <target-dir>:/etc/stalwart-v1 \
      -v <state-dir>:/var/lib/stalwart-migrate \
-     stalwartlabs/stalwart-migrate:1.0.4 prepare \
+     stalwartlabs/stalwart-migrate:<version> prepare \
        --source /etc/stalwart/config.json \
        --state /var/lib/stalwart-migrate
    ```
@@ -382,8 +408,8 @@ Then deploy again (step 8). The steps by hand:
 A failed `final` swaps nothing: Stalwart 0.16 serves the database `stalwart` again, and `stalwart_v1` and `migrate-v016/state` hold the unfinished copy. `stalwart-migrate rollback` does not apply, it copies a 1.x store back into a new 0.16 store. Every deploy of this role runs `all` again while the store is 0.16, so keep the role out of deploys until the rows are understood.
 
 1. Read the rows that `final` printed above its error in the deploy log, or run `migrate.sh report`. Each row names the run, the account id, the object type and id, and the kind of difference.
-2. `stalwart-migrate` 1.0.0 to 1.0.3 report differences where none exist: email `keywords` holding a `\` system flag, contact card `vcard` with extra vCard 3.0 `N` or `ADR` components, and certificate or IP ban settings that the 1.x start inside the tool refreshes or expires. These releases also skip accounts that have no change counter. When the rows are only of these kinds and the state was written by such a release, start over with the pinned release: as a PostgreSQL superuser run `DROP DATABASE stalwart_v1;`, move `migrate-v016/state` aside and deploy again.
-3. Any other row, such as an object missing in the target, `blob`, `script`, a quota, changelog or counter row, or `account is not up to date`, is a real difference. Keep 0.16 serving, fix its cause, then run `final` again with the same state.
+2. When `stalwart-migrate` 1.1.0 or earlier wrote the copy, start over whatever the rows say: the pinned release does not continue it, and `sync` stops with `the target was written by stalwart-migrate 1.1.0 or earlier`. As a PostgreSQL superuser run `DROP DATABASE stalwart_v1;`, move `migrate-v016/state` aside and deploy again.
+3. A row of the pinned release, such as an object missing in the target, `blob`, `script`, a quota, changelog or counter row, or `account is not up to date`, is a real difference. Keep 0.16 serving, fix its cause, then run `final` again with the same state.
 
 ### Restore and redeploy
 

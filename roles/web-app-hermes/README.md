@@ -65,6 +65,8 @@ The Playwright tests that need the dashboard run only while `WEBUI_SERVICE_ENABL
 
 Read the password from the inventory at `applications.web-app-hermes.secrets.credentials.webui_password`. The platform administrator password is not part of the agent container environment.
 
+The dashboard accepts a change only from a page of its own address. The role sets no fixed public URL: the dashboard reads its address from the forwarded headers of the proxy, so changes work on the clearnet and on the onion address of a node.
+
 ### Configuration
 
 `/opt/data/config.yaml` is rendered by the deploy, mounted at `/opt/seed/config.yaml` and copied onto the data volume by `/etc/cont-init.d/02-reconcile-matrix-env` before the gateway starts, so the gateway and the dashboard can write it. The copy runs on every start, so a setting changed in the dashboard lasts until the next deploy. Change the inventory to persist one.

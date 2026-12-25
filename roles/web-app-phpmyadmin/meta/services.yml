@@ -38,11 +38,12 @@ phpmyadmin:
   name: phpmyadmin
   image: phpmyadmin
   custom: true
-  phpredis_version: 6.3.0
+  phpredis_version: 6.4.0
   update:
     - key: phpredis_version
-      type: git_tags
-      repository: https://github.com/phpredis/phpredis.git
+      type: http_regex
+      url: https://pecl.php.net/rest/r/redis/allreleases.xml
+      pattern: "<v>([0-9.]+)</v><s>stable</s>"
   min_storage: 422MB
   autologin: false
   ports:

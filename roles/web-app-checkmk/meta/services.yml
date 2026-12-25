@@ -78,6 +78,7 @@ checkmk:
       enabled: true
   # nocheck: default-placement-manager  stateful OMD site is node-local (OMD fcntl locks return EBADF on NFS); pin so the task never leaves the node holding its data
   placement: manager
+  update_order: stop-first
   # nocheck: single-replica
   replicas: 1
   cpus: 2.0

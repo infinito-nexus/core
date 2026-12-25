@@ -19,7 +19,7 @@ logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
   shared: "{{ 'web-svc-logout' in group_names }}"
-# nocheck: playwright-service-flag  dashboard-tile reachability is owned by web-app-dashboard/files/playwright/playwright.spec.js, not consumer roles.
+# nocheck: playwright-service-flag  dashboard-tile reachability is owned by web-app-dashboard/tests/e2e/playwright/playwright.spec.js, not consumer roles.
 dashboard:
   bond: 1
   enabled: "{{ 'web-app-dashboard' in group_names }}"
@@ -72,11 +72,11 @@ wazuh:
     analyst_group: "/{{ lookup('rbac_group_path', application_id='web-app-wazuh', role='security-analyst') }}"
     readonly_group: "/{{ lookup('rbac_group_path', application_id='web-app-wazuh', role='readonly-auditor') }}"
   ui:
-    default_route: /app/home
+    default_route: /app/wz-home
     # nocheck: literal-protocol-lookup  the internal Wazuh manager API on the Docker network serves https only, whatever TLS posture the stack runs
     api_url: "https://{{ lookup('config', 'web-app-wazuh', 'services.manager.name') }}"
     api_port: "{{ lookup('config', 'web-app-wazuh', 'services.manager.ports.internal.api') }}"
-    api_username: "{{ lookup('users', 'wazuh-wui').username }}"
+    api_username: wazuh-internal-client
 certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"
@@ -87,7 +87,7 @@ certs_generator:
   pids_limit: 128
 manager:
   image: wazuh/wazuh-manager
-  version: "4.14.11"
+  version: "5.0.0"
   name: wazuh.manager
   # nocheck: min-storage-headroom  Reason: budgets room for wazuh-manager's own operational data (var-ossec logs, alerts, agent queue/state) to grow well beyond the base image over the service's lifetime, not just the image itself.
   min_storage: 10GB
@@ -102,6 +102,7 @@ manager:
     internal:
       agent_events: 1514
       agent_registration: 1515
+      agent_https: 1517
       api: 55000
 indexer:
   healthcheck:
@@ -117,7 +118,7 @@ indexer:
     # nocheck: healthcheck-timing-override  covers the indexer's real boot without waiting out the curl flavor's 10m default, which would otherwise stall manager/dashboard's startup order far longer than the indexer actually needs.
     start_period: 90s
   image: wazuh/wazuh-indexer
-  version: "4.14.11"
+  version: "5.0.0"
   name: wazuh.indexer
   # nocheck: min-storage-headroom  Reason: budgets room for the OpenSearch index data (security events/alerts Wazuh continuously ingests) to grow well beyond the base image over the service's lifetime, not just the image itself.
   min_storage: 20GB
@@ -134,8 +135,10 @@ indexer:
     local:
       http: 8102
 console:
+  healthcheck:
+    flavor: http_status
   image: wazuh/wazuh-dashboard
-  version: "4.14.11"
+  version: "5.0.0"
   name: wazuh.dashboard
   # nocheck: min-storage-headroom  Reason: budgets room for the dashboard's own runtime state (OpenSearch Dashboards bundle/build cache rebuilt on first boot, plus exported reports and saved-object data) to grow beyond the base image, not just the image itself.
   min_storage: 2GB

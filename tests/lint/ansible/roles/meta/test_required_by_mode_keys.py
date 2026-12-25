@@ -12,8 +12,7 @@ mode: a role the playbook only includes in a test runtime must not be demanded
 of a production deploy.
 
 Mirror to both modes to preserve the previous (mode-agnostic) behavior; declare
-a single mode only when the role genuinely applies to that mode (e.g.
-sys-ctl-rpr-container-soft repairs compose compositions and is compose-only).
+a single mode only when the role genuinely applies to that mode.
 """
 
 from __future__ import annotations

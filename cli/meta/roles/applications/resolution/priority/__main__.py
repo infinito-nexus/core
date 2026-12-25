@@ -19,33 +19,30 @@ def seed_roles(changed_paths: list[str], roles_dir: Path) -> set[str]:
         roles_dir: the ``roles/`` directory of the checkout.
 
     Returns:
-        roles a path seeds: ``roles/<role>/...`` and ``tests/**/roles/<role>/...``
-        where ``roles/<role>`` exists; other paths seed nothing.
+        roles a path seeds: ``roles/<role>/...`` where ``roles/<role>`` exists;
+        other paths seed nothing.
     """
     seeds: set[str] = set()
     for path in changed_paths:
         parts = path.split("/")
-        if parts[0] == "roles" and len(parts) > 2:
-            role = parts[1]
-        elif parts[0] == "tests" and "roles" in parts[1:-1]:
-            role = parts[parts.index("roles", 1) + 1]
-            if role == parts[-1]:
-                continue
-        else:
+        if parts[0] != "roles" or len(parts) < 3:
             continue
+        role = parts[1]
         if role and (roles_dir / role).is_dir():
             seeds.add(role)
     return seeds
 
 
 def priority_roles(
-    changed_paths: list[str], new_roles: list[str], roles_dir: Path
+    changed_paths: list[str], new_roles: list[str], roles_dir: Path, listed: set[str]
 ) -> list[str]:
     """
     Args:
         changed_paths: repository-relative paths changed by the diff.
         new_roles: application roles new on the branch.
         roles_dir: the ``roles/`` directory of the checkout.
+        listed: the only roles the run may deploy; empty when it may deploy
+            every role.
 
     Returns:
         sorted application roles that changed or are new; only the new roles
@@ -56,10 +53,12 @@ def priority_roles(
         for role in seed_roles(changed_paths, roles_dir)
         if declares_application_id(roles_dir / role)
     }
-    union = changed_apps | set(new_roles)
-    if len(union) > PRIORITY_CAP:
-        return sorted(new_roles)
-    return sorted(union)
+    new = set(new_roles)
+    if listed:
+        new &= listed
+        changed_apps &= listed
+    union = changed_apps | new
+    return sorted(new if len(union) > PRIORITY_CAP else union)
 
 
 def changed_paths_against(ref: str) -> list[str] | None:
@@ -92,24 +91,33 @@ def changed_paths_against(ref: str) -> list[str] | None:
 def main(argv: list[str]) -> int:
     """
     Args:
-        argv: ``[ref]``, the baseline ref such as ``origin/main``.
+        argv: ``[ref, listed]``, the baseline ref such as ``origin/main`` and
+            the space-separated roles the run may deploy, empty for every role.
 
     Returns:
-        exit code; the priority line goes to stdout, empty when the baseline
-        is unavailable.
+        exit code; the priority line goes to stdout, with only the new roles
+        when the branch shares no commit with the baseline.
     """
-    if len(argv) != 1:
-        print("usage: priority_roles <ref>", file=sys.stderr)
+    if len(argv) != 2:
+        print("usage: priority_roles <ref> <listed roles>", file=sys.stderr)
         return 2
-    ref = argv[0]
+    ref, listed = argv
     paths = changed_paths_against(ref)
     if paths is None:
-        print()
-        return 0
+        print(
+            f"priority_roles: no diff against {ref}; only new roles lead",
+            file=sys.stderr,
+        )
+        paths = []
     roles_dir = Path("roles")
     print(
         " ".join(
-            priority_roles(paths, new_application_roles(roles_dir, ref), roles_dir)
+            priority_roles(
+                paths,
+                new_application_roles(roles_dir, ref),
+                roles_dir,
+                set(listed.split()),
+            )
         )
     )
     return 0

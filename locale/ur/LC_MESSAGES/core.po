@@ -38,6 +38,10 @@ msgctxt "menu:Artificial Intelligence:description"
 msgid "AI tools and frameworks for running, managing, and experimenting with models."
 msgstr "اے آئی اے کے آلات اور فریم ورک کے ذریعے ماڈلوں کے ساتھ تجربات کیے۔"
 
+msgctxt "role:web-app-presenton:description"
+msgid "AI writer of presentations that turns a few sentences into slides to edit and download as PowerPoint or PDF"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-gnt-cursor:description"
 msgid "AI-first code editor installed on the workstation, whose endpoint override stays an operator step"
@@ -381,6 +385,10 @@ msgctxt "rbac:web-app-openproject:user:description"
 msgid "Can sign in to OpenProject and work in the projects they are a member of"
 msgstr ""
 
+msgctxt "rbac:web-app-presenton:user:description"
+msgid "Can sign in to Presenton and work on their own presentations, without administration"
+msgstr ""
+
 msgctxt "rbac:web-app-semaphore:user:description"
 msgid "Can sign in to Semaphore through LDAP and work in the projects they are a member of"
 msgstr ""
@@ -395,6 +403,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-homeassistant:user:description"
 msgid "Can sign in to the hub through the directory and use it without administrator rights"
+msgstr ""
+
+msgctxt "rbac:web-app-jellyfin:native-app-user:description"
+msgid "Can sign in to the native Jellyfin apps with the directory password while services.jellyfin.native_apps.enabled is on beside single sign-on"
 msgstr ""
 
 msgctxt "rbac:web-app-wordpress:author:description"
@@ -730,6 +742,10 @@ msgctxt "category:sys.dns:description"
 msgid "DNS providers, records, and rDNS management (Cloudflare, Hetzner, etc.)."
 msgstr "DNS فراہم کنندہ، ریکارڈ اور RDNS انتظامیہ ہیں۔ (کلاؤڈفلاور، ہیٹزنگر، وغیرہ۔). ."
 
+msgctxt "role:web-app-pihole:description"
+msgid "DNS sinkhole for blocking ads and trackers, with a web admin dashboard"
+msgstr ""
+
 msgctxt "role:sys-dns-cloudflare-records:description"
 msgid "Data-driven role for managing Cloudflare DNS records (A/AAAA, CNAME, MX, NS, TXT, SRV, DS) across apps and environments"
 msgstr ""
@@ -1048,10 +1064,6 @@ msgctxt "category:sys.front:description"
 msgid "Frontend helpers for reverse-proxied apps (injection, shared assets, CDN plumbing)."
 msgstr "پیچھے سے چلنے والی حمایت (ٹماٹر، شیئر شدہ مال، سی ڈی این ڈی بی -). ."
 
-msgctxt "rbac:web-app-minio:readwrite:description"
-msgid "Full S3 access to every bucket and object, without MinIO administration"
-msgstr ""
-
 msgctxt "rbac:web-app-wazuh:administrator:description"
 msgid "Full administrative access: agents, rules, and security configuration."
 msgstr ""
@@ -1066,6 +1078,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-funkwhale:settings-manager:description"
 msgid "Funkwhale settings manager (edits the instance settings)"
+msgstr ""
+
+msgctxt "role:web-app-romm:description"
+msgid "Game library that shows the own retro games with pictures and plays them in the browser"
 msgstr ""
 
 msgctxt "menu:Leisure:description"
@@ -1587,11 +1603,6 @@ msgctxt "category:svc.net:description"
 msgid "Network setup (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
 msgstr "نیٹ ورک اتصال (DNS، چلو HTP، WireGuard۔۔)"
 
-# translated-by: libretranslate
-msgctxt "role:web-app-pihole:description"
-msgid "Network-wide DNS sinkhole for blocking ads and trackers across all devices, with DHCP and a web admin dashboard"
-msgstr "نیٹ ورک بھر میں ابلاغ اور راستوں کو بند کرنے کے لئے."
-
 msgctxt "paused:channel_newsletter"
 msgid "Newsletter"
 msgstr ""
@@ -1633,10 +1644,9 @@ msgctxt "category:update:description"
 msgid "OS & package updates"
 msgstr "OS & پیکج تجدید"
 
-# translated-by: libretranslate
 msgctxt "role:sys-svc-objstore:description"
-msgid "Object-storage layer for SeaweedFS/MinIO backend resolution and per-consumer bucket and credential provisioning"
-msgstr "object-storage see for SeaweedFS/MinIO backnd حل اور per Consumer colection and Construmental province –"
+msgid "Object-storage layer for SeaweedFS backend resolution and per-consumer bucket and credential provisioning"
+msgstr ""
 
 msgctxt "rbac:web-app-odoo:manager:description"
 msgid "Odoo business manager (internal user with the Sales, Accounting, Inventory and Project administrator rights)"
@@ -1865,6 +1875,10 @@ msgctxt "menu:Commerce:description"
 msgid "Platforms for building and managing online shops, product catalogs, and digital sales channels, including payment, inventory, and customer features."
 msgstr ""
 
+msgctxt "rbac:web-app-romm:editor:description"
+msgid "Plays, and also edits, matches and deletes games, platforms and pictures; uploads when the operator allows it"
+msgstr ""
+
 msgctxt "logout:keep_closed"
 msgid "Please do not close this page yet."
 msgstr "براہ کرم ابھی یہ صفحہ بند نہ کریں۔"
@@ -1982,10 +1996,6 @@ msgstr ""
 
 msgctxt "rbac:web-app-wazuh:security-analyst:description"
 msgid "Reads alerts, logs, and dashboards. No security-configuration or RBAC-management access."
-msgstr ""
-
-msgctxt "rbac:web-app-minio:readonly:description"
-msgid "Reads objects and bucket locations in every bucket"
 msgstr ""
 
 msgctxt "role:web-app-worldmonitor:description"
@@ -2178,6 +2188,10 @@ msgctxt "role:sys-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
 msgstr "Scheduled systemd-timer working Lu's invest SSL/TLS سندوں کو Certbott کے ذریعے اورنگ آباد GINX کے بعد دوبارہ تعمیر کیا جاتا ہے۔"
 
+msgctxt "rbac:web-app-romm:player:description"
+msgid "Sees the game library, plays in the browser and keeps own saves"
+msgstr ""
+
 msgctxt "role:svc-ai-freellmapi:description"
 msgid "Selectable FreeLLMAPI gateway for provider routing with OpenAI and Anthropic compatible APIs"
 msgstr ""
@@ -2212,11 +2226,6 @@ msgstr ""
 msgctxt "role:svc-db-openldap:description"
 msgid "Self-hosted LDAP directory service for centralized user, group, and schema management with TLS-secured access"
 msgstr "خود مختار LDAP ڈائریکٹری خدمات مرکزی ترقی یافتہ صارف، گروپ اور اسکیم انتظامیہ کے لیے TLS-P کے ساتھ"
-
-# translated-by: libretranslate
-msgctxt "role:web-app-minio:description"
-msgid "Self-hosted S3-compatible object storage for files, media, backups, and AI artifacts"
-msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:svc-ai-s1:description"

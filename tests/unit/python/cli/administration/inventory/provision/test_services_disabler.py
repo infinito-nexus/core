@@ -779,10 +779,10 @@ class TestReconcileServicesDisabledFromEnv(unittest.TestCase):
                     "enabled": "{{ 'web-svc-seaweedfs' in group_names }}",
                     "shared": "{{ 'web-svc-seaweedfs' in group_names }}",
                 },
-                "minio": {"enabled": False, "shared": False},
+                "fixture": {"enabled": False, "shared": False},
             },
         )
-        self._make_role("web-app-minio", {"minio": {"enabled": True, "shared": True}})
+        self._make_role("web-app-fixture", {"fixture": self.provider_entry})
         self._write({"applications": {}})
 
     def _make_role(self, role_name: str, services: dict) -> None:
@@ -809,8 +809,8 @@ class TestReconcileServicesDisabledFromEnv(unittest.TestCase):
         return self._read()["applications"][app_id].get("services", {})
 
     def test_a_provider_dropped_from_disable_is_a_registry_provider_again(self):
-        self._provision("minio,seaweedfs")
-        self._provision("minio")
+        self._provision("fixture,seaweedfs")
+        self._provision("fixture")
 
         override = self._services("web-svc-seaweedfs").get("seaweedfs", {})
         self.assertNotIn("enabled", override)
@@ -820,14 +820,14 @@ class TestReconcileServicesDisabledFromEnv(unittest.TestCase):
         self.assertNotIn("seaweedfs", self._services("web-app-bookwyrm"))
 
     def test_a_key_still_listed_stays_disabled(self):
-        self._provision("minio,seaweedfs")
-        self._provision("minio")
+        self._provision("fixture,seaweedfs")
+        self._provision("fixture")
 
         self.assertEqual(
             {"enabled": False, "shared": False},
-            dict(self._services("web-app-minio")["minio"]),
+            dict(self._services("web-app-fixture")["fixture"]),
         )
-        self.assertEqual(["minio"], list(self._read()[DISABLED_SERVICES_RECORD]))
+        self.assertEqual(["fixture"], list(self._read()[DISABLED_SERVICES_RECORD]))
 
     def test_a_toggle_written_true_after_the_disable_survives(self):
         self._provision("seaweedfs")

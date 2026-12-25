@@ -4,10 +4,10 @@
 a ``.js`` file that no sibling requires is dead weight that still reads as part
 of the suite. It survives refactors, gets updated by mistake, and a merge can
 resurrect one long after the spec that used it was renamed away, which is how
-``web-app-openwebui/files/playwright/test-ollama-chat.js`` came back.
+``web-app-openwebui/tests/e2e/playwright/test-ollama-chat.js`` came back.
 
 A file therefore has to earn its place one of two ways: it matches the collector
-by name, or something else under the same role's ``files/playwright/`` requires
+by name, or something else under the same role's ``tests/e2e/playwright/`` requires
 it through a relative path. Requires are resolved the way Node resolves them,
 including the bare and ``/index.js`` forms.
 
@@ -36,7 +36,7 @@ _NOCHECK = re.compile(r"//\s*nocheck:\s*playwright-orphan\b")
 
 def _playwright_files_by_role() -> dict[str, list[Path]]:
     by_role: dict[str, list[Path]] = defaultdict(list)
-    for path in sorted(PROJECT_ROOT.glob("roles/*/files/playwright/**/*.js")):
+    for path in sorted(PROJECT_ROOT.glob("roles/*/tests/e2e/playwright/**/*.js")):
         by_role[path.relative_to(PROJECT_ROOT).parts[1]].append(path)
     return by_role
 

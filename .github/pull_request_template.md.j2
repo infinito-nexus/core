@@ -93,7 +93,7 @@
       ["meta-users", "`meta/users.yml`", "When the role bootstraps users or identities", "Role-local user definitions (file root IS the users map; no `users:` wrapper)."],
       ["dockerfile", "`files/Dockerfile`", "When a custom image is required", "Provides a custom image build path. Prefer this over `Dockerfile.j2`."],
       ["playwright-env", "`templates/playwright.env.j2`", "When Playwright coverage is included", "Configures the Playwright test environment. See [`playwright.env.j2` skill](../agents/skills/i8-file-role-playwright-env/SKILL.md)."],
-      ["playwright-spec", "`files/playwright/playwright.spec.js`", "When Playwright coverage is included", "Defines the Playwright login and logout test flow. See [Contributing `playwright.spec.js`](../docs/contributing/artefact/files/role/playwright.specs.js.md)."],
+      ["playwright-spec", "`tests/e2e/playwright/playwright.spec.js`", "When Playwright coverage is included", "Defines the Playwright login and logout test flow. See [Contributing `playwright.spec.js`](../docs/contributing/artefact/files/role/playwright.specs.js.md)."],
     ],
     "registered": [
       ["ports", "Per-entity ports in `meta/services.yml.<entity>.ports.{internal,local,public}`", "When the app exposes a service", "Confirms that the app's host-bound ports are declared on the entity that exposes them. Use `cli meta ports suggest` to pick free slots inside the appropriate `PORT_BANDS.<scope>.<category>` from `group_vars/all/08_networks.yml`."],

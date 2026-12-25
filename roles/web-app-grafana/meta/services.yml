@@ -20,7 +20,7 @@ logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
   shared: "{{ 'web-svc-logout' in group_names }}"
-# nocheck: playwright-service-flag  dashboard-tile reachability is owned by web-app-dashboard/files/playwright/playwright.spec.js, not consumer roles.
+# nocheck: playwright-service-flag  dashboard-tile reachability is owned by web-app-dashboard/tests/e2e/playwright/playwright.spec.js, not consumer roles.
 dashboard:
   bond: 1
   enabled: "{{ 'web-app-dashboard' in group_names }}"
@@ -53,7 +53,7 @@ grafana:
   placement: manager
   update_order: stop-first
   image: grafana/grafana
-  version: "13.4.0"
+  version: "13.4.1"
   name: grafana
   min_storage: 1GB
   cpus: "1.0"

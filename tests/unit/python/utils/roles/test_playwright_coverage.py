@@ -7,10 +7,22 @@ import unittest.mock
 from pathlib import Path
 
 from utils.roles.lifecycle import ENVELOPE_KEY
-from utils.roles.playwright_coverage import classify
+from utils.roles.mapping import ROLE_FILE_PLAYWRIGHT_SPEC
+from utils.roles.playwright_coverage import classify, specs_by_role
 
 ROLE = "web-app-demo"
 SPEC = "playwright.spec.js"
+
+
+class TestSpecsByRole(unittest.TestCase):
+    def test_every_spec_is_keyed_by_the_role_that_ships_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            roles_dir = Path(tmp)
+            spec = roles_dir / ROLE / ROLE_FILE_PLAYWRIGHT_SPEC
+            spec.parent.mkdir(parents=True)
+            spec.write_text("")
+            (spec.parent / "helper.js").write_text("")
+            self.assertEqual({ROLE: ["helper.js", spec.name]}, specs_by_role(roles_dir))
 
 
 def _classify_unswept_alpha_role(envelope: str):

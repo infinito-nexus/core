@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import zipfile
+from functools import partial
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -19,13 +22,30 @@ MAX_ARTIFACT_BYTES = 16 * 1024 * 1024
 MAX_CSV_BYTES = 4 * 1024 * 1024
 
 
-def run_gh(args: Sequence[str]) -> bytes:
+def _gh(args: Sequence[str], env: dict[str, str] | None) -> bytes:
     return subprocess.run(
         ["gh", *args],
         capture_output=True,
         check=True,
         timeout=GH_TIMEOUT_SECONDS,
+        env=env,
     ).stdout
+
+
+def run_gh(args: Sequence[str]) -> bytes:
+    return _gh(args, None)
+
+
+def token_gh(token: str) -> Gh:
+    """
+    Args:
+        token: the GitHub token ``gh`` authenticates with.
+
+    Returns:
+        a runner like ``run_gh`` that uses *token* in place of the
+        ``GH_TOKEN`` of the environment.
+    """
+    return partial(_gh, env={**os.environ, "GH_TOKEN": token})
 
 
 def items(gh: Gh, path: str, jq: str) -> list[dict[str, Any]]:
@@ -39,7 +59,7 @@ def items(gh: Gh, path: str, jq: str) -> list[dict[str, Any]]:
     Returns:
         the objects, across all pages.
     """
-    out = gh(["api", "--paginate", path, "--jq", jq]).decode("utf-8")
+    out = gh(["api", "--paginate", path, "--jq", jq])
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
@@ -49,6 +69,20 @@ def open_pull_requests(gh: Gh, repo: str, sha: str) -> list[dict[str, Any]]:
         pr
         for pr in items(gh, f"repos/{repo}/commits/{sha}/pulls?per_page=100", ".[]")
         if pr["state"] == "open" and pr["head"]["sha"] == sha
+    ]
+
+
+def pushes(gh: Gh, repo: str, branch: str) -> list[dict[str, Any]]:
+    """Every push GitHub recorded for *branch*, its deletions left out."""
+    ref = quote(f"refs/heads/{branch}")
+    return [
+        event
+        for event in items(
+            gh,
+            f"repos/{repo}/activity?ref={ref}&per_page=100",
+            ".[] | {activity_type, actor: .actor.login, after}",
+        )
+        if event["activity_type"] != "branch_deletion"
     ]
 
 

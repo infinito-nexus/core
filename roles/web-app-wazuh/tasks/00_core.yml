@@ -25,7 +25,6 @@
   loop:
     - roles_mapping.yml
     - opensearch_dashboards.yml
-    - wazuh.yml
   delegate_to: "{{ STACK_HOST }}"
   run_once: true
   register: wazuh_rendered_held
@@ -37,20 +36,21 @@
   vars:
     forms_drift_current: "{{ wazuh_rendered_held.results | wazuh_rendered }}"
 
-- name: "📄 Render Wazuh config files bind-mounted into manager/indexer/dashboard"
+- name: "📄 Render the Wazuh indexer security config and dashboard config"
   stack_host_template:
     src: "{{ item }}.j2"
     dest: "{{ [ WAZUH_INSTANCE_DIR, item ] | path_join }}"
-    mode: "0644"
+    mode: "0600"
   loop:
-    - wazuh_manager.conf
-    - wazuh.indexer.yml
-    - internal_users.yml
     - config.yml
-    - roles_mapping.yml
     - opensearch_dashboards.yml
-    - wazuh.yml
   notify: compose-up
+
+- name: "📄 Record the applied role mappings for the next drift report"
+  stack_host_template:
+    src: roles_mapping.yml.j2
+    dest: "{{ [ WAZUH_INSTANCE_DIR, 'roles_mapping.yml' ] | path_join }}"
+    mode: "0600"
 
 - name: "📄 Render the per-service env files of Wazuh"
   stack_host_template:
@@ -71,13 +71,6 @@
 - name: "📋 Copy the static Wazuh assets onto the stack host"
   when: IS_STACK_HOST | bool
   block:
-    - name: "📋 Copy static Wazuh indexer roles.yml"
-      ansible.builtin.copy: # nocheck: stack-host-consumer (gated by the block's `when: IS_STACK_HOST | bool`)
-        src: roles.yml
-        dest: "{{ [ WAZUH_INSTANCE_DIR, 'roles.yml' ] | path_join }}"
-        mode: "0644"
-      notify: compose-up
-
     - name: "📋 Copy static Wazuh entrypoint scripts"
       ansible.builtin.copy: # nocheck: stack-host-consumer (gated by the block's `when: IS_STACK_HOST | bool`)
         src: "shell/{{ item }}"
@@ -86,6 +79,8 @@
       loop:
         - certs-entrypoint.sh
         - indexer-entrypoint.sh
+        - dashboard-entrypoint.sh
+        - manager-entrypoint.sh
       notify: compose-up
 
 - name: "🔐 Pre-generate the Wazuh certs before the swarm stack deploys"
@@ -129,10 +124,47 @@
   changed_when: false
   delegate_to: "{{ WAZUH_INDEXER_HOST_NODE }}"
 
-- name: "🔄 Apply Wazuh indexer security config via securityadmin.sh"
-  include_tasks: 01_securityadmin.yml
+- name: "🔍 Probe each Wazuh indexer account for a stale stored password"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
+      {{ lookup('timeout', 30) | curl }} -k -o /dev/null -w '%{http_code}' -K -
+      {{ (WAZUH_INDEXER_INTERNAL_API_URL ~ '/_plugins/_security/authinfo') | quote }}
+    stdin: "user = {{ (item.username ~ ':' ~ item.password) | to_json(ensure_ascii=False) }}"
+  loop:
+    - username: "{{ WAZUH_INDEXER_MANAGER_USERNAME }}"
+      password: "{{ WAZUH_INDEXER_MANAGER_PASSWORD }}"
+    - username: "{{ WAZUH_DASHBOARD_SERVICE_USERNAME }}"
+      password: "{{ WAZUH_DASHBOARD_SERVICE_PASSWORD }}"
+    - username: "{{ WAZUH_INDEXER_ADMIN_USERNAME }}"
+      password: "{{ WAZUH_INDEXER_ADMIN_PASSWORD }}"
+  loop_control:
+    label: "{{ item.username }}"
+  register: wazuh_indexer_account_probe
+  until: (wazuh_indexer_account_probe.stdout | trim) in ['200', '401']
+  retries: 30
+  delay: 5
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
-- name: "✅ Confirm indexer admin credentials are live post-securityadmin.sh"
+- name: "🔑 Reconcile the stored password of every stale Wazuh indexer internal account"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
+      {{ WAZUH_INDEXER_PASSWORD_TOOL_PATH | quote }} --user {{ item.item.username | quote }} --stdin
+      >/dev/null
+    stdin: "{{ item.item.password }}"
+  loop: "{{ wazuh_indexer_account_probe.results | selectattr('stdout', 'equalto', '401') | list }}"
+  loop_control:
+    label: "{{ item.item.username }}"
+  register: wazuh_indexer_password_reconcile
+  changed_when: true
+  retries: 3
+  delay: 10
+  until: wazuh_indexer_password_reconcile.rc == 0
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "✅ Confirm the indexer admin credentials of the inventory are live"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  WAZUH_INDEXER_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
       container exec -i {{ WAZUH_INDEXER_LOCAL_CID | quote }}
@@ -149,5 +181,69 @@
   delegate_to: "{{ WAZUH_INDEXER_HOST_NODE }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "👤 Remove the platform admin's basic-auth login before SSO takes over (SSO on)"
+  ansible.builtin.shell:
+    cmd: >-
+      {{ WAZUH_INDEXER_SECURITY_CURL }} -X DELETE
+      {{ (WAZUH_INDEXER_SECURITY_API_URL ~ '/internalusers/' ~ WAZUH_PLATFORM_ADMIN_USERNAME) | quote }}
+  register: wazuh_platform_admin_removed
+  until: wazuh_platform_admin_removed.stdout[-3:] in ['200', '404']
+  retries: 5
+  delay: 5
+  changed_when: wazuh_platform_admin_removed.stdout[-3:] == '200'
+  failed_when: wazuh_platform_admin_removed.stdout[-3:] not in ['200', '404']
+  when: WAZUH_OIDC_ENABLED | bool
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔄 Apply the Wazuh indexer authentication config via securityadmin.sh"
+  include_tasks: 01_securityadmin.yml
+
+- name: "🔐 Apply the Wazuh indexer RBAC roles, role mappings and platform administrator"
+  include_tasks:
+    file: 02_security_api.yml
+    apply:
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔑 Reconcile the stored Server API password of every Wazuh API user"
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r WAZUH_API_USERS
+      || { echo '[FAIL] no Wazuh API user line arrived on stdin.' >&2; exit 1; };
+      : "${WAZUH_API_USERS:?arrived empty on stdin}" && export WAZUH_API_USERS &&
+      container exec -i
+      -e WAZUH_API_CA
+      -e WAZUH_API_USERS
+      {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+      {{ WAZUH_MANAGER_PYTHON }} -
+    stdin: |-
+      {{ {WAZUH_API_USERNAME: WAZUH_API_PASSWORD, WAZUH_WUI_USERNAME: WAZUH_WUI_PASSWORD} | to_json }}
+      {{ lookup('file', 'python/rbac_passwords.py') }}
+  environment:
+    WAZUH_API_CA: "{{ WAZUH_MANAGER_API_CA }}"
+  register: wazuh_api_passwords
+  changed_when: wazuh_api_passwords.stdout == 'CHANGED'
+  failed_when: false
+  retries: 30
+  delay: 10
+  until: wazuh_api_passwords.rc == 0
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "❌ Fail when a Wazuh API user still refuses its inventory password"
+  ansible.builtin.fail:
+    msg: "{{ wazuh_api_passwords.stderr }}"
+  when: wazuh_api_passwords.rc != 0
+
 - name: "🔐 Map the platform role groups onto the Wazuh API roles"
-  include_tasks: 02_api_administrators.yml
+  include_tasks: 03_api_administrators.yml
+
+- name: "⏳ Wait for the Wazuh dashboard to finish its startup health checks"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
+      {{ lookup('timeout', 30) | curl }} -o /dev/null -w '%{http_code}'
+      {{ ('http://' ~ WAZUH_DASHBOARD_CONTAINER ~ ':' ~ WAZUH_DASHBOARD_INTERNAL_PORT ~ '/') | quote }}
+  register: wazuh_dashboard_ready
+  until: (wazuh_dashboard_ready.stdout | trim | int) in range(100, 500)
+  retries: 120
+  delay: 5
+  changed_when: false
