@@ -11,6 +11,7 @@ worldmonitor:
   repository: https://github.com/koala73/worldmonitor.git
   ref: v2.11.11
   ref_kind: tag
+  ref_commit: b3ff8658f66acb4e805765a4bb81057ce946e438
   name: worldmonitor
   healthcheck:
     flavor: http

@@ -50,6 +50,8 @@ jobs:
       - name: 🔍 Resolve release inputs
         id: vars
         shell: bash
+        env:
+          WITHDRAWN_RELEASE_TAGS: ${{ vars.WITHDRAWN_RELEASE_TAGS }}
         run: bash _helpers/scripts/github/resolve/release/inputs.sh "${{ inputs.tag || github.event.inputs.tag }}"
 
       - name: ⬇️ Checkout repository at version tag
@@ -74,6 +76,7 @@ jobs:
         env:
           REPOSITORY_DIR: _src
           VERSION_TAG: ${{ steps.vars.outputs.version_tag }}
+          WITHDRAWN_RELEASE_TAGS: ${{ vars.WITHDRAWN_RELEASE_TAGS }}
         run: _helpers/scripts/meta/resolve/publish_latest.sh
 
       - name: 🔑 Login to GHCR (manifest checks)

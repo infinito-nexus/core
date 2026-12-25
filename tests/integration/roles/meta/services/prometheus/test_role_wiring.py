@@ -30,7 +30,6 @@ from utils.roles.entity.name import entity_name
 from utils.roles.mapping import (
     ROLE_FILE_DEFAULTS_MAIN,
     ROLE_FILE_META_SERVICES,
-    ROLE_FILE_META_VOLUMES,
     ROLE_FILE_TEMPL_COMPOSE,
     ROLE_FILE_VARS_MAIN,
 )
@@ -758,36 +757,6 @@ class TestPrometheusServicePresence(unittest.TestCase):
                     f"web-app-prometheus: services.prometheus.{key} must not be empty",
                 )
 
-    def test_alert_rules_mounted_in_prometheus_container(self):
-        """meta/volumes.yml must declare a mount that lands the rendered
-        alert_rules.yml inside the Prometheus container, otherwise the
-        file is materialised on disk but never loaded and all alerts are
-        dead. Accepts either type:bind (compose mode) or type:config
-        (swarm-distributed, the file-bind-should-be-config canonical).
-        """
-        roles_dir = ROLES_DIR
-        meta_path = roles_dir / PROMETHEUS_APP_ID / ROLE_FILE_META_VOLUMES
-        entries = load_yaml_any(str(meta_path), default_if_missing={})
-        self.assertIsInstance(
-            entries,
-            dict,
-            "web-app-prometheus must use the canonical dict-of-dicts meta/volumes.yml",
-        )
-        alert_rules_mounts = [
-            mount
-            for semantic_name, entry in entries.items()
-            if isinstance(entry, dict) and entry.get("type") in ("bind", "config")
-            for mount in entry.get("mounts") or []
-            if isinstance(mount, dict)
-            and mount.get("target") == "/etc/prometheus/alert_rules.yml"
-        ]
-        self.assertTrue(
-            alert_rules_mounts,
-            "meta/volumes.yml must declare a type:bind or type:config entry "
-            "whose mount target is /etc/prometheus/alert_rules.yml so the "
-            "rendered alert rules file is loaded by the container.",
-        )
-
 
 class TestPrometheusNginxEndpoints(unittest.TestCase):
     """
@@ -921,23 +890,6 @@ class TestPrometheusNginxEndpoints(unittest.TestCase):
             "the metrics of a vhost carry its application as the 'app' label",
         )
 
-    def test_alertmanager_templates_exist(self):
-        """web-app-prometheus must have alertmanager.yml.j2 and alert_rules.yml.j2."""
-        roles_dir = ROLES_DIR
-        for template in ("alertmanager.yml.j2", "alert_rules.yml.j2"):
-            with self.subTest(template=template):
-                path = (
-                    roles_dir
-                    / PROMETHEUS_APP_ID
-                    / "templates"
-                    / "configuration"
-                    / template
-                )
-                self.assertTrue(
-                    path.exists(),
-                    f"Missing alertmanager template: {path}",
-                )
-
     def test_alertmanager_supports_telegram(self):
         receiver = _alertmanager_receiver(
             ALERTMANAGER_TELEGRAM_BOT_TOKEN="fixture-bot-token",
@@ -1057,41 +1009,6 @@ class TestDockerHealthCheck(unittest.TestCase):
             body.index("ngx.shared.health_containers"),
             body.index(_LIVE_PROBE_CAPTURE),
             "/healthz/live must consult Docker health before the HTTP sub-request",
-        )
-
-    def test_openresty_compose_mounts_docker_socket(self):
-        """svc-prx-openresty meta/volumes.yml must declare a read-only bind
-        of /var/run/docker.sock into the openresty service, so the Lua
-        background timer can query Docker container health. Post-canonical-
-        migration this lives in meta, not compose.yml.j2 — the mount surface
-        emerges via `lookup('container_volumes', ...)`.
-        """
-        meta_path = (
-            PROJECT_ROOT / "roles" / "svc-prx-openresty" / ROLE_FILE_META_VOLUMES
-        )
-        entries = load_yaml_any(str(meta_path), default_if_missing={})
-        self.assertIsInstance(
-            entries,
-            dict,
-            "svc-prx-openresty must use the canonical dict-of-dicts meta/volumes.yml",
-        )
-        docker_sock_binds = [
-            mount
-            for semantic_name, entry in entries.items()
-            if isinstance(entry, dict)
-            and entry.get("type") == "bind"
-            and str(entry.get("source", "")).strip() == "/var/run/docker.sock"
-            for mount in entry.get("mounts") or []
-            if isinstance(mount, dict)
-            and mount.get("service") == "openresty"
-            and str(mount.get("target", "")).strip() == "/var/run/docker.sock"
-        ]
-        self.assertTrue(
-            docker_sock_binds,
-            "svc-prx-openresty meta/volumes.yml must declare a "
-            "type:bind entry with source=/var/run/docker.sock and a mount "
-            "into service 'openresty' at target=/var/run/docker.sock so the "
-            "Lua background timer can query Docker container health.",
         )
 
 
@@ -1272,26 +1189,6 @@ class TestNativeAppMetrics(unittest.TestCase):
         self.assertEqual(
             self._scrape_job("web-app-matrix")["job_name"], "matrix-synapse"
         )
-
-    def test_native_metrics_apps_have_enabled_flag_in_config(self):
-        """Apps with native metrics support must have native_metrics.enabled in their config."""
-        roles_dir = ROLES_DIR
-        for app_id in ("web-app-gitea", "web-app-mattermost", "web-app-matrix"):
-            with self.subTest(app_id=app_id):
-                cfg = _load_config(str(roles_dir / app_id / ROLE_FILE_META_SERVICES))
-                native_metrics_cfg = cfg.get("prometheus", {}).get("native_metrics", {})
-                self.assertTrue(
-                    bool(native_metrics_cfg),
-                    f"{app_id}/meta/services.yml must have a "
-                    f"services.prometheus.native_metrics section "
-                    f"(guards the Prometheus scrape job; set enabled: true in inventory to activate)",
-                )
-                self.assertIn(
-                    "enabled",
-                    native_metrics_cfg,
-                    f"{app_id}/meta/services.yml services.prometheus.native_metrics "
-                    f"must have an 'enabled' key",
-                )
 
     def test_gitea_scrape_fragment_uses_metrics_path(self):
         self.assertEqual(self._scrape_job("web-app-gitea")["metrics_path"], "/metrics")

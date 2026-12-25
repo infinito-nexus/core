@@ -33,7 +33,9 @@ class TestFediverseUrl(unittest.TestCase):
                 self.assertEqual(fediverse_url(handle, "https"), url)
 
     def test_the_protocol_is_the_callers(self) -> None:
-        self.assertEqual(fediverse_url("bob@example.com", "http"), "http://example.com/@bob")
+        self.assertEqual(
+            fediverse_url("bob@example.com", "http"), "http://example.com/@bob"
+        )
 
     def test_a_malformed_handle_is_refused(self) -> None:
         for handle in ("no-separator", "too@many@parts.example", "@@host", "@user@"):
@@ -47,7 +49,9 @@ class TestFollowus(unittest.TestCase):
             CONTACT,
             deployed=["web-app-listmonk"],
             protocol="https",
-            iframe_of=lambda application_id: application_id == "web-app-mastodon",
+            fits_frame=lambda *link: (
+                link == ("web-app-mastodon", "https://microblog.example/@infinito")
+            ),
         )
 
         self.assertEqual(
@@ -60,7 +64,7 @@ class TestFollowus(unittest.TestCase):
 
     def test_the_newsletter_needs_listmonk(self) -> None:
         children = followus_children(
-            CONTACT, deployed=[], protocol="https", iframe_of=lambda _: False
+            CONTACT, deployed=[], protocol="https", fits_frame=lambda *_: False
         )
 
         self.assertNotIn("newsletter", [child["id"] for child in children])

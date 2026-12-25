@@ -379,6 +379,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-logins
+          - workspace-runners-11
 
 - services:
     docs:
@@ -513,6 +514,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - provision-2
+          - partners-gitea
 
 - services:
     docs:
@@ -580,6 +582,8 @@
         invite_client_id: workspace-store-fixture
         suites:
           - provision-3
+          - partners-keycloak-1
+          - partners-keycloak-2
 
 - services:
     docs:
@@ -714,6 +718,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - provision-5
+          - workspace-runners-9
 
 - services:
     docs:
@@ -781,6 +786,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-1
+          - workspace-runners-7
 
 - services:
     docs:
@@ -848,6 +854,8 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-2
+          - workspace-runners-8
+          - workspace-runners-10
 
 - services:
     docs:
@@ -915,6 +923,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-3
+          - workspace-runners-14
 
 - services:
     docs:
@@ -982,6 +991,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-4
+          - workspace-runners-12
 
 - services:
     docs:
@@ -1184,7 +1194,6 @@
           - "10.160.0.0/16"
         invite_client_id: workspace-store-fixture
         suites:
-          - partners-gitea
           - partners-openbao
 
 - services:
@@ -1321,6 +1330,7 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-5
+          - workspace-runners-15
 
 - services:
     docs:
@@ -1388,3 +1398,4 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-runners-6
+          - workspace-runners-13

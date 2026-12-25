@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 SURFACES = ("bar", "dashboard")
 AREAS = ("header", "footer")
-PASSTHROUGH = ("description", "target", "iframe", "onclick", "identifier", "anchor")
+PASSTHROUGH = ("description", "target", "onclick", "identifier", "anchor")
 TARGETS = ("url", "children", "onclick", "identifier")
 
 
@@ -23,12 +23,17 @@ class MenuScope:
         surface: ``bar`` or ``dashboard``; entries of the other surface drop out.
         deployed: the application ids deployed on the host.
         url_of: maps an application id to its base URL.
+        in_network: moves a URL of the instance into the network of the page.
+        fits_frame: whether the page may show the URL of an application in
+            its frame.
         sources: computed child lists by name, e.g. ``applications``.
     """
 
     surface: str
     deployed: frozenset[str]
     url_of: Callable[[str], str]
+    in_network: Callable[[str], str]
+    fits_frame: Callable[[str, str], bool]
     sources: dict[str, list[dict]]
 
 
@@ -64,13 +69,21 @@ def _kept(spec: dict, scope: MenuScope, surfaces: tuple) -> bool:
     return not _gated_out(spec, scope.deployed)
 
 
-def _url(spec: dict, url_of: Callable[[str], str]) -> str:
+def _url(spec: dict, scope: MenuScope) -> str:
     if "url" in spec:
-        return str(spec["url"] or "")
+        url = str(spec["url"] or "")
+        return scope.in_network(url) if url and "frame" in spec else url
     application = spec.get("application")
     if not application:
         return ""
-    return url_of(application) + str(spec.get("path", ""))
+    return scope.url_of(application) + str(spec.get("path", ""))
+
+
+def _iframe(spec: dict, url: str, scope: MenuScope) -> bool:
+    wanted = str(spec.get("iframe", True)).strip().lower() == "true"
+    if "frame" not in spec:
+        return wanted
+    return wanted and scope.fits_frame(spec["frame"], url)
 
 
 def _area(spec: dict, where: str) -> str:
@@ -114,9 +127,11 @@ def _entry(
     if not _kept(spec, scope, surfaces):
         return None
     entry = _head(entry_id, spec, inherited is None and "dashboard" in surfaces, where)
-    url = _url(spec, scope.url_of)
+    url = _url(spec, scope)
     if url:
         entry["url"] = url
+    if "iframe" in spec or (url and "frame" in spec):
+        entry["iframe"] = _iframe(spec, url, scope)
     children = _children(spec, scope, surfaces, where)
     if children:
         entry["children"] = children
@@ -153,8 +168,8 @@ def resolve(entries: dict, scope: MenuScope, where: str) -> list[dict]:
     """
     Args:
         entries: entry id mapped to its spec, as ``services.menu.entries`` holds it.
-        scope: the surface, the deployed applications, the URL lookup and the
-            computed sources the entries resolve against.
+        scope: the surface, the deployed applications, the URL and frame
+            lookups and the computed sources the entries resolve against.
         where: path of ``entries`` named in errors.
 
     Returns:

@@ -17,6 +17,7 @@ from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.roles.mapping import ROLE_FILE_META_MAIN, ROLE_FILE_TASKS_MAIN
+from utils.tests.layout import KINDS, is_static_test_path
 
 SCRIPT = PROJECT_ROOT / "scripts" / "github" / "resolve" / "pr" / "agents_affected.sh"
 META = "galaxy_info:\n  galaxy_tags:\n    - {tag}\n    - self-hosted\n"
@@ -95,6 +96,21 @@ class TestAgentsAffected(unittest.TestCase):
             f"roles/web-app-nextcloud/{ROLE_FILE_TASKS_MAIN}": "- debug: msg=v2\n"
         }
         self.assertEqual(self._affected(changed), "affected=false\n")
+
+    def test_only_the_end_to_end_tests_of_an_ai_role_count(self):
+        for kind in KINDS:
+            with self.subTest(kind=kind):
+                self.output = self.repo.parent / kind
+                self.base = self._git("rev-parse", "HEAD").strip()
+                rel = f"roles/svc-ai-demo/tests/{kind}/x/y.py"
+                affected = "false" if is_static_test_path(rel) else "true"
+                self.assertEqual(self._affected({rel: ""}), f"affected={affected}\n")
+
+    def test_role_code_that_becomes_a_unit_test_is_affected(self):
+        target = self.repo / "roles/web-app-hermes/tests/unit/python"
+        target.mkdir(parents=True)
+        self._git("mv", f"roles/web-app-hermes/{ROLE_FILE_TASKS_MAIN}", str(target))
+        self.assertEqual(self._affected({}), "affected=true\n")
 
     def test_the_agents_tree_is_affected(self):
         self.assertEqual(self._affected({"agents/x.yml": "x: 1\n"}), "affected=true\n")

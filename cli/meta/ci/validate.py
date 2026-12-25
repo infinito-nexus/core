@@ -30,7 +30,11 @@ change reaches. Role names themselves are checked against `roles/` before the
 run starts (scripts/github/resolve/effective_whitelist.sh), so a typo is caught
 there rather than swallowed here.
 
-``--require-discovery`` makes that warning an error. It is for a caller that
+Every role the lifecycle envelope drops is named with its stage in one warning
+for both inputs (:mod:`cli.meta.ci.stages`). In a manual run a person named the
+role, so there it is an error.
+
+``--require-discovery`` makes those warnings errors. It is for a caller that
 deploys exactly the row it names, such as ``make swarm-zombie``: there nothing
 else can be discovered instead, so the run would only bring a job up to find
 it has nothing to deploy.
@@ -41,7 +45,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from cli.meta.ci import matrix, query
+from cli.meta.ci import matrix, query, stages
 from utils.cache.applications import get_variants
 from utils.github.variant import axes, network, pools, selection, vpn
 from utils.roles.display import display_names
@@ -249,6 +253,7 @@ def main(argv: list[str] | None = None) -> int:
     filesystems = pools.resolve_filesystems(args.filesystem)
     architectures = pools.resolve_architectures(args.architectures)
 
+    dropped = stages.dropped(f"{args.priority} {args.whitelist}", args.lifecycles)
     errors: list[str] = []
     warnings: list[str] = []
     with query.memoized():
@@ -257,7 +262,7 @@ def main(argv: list[str] | None = None) -> int:
             ("priority", args.priority),
         ):
             found, warned = problems(
-                tokens,
+                stages.without(tokens, dropped),
                 modes=modes,
                 network_input=network_input,
                 vpn_mode=vpn_mode,
@@ -274,6 +279,10 @@ def main(argv: list[str] | None = None) -> int:
             errors = planner_refusals(
                 args.whitelist, args.priority, modes=modes, lifecycles=args.lifecycles
             )
+    if dropped and (stages.manual_run() or args.require_discovery):
+        errors.append(stages.refusal(dropped, args.lifecycles))
+    elif dropped:
+        warnings.insert(0, stages.report(dropped, args.lifecycles))
 
     undiscovered: list[str] = []
     if args.require_discovery:

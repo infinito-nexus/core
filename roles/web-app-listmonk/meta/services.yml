@@ -108,11 +108,6 @@ listmonk:
       - image_tag: "v6.2.0"
         until: 2026-12-31
 # nocheck: playwright-service-flag — object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
-  public: true
-# nocheck: playwright-service-flag — object store, no Playwright surface
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

@@ -39,11 +39,6 @@ postgres:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-postgres' in group_names }}"
-# nocheck: playwright-service-flag — object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
-  public: true
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
@@ -133,7 +128,7 @@ menu:
   shared: "{{ 'web-svc-menu' in group_names }}"
   folded: false
 # nocheck: dynamic-flag
-# nocheck: playwright-service-flag - carries the login-method script of templates/javascript.js.j2, whose effect files/playwright/test-login-methods.js asserts
+# nocheck: playwright-service-flag - carries the login-method script of templates/javascript.js.j2, whose effect tests/e2e/playwright/test-login-methods.js asserts
 javascript:
   bond: 1
   enabled: true # nocheck: dynamic-flag

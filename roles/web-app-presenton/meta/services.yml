@@ -1,0 +1,155 @@
+---
+# nocheck: seaweedfs-required  Presenton keeps uploads, templates and exports in a folder and offers no object store for them
+# nocheck: playwright-service-flag  the app itself, every spec of the role drives it
+presenton:
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  replicas: 1 # nocheck: single-replica  upstream keeps running generations in the process and marks every open one as failed when a replica starts
+  bond: 1
+  enabled: true
+  shared: true
+  backup:
+    stop_required: false
+  image: ghcr.io/presenton/presenton
+  version: v0.9.13-beta
+  mirror_policy: skip
+  name: presenton
+  healthcheck:
+    flavor: curl
+    path: api/v1/auth/status
+  llm_max_output_tokens: 8192
+  telemetry: false
+  min_storage: 2.5GB
+  cpus: "2.0"
+  mem_reservation: 1g
+  mem_limit: 4g
+  pids_limit: 1024
+  ports:
+    internal:
+      http: 80
+    local:
+      http: 7951
+      sso: 16515
+      sso_onion: 16553
+  lifecycle: alpha
+  garbage_collector:
+    type: script
+    minutes:
+      routine: 1440
+      pressure: 120
+# nocheck: dynamic-flag  own test-only container, not a shared provider; only a matrix round switches it on, so production never asks it
+mock:
+  enabled: false
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  name: presenton-mock
+  healthcheck:
+    flavor: curl
+    path: health
+  ports:
+    internal:
+      http: 8080
+  cpus: "0.25"
+  mem_reservation: 32m
+  mem_limit: 128m
+  pids_limit: 64
+sso:
+  bond: 1
+  enabled: "{{ 'web-app-keycloak' in group_names }}"
+  shared: "{{ 'web-app-keycloak' in group_names }}"
+  flavor: oauth2
+  header_trust:
+    proxy_secret: sso_proxy_secret
+    switch: services.sso.enabled
+    files: [files/python/server.py]
+  profile:
+    none_needed: Presenton stores a username alone and offers no field to change it
+  oauth2:
+    origin:
+      host: presenton
+      port: "{{ lookup('config', 'web-app-presenton', 'services.presenton.ports.internal.http') }}"
+    allowed_groups:
+      - "{{ lookup('rbac_group_path', application_id='web-app-presenton', role='administrator') }}"
+      - "{{ lookup('rbac_group_path', application_id='web-app-presenton', role='user') }}"
+# nocheck: dynamic-flag, playwright-service-flag  every variant needs the script; test-foreign-hosts.js and test-sign-out.js prove it
+javascript:
+  bond: 1
+  enabled: true
+  shared: true
+# nocheck: dynamic-flag - the gateway is a single shared instance, never deployed per consumer
+litellm:
+  bond: 1
+  enabled: "{{ LITELLM_USABLE }}"
+  shared: "{{ LITELLM_SHARED }}"
+# nocheck: dynamic-flag, playwright-service-flag  DB engine, every signed-in scenario reads and writes it
+postgres:
+  bond: 1
+  enabled: true
+  shared: "{{ 'svc-db-postgres' in group_names }}"
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+design:
+  bond: 1
+  enabled: "{{ 'web-svc-design' in group_names }}"
+  shared: "{{ 'web-svc-design' in group_names }}"
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+# nocheck: playwright-service-flag
+# nocheck: variants-coverage  sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+tor:
+  bond: 0.5
+  enabled: "{{ 'svc-net-tor' in group_names }}"
+  shared: true # nocheck: dynamic-flag
+# nocheck: playwright-service-flag, dynamic-flag
+container_backup: # nocheck: bond-baseline
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally; no spec gates on it
+stack:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally; no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true

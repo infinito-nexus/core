@@ -5,6 +5,7 @@ FROM ${MATOMO_IMAGE}:${MATOMO_VERSION}
 ARG MATOMO_OIDC_PLUGIN_SOURCE
 ARG MATOMO_OIDC_PLUGIN_ARCHIVE
 ARG MATOMO_RELEASE_DIR
+ARG MATOMO_RUNTIME_OWNER
 
 RUN install -d -o www-data -g www-data /var/www/html/tmp
 
@@ -16,3 +17,9 @@ RUN set -eux; \
 	test -f "${MATOMO_OIDC_PLUGIN_SOURCE}/plugin.json"
 
 RUN printf '[General]\nenable_auto_update = 0\n' > "${MATOMO_RELEASE_DIR}/config/common.config.ini.php"
+
+COPY first_start.sh /usr/local/bin/first_start.sh
+RUN chmod 0755 /usr/local/bin/first_start.sh
+ENV MATOMO_RELEASE_DIR=${MATOMO_RELEASE_DIR} MATOMO_RUNTIME_OWNER=${MATOMO_RUNTIME_OWNER}
+ENTRYPOINT ["/usr/local/bin/first_start.sh", "/entrypoint.sh"]
+CMD ["apache2-foreground"]

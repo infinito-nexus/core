@@ -57,7 +57,7 @@ Notes:
 - --publish implies --push and requires --registry, --owner, and --version.
 - Local build (no --push) uses "docker build" and creates local images like "<repo>/arch".
 - A toolchain build sends only the toolchain stage's inputs as its context, never the whole tree.
-- If you set NIX_CONFIG in the environment (e.g. access-tokens), it will be forwarded into the build.
+- If you set NIX_CONFIG in the environment (e.g. access-tokens), the build reads it as a secret.
 EOF
 }
 
@@ -243,6 +243,8 @@ echo "------------------------------------------------------------"
 : "${INFINITO_PACKAGE_INSTALL_SCRIPT:?INFINITO_PACKAGE_INSTALL_SCRIPT must be set; source scripts/meta/env/load.sh}"
 : "${INFINITO_PYTHON_INSTALL_SCRIPT:?INFINITO_PYTHON_INSTALL_SCRIPT must be set; source scripts/meta/env/load.sh}"
 : "${INFINITO_DOCKER_CLI_INSTALL_SCRIPT:?INFINITO_DOCKER_CLI_INSTALL_SCRIPT must be set; source scripts/meta/env/load.sh}"
+: "${INFINITO_APT_UBUNTU_MIRRORS:?INFINITO_APT_UBUNTU_MIRRORS must be set; source scripts/meta/env/load.sh}"
+: "${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?INFINITO_APT_UBUNTU_PORTS_MIRRORS must be set; source scripts/meta/env/load.sh}"
 build_args=(
 	--build-arg "INFINITO_PARENT_IMAGE=${INFINITO_PARENT_IMAGE}"
 	--build-arg "INFINITO_LINT_RUNNER=${INFINITO_LINT_RUNNER}"
@@ -251,8 +253,14 @@ build_args=(
 	--build-arg "INFINITO_PACKAGE_INSTALL_SCRIPT=${INFINITO_PACKAGE_INSTALL_SCRIPT}"
 	--build-arg "INFINITO_PYTHON_INSTALL_SCRIPT=${INFINITO_PYTHON_INSTALL_SCRIPT}"
 	--build-arg "INFINITO_DOCKER_CLI_INSTALL_SCRIPT=${INFINITO_DOCKER_CLI_INSTALL_SCRIPT}"
-	--build-arg "NIX_CONFIG=${NIX_CONFIG:-}"
+	--build-arg "INFINITO_APT_UBUNTU_MIRRORS=${INFINITO_APT_UBUNTU_MIRRORS}"
+	--build-arg "INFINITO_APT_UBUNTU_PORTS_MIRRORS=${INFINITO_APT_UBUNTU_PORTS_MIRRORS}"
 )
+
+if [[ -n "${NIX_CONFIG:-}" ]]; then
+	export NIX_CONFIG
+	build_args+=(--secret "id=nix_config,env=NIX_CONFIG")
+fi
 
 if [[ "${NO_CACHE}" == "1" ]]; then
 	build_args+=(--no-cache)

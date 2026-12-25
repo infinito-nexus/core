@@ -82,7 +82,7 @@ menu:
       description: documentation_description
       icon: fas fa-book
       application: web-app-docs
-      iframe: "{{ lookup('config', 'web-app-docs', 'services.dashboard.enabled') }}"
+      frame: web-app-docs
     slides:
       order: 50
       surfaces: [dashboard]
@@ -91,7 +91,7 @@ menu:
       description: slides_description
       icon: fas fa-chalkboard-teacher
       application: web-app-navigator
-      iframe: "{{ lookup('config', 'web-app-navigator', 'services.dashboard.enabled') }}"
+      frame: web-app-navigator
     solutions:
       order: 60
       surfaces: [dashboard]
@@ -145,32 +145,37 @@ menu:
           label: legal_imprint
           icon: fa-solid fa-scale-balanced
           url: "{{ service_provider.legal.imprint }}"
-          iframe: true
+          frame: web-svc-html
+          iframe: "{{ lookup('config', 'web-app-dashboard', 'services.legal.enabled') }}"
         privacy:
           order: 20
           label: legal_privacy
           icon: fa-solid fa-user-shield
           url: "{{ service_provider.legal.privacy }}"
           anchor: site
-          iframe: true
+          frame: web-svc-html
+          iframe: "{{ lookup('config', 'web-app-dashboard', 'services.legal.enabled') }}"
         cookies:
           order: 30
           label: legal_cookies
           icon: fa-solid fa-cookie
           url: "{{ (service_provider.legal.cookies ~ '#settings') if service_provider.legal.cookies else '' }}"
-          iframe: true
+          frame: web-svc-html
+          iframe: "{{ lookup('config', 'web-app-dashboard', 'services.legal.enabled') }}"
         ai:
           order: 40
           label: legal_ai
           icon: fa-solid fa-robot
           url: "{{ service_provider.legal.ai }}"
-          iframe: true
+          frame: web-svc-html
+          iframe: "{{ lookup('config', 'web-app-dashboard', 'services.legal.enabled') }}"
         report:
           order: 50
           label: legal_report
           icon: fa-solid fa-flag
           url: "{{ service_provider.legal.report }}"
-          iframe: true
+          frame: web-svc-html
+          iframe: "{{ lookup('config', 'web-app-dashboard', 'services.legal.enabled') }}"
 # nocheck: dynamic-flag, playwright-service-flag  the static pages of web-svc-html are the page the bar spec opens in the round of this role
 html:
   bond: 1

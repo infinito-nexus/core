@@ -41,7 +41,7 @@ xmpp:
   # nocheck: single-replica
   replicas: 1
   image: ghcr.io/processone/ejabberd
-  version: "26.09"
+  version: "26.12"
   name: ejabberd
   ports:
     local:
@@ -68,11 +68,6 @@ xmpp:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "26.09"
-        until: 2026-12-31
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

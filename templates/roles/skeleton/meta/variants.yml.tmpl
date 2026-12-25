@@ -10,6 +10,9 @@
     dashboard:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
 [% if "email" in features %]
     email:
       enabled: true
@@ -61,6 +64,9 @@
       shared: false # nocheck: variants-static-override backup shared stays literally true
 [% endif %]
     dashboard:
+      enabled: false
+      shared: false
+    menu:
       enabled: false
       shared: false
 [% if "email" in features %]

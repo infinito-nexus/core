@@ -5,11 +5,11 @@ openresty blanks before it sets its own. ``DETECTED_HEADERS`` adds
 ``X-Forwarded-Access-Token``, which oauth2-proxy sets and some backends decode;
 the scan detects it, and ``identity_request_strips.conf.j2`` already blanks it.
 
-Every scan skips docs, Playwright files and ``PLATFORM_ROLES``. A line that
-blanks a header is no trust, and a file carrying ``# nocheck: header-trust`` in
-its head is an exemption, not a hit. The scan runs once per process and
-resolved ``roles_dir``, so a file edited after the first call stays unseen, as
-it does for ``read_text``.
+Every scan skips docs, tests no deploy runs, Playwright files and
+``PLATFORM_ROLES``. A line that blanks a header is no trust, and a file
+carrying ``# nocheck: header-trust`` in its head is an exemption, not a hit.
+The scan runs once per process and resolved ``roles_dir``, so a file edited
+after the first call stays unseen, as it does for ``read_text``.
 
 ``header_trust_roles(roles_dir)`` -> ``dict[str, list[str]]``
     roles_dir: the repository's ``roles`` directory.
@@ -59,6 +59,7 @@ from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_VARS_MAIN,
 )
+from utils.tests.layout import is_static_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -92,9 +93,9 @@ DECLARATION_KEY = "header_trust"
 DECLARATION_FIELDS: frozenset[str] = frozenset({"proxy_secret", "switch", "files"})
 
 _RULE = "header-trust"
-_SKIPPED_PARTS = ("/files/playwright/", "/__pycache__/")
+_SKIPPED_PARTS = ("/tests/e2e/playwright/", "/__pycache__/")
 _SKIPPED_NAMES = frozenset({"playwright.env.j2"})
-_NON_TRUSTING_PARTS = ("/files/playwright/", "/test/", "/tests/")
+_NON_TRUSTING_PARTS = ("/test/", "/tests/")
 _COMMENT_LINE = re.compile(r"^\s*(?:#|//|/\*|\*|\{#|<!--|;)")
 _BLANKING = re.compile(r"proxy_set_header\s+\S+\s+\"\"\s*;")
 
@@ -141,6 +142,20 @@ def named_headers(text: str) -> list[str]:
     )
 
 
+def _skipped(role: str, rel: str) -> bool:
+    """
+    Args:
+        role: the role a file lies in.
+        rel: the role-relative path of the file.
+    """
+    return (
+        rel.endswith(".md")
+        or rel.rpartition("/")[2] in _SKIPPED_NAMES
+        or is_static_test_path(f"roles/{role}/{rel}")
+        or any(part in f"/{rel}" for part in _SKIPPED_PARTS)
+    )
+
+
 def _scanned_files(roles_dir: Path) -> Iterator[tuple[str, str, list[str], str]]:
     """Yield ``(role, role-relative path, headers, text)`` per file that names a header."""
     for role_dir in sorted(roles_dir.iterdir()):
@@ -148,11 +163,7 @@ def _scanned_files(roles_dir: Path) -> Iterator[tuple[str, str, list[str], str]]
             continue
         for path in sorted(role_dir.rglob("*")):
             rel = path.relative_to(role_dir).as_posix()
-            if not path.is_file() or path.suffix == ".md":
-                continue
-            if path.name in _SKIPPED_NAMES or any(
-                part in f"/{rel}" for part in _SKIPPED_PARTS
-            ):
+            if not path.is_file() or _skipped(role_dir.name, rel):
                 continue
             try:
                 text = read_text(str(path))

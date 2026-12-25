@@ -30,6 +30,10 @@ matomo:
   bond: 1
   enabled: "{{ 'web-app-matomo' in group_names }}"
   shared: "{{ 'web-app-matomo' in group_names }}"
+legal:
+  bond: 1
+  enabled: "{{ 'web-svc-legal' in group_names }}"
+  shared: "{{ 'web-svc-legal' in group_names }}"
 # nocheck: playwright-service-flag — self-provider
 dashboard:
   healthcheck:

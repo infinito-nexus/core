@@ -6,11 +6,12 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.menu.document import MenuLabelError, merge_catalogues
+from utils.menu.document import MenuLabelError, merge_catalogues, with_prefix
 
 MENU_SOURCE = ("menu_bar", "roles/web-svc-menu/files/menu_i18n.yml")
 LEGAL_ROLE = "roles/web-svc-legal"
 LEGAL_SOURCE = ("legal", f"{LEGAL_ROLE}/locale/legal.yml")
+LEGAL_PREFIX = "legal_"
 
 
 class LookupModule(LookupBase):
@@ -19,7 +20,7 @@ class LookupModule(LookupBase):
       {{ lookup('menu_catalogue') }}
 
     Returns the labels of the menu definition per language: the menu labels
-    of the ``core`` catalogs and the legal labels of the catalogs of
+    of the ``core`` catalogs and the ``legal_`` labels of the catalogs of
     ``web-svc-legal``, as ``{code: {key: text, "dir": direction}}``.
     """
 
@@ -35,9 +36,12 @@ class LookupModule(LookupBase):
             return [
                 merge_catalogues(
                     catalogue.run(list(MENU_SOURCE), variables=variables)[0],
-                    catalogue.run(
-                        list(LEGAL_SOURCE), variables=variables, catalogs=legal_root
-                    )[0],
+                    with_prefix(
+                        catalogue.run(
+                            list(LEGAL_SOURCE), variables=variables, catalogs=legal_root
+                        )[0],
+                        LEGAL_PREFIX,
+                    ),
                 )
             ]
         except MenuLabelError as exc:

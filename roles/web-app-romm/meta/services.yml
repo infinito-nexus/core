@@ -1,0 +1,140 @@
+---
+# nocheck: garbage-collector-required  RomM's own scheduled tasks prune uploads, zip caches and snapshots
+# nocheck: seaweedfs-required  RomM keeps games, pictures and saves in plain folders and offers no object-store backend
+sso:
+  bond: 1
+  enabled: "{{ 'web-app-keycloak' in group_names }}"
+  shared: "{{ 'web-app-keycloak' in group_names }}"
+  flavor: oidc
+  profile:
+    none_needed: "RomM shows the email address of a signed-in person read-only itself; the username is set once, when the account is created; role and group are no profile fields"
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+email:
+  bond: 1
+  enabled: "{{ 'web-app-email' in group_names }}"
+  shared: "{{ 'web-app-email' in group_names }}"
+# nocheck: shared
+# nocheck: dynamic-flag
+# nocheck: playwright-service-flag  session store and job queue, covered by the scan in the role-local spec
+redis:
+  bond: 1
+  backup:
+    disabled: true
+  enabled: true # nocheck: dynamic-flag
+  shared: "{{ 'svc-db-redis' in group_names }}"
+  cpus: "0.5"
+  mem_reservation: 0.1g
+  mem_limit: 0.2g
+  pids_limit: 512
+# nocheck: playwright-service-flag  DB engine, covered by the scan in the role-local spec
+mariadb:
+  bond: 1
+  enabled: true # nocheck: dynamic-flag
+  shared: "{{ 'svc-db-mariadb' in group_names }}"
+# nocheck: playwright-service-flag  self-provider
+romm:
+  # nocheck: single-replica  the image runs the folder watcher, the cron and the scan worker beside the web server, so a second replica would scan everything twice
+  replicas: 1
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  bond: 1
+  stack_host: "{{ lookup('config', 'web-app-romm', 'services.romm.library.root') | length > 0 }}"
+  shared: true
+  enabled: true # nocheck: dynamic-flag
+  image: rommapp/romm
+  version: 5.5.2
+  name: romm
+  min_storage: 1500MB
+  backup:
+    stop_required: false
+  healthcheck:
+    flavor: curl
+    path: api/heartbeat
+  cpus: 2.0
+  mem_reservation: 0.75g
+  mem_limit: 1.5g
+  pids_limit: 512
+  ports:
+    local:
+      http: 7950
+    internal:
+      http: 8080
+  run_after:
+    - web-app-keycloak
+  lifecycle: alpha
+  library:
+    root: ""
+    uploads: false
+  login:
+    method:
+      sso:
+        enabled: "{{ lookup('login_method', 'web-app-romm', 'sso') }}"
+      native:
+        enabled: "{{ lookup('login_method', 'web-app-romm', 'native') }}"
+# nocheck: playwright-service-flag  verified by web-svc-design provider spec
+design:
+  bond: 1
+  enabled: "{{ 'web-svc-design' in group_names }}"
+  shared: "{{ 'web-svc-design' in group_names }}"
+  title: Games on {{ DOMAIN_PRIMARY }}
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+
+# nocheck: playwright-service-flag
+# nocheck: variants-coverage  sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+tor:
+  bond: 0.5
+  enabled: "{{ 'svc-net-tor' in group_names }}"
+  shared: true # nocheck: dynamic-flag
+# nocheck: dynamic-flag
+# nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
+container_backup: # nocheck: bond-baseline backup host joins outside the variant topology
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally; no spec gates on it
+stack:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally; no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true

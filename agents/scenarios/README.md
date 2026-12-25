@@ -32,7 +32,9 @@ otherwise or prints no match fails the scenario. A scenario without steps, or
 one whose `requires` names an inventory credential that is not set, reports
 `skipped`, never `passed`.
 
-`make agents-verify` runs `call-test-agents-local.yml` through act, the same
-file the CI runs. `make agents-verify scenario=<id>` replays one scenario
-against the already running stack without act or a redeploy. A human step is
-played by the test personas `biber` and `mapache`.
+`make agents-verify` runs `call-test-agents-local.yml` through act, the same file the CI runs.
+The workflow splits the agents bundle into parts, and act deploys them one after the other.
+The `platform` part holds the control plane and the fixture and plays the scenarios.
+It is the last row, so its stack is the one act leaves running.
+`make agents-verify scenario=<id>` replays one scenario against that stack without act or a redeploy.
+A human step is played by the test personas `biber` and `mapache`.

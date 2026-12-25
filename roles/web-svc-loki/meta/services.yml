@@ -84,10 +84,6 @@ seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
   shared: "{{ 'web-svc-seaweedfs' in group_names }}"
-# nocheck: playwright-service-flag — object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — design consumer, no Playwright surface (provider: web-svc-design)
 # nocheck: design-off  Reason: push API endpoint only, so there is no HTML surface the shared stylesheet could reach

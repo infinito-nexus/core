@@ -83,12 +83,14 @@ ENTRIES = {
 APPS = [{"id": "chess", "name": "Chess", "icon": "fa-chess", "url": "https://chess"}]
 
 
-def _resolve(entries, surface, deployed):
+def _resolve(entries, surface, deployed, in_network=str, fits_frame=lambda *_: True):
     """
     Args:
         entries: the definition.
         surface: ``bar`` or ``dashboard``.
         deployed: the deployed application ids.
+        in_network: moves a URL into the network of the page.
+        fits_frame: whether the page may show an application's URL.
 
     Returns:
         The resolved entries.
@@ -99,6 +101,8 @@ def _resolve(entries, surface, deployed):
             surface=surface,
             deployed=frozenset(deployed),
             url_of=URLS.__getitem__,
+            in_network=in_network,
+            fits_frame=fits_frame,
             sources={"applications": APPS},
         ),
         "services.menu.entries",
@@ -166,6 +170,8 @@ class TestResolve(unittest.TestCase):
                 surface="bar",
                 deployed=frozenset(),
                 url_of=URLS.__getitem__,
+                in_network=str,
+                fits_frame=lambda *_: True,
                 sources={"applications": []},
             ),
             "services.menu.entries",
@@ -211,6 +217,34 @@ class TestResolve(unittest.TestCase):
                 _resolve({"broken": spec}, "dashboard", ALL)
             self.assertIn(f"'{key}'", str(caught.exception))
             self.assertIn("broken", str(caught.exception))
+
+    def test_an_entry_opens_in_the_frame_only_where_the_page_may_show_it(self) -> None:
+        def _frames(iframe, fits):
+            spec = {**ENTRIES["legal"]["children"]["imprint"], "frame": "web-svc-html"}
+            entries = {
+                "imprint": {**spec, "surfaces": ["dashboard"], "area": "footer"}
+                | iframe
+            }
+            asked = []
+
+            def _fits(application_id, url):
+                asked.append((application_id, url))
+                return fits
+
+            entry = _resolve(
+                entries,
+                "dashboard",
+                ALL,
+                in_network=lambda url: url.replace("https://", "http://onion."),
+                fits_frame=_fits,
+            )[0]
+            return entry["url"], entry["iframe"], asked
+
+        moved = "http://onion.html.example/imprint.html"
+        asked = [("web-svc-html", moved)]
+        self.assertEqual(_frames({}, True), (moved, True, asked))
+        self.assertEqual(_frames({}, False), (moved, False, asked))
+        self.assertEqual(_frames({"iframe": "False"}, True), (moved, False, []))
 
     def test_an_unknown_source_or_surface_is_refused(self) -> None:
         bad = {

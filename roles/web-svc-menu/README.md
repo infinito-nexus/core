@@ -31,6 +31,7 @@ An entry of `services.menu.entries` is keyed by its id and holds:
 | `label`, `description` | Keys of [menu_i18n.yml](./files/menu_i18n.yml) or of the legal catalog. |
 | `icon` | Font Awesome class; the bar draws its own icon for the classes it knows. |
 | `url`, `application`, `path` | The target; `application` alone links to that application and leaves the entry out while it is not deployed. |
+| `iframe`, `frame` | `iframe: false` opens the entry of the dashboard outside its frame. `frame` names the application that serves `url`: the address follows the network of the page, and the entry opens in the frame only when that page may show it there. |
 | `requires` | Applications of which at least one must be deployed. |
 | `children`, `source` | Nested entries, or the computed `applications`, `followus` or `contact` list. |
 | `enabled` | `false` switches an entry off. |

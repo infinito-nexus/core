@@ -45,7 +45,7 @@ if [[ "${ready}" -ne 1 ]]; then
 fi
 
 if [[ -n "${GHCR_TOKEN:-}" ]]; then
-	echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER:?}" --password-stdin
+	bash "${INFINITO_SRC_DIR:?}/scripts/github/runner/pull_with_retry.sh" --login || exit 1
 fi
 
 cd "${INFINITO_SRC_DIR:?}" || exit 1

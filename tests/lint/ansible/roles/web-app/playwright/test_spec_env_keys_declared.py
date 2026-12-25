@@ -1,4 +1,4 @@
-"""Lint that every env key referenced by ``roles/<role>/files/playwright/playwright.spec.js``
+"""Lint that every env key referenced by ``roles/<role>/tests/e2e/playwright/playwright.spec.js``
 is declared in the sibling ``roles/<role>/templates/playwright.env.j2``.
 
 Counterpart to ``test_env_keys_used.py``: that one catches *dead*

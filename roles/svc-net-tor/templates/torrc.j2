@@ -20,6 +20,7 @@ UseEntryGuards 0
 
 {% if TOR_FLAVOR == 'chutney' %}
 %include /run/tor/chutney-net.conf
+MaxCircuitDirtiness 1 day
 {% endif %}
 
 {% if TOR_NODE_ROUTES %}

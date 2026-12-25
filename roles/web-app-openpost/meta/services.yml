@@ -13,6 +13,12 @@ logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
   shared: "{{ 'web-svc-logout' in group_names }}"
+# nocheck: dynamic-flag  the browser refuses OpenPost's probe for eval on every deployment, whatever is deployed beside it
+# nocheck: playwright-service-flag  a page setting without a surface of its own, asserted by test-guest.js
+javascript:
+  bond: 1
+  enabled: true
+  shared: true
 dashboard:
   bond: 1
   enabled: "{{ 'web-app-dashboard' in group_names }}"

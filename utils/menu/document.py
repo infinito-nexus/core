@@ -49,6 +49,27 @@ def merge_catalogues(
     return merged
 
 
+def with_prefix(
+    catalogue: dict[str, dict[str, str]], prefix: str
+) -> dict[str, dict[str, str]]:
+    """
+    Args:
+        catalogue: language code mapped to ``{key: text}``.
+        prefix: what the wanted keys start with.
+
+    Returns:
+        The catalogue with the wanted keys and the direction of each language.
+    """
+    return {
+        code: {
+            key: text
+            for key, text in texts.items()
+            if key == "dir" or key.startswith(prefix)
+        }
+        for code, texts in catalogue.items()
+    }
+
+
 def _refuse_shared_keys(catalogues: tuple[dict[str, dict[str, str]], ...]) -> None:
     seen: dict[str, int] = {}
     for index, catalogue in enumerate(catalogues):

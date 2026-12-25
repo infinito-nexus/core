@@ -1,0 +1,135 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-romm/files/python/rbac_sync.py
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: days_14
+    recipients: []
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/backend/handler/auth/middleware/redis_session_middleware.py
+  - purpose: content
+    data:
+      - content
+      - usage
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-romm/README.md
+storage:
+  - name: romm_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/backend/handler/auth/constants.py
+  - name: romm_csrftoken
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/backend/main.py
+  - name: "settings.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/composables/useUISettings.ts
+  - name: "user:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/composables/useUserLocalStorage.ts
+  - name: "ui.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/stores/navigation.ts
+  - name: "v2.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/composables/useGalleryMode/index.ts
+  - name: "scan.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/composables/useScanProviders/index.ts
+  - name: "soundtrack.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/composables/useSoundtrackResume/index.ts
+  - name: "player:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/views/Player/EmulatorJS.vue
+  - name: "romm:*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/utils/saveSync/browserDevice.ts
+  - name: romm-chunk-reload-at
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/main.ts
+  - name: romm-saves
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/utils/saveSync/localSaves.ts
+  - name: romm-player
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/services/pending-asset.ts
+  - name: romm-api-cache
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/rommapp/romm/blob/5.5.2/frontend/src/services/cache/index.ts
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "RomM is a single-page application without a footer and without an option for legal links; the platform bar carries the legal entries."

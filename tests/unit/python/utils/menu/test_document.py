@@ -74,6 +74,8 @@ def _entries(surface):
             surface=surface,
             deployed=frozenset({"web-app-dashboard"}),
             url_of=lambda _: "https://dash.example/",
+            in_network=str,
+            fits_frame=lambda *_: True,
             sources={},
         ),
         "services.menu.entries",

@@ -260,16 +260,8 @@ class InventoryManager:
                 "sso_proxy_cookie_secret"
             ] = self.value_generator.generate_value("random_hex_16")
 
-        objstore_enabled = False
-        if isinstance(services, dict):
-            for engine in ("seaweedfs", "minio"):
-                engine_cfg = services.get(engine)
-                if isinstance(engine_cfg, dict) and is_explicit_truth(
-                    engine_cfg.get("enabled")
-                ):
-                    objstore_enabled = True
-                    break
-        if objstore_enabled:
+        seaweedfs = services.get("seaweedfs") if isinstance(services, dict) else None
+        if isinstance(seaweedfs, dict) and is_explicit_truth(seaweedfs.get("enabled")):
             apps = self.inventory.setdefault("applications", {})
             target = apps.setdefault(app_id, {})
             target.setdefault("secrets", {}).setdefault("credentials", {})[

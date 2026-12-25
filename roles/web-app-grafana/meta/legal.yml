@@ -7,7 +7,7 @@ processing:
     basis: contract
     retention: session
     recipients: []
-    evidence: roles/web-app-grafana/files/playwright/_shared.js
+    evidence: roles/web-app-grafana/tests/e2e/playwright/_shared.js
   - purpose: monitoring
     data:
       - technical

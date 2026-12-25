@@ -348,10 +348,6 @@ xwiki:
   bond: 0.5
   enabled: "{{ 'web-app-xwiki' in group_names }}"
   shared: "{{ 'web-app-xwiki' in group_names }}"
-# nocheck: playwright-service-flag: object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

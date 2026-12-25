@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any
 
 from ansible.errors import AnsibleError
-from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
@@ -52,11 +51,8 @@ class LookupModule(LookupBase):
                 list(args), variables=variables
             )[0]
 
-        def _iframe(application_id: str) -> bool:
-            return boolean(
-                _run("config", application_id, "services.dashboard.enabled"),
-                strict=True,
-            )
+        def _fits_frame(application_id: str, url: str) -> bool:
+            return _run("menu_frame", application_id, url)
 
         contact = dict(kwargs["contact"])
         try:
@@ -66,7 +62,7 @@ class LookupModule(LookupBase):
                     contact,
                     deployed=deployed,
                     protocol=str(kwargs["protocol"]),
-                    iframe_of=_iframe,
+                    fits_frame=_fits_frame,
                 ),
                 "contact": contact_children(contact),
             }
@@ -79,6 +75,8 @@ class LookupModule(LookupBase):
                         url_of=lambda application_id: str(
                             _run("landing_url", application_id)
                         ),
+                        in_network=lambda url: str(_run("network_url", url)),
+                        fits_frame=_fits_frame,
                         sources=sources,
                     ),
                     f"{MENU_APPLICATION}: {ENTRIES_PATH}",

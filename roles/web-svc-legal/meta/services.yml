@@ -10,7 +10,7 @@ legal:
     host:
       enabled: false
   enabled: false
-  shared: false
+  shared: true
   lifecycle: beta
   min_storage: "50MB"
   cpus: "0.1"

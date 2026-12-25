@@ -88,7 +88,7 @@ On an instance that deploys the legal role, the deploy of `web-svc-legal` fails 
 | `safeguards` | `safeguard_` |
 | `statistics_levels` | `level_` |
 
-`routes` and `eea` carry no text block. A new key needs its English text block and its German translation in the same change; [test_catalog.py](../../../../../tests/lint/roles/web-svc-legal/test_catalog.py) fails otherwise.
+`routes` and `eea` carry no text block. A new key needs its English text block and its German translation in the same change; [test_catalog.py](../../../../../roles/web-svc-legal/tests/lint/python/test_catalog.py) fails otherwise.
 
 ## Example 🧪
 

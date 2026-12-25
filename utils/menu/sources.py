@@ -50,14 +50,15 @@ def followus_children(
     *,
     deployed: Iterable[str],
     protocol: str,
-    iframe_of: Callable[[str], bool],
+    fits_frame: Callable[[str, str], bool],
 ) -> list[dict]:
     """
     Args:
         contact: ``service_provider.contact``.
         deployed: the application ids deployed on the host.
         protocol: web protocol of the profile URLs.
-        iframe_of: maps an application id to its dashboard iframe flag.
+        fits_frame: whether the page may show the URL of an application in
+            its frame.
 
     Returns:
         One entry per Fediverse account the contact names, then the Bluesky
@@ -67,15 +68,16 @@ def followus_children(
     for key, application, name, icon in FEDIVERSE:
         handle = _value(contact, key)
         if handle:
+            url = fediverse_url(handle, protocol)
             children.append(
                 {
                     "id": key,
                     "name": name,
                     "description": f"follow_{key}",
                     "icon": icon,
-                    "url": fediverse_url(handle, protocol),
+                    "url": url,
                     "identifier": handle,
-                    "iframe": iframe_of(application),
+                    "iframe": fits_frame(application, url),
                 }
             )
     bluesky = _value(contact, "bluesky")
@@ -98,7 +100,7 @@ def followus_children(
                 "description": "newsletter_description",
                 "icon": "fa-solid fa-envelope",
                 "url": newsletter,
-                "iframe": iframe_of(NEWSLETTER_APPLICATION),
+                "iframe": fits_frame(NEWSLETTER_APPLICATION, newsletter),
             }
         )
     return children

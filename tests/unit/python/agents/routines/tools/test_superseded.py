@@ -26,6 +26,10 @@ class TestSuperseded(unittest.TestCase):
     def test_superseded_run_recognised(self) -> None:
         self.assertTrue(is_superseded(_SUPERSEDED))
 
+    def test_superseded_run_of_a_draft_recognised(self) -> None:
+        fast = _SUPERSEDED.replace("Finish pipeline", "Finish fast tests")
+        self.assertTrue(is_superseded(fast))
+
     def test_genuine_failure_not_superseded(self) -> None:
         self.assertFalse(is_superseded(_FAILED))
 

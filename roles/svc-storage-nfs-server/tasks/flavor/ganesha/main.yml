@@ -39,15 +39,6 @@
     group: root
     mode: "0644"
 
-- name: "📄 Render /etc/ganesha/ganesha.conf"
-  ansible.builtin.template: # nocheck: stack-host-template (per-host NFS server config (NFS host is its own group, not the stack host))
-    src: ganesha.conf.j2
-    dest: /etc/ganesha/ganesha.conf
-    owner: root
-    group: root
-    mode: "0644"
-  notify: "restart-nfs-ganesha"
-
 - name: "📁 Ensure the nfs-ganesha systemd drop-in dir exists"
   ansible.builtin.file:
     path: "/etc/systemd/system/{{ SVC_STORAGE_NFS_SERVER_SERVICE['ganesha'][ansible_facts['os_family']] }}.service.d"
@@ -89,6 +80,15 @@
   ansible.builtin.systemd:
     name: "{{ SVC_STORAGE_NFS_SERVER_SERVICE['ganesha'][ansible_facts['os_family']] }}"
     enabled: true
+
+- name: "📄 Render /etc/ganesha/ganesha.conf"
+  ansible.builtin.template: # nocheck: stack-host-template (per-host NFS server config (NFS host is its own group, not the stack host))
+    src: ganesha.conf.j2
+    dest: /etc/ganesha/ganesha.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: "restart-nfs-ganesha"
 
 - name: "🚿 Flush handlers so a pending config change restarts ganesha first"
   ansible.builtin.meta: flush_handlers

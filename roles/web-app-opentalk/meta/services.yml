@@ -143,15 +143,6 @@ livekit:
       relay:
         start: 60000
         end: 60999
-# nocheck: playwright-service-flag — object store, no Playwright surface; the live S3 backend is the seaweedfs block below, web-app-minio is end of life and stays off
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
-  min_storage: 20GB
-  cpus: "0.5"
-  mem_reservation: 256m
-  mem_limit: 1g
-  pids_limit: 512
 # nocheck: playwright-service-flag — object store holds only recordings/whiteboard exports; no single-user UI write surface
 seaweedfs:
   bond: 1

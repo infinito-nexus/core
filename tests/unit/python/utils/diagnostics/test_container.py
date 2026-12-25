@@ -1,4 +1,4 @@
-# covers: default.env group_vars/all/05_paths.yml utils/diagnostics/best_effort.py utils/diagnostics/container.py utils/diagnostics/host.py
+# covers: default.env group_vars/all/05_paths.yml utils/diagnostics/best_effort.py utils/diagnostics/container.py utils/diagnostics/host.py utils/diagnostics/trust_bundle.py
 """Unit tests for utils/diagnostics/container.py: the best-effort
 collectors, the DiD recursion (probe, self-copy, env wiring, tar pull,
 cycle cut) and the always-exit-1 contract."""
@@ -710,6 +710,22 @@ class RecurseTests(unittest.TestCase):
             extract = next(c for c in calls if c[:2] == ["tar", "-C"])
             self.assertIn(str(out / "containers" / "node1" / "nested"), extract)
             self.assertTrue(any("rm" in c for c in calls))
+
+
+class TrustBundleTests(unittest.TestCase):
+    def test_the_report_runs_in_the_container_and_its_error_is_kept(self):
+        mod = _load()
+        answer = _cp([], rc=1, stdout=b"path /ca.crt\n", stderr=b"SSLError: bad list\n")
+        with (
+            tempfile.TemporaryDirectory() as td,
+            mock.patch.object(mod.best_effort, "run", return_value=answer) as run,
+        ):
+            mod.collect_trust_bundle(Path(td), "docker", "stack_app.1")
+            kept = (
+                Path(td) / "containers" / "stack_app.1.trust-bundle.txt"
+            ).read_bytes()  # nocheck: cache-read - tempdir fixture
+        self.assertEqual(kept, answer.stdout + answer.stderr)
+        self.assertIn("stack_app.1", run.call_args.args[0])
 
 
 class DeadlineTests(unittest.TestCase):
