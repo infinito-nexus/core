@@ -9,8 +9,8 @@ logout:
 # nocheck: playwright-service-flag  runtime DOM patch (injected logout), no probe-able surface flag
 javascript:
   bond: 1
-  enabled: "{{ lookup('config', 'web-app-uptime-kuma', 'services.sso.enabled') | bool }}"
-  shared: "{{ lookup('config', 'web-app-uptime-kuma', 'services.sso.enabled') | bool }}"
+  enabled: true
+  shared: true
 dashboard:
   bond: 1
   enabled: "{{ 'web-app-dashboard' in group_names }}"

@@ -8,7 +8,7 @@ const {
   runAdminFlow,
 } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
-const { EVAL_PROBE, expectOnlyKnownBlocks } = require("./_shared");
+const { expectOnlyKnownBlocks } = require("./_shared");
 
 const baseUrl = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL, "APP_BASE_URL"));
 const monitorName = requireDotenvValue(process.env.MONITOR_NAME, "MONITOR_NAME");
@@ -29,7 +29,7 @@ test("administrator: app -> monitor of a deployed app is up -> logout", async ({
       await expect(app.getByTestId("monitor-status"), "the watched app answers").toHaveText("Up", {
         timeout: resolveTimeout(130_000),
       });
-      await expectOnlyKnownBlocks(app, [EVAL_PROBE]);
+      await expectOnlyKnownBlocks(app, []);
     },
   });
 });

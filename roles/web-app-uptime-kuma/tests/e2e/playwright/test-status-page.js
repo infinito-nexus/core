@@ -9,7 +9,7 @@ const {
   requireDotenvValue,
 } = require("./personas");
 const { isServiceEnabled } = require("./service-gating");
-const { EVAL_PROBE, INLINE_DATA, expectOnlyKnownBlocks } = require("./_shared");
+const { INLINE_DATA, expectOnlyKnownBlocks } = require("./_shared");
 
 const baseUrl = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL, "APP_BASE_URL"));
 const slug = requireDotenvValue(process.env.STATUS_PAGE_SLUG, "STATUS_PAGE_SLUG");
@@ -51,7 +51,7 @@ async function showsEveryAppWithoutAddress(page) {
     const logo = requireDotenvValue(process.env.DESIGN_LOGO_URL, "DESIGN_LOGO_URL");
     await expect(page.locator(`img[src$="${logo}"]`).first()).toBeVisible();
   }
-  await expectOnlyKnownBlocks(page, [EVAL_PROBE, INLINE_DATA]);
+  await expectOnlyKnownBlocks(page, [INLINE_DATA]);
 }
 
 async function isRefused(request) {

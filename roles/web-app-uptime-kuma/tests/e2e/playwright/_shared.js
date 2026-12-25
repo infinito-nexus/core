@@ -1,7 +1,6 @@
 const { expect } = require("@playwright/test");
 const { readCspViolations } = require("./personas");
 
-const EVAL_PROBE = { blockedURI: "eval", directive: "script-src" };
 const INLINE_DATA = { blockedURI: "inline", directive: "script-src-elem" };
 
 /** Assert that the browser blocked nothing on the page but what the app does without.
@@ -17,4 +16,4 @@ async function expectOnlyKnownBlocks(page, known) {
   expect(unknown, "the browser blocked something the page needs").toEqual([]);
 }
 
-module.exports = { EVAL_PROBE, INLINE_DATA, expectOnlyKnownBlocks };
+module.exports = { INLINE_DATA, expectOnlyKnownBlocks };

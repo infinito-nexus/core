@@ -1,4 +1,12 @@
 (function () {
+  const asksForWindow = (code) => code.length === 1 && code[0] === "return this";
+  window.Function = new Proxy(Function, {
+    apply: (target, self, code) => (asksForWindow(code) ? () => window : Reflect.apply(target, self, code)),
+    construct: (target, code) => (asksForWindow(code) ? () => window : Reflect.construct(target, code)),
+  });
+})();
+{% if lookup('config', application_id, 'services.sso.enabled') | bool %}
+(function () {
   const LOGOUT_URL = {{ lookup('sso', application_id, 'logout_url') | to_json }};
 
   function logoutLink(className) {
@@ -23,3 +31,4 @@
   new MutationObserver(addLogout).observe(document.documentElement, { childList: true, subtree: true });
   addLogout();
 })();
+{% endif %}

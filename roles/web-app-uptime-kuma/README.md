@@ -87,7 +87,8 @@ Without the gate the app's own sign-in comes back together with its container.
 In both cases only the deploy creates the first account, and nobody can open the app's own tunnel.
 With its own sign-in off the app also hides its sign-out, so [javascript.js.j2](./templates/javascript.js.j2) adds an entry that ends the session at the proxy: in the account menu, and on a phone in the header.
 The file replaces functions of the app, so run its tests and the specs after each new version of the image.
-The security policy blocks two things on these pages, and the specs expect both: a bundled library asks for the global object through `eval` and falls back to `window`, and the status page carries its data inline and asks the server for it when the browser refuses.
+A bundled library asks for the global object through `Function("return this")` before it falls back to `window`. The security policy blocks that, and the check of the policy fails the deploy over it. The injected script therefore answers this one question itself, in every variant, and leaves all other evaluated code to the policy.
+The status page carries its data inline and asks the server for it when the browser refuses. The policy blocks that inline script, and the spec of the page expects it.
 
 [reconcile.js](./files/javascript/reconcile.js) runs inside the container at the end of a deploy, talks to the app over its own interface and compares the wanted monitors with the existing ones before it writes.
 

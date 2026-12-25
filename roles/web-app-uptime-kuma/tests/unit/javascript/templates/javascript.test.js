@@ -8,6 +8,7 @@ const ROLE = path.resolve(__dirname, "../../../..");
 const LOGOUT_URL = "https://auth.example.com/logout";
 const SCRIPT = fs
   .readFileSync(path.join(ROLE, "templates/javascript.js.j2"), "utf8")
+  .replace(/{% .+? %}/g, "")
   .replace(/{{ (.+?) }}/g, JSON.stringify(LOGOUT_URL));
 
 function element(tagName) {
@@ -40,30 +41,47 @@ function open(parts) {
         ? Object.values(page).flatMap(linksIn)[0] || null
         : page[selector] || null,
   };
-  vm.runInNewContext(SCRIPT, {
-    document,
-    MutationObserver: class {
-      constructor(callback) {
-        onChange = callback;
-      }
+  const window = {};
+  vm.runInNewContext(
+    SCRIPT,
+    {
+      window,
+      document,
+      MutationObserver: class {
+        constructor(callback) {
+          onChange = callback;
+        }
 
-      observe() {}
+        observe() {}
+      },
     },
-  });
+    { contextCodeGeneration: { strings: false } },
+  );
   onChange();
-  return Object.fromEntries(parts.map((selector) => [selector, linksIn(page[selector]).map(({ href }) => href)]));
+  const links = Object.fromEntries(
+    parts.map((selector) => [selector, linksIn(page[selector]).map(({ href }) => href)]),
+  );
+  return { window, links };
 }
 
 const MENU = ".dropdown-profile-pic .dropdown-menu";
 
 test("a wide screen gets one sign-out entry in the account menu", () => {
-  assert.deepEqual(open(["header", MENU]), { header: [], [MENU]: [LOGOUT_URL] });
+  assert.deepEqual(open(["header", MENU]).links, { header: [], [MENU]: [LOGOUT_URL] });
 });
 
 test("a phone has no account menu and gets the entry in the header", () => {
-  assert.deepEqual(open(["header", ".bottom-nav"]), { header: [LOGOUT_URL], ".bottom-nav": [] });
+  assert.deepEqual(open(["header", ".bottom-nav"]).links, { header: [LOGOUT_URL], ".bottom-nav": [] });
 });
 
 test("a page nobody is signed in to gets none", () => {
-  assert.deepEqual(open(["header"]), { header: [] });
+  assert.deepEqual(open(["header"]).links, { header: [] });
+});
+
+test("the bundle finds the window without evaluating code, and nothing else is evaluated", () => {
+  const { window } = open(["header"]);
+  assert.equal(new window.Function("return this")(), window);
+  assert.equal(window.Function("return this")(), window);
+  assert.throws(() => new window.Function("return 1"), { name: "EvalError" });
+  assert.throws(() => window.Function("a", "return this"), { name: "EvalError" });
 });
