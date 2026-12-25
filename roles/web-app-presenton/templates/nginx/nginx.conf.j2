@@ -22,7 +22,9 @@ http {
   }
 
   server {
-    listen 80;
+{% for target in query('bind_any', application_id, 80, families=True) %}
+    listen {{ target }};
+{% endfor %}
 
     auth_request /_session;
     auth_request_set $session_cookie $upstream_http_x_session_cookie;
