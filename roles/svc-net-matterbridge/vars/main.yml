@@ -1,0 +1,45 @@
+---
+application_id: "svc-net-matterbridge"
+
+MATTERBRIDGE_CONTAINER: "{{ lookup('config', application_id, 'services.matterbridge.name') }}"
+MATTERBRIDGE_PORT: "{{ lookup('config', application_id, 'services.matterbridge.ports.internal.http') }}"
+MATTERBRIDGE_USER: "{{ lookup('users', 'matterbridge-bot').username }}"
+MATTERBRIDGE_EMAIL: "{{ MATTERBRIDGE_USER }}@{{ DOMAIN_PRIMARY }}"
+MATTERBRIDGE_UID: "{{ lookup('users', 'matterbridge').uid }}"
+MATTERBRIDGE_GID: "{{ lookup('users', 'matterbridge').gid }}"
+MATTERBRIDGE_CONFIG_HOST: "{{ [ lookup('container', application_id, 'directories.instance'), 'matterbridge.toml' ] | path_join }}"
+MATTERBRIDGE_CONFIG_TARGET: "{{ lookup('volume', application_id, 'matterbridge_configuration').target }}"
+
+MATTERBRIDGE_CHANNELS: "{{ lookup('config', application_id, 'services.matterbridge.channels') }}"
+MATTERBRIDGE_CHATS_DEPLOYED: "{{ lookup('config', application_id, 'services.matrix.enabled') | bool and lookup('config', application_id, 'services.mattermost.enabled')
+  | bool }}"
+
+MATTERBRIDGE_MATTERMOST_URL: "{{ lookup('tls', 'web-app-mattermost', 'url.origin') }}"
+MATTERBRIDGE_MATTERMOST_LOCAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-mattermost', 'services.mattermost.ports.internal.http') }}"
+MATTERBRIDGE_MATTERMOST_TEAM: main
+MATTERBRIDGE_MATTERMOST_MMCTL:
+  - container
+  - exec
+  - -i
+  - "{{ MATTERBRIDGE_MATTERMOST_LOCAL_CID }}" # nocheck: container-exec-resolver  resolved at delegate_to runtime
+  - "{{ lookup('config', 'web-app-mattermost', 'services.mattermost.mmctl') }}"
+  - --local
+  - --json
+  - --suppress-warnings
+MATTERBRIDGE_MATTERMOST_SESSION: "{{ matterbridge_mattermost_session.content | from_json }}"
+MATTERBRIDGE_MATTERMOST_SIGNED_IN: "{{ matterbridge_mattermost_session.status == 200 and MATTERBRIDGE_MATTERMOST_SESSION.username == MATTERBRIDGE_USER
+  }}"
+MATTERBRIDGE_MATTERMOST_TOKEN: "{{ lookup('users', 'matterbridge-bot').tokens['web-app-mattermost'] | default('') | string | trim }}"
+
+MATTERBRIDGE_MATRIX_URL: "{{ lookup('canonical_url', 'web-app-matrix', 'synapse') | regex_replace('/+$', '') }}"
+MATTERBRIDGE_MATRIX_LOCAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-matrix', 'services.synapse.ports.internal.http') }}"
+MATTERBRIDGE_MATRIX_FLAVOR: "{{ lookup('config', 'web-app-matrix', 'services.matrix.flavor') }}"
+MATTERBRIDGE_MATRIX_SERVER_NAME: "{{ lookup('matrix_server_name') }}"
+MATTERBRIDGE_MATRIX_ID: "{{ lookup('mxid', MATTERBRIDGE_USER) }}"
+MATTERBRIDGE_MATRIX_DEVICE: matterbridge
+MATTERBRIDGE_MATRIX_ACCOUNT: "{{ matterbridge_matrix_account.content | from_json }}"
+MATTERBRIDGE_MATRIX_SESSION: "{{ matterbridge_matrix_session.content | from_json }}"
+MATTERBRIDGE_MATRIX_SIGNED_IN: "{{ matterbridge_matrix_session.status == 200 and MATTERBRIDGE_MATRIX_SESSION.user_id == MATTERBRIDGE_MATRIX_ID
+  and MATTERBRIDGE_MATRIX_SESSION.device_id | default('') == MATTERBRIDGE_MATRIX_DEVICE }}"
+MATTERBRIDGE_MATRIX_ADMIN_TOKEN: "{{ (matterbridge_matrix_admin.content | from_json).access_token }}"
+MATTERBRIDGE_MATRIX_TOKEN: "{{ lookup('users', 'matterbridge-bot').tokens['web-app-matrix'] | default('') | string | trim }}"

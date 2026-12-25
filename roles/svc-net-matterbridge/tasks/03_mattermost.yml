@@ -1,0 +1,34 @@
+---
+- name: "🤖 Create the Mattermost bot and its token"
+  ansible.builtin.include_tasks: utils/mattermost/bot.yml
+  when: not MATTERBRIDGE_MATTERMOST_SIGNED_IN | bool
+
+- name: "🔎 Read the rights of the bot"
+  ansible.builtin.include_tasks: utils/mattermost/request.yml
+  vars:
+    matterbridge_request_path: users/me
+    matterbridge_request_status: [200]
+    matterbridge_request_result: matterbridge_mattermost_bot
+
+- name: "🛑 Refuse a bot with more rights than a member"
+  ansible.builtin.assert:
+    that:
+      - (matterbridge_mattermost_bot.content | from_json).is_bot
+      - (matterbridge_mattermost_bot.content | from_json).roles == 'system_user'
+    fail_msg: >-
+      The Mattermost account {{ MATTERBRIDGE_USER }} must be a bot with the role system_user, but it has
+      {{ (matterbridge_mattermost_bot.content | from_json).roles }}. The bridge would carry private channels out of Mattermost.
+    quiet: true
+
+- name: "➕ Put the bot into the team"
+  ansible.builtin.command:
+    argv: "{{ MATTERBRIDGE_MATTERMOST_MMCTL + ['team', 'users', 'add', MATTERBRIDGE_MATTERMOST_TEAM, MATTERBRIDGE_USER] }}"
+  changed_when: false
+  delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+  run_once: true
+
+- name: "📁 Open every listed channel to the bot"
+  ansible.builtin.include_tasks: utils/mattermost/channel.yml
+  loop: "{{ MATTERBRIDGE_CHANNELS | map(attribute='mattermost') | list }}"
+  loop_control:
+    loop_var: matterbridge_channel

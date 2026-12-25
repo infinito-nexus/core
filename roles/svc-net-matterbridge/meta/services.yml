@@ -1,0 +1,54 @@
+---
+# nocheck: garbage-collector-required  the bridge keeps no data: accounts and messages live in the two chats
+matterbridge: # nocheck: category-modes
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  bond: 1
+  enabled: true
+  shared: false
+  image: ghcr.io/matterbridge-org/matterbridge
+  # nocheck: rolling  upstream has no release and tags its image only as sha-<commit>
+  version: sha-4441f5a
+  name: matterbridge
+  channels: []
+  ca_client: true
+  replicas: 1 # nocheck: single-replica  a second bridge would carry every message a second time
+  update_order: stop-first
+  healthcheck:
+    flavor: http
+    path: api/health
+  min_storage: 160MB
+  cpus: "0.25"
+  mem_reservation: 32m
+  mem_limit: 128m
+  pids_limit: 64
+  ports:
+    internal:
+      http: 4242
+  lifecycle: alpha
+
+matrix:
+  bond: 0.5
+  enabled: "{{ 'web-app-matrix' in group_names }}"
+  shared: "{{ 'web-app-matrix' in group_names }}"
+
+mattermost:
+  bond: 0.5
+  enabled: "{{ 'web-app-mattermost' in group_names }}"
+  shared: "{{ 'web-app-mattermost' in group_names }}"
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started

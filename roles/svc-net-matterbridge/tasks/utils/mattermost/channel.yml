@@ -1,0 +1,32 @@
+---
+# Param: matterbridge_channel - name of a channel in the team of the platform
+- name: "🔎 Read whether the bot sees {{ matterbridge_channel }}"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_path: "teams/name/{{ MATTERBRIDGE_MATTERMOST_TEAM }}/channels/name/{{ matterbridge_channel }}"
+    matterbridge_request_status: [200, 404]
+    matterbridge_request_result: matterbridge_mattermost_channel
+
+- name: "🚪 Open {{ matterbridge_channel }}, which Mattermost does not show the bot"
+  when: matterbridge_mattermost_channel.status == 404
+  block:
+    - name: "📁 Create {{ matterbridge_channel }}"
+      ansible.builtin.command:
+        argv: >-
+          {{ MATTERBRIDGE_MATTERMOST_MMCTL + ['channel', 'create', '--team', MATTERBRIDGE_MATTERMOST_TEAM,
+             '--name', matterbridge_channel, '--display-name', matterbridge_channel] }}
+      register: matterbridge_mattermost_created
+      changed_when: matterbridge_mattermost_created.rc == 0
+      failed_when: false
+      delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+      run_once: true
+
+    - name: "🛑 Refuse a channel the bot may not enter"
+      ansible.builtin.assert:
+        that:
+          - matterbridge_mattermost_created.rc == 0
+        fail_msg: >-
+          The bridge may not enter the Mattermost channel {{ matterbridge_channel }}. If it is private, invite
+          {{ MATTERBRIDGE_USER }} into it. If it is archived, restore it. Or take the pair out of
+          services.matterbridge.channels. Mattermost said: {{ matterbridge_mattermost_created.stderr }}
+        quiet: true

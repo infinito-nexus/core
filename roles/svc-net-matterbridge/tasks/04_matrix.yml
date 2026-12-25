@@ -1,0 +1,15 @@
+---
+- name: "🤖 Create the Matrix account of the bridge and its token"
+  ansible.builtin.include_tasks: utils/matrix/as_admin.yml
+  vars:
+    matterbridge_admin_tasks: account.yml
+  when: not MATTERBRIDGE_MATRIX_SIGNED_IN | bool
+
+- name: "📁 Open every listed room to the bridge"
+  ansible.builtin.include_tasks: utils/matrix/room.yml
+  vars:
+    matterbridge_room_address: "#{{ matterbridge_room }}:{{ MATTERBRIDGE_MATRIX_SERVER_NAME }}"
+    matterbridge_room_path: "/_matrix/client/v3/rooms/{{ (matterbridge_matrix_joined.content | from_json).room_id | urlencode }}"
+  loop: "{{ MATTERBRIDGE_CHANNELS | map(attribute='matrix') | list }}"
+  loop_control:
+    loop_var: matterbridge_room

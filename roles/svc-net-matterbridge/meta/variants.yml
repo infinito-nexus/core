@@ -1,0 +1,32 @@
+---
+# Matrix-deploy variant overrides for svc-net-matterbridge.
+# See docs/contributing/artefact/files/role/variants.md for the file format.
+
+- services:
+    docs:
+      enabled: false
+      shared: false
+    matrix:
+      enabled: true
+      shared: true
+    # variant-pin: web-app-mattermost#without-sso
+    mattermost:
+      enabled: true
+      shared: true
+    matterbridge:
+      channels:
+        - mattermost: bridge-lobby
+          matrix: bridge-lobby
+        - mattermost: health
+          matrix: bridge-second
+
+- services:
+    docs:
+      enabled: true
+      shared: true
+    matrix:
+      enabled: false
+      shared: false
+    mattermost:
+      enabled: false
+      shared: false

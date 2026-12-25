@@ -1,0 +1,27 @@
+{% include 'roles/sys-svc-compose/templates/base.yml.j2' %}
+
+  {% set service_name = 'matterbridge' %}
+  {{ service_name }}:
+    {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
+    {{ lookup('container_image', application_id, service_name) }}
+    {{ lookup('compose_only', 'container_name', MATTERBRIDGE_CONTAINER) }}
+    user: "{{ MATTERBRIDGE_UID }}:{{ MATTERBRIDGE_GID }}"
+    init: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    entrypoint: ["/bin/sh", "-o", "pipefail", "-c"]
+    command:
+      - >-
+        matterbridge -nocolor -conf {{ MATTERBRIDGE_CONFIG_TARGET }} 2>&1
+        | awk '{ sub(/Token: .*/, "Token: hidden"); print; fflush() }'
+    {{ lookup('container_volumes', service_name) | indent(4) }}
+    {{ lookup('container_extra_hosts', proxy_peers=([MATTERBRIDGE_MATTERMOST_URL, MATTERBRIDGE_MATRIX_URL] if MATTERBRIDGE_CHANNELS | length > 0 else [])) | indent(4) }}
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+    {{ lookup('container_networks') | indent(4) }}
+
+{{ lookup('compose_volumes') }}
+
+{{ lookup('compose_networks') }}
