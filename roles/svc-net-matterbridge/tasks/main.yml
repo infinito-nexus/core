@@ -3,7 +3,3 @@
   when: run_once_svc_net_matterbridge is not defined
   vars:
     application_id: svc-net-matterbridge
-
-- include_tasks: utils/load/handlers.yml
-  vars:
-    handler_role_name: "sys-svc-compose"
