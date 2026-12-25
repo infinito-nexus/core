@@ -47,10 +47,8 @@ def official_roles(roles_dir: Path) -> list[OfficialRole]:
         registry is missing or empty.
     """
     registry, _ = read_manifest(roles_dir.parent / MANIFEST_FILE, roles_dir)
-    sources = {**registry.pinned, **registry.unbundled}
     rows = []
-    for name in sorted(registry.listed):
-        source = sources[name]
+    for name, source in sorted(registry.sources.items()):
         fields = registry.fields[name]
         infinito = fields.get("infinito") or {}
         rows.append(

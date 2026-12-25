@@ -93,6 +93,29 @@ Every file is rendered from Jinja templates under `templates/roles/repository/`;
 
 `python -m cli.contributing.role.audit <path>` walks a repository and reports, with exit code: roles outside an `i8-role-*` repository (for example `ansible/roles/*` next to product code), `web-app-cst-*` names (D14), missing or wrong `infinito.yml`, caller hash drift, missing licence, mapping violations, name collisions (D15). Each finding names the fix; for misplaced roles it prints the `i8-role-create --from <path>` call that moves them.
 
+### Fork of an official role (proposal, 2026-12-24)
+
+This part is a proposal and belongs to none of the decisions D1 to D17.
+D15 keeps a private role from taking an official name by accident; this part adds the deliberate way for somebody who improves an official role in a fork and runs it until the original has the change.
+
+```yaml
+applications:
+  web-app-example:
+    fork:
+      url: https://github.com/<account>/i8-role-example.git
+      version: <release tag or full 40-hex commit>
+```
+
+- `fork` names a role the registry lists, bundled or not, and replaces only where that role comes from. Its directory stays the `path` of the registry entry.
+- It is read like `source`: literal values, no credentials in the address, no branch, no unknown key, no two files that disagree. A tag that is not named like a release (`v1.2.3`) is refused as well, and a local directory needs no version. Core pins no commit for a fork: when its owner moves a release tag, the next inventory pull places the new code. A full commit as `version` rules that out.
+- The marker, the pull and `infinito administration roles list` name the fork and the registry pin it replaces.
+- Deleting the entry brings the pinned original back with the next inventory pull. A pull without an inventory keeps the fork, like every role an inventory placed, and warns on stderr, because it runs before every local gate, which then checks the fork. A CI checkout starts without placed roles, so CI always checks the pinned original.
+- `infinito.yml` of the fork is compared with the running core release; a difference or a missing file warns and never stops the pull.
+- The registry, the catalog pages and the tiers of D17 do not change: a forked role keeps the tier `official`, because the tier follows the registry entry of its name.
+- A checkout holds one copy of a role, so a fork applies to every host the checkout deploys.
+
+Not part of the proposal: pull requests from a fork, forks of roles inside core, and the store.
+
 ## Acceptance Criteria
 
 Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operator's workstation.
@@ -110,6 +133,19 @@ Proof tiers: `[unit]` a unit test or lint, `[ci]` a CI run, `[host]` the operato
 - [ ] `meta/official_roles.yml` replaces `meta/custom_roles.yml`; every reader and the updater use the new name. `[unit]`
 - [ ] Missing or malformed new fields stop validation naming the role and field; `status` and `license` take only allowed values. `[unit]`
 - [ ] `bundled: false` entries are listed and not pulled unless a host joins the group of the plain name; then the pull fetches the registry pin, and `custom` or `source` on that name still collides. `[unit]`
+
+### Fork of an official role (proposal)
+
+- [ ] `applications.<role>.fork` with `url` and `version` places a listed role, bundled or not, from the fork at the `path` of its registry entry; a role with `bundled: false` still needs a host in its group. `[unit]`
+- [ ] `fork` on a role inside core or on a private role stops the run before anything is fetched, with a message that names the role and what to do instead. `[unit]`
+- [ ] `custom` or `source` on a listed name stays refused and the message names `fork`; `fork` beside one of them is refused. `[unit]`
+- [ ] `fork` refuses what `source` refuses, and every version that is neither a release tag nor a full 40-hex commit. `[unit]`
+- [ ] The marker records the address, version and commit of the fork and the registry pin it replaces; the pull prints one line per fork with both, and `infinito administration roles list` shows the pin in a column. `[unit]`
+- [ ] Pin, fork, newer fork commit and back to the pin leaves `roles/` byte for byte as in the beginning. `[unit]`
+- [ ] A pull without an inventory keeps a placed fork and warns that every check of the checkout reads it. `[unit]`
+- [ ] A fork whose `infinito.yml` names another core release than the running one, or none, is placed with a warning. `[unit]`
+- [ ] A placed fork changes neither the registry nor the catalog row and the tier of its role. `[unit]`
+- [ ] A lint fails on every `applications.<role>.fork` in a YAML file or an inventory template core ships. `[unit]`
 
 ### create
 

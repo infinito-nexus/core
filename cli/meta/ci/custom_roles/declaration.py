@@ -11,7 +11,7 @@ import yaml
 from cli.administration.roles.manifest import read_registered_declarations
 from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.roles.categories import FILE_META_CATEGORIES, role_name_error
-from utils.roles.custom import CUSTOM_KEY, SOURCE_KEY
+from utils.roles.custom import CUSTOM_KEY, FORK_KEY, SOURCE_KEY
 
 from .transport import RECURRENCE_RULE, recurs_in_escaped
 
@@ -177,6 +177,11 @@ def parse(text: str) -> dict:
                 f"group {position} of applications in {DECLARATION_NAME} is no role "
                 f"name; rename it to <category>-<entity> with a category of "
                 f"{FILE_META_CATEGORIES}, e.g. web-app-<entity>"
+            )
+        if isinstance(conf, dict) and FORK_KEY in conf:
+            raise DeclarationError(
+                f"{name}: {DECLARATION_NAME} declares private roles only; CI runs an "
+                f"official role from its pin, never from a {FORK_KEY}"
             )
         if not isinstance(conf, dict) or conf.get(CUSTOM_KEY) is not True:
             raise DeclarationError(f"{name}: {DECLARATION_NAME} must set custom: true")
