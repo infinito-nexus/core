@@ -1,0 +1,61 @@
+Hold every pull request of a foreign fork for an approval.
+
+Gitea starts something for a fork pull request without an approval in three
+cases: the event is `pull_request_target`, the author already has a merged pull
+request in the repository, or another workflow follows the held one with
+`workflow_run`. Each lets a stranger decide what the runner does before a
+maintainer has read the change. This patch removes all three. A fork pull
+request runs at once only when its author may write to the Actions unit of the
+repository, and a restricted author always waits.
+
+Gitea is licensed under the MIT licence, Copyright (c) 2016 The Gitea Authors,
+Copyright (c) 2015 The Gogs Authors.
+
+Generated with `diff -u` against the gitea-src-28.5.0 tarball and applied with
+`git apply`, which allows no fuzz.
+
+--- a/services/actions/notifier.go
++++ b/services/actions/notifier.go
+@@ -794,6 +794,10 @@
+ func (n *actionsNotifier) WorkflowRunStatusUpdate(ctx context.Context, repo *repo_model.Repository, sender *user_model.User, run *actions_model.ActionRun) {
+ 	ctx = withMethod(ctx, "WorkflowRunStatusUpdate")
+
++	if run.NeedApproval {
++		return
++	}
++
+ 	var org *api.Organization
+ 	if repo.Owner.IsOrganization() {
+ 		org = convert.ToOrganization(ctx, organization.OrgFromUser(repo.Owner))
+--- a/services/actions/notifier_helper.go
++++ b/services/actions/notifier_helper.go
+@@ -527,9 +527,7 @@
+ 	hasMergedPR func(context.Context, int64, int64) (bool, error),
+ ) (bool, error) {
+ 	// 1. don't need approval if it's not a fork PR
+-	// 2. don't need approval if the event is `pull_request_target` since the workflow will run in the context of base branch
+-	// 		see https://docs.github.com/en/actions/managing-workflow-runs/approving-workflow-runs-from-public-forks#about-workflow-runs-from-public-forks
+-	if !run.IsForkPullRequest || run.TriggerEvent == actions_module.GithubEventPullRequestTarget {
++	if !run.IsForkPullRequest {
+ 		return false, nil
+ 	}
+
+@@ -547,17 +545,8 @@
+ 		return false, nil
+ 	}
+
+-	// trust the user only after a merged PR — matching GitHub Actions. Approving one
+-	// fork PR's run must not implicitly trust later fork PRs that replace the workflow.
+-	if merged, err := hasMergedPR(ctx, repo.ID, user.ID); err != nil {
+-		return false, fmt.Errorf("HasMergedPullRequestInRepo: %w", err)
+-	} else if merged {
+-		log.Trace("do not need approval because user %d has a merged pull request in repo %d", user.ID, repo.ID)
+-		return false, nil
+-	}
+-
+ 	// otherwise, need approval
+-	log.Trace("need approval because user %d has no merged pull request in repo %d", user.ID, repo.ID)
++	log.Trace("need approval because user %d cannot write Actions in repo %d", user.ID, repo.ID)
+ 	return true, nil
+ }
+

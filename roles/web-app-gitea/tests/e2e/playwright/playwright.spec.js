@@ -23,3 +23,4 @@ require("./test-administrator-persona").register(shared);
 require("./test-rbac-ldap").register(shared);
 require("./test-2fa-enrollment").register(shared);
 require("./test-workspaces").register(shared);
+require("./test-actions").register(shared);

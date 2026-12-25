@@ -184,6 +184,106 @@ gitea:
       email: "store@{{ DOMAIN_PRIMARY }}"
       scopes: "write:organization,write:repository,read:user"
       token_prefix: "store-"
+  actions:
+    enabled: false
+    network:
+      subnet: 192.168.246.0/28
+      pool: 192.168.246.8/29
+      egress: 192.168.246.2
+    labels:
+      - ubuntu-latest
+      - ubuntu-24.04
+    timeout: 1h
+    disk: 10g
+    retention:
+      logs: 90
+      artifacts: 14
+# nocheck: playwright-service-flag  test-actions.js gates on GITEA_ACTIONS_ENABLED, the one switch behind all four entries
+# nocheck: shared, dynamic-flag  the runner belongs to this role alone and follows services.gitea.actions.enabled, not another role's presence
+# nocheck: image-volumes  Reason: /data is the host folder state/ that templates/actions/compose.yml.j2 mounts there, so no anonymous volume appears
+actions-runner:
+  enabled: "{{ lookup('config', 'web-app-gitea', 'services.gitea.actions.enabled') | bool }}"
+  shared: false
+  # nocheck: single-replica  the runner keeps one registration in its state directory; a second replica would poll under the same identity
+  replicas: 1
+  image: gitea/runner
+  version: "6.2.1"
+  name: gitea-actions-runner
+  stack_host: true
+  min_storage: 100MB
+  cpus: 0.25
+  mem_reservation: 64m
+  mem_limit: 256m
+  pids_limit: 256
+  ports:
+    internal:
+      http: 9101
+  healthcheck:
+    flavor: http_status
+    path: readyz
+    # nocheck: healthcheck-timing-override  the runner is ready only while Gitea answers; the default of 2m would keep it unhealthy long after an outage and fail the deploy that ends the outage
+    interval: 15s
+    retries: 40
+# nocheck: playwright-service-flag  test-actions.js gates on GITEA_ACTIONS_ENABLED, the one switch behind all four entries
+# nocheck: shared, dynamic-flag  the engine belongs to this role alone and follows services.gitea.actions.enabled, not another role's presence
+# nocheck: image-volumes  Reason: /var/lib/docker is the host folder engine/ that templates/actions/compose.yml.j2 mounts there, so no anonymous volume appears
+actions-engine:
+  enabled: "{{ lookup('config', 'web-app-gitea', 'services.gitea.actions.enabled') | bool }}"
+  shared: false
+  # nocheck: single-replica  the engine of the one runner
+  replicas: 1
+  image: docker
+  # nocheck: docker-version  29.10.1 copies files into a running container with move_mount, which the gVisor release of svc-virt-kata refuses for a file, so no job starts
+  version: "29.10.0-dind"
+  name: gitea-actions-engine
+  stack_host: true
+  # nocheck: min-storage-headroom  Reason: the engine's own disk holds the job image, the containers and the build cache of the jobs, and services.gitea.actions.disk lets it grow to 10g
+  min_storage: 10GB
+  cpus: 2.0
+  mem_reservation: 512m
+  mem_limit: 4g
+  pids_limit: 2048
+  ports:
+    internal:
+      docker: 2376
+  healthcheck:
+    test:
+      - "CMD"
+      - "docker"
+      - "image"
+      - "inspect"
+      - "{{ lookup('image', 'web-app-gitea', 'actions-job', tag_only=True) }}"
+# nocheck: playwright-service-flag  test-actions.js gates on GITEA_ACTIONS_ENABLED, the one switch behind all four entries
+# nocheck: shared, dynamic-flag  the proxy belongs to this role alone and follows services.gitea.actions.enabled, not another role's presence
+# nocheck: image-volumes  Reason: /var/log/squid and /var/spool/squid are the tmpfs that templates/actions/compose.yml.j2 mounts there, so no anonymous volume appears
+actions-egress:
+  enabled: "{{ lookup('config', 'web-app-gitea', 'services.gitea.actions.enabled') | bool }}"
+  shared: false
+  # nocheck: single-replica  the one way out of the runner's network
+  replicas: 1
+  image: ubuntu/squid
+  version: "6.6-24.04_beta"
+  name: gitea-actions-egress
+  stack_host: true
+  min_storage: 200MB
+  cpus: 0.25
+  mem_reservation: 64m
+  mem_limit: 256m
+  pids_limit: 256
+  ports:
+    internal:
+      http: 3128
+  healthcheck:
+    test:
+      - "CMD"
+      - "squid"
+      - "-k"
+      - "check"
+# nocheck: playwright-service-flag, dynamic-flag  the image every job runs in, loaded into the engine and never run as a container of the platform
+actions-job:
+  image: gitea/runner-images
+  version: "ubuntu-24.04-v26.12.16"
+  enabled: false
 # nocheck: playwright-service-flag
 # nocheck: dockerfile-custom  the Dockerfile is owned by svc-ai-mcp-adapter and staged per instance, so every adapter-backed provider shares one audited build
 # nocheck: dynamic-flag  the sidecar tracks this role's own mcp flag, not another role's presence; a group_names expression would decide its exposure from an unrelated deployment

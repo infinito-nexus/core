@@ -1,0 +1,106 @@
+---
+- name: "📁 Hold the runner project of {{ application_id }}"
+  ansible.builtin.file:
+    path: "{{ [GITEA_ACTIONS_DIR, item] | path_join }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - ""
+    - certs
+    - engine
+    - images
+    - state
+
+- name: "🎟️ Hand the registration token to the runner"
+  ansible.builtin.copy:
+    content: "{{ GITEA_ACTIONS_REGISTRATION_TOKEN }}"
+    dest: "{{ [GITEA_ACTIONS_DIR, 'registration-token'] | path_join }}"
+    mode: "0400"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "📜 Stage the scripts of the engine and the runner"
+  ansible.builtin.copy:
+    src: "shell/actions/{{ item }}"
+    dest: "{{ [GITEA_ACTIONS_DIR, item] | path_join }}"
+    mode: "0755"
+  loop:
+    - engine.sh
+    - ready.sh
+
+- name: "🧾 Render the runner project"
+  ansible.builtin.template: # nocheck: stack-host-template (node-local runner project: the host that renders it runs it)
+    src: "actions/{{ item }}.j2"
+    dest: "{{ [GITEA_ACTIONS_DIR, item] | path_join }}"
+    mode: "0644"
+    lstrip_blocks: true
+  loop:
+    - compose.yml
+    - config.yaml
+    - squid.conf
+
+- name: "📦 Pull the job image through the container daemon and its shared cache"
+  ansible.builtin.command:
+    argv:
+      - container
+      - pull
+      - "{{ GITEA_ACTIONS_JOB_IMAGE }}"
+    creates: "{{ [GITEA_ACTIONS_DIR, 'images', GITEA_ACTIONS_JOB_ARCHIVE] | path_join }}"
+
+- name: "📦 Save the job image for the engine, which can pull nothing from outside"
+  ansible.builtin.command:
+    argv:
+      - container
+      - image
+      - save
+      - --output
+      - "{{ [GITEA_ACTIONS_DIR, 'images', GITEA_ACTIONS_JOB_ARCHIVE] | path_join }}"
+      - "{{ GITEA_ACTIONS_JOB_IMAGE }}"
+    creates: "{{ [GITEA_ACTIONS_DIR, 'images', GITEA_ACTIONS_JOB_ARCHIVE] | path_join }}"
+
+- name: "🔎 Find the archives of earlier job images"
+  ansible.builtin.find:
+    paths: "{{ [GITEA_ACTIONS_DIR, 'images'] | path_join }}"
+    excludes: "{{ GITEA_ACTIONS_JOB_ARCHIVE }}"
+  register: gitea_actions_archives
+
+- name: "🧹 Remove the archives of earlier job images"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ gitea_actions_archives.files | map(attribute='path') }}"
+
+- name: "🚀 Bring up the runner project and wait for the registration"
+  ansible.builtin.command:
+    argv:
+      - container
+      - compose
+      - -f
+      - "{{ [GITEA_ACTIONS_DIR, 'compose.yml'] | path_join }}"
+      - up
+      - -d
+      - --wait
+      - --wait-timeout
+      - "{{ lookup('timeout', 900) }}"
+      - --remove-orphans
+  register: gitea_actions_up
+  changed_when: gitea_actions_up.stderr is search('(Created|Recreated|Started|Removed)')
+
+- name: "🛡️ Keep the runner project only when its engine runs under the isolating runtime"
+  block:
+    - name: "🛡️ Check the runtime of the engine"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-virt-kata/tasks/utils/assert/isolated.yml') }}"
+      vars:
+        assert_isolated_container: "{{ GITEA_ACTIONS_PROJECT }}-{{ GITEA_ACTIONS_ENGINE_SERVICE }}-1"
+  rescue:
+    - name: "🛑 Stop the runner project, so that it takes no job" # nocheck: rescue-isolation an engine without its sandbox must not wait for the next deploy
+      ansible.builtin.command:
+        argv:
+          - container
+          - compose
+          - -p
+          - "{{ GITEA_ACTIONS_PROJECT }}"
+          - down
+
+    - name: "🛑 Fail the deploy"
+      ansible.builtin.fail:
+        msg: "The runner project is stopped, because its engine did not prove the isolating runtime."
