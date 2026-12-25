@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import socket
 import ssl
 import sys
 import threading
@@ -79,10 +80,34 @@ def handler_for(app: LinkedIn) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    """A threading HTTP server bound to one address.
+
+    Args:
+        address: the bind address and port; an address containing ``:`` binds
+            an IPv6 socket that accepts IPv4 as well, whatever
+            ``net.ipv6.bindv6only`` holds, and an empty one binds every IPv4
+            address.
+        handler: the request handler class.
+    """
+
+    def __init__(
+        self, address: tuple[str, int], handler: type[BaseHTTPRequestHandler]
+    ) -> None:
+        self.address_family = socket.AF_INET6 if ":" in address[0] else socket.AF_INET
+        super().__init__(address, handler)
+
+    def server_bind(self) -> None:
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        super().server_bind()
+
+
 def serve(config: dict) -> int:
     handler = handler_for(application(config))
-    plain = ThreadingHTTPServer(("0.0.0.0", int(config["http_port"])), handler)  # noqa: S104 published only on the role network and the CI loopback
-    secure = ThreadingHTTPServer(("0.0.0.0", int(config["https_port"])), handler)  # noqa: S104 published only on the role network and the CI loopback
+    host = config.get("host", "")
+    plain = Server((host, int(config["http_port"])), handler)
+    secure = Server((host, int(config["https_port"])), handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(config["certificate"], config["key"])
