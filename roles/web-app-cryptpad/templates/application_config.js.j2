@@ -1,0 +1,54 @@
+// SPDX-FileCopyrightText: 2023 XWiki CryptPad Team <contact@cryptpad.org> and contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+(() => {
+{% if CRYPTPAD_SSO_ENABLED | bool %}
+  let personSignsOut = false;
+  let opened;
+{% endif %}
+  const factory = (AppConfig) => {
+    AppConfig.source = {{ CRYPTPAD_SOURCE_URL | to_json }};
+{% if CRYPTPAD_SSO_ENABLED | bool %}
+    AppConfig.beforeLogin = (isLoggedIn, done) => {
+      if (isLoggedIn || /^#\/[12]\//.test(opened.hash)) {
+        done();
+        return;
+      }
+      require(["/common/common-hash.js"], (Hash) => {
+        window.location.replace(Hash.getNewPadURL(Hash.hashToHref("", "login"), { href: opened.href }));
+      });
+    };
+    AppConfig.customizeLogout = (done) => {
+      require(["/common/cache-store.js"], (Cache) => {
+        Cache.clear(() => {
+          if (personSignsOut) {
+            window.location.href = {{ CRYPTPAD_LOGOUT_URL | to_json }};
+          } else if (done) {
+            done();
+          }
+        });
+      });
+    };
+{% endif %}
+    return AppConfig;
+  };
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = factory(require("../www/common/application_config_internal.js"));
+  } else {
+{% if CRYPTPAD_SSO_ENABLED | bool %}
+    opened = new URL(location.href);
+    addEventListener("message", ({ data }) => {
+      personSignsOut ||= localStorage.getItem("Block_hash") !== null && /"q":"Q_LOGOUT(_EVERYWHERE)?"/.test(data);
+    });
+    const { open } = XMLHttpRequest.prototype;
+    XMLHttpRequest.prototype.open = function (method, address, ...options) {
+      open.call(this, method, address, ...options);
+      if (new URL(address, location.href).pathname.startsWith("/blob/")) {
+        this.withCredentials = true;
+      }
+    };
+{% endif %}
+    define(["/common/application_config_internal.js"], factory);
+  }
+})();

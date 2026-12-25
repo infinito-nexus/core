@@ -1,0 +1,11 @@
+---
+status_codes:
+  main:
+    - 200
+    - 302
+  sandbox:
+    - 200
+    - 302
+vhosts:
+  main: {}
+  sandbox: {}

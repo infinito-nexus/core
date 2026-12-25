@@ -1,0 +1,26 @@
+---
+- name: "📄 Render the settings of '{{ application_id }}' on every node"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-cryptpad/files/javascript/config.js') }}"
+        dest: "{{ lookup('volume', application_id, 'config').source }}"
+        mode: "0444"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-cryptpad/files/javascript/first_start.js') }}"
+        dest: "{{ lookup('volume', application_id, 'first_start').source }}"
+        mode: "0444"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-cryptpad/files/javascript/infra.js') }}"
+        dest: "{{ lookup('volume', application_id, 'infra').source }}"
+        mode: "0444"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-cryptpad/files/javascript/sso.js') }}"
+        dest: "{{ lookup('volume', application_id, 'sso').source }}"
+        mode: "0444"
+        notify: []
+      - src: application_config.js.j2
+        dest: "{{ lookup('volume', application_id, 'application_config').source }}"
+        mode: "0444"
+        notify: []

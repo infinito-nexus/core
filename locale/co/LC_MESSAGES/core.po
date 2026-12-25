@@ -17,7 +17,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.19.0\n"
+"Generated-By: Babel 2.18.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -1481,6 +1481,10 @@ msgctxt "rbac:web-app-flowise:mcp:description"
 msgid "May drive this application's MCP clients, which reach every admitted provider with the credentials the deployment issued rather than the caller's own"
 msgstr ""
 
+msgctxt "rbac:web-app-cryptpad:user:description"
+msgid "May open CryptPad, keep own encrypted documents and work on shared ones"
+msgstr ""
+
 msgctxt "rbac:web-app-hermes:agent-user:description"
 msgid "May start a personal Hermes agent from Open WebUI through svc-ai-agent-broker"
 msgstr ""
@@ -1627,6 +1631,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-odoo:portal:description"
 msgid "Odoo portal user (customer portal only, no backend access)"
+msgstr ""
+
+msgctxt "role:web-app-cryptpad:description"
+msgid "Office suite for writing texts, tables and slides together, encrypted in the browser so that the server cannot read them"
 msgstr ""
 
 # translated-by: ollama

@@ -1,0 +1,37 @@
+---
+- name: "🔍 Resolve {{ application_id }} hosting node + container id"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: CRYPTPAD
+    resolve_compose_cid: "{{ CRYPTPAD_CONTAINER }}"
+
+- name: "👤 Keep the local administrator and the two sign-in settings"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ CRYPTPAD_LOCAL_CID }}" # nocheck: container-exec-resolver
+      - node
+      - "-"
+    stdin: >-
+      {{ 'process.env.CRYPTPAD_ADMINISTRATOR_USERNAME = ' ~ (CRYPTPAD_ADMINISTRATOR_USERNAME | to_json) ~ ';'
+      ~ ' process.env.CRYPTPAD_ADMINISTRATOR_PASSWORD = ' ~ (CRYPTPAD_ADMINISTRATOR_PASSWORD | to_json) ~ ';'
+      ~ ' process.env.CRYPTPAD_ADMINISTRATOR_SEED = ' ~ (CRYPTPAD_ADMINISTRATOR_SEED | to_json) ~ ';'
+      ~ ' process.env.CRYPTPAD_INTERNAL_ORIGIN = ' ~ (CRYPTPAD_INTERNAL_ORIGIN | to_json) ~ '; '
+      ~ lookup('file', 'javascript/reconcile/administrator.js') }}
+  register: cryptpad_administrator
+  retries: 30
+  delay: 10
+  until: cryptpad_administrator.rc == 0
+  changed_when: "'CHANGED' in cryptpad_administrator.stdout_lines"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ CRYPTPAD_HOST_NODE }}"
+  run_once: true
+
+- name: "⛔ Stop when a person has to act on the local administrator first"
+  ansible.builtin.fail:
+    msg: "{{ cryptpad_administrator.stdout }}"
+  when: cryptpad_administrator.stdout.startswith('BLOCKED')
+  run_once: true
