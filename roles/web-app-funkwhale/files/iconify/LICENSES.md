@@ -4,7 +4,7 @@ The files in this folder hold single icons from three collections, unchanged, as
 
 | Files | Collection | Copyright | Licence | Package |
 | --- | --- | --- | --- | --- |
-| `bi.json` | [Bootstrap Icons](https://github.com/twbs/icons) | Copyright (c) 2019-2024 The Bootstrap Authors | [MIT](https://github.com/twbs/icons/blob/main/LICENSE.md) | `@iconify-json/bi` 1.2.7 |
+| `bi.json` | [Bootstrap Icons](https://github.com/twbs/icons) | Copyright (c) 2019-2024 The Bootstrap Authors | [MIT](https://github.com/twbs/icons/blob/main/LICENSE) | `@iconify-json/bi` 1.2.7 |
 | `mdi.json` | [Material Design Icons](https://github.com/Templarian/MaterialDesign) | Pictogrammers | [Apache-2.0](./APACHE-2.0.txt) | `@iconify-json/mdi` 1.2.3 |
 | `arrow/*/*.svg` | [OOUI](https://github.com/wikimedia/oojs-ui) | Copyright 2011-2025 OOUI Team and other contributors | [MIT](https://github.com/wikimedia/oojs-ui/blob/master/LICENSE-MIT) | `@iconify-json/ooui` 1.2.25 |
 
