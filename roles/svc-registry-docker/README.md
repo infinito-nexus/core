@@ -26,3 +26,5 @@ container restarts and manager reschedules.
   runs on the manager's host network and binds only the address the manager
   hostname resolves to, so no other interface listens. Each swarm node trusts
   the manager's `<host>:5000` via `daemon.json.insecure-registries`.
+- **Loopback in compose:** A compose deployment has no second node, so the
+  registry publishes port 5000 on `DOCKER_BIND_HOST` only.
