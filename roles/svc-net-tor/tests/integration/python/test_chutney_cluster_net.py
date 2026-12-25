@@ -36,7 +36,8 @@ import sys
 root = pathlib.Path.cwd()
 spec = json.loads((root / "fake.json").read_text())
 with (root / "calls.jsonl").open("a") as log:
-    log.write(json.dumps([sys.argv[1:], os.environ.get("CHUTNEY_LISTEN_ADDRESS")]) + "\\n")
+    env = [os.environ.get(f"CHUTNEY_{name}") for name in ("LISTEN_ADDRESS", "LAUNCH_PHASE")]
+    log.write(json.dumps([sys.argv[1:], *env]) + "\\n")
 if sys.argv[1] == "init":
     (root / "net").mkdir()
     (root / "net/address").write_text(os.environ["CHUTNEY_LISTEN_ADDRESS"])
@@ -117,7 +118,9 @@ class TestChutneyClusterNet(unittest.TestCase):
                 tornet, _tornet({**UPSTREAM_BASES, **CHUTNEY["port_bases"]})
             )
             (init, configure) = _calls(checkout)
-            self.assertEqual(init, [["init", "--net", CHUTNEY["net"]], "10.0.0.1"])
+            self.assertEqual(
+                init, [["init", "--net", CHUTNEY["net"]], "10.0.0.1", None]
+            )
             self.assertEqual(configure[0], ["configure"])
             torrcs = sorted((checkout / "net/nodes").glob("*/torrc"))
             self.assertEqual(len(torrcs), 9)
@@ -159,10 +162,13 @@ class TestChutneyClusterNet(unittest.TestCase):
                 self.assertEqual(
                     _scratch(conf), _scratch(checkout / "chutney-net.conf")
                 )
-                started = [call[0] for call in _calls(checkout)[2:]]
-                self.assertEqual(
-                    started, [["start"], ["wait_for_bootstrap"]] if starts else []
-                )
+                started = [(*call[0], call[2]) for call in _calls(checkout)[2:]]
+                every_relay = [
+                    (step, phase)
+                    for phase in ("1", "2")
+                    for step in ("start", "wait_for_bootstrap")
+                ]
+                self.assertEqual(started, every_relay if starts else [])
 
     def test_a_restarted_owner_starts_every_node_again(self) -> None:
         with tempfile.TemporaryDirectory() as root:
