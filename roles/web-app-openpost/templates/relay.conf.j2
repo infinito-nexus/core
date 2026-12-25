@@ -30,14 +30,18 @@ stream {
     }
 
     server {
-        listen {{ lookup('config', application_id, 'services.relay.ports.internal.https') }};
+{% for target in query('bind_any', application_id, lookup('config', application_id, 'services.relay.ports.internal.https'), families=True) %}
+        listen {{ target }};
+{% endfor %}
         ssl_preread on;
         proxy_pass $relay_upstream;
         proxy_connect_timeout {{ OPENPOST_RELAY_CONNECT_TIMEOUT }};
     }
 
     server {
-        listen {{ lookup('config', application_id, 'services.relay.ports.internal.http') }};
+{% for target in query('bind_any', application_id, lookup('config', application_id, 'services.relay.ports.internal.http'), families=True) %}
+        listen {{ target }};
+{% endfor %}
         proxy_pass shared_proxy_http;
         proxy_connect_timeout {{ OPENPOST_RELAY_CONNECT_TIMEOUT }};
     }
