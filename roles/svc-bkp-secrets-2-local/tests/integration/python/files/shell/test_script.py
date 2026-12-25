@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import struct
 import subprocess
 import tempfile
@@ -16,7 +15,7 @@ from utils.recovery.base import stores_acls
 SCRIPT = (
     PROJECT_ROOT / "roles" / "svc-bkp-secrets-2-local" / "files" / "shell" / "script.sh"
 )
-STUBS = {"cp": "true", "sha256sum": "echo"}
+STUB = Path(__file__).parent / "fixtures" / "args.sh"
 ACL_VERSION = 2
 OWNER, USER, GROUP, MASK, OTHER = 0x01, 0x02, 0x04, 0x10, 0x20
 NO_ID = 0xFFFFFFFF
@@ -55,8 +54,8 @@ class TestSecretsSnapshot(unittest.TestCase):
             bundle = source / "ca-bundle.crt"
             bundle.write_text("root certificate\n")
             bundle.chmod(0o644)
-            for name, program in STUBS.items():
-                (bin_dir / name).symlink_to(shutil.which(program))
+            for name in ("cp", "sha256sum"):
+                (bin_dir / name).symlink_to(STUB)
             os.setxattr(
                 backups, "system.posix_acl_default", backup_folder_acl(os.getuid())
             )
