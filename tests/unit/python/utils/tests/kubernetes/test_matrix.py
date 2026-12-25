@@ -10,6 +10,7 @@ from pathlib import Path
 from cli.administration.inventory.validate.topology import (
     validate_kubernetes_topology,
 )
+from plugins.lookup.container_dns import bridge_address, resolve_container_dns
 from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml_any
 from utils.env.parser import parse_static_env
@@ -20,6 +21,18 @@ ENV = {
     "SWARM_NAME": "t",
     "INFINITO_SWARM_DB_TOPOLOGY": "ha",
 }
+
+
+class TestLabVariables(unittest.TestCase):
+    def test_a_container_asks_its_node_for_the_domain_of_the_lab_first(self) -> None:
+        variables = {
+            **load_yaml_any(str(PROJECT_ROOT / "group_vars/all/08_networks.yml")),
+            **matrix.lab_variables(ENV),
+            "networks": {"internet": {"dns": "192.0.2.1"}},
+        }
+        self.assertEqual(
+            [bridge_address(variables), "192.0.2.1"], resolve_container_dns(variables)
+        )
 
 
 class TestJoinNodes(unittest.TestCase):

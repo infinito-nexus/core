@@ -8,6 +8,9 @@ eval "unit=\${$#}"
 unit=$(printf '%s' "$unit" | tr -d "'")
 tag="$unit${FAKE_HOST:+@$FAKE_HOST}"
 case "$command" in
+cat)
+  [ "$unit" != "$FAKE_SYSTEMCTL_MISSING" ]
+  ;;
 show)
   load=loaded
   active=inactive

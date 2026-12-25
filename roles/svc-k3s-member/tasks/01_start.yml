@@ -70,7 +70,6 @@
   changed_when: false
   retries: 90
   delay: 5
-  # Exception: the cluster keeps the last report of a node that died, so only a report younger than this k3s counts.
   until:
     - k3s_ready.rc == 0
     - k3s_ready.stdout is match('True ')

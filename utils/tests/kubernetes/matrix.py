@@ -47,6 +47,7 @@ def lab_variables(env: Mapping[str, str]) -> dict[str, Any]:
     """
     return {
         "RUNTIME": detect_runtime(),
+        "NETWORK_CONTAINER_BRIDGE_RESOLVER": True,
         "networks": {
             "internet": {
                 "ip4": env["INFINITO_SWARM_MGR_IP"],

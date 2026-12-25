@@ -16,12 +16,11 @@ for node in "${nodes[@]}"; do
 	timeout 60 docker exec "${node}" journalctl -u k3s --no-pager -n 5000 >"${OUT}/${node}-k3s.log" 2>&1
 	timeout 30 docker exec "${node}" systemctl status --no-pager --full --lines 0 k3s >"${OUT}/${node}-unit.log" 2>&1
 	timeout 30 docker exec "${node}" df -h >"${OUT}/${node}-disk.log" 2>&1
+	timeout 60 docker exec "${node}" find /var/log/pods -name '*.log' -exec tail -v -n 500 {} + >"${OUT}/${node}-pods.log" 2>&1
 	echo "=== ${node}: last warnings of k3s ==="
 	grep -E 'level=(warning|error|fatal)|^[A-Z][a-z]{2} .* [EF][0-9]{4} ' "${OUT}/${node}-k3s.log" | tail -n 15
 done
 
-# Exception: `kubectl describe` and `get -o yaml` print the passwords an app
-# takes as plain environment variables; only the wide tables are safe to keep.
 for what in nodes pods services persistentvolumeclaims events; do
 	timeout 30 docker exec "${nodes[0]}" k3s kubectl get "${what}" --all-namespaces -o wide >"${OUT}/${what}.log" 2>&1
 done

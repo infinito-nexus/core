@@ -185,7 +185,6 @@ class KubernetesLeaseLock(Lock):
             return False
         renewed = self._write(self._held, self._identity)
         if renewed is None:
-            # Exception: a timed-out PUT may have been stored, which makes our own version stale; only a foreign holder ends the lease
             current = self._read()
             if ((current or {}).get("spec") or {}).get(
                 "holderIdentity"

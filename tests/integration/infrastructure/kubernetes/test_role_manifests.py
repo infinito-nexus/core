@@ -31,7 +31,6 @@ WRITTEN = (
     "/var/www/",
 )
 SCHEMA_CACHE = PROJECT_ROOT / "build" / "kubeconform-cache"
-# Exception: every worker loads all of Ansible, so one per core of a large host fills its memory.
 MAX_WORKERS = 4
 
 

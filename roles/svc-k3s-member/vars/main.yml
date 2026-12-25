@@ -34,7 +34,6 @@ K3S_SERVERS: "{{ groups['svc-k3s-server'] }}"
 K3S_IS_SERVER: "{{ inventory_hostname in K3S_SERVERS }}"
 K3S_STATE: >-
   {{ [K3S_DATA_DIR, 'server/db/etcd' if K3S_IS_SERVER else 'agent/etc/k3s-agent-load-balancer.json'] | path_join }}
-# Exception: intersect() returns its hosts in a random order, and the first one becomes the entry of the cluster.
 K3S_SERVERS_IN_PLAY: "{{ K3S_SERVERS | select('in', ansible_play_hosts) | list }}"
 K3S_MEMBERS: >-
   {{ K3S_SERVERS_IN_PLAY
@@ -42,12 +41,10 @@ K3S_MEMBERS: >-
      | selectattr(1) | map('first') | list }}
 
 K3S_RESERVED_PIDS: 1024
-# Exception: a kubelet that is given one threshold forgets its others, so the two k3s sets itself stand here again.
 K3S_EVICTION_THRESHOLDS:
   - imagefs.available<5%
   - nodefs.available<5%
   - pid.available<10%
-# Exception: k3s sets 10% here, and a server whose disk was full for a moment would stay without apps until 15% are free.
 K3S_EVICTION_MARGINS:
   - imagefs.available=1%
   - nodefs.available=1%
@@ -56,7 +53,6 @@ K3S_GUARDED_PORTS:
   tcp: "{{ [2379, 2380, 5001, K3S_API_PORT, 10250, K3S_NODE_PORTS] }}"
   udp: "{{ [51820, 51821, K3S_NODE_PORTS] }}"
 K3S_POD_INTERFACES: [lo, cni0, flannel-wg, flannel-wg-v6]
-# Exception: flannel announces the first address of the interface it is given, so one that carries k3s_node_ip behind another address does not count.
 K3S_INTERFACE: >-
   {{ ansible_facts.values() | select('mapping') | selectattr('ipv4', 'defined')
      | selectattr('ipv4.address', 'equalto', k3s_node_ip) | map(attribute='device') | first | default('') }}

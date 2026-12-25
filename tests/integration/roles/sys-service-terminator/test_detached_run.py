@@ -148,6 +148,7 @@ class _Sandbox:
                             "DEBUG": True,
                             "IS_COMPOSE_MODE": True,
                             "IS_SWARM_MODE": False,
+                            "IS_CLUSTER_MODE": False,
                             "system_service_run_list": [SCAN, PLAIN],
                             "system_service_run_once_list": [SCAN],
                             "system_service_run_detached_list": detached,
@@ -264,6 +265,25 @@ class TestADetachedUnit(unittest.TestCase):
             markers.index(f"{UNLOCKED} {STARTED}"),
             markers,
         )
+
+    def test_a_cluster_skips_a_unit_this_host_does_not_hold(self):
+        for swarm in (True, False):
+            with self.subTest(IS_SWARM_MODE=swarm):
+                self.setUp()
+                markers, result = self.box.play(
+                    [SCAN],
+                    "",
+                    SINGLE,
+                    {
+                        "IS_COMPOSE_MODE": False,
+                        "IS_SWARM_MODE": swarm,
+                        "IS_CLUSTER_MODE": True,
+                    },
+                    {"FAKE_SYSTEMCTL_MISSING": PLAIN},
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertNotIn(f"start {PLAIN}", markers)
+                self.assertIn(f"done {SCAN}", markers)
 
     def test_negative_control_a_unit_not_awaited_fails_unnoticed(self):
         markers, result = self.box.play([], SCAN, SINGLE, {}, {})

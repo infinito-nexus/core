@@ -12,12 +12,10 @@ kubelet-arg:
   - "eviction-hard={{ K3S_EVICTION_THRESHOLDS | join(',') }}"
   - "eviction-minimum-reclaim={{ K3S_EVICTION_MARGINS | join(',') }}"
 {% if DOCKER_IN_CONTAINER | bool %}
-{# Exception: the kernel lets only the host change nf_conntrack_max, and kube-proxy stops when it cannot. #}
 kube-proxy-arg:
   - "conntrack-max-per-core=0"
 {% endif %}
 {% if K3S_IS_SERVER | bool %}
-{# Exception: k3s tells the other nodes the address for visitors otherwise, and there the firewall lets no node in. #}
 advertise-address: "{{ k3s_node_ip }}"
 agent-token-file: "{{ K3S_AGENT_TOKEN_FILE }}"
 secrets-encryption: true

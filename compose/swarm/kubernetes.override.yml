@@ -1,9 +1,3 @@
-# Exception: the kubelet looks for its slices at the root of the cgroup tree it
-# sees, systemd creates them below its own cgroup. Only a private cgroup
-# namespace makes both the same place, so the host's /sys/fs/cgroup must go.
-#
-# Exception: containerd cannot put overlayfs on the overlayfs a container's
-# root is, and the kubelet reads no disk usage from it, so both get a volume.
 ---
 x-k3s: &k3s
   cgroup: private
