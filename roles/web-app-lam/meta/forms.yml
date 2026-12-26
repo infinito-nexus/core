@@ -39,6 +39,18 @@ config:
       selector: "#loginSearchFilter"
       type: text
       label: LDAP filter
+    loginSearchDN:
+      source: services.lam.profile.login_search_dn
+      mode: enforced
+      selector: "#loginSearchDN"
+      type: text
+      label: Bind user
+    loginSearchPassword:
+      source: users.directorylookup.password
+      mode: enforced
+      selector: "#loginSearchPassword"
+      type: password
+      label: Bind password
     suffix_user:
       source: services.lam.profile.base_dn
       mode: enforced

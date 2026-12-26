@@ -9,6 +9,9 @@ final class LoginSearchTest extends TestCase
     private const SUFFIX = 'ou=users,dc=example,dc=test';
     private const FILTER = '(&(uid=%USER%)(memberOf=cn=web-app-lam-administrator,ou=roles,dc=example,dc=test))';
 
+    private const LOOKUP_DN = 'uid=directorylookup,ou=users,dc=example,dc=test';
+    private const LOOKUP_PASSWORD = 'lookup "value" \\0';
+
     private const PROFILE = <<<'JSON'
         {
           "ServerURL": "ldap://ldap:389",
@@ -51,6 +54,8 @@ final class LoginSearchTest extends TestCase
             [
                 'LAM_LOGIN_SEARCH_SUFFIX' => self::SUFFIX,
                 'LAM_LOGIN_SEARCH_FILTER' => self::FILTER,
+                'LAM_LOGIN_SEARCH_DN' => self::LOOKUP_DN,
+                'LAM_LOGIN_SEARCH_PASSWORD' => self::LOOKUP_PASSWORD,
                 'PATH' => (string) getenv('PATH'),
             ]
         );
@@ -78,6 +83,8 @@ final class LoginSearchTest extends TestCase
         $this->assertSame('search', $config['loginMethod']);
         $this->assertSame(self::SUFFIX, $config['loginSearchSuffix']);
         $this->assertSame(self::FILTER, $config['loginSearchFilter']);
+        $this->assertSame(self::LOOKUP_DN, $config['loginSearchDN']);
+        $this->assertSame(self::LOOKUP_PASSWORD, $config['loginSearchPassword']);
     }
 
     public function testTheServedProfileAndTheSampleAreBothPatched(): void
