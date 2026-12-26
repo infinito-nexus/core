@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# CLI test for web-app-gitlab: the MCP endpoint honours its declared contract.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bash "${here}/sign_in_log.sh"
 bash "${here}/shared/mcp/run.sh"

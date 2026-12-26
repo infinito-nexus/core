@@ -7,3 +7,5 @@ status_codes:
 vhosts:
   default:
     extra_template: nginx/vhost_extra.conf.j2
+    vars:
+      proxy_forwarded_client_address: true

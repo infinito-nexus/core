@@ -63,6 +63,8 @@ MATRIX_SYNAPSE_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'dire
 MATRIX_SYNAPSE_CONFIG_PATH_CONTAINER: "{{ lookup('volume', 'web-app-matrix', 'synapse_config').target }}" # nocheck: container-var-name-lookup in-container path, not a container name
 MATRIX_SYNAPSE_LOG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), MATRIX_SYNAPSE_DOMAIN ~'.log.config' ] | path_join }}"
 MATRIX_SYNAPSE_LOG_PATH_CONTAINER: "/data/{{ MATRIX_SYNAPSE_DOMAIN }}.log.config" # nocheck: container-var-name-lookup in-container path, not a container name
+MATRIX_SYNAPSE_LOG_FORMAT_PATH_HOST: "{{ lookup('volume', application_id, 'synapse_log_format').source }}"
+MATRIX_SYNAPSE_LOG_FORMAT_DIR: "{{ lookup('volume', application_id, 'synapse_log_format').target | dirname }}"
 MATRIX_SYNAPSE_BIND_MOUNT_MODE: "0644"
 MATRIX_SYNAPSE_URL: "{{ lookup('canonical_url', application_id, 'synapse') }}"
 MATRIX_SYNAPSE_LOCAL_URL: "http://{{ MATRIX_SYNAPSE_SERVICE }}:{{ MATRIX_SYNAPSE_CONTAINER_PORT }}"
@@ -94,6 +96,11 @@ MATRIX_MDAD_DATA_PATH: "{{ lookup('volume', application_id, 'matrix_mdad_matrix'
 MATRIX_MDAD_SERVER_FQN: "matrix.{{ MATRIX_SERVER_NAME }}"
 MATRIX_MDAD_SYNAPSE_CONFIG_PATH: "{{ [ MATRIX_MDAD_DATA_PATH, 'synapse', 'config' ] | path_join }}"
 MATRIX_MDAD_SYNAPSE_STORAGE_PATH: "{{ [ MATRIX_MDAD_DATA_PATH, 'synapse', 'storage' ] | path_join }}"
+MATRIX_MDAD_SYNAPSE_LOG_DIR: "{{ [ MATRIX_MDAD_DIR, 'inventory', 'synapse_log' ] | path_join }}"
+MATRIX_MDAD_SYNAPSE_LOG_CONFIG: "{{ [ MATRIX_SYNAPSE_LOG_FORMAT_DIR, 'log.config' ] | path_join }}"
+MATRIX_MDAD_SYNAPSE_LOG_ARGS:
+  - "--mount type=bind,src=/mdad/inventory/{{ MATRIX_MDAD_SYNAPSE_LOG_DIR | basename }},dst={{ MATRIX_SYNAPSE_LOG_FORMAT_DIR }},ro"
+  - "-e PYTHONPATH={{ MATRIX_SYNAPSE_LOG_FORMAT_DIR }}"
 MATRIX_MDAD_SIGNING_KEY_PATH: "{{ [ MATRIX_MDAD_SYNAPSE_CONFIG_PATH, MATRIX_MDAD_SERVER_FQN ~ '.signing.key' ] | path_join }}"
 MATRIX_MDAD_MEDIA_STORE_PATH: "{{ [ MATRIX_MDAD_SYNAPSE_STORAGE_PATH, 'media-store' ] | path_join }}"
 MATRIX_MDAD_RUNNER_BUILD_DIR: "{{ [ lookup('container', application_id, 'directories.instance'), 'runner' ] | path_join }}"

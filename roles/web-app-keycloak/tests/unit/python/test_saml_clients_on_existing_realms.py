@@ -43,6 +43,7 @@ REALM = {
     "duplicateEmailsAllowed": False,
     **USER_EVENTS,
     "adminEventsEnabled": True,
+    "eventsListeners": ["jboss-logging"],
     "adminPermissionsEnabled": True,
     "organizationsEnabled": False,
     "accessTokenLifespan": 600,
@@ -139,6 +140,7 @@ class TestSettingsSpec(unittest.TestCase):
                         "duplicateEmailsAllowed": False,
                         **USER_EVENTS,
                         "adminEventsEnabled": True,
+                        "eventsListeners": ["jboss-logging"],
                         "adminPermissionsEnabled": True,
                         "organizationsEnabled": False,
                         "accessTokenLifespan": 600,
@@ -148,7 +150,13 @@ class TestSettingsSpec(unittest.TestCase):
                         **OTP_POLICY,
                     },
                 },
-                {"realm": "master", "desired": {"smtpServer": SMTP}},
+                {
+                    "realm": "master",
+                    "desired": {
+                        "eventsListeners": ["jboss-logging"],
+                        "smtpServer": SMTP,
+                    },
+                },
             ],
         )
 

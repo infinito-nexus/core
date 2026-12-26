@@ -110,6 +110,9 @@ nextcloud:
         request_terminate_timeout: 900s
   plugins_enabled: true
   log_level: warn
+  signin_log:
+    field_limit: 128
+    text_limit: 1024
   timeouts:
     keepalive: 65
     fastcgi: 900s

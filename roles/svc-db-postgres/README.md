@@ -23,3 +23,4 @@ The purpose of this role is to provide an effortless way to deploy a PostgreSQL 
 - **Enhanced Security:** The service is bound to `127.0.0.1:5432`, restricting access and enhancing security.
 - **Seamless Docker Integration:** Works harmoniously with Docker Compose and other roles in your infrastructure.
 - **Automatic Major Upgrades:** Detects an older cluster in the data volume and upgrades it major by major with `pg_upgrade --link`, see [Upgrade.md](Upgrade.md).
+- **Sign-in Log:** The server writes every accepted and every refused sign-in to its container log, which reaches the journal under the tag `svc-db-postgres`. The line names the address of the client and the account it tried. Errors and warnings stay in the log, without the `STATEMENT` line of the server.

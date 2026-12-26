@@ -19,6 +19,26 @@
   register: _matrix_mdad_vars
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "✅ ensure the log directory of Synapse exists"
+  ansible.builtin.file:
+    path: "{{ MATRIX_MDAD_SYNAPSE_LOG_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📄 render the log config of Synapse"
+  stack_host_template:
+    src: "synapse.log.config.j2"
+    dest: "{{ [ MATRIX_MDAD_SYNAPSE_LOG_DIR, MATRIX_MDAD_SYNAPSE_LOG_CONFIG | basename ] | path_join }}"
+    mode: "{{ MATRIX_SYNAPSE_BIND_MOUNT_MODE }}"
+  register: _matrix_mdad_log_config
+
+- name: "📜 transfer the log format of Synapse"
+  stack_host_copy:
+    src: "python/synapse_log_format.py"
+    dest: "{{ [ MATRIX_MDAD_SYNAPSE_LOG_DIR, 'synapse_log_format.py' ] | path_join }}"
+    mode: "{{ MATRIX_SYNAPSE_BIND_MOUNT_MODE }}"
+  register: _matrix_mdad_log_format
+
 - name: "🔄 reconfigure matrix-mdad on inventory change"
   ansible.builtin.script:
     cmd: "{{ role_path }}/files/flavor/ansible/reconfigure.sh"
@@ -26,4 +46,4 @@
     MATRIX_MDAD_VOLUME: "{{ lookup('volume', application_id, 'matrix_mdad_state').name }}"
     MATRIX_MDAD_CONTAINER: "{{ MATRIX_MDAD_CONTAINER }}"
   become: true
-  when: _matrix_mdad_vars is changed
+  when: _matrix_mdad_vars is changed or _matrix_mdad_log_config is changed or _matrix_mdad_log_format is changed

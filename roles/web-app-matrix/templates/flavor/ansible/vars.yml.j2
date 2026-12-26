@@ -76,7 +76,7 @@ matrix_livekit_jwt_service_container_port: {{ MATRIX_LIVEKIT_JWT_CONTAINER_PORT 
         '-e SSL_CERT_FILE=' ~ MATRIX_CA_MOUNT_PATH,
      ] %}
 {% endif %}
-{% set _synapse_extra_args = _matrix_ca_args + (['-e REQUESTS_CA_BUNDLE=' ~ MATRIX_CA_MOUNT_PATH] if MATRIX_CA_INJECTED | bool else []) %}
+{% set _synapse_extra_args = MATRIX_MDAD_SYNAPSE_LOG_ARGS + _matrix_ca_args + (['-e REQUESTS_CA_BUNDLE=' ~ MATRIX_CA_MOUNT_PATH] if MATRIX_CA_INJECTED | bool else []) %}
 {% if MATRIX_OIDC_ENABLED and not MATRIX_OIDC_HOST_IS_ONION %}
 {%   set _ = _synapse_extra_args.append('--add-host=' ~ (OIDC.CLIENT.ISSUER_URL | urlsplit('hostname')) ~ ':' ~ lookup('subnet_gateway')) %}
 {% endif %}
@@ -168,6 +168,7 @@ matrix_client_element_branding_welcome_background_url: ""
 matrix_client_element_configuration_extension_json: {{ ({'force_verification': MATRIX_ELEMENT_FORCE_VERIFICATION | bool} | combine({'default_theme': none} if MATRIX_DESIGN_ENABLED | bool else {}) | combine(MATRIX_ELEMENT_LOGIN_CONFIG)) | to_json | to_json }}
 matrix_synapse_configuration_extension_yaml: |
   web_client_location: "{{ lookup('canonical_url', application_id, 'element') }}"
+  log_config: "{{ MATRIX_MDAD_SYNAPSE_LOG_CONFIG }}"
 {% if MATRIX_OIDC_ENABLED %}
   sso:
     update_profile_information: true

@@ -72,6 +72,7 @@ def mcp_environment(enabled: bool) -> dict[str, str]:
     text = env.from_string(read_text(str(ROLE / "templates/env.j2"))).render(
         **dict.fromkeys(ENV_VARIABLES, "stub"),
         application_id=APP,
+        N8N_HOOK_FILES=[],
         N8N_INSTANCE_MCP_BASE_URL=BASE_URL,
         N8N_INSTANCE_MCP_ENABLED=enabled,
         N8N_LITELLM_ENABLED=False,

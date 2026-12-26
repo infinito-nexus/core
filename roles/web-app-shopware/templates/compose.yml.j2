@@ -31,6 +31,7 @@ x-environment: &shopware
         SHOPWARE_COMPOSER_PLATFORM_PHP: "{{ SHOPWARE_COMPOSER_PLATFORM_PHP }}"
         SHOPWARE_PHP_IMAGE: "{{ SHOPWARE_PHP_IMAGE }}"
         SHOPWARE_PHP_VERSION: "{{ SHOPWARE_PHP_VERSION }}"
+        SHOPWARE_CADDY_LOG_DOCKER: "{{ SHOPWARE_CADDY_LOG_DOCKER }}"
     {{ lookup('compose_only', 'container_name', SHOPWARE_WEB_CONTAINER) }}
     {{ lookup('container_ports', ['shopware', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('depends_on', {'init': 'service_completed_successfully'}) }}

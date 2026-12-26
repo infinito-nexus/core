@@ -79,6 +79,7 @@ Up to 4.52 such a write could be accepted but unreadable after a racing `DELETE`
 - **Per-consumer isolation:** Every consumer receives its own identity and bucket with bucket-scoped actions only.
 - **Separable console:** The browser interfaces deploy and scale independently of the storage engine.
 - **Embedded mode:** Roles that opt out of the shared instance run a private storage-only container inside their own compose network.
+- **Sign-in log:** A request signed with an access key the server does not know leaves a JSON entry with that key in the container log, which reaches the journal under the tag `web-svc-seaweedfs`. That entry holds no address: the access line of the front proxy for the same request holds the visitor's address and the status.
 
 ## Further Resources
 

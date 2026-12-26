@@ -44,6 +44,25 @@ REALM_VARIABLES = (
 )
 
 
+def config_lookup(services: dict):
+    """
+    Args:
+        services: the ``services`` of the role's config.
+
+    Returns:
+        A stand-in for ``lookup('config', application_id, path)``.
+    """
+
+    def lookup(name, _application_id, path):
+        assert name == "config", name
+        value = {"services": services}
+        for part in path.split("."):
+            value = value[part]
+        return value
+
+    return lookup
+
+
 def realm_context(realm_overrides: dict | None = None) -> dict:
     """Resolve the role's realm variables through ``vars/main.yml`` from ``meta/services.yml``.
 
@@ -59,19 +78,12 @@ def realm_context(realm_overrides: dict | None = None) -> dict:
             target = target[parent]
         target[leaf] = value
 
-    def lookup(name, _application_id, path):
-        assert name == "config", name
-        value = {"services": services}
-        for part in path.split("."):
-            value = value[part]
-        return value
-
     env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
     env.filters["bool"] = bool
     return {
         name: env.compile_expression(
             ROLE_VARS[name].strip().removeprefix("{{").removesuffix("}}")
-        )(lookup=lookup, application_id="web-app-keycloak")
+        )(lookup=config_lookup(services), application_id="web-app-keycloak")
         for name in REALM_VARIABLES
     }
 
@@ -94,10 +106,16 @@ def profile_attributes() -> list[dict]:
     ]
 
 
-def role_filters() -> dict:
-    """Load the role's own Jinja filters the realm import relies on."""
+def role_filters(plugin: str) -> dict:
+    """
+    Args:
+        plugin: module name below the role's ``filter_plugins/``.
+
+    Returns:
+        The Jinja filters of that plugin.
+    """
     spec = importlib.util.spec_from_file_location(
-        "keycloak_ldap_filters", ROLE_DIR / "filter_plugins/ldap_filters.py"
+        f"keycloak_{plugin}", ROLE_DIR / "filter_plugins" / f"{plugin}.py"
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -353,7 +371,7 @@ def render(
     env.filters["regex_replace"] = lambda value, pattern, repl="": re.sub(
         pattern, repl, str(value)
     )
-    env.filters.update(role_filters())
+    env.filters.update(role_filters("ldap_filters"))
     return env.get_template("realm.json.j2").render(
         KEYCLOAK_SAML_APPS=saml_apps,
         KEYCLOAK_DECLARED_CLIENT_APPS=client_apps or [],

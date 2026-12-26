@@ -41,9 +41,14 @@ The enable-only appstore apps stay under `nextcloud.plugins` in [`meta/services.
 | `whiteboard` | `plugin` | `required` (always installed) | none (self-hosted backend) |
 | `xwiki` | `plugin` | enabled with the `xwiki` partner | `xwiki` → `web-app-xwiki` |
 | `app_api` | `plugin` | enabled while `services.context_agent.enabled` is true (it follows `mcp.enabled` unless the inventory sets it), disabled otherwise | none |
-| `logreader` | `plugin` | disabled, `log_type` is `errorlog` | none |
+| `admin_audit` | `plugin` | `required` (ships with the image) | none |
+| `logreader` | `plugin` | disabled, Nextcloud keeps no log file | none |
 
 The SSO (`sociallogin`) and LDAP (`user_ldap`) login surfaces are covered by the OIDC/LDAP Playwright specs (requirements 017/018).
+
+## Sign-in Log
+
+Nextcloud prints one JSON line per sign-in attempt and per account change to stderr, with the visitor's address and the account: the `admin_audit` app writes the records, and `templates/config/log.config.php.j2` drops those about files and shares and shortens the rest. The container's log driver hands these lines to journald under the tag of the role, next to the access lines of the inner nginx and of PHP, which carry no query string and no user name.
 
 ## Networks
 

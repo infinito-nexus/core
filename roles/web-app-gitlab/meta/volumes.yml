@@ -246,6 +246,13 @@ smtp_initializer:
     - service: sidekiq
       target: *smtp_initializer_target
       when: *smtp_initializer_when
+log_limits_initializer:
+  type: config
+  source: "{{ [lookup('container', 'web-app-gitlab', 'directories.config'), 'log_limits.rb'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: webservice
+      target: /srv/gitlab/config/initializers/zz_log_limits.rb
 network_origins_initializer:
   type: config
   source: "{{ [lookup('container', 'web-app-gitlab', 'directories.config'), 'network_origins.rb'] | path_join }}"

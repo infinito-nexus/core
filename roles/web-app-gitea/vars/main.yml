@@ -56,6 +56,44 @@ GITEA_PATCH_FILES:
 GITEA_PATCH_DIR_HOST_ABS: "{{ [lookup('container', application_id, 'directories.instance'), GITEA_PATCH_DIR] | path_join }}"
 
 GITEA_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.gitea.log_level') }}"
+GITEA_LOG_ACCESS_TEMPLATE: "{{ lookup('file', 'access-log.tmpl') }}"
+GITEA_LOG_BLANKS: '[\s\x0B\x{85}\p{Z}]{0,254}'
+GITEA_LOG_BLANKS_OF_A_LINE: '[\t\f\r \x0B\x{85}\p{Z}]{0,254}'
+GITEA_LOG_NO_ACCOUNT: '\p{Cc}\p{Z}\x{115F}\x{1160}\x{180E}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{2800}\x{3164}\x{FFA0}\x{13441}\x{13442}\x{1D159}'
+GITEA_LOG_ACCOUNT: '(?:{{ GITEA_LOG_BLANKS_OF_A_LINE }}[^{{ GITEA_LOG_NO_ACCOUNT }}]{1,254}{{ GITEA_LOG_BLANKS_OF_A_LINE }}|{{ GITEA_LOG_BLANKS }}[^{{ GITEA_LOG_NO_ACCOUNT }}"]{1,254}{{ GITEA_LOG_BLANKS }})'
+GITEA_LOG_REFUSAL: '[^\n\[]{0,500}(?:\[(?:uid: \d+, name|email): {{ GITEA_LOG_ACCOUNT }}\][^\n\[]{0,500})?'
+GITEA_LOG_CONTROLS: '\x00-\x08\x0A-\x1F\x7F-\x9F'
+GITEA_LOG_TEXT: '(?:[^{{ GITEA_LOG_CONTROLS }}d]|d(?:d| a?d)*(?:[^{{ GITEA_LOG_CONTROLS }}d ]| [^{{ GITEA_LOG_CONTROLS }}da]| a[^{{ GITEA_LOG_CONTROLS }}du]))*(?:d(?:d| a?d)*(?: a?)?)?'
+GITEA_LOG_TEXT_OF_REQUEST: "{{ GITEA_LOG_TEXT | replace(GITEA_LOG_CONTROLS, GITEA_LOG_CONTROLS ~ '?') }}"
+GITEA_LOG_CRASHES: 'PANIC(?::| during| while| whilst)|Recovered panic:|MigrateRepository panic:|Panic (?:within|occurs)|panic (?:in|during)'
+GITEA_LOG_MESSAGES:
+  - 'access: [^\n]*'
+  - 'Failed authentication attempt(?: for {{ GITEA_LOG_ACCOUNT }})? from [\da-fA-F.:\[\]]{2,60}(?:: {{ GITEA_LOG_REFUSAL }})?'
+  - '\[Slow SQL Query\] {{ GITEA_LOG_TEXT }}'
+  - '(?:{{ GITEA_LOG_CRASHES }}|SyncMirrors|SyncPushMirror|Failed to prune mirror repository) {{ GITEA_LOG_TEXT }}(?:\n(?:[ \t]*[^{{ GITEA_LOG_CONTROLS }} \t\da]{{ GITEA_LOG_TEXT }})?)*'
+  - '[^{{ GITEA_LOG_CONTROLS }}? ]*(?:[^{{ GITEA_LOG_CONTROLS }}?d ] |d (?:[^{{ GITEA_LOG_CONTROLS }}?a]|a[^{{ GITEA_LOG_CONTROLS }}?u])){{ GITEA_LOG_TEXT_OF_REQUEST }}\n?'
+GITEA_LOG_BACKGROUND_SOURCES:
+  - cmd/
+  - modelmigration/
+  - models/db/collation.go
+  - models/db/engine_init.go
+  - modules/git/git.go
+  - modules/graceful/
+  - modules/indexer/code/indexer.go
+  - modules/indexer/issues/indexer.go
+  - modules/nosql/
+  - modules/queue/
+  - modules/setting/
+  - modules/storage/
+  - modules/templates/htmlrenderer.go
+  - modules/templates/mail.go
+  - routers/common/db.go
+  - routers/init.go
+  - services/cron/
+  - services/doctor/
+  - services/repository/check.go
+GITEA_LOG_EXPRESSION: '^(?:{{ GITEA_LOG_MESSAGES | join("|") }}|(?:{{ GITEA_LOG_BACKGROUND_SOURCES | map("regex_escape") | join("|") }})[^\s:]*:\d+:[^\s]+)$'
+GITEA_TRUSTED_PROXIES: "{{ lookup('proxy_hops', application_id) | join(',') }}"
 GITEA_DB_MAX_OPEN_CONNS: "{{ lookup('config', application_id, 'services.gitea.database_pool.max_open') }}"
 GITEA_DB_MAX_IDLE_CONNS: "{{ lookup('config', application_id, 'services.gitea.database_pool.max_idle') }}"
 GITEA_DB_CONN_MAX_LIFETIME: "{{ lookup('config', application_id, 'services.gitea.database_pool.max_lifetime') }}"

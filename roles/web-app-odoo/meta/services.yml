@@ -98,6 +98,9 @@ odoo:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  signin_log:
+    line_max_bytes: 4096
+    traceback_max_lines: 400
   login:
     method:
       sso:

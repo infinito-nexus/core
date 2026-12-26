@@ -6,6 +6,13 @@
   notify:
     - compose-up
 
+- name: "🪵 Render the Apache log format"
+  stack_host_template:
+    src: "apache-log.conf.j2"
+    dest: "{{ SUITECRM_APACHE_LOG_CONFIG_HOST }}"
+  notify:
+    - compose-up
+
 - name: "🌐 Render the SITE_URL of the network sibling a request arrives on"
   stack_host_template:
     src: "site_url.php.j2"
@@ -37,6 +44,7 @@
   loop:
     - { src: "php/iam/saml_directory_sync.php", dest: "{{ SUITECRM_IAM_SAML_SYNC_HOST }}" }
     - { src: "php/iam/profile_ldap_user_provider.php", dest: "{{ SUITECRM_IAM_LDAP_PROVIDER_HOST }}" }
+    - { src: "php/iam/signin_log.php", dest: "{{ SUITECRM_IAM_SIGNIN_LOG_HOST }}" }
   loop_control:
     label: "{{ item.src }}"
   notify:
@@ -89,6 +97,18 @@
     suitecrm_admin_password_realign.rc != 0
     or suitecrm_admin_password_realign.stdout is search('\[FAIL\]')
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🪵 Register the sign-in log with the legacy hooks"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i --user {{ SUITECRM_WEB_USER }}
+      {{ SUITECRM_CONTAINER_ADDRESS }} php
+    stdin: "{{ lookup('file', 'php/signin_log_hooks.php') }}"
+  register: suitecrm_signin_log_hooks
+  changed_when: suitecrm_signin_log_hooks.stdout is search('\[CHANGED\]')
+  failed_when: >-
+    suitecrm_signin_log_hooks.rc != 0
+    or suitecrm_signin_log_hooks.stdout is not search('\[(UN)?CHANGED\]')
 
 - name: "🔎 List SuiteCRM log paths the web user cannot write"
   shell: >

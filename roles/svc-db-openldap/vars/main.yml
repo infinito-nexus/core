@@ -19,6 +19,7 @@ OPENLDAP_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, enti
 OPENLDAP_IMAGE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.image') }}"
 OPENLDAP_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.version') }}"
 OPENLDAP_SERVICE: "{{ entity_name }}"
+OPENLDAP_LOG_LEVEL: "{{ lookup('config', application_id, 'services.openldap.log_level') }}{{ ',stats2' if lookup('debug') | bool else '' }}"
 OPENLDAP_BIND_DN: "{{ LDAP.DN.ADMINISTRATOR.DATA }}"
 OPENLDAP_BIND_PW: "{{ LDAP.BIND_CREDENTIAL }}"
 OPENLDAP_LDAPSM_COMMAND: |-

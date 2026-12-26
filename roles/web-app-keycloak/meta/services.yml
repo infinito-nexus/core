@@ -80,6 +80,22 @@ keycloak:
   events:
     admin:
       expiration_days: 365
+    log:
+      types:
+        - REGISTER
+        - SEND_RESET_PASSWORD
+        - UPDATE_CREDENTIAL
+        - REMOVE_CREDENTIAL
+        - UPDATE_EMAIL
+        - IMPERSONATE
+        - USER_DISABLED_BY_PERMANENT_LOCKOUT
+        - USER_DISABLED_BY_TEMPORARY_LOCKOUT
+        - CLIENT_REGISTER
+        - CLIENT_UPDATE
+        - CLIENT_DELETE
+      sign_in_clients:
+        - security-admin-console
+        - admin-cli
   email:
     policy: external
     switch: false

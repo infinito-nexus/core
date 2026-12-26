@@ -110,6 +110,11 @@
           else (KEYCLOAK_DICTIONARY_REALM_RAW | from_json)
       }}
 
+- name: "✅ Assert the event log of '{{ application_id }}' names known events and clients"
+  ansible.builtin.assert:
+    that: KEYCLOAK_EVENT_LOG_FILTER | length > 0
+    quiet: true
+
 - name: "📤 Extract Keycloak user profile payload for '{{ application_id }}'"
   set_fact:
     KEYCLOAK_USER_PROFILE_OBJECT: >-

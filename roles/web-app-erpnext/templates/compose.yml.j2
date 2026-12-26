@@ -12,6 +12,7 @@
 {% set ERPNEXT_CONFIGURATOR_DIGEST = ERPNEXT_CONFIGURATOR_STEPS | join(';') | hash('sha256') %}
 {% set ERPNEXT_CONFIG_READY_GATE = "until grep -q " ~ ERPNEXT_CONFIGURATOR_DIGEST ~ " sites/common_site_config.json 2>/dev/null; do sleep 2; done;" %}
 {% set ERPNEXT_BACKEND_READY_GATE = "until (exec 3<>/dev/tcp/backend/" ~ ERPNEXT_BACKEND_PORT ~ ") 2>/dev/null; do sleep 2; done;" %}
+{% set ERPNEXT_PROGRAM_OUTPUT = "/home/frappe/frappe-bench/env/bin/python -m " ~ ERPNEXT_LOGIN_RBAC_APP ~ ".program_output" %}
 
   {% set service_name = 'backend' %}
   {{ service_name }}:
@@ -25,7 +26,7 @@
     {{ lookup('container_image', application_id, 'erpnext') }}
     {{ lookup('compose_only', 'container_name', ERPNEXT_BACKEND_CONTAINER) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
-    entrypoint: ["bash", "-c", "{{ ERPNEXT_CONFIG_READY_GATE }} exec /usr/local/bin/entrypoint.sh /home/frappe/frappe-bench/env/bin/gunicorn --chdir={{ ERPNEXT_SITES_DIR }} --bind=0.0.0.0:{{ ERPNEXT_BACKEND_PORT }} --threads={{ ERPNEXT_WORKERS_WEB_THREADS }} --workers={{ ERPNEXT_WORKERS_WEB }} --worker-class=gthread --worker-tmp-dir=/dev/shm --timeout={{ ERPNEXT_TIMEOUT_BACKEND_SECONDS }} --preload frappe.app:application"]
+    entrypoint: ["bash", "-c", "{{ ERPNEXT_CONFIG_READY_GATE }} exec {{ ERPNEXT_PROGRAM_OUTPUT }} /usr/local/bin/entrypoint.sh /home/frappe/frappe-bench/env/bin/gunicorn --chdir={{ ERPNEXT_SITES_DIR }} --bind=0.0.0.0:{{ ERPNEXT_BACKEND_PORT }} --threads={{ ERPNEXT_WORKERS_WEB_THREADS }} --workers={{ ERPNEXT_WORKERS_WEB }} --worker-class=gthread --worker-tmp-dir=/dev/shm --logger-class={{ ERPNEXT_LOGIN_RBAC_APP }}.server_log.QuerylessLogger --timeout={{ ERPNEXT_TIMEOUT_BACKEND_SECONDS }} --preload frappe.app:application"]
     {{ lookup('depends_on', {'configurator': 'service_completed_successfully'}) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
@@ -37,7 +38,7 @@
     {{ lookup('container_image', application_id, 'erpnext') }}
     {{ lookup('compose_only', 'container_name', ERPNEXT_QUEUE_SHORT_CONTAINER) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
-    command: ["bash", "-c", "{{ ERPNEXT_CONFIG_READY_GATE }} exec bench worker --queue short,default"]
+    command: ["bash", "-c", "{{ ERPNEXT_CONFIG_READY_GATE }} exec {{ ERPNEXT_PROGRAM_OUTPUT }} bench worker --queue short,default --quiet"]
     {{ lookup('depends_on', {'backend': 'service_started'}) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
@@ -48,7 +49,7 @@
     {{ lookup('container_image', application_id, 'erpnext') }}
     {{ lookup('compose_only', 'container_name', ERPNEXT_QUEUE_LONG_CONTAINER) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
-    command: ["bash", "-c", "{{ ERPNEXT_CONFIG_READY_GATE }} exec bench worker --queue long,default,short"]
+    command: ["bash", "-c", "{{ ERPNEXT_CONFIG_READY_GATE }} exec {{ ERPNEXT_PROGRAM_OUTPUT }} bench worker --queue long,default,short --quiet"]
     {{ lookup('depends_on', {'backend': 'service_started'}) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}

@@ -9,6 +9,13 @@ data:
   mounts:
     - service: n8n
       target: /home/node/.n8n
+signin_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-n8n', 'directories.instance'), 'signin_log.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: n8n
+      target: /home/node/signin_log.js
 hooks:
   type: config
   source: "{{ [lookup('container', 'web-app-n8n', 'directories.instance'), 'hooks.js'] | path_join }}"

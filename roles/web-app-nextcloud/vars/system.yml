@@ -31,9 +31,6 @@ nextcloud_system_config:
     type: "json"
     value: "{{ NEXTCLOUD_TRUSTED_PROXIES | to_json }}"
 
-  - parameter: "log_type"
-    value: "errorlog"
-
 nextcloud_system_config_absent:
   - overwritehost
   - overwriteprotocol

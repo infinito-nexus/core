@@ -42,6 +42,7 @@ def rendered_vars(security: str) -> dict:
             MATRIX_LDAP_ENABLED=True,
             MATRIX_OIDC_ENABLED=False,
             MATRIX_BRIDGES=[],
+            MATRIX_MDAD_SYNAPSE_LOG_ARGS=[],
         )
     )
     with tempfile.TemporaryDirectory() as scratch:

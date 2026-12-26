@@ -1,0 +1,4 @@
+---
+vhosts:
+  default:
+    extra_configuration: "more_clear_input_headers X-Forwarded-For;"

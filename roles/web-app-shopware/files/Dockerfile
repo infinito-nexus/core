@@ -58,6 +58,9 @@ RUN set -eux; \
       echo 'session.save_path = ${REDIS_SESSION_TARGET}'; \
     } > "${d}/zz-session-redis.ini"
 
+ARG SHOPWARE_CADDY_LOG_DOCKER
+RUN sed -i "1i import ${SHOPWARE_CADDY_LOG_DOCKER}" /etc/caddy/Caddyfile
+
 COPY --chown=www-data:www-data --from=builder /app /var/www/html
 
 RUN mkdir -p /usr/src/shopware \

@@ -5,9 +5,11 @@ import json
 import re
 import shlex
 import unittest
+from ipaddress import ip_address, ip_network
 from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
+from jinja2.nativetypes import NativeEnvironment
 
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -21,6 +23,17 @@ AUDIT_STANZA = re.compile(
     r'^audit "(?P<type>[^"]+)" "(?P<path>[^"]+)" \{\n(?P<body>.*?)^\}',
     re.MULTILINE | re.DOTALL,
 )
+LISTENER = re.compile(r'^listener "tcp" \{\n(?P<body>.*?)^\}', re.MULTILINE | re.DOTALL)
+FORWARDED_SETTING = re.compile(r"^\s*x_forwarded_for_(\w+)\s*=\s*(.+)$", re.MULTILINE)
+VISITOR = "203.0.113.9"
+FORGED = "198.51.100.66"
+LOOPBACK = "127.0.0.1"
+COMPOSE_PROXY = "192.168.202.1"
+OVERLAY_PEER = "192.168.107.23"
+HOPS = {
+    True: ["192.168.222.1", COMPOSE_PROXY],
+    False: ["192.168.107.0/24"],
+}
 POLICY_PATH = re.compile(
     r'path "(?P<path>[^"]+)" \{\s*capabilities = \[(?P<caps>[^\]]*)\]'
 )
@@ -39,12 +52,17 @@ def jinja_env() -> Environment:
     env.filters["bool"] = bool
     env.filters["from_json"] = json.loads
     env.filters["quote"] = shlex.quote
+    env.filters["to_json"] = json.dumps
     return env
 
 
-def audit_stanzas() -> list[re.Match[str]]:
+def server_config(trusted_proxies: list[str]) -> str:
+    """
+    Args:
+        trusted_proxies: the value of ``OPENBAO_TRUSTED_PROXIES``.
+    """
     values = role_vars()
-    rendered = (
+    return (
         jinja_env()
         .get_template("openbao.hcl.j2")
         .render(
@@ -56,9 +74,61 @@ def audit_stanzas() -> list[re.Match[str]]:
             OPENBAO_SEAL_ROTATING=False,
             OPENBAO_AUDIT_PATH=values["OPENBAO_AUDIT_PATH"],
             OPENBAO_BASE_URL="https://bao.example.com",
+            OPENBAO_TRUSTED_PROXIES=trusted_proxies,
         )
     )
-    return list(AUDIT_STANZA.finditer(rendered))
+
+
+def audit_stanzas() -> list[re.Match[str]]:
+    return list(AUDIT_STANZA.finditer(server_config(["192.0.2.1"])))
+
+
+def trusted_proxies(compose: bool) -> list[str]:
+    """
+    Args:
+        compose: True for a compose deployment, False for a swarm.
+
+    Returns:
+        The value of ``OPENBAO_TRUSTED_PROXIES``.
+    """
+    values = role_vars()
+
+    def lookup(name: str, *terms: str) -> list[str]:
+        if (name, terms) != ("proxy_hops", (values["application_id"],)):
+            raise AssertionError(f"unexpected lookup {name} {terms}")
+        return HOPS[compose]
+
+    environment = NativeEnvironment()
+    environment.filters["bool"] = bool
+    return environment.from_string(values["OPENBAO_TRUSTED_PROXIES"]).render(
+        lookup=lookup,
+        application_id=values["application_id"],
+        IS_COMPOSE_MODE=compose,
+        NETWORK_LOOPBACK_IPV4=LOOPBACK,
+    )
+
+
+def logged_address(compose: bool, peer: str, forwarded_for: str | None) -> str | None:
+    """
+    Args:
+        compose: True for a compose deployment, False for a swarm.
+        peer: address of the other end of the connection.
+        forwarded_for: the ``X-Forwarded-For`` header, None without one.
+
+    Returns:
+        The ``remote_address`` of the audit line, None for a refused request.
+    """
+    listener = LISTENER.search(server_config(trusted_proxies(compose)))["body"]
+    settings = {
+        name: json.loads(value) for name, value in FORWARDED_SETTING.findall(listener)
+    }
+    if forwarded_for is None:
+        return None if settings["reject_not_present"] else peer
+    if not any(
+        ip_address(peer) in ip_network(entry) for entry in settings["authorized_addrs"]
+    ):
+        return None if settings["reject_not_authorized"] else peer
+    return forwarded_for.split(",")[-1].strip()
 
 
 def grants(policy: str) -> dict[str, set[str]]:
@@ -159,6 +229,23 @@ class TestTheAuditDeviceIsDeclared(unittest.TestCase):
 
     def test_the_device_keeps_secret_values_hashed(self) -> None:
         self.assertNotRegex(audit_stanzas()[0]["body"], r'log_raw\s*=\s*"?true')
+
+
+class TestTheAuditLineHoldsNoForgedAddress(unittest.TestCase):
+    def test_in_compose_a_request_through_the_proxy_names_the_visitor(self) -> None:
+        self.assertEqual(
+            logged_address(True, COMPOSE_PROXY, f"{FORGED}, {VISITOR}"), VISITOR
+        )
+
+    def test_a_header_from_anyone_but_the_compose_proxy_is_ignored(self) -> None:
+        for compose, peer in ((True, VISITOR), (False, VISITOR), (False, OVERLAY_PEER)):
+            with self.subTest(compose=compose, peer=peer):
+                self.assertEqual(logged_address(compose, peer, FORGED), peer)
+
+    def test_a_request_without_the_header_is_still_served(self) -> None:
+        for compose, peer in ((True, COMPOSE_PROXY), (False, OVERLAY_PEER)):
+            with self.subTest(compose=compose):
+                self.assertEqual(logged_address(compose, peer, None), peer)
 
 
 class TestOnlyTheAnsiblePolicyReachesSysAudit(unittest.TestCase):

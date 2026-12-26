@@ -1,0 +1,47 @@
+<?php
+if (!function_exists('sd_journal_send')) {
+    /**
+     * Prints a record of Nextcloud's systemd log writer as one capped JSON line on stderr.
+     *
+     * @param string ...$fields journal fields as NAME=value, the last one is MESSAGE with Nextcloud's JSON record
+     */
+    function sd_journal_send(string ...$fields): void
+    {
+        try {
+            $record = json_decode(explode('=', end($fields), 2)[1], true, 512, JSON_THROW_ON_ERROR);
+            $signIn = '~^(?:'
+                . 'admin_audit: (?:Login (?:successful|failed): |Logout occurred|User |UserID |Password of user |Email address changed |Group |App |(?:Successful|Failed) two factor attempt )'
+                . '|core: Bruteforce attempt from '
+                . '|no app in context: IP address (?:blocked|throttled) '
+                . ')~';
+            if ($record['level'] < 2 && preg_match($signIn, $record['app'] . ': ' . $record['message']) !== 1) {
+                return;
+            }
+            $detail = json_decode($record['message'], true);
+            $text = match (true) {
+                isset($detail['Exception']) => sprintf('%s in %s:%s: %s', $detail['Exception'], $detail['File'], $detail['Line'], $detail['CustomMessage']),
+                isset($detail['message']) => $detail['message'],
+                default => $record['message'],
+            };
+            $withoutQuery = fn (array $word): string => str_contains($word[0], '/')
+                ? preg_replace(['~//[^/@]*@~', '~[?#].*~'], ['//', '?'], $word[0])
+                : $word[0];
+            $record['message'] = preg_replace_callback('~\S+~u', $withoutQuery, $text);
+            $cap = fn (mixed $value, int $bytes): string => preg_replace('~\p{C}~u', '?', mb_strcut((string) $value, 0, $bytes));
+            $line = ['level' => $record['level']];
+            foreach (['app', 'remoteAddr', 'user', 'method', 'scriptName', 'reqId'] as $field) {
+                $line[$field] = $cap($record[$field], {{ NEXTCLOUD_SIGNIN_LOG_FIELD_LIMIT }});
+            }
+            $line['message'] = $cap($record['message'], {{ NEXTCLOUD_SIGNIN_LOG_TEXT_LIMIT }});
+            file_put_contents('php://stderr', json_encode($line, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n");
+        } catch (Throwable $error) {
+            error_log('A sign-in line is lost: ' . $error::class);
+        }
+    }
+}
+
+return [
+    'log_type' => 'systemd',
+    'log_type_audit' => 'systemd',
+    'loglevel' => 1,
+];
