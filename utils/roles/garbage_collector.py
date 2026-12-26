@@ -12,7 +12,7 @@ from utils.roles.meta_lookup import get_role_garbage_collector
 if TYPE_CHECKING:
     from pathlib import Path
 
-GARBAGE_COLLECTOR_TYPES: tuple[str, ...] = ("script", "native")
+GARBAGE_COLLECTOR_TYPES: tuple[str, ...] = ("script", "native", "files")
 GARBAGE_COLLECTOR_SCRIPT: str = "files/shell/garbage_collector.sh"
 GARBAGE_COLLECTOR_INSTALLER: str = "roles/sys-ctl-cln-apps/tasks/utils/install.yml"
 GARBAGE_COLLECTOR_MODES: tuple[str, ...] = ("routine", "pressure")
@@ -28,6 +28,27 @@ _NONZERO_EXIT = re.compile(r"\bexit\s+[1-9][0-9]*\b")
 _CONTAINER_EXEC = re.compile(r"\bcontainer\s+exec\b")
 _EXEC_TIMEOUT = re.compile(r'\stimeout\s+"?\$\{?GARBAGE_COLLECTOR_APP_TIMEOUT\b')
 UNBOUNDED_EXEC = 'garbage_collector.sh runs a container exec without timeout "${GARBAGE_COLLECTOR_APP_TIMEOUT}" inside the container'
+_JINJA = re.compile(r"\{\{.*?\}\}")
+_NAMED_FILE = re.compile(r"/[^\s*?\[]+/[^\s/]*[A-Za-z0-9][^\s/]*")
+FILES_WITHOUT_DAYS = (
+    "garbage_collector.type files needs garbage_collector.days, a number of at least 1"
+)
+FILES_WITHOUT_PATHS = "garbage_collector.type files needs garbage_collector.paths, absolute paths whose file name is more than a wildcard"
+
+
+def _files_findings(declaration: dict) -> list[str]:
+    findings: list[str] = []
+    days = declaration.get("days")
+    if type(days) is not int or days < 1:
+        findings.append(FILES_WITHOUT_DAYS)
+    paths = declaration.get("paths")
+    if (
+        not isinstance(paths, list)
+        or not paths
+        or any(not _NAMED_FILE.fullmatch(_JINJA.sub("x", str(path))) for path in paths)
+    ):
+        findings.append(FILES_WITHOUT_PATHS)
+    return findings
 
 
 def _runs_unbounded_exec(text: str) -> bool:
@@ -156,20 +177,21 @@ def garbage_collector_findings(role_dir: Path, *, required: bool) -> list[str]:
             findings.append(
                 f"garbage_collector.type {kind} needs a non-empty garbage_collector.{text_key}"
             )
+    if kind == "files":
+        findings.extend(_files_findings(declaration))
     if kind != "script":
         if script.is_file():
             findings.append(
                 f"ships {GARBAGE_COLLECTOR_SCRIPT} but declares garbage_collector.type {kind}"
             )
-        return findings
-    if not script.is_file():
+    elif not script.is_file():
         return [
-            *findings,
             f"declares garbage_collector.type script but ships no {GARBAGE_COLLECTOR_SCRIPT}",
         ]
-    findings.extend(script_contract_findings(script))
-    if not _registers_installer(role_dir):
+    else:
+        findings.extend(script_contract_findings(script))
+    if kind != "native" and not _registers_installer(role_dir):
         findings.append(
-            f"declares garbage_collector.type script but no task includes {GARBAGE_COLLECTOR_INSTALLER}"
+            f"declares garbage_collector.type {kind} but no task includes {GARBAGE_COLLECTOR_INSTALLER}"
         )
     return findings

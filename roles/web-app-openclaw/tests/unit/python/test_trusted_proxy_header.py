@@ -115,6 +115,10 @@ def bucket_size(swarm: bool) -> int:
             WEBSERVER_PROXY_WORKER_PROCESSES=1,
             WEBSERVER_PROXY_WORKER_CONNECTIONS=256,
             WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE=512,
+            WEBSERVER_PROXY_MAP_HASH_BUCKET_SIZE=256,
+            WEBSERVER_PROXY_MAP_HASH_MAX_SIZE=4096,
+            WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH=1024,
+            WEBSERVER_PROXY_TOKEN_ROUTES="reset",
             lookup=lookup,
         )
     )

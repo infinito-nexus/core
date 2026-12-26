@@ -12,8 +12,12 @@ from utils.templating.ansible import _trust_as_template
 from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-stalwart"
-TASKS = load_yaml_any(str(ROLE / "tasks" / "submission.yml"), default_if_missing=[])
-RESTART = "submission_restart.yml"
+SUBMISSION, TRACING, MANAGER = (
+    load_yaml_any(str(ROLE / "tasks" / name), default_if_missing=[])
+    for name in ("submission.yml", "tracing.yml", "manager_ops.yml")
+)
+RESTART = "restart.yml"
+TRACER_CALLS = [["x:Tracer/set", {"destroy": ["log"]}, "Tracer"]]
 PENDING = "stalwart_oidc_restart_pending"
 PORT = 587
 TLS_LISTENER = [{"id": "sub", "bind": {f"[::]:{PORT}": True}, "useTls": True}]
@@ -48,11 +52,30 @@ def _holds(conditions: list[str], **variables) -> bool:
     )
 
 
-def _restarts(**variables) -> bool:
+def _restarts(tasks: list[dict], **variables) -> bool:
     return any(
         _holds(conditions, **variables)
-        for task, conditions in _walk(TASKS, [])
+        for task, conditions in _walk(tasks, [])
         if task.get("ansible.builtin.include_tasks") == RESTART
+    )
+
+
+def _restarts_webmail(**changed: bool) -> bool:
+    """Return whether the webmail container is restarted in compose mode.
+
+    Args:
+        changed: whether a rendered file changed, by the variable it is
+            registered as.
+    """
+    return any(
+        _holds(
+            conditions,
+            IS_COMPOSE_MODE=True,
+            **{name: {"changed": value} for name, value in changed.items()},
+        )
+        for task, conditions in _walk(MANAGER, [])
+        if "restart {{ STALWART_WEBMAIL_CONTAINER }}"
+        in str(task.get("ansible.builtin.command"))
     )
 
 
@@ -62,6 +85,7 @@ class TestSubmissionListenerBindsInItsOwnLoad(unittest.TestCase):
             with self.subTest(sso=sso):
                 self.assertTrue(
                     _restarts(
+                        SUBMISSION,
                         stalwart_submission_listener_missing=True,
                         stalwart_submission_tls={},
                         STALWART_SSO_ENABLED=sso,
@@ -73,6 +97,7 @@ class TestSubmissionListenerBindsInItsOwnLoad(unittest.TestCase):
             with self.subTest(sso=sso):
                 self.assertFalse(
                     _restarts(
+                        SUBMISSION,
                         stalwart_submission_listener_missing=False,
                         stalwart_submission_tls=_tls_update(TLS_LISTENER, True),
                         STALWART_SSO_ENABLED=sso,
@@ -84,6 +109,7 @@ class TestSubmissionListenerBindsInItsOwnLoad(unittest.TestCase):
             with self.subTest(sso=sso):
                 self.assertTrue(
                     _restarts(
+                        SUBMISSION,
                         stalwart_submission_listener_missing=False,
                         stalwart_submission_tls=_tls_update(TLS_LISTENER, False),
                         STALWART_SSO_ENABLED=sso,
@@ -93,10 +119,49 @@ class TestSubmissionListenerBindsInItsOwnLoad(unittest.TestCase):
     def test_the_bind_is_never_deferred_to_the_post_load_drain(self):
         deferring = [
             task.get("name")
-            for task, _ in _walk(TASKS, [])
+            for task, _ in _walk(SUBMISSION, [])
             if PENDING in (task.get("ansible.builtin.set_fact") or {})
         ]
         self.assertEqual(deferring, [])
+
+
+class TestTracersAreReadByTheRunningServer(unittest.TestCase):
+    def test_changed_tracers_restart_stalwart(self):
+        self.assertTrue(
+            _restarts(
+                TRACING, stalwart_tracing_calls=TRACER_CALLS, STALWART_SSO_ENABLED=False
+            )
+        )
+
+    def test_with_sso_the_restart_that_binds_the_directory_is_enough(self):
+        self.assertFalse(
+            _restarts(
+                TRACING, stalwart_tracing_calls=TRACER_CALLS, STALWART_SSO_ENABLED=True
+            )
+        )
+
+    def test_unchanged_tracers_restart_nothing(self):
+        self.assertFalse(
+            _restarts(TRACING, stalwart_tracing_calls=[], STALWART_SSO_ENABLED=False)
+        )
+
+
+class TestWebmailReadsItsChangedFiles(unittest.TestCase):
+    FILES = (
+        "stalwart_webmail_conf",
+        "stalwart_webmail_design_conf",
+        "stalwart_webmail_log_conf",
+    )
+
+    def test_any_changed_file_restarts_the_webmail(self):
+        for name in self.FILES:
+            with self.subTest(changed=name):
+                self.assertTrue(
+                    _restarts_webmail(**{file: file == name for file in self.FILES})
+                )
+
+    def test_unchanged_files_restart_nothing(self):
+        self.assertFalse(_restarts_webmail(**dict.fromkeys(self.FILES, False)))
 
 
 if __name__ == "__main__":

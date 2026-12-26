@@ -20,6 +20,8 @@ HERMES_CONFIG_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.
 HERMES_CONFIG_CONTAINER_PATH: "{{ [ lookup('volume', application_id, 'hermes_data').target, 'config.yaml' ] | path_join }}"
 HERMES_DASHBOARD_CONFIG: "{{ lookup('form_values', application_id, 'dashboard') }}"
 HERMES_CONFIG_SEED_HOOK_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'config-seed.sh' ] | path_join }}"
+HERMES_ACCESS_LOG_MANIFEST_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'access-log.yaml' ] | path_join }}"
+HERMES_ACCESS_LOG_MODULE_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'access_log.py' ] | path_join }}"
 HERMES_DESIGN_THEME_ENABLED: "{{ HERMES_WEBUI_ENABLED | bool and lookup('config', application_id, 'services.design.enabled') | bool }}"
 HERMES_DESIGN_THEME: "corporate"
 HERMES_DESIGN_THEME_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'dashboard-theme.yaml' ] | path_join }}"

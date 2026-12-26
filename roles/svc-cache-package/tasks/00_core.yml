@@ -5,6 +5,11 @@
   vars:
     handler_role_name: "sys-svc-compose"
 
+- name: "🧹 Register the garbage collector of {{ application_id }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  vars:
+    garbage_collector_service_key: package
+
 - name: "🐳 Prepare the compose stack before anything can flush its handlers"
   ansible.builtin.include_role:
     name: sys-svc-compose
@@ -54,6 +59,13 @@
   ansible.builtin.copy:
     src: "shell/bootstrap.sh"
     dest: "{{ CACHE_PACKAGE_BOOTSTRAP_SCRIPT_HOST }}"
+    mode: "0444"
+  notify: compose-up
+
+- name: "📜 Install the log configuration that sends the Nexus logs to stdout"
+  ansible.builtin.copy:
+    src: "logback.xml"
+    dest: "{{ CACHE_PACKAGE_LOGBACK_HOST }}"
     mode: "0444"
   notify: compose-up
 

@@ -1,6 +1,11 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🧹 Register the garbage collector of {{ application_id }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  vars:
+    garbage_collector_service_key: stalwart
+
 - name: "🚿 Flush Docker Compose handlers"
   meta: flush_handlers
 

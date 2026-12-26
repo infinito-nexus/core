@@ -55,6 +55,17 @@ The `ldap` service block in [`meta/services.yml`](./meta/services.yml) is intent
 
 `UNICORN_WORKERS` follows the host the same way in production and CI: two per vCPU as upstream's [setup wizard](https://github.com/discourse/discourse_docker/blob/775903891a8c34e87de66f747bd98ea48fa32eff/image/setup_wizard/lib/discourse_setup/resource_scaler.rb) sizes a dedicated host, but at most one per 4 GiB of host RAM, because the host is shared with the other applications and every web worker holds about 500 MiB. The count stays between 2 and upstream's ceiling of 8: a 4 vCPU runner with 16 GB gets 3, a host with at least 4 vCPU and 32 GiB visible RAM gets 8. Sidekiq keeps upstream's single process (`UNICORN_SIDEKIQS: 1`).
 
+## Logs
+
+Read them with `docker logs discourse` or from the journal.
+
+- **Requests** are one line each, with the address of the visitor. The last field names the signed-in user where Discourse knows one. The line holds no query string, and a secret in its path is `[redacted]`. The favicon and the health check have no line.
+- **Warnings and exceptions** of Discourse are one line each, a refused single sign-on included. A line ends after 4000 characters, the page `/logs` of the forum has the full text. Messages that an administrator suppresses on that page still appear here. Errors that Discourse itself ignores, such as an unknown path, do not.
+- **A wrong password** has no line of its own. Its request has the route `session/create`, and so has an accepted sign-in, so the log cannot tell them apart.
+- **Only on the page `/logs`** are the verbose logs of the sign-in methods and of chat webhooks, and the warnings about a page view that was not stored or a mail that was not processed.
+- **The errors of Nginx** are in `/var/discourse/shared/standalone/log/var-log/nginx/error.log` on the host, because they quote the query string.
+- **The access log files of an earlier version** in the same folder are deleted 90 days after their last line (`services.discourse.garbage_collector.days`). The cleanup looks for a plain container in a swarm too, because the launcher starts Discourse outside the stack.
+
 ## Further Resources
 
 - [Discourse Official Website](https://www.discourse.org/)

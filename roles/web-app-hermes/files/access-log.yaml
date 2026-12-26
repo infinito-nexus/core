@@ -1,0 +1,5 @@
+name: access-log
+version: 1.0.0
+description: Prints the access log of the API server to stdout, without query strings.
+author: Infinito.Nexus
+kind: standalone

@@ -12,6 +12,20 @@ checkmk_clear_runtime_hook:
   mounts:
     - service: checkmk
       target: /docker-entrypoint.d/pre-entrypoint/clear-runtime
+checkmk_log_hook:
+  type: config
+  source: "{{ [lookup('container', 'web-app-checkmk', 'directories.config'), 'logs-to-stdout.sh'] | path_join }}"
+  mode: "0555"
+  mounts:
+    - service: checkmk
+      target: /docker-entrypoint.d/pre-start/logs-to-stdout.sh
+checkmk_apache_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-checkmk', 'directories.config'), 'logs-to-stdout.conf'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: checkmk
+      target: /etc/infinito/logs-to-stdout.conf
 checkmk_pool:
   type: bind
   source: "{{ lookup('config', 'web-app-checkmk', 'services.checkmk.local_check_dir') }}"

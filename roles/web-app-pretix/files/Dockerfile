@@ -83,6 +83,23 @@ RUN chmod +x /usr/local/bin/pretix && \
     chown -R "${PRETIX_UID}:${PRETIX_GID}" /pretix /data data && \
     sudo -u "${PRETIX_USER}" make production
 
+COPY infinito-log.conf /etc/nginx/conf.d/infinito-log.conf
+
+ARG PRETIX_TRUSTED_PROXIES
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+RUN echo "${PRETIX_TRUSTED_PROXIES}" | xargs printf 'set_real_ip_from %s;\n' > /etc/nginx/conf.d/infinito-trusted-proxies.conf && \
+    grep -qF 'access_log /var/log/nginx/access.log' /etc/nginx/nginx.conf && \
+    grep -qF 'error_log /var/log/nginx/error.log;' /etc/nginx/nginx.conf && \
+    sed -i \
+        -e '/access_log \/var\/log\/nginx\/access\.log/d' \
+        -e 's#error_log /var/log/nginx/error\.log;#error_log /var/log/nginx/error.log alert;#' \
+        /etc/nginx/nginx.conf && \
+    ln -sf /dev/stderr /var/log/nginx/error.log && \
+    install -d -o "${PRETIX_UID}" -g "${PRETIX_GID}" /var/log/pretix && \
+    ln -sf /dev/null /var/log/pretix/pretix.log && \
+    ln -sf /dev/null /var/log/pretix/csp.log
+ENV PRETIX_PRETIX_LOGDIR=/var/log/pretix
+
 ARG PRETIX_SOURCE_VERSION
 LABEL org.opencontainers.image.version="${PRETIX_SOURCE_VERSION}"
 

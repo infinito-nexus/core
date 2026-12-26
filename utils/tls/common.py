@@ -243,6 +243,10 @@ def is_domain_term(term: str, forced_mode: str, *, err_prefix: str) -> bool:
     return forced == "domain"
 
 
+class DomainNotFoundError(AnsibleError):
+    pass
+
+
 def resolve_term(
     term: str,
     *,
@@ -332,7 +336,7 @@ def resolve_term(
                     raise
                 return REDIRECT_SERVING_APP, norm_domain(t)
         if not app_id:
-            raise AnsibleError(
+            raise DomainNotFoundError(
                 f"{err_prefix}: domain '{t}' not found (domains/applications)"
             )
 

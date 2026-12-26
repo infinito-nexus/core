@@ -31,6 +31,13 @@ Role-level extensions are declared in `meta/addons/` following the unified addon
 
 The `oidc` plugin (`pretix-oidc`, pinned to `2.3.1`) is pip-installed at image build time and delivers Keycloak/OIDC login. It auto-enables whenever the SSO partner role (`web-app-keycloak`) is co-deployed and stays off otherwise.
 
+## Logs
+
+The nginx inside the `pretix` container writes one access line per request outside `/static/` and `/media/` to stdout, without query strings, cookies or the secrets in order and ticket links ([infinito-log.conf](./files/nginx/infinito-log.conf)). While it serves requests, only alerts go to stderr; a request it could not serve shows as the status of its access line.
+An access line cuts the method after 16 characters, the path after 640, and the Referer and the browser name after 256 each; a missing static file leaves no line at all.
+The application writes its own log to the same stderr and keeps no file copy of it. A backend sign-in with a wrong password is one line there, without the user name and the address; a failed sign-in of a shop customer or a wrong one-time code leaves only the access line. Reports of browsers about the content security policy, which pretix does not ask for by default, are dropped.
+The log files of an earlier version below `/data/logs` are deleted 90 days after their last line (`services.pretix.garbage_collector.days`).
+
 ## Biber coverage
 
 No `biber:` assertion pins the application role that [`meta/rbac.yml`](./meta/rbac.yml) offers biber: none checks a role-scoped element or the absence of an admin-scoped one, so the scenarios prove the non-admin sign-in but not the role it maps to. A follow-up tightens them.
