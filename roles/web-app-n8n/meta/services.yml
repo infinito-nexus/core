@@ -80,6 +80,8 @@ n8n:
       enabled: true
   backup:
     stop_required: true
+  signin_log:
+    field_limit: 256
   image: n8nio/n8n
   version: "3.7.6"
   update:

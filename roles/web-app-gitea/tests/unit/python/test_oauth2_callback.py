@@ -6,6 +6,7 @@ import re
 import unittest
 from urllib.parse import quote
 
+from ansible.plugins.filter.core import regex_escape
 from jinja2 import (
     Environment,
     FileSystemLoader,
@@ -13,7 +14,14 @@ from jinja2 import (
     UndefinedError,
     select_autoescape,
 )
+from jinja2.meta import find_undeclared_variables
 
+from plugins.filter.dotenv import dotenv_quote, dotenv_unquote
+from plugins.filter.swarm.env_literal import (
+    GO_TEMPLATE_OPEN,
+    GO_TEMPLATE_OPEN_LITERAL,
+    swarm_env_literal,
+)
 from plugins.lookup.redirect_uris import build_redirect_uris
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
@@ -28,6 +36,7 @@ LEGACY_SOURCE_NAME = "SSO Login (INFINITO.NEXUS)"
 GO_PATH_SEGMENT_SAFE = "$&+:=@"
 JAVA_URI = re.compile(r"(?:[A-Za-z0-9\-._~:/?#\[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+")
 PLACEHOLDER = "x"
+PROXY_HOPS = ("192.168.41.1", "192.168.201.1")
 
 
 def role_vars() -> dict:
@@ -61,7 +70,24 @@ def render_env(
         without_oidc: render a Gitea without the Keycloak source.
 
     Returns:
-        The rendered KEY=VALUE pairs.
+        The KEY=VALUE pairs the container receives in a Compose deployment.
+    """
+    client = shipped_oauth2_client() if oauth2_client is None else oauth2_client
+    return render_deployment("compose", PROXY_HOPS, client, without_oidc)
+
+
+def render_deployment(
+    mode: str, hops: tuple[str, ...], client: dict, without_oidc: bool
+) -> dict[str, str]:
+    """
+    Args:
+        mode: the ``DEPLOYMENT_MODE``, compose or swarm.
+        hops: what ``lookup('proxy_hops')`` answers.
+        client: the ``services.gitea.configuration.oauth2_client`` block.
+        without_oidc: render a Gitea without the Keycloak source.
+
+    Returns:
+        The KEY=VALUE pairs the container receives.
     """
     env = Environment(
         loader=FileSystemLoader(str(PROJECT_ROOT)),
@@ -69,7 +95,6 @@ def render_env(
         autoescape=select_autoescape(default_for_string=False),
         keep_trailing_newline=True,
     )
-    client = shipped_oauth2_client() if oauth2_client is None else oauth2_client
     config = {
         **{
             f"services.gitea.configuration.oauth2_client.{key}": value
@@ -97,6 +122,10 @@ def render_env(
             return f"https://{DOMAIN}/"
         if name == "design":
             return {"title": ""}
+        if name == "proxy_hops":
+            return list(hops)
+        if name == "file":
+            return read_text(str(ROLE_DIR / "files" / terms[0])).rstrip()
         if name == "database":
             return PLACEHOLDER
         if name == "objstore":
@@ -112,14 +141,35 @@ def render_env(
 
     env.globals["lookup"] = lookup
     env.filters["bool"] = bool
-    env.filters["dotenv_quote"] = lambda value: value
+    env.filters["dotenv_quote"] = dotenv_quote
+    env.filters["dotenv_unquote"] = dotenv_unquote
+    env.filters["swarm_env_literal"] = swarm_env_literal
+    env.filters["regex_escape"] = regex_escape
+    constants = role_vars()
+
+    def constant(name: str) -> str | list[str]:
+        value = constants[name]
+        if isinstance(value, list):
+            return [resolved(item) for item in value]
+        return resolved(value)
+
+    def resolved(text: str) -> str:
+        names = find_undeclared_variables(env.parse(text)) & constants.keys()
+        return env.from_string(text).render({name: constant(name) for name in names})
+
+    received = env.from_string("{{ value | dotenv_unquote }}")
     rendered = env.get_template(f"roles/{APP}/templates/env.j2").render(
         application_id=APP,
         HOST_TIMEZONE="UTC",
         ENVIRONMENT="production",
+        DEPLOYMENT_MODE=mode,
+        IS_SWARM_MODE=mode == "swarm",
         GITEA_REDIS_ENABLED=False,
         GITEA_REGISTRATION_OPEN=True,
         GITEA_LOG_LEVEL="info",
+        GITEA_LOG_ACCESS_TEMPLATE=constant("GITEA_LOG_ACCESS_TEMPLATE"),
+        GITEA_LOG_EXPRESSION=constant("GITEA_LOG_EXPRESSION"),
+        GITEA_TRUSTED_PROXIES=constant("GITEA_TRUSTED_PROXIES"),
         GITEA_DB_MAX_OPEN_CONNS=50,
         GITEA_DB_MAX_IDLE_CONNS=25,
         GITEA_DB_CONN_MAX_LIFETIME="1h",
@@ -129,7 +179,7 @@ def render_env(
         GITEA_OIDC_ENABLED=not without_oidc,
         GITEA_LDAP_ENABLED=False,
         GITEA_IAM_ENABLED=not without_oidc,
-        GITEA_OAUTH2_USERNAME_SOURCES=role_vars()["GITEA_OAUTH2_USERNAME_SOURCES"],
+        GITEA_OAUTH2_USERNAME_SOURCES=constants["GITEA_OAUTH2_USERNAME_SOURCES"],
         GITEA_LOGIN_OPENID2=False,
         GITEA_LOGIN_FORM=False,
         GITEA_LOGIN_PASSKEY=False,
@@ -137,11 +187,17 @@ def render_env(
         GITEA_LOGIN_2FA=False,
         GITEA_LOGIN_2FA_ENFORCED=False,
     )
-    return dict(
+    pairs = (
         line.split("=", 1)
         for line in rendered.splitlines()
         if "=" in line and not line.startswith("#")
     )
+    return {
+        key: received.render(value=value, DEPLOYMENT_MODE=mode).replace(
+            GO_TEMPLATE_OPEN_LITERAL, GO_TEMPLATE_OPEN
+        )
+        for key, value in pairs
+    }
 
 
 def restart_long_lived(env: dict[str, str], root_url: str) -> str:

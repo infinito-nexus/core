@@ -22,6 +22,7 @@ OPENPROJECT_RAILS_MIN_THREADS: "{{ lookup('config', application_id, 'services.op
 OPENPROJECT_DB_KEEPALIVE_COUNT: 6
 OPENPROJECT_AWAIT_MIGRATIONS_ABS: "{{ [ lookup('container', application_id, 'directories.config'), 'await_migrations.sh'] | path_join }}"
 OPENPROJECT_AWAIT_MIGRATIONS_TARGET: "{{ (lookup('volume', application_id, 'await_migrations').mounts | first).target }}"
+OPENPROJECT_SIGNIN_LOG_ABS: "{{ lookup('volume', application_id, 'signin_log').source }}"
 OPENPROJECT_SEEDER_SERVICE: "seeder"
 OPENPROJECT_SEEDER_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ OPENPROJECT_SEEDER_SERVICE ~ '.name') }}"
 OPENPROJECT_CRON_CONTAINER: "{{ lookup('config', application_id, 'services.cron.name') }}"

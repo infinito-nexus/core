@@ -29,3 +29,6 @@ POSTGRES_MAINTENANCE_WORK_MEM: "{{ [ lookup('service_memory_mb', application_id,
 POSTGRES_TCP_KEEPALIVES_IDLE: 60
 POSTGRES_TCP_KEEPALIVES_INTERVAL: 10
 POSTGRES_TCP_KEEPALIVES_COUNT: 6
+POSTGRES_LOG_CONNECTIONS: "{{ lookup('config', application_id, 'services.postgres.log.connections') if (POSTGRES_VERSION_MAJOR | int) >= 18 else 'on' }}"
+POSTGRES_LOG_LINE_PREFIX: "{{ lookup('config', application_id, 'services.postgres.log.line_prefix') }}"
+POSTGRES_LOG_MIN_ERROR_STATEMENT: "{{ lookup('config', application_id, 'services.postgres.log.min_error_statement') }}"

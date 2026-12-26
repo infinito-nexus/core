@@ -105,6 +105,18 @@ class TestDeclaredClientIds(unittest.TestCase):
         self.assertEqual(self.ids(apps), ["client-a", "client-b"])
 
 
+class TestFrontendClientIds(unittest.TestCase):
+    def test_only_applications_that_name_a_frontend_client_contribute(self):
+        frontend = {"frontend_client_id": "meet-frontend"}
+        apps = {
+            "web-app-b": {"services": {"sso": {"oidc": frontend}}},
+            "web-app-a": _app({"webui": "a-webui"}),
+            "web-app-c": {"services": {"sso": {"enabled": True}}},
+            "web-app-d": {},
+        }
+        self.assertEqual(_load().kc_frontend_client_ids(apps), ["meet-frontend"])
+
+
 def _client(url):
     return {"clientId": "x", "attributes": {"backchannel.logout.url": url}}
 

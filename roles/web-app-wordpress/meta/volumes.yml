@@ -12,6 +12,13 @@ msmtprc:
   mounts:
     - service: wordpress
       target: /etc/msmtprc
+apache_logging:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-wordpress', 'directories.config'), 'logging.conf'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: wordpress
+      target: /etc/apache2/conf-enabled/infinito-logging.conf
 php_hardening:
   type: config
   source: "{{ FILE_PHP_HARDENING_INI }}"

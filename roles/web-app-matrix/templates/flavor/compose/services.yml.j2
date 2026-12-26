@@ -9,6 +9,7 @@
     environment:
       - SYNAPSE_SERVER_NAME={{ MATRIX_SYNAPSE_DOMAIN }}
       - SYNAPSE_REPORT_STATS={{ MATRIX_SYNAPSE_REPORT_STATS }}
+      - PYTHONPATH={{ MATRIX_SYNAPSE_LOG_FORMAT_DIR }}
     {{ lookup('container_ports', ['synapse', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

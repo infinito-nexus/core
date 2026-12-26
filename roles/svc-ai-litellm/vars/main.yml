@@ -4,6 +4,8 @@ entity_name: "{{ application_id | entity_name }}"
 
 LITELLM_CONTAINER: "{{ lookup('config', application_id, 'services.litellm.name') }}"
 LITELLM_PORT: "{{ lookup('config', application_id, 'services.litellm.ports.internal.http') }}"
+LITELLM_LOG_REQUEST_LENGTH: "{{ lookup('config', application_id, 'services.litellm.log.request_length') }}"
+LITELLM_TRUSTED_PROXIES: "{{ lookup('proxy_hops', application_id) if (IS_COMPOSE_MODE | bool) else [NETWORK_LOOPBACK_IPV4] }}"
 LITELLM_MASTER_KEY: "{{ lookup('config', application_id, 'secrets.credentials.master_key') }}"
 LITELLM_MAX_OUTPUT_TOKENS: "{{ lookup('config', application_id, 'services.litellm.max_output_tokens') }}"
 LITELLM_UPSTREAM_TIMEOUT: "{{ lookup('config', application_id, 'services.litellm.upstream_timeout') }}"

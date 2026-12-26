@@ -7,6 +7,8 @@ WEB_GROUP="${SUITECRM_WEB_GROUP:?SUITECRM_WEB_GROUP must be baked into the image
 INSTALL_FLAG="${APP_DIR}/public/installed.flag"
 SEED_DIR="${SUITECRM_SEED_DIR:?SUITECRM_SEED_DIR must be baked into the image}"
 APP_VERSION="${SUITECRM_APP_VERSION:?SUITECRM_APP_VERSION must be baked into the image}"
+SIGNIN_LOG="${SUITECRM_IAM_SIGNIN_LOG:?SUITECRM_IAM_SIGNIN_LOG must name the class of the sign-in log}"
+SIGNIN_LOG_IN_TREE="${APP_DIR}/extensions/Iam/backend/Security/SigninLog.php"
 SEED_STAMP="${APP_DIR}/.tree-seeded"
 EXTENSION_CONFIG_STAMP="${APP_DIR}/.extension-config.sha256"
 TREE_VERSION_FILE="${APP_DIR}/VERSION"
@@ -162,6 +164,9 @@ if [ "$_have_lock" = "1" ]; then
     log "No completed boot recorded - the prod cache will be refreshed."
   fi
   rm -f "$BOOT_DONE"
+
+  install -D -m 0444 "$SIGNIN_LOG" "${SIGNIN_LOG_IN_TREE}.new"
+  mv -f "${SIGNIN_LOG_IN_TREE}.new" "$SIGNIN_LOG_IN_TREE"
 
   if [ -d "$UPGRADE_DIR" ] || [ -f "$INSTALL_FLAG" ]; then
     _tree_version=$(cat "$TREE_VERSION_FILE")

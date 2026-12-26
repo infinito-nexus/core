@@ -1,0 +1,43 @@
+---
+# Param: PROBE_CUT_OFF_ID - realm id at which the restart fails, so the deploy stops halfway
+# Param: PROBE_ENV_FILE - env file the restarted Keycloak would read
+# Param: PROBE_MARKER - file that stands for a pending restart
+# Param: PROBE_RECORDER - program that notes a restart and its env file
+- name: Deploy Keycloak with a stand-in for its stack and its realm updates
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    CLEANUP: false
+    DEPLOYMENT_MODE: compose
+    HOST_TIMEZONE: Etc/UTC
+    IS_COMPOSE_MODE: true
+    IS_SWARM_MODE: false
+    IS_STACK_HOST: true
+    STACK_HOST: localhost
+    MASK_CREDENTIALS_IN_LOGS: false
+  handlers:
+    - name: Cut the deploy off before any other handler runs
+      ansible.builtin.fail:
+        msg: cut off
+      when: KEYCLOAK_REALM_ID | default('') == PROBE_CUT_OFF_ID
+      listen: compose-up
+    - name: Mark the restart as pending
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ PROBE_MARKER }}"
+        mode: "0640"
+      listen: compose-pending
+    - name: Record the restart
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ PROBE_RECORDER }}", "{{ PROBE_ENV_FILE }}"]
+      listen: compose-up
+    - name: Clear the pending restart
+      ansible.builtin.file:
+        path: "{{ PROBE_MARKER }}"
+        state: absent
+      listen: compose-up
+  tasks:
+    - name: Deploy the role
+      ansible.builtin.include_role:
+        name: web-app-keycloak

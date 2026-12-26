@@ -45,3 +45,7 @@ N8N_LITELLM_CREDENTIAL_NAME: "infinito:litellm"
 
 N8N_HOOKS_FILE_HOST: "{{ [ lookup('container', application_id, 'directories.instance'), 'hooks.js' ] | path_join }}"
 N8N_HOOKS_FILE_CONTAINER: "{{ lookup('volume', 'web-app-n8n', 'hooks').target }}" # nocheck: container-var-name-lookup
+
+N8N_SIGNIN_LOG_FILE_HOST: "{{ [ lookup('container', application_id, 'directories.instance'), 'signin_log.js' ] | path_join }}"
+N8N_SIGNIN_LOG_FILE_CONTAINER: "{{ lookup('volume', 'web-app-n8n', 'signin_log').target }}" # nocheck: container-var-name-lookup
+N8N_HOOK_FILES: "{{ [N8N_SIGNIN_LOG_FILE_CONTAINER] + ([N8N_HOOKS_FILE_CONTAINER] if N8N_SSO_ENABLED else []) }}"

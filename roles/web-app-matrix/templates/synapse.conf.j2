@@ -5,6 +5,7 @@ server {
 
     listen {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
     listen [::]:{{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+    more_clear_input_headers "X-Forwarded-For";
 
     {% include 'roles/sys-front-inj-all/templates/server.conf.j2'%}
 

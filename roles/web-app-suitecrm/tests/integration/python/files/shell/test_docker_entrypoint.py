@@ -1,6 +1,8 @@
 import grp
+import json
 import os
 import pwd
+import shutil
 import signal
 import subprocess
 import sys
@@ -10,6 +12,7 @@ import unittest
 from pathlib import Path
 
 from utils import PROJECT_ROOT
+from utils.cache.files import read_text
 
 ENTRYPOINT = PROJECT_ROOT / "roles/web-app-suitecrm/files/shell/docker-entrypoint.sh"
 BOOT_LOCK = "tmp/.suitecrm-boot.lock.d"
@@ -27,6 +30,13 @@ TOUCH_FAILING_ONCE = FIXTURES / "touch-failing-once.sh"
 RM_PAUSING_AFTER_THE_TAKEOVER = FIXTURES / "rm-pausing-after-the-takeover.sh"
 RMDIR_PAUSING_AFTER_THE_RELEASE = FIXTURES / "rmdir-pausing-after-the-release.sh"
 MKDIR_GUARD_BARRIER = FIXTURES / "mkdir-guard-barrier.sh"
+
+PHP = shutil.which("php")
+PHP_FILES = PROJECT_ROOT / "roles/web-app-suitecrm/files/php"
+PHP_FIXTURES = (
+    PROJECT_ROOT / "roles/web-app-suitecrm/tests/integration/python/files/php/fixtures"
+)
+SIGNIN_LOG = "extensions/Iam/backend/Security/SigninLog.php"
 
 POSIX_MKDIR = f"""#!{sys.executable}
 import os
@@ -62,6 +72,8 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         mkdir = bin_dir / "mkdir"
         mkdir.write_text(POSIX_MKDIR)
         mkdir.chmod(0o755)
+        self.mounted_signin_log = self.root / "SigninLog.php"
+        shutil.copy(PHP_FILES / "iam/signin_log.php", self.mounted_signin_log)
         self.env = {
             **os.environ,
             "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
@@ -78,6 +90,7 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
             "SUITECRM_DB_PORT": "3306",
             "SUITECRM_DB_NAME": "suitecrm",
             "SUITECRM_URL": "https://suitecrm.example",
+            "SUITECRM_IAM_SIGNIN_LOG": str(self.mounted_signin_log),
             "STUB_PHP_LOG": str(self.php_log),
             "STUB_POSIX_MKDIR": str(bin_dir / "mkdir"),
             "STUB_UPGRADE_RC": "0",
@@ -442,6 +455,59 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
         backend.write_text("<?php\n")
         self.start()
         self.assertEqual(len(self.cache_clears()), 1)
+
+    def test_a_newer_sign_in_log_replaces_the_one_in_the_volume(self):
+        self.booted_with_cache("handler: redis\n")
+        self.mounted_signin_log.write_text("<?php\n")
+        self.start()
+        self.assertEqual(self.text(SIGNIN_LOG), "<?php")
+        self.assertEqual(len(self.cache_clears()), 1)
+
+    @unittest.skipUnless(PHP, "php is not installed")
+    def test_a_sign_in_works_after_the_way_back_to_a_role_without_the_log(self):
+        legacy = self.code / "public/legacy"
+        self.install(PINNED)
+        (legacy / "include").mkdir()
+        (legacy / "custom/modules/Users").mkdir(parents=True)
+        shutil.copy(PHP_FIXTURES / "entry_point.php", legacy / "include/entryPoint.php")
+        self.start()
+        self.pipe_to_php(PHP_FILES / "signin_log_hooks.php")
+        self.mounted_signin_log.unlink()
+
+        signed_in = self.pipe_to_php(PHP_FIXTURES / "sign_in.php", AUTH_TYPE="native")
+
+        self.assertEqual("signed in", signed_in.stdout)
+        self.assertEqual(
+            2,
+            signed_in.stderr.count("the sign-in log failed: UnexpectedValueException"),
+            signed_in.stderr,
+        )
+        hooks = json.loads(
+            self.text("public/legacy/custom/modules/Users/logic_hooks.json")
+        )
+        *_, name, _ = hooks["before_login"][0]
+        autoloaded = name.replace("App\\Extension", "extensions").replace("\\", "/")
+        self.assertEqual(f"{autoloaded}.php", SIGNIN_LOG)
+
+    def pipe_to_php(self, script, **env):
+        """
+        Args:
+            script: PHP file handed over on stdin, as the task of the role does.
+            env: further variables of the process.
+
+        Returns:
+            The finished process, which ended without an error.
+        """
+        done = subprocess.run(
+            [PHP],
+            input=read_text(str(script)),
+            env={"SUITECRM_APP_DIR": str(self.code), **env},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return done
 
 
 if __name__ == "__main__":

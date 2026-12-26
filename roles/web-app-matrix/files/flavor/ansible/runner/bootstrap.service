@@ -11,8 +11,8 @@ PassEnvironment=MATRIX_MDAD_PLAYBOOK_TAGS
 ExecStartPre=/usr/bin/docker info
 ExecStart=/usr/local/bin/matrix-mdad-bootstrap
 RemainAfterExit=yes
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=journal
+StandardError=journal
 TimeoutSec=0
 
 [Install]

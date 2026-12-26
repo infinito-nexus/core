@@ -84,6 +84,10 @@ It hooks `http_api_curl` rather than `http_request_args` because the args array 
 
 On Multisite, [03_multisite.yml](../../tasks/03_multisite.yml) also copies the same file to `wp-content/sunrise.php` and sets `SUNRISE`. WordPress looks the site up by `Host` before any mu-plugin runs, so a sibling host would match no site and get redirected to the clearnet `wp-signup.php`. Loaded as the drop-in, the file answers `pre_get_site_by_path` for a sibling host with the site of its canonical host. It also sets `COOKIE_DOMAIN` for every site host: the network domain's sibling in the request's network for a host at or below it, and a host-only cookie for a child on its own domain (such as `biberblog.<primary>`), because a browser drops a cookie whose domain the host does not match. A constant guard keeps the second load from mu-plugins from registering anything twice.
 
+## Sign-in log (infinito-signin-log.php) 📜
+
+[infinito-signin-log.php](infinito-signin-log.php) writes one JSON line per accepted sign-in (`wp_login` for the form and SSO, `authenticate` for XML-RPC) and per refused one (`wp_login_failed` for the form and XML-RPC, `application_password_failed_authentication` for the REST API) to the standard error of the container. The line holds `event`, `user` and `srcip`. `user` is the login of the account WordPress finds for what the visitor typed, an email address included, or the typed text when it finds none. It is shortened to 100 bytes and escaped as JSON, so a name can neither start a line of its own nor push a line over the 16 KB at which Docker cuts it. `srcip` is `X-Real-IP`, which the front proxy sets to the address that connected to it.
+
 ## Deployment 🚚
 
 Every file here is declared as an addon under `meta/addons/` with `mechanism: mu_plugin` and `source: vendored`, and the addon id is the file stem. [04_mu_plugins.yml](../../tasks/04_mu_plugins.yml) loops over those declarations and copies `<addon_id>.php` into the container on every deploy; a new file therefore needs its `meta/addons/<addon_id>.yml` entry and a Playwright spec before it is installed.

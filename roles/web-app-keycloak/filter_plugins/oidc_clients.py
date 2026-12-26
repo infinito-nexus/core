@@ -34,14 +34,17 @@ from utils.roles.applications.services.sso import get_sso_config
 BACKCHANNEL_LOGOUT_URL = "backchannel.logout.url"
 
 
-def _oidc_node(app: Any, key: str) -> dict[str, Any]:
-    if not isinstance(app, dict):
-        return {}
+def _oidc_value(app: Any, key: str) -> Any:
     node: Any = app
     for part in ("services", "sso", "oidc", key):
         if not isinstance(node, dict):
-            return {}
+            return None
         node = node.get(part)
+    return node
+
+
+def _oidc_node(app: Any, key: str) -> dict[str, Any]:
+    node = _oidc_value(app, key)
     return node if isinstance(node, dict) else {}
 
 
@@ -87,6 +90,20 @@ def kc_declared_client_ids(applications: Any, app_ids: Any = None) -> list[str]:
             if isinstance(value, str) and value.strip():
                 found.add(value.strip())
     return sorted(found)
+
+
+def kc_frontend_client_ids(applications: dict[str, Any]) -> list[str]:
+    """
+    Args:
+        applications: the ``lookup('applications')`` map, application id -> config.
+
+    Returns:
+        The sorted ``services.sso.oidc.frontend_client_id`` of every
+        application: a client the application's role creates in the realm by
+        itself, so the realm import does not hold it.
+    """
+    found = {_oidc_value(app, "frontend_client_id") for app in applications.values()}
+    return sorted(found - {None})
 
 
 def kc_declared_client_role_grants(
@@ -187,5 +204,6 @@ class FilterModule:
             "kc_declared_client_apps": kc_declared_client_apps,
             "kc_declared_client_ids": kc_declared_client_ids,
             "kc_declared_client_role_grants": kc_declared_client_role_grants,
+            "kc_frontend_client_ids": kc_frontend_client_ids,
             "kc_proxy_clients": kc_proxy_clients,
         }

@@ -1,0 +1,38 @@
+---
+- name: "🔎 Read the id of realm '{{ KEYCLOAK_REALM }}'"
+  ansible.builtin.shell: >
+    {{ KEYCLOAK_EXEC_KCADM }} get realms/{{ KEYCLOAK_REALM }} --fields id
+  register: kc_event_log_realm
+  changed_when: false
+  delegate_to: "{{ KEYCLOAK_HOST_NODE }}"
+
+- name: "🔔 Announce a restart of '{{ application_id }}' for a new realm id"
+  ansible.builtin.debug:
+    msg: "The event filter was rendered for another id of realm '{{ KEYCLOAK_REALM }}'"
+  changed_when: true
+  notify: compose-pending
+  when: (kc_event_log_realm.stdout | kcadm_json).id != KEYCLOAK_REALM_ID
+
+- name: "📌 Mark that restart as pending before the env file changes"
+  ansible.builtin.meta: flush_handlers
+
+- name: "📌 Hold the id realm '{{ KEYCLOAK_REALM }}' has in the database"
+  ansible.builtin.set_fact:
+    KEYCLOAK_REALM_ID: "{{ (kc_event_log_realm.stdout | kcadm_json).id }}"
+
+- name: "♻️ Render the event filter of '{{ application_id }}' for that realm"
+  stack_host_template:
+    src: "{{ [role_path, 'templates/env.j2'] | path_join }}"
+    dest: "{{ lookup('container', application_id, 'files.env') }}"
+    mode: "0640"
+    force: true
+  register: kc_event_log_env
+  notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🚿 Restart Keycloak so it reads the event filter"
+  ansible.builtin.meta: flush_handlers
+
+- name: "⏳ Wait until the restarted Keycloak accepts the permanent admin"
+  ansible.builtin.include_tasks: "{{ [role_path, 'tasks/utils/login.yml'] | path_join }}"
+  when: kc_event_log_env is changed

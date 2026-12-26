@@ -22,3 +22,30 @@ services:
       - name: kernel.event_listener
         event: kernel.response
         method: __invoke
+  App\InfinitoRbac\SignInLog:
+    class: 'App\InfinitoRbac\SignInLog'
+    arguments:
+      - '@request_stack'
+      - {{ SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES }}
+    tags:
+      - name: kernel.event_listener
+        event: kernel.response
+        method: __invoke
+  App\InfinitoRbac\CustomerSignInLog:
+    class: 'App\InfinitoRbac\CustomerSignInLog'
+    decorates: 'Shopware\Core\Checkout\Customer\SalesChannel\LoginRoute'
+    arguments:
+      - '@.inner'
+      - '@App\InfinitoRbac\SignInLog'
+  App\InfinitoRbac\GuestSignInLog:
+    class: 'App\InfinitoRbac\GuestSignInLog'
+    decorates: 'Shopware\Core\Checkout\Order\SalesChannel\OrderRoute'
+    arguments:
+      - '@.inner'
+      - '@App\InfinitoRbac\SignInLog'
+  App\InfinitoRbac\DocumentSignInLog:
+    class: 'App\InfinitoRbac\DocumentSignInLog'
+    decorates: 'Shopware\Core\Checkout\Document\SalesChannel\DocumentRoute'
+    arguments:
+      - '@.inner'
+      - '@App\InfinitoRbac\SignInLog'

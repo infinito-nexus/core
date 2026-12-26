@@ -1,0 +1,56 @@
+version: 1
+disable_existing_loggers: false
+
+formatters:
+  precise:
+    class: synapse_log_format.OneLineFormatter
+    format: '%(asctime)s - %(name)s - %(lineno)d - %(levelname)s - %(request)s - %(ip_address)s - %(message)s'
+    defaults:
+      ip_address: '-'
+
+filters:
+  account_requests:
+    (): synapse_log_format.AccountRequests
+
+handlers:
+  console:
+    class: logging.StreamHandler
+    formatter: precise
+  requests:
+    class: logging.StreamHandler
+    formatter: precise
+    filters: [account_requests]
+
+loggers:
+  synapse.access:
+    level: INFO
+    handlers: [requests]
+    propagate: false
+  synapse.http.server:
+    level: INFO
+    handlers: [requests]
+    propagate: false
+  synapse.handlers.auth:
+    level: INFO
+  synapse.handlers.deactivate_account:
+    level: INFO
+  ldap_auth_provider:
+    level: INFO
+  synapse.http.servlet:
+    level: ERROR
+  synapse.handlers.identity:
+    level: WARNING
+  synapse.handlers.sso:
+    level: WARNING
+  synapse.handlers.ui_auth.checkers:
+    level: WARNING
+  synapse.handlers.oidc:
+    level: WARNING
+  synapse.http.client:
+    level: WARNING
+  synapse.storage.SQL:
+    level: WARNING
+
+root:
+  level: {{ MATRIX_SYNAPSE_LOG_LEVEL }}
+  handlers: [console]

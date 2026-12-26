@@ -28,6 +28,7 @@
     mode: "0644"
   loop:
     - mcp-api-token.groovy
+    - sign-in-log.groovy
     - "{{ lookup('path_absolute', 'roles/sys-ca-selfsigned/files/shell/java-with-ca-trust.sh') }}"
   notify:
     - compose-build

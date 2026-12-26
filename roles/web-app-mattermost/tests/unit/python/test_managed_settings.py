@@ -46,6 +46,7 @@ def _environment() -> Environment:
     env.globals["lookup"] = lambda name, *terms: (
         SimpleNamespace(enabled=False) if name == "email" else False
     )
+    env.filters["to_json"] = json.dumps
     return env
 
 
@@ -55,6 +56,8 @@ def _render(settings: dict) -> str:
         .get_template("env.j2")
         .render(
             MATTERMOST_SETTINGS=settings,
+            MATTERMOST_AUDIT_TARGETS={},
+            MATTERMOST_SIGNIN_LOG_FIELD_LIMIT=128,
             container_port=8065,
             MATTERMOST_DATABASE_DSN="postgres://unused",
             MATTERMOST_OIDC_ENABLED=False,

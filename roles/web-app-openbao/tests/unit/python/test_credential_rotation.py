@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
@@ -18,6 +19,7 @@ HCL_CONTEXT = {
     "OPENBAO_NAME": "openbao",
     "container_port": "8200",
     "OPENBAO_SEAL_KEY_ID": "0123456789abcdef",
+    "OPENBAO_TRUSTED_PROXIES": ["192.0.2.1"],
     "OPENBAO_SEAL_KEY_PREVIOUS_ID": "fedcba9876543210",
     "OPENBAO_BASE_URL": "https://bao.example.com",
     "OPENBAO_AUDIT_PATH": "stdout",
@@ -38,6 +40,7 @@ def jinja_env(searchpath) -> Environment:
     )
     env.filters["bool"] = bool
     env.filters["dotenv_quote"] = lambda value: f'"{value}"'
+    env.filters["to_json"] = json.dumps
     return env
 
 

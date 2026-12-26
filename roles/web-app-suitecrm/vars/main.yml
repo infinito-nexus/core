@@ -78,6 +78,11 @@ SUITECRM_LDAP_PROFILE_COLUMNS: >-
   }}
 SUITECRM_IAM_SAML_SYNC_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'SamlDirectorySync.php'] | path_join }}"
 SUITECRM_IAM_LDAP_PROVIDER_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'ProfileLdapUserProvider.php'] | path_join }}"
+SUITECRM_IAM_SIGNIN_LOG_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'SigninLog.php'] | path_join }}"
+SUITECRM_IAM_SIGNIN_LOG_DOCKER: "{{ lookup('volume', application_id, 'iam_signin_log').target }}"
+SUITECRM_APACHE_LOG_CONFIG_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'apache-log.conf'] | path_join }}"
+SUITECRM_SIGNIN_LOG_FIELD_MAX_BYTES: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.signin_log.field_max_bytes') }}"
+SUITECRM_SIGNIN_LOG_TOKEN_REQUEST_MAX_BYTES: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.signin_log.token_request_max_bytes') }}"
 
 SUITECRM_ENTRYPOINT_SCRIPT_FILE: "docker-entrypoint.sh"
 SUITECRM_ENTRYPOINT_SCRIPT_SRC: "shell/{{ SUITECRM_ENTRYPOINT_SCRIPT_FILE }}"

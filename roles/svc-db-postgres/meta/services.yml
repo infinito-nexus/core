@@ -12,7 +12,7 @@ postgres:
   enabled: true
   shared: true
   healthcheck:
-    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1"]
+    test: ["CMD-SHELL", "pg_isready -h \"$$HOSTNAME\""]
   image: postgres
   name: postgres
   version: "19"
@@ -26,6 +26,10 @@ postgres:
   mem_limit: 6g
   pids_limit: 1024
   exposed: false
+  log:
+    connections: authentication
+    line_prefix: "%m [%p] %q%h "
+    min_error_statement: panic
   upgrade:
     backup_confirmed: false # Set true after confirming a backup when the volume's filesystem cannot reflink
   ports:

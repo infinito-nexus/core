@@ -1,0 +1,23 @@
+---
+- name: Look for a restart the previous deploy left pending
+  ansible.builtin.stat:
+    path: "{{ PROBE_MARKER }}"
+  register: probe_marker
+
+- name: Render the env file before Keycloak starts
+  stack_host_template:
+    src: "{{ lookup('path_absolute', 'roles', application_id, 'templates/env.j2') }}"
+    dest: "{{ lookup('container', application_id, 'files.env') }}"
+    mode: "0640"
+  notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: Resume that restart
+  ansible.builtin.debug:
+    msg: "{{ PROBE_MARKER }}"
+  changed_when: true
+  notify: compose-up
+  when: probe_marker.stat.exists
+
+- name: Start Keycloak
+  ansible.builtin.meta: flush_handlers

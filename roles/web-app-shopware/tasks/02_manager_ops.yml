@@ -40,6 +40,36 @@
   notify:
     - compose-up
 
+- name: "📄 Deploy the sign-in log that adminopenauth.yaml registers"
+  copy:
+    src: "php/signin/{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0644"
+  loop:
+    - { src: log.php, dest: "{{ SHOPWARE_SIGNIN_LOG_HOST }}" }
+    - { src: customer.php, dest: "{{ SHOPWARE_CUSTOMER_SIGNIN_LOG_HOST }}" }
+    - { src: guest.php, dest: "{{ SHOPWARE_GUEST_SIGNIN_LOG_HOST }}" }
+    - { src: document.php, dest: "{{ SHOPWARE_DOCUMENT_SIGNIN_LOG_HOST }}" }
+  notify:
+    - compose-up
+
+- name: "✅ Refuse a sign-in log cap that Caddy cannot repeat"
+  ansible.builtin.assert:
+    that:
+      - SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES | string in range(1, 1001) | map('string')
+    fail_msg: >-
+      applications.{{ application_id }}.services.shopware.signin_log.field_max_bytes must be a whole number
+      from 1 to 1000 (got '{{ SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES }}'): Caddy repeats a pattern at most
+      1000 times and does not start with a larger cap.
+
+- name: "📄 Render the Caddy log format without headers and query strings"
+  stack_host_template:
+    src: "caddy/log.caddyfile.j2"
+    dest: "{{ SHOPWARE_CADDY_LOG_HOST }}"
+    mode: "0644"
+  notify:
+    - compose-up
+
 - name: "📄 Render the static system config that goes live with its plugin"
   stack_host_template:
     src: "static_system_config.yaml.j2"

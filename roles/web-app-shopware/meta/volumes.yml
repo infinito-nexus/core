@@ -151,6 +151,70 @@ static_config_lock:
     - service: scheduler
       target: *var_www_html_src_infinitorbac_staticsystemconfiglock_php_target
 
+signin_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-shopware', 'directories.config'), 'SignInLog.php'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: init
+      target: &var_www_html_src_infinitorbac_signinlog_php_target /var/www/html/src/InfinitoRbac/SignInLog.php
+    - service: web
+      target: *var_www_html_src_infinitorbac_signinlog_php_target
+    - service: worker
+      target: *var_www_html_src_infinitorbac_signinlog_php_target
+    - service: scheduler
+      target: *var_www_html_src_infinitorbac_signinlog_php_target
+
+customer_signin_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-shopware', 'directories.config'), 'CustomerSignInLog.php'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: init
+      target: &var_www_html_src_infinitorbac_customersigninlog_php_target /var/www/html/src/InfinitoRbac/CustomerSignInLog.php
+    - service: web
+      target: *var_www_html_src_infinitorbac_customersigninlog_php_target
+    - service: worker
+      target: *var_www_html_src_infinitorbac_customersigninlog_php_target
+    - service: scheduler
+      target: *var_www_html_src_infinitorbac_customersigninlog_php_target
+
+guest_signin_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-shopware', 'directories.config'), 'GuestSignInLog.php'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: init
+      target: &var_www_html_src_infinitorbac_guestsigninlog_php_target /var/www/html/src/InfinitoRbac/GuestSignInLog.php
+    - service: web
+      target: *var_www_html_src_infinitorbac_guestsigninlog_php_target
+    - service: worker
+      target: *var_www_html_src_infinitorbac_guestsigninlog_php_target
+    - service: scheduler
+      target: *var_www_html_src_infinitorbac_guestsigninlog_php_target
+
+document_signin_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-shopware', 'directories.config'), 'DocumentSignInLog.php'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: init
+      target: &var_www_html_src_infinitorbac_documentsigninlog_php_target /var/www/html/src/InfinitoRbac/DocumentSignInLog.php
+    - service: web
+      target: *var_www_html_src_infinitorbac_documentsigninlog_php_target
+    - service: worker
+      target: *var_www_html_src_infinitorbac_documentsigninlog_php_target
+    - service: scheduler
+      target: *var_www_html_src_infinitorbac_documentsigninlog_php_target
+
+caddy_log:
+  type: config
+  source: "{{ [lookup('container', 'web-app-shopware', 'directories.config'), 'log.caddyfile'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: web
+      target: /etc/caddy/log.caddyfile
+
 plugin_static_config:
   type: config
   source: "{{ [lookup('container', 'web-app-shopware', 'directories.config'), 'plugin_static_config.php'] | path_join }}"

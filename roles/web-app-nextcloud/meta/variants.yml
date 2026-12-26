@@ -123,6 +123,8 @@
       enabled: false
       shared: false
   addons: &addons_static_off
+    admin_audit:
+      enabled: false
     appointments:
       enabled: false
     calendar:
