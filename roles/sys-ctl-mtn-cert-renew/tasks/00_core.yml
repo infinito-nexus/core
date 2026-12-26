@@ -22,5 +22,6 @@
     system_service_timer_persistent: true
     system_service_tpl_on_failure: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE }}"
     system_service_force_linear_sync: false
+    compose_mode_force: ""
 
 - include_tasks: utils/once/flag.yml

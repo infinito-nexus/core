@@ -8,6 +8,7 @@ from functools import cache
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.filter.network_of import network_of
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
 from utils.i18n.extract import logout_context
@@ -19,7 +20,11 @@ TEMPLATE = "templates/javascript/oidc.js.j2"
 MENU = "templates/menu/header.yml.j2"
 CATALOGUE = PROJECT_ROOT / "roles" / "web-app-keycloak" / "files" / "logout_i18n.yml"
 DASHBOARD = "https://dashboard.example.test/"
+ONION_DOMAIN = "dashboard." + "a" * 56 + ".onion"
+ONION = f"http://{ONION_DOMAIN}/"
+ON_THE_ONION = {"domain": ONION_DOMAIN, "DASHBOARD_APP_BASE_URL": ONION}
 KEYCLOAK = "https://auth.example.test"
+LOGOUT_RETURN_DASHBOARD_URL = f"{KEYCLOAK}/infinito/logout-return/dashboard/"
 REALM = "example.test"
 ADAPTER = "data:text/javascript," + urllib.parse.quote(
     "export default function Keycloak(config) { return globalThis.__fakeKeycloak(config); }"
@@ -40,6 +45,8 @@ def _lookup(name, *args, **_kwargs):
         return False
     if name == "tls":
         return DASHBOARD.rstrip("/")
+    if name == "logout_networks" and args == ("web-app-dashboard",):
+        return ["tor"]
     if name == "asset":
         return ADAPTER
     raise AssertionError(f"unexpected lookup {name}{args}")
@@ -69,6 +76,7 @@ def _context() -> dict:
                 "REALM": REALM,
                 "ID": REALM,
                 "LOGOUT_URL": LOGOUT_URL,
+                "LOGOUT_RETURN_DASHBOARD_URL": LOGOUT_RETURN_DASHBOARD_URL,
                 "ACCOUNT": {
                     "PROFILE_URL": f"{KEYCLOAK}/realms/{REALM}/account/#/personal-info",
                     "SECURITY_URL": f"{KEYCLOAK}/realms/{REALM}/account/#/security",
@@ -93,7 +101,12 @@ def _context() -> dict:
     }
 
 
-def _render(template: str) -> str:
+def _render(template: str, **variables) -> str:
+    """
+    Args:
+        template: the template below the role.
+        variables: replace or extend those of ``_context``.
+    """
     env = Environment(
         loader=FileSystemLoader(str(ROLE)),
         trim_blocks=True,
@@ -102,8 +115,8 @@ def _render(template: str) -> str:
     )
     env.filters["to_json"] = lambda value: json.dumps(value, ensure_ascii=False)
     env.filters["bool"] = bool
-    env.filters["network_of"] = lambda _domain: "clearnet"
-    return env.get_template(template).render(**_context())
+    env.filters["network_of"] = network_of
+    return env.get_template(template).render({**_context(), **variables})
 
 
 @cache

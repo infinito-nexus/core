@@ -32,12 +32,73 @@ The confirmation page offers "Log out everywhere" only while the dashboard with 
 
 | Choice | What it does | Sessions it ends |
 | --- | --- | --- |
-| Log out on this device | Ends this browser's Keycloak session. Keycloak then runs the front-channel conductor sweep of every network for the shared client, sends a back-channel logout token to every application with its own back-channel client, and each oauth2-proxy gate fails its next `cookie_refresh`. | Every session of this browser on the clearnet and the onion network. No session of another device or browser context. |
-| Log out everywhere | A link to the dashboard with the `#logout-everywhere` fragment. The dashboard uses only the user's own access token: it lists the user's applications through the Keycloak Account REST API, revokes the offline token of every application with offline access, ends every other session of the user, and then runs "Log out on this device". | Every session of the user on every device, including offline tokens. |
+| Log out on this device | Ends this browser's Keycloak session. Keycloak then runs the front-channel conductor sweep of the canonical network for the shared client, the proxy ends the sessions of the other network at the browser's next page load there, Keycloak sends a back-channel logout token to every application with its own back-channel client, and each oauth2-proxy gate fails its next `cookie_refresh`. | The sessions of this browser on the clearnet and the onion network, except those that [stay signed in](#sessions-the-watch-does-not-end). No session of another device or browser context. |
+| Log out everywhere | A link to the dashboard with the `#logout-everywhere` fragment. The dashboard uses only the user's own access token: it lists the user's applications through the Keycloak Account REST API, revokes the offline token of every application with offline access, ends every other session of the user, and then runs "Log out on this device". | Every Keycloak session of the user on every device, including offline tokens. On another device an application without back-channel logout stays signed in until its own session ends, see [the table below](#back-channel-logout-per-role). |
 
 The dashboard signs in through its own public Keycloak client (PKCE S256, no service account, declared under `services.sso.oidc.clients` of `web-app-dashboard`). Only that client's access tokens carry the `allowed-origins` claim, which the Account REST API needs to answer the dashboard's cross-origin calls; the shared client and the realm's `web-origins` scope keep the claim out of every other access token.
 When an Account REST call fails, times out or answers with a non-2xx status, the dashboard still runs "Log out on this device" and, after the redirect back, tells the user that other devices may still be signed in.
 Neither choice uses a Keycloak service account, a `realm-management` role, the Keycloak admin REST API, stored realm events or a Keycloak extension.
+
+## Session watch
+
+Keycloak calls one logout conductor, the one of the canonical network, and that one clears the applications of its own network only. The canonical network is the clearnet on a server with two networks. There the proxy watches the onion addresses of the applications ([watch.conf.j2](templates/session/watch.conf.j2)): it remembers which browser signed in through Keycloak, and after a logout it answers the browser's next page load itself and deletes the cookies of that address. That answer is the sweep. [network_modes.md](../../docs/contributing/design/network_modes.md#logout-across-networks) describes the way in full. A server with one network runs no watch.
+
+### Sessions the watch does not end
+
+These stay signed in on the onion address after a logout on the clearnet:
+
+- A login with SAML, with LDAP or with an application's own password form. It carries no Keycloak session id, so only a logout that starts on the onion address ends it.
+- An application without this service (`services.logout.enabled: false`), for example LiteLLM. The proxy does not watch its address.
+- A session whose cookie has a path of its own, when the first page load after the logout asks for an address outside that path. The browser does not send the cookie there, so the sweep does not see it.
+- A session whose token lies in the browser storage or in memory, in a browser that does not count the http onion address as a secure context. Such a browser ignores the order to clear the storage (`Clear-Site-Data`).
+- A login inside a frame, in a browser that keeps the cookies of a frame apart. Keycloak holds a separate session for that frame.
+- A login whose Keycloak session has expired, or holds only applications without a front-channel address, when an application then logs out with an `id_token_hint` and without a return address. The proxy cannot tell Keycloak's answer from the question whether to log out.
+- A login whose Keycloak session ends without the browser: an administrator ends it in the console, or an application from its server with a refresh token. The proxy does not see that.
+- A login older than a visit to the canonical conductor or a canonical `/logout` address outside a logout. That visit takes the browser's cookie at the sign-in server, so a later logout no longer knows the older logins.
+- A session whose cookie is `SameSite=Strict`, when the first page load after the logout follows a link on another site. The browser holds that cookie back, so the sweep does not see it. An application that needs the cookie for the answer of Keycloak cannot set it so.
+- A sign-in that returns outside a page load, for example inside an image of another page. The proxy takes only a page load for a return.
+- A login at an issuer that runs on another server than the application, or one during which the proxy restarted between the answer of Keycloak and the return. The proxy logs it with "a sign-in returns that the memory does not know". With `OIDC_OVERRIDE.URL` there is no watch at all. If the browser still holds cookies of the watch for that address, the proxy drops the sign-in instead: the person lands on the start page and signs in once more.
+- Every login, as long as the proxy still runs a main configuration from before the watch. The memory `sso_sessions` is missing there, and the hooks do nothing without a line in the log. The next deploy of any web application writes the new configuration and ends that state.
+
+These end later by themselves:
+
+- An open websocket, when it closes.
+- An open page that holds its token in memory, once another page load of the same address has run the sweep. It ends when the token expires or the page is reloaded.
+- A login that Keycloak answers in the fragment of the return address, as it does for the dashboard. The proxy of the application does not see it, and it ends at the next `check-sso` or token refresh.
+- A session that a form on another site uses, in an application whose cookie sets no `SameSite`. The browser holds the cookies of the watch back. The next page load ends the session.
+- A request still under way while the sweep runs. An application that answers it with its session cookie signs the browser in again, until that session ends.
+
+These end another way:
+
+- A page on another host than the one the sign-in returns to. Element is such a page: its sign-in returns to the Synapse host, and Synapse ends that session itself, through its back-channel logout token.
+- An application that hands its onion visitors over to the clearnet (`networks.reachability.handover`), for example Open WebUI or Odoo. The session lives on the clearnet and ends there.
+
+### What the watch asks of an onion visitor
+
+- An onion session ends at the latest 10 hours (`services.keycloak.realm.sso_session_max_lifespan_seconds` of `web-app-keycloak`) after the last sign-in of this browser to any application through Keycloak, even while the person is working. The person then signs in again.
+- A form sent after the session has ended is not saved. The browser lands on the start page, signed out. The Back button usually still shows the text.
+- An open page gets an error for each request until it is reloaded.
+- The sweep deletes every cookie of the address, also those with settings such as language or colour mode. It clears the browser storage only after a logout, and forgets that logout after the same 10 hours, or when Keycloak opens the same session again.
+- A restart of the proxy empties its memory, for example after a change of `nginx.conf`. A reload, as after a changed site or a certificate renewal, keeps it. After a restart the next page load of each onion address deletes the cookies, and the person signs in again, without a password while the Keycloak session lives. An application that keeps its sign-in in the browser storage stays signed in then, and runs without a watch until its next sign-in.
+- A full memory forgets its oldest entries. Their sessions end as after a restart, and the proxy logs "the memory of the sign-ins is full and forgets its oldest entries".
+- An application knows the id of the Keycloak session a person signed in to it with, and can end the onion sessions of that browser with it. It cannot read or take them over.
+
+### Cookies and memory of the watch
+
+Without these cookies a logout on the clearnet leaves the onion applications signed in. A browser gets them only on a server with two networks, and only once a sign-in leads to an onion address. The proxy alone uses them. Keycloak and the logout container on the same server receive them with the requests they answer, the applications do not. The project ships no text for visitors that lists cookies, so an operator who publishes one takes the entries from here, and judges whether each is strictly necessary under the law that applies. All three are `HttpOnly` with the path `/`.
+
+- `infinito_sso_session` on the onion address of an application, `SameSite=Lax`. It links this browser at this address to its sign-in, so that a logout on the clearnet ends it. Content: a hash of the address and the id of the Keycloak session, a digit from 0 to 7 and a random value. Life: 10 hours by default, like the longest Keycloak session; use renews the cookie, not the session.
+- `__Host-infinito_sso_session` on the sign-in server, `SameSite=None; Secure`, so a sign-in inside a frame keeps it. Without TLS it is `infinito_sso_session` with `SameSite=Lax`. It links the sign-ins of this browser to each other, so that one logout ends them all. Content: a random value, new after each logout. Life: 10 hours by default, renewed at each answer of the sign-in server, also a silent one.
+- `infinito_sso_watched` on the onion address of an application, `SameSite=Lax`. It tells the proxy that a session at this address needs a known sign-in. Otherwise an old application session would come back once `infinito_sso_session` has run out. Content: `1`, the same for everybody. Life: 400 days, because application sessions last up to a year (Fider, Mastodon). The sweep deletes it.
+
+The proxy keeps these entries in memory only, never on disk, and a restart deletes them. They are pseudonymous personal data. The lives are the defaults:
+
+- Session: the id of the Keycloak session, with the random mark of the browser. Life: 10 hours, renewed while the session is used, at most 20 hours after the last sign-in of this browser to any application.
+- Mark: that mark, with "alive" or "ended". Life: 10 hours after the last sign-in or the logout, at most until Keycloak opens an ended session again.
+- Alias: the value of `infinito_sso_session`, with the id of the Keycloak session and the mark. Life: as for the session.
+- Counter: the hash of the onion address and the id of the Keycloak session, with the number of its sign-ins. The last eight aliases stay valid, because several tabs may sign in at the same time. Life: 10 hours after the first of them.
+
+The three log lines of the watch carry the client's address, and neither an id nor the address of the request.
 
 ## Back-channel logout per role
 

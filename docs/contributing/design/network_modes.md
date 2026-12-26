@@ -72,8 +72,28 @@ A value that names an own or peer host MUST point to the network of the vhost th
 - A role MUST NOT write an onion host by hand or rewrite hosts in its own proxy config.
 - The SSO issuer is the one host that stays canonical on every network.
 - Every plain-HTTP vhost strips `Secure` from upstream cookies with `proxy_cookie_flags ~ nosecure` ([nginx_ssl_header.j2](../../../roles/sys-front-tls/templates/nginx_ssl_header.j2)). A location that sets its own `proxy_cookie_flags` replaces this rule for that location.
-- Logout: Keycloak holds one front-channel URL per client, the canonical logout conductor. On a vhost outside the canonical network the injected logout patch adds `client_id` and `post_logout_redirect_uri` set to that network's conductor, and Keycloak registers every conductor sibling as post-logout redirect URI next to `+`. An external issuer (`OIDC_OVERRIDE.URL`) keeps the bare logout URL.
 - [test_network_allowlist_sinks.py](../../../tests/lint/ansible/roles/test_network_allowlist_sinks.py) fails when a role template names an allowlist sink without the sibling union. Suppress a single-network peer with `# nocheck: network-allowlist` and a reason.
+
+### Logout across networks
+
+Keycloak holds one front-channel URL per client, the canonical logout conductor, and that conductor sweeps the domains of its own network. No page of one network may name an address of the other in its logout, so the proxy carries the logout across. [logout_networks.py](../../../plugins/lookup/logout_networks.py) names the networks that conductor does not reach. Every part asks it, so the watch also works when Keycloak or the conductor has no onion address.
+
+1. When Keycloak answers a sign-in that leads to such a network, [issuer.lua.j2](../../../roles/web-svc-logout/templates/session/issuer.lua.j2) links the `session_state` of the answer to a random mark for this browser, in the memory of the proxy. Only the issuer vhost keeps the mark in a cookie, `__Host-infinito_sso_session` with TLS. A later Keycloak session of the same browser shares the mark while that cookie and the mark live. A browser that never signs in to such a network gets no mark.
+2. When the sign-in returns to a vhost of that network, [watch.conf.j2](../../../roles/web-svc-logout/templates/session/watch.conf.j2) links an alias with a random secret to that `session_state` and its mark, and sets the alias as cookie `infinito_sso_session` on that vhost. Every vhost and every Keycloak session gets an alias of its own, so the cookie carries neither the mark nor the session id, and two accounts of one browser share no value. The proxy takes the cookie out of every request it hands to the application.
+3. The proxy ends the mark when Keycloak frames the canonical conductor with the `sid` of the session. Keycloak frames nothing once its own session has expired. So the issuer vhost also ends the mark when Keycloak confirms a logout in the realm of the applications. An ended mark stays in the memory as ended, so the proxy can tell a logout from a mark it does not know.
+4. A request whose alias leads to no living mark, or whose Keycloak session has another mark by now, does not reach the application. The answer clears the browser storage of the vhost only when a logout ended the mark. It depends on the request:
+
+| Request | Answer |
+|---|---|
+| Page load | Every cookie of the request expires, redirect to the same address |
+| Form sent as a page load | Every cookie of the request expires, redirect to `/` |
+| Anything else: a script, an image, another method, a bearer token | 401 until the next page load of that vhost |
+
+A request without `Sec-Fetch-Mode` counts as a page load, a `POST` without it only when it accepts `text/html`.
+
+Every entry in the memory of the proxy lives as long as the longest Keycloak session (`sso_session_max_lifespan_seconds`). A vhost keeps the last eight aliases of a Keycloak session, because several tabs may sign in at the same time. The memory is empty after a restart, so the proxy knows no alias: the next page load clears the cookies of the vhost and keeps its browser storage. The [README of web-svc-logout](../../../roles/web-svc-logout/README.md#session-watch) lists the sessions that stay, the cookies and the entries.
+
+On a vhost of a network with a conductor of its own beside the canonical one the injected logout patch adds `client_id` and `post_logout_redirect_uri` set to `OIDC.CLIENT.LOGOUT_RETURN_URL` plus the network name. Keycloak prints that address into its logout page, so it is a path of the issuer, which redirects to the conductor of that network ([return.conf.j2](../../../roles/web-app-keycloak/templates/nginx/logout/return.conf.j2)). "Log out everywhere" of the dashboard returns the same way, over `OIDC.CLIENT.LOGOUT_RETURN_DASHBOARD_URL`. An external issuer (`OIDC_OVERRIDE.URL`) keeps the bare logout URL and gets no session watch.
 
 ## Checks 🩺
 

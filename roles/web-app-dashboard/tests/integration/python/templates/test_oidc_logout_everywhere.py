@@ -197,9 +197,23 @@ DRIVER = textwrap.dedent(
 @unittest.skipUnless(shutil.which("node"), "node is not available in PATH")
 class TestDashboardLogoutChoices(unittest.TestCase):
     def test_both_choices_end_the_sessions_they_name_and_fail_safe(self) -> None:
+        self.assert_choices(_render(TEMPLATE), DASHBOARD)
+
+    def test_the_onion_dashboard_returns_through_the_issuer(self) -> None:
+        self.assert_choices(
+            _render(TEMPLATE, **_unit.ON_THE_ONION),
+            _unit.LOGOUT_RETURN_DASHBOARD_URL + "tor",
+        )
+
+    def assert_choices(self, rendered: str, returns_to: str) -> None:
+        """
+        Args:
+            rendered: the script of the dashboard.
+            returns_to: the address the dashboard names as the end of a logout.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "oidc.js"
-            script.write_text(_render(TEMPLATE))
+            script.write_text(rendered)
             driver = Path(tmp) / "driver.js"
             driver.write_text(DRIVER)
             proc = subprocess.run(
@@ -211,7 +225,7 @@ class TestDashboardLogoutChoices(unittest.TestCase):
                     _services("services.sso.oidc.clients.dashboard"),
                     _item("choice_device")["icon"]["class"],
                     _item("choice_everywhere")["icon"]["class"],
-                    DASHBOARD,
+                    returns_to,
                 ],
                 capture_output=True,
                 text=True,

@@ -1,0 +1,113 @@
+{# Param: domain is the vhost being rendered, application_id the role that owns it. #}
+{% if (domain | network_of) in lookup('logout_networks') %}
+rewrite_by_lua_block {
+  if ngx.var.uri == "/logout" then
+    return
+  end
+{% include 'roles/web-svc-logout/templates/session/memory.lua.j2' %}
+
+  local cookies = ";" .. (ngx.var.http_cookie or "")
+  local alias, session, owner, aliases, ended = nil, nil, nil, 0, false
+  for value in cookies:gmatch(";%s*infinito_sso_session=([^;]*)") do
+    local entry = sessions:get("a:" .. value:sub(1, 33)) or ""
+    local sid, mark, secret = entry:match("^(%S+) (%S+) (%S+)$")
+    local state = lives(secret == value:sub(34) and mark or nil)
+    alias, session, aliases = value, sid, aliases + 1
+    owner = state and mark_of(sid) == mark and mark
+    ended = ended or state == false
+  end
+
+  local token = (ngx.var.http_authorization or ""):lower():find("^bearer ")
+  local loads = (ngx.var.http_sec_fetch_mode or "navigate") == "navigate" and not token
+  local sid = loads and ngx.var.arg_code and ngx.var.arg_session_state
+  local opener = mark_of(sid)
+  opener = lives(opener) and opener
+
+  local watched = aliases > 0 or cookies:find(";%s*infinito_sso_watched=")
+  if watched and (aliases ~= 1 or not owner or opener and opener ~= owner) then
+    ngx.header["Clear-Site-Data"] = ended and '"cache", "storage"' or nil
+    ngx.header["Cache-Control"] = "no-store"
+    local method = ngx.req.get_method()
+    local names_page = ngx.var.http_sec_fetch_mode or (ngx.var.http_accept or ""):find("text/html", 1, true)
+    local submits = method == "POST" and names_page
+    if not loads or method ~= "GET" and method ~= "HEAD" and not submits then
+      return ngx.exit(ngx.HTTP_UNAUTHORIZED)
+    end
+
+    local expired, size, scopes, parent = {}, 0, { "" }, ngx.var.server_name
+    while parent:find(".", 1, true) do
+      scopes[#scopes + 1] = "; Domain=" .. parent
+      parent = parent:match("%.(.*)$")
+    end
+    local function expire(cookie, folder)
+      for _, scope in ipairs(scopes) do
+        local line = cookie .. "; Path=" .. folder .. scope .. "; Max-Age=0"
+        size = size + #"Set-Cookie: \r\n" + #line
+        expired[#expired + 1] = line
+      end
+    end
+    local path = ngx.var.request_uri:match("^[^?;]*")
+    local unsweepable = #path > 256 or select(2, path:gsub("/", "")) > 16
+    local folders = { "/" }
+    for stop in (unsweepable and "" or path:sub(2) .. "/"):gmatch("()/") do
+      for last = stop, stop + 1 do
+        local folder = path:sub(1, last)
+        if folder ~= folders[#folders] then
+          folders[#folders + 1] = folder
+        end
+      end
+    end
+    for _, folder in ipairs(folders) do
+      for _, cookie in ipairs({ "infinito_sso_session=", "infinito_sso_watched=", "=nameless" }) do
+        expire(cookie, folder)
+      end
+    end
+    for depth, folder in ipairs(folders) do
+      for name in cookies:gmatch(";%s*([^=;]+)") do
+        if depth == 1 or size < 192 * 1024 then
+          expire(name .. "=", folder)
+        end
+      end
+    end
+    ngx.header["Set-Cookie"] = expired
+
+    local target = (sid or submits or unsweepable) and "/" or ngx.var.request_uri
+    return ngx.redirect(
+      ngx.var.scheme .. "://" .. ngx.var.host .. target,
+      submits and ngx.HTTP_SEE_OTHER or ngx.HTTP_MOVED_TEMPORARILY
+    )
+  end
+
+  if watched then
+    cookies = cookies:gsub(";%s*infinito_sso_[^;]*", ""):gsub("^;%s*", "")
+    ngx.req.set_header("Cookie", cookies ~= "" and cookies or nil)
+  end
+
+  if sid and not opener then
+    trace_without_request(ngx.WARN, "a sign-in returns that the memory does not know, it runs without a watch")
+  end
+  local renewed = owner and (sessions:ttl("a:" .. alias:sub(1, 33)) or 0) < life / 2
+  if opener then
+    local seat = ngx.md5(ngx.var.server_name .. ":" .. sid)
+    if (alias or ""):sub(1, 32) ~= seat then
+      local returned = traced(sessions:incr("h:" .. seat, 1, 0, life)) or 0
+      alias = seat .. returned % 8 .. ngx.var.request_id
+      session, owner, renewed = sid, opener, true
+    end
+  end
+  if renewed then
+    keep("a:" .. alias:sub(1, 33), session .. " " .. owner .. " " .. alias:sub(34))
+    keep("s:" .. session, owner)
+    ngx.header["Set-Cookie"] = {
+      "infinito_sso_session=" .. alias .. "; Path=/; Max-Age=" .. life .. "; HttpOnly; SameSite=Lax",
+      "infinito_sso_watched=1; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax",
+    }
+  end
+}
+{% elif application_id == 'web-svc-logout' and lookup('logout_networks') %}
+rewrite_by_lua_block {
+{% include 'roles/web-svc-logout/templates/session/memory.lua.j2' %}
+
+  ends(mark_of(ngx.var.arg_sid))
+}
+{% endif %}

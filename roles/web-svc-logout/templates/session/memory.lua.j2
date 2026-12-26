@@ -1,0 +1,40 @@
+  local life = {{ lookup('config', 'web-app-keycloak', 'services.keycloak.realm.sso_session_max_lifespan_seconds') | int }}
+  local sessions = ngx.shared.sso_sessions
+  if not sessions then
+    return
+  end
+
+  local function trace_without_request(level, line)
+    ngx.timer.at(0, function() ngx.log(level, line) end)
+  end
+
+  local function traced(kept, problem, forced)
+    if not kept then
+      trace_without_request(ngx.ERR, "the memory of the sign-ins refuses an entry: " .. problem)
+    elseif forced then
+      trace_without_request(ngx.WARN, "the memory of the sign-ins is full and forgets its oldest entries")
+    end
+    return kept
+  end
+
+  local function keep(key, value)
+    traced(sessions:set(key, value, life))
+  end
+
+  local function mark_of(sid)
+    return sid and sessions:get("s:" .. sid)
+  end
+
+  local function lives(mark)
+    return mark and sessions:get("m:" .. mark)
+  end
+
+  local function extends(mark)
+    if not sessions:expire("m:" .. mark, life) then
+      traced(sessions:add("m:" .. mark, true, life))
+    end
+  end
+
+  local function ends(mark)
+    return mark and sessions:replace("m:" .. mark, false, life)
+  end

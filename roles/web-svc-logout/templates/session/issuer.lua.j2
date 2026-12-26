@@ -1,0 +1,43 @@
+{# Param: domain is the vhost being rendered. #}
+{% if domain == (OIDC.URL | urlsplit('hostname')) and lookup('logout_networks') %}
+{% set secure = lookup('tls', domain, 'enabled') | bool %}
+{% set name = ('__Host-' if secure else '') ~ 'infinito_sso_session' %}
+{% include 'roles/web-svc-logout/templates/session/memory.lua.j2' %}
+
+  local mark = (";" .. (ngx.var.http_cookie or "")):match(";%s*{{ name | replace('-', '%-') }}=([^;]*)")
+
+  local logout = "{{ OIDC.CLIENT.LOGOUT_URL | urlsplit('path') }}"
+  local confirms = ngx.var.uri == logout .. "/logout-confirm"
+  local answered = confirms and ngx.req.get_method() == "POST" and ngx.status == ngx.HTTP_OK
+  local returned = (confirms or ngx.var.uri == logout) and ngx.status == ngx.HTTP_MOVED_TEMPORARILY
+  if answered or returned then
+    ends(mark)
+  end
+
+  local answer = ngx.var.upstream_http_location or ""
+  local opened = not answer:find("[?&#]error=") and answer:match(".*[?&#]session_state=([%w_-]+)")
+  local cookies = ngx.header["Set-Cookie"] or {}
+  cookies = type(cookies) == "string" and { cookies } or cookies
+  if opened and table.concat(cookies, "\n"):find("KEYCLOAK_IDENTITY=[^;]") then
+    local host = (answer:lower():match("^%w+://([^/?#]*)") or ""):gsub(":%d*$", "")
+    local crosses = false
+{% for suffix in lookup('logout_networks') | map('network_suffix') %}
+    crosses = crosses or host:find("{{ suffix }}", -{{ suffix | length }}, true)
+{% endfor %}
+    local known = mark_of(opened)
+    if lives(known) then
+      mark = known
+    elseif not lives(mark) then
+      mark = crosses and ngx.var.request_id
+    end
+    if mark then
+      if known ~= mark then
+        sessions:delete("m:" .. (known or ""))
+      end
+      extends(mark)
+      keep("s:" .. opened, mark)
+      cookies[#cookies + 1] = "{{ name }}=" .. mark .. "; Path=/; Max-Age=" .. life .. "; HttpOnly; SameSite={{ 'None; Secure' if secure else 'Lax' }}"
+      ngx.header["Set-Cookie"] = cookies
+    end
+  end
+{% endif %}

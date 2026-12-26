@@ -36,6 +36,8 @@ defaults_oidc:
     TOKEN_URL: "{{ _oidc_protocol_oidc ~ '/token' }}" # Endpoint to exchange authorization codes for tokens (note: 'token_url' may be a typo for 'token_url')
     USER_INFO_URL: "{{ _oidc_protocol_oidc ~ '/userinfo' }}" # Endpoint to retrieve user information
     LOGOUT_URL: "{{ _oidc_protocol_oidc ~ '/logout' }}" # Endpoint to log out the user
+    LOGOUT_RETURN_URL: "{{ _oidc_url ~ '/infinito/logout-return/' }}" # Prefix of the issuer paths that lead a logout to the conductor of a network, followed by its name
+    LOGOUT_RETURN_DASHBOARD_URL: "{{ _oidc_url ~ '/infinito/logout-return/dashboard/' }}" # Prefix of the issuer paths that lead a logout to the dashboard of a network, followed by its name
     CERTS: "{{ _oidc_protocol_oidc ~ '/certs' }}" # JSON Web Key Set endpoint (matches discovery jwks_uri)
     ACCOUNT:
       URL: "{{ _oidc_account_url }}" # Entry point for the user settings console

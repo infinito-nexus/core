@@ -99,7 +99,7 @@ keycloak:
       - "{{ OIDC.CLIENT.ID }}"
     redirect_uris: "{{ lookup('redirect_uris') }}"
     web_origins: "{{ lookup('redirect_uris', wildcard='') }}"
-    post_logout_redirect_uris: "{{ (['+'] + lookup('network_urls', lookup('tls', 'web-svc-logout', 'url.base') ~ '*')) | join('##') }}"
+    post_logout_redirect_uris: "{{ (['+', OIDC.CLIENT.LOGOUT_RETURN_URL ~ '*'] + lookup('network_urls', lookup('tls', 'web-svc-logout', 'url.base') ~ '*')) | join('##') }}"
   usage_client:
     enabled: false
   organizations:

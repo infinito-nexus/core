@@ -22,7 +22,7 @@
   "protocol": "openid-connect",
   "attributes": {
     "pkce.code.challenge.method": "S256",
-    "post.logout.redirect.uris": "{{ dashboard_kc_redirects | join('##') }}",
+    "post.logout.redirect.uris": "{{ (dashboard_kc_redirects + [OIDC.CLIENT.LOGOUT_RETURN_DASHBOARD_URL ~ '*']) | join('##') }}",
     "frontchannel.logout.url": {{ KEYCLOAK_FRONTCHANNEL_LOGOUT_URL | to_json }},
     "frontchannel.logout.session.required": "true",
     "oauth2.device.authorization.grant.enabled": "false",
