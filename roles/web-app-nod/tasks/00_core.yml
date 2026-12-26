@@ -4,8 +4,16 @@
 - name: "🚿 Flush handlers to start the stack of {{ application_id }}"
   meta: flush_handlers
 
-- name: "🔗 Connect {{ application_id }} to the n8n of this host"
-  ansible.builtin.include_tasks: utils/n8n.yml
-  when:
-    - IS_COMPOSE_MODE
-    - NOD_N8N_CONNECTED_BY_DEPLOY | bool
+- name: "🔗 Connect {{ application_id }} to the services of this host"
+  when: IS_COMPOSE_MODE
+  block:
+    - name: "🧠 Make sure {{ application_id }} holds the models of its gateway"
+      ansible.builtin.include_tasks:
+        file: utils/gateway.yml
+        apply:
+          no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+      when: NOD_LITELLM_ENABLED | bool
+
+    - name: "🔗 Connect {{ application_id }} to the n8n of this host"
+      ansible.builtin.include_tasks: utils/n8n.yml
+      when: NOD_N8N_CONNECTED_BY_DEPLOY | bool
