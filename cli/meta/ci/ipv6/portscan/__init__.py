@@ -14,8 +14,10 @@ UDP has no handshake, and the kernel rate-limits the port-unreachable replies
 that tell a closed UDP port from an open one, so the client probes only the
 UDP ports that a socket of the infinito container holds or that a container of
 the inner Docker publishes, a published range at both ends, paced below that
-limit. A port refused on IPv4 must be refused on IPv6, and so must every port
-of the local band.
+limit. A port refused on IPv4 must not be open on IPv6, and neither may any port
+of the local band. A reply shows an open port. Silence shows one only where a
+socket or a publish serves the port on IPv6, because a firewall that drops the
+datagram is silent, too.
 
 CLI: ``python -m cli.meta.ci.ipv6.portscan --container <infinito container>
 --client <image> [--edge]``.
@@ -143,14 +145,14 @@ def _range_ends(bindings: dict[int, frozenset[str]]) -> set[int]:
     return ends
 
 
-def _published_udp(runner: Runner, container: str) -> set[int]:
+def _published_udp(runner: Runner, container: str) -> dict[int, bool]:
     names = checked(
         runner,
         ["docker", "exec", container, "docker", "ps", "--format", "{{.Names}}"],
     ).split()
     if not names:
-        return set()
-    found: set[int] = set()
+        return {}
+    found: dict[int, bool] = {}
     for item in json.loads(
         checked(runner, ["docker", "exec", container, "docker", "inspect", *names])
     ):
@@ -160,13 +162,15 @@ def _published_udp(runner: Runner, container: str) -> set[int]:
                 continue
             for binding in bindings or []:
                 hosts.setdefault(int(binding["HostPort"]), set()).add(binding["HostIp"])
-        found |= _range_ends(
+        for port in _range_ends(
             {port: frozenset(addresses) for port, addresses in hosts.items()}
-        )
+        ):
+            ipv6 = any(not host or ":" in host for host in hosts[port])
+            found[port] = found.get(port, False) or ipv6
     return found
 
 
-def udp_candidates(runner: Runner, container: str) -> list[int]:
+def udp_candidates(runner: Runner, container: str) -> dict[int, bool]:
     """The UDP ports the client probes.
 
     Args:
@@ -177,15 +181,15 @@ def udp_candidates(runner: Runner, container: str) -> list[int]:
         Every port a UDP socket of the infinito container holds on an address
         that is neither loopback nor link-local, and both ends of every run of
         consecutive UDP host ports one container of the inner Docker publishes
-        on the same host addresses.
+        on the same host addresses, in ascending order. Each maps to whether
+        one of them serves it on IPv6.
     """
-    held = {
-        item.port
-        for table in ("udp", "udp6")
-        for item in sockets(runner, container, table)
-        if not (item.address.is_loopback or item.address.is_link_local)
-    }
-    return sorted(held | _published_udp(runner, container))
+    found = _published_udp(runner, container)
+    for table in ("udp", "udp6"):
+        for item in sockets(runner, container, table):
+            if not (item.address.is_loopback or item.address.is_link_local):
+                found[item.port] = found.get(item.port, False) or table == "udp6"
+    return dict(sorted(found.items()))
 
 
 def _client(network: str, client: str, script: str) -> list[str]:
@@ -245,7 +249,7 @@ def probe_udp(
         network: the outer network the client joins.
         addresses: the addresses of the infinito container on it.
         client: the image of the client, a Python with ``select``.
-        ports: what :func:`udp_candidates` returned.
+        ports: the ports :func:`udp_candidates` returned.
 
     Returns:
         Per port and address ``answered`` when any round got a reply,
@@ -299,6 +303,7 @@ class Report:
             container holds on ``0.0.0.0`` for the IPv4 address and on ``::``
             for the IPv6 address.
         udp: per probed UDP port, its state per address.
+        udp6: the probed UDP ports that a socket or a publish serves on IPv6.
         local: what :func:`local_band` returned.
         edge: what :func:`edge_ports` returned for a Swarm manager, empty
             otherwise.
@@ -309,6 +314,7 @@ class Report:
     tcp: dict[Address, frozenset[int]]
     listening: dict[Address, frozenset[int]]
     udp: dict[int, dict[Address, str]]
+    udp6: frozenset[int]
     local: frozenset[int]
     edge: frozenset[int]
 
@@ -338,7 +344,7 @@ class Report:
         ]
         for port, states in sorted(self.udp.items()):
             state4, state6 = states[self.ipv4], states[self.ipv6]
-            if state6 not in UDP_OPEN:
+            if state6 != ANSWERED and not (state6 == SILENT and port in self.udp6):
                 continue
             if state4 not in UDP_OPEN:
                 result.append(f"udp {port} is {state6} on IPv6 but {state4} on IPv4")
@@ -384,7 +390,8 @@ def probe(runner: Runner, container: str, client: str, edge: frozenset[int]) -> 
         ipv6,
         scan_tcp(runner, network, (ipv4, ipv6), client),
         listening,
-        probe_udp(runner, network, (ipv4, ipv6), client, ports),
+        probe_udp(runner, network, (ipv4, ipv6), client, list(ports)),
+        frozenset(port for port, ipv6_served in ports.items() if ipv6_served),
         local_band(),
         edge,
     )
