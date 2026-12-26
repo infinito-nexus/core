@@ -2813,6 +2813,10 @@ msgctxt "category:update:title"
 msgid "Updates & Package Management"
 msgstr "업데이트 및 패키지 관리"
 
+msgctxt "role:web-app-uptime-kuma:description"
+msgid "Uptime monitor that watches every deployed app and shows the result on one simple status page"
+msgstr ""
+
 msgctxt "logout:partial_hint"
 msgid "Use the links below to sign out of the rest yourself."
 msgstr "아래 링크로 나머지를 직접 로그아웃하세요."

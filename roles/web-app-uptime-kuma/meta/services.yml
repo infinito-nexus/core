@@ -1,0 +1,151 @@
+---
+# nocheck: garbage-collector-required  the app deletes old results itself, by its own setting of days to keep
+# nocheck: seaweedfs-required  the app keeps files only on its own disk
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+# nocheck: dynamic-flag  gated on services.sso.enabled, not on group_names
+# nocheck: playwright-service-flag  runtime DOM patch (injected logout), no probe-able surface flag
+javascript:
+  bond: 1
+  enabled: true
+  shared: true
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+# nocheck: playwright-service-flag  DB engine, covered by role-local integration tests
+mariadb:
+  bond: 1
+  enabled: true # nocheck: dynamic-flag
+  shared: "{{ 'svc-db-mariadb' in group_names }}"
+uptime-kuma:
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  version: 2.5.13-slim-rootless
+  name: uptime-kuma
+  image: louislam/uptime-kuma
+  ca_client: true
+  # nocheck: single-replica  the monitors, the state of the first account and the socket sessions live in the memory of one process, so a second replica checks and mails everything twice and rejects the sessions of the first
+  replicas: 1
+  min_storage: 900MB
+  backup:
+    stop_required: false
+  ports:
+    local:
+      sso: 16517
+      sso_onion: 16555
+      http: 7956
+    internal:
+      http: 3001
+  healthcheck:
+    test: ["CMD", "extra/healthcheck"]
+  status_page:
+    public: false
+    slug: default
+    group: Apps
+    hidden: []
+  monitor:
+    interval: 60
+    retries: 2
+    timeout: 30
+  run_after:
+    - web-app-email
+    - web-app-keycloak
+    - web-app-matomo
+  lifecycle: alpha
+  cpus: "0.5"
+  mem_reservation: 128m
+  mem_limit: 512m
+  pids_limit: 256
+sso:
+  bond: 1
+  enabled: "{{ 'web-app-keycloak' in group_names }}"
+  shared: "{{ 'web-app-keycloak' in group_names }}"
+  flavor: oauth2
+  oauth2:
+    origin:
+      host: uptime-kuma
+      port: "{{ lookup('config', 'web-app-uptime-kuma', 'services.uptime-kuma.ports.internal.http') }}"
+    allowed_groups:
+      - "{{ lookup('rbac_group_path', application_id='web-app-uptime-kuma', role='administrator') }}"
+    acl:
+      whitelist: >-
+        {{
+          [
+            '= /status/' ~ lookup('config', 'web-app-uptime-kuma', 'services.uptime-kuma.status_page.slug'),
+            '= /api/status-page/' ~ lookup('config', 'web-app-uptime-kuma', 'services.uptime-kuma.status_page.slug'),
+            '/api/status-page/' ~ lookup('config', 'web-app-uptime-kuma', 'services.uptime-kuma.status_page.slug') ~ '/',
+            '= /api/status-page/heartbeat/' ~ lookup('config', 'web-app-uptime-kuma', 'services.uptime-kuma.status_page.slug'),
+            '/assets/',
+            '= /icon.svg',
+            '= /apple-touch-icon.png',
+            '= /favicon.ico'
+          ] if lookup('config', 'web-app-uptime-kuma', 'services.uptime-kuma.status_page.public') | bool else []
+        }}
+design:
+  bond: 1
+  enabled: "{{ 'web-svc-design' in group_names }}"
+  shared: "{{ 'web-svc-design' in group_names }}"
+  title: "{{ service_provider.platform.titel }} Status"
+  slots:
+    favicon:
+      width: 64
+      height: 64
+    logo:
+      width: 128
+      height: 128
+email:
+  bond: 1
+  enabled: "{{ 'web-app-email' in group_names }}"
+  shared: "{{ 'web-app-email' in group_names }}"
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+
+# nocheck: playwright-service-flag
+# nocheck: variants-coverage  sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
+tor:
+  bond: 0.5
+  enabled: "{{ 'svc-net-tor' in group_names }}"
+  shared: true # nocheck: dynamic-flag
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+
+# nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
+container_backup: # nocheck: bond-baseline backup host joins outside the variant topology
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
+stack:
+  bond: 1
+  enabled: true
+  shared: true
+
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally (045 decision 3); no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true

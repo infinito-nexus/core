@@ -1,0 +1,10 @@
+---
+- name: "🛡️ Stage the preload that ties {{ application_id }} to the sign-in at the proxy"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-uptime-kuma/files/javascript/gate.js') }}"
+        dest: "{{ UPTIME_KUMA_GATE_FILE_HOST }}"
+        mode: "0444"
+        notify: []

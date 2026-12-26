@@ -1,0 +1,51 @@
+{% set wishes = namespace(monitors=[]) %}
+{% set probed_apps = lookup('roles_with_service', 'prometheus') | map(attribute='id') | list %}
+{% for app, domain in UPTIME_KUMA_WATCHED_DOMAINS.items() %}
+{% set has_readiness = app in probed_apps and lookup('prometheus_integration_active', app) %}
+{% set codes = UPTIME_KUMA_READY_STATUS_CODES if has_readiness else lookup('applications') | accepted_status_codes(app, domain) %}
+{% set wishes.monitors = wishes.monitors + [{
+  'key': app,
+  'name': lookup('design', app).name,
+  'url': lookup('tls', domain, 'url.base') ~ ('healthz/ready' if has_readiness else ''),
+  'accepted_statuscodes': codes | map('string') | list,
+  'maxredirects': 0,
+  'interval': UPTIME_KUMA_MONITOR.interval | int,
+  'retryInterval': UPTIME_KUMA_MONITOR.interval | int,
+  'maxretries': UPTIME_KUMA_MONITOR.retries | int,
+  'timeout': UPTIME_KUMA_MONITOR.timeout | int,
+  'ignoreTls': (not lookup('ca_injected', application_id)) and lookup('tls', domain, 'mode') == 'self_signed',
+}] %}
+{% endfor %}
+{% set design = lookup('design', application_id) %}
+{% set has_logo = lookup('config', application_id, 'services.design.enabled') | bool and design.logo is string %}
+{{ {
+  'url': 'http://127.0.0.1:' ~ container_port,
+  'timeout_ms': (lookup('timeout', 60) | int) * 1000,
+  'account': {'username': UPTIME_KUMA_ADMIN.username, 'password': UPTIME_KUMA_ADMIN.password},
+  'settings': {'checkUpdate': false, 'disableAuth': false, 'trustProxy': false},
+  'notification': {
+    'type': 'smtp',
+    'isDefault': false,
+    'smtpHost': UPTIME_KUMA_EMAIL.host,
+    'smtpPort': UPTIME_KUMA_EMAIL.port | int,
+    'smtpSecure': (UPTIME_KUMA_EMAIL.tls | bool) and not (UPTIME_KUMA_EMAIL.start_tls | bool),
+    'smtpIgnoreSTARTTLS': not (UPTIME_KUMA_EMAIL.start_tls | bool),
+    'smtpIgnoreTLSError': false,
+    'smtpUsername': UPTIME_KUMA_EMAIL.username if UPTIME_KUMA_EMAIL.auth | bool else '',
+    'smtpPassword': UPTIME_KUMA_EMAIL.password if UPTIME_KUMA_EMAIL.auth | bool else '',
+    'smtpFrom': UPTIME_KUMA_EMAIL['from'],
+    'smtpTo': UPTIME_KUMA_ADMIN.email,
+  } if lookup('config', application_id, 'services.email.enabled') | bool else none,
+  'monitors': wishes.monitors,
+  'status_page': {
+    'slug': UPTIME_KUMA_STATUS_PAGE.slug,
+    'group': UPTIME_KUMA_STATUS_PAGE.group,
+    'hidden': UPTIME_KUMA_STATUS_PAGE.hidden,
+    'config': {
+      'title': design.label,
+      'icon': design.relative_urls.logo.svg if has_logo else '/icon.svg',
+      'showOnlyLastHeartbeat': true,
+      'autoRefreshInterval': UPTIME_KUMA_MONITOR.interval | int,
+    },
+  } if UPTIME_KUMA_GATED | bool or UPTIME_KUMA_STATUS_PAGE.public | bool else none,
+} | to_json }}

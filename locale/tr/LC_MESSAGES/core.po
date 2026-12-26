@@ -2803,6 +2803,10 @@ msgctxt "category:update:title"
 msgid "Updates & Package Management"
 msgstr "Updates & Paket Yönetimi"
 
+msgctxt "role:web-app-uptime-kuma:description"
+msgid "Uptime monitor that watches every deployed app and shows the result on one simple status page"
+msgstr ""
+
 msgctxt "logout:partial_hint"
 msgid "Use the links below to sign out of the rest yourself."
 msgstr "Kalanlardan çıkmak için aşağıdaki bağlantıları kullanın."

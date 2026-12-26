@@ -1,0 +1,29 @@
+---
+application_id: "web-app-uptime-kuma"
+entity_name: "{{ application_id | entity_name }}"
+
+UPTIME_KUMA_CONTAINER: "{{ lookup('config', application_id, 'services.uptime-kuma.name') }}"
+UPTIME_KUMA_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
+UPTIME_KUMA_ADMIN: "{{ lookup('users', 'platform_administrator') }}"
+UPTIME_KUMA_EMAIL: "{{ lookup('email', application_id) }}"
+
+UPTIME_KUMA_GATED: "{{ lookup('sso', application_id, 'is_proxy_gated') }}"
+UPTIME_KUMA_GATE_HEADER: "X-Infinito-Sso-Proxy"
+UPTIME_KUMA_GATE_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.sso_proxy_secret') }}"
+UPTIME_KUMA_GATE_FILE_HOST: "{{ lookup('volume', application_id, 'gate').source }}"
+UPTIME_KUMA_GATE_FILE: "{{ lookup('volume', application_id, 'gate').target }}"
+
+UPTIME_KUMA_STATUS_PAGE: "{{ lookup('config', application_id, 'services.uptime-kuma.status_page') }}"
+UPTIME_KUMA_MONITOR: "{{ lookup('config', application_id, 'services.uptime-kuma.monitor') }}"
+UPTIME_KUMA_WATCHED_DOMAINS: >-
+  {%- set watched = {} -%}
+  {%- set domains = lookup('domains') -%}
+  {%- for app in CURRENT_PLAY_APPLICATIONS | select('match', '^web-app-') | sort if domains | has_domain(app) -%}
+  {%- set served = domains[app] | served_domains(lookup('config', app, 'services')) -%}
+  {%- if served -%}{%- set _ = watched.update({app: served | first}) -%}{%- endif -%}
+  {%- endfor -%}
+  {{ watched }}
+UPTIME_KUMA_READY_STATUS_CODES: "{{ (lookup('template', 'roles/web-app-prometheus/templates/configuration/blackbox.yml.j2') | from_yaml).modules.http_ready.http.valid_status_codes }}"
+UPTIME_KUMA_RESULT_PREFIX: "UPTIME_KUMA_RESULT="
+
+container_port: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
