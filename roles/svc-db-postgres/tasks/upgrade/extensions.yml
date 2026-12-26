@@ -1,0 +1,27 @@
+---
+- name: "🔍 POSTGRES | Look for the server that still runs on the old cluster"
+  ansible.builtin.command:
+    argv:
+      - container
+      - ps
+      - --quiet
+      - --filter
+      - "volume={{ POSTGRES_VOLUME }}"
+      - --filter
+      - "{{
+          ('label=com.docker.swarm.service.name=' ~ lookup('container_service', application_id, entity_name))
+          if IS_SWARM_MODE
+          else ('name=^' ~ POSTGRES_CONTAINER ~ '$')
+        }}"
+      - --filter
+      - status=running
+  register: postgres_old_server
+  changed_when: false
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🧩 POSTGRES | Compare its extensions with those of the upgrade image"
+  ansible.builtin.include_tasks:
+    file: installed_extensions.yml
+    apply:
+      run_once: true
+  when: postgres_old_server.stdout_lines | length > 0

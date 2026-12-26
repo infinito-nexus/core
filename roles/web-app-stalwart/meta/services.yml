@@ -150,7 +150,7 @@ webmail:
     flavor: curl
   version: "1.7.7-apache"
   backup:
-    stop_required: false
+    stop_required: true
   cpus: "0.3"
   mem_reservation: 256m
   mem_limit: 1g
@@ -180,6 +180,14 @@ clamav:
   mem_reservation: 1g
   mem_limit: 3g
   pids_limit: 512
+# nocheck: dynamic-flag  server image migrate.sh brings a 0.16 host to before it copies the store; never deployed as a service
+# nocheck: playwright-service-flag  no Playwright surface, the image only runs during the migration
+stalwart_v016:
+  enabled: false
+  shared: false
+  image: stalwartlabs/stalwart
+  # nocheck: docker-version  held on the last 0.16 release, the only one stalwart_migrate reads
+  version: "v0.16"
 # nocheck: dynamic-flag  image of the 0.16 store migration that migrate.sh runs; never deployed as a service
 # nocheck: playwright-service-flag  no Playwright surface, the image only runs inside migrate.sh
 stalwart_migrate:

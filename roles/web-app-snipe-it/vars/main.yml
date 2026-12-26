@@ -62,19 +62,20 @@ SNIPE_IT_BOOTSTRAP_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator')
 SNIPE_IT_LDAP_ADMINISTRATOR_GROUP_DN: "cn={{ application_id }}-administrator,{{ LDAP.DN.OU.ROLES }}"
 SNIPE_IT_LDAP_USER_GROUP_DN: "cn={{ application_id }}-user,{{ LDAP.DN.OU.ROLES }}"
 SNIPE_IT_LDAP_SETTINGS: "{{ lookup('form_values', application_id, 'ldap') }}"
-SNIPE_IT_LDAP_PROFILE_COLUMNS:
-  - ldap_display_name
-  - ldap_emp_num
-  - ldap_phone_field
-  - ldap_mobile
-  - ldap_jobtitle
-  - ldap_dept
-  - ldap_address
-  - ldap_city
-  - ldap_state
-  - ldap_zip
-  - ldap_country
-SNIPE_IT_LDAP_FIELD_MAP: "{{ SNIPE_IT_LDAP_SETTINGS | dict2items | selectattr('key', 'in', SNIPE_IT_LDAP_PROFILE_COLUMNS) | items2dict }}"
+SNIPE_IT_LDAP_PROFILE_USER_COLUMNS:
+  ldap_display_name: display_name
+  ldap_emp_num: employee_num
+  ldap_phone_field: phone
+  ldap_mobile: mobile
+  ldap_jobtitle: jobtitle
+  ldap_dept: department_id
+  ldap_address: address
+  ldap_city: city
+  ldap_state: state
+  ldap_zip: zip
+  ldap_country: country
+SNIPE_IT_PROFILE_LOSS_CONFIRMED: "{{ lookup('config', application_id, 'services.snipe-it.upgrade.profile_loss_confirmed') }}"
+SNIPE_IT_LDAP_FIELD_MAP: "{{ SNIPE_IT_LDAP_SETTINGS | dict2items | selectattr('key', 'in', SNIPE_IT_LDAP_PROFILE_USER_COLUMNS) | items2dict }}"
 
 SNIPE_IT_RBAC_USER_GROUP: "{{ application_id }}-user"
 SNIPE_IT_RBAC_USER_PERMISSIONS:

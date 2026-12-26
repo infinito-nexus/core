@@ -65,6 +65,12 @@
   timeout: "{{ lookup('timeout', 3600) | int }}"
   delegate_to: "{{ STACK_HOST }}"
 
+- name: "🧩 POSTGRES | Check the extensions while the old server still runs"
+  ansible.builtin.include_tasks:
+    file: extensions.yml
+    apply:
+      run_once: true
+
 - name: "🗑️ POSTGRES | Remove the upgrade build context"
   ansible.builtin.file:
     path: "{{ postgres_upgrade_context.path }}"
@@ -72,24 +78,10 @@
   delegate_to: "{{ STACK_HOST }}"
 
 - name: "⏹️ POSTGRES | Stop the server that runs on the old cluster"
-  ansible.builtin.command:
-    argv: [container, stop, --time, "600", "{{ POSTGRES_CONTAINER }}"]
-  register: postgres_old_stop
-  changed_when: postgres_old_stop.rc == 0
-  failed_when:
-    - postgres_old_stop.rc != 0
-    - "'no such container' not in (postgres_old_stop.stderr | lower)"
-  delegate_to: "{{ STACK_HOST }}"
-
-- name: "🗑️ POSTGRES | Remove the stopped container before the upgrade"
-  ansible.builtin.command:
-    argv: [container, rm, "{{ POSTGRES_CONTAINER }}"]
-  register: postgres_old_rm
-  changed_when: postgres_old_rm.rc == 0
-  failed_when:
-    - postgres_old_rm.rc != 0
-    - "'no such container' not in (postgres_old_rm.stderr | lower)"
-  delegate_to: "{{ STACK_HOST }}"
+  ansible.builtin.include_tasks:
+    file: stop.yml
+    apply:
+      run_once: true
 
 - name: "💾 POSTGRES | Keep a reflink copy of the cluster where the filesystem allows it"
   when: postgres_reflink.supported

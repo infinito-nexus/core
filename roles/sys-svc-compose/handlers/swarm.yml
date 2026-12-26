@@ -159,6 +159,20 @@
   run_once: true
   delegate_to: "{{ STACK_HOST }}"
 
+- name: "♻️ swarm: remove services whose deploy mode changed"
+  ansible.builtin.script:
+    cmd: >-
+      python/swarm/mode_reset.py
+      --chdir {{ lookup('container', application_id, 'directories.instance') }}
+      --stack {{ application_id | entity_name | quote }}
+  register: _swarm_mode_reset
+  changed_when: "'>>> mode reset' in _swarm_mode_reset.stderr"
+  listen:
+    - compose-up
+    - swarm-deploy
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
 - name: "🚀 swarm: docker stack deploy"
   ansible.builtin.shell: |
     set -euo pipefail

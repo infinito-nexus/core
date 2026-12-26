@@ -1,0 +1,12 @@
+---
+# Param kc_email_lines: the lines email_verified.py printed.
+- name: "⚠️ Name the users whose record Keycloak refuses"
+  ansible.builtin.debug:
+    msg: >-
+      Keycloak refuses the record of these users for the fields behind each name:
+      {{ kc_email_refused | join('; ') }}.
+      Their address stays unverified, so their next sign-in can stop at the address check.
+      Correct these fields in the Keycloak admin console and switch 'Email verified' on there.
+  vars:
+    kc_email_refused: "{{ kc_email_lines | select('match', '^refused ') | map('regex_replace', '^refused ', '') | list }}"
+  when: kc_email_refused | length > 0

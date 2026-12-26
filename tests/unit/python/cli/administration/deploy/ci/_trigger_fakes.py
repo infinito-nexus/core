@@ -57,8 +57,11 @@ The filesystem is deliberately absent: a title states the assigned kind, not
 the effective one, while the architecture is the machine the job really ran
 on."""
 
+_STILL = f"{selection.MIGRATION_SEPARATOR}off"
+
 _FAILED_TOKENS = (
-    f"web-app-x#0,1@swarm+clearnet{_AXES}&direct web-app-y#0,1@compose+clearnet{_AXES}"
+    f"web-app-x#0,1@swarm+clearnet{_AXES}&direct{_STILL}"
+    f" web-app-y#0,1@compose+clearnet{_AXES}{_STILL}"
 )
 """What _JOBS failed at, exactly: x in swarm, y in compose, both on variant
 shard 0,1, both on the clearnet and both on the same distro. Only the swarm

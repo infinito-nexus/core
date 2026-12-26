@@ -11,7 +11,9 @@ from tests.utils.ci.job_names import deploy_job_name
 from tests.utils.ci.run_name import render
 from tests.utils.ci.staged_roles import DEPLOYED, stage_roles
 from tests.utils.ci.trigger import run_trigger
+from utils.github.variant.migration import MIGRATION_MODES
 from utils.github.variant.pools import DISTROS, FILESYSTEMS
+from utils.github.variant.selection import MIGRATION_SEPARATOR
 
 from ._trigger_fakes import (
     _AXES,
@@ -21,6 +23,7 @@ from ._trigger_fakes import (
     _RUN_URL,
     _SOURCE_CONFIG,
     _SOURCE_RUN,
+    _STILL,
     _green,
     _job,
     _refuse,
@@ -109,15 +112,16 @@ class TestTriggerMain(_Stubbed, unittest.TestCase):
         trial = run_trigger(["--failed"], last={"_jobs": both})
         self.assertEqual(
             trial.dispatched[0]["priority"],
-            f"web-app-x#0,1@compose+clearnet{_AXES}"
-            f" web-app-x#0,1@swarm+clearnet{_AXES}&direct",
+            f"web-app-x#0,1@compose+clearnet{_AXES}{_STILL}"
+            f" web-app-x#0,1@swarm+clearnet{_AXES}&direct{_STILL}",
         )
 
     def test_a_meshed_swarm_row_comes_back_meshed(self) -> None:
         meshed = [_job("swarm", "web-app-x", "failure", vpn=True)]
         trial = run_trigger(["--failed"], last={"_jobs": meshed})
         self.assertEqual(
-            trial.dispatched[0]["priority"], f"web-app-x#0,1@swarm+clearnet{_AXES}&vpn"
+            trial.dispatched[0]["priority"],
+            f"web-app-x#0,1@swarm+clearnet{_AXES}&vpn{_STILL}",
         )
 
     def test_never_deployed_priority_roles_join_the_retrigger(self) -> None:
@@ -197,8 +201,8 @@ class TestTriggerMain(_Stubbed, unittest.TestCase):
         _green("web-app-b"),
         _green("web-app-c"),
     ]
-    _MULTI_TOKEN = f"web-app-x#0,1@swarm+multi{_AXES}&direct"
-    _CLEARNET_TOKEN = f"web-app-x#0,1@swarm+clearnet{_AXES}&direct"
+    _MULTI_TOKEN = f"web-app-x#0,1@swarm+multi{_AXES}&direct{_STILL}"
+    _CLEARNET_TOKEN = f"web-app-x#0,1@swarm+clearnet{_AXES}&direct{_STILL}"
 
     def test_a_multi_token_without_tor_is_remapped_and_the_offset_still_moves(
         self,
@@ -256,6 +260,25 @@ class TestTriggerMain(_Stubbed, unittest.TestCase):
         )
         self.assertEqual(trial.out, f"{_FAILED_TOKENS}\n")
         self.assertIn("Regular line resumes at: web-app-c#0", trial.err)
+
+    def test_the_ranking_walks_the_migration_axis_the_validation_checks(
+        self,
+    ) -> None:
+        token = f"web-app-a#0{MIGRATION_SEPARATOR}on"
+        for mode in MIGRATION_MODES:
+            with (
+                self.subTest(migration=mode),
+                mock.patch.object(
+                    trigger.matrix, "entries_of", return_value=[]
+                ) as ranked,
+            ):
+                config = {"migration": mode}
+                trigger._entries(token, "", 0, config)
+                trigger._problems(token, "", config)
+                self.assertEqual(
+                    ranked.call_args.kwargs["migration_mode"],
+                    self.problems.call_args.kwargs["migration_mode"],
+                )
 
     def test_failed_nothing_does_not_dispatch(self) -> None:
         green = [
@@ -351,7 +374,8 @@ class TestOutsideTheStages(_Stubbed, unittest.TestCase):
         trial = run_trigger(["--failed"], last={"_jobs": _JOBS})
         self.assertEqual(trial.rc, 0)
         self.assertEqual(
-            trial.dispatched[0]["priority"], f"web-app-y#0,1@compose+clearnet{_AXES}"
+            trial.dispatched[0]["priority"],
+            f"web-app-y#0,1@compose+clearnet{_AXES}{_STILL}",
         )
         self.assertIn("not deployed: web-app-x (pre-alpha);", trial.err)
 
@@ -359,7 +383,8 @@ class TestOutsideTheStages(_Stubbed, unittest.TestCase):
         with mock.patch.dict(os.environ, {"INFINITO_LIFECYCLES": "stable"}):
             trial = run_trigger(["--failed"], last={"_jobs": _JOBS})
         self.assertEqual(
-            trial.dispatched[0]["priority"], f"web-app-y#0,1@compose+clearnet{_AXES}"
+            trial.dispatched[0]["priority"],
+            f"web-app-y#0,1@compose+clearnet{_AXES}{_STILL}",
         )
 
     def test_a_whitelist_without_its_last_role_does_not_turn_into_the_diff(

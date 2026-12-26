@@ -4,7 +4,7 @@ import re
 import unittest
 
 from tests.utils.personas import TEST_PERSONA_USERS
-from tests.utils.role_users import declared_users
+from tests.utils.role.users import declared_users
 from utils.cache.files import iter_project_files, read_text
 from utils.roles.mapping import ROLE_FILE_META_USERS
 

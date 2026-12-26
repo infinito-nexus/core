@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${STUB_PHP_LOG}"
 case "$*" in
-  *suitecrm:app:upgrade-finalize*) exit "${STUB_FINALIZE_RC}" ;;
+  *"dbal:run-sql"*migration_versions*) touch "${STUB_MIGRATION_TABLE}" ;;
+  *suitecrm:app:upgrade-finalize*)
+    [[ -e "${STUB_MIGRATION_TABLE}" ]] || exit 8
+    exit "${STUB_FINALIZE_RC}"
+    ;;
   *"suitecrm:app:upgrade "*)
     compgen -G "tmp/package/upgrade/*.zip" > /dev/null || exit 9
     cp "${SUITECRM_SEED_DIR}/VERSION" VERSION

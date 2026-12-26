@@ -3,6 +3,52 @@
 # mask_values scrubs the role's names out of psql errors, so existence comes from the shared catalog or the dedicated volume, and a stopped dedicated database fails its own assert instead of a masked psql error.
 # The host marker outranks the store: a marked host that goes back to a 0.16 store (rollback, old backup) passes unless the marker is removed first.
 
+- name: "🛡️ Stop before a newer PostgreSQL replaces the dedicated store database"
+  when: not (STALWART_DATABASE_SHARED | bool)
+  block:
+    - name: "🔍 Read where the dedicated store database keeps its clusters"
+      ansible.builtin.command:
+        argv:
+          - container
+          - volume
+          - inspect
+          - --format
+          - "{{ '{{' }} .Mountpoint {{ '}}' }}"
+          - "{{ lookup('database', application_id, 'volume') }}"
+      register: stalwart_store_mountpoint
+      changed_when: false
+      failed_when:
+        - stalwart_store_mountpoint.rc != 0
+        - not (stalwart_store_mountpoint.stderr | lower is search('no such volume|volume .* not found'))
+
+    - name: "🔍 Find the PostgreSQL major that wrote the dedicated store database"
+      ansible.builtin.script:
+        cmd: >-
+          {{ lookup('path_absolute', 'roles/svc-db-postgres/files/python/cluster.py') }} detect
+          --root {{ stalwart_store_mountpoint.stdout | trim | quote }}
+          --target {{ lookup('database', application_id, 'version') | regex_search('^[0-9]+') | quote }}
+      register: stalwart_store_cluster
+      changed_when: false
+      when: stalwart_store_mountpoint.rc == 0
+
+    - name: "✅ Ensure PostgreSQL opens the dedicated store database"
+      ansible.builtin.fail:
+        msg: >-
+          The dedicated store database of Stalwart in volume '{{ lookup('database', application_id, 'volume') }}'
+          was written by PostgreSQL {{ (stalwart_store_cluster.stdout | from_json).major }}, and this deploy pins
+          PostgreSQL {{ lookup('database', application_id, 'version') }}, whose image refuses to start on it.
+          The deploy stops before it replaces Stalwart's containers, so mail keeps running as it was; services
+          deployed earlier in this run are already updated.
+          {% if (stalwart_store_cluster.stdout | from_json).major | int >= 18 %}To keep the data where it is, set
+          applications.{{ application_id }}.services.postgres.version to
+          "{{ (stalwart_store_cluster.stdout | from_json).major }}" in the inventory, then deploy again.
+          {% else %}Do not pin a PostgreSQL before 18: it reads another directory of the volume and starts empty.
+          {% endif %}To move to the newer PostgreSQL, follow "PostgreSQL major of a dedicated database" in
+          roles/web-app-stalwart/README.md.
+      when:
+        - stalwart_store_cluster is not skipped
+        - (stalwart_store_cluster.stdout | from_json).state == 'upgrade'
+
 - name: "🔍 Find the 1.x store marker of this host"
   ansible.builtin.stat:
     path: "{{ STALWART_STORE_MARKER_FILE }}"

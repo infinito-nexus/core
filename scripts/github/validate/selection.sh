@@ -9,6 +9,7 @@
 #   INPUT_MODE        deploy modes the run draws from
 #   INPUT_NETWORK     network axis of the run
 #   INPUT_VPN         WireGuard mesh axis of the run
+#   INPUT_MIGRATION   migration axis of the run
 #   INPUT_DISTROS     distro pool of the run ('' = every declared distro)
 #   INPUT_FILESYSTEM  filesystem pool of the run ('' = every declared kind)
 #   INPUT_ARCHITECTURES  architecture pool of the run ('' = amd64 and arm64)
@@ -29,6 +30,7 @@ source scripts/meta/env/load.sh
 	--modes "${INPUT_MODE:-auto}" \
 	--network "${INPUT_NETWORK:-auto}" \
 	--vpn "${INPUT_VPN:-auto}" \
+	--migration "${INPUT_MIGRATION:-auto}" \
 	--distros "${INPUT_DISTROS:-}" \
 	--filesystem "${INPUT_FILESYSTEM:-}" \
 	--architectures "${INPUT_ARCHITECTURES:-}" \

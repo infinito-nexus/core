@@ -1,6 +1,9 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛡️ Check that the installed GitLab may be replaced"
+  include_tasks: utils/background_migrations.yml
+
 - name: "📂 Include setup for domain '{{ lookup('domain', application_id) }}'"
   include_role:
     name: svc-stack

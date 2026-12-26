@@ -24,10 +24,32 @@
   include_tasks: "{{ role_path }}/tasks/03_install.yml"
   when: >-
     (mediawiki_extensions_refresh is changed) or
+    ('UPDATE_PENDING:' in mediawiki_extensions_refresh.stdout) or
     (_role_templates_render.changed | default(false)) or
     (_install_results.changed | default(false)) or
     (_ext_composer.changed | default(false)) or
     (_vendor.changed | default(false))
+
+- name: "🏷️ Record the version whose database update succeeded"
+  ansible.builtin.command:
+    argv:
+      - container
+      - run
+      - --rm
+      - --user
+      - "0:0"
+      - --mount
+      - "type=volume,src={{ MEDIAWIKI_VOLUME_EXTENSIONS }},dst={{ MEDIAWIKI_EXTENSIONS_SEED_MOUNT }}"
+      - --entrypoint
+      - cp
+      - "{{ MEDIAWIKI_CUSTOM_IMAGE_REF }}"
+      - "{{ [MEDIAWIKI_EXTENSIONS_SEED_MOUNT, MEDIAWIKI_EXTENSIONS_VERSION_MARKER] | path_join }}"
+      - "{{ [MEDIAWIKI_EXTENSIONS_SEED_MOUNT, MEDIAWIKI_EXTENSIONS_UPDATED_MARKER] | path_join }}"
+  environment:
+    CA_CONTAINER_ENABLED: "0"
+  delegate_to: "{{ MEDIAWIKI_HOST_NODE }}"
+  changed_when: true
+  when: "'UPDATE_PENDING:' in mediawiki_extensions_refresh.stdout"
 
 - name: "🧩 Run the integration hook of every enabled addon"
   include_tasks: "{{ [role_path, 'tasks/addons', mediawiki_addon.key ~ '.yml'] | path_join }}"

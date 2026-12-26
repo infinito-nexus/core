@@ -111,6 +111,19 @@
                                                       LDAP.DN.OU.USERS) }}
   throttle: 1
 
+- name: 🪪 Give every user entry still named by its inventory key its full name
+  ldap_entries:
+    server_uri: "{{ OPENLDAP_SERVER_URI }}"
+    bind_dn: "{{ OPENLDAP_BIND_DN }}"
+    bind_pw: "{{ OPENLDAP_BIND_PW }}"
+    state: exact
+    entries: >-
+      {{ OPENLDAP_USERS | openldap_user_name_entries(openldap_users_named.results,
+                                                     LDAP.USER.ATTRIBUTES.ID,
+                                                     LDAP.DN.OU.USERS,
+                                                     LDAP.USER.ATTRIBUTES.FULLNAME) }}
+  throttle: 1
+
 - name: 🔧 Set LDAP user passwords (per-user update policy)
   ldap_passwords:
     server_uri: "{{ OPENLDAP_SERVER_URI }}"

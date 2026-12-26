@@ -51,3 +51,10 @@
 
 - name: "🎨 PEERTUBE | Converge the corporate logos"
   include_tasks: 04_design.yml
+
+- name: "🗄️ PEERTUBE | Align the stored video files with the privacy of their videos"
+  include_tasks: 06_object_access.yml
+  when:
+    - lookup('objstore', application_id, 'enabled') | bool
+    - lookup('objstore', application_id, 'public') | bool
+    - lookup('objstore', application_id, 'object_acl') | bool

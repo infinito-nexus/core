@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING, Any
 from ansible.errors import AnsibleFilterError
 
 from utils.preflight.host import disk_usage_errors
+from utils.preflight.networks import attached_strangers
+from utils.preflight.ownership import parse_labelled
 from utils.preflight.ports import (
     containerised_pids,
     parse_listeners,
@@ -84,10 +86,38 @@ def preflight_port_conflicts(
     )
 
 
+def _network_members(
+    probes: Sequence[Mapping[str, Any]],
+) -> list[tuple[Mapping[str, Any], list[tuple[str, str, str]]]]:
+    try:
+        return [
+            (probe["item"], parse_labelled(str(probe["stdout"]))) for probe in probes
+        ]
+    except (KeyError, TypeError, ValueError) as exc:
+        raise AnsibleFilterError(f"unparsable network member probe: {exc}") from exc
+
+
+def preflight_network_strangers(probes: Sequence[Mapping[str, Any]]) -> list[str]:
+    """Every container that keeps a drifted network from being recreated.
+
+    Args:
+        probes: the ``results`` of ``container ps --all --filter network=<name>``
+            in the ``<names>\\t<compose project>\\t<stack namespace>`` format,
+            looped over the ``recreatable`` entries of
+            ``lookup('network_ownership', ...)``, each with that entry as ``item``.
+    """
+    return [
+        error
+        for network, members in _network_members(probes)
+        for error in attached_strangers(network["name"], network["owners"], members)
+    ]
+
+
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
             "preflight_disk_usage": preflight_disk_usage,
+            "preflight_network_strangers": preflight_network_strangers,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
         }

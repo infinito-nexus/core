@@ -78,6 +78,8 @@ snipe-it:
       http: 80
   proxy:
     service_key: snipe-it
+  upgrade:
+    profile_loss_confirmed: false # Set true once the directory holds the profile values Snipe-IT holds
   ldap:
     is_ad: 0
     ldap_pw_sync: 0

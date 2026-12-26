@@ -17,6 +17,13 @@ webmail_data:
   mounts:
     - service: webmail
       target: /var/www/html
+webmail_db:
+  type: volume
+  name: stalwart_webmail_db
+  nfs: false
+  mounts:
+    - service: webmail
+      target: /var/roundcube/db
 clamav_data:
   type: volume
   name: stalwart_clamav_data

@@ -7,7 +7,8 @@
       - "{{ lookup('file', 'install/or_update.sh') }}"
       - or_update.sh
       - "{{ MEDIAWIKI_NETWORK_DATABASE }}"
-      - "{{ lookup('database', application_id, 'version') | default('latest') }}"
+      - "{{ lookup('database', application_id, 'image') }}"
+      - "{{ lookup('database', application_id, 'version') }}"
       - "{{ lookup('database', application_id, 'host') }}"
       - "{{ lookup('database', application_id, 'port') }}"
       - "{{ lookup('database', application_id, 'username') }}"

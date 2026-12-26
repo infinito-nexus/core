@@ -26,6 +26,7 @@ from pathlib import Path
 
 PG_CONTROL = Path("global") / "pg_control"
 PG_CONTROL_RETIRED = Path("global") / "pg_control.old"
+CLUSTER_DIRS = ("base", "global")
 NESTED_DIRS = ("data", "pgdata")
 ROOT_FOREIGN = (*NESTED_DIRS, "lost+found")
 
@@ -106,6 +107,48 @@ def scan(root: Path) -> list[dict]:
     return clusters
 
 
+def replaced_dirs(source: dict) -> set[str]:
+    """List the directories only a cluster older than the source can be in.
+
+    Args:
+        source: The cluster in use, as scan() returns it.
+
+    Returns:
+        The <major>/docker directory of every lower major and, when the source
+        is in such a directory itself, the volume root and the legacy PGDATA
+        directories, which the images before that layout used.
+    """
+    lower = {target_dir(major) for major in range(source["major"])}
+    if source["dir"] != target_dir(source["major"]):
+        return lower
+    return {"", *NESTED_DIRS, *lower}
+
+
+def refuse_partial_clusters(root: Path, known: set[str]) -> None:
+    """Stop when a directory holds only a part of a cluster.
+
+    Args:
+        root: The volume root.
+        known: The directories to pass over: those of the complete clusters,
+            those of clusters an upgrade replaced, and the PGDATA of the
+            target, which the image judges itself.
+
+    Raises:
+        VolumeError: A directory has a base or a global directory but not the
+            files scan() recognises a cluster by.
+    """
+    for rel in candidate_dirs(root):
+        if rel in known:
+            continue
+        if any((root / rel / name).is_dir() for name in CLUSTER_DIRS):
+            raise VolumeError(
+                f"{root / rel} holds only a part of a PostgreSQL cluster, as a move to "
+                "another disk leaves it that did not finish; going on would start with "
+                "empty databases. Bring the moved files back or restore the volume from "
+                "the backup, then deploy again"
+            )
+
+
 def detect(root: Path, target: int) -> dict:
     """Decide what the deploy has to do with the clusters in the volume.
 
@@ -121,7 +164,8 @@ def detect(root: Path, target: int) -> dict:
 
     Raises:
         VolumeError: The volume holds a newer major, a target cluster outside
-            the image's PGDATA, or an upgrade that stopped after linking.
+            the image's PGDATA, an upgrade that stopped after linking, or only
+            a part of a cluster.
     """
     clusters = scan(root)
     valid = [c for c in clusters if c["state"] == "valid"]
@@ -154,10 +198,13 @@ def detect(root: Path, target: int) -> dict:
 
     if any(c["dir"] == pgdata for c in valid):
         return {**plan, "state": "current", "ignored": [c["dir"] for c in older]}
+    known = {pgdata, *(c["dir"] for c in clusters)}
     if not older:
+        refuse_partial_clusters(root, known)
         return {**plan, "state": "fresh", "ignored": []}
 
     source = max(older, key=lambda c: c["mtime"])
+    refuse_partial_clusters(root, known | replaced_dirs(source))
     return {
         **plan,
         "state": "upgrade",

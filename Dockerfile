@@ -75,6 +75,9 @@ RUN set -euo pipefail; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_PACKAGE_INSTALL_SCRIPT:?}"; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_INTERPRETERS_INSTALL_SCRIPT:?}"
 
+COPY scripts/tests/deploy/utils/compat.sh ${INFINITO_SRC_DIR}/scripts/tests/deploy/utils/compat.sh
+RUN /bin/bash "${INFINITO_SRC_DIR}/scripts/tests/deploy/utils/compat.sh" apply /
+
 COPY roles/sys-lint/meta/services.yml ${INFINITO_SRC_DIR}/roles/sys-lint/meta/services.yml
 COPY utils/cache/__init__.py ${INFINITO_SRC_DIR}/utils/cache/__init__.py
 COPY utils/cache/files.py ${INFINITO_SRC_DIR}/utils/cache/files.py

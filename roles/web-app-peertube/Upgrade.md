@@ -7,6 +7,7 @@ Every deploy brings existing data to the pinned `services.peertube.version` with
 3. It runs every `dist/scripts/migrations/peertube-X.Y.js` of the pinned image above the release of the data, oldest first.
 4. When the `peertube_assets` volume may hold the client of another release, it empties the volume and recreates the container, so Docker seeds the volume from the pinned image.
 5. It records the pinned release in `peertube.release`.
+6. When the videos lie in the object store, it compares what an unsigned request can read with the privacy of each video and corrects the files that differ. A second deploy finds nothing to correct. A video that is uploaded as private and published later plays for everybody after the next deploy.
 
 Data written by a newer release than the pinned one stops the deploy.
 A pin missing from `LAST_MIGRATION_VERSIONS` fails the unit tests and the deploy. Add the `LAST_MIGRATION_VERSION` of the new release from `server/core/initializers/constants.ts` of its tag.

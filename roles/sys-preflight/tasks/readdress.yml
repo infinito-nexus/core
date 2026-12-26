@@ -1,0 +1,31 @@
+---
+# include-gated: when: preflight_network_ownership.recreatable
+- name: "🔍 List every container of the projects whose network is re-addressed"
+  ansible.builtin.command:
+    argv:
+      - container
+      - ps
+      - --all
+      - --quiet
+      - --no-trunc
+      - --filter
+      - "label=com.docker.compose.project={{ item }}"
+  loop: "{{ preflight_network_ownership.recreatable | map(attribute='owners') | flatten | unique }}"
+  register: preflight_readdress_probe
+  changed_when: false
+
+- name: "♻️ Stop and remove these containers; the deploy starts each project anew"
+  ansible.builtin.command:
+    argv: "{{ ['container'] + item + preflight_readdress_containers }}"
+  loop:
+    - [stop, --time, "600"]
+    - [rm]
+  vars:
+    preflight_readdress_containers: "{{ preflight_readdress_probe.results | map(attribute='stdout_lines') | flatten | unique }}"
+  when: preflight_readdress_containers | length > 0
+  changed_when: true
+
+- name: "♻️ Remove each drifted own network; the deploy recreates it on its subnet"
+  ansible.builtin.command:
+    argv: "{{ ['container', 'network', 'rm'] + (preflight_network_ownership.recreatable | map(attribute='name') | list) }}"
+  changed_when: true

@@ -3,6 +3,19 @@
   set_fact:
     compose_repository_path: "{{ [ lookup('container', application_id, 'directories.services'), 'repository/' ] | path_join }}"
 
+- name: "🔀 Put an existing '{{ application_id }}' clone back on a branch"
+  ansible.builtin.command:
+    argv:
+      - git
+      - -C
+      - "{{ compose_repository_path }}"
+      - checkout
+      - -B
+      - deployed
+    removes: "{{ [compose_repository_path, '.git', 'HEAD'] | path_join }}"
+  changed_when: false
+  become: true
+
 - name: ⬇️ Pull docker repository
   git:
     repo: "{{ compose_repository_url }}"

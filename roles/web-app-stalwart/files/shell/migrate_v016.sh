@@ -68,15 +68,9 @@ running_image_id() {
   container inspect --type container --format '{{.Image}}' "$STALWART_ADDRESS"
 }
 
-required_image() {
-  local current
-  current="$(running_image)"
-  echo "${current%:*}:${SOURCE_SERIES}"
-}
-
 pull_required_image_id() {
-  container pull -q "$(required_image)" > /dev/null
-  container image inspect --format '{{.Id}}' "$(required_image)"
+  container pull -q "$SOURCE_IMAGE" > /dev/null
+  container image inspect --format '{{.Id}}' "$SOURCE_IMAGE"
 }
 
 wait_healthy() {
@@ -107,25 +101,24 @@ phase_tool() {
 
 phase_upgrade() {
   phase_tool
-  local current required required_id
+  local current required_id
   current="$(running_image)"
   [[ "${current##*:}" == "${SOURCE_SERIES}."* || "${current##*:}" == "${SOURCE_SERIES}" ]] \
     || die "Stalwart runs ${current}, outside the ${SOURCE_SERIES} series that ${IMAGE} migrates"
-  required="$(required_image)"
   required_id="$(pull_required_image_id)"
   if [ "$(running_image_id)" = "$required_id" ]; then
     echo "upgrade: ${current} already is the last ${SOURCE_SERIES} release"
     return 0
   fi
   if [ "$DEPLOYMENT_MODE" = "swarm" ]; then
-    container service update --image "$required" "${STALWART_SERVICE:?}"
+    container service update --image "$SOURCE_IMAGE" "${STALWART_SERVICE:?}"
   else
-    printf 'services:\n  %s:\n    image: "%s"\n' "$COMPOSE_SERVICE" "$required" > "$UPGRADE_OVERRIDE"
+    printf 'services:\n  %s:\n    image: "%s"\n' "$COMPOSE_SERVICE" "$SOURCE_IMAGE" > "$UPGRADE_OVERRIDE"
     compose --chdir "$STACK_DIR" -f "$UPGRADE_OVERRIDE" up -d "$COMPOSE_SERVICE"
   fi
   wait_healthy
-  [ "$(running_image_id)" = "$required_id" ] || die "Stalwart still runs ${current} after the upgrade to ${required}"
-  echo "upgrade: ${current} -> ${required}"
+  [ "$(running_image_id)" = "$required_id" ] || die "Stalwart still runs ${current} after the upgrade to ${SOURCE_IMAGE}"
+  echo "upgrade: ${current} -> ${SOURCE_IMAGE}"
 }
 
 phase_check() {
@@ -134,7 +127,7 @@ phase_check() {
   current="$(running_image)"
   required_id="$(pull_required_image_id)"
   [ "$(running_image_id)" = "$required_id" ] \
-    || die "Stalwart runs ${current}, not the last ${SOURCE_SERIES} release $(required_image); run the upgrade phase first"
+    || die "Stalwart runs ${current}, not the last ${SOURCE_SERIES} release ${SOURCE_IMAGE}; run the upgrade phase first"
   # shellcheck disable=SC2016
   networks="$(container inspect --type container --format '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$STALWART_ADDRESS")"
   [[ " ${networks} " == *" ${NETWORK} "* ]] \

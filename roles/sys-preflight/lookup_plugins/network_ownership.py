@@ -1,5 +1,5 @@
 """Lookup ``network_ownership``: the docker networks of a host that do not
-belong to their entity.
+belong to their entity, and the own networks the pre-flight recreates.
 
     {{ lookup('network_ownership', probe, group_names) }}
 
@@ -8,10 +8,14 @@ Args:
     group_names: every group of the host, after the swarm auto-placement.
 
 Returns:
-    The messages of :func:`utils.preflight.networks.ownership_errors` for
-    every role the deploy may run on the host
+    ``{"errors": [...], "recreatable": [{"name": ..., "owners": [...]}]}``
+    over every role the deploy may run on the host
     (:func:`utils.roles.invocations.deploy_closure`) that declares
-    ``networks.local.subnet``.
+    ``networks.local.subnet``: ``recreatable`` lists those of
+    :func:`utils.preflight.networks.recreatable_networks` whose every
+    declaring role this deploy runs, which a whitelist narrows to its
+    ``application_closure``, and ``errors`` holds the messages of
+    :func:`utils.preflight.networks.ownership_errors` for every other network.
 """
 
 from __future__ import annotations
@@ -24,7 +28,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils import PROJECT_ROOT
-from utils.preflight.networks import ownership_errors
+from utils.preflight.networks import ownership_errors, recreatable_networks
 from utils.roles.entity.name import entity_name
 from utils.roles.invocations import deploy_closure
 from utils.roles.validation.invokable import types_from_group_names
@@ -33,12 +37,50 @@ _SUBNET_PATH = "networks.local.subnet"
 
 
 class LookupModule(LookupBase):
+    def _lookup(self, name: str, terms: list[Any], variables: dict[str, Any]) -> Any:
+        plugin = lookup_loader.get(
+            name, loader=self._loader, templar=getattr(self, "_templar", None)
+        )
+        return plugin.run(terms, variables=variables)[0]
+
+    def _declared(
+        self, roles: set[str], variables: dict[str, Any]
+    ) -> dict[str, list[tuple[str, str]]]:
+        """Args:
+            roles: every role the deploy may run on the host.
+            variables: the variables of the host.
+
+        Returns:
+            Per network name, each role that declares it with its subnet.
+        """
+        declared: dict[str, list[tuple[str, str]]] = {}
+        for role in sorted(roles):
+            subnet = self._lookup("config", [role, _SUBNET_PATH, ""], variables)
+            if subnet and str(subnet).strip():
+                declared.setdefault(entity_name(role), []).append(
+                    (role, str(subnet).strip())
+                )
+        return declared
+
+    def _rebuilt(self, roles: set[str], variables: dict[str, Any]) -> set[str]:
+        """Args:
+            roles: every role the deploy may run on the host.
+            variables: the variables of the host.
+
+        Returns:
+            The roles among them that this deploy runs.
+        """
+        whitelist = self._lookup("deployment", [], variables)["whitelist"]
+        if not whitelist:
+            return set(roles)
+        return roles & set(self._lookup("application_closure", [whitelist], variables))
+
     def run(
         self,
         terms: list[Any] | None,
         variables: dict[str, Any] | None = None,
         **kwargs: Any,
-    ) -> list[list[str]]:
+    ) -> list[dict[str, Any]]:
         if not terms or len(terms) != 2:
             raise AnsibleError(
                 "lookup('network_ownership', probe, group_names) expects exactly 2 terms"
@@ -53,14 +95,9 @@ class LookupModule(LookupBase):
 
         groups = [str(group) for group in group_names]
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
-        templar = getattr(self, "_templar", None)
-        applications = lookup_loader.get(
-            "applications", loader=self._loader, templar=templar
-        ).run([], variables=vars_)[0]
-        config = lookup_loader.get("config", loader=self._loader, templar=templar)
         try:
             roles = deploy_closure(
-                applications,
+                self._lookup("applications", [], vars_),
                 groups,
                 project_root=PROJECT_ROOT,
                 host_types=types_from_group_names(groups),
@@ -69,11 +106,24 @@ class LookupModule(LookupBase):
         except (TypeError, ValueError) as exc:
             raise AnsibleError(f"network_ownership: {exc}") from exc
 
-        declared: dict[str, list[tuple[str, str]]] = {}
-        for role in sorted(roles):
-            subnet = str(
-                config.run([role, _SUBNET_PATH, ""], variables=vars_)[0] or ""
-            ).strip()
-            if subnet:
-                declared.setdefault(entity_name(role), []).append((role, subnet))
-        return [ownership_errors(networks, declared)]
+        declared = self._declared(roles, vars_)
+        rebuilt = self._rebuilt(roles, vars_)
+        recreatable = {
+            name: owners
+            for name, owners in recreatable_networks(networks, declared).items()
+            if rebuilt.issuperset(role for role, _ in declared[name])
+        }
+        kept = [
+            network
+            for network in networks
+            if str(network.get("Name", "")) not in recreatable
+        ]
+        return [
+            {
+                "errors": ownership_errors(kept, declared),
+                "recreatable": [
+                    {"name": name, "owners": owners}
+                    for name, owners in sorted(recreatable.items())
+                ],
+            }
+        ]
