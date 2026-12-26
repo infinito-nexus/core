@@ -224,9 +224,8 @@ def main(arguments: list[str]) -> int:
             good, report = verdict(sys.stdin, account, run)
             print("\n".join(report))
             return 0 if good else 1
-        case _:
-            print(__doc__, file=sys.stderr)
-            return 2
+    print(__doc__, file=sys.stderr)
+    return 2
 
 
 if __name__ == "__main__":

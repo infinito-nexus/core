@@ -369,9 +369,6 @@ class _RefusingFlags:
     def __setattr__(self, name, value):
         raise RuntimeError("wrong-secret")
 
-    def __getattr__(self, name):
-        raise RuntimeError("wrong-secret")
-
 
 class TestABrokenLogStopsNoSignIn(_SignInCase):
     def _report(self, function, *args) -> str:

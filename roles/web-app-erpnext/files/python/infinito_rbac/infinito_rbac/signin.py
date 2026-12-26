@@ -53,6 +53,7 @@ def log_only(hook):
                     f"in {place.name}, line {place.lineno}",
                     file=sys.stderr,
                 )
+            return None
 
     return guarded
 
