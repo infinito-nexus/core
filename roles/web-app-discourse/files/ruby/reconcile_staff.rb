@@ -1,9 +1,13 @@
 require "json"
 
 def rbac_member_matcher(members)
-  usernames = members.map { |member| User.normalize_username(member.fetch("username")) }.compact
+  usernames = SiteSetting.openid_connect_enabled ? [] : members.map { |member| User.normalize_username(member.fetch("username")) }.compact
   emails = members.map { |member| member.fetch("email").to_s.strip.downcase }.reject(&:empty?)
-  ->(user) { usernames.include?(user.username_lower) || emails.include?(user.email.to_s.strip.downcase) }
+  lambda do |user|
+    next false if user.staged || !user.active
+
+    usernames.include?(user.username_lower) || emails.include?(user.email.to_s.strip.downcase)
+  end
 end
 
 administrators = rbac_member_matcher(JSON.parse(ENV.fetch("DISCOURSE_RBAC_ADMINISTRATORS")))

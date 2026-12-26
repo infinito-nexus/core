@@ -1,7 +1,3 @@
-# nocheck: mirrored-unit-test - a Rails initializer that subscribes to Decidim's
-# omniauth notifications and writes through Decidim::User; it only runs inside the
-# booted Decidim app
-#
 # Env:
 #   OIDC_ENABLED: "true" activates the subscription.
 #   OIDC_GROUPS_CLAIM: name of the groups claim in the userinfo response.
@@ -10,16 +6,28 @@
 #   DECIDIM_BOOTSTRAP_ADMIN_EMAIL: email of the account the deploy converges itself.
 
 if ENV["OIDC_ENABLED"].to_s == "true"
+  class InfinitoSignIn < ActiveSupport::CurrentAttributes
+    attribute :claims
+  end
+
+  Rails.application.config.to_prepare do
+    Decidim::Devise::OmniauthRegistrationsController.before_action do
+      answer = request.env["omniauth.auth"]
+      InfinitoSignIn.claims = answer && (answer.deep_symbolize_keys.dig(:extra, :raw_info) || {})
+    end
+  end
+
   Rails.application.config.after_initialize do
     infinito_rbac = proc do |*args|
+      next if InfinitoSignIn.claims.nil?
+
       data = args.last.to_h.deep_symbolize_keys
       user = Decidim::User.find_by(id: data[:user_id])
       next if user.nil?
       next if user.email.to_s.casecmp?(ENV.fetch("DECIDIM_BOOTSTRAP_ADMIN_EMAIL"))
       next unless user.identities.exists?(provider: data[:provider].to_s)
 
-      raw_info = data.dig(:raw_data, :extra, :raw_info) || {}
-      groups = Array(raw_info[ENV.fetch("OIDC_GROUPS_CLAIM").to_sym]).map(&:to_s)
+      groups = Array(InfinitoSignIn.claims[ENV.fetch("OIDC_GROUPS_CLAIM").to_sym]).map(&:to_s)
 
       roles = Array(user.roles) - ["user_manager"]
       roles += ["user_manager"] if groups.include?(ENV.fetch("OIDC_USER_MANAGER_GROUP"))

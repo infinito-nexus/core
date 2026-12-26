@@ -86,18 +86,18 @@ class PixelfedRbacPlanTests(unittest.TestCase):
     def setUp(self):
         self.plan = load_module().plan
 
-    def test_a_member_matched_by_username_is_promoted(self):
-        result = self.plan([account(1, "Alice")], [], [member("alice", email="")], [])
-        self.assertEqual([user["username"] for user in result["promote"]], ["Alice"])
-
-    def test_a_member_matched_by_email_is_promoted(self):
+    def test_an_account_that_only_carries_a_members_name_or_address_stays_out(self):
         result = self.plan(
-            [account(1, "a.smith", email="Alice@Example.org")],
-            [],
+            [
+                account(1, "alice", email="other@example.org"),
+                account(2, "a.smith", is_admin=1, email="alice@example.org"),
+            ],
+            [{"user_id": 2, "oidc_id": "mallory"}],
             [member("alice")],
             [],
         )
-        self.assertEqual([user["username"] for user in result["promote"]], ["a.smith"])
+        self.assertEqual(result["promote"], [])
+        self.assertEqual([user["username"] for user in result["demote"]], ["a.smith"])
 
     def test_a_member_matched_by_its_oidc_mapping_is_promoted(self):
         result = self.plan(
@@ -133,7 +133,7 @@ class PixelfedRbacPlanTests(unittest.TestCase):
     def test_a_converged_account_is_left_alone(self):
         result = self.plan(
             [account(1, "alice", is_admin=1), account(2, "biber")],
-            [],
+            [{"user_id": 1, "oidc_id": "alice"}],
             [member("alice")],
             [],
         )
@@ -158,7 +158,7 @@ class PixelfedRbacSyncTests(unittest.TestCase):
                 account(5, "mallory", is_admin=1),
                 account(6, "biber"),
             ],
-            [],
+            [{"user_id": 4, "oidc_id": "alice"}],
         )
         output = self.run_main(fake, [member("alice")])
 
@@ -173,7 +173,10 @@ class PixelfedRbacSyncTests(unittest.TestCase):
         )
 
     def test_member_values_never_reach_the_sql_text(self):
-        fake = FakeMariadb([account(4, "alice'); DROP TABLE users; --")], [])
+        fake = FakeMariadb(
+            [account(4, "alice'); DROP TABLE users; --")],
+            [{"user_id": 4, "oidc_id": "alice'); DROP TABLE users; --"}],
+        )
         self.run_main(fake, [member("alice'); DROP TABLE users; --")])
 
         self.assertNotIn("DROP", fake.calls[2][1])
@@ -182,14 +185,19 @@ class PixelfedRbacSyncTests(unittest.TestCase):
         )
 
     def test_the_password_travels_by_name_only(self):
-        fake = FakeMariadb([account(4, "alice", is_admin=1)], [])
+        fake = FakeMariadb(
+            [account(4, "alice", is_admin=1)], [{"user_id": 4, "oidc_id": "alice"}]
+        )
         self.run_main(fake, [member("alice")])
 
         for argv, _ in fake.calls:
             self.assertNotIn("secret", argv)
 
     def test_a_converged_site_writes_nothing_and_says_so(self):
-        fake = FakeMariadb([account(4, "alice", is_admin=1), account(6, "biber")], [])
+        fake = FakeMariadb(
+            [account(4, "alice", is_admin=1), account(6, "biber")],
+            [{"user_id": 4, "oidc_id": "alice"}],
+        )
         output = self.run_main(fake, [member("alice")])
 
         self.assertEqual(output, ["UNCHANGED"])
