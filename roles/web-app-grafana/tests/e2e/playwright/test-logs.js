@@ -86,6 +86,28 @@ test("rbac: a member of auditor reads logs and cannot change datasources, dashbo
   });
 });
 
+test("administrator: no copy of the log dashboard can be handed outside", async ({ browser }) => {
+  skipUnlessServiceEnabled("sso");
+  skipUnlessServiceEnabled("loki");
+  test.setTimeout(resolveTimeout(180_000)); // slowest step: the sign-in through Keycloak
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true });
+  try {
+    const page = await ctx.newPage();
+    await shared.loginViaOidc(page, shared.env.adminUsername, shared.env.adminPassword);
+
+    const sharing = await shared.grafanaApi(page, "GET", "/api/snapshot/shared-options");
+    expect(sharing.status(), `Grafana MUST name its snapshot options: ${await sharing.text()}`).toBe(200);
+    expect((await sharing.json()).externalEnabled, "Grafana MUST NOT offer a snapshot at an external service").toBe(false);
+
+    const dashboard = await shared.grafanaApi(page, "GET", "/api/dashboards/uid/infinito-logs");
+    expect(dashboard.status(), "the log dashboard MUST exist, or the next refusal proves nothing").toBe(200);
+    const link = await shared.grafanaApi(page, "POST", "/api/dashboards/uid/infinito-logs/public-dashboards", { isEnabled: true });
+    expect(link.status(), `Grafana MUST NOT open a dashboard without a sign-in: ${await link.text()}`).toBe(404);
+  } finally {
+    await ctx.close().catch(() => {});
+  }
+});
+
 test("administrator: the Prometheus datasource is provisioned beside Loki", async ({ browser }) => {
   skipUnlessServiceEnabled("sso");
   skipUnlessServiceEnabled("prometheus");

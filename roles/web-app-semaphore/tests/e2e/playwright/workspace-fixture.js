@@ -1523,7 +1523,6 @@ const GENERATORS = {
   rsa_pem_2048: () =>
     crypto.generateKeyPairSync("rsa", { modulusLength: 2048, publicExponent: 65537 }).privateKey.export({ type: "pkcs1", format: "pem" }),
   ssh_ed25519: () => throwawaySshKey().privateKey,
-  undefined: () => "undefined",
 };
 
 /**

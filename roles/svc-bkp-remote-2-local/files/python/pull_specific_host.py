@@ -5,171 +5,189 @@ Every network operation is bounded (ssh ConnectTimeout/ServerAlive, rsync
 --timeout): the systemd unit is Type=oneshot and would otherwise inherit the
 24h default start timeout, so a stalled provider must fail fast instead of
 eating the whole job budget.
+
+The provider is not trusted: every name it answers with is matched against a
+pattern before it becomes a path, and no command passes through a shell here.
 """
 
 import argparse
-import os
+import glob
+import re
+import shlex
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-SSH_OPTS = (
-    "-o BatchMode=yes -o ConnectTimeout=30 "
-    "-o ServerAliveInterval=15 -o ServerAliveCountMax=4"
+SSH = (
+    "ssh",
+    "-o",
+    "BatchMode=yes",
+    "-o",
+    "ConnectTimeout=30",
+    "-o",
+    "ServerAliveInterval=15",
+    "-o",
+    "ServerAliveCountMax=4",
 )
+MACHINE_ID = re.compile(r"[0-9a-f]{64}")
+ENTRY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+MAX_ATTEMPTS = 12
+RETRY_DELAY_SECONDS = 300
 
 
-def run_command(
-    command: str,
-    capture_output: bool = True,
-    check: bool = True,
-    shell: bool = True,
-) -> str:
+def ask_provider(remote_host: str, command: str) -> str:
     """
-    Run a shell command and return its stdout as a string.
+    Args:
+        remote_host: ``user@host`` of the provider.
+        command: the command line, spelled exactly as the provider's
+            forced-command wrapper whitelists it.
 
-    Default behavior: FAIL (raise) when the command returns a non-zero exit code.
-    Use check=False only for optional commands.
+    Returns:
+        The provider's stdout without surrounding whitespace.
+
+    Raises:
+        subprocess.CalledProcessError: the command exited non-zero.
     """
     try:
         result = subprocess.run(
-            command,
-            capture_output=capture_output,
-            shell=shell,
+            [*SSH, remote_host, command],
+            capture_output=True,
             text=True,
-            check=check,
+            check=True,
         )
-        return (result.stdout or "").strip()
-    except subprocess.CalledProcessError as e:
-        print(f"Command failed (exit {e.returncode}): {command}", file=sys.stderr)
-        if e.stdout:
-            print(e.stdout, file=sys.stderr)
-        if e.stderr:
-            print(e.stderr, file=sys.stderr)
+    except subprocess.CalledProcessError as error:
+        print(f"Command failed (exit {error.returncode}): {command}", file=sys.stderr)
+        print(error.stdout, error.stderr, sep="\n", file=sys.stderr)
         raise
+    return result.stdout.strip()
+
+
+def checked(pattern: re.Pattern[str], answer: str, meaning: str) -> str:
+    """
+    Args:
+        pattern: what the whole answer has to match.
+        answer: text the provider sent.
+        meaning: what the answer stands for, named in the error.
+
+    Returns:
+        The unchanged answer.
+
+    Raises:
+        RuntimeError: the answer does not match.
+    """
+    if not pattern.fullmatch(answer):
+        raise RuntimeError(f"the provider sent an invalid {meaning}: {answer!r}")
+    return answer
+
+
+def newest_remote_version(remote_host: str, type_dir: str) -> str:
+    """
+    Args:
+        remote_host: ``user@host`` of the provider.
+        type_dir: directory of one backup type, with a trailing slash.
+
+    Returns:
+        The name of the provider's newest version directory.
+
+    Raises:
+        RuntimeError: there is no version, or its path lies outside type_dir.
+    """
+    versions = ask_provider(remote_host, f"ls -d {type_dir}*").splitlines()
+    print(f"remote backup versions:   {len(versions)}")
+    if not versions:
+        raise RuntimeError(f"No remote backups found for {remote_host}:{type_dir}")
+    if not versions[-1].startswith(type_dir):
+        raise RuntimeError(f"the provider left {type_dir}: {versions[-1]!r}")
+    return checked(ENTRY_NAME, versions[-1].removeprefix(type_dir), "version name")
+
+
+def rsync_with_retries(command: list[str]) -> None:
+    """
+    Args:
+        command: the rsync argument list, repeated unchanged on every attempt.
+
+    Raises:
+        RuntimeError: the last attempt failed as well.
+    """
+    print(f"executing:                {shlex.join(command)}")
+    exit_code = 0
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        exit_code = subprocess.run(command, check=False).returncode
+        if exit_code == 0:
+            return
+        print(
+            f"rsync exit {exit_code} on attempt {attempt}/{MAX_ATTEMPTS}",
+            file=sys.stderr,
+        )
+        if attempt < MAX_ATTEMPTS:
+            time.sleep(RETRY_DELAY_SECONDS)
+    raise RuntimeError(f"rsync exit {exit_code} after {MAX_ATTEMPTS} attempts")
+
+
+def pull_type(remote_host: str, type_dir: str) -> None:
+    """
+    Args:
+        remote_host: ``user@host`` of the provider.
+        type_dir: directory of one backup type, the same path on both sides,
+            with a trailing slash.
+    """
+    previous = max(glob.glob("*", root_dir=type_dir), default="")
+    print(f"last local backup:        {previous}")
+
+    newest = newest_remote_version(remote_host, type_dir)
+    print(f"last remote backup:       {newest}")
+
+    destination = f"{type_dir}{newest}"
+    Path(destination).mkdir(parents=True, exist_ok=True)
+
+    rsync_with_retries(
+        [
+            "rsync",
+            "-aHAX",
+            "--partial",
+            "--info=stats2",
+            "--numeric-ids",
+            "--delete",
+            "--delete-excluded",
+            "--timeout=300",
+            "-e",
+            shlex.join(SSH),
+            "--rsync-path=sudo rsync",
+            *([f"--link-dest={type_dir}{previous}"] if previous else []),
+            f"{remote_host}:{destination}/",
+            destination,
+        ]
+    )
 
 
 def pull_backups(hostname: str, backups_dir: str) -> None:
-    backups_dir = backups_dir.rstrip("/")
-    print(f"pulling backups from: {hostname}")
-
-    print("loading meta data...")
+    """
+    Args:
+        hostname: the provider to pull from.
+        backups_dir: backup root, the same path on both sides.
+    """
     remote_host = f"backup@{hostname}"
-    print(f"host address:         {remote_host}")
+    print(f"pulling backups from:     {remote_host}")
 
-    remote_machine_id = run_command(
-        f'ssh {SSH_OPTS} "{remote_host}" sha256sum /etc/machine-id'
-    )[:64]
-    print(f"remote machine id:    {remote_machine_id}")
+    machine_id = checked(
+        MACHINE_ID,
+        ask_provider(remote_host, "sha256sum /etc/machine-id")[:64],
+        "machine id",
+    )
+    machine_dir = f"{backups_dir.rstrip('/')}/{machine_id}/"
+    print(f"backup dir:               {machine_dir}")
 
-    general_backup_machine_dir = f"{backups_dir}/{remote_machine_id}/"
-    print(f"backup root:          {backups_dir}")
-    print(f"backup dir:           {general_backup_machine_dir}")
-
-    remote_backup_types = run_command(
-        f'ssh {SSH_OPTS} "{remote_host}" '
-        f'"find {general_backup_machine_dir} -maxdepth 1 -type d -execdir basename {{}} ;"'
+    names = ask_provider(
+        remote_host,
+        f"find {machine_dir} -maxdepth 1 -type d -execdir basename {{}} ;",
     ).splitlines()
-    print(f"backup types:          {' '.join(remote_backup_types)}")
-
-    for backup_type in remote_backup_types:
-        if backup_type == remote_machine_id:
+    for name in names:
+        if name == machine_id:
             continue
-
+        backup_type = checked(ENTRY_NAME, name, "backup type")
         print(f"backup type:              {backup_type}")
-
-        general_backup_type_dir = f"{general_backup_machine_dir}{backup_type}/"
-        general_versions_dir = general_backup_type_dir
-
-        local_previous_version_dir = ""
-        try:
-            local_previous_version_dir = run_command(
-                f"ls -d {general_versions_dir}* | tail -1",
-                check=False,
-            )
-        except subprocess.CalledProcessError:
-            local_previous_version_dir = ""
-        print(f"last local backup:      {local_previous_version_dir}")
-
-        remote_backup_versions = run_command(
-            f'ssh {SSH_OPTS} "{remote_host}" '
-            f'"ls -d {backups_dir}/{remote_machine_id}/{backup_type}/*"'
-        ).splitlines()
-        print(f"remote backup versions:   {' '.join(remote_backup_versions)}")
-
-        remote_last_backup_dir = (
-            remote_backup_versions[-1] if remote_backup_versions else ""
-        )
-        if not remote_last_backup_dir:
-            raise RuntimeError(f"No remote backups found for {hostname}:{backup_type}")
-
-        print(f"last remote backup:       {remote_last_backup_dir}")
-
-        remote_source_path = f"{remote_host}:{remote_last_backup_dir}/"
-        print(f"source path:              {remote_source_path}")
-
-        local_backup_destination_path = (
-            f"{backups_dir}/{remote_machine_id}/{backup_type}/"
-            f"{Path(remote_last_backup_dir).name}"
-        )
-        print(f"backup destination:       {local_backup_destination_path}")
-
-        print("creating local backup destination folder...")
-        Path(local_backup_destination_path).mkdir(parents=True, exist_ok=True)
-
-        rsync_command = (
-            f"rsync -aHAX --partial --info=stats2 "
-            f"--numeric-ids --delete --delete-excluded --timeout=300 "
-            f'-e "ssh {SSH_OPTS}" '
-            f'--rsync-path="sudo rsync" '
-            f'--link-dest="{local_previous_version_dir}" '
-            f'"{remote_source_path}" "{local_backup_destination_path}"'
-        )
-
-        print("starting backup...")
-        print(f"executing:                {rsync_command}")
-
-        retry_count = 0
-        max_retries = 12
-        retry_delay = 300
-        last_retry_start = 0
-        max_retry_duration = 43200
-
-        rsync_exit_code = 1
-        while retry_count < max_retries:
-            print(f"Retry attempt: {retry_count + 1}")
-
-            if retry_count > 0:
-                current_time = int(time.time())
-                last_retry_duration = current_time - last_retry_start
-                if last_retry_duration >= max_retry_duration:
-                    print(
-                        "Last retry took more than 12 hours, increasing max retries to 12."
-                    )
-                    max_retries = 12
-
-            last_retry_start = int(time.time())
-            rsync_status = os.system(rsync_command)  # noqa: S605
-            rsync_exit_code = os.waitstatus_to_exitcode(rsync_status)
-
-            if rsync_exit_code == 0:
-                break
-
-            print(
-                f"rsync exit {rsync_exit_code} on attempt "
-                f"{retry_count + 1}/{max_retries} for {hostname}:{backup_type}",
-                file=sys.stderr,
-            )
-            retry_count += 1
-            if retry_count < max_retries:
-                time.sleep(retry_delay)
-
-        if rsync_exit_code != 0:
-            raise RuntimeError(
-                f"rsync exit {rsync_exit_code} after {max_retries} attempts "
-                f"for {hostname}:{backup_type}"
-            )
+        pull_type(remote_host, f"{machine_dir}{backup_type}/")
 
 
 def main() -> None:

@@ -18,6 +18,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -33,6 +34,14 @@ WRAPPER_TEMPLATE = (
 )
 SENDER_SCRIPT = (
     PROJECT_ROOT / "roles" / "user-backup" / "files" / "shell" / "rsync_sender.sh"
+)
+PULL_SCRIPT = (
+    PROJECT_ROOT
+    / "roles"
+    / "svc-bkp-remote-2-local"
+    / "files"
+    / "python"
+    / "pull_specific_host.py"
 )
 BACKUP_TYPE = "backup-docker-to-local"
 VERSION = "20260101000000"
@@ -113,6 +122,49 @@ class TestSshWrapperRsyncE2E(unittest.TestCase):
             env=env,
             check=False,
         )
+
+    def _pull(self, pulled: Path) -> None:
+        """
+        Args:
+            pulled: the puller's backup root. The script expects one path on
+                both hosts, so the ssh stand-in maps it to the provider's.
+        """
+        ssh = self.bindir / "ssh"
+        ssh.write_text(
+            "#!/bin/sh\n"
+            'while [ "${1#-}" != "$1" ]; do shift 2; done\n'
+            "shift\n"
+            'SSH_ORIGINAL_COMMAND="$(printf \'%s\' "$*" | sed'
+            f" -e 's|{pulled}|{self.backups}|g' -e 's|/etc/machine-id|{self.mid}|')\"\n"
+            "export SSH_ORIGINAL_COMMAND\n"
+            'case "$SSH_ORIGINAL_COMMAND" in\n'
+            f'"sudo rsync "*) exec sh "{self.wrapper}" ;;\n'
+            "esac\n"
+            f"sh \"{self.wrapper}\" | sed 's|{self.backups}|{pulled}|g'\n"
+        )
+        _executable(ssh)
+        result = subprocess.run(
+            [sys.executable, str(PULL_SCRIPT), "fakehost", "--folder", str(pulled)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env={**os.environ, "PATH": f"{self.bindir}:{os.environ['PATH']}"},
+            timeout=60,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, f"{result.stdout}\n{result.stderr}")
+
+    def test_pull_script_fetches_each_new_generation_and_links_it(self) -> None:
+        pulled = self.work / "pulled"
+        self._pull(pulled)
+        first = pulled / self.hashed / BACKUP_TYPE / VERSION / "data" / "file1.txt"
+        self.assertEqual(first.read_text(), "hello-backup")  # nocheck: cache-read
+
+        next_version = "20260102000000"
+        shutil.copytree(self.version_dir, self.version_dir.parent / next_version)
+        self._pull(pulled)
+        second = pulled / self.hashed / BACKUP_TYPE / next_version / "data"
+        self.assertTrue((second / "file1.txt").samefile(first))
 
     def test_real_rsync_pull_through_wrapper(self) -> None:
         dest = self.work / "dest"

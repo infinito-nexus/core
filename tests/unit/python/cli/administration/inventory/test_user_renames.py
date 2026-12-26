@@ -1,14 +1,21 @@
-# covers: cli/administration/inventory/ruamel_io.py cli/administration/inventory/user_renames.py
+# covers: cli/administration/inventory/provision/** cli/administration/inventory/ruamel_io.py cli/administration/inventory/user_renames.py
 from __future__ import annotations
 
 import io
+import shlex
+import shutil
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from importlib import import_module
 from pathlib import Path
+from unittest.mock import DEFAULT, patch
 
 from cli.administration.inventory.ruamel_io import load_document
-from cli.administration.inventory.user_renames import migrate_user_keys
+from cli.administration.inventory.user_renames import (
+    MIGRATION_COMMAND,
+    migrate_user_keys,
+)
 
 VAULTED = (
     "users:\n"
@@ -74,6 +81,79 @@ class TestMigrateUserKeys(unittest.TestCase):
         moved, after, _ = self._migrate(text)
         self.assertEqual([], moved)
         self.assertEqual(text, after)
+
+
+class TestMigrationCommand(unittest.TestCase):
+    HOST = "server.example.org"
+    ROLE = "web-app-semaphore"
+
+    def _every_role(self, *, host: str, **_kwargs) -> dict:
+        groups = (self.ROLE, "web-app-other")
+        return {"all": {"children": {g: {"hosts": {host: {}}} for g in groups}}}
+
+    def _run(self, inventory_dir: Path, scratch: Path, vault: Path) -> None:
+        command = MIGRATION_COMMAND
+        for placeholder, value in {
+            "<inventory_dir>": inventory_dir,
+            "<scratch copy of the inventory file>": scratch,
+            "<host>": self.HOST,
+            "<vault password file>": vault,
+            "<comma-separated application ids>": self.ROLE,
+        }.items():
+            command = command.replace(placeholder, str(value))
+        words = shlex.split(command)
+        subcommand = import_module(".".join(["cli", *words[1:4], "cli"]))
+        with (
+            patch.multiple(
+                subcommand,
+                generate_dynamic_inventory=self._every_role,
+                ensure_become_password=DEFAULT,
+                generate_user_passwords=DEFAULT,
+                generate_credentials_for_roles=DEFAULT,
+                reconcile_services_disabled_from_env=DEFAULT,
+                apply_services_disabled_from_env=DEFAULT,
+                apply_network_mode_from_env=DEFAULT,
+                apply_tor_node_onion=DEFAULT,
+                apply_email_policy=DEFAULT,
+            ),
+            redirect_stdout(io.StringIO()),
+        ):
+            subcommand.main(words[4:])
+
+    def _files(self, *folders: Path) -> dict[str, str]:
+        return {
+            str(path): path.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+            for folder in folders
+            for path in folder.iterdir()
+            if path.is_file()
+        }
+
+    def test_it_moves_the_key_of_the_named_host_and_adds_nothing_else(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            inventory_dir, vault = Path(tmp) / "inventory", Path(tmp) / "vault"
+            inventory_file = inventory_dir / "servers.yml"
+            host_vars = inventory_dir / "host_vars" / f"{self.HOST}.yml"
+            host_vars.parent.mkdir(parents=True)
+            host_vars.write_text(VAULTED, encoding="utf-8")
+            vault.write_text("vault\n", encoding="utf-8")
+            inventory_file.write_text(
+                f"all: {{children: {{{self.ROLE}: {{hosts: {{{self.HOST}: {{}}}}}}}}}}\n",
+                encoding="utf-8",
+            )
+            scratch = Path(shutil.copy(inventory_file, Path(tmp) / "scratch.yml"))
+            before = self._files(inventory_dir, host_vars.parent)
+
+            self._run(inventory_dir, scratch, vault)
+
+            users = load_document(host_vars)["users"]
+            self.assertIn("breakglass-admin", users)
+            self.assertNotIn("web-app-semaphore-breakglass", users)
+            self.assertEqual(
+                [self.ROLE], list(load_document(scratch)["all"]["children"])
+            )
+            after = self._files(inventory_dir, host_vars.parent)
+            del before[str(host_vars)], after[str(host_vars)]
+            self.assertEqual(before, after)
 
 
 if __name__ == "__main__":

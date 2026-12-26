@@ -20,7 +20,7 @@ const ROTATED_KEY = Buffer.alloc(32, 9);
 
 function startPds() {
   const accounts = new Map();
-  const calls = { createAccount: 0, createAccountDelayMs: 0, adminUpdatePassword: [], invitesMinted: 0 };
+  const calls = { createAccount: 0, createAccountDelayMs: 0, createAccountFailure: null, adminUpdatePassword: [], invitesMinted: 0 };
   const reserved = new Set(["administrator", "admin"]);
   const invites = new Set();
   const server = http.createServer((req, res) => {
@@ -45,6 +45,7 @@ function startPds() {
       }
       if (url.pathname === "/xrpc/com.atproto.server.createAccount") {
         calls.createAccount += 1;
+        if (calls.createAccountFailure) return send(500, { error: "InternalServerError", message: calls.createAccountFailure });
         if (!invites.has(body.inviteCode)) return fail("InvalidInviteCode", "No invite code provided");
         const front = body.handle.slice(0, -(DOMAIN.length + 1));
         if (front.length > 18) return fail("InvalidHandle", "Handle too long");
@@ -78,6 +79,13 @@ function startPds() {
         calls.adminUpdatePassword.push(body.did);
         if (accounts.has(body.did)) accounts.get(body.did).password = body.password;
         return send(200, {});
+      }
+      if (url.pathname === "/xrpc/com.atproto.admin.getAccountInfo") {
+        if (req.headers.authorization !== admin) return send(401, { error: "AuthMissing" });
+        const did = url.searchParams.get("did");
+        const account = accounts.get(did);
+        if (!account) return fail("NotFound", "Account not found");
+        return send(200, { did, handle: account.handle, email: account.email });
       }
       return send(404, { error: "NotFound" });
     });
@@ -327,8 +335,40 @@ test("a chosen handle another user holds is offered again, not taken over", asyn
 
 test("a derived handle whose name another user chose is never taken over", async () => {
   const res = await request(broker, { user: "kevin.veen", email: "kv@example.test" });
-  assert.equal(res.status, 500);
+  assert.equal(res.status, 200);
+  assert.match(res.body, /already taken/);
+  assert.ok(formFields(res.body).token);
   assert.equal(pds.calls.adminUpdatePassword.includes("did:plc:kevin-veen"), false);
+});
+
+test("an account the broker does not know is recovered by its e-mail address only", async () => {
+  const account = { handle: `alice.${DOMAIN}`, email: "alice@example.test", password: "her-own" };
+  pds.accounts.set("did:plc:alice", account);
+  const stranger = await request(broker, { user: "alice_", email: "stranger@example.test" });
+  assert.equal(stranger.status, 200);
+  assert.match(stranger.body, /already taken/);
+  assert.doesNotMatch(stranger.body, /BSKY_STORAGE/);
+  assert.equal(account.password, "her-own");
+  const owner = await request(broker, { user: "alice", email: "Alice@example.test" });
+  assert.equal(owner.status, 200);
+  assert.match(owner.body, /BSKY_STORAGE/);
+  assert.notEqual(account.password, "her-own");
+});
+
+test("the handoff page leads to a path of this host only", async () => {
+  const identity = { user: "biber", email: "biber@example.test" };
+  const foreign = await request(broker, { ...identity, requestPath: "//x//attacker.example/a?b=1" });
+  assert.match(foreign.body, /location\.replace\("\/attacker\.example\/a\?b=1"\)/);
+  const own = await request(broker, { ...identity, requestPath: "/profile/biber" });
+  assert.match(own.body, /location\.replace\("\/profile\/biber"\)/);
+});
+
+test("a failure of the PDS stays in the log and out of the answer", async () => {
+  pds.calls.createAccountFailure = "database password is wrong";
+  const res = await request(broker, { user: "newcomer", email: "newcomer@example.test" });
+  pds.calls.createAccountFailure = null;
+  assert.equal(res.status, 500);
+  assert.doesNotMatch(res.body, /database password/);
 });
 
 test("an e-mail address a legacy kc- account holds is reported, not retried", async () => {

@@ -11,6 +11,8 @@ body:
         Thank you for reporting a bug 🙏  
         Please provide as much detail as possible to help us debug efficiently.
 
+        🔒 **A security problem?** This form is public. Please report it in private instead, as [SECURITY.md](https://github.com/infinito-nexus/core/blob/main/SECURITY.md) describes.
+
   - type: checkboxes
     id: precheck
     attributes:

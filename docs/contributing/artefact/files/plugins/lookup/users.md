@@ -108,7 +108,9 @@ users:
 
 ## Renaming a User Key 🔀
 
-An inventory pins values, a generated password among them, under the canonical key. Renaming a key MUST add the old and the new key to `RENAMED_USER_KEYS` in [user_renames.py](../../../../../../cli/administration/inventory/user_renames.py), so `infinito administration inventory provision` moves the pinned entry instead of generating a new password, and the inventory validator rejects an inventory that still carries the old key.
+An inventory pins values, a generated password among them, under the canonical key.
+Renaming a key MUST add the old and the new key to `RENAMED_USER_KEYS` in [user_renames.py](../../../../../../cli/administration/inventory/user_renames.py), so `infinito administration inventory provision` moves an entry pinned in `host_vars/<host>.yml` instead of generating a new password, and the inventory validator rejects an inventory that still carries the old key.
+The operator follows [Move a Renamed User Key](../../../../../administration/deploy.md#move-a-renamed-user-key-).
 
 ## Forwards 📨
 

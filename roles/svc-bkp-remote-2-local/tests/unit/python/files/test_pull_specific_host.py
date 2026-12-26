@@ -1,215 +1,142 @@
-import os
+from __future__ import annotations
+
 import subprocess
+import tempfile
 import types
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from utils.cache.files import read_text
 
 from . import PROJECT_ROOT
 
+SCRIPT = (
+    PROJECT_ROOT
+    / "roles"
+    / "svc-bkp-remote-2-local"
+    / "files"
+    / "python"
+    / "pull_specific_host.py"
+)
+HOST = "192.0.2.4"
+MACHINE_ID = "a" * 64
+BACKUP_TYPE = "backup-docker-to-local"
+OLDER = "20250101000000"
+NEWEST = "20250202000000"
 
-def load_module():
-    """
-    Dynamically load the target script:
-    roles/svc-bkp-remote-2-local/files/python/pull_specific_host.py
-    relative to this test file.
-    """
-    target_path = (
-        PROJECT_ROOT
-        / "roles"
-        / "svc-bkp-remote-2-local"
-        / "files"
-        / "python"
-        / "pull_specific_host.py"
-    )
-    if not target_path.exists():
-        raise FileNotFoundError(f"Cannot find script at {target_path}")
-    spec = types.ModuleType("pull_specific_host_module")
-    code = read_text(str(target_path))
-    exec(compile(code, str(target_path), "exec"), spec.__dict__)
-    return spec
+
+def _load_script() -> types.ModuleType:
+    module = types.ModuleType("pull_specific_host")
+    exec(compile(read_text(str(SCRIPT)), str(SCRIPT), "exec"), module.__dict__)
+    return module
 
 
 class PullSpecificHostTests(unittest.TestCase):
-    def setUp(self):
-        self.mod = load_module()
-        self.hash64 = "a" * 64
-        self.host = "1.2.3.4"
-        self.remote = f"backup@{self.host}"
-        self.ssh = f'ssh {self.mod.SSH_OPTS} "{self.remote}"'
+    def setUp(self) -> None:
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        self.root = root.name
+        self.type_dir = f"{self.root}/{MACHINE_ID}/{BACKUP_TYPE}/"
+        self.answers = {
+            "sha256sum": f"{MACHINE_ID}  /etc/machine-id\n",
+            "find": f"{MACHINE_ID}\n{BACKUP_TYPE}\n",
+            "ls": f"{self.type_dir}{OLDER}\n{self.type_dir}{NEWEST}\n",
+        }
+        self.rsync_exit = 0
+        self.rsync_calls: list[list[str]] = []
 
-        self.backups_dir = os.environ["INFINITO_DIR_BACKUPS"]
-        self.base = f"{self.backups_dir}/{self.hash64}/"
+    def _provider(
+        self, command: list[str], **_options: object
+    ) -> subprocess.CompletedProcess[str]:
+        if command[0] == "rsync":
+            self.rsync_calls.append(command)
+            return subprocess.CompletedProcess(command, self.rsync_exit)
+        verb = command[-1].split()[0]
+        if verb not in self.answers:
+            raise subprocess.CalledProcessError(1, command, "", f"{verb}: error")
+        return subprocess.CompletedProcess(command, 0, self.answers[verb], "")
 
-        self.backup_type = "backup-docker-to-local"
-        self.type_dir = f"{self.base}{self.backup_type}/"
-
-        self.last_local = f"{self.type_dir}20250101000000"
-        self.last_remote = f"{self.type_dir}20250202000000"
-
-    def _completed(self, stdout="", returncode=0):
-        return subprocess.CompletedProcess(
-            args="mock", returncode=returncode, stdout=stdout, stderr=""
-        )
-
-    def _run_side_effect_success(
-        self, command, capture_output=True, shell=True, text=True, check=True
-    ):
-        cmd = command if isinstance(command, str) else " ".join(command)
-
-        if cmd.startswith(f"{self.ssh} sha256sum /etc/machine-id"):
-            return self._completed(stdout=f"{self.hash64}  /etc/machine-id\n")
-
-        if cmd.startswith(
-            f'{self.ssh} "find {self.base} -maxdepth 1 -type d -execdir basename {{}} ;"'
+    def _pull(self) -> None:
+        with (
+            patch.object(subprocess, "run", side_effect=self._provider),
+            patch("time.sleep"),
         ):
-            return self._completed(stdout=f"{self.hash64}\n{self.backup_type}\n")
+            _load_script().pull_backups(HOST, self.root)
 
-        if cmd.startswith(f"ls -d {self.type_dir}* | tail -1"):
-            return self._completed(stdout=self.last_local)
+    def test_pulls_the_newest_version_into_the_same_path(self) -> None:
+        self._pull()
 
-        if cmd.startswith(
-            f'{self.ssh} "ls -d {self.backups_dir}/{self.hash64}/{self.backup_type}/*"'
-        ):
-            return self._completed(stdout=f"{self.last_remote}\n")
-
-        return self._completed(stdout="")
-
-    def _run_side_effect_find_fail(
-        self, command, capture_output=True, shell=True, text=True, check=True
-    ):
-        cmd = command if isinstance(command, str) else " ".join(command)
-
-        if cmd.startswith(
-            f'{self.ssh} "find {self.base} -maxdepth 1 -type d -execdir basename {{}} ;"'
-        ):
-            raise subprocess.CalledProcessError(
-                returncode=1, cmd=cmd, output="", stderr="find: error"
-            )
-
-        if cmd.startswith(f"{self.ssh} sha256sum /etc/machine-id"):
-            return self._completed(stdout=f"{self.hash64}  /etc/machine-id\n")
-
-        return self._completed(stdout="")
-
-    def _run_side_effect_no_types(
-        self, command, capture_output=True, shell=True, text=True, check=True
-    ):
-        cmd = command if isinstance(command, str) else " ".join(command)
-
-        if cmd.startswith(f"{self.ssh} sha256sum /etc/machine-id"):
-            return self._completed(stdout=f"{self.hash64}  /etc/machine-id\n")
-
-        if cmd.startswith(
-            f'{self.ssh} "find {self.base} -maxdepth 1 -type d -execdir basename {{}} ;"'
-        ):
-            return self._completed(stdout="")
-
-        return self._completed(stdout="")
-
-    def _run_side_effect_no_remote_versions(
-        self, command, capture_output=True, shell=True, text=True, check=True
-    ):
-        """
-        Like success, but remote versions are empty -> should raise RuntimeError
-        """
-        cmd = command if isinstance(command, str) else " ".join(command)
-
-        if cmd.startswith(f"{self.ssh} sha256sum /etc/machine-id"):
-            return self._completed(stdout=f"{self.hash64}  /etc/machine-id\n")
-
-        if cmd.startswith(
-            f'{self.ssh} "find {self.base} -maxdepth 1 -type d -execdir basename {{}} ;"'
-        ):
-            return self._completed(stdout=f"{self.hash64}\n{self.backup_type}\n")
-
-        if cmd.startswith(f"ls -d {self.type_dir}* | tail -1"):
-            return self._completed(stdout=self.last_local)
-
-        if cmd.startswith(
-            f'{self.ssh} "ls -d {self.backups_dir}/{self.hash64}/{self.backup_type}/*"'
-        ):
-            return self._completed(stdout="")
-
-        return self._completed(stdout="")
-
-    @patch("time.sleep", new=lambda *a, **k: None)
-    @patch("pathlib.Path.mkdir")
-    @patch.object(os, "system")
-    @patch.object(subprocess, "run")
-    def test_success_rsync_zero_exit(self, mock_run, mock_system, _mkd):
-        mock_run.side_effect = self._run_side_effect_success
-        mock_system.return_value = 0
-
-        self.mod.pull_backups(self.host, self.backups_dir)
-
-        self.assertTrue(mock_system.called, "rsync (os.system) should be called")
-
-    @patch("time.sleep", new=lambda *a, **k: None)
-    @patch("pathlib.Path.mkdir")
-    @patch.object(os, "system")
-    @patch.object(subprocess, "run")
-    def test_no_backup_types_exit_zero(self, mock_run, mock_system, _mkd):
-        mock_run.side_effect = self._run_side_effect_no_types
-        mock_system.return_value = 0
-
-        self.mod.pull_backups(self.host, self.backups_dir)
-
-        self.assertFalse(
-            mock_system.called, "rsync should not be called when no types found"
-        )
-
-    @patch("time.sleep", new=lambda *a, **k: None)
-    @patch("pathlib.Path.mkdir")
-    @patch.object(os, "system")
-    @patch.object(subprocess, "run")
-    def test_find_failure_raises_called_process_error(
-        self, mock_run, mock_system, _mkd
-    ):
-        mock_run.side_effect = self._run_side_effect_find_fail
-        mock_system.return_value = 0
-
-        with self.assertRaises(subprocess.CalledProcessError):
-            self.mod.pull_backups(self.host, self.backups_dir)
-
-        self.assertFalse(
-            mock_system.called, "rsync should not be called when find fails"
-        )
-
-    @patch("time.sleep", new=lambda *a, **k: None)
-    @patch("pathlib.Path.mkdir")
-    @patch.object(os, "system")
-    @patch.object(subprocess, "run")
-    def test_rsync_fails_after_retries_raises_runtime_error(
-        self, mock_run, mock_system, _mkd
-    ):
-        mock_run.side_effect = self._run_side_effect_success
-        mock_system.side_effect = [1] * 12
-
-        with self.assertRaises(RuntimeError):
-            self.mod.pull_backups(self.host, self.backups_dir)
-
+        (command,) = self.rsync_calls
         self.assertEqual(
-            mock_system.call_count, 12, "rsync should have retried 12 times"
+            command[-2:],
+            [
+                f"backup@{HOST}:{self.type_dir}{NEWEST}/",
+                f"{self.type_dir}{NEWEST}",
+            ],
         )
+        self.assertTrue(Path(self.type_dir, NEWEST).is_dir())
 
-    @patch("time.sleep", new=lambda *a, **k: None)
-    @patch("pathlib.Path.mkdir")
-    @patch.object(os, "system")
-    @patch.object(subprocess, "run")
-    def test_no_remote_backups_raises_runtime_error(self, mock_run, mock_system, _mkd):
-        mock_run.side_effect = self._run_side_effect_no_remote_versions
-        mock_system.return_value = 0
-
-        with self.assertRaises(RuntimeError) as cm:
-            self.mod.pull_backups(self.host, self.backups_dir)
-
-        self.assertIn("No remote backups found", str(cm.exception))
+    def test_links_against_the_newest_version_already_here(self) -> None:
+        self._pull()
         self.assertFalse(
-            mock_system.called,
-            "rsync should not be called when no remote backups exist",
+            [word for word in self.rsync_calls[0] if word.startswith("--link-dest")]
         )
+
+        next_version = "20250303000000"
+        self.answers["ls"] += f"{self.type_dir}{next_version}\n"
+        self._pull()
+        self.assertIn(f"--link-dest={self.type_dir}{NEWEST}", self.rsync_calls[1])
+
+    def test_refuses_answers_that_are_not_plain_names(self) -> None:
+        marker = f"{self.root}/marker"
+        good_line = f"{self.type_dir}{NEWEST}\n"
+        cases = {
+            "machine id with a command": ("sha256sum", f"$(touch {marker})\n"),
+            "machine id with a path": ("sha256sum", "../a" * 16),
+            "empty machine id": ("sha256sum", ""),
+            "type with a command": ("find", f"x; touch {marker}\n"),
+            "type with a substitution": ("find", f"$(touch {marker})\n"),
+            "type that climbs": ("find", "..\n"),
+            "type that starts an option": ("find", "--delete\n"),
+            "version with a command": ("ls", f"{self.type_dir}1$(touch {marker})\n"),
+            "version with a quote": ("ls", f'{self.type_dir}1" /etc "\n'),
+            "version that climbs": ("ls", f"{self.type_dir}../../{NEWEST}\n"),
+            "version in another place": ("ls", f"{good_line}/etc\n"),
+            "version without a name": ("ls", f"{good_line}{self.type_dir}\n"),
+        }
+        for name, (verb, answer) in cases.items():
+            with (
+                self.subTest(case=name),
+                patch.dict(self.answers, {verb: answer}),
+                self.assertRaises(RuntimeError),
+            ):
+                self._pull()
+        self.assertEqual(self.rsync_calls, [])
+        self.assertEqual(list(Path(self.root).iterdir()), [])
+
+    def test_a_provider_without_backup_types_is_no_failure(self) -> None:
+        self.answers["find"] = ""
+        self._pull()
+        self.assertEqual(self.rsync_calls, [])
+
+    def test_a_type_without_versions_fails(self) -> None:
+        self.answers["ls"] = ""
+        with self.assertRaisesRegex(RuntimeError, "No remote backups found"):
+            self._pull()
+        self.assertEqual(self.rsync_calls, [])
+
+    def test_a_command_the_provider_refuses_fails(self) -> None:
+        del self.answers["find"]
+        with self.assertRaises(subprocess.CalledProcessError):
+            self._pull()
+        self.assertEqual(self.rsync_calls, [])
+
+    def test_gives_up_after_the_last_attempt(self) -> None:
+        self.rsync_exit = 12
+        with self.assertRaisesRegex(RuntimeError, "rsync exit 12"):
+            self._pull()
+        self.assertEqual(len(self.rsync_calls), _load_script().MAX_ATTEMPTS)
 
 
 if __name__ == "__main__":
