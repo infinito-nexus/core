@@ -91,6 +91,20 @@ The `gh api` rows that end in `*:*` match nothing (see [Permission Model](#permi
 | `gh repo sync*` | Syncs a fork against its upstream. | Pulls upstream commits into the fork (the operator's repo). Verb `sync` is not in the wildcard list because `gh repo clone`-style reads use related verbs that should remain frictionless. | Reviewer MUST confirm the source/destination repos and that the local working tree tolerates the sync. |
 | `gh workflow run*` | Triggering a CI workflow run on the remote. | Consumes runner minutes, executes with workflow secrets, and produces remotely-visible results. Equivalent in effect to `git push` for triggered runs. The verb is `run`, which is not in the wildcarded mutating-verb list above, so it needs its own entry. | Each invocation MUST be reviewed to confirm the target workflow and inputs. |
 | `Skill(update-config*)` | Any invocation of the `update-config` skill: bare `Skill(update-config)`, namespaced `Skill(update-config:<arg>)`, or any future sub-invocation. | The skill writes `.claude/settings.json` / `.claude/settings.local.json`, which is the source of truth for the permission model itself: allow/ask/deny rules, sandbox scope, env vars, and hook commands that run on every tool event. Auto-allowing it creates a privilege-escalation path where the agent can grant itself arbitrary new `allow` entries, install hooks that run arbitrary shell, or widen `sandbox.filesystem.allowWrite` / shrink `denyRead`, all without ever prompting. Sandbox write-scope does not stop this because `.` is in `allowWrite`. A single wildcard entry (`update-config*`) covers every current and future invocation shape in one rule. | Each settings change MUST be reviewed before it lands. Approval here is equivalent in blast radius to approving a `deny`-rule edit: the next tool call may run under new rules. Operators SHOULD diff the proposed change against the live file before approving and SHOULD decline any change that widens `allowWrite`, removes a `deny` entry, adds a broad `allow` wildcard, or registers a hook command. |
+| `Edit(utils/claude/cloud_permission.py)` / `Write(utils/claude/cloud_permission.py)` | Changing the program that answers prompts in the cloud. | It decides which calls run there without a click, so an agent could grant itself more. | Reviewer MUST read the change like an edit of the `ask` list. |
+
+### Prompts in Cloud Sessions ☁️
+
+A cloud session stands still at every prompt until somebody clicks. The `PermissionRequest` hook in [settings.json](../../../../../.claude/settings.json) therefore runs [cloud_permission.py](../../../../../utils/claude/cloud_permission.py) there, and only there: on a workstation every prompt still waits for the operator.
+
+| Call that would ask | Answer in the cloud |
+|---|---|
+| One `gh` command that provably only reads: `gh pr`, `issue`, `run`, `release`, `repo`, `workflow`, `label`, `ruleset` or `search` with a reading verb, or `gh api` with `GET` below `repos/OWNER/NAME/`, or below `search/` with a query, without fields and never for collaborators, hooks, keys, secrets, variables or secret scanning. It names no host but github.com, runs in the foreground, takes no template, and is at most piped into a text filter that reads no file and no environment | Allowed |
+| One single `git commit` | Allowed, as [AGENTS.md](../../../../../AGENTS.md) says for a branch of its own |
+| `gh pr create`, the draft included | Refused; the pushed branch and the text of the pull request are the hand-over |
+| Everything else, questions to the operator included | Refused; the agent notes the step under OPEN in its hand-over and goes on |
+
+`deny` rules come first and stay unaffected; [Assumption 12](security.md#assumption-12-a-program-answers-prompts-in-the-cloud-) names the trust behind it. Whoever sits in front of a cloud session cannot approve a refused call there either; such a step runs on a workstation.
 
 ## Deny Rules 🚫
 

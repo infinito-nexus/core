@@ -100,6 +100,14 @@ A cloud session commits on a branch of its own and hands it over with a push. No
 
 **If violated:** In a repository without branch protection, or with the login of an admin who may bypass it, an agent with push credentials can change the default branch. A fork MUST protect its default branch before it lets cloud sessions push.
 
+## Assumption 12: A program answers prompts in the cloud 🤖
+
+Rules cannot tell a cloud session from a local one, a hook can. In the cloud the `PermissionRequest` hook answers every prompt with [cloud_permission.py](../../../../../utils/claude/cloud_permission.py): it allows what it recognises as one single commit or as a command that only reads from GitHub, and refuses the rest. This trusts the program to recognise a reading command from its text. It therefore accepts plain and quoted words, a silenced or joined error output and a fixed list of text filters, and refuses every other shell syntax.
+
+**Mitigation:** `deny` rules come before the hook. The program is in `ask` for the edit tools and in `denyWrite` for shell commands, and its unit test holds a list of calls that must be refused. The timeout of the Bash tool ends a filter that runs without end.
+
+**If violated:** A call that writes to GitHub runs without a click, with the rights of the login of that session. Assumption 11 still protects the default branch.
+
 ## Updating Assumptions 🧹
 
 When adding a rule to [settings.md](settings.md) or [sandbox.md](sandbox.md) that relies on a novel trust premise, add a numbered assumption here rather than duplicating the reasoning in the rule's rationale column. Per-rule rationales SHOULD stay short (one to two sentences) and link back to this page for the full argument.
