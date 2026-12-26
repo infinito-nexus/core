@@ -133,5 +133,5 @@ A ticked criterion that names one of them passed on a machine with these tools.
 ### Proof on a deployed host
 
 - [ ] A Compose deploy with the role ends without a failed task, holds the address on the interface and answers `204` on it through the real openresty container. The role's `tests/e2e/cli/test.sh` checks it.
-- [ ] On that host the address leaves within 15 s after `openresty` is paused and returns after it is resumed. The same script checks it.
+- [ ] On that host the address leaves within 15 s after `openresty` is stopped and returns within 60 s after it is started again. The same script checks it.
 - [ ] A container that publishes a port on `networks.internet.ip4` starts on a server that does not hold the address.

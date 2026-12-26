@@ -8,30 +8,30 @@ holds() {
 }
 
 await() {
-	local wanted="$1" started="${SECONDS}"
-	while ((SECONDS - started < 15)); do
+	local wanted="$1" limit="$2" started="${SECONDS}"
+	while ((SECONDS - started < limit)); do
 		if { [[ "${wanted}" == held ]] && holds; } || { [[ "${wanted}" == released ]] && ! holds; }; then
 			echo "[OK]   ${SHARED_ADDRESS} ${wanted} after $((SECONDS - started)) s"
 			return
 		fi
 		sleep 0.2
 	done
-	echo "[FAIL] ${SHARED_ADDRESS} not ${wanted} after 15 s" >&2
+	echo "[FAIL] ${SHARED_ADDRESS} not ${wanted} after ${limit} s" >&2
 	return 1
 }
 
 resume() {
-	container unpause "${SHARED_PROXY_CONTAINER}" >/dev/null
+	container start "${SHARED_PROXY_CONTAINER}" >/dev/null
 }
 
-await held
+await held 15
 curl --silent --fail --max-time 5 --output /dev/null \
 	--header "Host: ${SHARED_HEALTH_NAME}" "http://${SHARED_ADDRESS}/"
 echo "[OK]   the proxy answers on ${SHARED_ADDRESS}"
 
-container pause "${SHARED_PROXY_CONTAINER}" >/dev/null
 trap resume EXIT
-await released
+container stop "${SHARED_PROXY_CONTAINER}" >/dev/null
+await released 15
 trap - EXIT
 resume
-await held
+await held 60

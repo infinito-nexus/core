@@ -71,6 +71,8 @@
           include_role:
             name: svc-net-keepalived
             tasks_from: utils/holds.yml
+          vars:
+            application_id: svc-net-keepalived
           when: "'svc-net-keepalived' in group_names"
       always:
         - name: "🔓 Unlock all timers"

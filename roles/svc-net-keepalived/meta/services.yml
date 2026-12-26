@@ -16,7 +16,7 @@ keepalived:
   mem_limit: "32m"
   pids_limit: 16
 
-# nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
+# nocheck: bond-baseline, variants-coverage  no round switches the guide on, because the published instructions cannot know the address and members the role requires
 docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"

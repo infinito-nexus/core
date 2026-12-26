@@ -1,8 +1,9 @@
 ---
+# nocheck: guide-variant-unique  the role refuses a deploy without the address and members of the operator, and the published instructions cannot know them, so no round replays them
 - services:
     docs:
-      enabled: true
-      shared: true
+      enabled: false
+      shared: false
   networks:
     shared:
       address: "192.0.2.10"
