@@ -350,6 +350,10 @@ msgctxt "rbac:web-app-discourse:moderator:description"
 msgid "Can moderate topics, posts and users without access to the site settings"
 msgstr ""
 
+msgctxt "rbac:web-app-etherpad:user:description"
+msgid "Can open the start page, create pads and write in every pad of this Etherpad"
+msgstr ""
+
 msgctxt "rbac:web-app-semaphore:operator:description"
 msgid "Can pause and resume the deployed applications through the stop and start templates of the Infinito.Nexus project"
 msgstr ""
@@ -2411,6 +2415,10 @@ msgstr "Premis comóin i each rol prédís, dochrúin a chéadúin i gcóras a b
 msgctxt "role:svc-db-mariadb:description"
 msgid "Shared relational database server for applications needing central SQL storage, run in Docker"
 msgstr "Server de gwerthfawr ganolfan rugbyster gyda threfnu SQL, rhoi'n cael ychwanegol gan Docker"
+
+msgctxt "role:web-app-etherpad:description"
+msgid "Shared text pages that several people write at the same time in the browser"
+msgstr ""
 
 msgctxt "rbac:web-app-shopware:editor:description"
 msgid "Shopware catalogue and content editor (products, categories, media and shopping experiences through the Editor ACL role)"

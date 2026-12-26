@@ -1,0 +1,15 @@
+---
+application_id: web-app-etherpad
+entity_name: "{{ application_id | entity_name }}"
+
+ETHERPAD_INSTANCE_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
+ETHERPAD_PLUGIN_DIR: "{{ [ETHERPAD_INSTANCE_DIR, 'ep_infinito_sso'] | path_join }}"
+ETHERPAD_SSO_GATED: "{{ lookup('sso', application_id, 'is_proxy_gated') | bool }}"
+ETHERPAD_SSO_PROXY_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.sso_proxy_secret') }}"
+ETHERPAD_ADMINISTRATOR_USERNAME: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).username }}"
+ETHERPAD_ADMINISTRATOR_PASSWORD: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).password }}"
+ETHERPAD_ADMINISTRATOR_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"
+ETHERPAD_USER_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='user') }}"
+ETHERPAD_GUESTS_ENABLED: "{{ lookup('config', application_id, 'services.etherpad.guests.enabled') | bool }}"
+ETHERPAD_GUEST_PATHS: "{{ lookup('config', application_id, 'services.etherpad.guests.paths') if (ETHERPAD_GUESTS_ENABLED | bool) else [] }}"
+ETHERPAD_PORT: "{{ lookup('config', application_id, 'services.etherpad.ports.internal.http') }}"

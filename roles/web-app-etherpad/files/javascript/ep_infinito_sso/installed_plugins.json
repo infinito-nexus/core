@@ -1,0 +1,8 @@
+{
+  "plugins": [
+    {
+      "name": "ep_infinito_sso",
+      "version": "1.0.0"
+    }
+  ]
+}

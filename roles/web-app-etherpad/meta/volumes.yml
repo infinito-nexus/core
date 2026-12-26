@@ -1,0 +1,36 @@
+---
+settings:
+  type: config
+  source: "{{ [lookup('container', 'web-app-etherpad', 'directories.instance'), 'settings.json'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: etherpad
+      target: /opt/etherpad-lite/settings.json
+installed_plugins:
+  type: config
+  source: "{{ [lookup('container', 'web-app-etherpad', 'directories.instance'), 'ep_infinito_sso', 'installed_plugins.json'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: etherpad
+      target: /opt/etherpad-lite/var/installed_plugins.json
+plugin_package:
+  type: config
+  source: "{{ [lookup('container', 'web-app-etherpad', 'directories.instance'), 'ep_infinito_sso', 'package.json'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: etherpad
+      target: /opt/etherpad-lite/src/plugin_packages/.versions/ep_infinito_sso@1.0.0/package.json
+plugin_hooks:
+  type: config
+  source: "{{ [lookup('container', 'web-app-etherpad', 'directories.instance'), 'ep_infinito_sso', 'ep.json'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: etherpad
+      target: /opt/etherpad-lite/src/plugin_packages/.versions/ep_infinito_sso@1.0.0/ep.json
+plugin_code:
+  type: config
+  source: "{{ [lookup('container', 'web-app-etherpad', 'directories.instance'), 'ep_infinito_sso', 'index.js'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: etherpad
+      target: /opt/etherpad-lite/src/plugin_packages/.versions/ep_infinito_sso@1.0.0/index.js

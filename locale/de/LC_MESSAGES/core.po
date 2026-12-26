@@ -398,6 +398,10 @@ msgctxt "rbac:web-app-discourse:moderator:description"
 msgid "Can moderate topics, posts and users without access to the site settings"
 msgstr "Kann Themen, Beiträge und Benutzer moderieren, ohne Zugriff auf die Seiteneinstellungen"
 
+msgctxt "rbac:web-app-etherpad:user:description"
+msgid "Can open the start page, create pads and write in every pad of this Etherpad"
+msgstr ""
+
 # translated-by: claude
 msgctxt "rbac:web-app-semaphore:operator:description"
 msgid "Can pause and resume the deployed applications through the stop and start templates of the Infinito.Nexus project"
@@ -2605,6 +2609,10 @@ msgstr "Gemeinsame Prämisse jeder Desktop-Rolle, das Login-Konto, zu dem seine 
 msgctxt "role:svc-db-mariadb:description"
 msgid "Shared relational database server for applications needing central SQL storage, run in Docker"
 msgstr "Freigegebener relationaler Datenbankserver für Anwendungen, die einen zentralen SQL-Speicher benötigen, ausgeführt in Docker"
+
+msgctxt "role:web-app-etherpad:description"
+msgid "Shared text pages that several people write at the same time in the browser"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-shopware:editor:description"
