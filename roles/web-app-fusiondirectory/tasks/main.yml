@@ -1,6 +1,6 @@
 ---
 # The guard renders before the compose file, which names the swarm secret after the content hash it reads at render time.
-- name: "🔐 Render the proxy-secret guard of the identity header for {{ application_id }}"
+- name: "🔐 Render the proxy-secret guard and the memory check of {{ application_id }}"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
   vars:
@@ -8,6 +8,10 @@
       - src: "sso_proxy.conf.j2"
         dest: "{{ FUSIONDIRECTORY_SSO_PROXY_CONF_HOST }}"
         mode: "0400"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-fusiondirectory/files/shell/memory_check.sh') }}"
+        dest: "{{ FUSIONDIRECTORY_MEMORY_CHECK_HOST }}"
+        mode: "0755"
         notify: []
 
 - name: "🧩 load docker, db and proxy for {{ application_id }}"

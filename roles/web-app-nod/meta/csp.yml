@@ -1,0 +1,14 @@
+---
+whitelist:
+  worker-src:
+    - "blob:"
+  font-src:
+    - "data:"
+  img-src:
+    - "data:"
+    - "blob:"
+  media-src:
+    - "data:"
+    - "blob:"
+  frame-src:
+    - "blob:"

@@ -1,0 +1,34 @@
+---
+galaxy_info:
+  author: Kevin Veen-Birkenbach
+  description: Personal agent by the makers of n8n with its own browser and workspace, for one named person behind the platform sign-in
+  license: Infinito.Nexus Community License (Non-Commercial)
+  company: |
+    Kevin Veen-Birkenbach
+    https://www.veen.world
+  galaxy_tags:
+    - nod
+    - n8n
+    - agent
+    - ai
+    - automation
+    - self-hosted
+  issue_tracker_url: https://s.infinito.nexus/issues
+  min_ansible_version: "2.9"
+  platforms:
+    - name: ArchLinux
+      versions:
+        - all
+    - name: Debian
+      versions:
+        - all
+    - name: EL
+      versions:
+        - all
+    - name: Fedora
+      versions:
+        - all
+    - name: Ubuntu
+      versions:
+        - all
+dependencies: []

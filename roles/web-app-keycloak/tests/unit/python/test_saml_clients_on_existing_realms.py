@@ -24,6 +24,11 @@ OTP_POLICY = {
     "otpPolicyPeriod": 60,
     "otpPolicyCodeReusable": True,
 }
+USER_EVENTS = {
+    "eventsEnabled": True,
+    "eventsExpiration": 86400,
+    "enabledEventTypes": ["IMPERSONATE"],
+}
 REALM = {
     "clients": [
         {"clientId": "account", "protocol": "openid-connect"},
@@ -36,6 +41,7 @@ REALM = {
     "verifyEmail": True,
     "loginWithEmailAllowed": True,
     "duplicateEmailsAllowed": False,
+    **USER_EVENTS,
     "adminEventsEnabled": True,
     "adminPermissionsEnabled": True,
     "organizationsEnabled": False,
@@ -131,6 +137,7 @@ class TestSettingsSpec(unittest.TestCase):
                         "verifyEmail": True,
                         "loginWithEmailAllowed": True,
                         "duplicateEmailsAllowed": False,
+                        **USER_EVENTS,
                         "adminEventsEnabled": True,
                         "adminPermissionsEnabled": True,
                         "organizationsEnabled": False,

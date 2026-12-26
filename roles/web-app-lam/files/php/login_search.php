@@ -15,6 +15,8 @@ foreach ([$servedProfile, $sampleProfile] as $profile) {
     $config->loginMethod = "search";
     $config->loginSearchSuffix = getenv("LAM_LOGIN_SEARCH_SUFFIX");
     $config->loginSearchFilter = getenv("LAM_LOGIN_SEARCH_FILTER");
+    $config->loginSearchDN = getenv("LAM_LOGIN_SEARCH_DN");
+    $config->loginSearchPassword = getenv("LAM_LOGIN_SEARCH_PASSWORD");
     if (file_put_contents($profile, json_encode($config, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n") === false) {
         fwrite(STDERR, "cannot write {$profile}\n");
         exit(1);

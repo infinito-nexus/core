@@ -1,0 +1,219 @@
+---
+# nocheck: garbage-collector-required  every file belongs to the person's agent, and Nod deletes what the person deletes; upstream names no leftovers to clean
+# nocheck: seaweedfs-required  Nod keeps files on its data volume and has no setting for object storage
+# nocheck: dockerfile-custom  every image of the stack builds from an upstream Dockerfile inside the pinned clone, so the role ships no build recipe of its own
+nod:
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: false
+  custom: true
+  repository: https://github.com/n8n-io/nod.git
+  ref: nod-v0.11.3
+  ref_kind: tag
+  ref_commit: e108577988f55d35132d21b7143f62a67258e578
+  name: nod
+  owner: platform_administrator
+  guide_companions:
+    - web-app-keycloak
+  run_after:
+    - web-app-keycloak
+    - web-app-n8n
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - /app/healthcheck.mjs
+  gateway_wait_seconds: 300
+  ports:
+    internal:
+      http: 4310
+    local:
+      http: 7957
+      sso: 16516
+  lifecycle: alpha
+  backup:
+    stop_required: true
+  # nocheck: min-storage-headroom  Reason: upstream asks for 50 GB; the three images carry Chromium, LibreOffice and a Rust build stage, and the volumes hold the files, tools and browser profiles of the person
+  min_storage: 50GB
+  cpus: "1.0"
+  mem_reservation: 512m
+  mem_limit: 2g
+  pids_limit: 512
+runtime:
+  image: node
+  # nocheck: docker-digest  upstream pins this digest for the proxy and for every Dockerfile, and the build swaps the base in by it
+  version: "sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20"
+  name: nod-runtime
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:2375/_ping').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"
+  ports:
+    internal:
+      http: 2375
+  cpus: "0.25"
+  mem_reservation: 64m
+  mem_limit: 128m
+  pids_limit: 64
+browser:
+  custom: nod-browser
+  name: nod-browser-main
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "const s=require('node:net').connect('/data/control.sock');s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"
+  backup:
+    stop_required: true
+  cpus: "1.0"
+  mem_reservation: 512m
+  mem_limit: 3g
+  pids_limit: 1024
+workspace:
+  custom: nod-workspace
+  name: nod-workspace-main
+  healthcheck:
+    test:
+      - CMD
+      - test
+      - -w
+      - /workspace
+  backup:
+    stop_required: true
+  cpus: "1.0"
+  mem_reservation: 128m
+  mem_limit: 2g
+  pids_limit: 512
+browser-network:
+  custom: nod-workspace
+  name: nod-browser-network
+  healthcheck: &firewall_healthcheck
+    test:
+      - CMD
+      - test
+      - -f
+      - /tmp/network-ready
+  cpus: &firewall_cpus "0.1"
+  mem_reservation: &firewall_mem_reservation 16m
+  mem_limit: &firewall_mem_limit 64m
+  pids_limit: &firewall_pids_limit 32
+workspace-network:
+  custom: nod-workspace
+  name: nod-workspace-network
+  healthcheck: *firewall_healthcheck
+  cpus: *firewall_cpus
+  mem_reservation: *firewall_mem_reservation
+  mem_limit: *firewall_mem_limit
+  pids_limit: *firewall_pids_limit
+# nocheck: playwright-service-flag, dynamic-flag  build base of the server image, never run as a container
+docker-cli:
+  image: docker
+  # nocheck: docker-digest  the FROM line of the pinned upstream Dockerfile names this digest, and the build swaps the base in by it
+  version: "sha256:35cfcf893c20f2931f4909151b5407aaaeab711277de7ce8b8f521f095d54c32"
+  enabled: false
+# nocheck: playwright-service-flag, dynamic-flag  build base of the workspace image, never run as a container
+rust:
+  image: rust
+  # nocheck: docker-digest  the FROM line of the pinned upstream Dockerfile names this digest, and the build swaps the base in by it
+  version: "sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea"
+  enabled: false
+sso:
+  bond: 1
+  mandatory: true
+  enabled: "{{ 'web-app-keycloak' in group_names or (groups.get('web-app-keycloak') or []) | length > 0 }}"
+  shared: "{{ 'web-app-keycloak' in group_names or (groups.get('web-app-keycloak') or []) | length > 0 }}"
+  flavor: oauth2
+  oauth2:
+    allow_all_users: true
+    origin:
+      host: nod
+      port: "{{ lookup('config', 'web-app-nod', 'services.nod.ports.internal.http') }}"
+  profile:
+    none_needed: "Nod has one owner and no account or profile; the gate only decides whether the named person may enter"
+# nocheck: shared
+# nocheck: dynamic-flag
+# nocheck: playwright-service-flag  DB engine, every spec that reaches the page reads it
+postgres:
+  bond: 1
+  enabled: true
+  shared: "{{ 'svc-db-postgres' in group_names }}"
+# nocheck: playwright-service-flag, dynamic-flag  the gateway is a single shared instance, never deployed per consumer
+litellm:
+  bond: 1
+  enabled: "{{ LITELLM_USABLE }}"
+  shared: "{{ LITELLM_SHARED }}"
+n8n:
+  bond: 0.5
+  enabled: "{{ 'web-app-n8n' in group_names }}"
+  shared: "{{ 'web-app-n8n' in group_names }}"
+  instance_mcp: true
+logout:
+  bond: 1
+  enabled: "{{ 'web-svc-logout' in group_names }}"
+  shared: "{{ 'web-svc-logout' in group_names }}"
+dashboard:
+  bond: 1
+  enabled: "{{ 'web-app-dashboard' in group_names }}"
+  shared: "{{ 'web-app-dashboard' in group_names }}"
+matomo:
+  bond: 1
+  enabled: "{{ 'web-app-matomo' in group_names }}"
+  shared: "{{ 'web-app-matomo' in group_names }}"
+design:
+  bond: 1
+  enabled: "{{ 'web-svc-design' in group_names }}"
+  shared: "{{ 'web-svc-design' in group_names }}"
+prometheus:
+  bond: 1
+  enabled: "{{ 'web-app-prometheus' in group_names }}"
+  shared: "{{ 'web-app-prometheus' in group_names }}"
+# nocheck: playwright-service-flag  the role never joins the onion topology, so no persona surface can assert it
+# nocheck: dynamic-flag, sso-variant-tor  Nod accepts one public address, which must be HTTPS, and refuses every other Host, so an onion address cannot serve it
+tor:
+  enabled: false
+  shared: false
+# nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
+container_backup: # nocheck: bond-baseline backup host joins outside the variant topology
+  bond: 1
+  enabled: "{{ 'svc-bkp-volume-2-local' in group_names }}"
+  shared: true
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: true
+  status: started
+# nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
+stack:
+  bond: 1
+  checkout:
+    build:
+      bases:
+        # nocheck: debian-codename  Nod publishes no server image, and its pinned Dockerfiles name this tag in their FROM lines; the build finds the base to swap only under the same text
+        node: "node:24.21.0-bookworm-slim@{{ lookup('config', 'web-app-nod', 'services.runtime.version') }}"
+        docker-cli: "docker:29.8.2-cli@{{ lookup('config', 'web-app-nod', 'services.docker-cli.version') }}"
+        # nocheck: debian-codename  the pinned Dockerfile.workspace of Nod names this tag in its FROM line, and the build finds the base to swap only under the same text
+        rust: "rust:1.100.0-bookworm@{{ lookup('config', 'web-app-nod', 'services.rust.version') }}"
+      dockerfiles:
+        nod: deployment/self-host/Dockerfile
+        browser: Dockerfile.browser
+        workspace: Dockerfile.workspace
+    ref: "{{ lookup('config', 'web-app-nod', 'services.nod.ref') }}"
+    url: "{{ lookup('config', 'web-app-nod', 'services.nod.repository') }}"
+  enabled: true
+  shared: true
+# nocheck: dynamic-flag, playwright-service-flag  the role serves a vhost and declares it literally (045 decision 3); no spec gates on it
+openresty:
+  bond: 1
+  enabled: true
+  shared: true
