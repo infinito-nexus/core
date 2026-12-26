@@ -32,6 +32,10 @@ Rules:
   individual `INFINITO_DOMAIN`, `PORT`, and protocol parts is forbidden because the
   helper variables in [12_ldap.yml](../../../../group_vars/all/12_ldap.yml)
   already pick the correct scheme based on Docker-network availability.
+- Every client MUST bind before its first search: OpenLDAP answers no read of
+  the data backend before a sign-in. A host-side program on `SOCKET_URI` binds
+  with SASL EXTERNAL and stores no password, an application binds as the
+  account that signs in or as the data administrator.
 - The data administrator DN MUST be used for adding, modifying, and removing
   users, groups, and roles. The configuration administrator DN MUST be used
   only for schema and overlay changes pushed via `ldapi:///`.
@@ -125,6 +129,7 @@ Roles SHOULD prefer these filters over composing new ones inline so a future sch
 | `LDAP.RBAC.MEMBER_ATTRIBUTE` | Membership attribute of a role group, `member` |
 | `LDAP.RBAC.NAME_ATTRIBUTE` | Attribute that names a role group, `cn` |
 | `LDAP.RBAC.EMPTY_MEMBER_DN` | Placeholder DN for empty `groupOfNames` groups |
+| `LDAP.RBAC.DIRECTORY_EDITOR_GROUP_DNS` | Role groups with write access to every directory entry, passwords included; delegated user managers never manage their members |
 
 `groupOfNames` requires at least one `member` attribute.
 The placeholder DN exists so newly created empty groups remain schema-valid until the first real member is added.

@@ -46,7 +46,6 @@
   shell: | # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     IFS= read -r GITEA_LDAP_BIND_PASSWORD || :; : "${GITEA_LDAP_BIND_PASSWORD:?arrived empty on stdin}" && export GITEA_LDAP_BIND_PASSWORD && container exec -i -e GITEA_LDAP_BIND_PASSWORD --user {{ GITEA_USER }} {{ GITEA_LOCAL_CID | quote }} sh -lc '
       gitea admin auth add-ldap \
-        --bind-password "$GITEA_LDAP_BIND_PASSWORD" \
         {{ GITEA_LDAP_AUTH_ARGS | join(' ') }}
     '
   args:
@@ -62,7 +61,6 @@
     IFS= read -r GITEA_LDAP_BIND_PASSWORD || :; : "${GITEA_LDAP_BIND_PASSWORD:?arrived empty on stdin}" && export GITEA_LDAP_BIND_PASSWORD && container exec -i -e GITEA_LDAP_BIND_PASSWORD --user {{ GITEA_USER }} {{ GITEA_LOCAL_CID | quote }} sh -lc '
       gitea admin auth update-ldap \
         --id {{ ldap_source_plan.keep }} \
-        --bind-password "$GITEA_LDAP_BIND_PASSWORD" \
         {{ GITEA_LDAP_AUTH_ARGS | join(' ') }}
     '
   args:

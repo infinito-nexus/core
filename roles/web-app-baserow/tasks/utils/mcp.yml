@@ -22,7 +22,7 @@
   register: baserow_mcp_provision
   retries: 30
   delay: 10
-  until: baserow_mcp_provision.rc == 0
+  until: baserow_mcp_provision.rc == 0 or 'REFUSED' in baserow_mcp_provision.stderr
   changed_when: "'CHANGED' in baserow_mcp_provision.stdout"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   delegate_to: "{{ BASEROW_HOST_NODE }}"
