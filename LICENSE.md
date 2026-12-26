@@ -5,8 +5,9 @@
 Licensor: Kevin Veen-Birkenbach
 
 Licensed Work: Infinito.Nexus Core, the contents of this repository: its roles, scripts, templates, code and configuration. The Licensed Work is (c) 2026 Kevin Veen-Birkenbach. Each commit the Licensor publishes on the main branch of its repository is a separate version of the Licensed Work, with the Change Date written in its own copy of this file.
-Infinito.Nexus deploys third-party software. It neither contains nor distributes that software: each deployment fetches it from its upstream sources (container images, packages, repositories) onto the target host, and the licence of each deployed application applies to it.
-Some test fixtures, under [`tests/`](tests/) and under the test folders of the [`roles/`](roles/), are verbatim copies of third-party source files, kept so that tests can check a patch against the exact upstream code. Each keeps its own licence, given in a `.LICENSE` file beside it, and is not part of the Licensed Work.
+Infinito.Nexus deploys third-party software. Apart from the copies and quotations named below, it neither contains nor distributes that software: each deployment fetches it from its upstream sources (container images, packages, repositories) onto the target host, and the licence of each deployed application applies to it.
+Some files are verbatim copies of third-party works: single icons, and test fixtures under [`tests/`](tests/) and under the test folders of the [`roles/`](roles/). The fixtures are kept so that tests can check a patch against the exact upstream code. Each copy keeps its own licence, given in a `.LICENSE` or `LICENSES.md` file in its folder or in a folder above it, and is not part of the Licensed Work.
+Patch files change the code of a deployed application and quote parts of it. The quoted code keeps the licence of that application and is not part of the Licensed Work.
 Some source files are adapted from third-party code. The top of such a file names its origin, and a `.LICENSE` file beside it holds the licence of the original, which continues to apply to the parts taken from it.
 
 Additional Use Grant: You may make production use of the Licensed Work if all of the following conditions are met:
@@ -23,13 +24,15 @@ Additional Use Grant: You may make production use of the Licensed Work if all of
    3. if you meet condition 1.1, 1.3 or 1.4: also your members, volunteers, relatives and friends who help you without pay; an allowance for voluntary work and the refund of expenses do not count as pay.
 
    Operation by a third party on your behalf is not covered by this grant. For the operation of the Licensed Work, everyone else is a third party, and so is anyone who does it as part of a business other than yours or is paid for it by someone other than you or that public body. Freelancers, external service providers and workers hired out by an agency are therefore third parties, even if they are also your member or volunteer.
-4. You do not offer the Licensed Work, or a service based on it, to third parties.
+4. You do not offer the Licensed Work, or a service based on it, to third parties. The following is no such offer and counts as use for your own purposes:
+   1. you meet condition 1.1 and let your relatives and friends use the Licensed Work, or a service based on it, free of charge, for private, non-commercial purposes;
+   2. visitors read or watch, free of charge and without an account, the public pages with your own content that you run for your own purposes, such as your website or your published films and events; if you are a natural person, running such pages counts as a private purpose under condition 1.1 as long as they are non-commercial.
 
 For all other purposes of these conditions, a third party is any natural or legal person other than you and your members, employees, pupils, students and beneficiaries. To operate the Licensed Work means to install, configure, update and run it. Renting servers, virtual machines, storage or network capacity from a provider is not operation by a third party, as long as only you and your own staff operate the Licensed Work on them.
 
-In addition, some parts of the Licensed Work install files into a deployed application to extend it, such as plugins, add-ons, hooks or initializers that the application loads into its own process, or scripts that run beside it and load its code. Where the licence of that application requires such an extension to be licensed under it or under a compatible licence, those files are additionally licensed under the licence of that application, for that combination only. This grant does not extend to any other part of the Licensed Work.
+In addition, some parts of the Licensed Work extend or change a deployed application: they install files into it, such as plugins, add-ons, hooks or initializers that the application loads into its own process, or scripts that run beside it and load its code, or they change its code by a patch. Where the licence of that application requires such an extension or change to be licensed under it or under a compatible licence, those files are additionally licensed under the licence of that application, for that combination only. This grant does not extend to any other part of the Licensed Work.
 
-Change Date: 2030-12-25
+Change Date: 2030-12-26
 
 Change License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
