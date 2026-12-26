@@ -1552,11 +1552,15 @@
     "strictTransportSecurity": "max-age=31536000; includeSubDomains"
   },
   {%- include "smtp_server.json.j2" -%},
-  "eventsEnabled": false,
+  "eventsEnabled": true,
+  "eventsExpiration": {{ KEYCLOAK_ADMIN_EVENTS_EXPIRATION }},
   "eventsListeners": [
     "jboss-logging"
   ],
-  "enabledEventTypes": [],
+  "enabledEventTypes": [
+    "IMPERSONATE",
+    "IMPERSONATE_ERROR"
+  ],
   "adminEventsEnabled": true,
   "adminEventsDetailsEnabled": false,
   "identityProviders": [],

@@ -23,6 +23,11 @@ owner, owner_created = User.objects.get_or_create(
 if owner_created:
     owner.set_unusable_password()
     owner.save()
+elif owner.has_usable_password():
+    raise SystemExit(
+        f"REFUSED: somebody signed {email} up with a password; "
+        "delete that account in Baserow and deploy again"
+    )
 
 UserProfile.objects.get_or_create(
     user=owner,

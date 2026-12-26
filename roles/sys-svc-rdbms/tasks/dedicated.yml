@@ -21,6 +21,7 @@
   stack_host_template:
     src: "env/{{ _database_type }}.env.j2"
     dest: "{{ _database_env }}"
+    mode: "0600"
   notify: compose-up
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
@@ -28,8 +29,12 @@
   stack_host_template:
     src: "sql/mariadb-realign.sql.j2"
     dest: "{{ lookup('database', _database_consumer_id, 'realign_sql') }}"
+    group: "{{ _database_mariadb_gid }}"
+    mode: "0640"
   when: _database_type == 'mariadb'
   notify: compose-up
+  diff: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔧 For '{{ application_id }}/{{ _database_consumer_id }}': Apply postgres setup"
   include_tasks: dedicated_postgres.yml
