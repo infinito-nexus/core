@@ -211,9 +211,9 @@ async function pdsCreateAccount({ handle, email, password }) {
   return res.body;
 }
 
-async function pdsCreateSession({ handle, password }) {
+async function pdsCreateSession({ identifier, password }) {
   const url = `${CONFIG.pdsInternalUrl}/xrpc/com.atproto.server.createSession`;
-  const res = await fetchJson("POST", url, { body: { identifier: handle, password } });
+  const res = await fetchJson("POST", url, { body: { identifier, password } });
   if (res.status < 200 || res.status >= 300) {
     const err = new Error(`PDS createSession failed: status=${res.status} body=${res.raw}`);
     err.pdsStatus = res.status;
@@ -221,15 +221,6 @@ async function pdsCreateSession({ handle, password }) {
     throw err;
   }
   return res.body;
-}
-
-async function pdsResolveHandle(handle) {
-  const url = `${CONFIG.pdsInternalUrl}/xrpc/com.atproto.identity.resolveHandle?handle=${encodeURIComponent(handle)}`;
-  const res = await fetchJson("GET", url);
-  if (res.status !== 200 || !res.body || !res.body.did) {
-    throw new Error(`PDS resolveHandle failed: status=${res.status} body=${res.raw}`);
-  }
-  return res.body.did;
 }
 
 async function pdsAdminPost(nsid, body) {
@@ -258,6 +249,7 @@ async function pdsAdminMintInviteCode() {
 const store = openStore(CONFIG.storePath);
 
 class HandleChoiceRequired extends Error {}
+class HandleHeldByAnother extends Error {}
 
 function pdsMessageIncludes(err, text) {
   return Boolean(
@@ -276,11 +268,25 @@ async function createAccountWithLabel({ label, kcUsername, kcEmail, password, re
     return { handle, did: created.did };
   } catch (err) {
     if (!recoverTaken || !pdsMessageIncludes(err, "Handle already taken")) throw err;
-    const owner = store.ownerOf(handle);
-    if (owner && owner !== kcUsername) throw err;
-    const did = await pdsResolveHandle(handle);
+    const did = await deployedAccount(handle);
+    if (did === null) throw new HandleHeldByAnother(`the PDS account ${handle} belongs to somebody else`);
     await pdsAdminUpdatePassword(did, password);
     return { handle, did };
+  }
+}
+
+/**
+ * @param {string} handle handle of an account that already exists
+ * @returns {Promise<string|null>} its DID, null for an account the deploy did not make
+ */
+async function deployedAccount(handle) {
+  if (store.ownerOf(handle)) return null;
+  try {
+    const { did } = await pdsCreateSession({ identifier: handle, password: CONFIG.pdsAdminPassword });
+    return did;
+  } catch (err) {
+    if (!pdsMessageIncludes(err, "Invalid identifier or password")) throw err;
+    return null;
   }
 }
 
@@ -318,7 +324,7 @@ function provisionOnce(request) {
 }
 
 function sessionFor(entry) {
-  return pdsCreateSession({ handle: entry.handle, password: decrypt(entry.appPasswordEnc) });
+  return pdsCreateSession({ identifier: entry.did, password: decrypt(entry.appPasswordEnc) });
 }
 
 function storedPassword(entry) {
@@ -335,7 +341,7 @@ async function storedSession(kcUsername, entry) {
     console.log(`[broker] stored app-password of ${logSafe(kcUsername)} does not decrypt with the current key → reset by DID`);
   } else {
     try {
-      return await pdsCreateSession({ handle: entry.handle, password: stored });
+      return await pdsCreateSession({ identifier: entry.did, password: stored });
     } catch (err) {
       if (!pdsMessageIncludes(err, "Invalid identifier or password")) throw err;
     }
@@ -734,6 +740,10 @@ const server = http.createServer(async (req, res) => {
     console.log(`[broker:${reqId}] handoff HTML sent (${Date.now() - reqStart}ms)`);
   } catch (err) {
     console.error(`[broker:${reqId}] error:`, err.stack || err.message);
+    if (err instanceof HandleHeldByAnother) {
+      endText(res, 409, "The Bluesky handle that belongs to your username is held by another account. Ask an administrator to release it.");
+      return;
+    }
     if (pdsMessageIncludes(err, "Email already taken")) {
       endText(res, 409, "Another Bluesky account on this server already uses your e-mail address, most likely a legacy kc- account. Ask an administrator to delete it.");
       return;

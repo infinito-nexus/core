@@ -60,18 +60,12 @@ function startPds() {
       }
       if (url.pathname === "/xrpc/com.atproto.server.createSession") {
         for (const [did, account] of accounts) {
-          const matches = account.handle === body.identifier || account.email === body.identifier;
+          const matches = [did, account.handle, account.email].includes(body.identifier);
           if (matches && account.password === body.password) {
             return send(200, { did, handle: account.handle, accessJwt: "a", refreshJwt: "r" });
           }
         }
         return send(401, { error: "AuthenticationRequired", message: "Invalid identifier or password" });
-      }
-      if (url.pathname === "/xrpc/com.atproto.identity.resolveHandle") {
-        for (const [did, account] of accounts) {
-          if (account.handle === url.searchParams.get("handle")) return send(200, { did });
-        }
-        return fail("InvalidRequest", "Unable to resolve handle");
       }
       if (url.pathname === "/xrpc/com.atproto.admin.updateAccountPassword") {
         if (req.headers.authorization !== admin) return send(401, { error: "AuthMissing" });
@@ -327,8 +321,31 @@ test("a chosen handle another user holds is offered again, not taken over", asyn
 
 test("a derived handle whose name another user chose is never taken over", async () => {
   const res = await request(broker, { user: "kevin.veen", email: "kv@example.test" });
-  assert.equal(res.status, 500);
+  assert.equal(res.status, 409);
   assert.equal(pds.calls.adminUpdatePassword.includes("did:plc:kevin-veen"), false);
+});
+
+test("an account renamed to a colleague's handle stays with its holder", async () => {
+  assert.equal((await request(broker, { user: "mallory", email: "mallory@example.test" })).status, 200);
+  pds.accounts.get("did:plc:mallory").handle = `alice.${DOMAIN}`;
+  const resets = pds.calls.adminUpdatePassword.length;
+
+  const colleague = await request(broker, { user: "alice", email: "alice@example.test" });
+  assert.equal(colleague.status, 409);
+  assert.doesNotMatch(colleague.body, /did:plc:mallory/);
+  assert.equal(pds.calls.adminUpdatePassword.length, resets);
+
+  const holder = await request(broker, { user: "mallory", email: "mallory@example.test" });
+  assert.equal(holder.status, 200);
+  assert.match(holder.body, /did:plc:mallory/);
+});
+
+test("the account the deploy made with the admin password is adopted", async () => {
+  pds.accounts.set("did:plc:native", { handle: `native.${DOMAIN}`, email: "native@example.test", password: ADMIN_PASSWORD });
+  const res = await request(broker, { user: "native", email: "native@example.test" });
+  assert.equal(res.status, 200);
+  assert.match(res.body, /did:plc:native/);
+  assert.notEqual(pds.accounts.get("did:plc:native").password, ADMIN_PASSWORD);
 });
 
 test("an e-mail address a legacy kc- account holds is reported, not retried", async () => {

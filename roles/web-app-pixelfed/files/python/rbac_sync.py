@@ -23,7 +23,7 @@ import subprocess
 import sys
 
 SELECT_USERS = (
-    "SELECT JSON_OBJECT('id', id, 'username', username, 'email', email, 'is_admin', is_admin)"
+    "SELECT JSON_OBJECT('id', id, 'username', username, 'is_admin', is_admin)"
     " FROM users ORDER BY username;"
 )
 SELECT_MAPPINGS = "SELECT JSON_OBJECT('user_id', user_id, 'oidc_id', oidc_id) FROM user_oidc_mappings;"
@@ -64,18 +64,17 @@ def plan(users, mappings, administrators, kept):
     """Split the accounts into those to promote and those to demote.
 
     Args:
-        users: ``{id, username, email, is_admin}`` per Pixelfed account.
+        users: ``{id, username, is_admin}`` per Pixelfed account.
         mappings: ``{user_id, oidc_id}`` per OIDC mapping.
         administrators: ``[{username, email, name}]`` of the administrator role.
         kept: usernames whose flag is never changed.
 
     Returns:
         ``{"promote": [...], "demote": [...]}`` as accounts. An account matches
-        a member by username, e-mail or the subject of its OIDC mapping, all
-        case-insensitive.
+        a member only by the subject of its OIDC mapping, case-insensitive:
+        its holder chooses the username and changes the e-mail without proof.
     """
     usernames = {member["username"].lower() for member in administrators}
-    emails = {member["email"].lower() for member in administrators if member["email"]}
     mapped = {
         mapping["user_id"]
         for mapping in mappings
@@ -88,11 +87,7 @@ def plan(users, mappings, administrators, kept):
         username = user["username"].lower()
         if username in skipped:
             continue
-        member = (
-            username in usernames
-            or (user["email"] or "").lower() in emails
-            or user["id"] in mapped
-        )
+        member = user["id"] in mapped
         if member and not user["is_admin"]:
             promote.append(user)
         if user["is_admin"] and not member:

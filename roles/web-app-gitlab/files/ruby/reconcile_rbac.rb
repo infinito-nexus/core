@@ -3,6 +3,8 @@
 #   GITLAB_RBAC_EXTERNALS       JSON list of {username, email, name} holding the external role
 #   GITLAB_RBAC_KEEP_ADMINS     JSON list of usernames that stay administrators outside the role group
 #
+# A member's account is the one its openid_connect identity belongs to, never one that only carries the name or address.
+#
 # Exit: 0 with one "CHANGED <username> admin=<bool> external=<bool>" line per changed account,
 # else "UNCHANGED", on stdout; 1 with the validation errors on stderr.
 require 'json'
@@ -10,10 +12,7 @@ require 'set'
 
 def resolve_ids(members)
   members.filter_map do |member|
-    user = User.find_by_username(member.fetch('username'))
-    email = member.fetch('email')
-    user ||= User.find_by_any_email(email) unless email.empty?
-    user&.id
+    Identity.with_extern_uid('openid_connect', member.fetch('username')).take&.user_id
   end.to_set
 end
 

@@ -1,0 +1,4 @@
+---
+vhosts:
+  default:
+    location_extra_template: nginx/page_argument.conf.j2

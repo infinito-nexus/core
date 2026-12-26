@@ -20,13 +20,13 @@ class GitlabReconcileRbacTest < Minitest::Test
     end
 
     class FakeUser
-      attr_reader :id, :username, :emails, :user_type
+      attr_reader :id, :username, :sso, :user_type
       attr_accessor :admin, :external
 
       def initialize(row)
         @id = row.fetch("id")
         @username = row.fetch("username")
-        @emails = row.fetch("emails")
+        @sso = row.fetch("sso")
         @user_type = row.fetch("user_type")
         @admin = row.fetch("admin")
         @external = row.fetch("external")
@@ -63,34 +63,38 @@ class GitlabReconcileRbacTest < Minitest::Test
     class User
       ALL = JSON.parse(ENV.fetch("USERS")).map { |row| FakeUser.new(row) }
 
-      def self.find_by_username(username)
-        ALL.find { |user| user.username.casecmp?(username) }
-      end
-
-      def self.find_by_any_email(email)
-        ALL.find { |user| user.emails.any? { |known| known.casecmp?(email) } }
-      end
-
       def self.where(conditions)
         raise ArgumentError, conditions.inspect unless conditions == { user_type: :human }
 
         FakeRelation.new(ALL.select { |user| user.user_type == "human" })
       end
     end
+
+    class Identity
+      Row = Struct.new(:user_id)
+
+      def self.with_extern_uid(provider, extern_uid)
+        raise ArgumentError, provider unless provider == "openid_connect"
+
+        User::ALL.select { |user| user.sso&.casecmp?(extern_uid) }.then do |users|
+          Struct.new(:take).new(users.first && Row.new(users.first.id))
+        end
+      end
+    end
   RUBY
 
   # @param id [Integer] primary key of the account
   # @param username [String] GitLab username
-  # @param emails [Array<String>] every e-mail GitLab knows for the account
+  # @param sso [String, nil] extern_uid of the account's openid_connect identity, nil without one
   # @param admin [Boolean] admin flag before the reconcile
   # @param external [Boolean] external flag before the reconcile
   # @param user_type [String] "human" or a bot type the reconcile must skip
   # @param saves [Boolean] whether User#save succeeds
   # @return [Hash] one account row for the stubbed User model
-  def account(id, username, emails: ["#{username}@example.org"], admin: false, external: false,
+  def account(id, username, sso: username, admin: false, external: false,
               user_type: "human", saves: true)
     {
-      "id" => id, "username" => username, "emails" => emails, "admin" => admin,
+      "id" => id, "username" => username, "sso" => sso, "admin" => admin,
       "external" => external, "user_type" => user_type, "saves" => saves,
     }
   end
@@ -119,30 +123,20 @@ class GitlabReconcileRbacTest < Minitest::Test
     )
   end
 
-  def test_a_member_matched_by_username_is_promoted
+  def test_a_member_is_promoted_by_its_sso_identity
     stdout, stderr, status = reconcile(
-      users: [account(1, "biber", emails: ["unrelated@example.org"])],
-      administrators: [member("biber", email: "other@example.org")]
+      users: [account(1, "renamed", sso: "Biber")],
+      administrators: [member("biber")]
     )
 
     assert_predicate status, :success?, stderr
-    assert_equal "CHANGED biber admin=true external=false\n", stdout
+    assert_equal "CHANGED renamed admin=true external=false\n", stdout
   end
 
-  def test_a_member_matched_by_email_is_promoted
+  def test_an_account_that_only_carries_a_members_name_stays_out
     stdout, stderr, status = reconcile(
-      users: [account(1, "biber", emails: ["biber@example.org"])],
-      administrators: [member("keycloak-name", email: "Biber@Example.org")]
-    )
-
-    assert_predicate status, :success?, stderr
-    assert_equal "CHANGED biber admin=true external=false\n", stdout
-  end
-
-  def test_a_member_without_email_and_unknown_username_matches_nobody
-    stdout, stderr, status = reconcile(
-      users: [account(1, "biber", emails: [""])],
-      administrators: [member("ghost", email: "")]
+      users: [account(1, "biber", sso: nil), account(2, "Biber", sso: "mallory")],
+      administrators: [member("biber")]
     )
 
     assert_predicate status, :success?, stderr

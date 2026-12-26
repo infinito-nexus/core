@@ -54,6 +54,36 @@ test("biber: without the native apps the API refuses the directory password insi
   await shared.logout(page, "biber-oidc");
 });
 
+test("guest: an account made by the SSO sign-in takes no sign-in without a password", async ({ page }) => {
+  skipUnlessServiceEnabled("sso");
+  skipUnlessAddonEnabled("sso-authentication");
+  test.setTimeout(resolveTimeout(120_000));
+  const { biberUsername, biberPassword, jellyfinBaseUrl } = shared.env;
+  await shared.signInViaOidc(page, biberUsername, biberPassword, "biber-oidc");
+  const biber = await shared.sessionUser(page, "biber-oidc");
+  await shared.logout(page, "biber-oidc");
+
+  const attempts = [
+    ["/Users/AuthenticateByName", { Username: biberUsername, Pw: "" }],
+    ["/Users/AuthenticateByName", { Username: biberUsername, Pw: null }],
+    ["/Users/AuthenticateByName", { Username: biberUsername }],
+    ["/Users/AuthenticateByName", { Username: biberUsername, Pw: "x", pw: "" }],
+    ["/users/authenticatebyname/", { username: biberUsername, pw: "" }],
+    ["/emby/Users/AuthenticateByName", { Username: biberUsername, Pw: "" }],
+    [`/Users/${biber.Id}/Authenticate?pw=`, {}],
+  ];
+  const signedIn = [];
+  for (const [path, data] of attempts) {
+    const answer = await apiFetchOnion(page.request, `${jellyfinBaseUrl}${path}`, {
+      method: "POST",
+      headers: { "X-Emby-Authorization": APP_CLIENT },
+      data,
+    });
+    if (![401, 403].includes(answer.status())) signedIn.push(`${path} ${Object.keys(data)}: ${answer.status()}`);
+  }
+  expect(signedIn, "every sign-in without a password must be refused").toEqual([]);
+});
+
 test("biber: a native app signs in through Quick Connect once the SSO session confirms its code", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
   skipUnlessAddonEnabled("sso-authentication");
