@@ -16,6 +16,7 @@ This role deploys n8n Community Edition using the upstream `docker.n8n.io/n8nio/
 - **Restricted access:** `sso.oauth2.allowed_groups` in `meta/services.yml` admits only members of the `web-app-n8n` `administrator` and `mcp` RBAC groups. Every other Keycloak user, biber included, is refused by oauth2-proxy with a 403. n8n Community Edition offers no group-to-role mapping, so every admitted user except the owner (`users.administrator.email`) is provisioned as `global:member`.
 - **Encrypted credential storage:** `N8N_ENCRYPTION_KEY` protects all saved credentials at rest; the key is stable across re-deploys.
 - **Postgres backend:** Workflow definitions, execution history, and user data persist in the central `svc-db-postgres`.
+- **Instance-level MCP for Nod:** With `web-app-nod` on the same host, `services.n8n.instance_mcp` turns on n8n's own MCP server at `/mcp-server/http`, so Nod can build and run workflows over the container network. Without Nod the role does not touch the setting: n8n's default is off, and n8n keeps the server on after Nod has left the host until you turn it off under **Settings → Instance-level MCP**. Every caller needs the MCP access token of an n8n account and acts with the rights of that account. The first connection of Nod renews the token of the platform administrator, so an earlier one stops working. The server names its container address, so n8n's consent page does not work for clients outside.
 
 ## Variant Matrix
 

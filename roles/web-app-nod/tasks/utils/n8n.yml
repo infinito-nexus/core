@@ -1,0 +1,24 @@
+---
+- name: "🔗 Hand Nod an access token of the n8n account of its owner"
+  ansible.builtin.shell:
+    cmd: >-
+      IFS= read -r N8N_PASSWORD && IFS= read -r NOD_TOKEN &&
+      : "${N8N_PASSWORD:?arrived empty on stdin}" && : "${NOD_TOKEN:?arrived empty on stdin}" &&
+      export N8N_PASSWORD NOD_TOKEN && exec python3 -
+    stdin: |-
+      {{ lookup('config', 'web-app-n8n', 'secrets.credentials.owner_password') }}
+      {{ NOD_ACCESS_TOKEN }}
+      {{ lookup('file', 'python/connect_n8n.py') }}
+  environment:
+    N8N_BASE: "http://{{ DOCKER_REACH_HOST }}:{{ lookup('config', 'web-app-n8n', 'services.n8n.ports.local.http') }}"
+    N8N_EMAIL: "{{ lookup('users', NOD_OWNER).email }}"
+    N8N_INSTANCE: "{{ NOD_N8N_URL }}"
+    NOD_BASE: "http://{{ DOCKER_REACH_HOST }}:{{ http_port }}"
+    NOD_HOST: "{{ domain }}"
+  register: nod_n8n_connection
+  retries: 20
+  delay: 15
+  until: nod_n8n_connection.rc != 75
+  changed_when: nod_n8n_connection.stdout.startswith('CHANGED')
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  become: true

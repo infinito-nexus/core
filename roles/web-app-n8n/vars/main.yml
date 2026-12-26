@@ -35,6 +35,9 @@ N8N_MCP_FIXTURE:
     args: {}
     expect: activeTargets
 
+N8N_INSTANCE_MCP_ENABLED: "{{ lookup('config', application_id, 'services.n8n.instance_mcp') | bool }}"
+N8N_INSTANCE_MCP_BASE_URL: "{{ lookup('container_url', application_id, 'n8n') }}"
+
 N8N_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') | bool }}"
 N8N_LITELLM_BASE_URL: "{{ LITELLM_OPENAI_BASE_LOCAL_URL }}"
 N8N_LITELLM_API_KEY: "{{ lookup('litellm_api_key', application_id) }}"

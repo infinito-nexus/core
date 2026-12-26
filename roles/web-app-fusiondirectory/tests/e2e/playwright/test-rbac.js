@@ -166,6 +166,15 @@ async function expectUserManagerMenu(page) {
   for (const label of [MENU.aclAssignments, MENU.aclRoles, MENU.configuration]) {
     await expect(menuEntry(page, label), `a user-manager must not see the ${label} menu entry`).toHaveCount(0);
   }
+  const href = await menuEntry(page, MENU.users).first().getAttribute("href");
+  await gotoOnion(page, new URL(href, `${baseUrl}/`).href);
+  const accountRow = (login) =>
+    page.locator("table.listingTable > tbody > tr", { has: page.getByText(login, { exact: true }) });
+  await expect(
+    accountRow(biber.username).locator('input[type="image"][name^="listing_remove_"]'),
+    "a user-manager must manage an ordinary account",
+  ).toHaveCount(1, { timeout: resolveTimeout(30_000) });
+  await expect(accountRow(adminUsername), "a user-manager must not even list the platform administrator").toHaveCount(0);
 }
 
 async function expectSelfServiceAccount(page) {

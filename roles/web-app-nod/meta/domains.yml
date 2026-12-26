@@ -1,0 +1,4 @@
+---
+canonical:
+  nod: nod.{{ DOMAIN_PRIMARY }}
+aliases: []

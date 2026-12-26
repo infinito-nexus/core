@@ -14,6 +14,8 @@ const {
 test.use({ ignoreHTTPSErrors: true });
 
 require("./test-native-login");
+require("./test-email-login");
+require("./test-icons");
 require("./test-rbac");
 require("./test-design").register();
 

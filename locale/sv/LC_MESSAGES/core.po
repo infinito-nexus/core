@@ -1846,6 +1846,10 @@ msgctxt "role:dsk-ssh:description"
 msgid "Persistent systemd user-service SSH agent for Wayland desktops, with the .ssh config synced from Git"
 msgstr "Ihållande systemad användarservice SSH-agent för Wayland-skrivbord, med .ssh-konfig synkroniserad från Git"
 
+msgctxt "role:web-app-nod:description"
+msgid "Personal agent by the makers of n8n with its own browser and workspace, for one named person behind the platform sign-in"
+msgstr ""
+
 msgctxt "paused:channel_phone"
 msgid "Phone"
 msgstr ""

@@ -22,17 +22,15 @@ def _key(value):
 
 members = json.loads(os.environ["TAIGA_RBAC_ADMINISTRATORS"])
 kept = {_key(name) for name in json.loads(os.environ["TAIGA_RBAC_KEPT_SUPERUSERS"])}
-member_keys = {_key(member["username"]) for member in members} | {
-    _key(member["email"]) for member in members
-}
-member_keys.discard("")
+member_addresses = {_key(member["email"]) for member in members}
+member_addresses.discard("")
 
 changed = False
 for user in get_user_model().objects.order_by("id"):
     if getattr(user, "is_system", False):
         continue
     username = _key(user.username)
-    is_member = username in member_keys or _key(user.email) in member_keys
+    is_member = user.verified_email and _key(user.email) in member_addresses
     is_admin = bool(user.is_superuser and user.is_staff)
     if is_member and not is_admin:
         user.is_superuser = True

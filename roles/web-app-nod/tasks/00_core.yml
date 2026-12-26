@@ -1,0 +1,11 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🚿 Flush handlers to start the stack of {{ application_id }}"
+  meta: flush_handlers
+
+- name: "🔗 Connect {{ application_id }} to the n8n of this host"
+  ansible.builtin.include_tasks: utils/n8n.yml
+  when:
+    - IS_COMPOSE_MODE
+    - NOD_N8N_CONNECTED_BY_DEPLOY | bool
