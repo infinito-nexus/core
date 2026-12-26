@@ -7,12 +7,18 @@ import re
 import unittest
 import unittest.mock
 
+from jinja2 import Environment, StrictUndefined
+
 from tests.utils.ansible_assert import assert_task, holds, message
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.github.variant import pins
 from utils.github.variant.pools import ARCHITECTURES
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import (
+    ROLE_FILE_META_USERS,
+    ROLE_FILE_TEMPL_COMPOSE,
+    ROLE_FILE_VARS_MAIN,
+)
 
 from ._render import (
     COMPOSE,
@@ -161,6 +167,19 @@ class TestLauncherCompose(unittest.TestCase):
         self.assertEqual(rendered["user"], f"{LAUNCHER_ID}:{LAUNCHER_ID}")
         self.assertEqual(rendered["group_add"], [str(KVM_GID)])
         self.assertEqual(rendered["ports"], [PUBLISHED.strip('"')])
+
+    def test_a_new_role_in_the_repository_keeps_the_owner_of_the_guest(self):
+        users = load_yaml_any(str(ROLE / ROLE_FILE_META_USERS), default_if_missing={})
+
+        def number(group_id: int) -> str:
+            known = {"users": users.get("launcher"), "config": group_id}
+            return (
+                Environment(autoescape=True, undefined=StrictUndefined)
+                .from_string(VARS["PROXMOX_LAUNCHER_ID"])
+                .render(lookup=lambda name, *terms: known[name], application_id="")
+            )
+
+        self.assertEqual(number(10279), number(10283))
 
     def test_negative_control_a_root_user_is_caught(self):
         _assert_planted(

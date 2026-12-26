@@ -1,0 +1,40 @@
+---
+- name: "🔍 Read the user of the running launcher"
+  ansible.builtin.shell: >-
+    container inspect --type container -f '{{ "{{if .State.Running}}{{.Config.User}}{{end}}" }}' {{ PROXMOX_CONTAINER_ADDRESS }}
+  register: web_app_proxmox_launcher_user
+  changed_when: false
+  check_mode: false
+  failed_when:
+    - web_app_proxmox_launcher_user.rc != 0
+    - web_app_proxmox_launcher_user.stderr is not search('(?i)no such container')
+
+- name: "🛑 Shut the Proxmox VE guest down while its launcher can still reach it"
+  ansible.builtin.shell: container stop {{ PROXMOX_CONTAINER_ADDRESS }}
+  when: (web_app_proxmox_launcher_user.stdout | trim) not in ['', PROXMOX_LAUNCHER_ID ~ ':' ~ PROXMOX_LAUNCHER_ID]
+  changed_when: true
+  notify: compose-up
+
+- name: "🔍 Read where the volumes of the Proxmox VE guest lie"
+  ansible.builtin.command:
+    argv: [container, volume, inspect, --format, "{% raw %}{{.Mountpoint}}{% endraw %}", "{{ item }}"]
+  loop: "{{ PROXMOX_LAUNCHER_VOLUMES }}"
+  register: web_app_proxmox_launcher_volumes
+  changed_when: false
+  check_mode: false
+  failed_when:
+    - web_app_proxmox_launcher_volumes.rc != 0
+    - web_app_proxmox_launcher_volumes.stderr is not search('(?i)no such volume')
+
+- name: "🪪 Hand the volumes of the Proxmox VE guest to the user of the launcher"
+  ansible.builtin.file:
+    path: "{{ volume.stdout | trim }}"
+    state: directory
+    owner: "{{ PROXMOX_LAUNCHER_ID }}"
+    recurse: true
+    follow: false
+  when: volume.rc == 0
+  loop: "{{ web_app_proxmox_launcher_volumes.results }}"
+  loop_control:
+    loop_var: volume
+    label: "{{ volume.item }}"
