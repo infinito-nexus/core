@@ -211,6 +211,44 @@ class PullSpecificHostTests(unittest.TestCase):
             "rsync should not be called when no remote backups exist",
         )
 
+    @patch("pathlib.Path.mkdir")
+    @patch.object(os, "system")
+    @patch.object(subprocess, "run")
+    def test_an_answer_that_is_no_name_never_reaches_a_command(
+        self, mock_run, mock_system, mock_mkdir
+    ):
+        machine = f"{self.ssh} sha256sum"
+        types = f'{self.ssh} "find '
+        versions = f'{self.ssh} "ls -d {self.type_dir}*"'
+        for command, answer in (
+            (machine, "$(id)" + "a" * 59),
+            (machine, "a" * 63),
+            (machine, "x/" + "a" * 62),
+            (types, "$(id)"),
+            (types, "a;id"),
+            (types, "a b"),
+            (types, "." * 2),
+            (types, "a/b"),
+            (versions, f"{self.type_dir}$(id)"),
+            (versions, f"{self.type_dir}../x"),
+            (versions, f"{self.type_dir}.."),
+            (versions, "/etc"),
+        ):
+
+            def reply(sent, command=command, answer=answer, **options):
+                if sent.startswith(command):
+                    return self._completed(stdout=answer)
+                return self._run_side_effect_success(sent, **options)
+
+            with self.subTest(answer=answer):
+                mock_run.reset_mock()
+                mock_run.side_effect = reply
+                with self.assertRaises(RuntimeError):
+                    self.mod.pull_backups(self.host, self.backups_dir)
+                self.assertTrue(mock_run.call_args.args[0].startswith(command))
+        mock_system.assert_not_called()
+        mock_mkdir.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

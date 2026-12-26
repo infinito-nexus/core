@@ -1,15 +1,14 @@
 ---
-- name: "🧭 Resolve host path to config.ini.php"
-  ansible.builtin.include_tasks: utils/resolve/config_host.yml
-
 - name: "🔧 Matomo | Set trusted hosts (domain + service + container reach host)"
   vars:
     application_id: "web-app-matomo"
-  ansible.builtin.shell: sh -s
-  args:
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+      container exec -i --user root -e CFG -e DOMAIN -e SIBLINGS -e SERVICE -e LOCAL {{ MATOMO_LOCAL_CID | quote }}
+      sh -s
     stdin: "{{ lookup('file', role_path ~ '/files/shell/patch/trusted_hosts.sh') }}"
   environment:
-    CFG: "{{ MATOMO_CONFIG_HOST }}"
+    CFG: "{{ MATOMO_CONFIG }}"
     DOMAIN: "{{ lookup('domain', 'web-app-matomo') }}"
     SIBLINGS: "{{ lookup('network_siblings', lookup('domain', 'web-app-matomo')) | join(' ') }}"
     SERVICE: "{{ MATOMO_SERVICE }}"

@@ -9,6 +9,7 @@ eating the whole job budget.
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import time
@@ -18,6 +19,38 @@ SSH_OPTS = (
     "-o BatchMode=yes -o ConnectTimeout=30 "
     "-o ServerAliveInterval=15 -o ServerAliveCountMax=4"
 )
+MACHINE_ID = re.compile(r"[0-9a-f]{64}")
+ENTRY_NAME = re.compile(r"(?!\.{1,2}\Z)[A-Za-z0-9._+-]+")
+
+
+def checked(pattern: re.Pattern[str], answer: str, meaning: str) -> str:
+    """
+    Args:
+        pattern: what the whole answer must match.
+        answer: text a provider sent.
+        meaning: what the answer names, for the error.
+
+    Returns:
+        The unchanged answer.
+    """
+    if not pattern.fullmatch(answer):
+        raise RuntimeError(f"invalid {meaning}: {answer!r}")
+    return answer
+
+
+def checked_entry(path: str, parent: str) -> str:
+    """
+    Args:
+        path: path of a backup generation.
+        parent: directory it must lie in directly, with a trailing slash.
+
+    Returns:
+        The unchanged path.
+    """
+    if not path.startswith(parent):
+        raise RuntimeError(f"backup generation outside of {parent}: {path!r}")
+    checked(ENTRY_NAME, path.removeprefix(parent), "backup generation")
+    return path
 
 
 def run_command(
@@ -58,9 +91,11 @@ def pull_backups(hostname: str, backups_dir: str) -> None:
     remote_host = f"backup@{hostname}"
     print(f"host address:         {remote_host}")
 
-    remote_machine_id = run_command(
-        f'ssh {SSH_OPTS} "{remote_host}" sha256sum /etc/machine-id'
-    )[:64]
+    remote_machine_id = checked(
+        MACHINE_ID,
+        run_command(f'ssh {SSH_OPTS} "{remote_host}" sha256sum /etc/machine-id')[:64],
+        "machine id",
+    )
     print(f"remote machine id:    {remote_machine_id}")
 
     general_backup_machine_dir = f"{backups_dir}/{remote_machine_id}/"
@@ -76,6 +111,7 @@ def pull_backups(hostname: str, backups_dir: str) -> None:
     for backup_type in remote_backup_types:
         if backup_type == remote_machine_id:
             continue
+        checked(ENTRY_NAME, backup_type, "backup type")
 
         print(f"backup type:              {backup_type}")
 
@@ -90,6 +126,8 @@ def pull_backups(hostname: str, backups_dir: str) -> None:
             )
         except subprocess.CalledProcessError:
             local_previous_version_dir = ""
+        if local_previous_version_dir:
+            checked_entry(local_previous_version_dir, general_versions_dir)
         print(f"last local backup:      {local_previous_version_dir}")
 
         remote_backup_versions = run_command(
@@ -104,6 +142,7 @@ def pull_backups(hostname: str, backups_dir: str) -> None:
         if not remote_last_backup_dir:
             raise RuntimeError(f"No remote backups found for {hostname}:{backup_type}")
 
+        checked_entry(remote_last_backup_dir, general_versions_dir)
         print(f"last remote backup:       {remote_last_backup_dir}")
 
         remote_source_path = f"{remote_host}:{remote_last_backup_dir}/"

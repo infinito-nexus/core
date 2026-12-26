@@ -51,6 +51,15 @@
     nextcloud_mm_token_id: "{{ (nextcloud_mm_pat.stdout | from_json | first).id }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "🛑 Refuse a token answer that is not a Mattermost id"
+  ansible.builtin.assert:
+    that:
+      - nextcloud_mm_token | length == 26 and nextcloud_mm_token is not search('[^a-z0-9]')
+      - nextcloud_mm_token_id | length == 26 and nextcloud_mm_token_id is not search('[^a-z0-9]')
+    fail_msg: "Mattermost answered with a token or a token id of an unexpected shape."
+    quiet: true
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
 - name: "🔍 Resolve the Mattermost network namespace for host-side API calls"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
   vars:
@@ -125,7 +134,7 @@
 - name: 🚫 Revoke the short-lived admin personal access token
   shell: >- # nocheck: container-exec-resolver  NEXTCLOUD_MM_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec -i {{ NEXTCLOUD_MM_LOCAL_CID | quote }}
-    {{ lookup('config', 'web-app-mattermost', 'services.mattermost.mmctl') }} --local token revoke {{ nextcloud_mm_token_id }}
+    {{ lookup('config', 'web-app-mattermost', 'services.mattermost.mmctl') }} --local token revoke {{ nextcloud_mm_token_id | quote }}
   args:
     chdir: "{{ nextcloud_mm_exec_chdir | default(omit) }}"
   delegate_to: "{{ NEXTCLOUD_MM_HOST_NODE }}"
