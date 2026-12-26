@@ -210,3 +210,4 @@ const peertubeShared = {
 require("./test-rbac").register(peertubeShared);
 require("./test-profile").register(peertubeShared);
 require("./test-login-methods").register(peertubeShared);
+require("./test-replace-file").register({ ...peertubeShared.env, canonicalDomain });

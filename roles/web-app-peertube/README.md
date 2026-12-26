@@ -28,6 +28,10 @@ This Docker Compose deployment sets up PeerTube with integrated support for esse
 - **Automatic Upgrades:**
   Detects the release the existing data was written by, runs the upstream migration scripts up to the pinned release and reseeds the client assets, see [Upgrade.md](./Upgrade.md).
 
+- **Replacing a video file:**
+  `services.peertube.video_file.update.enabled` in [meta/services.yml](./meta/services.yml) lets everyone who manages a video replace its file while its address and number stay; it is `true` by default. An owner, an editor of the channel, a moderator or an administrator can therefore change what stands behind an address other people already shared; `false` in the inventory forbids it.
+  The inventory wins over the same setting in PeerTube's administration.
+
 - **Profile from the identity provider:**
   An account created through the OpenID Connect plugin takes its display name, email and interface language from the `name`, `email` and `locale` claims.
 
