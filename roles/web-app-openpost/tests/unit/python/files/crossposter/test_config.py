@@ -110,6 +110,12 @@ class TestParse(ConfigFixture, unittest.TestCase):
         self.assertIn("press-mastodon", message)
         self.assertIn("source.token", message)
 
+    def test_a_peertube_route_needs_no_token(self) -> None:
+        self.write_secrets({**SECRETS, "routes": {"press-mastodon": ""}})
+        raw = copy.deepcopy(self.raw)
+        raw["routes"][0]["source"].update(platform="peertube")
+        self.assertEqual(config.parse(raw).routes[0].source.token, "")
+
     def test_targets_need_accounts_or_a_social_set(self) -> None:
         message = self.broken(lambda item: item.update(targets={}))
         self.assertIn("targets", message)
