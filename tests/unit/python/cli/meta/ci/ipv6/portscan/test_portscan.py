@@ -147,6 +147,7 @@ def _report(**overrides: object) -> Report:
         "tcp": {IP4: frozenset({22, 25, 80, 443, 3306}), IP6: frozenset({22, 80, 443})},
         "listening": {IP4: frozenset({22}), IP6: frozenset({22})},
         "udp": {},
+        "udp6": frozenset(),
         "local": frozenset({53, 3306}),
         "edge": frozenset(),
     }
@@ -170,12 +171,37 @@ class TestLocalBand(unittest.TestCase):
 
 class TestUdpCandidates(unittest.TestCase):
     def test_a_held_port_and_a_publish_are_probed_without_loopback_or_link_local(self):
-        self.assertEqual([3478, 10000], udp_candidates(FakeDocker(), INFINITO))
+        self.assertEqual([3478, 10000], list(udp_candidates(FakeDocker(), INFINITO)))
 
     def test_a_published_range_is_probed_at_both_ends(self):
         ports = {"bbb": _published(BOTH, *range(40000, 40010))}
         docker = _docker(names="bbb", ports=ports)
-        self.assertEqual([3478, 40000, 40009], udp_candidates(docker, INFINITO))
+        self.assertEqual([3478, 40000, 40009], list(udp_candidates(docker, INFINITO)))
+
+    def test_only_an_ipv6_socket_or_publish_serves_a_port_on_ipv6(self):
+        docker = _docker(
+            names="any both four six",
+            ports={
+                "any": _published([{"HostIp": "", "HostPort": "{port}"}], 5000),
+                "both": _published(BOTH, 5001),
+                "four": _published(IPV4_ONLY, 5002, 5004),
+                "six": _published([{"HostIp": V6, "HostPort": "{port}"}], 5003, 5004),
+            },
+        )
+        docker.tables["udp"] = _table(UDP_UNCONNECTED, (V4, 53), (ANY4, 3478))
+        docker.tables["udp6"] = _table(UDP_UNCONNECTED, ("::1", 53), (ANY6, 3478))
+        self.assertEqual(
+            {
+                53: False,
+                3478: True,
+                5000: True,
+                5001: True,
+                5002: False,
+                5003: True,
+                5004: True,
+            },
+            udp_candidates(docker, INFINITO),
+        )
 
     def test_a_change_of_host_addresses_or_a_gap_starts_a_new_range(self):
         ports = {
@@ -187,18 +213,19 @@ class TestUdpCandidates(unittest.TestCase):
         }
         docker = _docker(names="bbb", ports=ports)
         self.assertEqual(
-            [3478, 40000, 40004, 40005, 40009, 40012], udp_candidates(docker, INFINITO)
+            [3478, 40000, 40004, 40005, 40009, 40012],
+            list(udp_candidates(docker, INFINITO)),
         )
 
     def test_a_tcp_publish_is_left_out(self):
         ports = {"web": {"443/tcp": [{"HostIp": "::", "HostPort": "443"}]}}
         self.assertEqual(
-            [3478], udp_candidates(_docker(names="web", ports=ports), INFINITO)
+            [3478], list(udp_candidates(_docker(names="web", ports=ports), INFINITO))
         )
 
     def test_no_running_container_inspects_nothing(self):
         docker = _docker(names="")
-        self.assertEqual([3478], udp_candidates(docker, INFINITO))
+        self.assertEqual([3478], list(udp_candidates(docker, INFINITO)))
         self.assertFalse(
             [call for call in docker.calls if call[3:5] == ["docker", "inspect"]]
         )
@@ -303,10 +330,21 @@ class TestFailures(unittest.TestCase):
         self.assertEqual(1, len(failures))
         self.assertIn(f"answered on {V6}, so the scan did not reach it", failures[0])
 
-    def test_a_udp_port_silent_on_ipv6_but_refused_on_ipv4_fails(self):
+    def test_a_udp_port_served_on_ipv6_and_silent_there_but_refused_on_ipv4_fails(self):
         udp = {3478: {IP4: "refused", IP6: "silent"}}
         self.assertEqual(
             ["udp 3478 is silent on IPv6 but refused on IPv4"],
+            _report(udp=udp, udp6=frozenset({3478})).failures,
+        )
+
+    def test_a_udp_port_served_only_on_ipv4_and_silent_on_ipv6_passes(self):
+        udp = {53: {IP4: "refused", IP6: "silent"}}
+        self.assertEqual([], _report(udp=udp).failures)
+
+    def test_a_udp_port_that_answers_on_ipv6_fails_without_a_known_server(self):
+        udp = {3478: {IP4: "refused", IP6: "answered"}}
+        self.assertEqual(
+            ["udp 3478 is answered on IPv6 but refused on IPv4"],
             _report(udp=udp).failures,
         )
 
@@ -322,6 +360,13 @@ class TestFailures(unittest.TestCase):
         udp = {53: {IP4: "silent", IP6: "answered"}}
         self.assertEqual(
             ["udp 53 of the local band is answered on IPv6"], _report(udp=udp).failures
+        )
+
+    def test_a_local_band_udp_port_served_on_ipv6_fails_when_silent(self):
+        udp = {53: {IP4: "silent", IP6: "silent"}}
+        self.assertEqual(
+            ["udp 53 of the local band is silent on IPv6"],
+            _report(udp=udp, udp6=frozenset({53})).failures,
         )
 
 
@@ -367,6 +412,7 @@ class TestProbe(unittest.TestCase):
             {IP4: frozenset({22, 3306}), IP6: frozenset({22})}, report.listening
         )
         self.assertEqual([3478, 10000], sorted(report.udp))
+        self.assertEqual(frozenset({3478, 10000}), report.udp6)
         self.assertEqual(local_band(), report.local)
         self.assertEqual(frozenset(), report.edge)
 
