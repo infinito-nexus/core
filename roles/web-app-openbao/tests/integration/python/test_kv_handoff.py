@@ -92,6 +92,20 @@ def _flush() -> dict:
     }
 
 
+def _include_per_host() -> dict:
+    return {
+        **_include("utils/kv_handoff.yml"),
+        "vars": {
+            **KV_VARS,
+            "openbao_kv_data": "{{ handoff_by_host[inventory_hostname] }}",
+        },
+    }
+
+
+def _flush_on_openbao() -> dict:
+    return {**_flush(), "when": "'web-app-openbao' in group_names"}
+
+
 def _report(workdir: Path, name: str) -> dict:
     return {
         "name": f"Report the queue as {name}",
@@ -127,6 +141,25 @@ def _inventory(groups: dict[str, list[str]]) -> dict:
     }
 
 
+def _stage(workdir: Path, groups: dict[str, list[str]], stubs: dict[str, Path]) -> Path:
+    """
+    Args:
+        workdir: an empty directory to stage in.
+        groups: the inventory groups and their hosts.
+        stubs: the commands to stub, mapped to the fixture each one runs.
+
+    Returns:
+        The directory holding the stubs, to put on PATH.
+    """
+    stub_bin = workdir / "bin"
+    stub_bin.mkdir()
+    for name, fixture in stubs.items():
+        (stub_bin / name).symlink_to(fixture)
+    (workdir / "roles").symlink_to(PROJECT_ROOT / "roles")
+    dump_yaml(workdir / "inventory.yml", _inventory(groups))
+    return stub_bin
+
+
 def _run(
     workdir: Path,
     tasks: list[dict],
@@ -149,11 +182,7 @@ def _run(
     Returns:
         The finished ansible-playbook process.
     """
-    stub_bin = workdir / "bin"
-    stub_bin.mkdir()
-    for name, fixture in STUBS.items():
-        (stub_bin / name).symlink_to(fixture)
-    dump_yaml(workdir / "inventory.yml", _inventory(groups))
+    stub_bin = _stage(workdir, groups, STUBS)
     mode = {
         "DEPLOYMENT_MODE": "swarm" if swarm else "compose",
         "BIN_RESOLVE_CONTAINER_ID": str(stub_bin / "resolve-container-id"),
@@ -386,6 +415,30 @@ class TestKvHandoff(unittest.TestCase):
         self.assert_ran(result)
         self.assertEqual(_calls(self.workdir), CALLS)
         self.assertIsNone(_queue(self.workdir, "limited"))
+
+    def _queue_on_two_hosts(self, app_data: dict) -> subprocess.CompletedProcess[str]:
+        return _run(
+            self.workdir,
+            [_include_per_host(), _openbao_up(self.workdir), _flush_on_openbao()],
+            groups=TWO_HOSTS,
+            extra={"handoff_by_host": {"bao": DATA, "app": app_data}},
+        )
+
+    def test_two_hosts_queuing_one_key_alike_write_it_once(self) -> None:
+        result = self._queue_on_two_hosts(DATA)
+        self.assert_ran(result)
+        self.assertEqual(_calls(self.workdir), CALLS)
+
+    def test_two_hosts_queuing_one_key_apart_fail_the_flush_before_any_write(
+        self,
+    ) -> None:
+        other = {**DATA, "cloudflare_zones_token": "zone-token-other-77d0"}
+        result = self._queue_on_two_hosts(other)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"{MOUNT}/{PATH}", result.stdout)
+        self.assertEqual(_calls(self.workdir), [])
+        self.assert_no_data(result)
+        self.assertNotIn(other["cloudflare_zones_token"], result.stdout + result.stderr)
 
     def test_a_queue_no_openbao_run_wrote_fails_the_destructor(self) -> None:
         result = _run(self.workdir, [_include("utils/kv_handoff.yml"), *_guard()])

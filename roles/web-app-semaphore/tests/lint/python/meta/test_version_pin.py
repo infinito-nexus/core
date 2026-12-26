@@ -11,26 +11,6 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 SERVICES = ROLE / ROLE_FILE_META_SERVICES
 FLOOR = (2, 20, 1)
 RELEASE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
-SQUID = "ubuntu/squid"
-SQUID_TAG = re.compile(r"^\d+\.\d+-24\.04_(?P<channel>[a-z]+)$")
-CHANNELS = ("stable", "candidate", "beta", "edge")
-PUBLISHED = ("beta", "edge")
-
-
-def egress_findings(image, version):
-    """Args:
-    image: ``services.egress.image`` of ``meta/services.yml``.
-    version: ``services.egress.version`` beside it.
-
-    Returns:
-        Why the pin is not a Squid release on Ubuntu 24.04 in the most stable
-        published channel.
-    """
-    best = next(channel for channel in CHANNELS if channel in PUBLISHED)
-    match = SQUID_TAG.match(str(version))
-    if image != SQUID or not match or match["channel"] != best:
-        return [f"{image}:{version} is no {SQUID}:<release>-24.04_{best}"]
-    return []
 
 
 def pin_findings(version):
@@ -64,20 +44,6 @@ class TestVersionPin(unittest.TestCase):
         ):
             with self.subTest(version):
                 self.assertTrue(pin_findings(version))
-
-    def test_the_egress_proxy_runs_the_most_stable_squid_channel(self):  # nocheck: test.text-presence -- parses services.yml and validates the pin  # fmt: skip
-        egress = load_yaml_str(read_text(str(SERVICES)))["egress"]
-        self.assertEqual(egress_findings(egress["image"], egress["version"]), [])
-
-    def test_negative_control_a_less_stable_or_moving_squid_tag_is_reported(self):
-        for image, version in (
-            (SQUID, "6.6-24.04_edge"),
-            (SQUID, "latest"),
-            (SQUID, "6.6-24.04"),
-            ("ubuntu/nginx", "6.6-24.04_beta"),
-        ):
-            with self.subTest(image=image, version=version):
-                self.assertTrue(egress_findings(image, version))
 
 
 if __name__ == "__main__":

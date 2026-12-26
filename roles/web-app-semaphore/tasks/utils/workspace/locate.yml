@@ -1,5 +1,16 @@
 ---
 # Param: semaphore_workspace_alias  ws-<id>, whose runner row and placed zone the query reads
+- name: "✅ Refuse a value the psql variables of the runner hint cannot hold"
+  ansible.builtin.assert:
+    that:
+      - semaphore_workspace_alias is match('ws-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\Z')
+      - SEMAPHORE_PROVISION_PROJECT_NAME is match('[A-Za-z0-9_. -]+\\Z')
+    fail_msg: >-
+      web-app-semaphore: the workspace alias and SEMAPHORE_PROVISION_PROJECT_NAME reach a psql \set,
+      so the alias must be ws-<lowercase UUID> and the name hold only letters, digits, space, dot,
+      underscore and hyphen
+    quiet: true
+
 - name: "🔎 Find the runner project and zone of {{ semaphore_workspace_alias }}"
   ansible.builtin.command:
     argv:

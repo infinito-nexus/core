@@ -1,4 +1,25 @@
 ---
+- name: "🛑 Refuse OpenBao keys the hosts handed off with different contents"
+  ansible.builtin.assert:
+    that: openbao_kv_handoff_conflicts | length == 0
+    fail_msg: >-
+      The hosts of this play queued different writes for
+      {{ openbao_kv_handoff_conflicts | join(', ') }}; one key takes one state and one
+      set of fields per play.
+    quiet: true
+  vars:
+    openbao_kv_handoff_entries: &openbao_kv_handoff_queue >-
+      {{ ansible_play_hosts_all | map('extract', hostvars)
+         | selectattr('openbao_kv_handoff', 'defined')
+         | map(attribute='openbao_kv_handoff') | flatten(levels=1) | unique }}
+    openbao_kv_handoff_keys: >-
+      {{ openbao_kv_handoff_entries | map(attribute='mount')
+         | zip(openbao_kv_handoff_entries | map(attribute='path'))
+         | map('join', '/') | list }}
+    openbao_kv_handoff_conflicts: >-
+      {{ openbao_kv_handoff_keys | zip(openbao_kv_handoff_keys) | groupby(0, case_sensitive=True)
+         | selectattr('list.1', 'defined') | map(attribute='grouper') | list }}
+
 - name: "📬 Write the OpenBao keys the roles before OpenBao handed off"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/kv.yml"
   vars:
@@ -6,10 +27,7 @@
     openbao_kv_mount: "{{ openbao_kv_handoff_entry.mount }}"
     openbao_kv_path: "{{ openbao_kv_handoff_entry.path }}"
     openbao_kv_data: "{{ openbao_kv_handoff_entry.data }}"
-  loop: >-
-    {{ ansible_play_hosts_all | map('extract', hostvars)
-       | selectattr('openbao_kv_handoff', 'defined')
-       | map(attribute='openbao_kv_handoff') | flatten(levels=1) | unique }}
+  loop: *openbao_kv_handoff_queue
   loop_control:
     loop_var: openbao_kv_handoff_entry
     label: "{{ openbao_kv_handoff_entry.mount }}/{{ openbao_kv_handoff_entry.path }}"

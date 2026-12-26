@@ -1,10 +1,14 @@
-# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/tasks/utils/kv.yml
+# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/web-app-openbao/tasks/utils/kv.yml roles/web-app-openbao/files/python/kv_compare.py
 from __future__ import annotations
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
+import runpy
 import unittest
+import unittest.mock
 
 import jinja2
 from ansible.errors import AnsibleFilterError
@@ -57,6 +61,7 @@ KV_UTIL = load_yaml_str(
         str(PROJECT_ROOT / "roles" / "web-app-openbao" / "tasks" / "utils" / "kv.yml")
     )
 )
+KV_COMPARE = str(PROJECT_ROOT / "roles/web-app-openbao/files/python/kv_compare.py")
 DNS_WRITES = load_yaml_str(
     read_text(str(ROLE_DIR / "tasks" / "utils" / "dns_credentials.yml"))
 )
@@ -565,6 +570,23 @@ def workspace_flow(tasks):
     return flat
 
 
+def kv_compared(want, record):
+    """Args:
+        want: the fields a present call of kv.yml writes.
+        record: the fields OpenBao holds.
+
+    Returns:
+        What kv.yml registers as openbao_kv_held, from its own compare script.
+    """
+    stdin = io.StringIO(
+        f"{json.dumps(want)}\n{json.dumps({'data': {'data': record}})}\n"
+    )
+    stdout = io.StringIO()
+    with unittest.mock.patch("sys.stdin", stdin), contextlib.redirect_stdout(stdout):
+        runpy.run_path(KV_COMPARE, run_name="kv_compare")
+    return {"stdout": stdout.getvalue()}
+
+
 def runs(task, context):
     when = task.get("when", [])
     return all(holds(c, context) for c in ([when] if isinstance(when, str) else when))
@@ -1005,8 +1027,9 @@ class TestRoute53Apply(unittest.TestCase):
         write = next(
             t
             for t in KV_UTIL
-            if "openbao_kv_data"
-            in str((t.get("ansible.builtin.shell") or {}).get("stdin"))
+            if str((t.get("ansible.builtin.shell") or {}).get("cmd")).startswith(
+                "{{ openbao_kv_exec }} write "
+            )
         )
         policy = dns.semaphore_route53_policy(WORKSPACE, ZONE_ID, SUBZONE)
         held_record = {KEY_FIELD: "AKIAWORKSPACE", SECRET_FIELD: "s", "policy": policy}
@@ -1019,6 +1042,9 @@ class TestRoute53Apply(unittest.TestCase):
                 "semaphore_workspace_route53_policy": policy,
             }
             context["openbao_kv_data"] = render(expression, context)
+            context["openbao_kv_held"] = kv_compared(
+                context["openbao_kv_data"], held_record
+            )
             with self.subTest(minted=user["minted"]):
                 self.assertIs(runs(write, context), written)
 

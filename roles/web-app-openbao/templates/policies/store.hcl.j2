@@ -6,7 +6,15 @@ path "{{ OPENBAO_TENANT_MOUNT }}/metadata/ws-*" {
   capabilities = ["read", "delete"]
 }
 
-path "{{ OPENBAO_PLATFORM_MOUNT }}/data/store/*" {
+path "{{ OPENBAO_PLATFORM_MOUNT }}/data/{{ OPENBAO_STORE_SEMAPHORE_PATH }}" {
+  capabilities = ["read"]
+}
+
+path "{{ OPENBAO_PLATFORM_MOUNT }}/data/{{ OPENBAO_STORE_GITEA_PATH }}" {
+  capabilities = ["read"]
+}
+
+path "{{ OPENBAO_PLATFORM_MOUNT }}/data/{{ OPENBAO_STORE_WORKSPACES_PATH }}" {
   capabilities = ["read"]
 }
 
@@ -46,7 +54,7 @@ path "auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id" {
   capabilities = ["update"]
 }
 
-path "auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id-accessor/destroy" {
+path "auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id/destroy" {
   capabilities = ["update"]
 }
 
