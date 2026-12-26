@@ -10,6 +10,7 @@ const {
   performKeycloakLoginForm,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const oidcEnabled    = isServiceEnabled("sso");
@@ -36,7 +37,7 @@ async function zammadLogout(page) {
   if (oidcIssuerUrl) {
     await gotoOnion(page, `${oidcIssuerUrl}/protocol/openid-connect/logout`, { waitUntil: "commit" }).catch(() => {});
   }
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 /**
@@ -79,7 +80,7 @@ async function seedTicketViaApi(subject, body) {
 
 async function signInAsApiBot(page) {
   // page.context().request shares the browser cookie jar; in-page fetch hits Keycloak cross-origin in OIDC variants.
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const apiRequest = page.context().request;
 
@@ -117,7 +118,7 @@ async function signInAsApiBot(page) {
  *   The response of `POST /api/v1/signin`.
  */
 async function signInWithZammadPassword(page, username, password) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   const request = page.context().request;
   const seed = await apiGetOnion(request, `${zammadBaseUrl}/api/v1/signshow`, { headers: { Accept: "application/json" } });
   const csrfToken = seed.headers()["csrf-token"];
@@ -167,7 +168,7 @@ async function beforeEach({ page }) {
 
   expect(zammadBaseUrl,   "ZAMMAD_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 module.exports = {

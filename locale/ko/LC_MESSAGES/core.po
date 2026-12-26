@@ -52,6 +52,10 @@ msgctxt "access_request:mail_request_subject"
 msgid "Access request for {application} by {requester}"
 msgstr ""
 
+msgctxt "menu_bar:account"
+msgid "Account"
+msgstr ""
+
 msgctxt "rbac:web-app-weblate:manager:description"
 msgid "Administers every project through Weblate's Managers team, without site-wide superuser rights"
 msgstr ""
@@ -126,6 +130,10 @@ msgstr "응용프로그램"
 
 msgctxt "menu:Other:description"
 msgid "Applications without a matching folder."
+msgstr ""
+
+msgctxt "menu_bar:applications"
+msgid "Apps"
 msgstr ""
 
 # translated-by: libretranslate
@@ -212,6 +220,10 @@ msgctxt "rbac:web-app-stalwart:bot:description"
 msgid "Bot/service account with an API token (e.g. email send/receive)"
 msgstr ""
 
+msgctxt "menu_bar:applications_description"
+msgid "Browse, configure and launch all available applications"
+msgstr ""
+
 msgctxt "role:web-app-workspace:description"
 msgid "Browser IDE (openvscode-server) with the Claude Code extension, one per agent and user, sandboxed by svc-virt-kata"
 msgstr ""
@@ -248,6 +260,10 @@ msgstr ""
 msgctxt "category:svc.runner:title"
 msgid "CI Runner"
 msgstr "CI 러너"
+
+msgctxt "menu_bar:phone_description"
+msgid "Call"
+msgstr ""
 
 msgctxt "rbac:web-app-jenkins:developer:description"
 msgid "Can create, configure, build and delete jobs, without access to the Jenkins management pages"
@@ -486,8 +502,16 @@ msgctxt "menu:Chat & Messaging:title"
 msgid "Chat & Messaging"
 msgstr ""
 
+msgctxt "menu_bar:matrix_description"
+msgid "Chat on Matrix"
+msgstr ""
+
 msgctxt "menu:Communication & Collaboration:description"
 msgid "Chat, mail, meetings, shared files and project work."
+msgstr ""
+
+msgctxt "menu_bar:slides_description"
+msgid "Check out the presentation"
 msgstr ""
 
 msgctxt "logout:checking"
@@ -589,6 +613,10 @@ msgstr "HTML 주입 역할 (CSS, JS, 로그아웃 인터셉터, 분석, 대쉬�
 
 msgctxt "access_request:review_confirm"
 msgid "Confirm grant"
+msgstr ""
+
+msgctxt "menu_bar:contact"
+msgid "Contact"
 msgstr ""
 
 # translated-by: libretranslate
@@ -862,6 +890,10 @@ msgctxt "menu:Development:description"
 msgid "Development and CI/CD tools"
 msgstr "개발 및 CI/CD 도구"
 
+msgctxt "menu_bar:follow_peertube"
+msgid "Discover the videos on PeerTube"
+msgstr ""
+
 msgctxt "role:sys-ctl-cln-apps:description"
 msgid "Dispatcher for the garbage collectors of deployed application roles, daily and under disc pressure"
 msgstr ""
@@ -895,6 +927,10 @@ msgstr "문서의 실시간 브라우져 편집, 스프레드 시트 및 프레�
 msgctxt "menu:Documentation:title"
 msgid "Documentation"
 msgstr "회사연혁"
+
+msgctxt "menu_bar:documentation"
+msgid "Documentation"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "menu:Documentation:description"
@@ -939,6 +975,10 @@ msgstr ""
 msgctxt "menu:Education:title"
 msgid "Education"
 msgstr "교육과정"
+
+msgctxt "menu_bar:email"
+msgid "Email"
+msgstr ""
 
 msgctxt "paused:channel_email"
 msgid "Email"
@@ -986,6 +1026,14 @@ msgctxt "menu:Events:title"
 msgid "Events"
 msgstr "Events"
 
+msgctxt "menu_bar:follow_pixelfed"
+msgid "Explore the photo gallery on Pixelfed"
+msgstr ""
+
+msgctxt "menu_bar:source_code_description"
+msgid "Explore the source code"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-neovim:description"
 msgid "Extensible Vim-based command-line text editor for terminal-driven code and configuration editing"
@@ -1027,6 +1075,22 @@ msgctxt "menu:Finance & Accounting:description"
 msgid "Financial and accounting software"
 msgstr "금융 및 회계 소프트웨어"
 
+msgctxt "menu_bar:follow_us"
+msgid "Follow Us"
+msgstr ""
+
+msgctxt "menu_bar:follow_us_description"
+msgid "Follow the latest updates"
+msgstr ""
+
+msgctxt "menu_bar:follow_bluesky"
+msgid "Follow the updates on Bluesky"
+msgstr ""
+
+msgctxt "menu_bar:follow_mastodon"
+msgid "Follow the updates on Mastodon"
+msgstr ""
+
 msgctxt "role:dsk-mixxx:description"
 msgid "Free and open source DJ application with decks, tempo sync, effects and a built-in Auto DJ"
 msgstr ""
@@ -1050,6 +1114,14 @@ msgstr "개인 및 중소기업 회계 및 금융 관리를위한 무료 및 오
 msgctxt "role:sys-front-inj-dashboard:description"
 msgid "Front-end JS injection notifying parent windows of iframe location changes and forcing external links into new tabs"
 msgstr "정면 JS 주입은 iframe 위치 변화의 부모 창을 삭제하고 새로운 탭으로 외부 연결을 강제합니다"
+
+msgctxt "role:sys-front-inj-legal:description"
+msgid "Front-end injection of the consent popup and cookie settings of web-svc-legal with a pseudonymous consent log"
+msgstr ""
+
+msgctxt "role:sys-front-inj-menu:description"
+msgid "Front-end injection that loads the platform bar of web-svc-menu into every page where services.menu is on"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-stk-front-base:description"
@@ -1100,6 +1172,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "Doli CLI를 설치하고 다른 역할에 의해 통과된 dotfile symlink 매핑을 적용하는 일반적인 역할"
 
+msgctxt "menu_bar:contact_description"
+msgid "Get in touch"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -1107,6 +1183,10 @@ msgstr "NGINX HTML 응답을위한 글로벌 JavaScript 주입 층 sub_filter, C
 
 msgctxt "access_request:forbidden_back"
 msgid "Go back"
+msgstr ""
+
+msgctxt "menu_bar:home_description"
+msgid "Go to the dashboard"
 msgstr ""
 
 msgctxt "access_request:review_added_groups"
@@ -1161,6 +1241,10 @@ msgctxt "menu:Tools:description"
 msgid "Helpful Tools"
 msgstr "유용한 도구"
 
+msgctxt "menu_bar:fold"
+msgid "Hide the menu"
+msgstr ""
+
 msgctxt "menu:Storage:description"
 msgid "High-performance, self-hosted storage solutions for managing, scaling, and accessing unstructured data, including object storage compatible with Amazon S3 APIs."
 msgstr ""
@@ -1171,6 +1255,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-moodle:manager:description"
 msgid "Holds Moodle's Manager role in the system context and can manage every course, category and enrolment of the site"
+msgstr ""
+
+msgctxt "menu_bar:home"
+msgid "Home"
 msgstr ""
 
 # translated-by: libretranslate
@@ -1411,9 +1499,25 @@ msgctxt "logout:choice_everywhere"
 msgid "Log out everywhere"
 msgstr "모든 곳에서 로그아웃"
 
+msgctxt "menu_bar:sign_out_everywhere"
+msgid "Log out everywhere"
+msgstr ""
+
+msgctxt "menu_bar:sign_out_description"
+msgid "Log out of every application in this browser"
+msgstr ""
+
+msgctxt "menu_bar:sign_out_everywhere_description"
+msgid "Log out of every application on every device"
+msgstr ""
+
 msgctxt "logout:choice_device"
 msgid "Log out on this device"
 msgstr "이 기기에서 로그아웃"
+
+msgctxt "menu_bar:sign_out"
+msgid "Log out on this device"
+msgstr ""
 
 msgctxt "role:web-svc-loki:description"
 msgid "Log store with an authenticated, redacting ingest gateway, retention per log class and a ruler for log alerts"
@@ -1459,6 +1563,18 @@ msgstr "- 연혁"
 msgctxt "category:sys.ctl.mtn:description"
 msgid "Maintenance roles for certificates, system upkeep, and recurring operational tasks."
 msgstr "인증서, 시스템 가동 및 재발동 작업을위한 유지 관리 역할."
+
+msgctxt "menu_bar:account_description"
+msgid "Manage your account"
+msgstr ""
+
+msgctxt "menu_bar:profile_description"
+msgid "Manage your profile"
+msgstr ""
+
+msgctxt "menu_bar:security_description"
+msgid "Manage your security settings"
+msgstr ""
 
 msgctxt "profile_lock:managed"
 msgid "Managed by the deployment, which overwrites changes made here. Change it in the inventory at"
@@ -1520,6 +1636,10 @@ msgstr ""
 
 msgctxt "menu:Meetings:title"
 msgid "Meetings"
+msgstr ""
+
+msgctxt "menu_bar:menu"
+msgid "Menu"
 msgstr ""
 
 # translated-by: libretranslate
@@ -1596,6 +1716,10 @@ msgstr "회사연혁"
 msgctxt "category:svc.net:description"
 msgid "Network setup (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
 msgstr "네트워크 설정 (DNS, HTTP, WireGuard 등을 암호화합시다.)"
+
+msgctxt "menu_bar:newsletter"
+msgid "Newsletter"
+msgstr ""
 
 msgctxt "paused:channel_newsletter"
 msgid "Newsletter"
@@ -1853,6 +1977,10 @@ msgctxt "role:web-app-nod:description"
 msgid "Personal agent by the makers of n8n with its own browser and workspace, for one named person behind the platform sign-in"
 msgstr ""
 
+msgctxt "menu_bar:phone"
+msgid "Phone"
+msgstr ""
+
 msgctxt "paused:channel_phone"
 msgid "Phone"
 msgstr ""
@@ -1865,6 +1993,14 @@ msgstr ""
 msgctxt "role:web-svc-xmpp:description"
 msgid "Placeholder stub role for a future XMPP server/container deployment, implementation pending"
 msgstr "향후 XMPP 서버/컨테이너 배포를 위한 Placeholder stub 역할, 구현 종료"
+
+msgctxt "role:web-svc-menu:description"
+msgid "Platform bar carrying the dashboard menu and the legal links to the bottom of every page"
+msgstr ""
+
+msgctxt "menu_bar:navigation"
+msgid "Platform menu"
+msgstr ""
 
 msgctxt "menu:Commerce:description"
 msgid "Platforms for building and managing online shops, product catalogs, and digital sales channels, including payment, inventory, and customer features."
@@ -1909,6 +2045,10 @@ msgstr "Privilege-escalation 패키지 및 /etc/sudoers.d 드롭 인 지원으�
 
 msgctxt "role:sys-preflight:description"
 msgid "Probes that stop a deploy before it changes a host that cannot take it"
+msgstr ""
+
+msgctxt "menu_bar:profile"
+msgid "Profile"
 msgstr ""
 
 # translated-by: libretranslate
@@ -1981,6 +2121,14 @@ msgstr "여러 코드 저장소를 복제하는 Python CLI 패키지 관리자 �
 
 msgctxt "paused:contact"
 msgid "Questions? Reach the operator here:"
+msgstr ""
+
+msgctxt "menu_bar:follow_wordpress"
+msgid "Read the articles and stories"
+msgstr ""
+
+msgctxt "menu_bar:documentation_description"
+msgid "Read the documentation and the guides of the platform"
 msgstr ""
 
 msgctxt "rbac:web-app-wazuh:readonly-auditor:description"
@@ -2181,6 +2329,10 @@ msgstr "Btrfs 파일 시스템을 재분배하기 위한 Systemd 서비스 및 �
 msgctxt "role:sys-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
 msgstr "Scheduled systemd-timer job 갱신은 Certbot을 통해 SSL/TLS 인증서를 암호화하고 NGINX를 다시로드합니다."
+
+msgctxt "menu_bar:security"
+msgid "Security"
+msgstr ""
 
 msgctxt "rbac:web-app-romm:player:description"
 msgid "Sees the game library, plays in the browser and keeps own saves"
@@ -2392,6 +2544,10 @@ msgctxt "role:web-svc-access-request:description"
 msgid "Self-service requests for application roles that administrators grant with their own Keycloak rights"
 msgstr ""
 
+msgctxt "menu_bar:email_description"
+msgid "Send an email"
+msgstr ""
+
 msgctxt "access_request:form_submit"
 msgid "Send request"
 msgstr ""
@@ -2465,6 +2621,10 @@ msgctxt "rbac:web-app-shopware:editor:description"
 msgid "Shopware catalogue and content editor (products, categories, media and shopping experiences through the Editor ACL role)"
 msgstr ""
 
+msgctxt "menu_bar:unfold"
+msgid "Show the menu"
+msgstr ""
+
 msgctxt "access_request:signin_action"
 msgid "Sign in"
 msgstr ""
@@ -2527,6 +2687,10 @@ msgctxt "role:web-app-postmarks:description"
 msgid "Single-user ActivityPub bookmarking site federating public bookmarks to Mastodon and the Fediverse"
 msgstr "Single-user ActivityPub bookmarking 사이트가 Mastodon과 Fediverse에 공개 책갈피를 태우기"
 
+msgctxt "menu_bar:slides"
+msgid "Slides"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:web-app-homeassistant:description"
 msgid "Smart-home automation hub with device integrations, dashboards and a built-in MCP server for AI agent access"
@@ -2550,6 +2714,18 @@ msgstr ""
 msgctxt "category:dev:title"
 msgid "Software Development Utilties"
 msgstr "소프트웨어 개발 Utilties"
+
+msgctxt "menu_bar:solutions_description"
+msgid "Software and IT infrastructure solutions"
+msgstr ""
+
+msgctxt "menu_bar:solutions"
+msgid "Solutions"
+msgstr ""
+
+msgctxt "menu_bar:source_code"
+msgid "Source code"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-opentalk:description"
@@ -2589,6 +2765,10 @@ msgstr "정적 사이트 생성기 빌드 시간에 upstream Git 저장소에서
 msgctxt "menu:Storage:title"
 msgid "Storage"
 msgstr "제품 정보"
+
+msgctxt "menu_bar:newsletter_description"
+msgid "Subscribe to the newsletter"
+msgstr ""
 
 msgctxt "rbac:web-app-suitecrm:user:description"
 msgid "SuiteCRM user (signs in through the directory as a regular, non-administrator user)"
@@ -2862,6 +3042,10 @@ msgctxt "rbac:web-app-penpot:viewer:description"
 msgid "Views and comments on the files of the shared platform team without editing them"
 msgstr ""
 
+msgctxt "menu_bar:follow_friendica"
+msgid "Visit the Friendica profile"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
@@ -3021,4 +3205,3 @@ msgstr "로그아웃 중"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{total}개 중 {done}개 서비스 로그아웃됨"
-

@@ -1,4 +1,4 @@
-# covers: roles/sys-front-inj-all/** roles/sys-front-inj-all/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-dashboard/tasks/main.yml roles/sys-front-inj-dashboard/templates/iframe/init_one_liner.js.j2 roles/sys-front-inj-logout/tasks/main.yml roles/sys-front-inj-logout/templates/logout_one_liner.js.j2 roles/sys-front-inj-logout/vars/main.yml roles/sys-front-inj-matomo/tasks/inject.yml roles/sys-front-inj-matomo/tasks/main.yml roles/sys-front-inj-matomo/templates/matomo-tracking.js.j2 roles/sys-front-inj-matomo/vars/main.yml
+# covers: roles/sys-front-inj-all/** roles/sys-front-inj-all/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-front-inj-dashboard/tasks/main.yml roles/sys-front-inj-dashboard/templates/iframe/init_one_liner.js.j2 roles/sys-front-inj-logout/tasks/main.yml roles/sys-front-inj-logout/templates/logout_one_liner.js.j2 roles/sys-front-inj-logout/vars/main.yml roles/sys-front-inj-matomo/tasks/inject.yml roles/sys-front-inj-matomo/tasks/main.yml roles/sys-front-inj-matomo/templates/matomo-tracking.js.j2 roles/sys-front-inj-matomo/vars/main.yml roles/sys-front-inj-menu/tasks/main.yml roles/sys-front-inj-menu/templates/menu_one_liner.js.j2
 from __future__ import annotations
 
 import unittest
@@ -40,6 +40,7 @@ INJECTORS = {
     "logout": ("sys-front-inj-logout", ROLE_FILE_TASKS_MAIN, "logout_code"),
     "dashboard": ("sys-front-inj-dashboard", ROLE_FILE_TASKS_MAIN, "iframe_init_code"),
     "matomo": ("sys-front-inj-matomo", "tasks/inject.yml", "matomo_tracking_code"),
+    "menu": ("sys-front-inj-menu", ROLE_FILE_TASKS_MAIN, "menu_code"),
 }
 OIDC = {
     "CLIENT": {
@@ -70,9 +71,11 @@ DEBUG_SWITCHES = {
 }
 
 
-def _config(variables, application_id, key, default):
+def _config(variables, application_id, key, *default):
     if (application_id, key) in DEBUG_SWITCHES:
-        return default
+        return default[0]
+    if key == "services.menu.folded":
+        return variables["_folded"]
     if (application_id, key) != ("svc-net-tor", "services.tor.node"):
         raise AssertionError(f"unexpected config key: {application_id!r} {key!r}")
     return variables["_tor_node"]
@@ -138,6 +141,53 @@ def render(injector: str, expression: str, variables: dict):
     return ("code", code)
 
 
+def _logout_variants(base: dict, network: str) -> list[dict]:
+    variants = []
+    for canonical in APP_DOMAIN.values():
+        variants.append({**base, "OIDC": OIDC, "_canonical": canonical})
+        variants.append(
+            {
+                **base,
+                "OIDC": OIDC,
+                "_canonical": canonical,
+                "OIDC_OVERRIDE": {"URL": "https://idp.example"},
+            }
+        )
+    return variants
+
+
+def _dashboard_variants(base: dict, network: str) -> list[dict]:
+    return [{**base, "_tor_node": node} for node in ("", ONION)]
+
+
+def _menu_variants(base: dict, network: str) -> list[dict]:
+    return [{**base, "_folded": folded} for folded in (True, False)]
+
+
+def _matomo_variants(base: dict, network: str) -> list[dict]:
+    return [
+        {
+            **base,
+            "matomo_site_domain": APP_DOMAIN[network],
+            "matomo_tracking_scope": scope,
+            "matomo_site_id": 7,
+            "matomo_tracking_before_consent": before,
+            "matomo_tracking_after_consent": "full",
+            "LEGAL_CONSENT_COOKIE": "infinito_consent",
+        }
+        for scope in ("root", "domain")
+        for before in ("none", "anonymous")
+    ]
+
+
+VARIANTS = {
+    "logout": _logout_variants,
+    "dashboard": _dashboard_variants,
+    "matomo": _matomo_variants,
+    "menu": _menu_variants,
+}
+
+
 def _variants(injector: str) -> list[dict]:
     variants = []
     for network in (CLEARNET, TOR):
@@ -148,30 +198,21 @@ def _variants(injector: str) -> list[dict]:
                 "DEBUG": debug,
                 "DOMAIN_PRIMARY": DOMAIN,
             }
-            if injector == "logout":
-                for canonical in APP_DOMAIN.values():
-                    variants.append({**base, "OIDC": OIDC, "_canonical": canonical})
-                    variants.append(
-                        {
-                            **base,
-                            "OIDC": OIDC,
-                            "_canonical": canonical,
-                            "OIDC_OVERRIDE": {"URL": "https://idp.example"},
-                        }
-                    )
-            elif injector == "dashboard":
-                variants.extend({**base, "_tor_node": node} for node in ("", ONION))
-            else:
-                variants.extend(
-                    {
-                        **base,
-                        "matomo_site_domain": APP_DOMAIN[network],
-                        "matomo_tracking_scope": scope,
-                        "matomo_site_id": 7,
-                    }
-                    for scope in ("root", "domain")
-                )
+            variants.extend(VARIANTS[injector](base, network))
     return variants
+
+
+def _codes(injector: str) -> set[str]:
+    shallow = load_expression(injector)
+    return {render(injector, shallow, v)[1] for v in _variants(injector)}
+
+
+def _some_hold(codes: set[str], needle: str) -> bool:
+    return any(needle in code for code in codes)
+
+
+def _some_lack(codes: set[str], needle: str) -> bool:
+    return any(needle not in code for code in codes)
 
 
 BROKEN = {
@@ -187,6 +228,7 @@ BROKEN = {
         "matomo_tracking_scope": "root",
         "DEBUG": False,
     },
+    "menu": {"domain": APP_DOMAIN[CLEARNET], "_folded": False},
 }
 
 
@@ -202,17 +244,17 @@ class TestInjectorCodeRendersShallow(unittest.TestCase):
                     self.assertEqual(outcome, render(injector, builtin, variables))
 
     def test_the_variants_reach_every_branch(self) -> None:
-        shallow = load_expression("logout")
-        codes = {render("logout", shallow, v)[1] for v in _variants("logout")}
-        self.assertTrue(any("post_logout_redirect_uri" in code for code in codes))
-        self.assertTrue(any("post_logout_redirect_uri" not in code for code in codes))
-        shallow = load_expression("matomo")
-        codes = {render("matomo", shallow, v)[1] for v in _variants("matomo")}
-        self.assertTrue(any("enableCrossDomainLinking" in code for code in codes))
-        self.assertTrue(any("Matomo is loaded" in code for code in codes))
-        shallow = load_expression("dashboard")
-        codes = {render("dashboard", shallow, v)[1] for v in _variants("dashboard")}
-        self.assertTrue(any(f"'{ONION}'" in code for code in codes))
+        codes = _codes("logout")
+        self.assertTrue(_some_hold(codes, "post_logout_redirect_uri"))
+        self.assertTrue(_some_lack(codes, "post_logout_redirect_uri"))
+        codes = _codes("matomo")
+        self.assertTrue(_some_hold(codes, "enableCrossDomainLinking"))
+        self.assertTrue(_some_hold(codes, "Matomo is loaded"))
+        codes = _codes("dashboard")
+        self.assertTrue(_some_hold(codes, f"'{ONION}'"))
+        codes = _codes("menu")
+        self.assertTrue(_some_hold(codes, "folded: true"))
+        self.assertTrue(_some_hold(codes, "folded: false"))
 
     def test_a_missing_variable_fails_with_the_builtin_message(self) -> None:
         for injector, variables in BROKEN.items():

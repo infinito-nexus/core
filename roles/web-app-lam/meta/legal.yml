@@ -1,0 +1,36 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-lam/README.md
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: legal_obligation
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-lam/README.md
+storage:
+  - name: PHPSESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-lam/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "LAM is an administration tool with no option for legal links and fixed footer templates; the role's injected script inserts the entry."

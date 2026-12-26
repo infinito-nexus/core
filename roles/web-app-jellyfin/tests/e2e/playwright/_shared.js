@@ -11,6 +11,7 @@ const {
   performKeycloakLoginForm,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const oidcIssuerUrl     = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
@@ -274,7 +275,7 @@ async function logout(page, label = "session") {
     /* best-effort */
   }
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoLogin(page).catch(() => {});
   await page
     .evaluate(() => {
@@ -299,7 +300,7 @@ async function beforeEach({ page }) {
   await page.setViewportSize({ width: 1440, height: 1100 });
   expect(jellyfinBaseUrl, "JELLYFIN_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 module.exports = {

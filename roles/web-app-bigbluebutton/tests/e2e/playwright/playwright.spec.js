@@ -3,6 +3,7 @@ const { resolveTimeout, isOnionTarget, isSplitRealmOidc } = require("./timeouts"
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 const { assertCspResponseHeader, decodeDotenvQuotedValue, expectNoCspViolations, gotoOnion, installCspViolationObserver, normalizeBaseUrl, performKeycloakLoginForm, runGuestFlow } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 test.use({ ignoreHTTPSErrors: true });
 
 require("./test-design");
@@ -45,7 +46,7 @@ test.beforeEach(async ({ page }) => {
   expect(biberUsername, "BIBER_USERNAME must be set").toBeTruthy();
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 });
 
@@ -71,7 +72,7 @@ test("bigbluebutton enforces Content-Security-Policy and exposes canonical domai
 async function bbbLogout(page, bbbBaseUrl) {
   await gotoOnion(page, `${bbbBaseUrl}/logout`, { waitUntil: "commit" })
     .catch(() => {});
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 // Greenlight (BBB) auto-submits its SSO form when `?sso=true` is present on the

@@ -99,6 +99,11 @@ design:
     logo:
       width: 288
       height: 90
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag
 javascript:

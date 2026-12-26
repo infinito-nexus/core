@@ -1,0 +1,201 @@
+:host {
+  all: initial;
+  --menu-surface: var(--design-surface-1, #ffffff);
+  --menu-raised: var(--design-surface-2, #f1f3f5);
+  --menu-text: var(--design-text, #1b1e21);
+  --menu-border: var(--design-border, #c8ccd0);
+  --menu-focus: var(--design-focus, #0b57d0);
+  --menu-font: var(--design-font, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --menu-height: 40px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.bar,
+.tab {
+  position: fixed;
+  z-index: 2147483000;
+  box-sizing: border-box;
+  font-family: var(--menu-font);
+  font-size: 14px;
+  line-height: 1;
+  color: var(--menu-text);
+  background: var(--menu-surface);
+}
+
+.bar {
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: var(--menu-height);
+  padding: 0 8px;
+  border-top: 1px solid var(--menu-border);
+  box-shadow: 0 -2px 6px rgb(0 0 0 / 12%);
+}
+
+.tab {
+  right: 12px;
+  bottom: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  cursor: pointer;
+  border: 1px solid var(--menu-border);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding-right: 8px;
+}
+
+.logo img {
+  max-width: 96px;
+  max-height: 28px;
+}
+
+ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.entries {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  height: 100%;
+}
+
+.wide {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: visible;
+}
+
+.entry,
+.group {
+  position: relative;
+  height: 100%;
+}
+
+a,
+.plain,
+button {
+  box-sizing: border-box;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 100%;
+  padding: 0 8px;
+  font: inherit;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+
+.plain {
+  cursor: text;
+  user-select: text;
+}
+
+a:hover,
+button:hover,
+button[aria-expanded="true"] {
+  background: var(--menu-raised);
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--menu-focus);
+  outline-offset: -2px;
+}
+
+.icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.popup {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 220px;
+  max-height: 70vh;
+  padding: 4px;
+  overflow-y: auto;
+  background: var(--menu-surface);
+  border: 1px solid var(--menu-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.popup .entry,
+.popup .group {
+  height: auto;
+}
+
+.popup a,
+.popup .plain,
+.popup button {
+  width: 100%;
+  min-height: 32px;
+}
+
+.popup .popup {
+  position: static;
+  min-width: 0;
+  max-height: none;
+  padding: 0 0 0 12px;
+  border: 0;
+  box-shadow: none;
+}
+
+.legal .popup,
+.more .popup {
+  right: 0;
+  left: auto;
+}
+
+.more {
+  display: none;
+}
+
+.fold {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .wide {
+    display: none;
+  }
+
+  .more {
+    display: block;
+    margin-left: auto;
+  }
+
+  .fold {
+    margin-left: 0;
+  }
+}

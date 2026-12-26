@@ -1,0 +1,60 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-discourse/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-discourse/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+      - technical
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-discourse/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-discourse/meta/addons/discourse-ai.yml
+storage:
+  - name: _forum_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/discourse/discourse/main/config/initializers/100-session_store.rb
+  - name: _t
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://raw.githubusercontent.com/discourse/discourse/main/config/site_settings.yml
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+publishes_user_content: true
+native_entry:
+  route: setting
+  reason: "Site settings tos_url and privacy_policy_url, read in https://raw.githubusercontent.com/discourse/discourse/main/config/site_settings.yml"

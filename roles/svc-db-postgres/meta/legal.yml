@@ -1,0 +1,20 @@
+processing:
+  - purpose: operation
+    data:
+      - identity
+      - contact
+      - account
+      - content
+      - communication
+      - technical
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/svc-db-postgres/meta/services.yml
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

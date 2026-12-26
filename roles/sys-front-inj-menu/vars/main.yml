@@ -1,0 +1,5 @@
+---
+INJ_MENU_PROVIDER: "web-svc-menu"
+INJ_MENU_JS_URL: "{{ lookup('cdn', INJ_MENU_PROVIDER).relative_urls.role.release.js }}"
+INJ_MENU_DEFINITION_FILE: "{{ lookup('path_absolute', 'roles', INJ_MENU_PROVIDER, 'meta', 'services.yml') }}"
+INJ_MENU_BAR_SCRIPT_FILE: "{{ lookup('path_absolute', 'roles', INJ_MENU_PROVIDER, 'files', 'javascript', 'bar.js') }}"

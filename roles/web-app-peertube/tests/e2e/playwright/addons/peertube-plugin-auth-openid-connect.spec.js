@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { decodeDotenvQuotedValue, normalizeBaseUrl, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -26,7 +27,7 @@ test("addon peertube-plugin-auth-openid-connect: the login page offers the exter
     /sign\s*in\s+with\s+oidc/i,
   ].filter(Boolean);
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${peertubeBaseUrl}/login`, { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("networkidle").catch(() => {});
 

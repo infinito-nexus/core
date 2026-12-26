@@ -7,6 +7,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const dashboardJsBaseUrl = normalizeBaseUrl(process.env.DASHBOARD_JS_BASE_URL || "");
@@ -18,7 +19,7 @@ async function beforeEach({ page }) {
   expect(dashboardJsBaseUrl, "DASHBOARD_JS_BASE_URL must be set in the Playwright env file").toBeTruthy();
   expect(matomoBaseUrl, "MATOMO_BASE_URL must be set in the Playwright env file").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 function attachDiagnostics(page) {

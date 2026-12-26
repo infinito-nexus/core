@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { apiFetchOnion, apiGetOnion, decodeDotenvQuotedValue, gotoOnion, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { resolveTimeout } = require("./timeouts");
 
 const logoUrl = decodeDotenvQuotedValue(process.env.DESIGN_LOGO_URL || "");
@@ -231,7 +232,7 @@ exports.register = function (shared) {
       prepare: async (page) => {
         await page.locator(`${ready}, ${MENU_ITEM}`).first().waitFor({ timeout: resolveTimeout(10_000) });
         if (await page.locator(MENU_ITEM).first().isVisible()) {
-          await page.context().clearCookies();
+          await forgetSessions(page.context());
           await gotoOnion(page, "about:blank");
           await gotoOnion(page, url);
         }

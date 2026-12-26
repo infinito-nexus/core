@@ -7,6 +7,7 @@ const {
   decodeDotenvQuotedValue,
   performKeycloakLoginForm,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 const LITELLM_API_URL = decodeDotenvQuotedValue(process.env.LITELLM_API_URL);
@@ -91,7 +92,7 @@ exports.register = function (shared) {
 
     try {
       const token = await acquireAdminToken(context, shared, baseUrl);
-      await context.clearCookies();
+      await forgetSessions(context);
       const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
 
       const meResponse = await apiGetOnion(context.request, `${baseUrl}/api/v4/users/me`, {

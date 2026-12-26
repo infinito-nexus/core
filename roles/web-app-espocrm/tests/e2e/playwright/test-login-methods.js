@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -10,7 +11,7 @@ const nativeEnabled = process.env.LOGIN_METHOD_NATIVE_ENABLED === "true";
 
 test("login methods: with sso on the EspoCRM sign-in offers Keycloak and no password form", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/`);
   await expect(
     page.locator("#login #sign-in"),

@@ -8,6 +8,7 @@ const {
   requireDotenvValue,
   gotoOnion,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -76,7 +77,7 @@ test("discourse-mermaid: a published fence renders as a diagram", async ({ page 
   skipUnlessAddonEnabled("discourse-mermaid");
   test.setTimeout(resolveTimeout(240_000));
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await signInViaOidc(page);
 
   const title = `Mermaid rendering check ${Date.now()}`;

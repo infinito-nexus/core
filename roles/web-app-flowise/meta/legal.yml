@@ -1,0 +1,198 @@
+---
+processing:
+  - purpose: ai
+    data:
+      - content
+      - communication
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-flowise/templates/env.j2
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-flowise/files/python/mint_mcp_api_key.py
+storage:
+  - name: token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/server/src/enterprise/middleware/passport/index.ts
+  - name: refreshToken
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/server/src/enterprise/middleware/passport/index.ts
+  - name: connect.sid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/server/src/enterprise/middleware/passport/index.ts
+  - name: chatbotDisclaimer
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/chatbot/index.jsx
+  - name: user
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/utils/authUtils.js
+  - name: isAuthenticated
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/utils/authUtils.js
+  - name: isGlobal
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/utils/authUtils.js
+  - name: isSSO
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/utils/authUtils.js
+  - name: permissions
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/utils/authUtils.js
+  - name: features
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/utils/authUtils.js
+  - name: "*_INTERNAL"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/utils/genericHelper.js
+  - name: username
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/auth/signIn.jsx
+  - name: "*_EXTERNAL"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/chatbot/index.jsx
+  - name: chatInputHistory
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/chatmessage/ChatInputHistory.js
+  - name: duplicatedFlowData
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/canvas/CanvasHeader.jsx
+  - name: isDarkMode
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/layout/MainLayout/Header/index.jsx
+  - name: flowise.announcementDismissed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/layout/MainLayout/index.jsx
+  - name: agentFlowVersion
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/agentflows/index.jsx
+  - name: "*PageSize"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/docstore/index.jsx
+  - name: "*DisplayStyle"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/views/docstore/index.jsx
+  - name: "*_order"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/ui-component/table/ExecutionsListTable.jsx
+  - name: "*_orderBy"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/src/ui-component/table/ExecutionsListTable.jsx
+external_hosts:
+  - host: fonts.googleapis.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/index.html
+  - host: fonts.gstatic.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/index.html
+  - host: r.wdfl.co
+    purpose: statistics
+    country: US
+    safeguard: standard_clauses
+    evidence: https://github.com/FlowiseAI/Flowise/blob/flowise@3.1.4/packages/ui/index.html
+ai:
+  interaction: true
+  synthetic: true
+  models: instance
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The sign-in proxy stands in front of the app and the browser renders its pages after they have loaded, so no place exists when the entries are inserted; the platform bar carries the legal entries."

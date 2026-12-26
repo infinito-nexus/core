@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -62,7 +63,7 @@ function shown(selector) {
  *   page: Playwright page that ends on Akaunting's own sign-in form, passing Keycloak first when oauth2-proxy gates the app.
  */
 async function openSignIn(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${base}/auth/login`);
   if (page.url().includes("openid-connect/auth")) {
     await performKeycloakLoginForm(page, ssoUsername, ssoPassword);

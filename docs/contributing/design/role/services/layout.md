@@ -16,6 +16,7 @@ All role-owned metadata lives under `roles/<role>/meta/<topic>.yml`.
 | `meta/users.yml`         | Role-local user definitions. File root IS the users map (no `users:` wrapper).                                                                     |
 | `meta/secrets.yml`        | Credential schema definitions and runtime credential values.                                                                                       |
 | `meta/info.yml`          | Optional. Descriptive role-level metadata (`logo`, `homepage`, `video`). File root IS `applications.<app>.info` (no `info:` wrapper). |
+| `meta/legal.yml`         | Required for every invokable role. Personal-data facts in the vocabularies of `web-svc-legal`: processing, cookies and browser storage, external hosts, AI use, published user content, native legal entry. File root IS `applications.<app>.legal`. See [legal.md](legal.md). |
 | `meta/variants.yml`      | Optional. Variant overrides deep-merged over the assembled application payload (used by `svc-ai-ollama`, `web-app-phpmyadmin`).                   |
 
 Ansible only auto-loads `meta/main.yml`.
