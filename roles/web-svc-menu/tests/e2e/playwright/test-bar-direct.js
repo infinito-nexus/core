@@ -1,13 +1,16 @@
 const { test, expect } = require("@playwright/test");
 const { gotoOnion } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
-const { HOST, bar, env, openTarget } = require("./_bar");
+const { HOST, bar, env, openFirstTarget, openTarget } = require("./_bar");
 
 function register() {
   test("guest: an application opened directly shows the bar with the entries of the definition", async ({ page }) => {
-    test.skip(env.targets.length === 0, "no deployed role has services.menu on");
-    for (const target of env.targets.filter((entry) => !entry.folded)) {
-      await openTarget(page, target);
+    const targets = env.targets.filter((entry) => !entry.folded);
+    test.skip(targets.length === 0, "no deployed role starts with the bar open");
+    let shown = 0;
+    for (const target of targets) {
+      if (!(await openTarget(page, target))) continue;
+      shown += 1;
       const nav = page.locator(`${HOST} nav`);
       await expect(nav, `${target.id}: the bar is a navigation landmark`).toBeVisible();
       await expect(nav, `${target.id}: the landmark is labelled`).toHaveAttribute("aria-label", /\S/);
@@ -38,13 +41,12 @@ function register() {
         );
       }
     }
+    expect(shown, "at least one deployed role has a start page that shows the bar").toBeGreaterThan(0);
   });
 
   test("guest: the home entry opens the dashboard", async ({ page }) => {
     test.skip(!env.dashboardUrl, "web-app-dashboard is not deployed");
-    const [target] = env.targets.filter((entry) => !entry.folded);
-    test.skip(!target, "no deployed role starts with the bar open");
-    await openTarget(page, target);
+    test.skip(!(await openFirstTarget(page)), "no deployed role starts with the bar open");
     await page.locator(`${HOST} .wide .entry-home a`).click();
     await page.waitForURL((url) => url.href.startsWith(env.dashboardUrl), {
       timeout: resolveTimeout(30_000),

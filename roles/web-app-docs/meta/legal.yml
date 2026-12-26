@@ -24,4 +24,5 @@ publishes_user_content: false
 native_entry:
   route: selector
   selector: "footer p"
+  page: /deployed/
   reason: "Footer line of every page of the theme, read in https://github.com/kai687/sphinxawesome-theme/blob/6.0.6/src/sphinxawesome_theme/footer.html"

@@ -12,6 +12,7 @@
   var preferred = ((navigator.languages && navigator.languages[0]) || navigator.language || "en").toLowerCase();
   var text = LABELS[preferred.indexOf("de") === 0 ? "de" : "en"];
   var DIALOG_ID = "infinito-consent";
+  var LOG_WAIT_MS = 2000;
   var AI_NOTICE_ID = "infinito-ai-notice";
   var MARKS = ["seen", "ai"];
 
@@ -50,9 +51,9 @@
       return key + ":" + (choice.grants[key] ? "granted" : "declined");
     }).join(",") : "informed";
     var url = config.endpoint + "?id=" + encodeURIComponent(choice.id) + "&choice=" + encodeURIComponent(summary);
-    if (window.fetch) {
-      window.fetch(url, { credentials: "omit", keepalive: true, cache: "no-store" }).catch(function () {});
-    }
+    var answer = window.fetch(url, { credentials: "omit", keepalive: true, cache: "no-store" }).catch(function () {});
+    var limit = new Promise(function (resolve) { window.setTimeout(resolve, LOG_WAIT_MS); });
+    return Promise.race([answer, limit]);
   }
 
   function pattern(name) {
@@ -88,11 +89,13 @@
     var marks = Object.assign({}, previous ? previous.marks : {}, { seen: true });
     var choice = { id: previous ? previous.id : newId(), grants: grants, marks: marks };
     write(choice);
-    log(choice);
     if (grants.statistics === false) { removeConsentCookies(); }
-    if (config.measured && level(before) !== level(grants)) {
-      location.reload();
-    }
+    // Exception: a reload aborts the pending request, and the choice never reaches the consent log.
+    log(choice).then(function () {
+      if (config.measured && level(before) !== level(grants)) {
+        location.reload();
+      }
+    });
   }
 
   function button(label, onClick) {
@@ -126,8 +129,8 @@
     style.left = "1em";
     style.right = "1em";
     style.bottom = "56px";
-    style.maxWidth = "40em";
-    style.margin = "0 auto";
+    style.maxWidth = "22em";
+    style.margin = "0";
     style.padding = "1em";
     style.zIndex = "2147483646";
     style.background = "var(--bs-body-bg, #ffffff)";

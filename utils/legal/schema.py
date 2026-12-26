@@ -231,6 +231,12 @@ def _ai(value: Any, vocabulary: dict[str, Any]) -> list[str]:
     return problems
 
 
+def _url_path(where: str, value: Any) -> list[str]:
+    if isinstance(value, str) and _PATH.match(value):
+        return []
+    return [f"{where}: `{value}` is no absolute URL path"]
+
+
 def _paths(value: Any) -> list[str]:
     if not isinstance(value, dict) or not value:
         return [
@@ -241,18 +247,23 @@ def _paths(value: Any) -> list[str]:
         for page in value
         if page not in PAGES
     ]
-    problems += [
-        f"native_entry.paths.{page}: `{path}` is no absolute URL path"
-        for page, path in value.items()
-        if not isinstance(path, str) or not _PATH.match(path)
-    ]
+    for page, path in value.items():
+        problems += _url_path(f"native_entry.paths.{page}", path)
     if len(set(map(str, value.values()))) != len(value):
         problems.append("native_entry.paths: every address may lead to one page only")
     return problems
 
 
+def _page(native_entry: dict[str, Any]) -> list[str]:
+    if "page" not in native_entry:
+        return []
+    return _url_path("native_entry.page", native_entry["page"])
+
+
 def _native_entry(value: Any, vocabulary: dict[str, Any]) -> list[str]:
-    problems = _keys("native_entry", value, ("route",), ("reason", "selector", "paths"))
+    problems = _keys(
+        "native_entry", value, ("route",), ("reason", "selector", "paths", "page")
+    )
     if problems:
         return problems
     route = value["route"]
@@ -274,7 +285,7 @@ def _native_entry(value: Any, vocabulary: dict[str, Any]) -> list[str]:
         problems.append("native_entry.paths: required by and only by route `redirect`")
     elif route == "redirect":
         problems += _paths(value["paths"])
-    return problems
+    return problems + _page(value)
 
 
 def validate(declaration: Any, vocabulary: dict[str, Any], web_face: bool) -> list[str]:

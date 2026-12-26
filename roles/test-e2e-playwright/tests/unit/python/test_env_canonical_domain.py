@@ -47,9 +47,14 @@ def render(
     )
     env.tests.update(JinjaTests().tests())
 
-    def lookup(name, *terms, template_vars=None, legal=None):
+    def lookup(name, *terms, template_vars=None, legal=None, consent_cookie=None):
         if name == "legal_check":
-            return {"route": "selector", "application": terms[0], "legal": legal}
+            return {
+                "route": "selector",
+                "application": terms[0],
+                "legal": legal,
+                "consent_cookie": consent_cookie,
+            }
         if name == "template":
             return (
                 f'APP_BASE_URL="https://{template_vars["domain"]}/"\n'
@@ -76,8 +81,14 @@ def render(
         DEPLOYMENT_MODE="compose",
         application_id="web-app-minio",
         group_names=list(group_names),
-        service_provider={"legal": {"imprint": "https://html.example/legal/imprint.html"}},
+        service_provider={
+            "legal": {"imprint": "https://html.example/legal/imprint.html"}
+        },
         TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK=False,
+        LEGAL_CONSENT_COOKIE="consent",
+        LEGAL_CONSENT_DOMAIN=next(
+            (base for base in (PRIMARY, NODE) if pass_domain.endswith(base)), ""
+        ),
     )
 
 
@@ -118,6 +129,24 @@ class TestEnvCanonicalDomain(unittest.TestCase):
         self.assertEqual(
             facts["legal"]["imprint"], "https://html.example/legal/imprint.html"
         )
+
+    def test_the_consent_answer_covers_each_base_domain_of_the_pass_once(self):
+        for pass_domain, domains in (
+            (TOR[0], [PRIMARY, NODE]),
+            (CLEARNET[0], [PRIMARY]),
+            ("", [PRIMARY]),
+        ):
+            with self.subTest(pass_domain=pass_domain):
+                rendered = render(pass_domain, (pass_domain,), ("web-svc-legal",))
+                line = next(
+                    line
+                    for line in rendered.splitlines()
+                    if line.startswith("LEGAL_CHECK_JSON=")
+                )
+                facts = json.loads(json.loads(line.split("=", 1)[1]))
+                self.assertEqual(
+                    facts["consent_cookie"], {"name": "consent", "domains": domains}
+                )
 
     def test_the_storage_check_stays_off_for_every_role_by_default(self):
         self.assertIn("LEGAL_STORAGE_CHECK=false\n", render(CLEARNET[0]))

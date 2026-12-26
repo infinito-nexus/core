@@ -65,6 +65,7 @@ python3 -m cli.contributing.role.legal web-app-gitea web-app-nextcloud
 | `route` | Key of `routes`, tried in this order: `setting` (the application's own legal link options), `redirect` (the proxy sends the application's legal addresses to the generated pages), `selector` (the shared script of the legal role inserts the entry at a declared place), `script` (the role's own injected JavaScript), `none`. |
 | `selector` | CSS selector of the place that takes the entry; required by and only by `selector`. |
 | `paths` | Legal page (`imprint`, `privacy`, `cookies`, `ai`, `licences`, `accessibility`, `terms`) mapped to the absolute URL path the application serves it at; required by and only by `redirect`. Every vhost of the role answers each path with a redirect to the generated page, the privacy path to the section of its site, while the page has an address. |
+| `page` | Absolute URL path of the page that shows the entry; only for an application whose start page does not show it. The legal check of the Playwright run opens it. |
 | `reason` | Why the earlier routes do not fit; required for `script` and `none`. |
 
 A role with route `setting` points its application's options at `service_provider.legal.imprint` and at `service_provider.legal.privacy` followed by `#<domain>`, the section of its site; both are empty while the legal role is not deployed.

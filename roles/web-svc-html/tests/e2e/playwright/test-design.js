@@ -74,7 +74,11 @@ async function assertBranding(page, label) {
       { message: `${label}: the tab icon is the corporate favicon` },
     )
     .toBe(new URL(designFaviconUrl()).pathname);
-  await expect(page.locator("body img, body svg"), `${label}: the documents of the vhost render no logo of their own`).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => document.querySelectorAll("body img, body svg").length), {
+      message: `${label}: the documents of the vhost render no logo of their own`,
+    })
+    .toBe(0);
 }
 
 async function open(page, url) {

@@ -35,7 +35,7 @@ def spec_facts(
 
     Returns:
         What the legal checks of the role's Playwright run compare against:
-        ``route``, ``selector`` and ``paths`` of its native entry,
+        ``route``, ``selector``, ``paths`` and ``page`` of its native entry,
         ``entries`` (``{topic, url}`` of the generated pages it must lead to),
         ``storage`` (``{name, kind, category, role}`` declared by the role, by
         every shared service it uses and by the legal role) and ``consent``
@@ -49,6 +49,7 @@ def spec_facts(
             "route": NO_ROUTE,
             "selector": "",
             "paths": {},
+            "page": "",
             "entries": [],
             "storage": [],
             "consent": consent,
@@ -58,6 +59,7 @@ def spec_facts(
         "route": route_of(declaration),
         "selector": native.get("selector", ""),
         "paths": dict(native.get("paths") or {}),
+        "page": native.get("page", ""),
         "entries": entry_links(legal, facts["sites"].get(application_id, "")),
         "storage": _storage(facts, application_id),
         "consent": consent,

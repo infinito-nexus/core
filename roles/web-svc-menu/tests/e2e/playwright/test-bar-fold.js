@@ -1,11 +1,9 @@
 const { test, expect } = require("@playwright/test");
-const { FOLD_KEY, HOST, env, openTarget } = require("./_bar");
+const { FOLD_KEY, HOST, openFirstTarget } = require("./_bar");
 
 function register() {
   test("guest: folding and opening the bar survives a reload", async ({ page }) => {
-    const [target] = env.targets.filter((entry) => !entry.folded);
-    test.skip(!target, "no deployed role starts with the bar open");
-    await openTarget(page, target);
+    test.skip(!(await openFirstTarget(page)), "no deployed role starts with the bar open");
     const nav = page.locator(`${HOST} nav`);
     const tab = page.locator(`${HOST} .tab`);
 

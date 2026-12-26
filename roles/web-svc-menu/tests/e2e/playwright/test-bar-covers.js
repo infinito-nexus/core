@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { resolveTimeout } = require("./timeouts");
 const { HOST, env, openTarget } = require("./_bar");
 
 const VIEWPORTS = [
@@ -12,11 +13,11 @@ async function coveredControls(page) {
     ({ hostSelector, controls }) => {
       const host = document.querySelector(hostSelector);
       const root = host && host.shadowRoot;
-      if (!root) return [];
+      if (!root) throw new Error("the bar is not on the page yet");
       const shown = [root.querySelector("nav"), root.querySelector(".tab")].find(
         (element) => element && !element.hidden,
       );
-      if (!shown) return [];
+      if (!shown) throw new Error("the bar shows neither its strip nor its tab");
       const bar = shown.getBoundingClientRect();
       const found = [];
       for (const control of document.querySelectorAll(controls)) {
@@ -49,9 +50,14 @@ function register() {
       });
       const page = await context.newPage();
       for (const target of env.targets) {
-        await openTarget(page, target);
-        await page.waitForLoadState("load");
-        for (const control of await coveredControls(page)) {
+        if (!(await openTarget(page, target))) continue;
+        let covered;
+        // Exception: a start page may send the browser on to the sign-in while the controls are read.
+        await expect(async () => {
+          await page.waitForLoadState("load");
+          covered = await coveredControls(page);
+        }).toPass({ timeout: resolveTimeout(30_000) });
+        for (const control of covered) {
           findings.push(`${target.id} (${viewport.name}, ${target.folded ? "folded" : "open"}): ${control}`);
         }
       }

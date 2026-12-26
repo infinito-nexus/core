@@ -1,5 +1,6 @@
 const fs = require("fs");
 const { defineConfig } = require("@playwright/test");
+const { answeredCookies } = require("./tests/personas/consent");
 const { torOrigins } = require("./tests/personas/utils/network");
 
 // nocheck: env-default  a role may export its own base variable and no APP_BASE_URL
@@ -94,6 +95,7 @@ module.exports = defineConfig({
   ],
   use: {
     baseURL,
+    storageState: { cookies: answeredCookies(process.env.LEGAL_CHECK_JSON), origins: [] },
     // Route the browser through a SOCKS proxy when set (e.g. Tor for .onion
     // targets, which Chromium cannot resolve over normal DNS). Empty/unset =
     // direct connection (unchanged default for clearnet targets).

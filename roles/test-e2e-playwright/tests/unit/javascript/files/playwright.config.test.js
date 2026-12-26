@@ -7,6 +7,7 @@ const { loadInternals } = require(path.join(PROJECT_ROOT, "tests/unit/javascript
 const { DOMAIN } = require(path.join(PROJECT_ROOT, "tests/unit/javascript/utils/domain.js"));
 const FILES = path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files");
 const network = require(path.join(FILES, "personas/utils/network.js"));
+const consent = require(path.join(FILES, "personas/consent.js"));
 
 const NODE = "b5abfs7uwr23x6vbjxqjatyscpmkm6qkmkla7eyapdi4zpwtrz6o4nqd.onion";
 const ONION_RUN = { APP_BASE_URL: `"http://cosmos.${NODE}/"`, OIDC_ISSUER_URL: `"https://auth.${DOMAIN}/realms/x"` };
@@ -55,6 +56,7 @@ function useBlock(env) {
     "playwright.config.js",
     {
       "@playwright/test": { defineConfig: (definition) => definition },
+      "./tests/personas/consent": consent,
       "./tests/personas/utils/network": network,
     },
     env,
@@ -74,6 +76,16 @@ test("a clearnet run keeps the default headless shell and passes no flag", () =>
   const use = useBlock(CLEARNET_RUN);
   assert.equal("channel" in use, false);
   assert.equal("launchOptions" in use, false);
+});
+
+test("every browser context starts with the popup answered, and without cookies when no legal role runs", () => {
+  const facts = { consent_cookie: { name: "consent", domains: [DOMAIN, NODE] } };
+  const { cookies } = useBlock({ ...ONION_RUN, LEGAL_CHECK_JSON: JSON.stringify(JSON.stringify(facts)) }).storageState;
+  assert.deepEqual(
+    cookies.map(({ name, domain }) => [name, domain]),
+    [["consent", `.${DOMAIN}`], ["consent", `.${NODE}`]],
+  );
+  assert.deepEqual(useBlock({ ...CLEARNET_RUN, LEGAL_CHECK_JSON: "" }).storageState, { cookies: [], origins: [] });
 });
 
 test("the onion Firefox fixture drops the Chromium channel every launch inherits", async () => {
@@ -107,6 +119,7 @@ test("the runner stamps the run start once, and a worker keeps the stamp it inhe
       "playwright.config.js",
       {
         "@playwright/test": { defineConfig: () => process.env.INFINITO_PLAYWRIGHT_RUN_START_MS },
+        "./tests/personas/consent": consent,
         "./tests/personas/utils/network": network,
       },
       env,

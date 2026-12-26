@@ -18,6 +18,15 @@ function bar(page) {
   return page.locator(HOST);
 }
 
+/**
+ * Args:
+ *   page: the Playwright page.
+ *   target: an entry of MENU_TARGET_ROLES_JSON.
+ *
+ * Returns:
+ *   Whether the role has an HTML start page, the only kind that can carry the
+ *   bar; the page then shows it. An API or a file host refuses its root (404).
+ */
 async function openTarget(page, target) {
   await page.addInitScript((key) => {
     if (!sessionStorage.getItem("menu-spec-cleared")) {
@@ -25,10 +34,26 @@ async function openTarget(page, target) {
       sessionStorage.setItem("menu-spec-cleared", "1");
     }
   }, FOLD_KEY);
-  await gotoOnion(page, target.url);
+  const response = await gotoOnion(page, target.url);
+  if (response.status() === 404 || !response.headers()["content-type"]?.startsWith("text/html")) return false;
   await expect(bar(page), `${target.id}: the bar host must be on the page`).toBeAttached({
     timeout: resolveTimeout(30_000),
   });
+  return true;
 }
 
-module.exports = { FOLD_KEY, HOST, bar, env, openTarget };
+/**
+ * Args:
+ *   page: the Playwright page.
+ *
+ * Returns:
+ *   Whether the page now shows a deployed role that starts with the bar open.
+ */
+async function openFirstTarget(page) {
+  for (const target of env.targets.filter((entry) => !entry.folded)) {
+    if (await openTarget(page, target)) return true;
+  }
+  return false;
+}
+
+module.exports = { FOLD_KEY, HOST, bar, env, openFirstTarget, openTarget };

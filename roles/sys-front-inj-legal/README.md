@@ -17,10 +17,11 @@ The script is served from the CDN; its per-site settings travel in the `data-con
 - For a role whose `meta/legal.yml` declares `native_entry.route: selector`, the same script appends the imprint and the privacy section of the site to the element the selector names; where the selector matches nothing, the page stays unchanged.
 - For a role that declares `native_entry.route: redirect`, [templates/redirect.conf.j2](templates/redirect.conf.j2) answers every address of `native_entry.paths` with a redirect to the generated page, the privacy address to the section of the site. [sys-front-inj-all](../sys-front-inj-all/README.md) renders it into every vhost while `web-svc-legal` is deployed.
 - On the sites of a role whose `meta/legal.yml` declares `ai.interaction: true` and whose `ai.service`, if it names one, is on, the same script shows a notice at the top of the page that a person talks to an AI system there, with a link to the AI notice, before the first interaction. Dismissing it sets the mark `ai=1` in the consent cookie, so it shows once per browser across the base domain. The cookie carries the popup's own mark `seen=1` as well; neither mark is a consent category or reaches the consent log.
+- On a wide screen the popup stands in the lower left corner, in the lower right one on a right-to-left page, so it leaves the middle free, where sign-in forms stand; on a phone it takes the width of the screen.
 - The popup is a labelled dialog, focuses its first button and works by keyboard and screen reader. It stays hidden inside the dashboard frame, where the dashboard page itself asks.
 
 ## Consent log
 
-Every choice sends `GET /.infinito/legal/consent?id=<random id>&choice=<summary>`.
+Every choice sends `GET /.infinito/legal/consent?id=<random id>&choice=<summary>`; a reload the choice needs waits for the answer, two seconds at most.
 The location answers 204 and replaces the access log of the vhost with the `legal_consent` format: time, site, the random id kept in the consent cookie and the choice; no IP address and no user agent.
 The lines carry `"log":"legal-consent"` in the log stream of the proxy.

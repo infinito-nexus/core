@@ -115,6 +115,7 @@ This role ships central Playwright defaults:
 - `files/playwright.config.js`: shared Playwright configuration
 - `files/network-leak.spec.js`: guest persona and cross-network leak check, staged next to every role spec and skipped unless `PLAYWRIGHT_NETWORK_LEAK=true`, which the runner sets when the role is served on more than one network
 - `files/legal.spec.js` with its logic in `files/legal-check.js`: the legal check, staged next to every role spec and fed by `LEGAL_CHECK_JSON`, which the runner renders from the lookup `legal_check` of the role while `web-svc-legal` is deployed and leaves empty otherwise. Its native-entry check runs; its check of undeclared cookies and storage keys is skipped unless `TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK` is true, which the runner writes as `LEGAL_STORAGE_CHECK` for every role (default false)
+- `files/personas/consent.js`: every browser context of a run starts as a visitor who allowed statistics and dismissed the notice on AI systems, while `web-svc-legal` is deployed; the personas keep that answer when they drop the sessions. A spec about the first visit clears the cookies itself, as `files/legal.spec.js` does
 
 All of them are used as central defaults for every app role.
 

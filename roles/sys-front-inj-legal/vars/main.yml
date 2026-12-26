@@ -30,11 +30,10 @@ INJ_LEGAL_STATISTICS: >-
 INJ_LEGAL_DECLARATION: "{{ lookup('applications')[application_id] | legal_in_use }}"
 INJ_LEGAL_NATIVE: "{{ INJ_LEGAL_DECLARATION.get('native_entry', {'route': 'none'}) }}"
 INJ_LEGAL_AI_INTERACTION: "{{ INJ_LEGAL_DECLARATION.get('ai', {}).get('interaction', false) | bool }}"
-INJ_LEGAL_BASE_DOMAIN: "{{ DOMAIN_PRIMARY if domain.endswith(DOMAIN_PRIMARY) else (domain | regex_replace('^(?:.*[.])?(.+[.].+)$', '\\1')) }}"
 INJ_LEGAL_CONFIG:
   cookie: "{{ LEGAL_CONSENT_COOKIE }}"
   endpoint: "{{ LEGAL_CONSENT_ENDPOINT }}"
-  domain: "{{ INJ_LEGAL_BASE_DOMAIN }}"
+  domain: "{{ LEGAL_CONSENT_DOMAIN }}"
   cookies_url: "{{ service_provider.legal.cookies }}"
   imprint_url: "{{ service_provider.legal.imprint }}"
   privacy_url: "{{ service_provider.legal.privacy ~ '#' ~ domain }}"

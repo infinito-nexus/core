@@ -218,6 +218,17 @@ class TestNativeEntry(unittest.TestCase):
             ["native_entry.route: `iframe` is not a key of the `routes` vocabulary"],
         )
 
+    def test_page_must_be_an_absolute_path(self):
+        for page, expected in (
+            ("/deployed/", []),
+            ("deployed", ["native_entry.page: `deployed` is no absolute URL path"]),
+            (7, ["native_entry.page: `7` is no absolute URL path"]),
+        ):
+            with self.subTest(page=page):
+                declaration = gitea()
+                declaration["native_entry"]["page"] = page
+                self.assertEqual(_web(declaration), expected)
+
     def test_redirect_with_paths_passes(self):
         declaration = gitea()
         declaration["native_entry"] = {

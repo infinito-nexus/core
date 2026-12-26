@@ -6,6 +6,8 @@ const { resolveTimeout } = require("./timeouts");
 test.use({ ignoreHTTPSErrors: true });
 
 const SETTLE_MS = 15_000;
+const ACCEPTED = 202;
+const BUILD_MS = 5_300_000;
 
 function facts() {
   const raw = readEnv("LEGAL_CHECK_JSON");
@@ -14,7 +16,19 @@ function facts() {
 
 async function openStart(page, baseUrl) {
   await page.context().clearCookies();
-  await gotoOnion(page, baseUrl, { waitUntil: "domcontentloaded" });
+  const response = await gotoOnion(page, baseUrl, { waitUntil: "domcontentloaded" });
+  if (response.status() === ACCEPTED) {
+    const budget = resolveTimeout(BUILD_MS);
+    test.setTimeout(test.info().timeout + budget);
+    await expect
+      .poll(async () => (await page.request.get(baseUrl)).status(), {
+        message: `${baseUrl} must finish the build it answers ${ACCEPTED} for`,
+        timeout: budget,
+        intervals: [5_000],
+      })
+      .not.toBe(ACCEPTED);
+    await gotoOnion(page, baseUrl, { waitUntil: "domcontentloaded" });
+  }
   await page
     .waitForLoadState("networkidle", { timeout: resolveTimeout(SETTLE_MS) })
     .catch((err) => {
@@ -45,7 +59,7 @@ test.describe("legal framework", () => {
     test.skip(!checksNativeEntry(spec.route), `route ${spec.route} has no native entry to check`);
     test.skip(spec.entries.length === 0, "the legal role renders no page on this host");
     test.setTimeout(resolveTimeout(120_000));
-    await openStart(page, baseUrl);
+    await openStart(page, `${baseUrl}${spec.page}`);
 
     let hrefs;
     if (spec.route === "selector") {

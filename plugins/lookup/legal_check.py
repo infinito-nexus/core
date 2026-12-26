@@ -19,15 +19,17 @@ class LookupModule(LookupBase):
             terms: the application id whose Playwright run checks its site.
             variables: the play variables; ``group_names`` and ``playbook_dir``
                 are read.
-            **kwargs: ``legal``, the page addresses, ``service_provider.legal``.
+            **kwargs: ``legal``, the page addresses, ``service_provider.legal``;
+                ``consent_cookie``, ``{name, domains}`` of the visitor's answer
+                to the consent popup.
 
         Returns:
             The facts ``utils.legal.check.spec_facts`` returns for the role.
         """
-        if len(terms) != 1 or "legal" not in kwargs:
+        if len(terms) != 1 or not {"legal", "consent_cookie"} <= kwargs.keys():
             raise AnsibleError(
-                "lookup('legal_check', <application_id>, legal=<service_provider.legal>) "
-                "expects one application id"
+                "lookup('legal_check', <application_id>, legal=<service_provider.legal>, "
+                "consent_cookie=<name and domains>) expects one application id"
             )
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
@@ -39,4 +41,9 @@ class LookupModule(LookupBase):
         legal = kwargs["legal"] if isinstance(kwargs["legal"], dict) else {}
         root = Path(str(variables["playbook_dir"]))
         facts = collect(applications, list(variables["group_names"]), domains)
-        return [spec_facts(facts, str(terms[0]), legal, load_vocabulary(root))]
+        return [
+            {
+                **spec_facts(facts, str(terms[0]), legal, load_vocabulary(root)),
+                "consent_cookie": kwargs["consent_cookie"],
+            }
+        ]

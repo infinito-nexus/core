@@ -6,6 +6,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
+const PROJECT_ROOT = path.resolve(__dirname, "../../../../../..");
+const { answeredCookies } = require(
+  path.join(PROJECT_ROOT, "roles/test-e2e-playwright/files/personas/consent.js"),
+);
+
 const TEMPLATE = path.join(__dirname, "..", "..", "..", "..", "templates", "consent.js.j2");
 const DIALOG = "infinito-consent";
 const NOTICE = "infinito-ai-notice";
@@ -30,7 +35,8 @@ const CONFIG = {
   remove: ["_pk_id.*"],
   statistics: { before: "none", after: "full" },
 };
-const VISIT = { config: {}, cookies: {}, language: "en-GB", framed: false };
+const VISIT = { config: {}, cookies: {}, language: "en-GB", framed: false, answer: Promise.resolve() };
+const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 class Element {
   constructor(tag) {
@@ -71,11 +77,11 @@ class Element {
 }
 
 /**
- * @param {object} options config overrides, cookies the browser holds, preferred language, whether the page is framed
- * @returns {object} the page after the script ran: its cookies, logged choices, reload count and elements
+ * @param {object} options config overrides, cookies the browser holds, preferred language, whether the page is framed, answer of the consent log
+ * @returns {object} the page after the script ran: its cookies, logged choices, reload count, pending timers and elements
  */
 function loadPage(options) {
-  const { config, cookies, language, framed } = { ...VISIT, ...options };
+  const { config, cookies, language, framed, answer } = { ...VISIT, ...options };
   const script = fs
     .readFileSync(TEMPLATE, "utf8")
     .replace(/\{%-[\s\S]*?-%\}/g, "")
@@ -83,7 +89,7 @@ function loadPage(options) {
   const jar = new Map(Object.entries(cookies));
   const body = new Element("body");
   const place = new Element("footer");
-  const page = { jar, body, place, logged: [], reloads: 0 };
+  const page = { jar, body, place, logged: [], reloads: 0, timers: [] };
   const document = {
     body,
     readyState: "complete",
@@ -107,9 +113,10 @@ function loadPage(options) {
   };
   const window = {
     crypto: { randomUUID: () => "id-1" },
+    setTimeout: (run) => page.timers.push(run),
     fetch(url) {
       page.logged.push(new URL(url, "https://app.example.test").searchParams.get("choice"));
-      return Promise.resolve();
+      return answer;
     },
   };
   window.self = window;
@@ -130,17 +137,56 @@ test("declining removes the statistics cookies, stores and logs the choice", () 
   assert.equal(page.dialog(), null);
 });
 
-test("declining reloads the page only when it was measured before the choice", () => {
+test("declining reloads the page only when it was measured before the choice", async () => {
   for (const [before, reloads] of [["none", 0], ["limited", 1]]) {
     const page = loadPage({ config: { statistics: { before, after: "full" } } });
     page.click("decline");
+    await settled();
     assert.equal(page.reloads, reloads);
   }
 });
 
-test("allowing keeps every cookie and reloads the page, so the statistics start", () => {
+test("the reload waits until the consent log answered, and a log that fails does not hold it back", async () => {
+  let respond;
+  const waiting = loadPage({ answer: new Promise((resolve) => (respond = resolve)) });
+  waiting.click("allow");
+  await settled();
+  assert.equal(waiting.reloads, 0);
+  respond();
+  await settled();
+  assert.equal(waiting.reloads, 1);
+
+  const failing = loadPage({ answer: Promise.reject(new Error("offline")) });
+  failing.click("allow");
+  await settled();
+  assert.equal(failing.reloads, 1);
+});
+
+test("a log that never answers holds the reload back only until the limit", async () => {
+  const page = loadPage({
+    answer: new Promise(() => {}),
+    config: { statistics: { before: "limited", after: "full" } },
+  });
+  page.click("decline");
+  await settled();
+  assert.equal(page.reloads, 0);
+  page.timers.forEach((run) => run());
+  await settled();
+  assert.equal(page.reloads, 1);
+});
+
+test("the visitor of the browser tests has answered the popup and the AI notice", () => {
+  const facts = { consent_cookie: { name: CONFIG.cookie, domains: [CONFIG.domain] } };
+  const [{ name, value }] = answeredCookies(JSON.stringify(facts));
+  const page = loadPage({ config: { ai_url: "https://html.example.test/ai.html" }, cookies: { [name]: value } });
+  assert.equal(page.dialog(), null);
+  assert.equal(page.notice(), null);
+});
+
+test("allowing keeps every cookie and reloads the page, so the statistics start", async () => {
   const page = loadPage({ cookies: { "_pk_id.1": "a" } });
   page.click("allow");
+  await settled();
   assert.ok(page.jar.has("_pk_id.1"));
   assert.deepEqual(page.logged, ["statistics:granted"]);
   assert.equal(page.reloads, 1);
