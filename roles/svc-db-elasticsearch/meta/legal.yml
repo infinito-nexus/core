@@ -1,0 +1,17 @@
+processing:
+  - purpose: operation
+    data:
+      - content
+      - account
+      - technical
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/svc-db-elasticsearch/meta/services.yml
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

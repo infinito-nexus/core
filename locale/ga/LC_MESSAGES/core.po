@@ -52,6 +52,10 @@ msgctxt "access_request:mail_request_subject"
 msgid "Access request for {application} by {requester}"
 msgstr ""
 
+msgctxt "menu_bar:account"
+msgid "Account"
+msgstr ""
+
 msgctxt "rbac:web-app-weblate:manager:description"
 msgid "Administers every project through Weblate's Managers team, without site-wide superuser rights"
 msgstr ""
@@ -126,6 +130,10 @@ msgstr "Amharc ar gach eolas"
 
 msgctxt "menu:Other:description"
 msgid "Applications without a matching folder."
+msgstr ""
+
+msgctxt "menu_bar:applications"
+msgid "Apps"
 msgstr ""
 
 # translated-by: libretranslate
@@ -211,6 +219,10 @@ msgctxt "rbac:web-app-stalwart:bot:description"
 msgid "Bot/service account with an API token (e.g. email send/receive)"
 msgstr ""
 
+msgctxt "menu_bar:applications_description"
+msgid "Browse, configure and launch all available applications"
+msgstr ""
+
 msgctxt "role:web-app-workspace:description"
 msgid "Browser IDE (openvscode-server) with the Claude Code extension, one per agent and user, sandboxed by svc-virt-kata"
 msgstr ""
@@ -247,6 +259,10 @@ msgstr ""
 msgctxt "category:svc.runner:title"
 msgid "CI Runner"
 msgstr "CI Runner"
+
+msgctxt "menu_bar:phone_description"
+msgid "Call"
+msgstr ""
 
 msgctxt "rbac:web-app-jenkins:developer:description"
 msgid "Can create, configure, build and delete jobs, without access to the Jenkins management pages"
@@ -485,8 +501,16 @@ msgctxt "menu:Chat & Messaging:title"
 msgid "Chat & Messaging"
 msgstr ""
 
+msgctxt "menu_bar:matrix_description"
+msgid "Chat on Matrix"
+msgstr ""
+
 msgctxt "menu:Communication & Collaboration:description"
 msgid "Chat, mail, meetings, shared files and project work."
+msgstr ""
+
+msgctxt "menu_bar:slides_description"
+msgid "Check out the presentation"
 msgstr ""
 
 # translated-by: libretranslate
@@ -600,6 +624,10 @@ msgstr "Komposítil HTML-injektiona rólái (CSS, JS, logout intercep tátor, an
 
 msgctxt "access_request:review_confirm"
 msgid "Confirm grant"
+msgstr ""
+
+msgctxt "menu_bar:contact"
+msgid "Contact"
 msgstr ""
 
 # translated-by: libretranslate
@@ -872,6 +900,10 @@ msgctxt "menu:Development:description"
 msgid "Development and CI/CD tools"
 msgstr "Forbairt agus uirlisí CI/CD"
 
+msgctxt "menu_bar:follow_peertube"
+msgid "Discover the videos on PeerTube"
+msgstr ""
+
 msgctxt "role:sys-ctl-cln-apps:description"
 msgid "Dispatcher for the garbage collectors of deployed application roles, daily and under disc pressure"
 msgstr ""
@@ -905,6 +937,10 @@ msgstr "backend freastalaí doiciméad le haghaidh fíor-ama in-browser eagarth�
 msgctxt "menu:Documentation:title"
 msgid "Documentation"
 msgstr "Cáipéisí"
+
+msgctxt "menu_bar:documentation"
+msgid "Documentation"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "menu:Documentation:description"
@@ -949,6 +985,10 @@ msgstr ""
 msgctxt "menu:Education:title"
 msgid "Education"
 msgstr "Oideachas sna Luathbhlianta"
+
+msgctxt "menu_bar:email"
+msgid "Email"
+msgstr ""
 
 msgctxt "paused:channel_email"
 msgid "Email"
@@ -996,6 +1036,14 @@ msgctxt "menu:Events:title"
 msgid "Events"
 msgstr "Amharc ar gach eolas"
 
+msgctxt "menu_bar:follow_pixelfed"
+msgid "Explore the photo gallery on Pixelfed"
+msgstr ""
+
+msgctxt "menu_bar:source_code_description"
+msgid "Explore the source code"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-neovim:description"
 msgid "Extensible Vim-based command-line text editor for terminal-driven code and configuration editing"
@@ -1035,6 +1083,22 @@ msgctxt "menu:Finance & Accounting:description"
 msgid "Financial and accounting software"
 msgstr "Bogearraí airgeadais agus cuntasaíochta"
 
+msgctxt "menu_bar:follow_us"
+msgid "Follow Us"
+msgstr ""
+
+msgctxt "menu_bar:follow_us_description"
+msgid "Follow the latest updates"
+msgstr ""
+
+msgctxt "menu_bar:follow_bluesky"
+msgid "Follow the updates on Bluesky"
+msgstr ""
+
+msgctxt "menu_bar:follow_mastodon"
+msgid "Follow the updates on Mastodon"
+msgstr ""
+
 msgctxt "role:dsk-mixxx:description"
 msgid "Free and open source DJ application with decks, tempo sync, effects and a built-in Auto DJ"
 msgstr ""
@@ -1058,6 +1122,14 @@ msgstr "Iarratas deisce saor in aisce agus foinse oscailte le haghaidh cuntasaí
 msgctxt "role:sys-front-inj-dashboard:description"
 msgid "Front-end JS injection notifying parent windows of iframe location changes and forcing external links into new tabs"
 msgstr "Tosaigh JS instealladh fógra fuinneoga tuismitheoir na n-athruithe suíomh iframe agus forcing naisc sheachtracha i tabs nua"
+
+msgctxt "role:sys-front-inj-legal:description"
+msgid "Front-end injection of the consent popup and cookie settings of web-svc-legal with a pseudonymous consent log"
+msgstr ""
+
+msgctxt "role:sys-front-inj-menu:description"
+msgid "Front-end injection that loads the platform bar of web-svc-menu into every page where services.menu is on"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-stk-front-base:description"
@@ -1108,6 +1180,10 @@ msgctxt "role:dsk-dotlinker:description"
 msgid "Generic role installing the doli CLI and applying dotfile symlink mappings passed in by other roles"
 msgstr "Ról cineálach a shuiteáil an doli CLI agus a chur i bhfeidhm mapaí siompóisearach dotfile rith i rólanna eile"
 
+msgctxt "menu_bar:contact_description"
+msgid "Get in touch"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-front-inj-javascript:description"
 msgid "Global JavaScript injection layer for NGINX HTML responses via sub_filter, with CSP hashing"
@@ -1115,6 +1191,10 @@ msgstr "Sraith instealladh Domhanda JavaScript le haghaidh freagraí NGINX HTML 
 
 msgctxt "access_request:forbidden_back"
 msgid "Go back"
+msgstr ""
+
+msgctxt "menu_bar:home_description"
+msgid "Go to the dashboard"
 msgstr ""
 
 msgctxt "access_request:review_added_groups"
@@ -1169,6 +1249,10 @@ msgctxt "menu:Tools:description"
 msgid "Helpful Tools"
 msgstr "Uirlisí cabhracha"
 
+msgctxt "menu_bar:fold"
+msgid "Hide the menu"
+msgstr ""
+
 msgctxt "menu:Storage:description"
 msgid "High-performance, self-hosted storage solutions for managing, scaling, and accessing unstructured data, including object storage compatible with Amazon S3 APIs."
 msgstr ""
@@ -1179,6 +1263,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-moodle:manager:description"
 msgid "Holds Moodle's Manager role in the system context and can manage every course, category and enrolment of the site"
+msgstr ""
+
+msgctxt "menu_bar:home"
+msgid "Home"
 msgstr ""
 
 # translated-by: libretranslate
@@ -1419,9 +1507,25 @@ msgctxt "logout:choice_everywhere"
 msgid "Log out everywhere"
 msgstr "Logáil amach i ngach áit"
 
+msgctxt "menu_bar:sign_out_everywhere"
+msgid "Log out everywhere"
+msgstr ""
+
+msgctxt "menu_bar:sign_out_description"
+msgid "Log out of every application in this browser"
+msgstr ""
+
+msgctxt "menu_bar:sign_out_everywhere_description"
+msgid "Log out of every application on every device"
+msgstr ""
+
 msgctxt "logout:choice_device"
 msgid "Log out on this device"
 msgstr "Logáil amach ar an ngléas seo"
+
+msgctxt "menu_bar:sign_out"
+msgid "Log out on this device"
+msgstr ""
 
 msgctxt "role:web-svc-loki:description"
 msgid "Log store with an authenticated, redacting ingest gateway, retention per log class and a ruler for log alerts"
@@ -1467,6 +1571,18 @@ msgstr "Cothabháil Bóithre"
 msgctxt "category:sys.ctl.mtn:description"
 msgid "Maintenance roles for certificates, system upkeep, and recurring operational tasks."
 msgstr "Róil chothabhála do dheimhnithe, cothabháil córais, agus cúraimí oibriúcháin athfhillteacha."
+
+msgctxt "menu_bar:account_description"
+msgid "Manage your account"
+msgstr ""
+
+msgctxt "menu_bar:profile_description"
+msgid "Manage your profile"
+msgstr ""
+
+msgctxt "menu_bar:security_description"
+msgid "Manage your security settings"
+msgstr ""
 
 msgctxt "profile_lock:managed"
 msgid "Managed by the deployment, which overwrites changes made here. Change it in the inventory at"
@@ -1528,6 +1644,10 @@ msgstr ""
 
 msgctxt "menu:Meetings:title"
 msgid "Meetings"
+msgstr ""
+
+msgctxt "menu_bar:menu"
+msgid "Menu"
 msgstr ""
 
 # translated-by: libretranslate
@@ -1603,6 +1723,10 @@ msgstr "Líonra na Líonraí"
 msgctxt "category:svc.net:description"
 msgid "Network setup (DNS, Let's Encrypt HTTP, WireGuard, etc.)"
 msgstr "Líonra thus (DNS, A ligean ar Criptithe HTTP, WireGuard, etc.)"
+
+msgctxt "menu_bar:newsletter"
+msgid "Newsletter"
+msgstr ""
 
 msgctxt "paused:channel_newsletter"
 msgid "Newsletter"
@@ -1862,6 +1986,10 @@ msgctxt "role:web-app-nod:description"
 msgid "Personal agent by the makers of n8n with its own browser and workspace, for one named person behind the platform sign-in"
 msgstr ""
 
+msgctxt "menu_bar:phone"
+msgid "Phone"
+msgstr ""
+
 msgctxt "paused:channel_phone"
 msgid "Phone"
 msgstr ""
@@ -1874,6 +2002,14 @@ msgstr ""
 msgctxt "role:web-svc-xmpp:description"
 msgid "Placeholder stub role for a future XMPP server/container deployment, implementation pending"
 msgstr "Ról stub sealbhóir Áite do fhreastalaí XMPP sa todhchaí / imscaradh coimeádán, cur i bhfeidhm go dtí go"
+
+msgctxt "role:web-svc-menu:description"
+msgid "Platform bar carrying the dashboard menu and the legal links to the bottom of every page"
+msgstr ""
+
+msgctxt "menu_bar:navigation"
+msgid "Platform menu"
+msgstr ""
 
 msgctxt "menu:Commerce:description"
 msgid "Platforms for building and managing online shops, product catalogs, and digital sales channels, including payment, inventory, and customer features."
@@ -1920,6 +2056,10 @@ msgstr "Pribhléid-scálú pacáiste agus cruaite sudoers chumraíocht le / srl 
 
 msgctxt "role:sys-preflight:description"
 msgid "Probes that stop a deploy before it changes a host that cannot take it"
+msgstr ""
+
+msgctxt "menu_bar:profile"
+msgid "Profile"
 msgstr ""
 
 # translated-by: libretranslate
@@ -1991,6 +2131,14 @@ msgstr "Python bainisteoir pacáiste CLI do chlónáil stórtha cód il agus uat
 
 msgctxt "paused:contact"
 msgid "Questions? Reach the operator here:"
+msgstr ""
+
+msgctxt "menu_bar:follow_wordpress"
+msgid "Read the articles and stories"
+msgstr ""
+
+msgctxt "menu_bar:documentation_description"
+msgid "Read the documentation and the guides of the platform"
 msgstr ""
 
 msgctxt "rbac:web-app-wazuh:readonly-auditor:description"
@@ -2190,6 +2338,10 @@ msgstr "Seirbhís córasach Sceidealta agus lasc ama chun córais comhad Btrfs a
 msgctxt "role:sys-ctl-mtn-cert-renew:description"
 msgid "Scheduled systemd-timer job renewing Let's Encrypt SSL/TLS certificates via Certbot and reloading NGINX afterward"
 msgstr "Sceidealta post systemd-timer athnuachan A ligean ar Criptithe SSL / TLS deimhnithe trí Certbot agus athlódáil NGINX ina dhiaidh sin"
+
+msgctxt "menu_bar:security"
+msgid "Security"
+msgstr ""
 
 msgctxt "rbac:web-app-romm:player:description"
 msgid "Sees the game library, plays in the browser and keeps own saves"
@@ -2399,6 +2551,10 @@ msgctxt "role:web-svc-access-request:description"
 msgid "Self-service requests for application roles that administrators grant with their own Keycloak rights"
 msgstr ""
 
+msgctxt "menu_bar:email_description"
+msgid "Send an email"
+msgstr ""
+
 msgctxt "access_request:form_submit"
 msgid "Send request"
 msgstr ""
@@ -2471,6 +2627,10 @@ msgctxt "rbac:web-app-shopware:editor:description"
 msgid "Shopware catalogue and content editor (products, categories, media and shopping experiences through the Editor ACL role)"
 msgstr ""
 
+msgctxt "menu_bar:unfold"
+msgid "Show the menu"
+msgstr ""
+
 msgctxt "access_request:signin_action"
 msgid "Sign in"
 msgstr ""
@@ -2535,6 +2695,10 @@ msgctxt "role:web-app-postmarks:description"
 msgid "Single-user ActivityPub bookmarking site federating public bookmarks to Mastodon and the Fediverse"
 msgstr "Gníomhaíocht aon-úsáideoir Pub leabharmharcála láithreán cónaidhmeerating leabharmharcanna poiblí le Mastodon agus an Fediverse"
 
+msgctxt "menu_bar:slides"
+msgid "Slides"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:web-app-homeassistant:description"
 msgid "Smart-home automation hub with device integrations, dashboards and a built-in MCP server for AI agent access"
@@ -2558,6 +2722,18 @@ msgstr ""
 msgctxt "category:dev:title"
 msgid "Software Development Utilties"
 msgstr "Utilities Forbairt Bogearraí"
+
+msgctxt "menu_bar:solutions_description"
+msgid "Software and IT infrastructure solutions"
+msgstr ""
+
+msgctxt "menu_bar:solutions"
+msgid "Solutions"
+msgstr ""
+
+msgctxt "menu_bar:source_code"
+msgid "Source code"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:web-app-opentalk:description"
@@ -2597,6 +2773,10 @@ msgstr "Tógáil gineadóir láithreán statach HTML ó stór Git upstream ag am
 msgctxt "menu:Storage:title"
 msgid "Storage"
 msgstr "Stóráil stórála"
+
+msgctxt "menu_bar:newsletter_description"
+msgid "Subscribe to the newsletter"
+msgstr ""
 
 msgctxt "rbac:web-app-suitecrm:user:description"
 msgid "SuiteCRM user (signs in through the directory as a regular, non-administrator user)"
@@ -2864,6 +3044,10 @@ msgctxt "rbac:web-app-penpot:viewer:description"
 msgid "Views and comments on the files of the shared platform team without editing them"
 msgstr ""
 
+msgctxt "menu_bar:follow_friendica"
+msgid "Visit the Friendica profile"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
@@ -3027,4 +3211,3 @@ msgstr "síniú isteach"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{done} de {total} seirbhísí sínithe"
-

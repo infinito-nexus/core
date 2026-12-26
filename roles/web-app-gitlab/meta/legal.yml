@@ -1,0 +1,333 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-gitlab/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-gitlab/README.md
+  - purpose: operation
+    data:
+      - technical
+      - usage
+    basis: legitimate_interests
+    retention: days_30
+    recipients: []
+    evidence: roles/web-app-gitlab/README.md
+storage:
+  - name: _gitlab_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/config/initializers/session_store.rb
+  - name: known_sign_in
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/controllers/concerns/known_sign_in.rb
+  - name: remember_user_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/lib/gitlab/sessions/remember_me.rb
+  - name: _gitlab_kas
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/lib/gitlab/kas.rb
+  - name: visitor_id
+    kind: cookie
+    purpose: statistics
+    category: statistics
+    lifetime: years_2
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/controllers/concerns/product_analytics_tracking.rb
+  - name: preferred_language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/controllers/concerns/preferred_language_switcher.rb
+  - name: event_filter
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/controllers/concerns/filters_events.rb
+  - name: "*_sort"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/controllers/concerns/sorting_preference.rb
+  - name: diff_view
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/helpers/diff_helper.rb
+  - name: collapsed_gutter
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/helpers/nav_helper.rb
+  - name: super_sidebar_collapsed
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/helpers/nav_helper.rb
+  - name: sidebar_pinned_section_expanded
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: mr_discussions_sort
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "hide_auto_devops_implicitly_enabled_banner_*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "hide_mobile_devops_promo_*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: file_browser_visible
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/components/rapid_diffs/app_component.rb
+  - name: mr_tree_list_width
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/components/rapid_diffs/app_component.rb
+  - name: hide_no_password_message
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/helpers/projects_helper.rb
+  - name: hide_no_ssh_message
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/helpers/projects_helper.rb
+  - name: "hide_broadcast_message_*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: operator
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/helpers/admin/broadcast_messages_helper.rb
+  - name: perf_bar_enabled
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/controllers/concerns/with_performance_bar.rb
+  - name: "gl-emoji-*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: code_review_events_dispatched
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: blame_show_age_indicator
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "gl-show-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "super-sidebar-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: frequently_used_emojis
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "file_tree_browser_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: mr_diff_tree_list
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: mr_activity_filters_2
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "wiki*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: todos-page-size
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: ticket_callout_dismissed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: skip_retry_modal
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: jira-import-success-alert-hide-map
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "pipeline_editor_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "cluster_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "*.collapsed"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "recent-searches*"
+    kind: local_storage
+    purpose: search
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "autosave*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: homepage-activity-filter
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+  - name: "vscode-resource-cache-*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".footer-container"
+  reason: "Footer of the sign-in page, rendered by the server, read in https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/views/devise/shared/_footer.html.haml; signed-in pages have no footer, so the platform bar covers them"

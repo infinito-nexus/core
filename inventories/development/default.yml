@@ -71,6 +71,25 @@ service_provider:
   company:
     address:
       country: "Germany"
+  legal:
+    providers:
+      svc-ai-litellm: &ai_providers
+        - name: "OpenAI"
+          country: US
+          safeguard: standard_clauses
+        - name: "Anthropic"
+          country: US
+          safeguard: standard_clauses
+        - name: "OpenRouter"
+          country: US
+          safeguard: standard_clauses
+      svc-ai-freellmapi: *ai_providers
+      web-app-mattermost: *ai_providers
+      web-app-nod: *ai_providers
+      web-app-openclaw: *ai_providers
+      web-app-wordpress: *ai_providers
+      web-app-worldmonitor: *ai_providers
+      web-app-xwiki: *ai_providers
 
 API:
   openai:

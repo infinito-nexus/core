@@ -1,6 +1,9 @@
   header:
     children:
-    - link: applications
+{% set _defined = dashboard_menu | selectattr('area', 'equalto', 'header') | list %}
+{% if _defined %}
+{{ _defined | menu_port_ui(dashboard_menu_labels) | to_nice_yaml(indent=2) | indent(4, true) }}
+{% endif %}
     - name: Toggle
       description: Enter or exit fullscreen mode
       icon:
@@ -18,40 +21,7 @@
       icon:
         class: fa-solid fa-rotate-right
       url:   "{{ lookup('tls', 'web-app-dashboard', 'url.base') }}"
-
 {% if DASHBOARD_OIDC_ENABLED | bool %}
-
-    - name: Account
-      description: Manage your Account
-      icon:
-        class: fa-solid fa-user
-      children:
-        - name: Profile
-          description: Manage your profile
-          icon:
-            class: fa-solid fa-id-card
-          url: {{ OIDC.CLIENT.ACCOUNT.PROFILE_URL }}
-          iframe: {{ DASHBOARD_KEYCLOAK_IFRAME_ENABLED }}
-        - name: Security
-          description: Manage your security settings
-          icon:
-            class: fa-solid fa-user-gear
-          url: {{ OIDC.CLIENT.ACCOUNT.SECURITY_URL }}
-          iframe: {{ DASHBOARD_KEYCLOAK_IFRAME_ENABLED }}
-        - name: "{{ DASHBOARD_LOGOUT_I18N.en.choice_device }}"
-          description: "Log out of {{ ORGANIZATION }} on {{ DOMAIN_PRIMARY }} in this browser"
-          target: "_top"
-          icon:
-            class: fa-solid fa-right-from-bracket
-          url: {{ OIDC.CLIENT.LOGOUT_URL }}
-          iframe: false
-        - name: "{{ DASHBOARD_LOGOUT_I18N.en.choice_everywhere }}"
-          description: "Log out of {{ ORGANIZATION }} on {{ DOMAIN_PRIMARY }} on every device"
-          target: "_top"
-          icon:
-            class: "fa-solid fa-users-slash {{ DASHBOARD_LOGOUT_EVERYWHERE_CLASS }}"
-          url: "{{ DASHBOARD_APP_BASE_URL ~ DASHBOARD_LOGOUT_EVERYWHERE_MARKER }}"
-          iframe: false
     - name: Login
       description: "Login to {{ ORGANIZATION }} on {{ DOMAIN_PRIMARY }}"
       target: "_top"

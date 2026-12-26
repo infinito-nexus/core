@@ -14,6 +14,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     dashboard:
       enabled: true
       shared: true
@@ -41,6 +44,9 @@
       enabled: true
       shared: true
     design:
+      enabled: false
+      shared: false
+    menu:
       enabled: false
       shared: false
     dashboard:

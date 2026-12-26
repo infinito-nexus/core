@@ -1,0 +1,302 @@
+---
+processing:
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openwebui/README.md
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openwebui/README.md
+storage:
+  - name: token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/backend/open_webui/utils/oauth.py
+  - name: oauth_id_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/backend/open_webui/utils/oauth.py
+  - name: oauth_session_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/backend/open_webui/utils/oauth.py
+  - name: owui-session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/backend/open_webui/main.py
+  - name: token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/routes/auth/+page.svelte
+  - name: redirectPath
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/routes/auth/+page.svelte
+  - name: theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/app.html
+  - name: showControls
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/routes/(app)/+layout.svelte
+  - name: selectedTerminalId
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/routes/(app)/+layout.svelte
+  - name: dismissedUpdateToast
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/routes/(app)/+layout.svelte
+  - name: locale
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/i18n/index.ts
+  - name: "chatControls.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/chat/Controls/Controls.svelte
+  - name: chatControlsSize
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/chat/ChatControls.svelte
+  - name: dismissedBannerIds
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/chat/Navbar.svelte
+  - name: "fileNav:showHidden"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/chat/FileNav.svelte
+  - name: selectedVideoInputDeviceId
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/chat/MessageInput/CallOverlay.svelte
+  - name: sidebar
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/layout/Sidebar.svelte
+  - name: sidebarWidth
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/layout/Sidebar.svelte
+  - name: "*-folder-state"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/common/Folder.svelte
+  - name: noteViewOption
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/notes/Notes.svelte
+  - name: noteDisplayOption
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/notes/Notes.svelte
+  - name: workspaceViewOption
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/workspace/Knowledge.svelte
+  - name: workspaceKnowledgeSourceOption
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/workspace/Knowledge.svelte
+  - name: analyticsPeriod
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/admin/Analytics/Dashboard.svelte
+  - name: analyticsCustomStart
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/admin/Analytics/Dashboard.svelte
+  - name: analyticsCustomEnd
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/admin/Analytics/Dashboard.svelte
+  - name: version
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/ChangelogModal.svelte
+  - name: "chat-input*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/chat/Chat.svelte
+  - name: selectedModels
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/chat/Chat.svelte
+  - name: model
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/workspace/Models.svelte
+  - name: tool
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/workspace/Tools.svelte
+  - name: skill
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/workspace/Skills.svelte
+  - name: function
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/components/admin/Functions.svelte
+  - name: pendingOAuthToolId
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/apis/configs/index.ts
+  - name: oauthRedirectInProgressToolId
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/apis/configs/index.ts
+  - name: Chats
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/routes/(app)/+layout.svelte
+  - name: "/mnt"
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/workers/pyodide.worker.ts
+  - name: transformers-cache
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/workers/kokoro.worker.ts
+  - name: kokoro-voices
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/src/lib/workers/kokoro.worker.ts
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: instance
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The browser renders the chat application and its sign-in page after the page has loaded, so no place exists when the entries are inserted, and it has no option for legal links; the platform bar carries the legal entries."

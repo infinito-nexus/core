@@ -17,6 +17,7 @@
 
 const { test, expect } = require("@playwright/test");
 const { normalizeUrl, readEnv, safeIsEnabled, gotoOnion, assertCspInjections } = require("./utils");
+const { forgetSessions } = require("./consent");
 const { resolveTimeout } = require("../timeouts");
 
 async function runGuestFlow(page = {}) {
@@ -55,7 +56,7 @@ async function runGuestFlow(page = {}) {
 
   const startUrl = appBaseUrl;
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   let response;
   try {

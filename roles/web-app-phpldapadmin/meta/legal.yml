@@ -1,0 +1,36 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - identity
+      - account
+      - contact
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-phpldapadmin/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-phpldapadmin/README.md
+storage:
+  - name: PHPSESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://www.php.net/manual/en/session.configuration.php
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Administrative LDAP client with no footer or menu for legal links; the platform bar carries the legal entries."

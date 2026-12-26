@@ -1,0 +1,78 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-bookwyrm/README.md
+  - purpose: communication
+    data:
+      - communication
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-bookwyrm/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-bookwyrm/README.md
+storage:
+  - name: sessionid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/bookwyrm-social/bookwyrm/blob/v0.10.2/bookwyrm/settings.py
+  - name: csrftoken
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/django/django/blob/5.2.17/django/conf/global_settings.py
+  - name: django_language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/bookwyrm-social/bookwyrm/blob/v0.10.2/bookwyrm/views/helpers.py
+  - name: "hide_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/bookwyrm-social/bookwyrm/blob/v0.10.2/bookwyrm/templates/snippets/announcement.html
+  - name: "id_*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/bookwyrm-social/bookwyrm/blob/v0.10.2/bookwyrm/static/js/status_cache.js
+  - name: preferredCam
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bookwyrm-social/bookwyrm/blob/v0.10.2/bookwyrm/static/js/bookwyrm.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "The sign-in proxy stands in front of every path, so a visitor without a login sees the sign-in page and never the BookWyrm footer; the platform bar carries the legal entries."

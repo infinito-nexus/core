@@ -1,0 +1,17 @@
+processing:
+  - purpose: monitoring
+    data: [technical, identity]
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-svc-loki/templates/loki.yaml.j2
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "A log store with an ingestion endpoint only; it serves no page a visitor sees."

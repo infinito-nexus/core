@@ -148,6 +148,11 @@ design:
     favicon:
       width: 96
       height: 96
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag  carries the managed-field lock of meta/forms.yml on every page; no spec gates on it
 javascript:

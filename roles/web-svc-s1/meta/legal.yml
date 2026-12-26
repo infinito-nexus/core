@@ -1,0 +1,17 @@
+processing:
+  - purpose: ai
+    data: [content]
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-svc-s1/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: instance
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "An API vhost forwarding typed questions to the decision service; it serves no page a visitor sees."

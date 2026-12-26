@@ -1,0 +1,31 @@
+---
+processing:
+  - purpose: ai
+    data:
+      - communication
+      - content
+      - account
+    basis: contract
+    retention: operator
+    recipients:
+      - name: "AI model provider chosen by the operator"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-hermes/README.md
+  - purpose: security
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-hermes/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The agent dashboard has no option for legal links and no fixed legal URLs; the role's injected script inserts the entry."

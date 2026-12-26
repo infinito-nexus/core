@@ -1,0 +1,16 @@
+processing:
+  - purpose: search
+    data:
+      - usage
+      - technical
+    basis: legitimate_interests
+    retention: request
+    recipients: []
+    evidence: roles/svc-ai-searxng/templates/settings.yml.j2
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

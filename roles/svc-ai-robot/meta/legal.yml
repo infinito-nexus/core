@@ -1,0 +1,16 @@
+processing:
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/svc-ai-robot/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: false

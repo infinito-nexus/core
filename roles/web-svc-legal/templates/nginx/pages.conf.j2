@@ -1,0 +1,17 @@
+  location ^~ /legal/
+  {
+    root {{ lookup('nginx', 'directories.data.html') }};
+    # Exception: an nginx `if` would open an implicit location that loses try_files, so the language is picked in Lua.
+    rewrite_by_lua_block {
+      local page = ngx.var.uri:match("^/legal/([a-z]+)%.html$")
+      if page then
+        local language = ngx.var.arg_lang
+        if language ~= "en" and language ~= "de" then
+          local accept = ngx.var.http_accept_language or ""
+          language = accept:match("^%s*[dD][eE]") and "de" or "en"
+        end
+        ngx.req.set_uri("/legal/" .. page .. "." .. language .. ".html")
+      end
+    }
+    {% include 'roles/sys-front-inj-all/templates/location.lua.j2' %}
+  }

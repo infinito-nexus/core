@@ -1,0 +1,15 @@
+processing:
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: https://github.com/ollama/ollama/blob/main/docs/faq.mdx
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: true
+  models: instance
+publishes_user_content: false

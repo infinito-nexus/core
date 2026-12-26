@@ -1,0 +1,61 @@
+---
+processing: []
+storage:
+  - name: preferred-language
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyqht/mini-qr/blob/v0.26.3/src/components/LanguageSelector.vue
+  - name: qr-scanner-camera-preference
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyqht/mini-qr/blob/v0.26.3/src/components/QRCodeCameraScanner.vue
+  - name: qrCodeConfig
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyqht/mini-qr/blob/v0.26.3/src/components/QRCodeCreate.vue
+  - name: dark-mode-preference
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyqht/mini-qr/blob/v0.26.3/src/utils/useDarkModePreference.ts
+  - name: pages
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/lyqht/mini-qr/blob/v0.26.3/vite.config.js
+  - name: workbox-expiration
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyqht/mini-qr/blob/v0.26.3/vite.config.js
+  - name: "workbox-precache-v2-*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/lyqht/mini-qr/blob/v0.26.3/vite.config.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The only link place of the page is its footer fixed to the lower edge, and the platform bar lies over it at the same edge; the platform bar carries the legal entries."

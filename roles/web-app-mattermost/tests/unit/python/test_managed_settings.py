@@ -4,9 +4,11 @@ import json
 import unittest
 from types import SimpleNamespace
 
+from ansible.plugins.filter.core import FilterModule as CoreFilters
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from plugins.filter.dotenv import FilterModule as DotenvFilters
+from plugins.filter.legal_native import FilterModule as LegalNativeFilters
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -42,6 +44,8 @@ def _environment() -> Environment:
         autoescape=select_autoescape(default_for_string=False),
     )
     env.filters.update(DotenvFilters().filters())
+    env.filters.update(LegalNativeFilters().filters())
+    env.filters["items2dict"] = CoreFilters().filters()["items2dict"]
     env.filters["bool"] = bool
     env.globals["lookup"] = lambda name, *terms: (
         SimpleNamespace(enabled=False) if name == "email" else False
@@ -64,6 +68,7 @@ def _render(settings: dict) -> str:
             MATTERMOST_DB_MAX_IDLE=20,
             application_id="web-app-mattermost",
             DEPLOYMENT_MODE="compose",
+            service_provider={"legal": {}},
         )
     )
 

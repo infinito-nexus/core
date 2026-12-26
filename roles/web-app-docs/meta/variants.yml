@@ -19,6 +19,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     tor:
       enabled: true
     container_backup: # nocheck: variants-services-match
@@ -41,6 +44,9 @@
       enabled: false
       shared: false
     design:
+      enabled: false
+      shared: false
+    menu:
       enabled: false
       shared: false
     tor:

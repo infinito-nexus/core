@@ -1,0 +1,12 @@
+---
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: The runner serves no web page; it executes CI jobs for the repository and has no visitor-facing interface.

@@ -1,0 +1,12 @@
+---
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "A single static front-end page that processes no personal data and holds no legal content of its own; the platform bar carries the legal links."

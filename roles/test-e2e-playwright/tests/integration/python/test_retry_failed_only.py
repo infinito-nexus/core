@@ -21,7 +21,7 @@ pass_scope = _unit.pass_scope
 role_task = _unit.role_task
 
 FIXTURES = Path(__file__).parent / "fixtures"
-NETWORK = CONFIG.parent / "personas" / "utils" / "network.js"
+PERSONAS = CONFIG.parent / "personas"
 
 
 def record_file() -> str:
@@ -29,9 +29,7 @@ def record_file() -> str:
         stub = Path(tmp) / "node_modules" / "@playwright" / "test"
         stub.mkdir(parents=True)
         shutil.copyfile(FIXTURES / "playwright_test_stub.js", stub / "index.js")
-        utils = Path(tmp) / "tests" / "personas" / "utils"
-        utils.mkdir(parents=True)
-        shutil.copyfile(NETWORK, utils / NETWORK.name)
+        shutil.copytree(PERSONAS, Path(tmp) / "tests" / "personas")
         config = Path(tmp) / CONFIG.name
         config.write_text(read_text(str(CONFIG)))
         timeouts = {

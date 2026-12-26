@@ -14,6 +14,7 @@ const {
   hostnameOf,
   LOGIN_CONTROL_NAME,
 } = require("./utils");
+const { forgetSessions } = require("./consent");
 
 async function readCredentialRejection(page) {
   const text = await page
@@ -55,7 +56,7 @@ async function runAdminFlow(page, opts = {}) {
     return;
   }
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const oidcEnabled = safeIsEnabled("sso");
 

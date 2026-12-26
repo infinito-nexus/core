@@ -1,0 +1,24 @@
+processing:
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/svc-ai-agent-orchestrator/README.md
+  - purpose: security
+    data:
+      - identity
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/svc-ai-agent-orchestrator/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: false

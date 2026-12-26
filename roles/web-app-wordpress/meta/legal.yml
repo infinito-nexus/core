@@ -1,0 +1,75 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-wordpress/meta/csp.yml
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-wordpress/README.md
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-wordpress/meta/services.yml
+storage:
+  - name: wordpress_logged_in_*
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://developer.wordpress.org/reference/functions/wp_set_auth_cookie/
+  - name: "wordpress_sec_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://developer.wordpress.org/reference/functions/wp_set_auth_cookie/
+  - name: "wp-settings-*"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://developer.wordpress.org/reference/functions/wp_set_all_user_settings/
+  - name: wordpress_test_cookie
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://developer.wordpress.org/reference/functions/wp_login_form/
+external_hosts:
+  - host: fonts.bunny.net
+    purpose: content
+    country: SI
+    evidence: roles/web-app-wordpress/meta/csp.yml
+  - host: translate.google.com
+    purpose: translation
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-wordpress/meta/csp.yml
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: "The WordPress theme footer is site-specific and upstream offers no option or fixed address for legal links; the role's injected script inserts the entry."

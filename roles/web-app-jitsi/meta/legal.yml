@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: communication
+    data:
+      - audio_video
+      - communication
+      - technical
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-jitsi/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-jitsi/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: setting
+  reason: "Option legalUrls (privacy, terms) of config.js, read in https://raw.githubusercontent.com/jitsi/jitsi-meet/master/config.js; set through the custom config of the web container"

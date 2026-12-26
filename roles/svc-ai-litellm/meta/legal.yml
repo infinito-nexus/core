@@ -1,0 +1,24 @@
+processing:
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: request
+    recipients: instance
+    evidence: roles/svc-ai-litellm/templates/config.yaml.j2
+  - purpose: operation
+    data:
+      - identity
+      - technical
+      - usage
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/svc-ai-litellm/templates/config.yaml.j2
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: true
+  models: provider
+publishes_user_content: false

@@ -1,0 +1,49 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openbao/README.md
+  - purpose: security
+    data:
+      - identity
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-openbao/README.md
+storage:
+  - name: "vault-*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/openbao/openbao/blob/v2.7.4/ui/app/services/auth.js
+  - name: selectedAuth
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/openbao/openbao/blob/v2.7.4/ui/app/services/auth.js
+  - name: "vault:ui-*"
+    kind: local_storage
+    purpose: support
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/openbao/openbao/blob/v2.7.4/ui/app/helpers/wizard-constants.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The browser renders the secrets UI after the page has loaded, so no place exists when the entries are inserted, and it has no option for legal links; the platform bar carries the legal entries."

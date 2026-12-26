@@ -1,0 +1,918 @@
+# German translations for infinito-nexus.
+# Copyright (C) 2026 Kevin Veen-Birkenbach
+# This file is distributed under the licence of the repository that holds it.
+# Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>, 2026.
+# https://infinito.nexus
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: infinito-nexus VERSION\n"
+"Report-Msgid-Bugs-To: contact@infinito.nexus\n"
+"POT-Creation-Date: 2026-01-01 00:00+0000\n"
+"PO-Revision-Date: 2026-01-01 00:00+0000\n"
+"Last-Translator: Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>\n"
+"Language: de\n"
+"Language-Team: Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.18.0\n"
+
+# translated-by: claude
+msgctxt "legal:retention_years_1"
+msgid "1 year"
+msgstr "1 Jahr"
+
+# translated-by: claude
+msgctxt "legal:retention_years_10"
+msgid "10 years"
+msgstr "10 Jahre"
+
+# translated-by: claude
+msgctxt "legal:retention_months_13"
+msgid "13 months"
+msgstr "13 Monate"
+
+# translated-by: claude
+msgctxt "legal:retention_days_14"
+msgid "14 days"
+msgstr "14 Tage"
+
+# translated-by: claude
+msgctxt "legal:retention_years_2"
+msgid "2 years"
+msgstr "2 Jahre"
+
+# translated-by: claude
+msgctxt "legal:retention_days_30"
+msgid "30 days"
+msgstr "30 Tage"
+
+# translated-by: claude
+msgctxt "legal:retention_months_6"
+msgid "6 months"
+msgstr "6 Monate"
+
+# translated-by: claude
+msgctxt "legal:retention_days_7"
+msgid "7 days"
+msgstr "7 Tage"
+
+# translated-by: claude
+msgctxt "legal:retention_days_90"
+msgid "90 days"
+msgstr "90 Tage"
+
+# translated-by: claude
+msgctxt "legal:party_external"
+msgid "A third party"
+msgstr "Ein Dritter"
+
+# translated-by: claude
+msgctxt "legal:legal_ai"
+msgid "AI notice"
+msgstr "KI-Hinweis"
+
+# translated-by: claude
+msgctxt "legal:ai_systems"
+msgid "AI systems"
+msgstr "KI-Systeme"
+
+# translated-by: claude
+msgctxt "legal:cookies_about"
+msgid "About cookies"
+msgstr "Über Cookies"
+
+# translated-by: claude
+msgctxt "legal:accessibility_title"
+msgid "Accessibility statement"
+msgstr "Erklärung zur Barrierefreiheit"
+
+# translated-by: claude
+msgctxt "legal:data_account"
+msgid "Account data"
+msgstr "Kontodaten"
+
+# translated-by: claude
+msgctxt "legal:data_financial"
+msgid "Accounting data"
+msgstr "Buchhaltungsdaten"
+
+# translated-by: claude
+msgctxt "legal:safeguard_adequacy"
+msgid "Adequacy decision of the European Commission"
+msgstr "Angemessenheitsbeschluss der Europäischen Kommission"
+
+# translated-by: claude
+msgctxt "legal:cookies_all"
+msgid "All sites"
+msgstr "Alle Websites"
+
+# translated-by: claude
+msgctxt "legal:consent_allow"
+msgid "Allow statistics"
+msgstr "Statistik erlauben"
+
+# translated-by: claude
+msgctxt "legal:retention_operator"
+msgid "As long as the operator of this instance configured"
+msgstr "So lange, wie der Betreiber dieser Instanz es eingestellt hat"
+
+# translated-by: claude
+msgctxt "legal:models_provider"
+msgid "At an external provider"
+msgstr "Bei einem externen Anbieter"
+
+# translated-by: claude
+msgctxt "legal:data_audio_video"
+msgid "Audio and video"
+msgstr "Audio und Video"
+
+# translated-by: claude
+msgctxt "legal:dsa_contact_point"
+msgid "Authorities, the Commission, the Board and the users of this instance reach our single point of contact under Articles 11 and 12 of the Digital Services Act at the following address, in English or German:"
+msgstr "Behörden, die Kommission, das Gremium und die Nutzer dieser Instanz erreichen unsere zentrale Kontaktstelle nach Artikel 11 und 12 des Digital Services Act unter folgender Adresse, auf Deutsch oder Englisch:"
+
+# translated-by: claude
+msgctxt "legal:purpose_backup"
+msgid "Backups"
+msgstr "Datensicherungen"
+
+# translated-by: claude
+#, python-brace-format
+msgctxt "legal:privacy_statistics_levels"
+msgid "Before you decide, statistics run at this level: {before}. After you allow statistics, they run at this level: {after}. You switch statistics off entirely in the cookie settings at any time."
+msgstr "Bevor Sie entscheiden, läuft die Statistik auf dieser Stufe: {before}. Nachdem Sie die Statistik erlaubt haben, läuft sie auf dieser Stufe: {after}. In den Cookie-Einstellungen schalten Sie die Statistik jederzeit vollständig ab."
+
+# translated-by: claude
+msgctxt "legal:safeguard_binding_rules"
+msgid "Binding corporate rules"
+msgstr "Verbindliche interne Datenschutzvorschriften"
+
+# translated-by: claude
+msgctxt "legal:kind_cache"
+msgid "Cache storage"
+msgstr "Cache-Speicher"
+
+# translated-by: claude
+msgctxt "legal:column_category"
+msgid "Category"
+msgstr "Kategorie"
+
+# translated-by: claude
+msgctxt "legal:data_technical"
+msgid "Connection data such as IP address and browser"
+msgstr "Verbindungsdaten wie IP-Adresse und Browser"
+
+# translated-by: claude
+msgctxt "legal:basis_consent"
+msgid "Consent, Article 6 (1) (a) GDPR"
+msgstr "Einwilligung, Artikel 6 Abs. 1 lit. a DSGVO"
+
+# translated-by: claude
+msgctxt "legal:imprint_dispute_heading"
+msgid "Consumer dispute resolution"
+msgstr "Verbraucherstreitbeilegung"
+
+# translated-by: claude
+msgctxt "legal:contact"
+msgid "Contact"
+msgstr "Kontakt"
+
+# translated-by: claude
+msgctxt "legal:data_contact"
+msgid "Contact data"
+msgstr "Kontaktdaten"
+
+# translated-by: claude
+msgctxt "legal:dsa_heading"
+msgid "Contact points under the Digital Services Act"
+msgstr "Kontaktstellen nach dem Digital Services Act"
+
+# translated-by: claude
+msgctxt "legal:data_content"
+msgid "Content you create"
+msgstr "Inhalte, die Sie erstellen"
+
+# translated-by: claude
+msgctxt "legal:basis_contract"
+msgid "Contract, Article 6 (1) (b) GDPR"
+msgstr "Vertrag, Artikel 6 Abs. 1 lit. b DSGVO"
+
+# translated-by: claude
+msgctxt "legal:privacy_controller"
+msgid "Controller"
+msgstr "Verantwortlicher"
+
+# translated-by: claude
+msgctxt "legal:kind_cookie"
+msgid "Cookie"
+msgstr "Cookie"
+
+# translated-by: claude
+msgctxt "legal:consent_list"
+msgid "Cookie list"
+msgstr "Cookie-Liste"
+
+# translated-by: claude
+msgctxt "legal:cookies_settings"
+msgid "Cookie settings"
+msgstr "Cookie-Einstellungen"
+
+# translated-by: claude
+msgctxt "legal:legal_cookies"
+msgid "Cookie settings"
+msgstr "Cookie-Einstellungen"
+
+# translated-by: claude
+msgctxt "legal:cookies_title"
+msgid "Cookies and browser storage"
+msgstr "Cookies und Browserspeicher"
+
+# translated-by: claude
+msgctxt "legal:consent_title"
+msgid "Cookies on this site"
+msgstr "Cookies auf dieser Website"
+
+# translated-by: claude
+msgctxt "legal:column_country"
+msgid "Country"
+msgstr "Land"
+
+# translated-by: claude
+msgctxt "legal:column_data"
+msgid "Data"
+msgstr "Daten"
+
+# translated-by: claude
+msgctxt "legal:privacy_officer"
+msgid "Data protection officer"
+msgstr "Datenschutzbeauftragter"
+
+# translated-by: claude
+msgctxt "legal:column_source"
+msgid "Declared by"
+msgstr "Angegeben von"
+
+# translated-by: claude
+msgctxt "legal:consent_decline"
+msgid "Decline statistics"
+msgstr "Statistik ablehnen"
+
+# translated-by: claude
+msgctxt "legal:purpose_operation"
+msgid "Delivering the site and running the service"
+msgstr "Auslieferung der Website und Betrieb des Dienstes"
+
+# translated-by: claude
+msgctxt "legal:data_device"
+msgid "Device properties"
+msgstr "Geräteeigenschaften"
+
+# translated-by: claude
+msgctxt "legal:draft_notice"
+msgid "Draft, not yet checked by a lawyer."
+msgstr "Entwurf, noch nicht anwaltlich geprüft."
+
+# translated-by: claude
+msgctxt "legal:contact_email"
+msgid "Email:"
+msgstr "E-Mail:"
+
+# translated-by: claude
+msgctxt "legal:category_essential"
+msgid "Essential"
+msgstr "Notwendig"
+
+# translated-by: claude
+msgctxt "legal:purpose_federation"
+msgid "Exchanging content with other servers"
+msgstr "Austausch von Inhalten mit anderen Servern"
+
+# translated-by: claude
+msgctxt "legal:purpose_communication"
+msgid "Exchanging messages and calls"
+msgstr "Austausch von Nachrichten und Anrufen"
+
+# translated-by: claude
+msgctxt "legal:retention_statutory"
+msgid "For the statutory retention periods"
+msgstr "Für die Dauer der gesetzlichen Aufbewahrungsfristen"
+
+# translated-by: claude
+msgctxt "legal:column_synthetic"
+msgid "Generates synthetic content"
+msgstr "Erzeugt synthetische Inhalte"
+
+# translated-by: claude
+msgctxt "legal:purpose_support"
+msgid "Handling support requests"
+msgstr "Bearbeitung von Supportanfragen"
+
+# translated-by: claude
+msgctxt "legal:cookies_settings_text"
+msgid "Here you allow or decline each category that needs your consent. Your choice applies to every site of this instance and you change or withdraw it at any time."
+msgstr "Hier erlauben oder verweigern Sie jede Kategorie, die Ihre Einwilligung braucht. Ihre Wahl gilt für jede Website dieser Instanz, und Sie ändern oder widerrufen sie jederzeit."
+
+# translated-by: claude
+msgctxt "legal:imprint_title"
+msgid "Imprint"
+msgstr "Impressum"
+
+# translated-by: claude
+msgctxt "legal:legal_imprint"
+msgid "Imprint"
+msgstr "Impressum"
+
+# translated-by: claude
+msgctxt "legal:kind_indexed_db"
+msgid "IndexedDB"
+msgstr "IndexedDB"
+
+# translated-by: claude
+msgctxt "legal:imprint_provider"
+msgid "Information pursuant to § 5 DDG"
+msgstr "Angaben gemäß § 5 DDG"
+
+# translated-by: claude
+msgctxt "legal:column_kind"
+msgid "Kind"
+msgstr "Art"
+
+# translated-by: claude
+msgctxt "legal:language_label"
+msgid "Language"
+msgstr "Sprache"
+
+# translated-by: claude
+msgctxt "legal:legal_group"
+msgid "Legal"
+msgstr "Rechtliches"
+
+# translated-by: claude
+msgctxt "legal:column_basis"
+msgid "Legal basis"
+msgstr "Rechtsgrundlage"
+
+# translated-by: claude
+msgctxt "legal:nav_label"
+msgid "Legal notices"
+msgstr "Rechtliche Hinweise"
+
+# translated-by: claude
+msgctxt "legal:basis_legal_obligation"
+msgid "Legal obligation, Article 6 (1) (c) GDPR"
+msgstr "Rechtliche Verpflichtung, Artikel 6 Abs. 1 lit. c DSGVO"
+
+# translated-by: claude
+msgctxt "legal:basis_legitimate_interests"
+msgid "Legitimate interests, Article 6 (1) (f) GDPR"
+msgstr "Berechtigte Interessen, Artikel 6 Abs. 1 lit. f DSGVO"
+
+# translated-by: claude
+msgctxt "legal:column_licence"
+msgid "Licence"
+msgstr "Lizenz"
+
+# translated-by: claude
+msgctxt "legal:column_url"
+msgid "Licence text"
+msgstr "Lizenztext"
+
+# translated-by: claude
+msgctxt "legal:licences_title"
+msgid "Licences"
+msgstr "Lizenzen"
+
+# translated-by: claude
+msgctxt "legal:column_lifetime"
+msgid "Lifetime"
+msgstr "Lebensdauer"
+
+# translated-by: claude
+msgctxt "legal:kind_local_storage"
+msgid "Local storage"
+msgstr "Lokaler Speicher"
+
+# translated-by: claude
+msgctxt "legal:data_location"
+msgid "Location"
+msgstr "Standort"
+
+# translated-by: claude
+msgctxt "legal:purpose_account"
+msgid "Managing your user account"
+msgstr "Verwaltung Ihres Benutzerkontos"
+
+# translated-by: claude
+msgctxt "legal:category_marketing"
+msgid "Marketing"
+msgstr "Marketing"
+
+# translated-by: claude
+msgctxt "legal:data_communication"
+msgid "Messages and their metadata"
+msgstr "Nachrichten und ihre Metadaten"
+
+# translated-by: claude
+msgctxt "legal:purpose_monitoring"
+msgid "Monitoring availability and performance"
+msgstr "Überwachung von Verfügbarkeit und Leistung"
+
+# translated-by: claude
+msgctxt "legal:column_name"
+msgid "Name"
+msgstr "Name"
+
+# translated-by: claude
+msgctxt "legal:data_identity"
+msgid "Name and user name"
+msgstr "Name und Benutzername"
+
+# translated-by: claude
+msgctxt "legal:answer_no"
+msgid "No"
+msgstr "Nein"
+
+# translated-by: claude
+msgctxt "legal:licences_none"
+msgid "No licence is declared."
+msgstr "Es ist keine Lizenz angegeben."
+
+# translated-by: claude
+msgctxt "legal:models_none"
+msgid "No model"
+msgstr "Kein Modell"
+
+# translated-by: claude
+msgctxt "legal:privacy_no_transfers"
+msgid "No personal data is transferred to a country outside the European Union and the European Economic Area."
+msgstr "Es werden keine personenbezogenen Daten in ein Land außerhalb der Europäischen Union und des Europäischen Wirtschaftsraums übermittelt."
+
+# translated-by: claude
+msgctxt "legal:privacy_no_recipients"
+msgid "No recipient outside this instance receives personal data."
+msgstr "Kein Empfänger außerhalb dieser Instanz erhält personenbezogene Daten."
+
+# translated-by: claude
+msgctxt "legal:ai_title"
+msgid "Notice on AI systems"
+msgstr "Hinweis zu KI-Systemen"
+
+# translated-by: claude
+msgctxt "legal:ai_intro"
+msgid "On these sites you interact with an AI system or receive content an AI system generated (Article 50 of the EU AI Act)."
+msgstr "Auf diesen Websites interagieren Sie mit einem KI-System oder erhalten Inhalte, die ein KI-System erzeugt hat (Artikel 50 der KI-Verordnung der EU)."
+
+# translated-by: claude
+msgctxt "legal:models_instance"
+msgid "On this instance"
+msgstr "Auf dieser Instanz"
+
+# translated-by: claude
+msgctxt "legal:ai_notice_text"
+msgid "On this site you interact with an AI system (Article 50 of the EU AI Act)."
+msgstr "Auf dieser Website interagieren Sie mit einem KI-System (Artikel 50 der KI-Verordnung der EU)."
+
+# translated-by: claude
+msgctxt "legal:purpose_commerce"
+msgid "Orders, payments and invoices"
+msgstr "Bestellungen, Zahlungen und Rechnungen"
+
+# translated-by: claude
+msgctxt "legal:data_payment"
+msgid "Payment data"
+msgstr "Zahlungsdaten"
+
+# translated-by: claude
+msgctxt "legal:category_preferences"
+msgid "Preferences"
+msgstr "Einstellungen"
+
+# translated-by: claude
+msgctxt "legal:legal_privacy"
+msgid "Privacy"
+msgstr "Datenschutz"
+
+# translated-by: claude
+msgctxt "legal:privacy_title"
+msgid "Privacy notice"
+msgstr "Datenschutzerklärung"
+
+# translated-by: claude
+msgctxt "legal:purpose_ai"
+msgid "Processing by an AI system"
+msgstr "Verarbeitung durch ein KI-System"
+
+# translated-by: claude
+msgctxt "legal:imprint_rules_heading"
+msgid "Professional rules"
+msgstr "Berufsrechtliche Regelungen"
+
+# translated-by: claude
+msgctxt "legal:purpose_security"
+msgid "Protecting the service against abuse and attacks"
+msgstr "Schutz des Dienstes vor Missbrauch und Angriffen"
+
+# translated-by: claude
+msgctxt "legal:basis_public_task"
+msgid "Public task, Article 6 (1) (e) GDPR"
+msgstr "Öffentliche Aufgabe, Artikel 6 Abs. 1 lit. e DSGVO"
+
+# translated-by: claude
+msgctxt "legal:column_purpose"
+msgid "Purpose"
+msgstr "Zweck"
+
+# translated-by: claude
+msgctxt "legal:column_recipient"
+msgid "Recipient"
+msgstr "Empfänger"
+
+# translated-by: claude
+msgctxt "legal:privacy_instance"
+msgid "Recipients and transfers of the whole instance"
+msgstr "Empfänger und Übermittlungen der gesamten Instanz"
+
+# translated-by: claude
+msgctxt "legal:purpose_consent"
+msgid "Recording your consent choices"
+msgstr "Speichern Ihrer Einwilligungsentscheidungen"
+
+# translated-by: claude
+msgctxt "legal:imprint_register_heading"
+msgid "Register entry"
+msgstr "Registereintrag"
+
+# translated-by: claude
+msgctxt "legal:purpose_preferences"
+msgid "Remembering your settings"
+msgstr "Speichern Ihrer Einstellungen"
+
+# translated-by: claude
+msgctxt "legal:legal_report"
+msgid "Report content"
+msgstr "Inhalt melden"
+
+# translated-by: claude
+#, python-brace-format
+msgctxt "legal:imprint_representative"
+msgid "Represented by {name}"
+msgstr "Vertreten durch {name}"
+
+# translated-by: claude
+msgctxt "legal:imprint_editorial_heading"
+msgid "Responsible for editorial content"
+msgstr "Verantwortlich für den Inhalt"
+
+# translated-by: claude
+#, python-brace-format
+msgctxt "legal:imprint_editorial"
+msgid "Responsible for the editorial content pursuant to § 18 (2) of the Interstate Media Treaty: {name}"
+msgstr "Verantwortlich für den Inhalt gemäß § 18 Abs. 2 Medienstaatsvertrag: {name}"
+
+# translated-by: claude
+msgctxt "legal:column_retention"
+msgid "Retention"
+msgstr "Speicherdauer"
+
+# translated-by: claude
+msgctxt "legal:column_safeguard"
+msgid "Safeguard"
+msgstr "Garantie"
+
+# translated-by: claude
+msgctxt "legal:consent_save"
+msgid "Save"
+msgstr "Speichern"
+
+# translated-by: claude
+msgctxt "legal:purpose_search"
+msgid "Search"
+msgstr "Suche"
+
+# translated-by: claude
+msgctxt "legal:purpose_newsletter"
+msgid "Sending the newsletter"
+msgstr "Versand des Newsletters"
+
+# translated-by: claude
+msgctxt "legal:purpose_notification"
+msgid "Sending you notifications"
+msgstr "Versand von Benachrichtigungen an Sie"
+
+# translated-by: claude
+msgctxt "legal:kind_session_storage"
+msgid "Session storage"
+msgstr "Sitzungsspeicher"
+
+# translated-by: claude
+msgctxt "legal:column_party"
+msgid "Set by"
+msgstr "Gesetzt von"
+
+# translated-by: claude
+msgctxt "legal:purpose_authentication"
+msgid "Signing you in and keeping your session"
+msgstr "Anmeldung und Aufrechterhaltung Ihrer Sitzung"
+
+# translated-by: claude
+msgctxt "legal:column_site"
+msgid "Site"
+msgstr "Website"
+
+# translated-by: claude
+#, python-brace-format
+msgctxt "legal:cookies_site"
+msgid "Site {domain}"
+msgstr "Website {domain}"
+
+# translated-by: claude
+#, python-brace-format
+msgctxt "legal:privacy_site"
+msgid "Site {domain}"
+msgstr "Website {domain}"
+
+# translated-by: claude
+msgctxt "legal:licences_roles"
+msgid "Software"
+msgstr "Software"
+
+# translated-by: claude
+msgctxt "legal:imprint_source"
+msgid "Source code"
+msgstr "Quellcode"
+
+# translated-by: claude
+msgctxt "legal:safeguard_standard_clauses"
+msgid "Standard contractual clauses"
+msgstr "Standardvertragsklauseln"
+
+# translated-by: claude
+msgctxt "legal:category_statistics"
+msgid "Statistics"
+msgstr "Statistik"
+
+# translated-by: claude
+msgctxt "legal:privacy_statistics"
+msgid "Statistics"
+msgstr "Statistik"
+
+# translated-by: claude
+msgctxt "legal:purpose_statistics"
+msgid "Statistics on the use of the site"
+msgstr "Statistik über die Nutzung der Website"
+
+# translated-by: claude
+msgctxt "legal:purpose_content"
+msgid "Storing and showing the content you create"
+msgstr "Speichern und Anzeigen der Inhalte, die Sie erstellen"
+
+# translated-by: claude
+msgctxt "legal:imprint_supervisory_heading"
+msgid "Supervisory authority"
+msgstr "Aufsichtsbehörde"
+
+# translated-by: claude
+msgctxt "legal:privacy_authority"
+msgid "Supervisory authority"
+msgstr "Aufsichtsbehörde"
+
+# translated-by: claude
+#, python-brace-format
+msgctxt "legal:contact_phone"
+msgid "Telephone: {phone}"
+msgstr "Telefon: {phone}"
+
+# translated-by: claude
+msgctxt "legal:terms_title"
+msgid "Terms of use"
+msgstr "Nutzungsbedingungen"
+
+# translated-by: claude
+msgctxt "legal:cookies_none"
+msgid "The sites of this instance set no cookie and use no browser storage."
+msgstr "Die Websites dieser Instanz setzen keine Cookies und nutzen keinen Browserspeicher."
+
+# translated-by: claude
+msgctxt "legal:imprint_source_text"
+msgid "The source code of this platform is available at:"
+msgstr "Der Quellcode dieser Plattform ist verfügbar unter:"
+
+# translated-by: claude
+msgctxt "legal:privacy_transfers"
+msgid "These recipients are located outside the European Union and the European Economic Area:"
+msgstr "Diese Empfänger sitzen außerhalb der Europäischen Union und des Europäischen Wirtschaftsraums:"
+
+# translated-by: claude
+msgctxt "legal:privacy_recipients"
+msgid "These recipients receive personal data from the sites of this instance:"
+msgstr "Diese Empfänger erhalten personenbezogene Daten von den Websites dieser Instanz:"
+
+# translated-by: claude
+msgctxt "legal:party_instance"
+msgid "This instance"
+msgstr "Diese Instanz"
+
+# translated-by: claude
+msgctxt "legal:licences_intro"
+msgid "This instance runs the following software. Each entry names the licence of its upstream project."
+msgstr "Diese Instanz betreibt die folgende Software. Jeder Eintrag nennt die Lizenz des zugrunde liegenden Projekts."
+
+# translated-by: claude
+msgctxt "legal:cookies_intro"
+msgid "This list names every cookie and every key of browser storage that the sites of this instance set. Essential ones are set without asking; every other category waits for your consent."
+msgstr "Diese Liste nennt jedes Cookie und jeden Schlüssel im Browserspeicher, den die Websites dieser Instanz setzen. Notwendige werden ohne Nachfrage gesetzt; jede andere Kategorie wartet auf Ihre Einwilligung."
+
+# translated-by: claude
+msgctxt "legal:privacy_site_none"
+msgid "This site processes no personal data."
+msgstr "Diese Website verarbeitet keine personenbezogenen Daten."
+
+# translated-by: claude
+msgctxt "legal:consent_text"
+msgid "This site sets essential cookies. With your consent it also measures its use. Your choice applies to every site of this instance, and you change it at any time in the cookie settings."
+msgstr "Diese Website setzt notwendige Cookies. Mit Ihrer Einwilligung misst sie zusätzlich ihre Nutzung. Ihre Wahl gilt für jede Website dieser Instanz, und Sie ändern sie jederzeit in den Cookie-Einstellungen."
+
+# translated-by: claude
+msgctxt "legal:consent_inform_text"
+msgid "This site sets only essential cookies. The cookie list names each of them."
+msgstr "Diese Website setzt nur notwendige Cookies. Die Cookie-Liste nennt jedes davon."
+
+# translated-by: claude
+msgctxt "legal:privacy_site_intro"
+msgid "This site, including the shared services it uses, processes personal data as follows."
+msgstr "Diese Website verarbeitet, einschließlich der gemeinsam genutzten Dienste, personenbezogene Daten wie folgt."
+
+# translated-by: claude
+msgctxt "legal:dsa_report"
+msgid "To report content you consider illegal (Article 16 of the Digital Services Act), write to this address. State the exact address of the content, explain why you consider it illegal, give your name and email address, and confirm that you believe in good faith that your report is accurate and complete."
+msgstr "Um Inhalte zu melden, die Sie für rechtswidrig halten (Artikel 16 des Digital Services Act), schreiben Sie an diese Adresse. Nennen Sie die genaue Adresse des Inhalts, begründen Sie, warum Sie ihn für rechtswidrig halten, geben Sie Ihren Namen und Ihre E-Mail-Adresse an und bestätigen Sie, dass Sie in gutem Glauben davon überzeugt sind, dass Ihre Meldung richtig und vollständig ist."
+
+# translated-by: claude
+msgctxt "legal:purpose_translation"
+msgid "Translating text"
+msgstr "Übersetzung von Text"
+
+# translated-by: claude
+msgctxt "legal:consent_ok"
+msgid "Understood"
+msgstr "Verstanden"
+
+# translated-by: claude
+msgctxt "legal:retention_account"
+msgid "Until the account is deleted"
+msgstr "Bis das Konto gelöscht wird"
+
+# translated-by: claude
+msgctxt "legal:retention_session"
+msgid "Until the end of the session"
+msgstr "Bis zum Ende der Sitzung"
+
+# translated-by: claude
+msgctxt "legal:retention_request"
+msgid "Until the request is handled"
+msgstr "Bis die Anfrage bearbeitet ist"
+
+# translated-by: claude
+msgctxt "legal:retention_deletion"
+msgid "Until you delete it"
+msgstr "Bis Sie sie löschen"
+
+# translated-by: claude
+msgctxt "legal:retention_withdrawal"
+msgid "Until you withdraw your consent"
+msgstr "Bis Sie Ihre Einwilligung widerrufen"
+
+# translated-by: claude
+msgctxt "legal:data_usage"
+msgid "Usage data"
+msgstr "Nutzungsdaten"
+
+# translated-by: claude
+msgctxt "legal:imprint_vat_heading"
+msgid "VAT identification number"
+msgstr "Umsatzsteuer-Identifikationsnummer"
+
+# translated-by: claude
+#, python-brace-format
+msgctxt "legal:imprint_vat"
+msgid "VAT identification number pursuant to § 27a of the German VAT Act: {vat_id}"
+msgstr "Umsatzsteuer-Identifikationsnummer gemäß § 27a Umsatzsteuergesetz: {vat_id}"
+
+# translated-by: claude
+msgctxt "legal:basis_vital_interests"
+msgid "Vital interests, Article 6 (1) (d) GDPR"
+msgstr "Lebenswichtige Interessen, Artikel 6 Abs. 1 lit. d DSGVO"
+
+# translated-by: claude
+msgctxt "legal:imprint_dispute_unwilling"
+msgid "We are neither willing nor obliged to take part in dispute resolution proceedings before a consumer arbitration board."
+msgstr "Wir sind weder bereit noch verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen."
+
+# translated-by: claude
+msgctxt "legal:imprint_dispute_willing"
+msgid "We take part in dispute resolution proceedings before this consumer arbitration board:"
+msgstr "Wir nehmen an Streitbeilegungsverfahren vor dieser Verbraucherschlichtungsstelle teil:"
+
+# translated-by: claude
+msgctxt "legal:privacy_right_withdraw"
+msgid "Where processing rests on your consent, you may withdraw it at any time with effect for the future (Article 7 (3) GDPR)."
+msgstr "Beruht eine Verarbeitung auf Ihrer Einwilligung, können Sie diese jederzeit mit Wirkung für die Zukunft widerrufen (Artikel 7 Abs. 3 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:column_models"
+msgid "Where the models run"
+msgstr "Wo die Modelle laufen"
+
+# translated-by: claude
+msgctxt "legal:purpose_collaboration"
+msgid "Working together on shared content"
+msgstr "Gemeinsames Arbeiten an geteilten Inhalten"
+
+# translated-by: claude
+msgctxt "legal:answer_yes"
+msgid "Yes"
+msgstr "Ja"
+
+# translated-by: claude
+msgctxt "legal:privacy_right_access"
+msgid "You have the right to access the personal data we hold about you (Article 15 GDPR)."
+msgstr "Sie haben das Recht auf Auskunft über die personenbezogenen Daten, die wir über Sie speichern (Artikel 15 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:privacy_right_rectification"
+msgid "You have the right to have inaccurate data corrected (Article 16 GDPR)."
+msgstr "Sie haben das Recht, unrichtige Daten berichtigen zu lassen (Artikel 16 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:privacy_right_erasure"
+msgid "You have the right to have your data erased (Article 17 GDPR)."
+msgstr "Sie haben das Recht, Ihre Daten löschen zu lassen (Artikel 17 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:privacy_right_complaint"
+msgid "You have the right to lodge a complaint with a supervisory authority (Article 77 GDPR)."
+msgstr "Sie haben das Recht, sich bei einer Aufsichtsbehörde zu beschweren (Artikel 77 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:privacy_right_objection"
+msgid "You have the right to object to processing based on legitimate interests (Article 21 GDPR)."
+msgstr "Sie haben das Recht, einer Verarbeitung auf Grundlage berechtigter Interessen zu widersprechen (Artikel 21 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:privacy_right_portability"
+msgid "You have the right to receive your data in a structured, commonly used and machine-readable format (Article 20 GDPR)."
+msgstr "Sie haben das Recht, Ihre Daten in einem strukturierten, gängigen und maschinenlesbaren Format zu erhalten (Artikel 20 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:privacy_right_restriction"
+msgid "You have the right to restrict the processing of your data (Article 18 GDPR)."
+msgstr "Sie haben das Recht, die Verarbeitung Ihrer Daten einschränken zu lassen (Artikel 18 DSGVO)."
+
+# translated-by: claude
+msgctxt "legal:column_interaction"
+msgid "You talk to an AI system"
+msgstr "Sie sprechen mit einem KI-System"
+
+# translated-by: claude
+msgctxt "legal:consent_saved"
+msgid "Your choice is saved."
+msgstr "Ihre Wahl ist gespeichert."
+
+# translated-by: claude
+msgctxt "legal:safeguard_consent"
+msgid "Your explicit consent"
+msgstr "Ihre ausdrückliche Einwilligung"
+
+# translated-by: claude
+msgctxt "legal:privacy_rights"
+msgid "Your rights"
+msgstr "Ihre Rechte"
+
+# translated-by: claude
+msgctxt "legal:consent_allowed"
+msgid "allowed"
+msgstr "erlaubt"
+
+# translated-by: claude
+msgctxt "legal:level_anonymous"
+msgid "anonymous, without cookies and with shortened IP addresses"
+msgstr "anonym, ohne Cookies und mit gekürzten IP-Adressen"
+
+# translated-by: claude
+msgctxt "legal:consent_declined"
+msgid "declined"
+msgstr "abgelehnt"
+
+# translated-by: claude
+msgctxt "legal:level_full"
+msgid "full, with cookies"
+msgstr "vollständig, mit Cookies"
+
+# translated-by: claude
+msgctxt "legal:level_none"
+msgid "off"
+msgstr "aus"
+

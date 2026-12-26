@@ -75,10 +75,12 @@ RICH = {
     "javascript_code_one_liner": "console.log('\\t{{ not a template }}');",
     "matomo_site_id": "7",
     "matomo_tracking_code_one_liner": "var _paq=window._paq=window._paq||[];",
+    "matomo_tracking_before_consent": "anonymous",
 }
 SPARSE = {
     **dict.fromkeys(RICH, ""),
     "app_style_present": False,
+    "matomo_tracking_before_consent": "none",
 }
 EDGE_TEMPLATES = {
     "one_newline.j2": "a\n",

@@ -1,0 +1,169 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mediawiki/README.md
+  - purpose: content
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-mediawiki/README.md
+  - purpose: operation
+    data:
+      - technical
+      - usage
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-mediawiki/README.md
+storage:
+  - name: "*_session"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Session/CookieSessionProvider.php
+  - name: "*UserID"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: months_6
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Session/CookieSessionProvider.php
+  - name: "*UserName"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: months_6
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Session/CookieSessionProvider.php
+  - name: "*Token"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: months_6
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Session/CookieSessionProvider.php
+  - name: "*mwuser-sessionId"
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.user.js
+  - name: "*mwclientpreferences"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.user.js
+  - name: "*hidetoc"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.toc/toc.js
+  - name: "*changeslist-state"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.special.changeslist.legend.js
+  - name: "*rcfilters-toplinks-collapsed-state"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.rcfilters/ui/RcTopSectionWidget.js
+  - name: "*PostEditRevision*"
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/EditPage/EditPage.php
+  - name: "*BlockID"
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Block/BlockManager.php
+  - name: UseDC
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/MediaWikiEntryPoint.php
+  - name: VEE
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki-extensions-VisualEditor/blob/REL1_47/includes/Hooks.php
+  - name: "MediaWikiModuleStore:*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/ResourceLoader/StartUpModule.php
+  - name: "mwedit-state-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.action/mediawiki.action.edit.collapsibleFooter.js
+  - name: "*_editRecovery"
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.editRecovery/storage.js
+  - name: "*editRecoverySection"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.editRecovery/edit.js
+  - name: EditRecovery-data-saved
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/resources/src/mediawiki.editRecovery/edit.js
+  - name: "ve-doc*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/wikimedia/mediawiki-extensions-VisualEditor/blob/REL1_47/modules/ve-mw/init/targets/ve.init.mw.DesktopArticleTarget.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "The wiki sends a visitor without a login to the identity provider at once, so the first page is the sign-in page and never the wiki footer; the platform bar carries the legal entries."

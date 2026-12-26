@@ -1,0 +1,45 @@
+---
+INJ_LEGAL_JS_FILE_NAME: "consent.js"
+INJ_LEGAL_JS_FILE_DESTINATION: "{{ [lookup('cdn', 'web-svc-cdn').shared.js, INJ_LEGAL_JS_FILE_NAME] | path_join }}"
+INJ_LEGAL_LOG_FORMAT_DESTINATION: "{{ [lookup('nginx', 'directories.configuration.global'), 'legal-consent.conf'] | path_join }}"
+INJ_LEGAL_LABELS: "{{ lookup('i18n_catalogue', 'legal', 'roles/web-svc-legal/locale/legal.yml', catalogs=lookup('path_absolute', 'roles/web-svc-legal')) }}"
+INJ_LEGAL_LABEL_KEYS:
+  - consent_title
+  - consent_inform_text
+  - consent_text
+  - consent_allow
+  - consent_decline
+  - consent_ok
+  - consent_list
+  - consent_save
+  - consent_saved
+  - consent_allowed
+  - consent_declined
+  - category_statistics
+  - legal_cookies
+  - legal_imprint
+  - legal_privacy
+  - legal_ai
+  - ai_notice_text
+INJ_LEGAL_MATOMO_DEPLOYED: "{{ 'web-app-matomo' in group_names }}"
+INJ_LEGAL_STATISTICS: >-
+  {{ {'before': lookup('config', 'web-app-matomo', 'services.matomo.tracking.before_consent'),
+      'after': lookup('config', 'web-app-matomo', 'services.matomo.tracking.after_consent')}
+     if INJ_LEGAL_MATOMO_DEPLOYED | bool else {'before': 'none', 'after': 'none'} }}
+# Exception: a vhost of a non-invokable role carries no meta/legal.yml, so a missing native_entry is read as route none.
+INJ_LEGAL_DECLARATION: "{{ lookup('applications')[application_id] | legal_in_use }}"
+INJ_LEGAL_NATIVE: "{{ INJ_LEGAL_DECLARATION.get('native_entry', {'route': 'none'}) }}"
+INJ_LEGAL_AI_INTERACTION: "{{ INJ_LEGAL_DECLARATION.get('ai', {}).get('interaction', false) | bool }}"
+INJ_LEGAL_CONFIG:
+  cookie: "{{ LEGAL_CONSENT_COOKIE }}"
+  endpoint: "{{ LEGAL_CONSENT_ENDPOINT }}"
+  domain: "{{ LEGAL_CONSENT_DOMAIN }}"
+  cookies_url: "{{ service_provider.legal.cookies }}"
+  imprint_url: "{{ service_provider.legal.imprint }}"
+  privacy_url: "{{ service_provider.legal.privacy ~ '#' ~ domain }}"
+  ai_url: "{{ service_provider.legal.ai if INJ_LEGAL_AI_INTERACTION | bool else '' }}"
+  selector: "{{ INJ_LEGAL_NATIVE.selector if INJ_LEGAL_NATIVE.route == 'selector' else '' }}"
+  popup: "{{ lookup('config', 'web-svc-legal', 'services.legal.popup') | bool }}"
+  statistics: "{{ INJ_LEGAL_STATISTICS }}"
+  measured: "{{ inj_enabled.matomo | bool }}"
+  remove: "{{ lookup('legal_storage', 'consent') }}"

@@ -40,6 +40,11 @@ MATOMO_ADMIN_EMAIL: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).email }}"
 MATOMO_SITE_NAME: "{{ lookup('design', application_id).label }}"
 MATOMO_SITE_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 MATOMO_EXCLUDED_IPS: "{{ lookup('config', application_id, 'services.matomo.excluded_ips') }}"
+MATOMO_TRACKING_LEVELS:
+  - "{{ lookup('config', application_id, 'services.matomo.tracking.before_consent') }}"
+  - "{{ lookup('config', application_id, 'services.matomo.tracking.after_consent') }}"
+MATOMO_IP_ANONYMIZE: "{{ 'anonymous' in MATOMO_TRACKING_LEVELS }}"
+MATOMO_IP_MASK_BYTES: 2
 
 MATOMO_TOKEN_DESCRIPTION: "{{ lookup('config', application_id, 'services.matomo.token.description') }}"
 

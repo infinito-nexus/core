@@ -1,0 +1,32 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-worldmonitor/meta/services.yml
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: request
+    recipients: instance
+    evidence: roles/web-app-worldmonitor/templates/env/worldmonitor.j2
+storage: []
+external_hosts:
+  - host: protomaps.github.io
+    purpose: content
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-worldmonitor/meta/services.yml
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The dashboard is a single-page application that renders its own panels and offers no option or fixed address for legal links; the role's injected script inserts the entry."

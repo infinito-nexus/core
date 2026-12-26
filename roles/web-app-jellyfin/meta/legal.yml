@@ -1,0 +1,28 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-jellyfin/README.md
+  - purpose: content
+    data:
+      - usage
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-jellyfin/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The Jellyfin web client has no option for legal links; the login disclaimer shows only on the login page, so the role's injected script inserts the entry on the start page."

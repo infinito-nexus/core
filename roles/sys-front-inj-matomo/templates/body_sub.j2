@@ -1,5 +1,7 @@
+{% if matomo_tracking_before_consent != 'none' %}
 <noscript>
     <p>
         <img src="{{ lookup('tls', 'web-app-matomo', 'url.base') }}matomo.php?idsite={{matomo_site_id}}&rec=1" style="border:0;" alt="" />
     </p>
 </noscript>
+{% endif %}

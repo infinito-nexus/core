@@ -1,0 +1,127 @@
+---
+purposes:
+  - account
+  - authentication
+  - content
+  - communication
+  - collaboration
+  - notification
+  - preferences
+  - statistics
+  - monitoring
+  - security
+  - operation
+  - backup
+  - newsletter
+  - commerce
+  - support
+  - search
+  - translation
+  - ai
+  - federation
+  - consent
+data:
+  - identity
+  - contact
+  - account
+  - content
+  - communication
+  - audio_video
+  - usage
+  - technical
+  - device
+  - location
+  - payment
+  - financial
+bases:
+  - consent
+  - contract
+  - legal_obligation
+  - vital_interests
+  - public_task
+  - legitimate_interests
+retention:
+  - request
+  - session
+  - days_7
+  - days_14
+  - days_30
+  - days_90
+  - months_6
+  - months_13
+  - years_1
+  - years_2
+  - years_10
+  - account
+  - deletion
+  - withdrawal
+  - operator
+  - statutory
+cookie_categories:
+  essential:
+    consent: false
+  preferences:
+    consent: true
+  statistics:
+    consent: true
+  marketing:
+    consent: true
+storage_kinds:
+  - cookie
+  - local_storage
+  - session_storage
+  - indexed_db
+  - cache
+parties:
+  - instance
+  - external
+ai_models:
+  - none
+  - instance
+  - provider
+routes:
+  - setting
+  - redirect
+  - selector
+  - script
+  - none
+statistics_levels:
+  - none
+  - anonymous
+  - full
+safeguards:
+  - adequacy
+  - standard_clauses
+  - binding_rules
+  - consent
+eea:
+  - AT
+  - BE
+  - BG
+  - CY
+  - CZ
+  - DE
+  - DK
+  - EE
+  - ES
+  - FI
+  - FR
+  - GR
+  - HR
+  - HU
+  - IE
+  - IS
+  - IT
+  - LI
+  - LT
+  - LU
+  - LV
+  - MT
+  - NL
+  - NO
+  - PL
+  - PT
+  - RO
+  - SE
+  - SI
+  - SK

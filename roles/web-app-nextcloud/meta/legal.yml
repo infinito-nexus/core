@@ -1,0 +1,59 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+  - purpose: operation
+    data:
+      - technical
+      - usage
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-nextcloud/README.md
+storage:
+  - name: "nc_sameSiteCookie*"
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/config_sample_php_parameters.html
+  - name: oc_sessionPassphrase
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/config_sample_php_parameters.html
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: setting

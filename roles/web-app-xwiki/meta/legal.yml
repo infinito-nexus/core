@@ -1,0 +1,123 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-xwiki/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-xwiki/README.md
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-xwiki/meta/services.yml
+storage:
+  - name: JSESSIONID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-xwiki/tasks/utils/rest_session.yml
+  - name: username
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/user/impl/xwiki/MyPersistentLoginManager.java
+  - name: password
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/user/impl/xwiki/MyPersistentLoginManager.java
+  - name: rememberme
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/user/impl/xwiki/MyPersistentLoginManager.java
+  - name: validation
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/user/impl/xwiki/MyPersistentLoginManager.java
+  - name: language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/XWiki.java
+  - name: interfacelanguage
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-oldcore/src/main/java/com/xpn/xwiki/XWiki.java
+  - name: "xwiki-panel-width-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/flamingo.js
+  - name: "xwiki-panel-enabled-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/flamingo.js
+  - name: "livedata-config-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-node/src/main/node/core/livedata/livedata-ui/src/components/LivedataPersistentConfiguration.vue
+  - name: "tour_*"
+    kind: local_storage
+    purpose: support
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-tour/xwiki-platform-tour-ui/src/main/resources/TourCode/TourJS.xml
+  - name: "xwiki.realtime.unsavedChanges/*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-realtime/xwiki-platform-realtime-wysiwyg/xwiki-platform-realtime-wysiwyg-webjar/src/main/webjar/wysiwygEditor.js
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "#footerglobal"
+  reason: "Footer of every page, rendered by the server, read in https://github.com/xwiki/xwiki-platform/blob/xwiki-platform-18.10.1/xwiki-platform-core/xwiki-platform-flamingo/xwiki-platform-flamingo-skin/xwiki-platform-flamingo-skin-resources/src/main/resources/flamingo/footer.vm"

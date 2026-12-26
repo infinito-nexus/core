@@ -1,4 +1,10 @@
 ---
+# Exception: facts, not role vars: body_sub.j2 reads the before-consent level when svc-stack folds the Lua, outside this role's scope.
+- name: "🎚️ Pin the statistics levels for '{{ domain }}'"
+  set_fact:
+    matomo_tracking_before_consent: "{{ lookup('config', 'web-app-matomo', 'services.matomo.tracking.before_consent') }}"
+    matomo_tracking_after_consent: "{{ lookup('config', 'web-app-matomo', 'services.matomo.tracking.after_consent') }}"
+
 - name: 📄 Load Matomo tracking JS template
   set_fact:
     matomo_tracking_code: "{{ lookup('template_shallow', 'matomo-tracking.js.j2') }}"

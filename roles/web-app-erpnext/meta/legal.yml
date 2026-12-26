@@ -1,0 +1,380 @@
+---
+processing:
+  - purpose: commerce
+    data:
+      - financial
+      - contact
+      - identity
+    basis: legal_obligation
+    retention: statutory
+    recipients: []
+    evidence: roles/web-app-erpnext/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-erpnext/README.md
+storage:
+  - name: sid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/auth.py
+  - name: system_user
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/auth.py
+  - name: full_name
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/auth.py
+  - name: user_id
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/auth.py
+  - name: user_image
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/auth.py
+  - name: user_lang
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/auth.py
+  - name: preferred_language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/website/js/website.js
+  - name: tmp_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/templates/includes/login/login.js
+  - name: _last_load
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/assets.js
+  - name: _version_number
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/assets.js
+  - name: metadata_version
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/assets.js
+  - name: "_page:*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/assets.js
+  - name: page_info
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/desk.js
+  - name: route_options
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/router.js
+  - name: "skip-external-link-warning:*"
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/router.js
+  - name: container_fullwidth
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/toolbar/toolbar.js
+  - name: announcement_widget
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/toolbar/toolbar.js
+  - name: dismissed_announcement_widget
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/toolbar/toolbar.js
+  - name: global-search-pinned-doctypes
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/toolbar/search.js
+  - name: "frappe_global_search_pins::*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/toolbar/search.js
+  - name: desk-sidebar-collapsed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/sidebar/sidebar.js
+  - name: section-breaks-state
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/sidebar/sidebar_item.js
+  - name: card_next_show_time
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/sidebar/card.js
+  - name: side_panel_width
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/ui/side_panel.js
+  - name: flow_launcher
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/flow_launcher.bundle.js
+  - name: current_page
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/views/workspace/workspace.js
+  - name: is_current_page_public
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/views/workspace/workspace.js
+  - name: "cal_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/views/calendar/calendar.js
+  - name: dismissed-onboarding
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/widgets/onboarding_widget.js
+  - name: "*-closed"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/form/section.js
+  - name: form_attachment_preview_width
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/form/sidebar/attachments.js
+  - name: scanner_keep_open
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/scanner/index.js
+  - name: "tracker_url:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/frappe/utils/utils.js
+  - name: "pfb:preview_doc:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/print_format_builder/composables/usePreviewDoc.js
+  - name: pfb_section_snippets
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/print_format_builder/composables/useSnippets.js
+  - name: pfb_clipboard
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/print_format_builder/composables/useClipboard.js
+  - name: pfb_active_tab
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/print_format_builder/components/PrintFormatControls.vue
+  - name: pfb_canvas_zoom
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/public/js/print_format_builder/PrintFormatBuilder.vue
+  - name: network_printer
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/printing/page/print/print.js
+  - name: print_format_printer_map
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/printing/page/print/print.js
+  - name: current_app
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/desk/page/setup_wizard/setup_wizard.js
+  - name: current_route
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/desk/page/setup_wizard/setup_wizard.js
+  - name: session_last_route
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/desk/page/setup_wizard/setup_wizard.js
+  - name: customize_doctype
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/custom/doctype/customize_form/customize_form.js
+  - name: system_console_code
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/desk/doctype/console_log/console_log.js
+  - name: system_console_type
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/desk/doctype/console_log/console_log.js
+  - name: last_visited
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/website/js/website.js
+  - name: "*-overview:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/frappe/erpnext/blob/v16.64.0/erpnext/public/js/party_overview.js
+  - name: email_oauth_sign_in_started
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/email/doctype/email_account/email_account_list.js
+  - name: "company_details_checked:*"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/frappe/erpnext/blob/v16.64.0/erpnext/public/js/print.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "section.for-login .login-content"
+  reason: "The start page of a visitor without a login is the sign-in page, whose website footer the app hides; its form box is read in https://github.com/frappe/frappe/blob/v16.68.0/frappe/www/login.html"

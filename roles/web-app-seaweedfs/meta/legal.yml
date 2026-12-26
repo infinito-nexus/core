@@ -1,0 +1,20 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - technical
+      - account
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-seaweedfs/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "An administrator-only console behind oauth2-proxy that only operators visit; visitors never reach it."

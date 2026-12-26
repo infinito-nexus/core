@@ -82,6 +82,8 @@ These still leave the server when the owner or the agent uses them:
 | OpenStreetMap, Google Flights | Map cards and flight search |
 | Name servers of Cloudflare and Google (`NETWORK_PUBLIC_DNS_RESOLVERS`) | Every name the browser and the workspace look up |
 
+Nod asks Exa without an account. The privacy notice names the standard contractual clauses for this transfer, and they only hold once the operator has concluded Exa's [data processing addendum](https://exa.ai/dpa).
+
 The page itself loads nothing from a foreign host. A map card therefore stays without its interactive map.
 
 ### Backup and restore

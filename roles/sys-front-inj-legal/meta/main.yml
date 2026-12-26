@@ -1,0 +1,33 @@
+---
+galaxy_info:
+  author: Kevin Veen-Birkenbach
+  description: Front-end injection of the consent popup and cookie settings of web-svc-legal with a pseudonymous consent log
+  company: |
+    Kevin Veen-Birkenbach
+    https://www.veen.world
+  license: Infinito.Nexus Community License (Non-Commercial)
+  issue_tracker_url: https://s.infinito.nexus/issues
+  min_ansible_version: "2.9"
+  platforms:
+    - name: ArchLinux
+      versions:
+        - all
+    - name: Debian
+      versions:
+        - all
+    - name: EL
+      versions:
+        - all
+    - name: Fedora
+      versions:
+        - all
+    - name: Ubuntu
+      versions:
+        - all
+  galaxy_tags:
+    - nginx
+    - consent
+    - cookies
+    - gdpr
+    - javascript
+dependencies: []

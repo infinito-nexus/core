@@ -1,0 +1,34 @@
+---
+[% if kind == "static" %]
+processing: []
+[% else %]
+processing:
+[% if login != "none" %]
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: README.md
+[% endif %]
+  - purpose: content
+    data:
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: README.md
+[% endif %]
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The skeleton knows no menu or footer of the application; the platform bar carries the legal entries."

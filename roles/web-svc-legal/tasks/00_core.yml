@@ -1,7 +1,44 @@
 ---
 - include_tasks: utils/once/flag.yml
 
-- name: 📋 Copy imprint.html
+- name: 🔗 Assert every deployed site shows the legal links via bar or native entry
+  ansible.builtin.assert:
+    that: LEGAL_UNLINKED_SITES | length == 0
+    fail_msg: >-
+      These sites show the legal links neither through the platform bar
+      (services.menu.enabled) nor through a native entry
+      (native_entry.route in meta/legal.yml other than none):
+      {{ LEGAL_UNLINKED_SITES | join(', ') }}
+    quiet: true
+
+- name: 🧾 Assert the inventory names the providers the operator chose
+  ansible.builtin.assert:
+    that: LEGAL_UNDECLARED_PROVIDERS | length == 0
+    fail_msg: >-
+      These roles leave their AI or upstream providers to the instance
+      (recipients: instance in meta/legal.yml), so the inventory must list
+      them as name, country and safeguard; set:
+      {{ LEGAL_UNDECLARED_PROVIDERS | join(', ') }}
+    quiet: true
+
+- name: 📁 Create the directory of the legal pages
+  ansible.builtin.file:
+    path: "{{ LEGAL_HTML_DIR }}"
+    state: directory
+    mode: "0755"
+  when: IS_STACK_HOST | bool
+
+- name: 📋 Render the legal pages in every language
   stack_host_template:
-    src: imprint.html.j2
-    dest: "{{ [ lookup('nginx', 'directories.data.html'), 'imprint.html' ] | path_join }}"
+    src: page.html.j2
+    dest: "{{ [LEGAL_HTML_DIR, legal_document.name ~ '.' ~ legal_document.lang ~ '.html'] | path_join }}"
+  loop: "{{ LEGAL_DOCUMENT_LIST }}"
+  loop_control:
+    loop_var: legal_document
+    label: "{{ legal_document.name }}.{{ legal_document.lang }}"
+
+- name: 🧹 Remove the imprint the role rendered before the legal pages existed
+  ansible.builtin.file:
+    path: "{{ [lookup('nginx', 'directories.data.html'), 'imprint.html'] | path_join }}"
+    state: absent
+  when: IS_STACK_HOST | bool

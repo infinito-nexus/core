@@ -1,0 +1,19 @@
+---
+# nocheck: run-once  runs once per vhost: the init code and its CSP hash belong to the current `domain`.
+- name: "📄 Load the platform bar init code for '{{ application_id }}'"
+  set_fact:
+    menu_code: "{{ lookup('template_shallow', 'menu_one_liner.js.j2') }}"
+  changed_when: false
+
+- name: "🗜️ Collapse the platform bar init code into one line for '{{ application_id }}'"
+  set_fact:
+    menu_code_one_liner: "{{ menu_code | to_one_liner }}"
+  changed_when: false
+
+- name: "➕ Append the platform bar CSP hash for '{{ domain }}'"
+  set_fact:
+    webserver_csp_hashes_extra_by_vhost: >-
+      {{ webserver_csp_hashes_extra_by_vhost
+         | add_csp_hash(domain, 'script-src-elem', menu_code_one_liner) }}
+  changed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

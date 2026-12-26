@@ -1,0 +1,38 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: redirect
+  reason: "Friendica serves its own terms and privacy text at the fixed address /tos (src/Module/Tos.php at https://github.com/friendica/friendica); no option for external legal URLs found"
+  paths:
+    terms: /tos

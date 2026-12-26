@@ -33,6 +33,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     seaweedfs:
       enabled: true
       shared: true
@@ -74,6 +77,9 @@
       enabled: false
       shared: false
     design:
+      enabled: false
+      shared: false
+    menu:
       enabled: false
       shared: false
     seaweedfs:
