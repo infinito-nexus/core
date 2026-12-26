@@ -59,5 +59,5 @@ flowchart TD
 ### Deletion
 
 - [ ] The operator picked what is deleted, and the pull request deletes exactly that, with the fixtures and helpers only those tests used.
-- [ ] `passledger lint` is green without a larger `tests/unit/mirror-baseline.txt`.
-- [ ] `unit.md` and `integration.md` forbid a test that repeats a configuration value and show one bad and one good example.
+- [x] `passledger lint` is green without a larger `tests/unit/mirror-baseline.txt`.
+- [x] `unit.md` and `integration.md` forbid a test that repeats a configuration value and show one bad and one good example.

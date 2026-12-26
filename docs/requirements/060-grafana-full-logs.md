@@ -6,7 +6,7 @@ As a platform operator, I want the complete logs of every deployed Infinito.Nexu
 
 ## Decisions (operator-confirmed 2026-10-29; do not re-litigate)
 
-1. **Loki is the full-log store, Wazuh stays security alerting.** Loki keeps every log line of every application for search and troubleshooting. The Wazuh agent of requirement 059 keeps forwarding the lines of its opted-in roles for security alerting. Both read the same journald under one logging contract that this requirement defines and 059 adopts.
+1. **Loki is the full-log store, Wazuh stays security alerting.** Loki keeps every log line of every application for search and troubleshooting. The Wazuh agent reads every application, after redaction, for security alerting; from applications with staff, mail or chat data it sends only sign-in and administration lines by default (see [169](169-wazuh-watches-every-app.md)). Both read the same journald under one logging contract that this requirement defines and 169 adopts.
 2. **One logging contract in the base roles.** `sys-svc-container` and `sys-svc-journalctl` own it: journald is the Docker daemon's default log driver, every container carries an application tag and labels unconditionally, the journal is persistent, and the `docker.service` rate limit is raised so a burst does not drop lines. Applications that log only to files are switched to stdout or stderr, and nested Docker daemons (the Matrix ansible flavour, `svc-runner`) follow the same contract.
 3. **A collector on every server host.** A host-level `sys-*` collector role runs in the server stage loop (`tasks/stages/02_server.yml`) on every server host, including the NFS and backup hosts, reads journald and pushes to Loki through an authenticated endpoint with a tenant header. The ingest endpoint is never served on an onion address. The containers of the collector, Loki and Grafana are not ingested again.
 4. **Storage follows the object store.** Loki stores its chunks in S3 through the shared object-store lookup when the object store is deployed (decided by `group_names`, like every other object-store consumer), and on a node-local volume with `placement: manager` and `nfs: false` otherwise. Log chunks are not backed up; the Grafana database declares `backup.stop_required: true`.
@@ -58,6 +58,6 @@ As a platform operator, I want the complete logs of every deployed Infinito.Nexu
 ## Cross-linking
 
 - Implementing PR: *to be linked*.
-- Security alerting on the same journald: 059 (Wazuh agent and container logs, PR #1231).
+- Security alerting on the same journald: [169](169-wazuh-watches-every-app.md).
 - Metrics datasource: `roles/web-app-prometheus`.
 - Storage rules: [023-docker-swarm-nfs.md](023-docker-swarm-nfs.md).
