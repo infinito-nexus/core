@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { gotoOnion } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
-const { HOST, bar, env, openFirstTarget, openTarget } = require("./_bar");
+const { FOLD_KEY, HOST, bar, env, openFirstTarget, openTarget, shownTarget } = require("./_bar");
 
 function register() {
   test("guest: an application opened directly shows the bar with the entries of the definition", async ({ page }) => {
@@ -12,6 +12,14 @@ function register() {
       if (!(await openTarget(page, target))) continue;
       shown += 1;
       const nav = page.locator(`${HOST} nav`);
+      const landed = shownTarget(page, target);
+      if (landed.folded) {
+        const tab = page.locator(`${HOST} .tab`);
+        await expect(tab, `${target.id}: the bar starts folded on the page of ${landed.id}`).toBeVisible();
+        await tab.click();
+        // Exception: the next role behind the same sign-in must find the start state again, not this click.
+        await page.evaluate((key) => localStorage.removeItem(key), FOLD_KEY);
+      }
       await expect(nav, `${target.id}: the bar is a navigation landmark`).toBeVisible();
       await expect(nav, `${target.id}: the landmark is labelled`).toHaveAttribute("aria-label", /\S/);
       const height = await nav.evaluate((element) => element.getBoundingClientRect().height);
