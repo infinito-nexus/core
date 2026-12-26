@@ -29,6 +29,14 @@ OPT_IN_MODES: frozenset[str] = frozenset({KUBERNETES})
 repository that predates the mode stays undeployed there instead of failing."""
 
 
+MARKER_GROUPS: dict[str, frozenset[str]] = {
+    SWARM: frozenset({"svc-swarm-node", "svc-swarm-manager"}),
+    KUBERNETES: frozenset({"svc-k3s-member", "svc-k3s-server", "svc-k8s-api"}),
+}
+"""The inventory groups that only a deploy in this cluster mode has. One host in
+a Kubernetes group already puts the whole inventory into that mode."""
+
+
 def require_stack_mode(mode: object) -> str:
     """
     Args:

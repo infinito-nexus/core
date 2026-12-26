@@ -41,6 +41,12 @@ init:
   mem_limit: 2g
   min_storage: 1GB
   pids_limit: 256
+  rights:
+    user: "82:82"
+    writable:
+      - /tmp
+      - /var/www/html/.infinito
+      - /var/www/html/var
 shopware:
   modes:
     compose:
@@ -119,6 +125,11 @@ web:
       http: 8000
   min_storage: 5GB
   pids_limit: 512
+  rights:
+    user: "82:82"
+    writable:
+      - /tmp
+      - /var/www/html/var
 worker:
   healthcheck:
     test: ["CMD", "php", "-v"]
@@ -135,6 +146,11 @@ worker:
   mem_limit: 2g
   min_storage: 5GB
   pids_limit: 512
+  rights:
+    user: "82:82"
+    writable:
+      - /tmp
+      - /var/www/html/var
 scheduler:
   healthcheck:
     test: ["CMD", "php", "-v"]
@@ -150,6 +166,11 @@ scheduler:
   mem_limit: 1g
   min_storage: 1GB
   pids_limit: 256
+  rights:
+    user: "82:82"
+    writable:
+      - /tmp
+      - /var/www/html/var
 # nocheck: shared
 # nocheck: dynamic-flag
 redis:
@@ -182,6 +203,12 @@ opensearch:
   mem_limit: 4g
   min_storage: 1332MB
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
+      - /usr/share/opensearch/data
+      - /usr/share/opensearch/logs
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

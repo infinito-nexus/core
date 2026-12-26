@@ -38,6 +38,14 @@
     - "'svc-db-openldap' in group_names"
   no_log: "{{ (MASK_CREDENTIALS_IN_LOGS | bool) or (rbac_members_attributes | length > 0) }}"
 
+- name: "🛑 Refuse a mode in which no task reads the members from the directory yet"
+  ansible.builtin.assert:
+    that:
+      - not (IS_KUBERNETES_MODE | bool) or 'svc-db-openldap' not in group_names
+    fail_msg: "The members of {{ rbac_members_application_id }}/{{ rbac_members_role }} stand in the directory, and no task reads it under Kubernetes yet"
+    quiet: true
+  no_log: false
+
 - name: "👥 Set members of {{ rbac_members_application_id }}/{{ rbac_members_role }}"
   ansible.builtin.set_fact:
     rbac_members: >-

@@ -41,6 +41,7 @@ class TestCaTrustWithoutEngine(unittest.TestCase):
             "services": {
                 "app": {
                     "image": "app:1",
+                    "user": "10:20",
                     "cpus": 1,
                     "mem_limit": "1g",
                     "mem_reservation": "512m",
@@ -71,12 +72,12 @@ class TestCaTrustWithoutEngine(unittest.TestCase):
             Context(
                 "web-app-demo",
                 {},
-                self.files.__getitem__,
                 lambda path: {"": WrittenFile(self.files[path], path == WRAPPER_HOST)},
                 512,
                 60,
                 "svc-entry",
                 (),
+                {},
             ),
         )
         deployment = next(

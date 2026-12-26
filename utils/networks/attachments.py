@@ -11,7 +11,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from utils.modes import KUBERNETES, SWARM
-from utils.networks import STREAM_RELAY
+from utils.networks import STREAM_RELAY, _coerce_bool
+from utils.networks.metrics import NATIVE_METRICS
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 from utils.roles.entity.name import entity_name
 
@@ -169,20 +170,13 @@ def _matches_kind(
     return False
 
 
-def _coerce_bool(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().lower() in ("true", "1", "yes")
-    return bool(value)
-
-
 def _compute_attachments(
     registry: dict[str, dict[str, Any]],
     application_id: str,
     deployment_mode: str,
     lookup_config: Callable[[str, str, Any], Any],
     lookup_database: Callable[[str, str], Any],
+    scraped: Iterable[str] = (),
 ) -> tuple[list[dict[str, Any]], list[str]]:
     attachments: list[dict[str, Any]] = []
     relays: list[dict[str, Any]] = []
@@ -270,7 +264,56 @@ def _compute_attachments(
                 }
             )
 
-    return attachments + relays, default_aliases
+    joined = {att["role"] for att in attachments}
+    reads = [
+        {
+            "role": role,
+            "topology": NATIVE_METRICS,
+            "aliases": [],
+            "is_provider": False,
+        }
+        for role in scraped
+        if role not in joined
+    ]
+    return attachments + reads + relays, default_aliases
+
+
+def compute_external_network_roles(
+    *,
+    application_id: str,
+    deployment_mode: str,
+    registry: dict[str, dict[str, Any]],
+    lookup_config: Callable[[str, str, Any], Any],
+    lookup_database: Callable[[str, str], Any],
+    scraped: Iterable[str] = (),
+) -> list[str]:
+    """Provider role names whose overlay ``render_compose_networks`` emits as
+    ``external: true`` for ``application_id``. Mirrors the attachment filter in
+    :func:`utils.networks.render.render_compose_networks` (every attachment
+    except a ``default_net`` the app provides itself). Used to pre-create those
+    swarm overlays before ``docker stack deploy``: a consumer can reference a
+    shared provider's network without that provider role having run in the same
+    play, so the overlay would otherwise be missing at deploy time. ``scraped``
+    are the roles whose metrics the application reads.
+    """
+    attachments, _ = _compute_attachments(
+        registry,
+        application_id,
+        deployment_mode,
+        lookup_config,
+        lookup_database,
+        scraped,
+    )
+    roles: list[str] = []
+    for att in attachments:
+        if att["is_provider"] and att["topology"] == "default_net":
+            continue
+        if att["topology"] == STREAM_RELAY:
+            continue
+        role = att["role"]
+        if role not in roles:
+            roles.append(role)
+    return roles
 
 
 def network_consumers(

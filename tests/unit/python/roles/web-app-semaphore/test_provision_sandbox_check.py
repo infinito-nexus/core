@@ -28,6 +28,7 @@ JINJA = jinja2.Environment(
 COMPOSE = {
     "IS_SWARM_MODE": False,
     "IS_CLUSTER_MODE": False,
+    "IS_KUBERNETES_MODE": False,
     "inventory_hostname": "stack",
     "STACK_HOST": "stack",
     "placement": {"semaphore": "stack", PROVISION: "stack"},
@@ -35,6 +36,7 @@ COMPOSE = {
 SWARM = {
     "IS_SWARM_MODE": True,
     "IS_CLUSTER_MODE": True,
+    "IS_KUBERNETES_MODE": False,
     "inventory_hostname": "manager-1",
     "STACK_HOST": "manager-1",
     "placement": {"semaphore": "manager-1", PROVISION: "worker-2"},

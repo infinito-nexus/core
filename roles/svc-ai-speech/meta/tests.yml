@@ -1,0 +1,6 @@
+---
+cli:
+  timeout: 900
+  skip:
+    - compose
+    - swarm

@@ -126,8 +126,9 @@ class TestRegistryVendorsLookup(unittest.TestCase):
         self.assertEqual(vendors, unrouted())
         config.run.assert_not_called()
 
-    def test_a_swarm_deploy_routes_nothing(self):
+    def test_a_deploy_on_a_cluster_routes_nothing(self):
         for extra in (
+            {"DEPLOYMENT_MODE": "kubernetes"},
             {"DEPLOYMENT_MODE": "swarm"},
             {"compose_mode_force": "swarm"},
             {"DEPLOYMENT_MODE": "swarm", "compose_mode_force": "compose"},

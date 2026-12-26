@@ -11,9 +11,6 @@
     {{ lookup('container_ports', ['loki', 'loki', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
-      {% if LOKI_ALERTMANAGER_ENABLED | bool %}
-      {{ LOKI_PROMETHEUS_NETWORK }}:
-      {% endif %}
 
   {% set service_name = 'gateway' %}
   {{ service_name }}:
@@ -33,7 +30,3 @@
 
 {{ lookup('compose_volumes') }}
 {{ lookup('compose_networks') }}
-  {% if LOKI_ALERTMANAGER_ENABLED | bool %}
-  {{ LOKI_PROMETHEUS_NETWORK }}:
-    external: true
-  {% endif %}

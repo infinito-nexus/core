@@ -26,6 +26,7 @@ flannel-backend: wireguard-native
 cluster-cidr: "{{ NETWORK_KUBERNETES_POD_CIDR }}"
 service-cidr: "{{ NETWORK_KUBERNETES_SERVICE_CIDR }}"
 cluster-dns: "{{ NETWORK_KUBERNETES_DNS_RESOLVER }}"
+cluster-domain: "{{ NETWORK_KUBERNETES_DOMAIN }}"
 embedded-registry: true
 write-kubeconfig-mode: "0600"
 disable:

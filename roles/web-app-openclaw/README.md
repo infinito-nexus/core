@@ -22,6 +22,7 @@ This role deploys OpenClaw as a gateway container behind the reverse proxy on it
 - **MCP client contract:** With Home Assistant deployed, the role declares the MCP client side of the platform contract as an internal streamable-HTTP client with a read-only tool policy. The MCP server list itself lives in `openclaw.json`, not in the container environment.
 - **Persistent state:** Memory and workspace live in a volume mounted at `/home/node/.openclaw`, with the rendered `openclaw.json` mounted into it, and are included in the container volume backup when that service is deployed.
 - **Compose and Swarm:** The role deploys in both modes and renders the gateway configuration file for the local host and the swarm peers.
+- **No root under Kubernetes:** The pod runs as `1000:1000`, the `node` user of the image. `/tmp` is writable, because the gateway stops at its start when it cannot create its folder there. Its state goes to the volume. Compose and Swarm still start the container as root. Kubernetes is not enabled for this role yet.
 
 ## Biber coverage
 

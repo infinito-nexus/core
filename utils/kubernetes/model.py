@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Any
 
+from utils.kubernetes.cluster import ENFORCE_LABEL, RESTRICTED, WARN_LABEL
 from utils.kubernetes.errors import RenderError, unsupported
 
 ROLE_LABEL = "infinito.nexus/role"
@@ -65,17 +66,31 @@ class WrittenFile:
 
 
 @dataclass(frozen=True)
+class Rights:
+    """What ``rights`` of one service in role meta declares for Kubernetes.
+
+    Attributes:
+        user: ``uid`` or ``uid:gid``, ``None`` where the role names none.
+        writable: the folders of the image that become empty folders of the pod.
+        reason: why the service may run as root, ``None`` without an exception.
+    """
+
+    user: str | None = None
+    writable: tuple[str, ...] = ()
+    reason: str | None = None
+
+
+@dataclass(frozen=True)
 class Context:
     """What the render needs beside the Compose model.
 
     Attributes:
         role: the role id, which is also the namespace.
         volumes: the declared storage per top-level volume key.
-        read_file: returns the content of a file the deploy wrote.
         written: returns what the deploy wrote at that path: the files of a
             folder by their path below it, or a single file under the path
-            ``""``. Such a bind mount becomes read-only Secrets. ``None`` stands
-            for every other path, which is refused.
+            ``""``. It becomes read-only Secrets. ``None`` stands for every
+            other path, which is refused.
         pids_limit: how many processes the cluster grants one pod.
         node_loss_seconds: how long a pod stays on a server that no longer
             answers.
@@ -83,18 +98,23 @@ class Context:
             the only one with a port that is open to everyone.
         closed_ranges: the addresses of the servers and the ranges of pods and
             Services, which an app does not reach as part of the internet.
-        liveness: the services whose meta asks for a liveness probe.
+        dns_rule: who answers for names, as one egress rule of a NetworkPolicy.
+        pull_secret: the Secret with the access to the registry of the images,
+            empty where the servers need none.
+        rights: what role meta declares about the user and the writable
+            folders, by service.
     """
 
     role: str
     volumes: Mapping[str, Volume]
-    read_file: Callable[[str], bytes]
     written: Callable[[str], Mapping[str, WrittenFile] | None]
     pids_limit: int
     node_loss_seconds: int
     entry: str
     closed_ranges: tuple[str, ...]
-    liveness: frozenset[str] = frozenset()
+    dns_rule: Mapping[str, Any]
+    pull_secret: str = ""
+    rights: Mapping[str, Rights] = field(default_factory=dict)
 
 
 @dataclass
@@ -105,10 +125,12 @@ class Rendered:
         base: namespace, its policies, Secrets, claims and Services; applied
             first and in this order.
         waves: workloads in start order; each wave converges before the next.
+        unused: why a Compose key of the role has no effect, by the key.
     """
 
     base: list[dict[str, Any]] = field(default_factory=list)
     waves: list[list[dict[str, Any]]] = field(default_factory=list)
+    unused: dict[str, str] = field(default_factory=dict)
 
     def manifests(self) -> list[dict[str, Any]]:
         """
@@ -116,6 +138,24 @@ class Rendered:
             Every manifest in the order it is applied.
         """
         return [*self.base, *(item for wave in self.waves for item in wave)]
+
+
+def namespace_labels(role: str, level: str = RESTRICTED) -> dict[str, str]:
+    """
+    Args:
+        role: the role id.
+        level: the level of Pod Security the pods of the role need.
+
+    Returns:
+        Every label the namespace of the role carries. On a customer's cluster
+        the administrator sets them all, the deploy account may add none.
+    """
+    return {
+        ROLE_LABEL: role,
+        MANAGED_LABEL: MANAGER,
+        ENFORCE_LABEL: level,
+        WARN_LABEL: RESTRICTED,
+    }
 
 
 def is_loopback(address: str) -> bool:

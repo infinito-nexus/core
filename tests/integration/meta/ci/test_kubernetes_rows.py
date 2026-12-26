@@ -1,0 +1,82 @@
+# covers: cli/meta/ci/** cli/administration/deploy/development/inventory/** cli/administration/inventory/validate/topology.py utils/tests/swarm/derive_includes.py roles/*/meta/tests.yml roles/*/meta/services.yml
+"""Every Kubernetes job CI plans gets an inventory that a deploy accepts."""
+
+from __future__ import annotations
+
+import os
+import tempfile
+import unittest
+import unittest.mock as mock
+from pathlib import Path
+
+from cli.administration.deploy.development.inventory import plan_dev_inventory_matrix
+from cli.administration.inventory.validate.topology import (
+    validate_kubernetes_roles,
+    validate_kubernetes_topology,
+)
+from cli.meta.ci import matrix
+from utils import PROJECT_ROOT
+from utils.cache.yaml import dump_yaml
+from utils.github.variant import network, pools, vpn
+from utils.modes import KUBERNETES
+from utils.roles.lifecycle import tested_lifecycles
+from utils.tests.swarm.derive_includes import derive_includes
+
+ROLES = PROJECT_ROOT / "roles"
+
+
+def _jobs() -> list[dict[str, str]]:
+    """
+    Returns:
+        Every Kubernetes job of a run over all roles, as the matrix plans it.
+    """
+    return matrix.entries_of(
+        modes=(KUBERNETES,),
+        whitelist="",
+        priority="",
+        lifecycles=" ".join(sorted(tested_lifecycles())),
+        sweep=0,
+        network_input=network.resolve_network_input(None),
+        vpn_mode=vpn.resolve_vpn_mode(None),
+        distros=pools.resolve_distros(""),
+        filesystems=pools.resolve_filesystems(""),
+    )
+
+
+def _refusals(job: dict[str, str]) -> list[str]:
+    """
+    Args:
+        job: one row of the matrix.
+
+    Returns:
+        What the check before the playbook says about the inventory of its lab.
+    """
+    app = job["apps"]
+    settings = {"INFINITO_DEPLOY_MODE": KUBERNETES, "disable": job["disable"]}
+    with (
+        mock.patch.dict(os.environ, settings),
+        tempfile.TemporaryDirectory() as folder,
+    ):
+        rounds = plan_dev_inventory_matrix(
+            roles_dir=str(ROLES), primary_apps=[app], base_inventory_dir=folder
+        )
+        groups = derive_includes(app, variants=rounds[int(job["variant"])][2])
+        hosts = {group: {"hosts": {"node": {}}} for group in groups}
+        dump_yaml(Path(folder) / "devices.yml", {"all": {"children": hosts}})
+        return [
+            *validate_kubernetes_topology(folder),
+            *validate_kubernetes_roles(folder, ROLES),
+        ]
+
+
+class TestKubernetesRows(unittest.TestCase):
+    def test_no_planned_job_is_refused_before_it_starts(self) -> None:
+        jobs = _jobs()
+        self.assertIn("svc-ai-tika", {job["apps"] for job in jobs})
+        for job in jobs:
+            with self.subTest(app=job["apps"], variant=job["variant"]):
+                self.assertEqual([], _refusals(job))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -117,6 +117,10 @@ class TestBuildInstances(unittest.TestCase):
             legacy_volume_host=legacy_host,
         )
 
+    def test_a_mode_without_a_branch_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no branch .* 'kubernetes'"):
+            self.build(NODES[:3], mode="kubernetes")
+
     def test_no_hosts_is_standalone_with_todays_names(self):
         result = self.build([])
         self.assertEqual(result["form"], "standalone")

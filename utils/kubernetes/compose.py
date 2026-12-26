@@ -18,7 +18,7 @@ _INTERPOLATION = re.compile(
     r"|\{(?P<braced>[A-Za-z_]\w*)(?:(?P<op>:?[-?])(?P<word>[^}]*))?\}"
     r"|(?P<plain>[A-Za-z_]\w*))"
 )
-_REPLACED_LISTS = frozenset({"command", "entrypoint"})
+_REPLACED_LISTS = frozenset({"command", "entrypoint", "test"})
 _PAIR_LISTS = {"environment": "=", "labels": "=", "extra_hosts": ":"}
 
 
@@ -99,8 +99,12 @@ def merge(base: Any, override: Any, key: str = "") -> Any:
 
     Returns:
         The node as Compose merges it: mappings key by key, lists appended,
-        ``command`` and ``entrypoint`` replaced, a mount replacing the one on
-        the same target.
+        ``command``, ``entrypoint`` and the ``test`` of a health check
+        replaced, a mount replacing the one on the same target.
+
+    Raises:
+        RenderError: one file writes the node as a list and the other one in
+            another form.
     """
     if key in _PAIR_LISTS and base is not None and override is not None:
         separator = _PAIR_LISTS[key]
@@ -112,11 +116,14 @@ def merge(base: Any, override: Any, key: str = "") -> Any:
         return merged
     if key == "volumes" and isinstance(base, list) and isinstance(override, list):
         return list({_target(item): item for item in [*base, *override]}.values())
-    if (
-        isinstance(base, list)
-        and isinstance(override, list)
-        and key not in _REPLACED_LISTS
-    ):
+    if key in _REPLACED_LISTS or base is None or override is None:
+        return override
+    if isinstance(base, list) != isinstance(override, list):
+        raise RenderError(
+            f"key {key!r}: one Compose file writes a list and its override does "
+            "not; write both the same way"
+        )
+    if isinstance(base, list):
         return [*base, *(item for item in override if item not in base)]
     return override
 

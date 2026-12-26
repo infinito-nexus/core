@@ -1,0 +1,5 @@
+---
+- include_tasks: 00_core.yml
+  when: run_once_svc_k8s_api is not defined
+  vars:
+    application_id: svc-k8s-api

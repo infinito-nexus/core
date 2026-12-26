@@ -69,6 +69,22 @@ class TestFilters(unittest.TestCase):
         self.assertIn("web-app-nextcloud", children)
         self.assertNotIn("web-app-matomo", children)
 
+    def test_only_a_named_group_switches_the_inventory_to_kubernetes(self):
+        groups = ("svc-k3s-member", "svc-k3s-server", "svc-k8s-api", "web-app-matomo")
+        full = {"all": {"children": {name: {} for name in groups}}}
+
+        def kept(include=None, exclude=None, legacy=None):
+            return set(
+                filter_dynamic_inventory(full, include, exclude, legacy)["all"][
+                    "children"
+                ]
+            )
+
+        self.assertEqual({"web-app-matomo"}, kept())
+        self.assertEqual(set(), kept(exclude={"web-app-matomo"}))
+        self.assertEqual({"svc-k8s-api"}, kept(include={"svc-k8s-api"}))
+        self.assertEqual({"svc-k3s-member"}, kept(legacy={"svc-k3s-member"}))
+
     def test_filter_dynamic_inventory_legacy_roles(self):
         original_inventory = {"all": {"children": {"a": {}, "b": {}, "c": {}}}}
 

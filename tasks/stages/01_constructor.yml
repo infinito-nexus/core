@@ -121,6 +121,7 @@
   ansible.builtin.include_tasks: ./tasks/utils/setup/group.yml
   loop:
     - svc-k3s
+    - svc-k8s
     - svc-storage
     - svc-cache
     - svc-registry

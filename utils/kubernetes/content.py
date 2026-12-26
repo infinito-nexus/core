@@ -2,29 +2,28 @@
 
 from __future__ import annotations
 
-import base64
 from collections.abc import Mapping
 from typing import Any
 
 from utils.kubernetes.compose import pairs, parse_env_file
 from utils.kubernetes.errors import RenderError, unsupported
+from utils.kubernetes.keys import scratch_options
 from utils.kubernetes.model import (
     MANAGED_LABEL,
     MANAGER,
-    OBJECT_LIMIT,
     ROLE_LABEL,
     SERVICE_LABEL,
     SHARED,
     Context,
+    WrittenFile,
     content_name,
     dns_label,
 )
-from utils.kubernetes.written import Mounted, mounted
+from utils.kubernetes.written import Mounted, mounted, secret_manifest
 from utils.sizes import docker_to_bytes
 
 _READABLE_BY_ALL = 0o004
 _GROUP_READ = 0o040
-_SCRATCH_OPTIONS = frozenset({"exec", "gid", "mode", "rw", "size", "uid"})
 _SHARED_MEMORY = "/dev/shm"  # noqa: S108 - mount point inside the container
 
 
@@ -66,23 +65,48 @@ class Content:
             data: its content per key.
             source: the file or key named when the content is too large.
         """
-        encoded = {
-            key: base64.b64encode(value).decode() for key, value in sorted(data.items())
-        }
-        size = sum(len(key) + len(value) for key, value in encoded.items())
-        if size > OBJECT_LIMIT:
-            raise RenderError(
-                f"{self.role}: {source} makes a Secret of {size} bytes; "
-                f"Kubernetes accepts {OBJECT_LIMIT}"
+        self.secrets[name] = secret_manifest(self.role, name, data, source)
+
+    def written(self, name: str, key: str, source: str) -> Mapping[str, WrittenFile]:
+        """
+        Args:
+            name: the Compose service, for an error.
+            key: its key that names the path, for an error.
+            source: a path of the host.
+
+        Returns:
+            What the deploy wrote there, as ``Context.written`` describes it.
+
+        Raises:
+            RenderError: the path belongs to the host.
+        """
+        files = self.context.written(source)
+        if files is None:
+            raise self.fail(
+                name,
+                key,
+                f"{source!r} is a path of the host file system, or the deploy wrote "
+                "nothing there",
             )
-        self.secrets[name] = {
-            "apiVersion": "v1",
-            "kind": "Secret",
-            "metadata": self.metadata(name),
-            "type": "Opaque",
-            "immutable": True,
-            "data": encoded,
-        }
+        return files
+
+    def file(self, name: str, key: str, source: str) -> bytes:
+        """
+        Args:
+            name: the Compose service, for an error.
+            key: its key that names the path, for an error.
+            source: a path of the host.
+
+        Returns:
+            The content of the file the deploy wrote there.
+
+        Raises:
+            RenderError: the path belongs to the host, or is a folder.
+        """
+        found = self.written(name, key, source).get("")
+        if found is None:
+            raise self.fail(name, key, f"{source!r} is a folder, not a file")
+        return found.content
 
     def environment(
         self, name: str, label: str, service: Mapping[str, Any]
@@ -91,7 +115,7 @@ class Content:
         files = service.get("env_file") or []
         for item in [files] if isinstance(files, (str, Mapping)) else files:
             path = item["path"] if isinstance(item, Mapping) else item
-            content = self.context.read_file(path).decode()
+            content = self.file(name, "env_file", path).decode()
             values.update(
                 {k: v.encode() for k, v in parse_env_file(content, path).items()}
             )
@@ -130,7 +154,7 @@ class Content:
                 if not path:
                     raise self.fail(name, section, f"{source!r} names no file")
                 volume = dns_label(f"{section[:-1]}-{source}", self.role)
-                data = {"content": self.context.read_file(path)}
+                data = {"content": self.file(name, section, path)}
                 secret = content_name(volume, data)
                 self.secret(secret, data, path)
                 mode = entry.get("mode", 0o444)
@@ -195,11 +219,7 @@ class Content:
         Returns:
             What the deploy wrote there, as Secrets and a mount.
         """
-        files = self.context.written(source)
-        if files is None:
-            raise self.fail(
-                name, "volumes", f"{source!r} is a path of the host file system"
-            )
+        files = self.written(name, "volumes", source)
         if "" not in files and not read_only:
             raise self.fail(
                 name,
@@ -268,15 +288,26 @@ class Content:
             mounts.append({"name": claim, "mountPath": target, "readOnly": read_only})
         tmpfs = service.get("tmpfs") or []
         for item in [tmpfs] if isinstance(tmpfs, str) else tmpfs:
-            target, _, options = str(item).partition(":")
-            settings = dict(
-                option.partition("=")[::2] for option in options.split(",") if option
+            target, size = (
+                str(item).partition(":")[0],
+                scratch_options(item).get("size"),
             )
-            for option in settings.keys() - _SCRATCH_OPTIONS:
-                raise self.fail(name, "tmpfs", f"{option!r} has no translation")
-            volume, mount = self.scratch(name, "tmpfs", target, settings.get("size"))
+            volume, mount = self.scratch(name, "tmpfs", target, size)
             volumes[volume["name"]] = volume
             mounts.append(mount)
+        rights = self.context.rights.get(name)
+        for target in rights.writable if rights else ():
+            volume = dns_label(
+                f"write-{target}", f"{self.role}: service {name!r}: rights.writable"
+            )
+            if volume in volumes or any(
+                mount["mountPath"].rstrip("/") == target.rstrip("/") for mount in mounts
+            ):
+                raise self.fail(
+                    name, "rights.writable", f"{target!r} is mounted already"
+                )
+            volumes[volume] = {"name": volume, "emptyDir": {}}
+            mounts.append({"name": volume, "mountPath": target})
         if service.get("shm_size") is not None:
             volume, mount = self.scratch(
                 name, "shm_size", _SHARED_MEMORY, service["shm_size"]

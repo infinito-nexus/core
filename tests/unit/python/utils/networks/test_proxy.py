@@ -173,6 +173,7 @@ class TestKubernetes(unittest.TestCase):
                     "http",
                     "kubernetes",
                     internal_port=port,
+                    cluster_domain="cluster.local",
                 )
                 self.assertEqual(out, expected)
 

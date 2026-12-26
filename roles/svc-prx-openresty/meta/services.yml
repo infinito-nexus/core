@@ -39,7 +39,22 @@ openresty:
   custom: true
   lifecycle: beta
   pids_limit: 256
+  rights:
+    user: "65534:65534"
+    writable:
+      - /tmp
+      - /usr/local/openresty/nginx/client_body_temp
+      - /usr/local/openresty/nginx/fastcgi_temp
+      - /usr/local/openresty/nginx/logs
+      - /usr/local/openresty/nginx/proxy_temp
+      - /usr/local/openresty/nginx/scgi_temp
+      - /usr/local/openresty/nginx/uwsgi_temp
   worker_connections: 4096
+  cert_renew:
+    kubectl: /usr/local/bin/kubectl
+    kubeconfig: ""
+    account: "{{ '' if KUBERNETES_ACCESS_DIR else 'infinito:cert-renew' }}"
+    rollout_seconds: 480
 
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:

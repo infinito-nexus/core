@@ -36,6 +36,10 @@ _TWO_WAY = re.compile(rf"\bif\b[^%}}]*{_MODE}[^%}}]*\belse\b")
 _COVERED = re.compile(r"IS_(?:KUBERNETES|CLUSTER)_MODE")
 _PYTHON_BRANCH = re.compile(
     r"mode\w*\)?(?:\.lower\(\))? *[!=]= *[\"'](?:compose|swarm)[\"']"
+    r"|[\"'](?:compose|swarm)[\"'] *[!=]= *\w*mode\b"
+    r"|mode (?:not )?in [\[({] *[\"'](?:compose|swarm)[\"']"
+    r"|DEPLOYMENT_MODE[\"'][^()\n]*[\])] *[!=]= *[\"'](?:compose|swarm)[\"']"
+    r"|[\"'](?:compose|swarm)[\"'] (?:not )?in \w*modes?\b"
 )
 _PYTHON_GUARD = re.compile(r"\brequire_arm\(|\brequire_stack_mode\(|\bKUBERNETES\b")
 _PYTHON_ROOTS = ("plugins/", "utils/")
@@ -123,6 +127,28 @@ class TestDeploymentModeExhaustive(unittest.TestCase):
 
 
 class TestTheMatcher(unittest.TestCase):
+    def test_a_python_comparison_is_a_branch(self) -> None:
+        for line in (
+            'if mode == "compose":',
+            'if "swarm" == deployment_mode:',
+            'if mode not in ("compose", "swarm"):',
+            'if variables.get("DEPLOYMENT_MODE") == "compose" or x in (',
+            'if variables.get("DEPLOYMENT_MODE", "compose") != "swarm":',
+            "if vars_['DEPLOYMENT_MODE'] == 'swarm':",
+            'if role not in groups or "swarm" in modes:',
+        ):
+            with self.subTest(line):
+                self.assertTrue(_PYTHON_BRANCH.search(line))
+
+    def test_a_python_line_that_only_reads_the_mode_is_no_branch(self) -> None:
+        for line in (
+            'mode = vars_.get("DEPLOYMENT_MODE", "compose")',
+            'swarm = variables.get("swarm") or {}',
+            'files.get("compose")',
+        ):
+            with self.subTest(line):
+                self.assertFalse(_PYTHON_BRANCH.search(line))
+
     def test_a_negation_is_uncovered(self) -> None:
         for line in (
             "when: not IS_SWARM_MODE",

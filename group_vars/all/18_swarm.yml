@@ -33,6 +33,21 @@ STACK_HOST: >-
 
 KUBERNETES_POD_PIDS_LIMIT: "{{ lookup('config', 'svc-k3s-member', 'services.member.pod_pids_limit') | int }}"
 KUBERNETES_NODE_LOSS_SECONDS: "{{ lookup('config', 'svc-k3s-member', 'services.member.node_loss_seconds') | int }}"
+KUBERNETES_BUILD_ENVIRONMENT: "{{ lookup('config', 'svc-k3s-member', 'services.member.build_environment') }}"
+# Param: KUBERNETES_ACCESS_DIR - directory on STACK_HOST with the access to a customer's cluster and its registry; empty for the own cluster
+KUBERNETES_ACCESS_DIR: >-
+  {{
+    lookup('config', 'svc-k8s-api', 'services.k8s-api.access_dir')
+    if (groups['svc-k8s-api'] | default([])) else ''
+  }}
+KUBERNETES_ACCESS: >-
+  {{
+    {
+      'kubeconfig': [KUBERNETES_ACCESS_DIR, 'access.yaml'] | path_join,
+      'docker_config': [KUBERNETES_ACCESS_DIR, 'docker'] | path_join,
+      'pull_config': [KUBERNETES_ACCESS_DIR, 'pull.json'] | path_join,
+    } if KUBERNETES_ACCESS_DIR else {}
+  }}
 
 IS_SHARED_STATE_WRITER: "{{ inventory_hostname == STACK_HOST or 'svc-storage-nfs-client' not in group_names }}"
 

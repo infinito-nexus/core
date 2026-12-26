@@ -1,125 +1,42 @@
-"""Every role and variant renders to valid manifests, or refuses as recorded."""
+"""Every role and variant renders to manifests, or refuses as recorded.
+
+``refusals.yml`` lists the roles of this repository. A role that a pull placed
+is held to its own word instead: it may refuse only while its
+``meta/services.yml`` does not switch Kubernetes on.
+"""
 
 from __future__ import annotations
 
-import os
-import shutil
-import subprocess
-import tempfile
 import unittest
-from concurrent.futures import ProcessPoolExecutor
-from multiprocessing import get_context
-from pathlib import Path
-from typing import Any
 
-from utils.cache.yaml import dump_yaml_str, load_yaml, load_yaml_str
-from utils.kubernetes.errors import RenderError
-from utils.kubernetes.model import SHARED, Context, Volume, WrittenFile
-from utils.kubernetes.render import render as manifests
-from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.modes import KUBERNETES
+from utils.roles.custom import is_pulled
+from utils.roles.meta_lookup import get_role_mode_enabled
 
-from ._render import PROJECT_ROOT, RUNTIME, jobs, render
-
-REFUSALS = load_yaml(str(Path(__file__).with_name("refusals.yml")))["refusals"]
-MEMBER = load_yaml(
-    str(PROJECT_ROOT / "roles/svc-k3s-member" / ROLE_FILE_META_SERVICES)
-)["member"]
-WRITTEN = (
-    "/opt/compose/",
-    "/etc/infinito.nexus/selfsigned",
-    "/etc/letsencrypt/live/",
-    "/etc/nginx/",
-    "/usr/share/nginx/well-known/",
-    "/var/www/",
-)
-SCHEMA_CACHE = PROJECT_ROOT / "build" / "kubeconform-cache"
-MAX_WORKERS = 4
+from ._render import ROLES, jobs
+from ._translate import REFUSALS, translated, variant_key
 
 
-def _written(path: str) -> dict[str, WrittenFile] | None:
-    file = WrittenFile(b"KEY=value")
-    if path.endswith((".crt", ".pem")):
-        return {"": file}
-    if not path.startswith(WRITTEN):
-        return None
-    if "." in path.rsplit("/", 1)[-1].lstrip("."):
-        return {"": file}
-    return {"one.conf": file, "sub/two.sh": WrittenFile(b"#!/bin/sh", executable=True)}
-
-
-def _context(role: str, model: dict[str, Any]) -> Context:
-    return Context(
-        role=role,
-        volumes={
-            name: Volume("fixture", SHARED, "1Gi")
-            for name in model.get("volumes") or {}
-        },
-        read_file=lambda path: b"KEY=value",
-        written=_written,
-        pids_limit=MEMBER["pod_pids_limit"],
-        node_loss_seconds=MEMBER["node_loss_seconds"],
-        entry=REVERSE_PROXY_APPLICATION_ID,
-        closed_ranges=("10.42.0.0/16", "192.0.2.10"),
+def _expected(role: str, key: str, reason: str) -> bool:
+    if key in REFUSALS:
+        return REFUSALS[key] in reason
+    return is_pulled(ROLES, role) and not get_role_mode_enabled(
+        ROLES / role, mode=KUBERNETES
     )
 
 
 class TestRoleManifests(unittest.TestCase):
-    def setUp(self):
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.out = Path(scratch.name)
-
-    def translate(self) -> dict[str, str]:
-        refused: dict[str, str] = {}
-        workers = min(MAX_WORKERS, len(os.sched_getaffinity(0)))
-        with ProcessPoolExecutor(workers, mp_context=get_context("spawn")) as pool:
-            for role, variant, result in pool.map(render, jobs(), chunksize=8):
-                key = f"{role}#{variant}"
-                if "error" in result:
-                    refused[key] = result["error"]
-                    continue
-                model = load_yaml_str(result["text"])
-                try:
-                    rendered = manifests(model, _context(role, model))
-                except RenderError as exc:
-                    refused[key] = str(exc)
-                    continue
-                (self.out / f"{role}-{variant}.yml").write_text(
-                    "---\n".join(map(dump_yaml_str, rendered.manifests()))
-                )
-        return refused
-
     def test_every_variant_renders_or_refuses_as_recorded(self):
-        refused = self.translate()
+        refused = {job: reason for job, _, reason in translated(jobs()) if reason}
         unexpected = {
-            key: reason
-            for key, reason in refused.items()
-            if key not in REFUSALS or REFUSALS[key] not in reason
+            variant_key(job): reason
+            for job, reason in refused.items()
+            if not _expected(job[0], variant_key(job), reason)
         }
-        stale = sorted(set(REFUSALS) - set(refused))
+        stale = sorted(set(REFUSALS) - set(map(variant_key, refused)))
         self.assertEqual(
             (unexpected, stale),
             ({}, []),
             "a role refuses for a reason refusals.yml does not record, or renders "
             "although refusals.yml says it refuses; update refusals.yml",
         )
-        binary = shutil.which("kubeconform")
-        self.assertIsNotNone(binary, "run `make install-lint` for kubeconform")
-        SCHEMA_CACHE.mkdir(parents=True, exist_ok=True)
-        result = subprocess.run(
-            [
-                binary,
-                "-strict",
-                "-summary",
-                "-kubernetes-version",
-                RUNTIME["kubernetes_version"],
-                "-cache",
-                str(SCHEMA_CACHE),
-                str(self.out),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

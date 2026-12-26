@@ -28,21 +28,37 @@ NETWORK_DOCKER_ADDRESS_POOLS:
     size: 24
 NETWORK_TOR_VIRTUAL_CIDR: "10.240.0.0/12" # Range tor answers for .onion instead of routing; must not overlap the pool above
 NETWORK_MESH_POOL: "10.100.0.0/16" # Range every WireGuard mesh subnet is carved from
-NETWORK_KUBERNETES_POD_CIDR: "10.42.0.0/16"
-NETWORK_KUBERNETES_SERVICE_CIDR: "10.43.0.0/16"
-NETWORK_KUBERNETES_DNS_RESOLVER: "{{ NETWORK_KUBERNETES_SERVICE_CIDR | subnet_host(10) }}"
-# Param: NETWORK_KUBERNETES_CLOSED_CIDRS - pods, Services and servers of the cluster, which no app reaches as part of the internet; set it for a cluster of svc-k8s-api
+NETWORK_KUBERNETES_POD_CIDR: "{{ '10.42.0.0/16' if (groups['svc-k3s-member'] | default([])) else '' }}"
+NETWORK_KUBERNETES_SERVICE_CIDR: "{{ '10.43.0.0/16' if (groups['svc-k3s-member'] | default([])) else '' }}"
+NETWORK_KUBERNETES_DNS_RESOLVER: "{{ (NETWORK_KUBERNETES_SERVICE_CIDR | subnet_host(10)) if NETWORK_KUBERNETES_SERVICE_CIDR else '' }}"
+NETWORK_KUBERNETES_DNS_RULE:
+  to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+  ports:
+    - port: 53
+      protocol: UDP
+    - port: 53
+      protocol: TCP
+NETWORK_KUBERNETES_DOMAIN: cluster.local
+# Param: NETWORK_KUBERNETES_ENCRYPTED - whether the cluster encrypts what pods send each other between servers; a customer's inventory states it
+NETWORK_KUBERNETES_ENCRYPTED: "{{ groups['svc-k3s-member'] | default([]) | length > 0 }}"
 NETWORK_KUBERNETES_CLOSED_CIDRS: >-
   {{
-    [NETWORK_KUBERNETES_POD_CIDR, NETWORK_KUBERNETES_SERVICE_CIDR]
-    + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv4_addresses']) | flatten)
-    + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv6_addresses']) | flatten)
+    (
+      [NETWORK_KUBERNETES_POD_CIDR, NETWORK_KUBERNETES_SERVICE_CIDR]
+      + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv4_addresses']) | flatten)
+      + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv6_addresses']) | flatten)
+    ) if (groups['svc-k3s-member'] | default([])) else []
   }}
 # Param: k3s_node_ip - address under which the other servers of the k3s cluster reach this host
 k3s_node_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
 # Param: k3s_public_ip - address of this host that visitors arrive on; on any other one the apps see a pod instead of the visitor
 k3s_public_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
-# Param: KUBERNETES_REGISTRY - registry name of the images a role builds. The servers of svc-k3s-member pass such images to each other under it, so it resolves nowhere
 KUBERNETES_REGISTRY: "{{ 'images.infinito.internal' if (groups['svc-k3s-member'] | default([])) else '' }}"
 NETWORK_CONTAINER_BRIDGE_RESOLVER: false
 NETWORK_NESTED_DOCKER_BIP: "192.168.67.1/24"

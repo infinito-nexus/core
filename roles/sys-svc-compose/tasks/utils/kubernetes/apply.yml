@@ -9,6 +9,7 @@
 - name: "🛞 kubernetes: apply '{{ application_id }}' and wait until it runs"
   kubernetes_stack:
     role: "{{ application_id }}"
+    access: "{{ KUBERNETES_ACCESS }}"
     files: "{{ lookup('compose_file_args', application_id) | split | reject('equalto', '-f') | list }}"
     written_below:
       - "{{ DIR_COMPOSITIONS }}"
@@ -21,6 +22,8 @@
       - "{{ lookup('nginx', 'directories.data.www') }}"
       - "{{ lookup('nginx', 'directories.data.well_known') }}"
       - "{{ LETSENCRYPT_LIVE_PATH }}"
+      - "{{ LETSENCRYPT_ARCHIVE_PATH }}"
+      - "{{ DIR_PHP_HARDENING }}"
       - "{{ TLS_SELFSIGNED_BASE_PATH }}"
     registry: "{{ KUBERNETES_REGISTRY }}"
     services: "{{ lookup('config', application_id, 'services') }}"
@@ -29,6 +32,7 @@
     pids_limit: "{{ KUBERNETES_POD_PIDS_LIMIT }}"
     node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS }}"
     closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+    dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
     timeout: "{{ lookup('timeout', 1200) | int }}"
     grace: "{{ lookup('timeout', 180) | int }}"
     recreate: "{{ kubernetes_recreate }}"
@@ -45,7 +49,6 @@
   retries: 5
   delay: 10
   until: _kubernetes_held is succeeded
-  when: _kubernetes_stack.images | length > 0
   loop: "{{ groups['svc-k3s-member'] | default([]) }}"
   loop_control:
     loop_var: k3s_server

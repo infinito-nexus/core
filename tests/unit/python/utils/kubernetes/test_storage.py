@@ -2,16 +2,26 @@ import unittest
 from typing import ClassVar
 
 from utils.kubernetes.errors import RenderError
-from utils.kubernetes.storage import FILL, declared_volumes, fill_volumes
+from utils.kubernetes.storage import (
+    SEED,
+    declared_volumes,
+    fill_program,
+    fill_volumes,
+)
 from utils.sizes import to_bytes
 
 RESOURCES = {"requests": {"memory": "1"}, "limits": {"memory": "2"}}
 CLAIM = {"name": "data", "persistentVolumeClaim": {"claimName": "data"}}
 
 
-def step(mounts, volumes=(CLAIM,), account=None):
-    container = {"image": "app:1", "resources": RESOURCES, "volumeMounts": mounts}
-    return fill_volumes(container, volumes, account or {})
+def step(mounts, volumes=(CLAIM,), security=None):
+    container = {
+        "image": "app:1",
+        "resources": RESOURCES,
+        "securityContext": security or {"runAsUser": 10},
+        "volumeMounts": mounts,
+    }
+    return fill_volumes(container, volumes)
 
 
 class TestStep(unittest.TestCase):
@@ -30,20 +40,49 @@ class TestStep(unittest.TestCase):
     def test_kubernetes_leaves_the_script_as_it_is(self):
         mounts = [{"name": "data", "mountPath": "/data", "readOnly": False}]
         script = step(mounts)[0]["command"][2]
-        self.assertEqual(script.replace("$$(", "$("), FILL)
+        self.assertEqual(script.replace("$$(", "$("), fill_program())
         self.assertNotIn("$(", script.replace("$$(", ""))
 
-    def test_root_copies_only_where_the_role_names_no_other_user(self):
+    def test_the_copy_runs_as_the_app_and_gets_no_capability(self):
         mounts = [{"name": "data", "mountPath": "/data", "readOnly": False}]
-        for account, user in (
-            ({}, 0),
-            ({"runAsUser": 0, "runAsGroup": 0}, 0),
-            ({"runAsUser": 10}, 10),
-        ):
-            with self.subTest(account):
-                security = step(mounts, account=account)[0]["securityContext"]
-                self.assertEqual(security["runAsUser"], user)
-                self.assertEqual("capabilities" in security, user == 0)
+        added = {"drop": ["ALL"], "add": ["CHOWN"]}
+        for user in (0, 10):
+            with self.subTest(user):
+                security = {"runAsUser": user, "capabilities": added}
+                (found,) = step(mounts, security=security)
+                self.assertEqual(
+                    found["securityContext"],
+                    {"runAsUser": user, "capabilities": {"drop": ["ALL"]}},
+                )
+
+    def test_a_claim_with_a_seed_folder_is_filled_by_the_program_of_that_folder(self):
+        seed = {"name": "seed", "mountPath": f"/models{SEED}", "readOnly": True}
+        mounts = [
+            {"name": "data", "mountPath": "/data", "readOnly": False},
+            {"name": "models", "mountPath": "/models", "readOnly": True},
+            seed,
+        ]
+        models = {"name": "models", "persistentVolumeClaim": {"claimName": "models"}}
+        security = {"runAsUser": 10, "capabilities": {"add": ["CHOWN"]}}
+        copy, found = step(mounts, (CLAIM, models), security)
+        self.assertEqual(copy["volumeMounts"][0]["name"], "data")
+        self.assertEqual(
+            found["command"], ["python3", f"/models{SEED}/seed.py", "/models"]
+        )
+        self.assertEqual(
+            found["volumeMounts"], [{"name": "models", "mountPath": "/models"}, seed]
+        )
+        self.assertEqual(
+            found["securityContext"],
+            {"runAsUser": 10, "capabilities": {"drop": ["ALL"]}},
+        )
+
+    def test_a_seed_folder_beside_no_claim_starts_nothing(self):
+        mounts = [
+            {"name": "scratch", "mountPath": "/models"},
+            {"name": "seed", "mountPath": f"/models{SEED}", "readOnly": True},
+        ]
+        self.assertEqual(step(mounts, ({"name": "scratch", "emptyDir": {}},)), [])
 
 
 class TestDeclaredVolumes(unittest.TestCase):

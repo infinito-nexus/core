@@ -80,6 +80,7 @@ prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
   shared: "{{ 'web-app-prometheus' in group_names }}"
+  reads: true
   ready_path: ready
 # nocheck: playwright-service-flag — object store, no Playwright surface
 seaweedfs:

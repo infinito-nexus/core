@@ -1,0 +1,209 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "📁 Create the directories only root can read"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  loop:
+    - "{{ KUBERNETES_ACCESS_DIR }}"
+    - "{{ KUBERNETES_ACCESS.docker_config }}"
+
+- name: "📄 Write the namespaces the administrator of the cluster creates"
+  stack_host_template:
+    src: namespaces.yaml.j2
+    dest: "{{ K8S_API_NAMESPACES_FILE }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "✅ Refuse an inventory that lacks something, before anything asks the cluster"
+  ansible.builtin.assert:
+    that: k8s_api_gaps | length == 0
+    fail_msg: "{{ ['The inventory lacks something, so nothing was deployed. The guide docs/administration/kubernetes.md explains every line:'] + k8s_api_gaps }}"
+    quiet: true
+  vars:
+    k8s_api_values:
+      secrets.credentials.access_file of svc-k8s-api: "{{ K8S_API_ACCESS | length > 0 }}"
+      certificate-authority-data in the access file: "{{ K8S_API_ACCESS | length == 0 or K8S_API_CA | length > 0 }}"
+      the class replicated of KUBERNETES_STORAGE_CLASSES: "{{ 'replicated' in KUBERNETES_STORAGE_CLASSES }}"
+      NETWORK_KUBERNETES_POD_CIDR: "{{ NETWORK_KUBERNETES_POD_CIDR }}"
+      NETWORK_KUBERNETES_SERVICE_CIDR: "{{ NETWORK_KUBERNETES_SERVICE_CIDR }}"
+      NETWORK_KUBERNETES_CLOSED_CIDRS: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+      the value true of NETWORK_KUBERNETES_ENCRYPTED: "{{ NETWORK_KUBERNETES_ENCRYPTED | bool }}"
+    k8s_api_ranges:
+      the range of the pods: "{{ NETWORK_KUBERNETES_POD_CIDR }}"
+      the range of the Services: "{{ NETWORK_KUBERNETES_SERVICE_CIDR }}"
+    k8s_api_gaps: >-
+      {{
+        (K8S_API_NAMESPACES | kubernetes_inventory_gaps(lookup('applications'), KUBERNETES_REGISTRY, k8s_api_values))
+        + (NETWORK_KUBERNETES_CLOSED_CIDRS | kubernetes_ranges_left_out(k8s_api_ranges))
+      }}
+
+- name: "🔎 Look for a kubectl that stands on this host already"
+  ansible.builtin.stat:
+    path: "{{ K8S_API_KUBECTL }}"
+  register: k8s_api_kubectl
+
+- name: "🛑 Leave a kubectl of somebody else alone"
+  ansible.builtin.assert:
+    that:
+      - not k8s_api_kubectl.stat.exists or k8s_api_kubectl.stat.lnk_target | default('') == K8S_API_KUBECTL_SCRIPT
+    fail_msg: >-
+      {{ K8S_API_KUBECTL }} is not from this deploy. The one that belongs here uses the account
+      of the deploy, so it would take away yours. Move the file away and deploy again.
+    quiet: true
+
+- name: "🔐 Write the access to the cluster and to its registry"
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0600"
+  loop:
+    - dest: "{{ KUBERNETES_ACCESS.kubeconfig }}"
+      content: "{{ K8S_API_ACCESS }}"
+    - dest: "{{ K8S_API_CA_FILE }}"
+      content: "{{ K8S_API_CA | b64decode }}"
+    - dest: "{{ [KUBERNETES_ACCESS.docker_config, 'config.json'] | path_join }}"
+      content: "{{ K8S_API_PUSH_CONFIG }}"
+    - dest: "{{ KUBERNETES_ACCESS.pull_config }}"
+      content: "{{ K8S_API_PULL_CONFIG }}"
+  loop_control:
+    label: "{{ item.dest }}"
+  diff: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔍 Ask the cluster for its version"
+  uri_retry:
+    url: "{{ (K8S_API_ACCESS | from_yaml).clusters[0].cluster.server }}/version"
+    ca_path: "{{ K8S_API_CA_FILE }}"
+    headers: "{{ {'Authorization': 'Bearer ' ~ K8S_API_TOKEN} if K8S_API_TOKEN else {} }}"
+    status_code: [200, 401]
+    timeout: "{{ lookup('timeout', 10) | int }}"
+  register: k8s_api_answer
+  retries: 3
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🛑 Say what to do when the cluster refuses the token"
+  ansible.builtin.assert:
+    that:
+      - k8s_api_answer.status == 200
+    fail_msg: >-
+      The cluster refuses the token of the deploy account, so nothing was deployed. It has
+      probably ended. Create a new one, store it in the inventory and deploy again. The guide
+      docs/administration/kubernetes.md shows how, below "Create the account".
+    quiet: true
+
+- name: "📁 Create the directory of kubectl"
+  ansible.builtin.file:
+    path: "{{ K8S_API_KUBECTL_DIR }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "📦 Install kubectl in the version of the cluster"
+  get_url_retry:
+    url: "{{ K8S_API_KUBECTL_URL }}"
+    checksum: "sha256:{{ K8S_API_KUBECTL_URL }}.sha256"
+    dest: "{{ [K8S_API_KUBECTL_DIR, 'kubectl'] | path_join }}"
+    mode: "0755"
+    owner: root
+    group: root
+  vars:
+    k8s_api_version: "{{ k8s_api_answer.json.gitVersion | regex_search('^v[0-9]+\\.[0-9]+\\.[0-9]+') }}"
+
+- name: "📜 Install the script that hands kubectl the access file beside it"
+  stack_host_copy:
+    src: shell/kubectl.sh
+    dest: "{{ K8S_API_KUBECTL_SCRIPT }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "🔗 Let every shell find the script and the script the access file"
+  ansible.builtin.file:
+    src: "{{ item.src }}"
+    path: "{{ item.path }}"
+    state: link
+    force: true
+  loop:
+    - src: "{{ KUBERNETES_ACCESS.kubeconfig }}"
+      path: "{{ [K8S_API_KUBECTL_DIR, 'access.yaml'] | path_join }}"
+    - src: "{{ K8S_API_KUBECTL_SCRIPT }}"
+      path: "{{ K8S_API_KUBECTL }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: "📤 Push a small image to the registry of the cluster"
+  when: KUBERNETES_REGISTRY | length > 0
+  block:
+    - name: "🧩 Load the container engine that builds and pushes images"
+      ansible.builtin.include_role:
+        name: sys-svc-container
+        public: false
+      when: run_once_sys_svc_container is not defined
+
+    - name: "📥 Fetch the small image of the check"
+      ansible.builtin.command:
+        argv: [docker, pull, --quiet, "{{ K8S_API_IMAGE }}"]
+      register: k8s_api_image
+      retries: 3
+      delay: 10
+      until: k8s_api_image is succeeded
+      changed_when: false
+
+    - name: "📤 Push it to the registry of the cluster"
+      kubernetes_image:
+        state: pushed
+        role: "{{ K8S_API_CHECK_NAMESPACE }}"
+        registry: "{{ KUBERNETES_REGISTRY }}"
+        images: ["{{ K8S_API_IMAGE }}"]
+        docker_config: "{{ KUBERNETES_ACCESS.docker_config }}"
+      register: k8s_api_push
+      failed_when: false
+      changed_when: false
+
+- name: "🔍 Read what the cluster lacks"
+  kubernetes_cluster:
+    kubeconfig: "{{ KUBERNETES_ACCESS.kubeconfig }}"
+    namespaces: "{{ K8S_API_NAMESPACES | kubernetes_namespaces }}"
+    check_namespace: "{{ K8S_API_CHECK_NAMESPACE }}"
+    minimum_version: "{{ K8S_API_MINIMUM_VERSION }}"
+    storage_classes: "{{ KUBERNETES_STORAGE_CLASSES }}"
+    push_error: "{{ '' if k8s_api_push.images is defined else (k8s_api_push.msg | default('')) }}"
+    pids_limit: "{{ KUBERNETES_POD_PIDS_LIMIT }}"
+  register: k8s_api_cluster
+
+- name: "🧪 Try what the cluster does with small test objects"
+  kubernetes_probe:
+    kubeconfig: "{{ KUBERNETES_ACCESS.kubeconfig }}"
+    namespace: "{{ K8S_API_CHECK_NAMESPACE }}"
+    image: "{{ K8S_API_IMAGE }}"
+    program: "{{ lookup('file', [role_path, 'files/shell/probe.sh'] | path_join) }}"
+    pushed_image: "{{ (k8s_api_push.images | default({})).values() | first | default('') }}"
+    pull_config: "{{ K8S_API_PULL_CONFIG if (K8S_API_PULL_CONFIG | from_json).auths | default({}) else '' }}"
+    resolver: "{{ NETWORK_KUBERNETES_DNS_RESOLVER }}"
+    domain: "{{ NETWORK_KUBERNETES_DOMAIN }}"
+    dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+    closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+    timeout: "{{ lookup('timeout', 120) | int }}"
+  register: k8s_api_probe
+  when: k8s_api_cluster.usable
+
+- name: "✅ Refuse a cluster that lacks something, before the first change"
+  ansible.builtin.assert:
+    that: k8s_api_missing | length == 0
+    fail_msg: "{{ [k8s_api_refusal] + k8s_api_missing }}"
+    quiet: true
+  vars:
+    k8s_api_refusal: >-
+      The cluster lacks something, so nothing was deployed. The guide docs/administration/kubernetes.md
+      explains every line. The file rights.yaml is {{ [role_path, 'files/rights.yaml'] | path_join }},
+      and namespaces.yaml is {{ K8S_API_NAMESPACES_FILE }}:
+    k8s_api_missing: "{{ k8s_api_cluster.missing + (k8s_api_probe.missing if k8s_api_cluster.usable else []) }}"

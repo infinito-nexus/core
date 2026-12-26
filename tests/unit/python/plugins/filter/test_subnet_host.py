@@ -14,15 +14,26 @@ from utils.cache.yaml import load_yaml
 NETWORKS = load_yaml(str(PROJECT_ROOT / "group_vars/all/08_networks.yml"))
 
 
+def _resolver(services: str) -> str:
+    """
+    Args:
+        services: the range of the Services.
+
+    Returns:
+        The address the pods ask for names.
+    """
+    env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
+    env.filters.update(FilterModule().filters())
+    template = env.from_string(NETWORKS["NETWORK_KUBERNETES_DNS_RESOLVER"])
+    return template.render(NETWORK_KUBERNETES_SERVICE_CIDR=services)
+
+
 class TestSubnetHostFilter(unittest.TestCase):
     def test_another_service_range_moves_the_cluster_dns(self) -> None:
-        env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
-        env.filters.update(FilterModule().filters())
-        resolver = env.from_string(NETWORKS["NETWORK_KUBERNETES_DNS_RESOLVER"])
-        self.assertEqual(
-            "198.51.100.138",
-            resolver.render(NETWORK_KUBERNETES_SERVICE_CIDR="198.51.100.128/25"),
-        )
+        self.assertEqual("198.51.100.138", _resolver("198.51.100.128/25"))
+
+    def test_a_range_nobody_set_yet_breaks_nothing(self) -> None:
+        self.assertEqual("", _resolver(""))
 
 
 if __name__ == "__main__":

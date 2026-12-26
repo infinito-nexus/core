@@ -19,10 +19,7 @@
       {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
 
-    {{ lookup('container_networks') | indent(4) }}
-      {% for metrics_app_id in lookup('native_metrics_apps') %}
-      {{ metrics_app_id | entity_name }}:
-      {% endfor %}
+    {{ lookup('container_networks', metrics=True) | indent(4) }}
   {% set service_name = 'blackbox-exporter' %}
   {{ service_name }}:
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
@@ -42,6 +39,10 @@
     command:
       - "--config.file={{ ALERTMANAGER_CONFIG_DOCKER }}"
       - "--storage.path={{ lookup('volume', 'web-app-prometheus', 'alertmanager_data').target }}"
+    {% if IS_KUBERNETES_MODE %}
+    expose:
+      - "{{ ALERTMANAGER_PORT }}"
+    {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
 
@@ -113,8 +114,3 @@
 
 {{ lookup('compose_volumes') }}
 {{ lookup('compose_networks') }}
-  {% for metrics_app_id in lookup('native_metrics_apps') %}
-  {% set service_name = metrics_app_id | entity_name %}
-  {{ service_name }}:
-    external: true
-  {% endfor %}

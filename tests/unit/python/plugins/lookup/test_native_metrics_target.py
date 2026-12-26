@@ -62,7 +62,7 @@ def _run(terms, *, mode, apps):
         ) as native_loader_mock,
         patch("plugins.lookup.scrape_target.lookup_loader") as scrape_loader_mock,
         patch(
-            "plugins.lookup.native_metrics_target.entity_name",
+            "utils.networks.metrics.entity_name",
             side_effect=lambda app_id: ENTITIES.get(app_id, ""),
         ),
         patch(

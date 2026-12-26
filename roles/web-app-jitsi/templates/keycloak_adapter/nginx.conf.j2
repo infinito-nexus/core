@@ -1,5 +1,8 @@
 location ~ ^/oidc/(redirect|auth|tokenize)$ {
-    set $keycloak_adapter http://{{ JITSI_KEYCLOAK_ADAPTER_SERVICE }}:{{ JITSI_KEYCLOAK_ADAPTER_PORT }};
+{% if IS_KUBERNETES_MODE %}
+    {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
+{% endif %}
+    set $keycloak_adapter http://{{ JITSI_KEYCLOAK_ADAPTER_HOST }}:{{ JITSI_KEYCLOAK_ADAPTER_PORT }};
     proxy_pass $keycloak_adapter;
     proxy_http_version 1.1;
     proxy_set_header Host $http_host;

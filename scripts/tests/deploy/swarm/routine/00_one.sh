@@ -200,6 +200,8 @@ if [ "${INFINITO_DEPLOY_MODE}" = "swarm" ]; then
 	bash "${SCRIPT_DIR}/06_drain_worker.sh"
 	bash "${SCRIPT_DIR}/07_assert_state.sh"
 	bash "${SCRIPT_DIR}/08_kill_primary.sh"
+elif [ "${APP_ID}" = "svc-ai-tika" ]; then
+	python3 -m unittest -v tests.integration.roles.sys-ctl-mtn-cert-renew.test_three_servers
 fi
 
 echo "==> ${INFINITO_DEPLOY_MODE} drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

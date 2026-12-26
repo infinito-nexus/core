@@ -10,55 +10,42 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from utils.kubernetes.cluster import BASELINE, RESTRICTED
 from utils.kubernetes.compose import pairs
 from utils.kubernetes.container import Container
 from utils.kubernetes.errors import RenderError
+from utils.kubernetes.keys import (
+    WITHOUT_EFFECT,
+    check_keys,
+    check_volumes,
+    without_effect,
+)
 from utils.kubernetes.model import (
     MANAGED_LABEL,
     MANAGER,
     REPLICATED,
     ROLE_LABEL,
     SERVICE_LABEL,
-    SHARED,
     Context,
     Reach,
     Rendered,
     dns_label,
     is_one_shot,
+    namespace_labels,
     order,
     seconds,
 )
 from utils.kubernetes.policy import Attached, network_policies
+from utils.kubernetes.rights import exception_policy
 from utils.kubernetes.storage import fill_volumes
-from utils.networks.kubernetes import CONSUMERS, PROVIDER
+from utils.networks.kubernetes import CONSUMERS, PROVIDER, READER
+from utils.networks.metrics import Reader
 
-_IGNORED = {
-    "build": "the image is built and pushed before the render",
-    "container_name": "a pod is addressed by its labels",
-    "depends_on": "read for the order of the waves",
-    "expose": "read for the Service",
-    "labels": "Docker metadata",
-    "logging": "the node agent collects the container's output",
-    "networks": "read for the NetworkPolicies",
-    "pids_limit": "compared with the one limit the kubelet has for every pod",
-    "pull_policy": "the image tag decides",
-    "restart": "read for the workload type",
-}
-_UNSUPPORTED = {
-    "cgroup": "needs a declared privileged exception",
-    "cgroup_parent": "Kubernetes owns the cgroup hierarchy",
-    "devices": "needs a device plugin or a declared privileged exception",
-    "dns": "the cluster DNS serves every pod",
-    "network_mode": "needs a declared network exception",
-    "pid": "needs a declared privileged exception",
-    "privileged": "needs a declared privileged exception",
-    "runtime": "needs a RuntimeClass",
-    "ulimits": "Kubernetes has no per-container ulimit",
-}
-_DEPLOY_KEYS = frozenset({"labels", "mode", "replicas", "resources", "restart_policy"})
+if TYPE_CHECKING:
+    from collections.abc import Iterable, Mapping
+
 _MODES = ("replicated", "global")
 _ONE_AFTER_THE_OTHER = {
     "type": "RollingUpdate",
@@ -68,46 +55,15 @@ _BESIDE_THE_OLD_ONE = {
     "type": "RollingUpdate",
     "rollingUpdate": {"maxSurge": 1, "maxUnavailable": 0},
 }
-_TRANSLATED = frozenset(
-    {
-        "cap_add",
-        "cap_drop",
-        "command",
-        "configs",
-        "cpus",
-        "deploy",
-        "entrypoint",
-        "env_file",
-        "environment",
-        "extra_hosts",
-        "group_add",
-        "healthcheck",
-        "hostname",
-        "image",
-        "init",
-        "mem_limit",
-        "mem_reservation",
-        "ports",
-        "profiles",
-        "read_only",
-        "secrets",
-        "security_opt",
-        "shm_size",
-        "stop_grace_period",
-        "stop_signal",
-        "sysctls",
-        "tmpfs",
-        "user",
-        "volumes",
-        "working_dir",
-    }
-)
+_FROM_OUTSIDE = {"type": "LoadBalancer", "externalTrafficPolicy": "Local"}
+_STILL_ANSWERS = {"preStop": {"sleep": {"seconds": 10}}}
+_FIRST_FREE_PORT = "net.ipv4.ip_unprivileged_port_start"
 _SAFE_SYSCTLS = frozenset(
     {
         "kernel.shm_rmid_forced",
         "net.ipv4.ip_local_port_range",
         "net.ipv4.ip_local_reserved_ports",
-        "net.ipv4.ip_unprivileged_port_start",
+        _FIRST_FREE_PORT,
         "net.ipv4.ping_group_range",
         "net.ipv4.tcp_fin_timeout",
         "net.ipv4.tcp_keepalive_intvl",
@@ -116,9 +72,20 @@ _SAFE_SYSCTLS = frozenset(
         "net.ipv4.tcp_syncookies",
     }
 )
-_IGNORED_SYSCTLS = {
-    "net.ipv6.conf.all.disable_ipv6": "the pod network decides which addresses exist",
-}
+
+
+def _opened(ports: Iterable[tuple[int, str]]) -> dict[str, Any]:
+    return {
+        "ports": [
+            {
+                "name": f"{protocol.lower()}-{port}",
+                "port": port,
+                "targetPort": port,
+                "protocol": protocol,
+            }
+            for port, protocol in ports
+        ]
+    }
 
 
 class _Role(Container):
@@ -129,7 +96,7 @@ class _Role(Container):
     ) -> tuple[dict[str, Any], bool]:
         file_volumes, file_mounts, group = self.files(name, service)
         volumes, mounts, exclusive = self.storage(name, service)
-        if group is None and any(not mount.get("readOnly") for mount in mounts):
+        if group is None and (mounts or file_mounts):
             group = self.volume_group(name, service)
         container: dict[str, Any] = {
             "name": label,
@@ -144,9 +111,7 @@ class _Role(Container):
             container["args"] = self.argv(service["command"])
         if service.get("working_dir"):
             container["workingDir"] = service["working_dir"]
-        security = self.security(name, service)
-        if security:
-            container["securityContext"] = security
+        container["securityContext"] = self.security(name, service)
         if mounts or file_mounts:
             container["volumeMounts"] = [*mounts, *file_mounts]
 
@@ -164,11 +129,12 @@ class _Role(Container):
                 for state in ("not-ready", "unreachable")
             ],
         }
+        if self.context.pull_secret:
+            spec["imagePullSecrets"] = [{"name": self.context.pull_secret}]
         if volumes or file_volumes:
             unique = {item["name"]: item for item in [*volumes, *file_volumes]}
             spec["volumes"] = list(unique.values())
-        account = self.user(name, service["user"]) if service.get("user") else {}
-        filler = fill_volumes(container, volumes, account)
+        filler = fill_volumes(container, volumes)
         if filler:
             spec["initContainers"] = filler
         pod_security: dict[str, Any] = {"seccompProfile": {"type": "RuntimeDefault"}}
@@ -186,8 +152,11 @@ class _Role(Container):
             for key, value in pairs(
                 service.get("sysctls"), "=", f"{self.role}: {name}: sysctls"
             ).items()
-            if key not in _IGNORED_SYSCTLS
+            if f"sysctls.{key}" not in WITHOUT_EFFECT
         }
+        low = [port for port, _protocol in self.ports(name, service) if port < 1024]
+        if low and container["securityContext"]["runAsUser"] != 0:
+            settings.setdefault(_FIRST_FREE_PORT, min(low))
         if settings:
             for key in settings.keys() - _SAFE_SYSCTLS:
                 raise self.fail(name, "sysctls", f"{key} needs a declared exception")
@@ -226,38 +195,6 @@ class _Role(Container):
         template = {"metadata": {"labels": labels}, "spec": spec}
         return template, exclusive
 
-    def check_keys(self, name: str, service: Mapping[str, Any]) -> None:
-        for key, value in service.items():
-            if key in _UNSUPPORTED and value not in (None, "", False, [], {}):
-                raise self.fail(name, key, _UNSUPPORTED[key])
-            if (
-                key not in _TRANSLATED
-                and key not in _IGNORED
-                and key not in _UNSUPPORTED
-            ):
-                raise self.fail(name, key, "the backend does not know this key")
-        for key in service.get("deploy") or {}:
-            if key not in _DEPLOY_KEYS:
-                raise self.fail(
-                    name, f"deploy.{key}", "the backend does not know this key"
-                )
-        processes, granted = (
-            int(service.get("pids_limit") or 0),
-            self.context.pids_limit,
-        )
-        if not 0 <= processes <= granted:
-            raise self.fail(
-                name,
-                "pids_limit",
-                f"{processes}, but the cluster grants a pod {granted}",
-            )
-        attached = service.get("networks")
-        for network, entry in attached.items() if isinstance(attached, Mapping) else ():
-            if entry:
-                raise self.fail(
-                    name, f"networks.{network}", "only a bare attachment is translated"
-                )
-
     def role_networks(self) -> frozenset[str]:
         """
         Returns:
@@ -269,9 +206,10 @@ class _Role(Container):
         """
         found = set()
         for network, entry in (self.model.get("networks") or {}).items():
-            if {CONSUMERS, PROVIDER} & set(entry or ()):
+            marks = set(entry or ())
+            if {CONSUMERS, PROVIDER} & marks:
                 found.add(network)
-            elif entry or any(
+            elif marks - ({READER} if network == "default" else set()) or any(
                 network in attached and "default" not in attached
                 for attached in (
                     service.get("networks") or () for service in self.services.values()
@@ -288,7 +226,7 @@ class _Role(Container):
 
     def workload(self, name: str) -> dict[str, Any]:
         service = self.services[name]
-        self.check_keys(name, service)
+        check_keys(self.role, name, service, self.context.pids_limit)
         if not service.get("image"):
             raise self.fail(name, "image", "is missing")
         label = dns_label(name, self.role)
@@ -329,6 +267,7 @@ class _Role(Container):
                 f"{replicas} replicas cannot share a volume of class {REPLICATED!r}",
             )
         if everywhere:
+            template["spec"]["containers"][0]["lifecycle"] = _STILL_ANSWERS
             return {
                 "apiVersion": "apps/v1",
                 "kind": "DaemonSet",
@@ -371,31 +310,24 @@ class _Role(Container):
                     raise self.fail(name, "ports", "a task that ends serves nobody")
                 continue
             label = dns_label(name, self.role)
-            spec: dict[str, Any] = {"selector": self.own_pods(label)}
-            if ports:
-                spec["ports"] = [
-                    {
-                        "name": f"{protocol.lower()}-{port}",
-                        "port": port,
-                        "targetPort": port,
-                        "protocol": protocol,
-                    }
-                    for port, protocol in ports
-                ]
-            else:
-                spec["clusterIP"] = "None"
-            if Reach.EVERYONE in ports.values():
-                spec["type"] = "LoadBalancer"
-                spec["externalTrafficPolicy"] = "Local"
-            result.append(
-                {
-                    "apiVersion": "v1",
-                    "kind": "Service",
-                    "metadata": self.metadata(label, label),
-                    "spec": spec,
-                }
-            )
+            inside = _opened(ports) if ports else {"clusterIP": "None"}
+            result.append(self.service_object(label, label, inside))
+            public = [port for port, reach in ports.items() if reach is Reach.EVERYONE]
+            if public:
+                spec = {**_opened(public), **_FROM_OUTSIDE}
+                name_outside = dns_label(f"{name}-public", self.role)
+                result.append(self.service_object(name_outside, label, spec))
         return result
+
+    def service_object(
+        self, name: str, label: str, spec: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        return {
+            "apiVersion": "v1",
+            "kind": "Service",
+            "metadata": self.metadata(name, label),
+            "spec": {"selector": self.own_pods(label), **spec},
+        }
 
     def policies(self) -> list[dict[str, Any]]:
         networks = self.role_networks()
@@ -405,6 +337,7 @@ class _Role(Container):
             ports = self.ports(name, service)
             services[dns_label(name, self.role)] = Attached(
                 networks=networks & set(service.get("networks") or ()),
+                ends=is_one_shot(name, self.services),
                 ports=tuple(ports),
                 proxied=tuple(
                     port
@@ -415,16 +348,27 @@ class _Role(Container):
                     port for port, reach in ports.items() if reach is Reach.EVERYONE
                 ),
             )
-        own = (self.model.get("networks") or {}).get(self.role) or {}
+        declared = self.model.get("networks") or {}
+        own = declared.get(self.role) or {}
+        read = (declared.get("default") or {}).get(READER)
         return network_policies(
             self.role,
             services,
             own.get(CONSUMERS) or (),
             self.context.entry,
             self.context.closed_ranges,
+            self.context.dns_rule,
+            read
+            and Reader(
+                read["role"], dns_label(read["service"], self.role), read["port"]
+            ),
         )
 
     def render(self) -> Rendered:
+        check_volumes(self.role, self.model.get("volumes") or {})
+        unused: dict[str, str] = {}
+        for service in self.services.values():
+            unused.update(without_effect(service))
         labels = [dns_label(name, self.role) for name in self.services]
         if len(set(labels)) != len(labels):
             raise RenderError(f"{self.role}: two services share one DNS label")
@@ -437,33 +381,41 @@ class _Role(Container):
                 raise self.fail(
                     users[1],
                     "volumes",
-                    f"volume {volume!r} is also mounted by {users[0]!r}, so it needs "
-                    f"the class {SHARED!r}",
+                    f"volume {volume!r} is also mounted by {users[0]!r}, and a volume "
+                    "of several services is not supported yet",
                 )
         services = self.service_objects()
         policies = self.policies()
+        held = [
+            item
+            for wave in waves
+            for item in wave
+            if item["spec"]["template"]["spec"]["containers"][0]["securityContext"][
+                "runAsUser"
+            ]
+            == 0
+        ]
+        labels_of_role = {ROLE_LABEL: self.role, MANAGED_LABEL: MANAGER}
+        level = BASELINE if held else RESTRICTED
         namespace = {
             "apiVersion": "v1",
             "kind": "Namespace",
             "metadata": {
                 "name": self.role,
-                "labels": {
-                    ROLE_LABEL: self.role,
-                    MANAGED_LABEL: MANAGER,
-                    "pod-security.kubernetes.io/enforce": "baseline",
-                    "pod-security.kubernetes.io/warn": "restricted",
-                },
+                "labels": namespace_labels(self.role, level),
             },
         }
         return Rendered(
             base=[
                 namespace,
+                *(exception_policy(self.role, held, labels_of_role) if held else ()),
                 *policies,
                 *self.secrets.values(),
                 *self.claims.values(),
                 *services,
             ],
             waves=waves,
+            unused=unused,
         )
 
 

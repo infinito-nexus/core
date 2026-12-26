@@ -10,6 +10,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 
 from plugins.lookup.proxy_pass import LookupModule
+from utils.roles.pod import in_pods
 
 
 class _Templar:
@@ -216,10 +217,16 @@ class TestProxyPassLookup(unittest.TestCase):
         )
 
     def test_kubernetes_names_the_service_in_full(self):
-        out = _run(["web-app-baserow"], variables={"DEPLOYMENT_MODE": "kubernetes"})
+        out = _run(
+            ["web-app-baserow"],
+            variables={
+                "DEPLOYMENT_MODE": "kubernetes",
+                "NETWORK_KUBERNETES_DOMAIN": "k8s.example",
+            },
+        )
         self.assertEqual(
             out[0],
-            'set $proxy_pass_upstream "baserow.web-app-baserow.svc.cluster.local:80";\n'
+            'set $proxy_pass_upstream "baserow.web-app-baserow.svc.k8s.example:80";\n'
             "    proxy_pass http://$proxy_pass_upstream$request_uri;",
         )
 
@@ -233,6 +240,24 @@ class TestProxyPassLookup(unittest.TestCase):
                     "application_id": "web-app-baserow",
                 },
             )
+
+    def test_kubernetes_agrees_with_the_lookups_that_name_a_pod(self):
+        for scope in ("", "web-app-baserow", "web-svc-logout"):
+            for forced in ("", "compose", "kubernetes"):
+                variables = {
+                    "DEPLOYMENT_MODE": "kubernetes",
+                    "NETWORK_KUBERNETES_DOMAIN": "cluster.local",
+                    "compose_mode_force": forced,
+                    "application_id": scope,
+                }
+                with self.subTest(scope=scope, forced=forced):
+                    try:
+                        named = (
+                            ".svc." in _run(["web-app-baserow"], variables=variables)[0]
+                        )
+                    except AnsibleError:
+                        named = False
+                    self.assertEqual(in_pods(variables, None, "web-app-baserow"), named)
 
     def test_a_forced_scope_still_forces_its_own_app(self):
         out = _run(

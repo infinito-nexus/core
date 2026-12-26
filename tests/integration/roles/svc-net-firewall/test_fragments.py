@@ -140,16 +140,22 @@ def _k3s_variables() -> dict:
         str(PROJECT_ROOT / "roles" / "svc-k3s-member" / ROLE_FILE_VARS_MAIN)
     )
     environment = NativeEnvironment()
+    server_ports = environment.from_string(declared["K3S_SERVER_PORTS"]).render(
+        K3S_API_PORT=declared["K3S_API_PORT"]
+    )
     return {
         "K3S_PEERS": {"ipv4": ["192.0.2.9"], "ipv6": ["2001:db8::9"]},
         "K3S_POD_INTERFACES": declared["K3S_POD_INTERFACES"],
+        "K3S_SERVER_PORTS": server_ports,
         "K3S_GUARDED_PORTS": {
             protocol: environment.from_string(ports).render(
-                K3S_API_PORT=declared["K3S_API_PORT"],
+                K3S_SERVER_PORTS=server_ports,
                 K3S_NODE_PORTS=declared["K3S_NODE_PORTS"],
             )
             for protocol, ports in declared["K3S_GUARDED_PORTS"].items()
         },
+        "NETWORK_KUBERNETES_POD_CIDR": "198.51.100.0/25",
+        "NETWORK_KUBERNETES_SERVICE_CIDR": "198.51.100.128/25",
     }
 
 

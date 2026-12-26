@@ -15,8 +15,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
+from utils.networks.metrics import metrics_endpoint
 from utils.roles.applications.config import get
-from utils.roles.entity.name import entity_name
 
 
 class LookupModule(LookupBase):
@@ -42,31 +42,22 @@ class LookupModule(LookupBase):
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
         ).run([], variables=vars_)[0]
 
-        def conf(key: str) -> str:
-            value = get(
+        def config(role: str, path: str, default: Any) -> Any:
+            return get(
                 applications=applications,
-                application_id=application_id,
-                config_path=f"services.prometheus.native_metrics.{key}",
+                application_id=role,
+                config_path=path,
                 strict=False,
-                default="",
-            )
-            return "" if value is None else str(value).strip()
-
-        port = conf("port")
-        if not port:
-            raise AnsibleError(
-                "native_metrics_target: no "
-                f"services.prometheus.native_metrics.port for {application_id!r}"
+                default=default,
             )
 
-        service_key = conf("service_key") or entity_name(application_id)
-        if not service_key:
-            raise AnsibleError(
-                f"native_metrics_target: cannot derive service key for {application_id!r}"
-            )
+        try:
+            service_key, port = metrics_endpoint(application_id, config)
+        except ValueError as error:
+            raise AnsibleError(f"native_metrics_target: {error}") from error
 
         return lookup_loader.get(
             "scrape_target",
             loader=self._loader,
             templar=getattr(self, "_templar", None),
-        ).run([application_id, service_key], variables=vars_, port=port)
+        ).run([application_id, service_key], variables=vars_, port=str(port))

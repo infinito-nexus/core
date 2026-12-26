@@ -123,6 +123,8 @@ keycloak:
 # nocheck: dynamic-flag — per-consumer fan-out
 # nocheck: playwright-service-flag — sidecar shape, no probe-able surface flag
 sso_proxy:
+  rights:
+    user: "65532:65532"
   image: quay.io/oauth2-proxy/oauth2-proxy
   version: "v7.15.6"
   min_storage: 220MB

@@ -197,7 +197,7 @@ def pull(reference: str) -> float:
 
 def remove(reference: str) -> None:
     """Args:
-        reference: what to remove from the local image store, if present.
+    reference: what to remove from the local image store, if present.
     """
     subprocess.run(["container", "rmi", reference], capture_output=True, check=False)
 

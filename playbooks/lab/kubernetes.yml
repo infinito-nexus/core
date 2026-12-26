@@ -1,0 +1,72 @@
+---
+- name: "☸️ Bring the proxy and one app into the lab cluster and try their pods"
+  hosts: svc-k3s-server[0]
+  become: true
+  any_errors_fatal: true
+  vars:
+    KUBERNETES_PROOFS:
+      - role: svc-prx-openresty
+        service: openresty
+      - role: svc-ai-tika
+        service: tika
+  pre_tasks:
+    - name: "🔀 Merge variables"
+      ansible.builtin.include_tasks: "../../tasks/utils/constructor/variables.yml"
+
+    - name: "🧊 Render the applications SPOT once and carry it into every task's worker"
+      applications_carrier: {}
+
+    - name: "📂 Include Token Store"
+      ansible.builtin.include_role:
+        name: sys-token-store
+
+    - name: "🎛️ Load the handlers that bring new files of the proxy into the cluster"
+      ansible.builtin.include_tasks: "../../tasks/utils/load/handlers.yml"
+      vars:
+        handler_role_name: svc-prx-openresty
+
+    - name: "🌐 Set up the proxy with its default server"
+      ansible.builtin.include_role:
+        name: sys-svc-webserver-core
+        tasks_from: 00_core/manager_setup.yml
+
+    - name: "📄 Set up the app"
+      ansible.builtin.include_role:
+        name: svc-ai-tika
+
+    - name: "🚿 Flush the handlers of both roles"
+      ansible.builtin.meta: flush_handlers
+  tasks:
+    - name: "🔁 Try whether a second run of '{{ proof.role }}' changes anything"
+      ansible.builtin.include_tasks: tasks/kubernetes/twice.yml
+      loop: "{{ KUBERNETES_PROOFS }}"
+      loop_control:
+        loop_var: proof
+        label: "{{ proof.role }}"
+
+    - name: "🧪 Try the pods of '{{ proof.role }}'"
+      ansible.builtin.include_tasks: tasks/kubernetes/pod.yml
+      loop: "{{ KUBERNETES_PROOFS }}"
+      loop_control:
+        loop_var: proof
+        label: "{{ proof.role }}"
+
+    - name: "🚪 Ask the proxy on port 80 of every server"
+      uri_retry:
+        url: "http://{{ hostvars[item].k3s_node_ip }}:80/"
+        status_code: 404
+        return_content: true
+        use_proxy: false
+        timeout: "{{ lookup('timeout', 10) | int }}"
+      register: proof_http
+      failed_when: "'This service is not provided' not in (proof_http.content | default(''))"
+      loop: "{{ groups['svc-k3s-server'] }}"
+
+    - name: "🔒 Ask it on port 443, where the default server names no host and says so"
+      ansible.builtin.command:
+        argv: [openssl, s_client, -connect, "{{ hostvars[item].k3s_node_ip }}:443", -servername, "{{ DOMAIN_TEST }}"]
+        stdin: ""
+      register: proof_https
+      changed_when: false
+      failed_when: "'unrecognized name' not in proof_https.stderr"
+      loop: "{{ groups['svc-k3s-server'] }}"

@@ -1,0 +1,5 @@
+---
+# nocheck: info-media the role holds the access to a cluster somebody else runs; it has no user interface and nothing a film could show
+logo:
+  class: fa-solid fa-dharmachakra
+homepage: https://kubernetes.io/

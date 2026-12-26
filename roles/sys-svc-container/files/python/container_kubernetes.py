@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
-"""Do ``docker exec``, ``inspect``, ``logs`` and ``restart`` for the pods of the cluster.
+"""Do ``docker exec``, ``inspect``, ``logs``, ``restart`` and ``service update --force`` on pods.
 
-The container wrapper hands over every such call whose target carries a slash,
-which no Docker container name does: ``<role>/<service>``.
+The container wrapper hands over every such call whose target is
+``<role>/<service>``, or ``<service>.<role>.svc``, the name of the Service in
+front of the pods. No container of a role is named like either.
+
+A service that runs once per server is a DaemonSet. A command for it runs in the
+pod of every server, one after the other, and the first that fails ends it: a
+reload that reached one server only would leave the others on the old files.
+
+A service that runs once and ends is a Job. Its log and its state can be read, but
+no container stays in which a command could run, or which could start anew.
 
 Kubernetes puts the command line of an exec into the address of a request, where
 the audit log of the cluster keeps it, and it knows neither variables nor another
-user. ``-e``, ``-u`` and ``-w`` are therefore done by a shell in the container.
-It reads the variables from the first lines of its input, so that no value shows
-up in a process list or a log.
+user. ``-e``, ``-u`` and ``-w`` are therefore done by a shell in the container,
+whose program is the ``.sh`` file beside this one. It reads the variables from the
+first lines of its input, so that no value shows up in a process list or a log.
 
 Args:
     argv: the subcommand and its arguments, as ``docker`` takes them.
@@ -20,31 +28,13 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
+from itertools import dropwhile
+from pathlib import Path
 from typing import NoReturn
 
-SHELL = r"""
-_die() { echo "[container] $1" >&2; exit 126; }
-while :; do
-  IFS= read -r _line || _die "the input ended before the variables did"
-  [ -n "$_line" ] || break
-  _line=$(printf '%b.' "$_line")
-  export "${_line%.}"
-done
-_user=$1 _folder=$2 _where=$3
-shift 3
-[ -z "$_folder" ] || cd "$_folder" || exit 126
-[ -n "$_user" ] || exec "$@"
-_name=${_user%%:*}
-_wanted=$(id -u "$_name" 2>/dev/null) || _wanted=$_name
-_own=$(id -u)
-[ "$_own" != "$_wanted" ] || exec "$@"
-if [ "$_own" = 0 ] && _name=$(id -nu "$_name" 2>/dev/null); then
-  exec su -s /bin/sh -c 'exec "$0" "$@"' -- "$_name" "$@"
-fi
-_die "$_where runs as user $_own and cannot switch to $_user; let the role run its container as that user"
-"""
 EXEC_VALUES = {
     "-e": "env",
     "--env": "env",
@@ -70,11 +60,31 @@ STATES = {
 FIELD = re.compile(r"\{\{\s*\.State\.([A-Za-z.]+)\s*\}\}")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 RESTART_LIMIT = "10m"
+KINDS = ("deployment", "daemonset")
+SERVICE_LABEL = "app.kubernetes.io/name"
+INSTEAD = {
+    "kill": "exec",
+    "rm": "restart",
+    "start": "restart",
+    "stop": "restart",
+}
 
 
 def die(message: str, code: int = 2) -> NoReturn:
     print(f"[container] {message}", file=sys.stderr)
     raise SystemExit(code)
+
+
+def run(call: list[str], given: bytes | None = None) -> None:
+    """End this program with the exit code of *call* unless that is 0.
+
+    Args:
+        call: the command.
+        given: its input; None hands on the one of this program.
+    """
+    code = subprocess.run(call, input=given, check=False).returncode
+    if code:
+        raise SystemExit(code if code > 0 else 128 - code)
 
 
 def split(
@@ -112,20 +122,123 @@ def split(
     return found, plain + rest
 
 
-def where(target: str) -> list[str]:
+def ask(*arguments: str) -> list[dict]:
     """
     Args:
-        target: ``<role>/<service>``.
+        arguments: what ``kubectl get`` is asked for.
+
+    Returns:
+        Every object it found.
+    """
+    call = ["kubectl", "get", *arguments, "--ignore-not-found", "--output", "json"]
+    done = subprocess.run(
+        call, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, check=False
+    )
+    if done.returncode:
+        raise SystemExit(done.returncode)
+    answer = json.loads(done.stdout.strip() or "{}")
+    return answer.get("items", [answer] if answer else [])
+
+
+def find(target: str) -> dict:
+    """
+    Args:
+        target: ``<role>/<service>`` or ``<service>.<role>.svc``.
+
+    Returns:
+        The workload as the cluster reports it. The name of a Job ends in a digest
+        of its settings, so it is found by its label, and the newest one counts.
+    """
+    role, slash, service = target.partition("/")
+    if not slash:
+        service, _, role = target.removesuffix(".svc").partition(".")
+    space = ("--namespace", role)
+    found = ask(*space, *(f"{kind}/{service}" for kind in KINDS)) or sorted(
+        ask(*space, "jobs", "--selector", f"{SERVICE_LABEL}={service}"),
+        key=lambda job: job["metadata"]["creationTimestamp"],
+        reverse=True,
+    )
+    if not found:
+        die(f"No such container: {target}", 1)
+    return found[0]
+
+
+def find_lasting(target: str, call: str) -> dict:
+    """
+    Args:
+        target: as in ``find``.
+        call: the subcommand that needs a container which stays.
+
+    Returns:
+        The workload, never a Job.
+    """
+    workload = find(target)
+    if workload["kind"] == "Job":
+        die(
+            f"{target} runs once and ends, so container {call} has nothing to act on; "
+            f"read what it did with container logs {target}",
+            1,
+        )
+    return workload
+
+
+def where(workload: dict) -> list[str]:
+    """
+    Args:
+        workload: what ``find`` returned.
 
     Returns:
         The arguments with which kubectl finds it.
     """
-    role, _, service = target.partition("/")
-    return ["--namespace", role, f"deployment/{service}"]
+    named = workload["metadata"]
+    kind = workload["kind"].lower()
+    return ["--namespace", named["namespace"], f"{kind}/{named['name']}"]
+
+
+def copies(workload: dict) -> list[list[str]]:
+    """
+    Args:
+        workload: what ``find`` returned.
+
+    Returns:
+        The arguments that name each pod a command has to run in: one pod of a
+        Deployment, which kubectl picks, and all of a DaemonSet that run a
+        container. Empty when none does.
+    """
+    space = ["--namespace", workload["metadata"]["namespace"]]
+    labels = workload["spec"]["selector"]["matchLabels"]
+    selector = ",".join(f"{name}={value}" for name, value in labels.items())
+    up = {
+        pod["metadata"]["name"]: any(
+            "running" in container.get("state", {})
+            for container in pod["status"].get("containerStatuses", [])
+        )
+        for pod in ask(*space, "pods", "--selector", selector)
+        if "deletionTimestamp" not in pod["metadata"]
+    }
+    if workload["kind"] != "DaemonSet":
+        return [where(workload)] if any(up.values()) else []
+    down = [name for name, runs in up.items() if not runs]
+    if down:
+        print(
+            f"[container] left out, its container is not up: {', '.join(down)}",
+            file=sys.stderr,
+        )
+    return [[*space, f"pod/{name}"] for name, runs in up.items() if runs]
 
 
 def become(call: list[str]) -> NoReturn:
     os.execvp(call[0], call)  # noqa: S606  list-form exec, no shell on this host
+
+
+def pod_program() -> str:
+    """
+    Returns:
+        What the shell in the container runs: the file beside this one, from its
+        first line that is no comment.
+    """
+    lines = Path(__file__).with_suffix(".sh").read_text().splitlines(keepends=True)
+    return "".join(dropwhile(lambda line: line.startswith("#"), lines))
 
 
 def prologue(variables: list[str]) -> bytes:
@@ -134,7 +247,7 @@ def prologue(variables: list[str]) -> bytes:
         variables: each ``KEY=value``, or ``KEY`` for the caller's own value.
 
     Returns:
-        One line per variable for ``printf %b``, then an empty line.
+        One line per variable for ``printf %b``, then a line that holds ``--``.
     """
     lines = []
     for item in variables:
@@ -144,7 +257,7 @@ def prologue(variables: list[str]) -> bytes:
         given = value if joined else os.environ.get(name)
         if given is not None:
             lines.append(f"{name}={given}".replace("\\", r"\\").replace("\n", r"\n"))
-    return os.fsencode("".join(f"{line}\n" for line in [*lines, ""]))
+    return os.fsencode("".join(f"{line}\n" for line in [*lines, "--"]))
 
 
 def feed(head: bytes, interactive: bool) -> None:
@@ -175,6 +288,8 @@ def run_exec(argv: list[str]) -> None:
         die("usage: container exec [options] <role>/<service> <command>")
     target, *inner = rest
     switches = [name for name, _ in options if name.startswith("-")]
+    interactive = any("i" in switch for switch in switches)
+    head = None
     values: dict[str, list[str]] = {"env": [], "user": [], "folder": []}
     for name, value in options:
         if name in values:
@@ -183,30 +298,75 @@ def run_exec(argv: list[str]) -> None:
         if any("t" in switch for switch in switches):
             die("-t cannot be combined with -e, -u or -w in a pod")
         user, folder = ((values[key] or [""])[-1] for key in ("user", "folder"))
-        inner = ["sh", "-c", SHELL, "sh", user, folder, target, *inner]
-        feed(prologue(values["env"]), "-i" in switches)
+        inner = ["sh", "-c", pod_program(), "sh", user, folder, target, *inner]
+        head = prologue(values["env"])
         switches = ["-i"]
-    become(["kubectl", "exec", *switches, *where(target), "--", *inner])
+    calls = [
+        ["kubectl", "exec", *switches, *pod, "--", *inner]
+        for pod in copies(find_lasting(target, "exec"))
+    ]
+    if not calls:
+        die(f"{target} is not running", 1)
+    if len(calls) > 1:
+        given = (head or b"") + (sys.stdin.buffer.read() if interactive else b"")
+        for call in calls:
+            run(call, given)
+        return
+    if head is not None:
+        feed(head, interactive)
+    become(calls[0])
 
 
-def is_up(deployment: dict) -> bool:
+def is_up(workload: dict) -> bool:
     """
     Args:
-        deployment: what the cluster says about it.
+        workload: what ``find`` returned.
 
     Returns:
         Whether every copy runs the newest version and answers its health check.
     """
-    status = deployment.get("status", {})
-    wanted = deployment["spec"].get("replicas", 1)
-    updated = status.get("updatedReplicas", 0)
+    status = workload.get("status", {})
+    if workload["kind"] == "DaemonSet":
+        wanted = status.get("desiredNumberScheduled", 0)
+        updated = running = status.get("updatedNumberScheduled", 0)
+        available = status.get("numberAvailable", 0)
+    else:
+        wanted = workload["spec"].get("replicas", 1)
+        updated = status.get("updatedReplicas", 0)
+        running = status.get("replicas", 0)
+        available = status.get("availableReplicas", 0)
     return (
         wanted > 0
-        and status.get("observedGeneration", 0) >= deployment["metadata"]["generation"]
+        and status.get("observedGeneration", 0) >= workload["metadata"]["generation"]
         and updated >= wanted
-        and status.get("replicas", 0) <= updated
-        and status.get("availableReplicas", 0) >= wanted
+        and running <= updated
+        and available >= wanted
     )
+
+
+def states(workload: dict) -> dict[str, str]:
+    """
+    Args:
+        workload: what ``find`` returned.
+
+    Returns:
+        The value of each field of ``.State`` that has a counterpart. A Job has no
+        health, as a container without a health check has none.
+    """
+    if workload["kind"] != "Job":
+        up = is_up(workload)
+        return {field: words[up] for field, words in STATES.items()}
+    status = workload.get("status", {})
+    ended = any(
+        item["type"] in ("Complete", "Failed") and item["status"] == "True"
+        for item in status.get("conditions", [])
+    )
+    runs = not ended and status.get("active", 0) > 0
+    return {
+        "Restarting": "false",
+        "Running": str(runs).lower(),
+        "Status": "exited" if ended else "running" if runs else "created",
+    }
 
 
 def run_inspect(argv: list[str]) -> None:
@@ -216,18 +376,13 @@ def run_inspect(argv: list[str]) -> None:
         die(
             "usage: container inspect --type container [--format <text>] <role>/<service>"
         )
-    call = ["kubectl", "get", *where(rest[0]), "--output", "json"]
-    done = subprocess.run(call, stdout=subprocess.PIPE, check=False)
-    if done.returncode:
-        raise SystemExit(done.returncode)
+    workload = find(rest[0])
     template = dict(options).get("format")
     if template is None:
-        print(done.stdout.decode(), end="")
+        print(json.dumps(workload, indent=4))
         return
-    up = is_up(json.loads(done.stdout))
-    answer = FIELD.sub(
-        lambda field: STATES[field[1]][up] if field[1] in STATES else field[0], template
-    )
+    known = states(workload)
+    answer = FIELD.sub(lambda field: known.get(field[1], field[0]), template)
     if "{{" in answer:
         die(f"a pod has no counterpart of {answer[answer.index('{{') :]}")
     print(answer)
@@ -238,23 +393,39 @@ def run_logs(argv: list[str]) -> None:
     if len(rest) != 1:
         die("usage: container logs [--since <time>] [--tail <n>] <role>/<service>")
     limits = [f"{name}={value}" for name, value in options]
-    become(["kubectl", "logs", *limits, *where(rest[0])])
+    workload = find(rest[0])
+    every = ["--all-pods"] if workload["kind"] == "DaemonSet" else []
+    become(["kubectl", "logs", *limits, *every, *where(workload)])
+
+
+def restart(targets: list[str], wait: bool) -> None:
+    """
+    Args:
+        targets: each ``<role>/<service>``.
+        wait: whether to return only when every pod is back.
+    """
+    places = [where(find_lasting(target, "restart")) for target in targets]
+    for place in places:
+        run(["kubectl", "rollout", "restart", *place])
+    for place in places if wait else ():
+        run(["kubectl", "rollout", "status", *place, "--timeout", RESTART_LIMIT])
 
 
 def run_restart(argv: list[str]) -> None:
     _, targets = split(argv, {}, mixed=True)
     if not targets:
         die("usage: container restart <role>/<service> ...")
-    calls = [
-        ["kubectl", "rollout", step, *where(target), *limit]
-        for step, limit in (("restart", []), ("status", ["--timeout", RESTART_LIMIT]))
-        for target in targets
-    ]
-    for call in calls[:-1]:
-        code = subprocess.run(call, check=False).returncode
-        if code:
-            raise SystemExit(code)
-    become(calls[-1])
+    restart(targets, wait=True)
+
+
+def run_service(argv: list[str]) -> None:
+    if argv[:1] != ["update"]:
+        die(f"container service {' '.join(argv[:1])} has no counterpart in a pod")
+    switches = {"--force": "--force", "--detach": "--detach"}
+    options, targets = split(argv[1:], {}, switches, mixed=True)
+    if ("--force", "") not in options or len(targets) != 1:
+        die("usage: container service update [--detach] --force <role>/<service>")
+    restart(targets, wait=("--detach", "") not in options)
 
 
 RUNS = {
@@ -262,14 +433,21 @@ RUNS = {
     "inspect": run_inspect,
     "logs": run_logs,
     "restart": run_restart,
+    "service": run_service,
 }
 
 
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] in INSTEAD:
+        die(
+            f"a pod knows no {sys.argv[1]}, the cluster would start it anew; "
+            f"use container {INSTEAD[sys.argv[1]]}"
+        )
     if len(sys.argv) < 2 or sys.argv[1] not in RUNS:
         die(f"usage: container {'|'.join(RUNS)} ... <role>/<service> ...")
     if not shutil.which("kubectl"):
         die("kubectl not found", 127)
+    signal.signal(signal.SIGTERM, lambda number, _: sys.exit(128 + number))
     RUNS[sys.argv[1]](sys.argv[2:])
 
 

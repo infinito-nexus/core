@@ -1,30 +1,17 @@
-# covers: roles/sys-svc-container/files/python/container_kubernetes.py roles/sys-svc-container/files/python/container.py
+# covers: roles/sys-svc-container/files/python/container_kubernetes.py roles/sys-svc-container/files/shell/container_kubernetes.sh roles/sys-svc-container/tasks/00_core.yml roles/sys-svc-container/files/python/container.py utils/kubernetes/model.py
 """The container wrapper on pods, against a kubectl that runs the command here."""
 
 from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
-import tempfile
+import time
 import unittest
-from pathlib import Path
 
-from utils import PROJECT_ROOT
+from utils.kubernetes.model import SERVICE_LABEL
 
-SOURCE = PROJECT_ROOT / "roles/sys-svc-container/files/python"
-KUBECTL = """#!/bin/sh
-{ printf '%s ' "$@" | tr '\\n' ' ' | sed 's/ $//'; echo; } >>"$KUBECTL_LOG"
-case "$1" in
-  get) cat "$KUBECTL_ANSWER"; exit ;;
-  rollout | logs) [ "$2" != "$KUBECTL_FAILS" ]; exit ;;
-esac
-while [ "$1" != "--" ]; do shift; done
-shift
-[ -z "$KUBECTL_CUT" ] || exec "$@" </dev/null
-exec "$@"
-"""
+from ._pods import KUBECTL, Pods, daemon_set, deployment, job, pod
+
 ROOT_ID = """#!/bin/sh
 case "$*" in
   -u) echo 0 ;;
@@ -48,62 +35,7 @@ exec "$shell" -c "$command" "$@"
 """
 
 
-def deployment(**status: int) -> dict:
-    ready = {
-        "observedGeneration": 2,
-        "replicas": 1,
-        "updatedReplicas": 1,
-        "availableReplicas": 1,
-    }
-    return {
-        "metadata": {"generation": 2},
-        "spec": {"replicas": 1},
-        "status": ready | status,
-    }
-
-
-class Pods(unittest.TestCase):
-    def setUp(self) -> None:
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.folder = Path(scratch.name)
-        self.log = self.folder / "kubectl.log"
-        self.answer = self.folder / "answer.json"
-        for source, name in (
-            ("container.py", "container"),
-            ("container_kubernetes.py", "container-kubernetes"),
-        ):
-            shutil.copy(SOURCE / source, self.folder / name)
-            (self.folder / name).chmod(0o755)
-        self.program("kubectl", KUBECTL)
-
-    def program(self, name: str, text: str) -> None:
-        (self.folder / name).write_text(text)
-        (self.folder / name).chmod(0o755)
-
-    def container(
-        self, *arguments: str, data: bytes = b"", **variables: str
-    ) -> subprocess.CompletedProcess[bytes]:
-        return subprocess.run(
-            [str(self.folder / "container"), *arguments],
-            input=data,
-            capture_output=True,
-            check=False,
-            timeout=30,
-            env={
-                "PATH": f"{self.folder}:{os.environ['PATH']}",
-                "KUBECTL_LOG": str(self.log),
-                "KUBECTL_ANSWER": str(self.answer),
-                **variables,
-            },
-        )
-
-    def called(self) -> list[str]:
-        text = self.log.read_text()  # nocheck: cache-read  the test writes it anew
-        return text.splitlines()
-
-
-class TestExec(Pods):
+class TestExec(Pods, unittest.TestCase):
     def test_a_target_with_a_slash_is_the_pod_of_a_role(self) -> None:
         done = self.container("exec", "web-app-x/app", "echo", "hello")
         self.assertEqual((0, b"hello\n"), (done.returncode, done.stdout))
@@ -122,7 +54,7 @@ class TestExec(Pods):
         self.assertEqual(b"\x00line\n\xff", done.stdout)
 
     def test_a_value_arrives_and_stays_out_of_the_command_line(self) -> None:
-        value = "a b\\n'$HOME'%s\nsecond\n"
+        value = "a b\\n'$HOME'%s\n--\nsecond\n"
         done = self.container(
             "exec",
             "-i",
@@ -212,7 +144,7 @@ class TestExec(Pods):
         self.assertFalse(self.log.exists())
 
 
-class TestInspect(Pods):
+class TestInspect(Pods, unittest.TestCase):
     def state(self, template: str, **status: int) -> str:
         self.answer.write_text(json.dumps(deployment(**status)))
         done = self.container(
@@ -247,12 +179,207 @@ class TestInspect(Pods):
         )
         self.assertEqual((2, b""), (done.returncode, done.stdout))
 
-    def test_a_missing_role_fails(self) -> None:
+    def test_a_missing_role_fails_as_docker_does(self) -> None:
+        for nothing in ("", json.dumps({"kind": "List", "items": []})):
+            with self.subTest(nothing):
+                self.answer.write_text(nothing)
+                done = self.container("exec", "web-app-x/app", "echo", "no")
+                self.assertEqual((1, b""), (done.returncode, done.stdout))
+                self.assertIn(b"No such container: web-app-x/app", done.stderr)
+
+    def test_without_a_format_it_shows_the_workload(self) -> None:
         done = self.container("inspect", "--type", "container", "web-app-x/app")
-        self.assertNotEqual(0, done.returncode)
+        self.assertEqual(deployment(), json.loads(done.stdout))
 
 
-class TestLogsAndRestart(Pods):
+class TestOnePodPerServer(Pods, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.answer.write_text(json.dumps(daemon_set()))
+        self.run_on(pod("app-a"), pod("app-b"))
+
+    def test_it_asks_for_both_kinds_and_for_its_own_pods_only(self) -> None:
+        self.container("exec", "web-app-x/app", "true")
+        labels = "role=web-app-x,service=app"
+        self.assertEqual(
+            [
+                f"get --namespace web-app-x {wanted} --ignore-not-found --output json"
+                for wanted in (
+                    "deployment/app daemonset/app",
+                    f"pods --selector {labels}",
+                )
+            ],
+            self.asked(),
+        )
+
+    def test_a_signal_ends_it_with_the_code_of_a_shell(self) -> None:
+        done = self.container("exec", "web-app-x/app", "sh", "-c", "kill -9 $$")
+        self.assertEqual(137, done.returncode)
+
+    def test_the_time_limit_ends_kubectl_as_well(self) -> None:
+        hangs = "#!/bin/sh\nexec sleep 20\n"
+        for name, kubectl in (("exec", KUBECTL), ("get", hangs)):
+            with self.subTest(name):
+                self.program("kubectl", kubectl)
+                start = time.monotonic()
+                done = self.container(
+                    "exec", "web-app-x/app", "sleep", "20", CONTAINER_EXEC_TIMEOUT="1"
+                )
+                self.assertEqual(124, done.returncode, done.stderr)
+                self.assertLess(time.monotonic() - start, 15)
+
+    def test_a_command_reaches_the_pod_of_every_server(self) -> None:
+        done = self.container("exec", "web-app-x/app", "echo", "reloaded")
+        self.assertEqual((0, b"reloaded\n" * 2), (done.returncode, done.stdout))
+        self.assertEqual(
+            [
+                "exec --namespace web-app-x pod/app-a -- echo reloaded",
+                "exec --namespace web-app-x pod/app-b -- echo reloaded",
+            ],
+            self.called(),
+        )
+
+    def test_every_pod_gets_the_variables_and_the_whole_input(self) -> None:
+        done = self.container(
+            "exec",
+            "-i",
+            "-e",
+            "GIVEN=1",
+            "web-app-x/app",
+            "sh",
+            "-c",
+            'printf "%s" "$GIVEN"; cat',
+            data=b"line\n",
+        )
+        self.assertEqual(b"1line\n" * 2, done.stdout, done.stderr)
+
+    def test_the_first_pod_that_fails_ends_it(self) -> None:
+        done = self.container("exec", "web-app-x/app", "sh", "-c", "exit 7")
+        self.assertEqual((7, 1), (done.returncode, len(self.called())))
+
+    def test_a_pod_that_ends_or_waits_is_left_out(self) -> None:
+        self.run_on(
+            pod("app-old", deletionTimestamp="2026-12-24T00:00:00Z"),
+            pod("app-new", state="waiting"),
+            pod("app-b"),
+        )
+        done = self.container("exec", "web-app-x/app", "true")
+        self.assertIn(b"left out, its container is not up: app-new\n", done.stderr)
+        self.assertNotIn(b"is not running", done.stderr)
+        self.assertEqual(
+            ["exec --namespace web-app-x pod/app-b -- true"], self.called()
+        )
+
+    def test_without_a_running_pod_it_says_what_docker_says(self) -> None:
+        for workload in (daemon_set(), deployment()):
+            for pods in ([], [pod("app-a", state="waiting")]):
+                with self.subTest(workload["kind"], pods=pods):
+                    self.answer.write_text(json.dumps(workload))
+                    self.run_on(*pods)
+                    done = self.container("exec", "web-app-x/app", "true")
+                    self.assertEqual(1, done.returncode)
+                    self.assertIn(b"is not running", done.stderr)
+
+    def test_it_is_healthy_when_every_server_runs_the_newest(self) -> None:
+        for status, wanted in (
+            ({}, "healthy"),
+            ({"numberAvailable": 1}, "starting"),
+            ({"updatedNumberScheduled": 1}, "starting"),
+            ({"desiredNumberScheduled": 0}, "starting"),
+        ):
+            with self.subTest(status):
+                self.answer.write_text(json.dumps(daemon_set(**status)))
+                done = self.container(
+                    "inspect",
+                    "--type=container",
+                    "--format={{.State.Health.Status}}",
+                    "web-app-x/app",
+                )
+                self.assertEqual(wanted, done.stdout.decode().strip())
+
+    def test_the_logs_of_every_server_are_shown(self) -> None:
+        self.container("logs", "web-app-x/app")
+        self.assertEqual(
+            ["logs --all-pods --namespace web-app-x daemonset/app"], self.called()
+        )
+
+
+class TestOneShot(Pods, unittest.TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.answer.write_text("")
+        self.run_jobs(
+            job("app-0a", "2026-12-23T00:00:00Z", failed=1, conditions=["Failed"]),
+            job("app-1b", "2026-12-24T00:00:00Z", succeeded=1, conditions=["Complete"]),
+        )
+
+    def run_jobs(self, *jobs: dict) -> None:
+        self.jobs.write_text(json.dumps({"kind": "List", "items": jobs}))
+
+    def test_it_is_found_by_the_label_every_object_of_a_service_carries(self) -> None:
+        self.container("logs", "web-app-x/app")
+        self.assertEqual(
+            f"get --namespace web-app-x jobs --selector {SERVICE_LABEL}=app "
+            "--ignore-not-found --output json",
+            self.asked()[-1],
+        )
+
+    def test_the_log_of_the_newest_one_is_shown(self) -> None:
+        for target in ("web-app-x/app", "app.web-app-x.svc"):
+            with self.subTest(target):
+                self.log.write_text("")
+                done = self.container("logs", "--tail", "5", target)
+                self.assertEqual(0, done.returncode, done.stderr)
+                self.assertEqual(
+                    ["logs --tail=5 --namespace web-app-x job/app-1b"], self.called()
+                )
+
+    def test_its_state_is_the_one_of_a_container_that_ends(self) -> None:
+        wanted = "{{.State.Status}} {{.State.Running}} {{.State.Restarting}}"
+        for status, state in (
+            ({"succeeded": 1, "conditions": ["Complete"]}, "exited false false"),
+            ({"failed": 7, "conditions": ["Failed"]}, "exited false false"),
+            ({"active": 1}, "running true false"),
+            (
+                {"active": 1, "conditions": ["Complete"], "met": "False"},
+                "running true false",
+            ),
+            ({"conditions": ["Suspended"]}, "created false false"),
+        ):
+            with self.subTest(status):
+                self.run_jobs(job("app-1b", "2026-12-24T00:00:00Z", **status))
+                done = self.container(
+                    "inspect", "--type=container", f"--format={wanted}", "web-app-x/app"
+                )
+                self.assertEqual(
+                    (0, state), (done.returncode, done.stdout.decode().strip())
+                )
+
+    def test_it_has_no_health(self) -> None:
+        done = self.container(
+            "inspect",
+            "--type=container",
+            "--format={{.State.Health.Status}}",
+            "web-app-x/app",
+        )
+        self.assertEqual((2, b""), (done.returncode, done.stdout))
+
+    def test_a_call_that_needs_a_container_that_stays_says_why_not(self) -> None:
+        for call in (
+            ("exec", "web-app-x/app", "true"),
+            ("restart", "web-app-x/app"),
+            ("service", "update", "--force", "app.web-app-x.svc"),
+        ):
+            with self.subTest(call):
+                done = self.container(*call)
+                self.assertEqual((1, b""), (done.returncode, done.stdout))
+                self.assertIn(b"runs once and ends", done.stderr)
+                self.assertIn(b"container logs", done.stderr)
+                self.assertNotIn(b"No such container", done.stderr)
+        self.assertEqual([], self.called())
+
+
+class TestLogsAndRestart(Pods, unittest.TestCase):
     def test_the_limits_of_a_log_arrive(self) -> None:
         done = self.container("logs", "--since", "10m", "--tail=5", "web-app-x/app")
         self.assertEqual(0, done.returncode, done.stderr)
@@ -262,17 +389,79 @@ class TestLogsAndRestart(Pods):
         )
 
     def test_a_restart_returns_when_every_pod_is_back(self) -> None:
-        done = self.container("restart", "web-app-x/app", "web-app-x/worker")
+        done = self.container("restart", "web-app-x/app", "web-app-x/app")
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual(
             [
                 "rollout restart --namespace web-app-x deployment/app",
-                "rollout restart --namespace web-app-x deployment/worker",
+                "rollout restart --namespace web-app-x deployment/app",
                 "rollout status --namespace web-app-x deployment/app --timeout 10m",
-                "rollout status --namespace web-app-x deployment/worker --timeout 10m",
+                "rollout status --namespace web-app-x deployment/app --timeout 10m",
             ],
             self.called(),
         )
+
+    def test_a_forced_update_of_a_service_is_a_restart(self) -> None:
+        done = self.container("service", "update", "--force", "web-app-x/app")
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual(
+            [
+                "rollout restart --namespace web-app-x deployment/app",
+                "rollout status --namespace web-app-x deployment/app --timeout 10m",
+            ],
+            self.called(),
+        )
+
+    def test_the_host_of_a_service_names_its_pods_as_well(self) -> None:
+        for call in (
+            ("restart", "app.web-app-x.svc"),
+            ("service", "update", "--force", "app.web-app-x.svc"),
+            ("service", "update", "app.web-app-x.svc", "--force"),
+        ):
+            with self.subTest(call):
+                self.log.write_text("")
+                done = self.container(*call)
+                self.assertEqual(0, done.returncode, done.stderr)
+                self.assertEqual(
+                    "rollout restart --namespace web-app-x deployment/app",
+                    self.called()[0],
+                )
+                self.assertIn(" deployment/app daemonset/app ", self.asked()[0])
+
+    def test_a_detached_update_does_not_wait(self) -> None:
+        self.container("service", "update", "--detach", "--force", "web-app-x/app")
+        self.assertEqual(
+            ["rollout restart --namespace web-app-x deployment/app"], self.called()
+        )
+
+    def test_an_image_of_a_swarm_service_is_no_pod(self) -> None:
+        self.program("docker", '#!/bin/sh\necho "docker $*"\n')
+        for call in (
+            ("service", "create", "--name", "job", "library/image"),
+            ("service", "update", "--force", "--image", "library/image", "x_app"),
+            ("service", "update", "x_app", "--image", "library/image"),
+            ("service", "ps", "x_app", "--no-trunc"),
+        ):
+            with self.subTest(call):
+                done = self.container(*call)
+                self.assertEqual(f"docker {' '.join(call)}\n".encode(), done.stdout)
+
+    def test_what_a_pod_cannot_do_is_refused(self) -> None:
+        for call in (
+            ("service", "ps", "web-app-x/app", "--no-trunc"),
+            ("service", "inspect", "app.web-app-x.svc"),
+            ("service", "rm", "web-app-x/app"),
+            ("service", "update", "--image", "an:1", "web-app-x/app"),
+            ("stop", "web-app-x/app"),
+            ("start", "web-app-x/app"),
+            ("kill", "--signal", "HUP", "web-app-x/app"),
+            ("rm", "-f", "web-app-x/app"),
+        ):
+            with self.subTest(call):
+                done = self.container(*call)
+                self.assertEqual(2, done.returncode, done.stderr)
+                self.assertIn(b"[container]", done.stderr)
+        self.assertFalse(self.log.exists())
 
     def test_a_pod_that_does_not_come_back_fails_the_restart(self) -> None:
         for step in ("restart", "status"):

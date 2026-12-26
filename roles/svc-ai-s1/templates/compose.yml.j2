@@ -30,4 +30,4 @@
 
 {{ lookup('compose_networks') }}
 
-{{ lookup('compose_volumes') }}
+{{ lookup('compose_volumes', extra_volumes=S1_MODEL_VOLUMES) }}

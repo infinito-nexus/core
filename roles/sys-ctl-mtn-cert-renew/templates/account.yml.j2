@@ -1,0 +1,30 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cert-renew
+  namespace: svc-prx-openresty
+rules:
+  - apiGroups: [apps]
+    resources: [daemonsets]
+    resourceNames: ["{{ 'svc-prx-openresty' | entity_name }}"]
+    verbs: [get, patch]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cert-renew
+  namespace: svc-prx-openresty
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: cert-renew
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: "{{ cert_renew_access.account }}"

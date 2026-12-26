@@ -49,6 +49,14 @@ msgctxt "access_request:mail_request_subject"
 msgid "Access request for {application} by {requester}"
 msgstr "Zugriffsanfrage für {application} von {requester}"
 
+msgctxt "role:svc-k8s-api:description"
+msgid "Access to a Kubernetes cluster of a customer, checked before the first change"
+msgstr ""
+
+msgctxt "category:svc.k8s:description"
+msgid "Access to a Kubernetes cluster that already exists, through its API only."
+msgstr ""
+
 # translated-by: claude
 msgctxt "rbac:web-app-weblate:manager:description"
 msgid "Administers every project through Weblate's Managers team, without site-wide superuser rights"
@@ -769,6 +777,10 @@ msgstr "Aktuelle Gruppen"
 msgctxt "category:web.app.cst:title"
 msgid "Custom Applications"
 msgstr "Eigene Anwendungen"
+
+msgctxt "category:svc.k8s:title"
+msgid "Customer Cluster"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "menu:Customer Relationship:title"

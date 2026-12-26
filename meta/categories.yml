@@ -323,6 +323,17 @@ roles:
         swarm: false
       invokable: true
 
+    k8s:
+      title: "Customer Cluster"
+      glyph: "𓊃"
+      description: "Access to a Kubernetes cluster that already exists, through its API only."
+      icon: "fas fa-plug"
+      bootstrap: true
+      modes:
+        compose: false
+        swarm: false
+      invokable: true
+
     virt:
       title: "Sandboxed Runtimes"
       glyph: "𓈒"

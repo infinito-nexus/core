@@ -24,6 +24,7 @@ from cli.administration.deploy.development.variant_select import (
 from cli.meta.runtime import detect_runtime
 from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml_any
+from utils.tests.kubernetes import customer
 from utils.tests.swarm.derive_includes import variant_scope
 from utils.tests.swarm.extend_inventory import DOCKER_VARS
 from utils.tests.swarm.extra_vars import with_extra_vars
@@ -37,6 +38,8 @@ ROLES_DIR = str(PROJECT_ROOT / "roles")
 PROVISION = (
     PROJECT_ROOT / "scripts/tests/deploy/swarm/routine/02_provision_inventory.sh"
 )
+PODS_PLAYBOOK = "playbooks/lab/kubernetes.yml"
+PROOF_APP = "svc-ai-tika"
 
 
 def lab_variables(env: Mapping[str, str]) -> dict[str, Any]:
@@ -116,7 +119,29 @@ def provision(app_id: str, inv_dir: str, variants: dict[str, int]) -> int:
     return rc
 
 
-def deploy(app_id: str, inv_dir: str, variant: int, *, update: bool) -> int:
+def try_pods(inv_dir: str) -> int:
+    """Try on the lab cluster what the pods of the proxy and of one app may do.
+
+    Args:
+        inv_dir: inventory directory of the round.
+    """
+    return run_step(
+        [
+            "ansible-playbook",
+            "-i",
+            f"{inv_dir}/devices.yml",
+            "--vault-password-file",
+            f"{inv_dir}/.password",
+            PODS_PLAYBOOK,
+        ],
+        env=os.environ.copy(),
+        label="try the pods of the proxy and the app",
+    )
+
+
+def deploy(
+    app_id: str, inv_dir: str, variant: int, *, update: bool, label: str = ""
+) -> int:
     """Run one deploy of the round.
 
     Args:
@@ -124,6 +149,7 @@ def deploy(app_id: str, inv_dir: str, variant: int, *, update: bool) -> int:
         inv_dir: inventory directory of the round.
         variant: variant index of the round.
         update: run it as the update pass.
+        label: name of the step; empty names the pass.
     """
     env = os.environ.copy()
     pin_deploy_image(env)
@@ -149,7 +175,7 @@ def deploy(app_id: str, inv_dir: str, variant: int, *, update: bool) -> int:
             ),
         ],
         env=env,
-        label="update pass" if update else "initial pass",
+        label=label or ("update pass" if update else "initial pass"),
     )
 
 
@@ -175,10 +201,19 @@ def main(argv: list[str] | None = None) -> int:
         )
     variant, inv_dir, variants, *_ = plan[0]
     inv_dir = inv_dir.rstrip("/")
-    return (
+    rc = (
         provision(app_id, inv_dir, variants)
         or deploy(app_id, inv_dir, variant, update=False)
         or deploy(app_id, inv_dir, variant, update=True)
+    )
+    if rc or app_id != PROOF_APP:
+        return rc
+    return try_pods(inv_dir) or deploy(
+        app_id,
+        customer.prove(app_id, inv_dir),
+        variant,
+        update=False,
+        label="deploy with the account of a customer",
     )
 
 

@@ -11,6 +11,8 @@ redis:
       write_service: redis-master
   # nocheck: default-placement-manager  central cache engine, node-local on-disk state (ACL file + optional AOF); the HA form pins each instance to its host instead
   placement: manager
+  rights:
+    user: "999:1000"
   bond: 1
   enabled: true
   shared: true

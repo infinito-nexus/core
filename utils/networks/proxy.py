@@ -15,19 +15,18 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from utils.kubernetes.model import dns_label
 from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.networks.address import subnet_gateway
+from utils.networks.kubernetes import DOMAIN
 from utils.roles.applications.config import get
-from utils.roles.db.kubernetes import service_host
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import pod_host
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 _MODES = (COMPOSE, SWARM, KUBERNETES)
 _UPSTREAM_VAR = "proxy_pass_upstream"
-CLUSTER_DOMAIN = "cluster.local"
 REVERSE_PROXY_APPLICATION_ID = "svc-prx-openresty"
 UPSTREAM_SCHEMES = ("http", "https")
 
@@ -78,6 +77,39 @@ def resolve_upstream_scheme(
     return scheme
 
 
+def container_host(
+    application_id: str,
+    service_key: str,
+    deployment_mode: str,
+    cluster_domain: str = "",
+) -> str:
+    """Name one container reaches another one by.
+
+    Args:
+        application_id: the role the container belongs to.
+        service_key: the key of the service in the compose file of that role.
+        deployment_mode: compose, swarm or kubernetes.
+        cluster_domain: the domain of the cluster, needed under kubernetes.
+
+    Returns:
+        Under compose and swarm the service key, which Docker answers on every
+        network the container joins. Under kubernetes the full name of the
+        Service, because nginx's ``resolver`` knows no search domains.
+
+    Raises:
+        ValueError: a term is empty, the mode is unknown, the key makes no DNS
+            label, or a cluster has no domain.
+    """
+    application_id, service_key = _as_str(application_id), _as_str(service_key)
+    if not application_id or not service_key:
+        raise ValueError("application_id and service_key must be non-empty")
+    if require_arm(deployment_mode, _MODES, "container_host") != KUBERNETES:
+        return service_key
+    if not _as_str(cluster_domain):
+        raise ValueError(f"{DOMAIN} names no domain")
+    return f"{pod_host(application_id, service_key)}.{_as_str(cluster_domain)}"
+
+
 def resolve_upstream(
     applications: dict[str, Any],
     application_id: str,
@@ -87,6 +119,7 @@ def resolve_upstream(
     local_port: str = "",
     internal_port: str = "",
     host_gateway: bool = False,
+    cluster_domain: str = "",
 ) -> str:
     """Upstream ``host:port``: compose ``127.0.0.1:<local>``; swarm
     ``<entity>:<internal>`` (shared-overlay alias) for the app frontend, or
@@ -95,8 +128,9 @@ def resolve_upstream(
     local port to the host, so the overlay-attached proxy reaches it at
     ``host.docker.internal:<local>`` via the host gateway (the caller sets
     this off the real DEPLOYMENT_MODE, since such apps force a compose-style
-    render). Kubernetes: the full name of the Service, because nginx's
-    ``resolver`` knows no search domains. A missing internal port hard-fails."""
+    render). Kubernetes: the full name of the Service below ``cluster_domain``,
+    because nginx's ``resolver`` knows no search domains. A missing internal
+    port hard-fails."""
     require_arm(deployment_mode, _MODES, "resolve_upstream")
     entity = entity_name(application_id)
     if not entity:
@@ -146,8 +180,10 @@ def resolve_upstream(
             f"needs services.{entity}.ports.internal.{port_kind} (or internal_port=)"
         )
     if deployment_mode == KUBERNETES:
-        host = service_host(dns_label(service_key, application_id), application_id)
-        return f"{host}.{CLUSTER_DOMAIN}:{port}"
+        host = container_host(
+            application_id, service_key, deployment_mode, cluster_domain
+        )
+        return f"{host}:{port}"
     if service_key == entity:
         return f"{entity}:{port}"
     return f"{entity}_{service_key}:{port}"

@@ -1,0 +1,83 @@
+---
+- name: "👤 Ask the container for its user"
+  ansible.builtin.command:
+    argv: [container, exec, "{{ proof.role }}/{{ proof.service }}", id, -u]
+  register: proof_user
+  changed_when: false
+  failed_when: proof_user.rc != 0 or proof_user.stdout | trim == '0'
+
+- name: "⌨️ Hand a command an input"
+  ansible.builtin.command:
+    argv: [container, exec, -i, "{{ proof.role }}/{{ proof.service }}", cat]
+    stdin: "first"
+    stdin_add_newline: false
+  register: proof_input
+  changed_when: false
+  failed_when: proof_input.rc != 0 or proof_input.stdout != 'first'
+
+- name: "⌨️ Hand a command a variable"
+  ansible.builtin.command:
+    argv: [container, exec, -e, PROOF=second, "{{ proof.role }}/{{ proof.service }}", printenv, PROOF]
+  register: proof_variable
+  changed_when: false
+  failed_when: proof_variable.rc != 0 or proof_variable.stdout != 'second'
+
+- name: "📜 Read the last lines of its log"
+  ansible.builtin.command:
+    argv: [container, logs, --tail, "5", "{{ proof.role }}/{{ proof.service }}"]
+  changed_when: false
+
+- name: "🔎 Note the pods before the restart"
+  ansible.builtin.command:
+    argv: [kubectl, get, pods, --namespace, "{{ proof.role }}", --output, "jsonpath={.items[*].metadata.uid}"]
+  register: proof_before
+  changed_when: false
+
+- name: "🔄 Restart the service"
+  ansible.builtin.command:
+    argv: [container, restart, "{{ proof.role }}/{{ proof.service }}"]
+  changed_when: true
+
+- name: "🩺 Ask whether it runs again"
+  ansible.builtin.command:
+    argv: [container, inspect, --type, container, --format, "{{ '{{.State.Running}}' }}", "{{ proof.role }}/{{ proof.service }}"]
+  register: proof_running
+  changed_when: false
+  failed_when: proof_running.rc != 0 or proof_running.stdout | trim != 'true'
+
+- name: "⏳ Wait until every pod from before the restart is gone"
+  ansible.builtin.command:
+    argv: [kubectl, get, pods, --namespace, "{{ proof.role }}", --output, "jsonpath={.items[*].metadata.uid}"]
+  register: proof_after
+  changed_when: false
+  until: proof_after.stdout | length > 0 and proof_after.stdout | split | intersect(proof_before.stdout | split) | length == 0
+  retries: 30
+  delay: 5
+
+- name: "⛔ Assert the namespace refuses a pod that runs as root"
+  ansible.builtin.command:
+    argv: [kubectl, create, --dry-run=server, --filename, "-"]
+    stdin: "{{ root_pod | to_json }}"
+  vars:
+    root_pod:
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: proof-root
+        namespace: "{{ proof.role }}"
+      spec:
+        securityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+        containers:
+          - name: root
+            image: never-pulled
+            securityContext:
+              runAsUser: 0
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: [ALL]
+  register: proof_root
+  changed_when: false
+  failed_when: proof_root.rc == 0 or 'runAsUser=0' not in proof_root.stderr

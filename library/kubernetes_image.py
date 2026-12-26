@@ -1,34 +1,49 @@
-"""Bring the images a role builds into the k3s cluster, and hold them there.
+"""Bring the images a role builds into the cluster, and hold them there.
 
 k3s passes an image from server to server when it carries the name of a registry
 that k3s mirrors. So the server that built it hands it to its own k3s, and the
 others get it from there. No registry of that name exists.
 
+A customer's cluster gives no access to its servers. Its images go to a registry
+that every server reaches, and the cluster names them by the digest the registry
+answered with, so a later push of someone else changes nothing.
+
 Args:
     state: ``imported`` hands images from Docker to k3s, on the server that built
-        them. ``held`` keeps images on a server that may have to start the app
-        after another one is lost, and removes the older ones of the role.
+        them. ``pushed`` sends them to the registry instead. ``held`` keeps images
+        on a server that may have to start the app after another one is lost, and
+        removes the older ones of the role.
     role: the role id.
-    registry: the registry name k3s mirrors.
-    images: for ``imported`` the names in the Compose file, for ``held`` the names
-        in the cluster.
+    registry: the registry name k3s mirrors, or the registry of the customer.
+    images: for ``imported`` and ``pushed`` the names in the Compose file, for
+        ``held`` the names in the cluster.
+    docker_config: for ``pushed`` the directory with the access to the registry.
 
 Returns:
     changed: whether an image was imported, fetched or removed.
-    images: with ``imported`` the name in the cluster per name in the Compose
-        file. It follows the content, so a pod starts anew only for a new image.
+    images: with ``imported`` and ``pushed`` the name in the cluster per name in
+        the Compose file. It follows the content, so a pod starts anew only for a
+        new image.
 """
 
+import re
 import subprocess
 
 from ansible.module_utils.basic import AnsibleModule
 
 ARGUMENT_SPEC = {
-    "state": {"type": "str", "required": True, "choices": ["imported", "held"]},
+    "state": {
+        "type": "str",
+        "required": True,
+        "choices": ["imported", "pushed", "held"],
+    },
     "role": {"type": "str", "required": True},
     "registry": {"type": "str", "required": True},
     "images": {"type": "list", "elements": "str", "required": True},
+    "docker_config": {"type": "path"},
 }
+DIGEST = re.compile(r"\bdigest: (sha256:[0-9a-f]{64})\b")
+PUSHED = "Pushed"
 PINNED = "io.cri-containerd.pinned=pinned"
 CTR = ("k3s", "ctr", "--namespace", "k8s.io", "images")
 CRICTL = ("k3s", "crictl")
@@ -41,17 +56,19 @@ class ImageError(Exception):
 def cluster_name(registry, role, name, identity):
     """
     Args:
-        registry: the registry name k3s mirrors.
+        registry: the registry name k3s mirrors, or the registry of the customer.
         role: the role id.
         name: the image as the Compose file names it.
         identity: the id Docker gave its content.
 
     Returns:
         The name of this content in the cluster. The role is a part of it,
-        because two roles may build different images under one name.
+        because two roles may build different images under one name, and so is
+        the tag, because one role may build two.
     """
-    path = name.removeprefix(f"{registry}/").partition(":")[0]
-    return f"{registry}/{role}/{path}:{identity.rpartition(':')[2][:16]}"
+    path, _, tag = name.removeprefix(f"{registry}/").partition(":")
+    content = identity.rpartition(":")[2][:16]
+    return f"{registry}/{role}/{path}:{tag or 'latest'}-{content}"
 
 
 class Images:
@@ -62,7 +79,7 @@ class Images:
             ``ImageError`` when it fails.
         copy: feeds the output of the first program into the second one, and
             raises ``ImageError`` when either fails.
-        registry: the registry name k3s mirrors.
+        registry: as for ``cluster_name``.
         role: the role id.
     """
 
@@ -80,6 +97,18 @@ class Images:
     def pin(self, name):
         self.run([*CTR, "label", name, PINNED])
 
+    def identity(self, name):
+        """
+        Args:
+            name: an image as the Compose file names it.
+
+        Returns:
+            The id Docker gave its content, ``""`` when Docker does not hold it.
+        """
+        return self.run(
+            ["docker", "image", "ls", "--no-trunc", "--format", "{{.ID}}", name]
+        ).strip()
+
     def handed(self, name, present):
         """
         Args:
@@ -90,7 +119,7 @@ class Images:
             The name in the cluster of the one built last.
         """
         stem = cluster_name(self.registry, self.role, name, "")
-        held = [item for item in present if item.startswith(stem)]
+        held = [item for item in present if f"{item.rpartition('-')[0]}-" == stem]
         if len(held) != 1:
             raise ImageError(
                 f"Docker does not hold {name}, and the cluster holds {len(held)} "
@@ -108,9 +137,7 @@ class Images:
         """
         found, present = {}, self.present()
         for name in names:
-            identity = self.run(
-                ["docker", "image", "ls", "--no-trunc", "--format", "{{.ID}}", name]
-            ).strip()
+            identity = self.identity(name)
             found[name] = (
                 cluster_name(self.registry, self.role, name, identity)
                 if identity
@@ -125,6 +152,35 @@ class Images:
                 self.run(["docker", "image", "rm", new])
             self.pin(new)
         return found, bool(missing)
+
+    def push(self, names):
+        """
+        Args:
+            names: images the role builds, as the Compose file names them.
+
+        Returns:
+            The name in the registry per image, with the digest of the answer,
+            and whether the registry had to take a layer.
+        """
+        found, changed = {}, False
+        for name in names:
+            identity = self.identity(name)
+            if not identity:
+                raise ImageError(
+                    f"Docker does not hold {name}; deploy the role to build it"
+                )
+            target = cluster_name(self.registry, self.role, name, identity)
+            self.run(["docker", "tag", name, target])
+            try:
+                answer = self.run(["docker", "push", target])
+            finally:
+                self.run(["docker", "image", "rm", target])
+            digest = DIGEST.search(answer)
+            if not digest:
+                raise ImageError(f"{self.registry} named no digest for {target}")
+            found[name] = f"{target.rpartition(':')[0]}@{digest[1]}"
+            changed = changed or PUSHED in answer
+        return found, changed
 
     def hold(self, names):
         """
@@ -150,11 +206,8 @@ class Images:
 def main():
     module = AnsibleModule(argument_spec=ARGUMENT_SPEC, supports_check_mode=False)
     params = module.params
-    if not module.get_bin_path("k3s", opt_dirs=["/usr/local/bin"]):
-        module.fail_json(
-            msg=f"{params['role']} builds its image, and only a cluster of "
-            "svc-k3s-member takes a built image so far"
-        )
+    if params["docker_config"]:
+        module.run_command_environ_update = {"DOCKER_CONFIG": params["docker_config"]}
 
     def resolved(command):
         return [
@@ -196,7 +249,8 @@ def main():
     try:
         if params["state"] == "held":
             module.exit_json(changed=images.hold(params["images"]))
-        names, changed = images.take(params["images"])
+        bring = images.push if params["state"] == "pushed" else images.take
+        names, changed = bring(params["images"])
     except ImageError as exc:
         module.fail_json(msg=str(exc))
     module.exit_json(changed=changed, images=names)

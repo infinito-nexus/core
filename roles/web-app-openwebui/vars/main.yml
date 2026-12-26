@@ -20,7 +20,12 @@ OPENWEBUI_STORED: "{{ OPENWEBUI_ARTEFACTS | length > 0 }}"
 OPENWEBUI_EMBEDDING_SOURCE: >-
   {{ ([AI_MODELS_STORE_PATH, (OPENWEBUI_ARTEFACTS | first).root] | path_join)
      if (OPENWEBUI_STORED | bool) else '' }}
-OPENWEBUI_STORE_MOUNTS: "{{ [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] if (OPENWEBUI_STORED | bool) else [] }}"
+OPENWEBUI_SEED_DIR: "{{ [lookup('container', application_id, 'directories.volumes'), 'openwebui-models'] | path_join }}"
+OPENWEBUI_STORE_MOUNTS: >-
+  {{ [] if not (OPENWEBUI_STORED | bool)
+     else ['openwebui_models:' ~ AI_MODELS_STORE_PATH ~ ':ro', OPENWEBUI_SEED_DIR ~ ':' ~ AI_MODELS_STORE_PATH ~ '.seed:ro'] if IS_KUBERNETES_MODE
+     else [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] }}
+OPENWEBUI_MODEL_VOLUMES: "{{ {'openwebui_models': {}} if IS_KUBERNETES_MODE else {} }}"
 OPENWEBUI_STT_MODEL: "{{ lookup('config', application_id, 'services.openwebui.speech_to_text_model') }}"
 OPENWEBUI_TTS_MODEL: "{{ lookup('config', application_id, 'services.openwebui.text_to_speech_model') }}"
 OPENWEBUI_JUPYTER_ENABLED: "{{ lookup('config', application_id, 'services.jupyter.enabled') }}"

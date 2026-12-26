@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -15,13 +15,18 @@ from ansible.template import Templar, trust_as_template
 
 from utils import PROJECT_ROOT
 from utils.cache.applications import get_application_defaults
+from utils.cache.base import _fingerprint_scope
 from utils.cache.files import read_text
 from utils.cache.reset import _reset_rendered_caches_for_tests
 from utils.cache.variants import get_variants, with_variants
-from utils.cache.yaml import load_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml, load_yaml_any, load_yaml_str
+from utils.kubernetes.errors import RenderError
+from utils.kubernetes.rights import embedded, role_rights
+from utils.modes import KUBERNETES
 from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_TEMPL_COMPOSE
 
 ROLES = PROJECT_ROOT / "roles"
+SHARED_TEMPLATE = "sys-svc-compose/templates/base.yml.j2"
 HOSTS = ("n1", "n2", "n3")
 LEFT_OUT = (
     "svc-ai-robot",
@@ -31,6 +36,7 @@ LEFT_OUT = (
     "svc-swarm-",
 )
 RUNTIME = load_yaml(str(Path(__file__).with_name("runtime.yml")))
+SERVICES = "{{ lookup('config', application_id, 'services') }}"
 
 lookup_loader.add_directory(str(PROJECT_ROOT / "plugins/lookup"))
 filter_loader.add_directory(str(PROJECT_ROOT / "plugins/filter"))
@@ -159,34 +165,88 @@ def _variables(role: str, variant: int) -> dict[str, Any]:
             str(ROLES / role / "templates"),
             str(PROJECT_ROOT),
         ],
-        "DEPLOYMENT_MODE": "kubernetes",
     }
 
 
-def render(job: tuple[str, int]) -> tuple[str, int, dict[str, str]]:
+def _templar(role: str, variant: int, mode: str) -> Templar:
+    return Templar(
+        loader=DataLoader(),
+        variables={**_variables(role, variant), "DEPLOYMENT_MODE": mode},
+    )
+
+
+def _text(templar: Templar, path: Path) -> str:
+    with tempfile.TemporaryDirectory() as scratch:
+        source = Path(scratch) / path.name
+        source.write_text("#jinja2: lstrip_blocks: True\n" + read_text(str(path)))
+        call = f"{{{{ lookup('template', '{source}') }}}}"
+        with _fingerprint_scope():
+            return str(templar.template(trust_as_template(call)))
+
+
+def _ask(templar: Templar) -> Callable[..., Any]:
+    def ask(name: str, *terms: Any) -> Any:
+        plugin = lookup_loader.get(name, loader=DataLoader(), templar=templar)
+        return plugin.run(list(terms), variables=templar.available_variables)[0]
+
+    return ask
+
+
+def templated(role: str, template: str, mode: str) -> str:
+    """
+    Args:
+        role: the role id.
+        template: the path of the template inside the role.
+        mode: the deployment mode.
+
+    Returns:
+        The text of the template in the first variant of the role.
+    """
+    return _text(_templar(role, 0, mode), ROLES / role / template)
+
+
+def render(job: tuple[str, int]) -> tuple[str, int, dict[str, Any]]:
     """
     Args:
         job: the role and the index of its variant.
 
     Returns:
-        The job and ``{"text": <compose document>}``, or ``{"error": <reason>}``
-        when a lookup or the template refuses.
+        The job and ``{"text": <compose document>, "services": <what a deploy
+        hands to kubernetes_stack>, "rights": <the rights by service>}``, or
+        ``{"error": <reason>}`` when a lookup, the template or a rights block
+        refuses.
     """
     role, variant = job
-    with tempfile.TemporaryDirectory() as scratch:
-        source = Path(scratch) / "compose.yml.j2"
-        source.write_text(
-            "#jinja2: lstrip_blocks: True\n"
-            + read_text(str(ROLES / role / ROLE_FILE_TEMPL_COMPOSE))
+    templar = _templar(role, variant, KUBERNETES)
+    try:
+        services = templar.template(trust_as_template(SERVICES))
+        text = _text(templar, ROLES / role / ROLE_FILE_TEMPL_COMPOSE)
+        rights = role_rights(
+            role,
+            services,
+            load_yaml_str(text)["services"],
+            _ask(templar),
         )
-        templar = Templar(loader=DataLoader(), variables=_variables(role, variant))
-        try:
-            text = templar.template(
-                trust_as_template(f"{{{{ lookup('template', '{source}') }}}}")
-            )
-        except Exception as exc:
-            reason: BaseException = exc
-            while reason.__cause__ is not None:
-                reason = reason.__cause__
-            return role, variant, {"error": f"{type(reason).__name__}: {reason}"}
-    return role, variant, {"text": str(text)}
+    except RenderError as exc:
+        return role, variant, {"error": str(exc)}
+    except Exception as exc:
+        reason: BaseException = exc
+        while reason.__cause__ is not None:
+            reason = reason.__cause__
+        return role, variant, {"error": f"{type(reason).__name__}: {reason}"}
+    return role, variant, {"text": text, "services": services, "rights": rights}
+
+
+def shared(role: str, variant: int) -> tuple[set[str], dict[str, tuple[str, str]]]:
+    """
+    Args:
+        role: the role id.
+        variant: the index of its variant.
+
+    Returns:
+        The Compose services the shared template gives the role, and those
+        ``embedded`` answers, with the providing role and its key.
+    """
+    templar = _templar(role, variant, KUBERNETES)
+    model = load_yaml_str(_text(templar, ROLES / SHARED_TEMPLATE))
+    return set(model["services"]), embedded(role, _ask(templar))

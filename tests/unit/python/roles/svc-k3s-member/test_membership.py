@@ -80,6 +80,7 @@ def templar(host: str, holders: tuple[str, ...] = (), **extra: Any) -> Templar:
         "KUBERNETES_POD_PIDS_LIMIT": 4096,
         "KUBERNETES_NODE_LOSS_SECONDS": NODE_LOSS_SECONDS,
         "NETWORK_KUBERNETES_DNS_RESOLVER": "198.51.100.138",
+        "NETWORK_KUBERNETES_DOMAIN": "cluster.example",
         "NETWORK_KUBERNETES_POD_CIDR": "198.51.100.0/25",
         "NETWORK_KUBERNETES_SERVICE_CIDR": "198.51.100.128/25",
         "NETWORK_PUBLIC_DNS_RESOLVERS": ["192.0.2.53"],
@@ -148,6 +149,9 @@ class TestConfiguration(unittest.TestCase):
         refused = {"agent-token-file", "cluster-cidr", "disable", "secrets-encryption"}
         self.assertLessEqual(refused, set(self.config("s1")))
         self.assertTrue(refused.isdisjoint(self.config("a1")))
+
+    def test_the_names_of_the_cluster_end_in_the_domain_the_apps_use(self) -> None:
+        self.assertEqual("cluster.example", self.config("s1")["cluster-domain"])
 
     def test_the_name_service_leaves_a_lost_server_as_soon_as_an_app(self) -> None:
         arguments = self.config("s1")["kube-apiserver-arg"]
@@ -238,8 +242,12 @@ class TestFirewall(unittest.TestCase):
             "elements = { 192.0.2.1, 192.0.2.2, 192.0.2.3, 192.0.2.4 }", lines
         )
         self.assertLess(
-            lines.index("ip saddr @peers_ipv4 accept"),
-            min(index for index, line in enumerate(lines) if line.endswith("drop")),
+            lines.index("ip saddr @peers_ipv4 ip daddr @peers_ipv4 accept"),
+            min(
+                index
+                for index, line in enumerate(lines)
+                if line.endswith("drop") and not line.startswith("iifname")
+            ),
         )
 
 

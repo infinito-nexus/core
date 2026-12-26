@@ -18,6 +18,12 @@ OVERRIDE = "/opt/compose/x/compose.override.yml"
 CA_OVERRIDE = "/opt/compose/x/compose.ca.override.yml"
 CA_SCRIPT = PROJECT_ROOT / "roles/sys-svc-compose-ca/files/python/compose_ca.py"
 CONFIG = "/opt/compose/x/config/app.conf"
+ACCESS = {
+    "kubeconfig": "/etc/access/cluster",
+    "docker_config": "/etc/access/push",
+    "pull_config": "/etc/access/pull",
+}
+PASSWORD = json.dumps({"auths": {"images.example": {"auth": "eDp5"}}})
 FILES = {
     COMPOSE: f"""
 services:
@@ -39,11 +45,16 @@ volumes:
 
 class TestKubernetesStack(unittest.TestCase):
     def run_action(
-        self, files: dict[str, str], /, **changes: Any
+        self,
+        files: dict[str, str],
+        /,
+        answers: dict[tuple[str, ...], Any] | None = None,
+        **changes: Any,
     ) -> tuple[dict[str, Any], dict[str, Any] | None]:
         """
         Args:
             files: content by path on the host.
+            answers: what a lookup returns, by its name and terms.
             changes: arguments of the task that differ from the usual ones.
 
         Returns:
@@ -73,6 +84,7 @@ class TestKubernetesStack(unittest.TestCase):
                     },
                 }
             if module_name == "kubernetes_image":
+                self.image_call = module_args
                 names = module_args["images"]
                 return {"images": {name: f"{name}-in-cluster" for name in names}}
             sent.update(module_args)
@@ -82,15 +94,17 @@ class TestKubernetesStack(unittest.TestCase):
         action._task = mock.Mock(
             args={
                 "role": "web-app-x",
+                "access": {},
                 "files": [COMPOSE, OVERRIDE],
                 "written_below": ["/opt/compose/"],
                 "registry": "images.example",
-                "services": {"app": {"min_storage": "2GB"}},
+                "services": {"app": {"min_storage": "2GB", "rights": {"user": "7:8"}}},
                 "primary": "app",
                 "storage_classes": {"replicated": "fast"},
                 "pids_limit": 4096,
                 "node_loss_seconds": 60,
                 "closed_ranges": ["192.0.2.10"],
+                "dns_rule": {"to": [{"ipBlock": {"cidr": "192.0.2.53/32"}}]},
                 "timeout": 600,
                 "grace": 60,
                 "recreate": False,
@@ -98,8 +112,22 @@ class TestKubernetesStack(unittest.TestCase):
             }
         )
         action._execute_module = execute
-        with mock.patch(
-            "plugins.action.kubernetes_stack.ActionBase.run", return_value={}
+        action._templar = mock.Mock(template=lambda value: value)
+        action._loader = mock.Mock()
+        action._display = self.display = mock.Mock()
+
+        def lookup(name: str, **_plugin: Any) -> mock.Mock:
+            return mock.Mock(
+                run=lambda terms, variables: [
+                    (answers or {}).get((name, *map(str, terms[:3])), False)
+                ]
+            )
+
+        with (
+            mock.patch(
+                "plugins.action.kubernetes_stack.ActionBase.run", return_value={}
+            ),
+            mock.patch("plugins.action.kubernetes_stack.lookup_loader.get", lookup),
         ):
             result = action.run(task_vars={})
         return result, sent or None
@@ -144,6 +172,58 @@ class TestKubernetesStack(unittest.TestCase):
         (written,) = [item["secret"] for item in pod["volumes"] if "secret" in item]
         self.assertEqual(0o400, written["defaultMode"])
 
+    def test_a_shared_service_runs_as_the_user_its_role_names(self) -> None:
+        redis = {
+            "image": "redis:8",
+            "cpus": 1,
+            "mem_limit": "1g",
+            "mem_reservation": "512m",
+        }
+        _result, sent = self.run_action(
+            {**FILES, OVERRIDE: json.dumps({"services": {"redis": redis}})},
+            answers={
+                ("engine", "redis", "web-app-x", "local"): True,
+                ("config", "svc-db-redis", "services.redis.rights", "{}"): {
+                    "user": "999:1000"
+                },
+            },
+        )
+        users = {
+            item["metadata"]["name"]: item["spec"]["template"]["spec"]["containers"][0][
+                "securityContext"
+            ]["runAsUser"]
+            for wave in json.loads(sent["manifests"])["waves"]
+            for item in wave
+        }
+        self.assertEqual({"app": 7, "redis": 999}, users)
+
+    def test_a_port_with_a_caller_is_open_to_that_role_alone(self) -> None:
+        override = """
+services:
+  app:
+    image: app:2
+    expose: ["80", "81"]
+    x-caller: {"81": web-app-b}
+    networks: {default: {}, web-app-x: {}}
+networks:
+  default: {}
+  web-app-x: {x-consumers: [web-app-a, web-app-b]}
+"""
+        _result, sent = self.run_action({**FILES, OVERRIDE: override})
+        (opened,) = [
+            item["spec"]["ingress"]
+            for item in json.loads(sent["manifests"])["base"]
+            if item["metadata"]["name"] == "opens-app"
+        ]
+        reached = {
+            role: [port["port"] for port in rule["ports"]]
+            for rule in opened
+            for source in rule["from"]
+            for expression in source["namespaceSelector"]["matchExpressions"]
+            for role in expression["values"]
+        }
+        self.assertEqual({"web-app-a": [80], "web-app-b": [80, 81]}, reached)
+
     def test_the_last_file_wins(self) -> None:
         _sent, _base, pod = self.translated()
         self.assertEqual("app:2", pod["containers"][0]["image"])
@@ -153,6 +233,25 @@ class TestKubernetesStack(unittest.TestCase):
         self.assertTrue(result["failed"])
         self.assertIn("is a path of the host file system", result["msg"])
         self.assertIsNone(sent)
+
+    def test_a_path_that_climbs_out_of_a_written_folder_is_refused(self) -> None:
+        outside = "/opt/compose/x/../../../etc/app.conf"
+        files = {
+            **FILES,
+            COMPOSE: FILES[COMPOSE].replace(CONFIG, outside),
+            outside: "root only",
+        }
+        result, sent = self.run_action(files)
+        self.assertIn("is a path of the host file system", result["msg"])
+        self.assertIsNone(sent)
+
+    def test_a_key_without_effect_is_a_warning_and_no_other_key_is(self) -> None:
+        self.run_action(FILES)
+        self.display.warning.assert_not_called()
+        self.run_action({**FILES, OVERRIDE: "services: {app: {pull_policy: never}}"})
+        (message,) = self.display.warning.call_args.args
+        self.assertIn("web-app-x", message)
+        self.assertIn("pull_policy: the image tag decides", message)
 
     def test_a_volume_without_a_size_is_refused(self) -> None:
         result, sent = self.run_action(FILES, services={"app": {}})
@@ -205,6 +304,74 @@ class TestKubernetesStack(unittest.TestCase):
             b"the root certificate",
             base64.b64decode(secrets[volume["secret"]["secretName"]]["content"]),
         )
+
+    def built(
+        self, access: dict[str, str], config: str, service: str = ""
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """
+        Args:
+            access: the files with the access to a customer's cluster.
+            config: the access of its servers to the registry.
+            service: further keys of the service.
+
+        Returns:
+            What reached the module for a role that builds its image, and its
+            manifests.
+        """
+        app = f"image: app:2, build: {{context: .}}{service}"
+        _result, sent = self.run_action(
+            {
+                **FILES,
+                OVERRIDE: f"services: {{app: {{{app}}}}}",
+                ACCESS["pull_config"]: config,
+            },
+            access=access,
+        )
+        return sent, json.loads(sent["manifests"])
+
+    def test_the_own_cluster_gets_an_import_and_no_access_file(self) -> None:
+        sent, manifests = self.built({}, "")
+        self.assertEqual("imported", self.image_call["state"])
+        self.assertNotIn("kubeconfig", sent)
+        pod = manifests["waves"][0][0]["spec"]["template"]["spec"]
+        self.assertNotIn("imagePullSecrets", pod)
+
+    def test_a_customer_gets_a_push_and_its_pods_the_access(self) -> None:
+        config = PASSWORD
+        sent, manifests = self.built(ACCESS, config)
+        self.assertEqual("pushed", self.image_call["state"])
+        self.assertEqual(ACCESS["docker_config"], self.image_call["docker_config"])
+        self.assertEqual(ACCESS["kubeconfig"], sent["kubeconfig"])
+        (secret,) = [
+            item
+            for item in manifests["base"]
+            if item.get("type") == "kubernetes.io/dockerconfigjson"
+        ]
+        self.assertEqual(
+            config, base64.b64decode(secret["data"][".dockerconfigjson"]).decode()
+        )
+        self.assertLessEqual(
+            sent["labels"].items(), secret["metadata"]["labels"].items()
+        )
+        pod = manifests["waves"][0][0]["spec"]["template"]["spec"]
+        self.assertEqual(
+            [{"name": secret["metadata"]["name"]}], pod["imagePullSecrets"]
+        )
+
+    def test_a_registry_without_a_password_needs_no_secret(self) -> None:
+        _sent, manifests = self.built(ACCESS, "{}")
+        pod = manifests["waves"][0][0]["spec"]["template"]["spec"]
+        self.assertNotIn("imagePullSecrets", pod)
+
+    def test_a_finished_job_never_gets_another_template_under_its_name(self) -> None:
+        jobs = []
+        for config in ("{}", PASSWORD):
+            _sent, manifests = self.built(ACCESS, config, ', restart: "no"')
+            (job,) = manifests["waves"][0]
+            self.assertEqual("Job", job["kind"])
+            jobs.append(job)
+        self.assertNotEqual(*(job["spec"]["template"] for job in jobs))
+        self.assertNotEqual(*(job["metadata"]["name"] for job in jobs))
 
     def test_a_missing_file_is_named(self) -> None:
         result, _sent = self.run_action({COMPOSE: FILES[COMPOSE]})

@@ -5,17 +5,26 @@ translated here, and applied there by the module of the same name.
 
 Args:
     role: the role id, which is also the namespace.
+    access: the files ``svc-k8s-api`` wrote for a customer's cluster, as
+        ``KUBERNETES_ACCESS`` names them. The images the role builds then go to
+        the registry of the inventory, and its pods get the access to it. Empty
+        for the own cluster of ``svc-k3s-member``.
     files: the Compose file and its overrides, the last one wins.
-    written_below: directories the deploy wrote. A bind mount of a file or a
-        folder there becomes Secrets, any other bind mount is refused.
+    written_below: files and directories the deploy wrote. A bind mount, a
+        config, a secret or an env file from there becomes a Secret, any other
+        path is refused, and so is a link that leads out.
     registry: the registry name of the images the role builds.
-    services: the services of the role's configuration, with their ``min_storage``.
+    services: the services of the role's configuration, with their
+        ``min_storage`` and ``rights``. The rights of a service that comes from
+        the template of another role stand with that role, see
+        :func:`utils.kubernetes.rights.role_rights`.
     primary: the service whose ``min_storage`` counts where none is declared.
     storage_classes: the StorageClass per kind of volume.
     pids_limit: how many processes the cluster grants one pod.
     node_loss_seconds: how long a pod stays on a server that no longer answers.
     closed_ranges: the addresses of the servers and the ranges of pods and
         Services, which an app does not reach as part of the internet.
+    dns_rule: who answers for names, as one egress rule of a NetworkPolicy.
     timeout: seconds one start wave may take.
     grace: seconds a container may stay in a state it does not leave by itself.
     recreate: whether pods that did not change start anew as well.
@@ -30,9 +39,11 @@ import base64
 import json
 from functools import cache
 from pathlib import PurePosixPath
+from posixpath import normpath
 from typing import Any
 
 from ansible.plugins.action import ActionBase
+from ansible.plugins.loader import lookup_loader
 
 from utils.cache.yaml import load_yaml_str
 from utils.kubernetes.compose import interpolate, merge
@@ -44,15 +55,50 @@ from utils.kubernetes.model import (
     Context,
     WrittenFile,
 )
+from utils.kubernetes.policy import close_ports
 from utils.kubernetes.render import render
+from utils.kubernetes.rights import role_rights
 from utils.kubernetes.storage import declared_volumes
-from utils.kubernetes.written import FOLDER_LIMIT
+from utils.kubernetes.written import FOLDER_LIMIT, written_files
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
+
+PULL_SECRET = "registry-access"  # noqa: S105 - the name of a Secret, not a credential
+PULL_KEY = ".dockerconfigjson"
+PULL_TYPE = "kubernetes.io/dockerconfigjson"
+
+
+def pull_secret(role: str, config: bytes) -> dict[str, Any]:
+    """
+    Args:
+        role: the role id.
+        config: a ``config.json`` of Docker.
+
+    Returns:
+        The Secret with which the pods of the role read the registry.
+    """
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": PULL_SECRET,
+            "namespace": role,
+            "labels": {ROLE_LABEL: role, MANAGED_LABEL: MANAGER},
+        },
+        "type": PULL_TYPE,
+        "data": {PULL_KEY: base64.b64encode(config).decode()},
+    }
 
 
 class ActionModule(ActionBase):
     TRANSFERS_FILES = False
     _supports_check_mode = False
+
+    def _asker(self, task_vars: dict[str, Any]) -> Any:
+        def ask(name: str, *terms: Any) -> Any:
+            plugin = lookup_loader.get(name, loader=self._loader, templar=self._templar)
+            return plugin.run(list(terms), variables=task_vars)[0]
+
+        return ask
 
     def _reader(self, task_vars: dict[str, Any]) -> Any:
         @cache
@@ -71,25 +117,19 @@ class ActionModule(ActionBase):
     def _written(self, roots: list[str], task_vars: dict[str, Any]) -> Any:
         @cache
         def written(path: str) -> dict[str, WrittenFile] | None:
-            if not any(PurePosixPath(path).is_relative_to(root) for root in roots):
+            place = PurePosixPath(normpath(path))
+            if not any(place.is_relative_to(root) for root in roots):
                 return None
             found = self._execute_module(
                 module_name="written_files",
-                module_args={"path": path, "limit": FOLDER_LIMIT},
+                module_args={"path": path, "limit": FOLDER_LIMIT, "below": roots},
                 task_vars=task_vars,
             )
             if found.get("failed"):
                 raise RenderError(f"{path}: {found.get('msg')}")
             if not found["exists"]:
                 return None
-            return {
-                name: WrittenFile(
-                    base64.b64decode(file["content"]),
-                    file["executable"],
-                    file["private"],
-                )
-                for name, file in found["files"].items()
-            }
+            return written_files(found["files"])
 
         return written
 
@@ -114,13 +154,15 @@ class ActionModule(ActionBase):
         names.discard(None)
         if not names:
             return []
+        access = args["access"]
         found = self._execute_module(
             module_name="kubernetes_image",
             module_args={
-                "state": "imported",
+                "state": "pushed" if access else "imported",
                 "role": args["role"],
                 "registry": args["registry"],
                 "images": sorted(names),
+                **({"docker_config": access["docker_config"]} if access else {}),
             },
             task_vars=task_vars,
         )
@@ -134,12 +176,15 @@ class ActionModule(ActionBase):
     def _translate(
         self, args: dict[str, Any], task_vars: dict[str, Any]
     ) -> tuple[str, list[str]]:
-        role, read = args["role"], self._reader(task_vars)
+        role, access, read = args["role"], args["access"], self._reader(task_vars)
         model: dict[str, Any] = {}
         for path in args["files"]:
             model = merge(model, load_yaml_str(read(path).decode()) or {})
         model = interpolate(model, {}, role)
+        close_ports(role, model)
         images = self._import(model["services"], args, task_vars)
+        pull_config = read(access["pull_config"]) if access and images else b"{}"
+        has_password = bool(json.loads(pull_config).get("auths"))
         rendered = render(
             model,
             Context(
@@ -151,14 +196,23 @@ class ActionModule(ActionBase):
                     args["primary"],
                     args["storage_classes"],
                 ),
-                read_file=read,
                 written=self._written(args["written_below"], task_vars),
                 pids_limit=int(args["pids_limit"]),
                 node_loss_seconds=int(args["node_loss_seconds"]),
                 entry=REVERSE_PROXY_APPLICATION_ID,
                 closed_ranges=tuple(args["closed_ranges"]),
+                dns_rule=args["dns_rule"],
+                pull_secret=PULL_SECRET if has_password else "",
+                rights=role_rights(
+                    role, args["services"], model["services"], self._asker(task_vars)
+                ),
             ),
         )
+        if rendered.unused:
+            named = "; ".join(f"{key}: {why}" for key, why in rendered.unused.items())
+            self._display.warning(f"{role}: without effect in a cluster: {named}")
+        if has_password:
+            rendered.base.append(pull_secret(role, pull_config))
         return json.dumps({"base": rendered.base, "waves": rendered.waves}), images
 
     def run(
@@ -167,6 +221,7 @@ class ActionModule(ActionBase):
         task_vars = task_vars or {}
         result = super().run(tmp, task_vars)
         args = self._task.args
+        access = args["access"]
         try:
             manifests, images = self._translate(args, task_vars)
         except RenderError as exc:
@@ -183,6 +238,7 @@ class ActionModule(ActionBase):
                     "timeout": args["timeout"],
                     "grace": args["grace"],
                     "recreate": args["recreate"],
+                    **({"kubeconfig": access["kubeconfig"]} if access else {}),
                 },
                 task_vars=task_vars,
             ),

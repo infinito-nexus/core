@@ -1,0 +1,25 @@
+{% for namespace, labels in (K8S_API_NAMESPACES | kubernetes_namespaces).items() %}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ namespace }}
+  labels:
+{% for label, value in labels.items() %}
+    {{ label }}: {{ value }}
+{% endfor %}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ K8S_API_ACCOUNT.name }}
+  namespace: {{ namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ K8S_API_ACCOUNT.name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ K8S_API_ACCOUNT.name }}
+    namespace: {{ K8S_API_ACCOUNT.namespace }}
+{% endfor %}

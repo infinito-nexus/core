@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import re
 from dataclasses import dataclass
@@ -8,7 +9,10 @@ from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.model import (
+    MANAGED_LABEL,
+    MANAGER,
     OBJECT_LIMIT,
+    ROLE_LABEL,
     WrittenFile,
     content_name,
     dns_label,
@@ -38,6 +42,61 @@ class Mounted:
     sources: dict[str, str]
     volume: dict[str, Any]
     mount: dict[str, Any]
+
+
+def written_files(found: Mapping[str, Mapping[str, Any]]) -> dict[str, WrittenFile]:
+    """
+    Args:
+        found: the entry per file as ``utils.kubernetes.folder.survey`` returns it.
+
+    Returns:
+        The files by the same paths.
+    """
+    return {
+        path: WrittenFile(
+            base64.b64decode(file["content"]), file["executable"], file["private"]
+        )
+        for path, file in found.items()
+    }
+
+
+def secret_manifest(
+    role: str, name: str, data: Mapping[str, bytes], source: str
+) -> dict[str, Any]:
+    """
+    Args:
+        role: the role id, which is also the namespace.
+        name: the name of the Secret.
+        data: its content per key.
+        source: the file or key named when the content is too large.
+
+    Returns:
+        The immutable Secret with the labels of the role.
+
+    Raises:
+        RenderError: the content is larger than ``OBJECT_LIMIT``.
+    """
+    encoded = {
+        key: base64.b64encode(value).decode() for key, value in sorted(data.items())
+    }
+    size = sum(len(key) + len(value) for key, value in encoded.items())
+    if size > OBJECT_LIMIT:
+        raise RenderError(
+            f"{role}: {source} makes a Secret of {size} bytes; "
+            f"Kubernetes accepts {OBJECT_LIMIT}"
+        )
+    return {
+        "apiVersion": "v1",
+        "kind": "Secret",
+        "metadata": {
+            "name": name,
+            "namespace": role,
+            "labels": {ROLE_LABEL: role, MANAGED_LABEL: MANAGER},
+        },
+        "type": "Opaque",
+        "immutable": True,
+        "data": encoded,
+    }
 
 
 def _mode(file: WrittenFile) -> int:

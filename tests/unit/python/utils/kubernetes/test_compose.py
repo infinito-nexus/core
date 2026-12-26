@@ -43,6 +43,24 @@ class TestMerge(unittest.TestCase):
             },
         )
 
+    def test_the_test_of_a_health_check_is_replaced(self):
+        merged = merge(
+            {"healthcheck": {"test": ["CMD", "old"], "retries": 3}},
+            {"healthcheck": {"test": ["CMD", "new"]}},
+        )
+        self.assertEqual(
+            {"healthcheck": {"test": ["CMD", "new"], "retries": 3}}, merged
+        )
+
+    def test_a_list_and_another_form_do_not_lose_the_first_one(self):
+        for key, base, override in (
+            ("env_file", "a.env", ["b.env"]),
+            ("networks", ["x"], {"y": {}}),
+            ("depends_on", {"x": {}}, ["y"]),
+        ):
+            with self.subTest(key), self.assertRaisesRegex(RenderError, key):
+                merge({key: base}, {key: override})
+
 
 class TestEnvFile(unittest.TestCase):
     def test_values_stay_raw(self):

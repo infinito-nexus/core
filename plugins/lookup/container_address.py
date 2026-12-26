@@ -1,7 +1,7 @@
 """Lookup `container_address`: addressable form of a container for
 `docker exec`, mode-aware.
 
-Single SPOT for the swarm/compose split on container addressing.
+Single SPOT for the split of the modes on container addressing.
 
 Returns a string safe to embed unchanged into a shell `container exec`
 command:
@@ -16,6 +16,10 @@ command:
   subshell defers resolution to the moment of exec, avoiding the stale
   ID and parse-time-failure pitfalls of returning a resolved value at
   vars-resolution time.
+* Kubernetes mode - `<role>/<service>` (e.g.
+  `web-app-mattermost/mattermost`), which the `container` wrapper sends
+  to a pod of that service. A role's ``compose_mode_force`` counts for
+  its own containers only, not for the pods of another role it names.
 
 Because the lookup emits ``$(...)`` shell syntax, callers MUST use the
 ``ansible.builtin.shell`` module (not ``command``) for the surrounding
@@ -40,14 +44,15 @@ Examples::
 
 Both terms (application_id, service_key) are required.
 ``services.<service_key>.name`` must exist in the resolved application
-config; the stack name is derived from ``application_id`` via the
-``entity_name`` filter (matching how ``docker stack deploy``
-names the stack in ``sys-svc-compose/handlers/main.yml``).
+config, on Kubernetes the service itself is enough; the stack name is
+derived from ``application_id`` via the ``entity_name`` filter (matching
+how ``docker stack deploy`` names the stack in
+``sys-svc-compose/handlers/main.yml``).
 
 Keyword ``instance``: an HA database instance from ``db_instances``. In
 swarm mode the subshell then names that instance's service, or the
 instance's per-host sidecar when ``service_key`` is a sidecar such as
-``sentinel``.
+``sentinel``. Kubernetes mode names the workload of that same service.
 """
 
 from __future__ import annotations
@@ -59,10 +64,11 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.db.instances import DbInstancesError, instance_service
 from utils.roles.db.primary import resolver_subshell
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import in_pods, pod_target, service_of
 
 
 def _as_str(value: Any) -> str:
@@ -107,6 +113,23 @@ def _resolve_bare_name(
     return name.strip()
 
 
+def _pod(
+    applications: dict[str, Any],
+    application_id: str,
+    service_key: str,
+    instance: dict[str, Any] | None,
+) -> str:
+    _service_entry(applications, application_id, service_key)
+    services = applications[application_id]["services"]
+    service = service_of(application_id, service_key, services)
+    try:
+        if instance:
+            service = instance_service(application_id, instance, service)
+        return pod_target(application_id, service)
+    except (DbInstancesError, KeyError, TypeError, ValueError) as exc:
+        raise AnsibleError(f"container_address: {exc}") from exc
+
+
 class LookupModule(LookupBase):
     def run(
         self,
@@ -148,13 +171,17 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 mode_force = templar.template(mode_force)
+        if in_pods(vars_, templar, application_id):
+            mode_force = KUBERNETES
         deployment_mode = require_arm(
             _as_str(mode_force) or deployment_mode,
-            (COMPOSE, SWARM),
+            (COMPOSE, SWARM, KUBERNETES),
             "container_address",
         )
 
         instance = kwargs.get("instance")
+        if deployment_mode == KUBERNETES:
+            return [_pod(applications, application_id, service_key, instance)]
         if instance and deployment_mode == "swarm":
             _service_entry(applications, application_id, service_key)
         else:

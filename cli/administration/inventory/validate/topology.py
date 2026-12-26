@@ -100,8 +100,8 @@ def validate_kubernetes_roles(inv_dir, roles_dir) -> list[str]:
     if not (groups.get(K3S_MEMBER_GROUP) or groups.get(K8S_API_GROUP)):
         return []
     return [
-        f"Group '{group}' has hosts, but the role does not run in kubernetes mode: "
-        "its meta/services.yml does not set modes.kubernetes.enabled to true"
+        f"Group '{group}' has hosts, but this role does not run on Kubernetes yet; "
+        "take it out of the inventory"
         for group, hosts in sorted(groups.items())
         if hosts
         and role_has_stack(Path(roles_dir) / group)

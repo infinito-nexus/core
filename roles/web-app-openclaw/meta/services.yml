@@ -27,6 +27,10 @@ openclaw:
   mem_reservation: 2g
   mem_limit: 4g
   pids_limit: 2048
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
   ports:
     local:
       http: 8090

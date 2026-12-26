@@ -1,0 +1,33 @@
+---
+- name: "📁 Create the folder for the naming of the deploy"
+  ansible.builtin.file:
+    path: "{{ [DIR_SCRIPTS_SYSTEMCTL, system_service_id, 'utils/kubernetes'] | path_join }}"
+    state: directory
+    mode: "0755"
+
+- name: "📦 Ship the naming of the deploy, so that it exists once"
+  ansible.builtin.copy:
+    src: "{{ lookup('path_absolute', cert_renew_file) }}"
+    dest: "{{ [DIR_SCRIPTS_SYSTEMCTL, system_service_id, cert_renew_file] | path_join }}"
+    mode: "0644"
+  loop: "{{ CERT_RENEW_SHARED_FILES }}"
+  loop_control:
+    loop_var: cert_renew_file
+
+- name: "🧹 Forget what the last renewal left, as the deploy replaced it"
+  ansible.builtin.file:
+    path: "{{ CERT_RENEW_STATE }}"
+    state: absent
+
+- name: "🔑 Grant the renewal its rights in the namespace of the proxy"
+  ansible.builtin.command:
+    argv: >-
+      {{ [cert_renew_access.kubectl]
+         + (['--kubeconfig=' ~ cert_renew_access.kubeconfig] if cert_renew_access.kubeconfig else [])
+         + ['apply', '-f', '-'] }}
+    stdin: "{{ lookup('template', 'account.yml.j2') }}"
+  register: cert_renew_account
+  changed_when: cert_renew_account.stdout_lines | reject('search', ' unchanged$') | list | length > 0
+  vars:
+    cert_renew_access: "{{ lookup('config', 'svc-prx-openresty', 'services.openresty.cert_renew') }}"
+  when: cert_renew_access.account | length > 0

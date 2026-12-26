@@ -12,7 +12,8 @@ discovered into the service_registry by ``discover_role_services``. Keys:
 * ``modes``: list of DEPLOYMENT_MODE values where this overlay applies
 * ``topology``: ``shared_net`` | ``default_net``. Absent = beacon-only (no attachment)
 * ``aliases``: list of DNS aliases. Default: ``[entity_name]`` for shared_net, ``[]`` for default_net
-* ``consumer``: optional override
+* ``consumer``: optional override. The reader of metrics joins the other way,
+  see :mod:`utils.networks.metrics`.
    * ``kind``: ``services_flags`` (default) | ``database`` | ``mcp_client``
      | ``web_facing``, or a list of them.
      ``mcp_client`` admits a role only when
@@ -35,7 +36,7 @@ discovered into the service_registry by ``discover_role_services``. Keys:
    mode, the provider and the reverse proxy join ``<entity>-relay`` and no
    other role does, independent of ``modes`` and ``topology``. The provider
    carries its entity name as alias there. That network is not a role network:
-   :func:`compute_external_network_roles` leaves it out, so neither the
+   ``compute_external_network_roles`` leaves it out, so neither the
    pre-created role overlays nor ``proxy_hops`` change with the switch. A
    switch that is on in a mode of ``UNPROVEN_STREAM_RELAY_MODES`` fails every
    network lookup of the provider and the reverse proxy.
@@ -54,9 +55,10 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from utils.networks.metrics import Reader
+
 from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm, require_stack_mode
 from utils.networks.attachments import (
-    STREAM_RELAY,
     _coerce_bool,
     _compute_attachments,
     _drops_default,
@@ -65,19 +67,20 @@ from utils.networks.attachments import (
     _own_shared_net_provider,
     _shared_network_key,
     _suppress_default,
+    compute_external_network_roles,
     network_consumers,
+)
+from utils.networks.internal import (
+    bridge_mtu_lines,
+    check_internal_name,
+    close_networks,
 )
 from utils.networks.kubernetes import (
     kubernetes_compose_networks,
     kubernetes_container_networks,
 )
 
-BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
-BRIDGE_GATEWAY_MODE_OPTION = "com.docker.network.bridge.gateway_mode_ipv4"
-ISOLATED_GATEWAY_MODE = "isolated"
-
 __all__ = [
-    "BRIDGE_MTU_OPTION",
     "_coerce_bool",
     "_compute_attachments",
     "_is_consumer",
@@ -126,95 +129,6 @@ def shared_network_compose_key(
     return _shared_network_key(attachments, entity_name(application_id), entity_name)
 
 
-def compute_external_network_roles(
-    *,
-    application_id: str,
-    deployment_mode: str,
-    registry: dict[str, dict[str, Any]],
-    lookup_config: Callable[[str, str, Any], Any],
-    lookup_database: Callable[[str, str], Any],
-) -> list[str]:
-    """Provider role names whose overlay ``render_compose_networks`` emits as
-    ``external: true`` for ``application_id``. Mirrors the attachment filter in
-    :func:`render_compose_networks` (every attachment except a ``default_net``
-    the app provides itself). Used to pre-create those swarm overlays before
-    ``docker stack deploy``: a consumer can reference a shared provider's
-    network without that provider role having run in the same play, so the
-    overlay would otherwise be missing at deploy time.
-    """
-    attachments, _ = _compute_attachments(
-        registry, application_id, deployment_mode, lookup_config, lookup_database
-    )
-    roles: list[str] = []
-    for att in attachments:
-        if att["is_provider"] and att["topology"] == "default_net":
-            continue
-        if att["topology"] == STREAM_RELAY:
-            continue
-        role = att["role"]
-        if role not in roles:
-            roles.append(role)
-    return roles
-
-
-def _bridge_mtu_lines(bridge_mtu: int | None) -> list[str]:
-    """
-    Args:
-        bridge_mtu: MTU of the bridge network being rendered, or None.
-
-    Returns:
-        Its ``driver_opts`` lines, or none when ``bridge_mtu`` is None.
-    """
-    if bridge_mtu is None:
-        return []
-    return ["    driver_opts:", f'      {BRIDGE_MTU_OPTION}: "{bridge_mtu}"']
-
-
-def _close_networks(
-    lines: list[str],
-    internal: tuple[str, ...],
-    deployment_mode: str,
-    swarm_encrypted: bool,
-    bridge_mtu: int | None = None,
-) -> str:
-    """
-    Args:
-        lines: the ``networks:`` block rendered so far.
-        internal: role-private networks to define after it, each without a
-            route out; a bridge also without an address on the host, so its
-            members cannot reach a host service at the bridge gateway.
-        deployment_mode: compose or swarm.
-        swarm_encrypted: encrypt the overlay of each internal network.
-        bridge_mtu: MTU each internal bridge carries; None leaves Docker's
-            1500.
-
-    Returns:
-        The whole block, or ``""`` when it defines no network.
-    """
-    for name in internal:
-        _check_internal_name(name)
-        lines.append(f"  {name}:")
-        if deployment_mode == "swarm":
-            lines.append("    driver: overlay")
-            lines.append("    driver_opts:")
-            lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
-        else:
-            lines.append("    driver: bridge")
-            lines.extend(_bridge_mtu_lines(bridge_mtu) or ["    driver_opts:"])
-            lines.append(
-                f'      {BRIDGE_GATEWAY_MODE_OPTION}: "{ISOLATED_GATEWAY_MODE}"'
-            )
-        lines.append("    internal: true")
-    if len(lines) == 1:
-        return ""
-    return "\n".join(lines) + "\n"
-
-
-def _check_internal_name(name: str) -> None:
-    if not name or name == "default" or not name.replace("-", "").isalnum():
-        raise ValueError(f"no valid internal network name: {name!r}")
-
-
 def render_compose_networks(
     *,
     application_id: str,
@@ -230,6 +144,8 @@ def render_compose_networks(
     bridge_mtu: int | None = None,
     engine_overlay: bool = False,
     roles: tuple[str, ...] = (),
+    scraped: tuple[str, ...] = (),
+    reader: Reader | None = None,
 ) -> str:
     """
     Args:
@@ -253,6 +169,8 @@ def render_compose_networks(
             ``networks.internal.subnet`` (swarm only).
         roles: the roles the inventory deploys, from which kubernetes lists the
             consumers of the network this role shares.
+        scraped: the roles whose metrics this role reads.
+        reader: who reads the metrics of this role (kubernetes only).
 
     Returns:
         The top-level ``networks:`` block, or ``""`` when it holds none.
@@ -261,7 +179,12 @@ def render_compose_networks(
         deployment_mode = "compose"
     if require_stack_mode(deployment_mode) == KUBERNETES:
         attachments, _ = _compute_attachments(
-            registry, application_id, deployment_mode, lookup_config, lookup_database
+            registry,
+            application_id,
+            deployment_mode,
+            lookup_config,
+            lookup_database,
+            scraped,
         )
         return kubernetes_compose_networks(
             application_id,
@@ -275,17 +198,23 @@ def render_compose_networks(
                 lookup_database,
             ),
             internal,
+            reader,
         )
     if internal_only:
         lines = ["networks:"]
         if deployment_mode != "swarm" and bridge_mtu is not None:
             lines.append("  default:")
-            lines.extend(_bridge_mtu_lines(bridge_mtu))
-        return _close_networks(
+            lines.extend(bridge_mtu_lines(bridge_mtu))
+        return close_networks(
             lines, tuple(internal), deployment_mode, swarm_encrypted, bridge_mtu
         )
     attachments, _ = _compute_attachments(
-        registry, application_id, deployment_mode, lookup_config, lookup_database
+        registry,
+        application_id,
+        deployment_mode,
+        lookup_config,
+        lookup_database,
+        scraped,
     )
     lines: list[str] = ["networks:"]
     for att in attachments:
@@ -327,7 +256,7 @@ def render_compose_networks(
                     lines.append("      driver: default")
                     lines.append("      config:")
                     lines.append(f"        - subnet: {subnet}")
-            lines.extend(_bridge_mtu_lines(bridge_mtu))
+            lines.extend(bridge_mtu_lines(bridge_mtu))
 
     if engine_overlay and deployment_mode == "swarm":
         subnet = lookup_config(application_id, "networks.internal.subnet", "")
@@ -344,7 +273,7 @@ def render_compose_networks(
         lines.append("      config:")
         lines.append(f"        - subnet: {subnet}")
 
-    return _close_networks(
+    return close_networks(
         lines, tuple(internal), deployment_mode, swarm_encrypted, bridge_mtu
     )
 
@@ -383,6 +312,7 @@ def render_container_networks(
     roles_exclude: list[str] | None = None,
     include_default: bool = True,
     reach: tuple[str, ...] = (),
+    scraped: tuple[str, ...] = (),
 ) -> str:
     """
     Args:
@@ -416,6 +346,7 @@ def render_container_networks(
             joins each role network named like one of them, so it reaches a
             provider by its service name. Hosts naming no role network are
             reached through ``default``.
+        scraped: the roles whose metrics the service reads.
 
     Returns:
         The per-service ``networks:`` attachment, or ``""`` for none.
@@ -424,7 +355,12 @@ def render_container_networks(
         deployment_mode = "compose"
     if require_stack_mode(deployment_mode) == KUBERNETES:
         attachments, _ = _compute_attachments(
-            registry, application_id, deployment_mode, lookup_config, lookup_database
+            registry,
+            application_id,
+            deployment_mode,
+            lookup_config,
+            lookup_database,
+            scraped,
         )
         return kubernetes_container_networks(
             [
@@ -438,7 +374,7 @@ def render_container_networks(
             aliases or (),
         )
     if internal is not None:
-        _check_internal_name(internal)
+        check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]
         if egress:
             lines.append("  default: {}")
@@ -460,7 +396,12 @@ def render_container_networks(
                 )
         return "\n" + "\n".join(lines)
     attachments, default_aliases = _compute_attachments(
-        registry, application_id, deployment_mode, lookup_config, lookup_database
+        registry,
+        application_id,
+        deployment_mode,
+        lookup_config,
+        lookup_database,
+        scraped,
     )
     if aliases:
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
@@ -479,7 +420,7 @@ def render_container_networks(
     if isinstance(serves, str):
         raise TypeError(f"serves must list network names, not the string {serves!r}")
     for name in serves:
-        _check_internal_name(name)
+        check_internal_name(name)
         lines.append(f"  {name}: {{}}")
 
     if own_network_only:

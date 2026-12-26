@@ -8,11 +8,11 @@ DISCOURSE_CONTAINER: "{{ entity_name }}"
 DISCOURSE_NETWORK: "{{ application_id | entity_name }}"
 DISCOURSE_VOLUME: "{{ lookup('volume', application_id, 'data').name }}"
 DISCOURSE_PLUGINS: "{{ lookup('config', application_id, 'addons') }}"
-DISCOURSE_PG_NETWORK: "{{ ('svc-db-' ~ DISCOURSE_DATABASE_TYPE) | entity_name }}"
+DISCOURSE_PG_NETWORK: "{{ lookup('database', application_id, 'network') }}"
 DISCOURSE_DATABASE_HA: "{{ (lookup('database', application_id, 'shared') | bool) and lookup('db_instances', lookup('database', application_id, 'id')).form == 'ha'
   }}"
-DISCOURSE_REDIS_NETWORK: "{{ 'svc-db-redis' | entity_name }}"
-DISCOURSE_WEB_NETWORK: "{{ 'svc-prx-openresty' | entity_name }}"
+DISCOURSE_REDIS_NETWORK: "{{ lookup('provider_network', 'redis') }}"
+DISCOURSE_WEB_NETWORK: "{{ lookup('provider_network', 'openresty') }}"
 DISCOURSE_MAIL_NETWORK: "{{ lookup('mail_provider') | entity_name }}"
 DISCOURSE_MAIL_INTERNAL: "{{ lookup('email', application_id).host == DISCOURSE_MAIL_NETWORK }}"
 DISCOURSE_REDIS_SHARED: "{{ not (lookup('engine', 'redis', application_id, 'local') | bool) }}"
@@ -25,7 +25,6 @@ DISCOURSE_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_nam
 DISCOURSE_UNICORN_WORKERS: "{{ [[[2 * (RESOURCE_HOST_CPUS | int), (lookup('resource', 'host_mem_mb') | int) // 4096] | min, 2] | max, 8] | min }}"
 
 DISCOURSE_DATABASE: "{{ lookup('database', application_id ) }}"
-DISCOURSE_DATABASE_TYPE: "{{ DISCOURSE_DATABASE.type }}"
 DISCOURSE_DATABASE_CONTAINER: "{{ DISCOURSE_DATABASE.container }}" # nocheck: container-var-name-lookup references the shared database container, not this role's service
 DISCOURSE_DATABASE_IS_SHARED: "{{ DISCOURSE_DATABASE.shared }}"
 
@@ -46,12 +45,12 @@ DISCOURSE_LDAP_ENABLED: "{{ lookup('config', application_id, 'services.ldap.enab
 
 DISCOURSE_LITELLM_ENABLED: "{{ lookup('config', application_id, 'services.litellm.enabled') | bool }}"
 DISCOURSE_LITELLM_API_KEY: "{{ lookup('litellm_api_key', application_id) }}"
-DISCOURSE_LITELLM_NETWORK: "{{ 'svc-ai-litellm' | entity_name }}"
+DISCOURSE_LITELLM_NETWORK: "{{ lookup('provider_network', 'litellm') }}"
 DISCOURSE_LITELLM_HOST: "{{ LITELLM_OPENAI_BASE_LOCAL_URL | urlsplit('hostname') }}"
 DISCOURSE_LITELLM_CHAT_ENDPOINT: "{{ LITELLM_OPENAI_BASE_LOCAL_URL }}/chat/completions"
 DISCOURSE_TRANSLATE_ENABLED: "{{ lookup('config', application_id, 'services.translate.enabled') | bool }}"
 DISCOURSE_TRANSLATE_PROVIDER: "{{ lookup('config', application_id, 'addons.discourse-translator.config.provider') }}"
-DISCOURSE_TRANSLATE_NETWORK: "{{ 'web-svc-translate' | entity_name }}"
+DISCOURSE_TRANSLATE_NETWORK: "{{ lookup('provider_network', 'translate') }}"
 DISCOURSE_TRANSLATE_ENDPOINT: "{{ lookup('container_url', 'web-svc-translate', 'translate') }}"
 DISCOURSE_TRANSLATE_HOST: "{{ DISCOURSE_TRANSLATE_ENDPOINT | urlsplit('hostname') }}"
 

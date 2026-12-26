@@ -70,7 +70,7 @@ jobs:
         run: bash scripts/install/interpreters.sh
 
       - name: ☸️ Install the checker of the Kubernetes manifests
-        if: ${{ matrix.suite == 'integration' }}
+        if: ${{ matrix.suite == 'lint-external' }}
         shell: bash
         run: bash scripts/install/lint.sh kubernetes
 
@@ -86,6 +86,12 @@ jobs:
           monitor_pid=$!
           trap 'kill "${monitor_pid}" 2>/dev/null || :' EXIT
           make test targets="${TEST_TARGETS}" ledger=off 2>&1 | tee /tmp/test-output.txt
+
+      - name: 🧱 Ask the firewall of a cluster server with real packets
+        if: ${{ matrix.suite == 'integration' }}
+        timeout-minutes: 5
+        shell: bash
+        run: bash scripts/tests/code/privileged.sh tests/integration/roles/svc-k3s-member/test_firewall.py
 
       - name: 🗑️ Drop restored junit reports this run did not rewrite
         if: ${{ always() && hashFiles('build/test-reports/*.xml') != '' }}

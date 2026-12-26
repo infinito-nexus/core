@@ -23,6 +23,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
+from utils.modes import KUBERNETES
 from utils.networks.lookup_context import build_context, resolve_var
 from utils.networks.render import render_compose_networks
 from utils.roles.db.instances import (
@@ -92,5 +93,9 @@ class LookupModule(LookupBase):
                 bridge_mtu=bridge_mtu,
                 engine_overlay=_internal_overlay(ctx, str(application_id), kwargs),
                 roles=ctx.roles,
+                scraped=ctx.scraped(str(application_id)),
+                reader=ctx.reader(str(application_id))
+                if ctx.deployment_mode == KUBERNETES
+                else None,
             )
         ]

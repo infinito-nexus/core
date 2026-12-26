@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import termios
+from itertools import pairwise
 from pathlib import Path
 
 
@@ -469,9 +470,15 @@ def exec_timeout_prefix() -> list[str]:
     return ["timeout", "--foreground", "--kill-after=15", str(seconds)]
 
 
-_POD = re.compile(r"[a-z0-9][a-z0-9-]*/[a-z0-9][a-z0-9-]*")
+_POD = re.compile(
+    r"[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*|\.[a-z0-9][a-z0-9-]*\.svc)"
+)
 _EXEC_VALUE_OPTIONS = frozenset(
     {"-e", "--env", "--env-file", "-u", "--user", "-w", "--workdir", "--detach-keys"}
+)
+
+_POD_COMMANDS = frozenset(
+    {"inspect", "kill", "logs", "restart", "rm", "service", "start", "stop"}
 )
 
 
@@ -536,7 +543,8 @@ def pod_target(cmd: str, args: list[str]) -> str:
         args: its arguments.
 
     Returns:
-        The `<role>/<service>` *args* names; empty when it names a container.
+        The `<role>/<service>` or `<service>.<role>.svc` *args* names; empty
+        when it names a container.
     """
     if cmd == "inspect" and "container" not in " ".join(args).replace("=", " ").split():
         return ""
@@ -545,6 +553,9 @@ def pod_target(cmd: str, args: list[str]) -> str:
         while index < len(args) and args[index].startswith("-"):
             index += 2 if args[index] in _EXEC_VALUE_OPTIONS else 1
         args = args[index : index + 1]
+    if cmd == "service":
+        words = () if args[:1] == ["create"] else pairwise(args)
+        args = [item for before, item in words if before != "--image"]
     return next((item for item in args if _POD.fullmatch(item)), "")
 
 
@@ -594,7 +605,7 @@ def main() -> int:
             [*exec_timeout_prefix(), program, "exec", *args], debug=debug
         )
 
-    if cmd in {"inspect", "logs", "restart"} and pod_target(cmd, args):
+    if cmd in _POD_COMMANDS and pod_target(cmd, args):
         return exec_docker([pod_program, cmd, *args], debug=debug)
 
     return passthrough_any(cmd, args, debug=debug)

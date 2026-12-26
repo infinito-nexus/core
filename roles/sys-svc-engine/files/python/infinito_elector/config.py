@@ -3,7 +3,8 @@
 Every option also reads an ``ELECTOR_*`` environment variable, so a compose
 or stack file can configure the process without a command line. Deployment
 settings carry no built-in value: the caller passes every one of them, and the
-options of the selected engine, or the process refuses to start.
+options of the selected engine, or the process refuses to start. Only the lock
+has one, ``etcd``.
 """
 
 from __future__ import annotations
@@ -19,8 +20,9 @@ if TYPE_CHECKING:
 
     from .roles import Role
 
+ETCD = "etcd"
 LOCK_OPTIONS = {
-    "etcd": ("etcd_endpoints", "etcd_user", "etcd_password_file", "key"),
+    ETCD: ("etcd_endpoints", "etcd_user", "etcd_password_file", "key"),
     "kubernetes": (
         "api_server",
         "api_token_file",
@@ -74,7 +76,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         **_from_env("PEERS"),
     )
     add("--peer-template", **_from_env("PEER_TEMPLATE"))
-    add("--lock", choices=tuple(LOCK_OPTIONS), **_from_env("LOCK"))
+    add(
+        "--lock",
+        choices=tuple(LOCK_OPTIONS),
+        default=os.environ.get("ELECTOR_LOCK") or ETCD,
+    )
     add("--etcd-endpoints", **_from_env("ETCD_ENDPOINTS", False))
     add("--etcd-user", **_from_env("ETCD_USER", False))
     add("--etcd-password-file", **_from_env("ETCD_PASSWORD_FILE", False))

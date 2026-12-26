@@ -61,6 +61,10 @@ openwebui:
   mem_reservation: 1g
   mem_limit: 4g
   pids_limit: 4096
+  rights:
+    user: "65534:65534"
+    writable:
+      - /tmp
   ports:
     local:
       http: 8055

@@ -19,7 +19,9 @@ defines it), and add ``egress=True`` for the one member that also joins
 ``default``. Pass ``serves=['<name>', ...]`` for a service its internal
 networks' members must reach: it joins them next to its role networks. Pass
 ``reach=['<host>', ...]`` with ``egress=True`` for the hosts the egress forwards
-to: it also joins each role network named like one of them.
+to: it also joins each role network named like one of them. Pass
+``metrics=True`` for the one service that reads the native metrics of other
+roles: it also joins their networks.
 
 ``engine_overlay=True`` adds the engine-internal overlay, and
 ``engine_overlay_aliases=[...]`` names the service there alone; ``roles_only`` /
@@ -127,5 +129,8 @@ class LookupModule(LookupBase):
                 include_default=bool(kwargs.get("include_default", True)),
                 aliases=aliases,
                 reach=_name_list(kwargs.get("reach"), "reach"),
+                scraped=ctx.scraped(str(application_id))
+                if kwargs.get("metrics")
+                else (),
             )
         ]

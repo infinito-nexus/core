@@ -1,6 +1,7 @@
 """Lookup ``scrape_target``: mode-aware ``<host>:<port>`` for a Prometheus
 scrape target. Swarm resolves ``tasks.<entity>_<service_key>`` (per-task DNS);
-compose uses ``compose_host`` or the service container name. ``port`` overrides
+compose uses ``compose_host`` or the service container name; kubernetes names
+the Service of the pods, ``<service>.<role>.svc``. ``port`` overrides
 the ``services.<service_key>.ports.internal.<port_kind>`` lookup."""
 
 from __future__ import annotations
@@ -12,9 +13,10 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.applications.config import get
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import pod_host
 
 
 def _as_str(value: Any) -> str:
@@ -61,7 +63,9 @@ class LookupModule(LookupBase):
         if templar is not None:
             with contextlib.suppress(Exception):
                 raw_mode = templar.template(raw_mode)
-        deployment_mode = require_arm(raw_mode, (COMPOSE, SWARM), "scrape_target")
+        deployment_mode = require_arm(
+            raw_mode, (COMPOSE, SWARM, KUBERNETES), "scrape_target"
+        )
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
@@ -81,6 +85,12 @@ class LookupModule(LookupBase):
                 f"scrape_target: no internal port for {application_id!r} "
                 f"(services.{service_key}.ports.internal.{port_kind})"
             )
+
+        if deployment_mode == KUBERNETES:
+            try:
+                return [f"{pod_host(application_id, service_key)}:{port}"]
+            except ValueError as exc:
+                raise AnsibleError(f"scrape_target: {exc}") from exc
 
         if deployment_mode == "swarm":
             entity = entity_name(application_id)

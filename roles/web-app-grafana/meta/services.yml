@@ -33,6 +33,7 @@ prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
   shared: "{{ 'web-app-prometheus' in group_names }}"
+  reads: true
 loki:
   bond: 1
   enabled: "{{ 'web-svc-loki' in group_names }}"

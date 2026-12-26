@@ -16,7 +16,6 @@ COMMON = {
     "ELECTOR_PORT": "8009",
 }
 ETCD = {
-    "ELECTOR_LOCK": "etcd",
     "ELECTOR_ETCD_ENDPOINTS": "https://etcd-m1:2379",
     "ELECTOR_ETCD_USER": "mariadb-elector",
     "ELECTOR_ETCD_PASSWORD_FILE": "/run/secrets/etcd",
@@ -94,7 +93,8 @@ class TestParseArgs(unittest.TestCase):
                 del env[name]
                 self.assertTrue(_rejected(env))
 
-    def test_the_lock_backend_has_no_default(self) -> None:
+    def test_the_lock_is_etcd_unless_another_one_is_named(self) -> None:
+        self.assertEqual("etcd", _parse({**COMMON, **ETCD, **MARIADB}).lock)
         self.assertTrue(_rejected({**COMMON, **MARIADB}))
         self.assertTrue(
             _rejected({**COMMON, **ETCD, **MARIADB, "ELECTOR_LOCK": "zookeeper"})

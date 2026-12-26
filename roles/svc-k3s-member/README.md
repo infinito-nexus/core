@@ -6,7 +6,7 @@
 
 ## Overview
 
-This role turns the hosts of the group `svc-k3s-member` into one Kubernetes cluster. As soon as that group has a host, every app of the inventory is deployed to Kubernetes instead of Compose or Swarm.
+This role turns the hosts of the group `svc-k3s-member` into one Kubernetes cluster. As soon as that group has a host, every app of the inventory is deployed to Kubernetes instead of Compose or Swarm. An app that does not run on Kubernetes yet stops the deploy before it starts. So far only `svc-ai-tika` runs there.
 
 The hosts that also belong to `svc-k3s-server` are the control servers. They store the state of the cluster and decide what runs where. Every change needs a majority of them, so the group holds 1 host, or an odd number of at least 3. With 3 control servers the cluster keeps working when any one of them is lost. All other hosts only run apps.
 
@@ -30,24 +30,27 @@ flowchart TB
 ## Features
 
 - **Pinned release:** The program is downloaded in one fixed version and refused when its checksum does not match.
-- **Safe founding:** The first control server founds the cluster only when no other control server already holds one. If one of them does not answer, the run stops instead of founding a second cluster beside the first.
+- **Safe founding:** The first control server founds the cluster only when no other control server already holds one. If one of them does not answer, the run stops instead of founding a second cluster beside the first. The servers keep the order of the inventory, because the first one is the entry of the cluster.
+- **Own address between servers:** A control server tells the others `k3s_node_ip`, because the firewall lets no server in on the address for visitors.
 - **Two secrets:** A node that only runs apps gets a secret that cannot admit a control server.
 - **Encrypted at rest:** Passwords and keys are encrypted in the state of the cluster. The run fails when they are not.
 - **Encrypted in transit:** Traffic between apps on different servers runs through WireGuard. The run fails when it does not.
-- **Closed ports:** The internal ports of the cluster accept only its own servers.
+- **Closed ports:** The internal ports of the cluster accept only its own servers, and only on `k3s_node_ip`. An app reaches the kubelet and the node ports, which ask for a sign-in or lead to other apps, but not the ports of the control servers. No host outside the cluster reaches the address of a pod or a Service.
 - **Shared images:** An image that a role builds is handed to one server, and the others fetch it from there. No registry has to run, and the image stays available when a server is lost.
-- **Reachable on every server:** Each server answers on ports 80 and 443, so the websites stay reachable when one of them is lost. List the addresses of all servers in the DNS records.
+- **Way in on every server:** A Service of type `LoadBalancer` answers on each server, so an app stays reachable when one of them is lost. List the addresses of all servers in the DNS records.
 - **Bounded processes:** No pod can start more than `KUBERNETES_POD_PIDS_LIMIT` processes, and each server keeps some process numbers for itself, so a runaway app cannot take it down.
-- **One at a time:** A new release or configuration restarts one server after the other, each only when the one before is ready again. The run stops at the first one that does not come back, so the majority stays up.
+- **Room on each server:** A server moves pods away when a disk or its process numbers run low, see `K3S_EVICTION_THRESHOLDS`. All thresholds are set together, because the kubelet forgets the others when it is given only one. After a full disk the small margin of `K3S_EVICTION_MARGINS` lets pods in again, because the one k3s sets is so large that a disk that was full for a moment would keep the server without apps.
+- **One at a time:** A new release or configuration restarts one server after the other, each only when the one before is ready again. The run stops at the first one that does not come back, so the majority stays up. Only a report younger than the restarted k3s counts as ready, because the cluster keeps the last report of a server that died.
+- **Runs in a container:** With `DOCKER_IN_CONTAINER` k3s leaves the size of the connection table alone, because only the host may change it and k3s would stop.
 
 ## Requirements
 
 - Each control server needs 2 CPUs and 2 GB of memory for k3s itself, plus what the apps need.
 - The clock of all servers must agree, and they must reach each other on TCP 2379, 2380, 5001, 6443 and 10250 and on UDP 51820.
 - No host of the cluster may be in the group `svc-net-wireguard`, because both need the UDP ports 51820 and 51821.
-- Set `k3s_node_ip` for a host whose default route does not lead to the other servers. It must be the first IPv4 address of its interface.
+- Set `k3s_node_ip` for a host whose default route does not lead to the other servers. It must be the first IPv4 address of its interface, because the network of the pods announces that one to the other servers.
 - Set `k3s_public_ip` for a host that visitors reach on another address than the one of its default route. On an address the cluster does not know, the apps see a pod instead of the visitor, and rules that allow only certain addresses fail. The address must be on an interface of the host. Behind a router that translates addresses, that is the one on this side of the router.
-- Set `networks.internet.dns` when the apps should ask your own name server. Otherwise they ask `NETWORK_PUBLIC_DNS_RESOLVERS`.
+- Set `networks.internet.dns` when the apps should ask your own name server. Otherwise they ask `NETWORK_PUBLIC_DNS_RESOLVERS`, the public name servers of Cloudflare and Google.
 
 ## Operations
 
@@ -65,4 +68,5 @@ A control server that is lost for good is removed with `kubectl delete node <nam
 ## Further Resources
 
 - [k3s documentation](https://docs.k3s.io/)
+- [Installer of k3s](https://github.com/k3s-io/k3s/blob/master/install.sh). The systemd unit of this role follows the one it writes, under the licence of k3s that `meta/license.yml` names
 - [Backup and restore of the cluster state](https://docs.k3s.io/datastore/backup-restore)

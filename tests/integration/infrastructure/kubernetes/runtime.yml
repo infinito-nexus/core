@@ -1,5 +1,4 @@
 ---
-kubernetes_version: 1.37.4
 facts:
   hostname: n1
   nodename: n1

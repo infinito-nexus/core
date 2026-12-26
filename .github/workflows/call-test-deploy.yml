@@ -573,6 +573,13 @@ jobs:
         shell: bash
         run: ./scripts/tests/deploy/utils/filesystem/report.sh "/tmp/ansible-${{ matrix.apps }}.log"
 
+      - name: "🔬 Report whether ${{ matrix.engine }} scanned"
+        if: ${{ always() && matrix.engine != '' }}
+        shell: bash
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: ./scripts/tests/deploy/ci/report_engine.sh "${ENGINE}"
+
       - name: "📊 Role runtimes"
         if: always()
         shell: bash

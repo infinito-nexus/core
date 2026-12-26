@@ -84,6 +84,15 @@
     owner: root
     group: root
 
+- name: 📦 Install the program that the wrapper runs inside a pod
+  become: true
+  ansible.builtin.copy:
+    src: shell/container_kubernetes.sh
+    dest: "{{ [BIN_CONTAINER | dirname, 'container-kubernetes.sh'] | path_join }}"
+    mode: "0644"
+    owner: root
+    group: root
+
 - name: 📦 Install the part of the wrapper that reaches the pods
   become: true
   ansible.builtin.copy:
@@ -128,6 +137,11 @@
     path: /var/run/docker.sock
     state: present
     timeout: "{{ lookup('timeout', 60) | int }}"
+
+- name: "🔍 Read the address Docker gave this server, which no app of a cluster may reach"
+  ansible.builtin.setup:
+    gather_subset: network
+  when: IS_KUBERNETES_MODE | bool
 
 - name: "✏️ Overwrite when DOCKER_IN_CONTAINER is true"
   block:

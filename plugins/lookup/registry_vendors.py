@@ -8,6 +8,7 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.docker.image.ref import split_registry_and_name
 from utils.env.handlers.infinito.cache.registries import image_registries
+from utils.modes import CLUSTER_MODES
 from utils.networks.address import subnet_gateway
 from utils.templating.vars import resolve_var
 
@@ -109,7 +110,7 @@ class LookupModule(LookupBase):
         Returns:
             One routed reference per term, or ``[{"front": "<gateway>:<port>",
             "registries": [...]}]`` without terms. A host outside the
-            ``svc-registry-cache`` group, a swarm deploy, a cache whose
+            ``svc-registry-cache`` group, a swarm or kubernetes deploy, a cache whose
             ``services.cache.flavor`` is not ``registry``, or a repository
             whose role images name no vendor registry routes nothing.
         """
@@ -126,7 +127,7 @@ class LookupModule(LookupBase):
             str(resolve_var(templar, variables.get(key)) or "").strip()
             for key in MODE_KEYS
         }
-        if CACHE_ROLE not in group_names or "swarm" in modes:
+        if CACHE_ROLE not in group_names or modes.intersection(CLUSTER_MODES):
             return unrouted()
         registries = [r for r in image_registries() if cacheable(r)]
         if not registries:

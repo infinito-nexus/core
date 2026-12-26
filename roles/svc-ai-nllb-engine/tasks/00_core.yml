@@ -58,6 +58,7 @@
   vars:
     models_consumer: "{{ application_id }}"
     models_required: "{{ NLLB_ARTEFACTS }}"
+    models_staged: "{{ {NLLB_SEED_DIR: NLLB_ARTEFACTS} }}"
   when: NLLB_STORED | bool
 
 - name: "🔧 Setup container network for {{ application_id }}"

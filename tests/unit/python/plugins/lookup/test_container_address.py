@@ -161,5 +161,78 @@ class TestContainerExecAddrLookup(unittest.TestCase):
         self.assertEqual(out, ["redis-central"])
 
 
+class TestKubernetesTarget(unittest.TestCase):
+    def _address(self, application_id, service_key, *, scope=None, **kwargs) -> str:
+        variables = {
+            "DEPLOYMENT_MODE": "kubernetes",
+            "application_id": scope or application_id,
+            **kwargs.pop("variables", {}),
+        }
+        return _run(application_id, service_key, variables=variables, **kwargs)[0]
+
+    def test_names_the_pod_by_role_and_service_key(self):
+        self.assertEqual(
+            self._address(
+                "web-app-mattermost",
+                "mattermost",
+                applications=_apps(service_name="custom-mm-name"),
+            ),
+            "web-app-mattermost/mattermost",
+        )
+
+    def test_names_a_service_as_its_workload_is_named(self):
+        apps = {"web-app-x": {"services": {"Data_Base": {"name": "x-db"}}}}
+        self.assertEqual(
+            self._address("web-app-x", "Data_Base", applications=apps),
+            "web-app-x/data-base",
+        )
+
+    def test_the_word_application_stands_for_the_entity(self):
+        self.assertEqual(
+            self._address("web-app-mattermost", "application"),
+            "web-app-mattermost/mattermost",
+        )
+
+    def test_names_the_ha_instance(self):
+        self.assertEqual(
+            self._address(
+                "svc-db-redis",
+                "redis",
+                applications=_redis_apps(),
+                instance=_HA_INSTANCE,
+            ),
+            "svc-db-redis/redis-mgr-02",
+        )
+
+    def test_another_role_is_reached_from_a_role_that_forces_compose(self):
+        self.assertEqual(
+            self._address(
+                "web-app-mattermost",
+                "mattermost",
+                scope="web-app-matrix",
+                variables={"compose_mode_force": "compose"},
+            ),
+            "web-app-mattermost/mattermost",
+        )
+
+    def test_a_role_that_forces_compose_keeps_its_own_container(self):
+        self.assertEqual(
+            self._address(
+                "web-app-mattermost",
+                "mattermost",
+                variables={"compose_mode_force": "compose"},
+            ),
+            "mattermost",
+        )
+
+    def test_an_unknown_service_raises(self):
+        with self.assertRaises(AnsibleError):
+            self._address("web-app-mattermost", "missing")
+
+    def test_an_unknown_role_raises(self):
+        with self.assertRaises(AnsibleError):
+            self._address("web-app-missing", "missing")
+
+
 if __name__ == "__main__":
     unittest.main()

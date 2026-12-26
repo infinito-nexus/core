@@ -1,4 +1,4 @@
-# covers: default.env inventories/development/default.yml
+# covers: default.env inventories/development/default.yml group_vars/all/08_networks.yml
 from __future__ import annotations
 
 import os
@@ -54,11 +54,14 @@ class TestJoinNodes(unittest.TestCase):
 
 
 class TestMain(unittest.TestCase):
-    def run_plan(self, plan: list[tuple], codes: list[int]) -> tuple[int, list[str]]:
+    def run_plan(
+        self, plan: list[tuple], codes: list[int], app_id: str = "svc-k3s-member"
+    ) -> tuple[int, list[str]]:
         """
         Args:
             plan: the rounds the planner returns.
             codes: exit status of every step in order.
+            app_id: the application the lab deploys.
 
         Returns:
             The exit status of the run and the labels of its steps.
@@ -66,8 +69,9 @@ class TestMain(unittest.TestCase):
         with (
             mock.patch.dict(
                 os.environ,
-                {**ENV, "APP_ID": "svc-k3s-member", "INFINITO_INVENTORY_DIR": "/inv"},
+                {**ENV, "APP_ID": app_id, "INFINITO_INVENTORY_DIR": "/inv"},
             ),
+            mock.patch.object(matrix.customer, "prove", return_value="/customer"),
             mock.patch.object(matrix, "plan_dev_inventory_matrix", return_value=plan),
             mock.patch.object(matrix, "variant_scope", return_value=[]),
             mock.patch.object(matrix, "pin_deploy_image"),
@@ -83,6 +87,23 @@ class TestMain(unittest.TestCase):
             (0, ["provision inventory (/inv)", "initial pass", "update pass"]),
             self.run_plan(plan, [0, 0, 0]),
         )
+
+    def test_the_app_of_the_proof_is_tried_and_deployed_for_a_customer(self) -> None:
+        plan = [(0, "/inv", {matrix.PROOF_APP: 0}, (matrix.PROOF_APP,), ())]
+        rc, labels = self.run_plan(plan, [0, 0, 0, 0, 5], matrix.PROOF_APP)
+        self.assertEqual(5, rc)
+        self.assertEqual(
+            [
+                "try the pods of the proxy and the app",
+                "deploy with the account of a customer",
+            ],
+            labels[3:],
+        )
+
+    def test_pods_that_fail_the_proof_end_the_run(self) -> None:
+        plan = [(0, "/inv", {matrix.PROOF_APP: 0}, (matrix.PROOF_APP,), ())]
+        rc, labels = self.run_plan(plan, [0, 0, 0, 2], matrix.PROOF_APP)
+        self.assertEqual((2, 4), (rc, len(labels)))
 
     def test_a_failed_deploy_is_not_updated(self) -> None:
         plan = [(0, "/inv", {}, (), ())]

@@ -12,6 +12,8 @@ Args:
     timeout: seconds one wave may take, and the end of what is gone.
     grace: seconds a container may stay in a state it does not leave by itself.
     recreate: whether pods that did not change start anew as well.
+    kubeconfig: path of the access file of a customer's cluster. Without it
+        kubectl finds its own.
 
 Returns:
     changed: whether an object was created, changed or deleted.
@@ -26,6 +28,19 @@ import json
 import time
 
 from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.kubernetes.cluster import (
+    ADMISSION_POLICY,
+    ClusterError,
+    caller,
+    default_class,
+)
+from ansible.module_utils.kubernetes.status import (
+    current,
+    is_running,
+    label,
+    reached,
+    troubles,
+)
 
 ARGUMENT_SPEC = {
     "namespace": {"type": "str", "required": True},
@@ -34,42 +49,23 @@ ARGUMENT_SPEC = {
     "timeout": {"type": "int", "required": True},
     "grace": {"type": "int", "required": True},
     "recreate": {"type": "bool", "required": True},
+    "kubeconfig": {"type": "path"},
 }
 
 CLAIM = "PersistentVolumeClaim"
 WORKLOADS = ("DaemonSet", "Deployment", "Job", "StatefulSet")
 KINDS = (*WORKLOADS, "NetworkPolicy", CLAIM, "Secret", "Service")
+CLUSTER_KINDS = (ADMISSION_POLICY, f"{ADMISSION_POLICY}Binding")
 COLUMNS = (
     "custom-columns=KIND:.kind,NAME:.metadata.name,"
     "GENERATION:.metadata.generation,VERSION:.metadata.resourceVersion"
-)
-STUCK = frozenset(
-    {
-        "CrashLoopBackOff",
-        "CreateContainerConfigError",
-        "CreateContainerError",
-        "ErrImageNeverPull",
-        "ErrImagePull",
-        "ImagePullBackOff",
-        "InvalidImageName",
-        "RunContainerError",
-    }
 )
 SIZES = {
     "": 1,
     **{unit: 1000**power for power, unit in enumerate("kMGTPE", 1)},
     **{f"{unit}i": 1024**power for power, unit in enumerate("KMGTPE", 1)},
 }
-REVISIONS = ("pod-template-hash", "controller-revision-hash")
 POLL_SECONDS = 5
-
-
-class StackError(Exception):
-    pass
-
-
-def label(item):
-    return f"{item['kind']}/{item['metadata']['name']}"
 
 
 def stored(claim):
@@ -85,103 +81,23 @@ def stored(claim):
     return size, float(number) * SIZES[size[len(number) :]]
 
 
-def reached(item):
+def without_namespace(base, carried):
     """
     Args:
-        item: an object as the cluster reports it.
+        base: the objects that come before the waves.
+        carried: the labels of the namespace, None when it does not exist.
 
     Returns:
-        The message of each condition that holds, by its type.
-    """
-    return {
-        condition["type"]: condition.get("message", "")
-        for condition in (item.get("status") or {}).get("conditions") or []
-        if condition["status"] == "True"
-    }
-
-
-def is_running(item):
-    """
-    Args:
-        item: a workload as the cluster reports it.
-
-    Returns:
-        Whether a Job is complete or parked, a DaemonSet runs its current
-        template on every server it is meant for, or every replica of another
-        workload does.
-
-    Raises:
-        StackError: a Job used up its attempts.
-    """
-    status = item.get("status") or {}
-    if item["kind"] == "Job":
-        held = reached(item)
-        if "Failed" in held:
-            raise StackError(f"{label(item)} failed: {held['Failed']}")
-        return "Complete" in held or item["spec"].get("suspend", False)
-    if item["kind"] == "DaemonSet":
-        wanted = status.get("desiredNumberScheduled") or 1
-        fields = ("updatedNumberScheduled", "numberAvailable")
-    else:
-        wanted = item["spec"]["replicas"]
-        fields = ("replicas", "updatedReplicas", "availableReplicas")
-    return status.get("observedGeneration", 0) >= item["metadata"][
-        "generation"
-    ] and all(status.get(field, 0) == wanted for field in fields)
-
-
-def current(pods, mark):
-    """
-    Args:
-        pods: the pods of the role as the cluster reports them.
-        mark: the labels the template of one workload gives its pods.
-
-    Returns:
-        The pods of that workload that share the template of the newest one,
-        without those an update has yet to replace.
+        ``base`` without a namespace that is as it should be. On a customer's
+        cluster the deploy account may not change it, because the level of Pod
+        Security is one of its labels.
     """
 
-    def revision(pod):
-        return [pod["metadata"]["labels"].get(name) for name in REVISIONS]
+    def settled(item):
+        asked = item["metadata"].get("labels")
+        return bool(asked and carried) and asked.items() <= carried.items()
 
-    own = sorted(
-        (pod for pod in pods if mark <= pod["metadata"]["labels"].items()),
-        key=lambda pod: pod["metadata"]["creationTimestamp"],
-    )
-    return [pod for pod in own if revision(pod) == revision(own[-1])]
-
-
-def troubles(pods):
-    """
-    Args:
-        pods: the pods of the role as the cluster reports them.
-
-    Returns:
-        ``(line, stuck)`` per container that does not run and per pod without a
-        server: the reason in words, and whether waiting alone does not help.
-    """
-    found = []
-    for pod in pods:
-        name, status = pod["metadata"]["name"], pod.get("status") or {}
-        found.extend(
-            (f"{name}: {condition.get('message', condition.get('reason'))}", False)
-            for condition in status.get("conditions") or []
-            if condition["type"] == "PodScheduled" and condition["status"] == "False"
-        )
-        for container in [
-            *(status.get("initContainerStatuses") or []),
-            *(status.get("containerStatuses") or []),
-        ]:
-            waiting = (container.get("state") or {}).get("waiting")
-            if waiting:
-                ended = (container.get("lastState") or {}).get("terminated") or {}
-                line = f"{name}: {waiting.get('reason')}: {waiting.get('message', '')}"
-                if "exitCode" in ended:
-                    line += f" (last exit code {ended['exitCode']})"
-                if ended.get("message"):
-                    line += f": {ended['message'].strip()}"
-                found.append((line, waiting.get("reason") in STUCK))
-    return found
+    return [item for item in base if item["kind"] != "Namespace" or not settled(item)]
 
 
 class Stack:
@@ -189,29 +105,36 @@ class Stack:
 
     Args:
         run: calls kubectl with arguments and optional stdin, returns its
-            output and raises ``StackError`` when it fails.
+            output and raises ``ClusterError`` when it fails.
         namespace: the namespace of the role.
         labels: the labels every object of the role carries.
+        kinds: the kinds the deploy account may read and change.
     """
 
-    def __init__(self, run, namespace, labels):
+    def __init__(self, run, namespace, labels, kinds):
         self.run = run
         self.namespace = namespace
         self.labels = labels
+        self.kinds = kinds
         self.selector = ",".join(f"{key}={value}" for key, value in labels.items())
 
     def check_owner(self):
+        """
+        Returns:
+            The labels of the namespace, None when it does not exist.
+        """
         text = self.run(
             ["get", "namespace", self.namespace, "--ignore-not-found", "-o", "json"]
         )
         if not text.strip():
-            return
+            return None
         carried = json.loads(text)["metadata"].get("labels") or {}
         if not self.labels.items() <= carried.items():
-            raise StackError(
+            raise ClusterError(
                 f"namespace {self.namespace!r} exists and does not carry the labels "
                 f"{self.selector}, so it belongs to someone else"
             )
+        return carried
 
     def objects(self):
         """
@@ -222,7 +145,7 @@ class Stack:
         table = self.run(
             [
                 "get",
-                ",".join(KINDS).lower(),
+                ",".join(self.kinds).lower(),
                 "--namespace",
                 self.namespace,
                 "--selector",
@@ -253,12 +176,16 @@ class Stack:
             ``base`` without the volume claims that stay as they are, and a line
             for each of those the role wants larger or in another class. The
             cluster refuses a smaller size, another class, and growth in a class
-            without ``allowVolumeExpansion``.
+            without ``allowVolumeExpansion``. It takes an empty class for "none",
+            so a new claim gets the name of the default one.
         """
         held = {item["metadata"]["name"]: item["spec"] for item in self.listed(CLAIM)}
         wanted, lines = [], []
         for item in base:
             name, asked = item["metadata"]["name"], item.get("spec")
+            if item["kind"] == CLAIM and not asked["storageClassName"]:
+                own = held.get(name) or {"storageClassName": self.default_class()}
+                asked["storageClassName"] = own["storageClassName"]
             if item["kind"] != CLAIM or name not in held:
                 wanted.append(item)
                 continue
@@ -272,6 +199,15 @@ class Stack:
                     f"the cluster cannot turn it into {goal} in class {after}"
                 )
         return wanted, lines
+
+    def default_class(self):
+        listed = json.loads(self.run(["get", "storageclass", "-o", "json"]))["items"]
+        name = default_class(listed)
+        if name is None:
+            raise ClusterError(
+                "the inventory names no storage class, and the cluster has no default"
+            )
+        return name
 
     def reshaped(self, base):
         """
@@ -327,32 +263,54 @@ class Stack:
         ]
         started = time.monotonic()
         stuck_since = None
+        waiting, pods = [label(item) for item in wave], []
         while True:
-            reported = json.loads(
-                self.run(["get", *names, "--namespace", self.namespace, "-o", "json"])
-            )
-            waiting = [
-                label(item)
-                for item in reported.get("items", [reported])
-                if not is_running(item)
-            ]
+            waiting, pods, lost = self.look(names, waiting, pods)
             if not waiting:
                 return
-            pods = self.listed("Pod")
-            own = [pod for mark in marks for pod in current(pods, mark)]
             now = time.monotonic()
+            own = [pod for mark in marks for pod in current(pods, mark)]
             if not any(stuck for _line, stuck in troubles(own)):
                 stuck_since = None
             elif stuck_since is None:
                 stuck_since = now
             if now - started >= timeout or (
-                stuck_since is not None and now - stuck_since >= grace
+                not lost and stuck_since is not None and now - stuck_since >= grace
             ):
                 names, spent = ", ".join(waiting), int(now - started)
                 lines = [f"{names} did not start within {spent} seconds"]
                 lines += [line for line, _stuck in troubles(pods)]
-                raise StackError("\n".join(lines))
+                lines += [f"the last look failed: {lost}"] if lost else []
+                raise ClusterError("\n".join(lines))
             time.sleep(POLL_SECONDS)
+
+    def look(self, names, waiting, pods):
+        """
+        Args:
+            names: the workloads of a wave as ``kind/name``.
+            waiting: those that did not run at the last look.
+            pods: the pods of the role at the last look.
+
+        Returns:
+            Both as they are now, and an empty text. Where the cluster does not
+            answer, what the last look saw and the error: one that elects a new
+            leader refuses every read for a moment.
+
+        Raises:
+            ClusterError: a Job used up its attempts.
+        """
+        try:
+            reported = json.loads(
+                self.run(["get", *names, "--namespace", self.namespace, "-o", "json"])
+            )
+        except ClusterError as error:
+            return waiting, pods, str(error)
+        items = reported.get("items", [reported])
+        waiting = [label(item) for item in items if not is_running(item)]
+        try:
+            return waiting, self.listed("Pod") if waiting else [], ""
+        except ClusterError as error:
+            return waiting, pods, str(error)
 
     def delete(self, gone, timeout):
         if gone:
@@ -382,7 +340,15 @@ def deploy(stack, manifests, timeout, grace, recreate):
         The changed and the deleted objects, each as ``Kind/name``, and a line
         for each volume that does not become what the role asks for.
     """
-    stack.check_owner()
+    if any(
+        item["kind"] in {*CLUSTER_KINDS} - {*stack.kinds} for item in manifests["base"]
+    ):
+        raise ClusterError(
+            f"{stack.namespace} runs a service as root by an exception. The policy "
+            "that limits it counts for the whole cluster, and on a customer's "
+            "cluster the deploy account may not create one"
+        )
+    carried = stack.check_owner()
     before = stack.objects()
     asked = {
         (item["kind"], item["metadata"]["name"])
@@ -395,7 +361,7 @@ def deploy(stack, manifests, timeout, grace, recreate):
         for item in stack.listed("Job")
         if "Failed" in reached(item)
     }
-    base, unmet = stack.without_settled(manifests["base"])
+    base, unmet = stack.without_settled(without_namespace(manifests["base"], carried))
     stack.delete(stack.reshaped(base), timeout)
     stack.apply(base)
     ended = {key for key in gone if key[0] in WORKLOADS} | failed
@@ -417,24 +383,21 @@ def deploy(stack, manifests, timeout, grace, recreate):
 
 def main():
     module = AnsibleModule(argument_spec=ARGUMENT_SPEC, supports_check_mode=False)
-    kubectl = module.get_bin_path("kubectl", required=True, opt_dirs=["/usr/local/bin"])
-
-    def run(arguments, data=None):
-        code, output, error = module.run_command([kubectl, *arguments], data=data)
-        if code:
-            raise StackError(f"kubectl {arguments[0]}: {error.strip()}")
-        return output
+    kubeconfig = module.params["kubeconfig"]
+    kinds = KINDS if kubeconfig else (*KINDS, *CLUSTER_KINDS)
 
     params = module.params
     try:
         changed, deleted, unmet = deploy(
-            Stack(run, params["namespace"], params["labels"]),
+            Stack(
+                caller(module, kubeconfig), params["namespace"], params["labels"], kinds
+            ),
             json.loads(params["manifests"]),
             params["timeout"],
             params["grace"],
             params["recreate"],
         )
-    except StackError as exc:
+    except ClusterError as exc:
         module.fail_json(msg=str(exc))
     for line in unmet:
         module.warn(line)

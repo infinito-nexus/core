@@ -181,6 +181,12 @@ class KubernetesLeaseLock(Lock):
         return self._held is not None
 
     def renew(self) -> bool:
+        """
+        Returns:
+            Whether this instance still holds the lease. A write that timed out may
+            have been stored, so after a conflict the lease is read again and
+            written once more while it names this instance.
+        """
         if self._held is None:
             return False
         renewed = self._write(self._held, self._identity)

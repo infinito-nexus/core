@@ -128,6 +128,7 @@ PLAYBOOK = """---
     DEPLOYMENT_MODE: {mode}
     IS_COMPOSE_MODE: {compose}
     IS_SWARM_MODE: {swarm}
+    IS_KUBERNETES_MODE: false
     IS_CLUSTER_MODE: {swarm}
     IS_STACK_HOST: true
     STACK_HOST: localhost

@@ -151,7 +151,8 @@ def nginx_root(webroot: str) -> str:
     rendered = env.from_string(read_text(str(NGINX_CONF))).render(
         MOODLE_NGINX_PORT=80,
         NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="",
-        MOODLE_CONTAINER="moodle",
+        application_id=APPLICATION_ID,
+        lookup=lambda _name, _role, service: service,
         MOODLE_FPM_PORT=9000,
         MOODLE_WEBROOT_DIR=webroot,
         MOODLE_UPLOAD_MAX_SIZE="100m",

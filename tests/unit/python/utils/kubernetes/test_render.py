@@ -11,13 +11,14 @@ from utils.kubernetes.model import (
     seconds,
 )
 from utils.kubernetes.render import render
-from utils.networks.kubernetes import CONSUMERS, PROVIDER
+from utils.networks.kubernetes import CONSUMERS, PROVIDER, READER
 
 ROLE = "web-app-demo"
 ENTRY = "svc-entry"
 FILES = {"/env/app.env": b"TOKEN=one\n", "/cfg/app.conf": b"mode = a\n"}
 PIDS = 512
 NODE_LOSS_SECONDS = 45
+DNS_RULE = {"to": [{"ipBlock": {"cidr": "192.0.2.53/32"}}]}
 RESOURCES = {"cpus": 2, "mem_limit": "1g", "mem_reservation": "512m"}
 REPLICATED = {"data": Volume("longhorn", "replicated", "5Gi")}
 SHARED = {"data": Volume("longhorn-rwx", "shared", "5Gi")}
@@ -31,10 +32,17 @@ CHECK = {
 
 
 def service(**extra):
-    return {"image": "app:1", **RESOURCES, **extra}
+    return {"image": "app:1", "user": "10:20", **RESOURCES, **extra}
 
 
-def build(services, storage=None, files=None, liveness=(), role=ROLE, **sections):
+def build(
+    services,
+    storage=None,
+    files=None,
+    role=ROLE,
+    rights=None,
+    **sections,
+):
     content = {**FILES, **(files or {})}
 
     def written(source):
@@ -52,13 +60,13 @@ def build(services, storage=None, files=None, liveness=(), role=ROLE, **sections
         Context(
             role,
             storage or {},
-            content.__getitem__,
             written,
             PIDS,
             NODE_LOSS_SECONDS,
             ENTRY,
             ("192.0.2.10",),
-            frozenset(liveness),
+            DNS_RULE,
+            rights=rights or {},
         ),
     )
 
@@ -88,6 +96,30 @@ def container(rendered, name="app"):
     return pod(rendered, name)["spec"]["containers"][0]
 
 
+class TestForeignFiles(unittest.TestCase):
+    def test_a_file_of_the_server_never_reaches_a_pod(self):
+        foreign = "/etc/shadow"
+        for key, asked, sections in (
+            ("env_file", foreign, {}),
+            ("env_file", {"path": foreign}, {}),
+            ("configs", "it", {"configs": {"it": {"file": foreign}}}),
+            ("secrets", "it", {"secrets": {"it": {"file": foreign}}}),
+            ("volumes", f"{foreign}:/it:ro", {}),
+        ):
+            with self.subTest(key=key), self.assertRaises(RenderError) as caught:
+                build({"app": service(**{key: [asked]})}, **sections)
+            for part in (ROLE, "'app'", repr(key), repr(foreign)):
+                self.assertIn(part, str(caught.exception))
+
+    def test_a_folder_is_no_config(self):
+        with self.assertRaisesRegex(RenderError, "'/opt/app' is a folder"):
+            build(
+                {"app": service(configs=["it"])},
+                files={"/opt/app/one": b"1"},
+                configs={"it": {"file": "/opt/app"}},
+            )
+
+
 class TestKeys(unittest.TestCase):
     def test_an_unknown_key_names_role_service_and_key(self):
         with self.assertRaises(RenderError) as caught:
@@ -106,7 +138,6 @@ class TestKeys(unittest.TestCase):
             "extra_hosts": ["host.docker.internal:host-gateway"],
             "runtime": "runsc",
             "cap_add": ["NET_ADMIN"],
-            "tmpfs": ["/run:noexec"],
             "sysctls": {"net.core.somaxconn": 1024},
         }.items():
             with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
@@ -117,6 +148,9 @@ class TestKeys(unittest.TestCase):
             {"app": service(sysctls={"net.ipv6.conf.all.disable_ipv6": "1"})}
         )
         self.assertNotIn("sysctls", pod(rendered)["spec"]["securityContext"])
+        self.assertEqual(
+            ["sysctls.net.ipv6.conf.all.disable_ipv6"], list(rendered.unused)
+        )
 
     def test_a_nested_key_without_a_translation_fails(self):
         gpu = {"reservations": {"devices": [{"driver": "nvidia"}]}}
@@ -124,9 +158,14 @@ class TestKeys(unittest.TestCase):
             "deploy.placement": {"deploy": {"placement": {"constraints": ["a==b"]}}},
             "deploy.resources.reservations.devices": {"deploy": {"resources": gpu}},
             "networks.back": {"networks": {"back": {"aliases": ["db"]}}},
+            "tmpfs.noexec": {"tmpfs": ["/run:noexec"]},
         }.items():
             with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
                 build({"app": service(**extra)})
+
+    def test_a_volume_with_a_driver_fails(self):
+        with self.assertRaisesRegex(RenderError, "'data'.*'driver'"):
+            build({"app": service()}, volumes={"data": {"driver": "nfs"}})
 
     def test_more_processes_than_the_cluster_grants_fail(self):
         build({"app": service(pids_limit=PIDS)})
@@ -216,6 +255,40 @@ class TestKeys(unittest.TestCase):
             self.openings(build(services, networks=networks)),
         )
 
+    def test_a_service_without_a_port_on_a_used_network_is_named(self):
+        shared = {"default": {}, ROLE: {}}
+        services = {
+            "app": service(expose=["80"], networks=shared),
+            "alerts": service(networks=shared),
+        }
+        networks = {"default": {}, ROLE: {CONSUMERS: ["web-app-a"]}}
+        with self.assertRaisesRegex(RenderError, "no port: alerts$"):
+            build(services, networks=networks)
+        services["alerts"]["restart"] = "no"
+        self.assertEqual(
+            {"opens-app": [(["web-app-a"], [80])]},
+            self.openings(build(services, networks=networks)),
+        )
+
+    def test_a_reader_reaches_one_port_of_one_service(self):
+        mark = {"role": "web-app-r", "service": "app_web", "port": 9100}
+        services = {
+            "app_web": service(expose=["80", "9100"]),
+            "worker": service(expose=["9100"]),
+        }
+        rendered = build(services, networks={"default": {READER: mark}})
+        self.assertEqual(
+            {"opens-app-web": [(["web-app-r"], [9100])]}, self.openings(rendered)
+        )
+
+    def test_the_mark_of_a_reader_stands_on_the_default_network_only(self):
+        mark = {"role": "web-app-r", "service": "app", "port": 80}
+        with self.assertRaisesRegex(RenderError, "'back' is written by hand"):
+            build(
+                {"app": service(expose=["80"])},
+                networks={"default": {}, "back": {READER: mark}},
+            )
+
     def test_a_published_port_is_named_before_the_network(self):
         with self.assertRaisesRegex(RenderError, "only the edge publishes"):
             build(
@@ -230,7 +303,6 @@ class TestKeys(unittest.TestCase):
                     user="10:20",
                     read_only=True,
                     cap_drop=["ALL"],
-                    cap_add=["NET_BIND_SERVICE"],
                     security_opt=["no-new-privileges:true"],
                 )
             }
@@ -238,8 +310,9 @@ class TestKeys(unittest.TestCase):
         self.assertEqual(
             container(rendered)["securityContext"],
             {
-                "capabilities": {"add": ["NET_BIND_SERVICE"], "drop": ["ALL"]},
+                "capabilities": {"drop": ["ALL"]},
                 "readOnlyRootFilesystem": True,
+                "runAsNonRoot": True,
                 "runAsUser": 10,
                 "runAsGroup": 20,
                 "allowPrivilegeEscalation": False,
@@ -272,6 +345,7 @@ class TestResources(unittest.TestCase):
             {
                 "app": {
                     "image": "app:1",
+                    "user": "10:20",
                     "deploy": {
                         "resources": {
                             "limits": {"cpus": "2", "memory": "1g"},
@@ -389,7 +463,9 @@ class TestStorage(unittest.TestCase):
                 REPLICATED,
                 volumes={"data": {}},
             )
-        with self.assertRaisesRegex(RenderError, "needs the class 'shared'"):
+        with self.assertRaisesRegex(
+            RenderError, "of several services is not supported"
+        ):
             build(
                 {"a": service(**self.MOUNT), "b": service(**self.MOUNT)},
                 REPLICATED,
@@ -406,7 +482,7 @@ class TestStorage(unittest.TestCase):
         self.assertEqual(claim["accessModes"], ["ReadWriteMany"])
 
     def test_a_user_other_than_root_may_write_to_its_volume(self):
-        for user, group in {"10:20": 20, "10": 10, "0:0": None}.items():
+        for user, group in {"10:20": 20, "10": 10}.items():
             with self.subTest(user):
                 rendered = build(
                     {"app": service(user=user, **self.MOUNT)},
@@ -507,10 +583,6 @@ class TestProbes(unittest.TestCase):
         self.assertEqual(app["startupProbe"]["failureThreshold"], 42)
         self.assertEqual(app["readinessProbe"]["periodSeconds"], 30)
 
-    def test_liveness_only_where_it_is_asked_for(self):
-        rendered = build({"app": service(healthcheck=CHECK)}, liveness=["app"])
-        self.assertIn("livenessProbe", container(rendered))
-
     def test_a_shell_check_runs_in_a_shell(self):
         check = {**CHECK, "test": ["CMD-SHELL", "a || b"]}
         command = container(build({"app": service(healthcheck=check)}))[
@@ -581,13 +653,23 @@ class TestContent(unittest.TestCase):
         self.assertEqual(spec["securityContext"]["fsGroup"], 20)
         self.assertEqual(spec["volumes"][0]["secret"]["defaultMode"], 0o440)
 
+    def test_a_user_other_than_root_reads_its_private_file(self):
+        entry = {"source": "conf", "target": "/c", "mode": "0400"}
+        for user, group in {"10:20": 20, "10": 10}.items():
+            with self.subTest(user):
+                rendered = build(
+                    {"app": service(user=user, configs=[entry])}, **self.CONFIG
+                )
+                security = pod(rendered)["spec"]["securityContext"]
+                self.assertEqual(security.get("fsGroup"), group)
+
 
 class TestNamespace(unittest.TestCase):
     def test_the_cluster_refuses_a_privileged_pod(self):
         (namespace,) = objects(build({"app": service()}), "Namespace").values()
         self.assertEqual(
             namespace["metadata"]["labels"]["pod-security.kubernetes.io/enforce"],
-            "baseline",
+            "restricted",
         )
 
     def test_every_pod_runs_under_the_default_seccomp_profile(self):
@@ -633,9 +715,14 @@ class TestNetwork(unittest.TestCase):
             },
             role=ENTRY,
         )
-        spec = objects(rendered, "Service")["app"]["spec"]
-        self.assertEqual(spec["type"], "LoadBalancer")
-        self.assertEqual(spec["externalTrafficPolicy"], "Local")
+        services = objects(rendered, "Service")
+        public, inside = (services[name]["spec"] for name in ("app-public", "app"))
+        self.assertEqual(public["type"], "LoadBalancer")
+        self.assertEqual(public["externalTrafficPolicy"], "Local")
+        self.assertEqual([443], [port["port"] for port in public["ports"]])
+        self.assertNotIn("type", inside)
+        self.assertEqual({443, 9145}, {port["port"] for port in inside["ports"]})
+        self.assertEqual(public["selector"], inside["selector"])
         opened = objects(rendered, "NetworkPolicy")["opens-app"]["spec"]["ingress"]
         self.assertEqual(opened, [{"ports": [{"port": 443, "protocol": "TCP"}]}])
         self.assertIn("app", objects(rendered, "DaemonSet"))
@@ -646,6 +733,13 @@ class TestNetwork(unittest.TestCase):
         self.assertEqual(
             strategy["rollingUpdate"], {"maxSurge": 1, "maxUnavailable": 0}
         )
+
+    def test_the_old_entry_point_answers_until_no_visitor_is_sent_to_it(self):
+        rendered = build({"app": service(deploy={"mode": "global"})}, role=ENTRY)
+        pod = objects(rendered, "DaemonSet")["app"]["spec"]["template"]["spec"]
+        pause = pod["containers"][0]["lifecycle"]["preStop"]["sleep"]["seconds"]
+        self.assertGreater(pause, 0)
+        self.assertLess(pause, pod.get("terminationGracePeriodSeconds", 30))
 
     def test_a_port_of_one_address_never_opens_to_everyone(self):
         for address in ("10.0.0.1", "[2001:db8::1]"):
@@ -663,7 +757,7 @@ class TestNetwork(unittest.TestCase):
         for order in (ports, ports[::-1]):
             with self.subTest(order):
                 rendered = build({"app": service(ports=order)}, role=ENTRY)
-                spec = objects(rendered, "Service")["app"]["spec"]
+                spec = objects(rendered, "Service")["app-public"]["spec"]
                 self.assertEqual(spec["type"], "LoadBalancer")
 
     def test_a_public_port_keeps_its_number(self):
@@ -677,6 +771,10 @@ class TestNetwork(unittest.TestCase):
                 REPLICATED,
                 volumes={"data": None},
             )
+
+    def test_a_service_without_a_public_port_is_not_reached_from_outside(self):
+        rendered = build({"app": service(expose=["8080"])}, role=ENTRY)
+        self.assertEqual({"app"}, set(objects(rendered, "Service")))
 
     def test_a_service_without_a_port_still_resolves(self):
         rendered = build({"app": service()})

@@ -47,7 +47,7 @@ from pathlib import Path
 
 from utils.ansible_log import LOG_PREFIX_RE
 from utils.cache.yaml import load_yaml_any
-from utils.modes import COMPOSE, KUBERNETES, STACK_MODES, SWARM
+from utils.modes import COMPOSE, MARKER_GROUPS, STACK_MODES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
@@ -74,19 +74,13 @@ def categories_of(role_id: str) -> set[str]:
     return out
 
 
-_MARKER_ROLES = {
-    SWARM: frozenset({"svc-swarm-node", "svc-swarm-manager"}),
-    KUBERNETES: frozenset({"svc-k3s-member", "svc-k3s-server", "svc-k8s-api"}),
-}
-
-
 def _deploy_mode(deployed_role_ids: list[str]) -> str:
     """Deploy mode inferred from the role set.
 
     ``DEPLOYMENT_MODE`` is out of scope post-deploy, but a cluster deploy
     always pulls in the infra roles of its mode and compose never does.
     """
-    for mode, markers in _MARKER_ROLES.items():
+    for mode, markers in MARKER_GROUPS.items():
         if markers.intersection(deployed_role_ids):
             return mode
     return COMPOSE

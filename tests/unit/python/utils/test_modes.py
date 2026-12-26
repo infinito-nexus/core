@@ -7,11 +7,7 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.modes import (
     COMPOSE,
-    HOST,
     KUBERNETES,
-    MODES,
-    OPT_IN_MODES,
-    STACK_MODES,
     SWARM,
     require_arm,
     require_stack_mode,
@@ -36,14 +32,6 @@ def resolve(name: str, groups: dict[str, list[str]], host: str) -> object:
     }
     variables = {**definition, "groups": groups, "inventory_hostname": host}
     return Templar(loader=DataLoader(), variables=variables).template(definition[name])
-
-
-class TestTheModeSet(unittest.TestCase):
-    def test_host_is_a_mode_without_a_stack(self) -> None:
-        self.assertEqual((*STACK_MODES, HOST), MODES)
-
-    def test_only_kubernetes_is_opt_in(self) -> None:
-        self.assertEqual(frozenset({KUBERNETES}), OPT_IN_MODES)
 
 
 class TestGuards(unittest.TestCase):

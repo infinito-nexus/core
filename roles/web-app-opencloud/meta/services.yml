@@ -58,6 +58,8 @@ opencloud:
   mem_reservation: 1g
   mem_limit: 4g
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
   ports:
     local:
       http: 8071

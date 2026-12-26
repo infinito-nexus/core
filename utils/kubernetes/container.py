@@ -10,10 +10,12 @@ from typing import Any
 from utils.kubernetes.content import Content
 from utils.kubernetes.model import (
     Reach,
+    Rights,
     is_every_address,
     is_loopback,
     seconds,
 )
+from utils.kubernetes.rights import where
 from utils.sizes import docker_to_bytes
 
 _PUBLIC_PORT = "{} is open on every address; only the edge publishes ports"
@@ -114,7 +116,7 @@ class Container(Content):
         }
         first = max(1, math.ceil(seconds(check.get("start_interval") or period)))
         patience = seconds(check.get("start_period") or 0) + retries * period
-        result = {
+        return {
             "startupProbe": {
                 **probe,
                 "periodSeconds": first,
@@ -122,9 +124,6 @@ class Container(Content):
             },
             "readinessProbe": {**probe, "failureThreshold": max(1, retries)},
         }
-        if name in self.context.liveness:
-            result["livenessProbe"] = {**probe, "failureThreshold": max(1, retries)}
-        return result
 
     def user(self, name: str, value: Any) -> dict[str, int]:
         uid, _, gid = str(value).partition(":")
@@ -143,41 +142,94 @@ class Container(Content):
 
         Returns:
             The group that may write to the service's volumes, ``None`` for a
-            service that names no user or runs as root.
+            service that runs as root.
         """
-        if service.get("user") in (None, ""):
-            return None
-        account = self.user(name, service["user"])
+        account = self.account(name, service)
         if account["runAsUser"] == 0:
             return None
         return account.get("runAsGroup") or account["runAsUser"]
 
+    def rights(self, name: str) -> Rights:
+        return self.context.rights.get(name) or Rights()
+
+    def account(self, name: str, service: Mapping[str, Any]) -> dict[str, int]:
+        """
+        Args:
+            name: the Compose service.
+            service: its definition.
+
+        Returns:
+            The user and group its containers run as. The number in role meta
+            stands for a service that names none in its Compose file, or root.
+
+        Raises:
+            RenderError: neither place names a number other than 0 and the
+                service has no exception, or both places name one.
+        """
+        asked, rights = service.get("user"), self.rights(name)
+        named = {} if asked in (None, "") else self.user(name, asked)
+        file = where(self.role)
+        if rights.user is not None:
+            if named.get("runAsUser"):
+                raise self.fail(
+                    name,
+                    "user",
+                    f"the compose file names {asked!r} and rights.user in {file} "
+                    f"names {rights.user!r}; keep one of them",
+                )
+            named = self.user(name, rights.user)
+        if rights.reason is not None:
+            if named.get("runAsUser"):
+                raise self.fail(
+                    name,
+                    "user",
+                    f"it runs as {named['runAsUser']}, so rights.exception in "
+                    f"{file} has no use; remove it",
+                )
+            return named or {"runAsUser": 0}
+        if not named.get("runAsUser"):
+            raise self.fail(
+                name,
+                "user",
+                f"no pod runs as root; write the number of its user into {file}, "
+                f'below {name}: rights: {{user: "1000:1000"}}',
+            )
+        return named
+
     def security(self, name: str, service: Mapping[str, Any]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        capabilities = {
-            verb: [str(item).upper().removeprefix("CAP_") for item in service[key]]
-            for verb, key in (("add", "cap_add"), ("drop", "cap_drop"))
-            if service.get(key)
+        account = self.account(name, service)
+        result: dict[str, Any] = {
+            "allowPrivilegeEscalation": False,
+            "capabilities": {"drop": ["ALL"]},
+            "readOnlyRootFilesystem": True,
+            "runAsNonRoot": account["runAsUser"] != 0,
+            **account,
         }
-        beyond = sorted(set(capabilities.get("add", ())) - _BASELINE_CAPABILITIES)
+        added = {
+            str(item).upper().removeprefix("CAP_")
+            for item in service.get("cap_add") or ()
+        }
+        beyond = sorted(added - _BASELINE_CAPABILITIES)
         if beyond:
-            raise self.fail(name, "cap_add", f"{beyond[0]} needs a declared exception")
-        if capabilities:
-            result["capabilities"] = capabilities
-        if service.get("read_only"):
-            result["readOnlyRootFilesystem"] = True
-        if service.get("user") not in (None, ""):
-            result.update(self.user(name, service["user"]))
+            raise self.fail(name, "cap_add", f"{beyond[0]} has no exception")
+        if added and account["runAsUser"] != 0:
+            raise self.fail(
+                name,
+                "cap_add",
+                f"{min(added)} does nothing for the user {account['runAsUser']}; "
+                "leave it out under Kubernetes",
+            )
+        if added:
+            result["capabilities"]["add"] = sorted(added)
         for option in service.get("security_opt") or []:
             key, _, value = str(option).replace("=", ":", 1).partition(":")
             if key == "no-new-privileges" and value in ("", "true"):
-                result["allowPrivilegeEscalation"] = False
-            elif key in ("seccomp", "apparmor") and value == "unconfined":
+                continue
+            if key in ("seccomp", "apparmor") and value == "unconfined":
                 raise self.fail(
                     name, "security_opt", f"{option} needs a declared exception"
                 )
-            else:
-                raise self.fail(name, "security_opt", f"{option!r} has no translation")
+            raise self.fail(name, "security_opt", f"{option!r} has no translation")
         return result
 
     @staticmethod

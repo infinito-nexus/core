@@ -98,6 +98,19 @@ class TestSmtpHostLookup(unittest.TestCase):
         lm._loader = None
         self.assertEqual(lm.run([_email()], variables=vars_)[0], "127.0.0.1")
 
+    def test_kubernetes_keeps_the_configured_relay(self):
+        vars_ = {"DOCKER_IN_CONTAINER": False, "DEPLOYMENT_MODE": "kubernetes"}
+        self.assertEqual(self._resolve(vars_), RELAY)
+
+    def test_kubernetes_rig_stops_and_names_the_way_out(self):
+        vars_ = {
+            "DOCKER_IN_CONTAINER": True,
+            "DEPLOYMENT_MODE": "kubernetes",
+            "groups": {"svc-swarm-manager": [MANAGER]},
+        }
+        with self.assertRaisesRegex(AnsibleError, "compose or swarm"):
+            self._resolve(vars_)
+
     def test_swarm_node_uses_loopback(self):
         vars_ = {
             "DOCKER_IN_CONTAINER": True,

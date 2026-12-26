@@ -20,14 +20,7 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
-      {% if GRAFANA_PROMETHEUS_ENABLED | bool %}
-      {{ GRAFANA_PROMETHEUS_NETWORK }}:
-      {% endif %}
 
   {% endfor %}
 {{ lookup('compose_volumes') }}
 {{ lookup('compose_networks') }}
-  {% if GRAFANA_PROMETHEUS_ENABLED | bool %}
-  {{ GRAFANA_PROMETHEUS_NETWORK }}:
-    external: true
-  {% endif %}

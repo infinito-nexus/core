@@ -57,6 +57,31 @@ Refinements:
 
 `STACK_HOST` is the host of `svc-k8s-api`, or the first control server.
 
+### Rights of a pod
+
+No pod runs as root without a written exception.
+The backend drops every capability, forbids a rise of rights and mounts the root file system read-only.
+What it cannot know stands in the role's `meta/services.yml`, below the service:
+
+```yaml
+<service>:
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
+```
+
+| Key | Meaning |
+| --- | ------- |
+| `user` | The numbers of user and group. Leave it out where the compose file already names a `user` other than root. |
+| `writable` | Folders of the image the service writes to. Each one starts empty with every pod, and hides what the image holds there. Use a volume for data that has to stay. |
+| `exception.reason` | Why the service cannot run without root. Only the owner of the project allows an exception. |
+
+Compose and Swarm do not read `user`, `writable` and `exception`.
+A database, Redis, object store or login proxy that comes into a role from the shared template takes `user` and `writable` from the role that provides it.
+An exception gives the namespace the level `baseline` and an admission policy that lets only this service run as root.
+A service may still use a port below 1024, and it can read the files the deploy wrote.
+
 ## Manager identification
 
 Among the hosts in `svc-swarm-node`, the managers are identified
@@ -128,7 +153,7 @@ deployments with alternative segmentation.
 
 Under Kubernetes every role runs in a namespace of its own, and a network that a role shares becomes network policies.
 The entries of `meta/networks.yml` that name `swarm` apply to Kubernetes too.
-A role that nobody uses is closed; a consumer reaches only the services on the shared network, and only on the ports they declare.
+A role that nobody uses is closed; a consumer reaches only the services on the shared network, and only on the ports they declare. A port with `x-caller` is open to the one role it names.
 An app reaches the internet, but not the servers of the cluster.
 A network that a compose template names by hand has no provider to derive a policy from: when it separates services or carries settings of its own, the deploy stops and names it.
 

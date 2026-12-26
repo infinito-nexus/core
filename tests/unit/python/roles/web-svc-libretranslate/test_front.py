@@ -90,7 +90,9 @@ def _front() -> dict:
 
 def _nginx(front: dict) -> str:
     env = _environment()
-    env.globals["lookup"] = lambda name, role, path: _config(role, path)
+    env.globals["lookup"] = lambda name, role, term: (
+        term if name == "container_host" else _config(role, term)
+    )
     raw = load_yaml_str(front["vars"])
     values = {"NETWORK_DOCKER_DNS_NGINX_DIRECTIVE": RESOLVER}
     for name in NGINX_VARS:

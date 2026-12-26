@@ -1,0 +1,21 @@
+---
+- name: "🔨 Build the images of '{{ proof.role }}' a second time, as every deploy does"
+  ansible.builtin.command:
+    argv: [compose, build]
+    chdir: "{{ lookup('container', proof.role, 'directories.instance') }}"
+  environment: "{{ KUBERNETES_BUILD_ENVIRONMENT }}"
+  changed_when: false
+
+- name: "🔁 Apply '{{ proof.role }}' a second time"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/apply.yml') }}"
+  vars:
+    application_id: "{{ proof.role }}"
+    kubernetes_recreate: false
+
+- name: "✅ Assert the second run of '{{ proof.role }}' changed nothing"
+  ansible.builtin.assert:
+    that: _kubernetes_stack is not changed
+    fail_msg: >-
+      The second apply of {{ proof.role }} changed {{ (_kubernetes_stack.changed_objects + _kubernetes_stack.deleted_objects) | join(', ') }},
+      although no file did
+    quiet: true

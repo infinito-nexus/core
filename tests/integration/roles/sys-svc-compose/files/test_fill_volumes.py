@@ -1,10 +1,13 @@
+# covers: roles/sys-svc-compose/files/shell/kubernetes/fill_volumes.sh
+"""The step that gives an empty volume of a pod the files of its image."""
+
 import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from utils.kubernetes.storage import FILL
+from utils.kubernetes.storage import fill_program
 
 
 class TestFill(unittest.TestCase):
@@ -19,14 +22,16 @@ class TestFill(unittest.TestCase):
         (self.image / "deep" / "run.sh").chmod(0o750)
         self.volume.mkdir()
 
-    def fill(self, *pairs, uid="10"):
-        tools = self.root / "bin"
-        tools.mkdir(exist_ok=True)
-        (tools / "id").write_text(f"#!/bin/sh\necho {uid}\n")
-        (tools / "id").chmod(0o755)
+    def fill(self, *pairs):
         return subprocess.run(
-            ["sh", "-c", FILL, "sh", *map(str, pairs or (self.image, self.volume))],
-            env={**os.environ, "PATH": f"{tools}:{os.environ['PATH']}"},
+            [
+                "sh",
+                "-c",
+                fill_program(),
+                "sh",
+                *map(str, pairs or (self.image, self.volume)),
+            ],
+            env={**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}"},
             capture_output=True,
             text=True,
             check=False,
@@ -38,17 +43,16 @@ class TestFill(unittest.TestCase):
         return sorted(str(f.relative_to(folder)) for f in found if f.is_file())
 
     def test_an_empty_volume_gets_the_files_of_the_image(self):
-        for uid in ("0", "10"):
-            for beside in ((), ("lost+found",)):
-                with self.subTest(uid=uid, beside=beside):
-                    volume = self.root / f"volume-{uid}-{len(beside)}"
-                    volume.mkdir()
-                    for name in beside:
-                        (volume / name).mkdir()
-                    done = self.fill(self.image, volume, uid=uid)
-                    self.assertEqual(done.returncode, 0, done.stderr)
-                    self.assertEqual(self.held(volume), [".hidden", "deep/run.sh"])
-                    self.assertTrue(os.access(volume / "deep" / "run.sh", os.X_OK))
+        for beside in ((), ("lost+found",)):
+            with self.subTest(beside=beside):
+                volume = self.root / f"volume-{len(beside)}"
+                volume.mkdir()
+                for name in beside:
+                    (volume / name).mkdir()
+                done = self.fill(self.image, volume)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(self.held(volume), [".hidden", "deep/run.sh"])
+                self.assertTrue(os.access(volume / "deep" / "run.sh", os.X_OK))
 
     def test_a_volume_in_use_is_left_alone(self):
         (self.volume / "own").write_text("kept")

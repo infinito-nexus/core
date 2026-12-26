@@ -13,10 +13,16 @@
   package_install: # nocheck: package-install only hosts with Let's Encrypt certificates run this role
     id: certbot-nginx
 
+- include_tasks: 01_kubernetes.yml
+  when:
+    - IS_KUBERNETES_MODE
+    - IS_STACK_HOST | bool
+
 - include_role:
     name: sys-service
+  when: not IS_KUBERNETES_MODE or IS_STACK_HOST | bool
   vars:
-    system_service_copy_files: false
+    system_service_copy_files: "{{ IS_KUBERNETES_MODE }}"
     system_service_on_calendar: "{{ SYS_SCHEDULE_MAINTANANCE_LETSENCRYPT_RENEW }}"
     system_service_timer_enabled: true
     system_service_timer_persistent: true

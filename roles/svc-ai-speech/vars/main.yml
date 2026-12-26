@@ -15,7 +15,11 @@ SPEECH_INFERENCE_PATH: "{{ lookup('config', application_id, 'services.speech.api
 SPEECH_RECORDS: "{{ lookup('cache_artefacts', application_id) }}"
 SPEECH_ARTEFACTS: "{{ SPEECH_RECORDS.values() | list }}"
 SPEECH_MODEL_FILE: "{{ [AI_MODELS_STORE_PATH, SPEECH_RECORDS[lookup('config', application_id, 'services.speech.artefact')].tree] | path_join }}"
-SPEECH_STORE_MOUNTS: "{{ [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] }}"
+SPEECH_SEED_DIR: "{{ [lookup('container', application_id, 'directories.volumes'), 'speech-models'] | path_join }}"
+SPEECH_STORE_MOUNTS: >-
+  {{ ['speech_models:' ~ AI_MODELS_STORE_PATH ~ ':ro', SPEECH_SEED_DIR ~ ':' ~ AI_MODELS_STORE_PATH ~ '.seed:ro']
+     if IS_KUBERNETES_MODE else [AI_MODELS_STORE_PATH ~ ':' ~ AI_MODELS_STORE_PATH ~ ':ro'] }}
+SPEECH_MODEL_VOLUMES: "{{ {'speech_models': {}, 'piper_models': {}} if IS_KUBERNETES_MODE else {} }}"
 
 PIPER_SERVICE: "piper"
 PIPER_CONTAINER: "{{ lookup('config', application_id, 'services.piper.name') }}"
@@ -31,6 +35,14 @@ PIPER_TIMEOUT: "{{ lookup('config', application_id, 'services.piper.request_time
 PIPER_INFERENCE_PATH: "{{ lookup('config', application_id, 'services.piper.api_path') }}/audio/speech"
 PIPER_VOICE_FILE: "{{ [AI_MODELS_STORE_PATH, SPEECH_RECORDS[lookup('config', application_id, 'services.piper.artefact')].tree] | path_join }}"
 PIPER_VOICE_CONFIG_FILE: "{{ PIPER_VOICE_FILE ~ '.json' }}"
+PIPER_SEED_DIR: "{{ [lookup('container', application_id, 'directories.volumes'), 'piper-models'] | path_join }}"
+PIPER_STORE_MOUNTS: >-
+  {{ ['piper_models:' ~ AI_MODELS_STORE_PATH ~ ':ro', PIPER_SEED_DIR ~ ':' ~ AI_MODELS_STORE_PATH ~ '.seed:ro']
+     if IS_KUBERNETES_MODE else SPEECH_STORE_MOUNTS }}
+SPEECH_SEEDS: >-
+  {{ {SPEECH_SEED_DIR: [SPEECH_RECORDS[lookup('config', application_id, 'services.speech.artefact')]],
+      PIPER_SEED_DIR: [SPEECH_RECORDS[lookup('config', application_id, 'services.piper.artefact')],
+                       SPEECH_RECORDS[lookup('config', application_id, 'services.piper.artefact') ~ '.json']]} }}
 PIPER_BUILD_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 PIPER_CACHE_CA_FILE: /opt/package-frontend-ca.crt
 PIPER_CACHE_CA_INSTALLER: roles/svc-cache-package/files/shell/ca.sh

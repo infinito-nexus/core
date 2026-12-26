@@ -46,7 +46,7 @@ def _pull_log(image: str, layer_status: int) -> list[str]:
 
 class _Cache:
     """Args:
-        root: the storage root of one vendor cache.
+    root: the storage root of one vendor cache.
     """
 
     def __init__(self, root: Path) -> None:

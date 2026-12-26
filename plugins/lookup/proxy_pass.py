@@ -3,12 +3,7 @@
 
 ``stream=True`` emits the directive of an nginx ``stream`` server through
 :func:`render_stream_proxy_pass` instead; ``tail`` belongs to HTTP and is
-refused there.
-
-Trip-wire: a role's ``compose_mode_force`` stays in scope while its vhost
-renders locations of other apps (the ``/logout`` location of web-svc-logout),
-so the override applies only when the term names the scope's own
-``application_id``."""
+refused there."""
 
 from __future__ import annotations
 
@@ -20,6 +15,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
+from utils.networks.kubernetes import cluster_domain
 from utils.networks.proxy import (
     render_proxy_pass,
     render_stream_proxy_pass,
@@ -27,6 +23,7 @@ from utils.networks.proxy import (
     resolve_upstream_scheme,
 )
 from utils.roles.applications.config import get as get_app_conf
+from utils.roles.pod import forced_mode
 from utils.templating.ansible import _trust_as_template
 
 
@@ -72,18 +69,8 @@ class LookupModule(LookupBase):
                 raw_mode = templar.template(raw_mode)
         real_deployment_mode = str(raw_mode).strip()
 
-        mode_force = vars_.get("compose_mode_force", "")
-        scope_application_id = vars_.get("application_id", "")
-        if templar is not None:
-            with contextlib.suppress(Exception):
-                mode_force = templar.template(mode_force)
-            with contextlib.suppress(Exception):
-                scope_application_id = templar.template(scope_application_id)
-        scope_application_id = _as_str(scope_application_id)
-        if scope_application_id and scope_application_id != application_id:
-            mode_force = ""
         deployment_mode = require_arm(
-            _as_str(mode_force) or real_deployment_mode,
+            forced_mode(vars_, templar, application_id) or real_deployment_mode,
             (COMPOSE, SWARM, KUBERNETES),
             "proxy_pass",
         )
@@ -127,6 +114,7 @@ class LookupModule(LookupBase):
                 local_port=_as_str(kwargs.get("local_port")),
                 internal_port=_as_str(kwargs.get("internal_port")),
                 host_gateway=host_gateway,
+                cluster_domain=cluster_domain(templar, vars_, deployment_mode),
             )
             if stream:
                 return [
