@@ -146,7 +146,10 @@ The implementation MUST keep a clean abstraction line between the render backend
   - the admin account session continues to authenticate after a fresh login.
   - **End-to-end validated in CI on 2026-06-02:** `test-deploy-swarm-nfs.yml` (3-node DinD + NFS server) reaches all 17 steps green; `15_assert_state.sh` confirms `replicas: 1/1` after drain, the pre-drain marker on the NFS-backed `mediawiki_images` volume is readable from the new node, and MediaWiki HTTP responds inside the rescheduled container. See run logs at `/tmp/act-swarm-nfs-110.log`.
 - [ ] After the reschedule, openresty's `sys-front-inj-*` pipeline MUST continue to inject correctly into MediaWiki's HTML response. Specifically: with Matomo injection enabled, a `curl` of a wiki page after the reschedule MUST still contain the Matomo `<script>` snippet inside `<head>` (proves that body_filter.lua, upstream resolution to the rescheduled container via swarm-internal DNS, and CSP-meta stripping all still work).
+  - **Check, no run yet:** [`08_assert_proxy_page.sh`](../../scripts/tests/deploy/swarm/routine/08_assert_proxy_page.sh) asks the proxy for a wiki page once per replica after the drain and fails unless each answer holds the script with a site id inside `<head>`. It runs when the round deployed last is MediaWiki with Matomo, variant 0 or 4, and prints a `SKIP: proxy page check` line otherwise. The box closes with the link to a run that prints `==> proxy page check passed`.
 - [ ] Removing the host from `svc-swarm-node` MUST restore the Compose deployment of MediaWiki without manual cleanup of stale volume metadata.
+  - **Where it stops:** no role takes a host out of the cluster, so the overlay networks stay. The first role that creates its network in Compose mode then fails in [`create/bridge.yml`](../../roles/sys-svc-compose/tasks/utils/network/create/bridge.yml): `Network 'mariadb' exists with driver 'overlay' but 'bridge' is required.` In variant 2 that role is `svc-db-mariadb`.
+  - **Not the cause:** the volume metadata. After `docker swarm leave --force` the same task creates the bridge network, and Compose takes the old `mediawiki_images` volume over with a warning only. All of this was seen with the network tasks alone on a one-node Swarm, not in a full deploy.
 
 ### CI: pilot validation workflow
 
@@ -164,7 +167,8 @@ The implementation MUST keep a clean abstraction line between the render backend
 
 ### Tests & Documentation
 
-- [ ] `make test` passes with all new roles, schema entries, and lint additions in place.
+- [x] `make test` passes with all new roles, schema entries, and lint additions in place.
+  - **Run on main:** CI runs the four targets of `make test` in three jobs, all green on `33be668b`: [unit](https://github.com/infinito-nexus/core/actions/runs/51507296106/job/159193330623), [integration](https://github.com/infinito-nexus/core/actions/runs/51507296106/job/159193330606), [lint and external](https://github.com/infinito-nexus/core/actions/runs/51507296106/job/159193330733).
 - [x] Each new role ships a `README.md` documenting deployment, the swarm/nfs interaction, the configuration surface, and the failure modes (e.g. swarm-without-nfs node pinning).
 - [x] A docs page under [docs/contributing/design/](../contributing/design/) documents the deployment-mode abstraction, the group-membership trigger, and the planned trajectory toward Kubernetes:
 
@@ -173,7 +177,8 @@ The implementation MUST keep a clean abstraction line between the render backend
   ```
 
 - [x] The existing backup documentation gains an NFS section covering: snapshot semantics on the NFS server, restore procedure, and interaction with the existing `svc-bkp-*` roles.
-- [ ] An end-to-end backup verification is part of the pilot: a backup run against MediaWiki in Swarm mode MUST produce a readable backup archive of the NFS-backed `images/` volume. [svc-bkp-nfs-2-local](../../roles/svc-bkp-nfs-2-local/) on the NFS server is the accepted backup path for NFS-backed volumes, which [svc-bkp-volume-2-local](../../roles/svc-bkp-volume-2-local/) excludes; the DR drill in [`routine/backup/base.sh`](../../scripts/tests/deploy/swarm/routine/backup/base.sh) triggers both units and locates the generation holding the seeded marker. Any divergence found during the pilot MUST be fixed inside this requirement, not deferred.
+- [x] An end-to-end backup verification is part of the pilot: a backup run against MediaWiki in Swarm mode MUST produce a readable backup archive of the NFS-backed `images/` volume. [svc-bkp-nfs-2-local](../../roles/svc-bkp-nfs-2-local/) on the NFS server is the accepted backup path for NFS-backed volumes, which [svc-bkp-volume-2-local](../../roles/svc-bkp-volume-2-local/) excludes; the DR drill in [`routine/backup/base.sh`](../../scripts/tests/deploy/swarm/routine/backup/base.sh) triggers both units and locates the generation holding the seeded marker. Any divergence found during the pilot MUST be fixed inside this requirement, not deferred.
+  - **Run on main:** [variant 0 on 2026-12-23](https://github.com/infinito-nexus/core/actions/runs/51315719216/job/158567904615) found the marker in the backup of `mediawiki_images`, wiped the live volume, recovered it and printed `==> DR drill PASSED` at 16:17:59 UTC.
 - [ ] This requirement is cross-linked from the implementing PR, and the implementing PR is cross-linked back here per [requirements.md](../contributing/requirements.md). Implementing PR: [#296](https://github.com/infinito-nexus/core/pull/296).
 
 ## Future Extensions

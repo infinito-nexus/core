@@ -53,6 +53,8 @@ The native `root` account signs in with the **first 50 characters** of the platf
 
 The root password never enters the container environment. PeerTube's installer prints the initial root password to its log on first start, so `PT_INITIAL_ROOT_PASSWORD` stays unset: PeerTube logs a random password nobody uses, and [03_admin.yml](./tasks/03_admin.yml) replaces it right after through `npm run reset-password`, which reads the real password from stdin.
 
+PeerTube needs no `ulimits` in the compose file. Node.js raises its own soft limit for open files to the hard limit when it starts, and the programs it starts, such as ffmpeg, inherit the raised value. `services.peertube.pids_limit` in [services.yml](./meta/services.yml) caps the processes and threads of the container.
+
 See [Upgrade.md](./Upgrade.md) for guidance on upgrading your PeerTube deployment.
 
 ## Biber coverage
