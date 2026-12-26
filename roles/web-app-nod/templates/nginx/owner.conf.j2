@@ -1,0 +1,6 @@
+access_by_lua_block {
+  if ngx.var.authrequest_username ~= {{ NOD_OWNER_USERNAME | to_json(ensure_ascii=False) }} then
+    return ngx.exit(ngx.HTTP_FORBIDDEN)
+  end
+  ngx.req.set_header("Authorization", {{ ('Bearer ' ~ NOD_ACCESS_TOKEN) | to_json }})
+}

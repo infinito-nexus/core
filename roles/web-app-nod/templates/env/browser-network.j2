@@ -1,0 +1,4 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
+NOD_HOST_ADDRESSES={{ NOD_HOST_ADDRESSES | join(',') }}
+XTABLES_LOCKFILE=/tmp/xtables.lock
