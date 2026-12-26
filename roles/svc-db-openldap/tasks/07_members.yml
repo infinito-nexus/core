@@ -1,0 +1,12 @@
+---
+- name: 👥 Put every user entry this run created into the role groups that existed before
+  ldap_entries:
+    server_uri: "{{ OPENLDAP_SERVER_URI }}"
+    bind_dn: "{{ OPENLDAP_BIND_DN }}"
+    bind_pw: "{{ OPENLDAP_BIND_PW }}"
+    state: present
+    entries: >-
+      {{ lookup('applications')
+         | ldap_created_member_entries(OPENLDAP_USERS, LDAP, group_names,
+                                       openldap_users_created.changed_dns) }}
+  throttle: 1

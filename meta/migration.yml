@@ -1,0 +1,46 @@
+---
+# Release tags whose own deploy fails in migration pass 1, so the baseline
+# resolution skips them. Merged with the same-named file in every role's
+# meta folder, whose entries carry no scope.
+#
+# broken: list of entries, each carrying
+#   tag     the release tag (vX.Y.Z) whose own deploy fails
+#   scope   `all`, or the role ids whose migration rows skip the tag
+#   task    the failing task, as the deploy log names it
+#   reason  why the tag is skipped, with the evidence
+broken:
+  - tag: v17.0.0
+    scope:
+      - web-svc-api
+      - web-app-gitea
+      - web-app-mattermost
+      - web-app-nextcloud
+      - web-app-opencloud
+      - web-app-openproject
+    task: "🛑 Fail on vhosts OpenResty still does not serve"
+    reason: >-
+      OpenResty never served the vhosts in pass 1 on arch (CI run 49139969527:
+      six rows across compose and swarm). The same tag passed pass 1 on
+      every other distro, so only roles with a failed row are listed rather
+      than all.
+  - tag: v17.0.0
+    scope:
+      - web-app-erpnext
+    task: "svc-db-redis : ✅ REDIS | Assert no consumer still presents a retired password"
+    reason: >-
+      The baseline deploy of ERPNext failed in its redis dependency (CI run
+      49139969527); other redis consumers passed pass 1 on the same tag.
+  - tag: v17.0.0
+    scope:
+      - web-app-joomla
+    task: "web-app-joomla : 🚿 flush docker service"
+    reason: >-
+      The baseline deploy of Joomla failed flushing its own service (CI run
+      49139969527).
+  - tag: v16.2.0
+    scope:
+      - web-app-zammad
+    task: "svc-ai-litellm : 🔥 Warm the chat model so the first prompt is not a cold load"
+    reason: >-
+      The baseline deploy of a Zammad row failed warming the LiteLLM chat
+      model it depends on (CI run 49139969527).

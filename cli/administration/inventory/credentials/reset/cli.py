@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from ruamel.yaml.comments import CommentedMap
 
+from cli.administration.inventory.mesh.owned import adopt_host_owned
 from cli.administration.inventory.provision.project import (
     build_env_with_project_root,
     detect_project_root,
@@ -153,19 +154,14 @@ def _mirror_host_vars(
     for candidate in sorted(host_vars_dir.glob("*.yml")):
         if candidate == source:
             continue
-        preserved = (
-            {path: _subtree(load_document(candidate), path) for path in keep}
-            if keep and candidate.exists()
-            else {}
-        )
-        preserved = {path: node for path, node in preserved.items() if node is not None}
-        if preserved:
-            document = load_document(source)
-            for path, node in preserved.items():
+        destination = load_document(candidate)
+        document = load_document(source)
+        for path in keep:
+            node = _subtree(destination, path)
+            if node is not None:
                 _restore(document, path, node)
-            dump_document(candidate, document)
-        else:
-            shutil.copyfile(source, candidate)
+        adopt_host_owned(document, destination)
+        dump_document(candidate, document)
         mirrored.append(candidate.stem)
     return mirrored
 

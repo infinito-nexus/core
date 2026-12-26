@@ -62,9 +62,34 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
         self.assertEqual(
             result,
             [
-                [
-                    "network 'matomo' holds 192.168.40.0/24, but web-app-matomo declares 192.168.31.0/24"
-                ]
+                {
+                    "errors": [
+                        "network 'matomo' holds 192.168.40.0/24, but web-app-matomo declares 192.168.31.0/24"
+                    ],
+                    "recreatable": [],
+                }
+            ],
+        )
+
+    def test_a_drifted_local_network_is_recreated_instead_of_reported(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Scope": "local",
+                "Labels": {"com.docker.compose.project": "matomo"},
+                "IPAM": {"Config": [{"Subnet": "192.168.40.0/24"}]},
+            }
+        )
+        result, _closure = self._run([probe, ["web-app-matomo"]])
+        self.assertEqual(
+            result,
+            [
+                {
+                    "errors": [],
+                    "recreatable": [
+                        {"name": "matomo", "owners": ["matomo", "web-app-matomo"]}
+                    ],
+                }
             ],
         )
 
@@ -72,12 +97,13 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
         probe = self._probe(
             {
                 "Name": "matomo",
+                "Scope": "local",
                 "Labels": {"com.docker.compose.project": "matomo"},
                 "IPAM": {"Config": [{"Subnet": "192.168.31.0/24"}]},
             }
         )
         result, _closure = self._run([probe, ["web-app-matomo"]])
-        self.assertEqual(result, [[]])
+        self.assertEqual(result, [{"errors": [], "recreatable": []}])
 
     def test_the_host_groups_seed_the_closure(self):
         _result, closure = self._run([self._probe(), ["web-app-matomo", "servers"]])

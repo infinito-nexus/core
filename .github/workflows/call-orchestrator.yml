@@ -102,6 +102,11 @@ on:
         required: false
         type: string
         default: "auto"
+      migration:
+        description: "🪜 Migration axis of the deploy matrix: 'auto' rotates it over the rows whose role has a baseline release, 'enabled' migrates every such row, 'latest' every row from the newest release, 'disabled' none."
+        required: false
+        type: string
+        default: "auto"
       meshes:
         description: "WireGuard layout a meshed swarm row deploys, e.g. an inventories/examples/*/wireguard.yml. Empty: INFINITO_SWARM_MESHES from default.env."
         required: false
@@ -134,6 +139,7 @@ jobs:
       mode: ${{ inputs.mode }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       distros: ${{ inputs.distros }}
       filesystem: ${{ inputs.filesystem }}
       architectures: ${{ inputs.architectures }}
@@ -246,6 +252,7 @@ jobs:
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
       custom_roles: ${{ inputs.custom_roles }}
@@ -312,6 +319,7 @@ jobs:
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
       custom_roles: ${{ inputs.custom_roles }}
@@ -362,6 +370,7 @@ jobs:
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
       custom_roles: ${{ inputs.custom_roles }}
@@ -414,6 +423,7 @@ jobs:
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
       custom_roles: ${{ inputs.custom_roles }}

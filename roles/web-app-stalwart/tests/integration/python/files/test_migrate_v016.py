@@ -14,6 +14,7 @@ ROLE_FILES = PROJECT_ROOT / "roles" / "web-app-stalwart" / "files"
 SCRIPT = ROLE_FILES / "shell" / "migrate_v016.sh"
 ROLE_TEST = ROLE_FILES.parent / "tests" / "e2e" / "cli" / "verify" / "tool.sh"
 IMAGE = "stalwartlabs/stalwart-migrate:1.2.0"
+SOURCE_IMAGE = "mirror.example/stalwartlabs/stalwart:v0.16"
 TARGET_VERSION = "v1.3.2"
 BANNER = "Migrate a Stalwart v0.15 or v0.16 deployment to v1"
 HELP_BELOW_THE_BANNER = """
@@ -110,6 +111,7 @@ def run_phase(
         shutil.copy(SCRIPT, script)
         values = {
             "IMAGE": IMAGE,
+            "SOURCE_IMAGE": SOURCE_IMAGE,
             "TARGET_VERSION": TARGET_VERSION,
             "NETWORK": "stalwart_net",
             "PG_ADMIN": "postgres",
@@ -173,6 +175,14 @@ def run_role_test(
 
 def position(calls: list[str], fragment: str) -> int:
     return next(index for index, call in enumerate(calls) if fragment in call)
+
+
+class TestTheUpgradePullsTheDeclaredServerImage(unittest.TestCase):
+    def test_the_tag_comes_from_the_role_and_not_from_the_running_image(self) -> None:
+        done, calls = run_phase("upgrade", BANNER, final_rc=0, report_rc=0)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        pulled = [call for call in calls if call.startswith("pull ")]
+        self.assertEqual(pulled, [f"pull -q {SOURCE_IMAGE}"])
 
 
 class TestAFailedFinalRunShowsWhyAndSwapsNothing(unittest.TestCase):

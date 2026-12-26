@@ -352,7 +352,7 @@ A deploy whose store guard finds a 0.16 store migrates it on its own ([`tasks/st
 | Phase | Steps below |
 |---|---|
 | `tool` | the `--help` banner of the `stalwart_migrate` image must name `v0.16` as a source and the major version the role deploys as the target; `upgrade` and `check` start with this phase |
-| `upgrade` | 1: pulls the floating tag `v0.16`, the last 0.16 release, and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
+| `upgrade` | 1: pulls the `stalwart_v016` image, the floating tag `v0.16` of the last 0.16 release, and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
 | `check` | 1: the running Stalwart must be that exact image; plus the guard's own conditions: 0.16 store, no swap yet, no marker |
 | `backup` | 2, the database dump only |
 | `target` | 3 |

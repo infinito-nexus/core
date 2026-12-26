@@ -1,7 +1,11 @@
 # covers: utils/preflight/networks.py
 import unittest
 
-from utils.preflight.networks import ownership_errors
+from utils.preflight.networks import (
+    attached_strangers,
+    ownership_errors,
+    recreatable_networks,
+)
 
 DECLARED = {
     "matomo": [("web-app-matomo", "192.168.31.0/24")],
@@ -15,13 +19,16 @@ SHARED = {
 }
 
 
-def _network(name, *subnets, project=None):
+def _network(name, *subnets, project=None, scope=None):
     labels = {} if project is None else {"com.docker.compose.project": project}
-    return {
+    network = {
         "Name": name,
         "Labels": labels,
         "IPAM": {"Config": [{"Subnet": subnet} for subnet in subnets]},
     }
+    if scope is not None:
+        network["Scope"] = scope
+    return network
 
 
 class TestOwnershipErrors(unittest.TestCase):
@@ -167,6 +174,99 @@ class TestOwnershipErrors(unittest.TestCase):
     def test_an_ipv6_subnet_never_clashes_with_an_ipv4_declaration(self):
         networks = [_network("v6only", "::c0a8:1f00/120")]
         self.assertEqual(ownership_errors(networks, DECLARED), [])
+
+    def test_a_drifted_swarm_network_names_the_stack_to_remove(self):
+        networks = [
+            _network("matomo", "192.168.40.0/24", project="matomo", scope="swarm")
+        ]
+        self.assertEqual(
+            ownership_errors(networks, DECLARED),
+            [
+                (
+                    "network 'matomo' holds 192.168.40.0/24, but web-app-matomo "
+                    "declares 192.168.31.0/24 (a swarm network: 'docker stack rm "
+                    "matomo' removes it with its stack, then the deploy recreates both)"
+                )
+            ],
+        )
+
+
+UPGRADED = {
+    "wazuh": [("web-app-wazuh", "192.168.82.0/24")],
+    "ai-agent-broker": [("svc-ai-agent-broker", "192.168.81.0/24")],
+}
+
+
+class TestRecreatableNetworks(unittest.TestCase):
+    def test_an_own_local_network_left_on_its_old_subnet_is_recreated(self):
+        networks = [
+            _network("wazuh", "192.168.81.0/24", project="wazuh", scope="local")
+        ]
+        self.assertEqual(
+            recreatable_networks(networks, UPGRADED),
+            {"wazuh": ["wazuh", "web-app-wazuh"]},
+        )
+
+    def test_an_unlabelled_own_network_off_its_subnet_is_recreated(self):
+        networks = [_network("wazuh", "192.168.81.0/24", scope="local")]
+        self.assertEqual(list(recreatable_networks(networks, UPGRADED)), ["wazuh"])
+
+    def test_a_network_on_its_declared_subnet_stays(self):
+        networks = [
+            _network("wazuh", "192.168.82.0/24", project="wazuh", scope="local")
+        ]
+        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+
+    def test_a_network_of_another_compose_project_stays(self):
+        networks = [
+            _network("wazuh", "192.168.81.0/24", project="legacy", scope="local")
+        ]
+        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+
+    def test_a_swarm_network_stays(self):
+        networks = [
+            _network("wazuh", "192.168.81.0/24", project="wazuh", scope="swarm")
+        ]
+        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+
+    def test_a_network_no_role_names_stays(self):
+        networks = [_network("legacy", "192.168.81.0/24", scope="local")]
+        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+
+    def test_without_the_recreated_network_its_clash_is_gone_too(self):
+        networks = [
+            _network("wazuh", "192.168.81.0/24", project="wazuh", scope="local")
+        ]
+        self.assertEqual(len(ownership_errors(networks, UPGRADED)), 2)
+        recreated = recreatable_networks(networks, UPGRADED)
+        kept = [network for network in networks if network["Name"] not in recreated]
+        self.assertEqual(ownership_errors(kept, UPGRADED), [])
+
+
+class TestAttachedStrangers(unittest.TestCase):
+    OWNERS = ("wazuh", "web-app-wazuh")
+
+    def test_containers_of_the_owning_projects_pass(self):
+        members = [("wazuh-manager", "wazuh", ""), ("wazuh-old", "web-app-wazuh", "")]
+        self.assertEqual(attached_strangers("wazuh", self.OWNERS, members), [])
+
+    def test_a_swarm_task_and_an_unlabelled_container_are_named(self):
+        members = [("wazuh_manager.1", "", "wazuh"), ("adhoc", "", "")]
+        self.assertEqual(
+            attached_strangers("wazuh", self.OWNERS, members),
+            [
+                (
+                    "network 'wazuh' drifted off its declared subnet, but container "
+                    "'wazuh_manager.1' of stack 'wazuh' is attached to it, so the "
+                    "pre-flight does not recreate the network"
+                ),
+                (
+                    "network 'wazuh' drifted off its declared subnet, but container "
+                    "'adhoc' of no compose project or stack is attached to it, so the "
+                    "pre-flight does not recreate the network"
+                ),
+            ],
+        )
 
 
 if __name__ == "__main__":

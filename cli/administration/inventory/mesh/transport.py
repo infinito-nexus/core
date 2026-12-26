@@ -18,6 +18,15 @@ if TYPE_CHECKING:
 
 SSH_CONNECTION = "ssh"
 
+TRANSPORT_KEYS = (
+    "ansible_host",
+    "ansible_connection",
+    "ansible_user",
+    "ansible_ssh_private_key_file",
+    "ansible_ssh_args",
+    "ansible_ssh_use_tty",
+)
+
 MESH_CONTROL_PERSIST = "600s"
 
 _REPLACED_OPTIONS = ("ControlPersist=", "ControlPath=")
@@ -80,12 +89,16 @@ def switch_to_mesh(
             continue
         path = host_vars_path(host_vars_dir, host)
         document = load_document(path)
-        document["ansible_host"] = address
-        document["ansible_connection"] = SSH_CONNECTION
-        document["ansible_user"] = user
-        document["ansible_ssh_private_key_file"] = private_key_file
-        document["ansible_ssh_args"] = mesh_ssh_args(repo_ssh_args())
-        document["ansible_ssh_use_tty"] = False
+        values = (
+            address,
+            SSH_CONNECTION,
+            user,
+            private_key_file,
+            mesh_ssh_args(repo_ssh_args()),
+            False,
+        )
+        for key, value in zip(TRANSPORT_KEYS, values, strict=True):
+            document[key] = value
         dump_document(path, document)
         switched[host] = address
     return switched
