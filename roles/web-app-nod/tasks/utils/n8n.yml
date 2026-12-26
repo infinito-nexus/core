@@ -13,7 +13,7 @@
     N8N_BASE: "http://{{ DOCKER_REACH_HOST }}:{{ lookup('config', 'web-app-n8n', 'services.n8n.ports.local.http') }}"
     N8N_EMAIL: "{{ lookup('users', NOD_OWNER).email }}"
     N8N_INSTANCE: "{{ NOD_N8N_URL }}"
-    NOD_BASE: "http://{{ DOCKER_REACH_HOST }}:{{ http_port }}"
+    NOD_BASE: "{{ NOD_API_URL }}"
     NOD_HOST: "{{ domain }}"
   register: nod_n8n_connection
   retries: 20
