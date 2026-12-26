@@ -1,0 +1,39 @@
+---
+- name: 📊 Gather the role groups with their members
+  community.general.ldap_search:
+    server_uri: "{{ OPENLDAP_SERVER_URI }}"
+    bind_dn: "{{ OPENLDAP_BIND_DN }}"
+    bind_pw: "{{ OPENLDAP_BIND_PW }}"
+    dn: "{{ LDAP.DN.OU.ROLES }}"
+    scope: onelevel
+    filter: "({{ LDAP.RBAC.MEMBER_ATTRIBUTE }}=*)"
+    attrs:
+      - "{{ LDAP.RBAC.MEMBER_ATTRIBUTE }}"
+  register: openldap_role_groups
+
+- name: 📊 Gather every entry that has a login, of any object class
+  community.general.ldap_search:
+    server_uri: "{{ OPENLDAP_SERVER_URI }}"
+    bind_dn: "{{ OPENLDAP_BIND_DN }}"
+    bind_pw: "{{ OPENLDAP_BIND_PW }}"
+    dn: "{{ LDAP.DN.OU.USERS }}"
+    scope: onelevel
+    filter: "({{ LDAP.USER.ATTRIBUTES.ID }}=*)"
+    attrs:
+      - objectClass
+      - homeDirectory
+  register: openldap_login_entries
+
+- name: 👑 Add the platform administrator to the role groups that lack that account
+  ldap_entries:
+    server_uri: "{{ OPENLDAP_SERVER_URI }}"
+    bind_dn: "{{ OPENLDAP_BIND_DN }}"
+    bind_pw: "{{ OPENLDAP_BIND_PW }}"
+    state: present
+    entries: >-
+      {{ OPENLDAP_ROLE_ENTRIES
+         | openldap_role_member_entries(openldap_role_groups.results + openldap_login_entries.results,
+                                        OPENLDAP_USERS,
+                                        IAM_PLATFORM_ADMIN_USER_KEY,
+                                        LDAP) }}
+  throttle: 1

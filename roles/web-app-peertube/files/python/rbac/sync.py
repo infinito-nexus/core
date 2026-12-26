@@ -30,7 +30,9 @@ Output:
     statement's own snapshot cannot see it. A second statement of
     reconcile-roles.sql then sets ``noWelcomeModal`` on every plugin account
     that holds the Administrator role, printing ``CHANGED <username> setup
-    wizard dismissed``.
+    wizard dismissed``. Ahead of both, a statement there writes a member's
+    changed e-mail to its plugin account while nobody has signed in to it,
+    printing ``CHANGED <username> email``.
 """
 
 import os

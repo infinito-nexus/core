@@ -201,13 +201,22 @@
       delegate_to: "{{ STACK_HOST }}"
   when: OPENLDAP_PROVISION_USERS | bool
 
-- name: "📂 Import LDIF Data (if enabled)"
-  include_tasks: _ldifs_creation.yml
-  loop:
-    - groups
-  loop_control:
-    loop_var: folder
+- name: "📂 Provision the role groups (if enabled)"
   when: OPENLDAP_PROVISION_GROUPS | bool
+  block:
+    - name: "👑 Keep the platform administrator in every role group"
+      include_tasks:
+        file: 07_platform_administrator.yml
+        apply:
+          run_once: true
+          delegate_to: "{{ STACK_HOST }}"
+
+    - name: "📂 Import LDIF Data"
+      include_tasks: _ldifs_creation.yml
+      loop:
+        - groups
+      loop_control:
+        loop_var: folder
 
 - meta: flush_handlers
 

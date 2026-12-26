@@ -18,8 +18,24 @@ Deploy OpenLDAP in a Docker environment with support for TLS-secured communicati
 - **High Performance and Scalability:** Designed to handle large-scale deployments with rapid lookup and authentication response times.
 - **Profile Attributes:** The auxiliary class `infinitoUser` allows the country, phonetic name and time zone attributes that `inetOrgPerson` lacks, so Keycloak can write the full profile back to the directory.
 - **Login-Named Entries:** Every user entry is `uid=<username>`, so it holds one `uid`. On an existing host the next deploy moves the entry of a user whose inventory key differs from its username (the platform administrator) to that DN and repoints its group values; XWiki keeps the profile page it created under the old name.
+- **Platform Administrator Groups:** Every deploy adds the platform administrator to the role groups an older release created without that account, see [Platform Administrator Groups](#platform-administrator-groups).
 - **Socket Node Label:** In swarm every host of this role labels its node `LDAP.SERVER.NODE_LABEL=true` (`ldap-socket`), because only these hosts hold the bind-mount source of the `ldapi` socket that host-side clients such as the RBAC sync timer read. A service declares `node_label: "{{ LDAP.SERVER.NODE_LABEL }}"` in its `meta/services.yml` to run next to the directory, as the `cron` service of [web-app-nextcloud](../web-app-nextcloud/README.md) does. With more than one host of this role, OpenLDAP and such a service can still land on different labelled hosts, and a label stays on a node that leaves the role.
 - **Directory Editor ACL:** Members of the `web-app-lam` and `web-app-phpldapadmin` administrator groups get write access to the data tree, `userPassword` included, so LAM and phpLDAPadmin can set and reset passwords; a changed ACL is applied to an existing directory as well.
+
+## Platform Administrator Groups
+
+The group import only creates groups the directory lacks. Every deploy therefore also adds the platform administrator to each existing role group the inventory grants that account. It adds nobody else and removes nobody, so memberships changed in the Keycloak admin console stay.
+
+- When you remove the platform administrator from a group by hand, the next deploy adds that account again. To take rights from it, remove its role from the inventory and its membership from the group.
+- When you change its username, the old entry keeps its groups. Remove the old entry from them.
+
+The deploy stops before this step and before the group import when the owner of that login is not clear:
+
+| Reason | What to do |
+|---|---|
+| The entry lacks the object classes or the home directory this role writes, and it belongs to another person. | Rename the entry in the directory. Set a new password there, because the deploy wrote the one of the inventory. Remove the entry from every administrator group it must not hold. |
+| The entry lacks them, and it belongs to the platform administrator. | Give the entry the missing object classes and the home directory `/home/<key of the user in the inventory>`. |
+| An existing group lacks the account, and another inventory user has the same username. | Give the platform administrator a username of its own. |
 
 ## User Password Update Policy
 
