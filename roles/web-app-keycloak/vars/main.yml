@@ -295,6 +295,9 @@ KEYCLOAK_SETTINGS_SPEC:
         verifyEmail: "{{ KEYCLOAK_DICTIONARY_REALM.verifyEmail }}"
         loginWithEmailAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.loginWithEmailAllowed }}"
         duplicateEmailsAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.duplicateEmailsAllowed }}"
+        eventsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.eventsEnabled }}"
+        eventsExpiration: "{{ KEYCLOAK_DICTIONARY_REALM.eventsExpiration }}"
+        enabledEventTypes: "{{ KEYCLOAK_DICTIONARY_REALM.enabledEventTypes }}"
         adminEventsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.adminEventsEnabled }}"
         adminPermissionsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.adminPermissionsEnabled }}"
         organizationsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.organizationsEnabled }}"
@@ -382,6 +385,7 @@ KEYCLOAK_EXPORT_CLIENT_LOGIN:
     client_secret: "{{ KEYCLOAK_EXPORT_CLIENT_SECRET }}"
 KEYCLOAK_EXPORT_RECIPIENT_ATTRIBUTE: "export_recipient"
 KEYCLOAK_EXPORT_RECIPIENT_PATTERN: "^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$"
+KEYCLOAK_MANAGED_ATTRIBUTE: "infinito_managed"
 KEYCLOAK_STORE_FIXTURE_CLIENT_ID: "workspace-store-fixture"
 KEYCLOAK_STORE_FIXTURE_CLIENT_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.store_fixture_client_secret') }}"
 KEYCLOAK_STORE_FIXTURE_ENABLED: >-

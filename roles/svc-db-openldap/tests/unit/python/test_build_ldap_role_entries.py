@@ -2,6 +2,8 @@ import importlib.util
 import unittest
 from pathlib import Path
 
+from utils.roles.rbac.catalogue import application_roles, role_group_cn
+
 current_dir = str(Path(__file__).parent)
 filter_plugin_path = str(
     Path(
@@ -233,6 +235,29 @@ class TestBuildLdapRoleEntriesTenantAware(unittest.TestCase):
                 f"ou=roles,dc=example,dc=org",
                 dns,
             )
+
+    def test_declared_global_administrator_matches_the_catalogue(self):
+        app = self.applications["web-app-wordpress"]
+        app["rbac"]["roles"]["administrator"] = {
+            "description": "Administrator",
+            "scope": "global",
+        }
+        entries = build_ldap_role_entries(self.applications, self.users, LDAP_FIXTURE)
+        emitted = {
+            dn
+            for dn in entries
+            if dn.split(",", 1)[0].endswith("-administrator")
+        }
+        expected = {
+            f"cn={role_group_cn('web-app-wordpress', r['tenant'], r['role'])},"
+            "ou=roles,dc=example,dc=org"
+            for r in application_roles("web-app-wordpress", app, "roles")
+            if r["administrator"]
+        }
+        self.assertEqual(emitted, expected)
+        self.assertIn(
+            "cn=web-app-wordpress-administrator,ou=roles,dc=example,dc=org", emitted
+        )
 
     def test_canonical_domain_case_normalised(self):
         self.applications["web-app-wordpress"]["domains"]["canonical"] = [

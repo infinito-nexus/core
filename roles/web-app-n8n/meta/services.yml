@@ -69,6 +69,7 @@ n8n:
   bond: 1
   personalization_enabled: false
   diagnostics_enabled: false
+  instance_mcp: "{{ 'web-app-nod' in group_names }}"
   healthcheck:
     flavor: wget
     path: healthz/readiness

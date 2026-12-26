@@ -63,6 +63,7 @@
       -e BOOTSTRAP_ADMIN_USERNAME={{ BASEROW_BOOTSTRAP_ADMIN_USERNAME | quote }}
       -e BOOTSTRAP_ADMIN_EMAIL={{ BASEROW_BOOTSTRAP_ADMIN_EMAIL | quote }}
       -e BOOTSTRAP_ADMIN_PASSWORD
+      -e BOOTSTRAP_SSO_GATED={{ BASEROW_SSO_PROXY_GATED | string | lower | quote }}
       {{ BASEROW_LOCAL_CID | quote }}
       {{ BASEROW_PYTHON | quote }} {{ BASEROW_MANAGE_PY | quote }} shell
       -c {{ lookup('file', role_path ~ '/files/python/bootstrap_admin.py') | quote }}

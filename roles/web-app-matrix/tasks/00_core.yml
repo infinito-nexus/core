@@ -21,6 +21,17 @@
       is true, but the homeserver is served on its onion address {{ lookup('domain', application_id) }},
       and Jitsi serves clearnet only. Set applications.{{ application_id }}.services.jitsi.enabled to false.
 
+- name: "✅ assert self-registration is off while SSO is on"
+  ansible.builtin.assert:
+    that:
+      - not (MATRIX_OIDC_ENABLED | bool and MATRIX_LOGIN_REGISTRATION | bool)
+    fail_msg: >-
+      Matrix SSO and self-registration are both enabled for {{ application_id }}. Synapse links an SSO login
+      to an existing local account of the same name, so a self-registered account could take over the
+      Matrix identity of a Keycloak user who has not signed in yet. Set
+      applications.{{ application_id }}.services.matrix.login.method.registration.enabled or
+      applications.{{ application_id }}.services.matrix.login.method.sso.enabled to false.
+
 - name: "🔐 Verify the gateway contract for {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/tasks/utils/consumer_contract.yml') }}"
   when: MATRIX_LITELLM_ENABLED | bool
