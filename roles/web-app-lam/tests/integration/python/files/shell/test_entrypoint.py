@@ -30,6 +30,8 @@ class TestLamEntrypoint(unittest.TestCase):
             "STUB_PHP_LOG": str(self.php_log),
             "LAM_LOGIN_SEARCH_SUFFIX": "ou=users,dc=example,dc=test",
             "LAM_LOGIN_SEARCH_FILTER": "(uid=%USER%)",
+            "LAM_LOGIN_SEARCH_DN": "uid=directorylookup,ou=users,dc=example,dc=test",
+            "LAM_LOGIN_SEARCH_PASSWORD": "lookup-value-0",
         }
 
     def patcher_args(self):
