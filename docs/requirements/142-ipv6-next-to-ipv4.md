@@ -219,7 +219,7 @@ What already works: the Compose HTTPS edge listens on `[::]` through the host ne
 - [x] The OpenPost open question is answered, and its result is recorded in this file. See OpenPost under Open Questions.
 - [ ] The four local test suites pass.
 - [ ] Fork CI passes on the `legacy` and `standard` legs, on Debian and Arch, on Swarm and on the WireGuard layouts.
-- [ ] A port scan in the `standard` leg of fork CI, from a client on the outer network of the infinito container, shows every TCP port open on its IPv6 address open on its IPv4 address, and every UDP port that a socket of the infinito container holds or a container publishes refused on IPv6 wherever it is refused on IPv4.
+- [ ] A port scan in the `standard` leg of fork CI, from a client on the outer network of the infinito container, shows every TCP port open on its IPv6 address open on its IPv4 address, and every UDP port that a socket of the infinito container holds or a container publishes closed on IPv6 wherever it is refused on IPv4. Closed means refused, or silent where no socket and no publish serves the port on IPv6, because a firewall that drops the datagram is silent, too.
 - [x] The same scan shows every port of the local port band refuses connections on the IPv6 address. The scan connects to every TCP port and fails on an open one of the local band (`local_band` in `cli/meta/ci/ipv6/portscan/__init__.py`). Fork-CI run 51759564818 at `30d889e581`: `svc-registry-cache#0`, `web-svc-loki#0` and `web-app-nextcloud#0` report `0 failed`, with 23, 24 and 27 TCP ports open on `172.30.0.10` and 10, 9 and 10 on `fd53:73a7:1db0::10`, none of them in the local band.
 
 ## Tests
