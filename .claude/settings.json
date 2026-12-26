@@ -619,13 +619,29 @@
       "Edit(**/.claude/*.json)",
       "Edit(CHANGELOG.md)",
       "Edit(pyproject.toml)",
+      "Edit(utils/claude/cloud_permission.py)",
       "Skill(update-config*)",
       "Write(**/.claude/*.json)",
       "Write(CHANGELOG.md)",
-      "Write(pyproject.toml)"
+      "Write(pyproject.toml)",
+      "Write(utils/claude/cloud_permission.py)"
     ],
     "additionalDirectories": [
       "/tmp"
+    ]
+  },
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ \"$CLAUDE_CODE_REMOTE\" != true ] || exec python3 -I \"$CLAUDE_PROJECT_DIR/utils/claude/cloud_permission.py\"",
+            "timeout": 20
+          }
+        ]
+      }
     ]
   },
   "sandbox": {
@@ -706,6 +722,9 @@
         "~/.ssh/id_ed25519",
         "~/.ssh/id_ed25519_sk",
         "~/.ssh/id_rsa"
+      ],
+      "denyWrite": [
+        "./utils/claude/cloud_permission.py"
       ]
     }
   }
