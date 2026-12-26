@@ -171,7 +171,7 @@ Some upstreams receive back-channel logout tokens without the checks OIDC Back-C
 
 ---
 
-*This role is licensed under the [Infinito.Nexus Community License (Non-Commercial)](https://s.infinito.nexus/license).*
+*This role is licensed under the [Business Source License 1.1](https://s.infinito.nexus/license).*
 
 ## Persona contract opt-outs
 

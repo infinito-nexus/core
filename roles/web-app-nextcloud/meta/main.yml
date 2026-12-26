@@ -2,7 +2,7 @@
 galaxy_info:
   author: Kevin Veen-Birkenbach
   description: Self-hosted cloud platform for file sync, sharing, real-time collaboration, and team workspaces under your own domain
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

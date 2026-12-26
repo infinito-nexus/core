@@ -24,7 +24,7 @@ EXPECTED_CONTEXT = {
     "BUSL-1.1": "source-available",
     "SSPL-1.0": "source-available",
     "CC-BY-NC-4.0": "non-commercial",
-    "LicenseRef-Infinito-Nexus-Community": "non-commercial",
+    "LicenseRef-Infinito-Nexus-Core": "source-available",
     "LicenseRef-Baserow-Premium": "proprietary",
 }
 

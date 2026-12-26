@@ -504,6 +504,8 @@ flowchart TB
     daily["schedule: daily 00:00 UTC"] --> mirrorall["cron-images-mirror-all.yml"]
     daily --> stale["cron-cleanup-stale.yml"]
     daily --> relhighest["cron-release-highest.yml"]
+    daily --> licensedate["cron-license-change-date.yml"]
+    licensedate -.->|"opens update/license-change-date-*"| greenmerge
     daily -- "rolling pins" --> updatewf
     weekly["schedule: weekly Sat 00:00 UTC"] --> updatewf["cron-update.yml"]
     weekly --> cleanupci["cron-images-cleanup-ci.yml"]
@@ -526,6 +528,6 @@ flowchart TB
 ```
 
 Also manually dispatchable: `cron-images-mirror-all.yml`, `cron-images-cleanup-ci.yml`,
-`cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `call-release-version.yml`,
+`cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `cron-license-change-date.yml`, `call-release-version.yml`,
 `call-lint.yml`, `call-test.yml`, `call-test-dns.yml`,
 `call-test-workspace.yml`, `call-test-runner-smoke.yml`.

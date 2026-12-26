@@ -2,7 +2,7 @@
 galaxy_info:
   author: Kevin Veen-Birkenbach
   description: Self-hosted Fediverse wall for showing recent public posts by hashtag or account in a live masonry grid
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   min_ansible_version: "2.9"
   company: |
     Kevin Veen-Birkenbach

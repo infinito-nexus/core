@@ -43,5 +43,5 @@ All tasks are idempotent. Once your certificates are in place and your configura
 
 ## License
 
-This role is released under the **Infinito.Nexus Community License (Non-Commercial)**.
+This role is released under the **Business Source License 1.1**.
 See [https://s.infinito.nexus/license](https://s.infinito.nexus/license) for details.

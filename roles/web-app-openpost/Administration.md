@@ -247,7 +247,7 @@ A dead-lettered item stays in that state; publish the post again from the OpenPo
 - Diagnostics, the update check, PostHog telemetry, the feedback form, public profiles, stock media search and workflow AI are disabled, so the instance sends nothing to OpenPost's maintainers or to AI providers.
 - Third-party dependencies at runtime are the APIs of the connected networks only.
 - OpenPost is licensed AGPL-3.0-only.
-  The role deploys the unmodified upstream image and links its source, which satisfies the AGPL's source-offer obligation for network users; the role's own files remain under the Infinito.Nexus Community License.
+  The role deploys the unmodified upstream image and links its source, which satisfies the AGPL's source-offer obligation for network users; the role's own files remain under the Business Source License 1.1.
 
 ## Backup, restore and upgrades
 

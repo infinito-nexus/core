@@ -4,15 +4,15 @@ from pathlib import Path
 
 WEB_URL = "https://infinito.nexus"
 DOCS_URL = "https://docs.infinito.nexus"
-LICENSE_NAME = "Infinito.Nexus Community License (Non-Commercial)"
+LICENSE_NAME = "Business Source License 1.1"
 LICENSE_URL = "https://s.infinito.nexus/license"
 AUTHOR = "Kevin Veen-Birkenbach"
 AUTHOR_URL = "https://cybermaster.space"
 
 EXIT_TOKENS = frozenset({"exit", "quit", ":q"})
 STRIPPABLE_PREFIXES = ("cli",)
-ROOT_NAV_TOKEN = "infinito"  # noqa: S105  not a credential; REPL keyword
-LS_TOKEN = "ls"  # noqa: S105  not a credential; REPL keyword
+ROOT_NAV_COMMAND = "infinito"
+LS_COMMAND = "ls"
 LS_DESC_LIMIT = 30
 HELP_ALIASES = frozenset({"help", "?", "h"})
 PROMPT_PREFIX = "🖥️  "

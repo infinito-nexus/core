@@ -3,7 +3,7 @@ galaxy_info:
   author: Kevin Veen-Birkenbach
   role_name: sys-front-inj-logout
   description: Nginx sub_filter JavaScript injection redirecting all logout actions to a centralized OIDC single sign-out endpoint
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   min_ansible_version: "2.9"
   platforms:
     - name: ArchLinux

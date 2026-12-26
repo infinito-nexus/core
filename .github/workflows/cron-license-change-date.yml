@@ -1,0 +1,65 @@
+name: "📜 Licence date stamp"
+run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}📜 Stamp licence Change Date"
+
+on:
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: license-change-date-${{ github.repository }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  stamp-change-date:
+    name: 📜 Stamp today plus four years into LICENSE.md
+    if: vars.CI_ENABLE_AUTO_UPDATES == 'true'
+    runs-on: ubuntu-26.04 # nocheck: coding.workflow-lint -- label declared in .github/actionlint.yaml
+    environment: updater
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v7.0.0
+        with:
+          ref: main
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: 📦 Install update dependencies
+        run: bash scripts/github/update/install_python.sh
+
+      - name: 📜 Stamp the Change Date
+        run: python3 -m utils.licensing.change_date
+
+      - name: 🔎 Check for changes
+        id: diff
+        run: bash scripts/github/resolve/check_git_changes.sh LICENSE.md
+
+      - name: ⚙️ Generate app token
+        if: steps.diff.outputs.changed == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@v3 # nocheck: coding.workflow-lint -- actionlint's bundled metadata predates the client-id input of v3
+        with:
+          client-id: ${{ secrets.BOT_APP_CLIENT_ID }} # nocheck: coding.workflow-lint -- client-id is the v3 input cron-update.yml uses too
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+
+      - name: 📂 Open PR with the new Change Date
+        if: steps.diff.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          UPDATE_BRANCH_PREFIX: update/license-change-date
+          UPDATE_COMMIT_MESSAGE: "update(license): stamp the Change Date"
+          UPDATE_PR_TITLE: "update(license): stamp the Change Date"
+          UPDATE_PR_BODY: "Automated daily stamp of the Business Source License Change Date in `LICENSE.md`: the day of this stamp plus four years, in UTC. `tests/integration/meta/test_license_change_date.py` fails when the date does not match the author date of the commit that last changed `LICENSE.md`."
+          UPDATE_BASE_BRANCH: main
+          UPDATE_PINS: fixed
+        run: bash scripts/github/update/open/pr.sh LICENSE.md

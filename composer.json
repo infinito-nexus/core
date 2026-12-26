@@ -2,7 +2,7 @@
   "name": "infinito-nexus/core",
   "description": "PHPUnit dependencies for the PHP shipped in roles/*/files/php/.",
   "type": "project",
-  "license": "MIT",
+  "license": "BUSL-1.1",
   "require": {
     "php": ">=8.3"
   },

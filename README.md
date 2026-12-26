@@ -251,4 +251,4 @@ Infinito.Nexus is developed independently. Your support helps fund development, 
 
 ## License ⚖️
 
-Infinito.Nexus is distributed under the **Infinito.Nexus Community License (Non-Commercial)**. Please see [LICENSE.md](LICENSE.md) for full terms.
+Infinito.Nexus is distributed under the **Business Source License 1.1**. Please see [LICENSE.md](LICENSE.md) for full terms. Private persons for private, non-commercial purposes, enterprises with fewer than ten annual work units and less than EUR 100,000 annual turnover, recognised non-profit organisations with fewer than 250 annual work units, and public or state-recognised schools and institutions of higher education may run it in production free of charge for their own use, as long as only their own staff operate it; non-profit organisations and schools also have to follow the [charter](.github/CHARTER.md). Every other production use needs a commercial licence from the licensor. Each version becomes available under the AGPL-3.0-or-later on its Change Date. The applications Infinito.Nexus deploys keep their own licences.

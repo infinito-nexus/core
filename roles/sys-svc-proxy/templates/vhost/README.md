@@ -78,4 +78,4 @@ Designed for services (e.g., chat servers, real-time dashboards) needing fast, p
 
 By [Kevin Veen-Birkenbach](https://www.veen.world)  
 Part of the [Infinito.Nexus Project](https://s.infinito.nexus/code)  
-Licensed under the [Infinito.Nexus Community License (Non-Commercial)](https://s.infinito.nexus/license)
+Licensed under the [Business Source License 1.1](https://s.infinito.nexus/license)
