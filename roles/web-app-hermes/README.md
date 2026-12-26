@@ -73,6 +73,8 @@ The dashboard accepts a change only from a page of its own address. The role set
 
 `services.hermes.bot_desktop.location` (`auto`, `terminal` or `gateway`) becomes `bot_desktop.placement` in `config.yaml`; the inventory key avoids the name `placement`, which `meta/services.yml` reserves for swarm node pinning. `auto`, the default, lets Hermes follow its terminal backend; when that backend is a remote host without a desktop stack (Xvnc, Xfce), the browser and computer-use desktop fail there. `gateway` keeps the desktop in the agent container whatever the terminal backend. Any other value fails the deploy naming the three.
 
+`services.hermes.speech` sets how voice messages are transcribed. `language` becomes `stt.language`: empty, the default, lets the speech model detect the language of each message, and a code such as `de` forces one. Without the key Hermes assumes English and turns speech in any other language into broken English. `model` becomes `stt.local.model`, the size of the local Whisper model.
+
 ### Corporate design
 
 | Carrier | Content |
