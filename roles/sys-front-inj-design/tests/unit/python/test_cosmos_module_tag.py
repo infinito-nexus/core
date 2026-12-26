@@ -25,9 +25,9 @@ DOMAIN = default_domain_primary()
 ZONE = "Europe/Berlin"
 ONION = "a" * 56 + ".onion"
 CDN_ROOT = "/nonexistent/infinito/cdn"
-MTIME = "7"
-MODULE = f"{SAME_ORIGIN_PATH}/roles/{COSMOS}/latest/js/cosmos.js?v={MTIME}"
-LIBRARY = f"roles/{COSMOS}/files/javascript/cosmos.mjs"
+CSS_HASH = "1f0c3b9a"
+MODULE_HASH = "4e3f6a8d5b7c9e1a"
+MODULE = f"{SAME_ORIGIN_PATH}/roles/{COSMOS}/latest/js/cosmos.js?v={MODULE_HASH}"
 HOSTILE_HOTKEY = "alt+'\"></script><img src=x onerror=alert(1)>"
 
 
@@ -104,8 +104,6 @@ def render(provider, vhost, services=None, flavor=FLAVOR_FULL):
             "cosmos_flavor": flavor if provider else "",
         },
         "cdn": _cdn,
-        "path_absolute": lambda *parts: "/".join(parts),
-        "local_mtime_qs": lambda _path, param="version": f"?{param}={MTIME}",
         "config": _config(services or {}),
         "domain": _unexpected("domain"),
         "domains": _unexpected("domains"),
@@ -124,6 +122,8 @@ def render(provider, vhost, services=None, flavor=FLAVOR_FULL):
         "domain": vhost,
         "DOMAIN_PRIMARY": DOMAIN,
         "HOST_TIMEZONE": ZONE,
+        "CSS_VERSIONS": {"default.css": CSS_HASH},
+        "COSMOS_JS_VERSION": MODULE_HASH,
         "app_style_present": False,
         "design_js_one_liner": "",
         "design_config_json": "",
@@ -146,9 +146,8 @@ def cosmos_config(html):
 
 class TestACosmosHostLoadsTheModule(unittest.TestCase):
     def test_the_module_loads_same_origin_with_a_cache_buster(self) -> None:
-        html, calls = render(COSMOS, f"html.{DOMAIN}")
+        html, _calls = render(COSMOS, f"html.{DOMAIN}")
         self.assertEqual([tag["src"] for tag in modules(html)], [MODULE])
-        self.assertIn(("local_mtime_qs", (LIBRARY,)), calls)
 
     def test_the_config_carries_the_host_zone_and_the_parent_cookie_domain(
         self,

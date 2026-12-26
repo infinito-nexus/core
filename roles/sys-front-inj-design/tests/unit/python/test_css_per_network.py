@@ -80,8 +80,6 @@ def _templar(siblings, extra):
         "applications": lambda _variables: {APP: {}},
         "cdn": _cdn,
         "design": lambda _variables, _app: {"bootstrap": False, "cosmos": ""},
-        "path_absolute": lambda _variables, *parts: "/".join(parts),
-        "local_mtime_qs": lambda _variables, _path: "?version=1",
     }
     real_get = lookup_loader.get
 
@@ -103,6 +101,7 @@ def _templar(siblings, extra):
         **declared,
         "application_id": APP,
         "group_names": [APP],
+        "CSS_VERSIONS": {"default.css": "1f0c3b9a"},
         "TLS_ENABLED": True,
         "TLS_MODE": "letsencrypt",
         **extra,

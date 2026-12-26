@@ -52,6 +52,7 @@ migrate() {
   if [ -t 0 ] && [ -t 1 ]; then
     tty=(-it)
   fi
+  # shellcheck disable=SC2153
   container run --rm "${tty[@]}" --user 0:0 --network "$NETWORK" \
     -v "${SOURCE_DIR}:${SOURCE_MOUNT}:ro" \
     -v "${TARGET_DIR}:${TARGET_MOUNT}:ro" \
@@ -60,8 +61,10 @@ migrate() {
 }
 
 running_image() {
-  container inspect --type container --format '{{.Config.Image}}' "$STALWART_ADDRESS" \
+  local image
+  image="$(container inspect --type container --format '{{.Config.Image}}' "$STALWART_ADDRESS")" \
     || die "no Stalwart container found; start the stack this host last deployed"
+  echo "${image%@*}"
 }
 
 running_image_id() {
@@ -69,14 +72,22 @@ running_image_id() {
 }
 
 required_image() {
-  local current
-  current="$(running_image)"
-  echo "${current%:*}:${SOURCE_SERIES}"
+  echo "${SOURCE_REPOSITORY}:${SOURCE_SERIES}"
+}
+
+deployable_image() {
+  echo "${REGISTRY_PREFIX}$(required_image)"
 }
 
 pull_required_image_id() {
-  container pull -q "$(required_image)" > /dev/null
-  container image inspect --format '{{.Id}}' "$(required_image)"
+  local image
+  image="$(deployable_image)"
+  if [ "$DEPLOYMENT_MODE" = "swarm" ]; then
+    python3 "${HERE}/registry_sync.py" --registry-prefix "$REGISTRY_PREFIX" --image "$image" --follow-tag >&2 \
+      || die "${image} cannot be mirrored from $(required_image)"
+  fi
+  container pull -q "$image" > /dev/null || die "${image} cannot be pulled"
+  container image inspect --format '{{.Id}}' "$image"
 }
 
 wait_healthy() {
@@ -111,7 +122,7 @@ phase_upgrade() {
   current="$(running_image)"
   [[ "${current##*:}" == "${SOURCE_SERIES}."* || "${current##*:}" == "${SOURCE_SERIES}" ]] \
     || die "Stalwart runs ${current}, outside the ${SOURCE_SERIES} series that ${IMAGE} migrates"
-  required="$(required_image)"
+  required="$(deployable_image)"
   required_id="$(pull_required_image_id)"
   if [ "$(running_image_id)" = "$required_id" ]; then
     echo "upgrade: ${current} already is the last ${SOURCE_SERIES} release"
