@@ -33,5 +33,5 @@ The operator page [shared-address.md](../../docs/administration/shared-address.m
 
 ## Further Resources
 
-- [keepalived.conf manual](https://www.keepalived.org/manpage.html)
+- [keepalived.conf synopsis](https://keepalived.readthedocs.io/en/latest/configuration_synopsis.html)
 - [RFC 3768, Virtual Router Redundancy Protocol](https://www.rfc-editor.org/rfc/rfc3768)
