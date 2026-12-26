@@ -1,2 +1,7 @@
 ---
+directorylookup:
+  username: directorylookup
+  uid: 64103
+  accounts: [identity]
+  description: Holds no role; LAM binds as it to find the entry of a typed user name, because the directory answers nobody before a sign-in
 platform_administrator: {}
