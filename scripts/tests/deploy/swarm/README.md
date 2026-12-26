@@ -62,7 +62,8 @@ flowchart TB
         seed["🌱 05_seed_content<br/>marker on the NFS volume"]:::chaos
         drain["🩸 06_drain_worker<br/>drain the app's worker, force reschedule"]:::chaos
         assert["🔎 07_assert_state<br/>marker survived + app reachable on new node"]:::chaos
-        seed --> drain --> assert
+        page["🌍 08_assert_proxy_page<br/>proxy still injects Matomo (MediaWiki only)"]:::chaos
+        seed --> drain --> assert --> page
     end
 
     subgraph teardown["🧹 Always"]
@@ -163,6 +164,7 @@ the cluster declaration (image, containers, network, DNS play) in
 | chaos | `routine/05_seed_content.sh` | seed a marker on the NFS volume |
 | chaos | `routine/06_drain_worker.sh` | drain the app's worker + force reschedule |
 | chaos | `routine/07_assert_state.sh` | assert the marker + reachability survived |
+| chaos | `routine/08_assert_proxy_page.sh` | MediaWiki with Matomo only: ask the proxy for a wiki page once per replica and assert the Matomo script inside its head element |
 | teardown | `utils/collect/diagnostics.sh` | write stack/service diagnostics on failure, one file per topic under the rescue dir |
 | teardown | `../utils/rescue/index.sh` | list the collected rescue tree so a reader knows what the artifact holds |
 | teardown | `utils/collect/playwright_reports.sh` | pull Playwright reports from the manager into `/tmp/playwright-artifacts/<distro>/<app>` |
