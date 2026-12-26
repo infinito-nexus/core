@@ -1,0 +1,13 @@
+---
+- services:
+    docs:
+      enabled: true
+      shared: true
+  networks:
+    shared:
+      address: "192.0.2.10"
+      router_id: 51
+      members:
+        - host: "{{ inventory_hostname }}"
+          interface: "{{ ansible_facts['default_ipv4']['interface'] }}"
+          address: "{{ ansible_facts['default_ipv4']['address'] }}"

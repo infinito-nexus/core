@@ -45,6 +45,12 @@
             name: sys-ctl-cln-apps
             tasks_from: decommission.yml
 
+        - name: "🧹 Give the shared address back on a host that no longer carries it"
+          include_role:
+            name: svc-net-keepalived
+            tasks_from: decommission.yml
+          when: "'svc-net-keepalived' not in group_names"
+
     - name: "🛠️ Finalize services"
       include_role:
         name: sys-service-terminator
@@ -60,6 +66,12 @@
           include_role:
             name: sys-service-terminator
             tasks_from: 03_await.yml
+
+        - name: "🛑 Say when the shared address moved to another server during the deploy"
+          include_role:
+            name: svc-net-keepalived
+            tasks_from: utils/holds.yml
+          when: "'svc-net-keepalived' in group_names"
       always:
         - name: "🔓 Unlock all timers"
           include_role:
