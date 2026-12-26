@@ -92,6 +92,8 @@ proxmox:
     cpus: 2
     memory: 4g
     disk: 64G
+    address: 10.0.2.15
+    dhcp_start: 10.0.2.100
     ssh_port: 2222
   workspaces:
     storage: local-lvm

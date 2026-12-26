@@ -78,6 +78,10 @@ class Service:
             person = identity.session_person(headers)
         except identity.IdentityError:
             return self._signin_page(start_response, messages)
+        if method == "POST" and headers.get("ORIGIN") not in self.config["origins"]:
+            return self._page(
+                start_response, "403 Forbidden", messages, messages("form_title"), ""
+            )
         query = urllib.parse.parse_qs(environ.get("QUERY_STRING", ""))
         if path == "/" and method == "GET":
             return self._form(start_response, messages, query)
@@ -122,6 +126,7 @@ class Service:
                 ("Content-Type", f"{kind}; charset=utf-8"),
                 ("Content-Length", str(len(data))),
                 ("Cache-Control", "no-store"),
+                ("Referrer-Policy", "same-origin"),
             ],
         )
         return [data]

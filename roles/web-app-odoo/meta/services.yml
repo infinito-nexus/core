@@ -85,6 +85,9 @@ odoo:
     base: "{{ LDAP.DN.OU.USERS }}"
     filter: "({{ LDAP.USER.ATTRIBUTES.ID }}=%s)"
     create_user: true
+  signup:
+    open: "{{ lookup('config', 'web-app-odoo', 'services.odoo.login.method.registration.enabled') | bool and not lookup('config', 'web-app-odoo', 'services.odoo.directory.managed')
+      | bool }}"
   objstore:
     managed: "{{ lookup('objstore', 'web-app-odoo', 'enabled') | bool }}"
     codes: ["{{ lookup('objstore', 'web-app-odoo', 'engine') }}"]

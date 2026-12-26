@@ -8,6 +8,8 @@
 # Param PROXMOX_GUEST_CPUS: vCPUs of the guest.
 # Param PROXMOX_GUEST_MEMORY: memory of the guest, as QEMU reads -m.
 # Param PROXMOX_GUEST_DISK: size of the guest disk, as qemu-img reads it.
+# Param PROXMOX_GUEST_ADDRESS: address the installer gives the guest and every forward reaches.
+# Param PROXMOX_GUEST_DHCP_START: first address the user network leases to the VMs inside the guest.
 # Param PROXMOX_GUEST_SSH_PORT: port on the container loopback that reaches the guest's SSH.
 # Param PROXMOX_GUEST_API_PORT: container port that reaches the guest's pveproxy.
 # Param PROXMOX_ISO_URL: download URL of the pinned installer ISO.
@@ -51,7 +53,8 @@ base_disk() {
 }
 
 build_base() {
-	need PROXMOX_GUEST_BASE_DIR PROXMOX_ISO_URL PROXMOX_GUEST_CPUS PROXMOX_GUEST_MEMORY PROXMOX_GUEST_DISK
+	need PROXMOX_GUEST_BASE_DIR PROXMOX_ISO_URL PROXMOX_GUEST_CPUS PROXMOX_GUEST_MEMORY PROXMOX_GUEST_DISK \
+		PROXMOX_GUEST_ADDRESS
 	base="$(base_disk)"
 	[ ! -f "$base" ] || return 0
 	work="$PROXMOX_GUEST_BASE_DIR/build"
@@ -77,7 +80,7 @@ build_base() {
 		-drive "file=$work/base.qcow2,if=virtio,format=qcow2" \
 		-drive "file=$work/auto.iso,media=cdrom,readonly=on" \
 		-boot once=d \
-		-netdev user,id=net0 -device virtio-net-pci,netdev=net0 </dev/null
+		-netdev "user,id=net0,dhcpstart=$PROXMOX_GUEST_ADDRESS" -device virtio-net-pci,netdev=net0 </dev/null
 	installed="$(qemu-img info --output=json "$work/base.qcow2" | sed -n 's/.*"actual-size": *\([0-9][0-9]*\).*/\1/p')"
 	[ "${installed:-0}" -gt "$MIN_INSTALLED_BYTES" ] || fail "the installer powered off before it wrote Proxmox VE to the disk"
 	mv "$work/base.qcow2" "$base"
@@ -126,7 +129,8 @@ stop_guest() {
 
 run_guest() {
 	need PROXMOX_GUEST_DIR PROXMOX_GUEST_BASE_DIR PROXMOX_GUEST_NODE PROXMOX_GUEST_FQDN \
-		PROXMOX_GUEST_CPUS PROXMOX_GUEST_MEMORY PROXMOX_GUEST_SSH_PORT PROXMOX_GUEST_API_PORT
+		PROXMOX_GUEST_CPUS PROXMOX_GUEST_MEMORY PROXMOX_GUEST_SSH_PORT PROXMOX_GUEST_API_PORT \
+		PROXMOX_GUEST_ADDRESS PROXMOX_GUEST_DHCP_START
 	case "$PROXMOX_GUEST_FQDN" in
 	"$PROXMOX_GUEST_NODE".*) ;;
 	*) fail "PROXMOX_GUEST_FQDN $PROXMOX_GUEST_FQDN does not keep the node name $PROXMOX_GUEST_NODE" ;;
@@ -145,7 +149,7 @@ run_guest() {
 		-smp "$PROXMOX_GUEST_CPUS" -m "$PROXMOX_GUEST_MEMORY" \
 		-display none -serial stdio \
 		-drive "file=$overlay,if=virtio,format=qcow2" \
-		-netdev "user,id=net0,hostfwd=tcp:0.0.0.0:$PROXMOX_GUEST_API_PORT-:8006,hostfwd=tcp:127.0.0.1:$PROXMOX_GUEST_SSH_PORT-:22" \
+		-netdev "user,id=net0,dhcpstart=$PROXMOX_GUEST_DHCP_START,hostfwd=tcp:0.0.0.0:$PROXMOX_GUEST_API_PORT-$PROXMOX_GUEST_ADDRESS:8006,hostfwd=tcp:127.0.0.1:$PROXMOX_GUEST_SSH_PORT-$PROXMOX_GUEST_ADDRESS:22" \
 		-device virtio-net-pci,netdev=net0 \
 		-device virtio-rng-pci \
 		-fw_cfg "name=$FW_CFG_ITEM,file=$PROXMOX_GUEST_DIR/first-boot.env" </dev/null &

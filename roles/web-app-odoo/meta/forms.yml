@@ -4,7 +4,7 @@ general:
   sinks: [ODOO_SIGNUP_SETTINGS]
   fields:
     auth_signup_uninvited:
-      source: services.odoo.login.method.registration.enabled
+      source: services.odoo.signup.open
       mode: enforced
       selector: 'div[name="auth_signup_uninvited"] input'
       type: select
