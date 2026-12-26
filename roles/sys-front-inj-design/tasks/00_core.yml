@@ -12,6 +12,24 @@
   loop_control:
     loop_var: css_file
 
+- name: 🔖 Derive the address version of every default CSS file
+  set_fact:
+    CSS_VERSIONS: >-
+      {{ dict(CSS_FILES
+              | zip(query('template_shallow', *(CSS_FILES | map('regex_replace', '^', 'css/') | map('regex_replace', '$', '.j2')))
+                    | map('hash', 'sha1') | map('truncate', 8, True, ''))) }}
+
+- name: 🔖 Derive the address version of cosmos.js from its whole library
+  set_fact:
+    COSMOS_JS_VERSION: >-
+      {{ query('content_hash', lookup('path_absolute', 'roles', cosmos_role, 'files'),
+                               lookup('path_absolute', 'roles', cosmos_role, 'vars')) | join }}
+  loop: >-
+    {{ query('service_registry', 'ordered', roles_dir=lookup('path_absolute', 'roles')) | first
+       | selectattr('id', 'equalto', 'cosmos') | map(attribute='role') }}
+  loop_control:
+    loop_var: cosmos_role
+
 - name: 🧾 Start the run with no branding or role stylesheet published
   set_fact:
     design_assets_published: []

@@ -22,6 +22,13 @@
     mode: "0600"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "📄 Install the script that mirrors the 0.16 image into the cluster registry"
+  stack_host_copy:
+    src: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/python/swarm/registry_sync.py') }}"
+    dest: "{{ [STALWART_MIGRATE_DIR, 'registry_sync.py'] | path_join }}"
+    mode: "0700"
+  when: IS_SWARM_MODE | bool
+
 - name: "📄 Install the migration script"
   stack_host_copy:
     src: shell/migrate_v016.sh

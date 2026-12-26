@@ -336,9 +336,9 @@ KEYCLOAK_DESIGN_DIR: "{{ [lookup('container', application_id, 'directories.volum
 KEYCLOAK_DESIGN_BRAND: "{{ lookup('design', application_id).slots.brand }}"
 KEYCLOAK_DESIGN_ON_FRAME: "{{ lookup('design_palette', lookup('config', 'web-svc-design', 'services.design.colors.base')).light['--design-on-frame'] }}"
 KEYCLOAK_DESIGN_BRAND_VERSION: >-
-  {{ [lookup('design', application_id) | to_json,
+  {{ [lookup('design', application_id) | dict2items | rejectattr('key', 'equalto', 'logo') | items2dict | to_json,
       KEYCLOAK_DESIGN_ON_FRAME,
-      (lookup('local_mtime_qs', lookup('design', application_id).logo, mode='epoch')
+      (lookup('content_hash', lookup('design', application_id).logo)
        if lookup('design', application_id).logo is string else '')]
      | join('|') | hash('sha1') | truncate(8, True, '') }}
 KEYCLOAK_DESIGN_STYLE_VERSION: "{{ lookup('template', 'theme/theme.css.j2') | hash('sha1') | truncate(8, True, '') }}"

@@ -5,4 +5,8 @@
     dest: "{{ INJ_DASHBOARD_JS_FILE_DESTINATION }}"
     mode: "0644"
 
+- name: 🔖 Derive the address version of {{ INJ_DASHBOARD_JS_FILE_NAME }}
+  set_fact:
+    INJ_DASHBOARD_JS_VERSION: "{{ lookup('template_shallow', INJ_DASHBOARD_JS_FILE_NAME ~ '.j2') | hash('sha1') | truncate(8, True, '') }}"
+
 - include_tasks: utils/once/flag.yml

@@ -1,6 +1,8 @@
 import importlib.util
 import json
+import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 from types import ModuleType
@@ -41,10 +43,14 @@ class TestSwarmRegistrySync(unittest.TestCase):
         """Run sync() against a temp compose with docker mocked out; return the
         list of docker argv lists the script issued."""
         calls: list[list[str]] = []
+        self.mirrored: list[str] = []
 
-        def fake_run(cmd: list[str], timeout: int = 600) -> int:
+        def fake_run(cmd: list[str]) -> int:
             calls.append(cmd)
             return 0
+
+        def fake_mirror(*, images: list[str], prefix: str, follow_tag: bool) -> None:
+            self.mirrored.extend(images)
 
         with tempfile.TemporaryDirectory() as td:
             cf = Path(td) / "compose.yml"
@@ -53,6 +59,7 @@ class TestSwarmRegistrySync(unittest.TestCase):
                 (Path(td) / ".pushed-images.json").write_text(json.dumps(pushed))
             with (
                 patch.object(self.m, "run", side_effect=fake_run),
+                patch.object(self.m, "mirror", side_effect=fake_mirror),
                 patch.object(self.m, "manifest_exists", side_effect=manifest),
                 patch.object(self.m, "local_image_id", return_value=image_id),
             ):
@@ -66,6 +73,7 @@ class TestSwarmRegistrySync(unittest.TestCase):
             dump_yaml(cf, {"services": services})
             with (
                 patch.object(self.m, "run", return_value=0),
+                patch.object(self.m, "mirror"),
                 patch.object(self.m, "manifest_exists", return_value=False),
                 patch.object(self.m, "local_image_id", return_value=image_id),
             ):
@@ -124,41 +132,47 @@ class TestSwarmRegistrySync(unittest.TestCase):
             }
         )
         self.assertNotIn(["docker", "pull", "espocrm_custom:latest"], calls)
+        self.assertEqual(self.mirrored, [])
         self.assertIn(["docker", "push", img], calls)
         rmi = [c for c in calls if c[:2] == ["docker", "rmi"]]
         self.assertEqual(rmi, [])
 
-    def test_pulled_external_is_removed_after_push(self) -> None:
-        """A mirrored external is dropped from the engine store after the push so
-        it is not double-stored (engine + registry) on constrained runners."""
-        calls = self._sync({"web": {"image": f"{PREFIX}nginx:1.25"}})
-        self.assertIn(["docker", "rmi", f"{PREFIX}nginx:1.25", "nginx:1.25"], calls)
+    def test_only_the_mirror_handles_an_external(self) -> None:
+        for image in ("nginx:1.25", f"{PREFIX}nginx:1.25"):
+            with self.subTest(image=image):
+                calls = self._sync({"web": {"image": image}})
+                self.assertEqual(self.mirrored, [f"{PREFIX}nginx:1.25"])
+                self.assertEqual(calls, [])
 
-    def test_shared_external_removed_once(self) -> None:
-        """Two services referencing the same external yield a single rmi pair."""
-        calls = self._sync(
-            {
-                "a": {"image": "nginx:1.25"},
-                "b": {"image": "nginx:1.25"},
-            }
+    def test_a_held_external_is_still_checked_for_its_platforms(self) -> None:
+        self._sync(
+            {"web": {"image": f"{PREFIX}nginx:1.25"}}, manifest=lambda image: True
         )
-        rmi = [c for c in calls if c[:2] == ["docker", "rmi"]]
-        self.assertEqual(rmi, [["docker", "rmi", f"{PREFIX}nginx:1.25", "nginx:1.25"]])
+        self.assertEqual(self.mirrored, [f"{PREFIX}nginx:1.25"])
 
-    def test_real_upstream_image_is_still_pulled(self) -> None:
-        """A prefixed image with a genuine upstream (not locally built) must
-        still be pulled + retagged; the de-prefix must not over-skip."""
-        calls = self._sync({"web": {"image": f"{PREFIX}nginx:1.25"}})
-        self.assertIn(["docker", "pull", "nginx:1.25"], calls)
-        self.assertIn(["docker", "tag", "nginx:1.25", f"{PREFIX}nginx:1.25"], calls)
+    def test_a_registry_that_never_answers_counts_as_away(self) -> None:
+        hang = subprocess.TimeoutExpired(cmd="docker", timeout=1)
+        with patch.object(self.m.subprocess, "run", side_effect=hang):
+            self.assertIsNone(self.m.buildx(["imagetools"], {}, 1))
 
-    def test_already_in_registry_is_not_repulled(self) -> None:
-        """If the prefixed image already has a manifest in the registry, it is
-        neither pulled nor re-pushed."""
-        img = f"{PREFIX}nginx:1.25"
-        calls = self._sync({"web": {"image": img}}, manifest=lambda i: True)
-        self.assertNotIn(["docker", "pull", "nginx:1.25"], calls)
-        self.assertNotIn(["docker", "push", img], calls)
+    def test_the_builder_takes_the_route_of_the_daemon(self) -> None:
+        config = tomllib.loads(
+            self.m.buildkit_config(
+                PREFIX, ["http://cache.example:5001/", "https://mirror.example/"]
+            )
+        )
+        self.assertEqual(
+            config["registry"],
+            {
+                "registry.example:5000": {"http": True},
+                "cache.example:5001": {"http": True},
+                "docker.io": {"mirrors": ["cache.example:5001", "mirror.example"]},
+            },
+        )
+
+    def test_a_daemon_without_mirrors_yields_the_registry_alone(self) -> None:
+        config = tomllib.loads(self.m.buildkit_config(PREFIX, []))
+        self.assertEqual(config["registry"], {"registry.example:5000": {"http": True}})
 
     def test_a_built_image_is_pushed_only_when_its_id_changed(self) -> None:
         img = f"{PREFIX}mattermost_custom:13.7-slim"
