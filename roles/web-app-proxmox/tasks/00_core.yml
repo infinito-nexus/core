@@ -85,6 +85,10 @@
     FIREWALL_FRAGMENT_ROLE: web-app-proxmox
   when: (IS_STACK_HOST | bool) and (PROXMOX_API.enabled | bool)
 
+- name: "🪪 Keep the guest of {{ application_id }} readable for its launcher"
+  ansible.builtin.include_tasks: flavors/vm/owner.yml
+  when: (IS_STACK_HOST | bool) and (PROXMOX_IS_VM | bool)
+
 - name: "🚿 Flush compose for {{ application_id }}"
   meta: flush_handlers
 

@@ -1,3 +1,10 @@
 ---
 platform_administrator: {}
 breakglass-admin: {}
+launcher:
+  username: launcher
+  uid: 64103
+  gid: 64103
+  scope: container
+  accounts: []
+  description: Runtime user of the self-built launcher image, pinned by this role because it owns the volumes of the guest

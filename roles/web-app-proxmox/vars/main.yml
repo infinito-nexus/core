@@ -18,7 +18,10 @@ PROXMOX_PACKAGE_PINS: "{{ PROXMOX_VE.packages | proxmox_package_pins }}"
 PROXMOX_LAUNCHER_PINS: "{{ lookup('config', application_id, 'services.proxmox.launcher.packages') | combine(PROXMOX_VE.installer) | proxmox_package_pins }}"
 PROXMOX_IMAGE_PINS: "{{ PROXMOX_LAUNCHER_PINS if PROXMOX_IS_VM | bool else PROXMOX_PACKAGE_PINS }}"
 PROXMOX_ISO_URL: "{{ PROXMOX_VE.iso.mirror }}/{{ PROXMOX_VE.iso.file }}"
-PROXMOX_LAUNCHER_ID: "{{ lookup('config', application_id, 'group_id') }}"
+PROXMOX_LAUNCHER_ID: "{{ lookup('users', 'launcher').uid }}"
+PROXMOX_LAUNCHER_VOLUMES:
+  - "{{ entity_name }}_proxmox_guest"
+  - "{{ entity_name }}_proxmox_guest_base"
 PROXMOX_LAUNCHER_SHARE: /usr/share/proxmox-launcher
 PROXMOX_GUEST: "{{ lookup('config', application_id, 'services.proxmox.guest') }}"
 PROXMOX_GUEST_DIR: "{{ lookup('volume', application_id, 'proxmox_guest').target }}"
