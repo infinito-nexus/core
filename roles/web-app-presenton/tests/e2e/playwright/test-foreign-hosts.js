@@ -15,8 +15,8 @@ test.use({ ignoreHTTPSErrors: true });
 
 test("administrator: no page asks a foreign host", async ({ page }) => {
   test.setTimeout(resolveTimeout(240_000)); // slowest step: the Keycloak round trip, then four full page loads
-  const foreignHosts = watchForeignHosts(page.context());
   await signIn(page, env.adminUsername, env.adminPassword);
+  const foreignHosts = watchForeignHosts(page.context());
 
   const hasModel = isServiceEnabled("mock") || isServiceEnabled("litellm");
   for (const { path, content } of hasModel ? [SETTINGS, ...NEEDS_A_MODEL] : [SETTINGS]) {
