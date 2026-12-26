@@ -35,10 +35,10 @@ class TestValueGenerator(unittest.TestCase):
         for value in values:
             self.assertIn(value, registered)
 
-    def test_an_unknown_algorithm_masks_nothing(self):
-        with patch.object(value_generator, "mask") as masked:
-            self.assertEqual(self.vg.generate_value("nope"), "undefined")
-        masked.assert_not_called()
+    def test_an_unknown_algorithm_aborts_and_names_it(self):
+        with self.assertRaises(ValueError) as caught:
+            self.vg.generate_value("nope")
+        self.assertIn("nope", str(caught.exception))
 
     def test_generate_secure_alphanumeric(self):
         s = self.vg.generate_secure_alphanumeric(64)
@@ -86,10 +86,6 @@ class TestValueGenerator(unittest.TestCase):
         v = self.vg.generate_value("bcrypt")
         self.assertNotIn("$", v)
         self.assertGreater(len(v), 20)
-
-    def test_generate_value_unknown(self):
-        v = self.vg.generate_value("does_not_exist")
-        self.assertEqual(v, "undefined")
 
     def test_generate_value_vapid_private(self):
         v = self.vg.generate_value("vapid_private")

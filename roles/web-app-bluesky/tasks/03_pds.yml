@@ -6,6 +6,7 @@
   get_url_retry:
     url: "https://github.com/lhaig/pdsadmin/releases/download/v1.0.0-dev/pdsadmin_Linux_x86_64.tar.gz"
     dest: "{{ BLUESKY_PDSADMIN_TMP_TAR }}"
+    checksum: "sha256:22455c3913d90652f8b6e1ffe467fecdb0e135331ecfbccd66575fd79b7e0d94"
     mode: "0644"
   register: bluesky_pdsadmin_download
 

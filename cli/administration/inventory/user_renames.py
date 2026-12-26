@@ -17,7 +17,12 @@ RENAMED_USER_KEYS: dict[str, str] = {
     "web-app-wazuh-api": "wazuh-wui",
 }
 
-MIGRATION_COMMAND = "infinito administration inventory provision <inventory_dir>"
+MIGRATION_COMMAND = (
+    "infinito administration inventory provision <inventory_dir> "
+    "--inventory-file <scratch copy of the inventory file> --host <host> "
+    "--vault-password-file <vault password file> "
+    "--include '<comma-separated application ids>'"
+)
 
 
 def migrate_user_keys(host_vars_file: Path) -> list[str]:

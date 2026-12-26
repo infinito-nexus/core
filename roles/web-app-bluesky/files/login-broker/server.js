@@ -1,47 +1,3 @@
-/*
- * Bluesky login-broker.
- *
- * Architecture (variant A+, web-app-bluesky):
- *
- *     Browser
- *       │
- *       │  https://web.bluesky.<DOMAIN>/...
- *       ▼
- *     nginx (front-proxy)
- *       │
- *       ▼
- *     oauth2-proxy ── (Keycloak OIDC) ──► Keycloak realm
- *       │
- *       │  forward + X-Forwarded-Preferred-Username / X-Forwarded-Email
- *       ▼
- *     login-broker (this process)
- *       │
- *       │  - Auto-provision PDS account on first visit
- *       │    via com.atproto.server.createAccount
- *       │  - Encrypt the synthesised app-password with AES-256-GCM
- *       │    and store it as a Keycloak user attribute
- *       │  - Decrypt the password, call createSession against the PDS
- *       │  - Render an HTML handoff page that drops the resulting
- *       │    session JWTs into localStorage["BSKY_STORAGE"] and
- *       │    redirects to "/" (the social-app)
- *       ▼
- *     social-app  (the official @bluesky-social/social-app web UI)
- *
- * The encrypted app-password never leaves the broker as cleartext
- * over the wire; the synthesised password lives encrypted-at-rest in
- * Keycloak and is only decrypted in-process when needed for a
- * createSession call. This is the scope of the encryption hardening
- * agreed in the autonomous iteration with the operator (no plaintext
- * in Keycloak).
- *
- * Future hardening (out-of-scope for this iteration, tracked in the
- * doc 013 "Future Hardening" section): rotating the encryption key,
- * moving the app-password into an external secrets store, and
- * registering a Keycloak event-listener SPI so the encrypted
- * attribute also lives on the user record in case the broker is
- * down.
- */
-
 "use strict";
 
 const http = require("node:http");
@@ -232,25 +188,30 @@ async function pdsResolveHandle(handle) {
   return res.body.did;
 }
 
-async function pdsAdminPost(nsid, body) {
+async function pdsAdminCall(method, call, body) {
   const auth = Buffer.from(`admin:${CONFIG.pdsAdminPassword}`).toString("base64");
-  const res = await fetchJson("POST", `${CONFIG.pdsInternalUrl}/xrpc/${nsid}`, {
+  const res = await fetchJson(method, `${CONFIG.pdsInternalUrl}/xrpc/${call}`, {
     headers: { Authorization: `Basic ${auth}` },
     body
   });
   if (res.status < 200 || res.status >= 300) {
-    throw new Error(`PDS admin ${nsid} failed: status=${res.status} body=${res.raw}`);
+    throw new Error(`PDS admin ${call} failed: status=${res.status} body=${res.raw}`);
   }
   return res.body;
 }
 
 async function pdsAdminUpdatePassword(did, newPassword) {
-  await pdsAdminPost("com.atproto.admin.updateAccountPassword", { did, password: newPassword });
+  await pdsAdminCall("POST", "com.atproto.admin.updateAccountPassword", { did, password: newPassword });
 }
 
 async function pdsAdminMintInviteCode() {
-  const { code } = await pdsAdminPost("com.atproto.server.createInviteCode", { useCount: 1 });
+  const { code } = await pdsAdminCall("POST", "com.atproto.server.createInviteCode", { useCount: 1 });
   return code;
+}
+
+async function pdsAdminAccountEmail(did) {
+  const account = await pdsAdminCall("GET", `com.atproto.admin.getAccountInfo?did=${encodeURIComponent(did)}`);
+  return String(account.email || "").toLowerCase();
 }
 
 // --- High-level orchestration --------------------------------------
@@ -277,8 +238,11 @@ async function createAccountWithLabel({ label, kcUsername, kcEmail, password, re
   } catch (err) {
     if (!recoverTaken || !pdsMessageIncludes(err, "Handle already taken")) throw err;
     const owner = store.ownerOf(handle);
-    if (owner && owner !== kcUsername) throw err;
+    if (owner && owner !== kcUsername) throw new HandleChoiceRequired("handle_taken");
     const did = await pdsResolveHandle(handle);
+    if ((await pdsAdminAccountEmail(did)) !== accountEmail(kcUsername, kcEmail).toLowerCase()) {
+      throw new HandleChoiceRequired("handle_taken");
+    }
     await pdsAdminUpdatePassword(did, password);
     return { handle, did };
   }
@@ -722,14 +686,15 @@ const server = http.createServer(async (req, res) => {
       session = await ensurePdsSession({ kcUsername, kcEmail });
     } catch (err) {
       if (!(err instanceof HandleChoiceRequired)) throw err;
-      console.log(`[broker:${reqId}] username too long for a handle → handle form (${Date.now() - reqStart}ms)`);
-      endHtml(res, 200, renderHandleForm({ kcUsername, error: null, value: suggestLabel(kcUsername, kcEmail.split("@")[0]) }));
+      console.log(`[broker:${reqId}] no handle fits the username (${err.message || "too long"}) → handle form (${Date.now() - reqStart}ms)`);
+      const error = err.message ? t(err.message) : null;
+      endHtml(res, 200, renderHandleForm({ kcUsername, error, value: suggestLabel(kcUsername, kcEmail.split("@")[0]) }));
       return;
     }
     console.log(`[broker:${reqId}] PDS session ready did=${logSafe(session.did)} handle=${logSafe(session.handle)} hasAccessJwt=${!!session.accessJwt} (${Date.now() - reqStart}ms)`);
     const profileChanged = await syncProfileDisplayName(session, displayNameFromRequest(req));
     console.log(`[broker:${reqId}] profile displayName ${profileChanged ? "updated" : "unchanged"} (${Date.now() - reqStart}ms)`);
-    const html = renderHandoff(session, requestUrl.pathname + (requestUrl.search || ""));
+    const html = renderHandoff(session, path.replace(/^\/+/, "/") + requestUrl.search);
     endHtml(res, 200, html);
     console.log(`[broker:${reqId}] handoff HTML sent (${Date.now() - reqStart}ms)`);
   } catch (err) {
@@ -738,7 +703,7 @@ const server = http.createServer(async (req, res) => {
       endText(res, 409, "Another Bluesky account on this server already uses your e-mail address, most likely a legacy kc- account. Ask an administrator to delete it.");
       return;
     }
-    endText(res, 500, `Broker error: ${escapeHtml(err.message)}`);
+    endText(res, 500, `The sign-in failed. The log of the login broker holds the reason under ${reqId}.`);
   }
 });
 

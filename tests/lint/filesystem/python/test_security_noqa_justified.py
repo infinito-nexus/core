@@ -62,7 +62,6 @@ _BASELINE: frozenset[str] = frozenset(
         "cli/administration/deploy/development/proc.py",
         "cli/contributing/mirror/cleanup/__main__.py",
         "plugins/lookup/nginx.py",
-        "roles/svc-bkp-remote-2-local/files/python/pull_specific_host.py",
         "roles/svc-opt-ssd-hdd/files/python/script.py",
         "roles/sys-ctl-rpr-container-soft/files/python/script.py",
         "roles/sys-svc-compose-ca/files/python/compose_ca.py",

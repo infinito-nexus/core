@@ -28,6 +28,7 @@ flowchart TD
 ## Features
 
 - **Pull-only trust model:** the local host owns the SSH session; provider hosts never gain credentials on this side.
+- **Checked answers:** the machine id, the backup types and the generation names a provider reports must be plain names before they become a path, and no command built from them passes through a shell on this side.
 - **Retry-with-backoff:** transient SSH/rsync failures retry up to twelve times across a long window before surfacing as a hard failure.
 - **Snapshot-aware:** rsync `--link-dest` against the previous local snapshot deduplicates unchanged files.
 - **Schedule-coordinated:** the systemd unit is part of the global manipulation group, so it never races backup/cleanup/repair jobs on the same host.

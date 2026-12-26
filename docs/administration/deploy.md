@@ -58,7 +58,33 @@ infinito administration deploy dedicated /etc/infinito.nexus/inventories/product
 - Store the password file next to the inventory file.
 - Update `--include` whenever the target app set changes.
 - Use a `--vars-file` that matches the target environment. Production deploys MUST NOT point at the development sample file.
-- `infinito administration inventory provision` moves a user entry whose canonical key was renamed to its new key, every pinned value included, before it pins any password. The renames live in [user_renames.py](../../cli/administration/inventory/user_renames.py). It refuses a file that holds both the old and the new key; keep the wanted entry under the new key and delete the old one. The inventory validator fails on an old key until the inventory is provisioned again.
+
+### Move a Renamed User Key 🔀
+
+When a release renames a user key, the inventory validator fails with `user key '<old>' was renamed to '<new>'` and names the file that holds the old key.
+[user_renames.py](../../cli/administration/inventory/user_renames.py) lists the renames.
+For a `host_vars/<host>.yml`, run this command for that host:
+
+```bash
+infinito administration inventory provision /etc/infinito.nexus/inventories/production \
+  --inventory-file <scratch copy of devices.yml> \
+  --host <host> \
+  --vault-password-file /etc/infinito.nexus/inventories/production/.password \
+  --include '<comma-separated application ids>'
+```
+
+- It moves the entry with every pinned value to the new key, keeps the passwords and credentials the file already holds and adds missing ones.
+- A file without `ansible_become_password` gets a random one; pipe the real one in with `--become-password-stdin`.
+- `--inventory-file` is rewritten without its comments, so pass a copy that lies outside the inventory directory.
+- `--host` defaults to `localhost`, and no file of another host is migrated.
+- `--include` takes the roles the host already has; without it, the command adds the passwords and credentials of every invokable role.
+- Without `--vault-password-file`, the command uses `<inventory_dir>/.password` and creates it when it is missing; the new password cannot decrypt the existing values.
+- `--vars-file` overwrites existing values, so leave it out.
+- A file that holds both the old and the new key is refused; keep the wanted values under the new key and delete the old one.
+
+The command moves no key in any other file.
+Rename a key below `group_vars` or `host_vars/<host>/` by hand and do not run the command.
+The new passwords it pins in `host_vars/<host>.yml` win over those in `group_vars`.
 
 ## Custom Roles 🧩
 

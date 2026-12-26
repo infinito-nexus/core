@@ -108,7 +108,7 @@ An override for a switch whose lookup the role never calls is dead config and fa
 The unified schema supports:
 
 - **Nested keys.** Both flat and nested credential keys are accepted, so e.g. `recaptcha.key` and `recaptcha.secret` remain nested.
-- **`algorithm:` defaults to `plain`** when the field is omitted.
+- **`algorithm:` defaults to `plain`** when the field is omitted. `plain` is a value the operator supplies. Any other name MUST be one `generate_value()` in [value_generator.py](../../../../../utils/manager/value_generator.py) lists; an unknown one aborts inventory creation, and [test_secret_algorithms.py](../../../../../tests/lint/ansible/test_secret_algorithms.py) checks every role.
 - **`type:` (optional)** is one of `string`, `integer`, `boolean`. A supplied value of another type aborts inventory creation.
 - **`regex:` (optional)** is a pattern the supplied value MUST match in full (`re.fullmatch`). Anchors are implicit; `sk-[A-Za-z0-9]{16,}` needs no `^` or `$`.
 - **`default:` (optional)** is a Jinja string used as the credential's value when the inventory does not provide one.
@@ -193,8 +193,7 @@ Flat schema entries keep the same shape:
 credentials:
   alerting_telegram_bot_token:
     description: "Telegram bot token for Alertmanager notifications."
-    algorithm:   token
-    validation:  non_empty_string
+    default:     ""
 ```
 
 If a single role defines the same credential key in both a schema definition and a runtime value, the loader MUST stop and surface the collision instead of silently merging.

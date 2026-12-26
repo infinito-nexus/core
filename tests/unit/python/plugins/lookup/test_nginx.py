@@ -136,13 +136,18 @@ class TestNginxPathsLookup(unittest.TestCase):
         self.assertIsInstance(ensure, list)
 
         self.assertIn({"path": "/tmp/cache_nginx_general/", "mode": "0700"}, ensure)
-        self.assertIn({"path": "/tmp/cache_nginx_image/", "mode": "0700"}, ensure)
 
         ensure_paths = self._run(["directories.ensure_paths"])
         self.assertIsInstance(ensure_paths, list)
         self.assertEqual(ensure_paths, [d["path"] for d in ensure])
 
         self.assertNotIn("/usr/share/nginx/well-known/", ensure_paths)
+
+    def test_the_image_cache_directory_is_not_created(self):
+        self.assertNotIn(
+            self._run(["directories.cache.image"]),
+            self._run(["directories.ensure_paths"]),
+        )
 
     def test_canonical_dict_supplies_volume_paths(self):
         canonical = {
