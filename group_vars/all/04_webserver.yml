@@ -26,6 +26,16 @@ WEBSERVER_PROXY_WORKER_CONNECTIONS: "{{ lookup('config', 'svc-prx-openresty', 's
 
 WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE: "{{ (WEBSERVER_PROXY_WORKER_CONNECTIONS | int) * 2 }}"
 
+WEBSERVER_PROXY_MAP_HASH_BUCKET_SIZE: "{{ lookup('config', 'svc-prx-openresty', 'services.openresty.map_hash_bucket_size') | int }}"
+
+WEBSERVER_PROXY_MAP_HASH_MAX_SIZE: "{{ lookup('config', 'svc-prx-openresty', 'services.openresty.map_hash_max_size') | int }}"
+
+WEBSERVER_PROXY_REQUEST_CLASSES: "{{ lookup('config', 'svc-prx-openresty', 'services.openresty.request_classes') }}"
+
+WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH: "{{ lookup('config', 'svc-prx-openresty', 'services.openresty.log_field_max_length') | int }}"
+
+WEBSERVER_PROXY_TOKEN_ROUTES: "{{ lookup('config', 'svc-prx-openresty', 'services.openresty.token_routes') | join('|') | replace('/', '/{1,8}') }}"
+
 WEBSERVER_HTTP2_ENABLED: true
 
 # Response security headers of every vhost; an app overrides any key under `security_headers` in its meta/server.yml.

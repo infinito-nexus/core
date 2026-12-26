@@ -18,6 +18,12 @@
     load_app_id: svc-prx-openresty
     compose_mode_force: ""
 
+- name: 🚀 Deploy the access line fields of OpenResty
+  stack_host_template:
+    src: access_log_fields.conf.j2
+    dest: "{{ [lookup('nginx', 'directories.configuration.base'), 'access_log_fields.conf'] | path_join }}"
+  notify: reload-openresty
+
 - name: 🚀 Deploy OpenResty NGINX Base Configuration
   stack_host_template:
     src: nginx.conf.j2

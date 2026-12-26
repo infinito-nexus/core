@@ -1,0 +1,52 @@
+map $server_name $infinito_app {
+  default "-";
+{% for name, app_id in lookup('vhost_applications').items() %}
+  "{{ name }}" "{{ app_id }}";
+{% endfor %}
+}
+map $host $infinito_onion {
+  default "-";
+  "~{{ 'tor' | network_suffix | regex_escape }}$" "onion";
+}
+map $request $infinito_request_text {
+  "~^\S+ (?P<infinito_request_target>\S+)" $infinito_request_target;
+}
+map $request $infinito_referer_text {
+  default "";
+}
+server_rewrite_by_lua_block {
+  local function decoded(text)
+    return ngx.unescape_uri(ngx.unescape_uri(text))
+  end
+  local function without_credentials(text)
+    return (text:gsub("//[^/?#]*@", "//"))
+  end
+  ngx.var.infinito_request_text = decoded(ngx.var.request_uri)
+  local referer = without_credentials(ngx.var.http_referer or "")
+  ngx.var.infinito_referer_text = without_credentials(decoded(referer))
+}
+map $infinito_request_text $infinito_request_class {
+  default "-";
+{% for name, patterns in WEBSERVER_PROXY_REQUEST_CLASSES.items() %}
+{% for pattern in patterns %}
+  "~*{{ pattern }}" "{{ name }}";
+{% endfor %}
+{% endfor %}
+}
+map $request_method $infinito_access_log_method {
+  default "-";
+  "~^(?P<infinito_method>.{1,{{ WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH }}})" $infinito_method;
+}
+map $server_protocol $infinito_access_log_protocol {
+  default "-";
+  "~^(?P<infinito_protocol>HTTP/[0-9][.][0-9])$" $infinito_protocol;
+}
+map $infinito_referer_text $infinito_access_log_referer {
+  default "-";
+  "~*^(?P<infinito_token_scheme>[^/?#]{0,32}//)?(?:[^/?#]*@)?+(?P<infinito_token_referer>[^?#]{0,{{ WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH }}}?/(?:{{ WEBSERVER_PROXY_TOKEN_ROUTES }})/)" "${infinito_token_scheme}${infinito_token_referer}[redacted]";
+  "~^(?P<infinito_referer_scheme>[^/?#]{0,32}//)?+(?:[^/?#]*@)?+(?P<infinito_referer>[^?#]{1,{{ WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH }}})" "${infinito_referer_scheme}${infinito_referer}";
+}
+map $http_user_agent $infinito_access_log_agent {
+  default "-";
+  "~^(?P<infinito_agent>.{1,{{ WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH }}})" $infinito_agent;
+}

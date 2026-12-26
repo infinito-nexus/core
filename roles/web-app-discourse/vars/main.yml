@@ -66,6 +66,8 @@ DISCOURSE_AI_MAX_PROMPT_TOKENS: "{{ lookup('config', application_id, 'addons.dis
 
 DISCOURSE_LOCAL: "C.{{ HOST_CS }}"
 
+DISCOURSE_TOKEN_ROUTES: "/(?:password-reset|activate-account|confirm-(?:email-token|old-email|new-email|admin|bot-admin)|email-login|otp|unsubscribe|associate|invites(?:/show)?|hooks|shared-ai-conversations|artifact-share(?:s|-key-values)|chat-transcript|telegram/command|workflows/(?:form(?:-test)?|webhook-test|webhooks))/"
+
 DISCOURSE_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') }}"
 DISCOURSE_OIDC_LOGOUT_REDIRECT_URL: "{{ lookup('tls', 'web-svc-logout', 'url.base') }}"
 DISCOURSE_LOGIN_SSO: "{{ lookup('config', application_id, 'services.discourse.login.method.sso.enabled') | bool }}"

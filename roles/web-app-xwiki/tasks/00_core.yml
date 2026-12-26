@@ -4,6 +4,11 @@
 - name: ✅ Validate XWiki variables
   include_tasks: 01_validation.yml
 
+- name: "🧹 Register the garbage collector of {{ application_id }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  vars:
+    garbage_collector_service_key: xwiki
+
 - name: "🔎 Probe whether the running XWiki already carries every add-on on its pin"
   include_tasks: utils/extensions_ready.yml
 

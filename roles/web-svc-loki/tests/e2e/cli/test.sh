@@ -212,6 +212,25 @@ if [ "${excluded_stored}" -ne 0 ]; then
 fi
 echo "OK: self-exclusion: the collector drops the lines of ${LOKI_TEST_SELF_APPLICATION}"
 
+visit_application="loki-visit-${run_id}"
+visit_line="$(python3 -I "${probe}" access-line "${run_id}")"
+contract_run "${visit_application}" "${LOKI_TEST_IMAGE}" echo "${visit_line}" >/dev/null
+visit_stored=0
+for _ in $(seq 1 60); do
+	if ! visit_stored="$(count_lines "{application=\"${visit_application}\",log_class=\"access\"} | container!=\"\"" "canary=${run_id}")"; then
+		visit_stored=0
+	fi
+	if [ "${visit_stored}" -gt 0 ]; then
+		break
+	fi
+	sleep 2
+done
+if [ "${visit_stored}" -ne 1 ]; then
+	echo "FAIL: access line: Loki holds ${visit_stored} lines of a visit to /panic with their container name in the access class, expected 1"
+	exit 1
+fi
+echo "OK: access line: a visit to /panic an application logs is stored in the access class"
+
 alert_application="loki-alert-${run_id}"
 alert_line="$(python3 -I "${probe}" alert-line "${run_id}")"
 contract_run "${alert_application}" "${LOKI_TEST_IMAGE}" sh -c "echo '${alert_line}'" >/dev/null
@@ -228,6 +247,15 @@ if [ "${fired}" != "true" ]; then
 	exit 1
 fi
 echo "OK: ruler: ${LOKI_TEST_ALERT_NAME} fires on a synthetic critical line"
+
+alerts="$(loki_get /prometheus/api/v1/alerts)"
+visit_firing=0
+printf '%s' "${alerts}" | python3 -I "${probe}" firing "${LOKI_TEST_ALERT_NAME}" "${visit_application}" || visit_firing=$?
+if [ "${visit_firing}" -ne 1 ]; then
+	echo "FAIL: ruler: the alerts of Loki do not show that ${LOKI_TEST_ALERT_NAME} is silent for a visit to /panic on ${visit_application}"
+	exit 1
+fi
+echo "OK: ruler: ${LOKI_TEST_ALERT_NAME} does not fire on a visit to /panic"
 
 if [ -z "${LOKI_TEST_ALERTMANAGER_URL}" ]; then
 	echo "SKIP: ruler notification: no Alertmanager is deployed, so the ruler has no alert channel to notify"

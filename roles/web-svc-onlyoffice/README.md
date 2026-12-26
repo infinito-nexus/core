@@ -21,6 +21,11 @@ It automates the setup of the Document Server container, NGINX reverse proxy con
 - Optional JWT signing for secure communication between Nextcloud and Document Server.
 - Integration hooks to restart NGINX and recreate Docker Compose stacks on changes.
 
+## Logs
+
+The image writes its logs, with a message for each rejected token, to files in the `onlyoffice_logs` volume and repeats them on the stdout of the `onlyoffice` container.
+Its access lines hold no query string, leave out health checks and successful reads of static files, and name the address the front proxy reaches the container from as the client, on Docker Compose the Docker gateway; the real address is only in the log of the front proxy.
+
 ## Further Resources
 
 - [Official ONLYOFFICE Document Server Documentation](https://helpcenter.onlyoffice.com/docs/)

@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 
 from utils.roles.garbage_collector import (
+    FILES_WITHOUT_DAYS,
+    FILES_WITHOUT_PATHS,
     GARBAGE_COLLECTOR_INSTALLER,
     GARBAGE_COLLECTOR_SCRIPT,
     UNBOUNDED_EXEC,
@@ -52,6 +54,12 @@ class GcFindingsCase:
     def findings(self, *, required: bool = True) -> list[str]:
         return garbage_collector_findings(self.role, required=required)
 
+    def declare_files(self, *paths: str, days: str = "90") -> None:
+        listed = "".join(f'      - "{path}"\n' for path in paths)
+        self.declare(
+            f"  garbage_collector:\n    type: files\n    days: {days}\n    paths:\n{listed}"
+        )
+
 
 class TestGcDeclarationsThatPass(GcFindingsCase, unittest.TestCase):
     def test_a_nocheck_marker_with_a_reason_passes(self) -> None:
@@ -75,6 +83,11 @@ class TestGcDeclarationsThatPass(GcFindingsCase, unittest.TestCase):
     def test_a_container_exec_under_the_in_container_timeout_passes(self) -> None:
         self.declare("  garbage_collector:\n    type: script\n")
         self.ship(BOUNDED_EXEC_SCRIPT)
+        self.register()
+        self.assertEqual(self.findings(), [])
+
+    def test_registered_files_with_an_age_pass(self) -> None:
+        self.declare_files("/data/logs/app.log*", "/sites/{{ site }}/log/web.log*")
         self.register()
         self.assertEqual(self.findings(), [])
 
@@ -134,6 +147,29 @@ class TestGcDeclarationsThatFail(GcFindingsCase, unittest.TestCase):
             self.findings(),
             [
                 "garbage_collector.type native needs a non-empty garbage_collector.setting"
+            ],
+        )
+
+    def test_files_without_a_whole_number_of_days_fail(self) -> None:
+        self.register()
+        for days in ("0", "soon", "true", "1.5"):
+            with self.subTest(days=days):
+                self.declare_files("/data/logs/app.log*", days=days)
+                self.assertEqual(self.findings(), [FILES_WITHOUT_DAYS])
+
+    def test_files_without_a_named_file_fail(self) -> None:
+        self.register()
+        for path in ("/data/logs/*", "/data/*/app.log", "logs/app.log", "/app.log"):
+            with self.subTest(path=path):
+                self.declare_files("/data/logs/app.log*", path)
+                self.assertEqual(self.findings(), [FILES_WITHOUT_PATHS])
+
+    def test_files_that_no_task_registers_fail(self) -> None:
+        self.declare_files("/data/logs/app.log*")
+        self.assertEqual(
+            self.findings(),
+            [
+                f"declares garbage_collector.type files but no task includes {GARBAGE_COLLECTOR_INSTALLER}"
             ],
         )
 

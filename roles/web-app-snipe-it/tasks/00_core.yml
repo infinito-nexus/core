@@ -10,6 +10,15 @@
     - compose-build
     - compose-up
 
+- name: "📦 Stage the Apache log format into the build context"
+  stack_host_copy:
+    src: apache/infinito-log.conf
+    dest: "{{ [lookup('container', application_id, 'directories.instance'), 'infinito-log.conf'] | path_join }}"
+    mode: "0644"
+  notify:
+    - compose-build
+    - compose-up
+
 - name: "🐳 Build and start {{ application_id }}"
   ansible.builtin.meta: flush_handlers
 

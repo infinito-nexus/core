@@ -12,18 +12,21 @@ STALWART_HEALTHCHECK_FILE: "{{ [ STALWART_CONFIG_DIR, 'healthcheck.sh' ] | path_
 container_port: "{{ lookup('config', application_id, 'services.stalwart.ports.internal.http') }}"
 STALWART_LOCAL_BASE_URL: "http://localhost:{{ container_port }}"
 STALWART_JMAP_URL: "{{ STALWART_LOCAL_BASE_URL }}/jmap/"
-STALWART_LOG_DIR: "{{ lookup('volume', application_id, 'data').target }}"
-STALWART_BAN_TRACER:
+STALWART_SMTP_URL: "smtp://localhost:{{ lookup('config', application_id, 'services.stalwart.ports.internal.smtp') }}"
+STALWART_WEBMAIL_LOCAL_URL: "http://localhost:{{ lookup('config', application_id, 'services.webmail.ports.internal.http') }}"
+STALWART_CONSOLE_TRACER:
   "@type": "Stdout"
+  enable: true
   buffered: false
-  level: "debug"
-  eventsPolicy: "include"
+  level: "info"
+  eventsPolicy: "exclude"
+  events: {}
+STALWART_REFUSED_SIGN_IN_LEVEL:
   events:
-    "security.authentication-ban": true
-    "security.abuse-ban": true
-    "security.scan-ban": true
-    "security.loiter-ban": true
-    "auth.failed": true
+    - "auth.failed"
+    - "auth.token-expired"
+    - "auth.credential-expired"
+  level: "info"
 STALWART_JMAP_APPLICATION_GET: >-
   {{ {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
       'methodCalls': [['x:Application/get', {'ids': none}, 'c0']]} | to_json }}
@@ -54,6 +57,7 @@ STALWART_CACHE_SETTINGS:
   negativeTtl: 1
 
 STALWART_CONTAINER: "{{ lookup('config', application_id, 'services.stalwart.name') }}"
+STALWART_WEBMAIL_CONTAINER: "{{ lookup('config', application_id, 'services.webmail.name') }}"
 STALWART_DATABASE_SHARED: "{{ lookup('database', application_id, 'shared') | bool }}"
 STALWART_STORE_LAYOUT_VERSION: "1"
 STALWART_STORE_MARKER_FILE: "{{ [ lookup('container', application_id, 'directories.instance'), 'store.layout' ] | path_join }}"
@@ -80,6 +84,7 @@ STALWART_WEBMAIL_DOMAIN: "{{ STALWART_WEBMAIL_BASE_URL | regex_replace('^https?:
 STALWART_WEBMAIL_CONFIG_DIR: "{{ [ STALWART_VOLUMES_DIR, 'webmail' ] | path_join }}"
 STALWART_WEBMAIL_OAUTH_CONFIG: "{{ [ STALWART_WEBMAIL_CONFIG_DIR, 'oauth.inc.php' ] | path_join }}"
 STALWART_WEBMAIL_DESIGN_CONFIG: "{{ [ STALWART_WEBMAIL_CONFIG_DIR, 'design.inc.php' ] | path_join }}"
+STALWART_WEBMAIL_LOG_CONFIG: "{{ [ STALWART_WEBMAIL_CONFIG_DIR, 'log.conf' ] | path_join }}"
 STALWART_WEBMAIL_OIDC_CLIENT_ID: "{{ lookup('config', application_id, 'services.sso.oidc.clients.webmail') }}"
 
 STALWART_WEBUI_VERSION: "{{ lookup('config', application_id, 'services.stalwart.webui_version') }}"

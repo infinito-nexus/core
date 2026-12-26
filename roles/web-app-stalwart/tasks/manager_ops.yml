@@ -18,13 +18,16 @@
       when:
         - stalwart_webmail_conf is defined
         - stalwart_webmail_design_conf is defined
-        - stalwart_webmail_conf is changed or stalwart_webmail_design_conf is changed
+        - stalwart_webmail_log_conf is defined
+        - >-
+          stalwart_webmail_conf is changed or stalwart_webmail_design_conf is changed
+          or stalwart_webmail_log_conf is changed
       block:
         - name: "⏳ Wait for webmail's first-start install before its restart"
           ansible.builtin.shell: >-
             container inspect --type container
             --format '{% raw %}{{.State.Health.Status}}{% endraw %}'
-            {{ STALWART_CONTAINER }}_webmail
+            {{ STALWART_WEBMAIL_CONTAINER }}
           register: stalwart_webmail_health
           changed_when: false
           until: stalwart_webmail_health.stdout | trim == "healthy"
@@ -32,13 +35,13 @@
           delay: 5
 
         - name: "🔄 Restart webmail to apply its Roundcube config change"
-          ansible.builtin.command: "container restart {{ STALWART_CONTAINER }}_webmail"
+          ansible.builtin.command: "container restart {{ STALWART_WEBMAIL_CONTAINER }}"
           changed_when: true
 
 - name: ⏳ Wait for Stalwart database and management API
   include_tasks: 01_wait_for_api.yml
 
-- name: "🔧 Point Stalwart's file tracer at a writable directory"
+- name: "📣 Send Stalwart's log to the container output"
   include_tasks: tracing.yml
 
 - name: "⏱️ Let Stalwart's address bans expire"

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+  <statusListener class="ch.qos.logback.core.status.NopStatusListener"/>
+  <contextListener class="ch.qos.logback.classic.jul.LevelChangePropagator">
+    <resetJUL>true</resetJUL>
+  </contextListener>
+  <conversionRule conversionWord="masked" class="org.sonatype.nexus.logging.MaskingMessageConverter"/>
+  <property name="LINE" value="%d{&quot;yyyy-MM-dd HH:mm:ss,SSSZ&quot;} %-5p [%thread] %mdc{userId:-*SYSTEM} %c - %masked%n"/>
+  <property name="LOGS" value="${karaf.data}/log"/>
+
+  <appender name="console" class="ch.qos.logback.core.ConsoleAppender">
+    <filter class="org.sonatype.nexus.logging.NexusLogFilter"/>
+    <encoder><pattern>${LINE}</pattern></encoder>
+  </appender>
+  <appender name="requests" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder><pattern>%replace(%msg){'(\] "[^ ]+ [^ ?]*)\?[^ ]*', '$1'}%n</pattern></encoder>
+  </appender>
+  <appender name="audit" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder><pattern>%msg%n</pattern></encoder>
+  </appender>
+
+  <appender name="logfile" class="ch.qos.logback.core.FileAppender">
+    <file>${LOGS}/stdout.log</file>
+    <filter class="ch.qos.logback.classic.filter.ThresholdFilter"><level>OFF</level></filter>
+    <encoder><pattern>${LINE}</pattern></encoder>
+  </appender>
+  <appender name="tasklogfile" class="ch.qos.logback.classic.sift.SiftingAppender">
+    <filter class="org.sonatype.nexus.logging.TaskLogsFilter"/>
+    <discriminator><key>taskIdAndDate</key><defaultValue>unknown</defaultValue></discriminator>
+    <sift>
+      <appender name="task" class="ch.qos.logback.core.FileAppender">
+        <file>${LOGS}/tasks/${taskIdAndDate}.log</file>
+        <encoder><pattern>${LINE}</pattern></encoder>
+      </appender>
+    </sift>
+  </appender>
+  <appender name="replicationlogfile" class="ch.qos.logback.classic.sift.SiftingAppender">
+    <filter class="org.sonatype.nexus.logging.ReplicationLogsFilter"/>
+    <discriminator><key>repositoryName</key><defaultValue>unknown</defaultValue></discriminator>
+    <sift>
+      <appender name="replication" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOGS}/replication/replication-${repositoryName}.log</file>
+        <encoder><pattern>${LINE}</pattern></encoder>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+          <fileNamePattern>${LOGS}/replication/replication-${repositoryName}-%d.log.gz</fileNamePattern>
+          <maxHistory>90</maxHistory>
+        </rollingPolicy>
+      </appender>
+    </sift>
+  </appender>
+  <appender name="outbound" class="ch.qos.logback.core.rolling.RollingFileAppender">
+    <file>${LOGS}/outbound-request.log</file>
+    <filter class="org.sonatype.nexus.logging.OutboundRequestsLogFilter"/>
+    <encoder><pattern>%msg%n</pattern></encoder>
+    <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+      <fileNamePattern>${LOGS}/outbound-request-%d.log.gz</fileNamePattern>
+      <maxHistory>90</maxHistory>
+    </rollingPolicy>
+  </appender>
+  <appender name="metrics" class="org.sonatype.nexus.common.log.InstrumentedAppender"/>
+
+  <logger name="org.eclipse.jetty.server.RequestLog" additivity="false"><appender-ref ref="requests"/></logger>
+  <logger name="auditlog" additivity="false"><appender-ref ref="audit"/></logger>
+  <logger name="outboundRequests"><appender-ref ref="outbound"/></logger>
+  <logger name="ch.qos.logback" level="WARN"/>
+  <logger name="org.eclipse.jetty.ee10.webapp.StandardDescriptorProcessor" level="WARN"/>
+  <logger name="org.flywaydb.core.FlywayExecutor" level="WARN"/>
+  <logger name="com.github.katjahahn" level="WARN"/>
+  <logger name="software.amazon.awssdk.auth.credentials" level="ERROR"/>
+  <logger name="software.amazon.awssdk.regions" level="ERROR"/>
+  <logger name="software.amazon.awssdk.services.ec2metadata" level="ERROR"/>
+
+  <include file="${karaf.data}/etc/logback/logback-tasklogfile-appender-override.xml" optional="true"/>
+  <root level="${root.level:-INFO}">
+    <appender-ref ref="console"/>
+    <appender-ref ref="logfile"/>
+    <appender-ref ref="tasklogfile"/>
+    <appender-ref ref="replicationlogfile"/>
+    <appender-ref ref="metrics"/>
+  </root>
+</configuration>

@@ -23,6 +23,9 @@ ROLE_VARS = load_yaml_any(str(ROLE_DIR / ROLE_FILE_VARS_MAIN))
 LOKI_SERVICES = load_yaml_any(
     str(PROJECT_ROOT / "roles" / "web-svc-loki" / ROLE_FILE_META_SERVICES)
 )
+ACCESS_LINES = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_SERVICES))[
+    "svc-log-collector"
+]["access_lines"]
 EXCLUDED_ROLES = {"sys-svc-log-collector", "web-svc-loki", "web-app-grafana"}
 PROXY = "svc-prx-openresty"
 STDOUT_PRIORITY = "6"
@@ -97,9 +100,30 @@ def _excluded(env: Environment) -> list[str]:
     ]
 
 
-def _render(source: str | None = None) -> str:
+def _access_line_selector(env: Environment, access_lines: dict) -> str:
+    pattern = _resolve(
+        env,
+        ROLE_VARS["LOG_COLLECTOR_ACCESS_LINE_PATTERN"],
+        {"LOG_COLLECTOR_ACCESS_LINES": access_lines},
+    )
+    return _resolve(
+        env,
+        ROLE_VARS["LOG_COLLECTOR_ACCESS_LINE_SELECTOR"],
+        {"LOG_COLLECTOR_ACCESS_LINE_PATTERN": pattern},
+    )
+
+
+def _render(source: str | None = None, access_lines: dict | None = None) -> str:
+    """
+    Args:
+        source: the template text, the role's own when None.
+        access_lines: the request log forms, those of meta/services.yml when None.
+    """
     env = _environment()
     variables = {
+        "LOG_COLLECTOR_ACCESS_LINE_SELECTOR": _access_line_selector(
+            env, ACCESS_LINES if access_lines is None else access_lines
+        ),
         "DOCKER_LOG_JOURNAL_FIELD": _resolve(
             env, LOGGING["DOCKER_LOG_JOURNAL_FIELD"], LOGGING
         ),
