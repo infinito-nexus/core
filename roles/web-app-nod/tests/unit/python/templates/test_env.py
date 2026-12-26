@@ -9,6 +9,8 @@ import unittest
 from ansible.plugins.filter.core import regex_replace, to_bool
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
+from plugins.lookup.bind_any import BIND_ANY_IPV4
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml
 from utils.manager.value_generator import ValueGenerator
@@ -40,17 +42,20 @@ def environment() -> Environment:
     return env
 
 
-def render(litellm: bool) -> dict[str, str]:
+def render(litellm: bool, dual: bool = False) -> dict[str, str]:
     """Render the environment file of the server.
 
     Args:
         litellm: whether the model gateway is usable.
+        dual: whether the role network is dual-stack.
 
     Returns:
         The rendered variables.
     """
     env = environment()
-    env.globals["lookup"] = lambda name, *_terms: f"value-of-{name}"
+    env.globals["lookup"] = lambda name, *terms: (
+        as_lookup(bind_any(dual)(*terms)) if name == "bind_any" else f"value-of-{name}"
+    )
     text = env.from_string(read_text(str(ROLE / "templates/env/nod.j2"))).render(
         application_id="web-app-nod",
         AI_AGENT_MODEL="chat",
@@ -84,6 +89,14 @@ class TestModel(unittest.TestCase):
 
     def test_without_the_gateway_the_owner_picks_a_model(self) -> None:
         self.assertEqual(set(MODEL_KEYS) & set(render(litellm=False)), set())
+
+
+class TestHost(unittest.TestCase):
+    def test_the_server_listens_on_every_family_of_its_network(self) -> None:
+        self.assertEqual(
+            [BIND_ANY_IPV4, "::"],
+            [render(litellm=False, dual=dual)["NOD_HOST"] for dual in (False, True)],
+        )
 
 
 class TestVaultKey(unittest.TestCase):
