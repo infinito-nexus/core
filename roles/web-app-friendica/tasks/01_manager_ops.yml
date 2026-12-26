@@ -74,6 +74,9 @@
   include_tasks: 04_user_bootstrap.yml
   when: not (FRIENDICA_LDAP_ENABLED | bool)
 
+- name: 🖼️ Seed the picture size limit
+  include_tasks: 05_picture_limit.yml
+
 - name: "📧 Verify the relay accepted Friendica's startup mail"
   when: lookup('config', application_id, 'services.email.enabled', false) | bool
   block:

@@ -16,8 +16,8 @@ Output:
     member whose account could not be created (``warning: false``) or whose
     username or e-mail a local account of somebody else holds (``warning:
     true``), named. A member whose username or e-mail an OIDC account already
-    holds is skipped: the plugin owns that identity, and PeerTube keeps the
-    e-mail it first saw. The exit code is 1 only when an account could not be
+    holds is skipped: the plugin owns that identity, and its e-mail may lag
+    behind the directory. The exit code is 1 only when an account could not be
     created. The RBAC hook hands an account to the OIDC plugin only while nobody
     has used it. Proxy variables of the environment are ignored.
 """

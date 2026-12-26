@@ -14,3 +14,13 @@ logs:
       mode: enforced
       selector: '[name="loglevel"]'
       type: select
+site:
+  path: /admin/site
+  sinks: [FRIENDICA_SITE_SETTINGS]
+  fields:
+    maximagesize:
+      source: services.friendica.upload.image_max_size
+      mode: seeded
+      selector: '[name="maximagesize"]'
+      type: text
+      label: Maximum image size

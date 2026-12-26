@@ -343,7 +343,7 @@ test("rbac: global_admin and domain manager rights follow the administrator and 
     await signInMailuViaSso(adminPage, adminUsername, adminPassword);
     await gotoOnion(adminPage, `${mailuBaseUrl.replace(/\/$/, "")}/admin`);
     expect(
-      await mailuAdminStatus(adminPage, "/admin/ui/admin/list"),
+      await mailuAdminStatus(adminPage, "/admin/admin/list"),
       "the administrator MUST be a Mailu global administrator"
     ).toBe(200);
 
@@ -351,11 +351,11 @@ test("rbac: global_admin and domain manager rights follow the administrator and 
     await signInMailuViaSso(biberPage, biberUsername, biberPassword);
     await gotoOnion(biberPage, `${mailuBaseUrl.replace(/\/$/, "")}/admin`);
     expect(
-      await mailuAdminStatus(biberPage, "/admin/ui/admin/list"),
+      await mailuAdminStatus(biberPage, "/admin/admin/list"),
       "biber holds no administrator role and MUST NOT list the Mailu global administrators"
     ).toBe(403);
     expect(
-      await mailuAdminStatus(biberPage, `/admin/ui/user/list/${domain}`),
+      await mailuAdminStatus(biberPage, `/admin/user/list/${domain}`),
       "biber holds no domain-manager role and MUST NOT manage the users of the mail domain"
     ).toBe(403);
   } finally {
@@ -365,6 +365,7 @@ test("rbac: global_admin and domain manager rights follow the administrator and 
 });
 
 require("./test-login-methods").register();
+require("./test-admin-menu").register({ signIn: signInMailuViaSso });
 
 // Persona scenarios.
 // Bodies live in the shared helper roles/test-e2e-playwright/files/personas.js

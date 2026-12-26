@@ -234,7 +234,7 @@ class PeertubeRbacProvisionTests(unittest.TestCase):
         self.assertIs(True, result["failed"][0]["warning"])
 
     def test_an_oidc_account_with_a_changed_email_is_no_conflict(self):
-        """PeerTube keeps the e-mail it first saw, so the directory may differ."""
+        """PeerTube corrects the e-mail at the next sign-in, so it may lag behind the directory."""
         plugin = "peertube-plugin-auth-openid-connect"
         peertube = FakePeertube(
             accounts=[

@@ -1,0 +1,20 @@
+---
+- name: "🖼️ Seed the size limit of uploaded pictures"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - --user
+      - "{{ FRIENDICA_USER }}"
+      - --workdir
+      - "{{ FRIENDICA_APPLICATION_DIR }}"
+      - "{{ FRIENDICA_LOCAL_CID }}" # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
+      - sh
+      - -s
+      - --
+      - "{{ FRIENDICA_SITE_SETTINGS.maximagesize | human_to_bytes }}"
+    stdin: "{{ lookup('file', role_path + '/files/shell/seed_picture_limit.sh') }}"
+  delegate_to: "{{ FRIENDICA_HOST_NODE }}"
+  register: friendica_picture_limit
+  changed_when: "'system.maximagesize <= ' in friendica_picture_limit.stdout"

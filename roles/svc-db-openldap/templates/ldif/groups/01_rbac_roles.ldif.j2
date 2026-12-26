@@ -1,4 +1,4 @@
-{% for dn, entry in (lookup('applications') | build_ldap_role_entries(OPENLDAP_USERS, LDAP, group_names)).items() %}
+{% for dn, entry in OPENLDAP_ROLE_ENTRIES | dictsort %}
 
 dn: {{ dn }}
 {% for oc in entry.objectClass %}
