@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.kubernetes.storage import fill_program
+from utils.kubernetes.steps import step_program
 
 
 class TestFill(unittest.TestCase):
@@ -27,7 +27,7 @@ class TestFill(unittest.TestCase):
             [
                 "sh",
                 "-c",
-                fill_program(),
+                step_program("fill_volumes.sh"),
                 "sh",
                 *map(str, pairs or (self.image, self.volume)),
             ],

@@ -105,6 +105,7 @@ class TestKubernetesStack(unittest.TestCase):
                 "node_loss_seconds": 60,
                 "closed_ranges": ["192.0.2.10"],
                 "dns_rule": {"to": [{"ipBlock": {"cidr": "192.0.2.53/32"}}]},
+                "waiter_image": "shell:1",
                 "timeout": 600,
                 "grace": 60,
                 "recreate": False,
@@ -357,6 +358,14 @@ networks:
         self.assertEqual(
             [{"name": secret["metadata"]["name"]}], pod["imagePullSecrets"]
         )
+
+    def test_only_a_pod_of_the_own_cluster_waits_for_its_rules(self) -> None:
+        for access, waits in (({}, True), (ACCESS, False)):
+            with self.subTest(access=access):
+                _sent, manifests = self.built(access, "{}")
+                pod = manifests["waves"][0][0]["spec"]["template"]["spec"]
+                images = [step["image"] for step in pod["initContainers"]]
+                self.assertEqual(waits, "shell:1" in images)
 
     def test_a_registry_without_a_password_needs_no_secret(self) -> None:
         _sent, manifests = self.built(ACCESS, "{}")

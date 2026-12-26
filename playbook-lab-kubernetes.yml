@@ -47,6 +47,13 @@
         loop_var: proof
         label: "{{ proof.role }}"
 
+    - name: "⚡ Try whether a pod of '{{ proof.role }}' that connects at once gets out"
+      ansible.builtin.include_tasks: playbooks/lab/tasks/kubernetes/at_once.yml
+      loop: "{{ KUBERNETES_PROOFS }}"
+      loop_control:
+        loop_var: proof
+        label: "{{ proof.role }}"
+
     - name: "🚪 Ask the proxy on port 80 of every server"
       uri_retry:
         url: "http://{{ hostvars[item].k3s_node_ip }}:80/"

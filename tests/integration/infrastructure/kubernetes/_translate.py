@@ -81,6 +81,7 @@ def _context(
         closed_ranges=("10.42.0.0/16", "192.0.2.10"),
         dns_rule=NETWORKS["NETWORK_KUBERNETES_DNS_RULE"],
         rights=rights,
+        waiter_image="shell:1",
     )
 
 

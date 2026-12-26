@@ -6,6 +6,18 @@
   when: lookup('ca_injected', application_id)
   delegate_to: "{{ STACK_HOST }}"
 
+- name: "📊 kubernetes: read the addresses of the servers this play leaves out"
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - network
+  when: hostvars[k3s_server]['ansible_facts']['all_ipv4_addresses'] is not defined
+  loop: "{{ groups['svc-k3s-member'] | default([]) }}"
+  loop_control:
+    loop_var: k3s_server
+  delegate_to: "{{ k3s_server }}"
+  delegate_facts: true
+
 - name: "🛞 kubernetes: apply '{{ application_id }}' and wait until it runs"
   kubernetes_stack:
     role: "{{ application_id }}"
@@ -33,6 +45,7 @@
     node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS }}"
     closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
     dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+    waiter_image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
     timeout: "{{ lookup('timeout', 1200) | int }}"
     grace: "{{ lookup('timeout', 180) | int }}"
     recreate: "{{ kubernetes_recreate }}"

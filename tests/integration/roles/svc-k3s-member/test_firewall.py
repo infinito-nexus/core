@@ -33,6 +33,7 @@ PODS, SERVICES = "10.42.0.0/16", "10.43.0.0/16"
 SERVER, PEER, NEIGHBOUR = "192.0.2.1", "192.0.2.2", "192.0.2.50"
 VISITED = "192.0.2.101"
 POD, BRIDGE, FAR_POD = "10.42.0.5", "10.42.0.1", "10.42.1.5"
+CONTAINER, DOCKER = "198.51.100.5", "198.51.100.1"
 API_SERVICE, APP_SERVICE = "10.43.0.1", "10.43.0.80"
 API = VARS["K3S_API_PORT"]
 KUBE_PROXY = f"""\
@@ -101,7 +102,7 @@ class TestFirewall(unittest.TestCase):
             raise unittest.SkipTest("ip and nft are missing")
         cls.names = {
             host: f"k3s{os.getpid()}{host}"
-            for host in ("server", "pod", "far", "outside")
+            for host in ("server", "pod", "far", "container", "outside")
         }
         for name in cls.names.values():
             created = run("ip", "netns", "add", name)
@@ -112,6 +113,7 @@ class TestFirewall(unittest.TestCase):
         for link, address, host, other, way in (
             ("cni0", f"{BRIDGE}/24", "pod", f"{POD}/24", BRIDGE),
             ("flannel-wg", "10.42.1.1/24", "far", f"{FAR_POD}/24", "10.42.1.1"),
+            ("docker0", f"{DOCKER}/24", "container", f"{CONTAINER}/24", DOCKER),
             ("eth0", f"{SERVER}/24", "outside", f"{NEIGHBOUR}/24", SERVER),
         ):
             name = cls.names[host]
@@ -175,6 +177,18 @@ class TestFirewall(unittest.TestCase):
             (NEIGHBOUR, 443),
         )
         self.assert_answers("through", "far", (APP_SERVICE, 80), (POD, 8080))
+
+    def test_a_docker_container_reaches_no_port_of_any_server(self) -> None:
+        self.assert_answers("through", "container", (NEIGHBOUR, 443), (PEER, 443))
+        self.assert_answers(
+            "dropped",
+            "container",
+            *(
+                (address, port)
+                for address in (SERVER, PEER)
+                for port in (*SERVER_PORTS, 10250, 30080)
+            ),
+        )
 
     def ask_as_the_other_server(self) -> None:
         name = self.names["outside"]

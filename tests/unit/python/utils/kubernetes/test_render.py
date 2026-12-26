@@ -41,6 +41,7 @@ def build(
     files=None,
     role=ROLE,
     rights=None,
+    waiter="",
     **sections,
 ):
     content = {**FILES, **(files or {})}
@@ -67,6 +68,7 @@ def build(
             ("192.0.2.10",),
             DNS_RULE,
             rights=rights or {},
+            waiter_image=waiter,
         ),
     )
 
@@ -502,6 +504,27 @@ class TestStorage(unittest.TestCase):
         self.assertEqual(filler["image"], container(rendered)["image"])
         self.assertEqual(filler["securityContext"]["runAsUser"], 10)
         self.assertNotIn("initContainers", pod(build({"app": service()}))["spec"])
+
+    def test_nothing_of_the_app_runs_before_the_network_rules_count(self):
+        rendered = build(
+            {
+                "app": service(user="10:20", **self.MOUNT),
+                "task": service(restart="no"),
+            },
+            REPLICATED,
+            waiter="shell:1",
+            volumes={"data": {}},
+        )
+        templates = [
+            item["spec"]["template"]["spec"] for wave in rendered.waves for item in wave
+        ]
+        self.assertEqual(len(templates), 2)
+        for spec in templates:
+            first, *others = spec["initContainers"]
+            self.assertEqual(first["image"], "shell:1")
+            self.assertNotIn("volumeMounts", first)
+            self.assertNotEqual(first["securityContext"]["runAsUser"], 0)
+            self.assertNotIn("shell:1", [step["image"] for step in others])
 
     def test_a_volume_without_a_class_fails(self):
         with self.assertRaisesRegex(RenderError, "no class and size"):

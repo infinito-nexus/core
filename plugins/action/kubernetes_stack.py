@@ -25,6 +25,9 @@ Args:
     closed_ranges: the addresses of the servers and the ranges of pods and
         Services, which an app does not reach as part of the internet.
     dns_rule: who answers for names, as one egress rule of a NetworkPolicy.
+    waiter_image: the image of the step that waits for the network rules of a
+        pod. It runs in the own cluster only: the step sees the rules by the
+        API they close, and a customer's API may lie in the internet.
     timeout: seconds one start wave may take.
     grace: seconds a container may stay in a state it does not leave by itself.
     recreate: whether pods that did not change start anew as well.
@@ -206,6 +209,7 @@ class ActionModule(ActionBase):
                 rights=role_rights(
                     role, args["services"], model["services"], self._asker(task_vars)
                 ),
+                waiter_image="" if access else args["waiter_image"],
             ),
         )
         if rendered.unused:

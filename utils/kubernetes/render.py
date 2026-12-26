@@ -39,6 +39,7 @@ from utils.kubernetes.model import (
 )
 from utils.kubernetes.policy import Attached, network_policies
 from utils.kubernetes.rights import exception_policy
+from utils.kubernetes.steps import await_rules
 from utils.kubernetes.storage import fill_volumes
 from utils.networks.kubernetes import CONSUMERS, PROVIDER, READER
 from utils.networks.metrics import Reader
@@ -134,9 +135,13 @@ class _Role(Container):
         if volumes or file_volumes:
             unique = {item["name"]: item for item in [*volumes, *file_volumes]}
             spec["volumes"] = list(unique.values())
-        filler = fill_volumes(container, volumes)
-        if filler:
-            spec["initContainers"] = filler
+        waiter = self.context.waiter_image
+        steps = [
+            *([await_rules(waiter)] if waiter else ()),
+            *fill_volumes(container, volumes),
+        ]
+        if steps:
+            spec["initContainers"] = steps
         pod_security: dict[str, Any] = {"seccompProfile": {"type": "RuntimeDefault"}}
         if group is not None:
             pod_security["fsGroup"] = group

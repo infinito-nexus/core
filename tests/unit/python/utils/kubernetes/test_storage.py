@@ -2,10 +2,10 @@ import unittest
 from typing import ClassVar
 
 from utils.kubernetes.errors import RenderError
+from utils.kubernetes.steps import step_program
 from utils.kubernetes.storage import (
     SEED,
     declared_volumes,
-    fill_program,
     fill_volumes,
 )
 from utils.sizes import to_bytes
@@ -40,7 +40,7 @@ class TestStep(unittest.TestCase):
     def test_kubernetes_leaves_the_script_as_it_is(self):
         mounts = [{"name": "data", "mountPath": "/data", "readOnly": False}]
         script = step(mounts)[0]["command"][2]
-        self.assertEqual(script.replace("$$(", "$("), fill_program())
+        self.assertEqual(script.replace("$$(", "$("), step_program("fill_volumes.sh"))
         self.assertNotIn("$(", script.replace("$$(", ""))
 
     def test_the_copy_runs_as_the_app_and_gets_no_capability(self):

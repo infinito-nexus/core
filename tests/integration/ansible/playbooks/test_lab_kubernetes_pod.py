@@ -6,21 +6,16 @@ The proof is worth something only when it fails for a pod that breaks a rule.
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-import tempfile
 import unittest
-from pathlib import Path
 
-from utils.cache.files import read_text
-from utils.cache.yaml import dump_yaml
+from ._lab import PLAYBOOK, play
 
-from . import PROJECT_ROOT
-
-TASKS = PROJECT_ROOT / "playbooks/lab/tasks/kubernetes/pod.yml"
-FIXTURES = Path(__file__).with_name("fixtures") / "lab"
-PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
+GOOD = {
+    "STAND_IN_USER": "65534",
+    "STAND_IN_INPUT": "yes",
+    "STAND_IN_RUNNING": "true",
+    "STAND_IN_LOGS": "0",
+}
 
 
 @unittest.skipUnless(PLAYBOOK.is_file(), "ansible-playbook is required")
@@ -33,46 +28,8 @@ class TestPods(unittest.TestCase):
         Returns:
             The exit status of the tasks and their output.
         """
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            for name in ("container", "kubectl"):
-                (root / name).write_text(read_text(str(FIXTURES / f"{name}.sh")))
-                (root / name).chmod(0o755)
-            answers = {
-                "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
-                "STAND_IN_STATE": str(root),
-                "STAND_IN_USER": "65534",
-                "STAND_IN_INPUT": "yes",
-                "STAND_IN_RUNNING": "true",
-                "STAND_IN_LOGS": "0",
-                **changes,
-            }
-            play = {
-                "hosts": "localhost",
-                "connection": "local",
-                "gather_facts": False,
-                "environment": answers,
-                "vars": {
-                    "ansible_python_interpreter": sys.executable,
-                    "proof": {"role": "web-app-x", "service": "app"},
-                },
-                "tasks": [{"ansible.builtin.include_tasks": str(TASKS)}],
-            }
-            dump_yaml(root / "play.yml", [play])
-            done = subprocess.run(
-                [str(PLAYBOOK), "-i", "localhost,", str(root / "play.yml")],
-                cwd=str(PROJECT_ROOT),
-                env={
-                    **os.environ,
-                    "ANSIBLE_CONFIG": str(PROJECT_ROOT / "ansible.cfg"),
-                    "ANSIBLE_HOME": str(root / "ansible-home"),
-                    "ANSIBLE_NOCOLOR": "1",
-                },
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-        return done.returncode, done.stdout + done.stderr
+        programs = {name: f"{name}.sh" for name in ("container", "kubectl")}
+        return play("pod.yml", programs, {**GOOD, **changes})
 
     def test_a_pod_that_keeps_the_rules_passes(self) -> None:
         code, said = self.play()

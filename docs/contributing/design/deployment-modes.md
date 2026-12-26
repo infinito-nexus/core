@@ -155,6 +155,7 @@ Under Kubernetes every role runs in a namespace of its own, and a network that a
 The entries of `meta/networks.yml` that name `swarm` apply to Kubernetes too.
 A role that nobody uses is closed; a consumer reaches only the services on the shared network, and only on the ports they declare. A port with `x-caller` is open to the one role it names.
 An app reaches the internet, but not the servers of the cluster.
+In the own cluster of `svc-k3s-member` the first step of every pod waits until these rules are in force, so an app that connects at once is held to them too.
 A network that a compose template names by hand has no provider to derive a policy from: when it separates services or carries settings of its own, the deploy stops and names it.
 
 ## Configuration blocks

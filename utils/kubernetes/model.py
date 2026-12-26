@@ -103,6 +103,9 @@ class Context:
             empty where the servers need none.
         rights: what role meta declares about the user and the writable
             folders, by service.
+        waiter_image: the image of the step that keeps an app from starting
+            before the network rules of its pod are in force, empty where
+            none waits.
     """
 
     role: str
@@ -115,6 +118,7 @@ class Context:
     dns_rule: Mapping[str, Any]
     pull_secret: str = ""
     rights: Mapping[str, Rights] = field(default_factory=dict)
+    waiter_image: str = ""
 
 
 @dataclass

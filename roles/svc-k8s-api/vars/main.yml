@@ -22,7 +22,6 @@ K8S_API_KUBECTL_SCRIPT: "{{ [K8S_API_KUBECTL_DIR, 'kubectl.sh'] | path_join }}"
 K8S_API_KUBECTL_URL: >-
   https://dl.k8s.io/release/{{ k8s_api_version }}/bin/linux/{{ K8S_API_ARCHITECTURES[ansible_facts['architecture']] }}/kubectl
 
-K8S_API_IMAGE: "{{ lookup('config', 'sys-svc-container', 'services.busybox.image') }}:{{ lookup('config', 'sys-svc-container', 'services.busybox.version') }}"
 K8S_API_RIGHTS: "{{ (lookup('file', 'rights.yaml') | from_yaml)['items'] }}"
 K8S_API_ACCOUNT: "{{ (K8S_API_RIGHTS | selectattr('kind', 'equalto', 'ServiceAccount') | first).metadata }}"
 K8S_API_CHECK_NAMESPACE: "{{ (K8S_API_RIGHTS | selectattr('kind', 'equalto', 'Role') | first).metadata.namespace }}"

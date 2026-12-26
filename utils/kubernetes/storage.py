@@ -1,28 +1,16 @@
 from __future__ import annotations
 
-from itertools import dropwhile
 from typing import TYPE_CHECKING, Any
 
-from utils import PROJECT_ROOT
-from utils.cache.files import read_text
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.model import REPLICATED, Volume
+from utils.kubernetes.steps import step_command
 from utils.sizes import to_bytes
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
 
 SEED = ".seed"
-FILL = PROJECT_ROOT / "roles/sys-svc-compose/files/shell/kubernetes/fill_volumes.sh"
-
-
-def fill_program() -> str:
-    """
-    Returns:
-        What the step runs: the file from its first line that is no comment.
-    """
-    lines = read_text(str(FILL)).splitlines(keepends=True)
-    return "".join(dropwhile(lambda line: line.startswith("#"), lines))
 
 
 def fill_volumes(
@@ -63,7 +51,7 @@ def fill_volumes(
                 )
             )
     if mounts:
-        script = ["sh", "-c", fill_program().replace("$(", "$$("), "sh", *paths]
+        script = step_command("fill_volumes.sh", *paths)
         steps.insert(0, _step(container, "fill-volumes", script, mounts))
     return steps
 

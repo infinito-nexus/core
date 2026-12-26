@@ -151,7 +151,7 @@
 
     - name: "📥 Fetch the small image of the check"
       ansible.builtin.command:
-        argv: [docker, pull, --quiet, "{{ K8S_API_IMAGE }}"]
+        argv: [docker, pull, --quiet, "{{ KUBERNETES_BUSYBOX_IMAGE }}"]
       register: k8s_api_image
       retries: 3
       delay: 10
@@ -163,7 +163,7 @@
         state: pushed
         role: "{{ K8S_API_CHECK_NAMESPACE }}"
         registry: "{{ KUBERNETES_REGISTRY }}"
-        images: ["{{ K8S_API_IMAGE }}"]
+        images: ["{{ KUBERNETES_BUSYBOX_IMAGE }}"]
         docker_config: "{{ KUBERNETES_ACCESS.docker_config }}"
       register: k8s_api_push
       failed_when: false
@@ -184,7 +184,7 @@
   kubernetes_probe:
     kubeconfig: "{{ KUBERNETES_ACCESS.kubeconfig }}"
     namespace: "{{ K8S_API_CHECK_NAMESPACE }}"
-    image: "{{ K8S_API_IMAGE }}"
+    image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
     program: "{{ lookup('file', [role_path, 'files/shell/probe.sh'] | path_join) }}"
     pushed_image: "{{ (k8s_api_push.images | default({})).values() | first | default('') }}"
     pull_config: "{{ K8S_API_PULL_CONFIG if (K8S_API_PULL_CONFIG | from_json).auths | default({}) else '' }}"

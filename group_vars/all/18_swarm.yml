@@ -34,6 +34,7 @@ STACK_HOST: >-
 KUBERNETES_POD_PIDS_LIMIT: "{{ lookup('config', 'svc-k3s-member', 'services.member.pod_pids_limit') | int }}"
 KUBERNETES_NODE_LOSS_SECONDS: "{{ lookup('config', 'svc-k3s-member', 'services.member.node_loss_seconds') | int }}"
 KUBERNETES_BUILD_ENVIRONMENT: "{{ lookup('config', 'svc-k3s-member', 'services.member.build_environment') }}"
+KUBERNETES_BUSYBOX_IMAGE: "{{ lookup('config', 'sys-svc-container', 'services.busybox.image') }}:{{ lookup('config', 'sys-svc-container', 'services.busybox.version') }}"
 # Param: KUBERNETES_ACCESS_DIR - directory on STACK_HOST with the access to a customer's cluster and its registry; empty for the own cluster
 KUBERNETES_ACCESS_DIR: >-
   {{

@@ -27,6 +27,8 @@ table inet {{ FIREWALL_TABLE }} {
     ip6 saddr @peers_ipv6 ip6 daddr @peers_ipv6 accept
 {% for protocol, ports in K3S_GUARDED_PORTS.items() %}
     fib daddr type local {{ protocol }} dport { {{ ports | join(', ') }} } drop
+    ip daddr @peers_ipv4 {{ protocol }} dport { {{ ports | join(', ') }} } drop
+    ip6 daddr @peers_ipv6 {{ protocol }} dport { {{ ports | join(', ') }} } drop
 {% endfor %}
     ip daddr { {{ NETWORK_KUBERNETES_POD_CIDR }}, {{ NETWORK_KUBERNETES_SERVICE_CIDR }} } drop
   }
