@@ -36,7 +36,7 @@ NAMESPACES_FILE = (
     ]["access_dir"]
     + "/namespaces.yaml"
 )
-PLAYBOOK = "playbooks/lab/kubernetes_customer.yml"
+PLAYBOOK = "playbook-lab-customer.yml"
 RIGHTS = PROJECT_ROOT / "roles/svc-k8s-api/files/rights.yaml"
 VALUES = {
     "KUBERNETES_STORAGE_CLASSES": {"replicated": "local-path"},

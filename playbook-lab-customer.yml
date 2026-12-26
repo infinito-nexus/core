@@ -4,7 +4,7 @@
   become: true
   pre_tasks:
     - name: "🔀 Merge variables"
-      ansible.builtin.include_tasks: "../../tasks/utils/constructor/variables.yml"
+      ansible.builtin.include_tasks: "tasks/utils/constructor/variables.yml"
 
     - name: "🧊 Render the applications SPOT once and carry it into every task's worker"
       applications_carrier: {}

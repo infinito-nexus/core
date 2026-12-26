@@ -38,7 +38,7 @@ ROLES_DIR = str(PROJECT_ROOT / "roles")
 PROVISION = (
     PROJECT_ROOT / "scripts/tests/deploy/swarm/routine/02_provision_inventory.sh"
 )
-PODS_PLAYBOOK = "playbooks/lab/kubernetes.yml"
+PODS_PLAYBOOK = "playbook-lab-kubernetes.yml"
 PROOF_APP = "svc-ai-tika"
 
 

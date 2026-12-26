@@ -11,7 +11,7 @@
         service: tika
   pre_tasks:
     - name: "🔀 Merge variables"
-      ansible.builtin.include_tasks: "../../tasks/utils/constructor/variables.yml"
+      ansible.builtin.include_tasks: "tasks/utils/constructor/variables.yml"
 
     - name: "🧊 Render the applications SPOT once and carry it into every task's worker"
       applications_carrier: {}
@@ -21,31 +21,27 @@
         name: sys-token-store
 
     - name: "🎛️ Load the handlers that bring new files of the proxy into the cluster"
-      ansible.builtin.include_tasks: "../../tasks/utils/load/handlers.yml"
+      ansible.builtin.include_tasks: "tasks/utils/load/handlers.yml"
       vars:
         handler_role_name: svc-prx-openresty
 
     - name: "🌐 Set up the proxy with its default server"
       ansible.builtin.include_role:
         name: sys-svc-webserver-core
-        tasks_from: 00_core/manager_setup.yml
+        tasks_from: 00_core.yml
 
-    - name: "📄 Set up the app"
-      ansible.builtin.include_role:
-        name: svc-ai-tika
-
-    - name: "🚿 Flush the handlers of both roles"
+    - name: "🚿 Flush the handlers of the proxy"
       ansible.builtin.meta: flush_handlers
   tasks:
     - name: "🔁 Try whether a second run of '{{ proof.role }}' changes anything"
-      ansible.builtin.include_tasks: tasks/kubernetes/twice.yml
+      ansible.builtin.include_tasks: playbooks/lab/tasks/kubernetes/twice.yml
       loop: "{{ KUBERNETES_PROOFS }}"
       loop_control:
         loop_var: proof
         label: "{{ proof.role }}"
 
     - name: "🧪 Try the pods of '{{ proof.role }}'"
-      ansible.builtin.include_tasks: tasks/kubernetes/pod.yml
+      ansible.builtin.include_tasks: playbooks/lab/tasks/kubernetes/pod.yml
       loop: "{{ KUBERNETES_PROOFS }}"
       loop_control:
         loop_var: proof
