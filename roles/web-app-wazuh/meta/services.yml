@@ -49,7 +49,7 @@ menu:
   bond: 1
   enabled: "{{ 'web-svc-menu' in group_names }}"
   shared: "{{ 'web-svc-menu' in group_names }}"
-  folded: false
+  folded: true
 # nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
 container_backup: # nocheck: bond-baseline backup host joins outside the variant topology
   bond: 1

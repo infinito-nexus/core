@@ -77,6 +77,18 @@ test("a blocked storage neither breaks the start nor the toggle", () => {
   assert.equal(bar.rememberFolded(blocked, false), false);
 });
 
+test("a browser that refuses the storage itself still starts and folds the bar", () => {
+  const scope = {
+    get localStorage() {
+      throw new Error("denied");
+    },
+  };
+  const storage = bar.openStorage(scope);
+  assert.equal(bar.startFolded(storage, true), true);
+  assert.equal(bar.startFolded(storage, false), false);
+  assert.equal(bar.rememberFolded(storage, true), false);
+});
+
 test("a known icon class maps to its own path, an unknown one to the dot", () => {
   assert.notEqual(bar.iconPath("fa-solid fa-house"), bar.iconPath("fa-solid fa-unknown"));
   assert.equal(bar.iconPath("fa-solid fa-unknown"), bar.iconPath(""));

@@ -137,6 +137,15 @@ test("declining removes the statistics cookies, stores and logs the choice", () 
   assert.equal(page.dialog(), null);
 });
 
+test("a choice made on another site removes this site's statistics cookies only when it declined", () => {
+  for (const [label, kept] of [["decline", false], ["allow", true]]) {
+    const elsewhere = loadPage();
+    elsewhere.click(label);
+    const page = loadPage({ cookies: { ...Object.fromEntries(elsewhere.jar), "_pk_id.1": "a" } });
+    assert.equal(page.jar.has("_pk_id.1"), kept);
+  }
+});
+
 test("declining reloads the page only when it was measured before the choice", async () => {
   for (const [before, reloads] of [["none", 0], ["limited", 1]]) {
     const page = loadPage({ config: { statistics: { before, after: "full" } } });

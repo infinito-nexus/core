@@ -1,10 +1,20 @@
 processing:
   - purpose: support
-    data: [identity, contact, content, communication]
+    data: [identity, contact, content, communication, technical]
     basis: contract
     retention: account
-    recipients: []
+    recipients:
+      - name: "Zammad (pictures for e-mail addresses, places for IP addresses)"
+        country: DE
     evidence: roles/web-app-zammad/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-zammad/files/ruby/apply/ai_provider.rb
 storage:
   - name: "_zammad_session_*"
     kind: cookie
@@ -15,9 +25,10 @@ storage:
     evidence: roles/web-app-zammad/README.md
 external_hosts: []
 ai:
-  interaction: false
-  synthetic: false
-  models: none
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
 publishes_user_content: true
 native_entry:
   route: script

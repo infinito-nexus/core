@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -60,7 +61,7 @@ test("discourse-activity-pub: federation plugin installed and the live ActivityP
   const discourseHost = new URL(discourseBaseUrl).host;
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -164,6 +165,6 @@ test("discourse-activity-pub: federation plugin installed and the live ActivityP
       "the resolved partner handle must target a remote fediverse host, distinct from this Discourse host, proving cross-host federation and not a local-only echo",
     ).not.toBe(discourseHost);
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

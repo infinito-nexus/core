@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { apiFetchOnion, apiGetOnion, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const { BREAKGLASS_LOGIN_PATH, adminUsername, appBaseUrl, loginAsAdmin, matomoApiToken, seedVisits } = require("./_shared");
@@ -62,7 +63,7 @@ async function shown(page, selector) {
  *   page: Playwright page that ends signed in as the Matomo superuser the role provisions.
  */
 async function signIn(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await loginAsAdmin(page);
 }
 
@@ -404,7 +405,7 @@ function galleryViews() {
       name: "login",
       url: loginUrl(),
       prepare: async (current) => {
-        await current.context().clearCookies();
+        await forgetSessions(current.context());
         await gotoOnion(current, loginUrl());
         await shown(current, USER);
       },

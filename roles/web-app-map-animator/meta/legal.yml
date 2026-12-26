@@ -17,7 +17,15 @@ processing:
     recipients: []
     evidence: roles/web-app-map-animator/README.md
 storage: []
-external_hosts: []
+external_hosts:
+  - host: tiles.versatiles.org
+    purpose: content
+    country: DE
+    evidence: https://versatiles.org/privacy/
+  - host: versatiles.org
+    purpose: content
+    country: DE
+    evidence: https://versatiles.org/privacy/
 ai:
   interaction: false
   synthetic: false

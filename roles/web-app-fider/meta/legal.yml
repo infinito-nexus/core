@@ -7,7 +7,10 @@ processing:
       - contact
     basis: contract
     retention: account
-    recipients: []
+    recipients:
+      - name: "Gravatar (Automattic)"
+        country: US
+        safeguard: standard_clauses
     evidence: roles/web-app-fider/README.md
   - purpose: communication
     data:

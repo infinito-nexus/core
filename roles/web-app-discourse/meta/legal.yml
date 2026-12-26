@@ -25,6 +25,14 @@ processing:
     retention: account
     recipients: []
     evidence: roles/web-app-discourse/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-discourse/meta/addons/discourse-ai.yml
 storage:
   - name: _forum_session
     kind: cookie
@@ -42,9 +50,10 @@ storage:
     evidence: https://raw.githubusercontent.com/discourse/discourse/main/config/site_settings.yml
 external_hosts: []
 ai:
-  interaction: false
-  synthetic: false
-  models: none
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
 publishes_user_content: true
 native_entry:
   route: setting

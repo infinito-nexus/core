@@ -39,7 +39,7 @@ menu:
   bond: 1
   enabled: "{{ 'web-svc-menu' in group_names }}"
   shared: "{{ 'web-svc-menu' in group_names }}"
-  folded: false
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -179,6 +179,7 @@ simulator:
     - oauth2.googleapis.com
     - www.googleapis.com
     - open.tiktokapis.com
+    - mastodon.invalid
   providers:
     - x
     - meta

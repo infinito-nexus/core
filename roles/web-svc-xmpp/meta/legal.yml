@@ -3,7 +3,10 @@ processing:
     data: [identity, contact, communication, content]
     basis: contract
     retention: account
-    recipients: []
+    recipients:
+      - name: "Other XMPP servers whose users take part in a conversation"
+        country: US
+        safeguard: standard_clauses
     evidence: roles/web-svc-xmpp/templates/configuration.yml.j2
   - purpose: communication
     data: [communication, content]

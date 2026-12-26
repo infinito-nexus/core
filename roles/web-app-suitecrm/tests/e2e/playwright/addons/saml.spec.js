@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { gotoOnion, normalizeBaseUrl } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -14,7 +15,7 @@ test("addon saml: SuiteCRM hands an unauthenticated visitor to the deployed Keyc
 
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const landing = await gotoOnion(page, `${appBaseUrl}/`, { waitUntil: "domcontentloaded" });
   expect(landing, "SuiteCRM must answer the initial navigation").toBeTruthy();

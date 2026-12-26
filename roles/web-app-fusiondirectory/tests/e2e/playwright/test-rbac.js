@@ -12,6 +12,7 @@ const {
   requireDotenvValue,
   withLdapGroupMember,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(
   requireDotenvValue(process.env.FUSIONDIRECTORY_BASE_URL, "FUSIONDIRECTORY_BASE_URL"),
@@ -217,14 +218,14 @@ async function keepOnlyProxySession(context) {
   const kept = cookies.filter(
     (cookie) => cookie.name.startsWith("_oauth2_proxy") || !host.endsWith(cookie.domain.replace(/^\./, "")),
   );
-  await context.clearCookies();
+  await forgetSessions(context);
   await context.addCookies(kept);
 }
 
 exports.register = function () {
   test("rbac: biber without a FusionDirectory role is denied at the oauth2-proxy gate", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${baseUrl}/`);
     await expect
       .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected the oauth2-proxy redirect to Keycloak" })

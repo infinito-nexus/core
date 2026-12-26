@@ -24,6 +24,13 @@ processing:
     retention: operator
     recipients: []
     evidence: roles/web-app-mediawiki/README.md
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-mediawiki/README.md
 storage:
   - name: "*_session"
     kind: cookie
@@ -160,9 +167,10 @@ storage:
     evidence: https://github.com/wikimedia/mediawiki-extensions-VisualEditor/blob/REL1_47/modules/ve-mw/init/targets/ve.init.mw.DesktopArticleTarget.js
 external_hosts: []
 ai:
-  interaction: false
-  synthetic: false
-  models: none
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
 publishes_user_content: true
 native_entry:
   route: none

@@ -22,12 +22,21 @@ processing:
     retention: session
     recipients: []
     evidence: roles/web-app-matrix/README.md
+  - purpose: ai
+    data:
+      - communication
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-matrix/meta/addons/baibot.yml
 storage: []
 external_hosts: []
 ai:
-  interaction: false
-  synthetic: false
-  models: none
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
 publishes_user_content: true
 native_entry:
   route: setting

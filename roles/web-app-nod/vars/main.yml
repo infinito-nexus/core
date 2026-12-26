@@ -41,6 +41,10 @@ NOD_GATEWAY_WAIT_SECONDS: "{{ lookup('config', application_id, 'services.nod.gat
 NOD_OWNER: "{{ lookup('config', application_id, 'services.nod.owner') }}"
 NOD_OWNER_USERNAME: "{{ lookup('users', NOD_OWNER).username }}"
 NOD_ACCESS_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.access_token') }}"
+NOD_API_URL: "http://{{ DOCKER_REACH_HOST }}:{{ http_port }}"
+NOD_API_HEADERS:
+  Host: "{{ domain }}"
+  Authorization: "Bearer {{ NOD_ACCESS_TOKEN }}"
 NOD_VAULT_KEY: "{{ lookup('config', application_id, 'secrets.credentials.vault_key') | regex_replace('^base64:', '') }}"
 
 NOD_SSO_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') | bool }}"

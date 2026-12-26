@@ -35,7 +35,17 @@ storage:
     lifetime: session
     party: instance
     evidence: https://www.odoo.com/documentation/
-external_hosts: []
+external_hosts:
+  - host: fonts.googleapis.com
+    purpose: operation
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-odoo/meta/csp.yml
+  - host: fonts.gstatic.com
+    purpose: operation
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-odoo/meta/csp.yml
 ai:
   interaction: false
   synthetic: false

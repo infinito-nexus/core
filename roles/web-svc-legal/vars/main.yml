@@ -15,3 +15,7 @@ LEGAL_UNDECLARED_PROVIDERS: "{{ lookup('legal_undeclared', instance=service_prov
 LEGAL_DOCUMENT_LIST: >-
   {{ LEGAL_DOCUMENTS | dict2items | map(attribute='value')
      | map('dict2items') | flatten | map(attribute='value') | list }}
+LEGAL_PAGE_FILES: >-
+  {{ LEGAL_DOCUMENT_LIST | map(attribute='name')
+     | zip(LEGAL_DOCUMENT_LIST | map(attribute='lang'))
+     | map('join', '.') | map('regex_replace', '$', '.html') | list }}

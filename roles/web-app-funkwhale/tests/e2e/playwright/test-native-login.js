@@ -8,6 +8,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { performKeycloakLoginForm } = require("./personas/utils/keycloak");
 const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 
@@ -48,7 +49,7 @@ for (const persona of PERSONAS) {
     expect(persona.username, `${persona.label} username must be set`).toBeTruthy();
     expect(persona.password, `${persona.label} password must be set`).toBeTruthy();
 
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${appBaseUrl}/login`, { waitUntil: "domcontentloaded" });
 
     if (ssoEnabled) {

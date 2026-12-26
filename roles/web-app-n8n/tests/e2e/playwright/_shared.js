@@ -9,6 +9,7 @@ const {
   requireDotenvValue,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const oidcEnabled      = isServiceEnabled("sso");
@@ -30,7 +31,7 @@ async function n8nLogout(page) {
   } else {
     await gotoOnion(page, `${n8nBaseUrl}/signout`, { waitUntil: "commit" }).catch(() => {});
   }
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 // Drives the Keycloak SSO round-trip through oauth2-proxy. hooks.js
@@ -88,7 +89,7 @@ async function beforeEach({ page }) {
 
   expect(n8nBaseUrl,      "N8N_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 module.exports = {

@@ -16,6 +16,15 @@ processing:
     evidence: roles/web-app-worldmonitor/templates/env/worldmonitor.j2
 storage: []
 external_hosts:
+  - host: tiles.openfreemap.org
+    purpose: content
+    country: HU
+    evidence: https://openfreemap.org/privacy/
+  - host: basemaps.cartocdn.com
+    purpose: content
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-worldmonitor/README.md
   - host: protomaps.github.io
     purpose: content
     country: US

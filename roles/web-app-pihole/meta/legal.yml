@@ -6,9 +6,12 @@ processing:
       - device
       - usage
     basis: legitimate_interests
-    retention: years_1
-    recipients: []
-    evidence: roles/web-app-pihole/README.md
+    retention: days_90
+    recipients:
+      - name: "Google (DNS servers that answer the names the filter lets through)"
+        country: US
+        safeguard: adequacy
+    evidence: https://github.com/pi-hole/docker-pi-hole/blob/2026.12.0/src/bash_functions.sh
   - purpose: authentication
     data:
       - identity

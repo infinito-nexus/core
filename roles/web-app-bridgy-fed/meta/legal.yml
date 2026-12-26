@@ -6,7 +6,16 @@ processing:
       - content
     basis: legitimate_interests
     retention: operator
-    recipients: []
+    recipients:
+      - name: "Bluesky"
+        country: US
+        safeguard: standard_clauses
+      - name: "PLC Directory (register of Bluesky identities)"
+        country: US
+        safeguard: standard_clauses
+      - name: "Other Fediverse servers and websites that receive the bridged posts"
+        country: US
+        safeguard: standard_clauses
     evidence: roles/web-app-bridgy-fed/README.md
 storage: []
 external_hosts: []

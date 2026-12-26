@@ -37,6 +37,24 @@
     loop_var: legal_document
     label: "{{ legal_document.name }}.{{ legal_document.lang }}"
 
+- name: 🧹 Remove the legal pages the instance no longer shows
+  when: IS_STACK_HOST | bool
+  block:
+    - name: 🔎 List the pages without a current document
+      ansible.builtin.find:
+        paths: "{{ LEGAL_HTML_DIR }}"
+        patterns: "*.html"
+        excludes: "{{ LEGAL_PAGE_FILES }}"
+      register: _legal_pages_stale
+
+    - name: 🗑️ Delete each page without a current document
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: absent
+      loop: "{{ _legal_pages_stale.files }}"
+      loop_control:
+        label: "{{ item.path }}"
+
 - name: 🧹 Remove the imprint the role rendered before the legal pages existed
   ansible.builtin.file:
     path: "{{ [lookup('nginx', 'directories.data.html'), 'imprint.html'] | path_join }}"

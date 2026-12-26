@@ -66,6 +66,15 @@
     };
   }
 
+  function openStorage(scope) {
+    // Exception: a browser that blocks site data throws on the property itself, not only on its methods.
+    try {
+      return scope.localStorage;
+    } catch {
+      return null;
+    }
+  }
+
   function startFolded(storage, roleFolded) {
     let stored;
     try {
@@ -310,7 +319,7 @@
       {
         languages: global.navigator ? global.navigator.languages : [],
         hostname: global.location.hostname,
-        storage: global.localStorage,
+        storage: openStorage(global),
       },
     );
   }
@@ -325,6 +334,7 @@
       iconPath,
       initPlatformBar,
       makeTranslator,
+      openStorage,
       pickLanguage,
       rememberFolded,
       splitEntries,

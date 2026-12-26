@@ -7,10 +7,7 @@ processing:
       - account
     basis: contract
     retention: operator
-    recipients:
-      - name: "AI model provider chosen by the operator"
-        country: US
-        safeguard: standard_clauses
+    recipients: instance
     evidence: roles/web-app-hermes/README.md
   - purpose: security
     data:

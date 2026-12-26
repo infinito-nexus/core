@@ -17,8 +17,10 @@ SELECT format('GRANT ALL PRIVILEGES ON DATABASE %I TO %I', :'db_name', :'db_user
 
 \connect :"db_name"
 
+SET search_path = pg_catalog;
+
 SELECT format('GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO %I', :'db_user') \gexec
 
-SELECT format('CREATE EXTENSION IF NOT EXISTS %I', extension)
+SELECT format('CREATE EXTENSION IF NOT EXISTS %I WITH SCHEMA public', extension)
 FROM unnest(string_to_array(:'db_extensions', ',')) AS extension
 WHERE extension <> '' \gexec

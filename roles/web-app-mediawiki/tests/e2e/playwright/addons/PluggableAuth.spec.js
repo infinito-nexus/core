@@ -4,6 +4,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { decodeDotenvQuotedValue, normalizeBaseUrl, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -26,7 +27,7 @@ test("PluggableAuth: framework replaces local login and is bound to the OIDC iss
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const loginUrl = `${appBaseUrl}/index.php?title=Special:UserLogin`;
   await gotoOnion(page, loginUrl, { waitUntil: "domcontentloaded", timeout: resolveTimeout(60_000) });

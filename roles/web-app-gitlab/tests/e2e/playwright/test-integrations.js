@@ -1,11 +1,12 @@
 const { test, expect } = require("@playwright/test");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion, normalizeBaseUrl } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 async function expectInstanceIntegrationIsAdminOnly(page, addon, label) {
   const appBaseUrl = normalizeBaseUrl(process.env.APP_BASE_URL || "");
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const url = `${appBaseUrl}/admin/application_settings/integrations/${addon}/edit`;
   const response = await gotoOnion(page, url, { waitUntil: "domcontentloaded" });

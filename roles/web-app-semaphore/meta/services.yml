@@ -41,7 +41,7 @@ menu:
   bond: 1
   enabled: "{{ 'web-svc-menu' in group_names }}"
   shared: "{{ 'web-svc-menu' in group_names }}"
-  folded: false
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -406,8 +406,10 @@ export-runner:
   pids_limit: 512
 
 egress:
-  image: ubuntu/squid
-  version: "6.6-24.04_beta"
+  image: ubuntu
+  version: "24.04"
+  follow: latest
+  custom: semaphore_egress
   stack_host: true
   name: semaphore-egress
   ports:

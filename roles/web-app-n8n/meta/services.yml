@@ -53,7 +53,7 @@ menu:
   bond: 1
   enabled: "{{ 'web-svc-menu' in group_names }}"
   shared: "{{ 'web-svc-menu' in group_names }}"
-  folded: false
+  folded: true
 # nocheck: shared
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — DB engine, covered by role-local integration tests

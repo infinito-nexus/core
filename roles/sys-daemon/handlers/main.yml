@@ -16,7 +16,7 @@
 
 - name: ✅ validate systemd units
   shell: |
-    systemd-analyze verify {{ _unit_files.stdout_lines | join(' ') }}
+    systemd-analyze verify {{ _unit_files.stdout_lines | map('quote') | join(' ') }}
   register: _verify_units
   changed_when: false
   failed_when: _unit_files.stdout | length > 0 and _verify_units.rc != 0

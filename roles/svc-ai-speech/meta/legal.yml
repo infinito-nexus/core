@@ -11,6 +11,6 @@ storage: []
 external_hosts: []
 ai:
   interaction: false
-  synthetic: false
-  models: none
+  synthetic: true
+  models: instance
 publishes_user_content: false

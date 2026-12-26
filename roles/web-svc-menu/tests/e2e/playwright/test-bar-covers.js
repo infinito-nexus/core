@@ -48,8 +48,9 @@ function register() {
         ignoreHTTPSErrors: true,
         viewport: { width: viewport.width, height: viewport.height },
       });
-      const page = await context.newPage();
       for (const target of env.targets) {
+        // Exception: in a shared page the sign-in redirect of one start page aborts the load of the next (net::ERR_ABORTED).
+        const page = await context.newPage();
         if (!(await openTarget(page, target))) continue;
         let covered;
         // Exception: a start page may send the browser on to the sign-in while the controls are read.

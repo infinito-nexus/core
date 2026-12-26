@@ -25,6 +25,13 @@ processing:
     retention: operator
     recipients: []
     evidence: roles/web-app-n8n/README.md
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-n8n/tasks/utils/ai_gateway.yml
 storage:
   - name: n8n-auth
     kind: cookie
@@ -203,9 +210,10 @@ storage:
     evidence: https://github.com/n8n-io/n8n/tree/n8n@3.7.4/packages/frontend/editor-ui/src
 external_hosts: []
 ai:
-  interaction: false
-  synthetic: false
-  models: none
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
 publishes_user_content: false
 native_entry:
   route: none

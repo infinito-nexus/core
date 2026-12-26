@@ -3,11 +3,15 @@ processing:
   - purpose: translation
     data:
       - account
+      - contact
       - content
       - communication
     basis: contract
     retention: account
-    recipients: []
+    recipients:
+      - name: "Gravatar (Automattic)"
+        country: US
+        safeguard: standard_clauses
     evidence: roles/web-app-weblate/README.md
   - purpose: authentication
     data:

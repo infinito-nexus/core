@@ -1,13 +1,14 @@
 const { test, expect } = require("@playwright/test");
 
 const { apiGetOnion, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
 exports.register = function (shared) {
   test("guest: the dashboard hands an anonymous visitor to a sign-in page", async ({ page }) => {
     skipUnlessServiceEnabled("webui");
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     const response = await gotoOnion(page, `${shared.env.baseUrl}/`);
     expect(response.status(), "Expected the sign-in page to answer without a server error").toBeLessThan(500);
     await expect(

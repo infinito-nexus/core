@@ -6,6 +6,7 @@ const {
   gotoOnion,
   normalizeBaseUrl,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { holdsAdministration } = require("./saml-login");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 
@@ -25,7 +26,7 @@ test.beforeEach(async ({ page }) => {
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 /** Sign in through SuiteCRM's own login view and return its session state. */
@@ -67,7 +68,7 @@ test("biber: a directory account outside every role group is refused", async ({ 
     status.active,
     "LDAP_PROVIDER_FILTER and LDAP_QUERY_STRING admit only members of a declared role group, so biber must not get a session",
   ).toBe(false);
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("administrator: the directory account signs in and keeps the admin flag", async ({ page }) => {
@@ -80,5 +81,5 @@ test("administrator: the directory account signs in and keeps the admin flag", a
     await holdsAdministration(page, appBaseUrl),
     "the platform administrator must keep the SuiteCRM admin flag",
   ).toBe(true);
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });

@@ -267,6 +267,8 @@
     var target = document.getElementById("infinito-consent-settings");
     if (target) { settings(target); }
     var choice = read();
+    // Exception: the choice may come from another site of the instance, which can not reach this site's own cookies.
+    if (choice && choice.grants.statistics === false) { removeConsentCookies(); }
     var undecided = !choice || !choice.marks.seen || (asks() && choice.grants.statistics === undefined);
     if (config.popup && undecided && window.top === window.self && !target) { open(); }
   }

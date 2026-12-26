@@ -34,6 +34,14 @@ processing:
     retention: operator
     recipients: []
     evidence: roles/web-app-nextcloud/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-nextcloud/meta/addons/integration_openai.yml
 storage:
   - name: "nc_sameSiteCookie*"
     kind: cookie
@@ -51,9 +59,10 @@ storage:
     evidence: https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/config_sample_php_parameters.html
 external_hosts: []
 ai:
-  interaction: false
-  synthetic: false
-  models: none
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
 publishes_user_content: true
 native_entry:
   route: setting

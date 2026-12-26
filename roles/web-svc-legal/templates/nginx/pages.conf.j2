@@ -1,3 +1,8 @@
+  location = /imprint.html
+  {
+    return 301 /legal/imprint.html;
+  }
+
   location ^~ /legal/
   {
     root {{ lookup('nginx', 'directories.data.html') }};

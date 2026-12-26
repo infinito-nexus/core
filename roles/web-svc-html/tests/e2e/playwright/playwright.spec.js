@@ -9,6 +9,7 @@ const {
   normalizeBaseUrl,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { resolveTimeout } = require("./timeouts");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -22,7 +23,7 @@ const legalPageUrls = decodeDotenvQuotedValue(process.env.LEGAL_PAGE_URLS || "")
 test.beforeEach(async ({ page }) => {
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("html vhost answers under the canonical domain with TLS", async ({ page }) => {

@@ -1,11 +1,15 @@
 processing:
   - purpose: search
     data:
+      - content
       - usage
       - technical
     basis: legitimate_interests
     retention: request
-    recipients: []
+    recipients:
+      - name: "External search engines that answer the query"
+        country: US
+        safeguard: standard_clauses
     evidence: roles/svc-ai-searxng/templates/settings.yml.j2
 storage: []
 external_hosts: []

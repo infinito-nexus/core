@@ -1,7 +1,21 @@
 ---
 processing: []
 storage: []
-external_hosts: []
+external_hosts:
+  - host: cdnjs.cloudflare.com
+    purpose: operation
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-navigator/meta/csp.yml
+  - host: code.jquery.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-navigator/meta/csp.yml
+  - host: cdn.jsdelivr.net
+    purpose: operation
+    country: PL
+    evidence: roles/web-app-navigator/meta/csp.yml
 ai:
   interaction: false
   synthetic: false

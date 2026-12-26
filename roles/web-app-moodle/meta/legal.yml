@@ -24,6 +24,13 @@ processing:
     retention: account
     recipients: []
     evidence: roles/web-app-moodle/README.md
+  - purpose: ai
+    data:
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-moodle/tasks/utils/ai_gateway.yml
 storage:
   - name: MoodleSession
     kind: cookie
@@ -34,9 +41,10 @@ storage:
     evidence: https://docs.moodle.org/en/Cookies
 external_hosts: []
 ai:
-  interaction: false
-  synthetic: false
-  models: none
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
 publishes_user_content: true
 native_entry:
   route: selector

@@ -5,7 +5,7 @@ processing:
       - content
     basis: contract
     retention: account
-    recipients: []
+    recipients: instance
     evidence: roles/web-app-presenton/README.md
   - purpose: account
     data:
