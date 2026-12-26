@@ -84,8 +84,8 @@ flowchart TD
 
 ### Hand-over
 
-- [ ] One pull request against `main` carries the whole move, and its CI is green on the exact head. That run replaces a local `make quality-high` (operator pick c3549b4c).
-- [ ] A radio newsletter told every agent the old paths and the new ones on the day the move landed.
+- [x] One pull request against `main` ([4423](https://github.com/infinito-nexus/core/pull/4423)) carries the whole move, and its CI is green on the exact head. That run replaces a local `make quality-high` (operator pick c3549b4c).
+- [x] A radio newsletter told every agent the old paths and the new ones on the day the move landed.
 
 ### Tests
 

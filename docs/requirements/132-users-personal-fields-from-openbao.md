@@ -40,7 +40,7 @@ The store's requirement 062 (`infinito-nexus/gui: docs/requirements/062-slim-sto
 
 ### Erasure
 
-- [ ] After the store deletes the metadata of `tenant/ws-<id>/users/<name>`, a deploy at an older pinned inventory commit that references it stops at the pre-flight with that path, and no log line of the run holds the erased email address or names (`test_an_erased_user_stops_a_pinned_deploy_naming_the_path_only` in `tests/unit/python/roles/web-app-semaphore/files/bao/test_preflight.py`).
+- [x] After the store deletes the metadata of `tenant/ws-<id>/users/<name>`, a deploy at an older pinned inventory commit that references it stops at the pre-flight with that path, and no log line of the run holds the erased email address or names (`test_an_erased_user_stops_a_pinned_deploy_naming_the_path_only` in `roles/web-app-semaphore/tests/unit/python/files/bao/test_preflight.py`).
 
 ### Documentation
 
