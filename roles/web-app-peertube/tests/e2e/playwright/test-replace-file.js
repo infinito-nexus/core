@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 
-const { PEERTUBE_ROLE_USER, passwordAccessToken } = require("./peertube-api");
+const { PEERTUBE_ROLE_USER, outsideRateLimit, passwordAccessToken } = require("./peertube-api");
 const { resolveTimeout } = require("./timeouts");
 
 const VIDEO_STATE_PUBLISHED = 1;
@@ -26,16 +26,16 @@ function largeFixture(name) {
 }
 
 function signedInRequest(request, token, method, url, options) {
-  return request
-    .fetch(url, {
+  return outsideRateLimit(() =>
+    request.fetch(url, {
       ...options,
       method,
       headers: { ...options.headers, Authorization: `Bearer ${token}` },
       timeout: resolveTimeout(REQUEST_MS),
-    })
-    .catch((error) => {
-      throw new Error(`${method} ${new URL(url).pathname} got no answer: ${error.name}`);
-    });
+    }),
+  ).catch((error) => {
+    throw new Error(`${method} ${new URL(url).pathname} got no answer: ${error.name}`);
+  });
 }
 
 async function createAccount(request, base, rootToken, username, domain) {
