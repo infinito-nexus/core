@@ -10,5 +10,5 @@
       router_id: 51
       members:
         - host: "{{ inventory_hostname }}"
-          interface: "{{ ansible_facts['default_ipv4']['interface'] }}"
-          address: "{{ ansible_facts['default_ipv4']['address'] }}"
+          interface: eth0
+          address: "{{ networks.internet.ip4 }}"

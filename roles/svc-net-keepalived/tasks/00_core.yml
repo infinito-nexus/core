@@ -10,6 +10,19 @@
       manager only, so no other server could answer on the shared address.
       Take the host out of the group svc-net-keepalived.
 
+- name: "📊 Bring the network facts the first gather missed without 'ip'"
+  when: ansible_facts['interfaces'] is not defined
+  block:
+    - name: "📦 Install the program the facts of the network come from"
+      package_install: # nocheck: package-install only where Ansible found no network facts, and the batch would put it on every host
+        id: iproute
+
+    - name: "📊 Read the network facts again"
+      ansible.builtin.setup:
+        gather_subset:
+          - "!all"
+          - network
+
 - name: "✅ Check the shared address of {{ inventory_hostname }}"
   ansible.builtin.assert:
     that:
