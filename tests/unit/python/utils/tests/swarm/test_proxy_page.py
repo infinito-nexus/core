@@ -8,6 +8,8 @@ from utils.tests.swarm.proxy_page import matomo_site
 CODE = "var u='//matomo.test/';g.src=u+'matomo.js';"
 SCRIPT = f'<script data-matomo-site-id="3">{CODE}</script>'
 
+POLICY = '<meta content="default-src" http-equiv="Content-Security-Policy">'
+
 
 def page(head: str, body: str) -> str:
     return (
@@ -34,6 +36,13 @@ class TestMatomoSite(unittest.TestCase):
             "in the body": page("", SCRIPT),
             "in a comment": page(f"<!--{SCRIPT}-->", ""),
             "in a template": page(f"<template>{SCRIPT}</template>", ""),
+            "on a style": page(SCRIPT.replace("script", "style"), ""),
+            "on a template": page(SCRIPT.replace("script", "template"), ""),
+            "behind a policy": page(f"{POLICY}{SCRIPT}", ""),
+            "ahead of a policy": page(f"{SCRIPT}{POLICY}", ""),
+            "ahead of a policy in other letters": page(
+                f"{SCRIPT}<META\nHTTP-EQUIV=content-security-policy content=x>", ""
+            ),
             "in a noscript": page(f"<noscript>{SCRIPT}</noscript>", ""),
             "after an element that ends the head": page(f"<br>{SCRIPT}", ""),
             "after an element named like a link": page(f"<link-x>{SCRIPT}", ""),

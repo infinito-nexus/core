@@ -2,12 +2,15 @@
 
 Args:
     round: print the variant ``APP_ID`` was deployed with last, and ``True``
-        when Matomo ran beside it and tracks it, else ``False``.
+        when Matomo ran beside it and tracks it, else ``False``. Needs no
+        token: after a deploy only root may open the token store of the host,
+        so ``FILE_TOKENS`` names an empty file.
     site: read a page from stdin and print the site id of the Matomo script
         inside its head element.
 
 Returns:
-    Exit code 1 when ``site`` finds no such script.
+    Exit code 1 when ``site`` finds no such script, or a content security
+    policy in a meta element.
 """
 
 from __future__ import annotations
@@ -29,6 +32,9 @@ HEAD_ELEMENT = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 SITE_ID = re.compile(r"\s+data-matomo-site-id=\"([1-9][0-9]*)\"")
+META_POLICY = re.compile(
+    r"<meta\s[^>]*http-equiv\s*=\s*[\"']?Content-Security-Policy", re.IGNORECASE
+)
 
 
 def matomo_site(page: str) -> str | None:
@@ -38,13 +44,16 @@ def matomo_site(page: str) -> str | None:
 
     Returns:
         The site id of the Matomo script a browser runs inside the head
-        element, None when the head ends before one.
+        element, None when the head ends before one or the page holds a
+        content security policy in a meta element.
     """
+    if META_POLICY.search(page):
+        return None
     found = HEAD_START.match(page)
     while found:
         found = HEAD_ELEMENT.match(page, found.end())
         site = found and SITE_ID.fullmatch(found[3] or "")
-        if site and "matomo.js" in found[4]:
+        if site and found[2].lower() == "script" and "matomo.js" in found[4]:
             return site[1]
     return None
 

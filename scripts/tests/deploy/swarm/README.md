@@ -164,7 +164,7 @@ the cluster declaration (image, containers, network, DNS play) in
 | chaos | `routine/05_seed_content.sh` | seed a marker on the NFS volume |
 | chaos | `routine/06_drain_worker.sh` | drain the app's worker + force reschedule |
 | chaos | `routine/07_assert_state.sh` | assert the marker + reachability survived |
-| chaos | `routine/08_assert_proxy_page.sh` | MediaWiki with Matomo only: ask the proxy for a wiki page once per replica and assert the Matomo script inside its head element |
+| chaos | `routine/08_assert_proxy_page.sh` | MediaWiki with Matomo only: ask the proxy for a wiki page as often as there are replicas, a sample because the proxy picks the replica, and assert the Matomo script inside its head element and no content security policy in a meta element |
 | teardown | `utils/collect/diagnostics.sh` | write stack/service diagnostics on failure, one file per topic under the rescue dir |
 | teardown | `../utils/rescue/index.sh` | list the collected rescue tree so a reader knows what the artifact holds |
 | teardown | `utils/collect/playwright_reports.sh` | pull Playwright reports from the manager into `/tmp/playwright-artifacts/<distro>/<app>` |

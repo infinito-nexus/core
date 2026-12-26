@@ -10,7 +10,7 @@ if [ "${APP_ID}" != "web-app-mediawiki" ]; then
 	exit 0
 fi
 
-ROUND="$(PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -m utils.tests.swarm.proxy_page round)"
+ROUND="$(FILE_TOKENS=/dev/null PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -m utils.tests.swarm.proxy_page round)"
 if [ "${ROUND#* }" = "False" ]; then
 	echo "SKIP: proxy page check: variant ${ROUND% *} of ${APP_ID} runs without Matomo"
 	exit 0
@@ -64,7 +64,7 @@ for i in $(seq 1 "${replicas#*/}"); do
 		exit 1
 	fi
 	if ! SITE_ID="$(PYTHONPATH="${_REPO_ROOT}" "${PYTHON}" -m utils.tests.swarm.proxy_page site <<<"${PAGE}")"; then
-		echo "FAILURE: ${PAGE_URL} holds no Matomo script with a site id inside its head element"
+		echo "FAILURE: ${PAGE_URL} holds no Matomo script with a site id inside its head element, or still a content security policy in a meta element"
 		exit 1
 	fi
 done

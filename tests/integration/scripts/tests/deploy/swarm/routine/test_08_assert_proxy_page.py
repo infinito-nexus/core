@@ -144,6 +144,19 @@ class TestProxyPage(unittest.TestCase):
         self.assert_red("INITIAL_NODE is required", INITIAL_NODE=None)
         self.assert_red("NEW_NODE is required", NEW_NODE=None)
 
+    def test_the_check_does_not_open_the_token_store_of_the_host(self) -> None:
+        with tempfile.TemporaryDirectory() as state:
+            (Path(state) / "secrets" / "tokens.yml").mkdir(parents=True)
+            rc, output, _ = check(INFINITO_DIR_VAR_LIB=state)
+        self.assertEqual(rc, 0, output)
+        self.assertIn(PASSED, output)
+
+    def test_a_policy_the_proxy_left_in_the_page_fails(self) -> None:
+        policy = '<meta http-equiv="Content-Security-Policy" content="default-src">'
+        self.assert_red(
+            "content security policy", STUB_PAGE=page(SCRIPT + policy, TEXT)
+        )
+
     def test_every_run_without_a_wiki_tracked_by_matomo_says_so(self) -> None:
         cases = {
             "another app": {"APP_ID": "web-app-n8n"},
