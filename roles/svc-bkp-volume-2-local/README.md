@@ -209,6 +209,8 @@ marker on the server's disk.
 
 ## Recover
 
+A whole server, after a broken update or a total loss: [Restore.md](Restore.md) is one page to follow step by step. `files/python/check_generation.py` says yes or no whether a generation is complete.
+
 ### A stack host with workspaces
 
 The order follows the [backup set](#backup-set):

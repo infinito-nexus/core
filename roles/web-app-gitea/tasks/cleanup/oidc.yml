@@ -11,7 +11,7 @@
 - name: "🗑️ Delete existing OIDC auth source if present"
   shell: | # nocheck: container-exec-resolver  runtime-resolved CID, delegated at the include site
     container exec -i --user {{ GITEA_USER }} {{ GITEA_LOCAL_CID | quote }} \
-      gitea admin auth delete --id {{ oidc_source_id_raw.stdout }}
+      gitea admin auth delete --id {{ oidc_source_id_raw.stdout | int }}
   when: oidc_source_id_raw.stdout != ""
   register: oidc_delete
   failed_when: oidc_delete.rc != 0

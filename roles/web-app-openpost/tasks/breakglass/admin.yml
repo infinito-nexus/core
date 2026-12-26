@@ -1,0 +1,20 @@
+---
+- name: "🛡️ Make the break-glass account an instance admin"
+  database_query:
+    config: "{{ lookup('database', application_id) }}"
+    query_file: "{{ role_path }}/files/sql/breakglass/admin.sql"
+    named_args:
+      user_id: "{{ openpost_breakglass_session.user.id }}"
+    mask_values: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  register: openpost_breakglass_promotion
+  changed_when: openpost_breakglass_promotion.stdout is search('UPDATE [1-9]')
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "❌ Fail when a person holds the address of the break-glass account"
+  ansible.builtin.fail:
+    msg: >-
+      The address of the break-glass account belongs to an account that signs in
+      through single sign-on, so the deploy gives it no admin rights. The person
+      who holds it has to delete it in OpenPost before the next deploy; see the
+      break-glass section in Administration.md.
+  when: openpost_breakglass_promotion is not changed

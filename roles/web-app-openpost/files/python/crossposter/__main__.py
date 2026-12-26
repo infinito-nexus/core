@@ -9,7 +9,7 @@ from pathlib import Path
 
 from . import config as settings
 from . import web
-from .openpost import OpenPost, TargetError
+from .openpost import OpenPost, SocialSetError, TargetError
 
 LIST_COLUMNS = (
     "id",
@@ -42,6 +42,8 @@ def validate(path: str) -> settings.Config:
     for route in loaded.routes:
         try:
             client.destinations(route.targets)
+        except SocialSetError as error:
+            LOG.warning("route %s: %s", route.name, error)
         except TargetError as error:
             raise settings.ConfigError(
                 f"route '{route.name}': targets: {error}"
@@ -82,9 +84,9 @@ def command_run(path: str) -> int:
 
     while True:
         try:
-            loaded = validate(path)
+            loaded = settings.load(path)
             break
-        except (settings.ConfigError, web.RequestError) as error:
+        except settings.ConfigError as error:
             time.sleep(wait_for_configuration(path, error))
     Service(loaded, Store(loaded.dsn), _client(loaded)).run_forever()
     return 0

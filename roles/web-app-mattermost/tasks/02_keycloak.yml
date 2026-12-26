@@ -45,7 +45,7 @@
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  MATTERMOST_KC_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec -i {{ MATTERMOST_KC_LOCAL_CID | quote }}
     /opt/keycloak/bin/kcadm.sh get
-    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim }}/protocol-mappers/models
+    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim | quote }}/protocol-mappers/models
     -r {{ OIDC.CLIENT.REALM | quote }}
     --fields name --format csv --noquotes
   args:
@@ -95,7 +95,7 @@
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  MATTERMOST_KC_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec -i {{ MATTERMOST_KC_LOCAL_CID | quote }}
     /opt/keycloak/bin/kcadm.sh get
-    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim }}/default-client-scopes
+    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim | quote }}/default-client-scopes
     -r {{ OIDC.CLIENT.REALM | quote }}
     --fields name --format csv --noquotes
   args:
@@ -108,8 +108,8 @@
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  MATTERMOST_KC_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec -i {{ MATTERMOST_KC_LOCAL_CID | quote }}
     /opt/keycloak/bin/kcadm.sh update
-    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim }}/default-client-scopes/{{ mm_kc_all_scopes.stdout_lines | select('search', ',openid$') | first | split(',')
-    | first | trim }}
+    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim | quote }}/default-client-scopes/{{ mm_kc_all_scopes.stdout_lines | select('search', ',openid$') | first | split(',')
+    | first | trim | quote }}
     -r {{ OIDC.CLIENT.REALM | quote }}
   args:
     chdir: "{{ lookup('container', 'web-app-keycloak', 'directories.instance') if IS_COMPOSE_MODE else omit }}"
@@ -120,7 +120,7 @@
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  MATTERMOST_KC_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec -i {{ MATTERMOST_KC_LOCAL_CID | quote }}
     /opt/keycloak/bin/kcadm.sh create
-    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim }}/protocol-mappers/models
+    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim | quote }}/protocol-mappers/models
     -r {{ OIDC.CLIENT.REALM | quote }}
     -s name=mattermost-id
     -s protocol=openid-connect
@@ -140,7 +140,7 @@
   ansible.builtin.shell: >- # nocheck: container-exec-resolver  MATTERMOST_KC_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec -i {{ MATTERMOST_KC_LOCAL_CID | quote }}
     /opt/keycloak/bin/kcadm.sh create
-    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim }}/protocol-mappers/models
+    clients/{{ mm_kc_client_uuid.stdout_lines | last | trim | quote }}/protocol-mappers/models
     -r {{ OIDC.CLIENT.REALM | quote }}
     -s name=mattermost-username
     -s protocol=openid-connect

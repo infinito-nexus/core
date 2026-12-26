@@ -1,7 +1,8 @@
-# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/logging.yml.j2
+# covers: roles/web-app-semaphore/** roles/web-app-semaphore/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/sys-svc-container/templates/logging.yml.j2 roles/web-app-keycloak/meta/services.yml roles/web-svc-seaweedfs/meta/services.yml
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import unittest
@@ -27,6 +28,8 @@ from .files._semaphore_fake import (
     workspace_spec,
 )
 from .test_runner_isolation import reaper_findings
+from .test_workspace_egress import CLOSED
+from .test_workspace_egress import render as render_egress
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 COMPOSE = ROLE / "templates" / "workspace" / "compose.yml.j2"
@@ -86,9 +89,10 @@ APPS = {
 RESTART_POLICY = "unless-stopped"
 
 
-def render_template(path):
+def render_template(path, template_vars=None):
     """Args:
     path: a repository-relative template the compose file pulls in.
+    template_vars: the variables the caller adds, None for none.
 
     Returns:
         The template rendered for the role, the way ``lookup('template')``
@@ -100,7 +104,9 @@ def render_template(path):
     )
     environment.filters["to_json"] = json.dumps
     return environment.from_string(read_text(str(PROJECT_ROOT / path))).render(
-        application_id=NETWORK_CONTEXT["application_id"], DOCKER_LOG_LABEL=LOG_LABEL
+        application_id=NETWORK_CONTEXT["application_id"],
+        DOCKER_LOG_LABEL=LOG_LABEL,
+        **(template_vars or {}),
     )
 
 
@@ -124,7 +130,7 @@ def lookup(name, *terms, **kwargs):
         }
         return ComposeRestart().run(list(terms), variables=variables, **kwargs)[0]
     if name == "template":
-        return render_template(*terms)
+        return render_template(*terms, **kwargs)
     if name == "container_networks":
         return render_container_networks(**NETWORK_CONTEXT, **kwargs)
     if name == "compose_networks":
@@ -172,12 +178,40 @@ def image_env():
     return variables["SEMAPHORE_RUNNER_IMAGE_ENV"]
 
 
-def render(injected=True):
+def compose_lookup(injected, targets, addresses):
     """Args:
     injected: what ``lookup('ca_injected', application_id)`` answers.
+    targets: the pinned targets of the workspace.
+    addresses: the addresses of the host, which the proxy never lets through.
 
     Returns:
-        The compose project of one workspace runner, parsed.
+        ``lookup`` for the compose file, which renders the files of the proxy
+        with the variables the call passes, the role's own for the others.
+    """
+
+    def answer(name, *terms, **kwargs):
+        if name == "ca_injected":
+            return injected
+        path = PROJECT_ROOT / str(terms[0]) if terms else None
+        if name != "template" or path.parent != COMPOSE.parent:
+            return lookup(name, *terms, **kwargs)
+        variables = {
+            "semaphore_workspace_closed": [*CLOSED, *addresses],
+            **kwargs.get("template_vars", {}),
+        }
+        return render_egress(
+            path.stem, targets, closed=variables["semaphore_workspace_closed"]
+        )
+
+    return answer
+
+
+def compose_environment(answer):
+    """Args:
+    answer: what a ``lookup`` of the compose file calls.
+
+    Returns:
+        The environment with the filters the compose file uses.
     """
     environment = Environment(
         autoescape=select_autoescape(default_for_string=False),
@@ -186,11 +220,27 @@ def render(injected=True):
     )
     environment.filters["combine"] = lambda base, extra: {**base, **extra}
     environment.filters["to_json"] = json.dumps
-    environment.globals["lookup"] = lambda name, *terms, **kwargs: (
-        injected if name == "ca_injected" else lookup(name, *terms, **kwargs)
-    )
+    environment.filters["hash"] = lambda value, algorithm: hashlib.new(
+        algorithm, value.encode()
+    ).hexdigest()
+    environment.globals["lookup"] = answer
+    return environment
+
+
+def render(injected=True, targets=(), addresses=()):
+    """Args:
+    injected: what ``lookup('ca_injected', application_id)`` answers.
+    targets: the pinned targets of the workspace.
+    addresses: the addresses of the host, which the proxy never lets through.
+
+    Returns:
+        The compose project of one workspace runner, parsed.
+    """
+    environment = compose_environment(compose_lookup(injected, targets, addresses))
     text = environment.from_string(read_text(str(COMPOSE))).render(
         application_id="web-app-semaphore",
+        DOCKER_LOG_LABEL=LOG_LABEL,
+        SEMAPHORE_WORKSPACE_CLOSED=CLOSED,
         CA_TRUST=CA_TRUST,
         semaphore_workspace_alias=ALIAS,
         semaphore_workspace_dir=WORKSPACE_DIR,
@@ -213,6 +263,8 @@ def render(injected=True):
         SEMAPHORE_RUNNER_PROXY_ENV=proxy_env(EGRESS),
         SEMAPHORE_RUNNER_IMAGE_ENV=image_env(),
         SEMAPHORE_EGRESS_SERVICE="egress",
+        SEMAPHORE_EGRESS_BUILD_DIR="/opt/compose/semaphore/egress",
+        SEMAPHORE_EGRESS_BUILD_ARGS={},
         SEMAPHORE_EGRESS_CONF_FILE=VOLUMES["semaphore_egress_squid_conf"]["mounts"][0][
             "target"
         ],
@@ -358,7 +410,7 @@ def egress_findings(project):
 
     Returns:
         Why the egress proxy is not the one member of the workspace network
-        with a route out, or not the pinned Squid of ``meta/services.yml``.
+        with a route out, or does not run the image its lookup names.
     """
     egress = project["services"]["egress"]
     findings = []
@@ -839,6 +891,20 @@ class TestWorkspaceRunner(unittest.TestCase):
                 self.assertEqual(
                     len(egress_findings(project)), 1, egress_findings(project)
                 )
+
+    def test_other_targets_recreate_the_egress_proxy_alone(self):
+        target = {"host": "192.0.2.10", "port": 22, "address": "192.0.2.10"}
+        listed, moved = (
+            render(targets=[{**target, "address": address}])["services"]
+            for address in ("192.0.2.10", "192.0.2.11")
+        )
+        self.assertEqual(render()["services"], self.project["services"])
+        self.assertNotEqual(listed["egress"], self.project["services"]["egress"])
+        self.assertNotEqual(listed["egress"], moved["egress"])
+        self.assertEqual(listed["runner"], self.project["services"]["runner"])
+
+    def test_the_bridge_of_another_workspace_recreates_nothing(self):
+        self.assertEqual(render(addresses=["172.20.0.1"]), self.project)
 
     def test_the_workspace_runner_takes_one_task_at_a_time(self):
         env = self.project["services"]["runner"]["environment"]

@@ -30,6 +30,7 @@ from openpost.api import (
     anonymous_jpeg,
     call,
     check,
+    discard,
     draft,
     failures,
     in_container,
@@ -42,6 +43,7 @@ from openpost.api import (
     upload,
 )
 from openpost.crossposter import ROUTES, check_crossposter
+from openpost.lifecycle import arrive_and_delete, plan
 from openpost.simulator import check_simulator
 
 PRIVATE_TARGETS = ("https://postgres", "https://10.0.0.1")
@@ -286,7 +288,8 @@ def check_media(token: str, workspace: str) -> None:
             str(attached.get("url")).startswith("/media/"),
             attached.get("url"),
         )
-    call("DELETE", f"/publications/{publication['id']}", token=token)
+    status = discard(token, str(publication["id"]))
+    check("the media draft can be deleted", status == 200, f"HTTP {status}")
 
 
 def check_mail(token: str, workspace: str) -> None:
@@ -409,7 +412,10 @@ def main() -> int:
     if MAIL_RECIPIENT and SMTP_ENABLED:
         check_mail(token, workspace)
     if SIMULATOR_PLATFORMS:
+        planned = plan(token, workspace)
         check_simulator(token, workspace)
+        if planned:
+            arrive_and_delete(token, planned)
     if is_onion(RELAY_TARGETS.get("peertube")):
         print("[SKIP] PeerTube connect: OpenPost cannot resolve an onion PeerTube")
     elif "peertube" in RELAY_TARGETS:

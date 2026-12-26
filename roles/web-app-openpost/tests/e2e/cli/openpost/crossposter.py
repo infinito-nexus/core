@@ -35,6 +35,7 @@ CONFIG = os.environ["OPENPOST_CROSSPOSTER_CONFIG"]
 POLL_SECONDS = int(os.environ["OPENPOST_CROSSPOSTER_POLL_SECONDS"])
 RETRY_SECONDS = int(os.environ["OPENPOST_CROSSPOSTER_RETRY_SECONDS"])
 QUIET_POLLS = 3
+ACTIVATION_POLLS = 2
 MEMBERS = {
     ("mastodon", "review"): ("x",),
     ("mastodon", "auto"): ("mastodon", "x", "facebook", "instagram"),
@@ -471,6 +472,7 @@ SCENARIO_RUNNERS = {
 def check_crossposter(token: str, workspace: str) -> None:
     tokens = json.loads(Path(SECRETS_FILE).read_text())["routes"]
     fill_sets(token, workspace)
+    time.sleep(POLL_SECONDS * ACTIVATION_POLLS)
     if CROSSPOSTER:
         check_instance()
     else:

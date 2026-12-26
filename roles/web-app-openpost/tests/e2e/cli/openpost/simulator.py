@@ -42,6 +42,8 @@ SIMULATOR_TOKENS = (
     "simulator-google-refresh",
     "simulator-tiktok-token",
     "simulator-tiktok-refresh",
+    "simulator-mastodon-token",
+    "simulator-mastodon-secret",
 )
 SCHEDULE_AHEAD_SECONDS = 120
 SCENARIOS = (
@@ -122,9 +124,16 @@ def check_linkedin(tag: str) -> None:
     )
 
 
-def connect(token: str, workspace: str, platform: str, pick: int) -> str:
+def connect(
+    token: str, workspace: str, platform: str, pick: int, instance: str = ""
+) -> str:
+    chosen = {"workspace_id": workspace}
+    if instance:
+        chosen["instance_url"] = instance
     status, body = call(
-        "GET", f"/accounts/{platform}/auth-url?workspace_id={workspace}", token=token
+        "GET",
+        f"/accounts/{platform}/auth-url?{urllib.parse.urlencode(chosen)}",
+        token=token,
     )
     if status != 200 or not isinstance(body, dict):
         return f"auth-url HTTP {status} {body}"

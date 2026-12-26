@@ -1,7 +1,15 @@
-{# Param semaphore_workspace_platform: [{host, port, connect}] of Semaphore, Gitea and OpenBao on their front-proxy ports; connect true admits a CONNECT tunnel (TLS, ssh), false a plain-http request of a network without TLS. #}
+{# Param semaphore_workspace_platform: [{host, port, mode}] of Semaphore, Gitea and OpenBao on their front-proxy ports; mode tls admits a CONNECT tunnel only while the TLS client hello names host as its SNI, tunnel admits a CONNECT tunnel of a protocol without a client hello (ssh, smtp) unread, http a plain-http request of a network without TLS. #}
 {# Param semaphore_workspace_targets: WORKSPACE_TARGETS as workspace.py pinned them, [{host, port, address}]. #}
 {# Param semaphore_workspace_closed: the networks and host addresses no target reaches. #}
+{# Param SEMAPHORE_EGRESS_TLS_CERT: the throwaway certificate the egress image generates at build; ssl-bump refuses to start without one, and peek, splice and terminate never present it. #}
+{# Param SEMAPHORE_EGRESS_TLS_KEY: its key. #}
+{# Param SEMAPHORE_EGRESS_SNI_HELPER: the external ACL helper the egress image bakes; it answers OK only for a TLS client hello that names a server, which ssl::server_name cannot tell, as it falls back to the CONNECT host. #}
+{% set sni_port = 3129 %}
 http_port 3128
+http_port 127.0.0.1:{{ sni_port }} name=sni_port ssl-bump tls-cert={{ SEMAPHORE_EGRESS_TLS_CERT }} tls-key={{ SEMAPHORE_EGRESS_TLS_KEY }} generate-host-certificates=off
+cache_peer 127.0.0.1 parent {{ sni_port }} 0 no-query no-digest no-netdb-exchange name=sni_check
+connect_retries 2
+via off
 hosts_file {{ SEMAPHORE_EGRESS_HOSTS_FILE }}
 cache deny all
 umask 022
@@ -9,10 +17,21 @@ access_log stdio:/var/log/squid/access.log
 cache_log /var/log/squid/cache.log
 pid_filename /run/squid.pid
 acl CONNECT method CONNECT
+acl sni_port myportname sni_port
+acl step1 at_step SslBump1
+external_acl_type sni_sent %ssl::>sni {{ SEMAPHORE_EGRESS_SNI_HELPER }}
+acl sni_sent external sni_sent
 {% for pair in semaphore_workspace_platform %}
-acl platform_{{ loop.index }}_host dstdomain {{ pair.host }}
+acl platform_{{ loop.index }}_host dstdomain -n {{ pair.host }}
 acl platform_{{ loop.index }}_port port {{ pair.port | int }}
-http_access allow {{ '' if pair.connect else '!' }}CONNECT platform_{{ loop.index }}_host platform_{{ loop.index }}_port
+{% if pair.mode == 'tls' %}
+acl platform_{{ loop.index }}_sni ssl::server_name --client-requested {{ pair.host }}
+{% endif %}
+{% if pair.mode in ['tls', 'tunnel'] %}
+http_access allow CONNECT platform_{{ loop.index }}_host platform_{{ loop.index }}_port
+{% elif pair.mode == 'http' %}
+http_access allow !CONNECT platform_{{ loop.index }}_host platform_{{ loop.index }}_port
+{% endif %}
 {% endfor %}
 acl closed dst {{ semaphore_workspace_closed | join(' ') }}
 http_access deny closed
@@ -22,3 +41,13 @@ acl target_{{ loop.index }}_port port {{ target.port | int }}
 http_access allow CONNECT target_{{ loop.index }}_address target_{{ loop.index }}_port
 {% endfor %}
 http_access deny all
+{% for pair in semaphore_workspace_platform %}
+{% if pair.mode == 'tls' %}
+cache_peer_access sni_check allow !sni_port CONNECT platform_{{ loop.index }}_host platform_{{ loop.index }}_port
+never_direct allow !sni_port CONNECT platform_{{ loop.index }}_host platform_{{ loop.index }}_port
+ssl_bump peek step1 platform_{{ loop.index }}_host platform_{{ loop.index }}_port
+ssl_bump splice platform_{{ loop.index }}_host platform_{{ loop.index }}_sni platform_{{ loop.index }}_port sni_sent
+{% endif %}
+{% endfor %}
+cache_peer_access sni_check deny all
+ssl_bump terminate all

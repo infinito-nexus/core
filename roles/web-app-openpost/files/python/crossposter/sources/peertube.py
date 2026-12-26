@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import itertools
 import urllib.parse
 
 from crossposter import web
 from crossposter.sources import Media, SourceItem
 
-PAGE_SIZE = 25
-MAX_PAGES = 4
+PAGE_SIZE = 100
+MAX_ITEMS = 20
 PUBLIC = 1
 PUBLISHED = 1
 VISIBILITY = {1: "public", 2: "unlisted", 3: "private", 4: "internal"}
@@ -67,7 +68,7 @@ class PeerTubeSource:
     def __init__(self, base_url: str, account: str, token: str) -> None:
         self.base_url = base_url.rstrip("/")
         self.channel = account
-        self.headers = {"Authorization": f"Bearer {token}"}
+        self.headers: dict[str, str] = {}
 
     def _page(self, start: int) -> list[dict]:
         query = urllib.parse.urlencode(
@@ -93,17 +94,18 @@ class PeerTubeSource:
 
     def fetch(self, cursor: str) -> list[SourceItem]:
         fresh: list[dict] = []
-        for index in range(MAX_PAGES):
-            page = self._page(index * PAGE_SIZE)
+        for start in itertools.count(0, PAGE_SIZE):
+            page = self._page(start)
             newer = [
                 video for video in page if str(video.get("publishedAt") or "") > cursor
             ]
             fresh.extend(newer)
             if len(newer) < len(page) or len(page) < PAGE_SIZE:
                 break
-        ordered = sorted(fresh, key=lambda video: str(video.get("publishedAt") or ""))
+        waiting = sorted(
+            filter(published_public, fresh),
+            key=lambda video: str(video.get("publishedAt") or ""),
+        )
         return [
-            parse_video(video, self._detail(video))
-            for video in ordered
-            if published_public(video)
+            parse_video(video, self._detail(video)) for video in waiting[:MAX_ITEMS]
         ]

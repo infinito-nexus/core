@@ -29,7 +29,7 @@
             (
               (nextcloud_admin_ldap_search | default({})).get('stdout', '')
             )
-            | regex_findall('[(]([^)]+)[)]')
+            | regex_findall('(?m)[(](' ~ (NEXTCLOUD_ADMINISTRATOR_USERNAME | regex_escape) ~ '(?:_[0-9]+)?)[)]$')
           )
         )
         | unique
@@ -37,7 +37,7 @@
 
 - name: ✅ Ensure all Nextcloud administrator identities are in the 'admin' group
   shell: >
-    {{ NEXTCLOUD_DOCKER_EXEC_OCC }} group:adduser admin {{ item }}
+    {{ NEXTCLOUD_DOCKER_EXEC_OCC }} group:adduser admin {{ item | quote }}
   loop: "{{ nextcloud_administrator_identities }}"
   register: nextcloud_admin_group_membership
   changed_when: >

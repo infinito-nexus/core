@@ -10,9 +10,10 @@ reaches the caller.
 The two terminal verdicts are split by the task's current state, because that is
 what says whether docker ever ran the container. A task rejected or left
 unschedulable never started, so docker has already judged the spec unrunnable
-and the verdict needs no clock, unless its pull only failed to dial the
-registry: a registry task rescheduled during a node flap refuses connections for
-seconds, which says nothing about the spec. A task that failed did run, and a
+and the verdict needs no clock, unless a node flap explains the error, which
+says nothing about the spec: a registry task that was rescheduled refuses
+connections for seconds, and a task no node takes while one is down is placed as
+soon as that node is back. A task that failed did run, and a
 crash loop waiting out a dependency is indistinguishable from one that never
 converges, so only the grace-gated strike counter may end it - never on the
 newest row alone, and never on errors left below a finished attempt. That
@@ -341,6 +342,22 @@ class TestStackReady(unittest.TestCase):
         )
         self.assertEqual(past_grace.returncode, 2)
         self.assertIn("stuck: demo_proxy", past_grace.stderr)
+
+    def test_a_task_no_node_takes_while_one_is_down_waits_for_the_grace(self) -> None:
+        down = (
+            "no suitable node (scheduling constraints not satisfied on 2 nodes; "
+            "1 node not available for new tasks)"
+        )
+        for churning, verdict in ((90, 1), (600, 2)):
+            with self.subTest(churning=churning):
+                proc = self._run(
+                    "demo_runner 0/1\n",
+                    f"demo_runner.1 desired=Ready current=Pending error={down}\n",
+                    f"demo_runner.1|Pending less than a second ago|{down}\n",
+                    churning=churning,
+                )
+                self.assertEqual(proc.returncode, verdict)
+                self.assertEqual("stuck: demo_runner" in proc.stderr, verdict == 2)
 
     def test_an_unschedulable_task_is_terminal_without_any_grace(self) -> None:
         proc = self._run(

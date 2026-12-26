@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from crossposter import adapt, notify, retry, store, web
+from crossposter.openpost import SocialSetError, TargetError
 from crossposter.sources.mastodon import MastodonSource
 from crossposter.sources.peertube import PeerTubeSource
 from crossposter.sources.pixelfed import PixelfedSource
@@ -26,6 +27,8 @@ SOURCES = {
 }
 JPEG_QUALITY = 90
 SOURCE_MEDIA_UNAVAILABLE = 503
+TARGETS_UNAVAILABLE = 503
+GONE = 404
 MAX_JPEG_PIXELS_FOR_256M_MEM_LIMIT = 4096 * 4096
 
 
@@ -118,15 +121,23 @@ class Service:
     def detect(self, route: Route) -> None:
         source = self.sources[route.name]
         try:
-            cursor = self.store.cursor(route.name)
+            cursor = self.store.cursor(route.name, route.source.identity)
             if cursor is None:
-                self.store.advance(route.name, source.newest_cursor(), [])
+                self._require_every_target(route)
+                self.store.advance(
+                    route.name, route.source.identity, source.newest_cursor(), []
+                )
                 LOG.info(
                     "route %s activated; existing posts are not forwarded", route.name
                 )
                 return
+            destinations = self._targets(route)
             items = source.fetch(cursor)
-            destinations = self.openpost.destinations(route.targets)
+        except TargetError as error:
+            LOG.warning(
+                "route %s: paused until its target is connected: %s", route.name, error
+            )
+            return
         except web.RequestError as error:
             LOG.warning(
                 "route %s: polling failed, retrying next interval: %s",
@@ -141,7 +152,12 @@ class Service:
             for destination in destinations
             if not self._plan(route, item, destination).skip
         ]
-        self.store.advance(route.name, items[-1].cursor if items else cursor, enqueued)
+        self.store.advance(
+            route.name,
+            route.source.identity,
+            items[-1].cursor if items else cursor,
+            enqueued,
+        )
         if enqueued:
             LOG.info("route %s: queued %d delivery(ies)", route.name, len(enqueued))
 
@@ -157,11 +173,34 @@ class Service:
             item, destination.platform, route.template(destination.platform), route.mode
         )
 
+    def _require_every_target(self, route: Route) -> None:
+        try:
+            self.openpost.destinations(route.targets)
+        except SocialSetError as error:
+            if not error.connected:
+                raise
+
+    def _targets(self, route: Route) -> list[Destination]:
+        try:
+            return self.openpost.destinations(route.targets)
+        except TargetError as error:
+            if not error.connected:
+                raise
+            LOG.warning("route %s: the other targets go on: %s", route.name, error)
+            return error.connected
+
     def _destination(self, route: Route, account_id: str) -> Destination:
-        for destination in self.openpost.destinations(route.targets):
+        status, reason = GONE, "the target account left the route"
+        try:
+            destinations = self.openpost.destinations(route.targets)
+        except TargetError as error:
+            destinations = error.connected
+            if not destinations or not isinstance(error, SocialSetError):
+                status, reason = TARGETS_UNAVAILABLE, str(error)
+        for destination in destinations:
             if destination.account_id == account_id:
                 return destination
-        raise web.RequestError(account_id, 404, {}, "the target account left the route")
+        raise web.RequestError(account_id, status, {}, reason)
 
     def _media(
         self, route: Route, plan: adapt.Plan, folder: Path
@@ -290,11 +329,7 @@ class Service:
             try:
                 renditions = self.openpost.renditions(str(row["publication_id"]))
             except web.RequestError as error:
-                LOG.warning(
-                    "publication %s: status unavailable: %s",
-                    row["publication_id"],
-                    error,
-                )
+                self._unanswered(row, error)
                 continue
             states = {str(rendition.get("status")) for rendition in renditions}
             failed = [
@@ -306,15 +341,25 @@ class Service:
             if failed:
                 self._failed(row, failed)
             elif renditions and states == {"published"}:
-                state = store.transition(str(row["state"]), "delivered")
-                self.store.update(
-                    row["id"],
-                    state,
-                    str(row["publication_id"]),
-                    int(row["attempts"]),
-                    "",
-                    0,
-                )
+                self._settle(row, "delivered")
+
+    def _unanswered(self, row: dict, error: web.RequestError) -> None:
+        if error.status == GONE:
+            self._settle(row, "deleted")
+            return
+        LOG.warning(
+            "publication %s: status unavailable: %s", row["publication_id"], error
+        )
+
+    def _settle(self, row: dict, event: str) -> None:
+        self.store.update(
+            row["id"],
+            store.transition(str(row["state"]), event),
+            str(row["publication_id"]),
+            int(row["attempts"]),
+            "",
+            0,
+        )
 
     def _failed(self, row: dict, failed: list[dict]) -> None:
         detail = "; ".join(failure(rendition) for rendition in failed)
