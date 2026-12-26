@@ -69,8 +69,10 @@ class TestReport(unittest.TestCase):
             ("swarm", "No node applied `zfs`; this job exercised none of it."),
             (
                 "kubernetes",
-                "The data of the pods does not lie on `zfs`; "
-                "this job exercised none of it.",
+                (
+                    "The data of the pods does not lie on `zfs`; "
+                    "this job exercised none of it."
+                ),
             ),
         ):
             with self.subTest(mode):
