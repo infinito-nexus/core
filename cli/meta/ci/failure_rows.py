@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from itertools import product
 from typing import NamedTuple
 
 from utils.github.variant import axes
@@ -35,6 +36,7 @@ class Failure(NamedTuple):
     filesystem: str
     architecture: str
     vpn: bool = False
+    migration: bool = False
 
 
 class Report(NamedTuple):
@@ -80,6 +82,7 @@ def deploy_row(job: dict) -> tuple[str, Failure] | None:
         label.filesystem,
         label.architecture,
         label.vpn,
+        label.migration,
     )
 
 
@@ -115,6 +118,7 @@ def artifact_name(role: str, failure: Failure) -> str:
         failure.filesystem,
         failure.architecture,
         failure.vpn,
+        failure.migration,
     )
 
 
@@ -149,7 +153,7 @@ def read_row(role: str, line: str) -> Failure:
         *role* raises ValueError.
     """
     found = _ROW.fullmatch(line)
-    for vpn in (False, True) if found else ():
+    for vpn, migration in product((False, True), repeat=2) if found else ():
         failure = Failure(
             found["mode"],
             found["variant"] or "",
@@ -158,6 +162,7 @@ def read_row(role: str, line: str) -> Failure:
             found["filesystem"] or "",
             found["architecture"] or "",
             vpn,
+            migration,
         )
         if issue_row(role, failure) == line:
             return failure

@@ -477,6 +477,7 @@ jobs:
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
       custom_roles: ${{ inputs.custom_roles }}
@@ -532,6 +533,7 @@ jobs:
       architectures: ${{ inputs.architectures }}
       network: ${{ inputs.network }}
       vpn: ${{ inputs.vpn }}
+      migration: ${{ inputs.migration }}
       meshes: ${{ inputs.meshes }}
       vulnerability_db_built: true
       custom_roles: ${{ inputs.custom_roles }}
