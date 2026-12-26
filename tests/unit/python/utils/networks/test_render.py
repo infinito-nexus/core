@@ -12,11 +12,18 @@ regressions surface with a precise failure rather than a snapshot diff.
 from __future__ import annotations
 
 import unittest
+from typing import ClassVar
 
 from utils.cache.yaml import load_yaml_str
+from utils.networks.dual_stack import IPV6_OFF_SYSCTL, STATE_PATH
 from utils.networks.render import render_compose_networks, render_container_networks
 
-from ._render_helpers import _const_lookup_config, _const_lookup_database, _entity_name
+from ._render_helpers import (
+    _const_lookup_config,
+    _const_lookup_database,
+    _entity_name,
+    _role_lookup_config,
+)
 
 
 class TestRenderComposeNetworks(unittest.TestCase):
@@ -289,6 +296,144 @@ class TestRenderComposeNetworks(unittest.TestCase):
         self.assertEqual(default["driver"], "bridge")
         self.assertEqual(default["ipam"]["config"], [{"subnet": "10.0.0.0/24"}])
         self.assertNotIn("name", default)
+
+
+class TestRenderSubnet6(unittest.TestCase):
+    def _render(self, mode, subnet6, **config):
+        return render_compose_networks(
+            application_id="web-app-gitea",
+            deployment_mode=mode,
+            registry={},
+            entity_name=_entity_name,
+            lookup_config=_const_lookup_config(**config),
+            lookup_database=_const_lookup_database(),
+            subnet6=subnet6,
+        )
+
+    def test_both_families_render_in_compose_and_swarm(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                default = load_yaml_str(
+                    self._render(
+                        mode,
+                        "fd3c:9a51:7e02:5::/64",
+                        **{"networks.local.subnet": "10.192.5.0/24"},
+                    )
+                )["networks"]["default"]
+                self.assertIs(default["enable_ipv6"], True)
+                self.assertEqual(
+                    default["ipam"]["config"],
+                    [
+                        {"subnet": "10.192.5.0/24"},
+                        {"subnet": "fd3c:9a51:7e02:5::/64"},
+                    ],
+                )
+
+    def test_without_subnet6_the_network_stays_ipv4_only(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                rendered = self._render(
+                    mode, "", **{"networks.local.subnet": "10.192.5.0/24"}
+                )
+                self.assertNotIn("enable_ipv6", rendered)
+                self.assertEqual(rendered.count("- subnet:"), 1)
+
+    def test_a_declared_subnet6_key_is_ignored(self):
+        rendered = self._render(
+            "compose",
+            "",
+            **{
+                "networks.local.subnet": "10.192.5.0/24",
+                "networks.local.subnet6": "fd3c:9a51:7e02:5::/64",
+            },
+        )
+        self.assertNotIn("enable_ipv6", rendered)
+        self.assertNotIn("fd3c", rendered)
+
+    def test_subnet6_alone_renders_no_ipam(self):
+        rendered = self._render("compose", "fd3c:9a51:7e02:5::/64")
+        self.assertNotIn("enable_ipv6", rendered)
+        self.assertNotIn("fd3c", rendered)
+
+
+class TestRenderIpv6Off(unittest.TestCase):
+    PROVIDER = "svc-db-postgres"
+    CONSUMER = "web-app-matomo"
+    REGISTRY: ClassVar[dict] = {
+        "postgres": {
+            "role": PROVIDER,
+            "entity_name": "postgres",
+            "overlay": {"modes": ["compose", "swarm"], "topology": "shared_net"},
+        },
+    }
+
+    def _render(
+        self, state, dual, *, mode="compose", subnet6_of=True, appended="", **extra
+    ):
+        calls = []
+
+        def _subnet6_of(role, deployment_mode):
+            calls.append((role, deployment_mode))
+            return "fd3c:9a51:7e02:5::/64" if role in dual else ""
+
+        rendered = render_container_networks(
+            application_id=self.CONSUMER,
+            deployment_mode=mode,
+            registry=self.REGISTRY,
+            entity_name=_entity_name,
+            lookup_config=_role_lookup_config(
+                {self.CONSUMER: {STATE_PATH: state}},
+                **{"services.postgres.enabled": True, "services.postgres.shared": True},
+            ),
+            lookup_database=_const_lookup_database(),
+            subnet6_of=_subnet6_of if subnet6_of else None,
+            **extra,
+        )
+        return load_yaml_str(rendered + appended), calls
+
+    def test_a_network_that_a_template_appends_joins_the_networks(self):
+        internal = {"internal": "sandbox", "egress": True, "reach": ("postgres",)}
+        for extra in ({}, internal):
+            with self.subTest(extra=extra):
+                service, _ = self._render(
+                    "pending", {self.PROVIDER}, appended="\n  taiga:\n", **extra
+                )
+                self.assertEqual(service["sysctls"], {IPV6_OFF_SYSCTL: "1"})
+                self.assertIn("taiga", service["networks"])
+
+    def test_an_unverified_role_on_a_dual_stack_network_keeps_ipv6_off(self):
+        for state in ("pending", "unsupported", ""):
+            with self.subTest(state=state):
+                service, _ = self._render(state, {self.PROVIDER})
+                self.assertEqual(service["sysctls"], {IPV6_OFF_SYSCTL: "1"})
+                self.assertIn("postgres", service["networks"])
+
+    def test_a_verified_role_keeps_ipv6_on(self):
+        service, calls = self._render("verified", {self.PROVIDER})
+        self.assertNotIn("sysctls", service)
+        self.assertEqual(calls, [])
+
+    def test_an_unverified_role_on_ipv4_networks_renders_no_sysctls(self):
+        service, _ = self._render("pending", set())
+        self.assertNotIn("sysctls", service)
+
+    def test_its_own_default_network_counts_as_joined(self):
+        service, _ = self._render("pending", {self.CONSUMER})
+        self.assertEqual(service["sysctls"], {IPV6_OFF_SYSCTL: "1"})
+
+    def test_without_subnet6_of_nothing_is_added(self):
+        service, _ = self._render("pending", {self.PROVIDER}, subnet6_of=False)
+        self.assertNotIn("sysctls", service)
+
+    def test_a_node_local_service_asks_in_compose_mode(self):
+        _, calls = self._render(
+            "pending", {self.PROVIDER}, mode="swarm", node_local=True
+        )
+        self.assertEqual({mode for _, mode in calls}, {"compose"})
+
+    def test_a_swarm_service_asks_in_swarm_mode(self):
+        _, calls = self._render("pending", set(), mode="swarm")
+        self.assertEqual({mode for _, mode in calls}, {"swarm"})
 
 
 if __name__ == "__main__":

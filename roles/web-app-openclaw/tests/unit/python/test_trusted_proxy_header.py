@@ -112,6 +112,7 @@ def bucket_size(swarm: bool) -> int:
         .render(
             IS_SWARM_MODE=swarm,
             NETWORK_DOCKER_DNS_NGINX_DIRECTIVE="resolver 192.0.2.53;",
+            NETWORK_RESOLVER_IPV6="off",
             WEBSERVER_PROXY_WORKER_PROCESSES=1,
             WEBSERVER_PROXY_WORKER_CONNECTIONS=256,
             WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE=512,

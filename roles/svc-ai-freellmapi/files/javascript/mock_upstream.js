@@ -111,7 +111,7 @@ function main() {
     console.error("PORT and MOCK_MODEL are required");
     process.exit(1);
   }
-  http.createServer(handle(model)).listen(port, "0.0.0.0");
+  http.createServer(handle(model)).listen(port);
 }
 
 module.exports = { argumentsFor, toolCall, completion, chunks, models, handle, main, REPLY };

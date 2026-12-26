@@ -20,6 +20,12 @@ defines it), and add ``egress=True`` for the one member that also joins
 networks' members must reach: it joins them next to its role networks. Pass
 ``reach=['<host>', ...]`` with ``egress=True`` for the hosts the egress forwards
 to: it also joins each role network named like one of them.
+Pass ``ipv4_address`` to pin the service to a fixed address on the role's own
+network in compose mode; swarm ignores the pin. A service of a role that is
+not ``verified`` and joins a dual-stack network also gets the ``sysctls:``
+block that keeps its IPv6 off. Pass ``ipv6=False`` for a service whose peers
+trust only its pinned IPv4: it gets that block on any dual-stack network, also
+in a ``verified`` role.
 """
 
 from __future__ import annotations
@@ -29,7 +35,7 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.networks.lookup_context import build_context, resolve_var
+from utils.networks.lookup_context import build_context, context_subnet6, resolve_var
 from utils.networks.render import render_container_networks
 from utils.roles.entity.name import entity_name
 
@@ -93,5 +99,8 @@ class LookupModule(LookupBase):
                 serves=serves,
                 aliases=aliases,
                 reach=tuple(reach),
+                ipv4_address=str(kwargs.get("ipv4_address") or ""),
+                subnet6_of=lambda role, mode: context_subnet6(ctx, role, mode),
+                ipv6=bool(kwargs.get("ipv6", True)),
             )
         ]

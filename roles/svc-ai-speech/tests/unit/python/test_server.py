@@ -28,6 +28,7 @@ from jinja2.nativetypes import NativeEnvironment
 from plugins.filter.docker.architecture_tag import docker_architecture_tag
 from plugins.filter.resource_filter import resolve_cpus
 from plugins.lookup.cache_artefacts import LookupModule as CacheArtefacts
+from tests.utils.templating import as_lookup, bind_any
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.users import get_user_defaults
@@ -142,12 +143,13 @@ def _no_networks(**_options) -> str:
 
 
 def _compose(
-    role_vars: dict, networks: Callable[..., str]
+    role_vars: dict, networks: Callable[..., str], dual: bool = False
 ) -> tuple[dict, dict[str, list[dict]]]:
     """Args:
         role_vars: the rendered role variables.
         networks: renders the ``networks:`` block of a service from the
             options its template passes to ``container_networks``.
+        dual: whether the role network is dual-stack.
 
     Returns:
         The parsed services keyed by name and, per service, the keyword
@@ -165,6 +167,8 @@ def _compose(
             return networks(**kwargs)
         if name == "template":
             return BUILD_BLOCK
+        if name == "bind_any":
+            return as_lookup(bind_any(dual)(*terms, **kwargs))
         return ""
 
     env = Environment(
@@ -222,7 +226,9 @@ class ServiceCase(unittest.TestCase):
         command = self.service["command"]
         port = str(entity["ports"]["internal"]["http"])
 
-        self.assertTrue(ipaddress.ip_address(_option(command, "--host")).is_unspecified)
+        self.assertEqual(_option(command, "--host"), str(ipaddress.IPv4Address(0)))
+        dual, _calls = _compose(self.role_vars, _no_networks, dual=True)
+        self.assertEqual(_option(dual[self.name]["command"], "--host"), "::")
         self.assertEqual(_option(command, "--port"), port)
         self.assertEqual(self.service["expose"], [port])
         self.assertEqual(_option(command, "--inference-path"), route)

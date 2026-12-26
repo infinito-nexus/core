@@ -12,8 +12,10 @@ import re
 import unittest
 import unittest.mock as mock
 
+from ansible.plugins.filter.core import to_bool
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.lookup.bind_any import LookupModule as BindAny
 from plugins.lookup.proxy_pass import LookupModule as ProxyPassLookup
 from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
@@ -61,11 +63,12 @@ def _proxy_pass(mode: str, terms: tuple, kwargs: dict) -> str:
         return lookup.run(list(terms), variables={"DEPLOYMENT_MODE": mode}, **kwargs)[0]
 
 
-def render(mode: str) -> str:
+def render(mode: str, ipv6_active: bool = False) -> str:
     """Render the stream server the way Ansible's template module does.
 
     Args:
         mode: the DEPLOYMENT_MODE the proxy_pass lookup sees.
+        ipv6_active: the value of NETWORK_IPV6_ACTIVE.
     """
     env = Environment(
         loader=FileSystemLoader(str(PROJECT_ROOT)),
@@ -74,6 +77,7 @@ def render(mode: str) -> str:
         trim_blocks=True,
         keep_trailing_newline=True,
     )
+    env.filters["bool"] = to_bool
 
     def lookup(kind: str, *terms: str, **kwargs: object) -> object:
         if kind == "config":
@@ -82,9 +86,13 @@ def render(mode: str) -> str:
             return _proxy_pass(mode, terms, kwargs)
         if kind == "cert":
             return CERT[terms[1]]
+        if kind == "bind_any":
+            return ",".join(BindAny().run(list(terms), variables={}, **kwargs))
         raise AssertionError(f"unexpected lookup: {kind} {terms}")
 
-    return env.get_template(TEMPLATE).render(lookup=lookup, domain="ldap.example.com")
+    return env.get_template(TEMPLATE).render(
+        lookup=lookup, domain="ldap.example.com", NETWORK_IPV6_ACTIVE=ipv6_active
+    )
 
 
 def _directives(rendered: str, name: str) -> list[str]:
@@ -96,6 +104,14 @@ class TestTheListenLine(unittest.TestCase):
         for mode in ("compose", "swarm"):
             with self.subTest(mode=mode):
                 self.assertEqual(_directives(render(mode), "listen"), ["636 ssl"])
+
+    def test_a_dual_stack_host_adds_the_ipv6_twin(self):
+        for mode in ("compose", "swarm"):
+            with self.subTest(mode=mode):
+                self.assertEqual(
+                    _directives(render(mode, ipv6_active=True), "listen"),
+                    ["636 ssl", "[::]:636 ssl"],
+                )
 
 
 class TestComposeReachesThePublishedLoopbackPort(unittest.TestCase):

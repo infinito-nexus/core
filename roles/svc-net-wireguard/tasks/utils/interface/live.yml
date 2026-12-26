@@ -1,0 +1,62 @@
+---
+- name: "🔍 Read the addresses of the live '{{ mesh_name }}'"
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -j
+      - address
+      - show
+      - dev
+      - "{{ mesh_name }}"
+  register: wireguard_live_addresses
+  changed_when: false
+
+- name: "🧩 Compare the live addresses of '{{ mesh_name }}' with the rendered ones"
+  ansible.builtin.set_fact:
+    wireguard_readdressed: >-
+      {{ wireguard_live_addresses.stdout
+         | mesh_readdressed(WIREGUARD_ACTIVE_MESHES[mesh_name]) }}
+
+- name: "🔁 Restart '{{ mesh_name }}' on its new tunnel addresses"
+  ansible.builtin.shell: >
+    wg-quick down {{ mesh_name | quote }}
+    && wg-quick up {{ mesh_name | quote }}
+  changed_when: true
+  when: wireguard_readdressed | bool
+
+- name: "♻️ Reconfigure the live '{{ mesh_name }}' in place"
+  when: not (wireguard_readdressed | bool)
+  block:
+    - name: "♻️ Sync the peers of the live '{{ mesh_name }}'"
+      ansible.builtin.shell: >
+        set -o pipefail && wg syncconf {{ mesh_name | quote }}
+        <(wg-quick strip {{ mesh_name | quote }})
+      args:
+        executable: /bin/bash
+      register: wireguard_synced
+      changed_when: wireguard_synced.rc == 0
+
+    - name: "🔍 Read the link MTU of the live '{{ mesh_name }}'"
+      ansible.builtin.command:
+        argv:
+          - ip
+          - -j
+          - link
+          - show
+          - dev
+          - "{{ mesh_name }}"
+      register: wireguard_link
+      changed_when: false
+
+    - name: "📏 Apply the tunnel MTU to the live '{{ mesh_name }}'"
+      ansible.builtin.command:
+        argv:
+          - ip
+          - link
+          - set
+          - dev
+          - "{{ mesh_name }}"
+          - mtu
+          - "{{ wireguard_mtu | int }}"
+      changed_when: true
+      when: (wireguard_link.stdout | from_json | first).mtu | int != wireguard_mtu | int

@@ -25,11 +25,19 @@ RESOLVER = NETWORKS["NETWORK_DOCKER_EMBEDDED_DNS_RESOLVER"]
 COMPOSE_STREAM_BLOCK = f"stream{{\n  include {STREAMS_DIR}*.conf;\n}}\n"
 
 
-def _directive() -> str:
+def _group_var(name: str, **values: object) -> str:
     env = Environment(undefined=StrictUndefined, autoescape=select_autoescape())
     env.filters["on_off"] = on_off
-    return env.from_string(NETWORKS["NETWORK_DOCKER_DNS_NGINX_DIRECTIVE"]).render(
-        **NETWORKS
+    env.filters["bool"] = bool
+    return env.from_string(NETWORKS[name]).render(**{**NETWORKS, **values})
+
+
+RESOLVER_IPV6 = _group_var("NETWORK_RESOLVER_IPV6", NETWORK_IPV6_ACTIVE=False)
+
+
+def _directive() -> str:
+    return _group_var(
+        "NETWORK_DOCKER_DNS_NGINX_DIRECTIVE", NETWORK_RESOLVER_IPV6=RESOLVER_IPV6
     )
 
 
@@ -64,6 +72,7 @@ def render(swarm: bool, directive: str | None = None) -> str:
     return env.get_template(TEMPLATE).render(
         IS_SWARM_MODE=swarm,
         NETWORK_DOCKER_DNS_NGINX_DIRECTIVE=directive or _directive(),
+        NETWORK_RESOLVER_IPV6=RESOLVER_IPV6,
         WEBSERVER_PROXY_WORKER_PROCESSES=1,
         WEBSERVER_PROXY_WORKER_CONNECTIONS=256,
         WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE=512,

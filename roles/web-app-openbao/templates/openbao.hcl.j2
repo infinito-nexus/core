@@ -10,7 +10,7 @@ storage "raft" {
 }
 
 listener "tcp" {
-  address     = "0.0.0.0:{{ container_port }}"
+  address     = "{{ lookup('bind_any', application_id, container_port) }}"
   tls_disable = true
 
   telemetry {

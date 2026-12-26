@@ -27,6 +27,9 @@ CONTAINER_ID = "0123456789ab"
 LAB = "web-app-docs-swarm-lab"
 LAB_SUBNET = "192.168.244.0/24"
 LAB_IP = "192.168.244.20"
+LAB_SUBNET6 = "fd53:73a7:1db1::/64"
+LAB_IP6 = "fd53:73a7:1db1::20"
+LAB_DYNAMIC_IP6 = "fd53:73a7:1db1:0:8000::1"
 NODES = ("web-app-docs-swarm-mgr-01", "web-app-docs-swarm-wrk-01")
 STACK_COREFILE_TEMPLATE = "compose/coredns/Corefile.tmpl"
 ENVIRONMENT = {
@@ -85,9 +88,17 @@ class _Stack:
         return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
 
 
+def _ahosts(*addresses: str) -> str:
+    return "".join(
+        f"{address} STREAM {target.SERVICE}\n{address} DGRAM\n{address} RAW\n"
+        for address in addresses
+    )
+
+
 class _OuterDaemon:
-    def __init__(self, subnets: str) -> None:
+    def __init__(self, subnets: str, resolved: tuple[str, ...]) -> None:
         self.subnets = subnets
+        self.resolved = resolved
         self.calls: list[tuple[str, ...]] = []
 
     def __call__(self, cmd: list[str], **_: object) -> subprocess.CompletedProcess:
@@ -99,8 +110,8 @@ class _OuterDaemon:
             node, command = cmd[2], cmd[3:]
             if command[0] == "cat":
                 stdout = f"{_node_key(node)}\n"
-            elif command == ["getent", "hosts", target.SERVICE]:
-                stdout = f"{LAB_IP}  {target.SERVICE}\n"
+            elif command == ["getent", "ahosts", target.SERVICE]:
+                stdout = _ahosts(*self.resolved)
         return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
 
 
@@ -167,17 +178,30 @@ class TestKnownHosts(unittest.TestCase):
 
 class TestLabOn(unittest.TestCase):
     def test_the_target_takes_the_same_host_on_the_lab_as_on_the_stack(self) -> None:
-        daemon = _OuterDaemon(f"{LAB_SUBNET} ")
+        daemon = _OuterDaemon(f"{LAB_SUBNET} ", ())
         with patch.object(target.subprocess, "run", daemon):
             lab = target.lab_on(LAB)
-        self.assertEqual(lab, target.Lab(network=LAB, address=LAB_IP))
+        self.assertEqual(lab, target.Lab(network=LAB, address=LAB_IP, address6=""))
         self.assertEqual(daemon.calls[0][:4], ("docker", "network", "inspect", LAB))
 
-    def test_a_lab_without_exactly_one_ipv4_subnet_is_a_failure(self) -> None:
-        for subnets in ("", "192.168.244.0/24 10.160.3.0/24 ", "fd00::/64 "):
+    def test_a_dual_stack_lab_pins_the_target_below_its_dynamic_range(self) -> None:
+        daemon = _OuterDaemon(f"{LAB_SUBNET} {LAB_SUBNET6} ", ())
+        with patch.object(target.subprocess, "run", daemon):
+            lab = target.lab_on(LAB)
+        self.assertEqual(lab, target.Lab(network=LAB, address=LAB_IP, address6=LAB_IP6))
+
+    def test_a_lab_without_exactly_one_ipv4_or_with_two_ipv6_subnets_fails(
+        self,
+    ) -> None:
+        for subnets in (
+            "",
+            "192.168.244.0/24 10.160.3.0/24 ",
+            "fd00::/64 ",
+            f"{LAB_SUBNET} {LAB_SUBNET6} fd00::/64 ",
+        ):
             with (
                 self.subTest(subnets=subnets),
-                patch.object(target.subprocess, "run", _OuterDaemon(subnets)),
+                patch.object(target.subprocess, "run", _OuterDaemon(subnets, ())),
                 self.assertRaises(RuntimeError),
             ):
                 target.lab_on(LAB)
@@ -189,7 +213,7 @@ class TestResetForCompose(unittest.TestCase):
             root = Path(tmp)
             _stack(root)
             stack = _Stack(root)
-            daemon = _OuterDaemon("")
+            daemon = _OuterDaemon("", ())
             with (
                 patch.dict(os.environ, ENVIRONMENT),
                 patch.object(target.subprocess, "run", daemon),
@@ -246,7 +270,7 @@ class TestResetForSwarm(unittest.TestCase):
         root = Path(tmp.name)
         _stack(root)
         self.stack = _Stack(root)
-        self.daemon = _OuterDaemon(f"{LAB_SUBNET} ")
+        self.daemon = _OuterDaemon(f"{LAB_SUBNET} ", (LAB_IP,))
         with (
             patch.dict(os.environ, ENVIRONMENT),
             patch.object(target.subprocess, "run", self.daemon),
@@ -308,11 +332,50 @@ class TestResetForSwarm(unittest.TestCase):
                     [f"{LAB_IP},target ssh-ed25519 AAAAhost\n"],
                 )
                 self.assertEqual(_written(calls, f"{KEY}.address"), [f"{LAB_IP}\n"])
-                self.assertIn(("getent", "hosts", target.SERVICE), calls)
+                self.assertIn(("getent", "ahosts", target.SERVICE), calls)
                 probe = calls[-1]
                 self.assertEqual(probe[0], "ssh")
                 self.assertIn("StrictHostKeyChecking=yes", probe)
                 self.assertIn(f"root@{LAB_IP}", probe)
+
+
+class TestResetForDualStackSwarm(unittest.TestCase):
+    def _reset(self, resolved: tuple[str, ...]) -> _OuterDaemon:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        _stack(root)
+        daemon = _OuterDaemon(f"{LAB_SUBNET} {LAB_SUBNET6} ", resolved)
+        with (
+            patch.dict(os.environ, ENVIRONMENT),
+            patch.object(target.subprocess, "run", daemon),
+            patch.object(target.time, "sleep"),
+        ):
+            target.reset_lab_target(_Stack(root), LAB, NODES)
+        return daemon
+
+    def test_joins_the_target_with_both_pinned_addresses(self) -> None:
+        daemon = self._reset((LAB_IP6, LAB_IP))
+        self.assertIn(
+            (
+                "docker",
+                "network",
+                "connect",
+                "--ip",
+                LAB_IP,
+                "--ip6",
+                LAB_IP6,
+                "--alias",
+                target.SERVICE,
+                LAB,
+                CONTAINER_ID,
+            ),
+            daemon.calls,
+        )
+
+    def test_a_hostname_on_a_dynamic_ipv6_address_is_a_failure(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, LAB_DYNAMIC_IP6):
+            self._reset((LAB_DYNAMIC_IP6, LAB_IP))
 
 
 class TestHandler(unittest.TestCase):

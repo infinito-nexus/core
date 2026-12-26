@@ -1,4 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.241.0/24
+  index: 241
+ipv6:
+  state: unsupported
+  issue: https://gitlab.com/qemu-project/qemu/-/issues/2876

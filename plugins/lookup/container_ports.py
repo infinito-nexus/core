@@ -34,7 +34,11 @@ Keys:
 ``service``, ``protocol``
     Required, as in the list form.
 ``ip``
-    Host address to bind to; omit to publish on every interface.
+    Host address to bind to, or a list of them for one mapping per address;
+    omit to publish on every interface. An IPv6 address renders in brackets
+    in the short string.
+    Empty list entries are dropped, so an unset IPv6 bind host adds nothing;
+    a list left empty is refused instead of publishing on every interface.
 ``transport``
     ``tcp``, ``udp``, or a list of both. One list item per transport. Omit for
     compose's own default, which publishes no suffix.
@@ -88,6 +92,7 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import trust_as_template
 
+from utils.networks.address import bracketed_host
 from utils.networks.lookup_context import resolve_var
 from utils.roles.applications.config import get
 
@@ -136,6 +141,18 @@ def _transports_of(term: Mapping) -> list[str]:
     return wanted
 
 
+def _addresses_of(declared: Any) -> list[str]:
+    if not isinstance(declared, (list, tuple)):
+        return [_as_str(declared)]
+    addresses = [_as_str(a) for a in declared if _as_str(a)]
+    if not addresses:
+        raise AnsibleError(
+            f"container_ports: the ip list {list(declared)!r} holds no address; "
+            "omit ip to publish on every interface"
+        )
+    return addresses
+
+
 def _normalised(term: Any) -> dict[str, Any]:
     """One term as a dict, accepting the legacy list form."""
     if isinstance(term, (list, tuple)):
@@ -162,7 +179,7 @@ def _normalised(term: Any) -> dict[str, Any]:
     normalised = {
         "service": _as_str(term.get("service")),
         "protocol": _as_str(term.get("protocol")),
-        "ip": _as_str(term.get("ip")),
+        "ips": _addresses_of(term.get("ip")),
         "transport": term.get("transport"),
         "container": _as_str(term.get("container")) or "internal",
         "mode": _as_str(term.get("mode")) or "ingress",
@@ -188,11 +205,13 @@ def _normalised(term: Any) -> dict[str, Any]:
     return normalised
 
 
-def _short_line(term: Mapping, published: str, container: str, transport: str) -> str:
+def _short_line(
+    term: Mapping, ip: str, published: str, container: str, transport: str
+) -> str:
     suffix = f"/{transport}" if transport else ""
     if term["publish"] == "ephemeral":
         return f'  - "{container}{suffix}"'
-    head = f"{term['ip']}:" if term["ip"] else ""
+    head = f"{bracketed_host(ip)}:" if ip else ""
     return f'  - "{head}{published}:{container}{suffix}"'
 
 
@@ -307,7 +326,7 @@ class LookupModule(LookupBase):
             local = _port(owner, service, "local", protocol, required=False)
             mode = term["mode"]
             transports = _transports_of(term)
-            if routing_mesh and term["ip"] and local:
+            if routing_mesh and any(term["ips"]) and local:
                 transports = [t for t in transports if t in ("", "tcp")]
                 if not transports or not _onion_backend(
                     onion_backends, owner, service, local
@@ -325,16 +344,15 @@ class LookupModule(LookupBase):
                 container = published
             else:
                 container = _port(owner, service, "internal", protocol, required=True)
-            for transport in transports:
-                if mode == "host":
-                    lines.extend(
-                        _host_lines(
-                            published,
-                            container,
-                            transport,
-                            "" if routing_mesh else term["ip"],
-                        )
-                    )
-                else:
-                    lines.append(_short_line(term, published, container, transport))
+            if mode == "host":
+                for ip in [""] if routing_mesh else term["ips"]:
+                    for transport in transports:
+                        lines.extend(_host_lines(published, container, transport, ip))
+                continue
+            ips = [""] if term["publish"] == "ephemeral" else term["ips"]
+            lines.extend(
+                _short_line(term, ip, published, container, transport)
+                for ip in ips
+                for transport in transports
+            )
         return ["\n".join(lines) if len(lines) > 1 else ""]

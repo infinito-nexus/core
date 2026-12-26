@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import ipaddress
 import socket
 import ssl
 import tempfile
@@ -45,6 +46,9 @@ PRIVATE = (
     "::ffff:10.0.0.5",
 )
 RELAY_AND_PUBLIC = ("192.88.99.3", "93.184.216.34", "2606:4700::1111")
+ROLE_NETWORK = ipaddress.ip_network("fd3f:6fa1:8374:54::/64")
+RELAY_ULA = "fd3f:6fa1:8374:54::4"
+SIBLING_ULA = "fd3f:6fa1:8374:55::4"
 
 
 def resolving(address: str, port: int) -> list[tuple]:
@@ -58,9 +62,13 @@ def unguarded(
     return socket.create_connection(address, *args)
 
 
-def download(url: str) -> None:
+def download(url: str, allowed: tuple = ()) -> None:
     with tempfile.TemporaryDirectory() as folder:
-        web.download(url, {}, Path(folder) / "m.jpg")
+        web.download(url, {}, Path(folder) / "m.jpg", allowed)
+
+
+def download_beside_the_relay(url: str) -> None:
+    download(url, (ROLE_NETWORK,))
 
 
 def call(url: str) -> None:
@@ -140,7 +148,9 @@ class TestRequest(ServerFixture, unittest.TestCase):
 class TestStreaming(ServerFixture, unittest.TestCase):
     def test_media_streams_to_disk_and_back(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
-            local = web.download(self.base + "/media", {}, Path(folder) / "media.jpg")
+            local = web.download(
+                self.base + "/media", {}, Path(folder) / "media.jpg", ()
+            )
             self.assertEqual(local.stat().st_size, 4098)
             web.upload("PUT", self.base + "/target", {}, local, (201,))
         self.assertEqual(RECEIVED["/target"][:2], b"\xff\xd8")
@@ -151,7 +161,7 @@ class TestStreaming(ServerFixture, unittest.TestCase):
             tempfile.TemporaryDirectory() as folder,
             self.assertRaises(web.RequestError),
         ):
-            web.download(self.base + "/media", {}, Path(folder) / ("m" * 300))
+            web.download(self.base + "/media", {}, Path(folder) / ("m" * 300), ())
 
 
 class TestRefusedUrls(unittest.TestCase):
@@ -172,7 +182,7 @@ class TestRefusedUrls(unittest.TestCase):
                 for url in refused:
                     with self.subTest(url=url):
                         with self.assertRaises(web.RequestError) as caught:
-                            web.download(url, {}, copy)
+                            web.download(url, {}, copy, ())
                         self.assertFalse(caught.exception.transient)
             self.assertFalse(copy.exists())
 
@@ -180,7 +190,7 @@ class TestRefusedUrls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             for url in ("http://%00/m.jpg", "http://a..b/m.jpg"):  # nocheck: url
                 with self.subTest(url=url), self.assertRaises(web.RequestError):
-                    web.download(url, {}, Path(folder) / "m.jpg")
+                    web.download(url, {}, Path(folder) / "m.jpg", ())
 
 
 class TestRedirects(ServerFixture, unittest.TestCase):
@@ -188,7 +198,7 @@ class TestRedirects(ServerFixture, unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "media"
             return web.download(
-                self.base + path, ROUTE_TOKEN, target
+                self.base + path, ROUTE_TOKEN, target, ()
             ).read_bytes()  # nocheck: cache-read
 
     def test_a_same_origin_redirect_keeps_the_route_token(self) -> None:
@@ -263,6 +273,12 @@ class TestAddressGuard(unittest.TestCase):
 
     def test_media_downloads_dial_the_relay_and_public_addresses(self) -> None:
         self.assert_dialled(download, RELAY_AND_PUBLIC)
+
+    def test_media_downloads_dial_only_the_allowed_private_network(self) -> None:
+        self.assert_dialled(download_beside_the_relay, (RELAY_ULA, *RELAY_AND_PUBLIC))
+        self.assert_refused(
+            download_beside_the_relay, (SIBLING_ULA, *GUARDED, *PRIVATE)
+        )
 
     def test_a_media_redirect_from_a_public_to_a_private_host_is_refused(self) -> None:
         hosts = {"cdn.example": "93.184.216.34", "internal.example": "10.0.0.5"}

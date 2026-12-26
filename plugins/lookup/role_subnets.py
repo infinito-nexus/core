@@ -8,11 +8,13 @@ literal, which is how a CIDR ends up stated twice and then drifts.
 Usage:
 
     {{ lookup('role_subnets', 'web-app-bigbluebutton') }}   # ['10.7.7.0/24']
-    {{ lookup('role_subnets', SOME_ROLE_LIST) }}            # one entry per role
+    {{ lookup('role_subnets', SOME_ROLE_LIST) }}            # per role, in order
 
-Terms may be role ids or lists of them, mixed. A role that declares no local
-subnet raises, because a silently dropped entry would narrow whatever firewall
-or trust list consumes the result.
+Terms may be role ids or lists of them, mixed. Each role yields its IPv4
+``subnet``, followed by its IPv6 /64 while ``utils.networks.dual_stack``
+makes its network dual-stack. A role that
+declares no local subnet raises, because a silently dropped entry would narrow
+whatever firewall or trust list consumes the result.
 
 A term may also be the unrendered template text of a group var such as
 ``NETWORK_ROLE_SUBNET_EXCEPTION_ROLES``, which reaches a lookup as the file
@@ -27,6 +29,8 @@ from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import trust_as_template
+
+from utils.networks.lookup_context import build_context, context_subnet6
 
 _SUBNET_PATH = "networks.local.subnet"
 
@@ -66,6 +70,7 @@ class LookupModule(LookupBase):
             loader=getattr(self, "_loader", None),
             templar=templar,
         )
+        ctx = build_context(self, variables)
         subnets: list[str] = []
         for role in roles:
             value = config.run([role, _SUBNET_PATH], variables=variables)[0]
@@ -73,4 +78,10 @@ class LookupModule(LookupBase):
             if not text:
                 raise AnsibleError(f"role_subnets: '{role}' declares no {_SUBNET_PATH}")
             subnets.append(text)
+            try:
+                subnet6 = context_subnet6(ctx, role, ctx.deployment_mode)
+            except AnsibleError as exc:
+                raise AnsibleError(f"role_subnets: {exc}") from exc
+            if subnet6:
+                subnets.append(subnet6)
         return [subnets]

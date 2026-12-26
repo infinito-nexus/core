@@ -6,6 +6,10 @@ UNBOUND_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ entity_nam
 UNBOUND_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, UNBOUND_CONTAINER) }}"
 UNBOUND_NETWORK_NAME: "{{ entity_name }}"
 UNBOUND_RESOLVER_IP: "{{ lookup('config', application_id, 'networks.local.dns_resolver') }}"
+UNBOUND_INTERFACES: "{{ query('bind_any', application_id, families=True) }}"
+UNBOUND_SUBNETS6: "{{ lookup('role_subnets', application_id) | select('search', ':') | list }}"
+UNBOUND_IPV6: "{{ UNBOUND_SUBNETS6 | length > 0 }}"
+UNBOUND_ACCESS_CIDRS: "{{ NETWORK_INTERNAL_CIDRS + UNBOUND_SUBNETS6 }}"
 
 UNBOUND_VOLUMES_DIR: "{{ lookup('container', application_id, 'directories.volumes') }}"
 UNBOUND_CONF_FILE: "{{ [ UNBOUND_VOLUMES_DIR, 'unbound.conf' ] | path_join }}"

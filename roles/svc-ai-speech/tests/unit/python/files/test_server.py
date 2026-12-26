@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+import urllib.error
+import urllib.request
 from http import HTTPStatus
 from pathlib import Path
 from unittest.mock import patch
@@ -155,6 +159,50 @@ class TestHealth(unittest.TestCase):
         self.assertEqual(error["message"], "nope")
         self.assertEqual(error["type"], "invalid_request_error")
         self.assertEqual(error["code"], HTTPStatus.BAD_REQUEST.value)
+
+
+class TestListener(unittest.TestCase):
+    def _serve(self, host: str):
+        with tempfile.TemporaryDirectory() as scratch:
+            request_handler = SERVER.handler(_settings(scratch), threading.Lock())
+        request_handler.log_message = lambda *_args: None
+        server = SERVER.Server(host, 0, request_handler)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        return server
+
+    def _status(self, url: str) -> int:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(url, timeout=5) as response:
+                return response.status
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code
+
+    def test_an_ipv4_address_binds_an_ipv4_socket(self) -> None:
+        server = self._serve("127.0.0.1")
+
+        self.assertEqual(server.socket.family, socket.AF_INET)
+
+    def test_an_ipv6_address_answers_both_families(self) -> None:
+        try:
+            server = self._serve("::")
+        except OSError as exc:
+            raise unittest.SkipTest(f"no IPv6 socket here: {exc}") from exc
+
+        self.assertEqual(
+            server.socket.getsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY), 0
+        )
+        port = server.server_address[1]
+        url = f"http://127.0.0.1:{port}{SERVER.HEALTH_PATH}"
+        self.assertEqual(self._status(url), HTTPStatus.SERVICE_UNAVAILABLE)
+        try:
+            ipv6 = self._status(f"http://[::1]:{port}{SERVER.HEALTH_PATH}")
+        except OSError as exc:
+            raise unittest.SkipTest(f"no IPv6 loopback here: {exc}") from exc
+        self.assertEqual(ipv6, HTTPStatus.SERVICE_UNAVAILABLE)
 
 
 if __name__ == "__main__":

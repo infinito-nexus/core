@@ -1,8 +1,10 @@
 server {
-	listen {{ REGISTRY_CACHE_FRONT_LISTEN_PORT }} ssl;
+{% for target in query('bind_any', application_id, REGISTRY_CACHE_FRONT_LISTEN_PORT, families=True) %}
+	listen {{ target }} ssl;
+{% endfor %}
 	ssl_certificate     {{ REGISTRY_CACHE_FRONT_TLS_TARGET }}/{{ REGISTRY_CACHE_FRONT_CERT_NAME }};
 	ssl_certificate_key {{ REGISTRY_CACHE_FRONT_TLS_TARGET }}/{{ REGISTRY_CACHE_FRONT_KEY_NAME }};
-	resolver {{ REGISTRY_CACHE_FRONT_RESOLVER }} ipv6=off valid=30s;
+	resolver {{ REGISTRY_CACHE_FRONT_RESOLVER }} ipv6={{ NETWORK_RESOLVER_IPV6 }} valid=30s;
 	proxy_http_version 1.1;
 	proxy_buffering off;
 

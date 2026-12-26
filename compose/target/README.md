@@ -17,7 +17,7 @@ The target carries no container engine and no SSH host key of its own: a deploy 
 | --- | --- |
 | Address | `INFINITO_TARGET_IP`, host `.20` of `INFINITO_SUBNET`, derived by [target_ip.py](../../utils/env/handlers/infinito/target_ip.py) so every worktree and runner instance gets its own |
 | Resolver address | `INFINITO_TARGET_RESOLVER_IP`, host `.21` of `INFINITO_SUBNET`, derived by the same handler |
-| Lab address | in a swarm round also host `.20` of the lab network's subnet (`192.168.244.20` in CI, `10.160.<slot>.20` in a worktree), next to the nodes at `.10` to `.14` |
+| Lab address | in a swarm round also host `.20` of the lab network's subnet (`192.168.244.20` in CI, `10.160.<slot>.20` in a worktree), next to the nodes at `.10` to `.14`; on a dual-stack lab also `::20` of its IPv6 subnet (`fd53:73a7:1db1::20` in CI, `fd53:73a7:1db1:<slot>::20` in a worktree), below the dynamic range Docker would otherwise pick from |
 | Hostname | `target`; Docker's DNS answers it on the stack network and, through the network alias the reset sets, on the lab network; the stack's CoreDNS answers it for containers inside the `infinito` daemon, and each lab node's dnsmasq forwards it to Docker's DNS |
 | Container | `${INFINITO_RUNNER_PREFIX}-target` and `${INFINITO_RUNNER_PREFIX}-target-resolver` |
 | Root key | `INFINITO_TARGET_KEY` on every holder: the `infinito` container in a compose round, each swarm node in a swarm round. `.pub`, `.known_hosts` and `.address` sit beside it; `.address` is where that holder reaches the target |

@@ -1,3 +1,5 @@
 ---
 local:
-  subnet: 192.168.245.0/24
+  index: 245
+ipv6:
+  state: verified

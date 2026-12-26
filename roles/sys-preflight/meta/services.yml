@@ -9,6 +9,10 @@ preflight:
       enabled: true
     clock:
       enabled: true
+    families:
+      enabled: true
+    plan:
+      enabled: true
     disk:
       enabled: true
     networks:

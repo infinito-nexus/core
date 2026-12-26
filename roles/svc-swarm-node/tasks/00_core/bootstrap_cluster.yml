@@ -22,6 +22,9 @@
   loop: "{{ groups['svc-swarm-manager'] | default([]) }}"
   run_once: true
 
+- name: "🌉 Match docker_gwbridge to the flavor before the node enters the swarm"
+  ansible.builtin.include_tasks: 00_core/gwbridge.yml
+
 - name: "🥾 Bootstrap manager: init swarm + publish join tokens (first manager only)"
   ansible.builtin.include_tasks: 01_manager.yml
   when: inventory_hostname == (groups['svc-swarm-manager'] | first)

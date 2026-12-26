@@ -9,3 +9,4 @@ CLEANUP: true # Cleanup unused files and configurations
 VALIDATE: "{{ DEBUG  | bool }}" # Executes validation tasks during the run.
 BACKUP: true # Executes the Backup before the deployment
 DEMO: false # Seeds the upstream demo data of roles that ship it on every deploy, replacing their data and adding demo accounts with known passwords; never enable on production servers
+MIGRATE: false # Before a deploy, stops the compose and swarm stacks on every role network that left its subnet and removes the network, keeping volumes, and in swarm mode matches docker_gwbridge to the flavor; the deploy recreates them

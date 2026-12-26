@@ -13,6 +13,7 @@ from ansible.template import Templar
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from plugins.lookup.container_volumes import container_volumes
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache.applications import (
     get_lazy_applications,
     get_variant_overrides_only,
@@ -68,16 +69,19 @@ def stub_lookup(gated: bool) -> Callable[..., Any]:
     Returns:
         A ``lookup`` that reads ``config`` and ``volume`` from the role's own
         meta files, ``users`` from the users the roles declare, renders
-        ``container_ports`` as the ``ports`` its terms request and answers
-        every other plugin with an empty string.
+        ``container_ports`` as the ``ports`` its terms request, answers
+        ``bind_any`` for an IPv4 network and every other plugin with an empty
+        string.
     """
     services = load_yaml(str(ROLE / ROLE_FILE_META_SERVICES))
     volumes = load_yaml(str(ROLE / ROLE_FILE_META_VOLUMES))
     users = get_user_defaults()
 
-    def lookup(plugin: str, *terms: Any, **_kwargs: Any) -> Any:
+    def lookup(plugin: str, *terms: Any, **options: Any) -> Any:
         if plugin == "sso" and terms == (APPLICATION_ID, "is_proxy_gated"):
             return gated
+        if plugin == "bind_any":
+            return as_lookup(bind_any(dual=False)(*terms, **options))
         if plugin == "container_ports":
             return "ports: " + json.dumps(list(terms))
         if plugin == "volume" and terms[:1] == (APPLICATION_ID,):

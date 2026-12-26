@@ -9,6 +9,7 @@ from plugins.filter.cookie_scope import FilterModule as CookieScopeFilters
 from plugins.filter.get.entity_name import FilterModule as EntityNameFilters
 from plugins.filter.network_of import FilterModule as NetworkFilters
 from plugins.filter.oauth2_claim_headers import FilterModule as ClaimHeaderFilters
+from plugins.lookup.bind_any import LookupModule as BindAny
 from utils.cache.yaml import load_yaml_str
 from utils.roles.applications.services.sso import (
     SsoConfigConflictError,
@@ -48,6 +49,7 @@ KEYCLOAK_CONFIG = {
 OWN_CLIENT_SECRET_PATH = "secrets.credentials.sso_proxy_client_secret"
 OWN_CLIENT_SECRET = "placeholder-own-client-secret"
 OWN_CLIENT = {"id": "web-app-x-gate", "scopes": ["kc-admin-api"]}
+LEGACY = {"NETWORK_IP_FAMILIES": ["ipv4"], "NETWORK_ULA_PREFIX": ""}
 
 
 def applications(**oauth2) -> dict:
@@ -99,6 +101,8 @@ def stub_lookup(apps: dict):
             return [DOMAIN]
         if kind == "engine":
             return "redis://redis:6379"
+        if kind == "bind_any":
+            return ",".join(BindAny().run(list(args), variables=LEGACY, **_kwargs))
         raise AssertionError(f"unexpected lookup({kind!r}, ...)")
 
     return lookup

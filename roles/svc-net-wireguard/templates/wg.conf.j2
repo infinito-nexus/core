@@ -1,10 +1,11 @@
 [Interface]
-Address = {{ mesh.address }}/{{ mesh.subnet.split('/')[1] }}
+Address = {{ mesh | mesh_addresses | join(', ') }}
 PrivateKey = {{ WIREGUARD_PRIVATE_KEY }}
 MTU = {{ wireguard_mtu | int }}
 {% if mesh | mesh_listens %}
 ListenPort = {{ mesh.listen_port | int }}
 {% endif %}
+PreUp = nft -f {{ wireguard_firewall_file | quote }}
 
 {% set dialled = mesh | mesh_dialled_peers | map(attribute='host') | list %}
 {% for peer in mesh.peers %}

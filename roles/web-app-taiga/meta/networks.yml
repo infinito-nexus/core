@@ -1,4 +1,8 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.62.0/24
+  index: 62
+ipv6:
+  state: unsupported
+  issue: https://github.com/taigaio/taiga-docker/issues/165
+  pr: https://github.com/taigaio/taiga-back/pull/280

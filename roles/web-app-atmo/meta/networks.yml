@@ -1,4 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.105.32/28
+  index: 111
+  prefixlen: 28
+ipv6:
+  state: verified

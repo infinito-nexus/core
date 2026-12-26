@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ipaddress
 import json
 import os
 import shutil
@@ -12,10 +11,6 @@ from typing import TYPE_CHECKING, Any
 import jinja2
 import yaml
 
-from cli.contributing.network.address.suggest.__main__ import (
-    gap_first_subnets,
-    smallest_prefix,
-)
 from cli.contributing.network.ports.suggest.__main__ import suggest_single_ports
 from utils.agents.naming import IAM_USERNAME_MAX_LENGTH
 from utils.cache import PROJECT_ROOT
@@ -25,7 +20,8 @@ from utils.distros import galaxy_platforms
 from utils.i18n.languages import SOURCE_LANGUAGE, catalog_languages, load_languages
 from utils.licensing.rights import table
 from utils.meta.port_bands import PortBandsError
-from utils.meta.scan import iter_role_dirs, iter_subnets
+from utils.meta.scan import iter_indexes, iter_role_dirs
+from utils.networks.plan import next_free_index, role_index_pool, slot_count
 from utils.roles.custom import PREFIX
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_DOMAINS
@@ -34,7 +30,6 @@ if TYPE_CHECKING:
     from cli.contributing.role.skeleton.manifest import Manifest
 
 TEMPLATE_DIR = PROJECT_ROOT / "templates" / "roles" / "skeleton"
-NETWORKS_FILE = PROJECT_ROOT / "group_vars" / "all" / "08_networks.yml"
 STACK_BRIDGE = PROJECT_ROOT / "roles" / "svc-stack" / "files" / "bridge.yml"
 VERBATIM = {"tasks/utils/stack.yml": STACK_BRIDGE}
 SUFFIX = ".tmpl"
@@ -43,7 +38,6 @@ CODE_SEGMENT = "__code__"
 PO_ESCAPES = str.maketrans(
     {"\\": "\\\\", "\t": "\\t", "\r": "\\r", "\n": "\\n", '"': '\\"'}
 )
-SUBNET_CLIENTS = 254
 PORT_SCOPE = "local"
 PORT_CATEGORY = "http"
 DOMAIN_TEMPLATE = "{name}.{{{{ DOMAIN_PRIMARY }}}}"
@@ -175,33 +169,21 @@ def collisions(manifest: Manifest, placement: Placement | None) -> list[str]:
     return errors
 
 
-def _subnet_pool() -> ipaddress.IPv4Network:
-    data = load_yaml_any(str(NETWORKS_FILE), default_if_missing={}) or {}
-    pool = data.get("NETWORK_ROLE_SUBNET_POOL")
-    if isinstance(pool, str) and "{{" in pool:
-        pool = jinja2.Template(
-            pool, autoescape=jinja2.select_autoescape(default_for_string=False)
-        ).render(**data)
-    return ipaddress.IPv4Network(str(pool).strip())
-
-
-def allocate_subnet() -> str:
-    """Return the first free role subnet of ``NETWORK_ROLE_SUBNET_POOL``.
+def allocate_index() -> int:
+    """Return the lowest free slot of ``NETWORK_ROLE_INDEX_POOL``.
 
     Returns:
-        A ``/24`` that overlaps no ``local.subnet`` or stream relay subnet of
-        the core checkout.
+        An index that no ``local`` or stream relay network of the core
+        checkout holds.
 
     Raises:
-        RenderError: the pool holds no free subnet.
+        RenderError: every slot of the pool is taken.
     """
-    pool = _subnet_pool()
-    prefix = smallest_prefix(SUBNET_CLIENTS)
-    occupied = [net for _owner, net in iter_subnets()]
-    for candidate in gap_first_subnets(pool, prefix, occupied):
-        if not any(candidate.overlaps(net) for net in occupied):
-            return str(candidate)
-    raise RenderError([f"networks: {pool} holds no free /{prefix} subnet"])
+    used = [index for _owner, index in iter_indexes()]
+    try:
+        return next_free_index(used, slot_count(role_index_pool()))
+    except ValueError as exc:
+        raise RenderError([f"networks: {exc}"]) from exc
 
 
 def allocate_port() -> int:
@@ -261,14 +243,14 @@ def _service_variables(manifest: Manifest) -> dict[str, Any]:
 def context(
     manifest: Manifest,
     local_port: int,
-    subnet: str,
+    network_index: int,
     placement: Placement | None = None,
 ) -> dict[str, Any]:
     """
     Args:
         manifest: the validated manifest.
         local_port: the allocated local HTTP port.
-        subnet: the allocated role subnet.
+        network_index: the allocated slot of the role index pool.
         placement: the role's own repository; ``None`` renders the custom
             role ``web-app-cst-<name>``, which names the software's licence
             in ``meta/main.yml``.
@@ -292,7 +274,7 @@ def context(
         "domain": canonical_domain(manifest),
         "description": manifest.description,
         "local_port": local_port,
-        "subnet": subnet,
+        "network_index": network_index,
         "platforms": galaxy_platforms(),
         "owner": placement,
         "required_by": placement.required_by if placement else {},
@@ -425,8 +407,8 @@ def render(
 
     Raises:
         RenderError: a name clashes with the core checkout, the role directory
-            exists without ``force``, or no port or subnet is free; nothing is
-            written then.
+            exists without ``force``, or no port or network index is free;
+            nothing is written then.
     """
     role_dir = Path(target).absolute() / application_id(manifest, placement)
     errors = collisions(manifest, placement)
@@ -439,7 +421,7 @@ def render(
         context(
             manifest,
             allocate_port() if container else 0,
-            allocate_subnet() if container else "",
+            allocate_index() if container else 0,
             placement,
         )
     )

@@ -153,6 +153,8 @@ class PlayVars(Mapping):
             "STACK_HOST": STACK_HOST,
             "inventory_hostname": host,
             "group_names": GROUPS[host],
+            "groups": {"svc-swarm-node": list(GROUPS)},
+            "NETWORK_IPV6_ACTIVE": False,
             "hostvars": {
                 name: {**facts.get(name, {}), "group_names": groups}
                 for name, groups in GROUPS.items()

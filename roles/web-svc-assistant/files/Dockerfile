@@ -19,5 +19,6 @@ ARG ASSISTANT_GID
 RUN adduser --system --no-create-home --disabled-login --uid "${ASSISTANT_UID}" --gid "${ASSISTANT_GID}" "${ASSISTANT_USER}"
 USER ${ASSISTANT_UID}:${ASSISTANT_GID}
 
+ENV ASSISTANT_HOST=0.0.0.0
 EXPOSE ${ASSISTANT_PORT}
-CMD ["sh", "-c", "exec uvicorn assistant.asgi:app --host 0.0.0.0 --port \"${ASSISTANT_PORT}\" --no-access-log"]
+CMD ["sh", "-c", "exec uvicorn assistant.asgi:app --host \"${ASSISTANT_HOST}\" --port \"${ASSISTANT_PORT}\" --no-access-log"]

@@ -1,3 +1,4 @@
+{% set bind_host = lookup('bind_any', application_id) %}
 {{ {
   'http_port': OPENPOST_PROVIDER.ports.internal.http,
   'https_port': OPENPOST_PROVIDER.ports.internal.https,
@@ -12,4 +13,4 @@
       },
     },
   },
-} | to_nice_json }}
+} | combine({'host': bind_host} if ':' in bind_host else {}) | to_nice_json }}

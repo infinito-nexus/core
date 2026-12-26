@@ -50,10 +50,10 @@
 - name: "✅ Ensure docker bridge network for '{{ network_role_id }}' exists (compose)"
   ansible.builtin.command:
     argv: >-
-      {{ ['container', 'network', 'create',
-          '--subnet', lookup('config', network_role_id, 'networks.local.subnet'),
-          '--label', 'com.docker.compose.network=' ~ lookup('shared_network_key', network_role_id),
-          '--label', 'com.docker.compose.project=' ~ (network_role_id | entity_name)]
+      {{ ['container', 'network', 'create']
+         + (lookup('role_subnets', network_role_id) | docker_subnet_args)
+         + ['--label', 'com.docker.compose.network=' ~ lookup('shared_network_key', network_role_id),
+            '--label', 'com.docker.compose.project=' ~ (network_role_id | entity_name)]
          + (['--opt', 'com.docker.network.driver.mtu=' ~ (SYS_DOCKER_DAEMONM_MTU | int)]
             if SYS_DOCKER_DAEMONM_MTU is defined and SYS_DOCKER_DAEMONM_MTU | int > 0 else [])
          + [network_role_id | entity_name] }}

@@ -76,4 +76,4 @@ function handle(request, response) {
 
 module.exports = { SENTENCE, answer, handle };
 
-if (require.main === module) http.createServer(handle).listen(Number(process.env.MOCK_PORT), "0.0.0.0");
+if (require.main === module) http.createServer(handle).listen(Number(process.env.MOCK_PORT));

@@ -1,4 +1,8 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.25.0/24
+  index: 25
+ipv6:
+  state: unsupported
+  issue: https://github.com/infinito-nexus/core/issues/4779
+  pr: https://github.com/kix-service-software/kix-frontend/pull/3

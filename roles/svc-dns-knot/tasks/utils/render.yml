@@ -9,6 +9,7 @@
     mode: "0400"
   vars:
     knot_primary: "{{ knot_host == KNOT_PRIMARY }}"
+    NETWORK_IP_FAMILIES: "{{ hostvars[knot_host].NETWORK_IP_FAMILIES }}"
   register: knot_render_conf
   delegate_to: "{{ knot_host }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
@@ -18,6 +19,8 @@
     src: zone.j2
     dest: "{{ KNOT_ZONE_FILE }}"
     mode: "0444"
+  vars:
+    NETWORK_IP_FAMILIES: "{{ hostvars[knot_host].NETWORK_IP_FAMILIES }}"
   register: knot_render_zone
   delegate_to: "{{ knot_host }}"
   when: knot_host == KNOT_PRIMARY

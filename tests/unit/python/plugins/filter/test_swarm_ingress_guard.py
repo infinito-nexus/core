@@ -13,6 +13,7 @@ from plugins.filter.swarm_ingress_guard import (
     swarm_ingress_sections,
     swarm_node_addresses,
     swarm_onion_guarded,
+    swarm_peer_ipv6,
     swarm_public_ports,
 )
 from utils import PROJECT_ROOT
@@ -219,6 +220,35 @@ class TestSwarmNodeAddresses(unittest.TestCase):
             swarm_node_addresses(["Error: This node is not a swarm manager."])
 
 
+def _facts(address: str) -> dict:
+    return {"ansible_facts": {"default_ipv6": {"address": address} if address else {}}}
+
+
+def _hostvars() -> dict:
+    return {"mgr": _facts("fd00::10"), "wrk": _facts("fd00::11")}
+
+
+class TestSwarmPeerIpv6(unittest.TestCase):
+    def test_standard_names_every_node_in_node_order(self):
+        self.assertEqual(
+            swarm_peer_ipv6(["wrk", "mgr"], _hostvars(), True),
+            ["fd00::11", "fd00::10"],
+        )
+
+    def test_legacy_names_no_node(self):
+        self.assertEqual(swarm_peer_ipv6(["wrk", "mgr"], _hostvars(), False), [])
+
+    def test_standard_refuses_a_node_without_an_ipv6_default_address(self):
+        with self.assertRaisesRegex(AnsibleFilterError, "bare"):
+            swarm_peer_ipv6(["mgr", "bare"], {**_hostvars(), "bare": _facts("")}, True)
+
+    def test_the_peers_feed_the_ipv6_set_of_the_guard(self):
+        lines = ["10.0.0.3", *swarm_peer_ipv6(["mgr"], _hostvars(), True)]
+        self.assertEqual(
+            swarm_node_addresses(lines), {"ipv4": ["10.0.0.3"], "ipv6": ["fd00::10"]}
+        )
+
+
 class TestFilterModule(unittest.TestCase):
     def test_registers_the_six_filters(self):
         self.assertEqual(
@@ -230,6 +260,7 @@ class TestFilterModule(unittest.TestCase):
                 "swarm_ingress_guarded",
                 "swarm_onion_guarded",
                 "swarm_node_addresses",
+                "swarm_peer_ipv6",
             },
         )
 

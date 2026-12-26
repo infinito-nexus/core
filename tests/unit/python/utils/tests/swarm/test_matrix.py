@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import itertools
-import json
 import os
 import subprocess
 import tempfile
@@ -23,6 +22,7 @@ TOPOLOGY = {
     "WRK1": "web-app-docs-swarm-wrk-01",
     "WRK2": "web-app-docs-swarm-wrk-02",
 }
+CI_IMAGE = {"INFINITO_IMAGE": "ghcr.io/infinito-nexus/core/arch:ci-0"}
 
 
 class TestSharedTargetReset(unittest.TestCase):
@@ -102,6 +102,81 @@ class TestSwarmDeployCommands(unittest.TestCase):
         self.assertIn("cli.administration.deploy.swarm", cmd)
         self.assertIn("--skip-pull", cmd)
 
+    def _update_pass(self, env: dict) -> tuple[list[str], str]:
+        with (
+            unittest.mock.patch.dict(
+                os.environ, {**TOPOLOGY, **CI_IMAGE, **env}, clear=True
+            ),
+            unittest.mock.patch(DEPLOY_IMAGE_TAG, return_value="ci-0"),
+            unittest.mock.patch.object(swarm_deploy, "run_step", return_value=0) as run,
+        ):
+            swarm_deploy.deploy_round(
+                app_id="web-app-cst-demo",
+                inv_dir="/tmp/inv-0",
+                extras_path="/tmp/extras.yml",
+                round_index=0,
+                total=1,
+                update_pass=True,
+            )
+        return run.call_args.kwargs["cmd"], run.call_args.kwargs["label"]
+
+    def test_the_update_pass_switches_the_flavor_with_migrate(self):
+        cmd, label = self._update_pass(
+            {
+                "INFINITO_IP_FLAVOR": "standard",
+                "INFINITO_IP_FLAVOR_FROM": "standard",
+                "INFINITO_IP_FLAVOR_TO": "legacy",
+            }
+        )
+        self.assertEqual(
+            cmd[-4:],
+            [
+                "DEPLOY_IS_UPDATE=true",
+                "--migrate",
+                "-e",
+                '{"NETWORK_IP_FAMILIES": ["ipv4"]}',
+            ],
+        )
+        self.assertIn("--migrate", label)
+
+    def test_the_update_pass_without_a_switch_does_not_migrate(self):
+        cmd, label = self._update_pass({"INFINITO_IP_FLAVOR": "standard"})
+        self.assertEqual(cmd[-1], "DEPLOY_IS_UPDATE=true")
+        self.assertNotIn("--migrate", cmd)
+        self.assertEqual(label, "update pass (round 1/1)")
+
+    @unittest.mock.patch.dict(os.environ, {**TOPOLOGY, **CI_IMAGE})
+    @unittest.mock.patch(DEPLOY_IMAGE_TAG, return_value="ci-0")
+    @unittest.mock.patch.object(swarm_deploy, "run_step", return_value=0)
+    def test_the_upgrade_migrates_the_initial_pass_and_prints_its_diff(self, run, _tag):
+        swarm_deploy.deploy_round(
+            app_id="web-app-cst-demo",
+            inv_dir="/tmp/inv-0",
+            extras_path="/tmp/extras.yml",
+            round_index=0,
+            total=1,
+            upgrade=True,
+        )
+        self.assertEqual(run.call_args.kwargs["cmd"][-2:], ["--migrate", "--diff"])
+        self.assertEqual(
+            run.call_args.kwargs["label"], "deploy round 1/1 --migrate --diff"
+        )
+
+    @unittest.mock.patch.dict(os.environ, {**TOPOLOGY, **CI_IMAGE})
+    @unittest.mock.patch(DEPLOY_IMAGE_TAG, return_value="ci-0")
+    @unittest.mock.patch.object(swarm_deploy, "run_step", return_value=0)
+    def test_the_initial_pass_without_an_upgrade_keeps_its_arguments(self, run, _tag):
+        swarm_deploy.deploy_round(
+            app_id="web-app-cst-demo",
+            inv_dir="/tmp/inv-0",
+            extras_path="/tmp/extras.yml",
+            round_index=0,
+            total=1,
+        )
+        self.assertNotIn("--migrate", run.call_args.kwargs["cmd"])
+        self.assertNotIn("--diff", run.call_args.kwargs["cmd"])
+        self.assertEqual(run.call_args.kwargs["label"], "deploy round 1/1")
+
     @unittest.mock.patch.object(swarm_deploy, "run_step", return_value=0)
     def test_backup_host_deploy_keeps_the_placed_custom_roles(self, run):
         with tempfile.TemporaryDirectory() as inv_dir:
@@ -113,6 +188,80 @@ class TestSwarmDeployCommands(unittest.TestCase):
         cmd = run.call_args.kwargs["cmd"]
         self.assertIn("cli.administration.deploy.dedicated", cmd)
         self.assertIn("--skip-pull", cmd)
+
+
+class TestUpgradeOverTheRelease(unittest.TestCase):
+    ROUND = (0, "/tmp/inv-0/", {"web-app-matomo": 0}, (), ())
+
+    def _main(self, env: dict, plan: list) -> dict:
+        patch = unittest.mock.patch.object
+        with (
+            unittest.mock.patch.dict(os.environ, env, clear=True),
+            unittest.mock.patch(
+                "cli.administration.deploy.development.inventory.plan_dev_inventory_matrix",
+                return_value=plan,
+            ),
+            unittest.mock.patch(
+                "cli.administration.deploy.development.variant_select.apply_variant_filter",
+                side_effect=lambda rounds, _args: rounds,
+            ),
+            patch(swarm_matrix, "deploy_inventory_overrides", return_value={}),
+            patch(swarm_matrix, "over_the_release", return_value=0) as release,
+            patch(swarm_matrix, "prepare_round", return_value=0) as prepare,
+            patch(swarm_matrix, "_drill_is_coming", return_value=True) as drill_probe,
+            patch(swarm_matrix, "_backup_phase", return_value=0) as backup,
+            patch(swarm_matrix, "deploy_round", return_value=0) as deploy,
+            patch(swarm_matrix, "deploy_proxmox_host", return_value=0),
+            patch(swarm_matrix, "_converge_and_verify", return_value=0),
+            patch(swarm_matrix, "_reset_credentials", return_value=0),
+            patch(swarm_matrix, "_verify_recovered_marker", return_value=0) as marker,
+        ):
+            rc = swarm_matrix.main(["--id", "web-app-matomo"])
+        return {
+            "rc": rc,
+            "release": release,
+            "prepare": prepare,
+            "drill_probe": drill_probe,
+            "backup": backup,
+            "deploy": deploy,
+            "marker": marker,
+        }
+
+    def test_the_upgrade_deploys_over_the_release_without_the_drill(self):
+        calls = self._main({"INFINITO_UPGRADE_FROM": "main"}, [self.ROUND])
+        self.assertEqual(calls["rc"], 0)
+        calls["release"].assert_called_once_with(
+            inv_dir="/tmp/inv-0",
+            extras_path="/tmp/inv-0/swarm-nfs-extras.yml",
+            upgrade="main",
+        )
+        calls["prepare"].assert_not_called()
+        calls["drill_probe"].assert_not_called()
+        calls["backup"].assert_not_called()
+        initial, update = calls["deploy"].call_args_list
+        self.assertTrue(initial.kwargs["upgrade"])
+        self.assertTrue(update.kwargs["update_pass"])
+        self.assertNotIn("upgrade", update.kwargs)
+        calls["marker"].assert_called_once()
+
+    def test_a_drill_without_an_upgrade_provisions_its_round(self):
+        calls = self._main({"INFINITO_UPGRADE_FROM": ""}, [self.ROUND])
+        calls["release"].assert_not_called()
+        calls["prepare"].assert_called_once()
+        calls["backup"].assert_called_once()
+        self.assertFalse(calls["deploy"].call_args_list[0].kwargs["upgrade"])
+
+    def test_the_upgrade_refuses_more_than_one_round(self):
+        second = (1, "/tmp/inv-1/", {"web-app-matomo": 1}, (), ("web-app-matomo",))
+        with self.assertRaisesRegex(SystemExit, "one pinned variant, not 2 rounds"):
+            self._main({"INFINITO_UPGRADE_FROM": "main"}, [self.ROUND, second])
+
+    def test_the_upgrade_refuses_the_mesh(self):
+        with self.assertRaisesRegex(SystemExit, "direct transport"):
+            self._main(
+                {"INFINITO_UPGRADE_FROM": "main", "INFINITO_SWARM_VPN": "true"},
+                [self.ROUND],
+            )
 
 
 def _deploy_is_update(cmd: list[str]) -> bool:
@@ -215,25 +364,6 @@ class TestSwarmDeployImage(unittest.TestCase):
         self.assertEqual(env["INFINITO_IMAGE_TAG"], "dev-0")
         self.assertEqual(
             resolve.call_args.args[0][-1], str(deploy_run._LOCAL_IMAGE_SCRIPT)
-        )
-
-
-class TestSwarmProvisionPayload(unittest.TestCase):
-    @unittest.mock.patch.object(swarm_matrix, "_run", return_value=0)
-    def test_the_vars_payload_keeps_its_declared_key_order(self, run):
-        canonical = {"web": "multi.example", "provider": "provider.multi.example"}
-        swarm_matrix._provision(
-            app_id="web-app-multi",
-            inv_dir="/inv",
-            round_variants={"web-app-multi": 1},
-            vars_payload={
-                "applications": {"web-app-multi": {"domains": {"canonical": canonical}}}
-            },
-        )
-        payload = json.loads(run.call_args.kwargs["env"]["INFINITO_VARS_PAYLOAD"])
-        self.assertEqual(
-            list(payload["applications"]["web-app-multi"]["domains"]["canonical"]),
-            ["web", "provider"],
         )
 
 

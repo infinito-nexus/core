@@ -1,4 +1,5 @@
 import json
+import types
 import unittest
 import unittest.mock
 
@@ -12,24 +13,30 @@ MODULE = PLUGIN.__name__
 SUBNETS = {"web-app-matomo": "192.168.31.0/24"}
 
 
-def _config_run(terms, variables=None):
-    role, _path, default = terms
-    return [SUBNETS.get(role, default)]
+def _context(group_names):
+    return types.SimpleNamespace(
+        vars={"group_names": group_names},
+        templar=None,
+        deployment_mode="compose",
+        lookup_config=lambda role, _path, default: SUBNETS.get(role, default),
+    )
 
 
 class TestNetworkOwnershipLookup(unittest.TestCase):
-    def _run(self, terms, closure=None, side_effect=None):
+    def _run(self, terms, closure=None, side_effect=None, subnet6=None):
         applications = unittest.mock.Mock()
         applications.run.return_value = [{"web-app-matomo": {}}]
-        config = unittest.mock.Mock()
-        config.run.side_effect = _config_run
         with (
             unittest.mock.patch(
+                f"{MODULE}.build_context", return_value=_context(terms[-1])
+            ),
+            unittest.mock.patch(
+                f"{MODULE}.context_subnet6",
+                side_effect=subnet6 or (lambda _ctx, _role, _mode: ""),
+            ),
+            unittest.mock.patch(
                 f"{MODULE}.lookup_loader.get",
-                side_effect=lambda name, **kwargs: {
-                    "applications": applications,
-                    "config": config,
-                }[name],
+                side_effect=lambda name, **kwargs: {"applications": applications}[name],
             ),
             unittest.mock.patch(
                 f"{MODULE}.types_from_group_names", return_value=["server"]
@@ -62,9 +69,12 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
         self.assertEqual(
             result,
             [
-                [
-                    "network 'matomo' holds 192.168.40.0/24, but web-app-matomo declares 192.168.31.0/24"
-                ]
+                {
+                    "errors": [
+                        "network 'matomo' holds 192.168.40.0/24, but web-app-matomo declares 192.168.31.0/24"
+                    ],
+                    "relocatable": ["matomo"],
+                }
             ],
         )
 
@@ -77,7 +87,50 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
             }
         )
         result, _closure = self._run([probe, ["web-app-matomo"]])
-        self.assertEqual(result, [[]])
+        self.assertEqual(result, [{"errors": [], "relocatable": []}])
+
+    def test_an_ipv4_only_network_of_a_dual_stack_role_is_relocatable(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Labels": {"com.docker.compose.project": "matomo"},
+                "IPAM": {"Config": [{"Subnet": "192.168.31.0/24"}]},
+            }
+        )
+        result, _closure = self._run(
+            [probe, ["web-app-matomo"]],
+            subnet6=lambda _ctx, role, _mode: {"web-app-matomo": "fd00:1f::/64"}.get(
+                role, ""
+            ),
+        )
+        self.assertEqual(result[0]["relocatable"], ["matomo"])
+
+    def test_the_ipv6_block_follows_the_deployment_mode(self):
+        modes = []
+        self._run(
+            [self._probe(), ["web-app-matomo"]],
+            subnet6=lambda _ctx, _role, mode: modes.append(mode) or "",
+        )
+        self.assertEqual(modes, ["compose"])
+
+    def test_an_unresolvable_ipv6_block_becomes_a_named_error(self):
+        def _undefined(_ctx, _role, _mode):
+            raise AnsibleError("NETWORK_ULA_PREFIX is required in variables")
+
+        with self.assertRaisesRegex(AnsibleError, "^network_ownership: "):
+            self._run([self._probe(), ["web-app-matomo"]], subnet6=_undefined)
+
+    def test_a_drifted_network_of_a_foreign_project_is_no_relocation(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Labels": {"com.docker.compose.project": "nextcloud"},
+                "IPAM": {"Config": [{"Subnet": "192.168.40.0/24"}]},
+            }
+        )
+        result, _closure = self._run([probe, ["web-app-matomo"]])
+        self.assertEqual(len(result[0]["errors"]), 2)
+        self.assertEqual(result[0]["relocatable"], [])
 
     def test_the_host_groups_seed_the_closure(self):
         _result, closure = self._run([self._probe(), ["web-app-matomo", "servers"]])

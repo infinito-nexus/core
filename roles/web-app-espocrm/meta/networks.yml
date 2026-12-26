@@ -1,4 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.10.0/24
+  index: 10
+ipv6:
+  state: unsupported
+  issue: https://github.com/espocrm/espocrm/issues/3945

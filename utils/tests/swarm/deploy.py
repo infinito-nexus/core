@@ -7,9 +7,10 @@ from pathlib import Path
 from utils import PROJECT_ROOT
 from utils.tests.swarm.extend_inventory import (
     PROXMOX_HOST,
-    drop_backup_network_mode,
+    drop_backup_manager_vars,
     drop_network_mode,
 )
+from utils.tests.swarm.extra_vars import ip_flavor_switch_args
 from utils.tests.swarm.proxmox_host import INVENTORY as PROXMOX_INVENTORY
 from utils.tests.swarm.run import run_step
 
@@ -44,11 +45,16 @@ def deploy_round(
     round_index: int,
     total: int,
     update_pass: bool = False,
+    upgrade: bool = False,
 ) -> int:
     """Reset the shared target, then run one deploy of the round.
 
     Args:
-        update_pass: run it as the update pass.
+        update_pass: run it as the update pass, with the flavor switch of
+            :func:`utils.tests.swarm.extra_vars.ip_flavor_switch_args`.
+        upgrade: run the initial pass over the release's deploy with
+            ``--migrate`` and print Ansible's diff, which the parity check
+            reads.
     """
     from cli.administration.deploy.development.deploy.run import pin_deploy_image
 
@@ -82,17 +88,20 @@ def deploy_round(
         f"variants=[{round_index}] apps=['{app_id}']"
     )
     if update_pass:
-        cmd += ["-e", "DEPLOY_IS_UPDATE=true"]
-        label = f"update pass (round {round_index + 1}/{total})"
+        switch = ip_flavor_switch_args()
+        cmd += ["-e", "DEPLOY_IS_UPDATE=true", *switch]
+        label = " ".join([f"update pass (round {round_index + 1}/{total})", *switch])
         print(f"=== {pass_label} PASS 2 (update) ===", flush=True)
     else:
-        label = f"deploy round {round_index + 1}/{total}"
+        upgrade_args = ["--migrate", "--diff"] if upgrade else []
+        cmd += upgrade_args
+        label = " ".join([f"deploy round {round_index + 1}/{total}", *upgrade_args])
         print(f"=== {pass_label} PASS 1 (initial) ===", flush=True)
     return run_step(env=env, cmd=cmd, label=label)
 
 
 def deploy_backup_host(*, app_id: str, inv_dir: str, extras_path: str) -> int:
-    drop_backup_network_mode(inv_dir)
+    drop_backup_manager_vars(inv_dir)
     env = os.environ.copy()
     env["APP_ID"] = app_id
     cmd = [

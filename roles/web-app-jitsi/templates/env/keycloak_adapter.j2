@@ -11,7 +11,7 @@ JWT_HASH=SHA-256
 JWT_APP_ID={{ JITSI_JWT_APP_ID }}
 JWT_APP_SECRET={{ JITSI_JWT_APP_SECRET | dotenv_quote }}
 JWT_EXP_SECOND=3600
-HOSTNAME=0.0.0.0
+HOSTNAME={{ lookup('bind_any', application_id) }}
 PORT={{ JITSI_KEYCLOAK_ADAPTER_PORT }}
 DENO_TLS_CA_STORE=system
 {% endif %}

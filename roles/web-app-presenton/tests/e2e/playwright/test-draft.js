@@ -15,8 +15,8 @@ test("administrator: a few sentences become a presentation file that opens", asy
 
   const diagnostics = attachDiagnostics(page);
   await installCspViolationObserver(page);
-  const foreignHosts = watchForeignHosts(page.context());
   await signIn(page, env.adminUsername, env.adminPassword);
+  const foreignHosts = watchForeignHosts(page.context());
 
   await gotoOnion(page, `${env.appBaseUrl}/upload`, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Skip guide" }).click();

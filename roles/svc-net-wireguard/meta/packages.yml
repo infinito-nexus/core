@@ -1,12 +1,15 @@
 ---
+nftables:
+  shared: true
+
+procps:
+  shared: true
+
 wireguard:
   Archlinux:
-    - procps-ng
     - wireguard-tools
   Debian:
-    - procps
     - wireguard-tools
   RedHat:
-    - procps-ng
     - wireguard-tools
   batch: false

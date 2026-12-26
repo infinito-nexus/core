@@ -46,7 +46,7 @@
       - "-Ecluster.routing.allocation.disk.threshold_enabled=false"
       - "-Ediscovery.seed_hosts={{ WAZUH_INDEXER_CONTAINER }}"
       - "-Eindices.breaker.total.use_real_memory=false"
-      - "-Enetwork.host=0.0.0.0"
+      - "-Enetwork.host={{ lookup('bind_any', application_id) }}"
       - "-Enode.max_local_storage_nodes=1"
       - "-Enode.name={{ WAZUH_INDEXER_CONTAINER }}"
       - "-Eplugins.security.allow_default_init_securityindex=true"

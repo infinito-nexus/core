@@ -52,6 +52,8 @@ The role therefore runs an `nginx` stream relay next to OpenPost:
 
 - The role network uses `192.88.99.0/24`, the deprecated 6to4 relay anycast block (RFC 7526), which `netguard` accepts as a global unicast range and which never leaves the Docker host.
   `meta/networks.yml` declares that block with `outside_pool: true` for that reason, which puts the role in `NETWORK_ROLE_SUBNET_EXCEPTION_ROLES`.
+- On a dual-stack network the relay's aliases also resolve to its ULA, which `netguard` refuses as private. The role lists exactly the network's IPv6 /64 in `OPENPOST_ALLOWED_PRIVATE_CIDRS`, so OpenPost reaches over IPv6 what it already reaches over IPv4 and no other private range.
+  The `crossposter` sidecar guards its media downloads the same way and receives the same /64 as `allowed_private_cidrs` in its configuration.
 - The relay carries OpenPost's own canonical domain, the canonical domains of the deployed Mastodon, Pixelfed and PeerTube roles, and the public domain of the object store, as network aliases, so OpenPost resolves those names to the relay.
   OpenPost writes media to the object store's public endpoint because browsers upload through the same presigned URLs; the alias keeps those writes on the shared proxy even where that public name only resolves through Tor.
   OpenPost requests its own public media URLs before it lets a provider fetch them. With `svc-net-tor` deployed, the host drops DNS queries from every range outside the internal ones, `192.88.99.0/24` included, so without the alias that check would time out resolving the name.

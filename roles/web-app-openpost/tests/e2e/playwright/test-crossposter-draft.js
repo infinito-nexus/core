@@ -98,7 +98,7 @@ exports.register = function (shared) {
     const draft = await awaitCrosspostedDraft(page, shared, headers, workspace, marker, label);
     const text = await openDraftInDesk(page, shared, marker, label);
     await text.fill(edited);
-    await page.getByRole("main").getByRole("button", { name: /^more$/i }).click();
+    await shared.openDeliveryMenu(page);
     await page.getByRole("menuitem", { name: /^schedule$/i }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: /^in 3 hours$/i }).click();

@@ -1,7 +1,9 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.87.0/24
+  index: 87
 overlay:
   modes: [compose]
   topology: shared_net
+ipv6:
+  state: verified

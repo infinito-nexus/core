@@ -1,7 +1,7 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.46.0/24
+  index: 46
 reachability:
   handover: true # nocheck: network-reachability  Open WebUI takes its OIDC callback from one OPENID_REDIRECT_URI, so an onion login returns on the clearnet URL
 cache:
@@ -56,3 +56,7 @@ cache:
       revision: "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
       sha256: "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3"
       bytes: "231508"
+ipv6:
+  state: unsupported
+  issue: https://github.com/open-webui/open-webui/issues/10221
+  pr: https://github.com/open-webui/open-webui/pull/29755

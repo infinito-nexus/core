@@ -35,6 +35,8 @@ def compose_file_args() -> list[str]:
         out += ["-f", "compose/gpu.override.yml"]
     if (os.environ.get("INFINITO_PUBLISH_PORTS") or "").strip().lower() == "false":
         out += ["-f", "compose/noports.override.yml"]
+    if profile.ipv6_stack():
+        out += ["-f", "compose/ipv6.override.yml"]
 
     if profile.image_mirror_enabled():
         from utils.cache.files import PROJECT_ROOT

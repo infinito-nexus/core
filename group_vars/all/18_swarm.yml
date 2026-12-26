@@ -25,7 +25,8 @@ swarm_stack_fatal_grace: 180
 SWARM_INGRESS_GUARDED: "{{ (swarm_ingress_read.stdout_lines | swarm_ingress_sections)['port'] | swarm_ingress_published | swarm_ingress_guarded(lookup('applications')
   | swarm_public_ports) }}"
 
-SWARM_INGRESS_PEERS: "{{ (swarm_ingress_read.stdout_lines | swarm_ingress_sections)['node'] | swarm_node_addresses }}"
+SWARM_INGRESS_PEERS: "{{ ((groups['svc-swarm-node'] | swarm_peer_ipv6(hostvars, NETWORK_IPV6_ACTIVE | bool))
+  + (swarm_ingress_read.stdout_lines | swarm_ingress_sections)['node']) | swarm_node_addresses }}"
 
 SWARM_ONION_HOST_BACKENDS: "{{ hostvars[STACK_HOST]['swarm_onion_host_backends'] }}"
 
@@ -34,6 +35,10 @@ SWARM_ONION_GUARDED: "{{ SWARM_ONION_HOST_BACKENDS | swarm_onion_guarded((swarm_
 
 SWARM_MANAGER_PORT: 2377
 SWARM_LISTEN_ADDR: "0.0.0.0:{{ SWARM_MANAGER_PORT }}"
+
+SWARM_GWBRIDGE: "docker_gwbridge"
+SWARM_GWBRIDGE_SUBNET6: "{{ lookup('address_plan', 'swarm_gwbridge') }}"
+SWARM_INGRESS_NETWORK: "ingress"
 
 swarm:
   manager:

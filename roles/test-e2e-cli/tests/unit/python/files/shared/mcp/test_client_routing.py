@@ -63,5 +63,68 @@ class TestCheck(unittest.TestCase):
             self.assertIn("alpha", probe.check("web-app-alpha", _ENDPOINT, _SUBNETS))
 
 
+class TestBothFamilies(unittest.TestCase):
+    SUBNETS = probe.attached_subnets(
+        {
+            "client": {
+                "IPAddress": "10.1.2.3",
+                "IPPrefixLen": 24,
+                "GlobalIPv6Address": "fd12:3456:789a:1::3",
+                "GlobalIPv6PrefixLen": 64,
+            },
+        }
+    )
+
+    def _check(self, addresses: tuple[str, ...], refused: tuple[str, ...]):
+        """
+        Args:
+            addresses: what the endpoint's name resolves to.
+            refused: the addresses that refuse a connection.
+
+        Returns:
+            The probe's reason, the dialled addresses and the resolver call.
+        """
+
+        def connect(target, _timeout):
+            if target[0] in refused:
+                raise ConnectionRefusedError("refused")
+            return socket.socket()
+
+        found = [
+            (family, socket.SOCK_STREAM, 6, "", (address, 8080))
+            for address in addresses
+            for family in [socket.AF_INET6 if ":" in address else socket.AF_INET]
+        ]
+        with (
+            patch.object(probe.socket, "getaddrinfo", return_value=found) as resolve,
+            patch.object(
+                probe.socket, "create_connection", side_effect=connect
+            ) as dial,
+        ):
+            reason = probe.check("web-app-alpha", _ENDPOINT, self.SUBNETS)
+        return reason, [call.args[0][0] for call in dial.call_args_list], resolve
+
+    def test_every_address_is_dialled(self) -> None:
+        reason, dialled, _ = self._check(("10.1.2.9", "fd12:3456:789a:1::9"), ())
+        self.assertIsNone(reason)
+        self.assertEqual(["10.1.2.9", "fd12:3456:789a:1::9"], dialled)
+
+    def test_a_working_ipv4_address_does_not_hide_a_refused_ipv6_one(self) -> None:
+        reason, _, _ = self._check(
+            ("10.1.2.9", "fd12:3456:789a:1::9"), ("fd12:3456:789a:1::9",)
+        )
+        self.assertIn("fd12:3456:789a:1::9", reason)
+
+    def test_an_ipv6_address_outside_is_rejected(self) -> None:
+        reason, dialled, _ = self._check(("10.1.2.9", "2001:db8::9"), ())
+        self.assertIn("REJECTED alpha resolves to 2001:db8::9,", reason)
+        self.assertEqual([], dialled)
+
+    def test_only_families_the_client_holds_are_resolved(self) -> None:
+        _, _, resolve = self._check(("10.1.2.9",), ())
+        self.assertEqual(socket.AI_ADDRCONFIG, resolve.call_args.kwargs["flags"])
+        self.assertNotIn("family", resolve.call_args.kwargs)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,7 +13,7 @@
       - "{{ LOG_COLLECTOR_ENV_FILE }}"
     command:
       - run
-      - --server.http.listen-addr=127.0.0.1:12345
+      - --server.http.listen-addr={{ NETWORK_LOOPBACK_IPV4 }}:12345
       - --storage.path={{ LOG_COLLECTOR_STORAGE_CONTAINER }}
       - --disable-reporting
       - {{ LOG_COLLECTOR_CONFIG_CONTAINER }}

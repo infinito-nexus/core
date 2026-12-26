@@ -14,7 +14,9 @@ map $http_sec_websocket_key $connection_upgrade {
 {{ NETWORK_DOCKER_DNS_NGINX_DIRECTIVE }}
 
 server {
-    listen 80;
+{% for target in query('bind_any', application_id, 80, families=True) %}
+    listen {{ target }};
+{% endfor %}
     server_name _;
 
     proxy_set_header Remote-User "";

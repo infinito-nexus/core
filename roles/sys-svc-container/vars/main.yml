@@ -8,6 +8,7 @@ SYS_SVC_CONTAINER_DAEMON_MANAGED_KEYS:
   - dns-opts
   - dns-search
   - insecure-registries
+  - ip6tables
   - log-driver
   - log-opts
   - registry-mirrors
@@ -42,9 +43,17 @@ SYS_SVC_CONTAINER_FUSE_OVERLAYFS_URL: >-
   {{ SYS_SVC_CONTAINER_FUSE_OVERLAYFS.get('url_' ~ ansible_facts['architecture'], '')
      | replace('{version}', SYS_SVC_CONTAINER_FUSE_OVERLAYFS.version) }}
 SYS_SVC_CONTAINER_FUSE_OVERLAYFS_BINARY: /usr/local/bin/fuse-overlayfs
+SYS_SVC_CONTAINER_IPV6: "{{ 'ipv6' in NETWORK_IP_FAMILIES }}"
+SYS_SVC_CONTAINER_ADDRESS_POOLS: >-
+  {{ NETWORK_DOCKER_ADDRESS_POOLS
+     + ([{'base': lookup('address_plan', 'blocks')['docker'], 'size': 64}]
+        if SYS_SVC_CONTAINER_IPV6 | bool else []) }}
 
 SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY:
   Archlinux: nftables
+SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND: >-
+  {{ SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND_BY_OS_FAMILY.get(ansible_facts['os_family'], '')
+     if DOCKER_IN_CONTAINER | bool and not IS_SWARM_MODE else '' }}
 
 SYS_SVC_CONTAINER_NESTED_VIRTUALIZATION:
   - docker

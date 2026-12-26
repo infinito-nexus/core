@@ -51,3 +51,31 @@
   delay: 2
   until: knot_zone_status.rc == 0
   changed_when: false
+
+- name: "🔌 KNOT | Confirm the signed answer over IPv6 ({{ item }})"
+  ansible.builtin.command:
+    argv:
+      - container
+      - run
+      - --rm
+      - --network
+      - host
+      - "{{ lookup('image', application_id, entity_name) }}"
+      - kdig
+      - "@{{ networks.internet.ip6 }}"
+      - -p
+      - "{{ KNOT_PORT }}"
+      - +dnssec
+      - "{{ item }}"
+      - "_canary.{{ KNOT_ZONE }}"
+      - TXT
+  loop: [+notcp, +tcp]
+  register: knot_ipv6_answer
+  retries: 30
+  delay: 2
+  until:
+    - knot_ipv6_answer.rc == 0
+    - "'status: NOERROR' in knot_ipv6_answer.stdout"
+    - "'RRSIG' in knot_ipv6_answer.stdout"
+  changed_when: false
+  when: KNOT_ANSWERS_IPV6 | bool

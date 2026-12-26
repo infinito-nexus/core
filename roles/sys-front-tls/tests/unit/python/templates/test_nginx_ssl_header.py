@@ -6,6 +6,7 @@ import unittest
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from plugins.filter.security_headers import FilterModule
+from plugins.lookup.bind_any import LookupModule as BindAny
 from utils.tls.common import resolve_enabled
 
 from . import PROJECT_ROOT
@@ -54,6 +55,11 @@ def render(application_id: str, override: dict, http2: bool = False) -> str:
             return f"/etc/certs/{args[0]}/{args[1]}"
         raise AssertionError(f"unexpected lookup {kind!r}")
 
+    def query(kind, *args, **options):
+        if kind == "bind_any":
+            return BindAny().run(list(args), variables={}, **options)
+        raise AssertionError(f"unexpected query {kind!r}")
+
     env = Environment(
         loader=FileSystemLoader(str(PROJECT_ROOT)),
         undefined=StrictUndefined,
@@ -65,6 +71,7 @@ def render(application_id: str, override: dict, http2: bool = False) -> str:
         application_id=application_id,
         domain=PRIMARY_DOMAINS[application_id],
         lookup=lookup,
+        query=query,
         WEBSERVER_SECURITY_HEADERS=PLATFORM,
         WEBSERVER_HTTP2_ENABLED=http2,
     )

@@ -1,8 +1,9 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.41.0/24
-  notify_push: 192.168.41.254
+  index: 41
+  turn_peer_host: 250
+  notify_push_host: 254
 overlay:
   modes: [compose, swarm]
   topology: shared_net
@@ -11,3 +12,5 @@ overlay:
     kind: mcp_client
   proxy_resolvable: true
   proxy_aliases: ["{{ lookup('domain', 'web-app-nextcloud') }}"]
+ipv6:
+  state: verified

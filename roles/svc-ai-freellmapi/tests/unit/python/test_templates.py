@@ -1,4 +1,5 @@
 # covers: roles/svc-ai-freellmapi/** roles/svc-ai-freellmapi/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
+import ipaddress
 import json
 import unittest
 from types import SimpleNamespace
@@ -8,6 +9,7 @@ from ansible.plugins.filter.core import FilterModule as CoreFilters
 from jinja2.nativetypes import NativeEnvironment
 
 from plugins.filter.dotenv import FilterModule
+from tests.utils.templating import as_lookup, bind_any
 from utils import PROJECT_ROOT
 from utils.cache.users import get_user_defaults
 from utils.cache.yaml import load_yaml, load_yaml_any
@@ -67,8 +69,12 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
             "roles/svc-ai-freellmapi/templates/env.j2"
         )
 
-    def render(self, config, *, mock_enabled=False):
+    def render(self, config, *, mock_enabled=False, dual=False):
         return self.template.render(
+            application_id="svc-ai-freellmapi",
+            lookup=lambda name, *terms, **options: as_lookup(
+                {"bind_any": bind_any(dual)}[name](*terms, **options)
+            ),
             HOST_TIMEZONE="UTC",
             DEPLOYMENT_MODE="compose",
             FREELLMAPI_PORT=3001,
@@ -102,6 +108,11 @@ class TestFreeLlmApiEnvironment(unittest.TestCase):
             line for line in rendered.splitlines() if line.startswith("ENCRYPTION_KEY=")
         )
         self.assertEqual(json.loads(encryption.split("=", 1)[1]), "a" * 64)
+
+    def test_the_gateway_listens_on_every_family_of_its_network(self):
+        for dual, host in ((False, ipaddress.IPv4Address(0)), (True, "::")):
+            with self.subTest(dual=dual):
+                self.assertIn(f"HOST={host}", self.render({}, dual=dual).splitlines())
 
     def test_declarative_config_keeps_credentials_in_one_dotenv_assignment(self):
         config = {

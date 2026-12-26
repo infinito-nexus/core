@@ -1,4 +1,8 @@
 ---
 meshes: []
 local:
-  subnet: 192.168.70.0/24
+  index: 70
+ipv6:
+  state: unsupported
+  issue: https://github.com/kevinveenbirkenbach/universal-logout/issues/59
+  pr: https://github.com/kevinveenbirkenbach/universal-logout/pull/60

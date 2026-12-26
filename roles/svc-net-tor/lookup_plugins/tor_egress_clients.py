@@ -4,7 +4,7 @@ Deliberately not the three RFC1918 blocks: 10.0.0.0/8 would hand the operator's
 whole LAN a resolver and a transparent proxy that carry no access policy of
 their own. What is admitted is what this deployment declares for itself, in rule
 order: loopback, docker's address pools, the swarm gateway bridge, the role
-subnet pool, and the subnets of the roles that sit outside it.
+index pool, and the subnets of the roles that sit outside it.
 
 Usage:
 
@@ -13,6 +13,7 @@ Usage:
 
 from __future__ import annotations
 
+import ipaddress
 from typing import Any
 
 from ansible.errors import AnsibleError
@@ -24,7 +25,7 @@ _REQUIRED = (
     "NETWORK_LOOPBACK_CIDR",
     "NETWORK_DOCKER_ADDRESS_POOLS",
     "NETWORK_SWARM_GWBRIDGE_POOL",
-    "NETWORK_ROLE_SUBNET_POOL",
+    "NETWORK_ROLE_INDEX_POOL",
     "NETWORK_ROLE_SUBNET_EXCEPTION_ROLES",
 )
 
@@ -44,6 +45,29 @@ def _rendered(templar: Any, value: Any) -> str:
     if "{{" in rendered:
         raise AnsibleError(f"tor_egress_clients: {text!r} did not render to an address")
     return rendered
+
+
+def _ipv4_only(subnets: list[str]) -> list[str]:
+    """Keep the IPv4 networks of ``subnets`` for the ``ipv4_addr`` guard set.
+
+    Args:
+        subnets: rendered CIDRs of either family.
+
+    Returns:
+        The IPv4 CIDRs, in order.
+
+    Raises:
+        AnsibleError: an entry is no network.
+    """
+    kept = []
+    for subnet in subnets:
+        try:
+            network = ipaddress.ip_network(subnet)
+        except ValueError as exc:
+            raise AnsibleError(f"tor_egress_clients: {exc}") from exc
+        if network.version == 4:
+            kept.append(subnet)
+    return kept
 
 
 class LookupModule(LookupBase):
@@ -92,8 +116,8 @@ class LookupModule(LookupBase):
             _rendered(templar, variables["NETWORK_LOOPBACK_CIDR"]),
             *bases,
             _rendered(templar, variables["NETWORK_SWARM_GWBRIDGE_POOL"]),
-            _rendered(templar, variables["NETWORK_ROLE_SUBNET_POOL"]),
-            *[_rendered(templar, subnet) for subnet in excepted],
+            _rendered(templar, variables["NETWORK_ROLE_INDEX_POOL"]),
+            *_ipv4_only([_rendered(templar, subnet) for subnet in excepted]),
         ]
         seen: dict[str, None] = {}
         for cidr in ordered:

@@ -18,6 +18,37 @@
   until: checkmk_ready.rc == 0
   delegate_to: "{{ CHECKMK_HOST_NODE }}"
 
+- name: "🔍 Read the web address of the Checkmk site"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - "{{ CHECKMK_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - omd
+      - config
+      - "{{ CHECKMK_SITE }}"
+      - show
+      - APACHE_TCP_ADDR
+  register: checkmk_web_address
+  changed_when: false
+  delegate_to: "{{ CHECKMK_HOST_NODE }}"
+
+- name: "🌐 Bind the Checkmk site to {{ CHECKMK_WEB_ADDRESS }}"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ CHECKMK_LOCAL_CID }}" # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      - omd
+      - config
+      - "{{ CHECKMK_SITE }}"
+      - change
+    stdin: "APACHE_TCP_ADDR={{ CHECKMK_WEB_ADDRESS }}"
+  when: checkmk_web_address.stdout != CHECKMK_WEB_ADDRESS
+  changed_when: true
+  delegate_to: "{{ CHECKMK_HOST_NODE }}"
+
 - name: "🎨 Converge the corporate design of {{ application_id }}"
   ansible.builtin.include_tasks: utils/design.yml
 

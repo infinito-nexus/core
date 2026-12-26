@@ -83,7 +83,7 @@ services:
       MS_WORKERS: "{{ BBB_WORKERS_WEBRTC_SFU }}"
       MS_ENABLE_IPV6: "{{ BBB_IP6_ENABLED | bool | lower }}"
       MS_WEBRTC_LISTEN_IPS: >-
-        [{"ip":"0.0.0.0","announcedIp":"${EXTERNAL_IPv4}"}]
+        [{"ip":"0.0.0.0","announcedIp":"${EXTERNAL_IPv4}"}{% if BBB_IP6_ENABLED | bool %},{"ip":"::","announcedIp":"${EXTERNAL_IPv6}"}{% endif %}]
 {% if BBB_COTURN_LOCAL_ENABLED | bool %}
 {% set service_name = 'coturn' %}
   {{ service_name }}:

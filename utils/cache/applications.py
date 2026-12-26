@@ -352,6 +352,8 @@ def get_lazy_applications(
         payload inside a render of the same key, else the cached
         :class:`LazyApplications` of the key.
     """
+    from utils.networks.plan import derive_local_networks, play_role_index_pool
+
     variables = variables or {}
     resolved_roles_dir = _resolve_roles_dir(roles_dir=roles_dir)
     cache_key = merged_applications_cache_key(variables, roles_dir=resolved_roles_dir)
@@ -376,6 +378,7 @@ def get_lazy_applications(
     overrides = _resolve_override_mapping(variables, "applications", templar=templar)
 
     merged = merge_with_defaults(defaults, overrides)
+    derive_local_networks(merged, play_role_index_pool(variables, templar))
 
     if nested:
         payloads = getattr(_RENDER_GUARD, "nested_payloads", None)

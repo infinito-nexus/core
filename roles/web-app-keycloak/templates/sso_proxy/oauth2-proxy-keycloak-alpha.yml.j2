@@ -4,7 +4,7 @@
 {% set _sso_upstream_mode = (compose_mode_force | default('')) or DEPLOYMENT_MODE %}
 {% set _own_client = lookup('sso', sso_proxy_application_id, 'oauth2_client') %}
 server:
-  bindAddress: {{ ('0.0.0.0:' ~ lookup('config', 'web-app-keycloak', 'services.sso_proxy.ports.internal.http')) | to_json }}
+  bindAddress: {{ lookup('bind_any', sso_proxy_application_id, lookup('config', 'web-app-keycloak', 'services.sso_proxy.ports.internal.http')) | to_json }}
 upstreamConfig:
   upstreams:
     - id: "/"

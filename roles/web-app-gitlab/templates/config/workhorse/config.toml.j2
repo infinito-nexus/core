@@ -12,4 +12,4 @@ Password = {{ GITLAB_REDIS_PASSWORD | to_json }}
 
 [[listeners]]
 network = "tcp"
-addr = "0.0.0.0:{{ GITLAB_WORKHORSE_PORT }}"
+addr = "{{ lookup('bind_any', application_id, GITLAB_WORKHORSE_PORT) }}"

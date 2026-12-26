@@ -10,10 +10,14 @@ This role runs the pre-flight checks of Infinito.Nexus. The constructor stage in
 
 The role runs while `VALIDATE` is true, which by default follows `DEBUG`; `--validate true` turns it on without debugging, `--validate false` on `infinito administration deploy dedicated` skips it together with the inventory validation. Each check has its own switch under `preflight.checks.<check>.enabled` in `meta/services.yml`, and every switch is on by default.
 
+While `MIGRATE` is true (`--migrate`), the constructor first runs `tasks/migrate.yml`, whatever `VALIDATE` says. It stops the compose and swarm stacks on every role network that left its subnet, removes the network and keeps the volumes, so the deploy recreates it on its subnet. In swarm mode it also gives every node a `docker_gwbridge` of the selected flavor.
+
 ## Features
 
 - **Kernel modules:** On a host outside a container, fails when the running kernel has no module index under `/usr/lib/modules` or `/lib/modules`, so Docker could not create its iptables chains after a restart (`kernel`).
 - **Clock:** On a host outside a container, waits up to two minutes for chrony or timedatectl to report a synchronised clock (`clock`).
+- **IP families:** In the standard flavor, fails when `NETWORK_IP_FAMILIES` names no known flavor, the host has no IPv6 default route, `NETWORK_ULA_PREFIX` is no valid ULA prefix, or `networks.internet.ip6` is not global (a nested host may use a ULA outside the prefix) or, on an edge host, not one of its own addresses (`families`).
+- **Address plan:** Fails when two ranges of the address plan overlap: the role pool, the Docker and nested Docker address pools, the nested Docker bridge, `NETWORK_TOR_VIRTUAL_CIDR`, `NETWORK_MESH_POOL` and `NETWORK_ULA_PREFIX`. In swarm mode it also fails when the hosts set `NETWORK_ROLE_INDEX_POOL` or `NETWORK_ULA_PREFIX` differently (`plan`).
 - **Disk space:** Fails when `/` or the Docker root directory is fuller than `SIZE_PERCENT_MAXIMUM_DISK_USAGE` and offers less than `SIZE_GB_MINIMUM_DISK_FREE` (`disk`).
 - **Docker networks:** Fails when a network named after an entity holds a subnet outside the block its role declares, carries the compose label of another project, or occupies a subnet another role declares. A network without a compose label, or labelled with a declaring role id, passes on its subnet (`networks`).
 - **Docker containers:** Fails when a container a role declares carries no compose or stack label naming its entity (`containers`).

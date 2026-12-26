@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import contextlib
-import ipaddress
 import re
 import tempfile
 import unittest
@@ -264,7 +263,7 @@ class _Tree:
         self.roles = self.root / "roles"
         self.roles.mkdir()
         self.target = self.root / "out"
-        self.subnets: list[tuple[str, ipaddress.IPv4Network]] = []
+        self.indexes: list[tuple[str, int]] = []
 
     def role(self, name: str, domains: str = "") -> Path:
         role_dir = self.roles / name
@@ -282,7 +281,7 @@ class _Tree:
                 side_effect=lambda: sorted(self.roles.iterdir()),
             ),
             mock.patch.object(
-                skeleton, "iter_subnets", side_effect=lambda: iter(self.subnets)
+                skeleton, "iter_indexes", side_effect=lambda: iter(self.indexes)
             ),
             mock.patch.object(
                 skeleton, "suggest_single_ports", return_value=([7990], 0)
@@ -305,9 +304,7 @@ class _RenderCase(unittest.TestCase):
 
     def files(self, manifest) -> dict[str, str]:
         with self.tree.active():
-            return skeleton.render_files(
-                skeleton.context(manifest, 7990, "192.168.1.0/24")
-            )
+            return skeleton.render_files(skeleton.context(manifest, 7990, 1))
 
     def services(self, manifest) -> dict:
         return load_yaml_str(self.files(manifest)[ROLE_FILE_META_SERVICES])
@@ -389,25 +386,35 @@ class TestTargets(_RenderCase):
 
 
 class TestAllocation(_RenderCase):
-    def test_the_subnet_skips_every_overlapping_role_subnet(self):
-        self.tree.subnets = [
-            ("a", ipaddress.IPv4Network("192.168.0.0/24")),
-            ("b", ipaddress.IPv4Network("192.168.1.16/28")),
-        ]
+    def test_the_index_skips_every_held_index(self):
+        self.tree.indexes = [("a", 0), ("b:stream_relay", 1), ("c", 3)]
         with self.tree.active():
-            self.assertEqual("192.168.2.0/24", skeleton.allocate_subnet())
+            self.assertEqual(2, skeleton.allocate_index())
+
+    def test_a_full_pool_refuses_the_render(self):
+        with (
+            self.tree.active(),
+            mock.patch.object(skeleton, "slot_count", return_value=2),
+        ):
+            self.tree.indexes = [("a", 0), ("b", 1)]
+            with self.assertRaises(skeleton.RenderError):
+                skeleton.allocate_index()
 
     def test_the_port_comes_from_the_port_suggester(self):
         with self.tree.active():
             self.assertEqual(7990, skeleton.allocate_port())
 
-    def test_the_allocated_port_and_subnet_reach_the_role(self):
+    def test_the_allocated_port_and_index_reach_the_role(self):
         role_dir = self.render(_manifest())
         services = load_yaml_any(str(role_dir / ROLE_FILE_META_SERVICES))
         networks = load_yaml_any(str(role_dir / ROLE_FILE_META_NETWORKS))
         self.assertEqual(
-            (7990, "192.168.0.0/24"),
-            (services["notes"]["ports"]["local"]["http"], networks["local"]["subnet"]),
+            (7990, 0, "pending"),
+            (
+                services["notes"]["ports"]["local"]["http"],
+                networks["local"]["index"],
+                networks["ipv6"]["state"],
+            ),
         )
 
 

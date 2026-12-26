@@ -1,5 +1,5 @@
 [http]
-listen = 0.0.0.0:{{ NEXTCLOUD_HPB_SIGNALING_PORT }}
+listen = {{ lookup('bind_any', application_id, NEXTCLOUD_HPB_SIGNALING_PORT) }}
 
 [app]
 debug = false

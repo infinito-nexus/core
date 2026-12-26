@@ -23,7 +23,7 @@ server
 {% for origin_host in mirror_origin_hosts %}
   location /{{ origin_host }}/
   {
-    resolver {{ NETWORK_PUBLIC_DNS_RESOLVERS | join(' ') }} ipv6={{ NETWORK_IPV6_ENABLED | on_off }} valid=300s;
+    resolver {{ NETWORK_PUBLIC_DNS_RESOLVERS | join(' ') }} ipv6={{ NETWORK_RESOLVER_IPV6 }} valid=300s;
     set $mirror_upstream_{{ loop.index }} {{ origin_host }};
     rewrite ^/{{ origin_host | replace('.', '\\.') }}/(.*)$ /$1 break;
     proxy_pass https://$mirror_upstream_{{ loop.index }};

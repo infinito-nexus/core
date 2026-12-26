@@ -244,6 +244,15 @@ nfs-client:
     - nfs-utils
   batch: false
 
+nftables:
+  Archlinux:
+    - nftables
+  Debian:
+    - nftables
+  RedHat:
+    - nftables
+  batch: false
+
 npm:
   Archlinux:
     - npm
@@ -272,6 +281,15 @@ postfix:
   RedHat:
     - postfix
     - postfix-lmdb
+  batch: false
+
+procps:
+  Archlinux:
+    - procps-ng
+  Debian:
+    - procps
+  RedHat:
+    - procps-ng
   batch: false
 
 retext:

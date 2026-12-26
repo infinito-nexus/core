@@ -7,32 +7,28 @@ import json
 import os
 import subprocess
 import sys
-import time
 
-from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils import PROJECT_ROOT
 from utils.security.deploy import deploy_inventory_overrides
-from utils.storage.constrained import host_storage_constrained
 from utils.tests.swarm.deploy import (
     deploy_backup_host,
     deploy_proxmox_host,
     deploy_round,
 )
-from utils.tests.swarm.derive_includes import derive_includes, variant_scope
-from utils.tests.swarm.extend_inventory import SWARM_NODES, mesh_enabled
-from utils.tests.swarm.extra_vars import with_extra_vars
-from utils.tests.swarm.lab_ports import lab_port_overrides
+from utils.tests.swarm.derive_includes import derive_includes
+from utils.tests.swarm.extend_inventory import mesh_enabled
+from utils.tests.swarm.extra_vars import ip_flavor_switch
 from utils.tests.swarm.mesh import (
     bootstrap_mesh,
     converge_mesh,
     lab_sudo_without_prompt,
-    layout_applications,
     mesh_controller,
     switch_to_mesh_transport,
     write_mesh,
 )
-from utils.tests.swarm.watchdog import DISK_FLOOR_MB, run_watched
-from utils.tests.swarm.write.extras import ensure_swarm_keypairs
+from utils.tests.swarm.prepare import over_the_release, prepare_round
+from utils.tests.swarm.run import run_step
+from utils.tests.swarm.watchdog import DISK_FLOOR_MB
 
 _SWARM_DIR = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "swarm"
 _SWARM_SCRIPTS = _SWARM_DIR / "routine"
@@ -42,81 +38,11 @@ EXTRAS_FILE = "swarm-nfs-extras.yml"
 DEPLOY_EXTRAS_FILE = "swarm-nfs-extras.deploy.yml"
 
 
-def _run(cmd: list[str], *, env: dict[str, str], label: str) -> int:
-    """Announce a matrix step, run it, and report what it cost.
-
-    Args:
-        cmd: argv of the step.
-        env: environment the step runs with.
-        label: phase name for the banners.
-
-    Returns:
-        The step's exit code.
-    """
-    print(f"=== swarm-matrix: {label} ===", flush=True)
-    started = time.monotonic()
-    rc = run_watched(cmd, env=env)
-    print(
-        f"=== swarm-matrix: {label} took {time.monotonic() - started:.0f}s (rc={rc}) ===",
-        flush=True,
-    )
-    return rc
-
-
-def _provision(
-    *, app_id: str, inv_dir: str, round_variants: dict[str, int], vars_payload: dict
-) -> int:
-    env = os.environ.copy()
-    env["APP_ID"] = app_id
-    env["INFINITO_INVENTORY_DIR"] = inv_dir
-    env["INFINITO_APP_VARIANTS"] = json.dumps(round_variants, sort_keys=True)
-    env["INFINITO_VARS_PAYLOAD"] = json.dumps(vars_payload)
-    return _run(
-        ["bash", str(_SWARM_SCRIPTS / "02_provision_inventory.sh")],
-        env=env,
-        label=f"provision inventory ({inv_dir})",
-    )
-
-
-def _extend_inventory(
-    *, app_id: str, inv_dir: str, round_variants: dict[str, int]
-) -> int:
-    env = os.environ.copy()
-    env["APP_ID"] = app_id
-    env["INV_PATH"] = f"{inv_dir}/devices.yml"
-    env["INFINITO_APP_VARIANTS"] = json.dumps(round_variants, sort_keys=True)
-    return _run(
-        ["python3", "-m", "utils.tests.swarm.extend_inventory"],
-        env=env,
-        label="extend inventory (workers + group memberships)",
-    )
-
-
-def _force_shared_db(*, inv_dir: str) -> int:
-    env = os.environ.copy()
-    env["INV_DIR"] = inv_dir
-    return _run(
-        ["python3", "-m", "utils.tests.swarm.force_shared_db"],
-        env=env,
-        label="force shared DB (swarm: embedded DB is compose-only)",
-    )
-
-
-def _write_extras(*, extras_path: str) -> int:
-    env = os.environ.copy()
-    env["OUT_PATH"] = extras_path
-    return _run(
-        ["python3", "-m", "utils.tests.swarm.write.extras"],
-        env=env,
-        label=f"write runtime extras ({extras_path})",
-    )
-
-
 def _reset_credentials(
     *, app_id: str, inv_dir: str, round_variants: dict[str, int]
 ) -> int:
     """Regenerate the round's credentials so the update pass has to carry them."""
-    return _run(
+    return run_step(
         [
             "python3",
             "-m",
@@ -146,14 +72,14 @@ def _reset_credentials(
 def _converge_and_verify(*, app_id: str) -> int:
     env = os.environ.copy()
     env["APP_ID"] = app_id
-    rc = _run(
+    rc = run_step(
         ["bash", str(_SWARM_SCRIPTS / "03_wait_converge.sh")],
         env=env,
         label="wait for stack convergence",
     )
     if rc != 0:
         return rc
-    return _run(
+    return run_step(
         ["bash", str(_SWARM_SCRIPTS / "04_verify_reachable.sh")],
         env=env,
         label="verify reachability",
@@ -187,7 +113,7 @@ def _drill_is_coming(*, app_id: str, inv_dir: str, extras_path: str) -> bool:
 
 
 def _backup_restore_drill(*, app_id: str, inv_dir: str, extras_path: str) -> int:
-    return _run(
+    return run_step(
         ["bash", str(_SWARM_SCRIPTS / "backup" / "base.sh")],
         env=_drill_env(app_id=app_id, inv_dir=inv_dir, extras_path=extras_path),
         label="backup + restore DR drill",
@@ -208,7 +134,7 @@ def _backup_phase(
 def _verify_recovered_marker(*, app_id: str) -> int:
     env = os.environ.copy()
     env["APP_ID"] = app_id
-    return _run(
+    return run_step(
         ["bash", str(_SWARM_SCRIPTS / "backup" / "verify_recovered_marker.sh")],
         env=env,
         label="verify recovered marker (post update pass)",
@@ -246,7 +172,7 @@ def _purge(*, purge_set: tuple[str, ...]) -> int:
         return 0
     env = os.environ.copy()
     env["apps"] = ",".join(purge_set)
-    return _run(
+    return run_step(
         ["bash", str(_SWARM_DIR / "utils" / "clean" / "purge_stacks.sh")],
         env=env,
         label=f"purge prior-round stacks ({', '.join(purge_set)})",
@@ -292,8 +218,6 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("swarm-matrix: no application id (set $APP_ID or pass --id)")
 
     from cli.administration.deploy.development.inventory import (
-        _bake_overrides,
-        _resolve_variant_payloads,
         plan_dev_inventory_matrix,
     )
     from cli.administration.deploy.development.variant_select import (
@@ -311,8 +235,24 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"--variant: {exc}") from exc
 
     total = len(plan)
+    if total != 1 and ip_flavor_switch()[1]:
+        raise SystemExit(
+            f"swarm-matrix: a flavor switch deploys one pinned variant, "
+            f"not {total} rounds; set variant=<index>"
+        )
+    upgrade = os.environ.get("INFINITO_UPGRADE_FROM")
+    if upgrade and total != 1:
+        raise SystemExit(
+            f"swarm-matrix: an upgrade from {upgrade} deploys one pinned variant, "
+            f"not {total} rounds; set variant=<index>"
+        )
     rc = 0
     meshed = mesh_enabled()
+    if upgrade and meshed:
+        raise SystemExit(
+            f"swarm-matrix: an upgrade from {upgrade} runs on the direct transport; "
+            f"the drill does not rebuild the release's mesh"
+        )
     scan_pin = deploy_inventory_overrides()
     for plan_index, (
         round_index,
@@ -328,68 +268,23 @@ def main(argv: list[str] | None = None) -> int:
             if rc != 0:
                 return rc
 
-        variant_payloads = _resolve_variant_payloads(
-            roles_dir=_ROLES_DIR,
-            include=variant_scope(app_id, variants=round_variants),
-            active_variants=round_variants,
-        )
-        from utils.tests.swarm.backup_repos import backup_provider_ips
-        from utils.tests.swarm.write.extras import backup_applications_overrides
-
-        providers = backup_provider_ips(
-            app_id=app_id,
-            variants=round_variants,
-            manager=os.environ["MGR_IP"],
-            nfs_server=os.environ["NFS_IP"],
-        )
-        print(
-            f"=== swarm-matrix: remote-2-local backup providers "
-            f"(round {round_index}): {', '.join(providers)} ===",
-            flush=True,
-        )
-        pubkeys = ensure_swarm_keypairs()
-        applications = backup_applications_overrides(providers)
-        if meshed:
-            applications = merge_with_defaults(applications, layout_applications())
-        applications = merge_with_defaults(applications, scan_pin)
-        applications = merge_with_defaults(
-            applications, lab_port_overrides(round_include)
-        )
-        base_overrides = {
-            "applications": applications,
-            "users": {
-                name: {"authorized_keys": [key]} for name, key in pubkeys.items()
-            },
-            "STORAGE_CONSTRAINED": host_storage_constrained(
-                [app_id],
-                round_variants,
-                local_vantage="/",
-                store_nodes=len(SWARM_NODES),
-            ),
-        }
-        vars_payload = _bake_overrides(
-            base_overrides=with_extra_vars(base_overrides),
-            variant_payloads=variant_payloads,
-        )
         extras_path = f"{inv_root}/{EXTRAS_FILE}"
         deploy_extras = f"{inv_root}/{DEPLOY_EXTRAS_FILE}"
-
-        rc = _provision(
-            app_id=app_id,
-            inv_dir=inv_root,
-            round_variants=round_variants,
-            vars_payload=vars_payload,
-        )
-        if rc == 0:
-            rc = _force_shared_db(inv_dir=inv_root)
-        if rc == 0:
-            rc = _extend_inventory(
-                app_id=app_id, inv_dir=inv_root, round_variants=round_variants
+        if upgrade:
+            rc = over_the_release(
+                inv_dir=inv_root, extras_path=extras_path, upgrade=upgrade
             )
-        if rc == 0:
-            rc = write_mesh(inv_dir=inv_root)
-        if rc == 0:
-            rc = _write_extras(extras_path=extras_path)
+        else:
+            rc = prepare_round(
+                app_id=app_id,
+                inv_dir=inv_root,
+                round_index=round_index,
+                round_variants=round_variants,
+                round_include=round_include,
+                extras_path=extras_path,
+                meshed=meshed,
+                scan_pin=scan_pin,
+            )
 
         deploy_args = {
             "app_id": app_id,
@@ -400,6 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         drills = (
             rc == 0
+            and not upgrade
             and round_index == 0
             and _drill_is_coming(
                 app_id=app_id, inv_dir=inv_root, extras_path=extras_path
@@ -416,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
             "round_index": round_index,
         }
         if rc == 0:
-            rc = deploy_round(**deploy_args)
+            rc = deploy_round(**deploy_args, upgrade=bool(upgrade))
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args)
         if rc == 0:

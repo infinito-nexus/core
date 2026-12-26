@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from utils.env.handlers.infinito.target_ip import address_in
+from utils.env.handlers.infinito.target_ip import address6_in, address_in
 
 from .common import make_compose
 from .coredns import CoreDNSCorefileRenderer
@@ -89,10 +89,12 @@ class Lab:
     Args:
         network: the lab network's name.
         address: the target's address on it.
+        address6: the target's IPv6 address on it, empty on an IPv4-only lab.
     """
 
     network: str
     address: str
+    address6: str
 
 
 def lab_on(network: str) -> Lab:
@@ -102,7 +104,9 @@ def lab_on(network: str) -> Lab:
         network: the lab network's name.
 
     Returns:
-        The lab, with the target at host ``.20`` of its IPv4 subnet.
+        The lab, with the target at host ``.20`` of its IPv4 subnet and, on a
+        dual-stack lab, at ``::20`` of its IPv6 subnet, below the dynamic
+        range whose first address Docker hands out otherwise.
     """
     subnets = subprocess.run(
         [
@@ -118,11 +122,20 @@ def lab_on(network: str) -> Lab:
         check=True,
     ).stdout.split()
     ipv4 = [subnet for subnet in subnets if ":" not in subnet]
+    ipv6 = [subnet for subnet in subnets if ":" in subnet]
     if len(ipv4) != 1:
         raise RuntimeError(
             f"{network} carries the IPv4 subnets {ipv4}; the target needs exactly one"
         )
-    return Lab(network=network, address=address_in(ipv4[0]))
+    if len(ipv6) > 1:
+        raise RuntimeError(
+            f"{network} carries the IPv6 subnets {ipv6}; the target needs at most one"
+        )
+    return Lab(
+        network=network,
+        address=address_in(ipv4[0]),
+        address6=address6_in(ipv6[0]) if ipv6 else "",
+    )
 
 
 def _in_target(
@@ -137,6 +150,7 @@ def _join_lab(compose: Compose, lab: Lab) -> None:
         raise RuntimeError(
             f"compose reports no {SERVICE} container to join {lab.network}"
         )
+    ip6 = ["--ip6", lab.address6] if lab.address6 else []
     subprocess.run(
         [
             "docker",
@@ -144,6 +158,7 @@ def _join_lab(compose: Compose, lab: Lab) -> None:
             "connect",
             "--ip",
             lab.address,
+            *ip6,
             "--alias",
             SERVICE,
             lab.network,
@@ -274,17 +289,17 @@ def _pin_host_keys(holder: Holder, key: str, host_keys: str) -> None:
     _write(holder, f"{key}.address", f"{holder.address}\n")
 
 
-def _await_hostname(holder: Holder) -> None:
-    seen = ""
+def _await_hostname(holder: Holder, lab: Lab) -> None:
+    expected = {address for address in (lab.address, lab.address6) if address}
+    seen: set[str] = set()
     for _ in range(HOSTNAME_TRIES):
-        result = holder.run(["getent", "hosts", SERVICE], capture=True, check=False)
-        fields = result.stdout.split()
-        seen = fields[0] if fields else ""
-        if seen == holder.address:
+        result = holder.run(["getent", "ahosts", SERVICE], capture=True, check=False)
+        seen = {line.split()[0] for line in result.stdout.splitlines() if line.split()}
+        if seen == expected:
             return
         time.sleep(HOSTNAME_DELAY_S)
     raise RuntimeError(
-        f"{holder.name} resolves {SERVICE} to {seen!r} instead of {holder.address}"
+        f"{holder.name} resolves {SERVICE} to {sorted(seen)} instead of {sorted(expected)}"
     )
 
 
@@ -363,7 +378,7 @@ def reset_target(compose: Compose, holders: Sequence[Holder], lab: Lab | None) -
     for holder in holders:
         _pin_host_keys(holder, key, host_keys)
         if lab is not None:
-            _await_hostname(holder)
+            _await_hostname(holder, lab)
         _await_ssh(holder, key)
         print(
             f">>> Target ready at {holder.address} (hostname {SERVICE});"

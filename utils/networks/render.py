@@ -28,9 +28,9 @@ discovered into the service_registry by ``discover_role_services``. Keys:
       (``services_flags`` only)
 * ``stream_relay``: ``switch`` (a config path on the provider), ``ports``
    (the ``ports.public`` protocols the reverse proxy listens on and publishes
-   in host mode, through ``lookup('stream_relay_ports')``) and ``subnet`` (the
-   relay network's block, taken from the role subnet pool like
-   ``local.subnet``). All three are required.
+   in host mode, through ``lookup('stream_relay_ports')``) and ``index`` (the
+   relay network's slot in the role index pool, narrowed by ``prefixlen``
+   like ``local``). All three are required.
    While the switch is true and the reverse proxy's own overlay applies in the
    mode, the provider and the reverse proxy join ``<entity>-relay`` and no
    other role does, independent of ``modes`` and ``topology``. The provider
@@ -65,6 +65,7 @@ from utils.networks.attachments import (
     _shared_network_key,
     _suppress_default,
 )
+from utils.networks.dual_stack import ipv6_off_lines
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 
 BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
@@ -151,6 +152,39 @@ def compute_external_network_roles(
     return roles
 
 
+def _ipam_lines(
+    application_id: str,
+    lookup_config: Callable[[str, str, Any], Any],
+    subnet6: str,
+) -> list[str]:
+    """Render the ipam block of the role's own network.
+
+    Args:
+        application_id: the role whose ``networks.local`` is rendered.
+        lookup_config: resolves a config path of ``application_id``.
+        subnet6: what :func:`utils.networks.dual_stack.role_subnet6` returns
+            for ``application_id``.
+
+    Returns:
+        The ``enable_ipv6`` flag when ``subnet6`` is set, then the ipam block
+        with the IPv4 subnet and, in that case, the IPv6 one; no lines without
+        an IPv4 subnet.
+    """
+    subnet = lookup_config(application_id, "networks.local.subnet", "")
+    if not subnet:
+        return []
+    lines = ["    enable_ipv6: true"] if subnet6 else []
+    lines += [
+        "    ipam:",
+        "      driver: default",
+        "      config:",
+        f"        - subnet: {subnet}",
+    ]
+    if subnet6:
+        lines.append(f"        - subnet: {subnet6}")
+    return lines
+
+
 def _bridge_mtu_lines(bridge_mtu: int | None) -> list[str]:
     """
     Args:
@@ -219,6 +253,7 @@ def render_compose_networks(
     lookup_database: Callable[[str, str], Any],
     swarm_encrypted: bool = True,
     node_local: bool = False,
+    subnet6: str = "",
     internal: tuple[str, ...] = (),
     internal_only: bool = False,
     bridge_mtu: int | None = None,
@@ -233,6 +268,9 @@ def render_compose_networks(
         lookup_database: database value accessor.
         swarm_encrypted: encrypt the swarm overlays.
         node_local: render as compose regardless of deployment_mode.
+        subnet6: what :func:`utils.networks.dual_stack.role_subnet6` returns
+            for ``application_id``; set, the role's own network is
+            dual-stack.
         internal: role-private networks without a route out, defined after
             the role's own networks.
         internal_only: define the ``internal`` networks alone, for a compose
@@ -278,25 +316,17 @@ def render_compose_networks(
             lines.append("    driver_opts:")
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
             if not is_own_shared_net_provider:
-                subnet = lookup_config(application_id, "networks.local.subnet", "")
-                if subnet:
-                    lines.append("    ipam:")
-                    lines.append("      driver: default")
-                    lines.append("      config:")
-                    lines.append(f"        - subnet: {subnet}")
+                lines.extend(_ipam_lines(application_id, lookup_config, subnet6))
         else:
             if is_own_shared_net_provider:
                 lines.append("    driver: bridge")
             else:
-                subnet = lookup_config(application_id, "networks.local.subnet", "")
-                if subnet:
+                ipam = _ipam_lines(application_id, lookup_config, subnet6)
+                if ipam:
                     if own_entity:
                         lines.append(f"    name: {own_entity}")
                     lines.append("    driver: bridge")
-                    lines.append("    ipam:")
-                    lines.append("      driver: default")
-                    lines.append("      config:")
-                    lines.append(f"        - subnet: {subnet}")
+                    lines.extend(ipam)
             lines.extend(_bridge_mtu_lines(bridge_mtu))
 
     return _close_networks(
@@ -321,6 +351,9 @@ def render_container_networks(
     serves: tuple[str, ...] = (),
     aliases: list[str] | None = None,
     reach: tuple[str, ...] = (),
+    ipv4_address: str = "",
+    subnet6_of: Callable[[str, str], str] | None = None,
+    ipv6: bool = True,
 ) -> str:
     """
     Args:
@@ -346,15 +379,26 @@ def render_container_networks(
             joins each role network named like one of them, so it reaches a
             provider by its service name. Hosts naming no role network are
             reached through ``default``.
+        ipv4_address: fixed address on the role's own network, compose only.
+        subnet6_of: what :func:`utils.networks.dual_stack.role_subnet6` returns
+            for a role and a deployment mode; given, a service that
+            :func:`utils.networks.dual_stack.ipv6_off` names also gets the
+            ``sysctls:`` block that keeps its IPv6 off.
+        ipv6: False keeps the service's IPv6 off on every dual-stack network
+            it joins, also in a ``verified`` role, for a service whose peers
+            trust only its pinned IPv4.
 
     Returns:
-        The per-service ``networks:`` attachment, or ``""`` for none.
+        The per-service ``networks:`` attachment, starting with a newline and
+        4-space indented by the caller, or ``""`` for none. ``networks:`` is
+        its last block, so a template may append further networks to it.
     """
     if node_local:
         deployment_mode = "compose"
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]
+        reached: list[str] = []
         if egress:
             lines.append("  default: {}")
             if reach:
@@ -365,20 +409,28 @@ def render_container_networks(
                     lookup_config,
                     lookup_database,
                 )
-                joined = {
-                    att.get("network") or entity_name(att["role"])
+                networks = {
+                    att.get("network") or entity_name(att["role"]): att
                     for att in attachments
                     if not (att["is_provider"] and att["topology"] == "default_net")
                 }
-                lines.extend(
-                    f"  {host}: {{}}" for host in dict.fromkeys(reach) if host in joined
-                )
-        return "\n" + "\n".join(lines)
+                for host in dict.fromkeys(reach):
+                    if host in networks:
+                        lines.append(f"  {host}: {{}}")
+                        if networks[host]["topology"] != STREAM_RELAY:
+                            reached.append(networks[host]["role"])
+        off = ipv6_off_lines(
+            application_id, reached, deployment_mode, subnet6_of, lookup_config, ipv6
+        )
+        return "\n" + "\n".join([*off, *lines])
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )
     if aliases:
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
+    pin = ipv4_address if deployment_mode == "compose" else ""
+    pinned = False
+    joined: list[str] = []
     lines: list[str] = ["networks:"]
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
@@ -389,15 +441,25 @@ def render_container_networks(
             and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
         ):
             continue
+        if att["topology"] != STREAM_RELAY:
+            joined.append(att["role"])
         lines.append(f"  {att.get('network') or entity_name(att['role'])}:")
         aliases = att["aliases"]
         if att["is_provider"] and not provider_self_alias:
             aliases = []
+        if pin and att["is_provider"]:
+            lines.append(f"    ipv4_address: {pin}")
+            pinned = True
         if aliases:
             lines.append("    aliases:")
             lines.extend(f"      - {alias}" for alias in aliases)
-        else:
+        elif not (pin and att["is_provider"]):
             lines.append("    {}")
+    if pin and not pinned:
+        raise ValueError(
+            f"{application_id}: ipv4_address {pin} needs the role's own network, "
+            "and the service joins none"
+        )
 
     if isinstance(serves, str):
         raise TypeError(f"serves must list network names, not the string {serves!r}")
@@ -405,12 +467,10 @@ def render_container_networks(
         _check_internal_name(name)
         lines.append(f"  {name}: {{}}")
 
-    if own_network_only:
-        if len(lines) == 1:
-            return ""
-        return "\n" + "\n".join(lines)
-
-    if not _drops_default(application_id, attachments, lookup_database):
+    if not own_network_only and not _drops_default(
+        application_id, attachments, lookup_database
+    ):
+        joined.append(application_id)
         if default_aliases:
             lines.append("  default:")
             lines.append("    aliases:")
@@ -421,4 +481,7 @@ def render_container_networks(
     if len(lines) == 1:
         return ""
 
-    return "\n" + "\n".join(lines)
+    off = ipv6_off_lines(
+        application_id, joined, deployment_mode, subnet6_of, lookup_config, ipv6
+    )
+    return "\n" + "\n".join([*off, *lines])

@@ -1,2 +1,3 @@
 {# Param: application_id  the adapter-fronted provider, read from the importing template's context. #}
-{% macro adapter_clients() %}ADAPTER_CLIENTS: {{ lookup('mcp_adapter_clients', application_id) | to_json | to_json }}{% endmacro %}
+{# Returns: ADAPTER_CLIENTS, and on a dual-stack network ADAPTER_HOST below it, for an environment indented by six spaces. #}
+{% macro adapter_clients() %}ADAPTER_CLIENTS: {{ lookup('mcp_adapter_clients', application_id) | to_json | to_json }}{% if ':' in lookup('bind_any', application_id) %}{{ '\n      ADAPTER_HOST: "' ~ lookup('bind_any', application_id) ~ '"' }}{% endif %}{% endmacro %}

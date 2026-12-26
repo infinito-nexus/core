@@ -51,6 +51,8 @@ On a node that serves Nextcloud on several networks, Nextcloud builds every abso
 
 The Talk signaling server accepts the backend URL of every sibling with the same secret. Talk calls work on the clearnet sibling only.
 
+In compose, the `notify_push` daemon holds the pinned address `networks.local.notify_push` (host `notify_push_host` of the role subnet), and Nextcloud trusts that one IPv4 address as a proxy, never the subnet, which admitted MCP clients share. The daemon therefore keeps IPv6 off on a dual-stack network, so it always reaches Nextcloud from the trusted address.
+
 ## Major Upgrades
 
 Every deploy reads `$OC_Version` from `version.php` in the `nextcloud_data` volume and compares its major with the pinned `services.nextcloud.version`, which MUST start with the major number (`34-fpm-alpine`, `32.0.3-fpm-alpine`).

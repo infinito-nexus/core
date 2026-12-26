@@ -19,7 +19,7 @@
       - dev
       - --local
       - --ip
-      - "0.0.0.0"
+      - "{{ lookup('bind_any', application_id, all_families='*') }}"
       - --port
       - "{{ container_port }}"
       - --local-upstream

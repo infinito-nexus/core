@@ -81,6 +81,12 @@
   ansible.builtin.include_role:
     name: update
 
+- name: "🚚 Move the role networks that left their subnet before the deploy recreates them"
+  ansible.builtin.include_role:
+    name: sys-preflight
+    tasks_from: migrate.yml
+  when: MIGRATE | bool
+
 - name: "🛫 Pre-flight checks"
   ansible.builtin.include_role:
     name: sys-preflight

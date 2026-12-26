@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
 from plugins.filter.dotenv import FilterModule as DotenvFilters
+from tests.utils.templating import as_lookup, bind_any
 from utils.cache import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -29,7 +30,16 @@ def _sample() -> dict[str, str]:
     return sample
 
 
-def _environment() -> Environment:
+def _lookup(dual: bool):
+    def lookup(name: str, *terms, **options):
+        if name == "bind_any":
+            return as_lookup(bind_any(dual)(*terms, **options))
+        return SimpleNamespace(enabled=False) if name == "email" else False
+
+    return lookup
+
+
+def _environment(dual: bool = False) -> Environment:
     env = Environment(
         loader=DictLoader(
             {
@@ -43,15 +53,13 @@ def _environment() -> Environment:
     )
     env.filters.update(DotenvFilters().filters())
     env.filters["bool"] = bool
-    env.globals["lookup"] = lambda name, *terms: (
-        SimpleNamespace(enabled=False) if name == "email" else False
-    )
+    env.globals["lookup"] = _lookup(dual)
     return env
 
 
-def _render(settings: dict) -> str:
+def _render(settings: dict, dual: bool = False) -> str:
     return (
-        _environment()
+        _environment(dual)
         .get_template("env.j2")
         .render(
             MATTERMOST_SETTINGS=settings,
@@ -80,7 +88,17 @@ def _held(content: str, fields) -> dict:
 class TestTheEnvFileCarriesTheSettingsForm(unittest.TestCase):
     def test_the_drift_read_takes_back_exactly_what_the_env_writes(self) -> None:
         settings = _sample()
-        self.assertEqual(settings, _held(_render(settings), settings))
+        for dual in (True, False):
+            with self.subTest(dual=dual):
+                self.assertEqual(settings, _held(_render(settings, dual), settings))
+
+
+class TestTheCallsPluginFollowsTheRoleNetwork(unittest.TestCase):
+    def test_only_a_dual_stack_network_enables_ipv6_calls(self) -> None:
+        for dual in (True, False):
+            with self.subTest(dual=dual):
+                lines = _render(_sample(), dual).splitlines()
+                self.assertEqual(dual, "MM_CALLS_ENABLE_I_PV6=true" in lines)
 
 
 if __name__ == "__main__":

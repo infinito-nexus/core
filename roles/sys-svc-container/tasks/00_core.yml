@@ -28,6 +28,21 @@
   include_tasks: 00_core/redhat.yml
   when: ansible_facts['os_family'] == 'RedHat'
 
+- name: "🔀 Prepare IPv6 forwarding before Docker creates a dual-stack network"
+  when: SYS_SVC_CONTAINER_IPV6 | bool
+  block:
+    - name: "📦 Install the sysctl tool the IPv6 forwarding sets its keys with"
+      package_install: # nocheck: package-install procps is batch: false because svc-net-wireguard installs it ahead of the batch
+        id: procps
+
+    - name: "🔀 Leave IPv6 forwarding to Docker's iptables backend"
+      ansible.builtin.include_tasks: utils/network/ipv6/uplink.yml
+      when: SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND != 'nftables'
+
+    - name: "🔀 Forward IPv6 for Docker's nftables backend, which never enables it"
+      ansible.builtin.include_tasks: utils/network/ipv6/forwarding.yml
+      when: SYS_SVC_CONTAINER_DOCKER_FIREWALL_BACKEND == 'nftables'
+
 - name: 📦 Install Docker packages
   package_install: # nocheck: package-install needs the Docker repository the role adds first
     id:

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
+import ipaddress
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ansible.errors import AnsibleFilterError
 
 from utils.cache.yaml import dump_yaml_str
+from utils.networks.address import subnet_gateway
 from utils.sizes import to_bytes
 from utils.templating.ansible import to_plain
 
@@ -16,6 +18,26 @@ ROOT_DEVICE = "root"
 NIC_DEVICE = "eth0"
 UPSTREAM_PORT = 443
 SSHD_DROP_IN = "/etc/ssh/sshd_config.d/60-showroom.conf"
+
+
+def bridge_config(subnets: Sequence[str]) -> dict[str, str]:
+    """Return the Incus configuration of the showroom bridge.
+
+    Args:
+        subnets: what ``lookup('role_subnets', <this role>)`` returns, the
+            IPv4 subnet and, while the network is dual-stack, its IPv6 /64.
+
+    Returns:
+        The gateway address and NAT of every family a subnet names, and
+        ``ipv6.address: none`` without an IPv6 one.
+    """
+    config = {"ipv6.address": "none"}
+    for subnet in subnets:
+        network = ipaddress.ip_network(subnet, strict=True)
+        family = f"ipv{network.version}"
+        config[f"{family}.address"] = f"{subnet_gateway(subnet)}/{network.prefixlen}"
+        config[f"{family}.nat"] = "true"
+    return config
 
 
 def _entries(projects: Any) -> list[tuple[str, Mapping[str, Any]]]:
@@ -260,6 +282,7 @@ def vhosts(projects: Any) -> list[dict[str, str]]:
 class FilterModule:
     def filters(self):
         return {
+            "showroom_bridge_config": bridge_config,
             "showroom_budget_errors": budget_errors,
             "showroom_kvm_errors": kvm_errors,
             "showroom_instances": instances,

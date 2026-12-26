@@ -15,8 +15,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 
+from utils.networks.dual_stack import role_subnet6
 from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
@@ -81,4 +83,48 @@ def build_context(
         registry=build_service_registry_from_applications(applications),
         lookup_config=_lookup_config,
         lookup_database=_lookup_database,
+    )
+
+
+def required_var(ctx: NetworkLookupContext, name: str) -> Any:
+    """A play var, rendered.
+
+    Args:
+        ctx: what :func:`build_context` returned.
+        name: the variable name.
+
+    Raises:
+        AnsibleError: the variable is undefined.
+    """
+    value = resolve_var(ctx.templar, ctx.vars.get(name))
+    if value is None:
+        raise AnsibleError(f"{name} is required in variables")
+    return value
+
+
+def context_subnet6(
+    ctx: NetworkLookupContext, application_id: str, deployment_mode: str
+) -> str:
+    """The IPv6 /64 of a role network under the play's families and ULA prefix.
+
+    Args:
+        ctx: what :func:`build_context` returned.
+        application_id: the role whose network is asked for.
+        deployment_mode: compose or swarm, as the caller renders it.
+
+    Returns:
+        What :func:`utils.networks.dual_stack.role_subnet6` returns.
+
+    Raises:
+        AnsibleError: ``NETWORK_IP_FAMILIES`` or ``NETWORK_ULA_PREFIX`` is
+            undefined.
+    """
+    families = required_var(ctx, "NETWORK_IP_FAMILIES")
+    ula_prefix = str(required_var(ctx, "NETWORK_ULA_PREFIX")).strip()
+    return role_subnet6(
+        application_id,
+        ipv6_active="ipv6" in families,
+        ula_prefix=ula_prefix,
+        deployment_mode=deployment_mode,
+        lookup_config=ctx.lookup_config,
     )

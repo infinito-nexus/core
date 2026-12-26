@@ -43,6 +43,19 @@ When enabled via `CLEANUP` or `RESET`, it will automatically prune unused Docker
 
 Before it writes, the role reads the `ExecStart` of `docker.service` and stops the deploy when a flag there sets a key the render writes, because dockerd refuses to start with a key set both as a flag and in the file. A changed file restarts dockerd, and with it every container on the host unless `live-restore` is on.
 
+## IPv6 forwarding
+
+With `ipv6` in `NETWORK_IP_FAMILIES`, [00_core.yml](tasks/00_core.yml) prepares the host before Docker creates its first dual-stack network. An uplink that takes its address from router advertisements gets `accept_ra=2`, so it keeps its default route once the host forwards. Who turns forwarding on depends on Docker's firewall backend:
+
+- **iptables:** Docker does, and then sets the ip6tables `FORWARD` policy to `DROP`, so the host does not route between networks that are not Docker's. Docker skips the policy when it finds forwarding already on, so the role leaves it off. A host that forwarded IPv6 before the deploy keeps its own policy.
+- **nftables** (Arch, in a compose Docker in Docker host): Docker only checks and refuses a dual-stack network without forwarding, so the role turns it on. Docker sets no drop policy there, for IPv4 or IPv6.
+
+A bare host with a hand-set `"firewall-backend": "nftables"` needs `net.ipv6.conf.all.forwarding=1` and `net.ipv6.conf.default.forwarding=1` from its operator, next to `net.ipv4.ip_forward=1`.
+
+## Container search domain
+
+Without `ipv6` in `NETWORK_IP_FAMILIES`, `dns-search` names `DOMAIN_PRIMARY`. With it, `dns-search` is `.`, which gives containers no search domain. A resolver appends the search domain to a name that has no AAAA record, and the wildcard AAAA record of `DOMAIN_PRIMARY` then answers with this host's own proxy, so a container would reach the proxy instead of an external service that only speaks IPv4.
+
 ## Resource limits
 
 [resource.yml.j2](templates/resource.yml.j2) renders the compose `cpus`, `mem_reservation`, `mem_limit` and `pids_limit` of every service, and [deploy.yml.j2](templates/deploy.yml.j2) renders the swarm equivalents. Each value comes from `services.<service>.<key>` of the role's `meta/services.yml`, overridable per host in the inventory, and falls back to the fair share `lookup('resource', …)` computes from the host.

@@ -1,5 +1,8 @@
 {% if TOR_DNSMASQ_OWNS_LISTENER %}
-listen-address=127.0.0.1
+listen-address={{ NETWORK_LOOPBACK_IPV4 }}
+{% if TOR_IPV6_ACTIVE | bool %}
+listen-address={{ NETWORK_LOOPBACK_IPV6 }}
+{% endif %}
 {% if TOR_CONTAINER_DNS_HOST | length > 0 %}
 listen-address={{ TOR_CONTAINER_DNS_HOST }}
 {% endif %}
