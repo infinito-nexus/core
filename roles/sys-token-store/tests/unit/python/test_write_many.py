@@ -12,6 +12,7 @@ from utils.templating.ansible import _trust_as_template
 TASKS = PROJECT_ROOT / "roles" / "sys-token-store" / "tasks"
 MERGE = "🔨 Build merged structure"
 EMPTY = "🛑 Abort if a token is empty (do not persist empties)"
+UNSAFE = "🛑 Abort if a token holds a character a reader would interpret"
 PERSIST = "💾 Persist store (idempotent, single-writer via STACK_HOST)"
 MIRROR = "🪞 Mirror the store onto the controller, where every users lookup reads"
 HAND_OVER = "🔄 Hand the written store to the lookups of the rest of the play"
@@ -239,6 +240,42 @@ class TestWriteMany(unittest.TestCase):
             ],
         )
         self.assertEqual(empty, ["bob/web-app-b"])
+
+    def _refused(self, token: str) -> list[str]:
+        return _render(
+            _task(UNSAFE)["vars"]["sys_token_store_unsafe"],
+            sys_token_store_entries=[
+                _entry("alice", "web-app-a", "glpat-aB3_x.Y"),
+                _entry("bob", "web-app-b", token),
+            ],
+        )
+
+    def test_a_token_a_reader_would_interpret_is_named_and_refused(self):
+        for token in (
+            "abc\nEXTRA=1",
+            "{{ 1 + 1 }}",
+            "{% raw %}",
+            'abc"def',
+            "abc'def",
+            "abc def",
+            "$(id)",
+            "abc\\ndef",
+            "abc#def",
+        ):
+            with self.subTest(token=token):
+                self.assertEqual(self._refused(token), ["bob/web-app-b"])
+
+    def test_the_shapes_applications_issue_are_accepted(self):
+        for token in (
+            "0123456789abcdef",
+            "eyJhbGciOi.eyJzdWIi.c2ln-_",
+            "b64+/key==",
+            "12|laravel",
+            "user@example.org:pass",
+            "  trimmed  \n",
+        ):
+            with self.subTest(token=token):
+                self.assertEqual(self._refused(token), [])
 
 
 class TestWriteIsAOneEntryBatch(unittest.TestCase):

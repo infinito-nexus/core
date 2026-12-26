@@ -19,9 +19,10 @@
     wp_new_url_norm: "{{ WORDPRESS_ADDRESS.home }}"
   shell: >
     container exec -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
-    wp search-replace "{{ wp_old_url_norm }}" "{{ wp_new_url_norm }}"
+    wp search-replace {{ wp_old_url_norm | quote }} {{ wp_new_url_norm | quote }}
     --skip-columns=guid --all-tables-with-prefix --precise
     --path={{ WORDPRESS_DOCKER_HTML_PATH }}
+  when: wp_home.stdout is match('https?://') and wp_home.stdout is not search('[^A-Za-z0-9.:/_-]')
   register: wp_sr_domain
   changed_when: "('Success: Made 0 replacements.' not in wp_sr_domain.stdout) | bool"
 

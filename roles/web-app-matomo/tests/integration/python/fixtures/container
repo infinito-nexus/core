@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+import subprocess
+import sys
+
+command = sys.argv[sys.argv.index("matomo") + 1 :]
+sys.exit(subprocess.run(command, check=False).returncode)
