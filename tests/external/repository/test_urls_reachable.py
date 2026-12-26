@@ -4,6 +4,8 @@ Scans git-tracked and untracked-but-not-ignored text files for literal
 ``http://`` and ``https://`` URLs. Placeholder/template URLs and reserved
 local/example hosts are skipped, as are ``.onion`` addresses, which no
 clearnet probe can reach without a Tor SOCKS proxy this suite does not use.
+A ``.patch`` file counts only by the lines it adds; the others quote the
+upstream source it changes.
 Per-line suppression uses the unified
 ``# nocheck: url`` marker. See
 ``docs/contributing/actions/testing/suppression.md``.
@@ -119,6 +121,7 @@ _MAX_REQUESTS_PER_HOST = 4
 _GLOBAL_DEADLINE_SECONDS = 5 * 3600 + 30 * 60
 _PROGRESS_INTERVAL = 50
 _CATALOG_SUFFIX = ".po"
+_PATCH_SUFFIX = ".patch"
 
 
 class UrlOccurrence(NamedTuple):
@@ -291,9 +294,10 @@ def _extract_urls(path: Path) -> list[UrlOccurrence]:
         return []
 
     placement = "block-above" if path.suffix == _CATALOG_SUFFIX else "same-or-above"
+    own_lines = "+" if path.suffix == _PATCH_SUFFIX else ""
     occurrences: list[UrlOccurrence] = []
     for line_no, line in enumerate(lines, start=1):
-        if "http" not in line:
+        if "http" not in line or not line.startswith(own_lines):
             continue
         urls = [
             url

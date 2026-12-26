@@ -1,0 +1,4 @@
+---
+roles:
+  user:
+    description: Signs in to Polis through Keycloak, takes part in conversations with a verified account and follows the results; creates no conversation

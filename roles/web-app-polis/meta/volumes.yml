@@ -1,0 +1,7 @@
+---
+data:
+  type: volume
+  name: polis_database
+  mounts:
+    - service: database
+      target: /var/lib/postgresql/data

@@ -47,6 +47,17 @@ class TestSourceMarkerCoversCatalogs(unittest.TestCase):
         self.assertIsNone(collected.get(LICENCE))
         self.assertEqual([occ.file for occ in collected[KEPT]], [catalog])
 
+    def test_a_patch_counts_only_by_the_lines_it_adds(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            patch = _write(
+                Path(scratch) / "address.patch",
+                f"@@ -1,2 +1,2 @@\n see {MUTED}\n-old {MUTED}\n+new {KEPT}\n",
+            )
+
+            collected = _collect(patch)
+
+        self.assertEqual(list(collected), [KEPT])
+
     def test_an_unmarked_source_line_keeps_its_url_probed(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)

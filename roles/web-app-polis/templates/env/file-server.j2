@@ -1,0 +1,4 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
+PORT={{ POLIS_FILE_SERVER_PORT }}
+NODE_OPTIONS=--max-old-space-size={{ lookup('service_memory_mb', application_id, 'file-server', 0.6) }}

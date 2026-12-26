@@ -1,0 +1,529 @@
+--- /dev/null
++++ b/server/src/auth/access.ts
+@@ -0,0 +1,71 @@
++import { NextFunction, Response } from "express";
++import { RequestWithP } from "../d";
++import { failJson } from "../utils/fail";
++
++function requiredSetting(name: string): string {
++  const value = process.env[name];
++  if (!value) {
++    throw new Error(`${name} must be set`);
++  }
++  return value;
++}
++
++const groupsClaim = requiredSetting("POLIS_GROUPS_CLAIM");
++const userGroup = requiredSetting("POLIS_USER_GROUP");
++const administratorGroup = requiredSetting("POLIS_ADMINISTRATOR_GROUP");
++const participation = requiredSetting("POLIS_PARTICIPATION");
++
++if (!["guest", "verified"].includes(participation)) {
++  throw new Error(
++    `POLIS_PARTICIPATION must be guest or verified; got '${participation}'`
++  );
++}
++
++const verifiedAccountsOnly = participation === "verified";
++const administrators = new Set<number>();
++
++function groupsOf(claims: any): string[] {
++  const groups = claims?.[groupsClaim];
++  return Array.isArray(groups) ? groups : [];
++}
++
++function isAdministrator(claims: any): boolean {
++  return groupsOf(claims).includes(administratorGroup);
++}
++
++function isMember(claims: any): boolean {
++  return isAdministrator(claims) || groupsOf(claims).includes(userGroup);
++}
++
++function rememberAccount(uid: number, claims: any) {
++  if (isAdministrator(claims)) {
++    administrators.add(uid);
++  } else {
++    administrators.delete(uid);
++  }
++}
++
++function isAdministratorAccount(uid?: number): boolean {
++  return uid !== undefined && administrators.has(uid);
++}
++
++function requireAdministrator(
++  req: RequestWithP,
++  res: Response,
++  next: NextFunction
++) {
++  if (!isAdministrator(req.p.oidcUser)) {
++    return failJson(res, 403, "polis_err_administrators_only", undefined, {
++      message: "Only an administrator can do this.",
++    });
++  }
++  return next();
++}
++
++export {
++  isAdministratorAccount,
++  isMember,
++  rememberAccount,
++  requireAdministrator,
++  verifiedAccountsOnly,
++};
+--- a/server/src/auth/jwt-middleware.ts
++++ b/server/src/auth/jwt-middleware.ts
+@@ -3,6 +3,7 @@
+ import os from "os";
+ import Config from "../config";
+ import logger from "../utils/logger";
++import { isMember, rememberAccount } from "./access";
+ import {
+   EmailUnconfirmedError,
+   getOrCreateUserIDFromOidcSub,
+@@ -71,6 +72,13 @@
+     try {
+       // The express-jwt middleware now adds the decoded token to req.jwtPayload instead of req.auth
+       if (req.jwtPayload) {
++        if (!isMember(req.jwtPayload)) {
++          return res.status(403).json({
++            error: "polis_err_account_not_a_member",
++            message: "This account may not use Polis. Ask the administrators of the platform for access.",
++          });
++        }
++
+         // Map OIDC sub to local user ID
+         const oidcSub = req.jwtPayload.sub;
+ 
+@@ -79,6 +87,7 @@
+             oidcSub,
+             req.jwtPayload
+           );
++          rememberAccount(localUid, req.jwtPayload);
+ 
+           // Set up the request parameters for downstream handlers using assigner function
+           req.p = req.p || {};
+--- a/server/src/auth/hybrid-jwt.ts
++++ b/server/src/auth/hybrid-jwt.ts
+@@ -2,6 +2,7 @@
+ import Config from "../config";
+ import jwt from "jsonwebtoken";
+ import logger from "../utils/logger";
++import { isMember, verifiedAccountsOnly } from "./access";
+ import {
+   isXidAccountError,
+   requireXidParticipantAccount,
+@@ -65,6 +66,32 @@
+   }
+ }
+ 
++function _mayActAsGuest(req: Request): boolean {
++  return !verifiedAccountsOnly || ["GET", "HEAD"].includes(req.method);
++}
++
++function _isAboutConversation(req: Request): boolean {
++  const { conversation_id, report_id } = { ...req.query, ...req.body };
++  return Boolean(conversation_id || report_id);
++}
++
++function _acceptedAuthorization(
++  req: Request,
++  isOptional: boolean
++): string | undefined {
++  const header = req.headers.authorization;
++  if (!header?.startsWith("Bearer ")) {
++    return header;
++  }
++  const token = header.substring(7);
++  if (!_isOidcJWT(token)) {
++    return verifiedAccountsOnly ? undefined : header;
++  }
++  const guestIsEnough =
++    isOptional && _isAboutConversation(req) && _mayActAsGuest(req);
++  return guestIsEnough && !isMember(jwt.decode(token)) ? undefined : header;
++}
++
+ /**
+  * Hybrid JWT validation middleware that supports OIDC, XID, Anonymous, and Standard User JWTs
+  * This allows the same endpoints to work with all authentication methods
+@@ -78,14 +105,18 @@
+     res: Response,
+     next: NextFunction
+   ) {
+-    const authHeader = req.headers.authorization;
++    const authHeader = _acceptedAuthorization(req, isOptional);
+ 
+     // If we have no Bearer token, and auth is optional, just continue.
+     // If auth is required, send a 401. Let's handle this first.
+     if (!authHeader || !authHeader.startsWith("Bearer ")) {
+-      if (isOptional) {
++      if (isOptional && _mayActAsGuest(req)) {
+         logger.debug("No JWT token found, continuing without authentication");
+         return next();
++      } else if (isOptional) {
++        return res.status(401).json({
++          error: "polis_err_sign_in_required",
++        });
+       } else {
+         logger.debug("No JWT token found, authentication required");
+         return res.status(401).json({
+--- a/server/src/auth/ensure-participant.ts
++++ b/server/src/auth/ensure-participant.ts
+@@ -33,6 +33,7 @@
+ import { issueXidJWT } from "./xid-jwt";
+ import { RequestWithP } from "../d";
+ import logger from "../utils/logger";
++import { verifiedAccountsOnly } from "./access";
+ import pg from "../db/pg-query";
+ import {
+   isXidAccountError,
+@@ -436,6 +437,10 @@
+ ): Promise<ParticipantCreationResult> {
+   const { createIfMissing = true, issueJWT = true, assigner } = options;
+ 
++  if (verifiedAccountsOnly) {
++    req.p.xid = undefined;
++  }
++
+   // Try to get zid from conversation_id if not already present
+   let zid = req.p.zid;
+   if (!zid && req.p.conversation_id) {
+--- a/server/app.ts
++++ b/server/app.ts
+@@ -140,8 +140,8 @@
+   handle_POST_votes,
+   handle_POST_votes_bulk,
+ } from "./src/routes/votes";
+-import { handle_GET_implicit_conversation_generation } from "./src/routes/implicitConversation";
+-import { handle_GET_users, handle_PUT_users } from "./src/routes/users";
++import { requireAdministrator } from "./src/auth/access";
++import { handle_GET_users } from "./src/routes/users";
+ import {
+   handle_GET_notifications_subscribe,
+   handle_GET_notifications_unsubscribe,
+@@ -163,10 +163,7 @@
+   handle_POST_stars,
+   handle_POST_trashes,
+ } from "./src/routes/commentMod";
+-import {
+-  handle_GET_einvites,
+-  handle_POST_einvites,
+-} from "./src/invites/routes";
++import { handle_GET_einvites } from "./src/invites/routes";
+ import {
+   handle_POST_treevite_waves,
+   handle_GET_treevite_waves,
+@@ -290,7 +287,6 @@
+       handle_GET_verification,
+       handle_GET_zinvites,
+       handle_POST_contexts,
+-      handle_POST_sendCreatedLinkToEmail,
+       handle_POST_zinvites,
+     } = o;
+ 
+@@ -1366,16 +1362,6 @@
+       handle_PUT_conversations
+     );
+ 
+-    app.put(
+-      "/api/v3/users",
+-      moveToBody,
+-      hybridAuth(assignToP),
+-      want("email", getEmail, assignToP),
+-      want("hname", getOptionalStringLimitLength(9999), assignToP),
+-      want("uid_of_user", getInt, assignToP),
+-      handle_PUT_users
+-    );
+-
+     app.delete(
+       "/api/v3/metadata/questions/:pmqid",
+       moveToBody,
+@@ -1589,6 +1575,7 @@
+     app.post(
+       "/api/v3/reserve_conversation_id",
+       hybridAuth(assignToP),
++      requireAdministrator,
+       handle_POST_reserve_conversation_id
+     );
+ 
+@@ -1596,6 +1583,7 @@
+     app.post(
+       "/api/v3/conversations",
+       hybridAuth(assignToP),
++      requireAdministrator,
+       want("is_active", getBool, assignToP, true),
+       want("is_draft", getBool, assignToP, false),
+       want("is_anon", getBool, assignToP, false),
+@@ -1627,19 +1615,6 @@
+       handle_POST_query_participants_by_metadata
+     );
+ 
+-    app.post(
+-      "/api/v3/sendCreatedLinkToEmail",
+-      hybridAuth(assignToP),
+-      need(
+-        "conversation_id",
+-        getConversationIdFetchZid,
+-        assignToPCustom("zid")
+-      ),
+-      // Preserve the original conversation_id for the email link
+-      need("conversation_id", getStringLimitLength(1, 100), assignToP),
+-      handle_POST_sendCreatedLinkToEmail
+-    );
+-
+     app.get(
+       "/api/v3/locations",
+       moveToBody,
+@@ -1816,12 +1791,6 @@
+       handle_GET_treevite_myInvites_csv
+     );
+ 
+-    app.post(
+-      "/api/v3/einvites",
+-      need("email", getEmail, assignToP),
+-      handle_POST_einvites
+-    );
+-
+     app.get(
+       "/api/v3/einvites",
+       moveToBody,
+@@ -1830,36 +1799,6 @@
+     );
+ 
+     app.get(
+-      /^\/polis_site_id.*/,
+-      moveToBody,
+-      need("parent_url", getStringLimitLength(1, 10000), assignToP),
+-      want("referrer", getStringLimitLength(1, 10000), assignToP),
+-      want("auth_needed_to_vote", getBool, assignToP),
+-      want("auth_needed_to_write", getBool, assignToP),
+-      want("auth_opt_allow_3rdparty", getBool, assignToP),
+-      want("show_vis", getBool, assignToP),
+-      want("show_share", getBool, assignToP),
+-      want("bg_white", getBool, assignToP),
+-      want("topic", getStringLimitLength(1, 1000), assignToP),
+-      want("ucv", getBool, assignToP), // not persisted
+-      want("ucw", getBool, assignToP), // not persisted
+-      want("ucsh", getBool, assignToP), // not persisted
+-      want("ucst", getBool, assignToP), // not persisted
+-      want("ucsd", getBool, assignToP), // not persisted
+-      want("ucsv", getBool, assignToP), // not persisted
+-      want("ucsf", getBool, assignToP), // not persisted
+-      want("ui_lang", getStringLimitLength(1, 10), assignToP), // not persisted
+-      want("dwok", getStringLimitLength(1, 1000), assignToP), // not persisted
+-      want("xid", getStringLimitLength(1, 999), assignToP), // not persisted
+-      want("subscribe_type", getStringLimitLength(1, 9), assignToP), // not persisted
+-      want("x_name", getStringLimitLength(1, 746), assignToP), // not persisted here, but later on POST vote/comment
+-      want("x_profile_image_url", getStringLimitLength(1, 3000), assignToP), // not persisted here, but later on POST vote/comment
+-      want("x_email", getStringLimitLength(256), assignToP), // not persisted here, but later on POST vote/comment
+-      want("build", getStringLimitLength(300), assignToP),
+-      handle_GET_implicit_conversation_generation
+-    );
+-
+-    app.get(
+       "/api/v3/verify",
+       moveToBody,
+       need("e", getStringLimitLength(1, 1000), assignToP),
+@@ -1871,7 +1810,6 @@
+ 
+     // admin dash routes
+     app.get(/^\/m\/[0-9][0-9A-Za-z]+(\/.*)?/, fetchIndexForAdminPage);
+-    app.get(/^\/integrate(\/.*)?/, fetchIndexForAdminPage);
+     app.get(/^\/account(\/.*)?/, fetchIndexForAdminPage);
+     if (opsRoutes.active) {
+       app.get(/^\/ops(\/.*)?$/, fetchIndexForAdminPage);
+--- a/server/src/utils/common.ts
++++ b/server/src/utils/common.ts
+@@ -3,6 +3,7 @@
+ import pg from "../db/pg-query";
+ import { getConversationInfo } from "../conversation";
+ import Config from "../config";
++import { isAdministratorAccount } from "../auth/access";
+ 
+ // Vote values are not here: they live in src/votes/convention.ts.
+ type PolisTypes = {
+@@ -86,18 +87,8 @@
+   );
+ }
+ 
+-function isModerator(zid: number, uid?: number) {
+-  if (isPolisDev(uid)) {
+-    return Promise.resolve(true);
+-  }
+-  return pg
+-    .queryP_readOnly(
+-      "select count(*) from conversations where owner in (select uid from users where site_id = (select site_id from users where uid = ($2))) and zid = ($1);",
+-      [zid, uid]
+-    )
+-    .then(function (rows: { count: number }[]) {
+-      return rows[0].count >= 1;
+-    });
++function isModerator(_zid: number, uid?: number) {
++  return Promise.resolve(isAdministratorAccount(uid));
+ }
+ 
+ function isOwner(zid: number, uid: number) {
+--- a/client-admin/src/util/net.js
++++ b/client-admin/src/util/net.js
+@@ -88,6 +88,15 @@
+   }
+ }
+ 
++export const serverMessage = (error) => {
++  try {
++    const { error: code, message } = JSON.parse(error.responseText)
++    return message === code ? undefined : message
++  } catch {
++    return undefined
++  }
++}
++
+ // Request interceptor for handling auth errors
+ const handleAuthError = (error, response) => {
+   if (response && (response.status === 401 || response.status === 403)) {
+--- a/client-admin/src/actions/index.js
++++ b/client-admin/src/actions/index.js
+@@ -1,6 +1,6 @@
+ // Copyright (C) 2012-present, The Authors. This program is free software: you can redistribute it and/or  modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+-import PolisNet from '../util/net'
++import PolisNet, { serverMessage } from '../util/net'
+ 
+ /* ======= Types ======= */
+ export const REQUEST_USER = 'REQUEST_USER'
+@@ -364,9 +364,13 @@
+           dispatch(createConversationPostSuccess(res))
+           return res
+         },
+-        (err) => dispatch(createConversationPostError(err))
++        (err) => {
++          dispatch(createConversationPostError(err))
++          window.alert(serverMessage(err) ?? 'The conversation could not be created.')
++        }
+       )
+       .then((res) => {
++        if (!res) return
+         if (history && history.push) {
+           // Use React Router navigation to avoid full page reload
+           history.push('/m/' + res.conversation_id)
+--- a/client-admin/src/components/conversation-admin/index.js
++++ b/client-admin/src/components/conversation-admin/index.js
+@@ -14,7 +14,6 @@
+ import BYODConfig from './BYODConfig'
+ import ConversationStats from './stats'
+ import InviteCodes from './InviteCodes'
+-import InviteTree from './InviteTree'
+ import ModerateComments from './comment-moderation/'
+ import NoPermission from './NoPermission'
+ import ParticipantManagement from './ParticipantManagement'
+@@ -83,7 +82,6 @@
+                 />
+               }
+             />
+-            <Route path="invite-tree" element={<InviteTree />} />
+             <Route path="invite-codes" element={<InviteCodes />} />
+             {polis2Access === POLIS2_YES && (
+               <Route path="participants" element={<ParticipantManagement />} />
+@@ -178,15 +176,6 @@
+             Topic Mod
+           </Link>
+         </Box> */}
+-        <Box sx={{ mb: [0, 0, 3], whiteSpace: 'nowrap' }}>
+-          <Link
+-            sx={{
+-              variant: url === 'invite-tree' ? 'links.activeNav' : 'links.nav'
+-            }}
+-            to={`${baseUrl}/invite-tree`}>
+-            Invite Tree
+-          </Link>
+-        </Box>
+         {conversationData?.treevite_enabled && (
+           <Box sx={{ mb: [0, 0, 3], whiteSpace: 'nowrap' }}>
+             <Link
+--- a/client-admin/src/components/conversations-and-account/Conversations.js
++++ b/client-admin/src/components/conversations-and-account/Conversations.js
+@@ -10,7 +10,7 @@
+ import { isSuperAdmin } from '../../util/auth'
+ import Conversation from './Conversation'
+ import Pagination from '../conversation-admin/Pagination'
+-import PolisNet, { isAuthReady } from '../../util/net'
++import PolisNet, { isAuthReady, serverMessage } from '../../util/net'
+ import Url from '../../util/url'
+ 
+ const Conversations = () => {
+@@ -50,7 +50,7 @@
+ 
+     if (!isLoading && isAuthenticated && authSystemReady) {
+       if (activeView === 'my') {
+-        if (!loading && !conversations) {
++        if (!loading && !conversations && !error) {
+           dispatch(populateConversationsStore())
+         }
+       } else if (activeView === 'all' && superAdmin) {
+@@ -99,6 +99,7 @@
+     isAuthenticated,
+     loading,
+     conversations,
++    error,
+     activeView,
+     superAdmin,
+     allLoading,
+@@ -439,7 +440,7 @@
+               ? 'Loading conversations...'
+               : null}
+         </Box>
+-        {err ? <Text>{'Error loading conversations'}</Text> : null}
++        {err ? <Text>{serverMessage(err) ?? 'Error loading conversations'}</Text> : null}
+         {activeView === 'all' && superAdmin ? (
+           <Box>
+             {/* Headers for desktop table view */}
+--- a/client-admin/src/components/conversation-admin/ConversationConfig.js
++++ b/client-admin/src/components/conversation-admin/ConversationConfig.js
+@@ -159,11 +159,6 @@
+         No comments shown without moderator approval
+       </CheckboxField>
+ 
+-      <CheckboxField field="treevite_enabled" label="Enable Invite Tree">
+-        [EXPERIMENTAL FEATURE] Enable Invite Tree. Nobody can participate without an invite. Invites
+-        are managed in waves.
+-      </CheckboxField>
+-
+       <Text sx={{ display: 'block', mb: [3] }}>
+         Participants always see the &quot;This comment is important&quot; checkbox; importance is
+         always collected.
+--- a/client-admin/src/components/MainLayout.js
++++ b/client-admin/src/components/MainLayout.js
+@@ -39,11 +39,6 @@
+             </Link>
+           </Box>
+           <Box sx={{ mb: [0, 0, 3] }}>
+-            <Link sx={{ variant: 'links.nav', whiteSpace: 'nowrap' }} to={`/integrate`}>
+-              Integrate
+-            </Link>
+-          </Box>
+-          <Box sx={{ mb: [0, 0, 3] }}>
+             <Link sx={{ variant: 'links.nav', whiteSpace: 'nowrap' }} to={`/account`}>
+               Account
+             </Link>
+--- a/client-admin/src/components/conversation-admin/ShareAndEmbed.js
++++ b/client-admin/src/components/conversation-admin/ShareAndEmbed.js
+@@ -1,7 +1,7 @@
+ // Copyright (C) 2012-present, The Authors. This program is free software: you can redistribute it and/or  modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ import { Heading, Text, Box } from 'theme-ui'
+-import { Link, useParams } from 'react-router'
++import { useParams } from 'react-router'
+ 
+ import { useConversationData } from '../../util/conversation_data'
+ import ConversationHasCommentsCheck from './ConversationHasCommentsCheck'
+@@ -82,8 +82,7 @@
+             maxWidth: ['100%', '100%', '35em'],
+             mt: [2]
+           }}>
+-          This embed code can only be used to embed a single conversation.{' '}
+-          <Link to="/integrate">I want to integrate pol.is on my entire site.</Link>
++          This embed code can only be used to embed a single conversation.
+         </Text>
+         <div>{conversationData.parent_url ? constructEmbeddedOnMarkup() : ''}</div>
+       </Box>

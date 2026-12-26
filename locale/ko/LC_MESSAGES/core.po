@@ -1797,6 +1797,10 @@ msgctxt "role:sys-svc-ssh:description"
 msgid "OpenSSH client package for secure remote shell access and key-based authentication"
 msgstr "Remote Shell 액세스 및 키 기반 인증을위한 OpenSSH 클라이언트 패키지"
 
+msgctxt "role:web-app-polis:description"
+msgid "Opinion collection platform where many people vote on short statements and see which groups agree on what"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "category:svc.opt:description"
 msgid "Optimation Services to improve your system"
@@ -2512,6 +2516,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-opencloud:guest:description"
 msgid "Signs in to OpenCloud as a guest without a personal space, working only in the spaces and shares opened to them"
+msgstr ""
+
+msgctxt "rbac:web-app-polis:user:description"
+msgid "Signs in to Polis through Keycloak, takes part in conversations with a verified account and follows the results; creates no conversation"
 msgstr ""
 
 msgctxt "rbac:web-app-pgadmin:user:description"
