@@ -6,7 +6,7 @@ const REQUEST_MS = 5_000;
 async function answers(url, key) {
   try {
     const { ok } = await fetch(`${url}/models`, {
-      headers: { authorization: `Bearer ${key}` },
+      headers: { authorization: `Bearer ${key}`, connection: "close" },
       signal: AbortSignal.timeout(REQUEST_MS),
     });
     return ok;
