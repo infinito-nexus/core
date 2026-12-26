@@ -15,7 +15,6 @@ from cryptography.hazmat.primitives.serialization import (
 
 from utils.annotations.message import mask
 
-UNDEFINED = "undefined"
 USER_PASSWORD_LENGTH = 64
 USER_PASSWORD_ATTEMPTS = 64
 SHELL_SAFE_MARKS = "-_."
@@ -121,12 +120,13 @@ class ValueGenerator:
         • "ssh_ed25519"
 
         Returns:
-            the value, already registered with GitHub Actions for masking, or
-            ``"undefined"`` for an unknown algorithm.
+            the value, already registered with GitHub Actions for masking.
+
+        Raises:
+            ValueError: for an algorithm not listed above.
         """
         value = self._generate(algorithm)
-        if value != UNDEFINED:
-            mask(value)
+        mask(value)
         return value
 
     def _generate(self, algorithm: str) -> str:
@@ -172,4 +172,4 @@ class ValueGenerator:
             return ssh_key.private_bytes(
                 Encoding.PEM, PrivateFormat.OpenSSH, NoEncryption()
             ).decode()
-        return UNDEFINED
+        raise ValueError(f"no generator for the algorithm {algorithm!r}")

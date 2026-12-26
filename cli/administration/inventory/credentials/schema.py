@@ -19,7 +19,6 @@ from .openbao import FIELD, ReferenceInventoryManager
 
 PLAIN = "plain"
 DEFAULT = "default"
-UNDEFINED = "undefined"
 TEMPLATE = re.compile(r"\{\{.*\}\}", re.DOTALL)
 MARKER = re.compile(r"\{\{ (?P<nonce>[0-9a-f]{16}):(?P<algorithm>[A-Za-z0-9_]+) \}\}")
 USERS_FOLDER = "users"
@@ -32,11 +31,13 @@ def _kind(algorithm: str) -> str:
     algorithm: a generator kind a schema names.
 
     Returns:
-        The kind, or ``UNDEFINED`` for one ``ValueGenerator`` does not know
-        and therefore writes as the text ``undefined``.
+        The kind.
+
+    Raises:
+        ValueError: for a kind ``ValueGenerator`` does not know.
     """
-    known = ValueGenerator().generate_value(algorithm) != UNDEFINED
-    return algorithm if known else UNDEFINED
+    ValueGenerator().generate_value(algorithm)
+    return algorithm
 
 
 class AlgorithmRecorder:

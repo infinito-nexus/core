@@ -36,8 +36,12 @@ class FakeGroups:
 
 
 class FakeUser:
-    def __init__(self, username, is_superuser=False, is_bot=False, teams=()):
+    def __init__(
+        self, username, is_superuser=False, is_bot=False, teams=(), sso_email=None
+    ):
+        self.id = id(self)
         self.username = username
+        self.sso_email = f"{username}@example.org" if sso_email is None else sso_email
         self.is_superuser = is_superuser
         self.is_bot = is_bot
         self.groups = FakeGroups(teams)
@@ -86,12 +90,27 @@ class FakeWeblate:
                 backend.team_lookups.append(criteria)
                 return backend.teams[criteria["name"]]
 
+        class VerifiedEmailManager:
+            @staticmethod
+            def filter(social__provider):
+                assert social__provider == "oidc"
+                return VerifiedEmailManager
+
+            @staticmethod
+            def values_list(*fields):
+                assert fields == ("social__user_id", "email")
+                return [(user.id, user.sso_email) for user in backend.users]
+
         entries = {
             "django": {},
             "django.conf": {
                 "settings": types.SimpleNamespace(ANONYMOUS_USER_NAME="anonymous")
             },
             "weblate": {},
+            "weblate.accounts": {},
+            "weblate.accounts.models": {
+                "VerifiedEmail": types.SimpleNamespace(objects=VerifiedEmailManager)
+            },
             "weblate.auth": {},
             "weblate.auth.models": {
                 "User": types.SimpleNamespace(objects=FakeQuery(self.users)),
@@ -116,6 +135,7 @@ def run(backend, members, protected=("platformadmin",)):
         "RBAC_MEMBERS": json.dumps(
             {"administrator": [], "reviewer": [], "manager": [], **members}
         ),
+        "WEBLATE_OIDC_BACKEND": "oidc",
         "WEBLATE_RBAC_SUPERUSER_ROLE": "administrator",
         "WEBLATE_RBAC_TEAMS": json.dumps(TEAMS),
         "WEBLATE_RBAC_PROTECTED": json.dumps(list(protected)),
@@ -141,6 +161,16 @@ class WeblateRbacReconcileTests(unittest.TestCase):
         self.assertEqual(output, ["CHANGED alice superuser=true"])
         self.assertTrue(alice.is_superuser)
         self.assertEqual(alice.saves, [["is_superuser"]])
+
+    def test_a_renamed_member_keeps_the_role_and_a_borrowed_name_wins_nothing(self):
+        alice = FakeUser("a.smith", sso_email="Alice@example.org")
+        mallory = FakeUser("alice", sso_email="mallory@example.org")
+        output = run(
+            FakeWeblate([alice, mallory]), {"administrator": [member("alice")]}
+        )
+
+        self.assertEqual(output, ["CHANGED a.smith superuser=true"])
+        self.assertFalse(mallory.is_superuser)
 
     def test_a_superuser_outside_the_administrator_group_is_demoted(self):
         mallory = FakeUser("mallory", is_superuser=True)

@@ -131,5 +131,11 @@
         netns_request_no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
         netns_request_result: jellyfin_network_written
 
+- name: "🔒 Close the accounts of {{ application_id }} that have no password"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/00_core/passwords.yml"
+  vars:
+    jellyfin_accounts_headers:
+      Authorization: 'MediaBrowser Token="{{ (jellyfin_proxy_session.content | from_json).AccessToken }}"'
+
 - name: "♻️ Jellyfin auth | Final restart to apply auth configuration"
   ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/restart.yml"

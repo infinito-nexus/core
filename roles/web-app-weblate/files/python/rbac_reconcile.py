@@ -5,6 +5,7 @@ Environment:
     WEBLATE_RBAC_SUPERUSER_ROLE: role whose members are superusers.
     WEBLATE_RBAC_TEAMS: JSON ``{role: built-in site team name}``.
     WEBLATE_RBAC_PROTECTED: JSON list of usernames the run never changes.
+    WEBLATE_OIDC_BACKEND: name of the sign-in backend whose addresses prove who an account belongs to.
 
 Output:
     One ``CHANGED <username> <changes>`` line per changed account, else ``UNCHANGED``.
@@ -29,6 +30,24 @@ def site_team(group_model, name):
     )
 
 
+def holders(verified_email_model, backend, members):
+    """Return the ids of the accounts the members sign in to.
+
+    Args:
+        verified_email_model: ``weblate.accounts.models.VerifiedEmail``.
+        backend: name of the OIDC sign-in backend.
+        members: ``[{username, email, name}]``.
+    """
+    addresses = {member["email"].lower() for member in members if member["email"]}
+    return {
+        user_id
+        for user_id, email in verified_email_model.objects.filter(
+            social__provider=backend
+        ).values_list("social__user_id", "email")
+        if email.lower() in addresses
+    }
+
+
 def converge(
     user_model, group_model, anonymous, members, superuser_role, teams, protected
 ):
@@ -38,14 +57,14 @@ def converge(
         user_model: ``weblate.auth.models.User``.
         group_model: ``weblate.auth.models.Group``.
         anonymous: username of Weblate's anonymous account.
-        members: ``{role: [members]}``.
+        members: ``{role: {account ids}}``.
         superuser_role: role whose members are superusers.
         teams: ``{role: team name}``.
         protected: usernames the run never changes.
     """
-    superusers = {member["username"] for member in members[superuser_role]}
+    superusers = members[superuser_role]
     targets = [
-        (site_team(group_model, name), {member["username"] for member in members[role]})
+        (site_team(group_model, name), members[role])
         for role, name in sorted(teams.items())
     ]
     lines = []
@@ -57,14 +76,14 @@ def converge(
     for user in accounts:
         changes = []
         user.store_audit_state()
-        wanted = user.username in superusers
+        wanted = user.id in superusers
         if user.is_superuser != wanted:
             user.is_superuser = wanted
             user.save(update_fields=["is_superuser"])
             changes.append(f"superuser={str(wanted).lower()}")
         current = set(user.groups.values_list("id", flat=True))
-        for team, usernames in targets:
-            belongs = user.username in usernames
+        for team, account_ids in targets:
+            belongs = user.id in account_ids
             if belongs and team.id not in current:
                 user.groups.add(team)
                 changes.append(f"+{team.name}")
@@ -84,13 +103,17 @@ def main(environ):
         environ: the process environment.
     """
     from django.conf import settings
+    from weblate.accounts.models import VerifiedEmail
     from weblate.auth.models import Group, User
 
     lines = converge(
         User,
         Group,
         settings.ANONYMOUS_USER_NAME,
-        json.loads(environ["RBAC_MEMBERS"]),
+        {
+            role: holders(VerifiedEmail, environ["WEBLATE_OIDC_BACKEND"], members)
+            for role, members in json.loads(environ["RBAC_MEMBERS"]).items()
+        },
         environ["WEBLATE_RBAC_SUPERUSER_ROLE"],
         json.loads(environ["WEBLATE_RBAC_TEAMS"]),
         json.loads(environ["WEBLATE_RBAC_PROTECTED"]),

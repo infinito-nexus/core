@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
-const { assertCspResponseHeader, assertCspMetaParity, gotoOnion } = require("./personas");
+const { assertCspResponseHeader, assertCspMetaParity, apiFetchOnion, gotoOnion } = require("./personas");
 
 exports.register = function (shared) {
   test("guest: Jellyfin web reachable, serves CSP, never reaches an authenticated surface", async ({ page }) => {
@@ -23,5 +23,12 @@ exports.register = function (shared) {
       })
       .toBe(true);
     await expect(page.locator(".headerUserButton")).toBeHidden();
+  });
+
+  test("guest: the setup wizard is closed from outside", async ({ page }) => {
+    for (const path of ["/Startup/Configuration", "/startup/user", "/emby/Startup/Configuration"]) {
+      const answer = await apiFetchOnion(page.request, `${shared.env.jellyfinBaseUrl}${path}`, { method: "GET" });
+      expect(answer.status(), path).toBe(403);
+    }
   });
 };
