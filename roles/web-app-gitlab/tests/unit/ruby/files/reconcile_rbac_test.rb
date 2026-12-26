@@ -20,12 +20,13 @@ class GitlabReconcileRbacTest < Minitest::Test
     end
 
     class FakeUser
-      attr_reader :id, :username, :sso, :user_type
+      attr_reader :id, :username, :emails, :sso, :user_type
       attr_accessor :admin, :external
 
       def initialize(row)
         @id = row.fetch("id")
         @username = row.fetch("username")
+        @emails = row.fetch("emails")
         @sso = row.fetch("sso")
         @user_type = row.fetch("user_type")
         @admin = row.fetch("admin")
@@ -63,6 +64,14 @@ class GitlabReconcileRbacTest < Minitest::Test
     class User
       ALL = JSON.parse(ENV.fetch("USERS")).map { |row| FakeUser.new(row) }
 
+      def self.find_by_username(username)
+        ALL.find { |user| user.username.casecmp?(username) }
+      end
+
+      def self.find_by_any_email(email)
+        ALL.find { |user| user.emails.any? { |known| known.casecmp?(email) } }
+      end
+
       def self.where(conditions)
         raise ArgumentError, conditions.inspect unless conditions == { user_type: :human }
 
@@ -72,6 +81,18 @@ class GitlabReconcileRbacTest < Minitest::Test
 
     class Identity
       Row = Struct.new(:user_id)
+
+      def self.where(conditions)
+        raise ArgumentError, conditions.inspect unless conditions == { provider: "openid_connect" }
+
+        Struct.new(:linked) do
+          def pluck(column)
+            raise ArgumentError, column.inspect unless column == :user_id
+
+            linked.map(&:id)
+          end
+        end.new(User::ALL.select(&:sso))
+      end
 
       def self.with_extern_uid(provider, extern_uid)
         raise ArgumentError, provider unless provider == "openid_connect"
@@ -85,16 +106,17 @@ class GitlabReconcileRbacTest < Minitest::Test
 
   # @param id [Integer] primary key of the account
   # @param username [String] GitLab username
+  # @param emails [Array<String>] every e-mail GitLab knows for the account
   # @param sso [String, nil] extern_uid of the account's openid_connect identity, nil without one
   # @param admin [Boolean] admin flag before the reconcile
   # @param external [Boolean] external flag before the reconcile
   # @param user_type [String] "human" or a bot type the reconcile must skip
   # @param saves [Boolean] whether User#save succeeds
   # @return [Hash] one account row for the stubbed User model
-  def account(id, username, sso: username, admin: false, external: false,
+  def account(id, username, emails: ["#{username}@example.org"], sso: username, admin: false, external: false,
               user_type: "human", saves: true)
     {
-      "id" => id, "username" => username, "sso" => sso, "admin" => admin,
+      "id" => id, "username" => username, "emails" => emails, "sso" => sso, "admin" => admin,
       "external" => external, "user_type" => user_type, "saves" => saves,
     }
   end
@@ -175,6 +197,36 @@ class GitlabReconcileRbacTest < Minitest::Test
 
     assert_predicate status, :success?, stderr
     assert_equal "CHANGED biber admin=false external=true\n", stdout
+  end
+
+  def test_an_external_member_without_an_sso_identity_stays_external
+    stdout, stderr, status = reconcile(
+      users: [account(1, "blank", emails: [""], sso: nil), account(2, "biber", sso: nil, external: true)],
+      externals: [member("biber", email: "")]
+    )
+
+    assert_predicate status, :success?, stderr
+    assert_equal "UNCHANGED\n", stdout
+  end
+
+  def test_an_account_without_an_sso_identity_turns_external_by_its_email
+    stdout, stderr, status = reconcile(
+      users: [account(1, "native", emails: ["biber@example.org"], sso: nil)],
+      externals: [member("biber", email: "Biber@Example.org")]
+    )
+
+    assert_predicate status, :success?, stderr
+    assert_equal "CHANGED native admin=false external=true\n", stdout
+  end
+
+  def test_an_sso_account_is_not_restricted_by_a_members_name_or_email
+    stdout, stderr, status = reconcile(
+      users: [account(1, "biber", sso: "mallory"), account(2, "guest", emails: ["biber@example.org"])],
+      externals: [member("biber")]
+    )
+
+    assert_predicate status, :success?, stderr
+    assert_equal "UNCHANGED\n", stdout
   end
 
   def test_an_external_account_outside_the_role_loses_the_flag

@@ -1,4 +1,5 @@
 # covers: roles/web-app-friendica/templates/nginx/page_argument.conf.j2
+# covers: roles/web-app-friendica/meta/server.yml
 from __future__ import annotations
 
 import re

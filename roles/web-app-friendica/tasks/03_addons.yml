@@ -87,7 +87,9 @@
     {{ FRIENDICA_LOCAL_CID | quote }}
     {{ FRIENDICA_APPLICATION_DIR }}/bin/console config config register_policy {{ FRIENDICA_REGISTER_CLOSED }}
   delegate_to: "{{ FRIENDICA_HOST_NODE }}"
+  register: friendica_register_close
   changed_when: true
+  failed_when: friendica_register_close.stdout | trim != 'config.register_policy <= ' ~ FRIENDICA_REGISTER_CLOSED
   when: friendica_register_policy.stdout | trim != 'config.register_policy => ' ~ FRIENDICA_REGISTER_CLOSED
 
 - name: "🩹 Patch upstream friendica-addons/ldapauth autocreate return shape"

@@ -90,6 +90,10 @@ gets a **409 text**. An administrator then renames the holder's account, or,
 when it is the person's own older account, sets its password to the PDS admin
 password; the next sign-in adopts it.
 
+The broker never adopts an account under a handle the person chose in the
+form. When the broker store is lost, restore it from the backup: without it
+the form answers such a person with the **409 form** for their own handle.
+
 ## Forwarded identity
 
 The upstream `oauth2-proxy` MUST set `X-Forwarded-Preferred-Username`
