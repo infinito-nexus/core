@@ -33,7 +33,7 @@ SYSTEM_PATH = re.compile(
 )
 CERTIFICATE = re.compile(r"^\s*ssl_certificate(?:_key)?\s+([^;]+);", re.MULTILINE)
 LISTEN = re.compile(r"\blisten (\d+)\b")
-UPSTREAM = re.compile(r"(\bproxy_pass https?://)[\d.]+:\d+")
+UPSTREAM = re.compile(r"(\bproxy_pass\s+https?://)[\d.]+:\d+")
 LISTEN_IPV6 = re.compile(r"^\s*listen \[::\][^;]*;", re.MULTILINE)
 LINE = re.compile(
     r'(?P<address>\S+) - - \[(?P<time>[^\]]+)\] "(?P<request>[^"]*)"'
@@ -267,6 +267,7 @@ class Proxy:
             connection = plain
             if request.tls:
                 context = ssl.create_default_context()
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
                 context.check_hostname = False
                 context.verify_mode = ssl.CERT_NONE
                 connection = context.wrap_socket(plain, server_hostname=request.host)

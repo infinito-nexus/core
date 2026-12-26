@@ -180,9 +180,11 @@ class TestCheckmkLogsToStdout(unittest.TestCase):
     def assert_logs_arrive(self, hook):
         for name in LOGS:
             with self.subTest(log=name):
-                log = os.open(self.site / "var/log" / name, os.O_WRONLY | os.O_NONBLOCK)
-                self.addCleanup(os.close, log)
-                os.write(log, f"line of {name}\n".encode())
+                pipe = os.open(
+                    self.site / "var/log" / name, os.O_WRONLY | os.O_NONBLOCK
+                )
+                with os.fdopen(pipe, "wb", buffering=0) as log:
+                    log.write(f"line of {name}\n".encode())
                 ready, _, _ = select.select([hook.stdout], [], [], 10)
                 self.assertEqual(
                     [stream.readline() for stream in ready], [f"line of {name}\n"]

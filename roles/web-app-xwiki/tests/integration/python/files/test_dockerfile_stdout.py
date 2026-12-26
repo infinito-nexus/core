@@ -79,7 +79,7 @@ def build_steps():
         The command of every RUN step of the rendered file that edits a file,
         continuation lines joined.
     """
-    dockerfile = Template(read_text(str(DOCKERFILE))).render()
+    dockerfile = Template(read_text(str(DOCKERFILE)), autoescape=True).render()
     return [
         line.removeprefix("RUN ")
         for line in dockerfile.replace("\\\n", "").splitlines()
