@@ -40,7 +40,7 @@ start_stalwart() {
 }
 
 psql_admin() {
-  container exec -i "$PG_ADDRESS" psql -X -q -v ON_ERROR_STOP=1 -U "$PG_ADMIN" -d "$1" -At -c "$2"
+  container exec -i -e PGOPTIONS='-c search_path=pg_catalog' "$PG_ADDRESS" psql -X -q -v ON_ERROR_STOP=1 -U "$PG_ADMIN" -d "$1" -At -c "$2"
 }
 
 database_exists() {

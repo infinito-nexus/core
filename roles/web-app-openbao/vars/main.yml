@@ -161,6 +161,7 @@ OPENBAO_STORE_APPROLE: "store"
 OPENBAO_STORE_APPROLE_CONFIG: "{{ lookup('config', application_id, 'services.openbao.workspaces.store') }}"
 OPENBAO_STORE_ROLE_ID: "{{ lookup('config', application_id, 'secrets.credentials.store_approle_role_id') }}"
 OPENBAO_STORE_SECRET_ID: "{{ lookup('config', application_id, 'secrets.credentials.store_approle_secret_id') }}"
+OPENBAO_STORE_SECRET_ID_LIMIT: 1
 OPENBAO_STORE_WORKSPACES_PATH: "store/semaphore/workspaces"
 OPENBAO_PLAYWRIGHT_APPROLE: "playwright"
 OPENBAO_PLAYWRIGHT_ENABLED: "{{ RUNTIME in ['dev', 'act', 'github'] and OPENBAO_WORKSPACES_ENABLED | bool }}"

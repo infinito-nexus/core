@@ -104,7 +104,7 @@ truncate_postgres_db_best_effort() {
 	log "Truncating all tables in Postgres database '${db_name}'..."
 
 	set +e
-	docker exec -i postgres psql -U postgres -d "${db_name}" <<'SQL'
+	docker exec -i -e PGOPTIONS='-c search_path=pg_catalog' postgres psql -U postgres -d "${db_name}" <<'SQL'
 DO $$
 DECLARE
   r RECORD;
