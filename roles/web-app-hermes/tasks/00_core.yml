@@ -1,6 +1,14 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🔐 Verify the Matrix E2EE mode of {{ application_id }}"
+  ansible.builtin.assert:
+    that: HERMES_MATRIX_E2EE_MODE in ['auto', 'off', 'optional', 'required']
+    fail_msg: >-
+      server.matrix.e2ee_mode of {{ application_id }} is
+      "{{ HERMES_MATRIX_E2EE_MODE }}"; set it to auto, off, optional or required
+      in the role's meta/server.yml or the inventory.
+
 - name: "🖥️ Refuse an unknown bot desktop location for {{ application_id }}"
   ansible.builtin.assert:
     that: (HERMES_BOT_DESKTOP_LOCATION | hermes_bot_desktop_refusals) | length == 0
