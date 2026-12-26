@@ -150,60 +150,74 @@ class FakeRun:
         return [(argv, kwargs) for argv, kwargs in self.calls if argv[1] != "ps"]
 
 
-class StubDirectory:
-    def __init__(self, groups):
-        self.groups = groups
+class ClosedDirectory:
+    """
+    Args:
+        external_code: the result code of a SASL EXTERNAL bind.
+    """
+
+    def __init__(self, external_code):
+        self.external_code = external_code
+        self.signed_in = False
         self.closed = False
         self.searches = []
 
+    def bind_external(self):
+        self.signed_in = self.external_code == 0
+        return self.external_code
+
     def search(self, base, scope, search_filter, attributes):
+        if not self.signed_in:
+            raise sys.modules["ldap_client"].DirectoryError(
+                "search answered result code 50"
+            )
         self.searches.append((base, search_filter, attributes))
-        for group_dn, entries in self.groups.items():
-            if group_dn.encode() in search_filter:
-                return entries
+        return self.found(search_filter)
+
+    def found(self, search_filter):
         return []
 
     def close(self):
         self.closed = True
 
 
-class UsersDirectory:
-    def __init__(self, entries):
-        self.entries = entries
-        self.searches = []
+class StubDirectory(ClosedDirectory):
+    def __init__(self, groups):
+        super().__init__(external_code=0)
+        self.groups = groups
 
-    def search(self, base, scope, search_filter, attributes):
-        self.searches.append(attributes)
+    def found(self, search_filter):
+        for group_dn, entries in self.groups.items():
+            if group_dn.encode() in search_filter:
+                return entries
+        return []
+
+
+class UsersDirectory(ClosedDirectory):
+    def __init__(self, entries):
+        super().__init__(external_code=0)
+        self.entries = entries
+
+    def found(self, search_filter):
         return self.entries
 
-    def close(self):
-        pass
 
-
-class MailboxDirectory:
+class MailboxDirectory(UsersDirectory):
     def __init__(self, entries, bind_code=0, add_codes=None):
-        self.entries = entries
+        super().__init__(entries)
         self.bind_code = bind_code
         self.add_codes = add_codes or {}
         self.binds = []
-        self.searches = []
         self.added = []
-        self.closed = False
 
     def bind(self, dn, password):
         self.binds.append((dn, password))
+        self.signed_in = self.bind_code == 0
         return self.bind_code
-
-    def search(self, base, scope, search_filter, attributes):
-        self.searches.append((base, search_filter, attributes))
-        return self.entries
 
     def add_values(self, dn, additions):
         self.added.append((dn, additions))
         return self.add_codes.get(dn, 0)
-
-    def close(self):
-        self.closed = True
 
 
 def connections(*directories):
@@ -497,7 +511,7 @@ class MainTests(unittest.TestCase):
 
         self.assertEqual(code, 0)
         self.assertEqual(
-            directory.searches,
+            [attributes for _, _, attributes in directory.searches],
             [["uid", "mail", "cn", "entryUUID", "street", "jpegPhoto", "l"]],
         )
         ((_, _, handed),) = run.handed
@@ -857,6 +871,29 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(len(stderr.splitlines()), 1)
                 self.assertIn("unreachable: ConnectionRefusedError", stderr)
 
+    def test_a_refused_sign_in_fails_the_run_in_one_line(self):
+        directory = ClosedDirectory(external_code=49)
+        workspace = Workspace([hook()], LDAP)
+        run = FakeRun({"name=^/weblate$": "c1"})
+        try:
+            code, stdout, stderr = self.run_main(
+                ["--directory", str(workspace.path)], run, lambda uri: directory
+            )
+        finally:
+            workspace.close()
+
+        self.assertEqual((code, stdout, run.calls), (1, "", []))
+        self.assertEqual(
+            stderr.splitlines(),
+            [
+                (
+                    f"FAILED directory {LDAP['uri']} unreachable: "
+                    "DirectoryError: bind answered result code 49"
+                )
+            ],
+        )
+        self.assertTrue(directory.closed)
+
     def test_the_deploy_passes_its_own_members_and_needs_the_container(self):
         members = {"administrator": [ALICE], "reviewer": []}
         workspace = Workspace([hook()], None)
@@ -905,14 +942,11 @@ class MainTests(unittest.TestCase):
     def test_a_hook_whose_members_cannot_be_read_fails_alone(self):
         directory_error = self.mod.DirectoryError
 
-        class SizeLimited:
-            def search(self, base, scope, search_filter, attributes):
+        class SizeLimited(ClosedDirectory):
+            def found(self, search_filter):
                 if b"jpegPhoto" in search_filter:
                     raise directory_error("search answered result code 4")
                 return []
-
-            def close(self):
-                pass
 
         photos = hook(
             application_id="web-app-jellyfin",
@@ -927,7 +961,9 @@ class MainTests(unittest.TestCase):
         run = FakeRun({"name=^/jellyfin$": "c7", "name=^/weblate$": "c1"})
         try:
             code, _, stderr = self.run_main(
-                ["--directory", str(workspace.path)], run, lambda uri: SizeLimited()
+                ["--directory", str(workspace.path)],
+                run,
+                lambda uri: SizeLimited(external_code=0),
             )
         finally:
             workspace.close()
@@ -1127,7 +1163,9 @@ class MailboxTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("modify answered result code 50", stderr)
 
-    def test_without_the_mailbox_policy_the_timer_never_binds(self):
+    def test_without_the_mailbox_policy_the_timer_never_binds_as_the_administrator(
+        self,
+    ):
         hooks_directory = MailboxDirectory([("uid=alice,ou=users", {"uid": ["alice"]})])
 
         code, _, _ = self.run_main([], connections(hooks_directory), mailbox=None)

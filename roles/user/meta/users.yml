@@ -91,10 +91,6 @@ postfix:
   username: postfix
   description: Postfix mail transfer agent
   accounts: []
-mysql:
-  username: mysql
-  description: MySQL database server
-  accounts: []
 mongodb:
   username: mongodb
   description: MongoDB database server

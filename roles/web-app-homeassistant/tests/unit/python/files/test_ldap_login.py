@@ -63,21 +63,36 @@ def load_module():
 
 
 class StubDirectory:
+    """
+    Args:
+        mod: the loaded sign-in script.
+        entries: ``(dn, {lowercased attribute: [values]})`` pairs.
+        password: the password of every entry.
+    """
+
     def __init__(self, mod, entries, password):
         self.mod = mod
         self.entries = entries
         self.password = password
-        self.searches = []
+        self.signed_in = False
+        self.binds = []
         self.closed = False
 
-    def search(self, base, scope, search_filter, attributes):
-        self.searches.append((base, scope, search_filter, attributes))
-        if scope == self.mod.SCOPE_ONE_LEVEL:
-            return [(dn, {"uid": values["uid"]}) for dn, values in self.entries]
-        return [(dn, values) for dn, values in self.entries if dn == base]
+    def named(self, dn):
+        wanted = self.mod.normalize_dn(dn)
+        return [
+            entry for entry in self.entries if self.mod.normalize_dn(entry[0]) == wanted
+        ]
 
     def bind(self, dn, password):
-        return self.mod.SUCCESS if password == self.password else 49
+        self.binds.append(dn)
+        self.signed_in = bool(self.named(dn)) and password == self.password
+        return self.mod.SUCCESS if self.signed_in else 49
+
+    def search(self, base, scope, search_filter, attributes):
+        if not self.signed_in:
+            raise self.mod.DirectoryError("search answered result code 50")
+        return self.named(base)
 
     def close(self):
         self.closed = True
@@ -160,17 +175,24 @@ class LdapLoginDecisionTests(unittest.TestCase):
         directory = StubDirectory(self.mod, entry([ADMIN_GROUP]), "")
 
         self.assertIsNone(self.mod.authenticate(directory, self.options, "biber", ""))
-        self.assertEqual(directory.searches, [])
+        self.assertEqual(directory.binds, [])
 
-    def test_ambiguous_login_is_refused(self):
-        twice = [
-            *entry([ADMIN_GROUP]),
-            ("uid=biber,ou=other,dc=example,dc=org", {"uid": ["biber"]}),
-        ]
-        directory = StubDirectory(self.mod, twice, "secret")
+    def test_a_login_name_cannot_name_another_entry(self):
+        directory = StubDirectory(self.mod, entry([ADMIN_GROUP]), "secret")
 
         self.assertIsNone(
-            self.mod.authenticate(directory, self.options, "biber", "secret")
+            self.mod.authenticate(
+                directory, self.options, "x+uid=biber,ou=users", "secret"
+            )
+        )
+        self.assertEqual(
+            directory.binds, [f"uid=x\\2buid\\3dbiber\\2cou\\3dusers,{USERS_DN}"]
+        )
+
+    def test_a_name_with_umlaut_and_space_is_escaped_by_its_octets(self):
+        self.assertEqual(
+            self.mod.account_dn("uid", "jörg b", USERS_DN),
+            f"uid=j\\c3\\b6rg\\20b,{USERS_DN}",
         )
 
 

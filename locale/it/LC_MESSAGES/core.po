@@ -1964,6 +1964,10 @@ msgctxt "role:dsk-ssh:description"
 msgid "Persistent systemd user-service SSH agent for Wayland desktops, with the .ssh config synced from Git"
 msgstr "Persistente agente SSH sistemato per desktop Wayland, con la configurazione .ssh sincronizzata da Git"
 
+msgctxt "role:web-app-nod:description"
+msgid "Personal agent by the makers of n8n with its own browser and workspace, for one named person behind the platform sign-in"
+msgstr ""
+
 msgctxt "menu_bar:phone"
 msgid "Phone"
 msgstr ""
@@ -3175,4 +3179,3 @@ msgstr "disconnessione"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{done} di {total} servizi disconnessi"
-

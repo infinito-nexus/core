@@ -1,0 +1,97 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - communication
+      - account
+      - payment
+    basis: contract
+    retention: deletion
+    recipients: []
+    evidence: https://github.com/n8n-io/nod/blob/e108577988f55d35132d21b7143f62a67258e578/docs/src/content/docs/trust/privacy.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+      - audio_video
+      - technical
+    basis: contract
+    retention: deletion
+    recipients: instance
+    evidence: roles/web-app-nod/README.md
+  - purpose: search
+    data:
+      - communication
+      - technical
+    basis: contract
+    retention: deletion
+    recipients:
+      - name: "Exa Labs"
+        country: US
+        safeguard: standard_clauses
+      - name: "Google Flights"
+        country: US
+        safeguard: adequacy
+      - name: "OpenStreetMap Foundation"
+        country: GB
+        safeguard: adequacy
+    evidence: https://github.com/n8n-io/nod/blob/e108577988f55d35132d21b7143f62a67258e578/docs/src/content/docs/trust/privacy.md
+  - purpose: operation
+    data:
+      - technical
+    basis: contract
+    retention: request
+    recipients:
+      - name: "Cloudflare (name servers)"
+        country: US
+        safeguard: adequacy
+      - name: "Google (name servers)"
+        country: US
+        safeguard: adequacy
+    evidence: roles/web-app-nod/README.md
+storage:
+  - name: "nod.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/n8n-io/nod/blob/e108577988f55d35132d21b7143f62a67258e578/src/web/lib/ui-preferences.ts
+  - name: "nod.chat-draft.*"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/n8n-io/nod/blob/e108577988f55d35132d21b7143f62a67258e578/src/web/lib/chat-draft.ts
+  - name: "nod.chat-read.*"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/n8n-io/nod/blob/e108577988f55d35132d21b7143f62a67258e578/src/web/lib/chat-unread.ts
+  - name: "nod.browser-notifications.*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/n8n-io/nod/blob/e108577988f55d35132d21b7143f62a67258e578/src/web/lib/browser-notifications.ts
+  - name: nod-feedback
+    kind: indexed_db
+    purpose: support
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/n8n-io/nod/blob/e108577988f55d35132d21b7143f62a67258e578/src/web/lib/feedback-draft.ts
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Nod is a chat without a footer and without an option for legal links, and only its owner sees a page of it; the platform bar carries the legal entries."

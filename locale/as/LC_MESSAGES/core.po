@@ -2155,6 +2155,10 @@ msgctxt "role:dsk-ssh:description"
 msgid "Persistent systemd user-service SSH agent for Wayland desktops, with the .ssh config synced from Git"
 msgstr ""
 
+msgctxt "role:web-app-nod:description"
+msgid "Personal agent by the makers of n8n with its own browser and workspace, for one named person behind the platform sign-in"
+msgstr ""
+
 msgctxt "menu_bar:phone"
 msgid "Phone"
 msgstr ""
@@ -3490,4 +3494,3 @@ msgstr "ছাইন আউট হৈ আছে"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{total} টা সেৱাৰ ভিতৰত {done} টা ছাইন আউট হৈছে"
-

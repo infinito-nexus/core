@@ -85,6 +85,7 @@ service_provider:
           safeguard: standard_clauses
       svc-ai-freellmapi: *ai_providers
       web-app-mattermost: *ai_providers
+      web-app-nod: *ai_providers
       web-app-openclaw: *ai_providers
       web-app-wordpress: *ai_providers
       web-app-worldmonitor: *ai_providers

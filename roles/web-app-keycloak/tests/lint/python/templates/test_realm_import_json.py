@@ -22,13 +22,6 @@ CLIENT_APPS = sorted(
 )
 OWN_CLIENT_SECRET = "oidc_client_secret"
 REALM_MANAGEMENT = "realm-management"
-EVENT_SETTINGS = {
-    "eventsEnabled": False,
-    "eventsListeners": ["jboss-logging"],
-    "enabledEventTypes": [],
-    "adminEventsEnabled": True,
-    "adminEventsDetailsEnabled": False,
-}
 
 
 def realm_managing_service_accounts(realm: dict) -> list[str]:
@@ -130,11 +123,11 @@ class TestLogoutTrustBoundary(unittest.TestCase):
         client_ids = {client["clientId"] for client in self.realm["clients"]}
         self.assertFalse({cid for cid in client_ids if "logout" in cid})
 
-    def test_the_realm_keeps_its_event_settings(self) -> None:
+    def test_user_events_are_deleted_together_with_the_admin_events(self) -> None:
         self.assertEqual(
-            {key: self.realm[key] for key in EVENT_SETTINGS}, EVENT_SETTINGS
+            str(self.realm["eventsExpiration"]),
+            self.realm["attributes"]["adminEventsExpiration"],
         )
-        self.assertNotIn("eventsExpiration", self.realm)
 
     def test_the_realm_enables_fine_grained_admin_permissions(self) -> None:
         self.assertIs(self.realm["adminPermissionsEnabled"], True)

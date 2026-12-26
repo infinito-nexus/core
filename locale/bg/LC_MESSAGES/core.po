@@ -1979,6 +1979,10 @@ msgctxt "role:dsk-ssh:description"
 msgid "Persistent systemd user-service SSH agent for Wayland desktops, with the .ssh config synced from Git"
 msgstr "Постоянна система за обслужване на потребителя SSH агент за десктоп на Уейланд, с .sh конфигуриран синхронизиран от Git"
 
+msgctxt "role:web-app-nod:description"
+msgid "Personal agent by the makers of n8n with its own browser and workspace, for one named person behind the platform sign-in"
+msgstr ""
+
 msgctxt "menu_bar:phone"
 msgid "Phone"
 msgstr ""
@@ -3212,4 +3216,3 @@ msgstr "подписване"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{done} на {total} Услуги, подписани"
-

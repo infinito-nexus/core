@@ -71,6 +71,12 @@ function realm(held) {
     const allowed = token !== "Bearer biber" || groups.some((group) => held.has(group));
     return allowed ? response({ redirect: "/realms/main/account" }) : response(null, 403);
   };
+  const impersonations = [];
+  const impersonate = (token) => {
+    const answer = grant(token, [IMPERSONATOR]);
+    if (answer.ok()) impersonations.unshift({ details: { impersonator: token.replace("Bearer ", "") } });
+    return answer;
+  };
   const join = (token, group) => {
     held.add(group);
     return response(null, 204);
@@ -86,9 +92,10 @@ function realm(held) {
     [/^GET \/group-by-path(\/.+)$/, (token, group) => response({ id: group })],
     [/^GET \/users\?username=([^&]+)/, (token, name) => response([{ id: name, username: name }])],
     [/^GET \/users\?max=/, (token) => grant(token, [USER_MANAGER, AUDITOR, IMPERSONATOR])],
+    [/^GET \/events\?type=IMPERSONATE&user=administrator&/, () => response(impersonations)],
     [/^GET \/events\?/, (token) => grant(token, [AUDITOR])],
     [/^POST \/users$/, (token) => grant(token, [USER_MANAGER])],
-    [/^POST \/users\/administrator\/impersonation$/, (token) => grant(token, [IMPERSONATOR])],
+    [/^POST \/users\/administrator\/impersonation$/, impersonate],
   ];
   return (request, { form, headers }) => {
     if (form) return response({ access_token: form.username });

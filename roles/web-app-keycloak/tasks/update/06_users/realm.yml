@@ -16,6 +16,7 @@
     KEYCLOAK_REALM: "{{ KEYCLOAK_REALM }}"
     KEYCLOAK_USERNAME: "{{ item.value.username }}"
     KEYCLOAK_EMAIL: "{{ item.value.email }}"
+    KEYCLOAK_MANAGED_ATTRIBUTE: "{{ KEYCLOAK_MANAGED_ATTRIBUTE }}"
     KEYCLOAK_FIRSTNAME: "{{ item.value.firstname | default('') }}"
     KEYCLOAK_LASTNAME: "{{ item.value.lastname | default('') }}"
     KEYCLOAK_USER_ENABLED: "true"
