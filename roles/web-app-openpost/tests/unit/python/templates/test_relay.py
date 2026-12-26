@@ -5,7 +5,7 @@ import ipaddress
 import re
 import unittest
 
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, select_autoescape
 
 from plugins.lookup.openpost_relay_domains import relay_domains
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -34,7 +34,10 @@ class Relay:
         names = relay_domains(
             OWN, RELAY["siblings"], deployed.__contains__, DOMAINS.__getitem__, ""
         )
-        environment = Environment(undefined=StrictUndefined)  # noqa: S701 the template is an nginx configuration, not markup
+        environment = Environment(
+            undefined=StrictUndefined,
+            autoescape=select_autoescape(default_for_string=False),
+        )
         self.config = environment.from_string(
             read_text(str(ROLE_DIR / "templates/relay.conf.j2"))
         ).render(
