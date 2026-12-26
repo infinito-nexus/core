@@ -37,6 +37,14 @@ into native Baserow JWT refresh/access tokens for the frontend.
 Staff flags follow `PROXY_HEADER_SSO_ADMIN_GROUP` on every login, except for the
 account whose email is `PROXY_HEADER_SSO_BOOTSTRAP_ADMIN_EMAIL`.
 
+While the gate is on, Baserow's own sign-up is closed, for invited people too.
+A deploy links an older account to the person with the same verified address only
+when the account holds no password; it names every account it left alone.
+An administrator deletes such an account or gives it another address in Baserow
+before its person can sign in through the gate.
+A later deploy without the gate does not open the sign-up again; an administrator
+does that in Baserow's settings.
+
 Directory-backed identities are handled before they reach this role: Keycloak
 can federate external user stores and then expose the result to Baserow via OIDC.
 

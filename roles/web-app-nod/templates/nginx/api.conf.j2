@@ -1,0 +1,11 @@
+{% set nod_api_configuration %}
+{% include 'roles/web-app-nod/templates/nginx/owner.conf.j2' %}
+
+{% if lookup('tls', domain, 'enabled') | bool %}
+add_header Strict-Transport-Security "{{ (lookup('applications') | security_headers(application_id, WEBSERVER_SECURITY_HEADERS)).hsts }}" always;
+{% endif %}
+add_header Content-Security-Policy $upstream_http_content_security_policy always;
+{% endset %}
+{% with sso_proxy_enabled = lookup('sso', application_id, 'is_proxy_gated'), proxy_lua_enabled = false, location = '/api/', webserver_location_extra_configuration = nod_api_configuration %}
+{% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+{% endwith %}
