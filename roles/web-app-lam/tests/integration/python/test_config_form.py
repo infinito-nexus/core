@@ -27,6 +27,7 @@ PRETTY_CONF = """{
     "defaultLanguage": "de_DE.utf8",
     "loginSearchSuffix": "ou=users,dc=example,dc=test",
     "loginSearchFilter": "(uid=\\"%USER%\\")",
+    "loginSearchDN": "uid=directorylookup,ou=users,dc=example,dc=test",
     "loginSearchPassword": "held-bind-value",
     "typeSettings": {
         "suffix_user": "ou=people,dc=example,dc=test",
@@ -40,6 +41,7 @@ HELD = {
     "lang": "de_DE.utf8",
     "loginSearchSuffix": "ou=users,dc=example,dc=test",
     "loginSearchFilter": '(uid="%USER%")',
+    "loginSearchDN": "uid=directorylookup,ou=users,dc=example,dc=test",
     "suffix_user": "ou=people,dc=example,dc=test",
     "suffix_group": "dc=example,dc=test",
 }
@@ -90,7 +92,7 @@ class TestConfigForm(unittest.TestCase):
         for conf in (PRETTY_CONF, json.dumps(json.loads(PRETTY_CONF))):
             with self.subTest(pretty=conf == PRETTY_CONF):
                 lines = _held_lines(conf)
-                self.assertEqual(7, len(lines))
+                self.assertEqual(8, len(lines))
                 held = "\n".join(lines)
                 self.assertNotIn("held-hash", held)
                 self.assertNotIn("held-bind-value", held)
