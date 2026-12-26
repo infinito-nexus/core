@@ -17,7 +17,9 @@ DEFAULT_ENV = {
     "BOOTSTRAP_ADMIN_USERNAME": "alice",
     "BOOTSTRAP_ADMIN_EMAIL": "Alice@Example.com",
     "BOOTSTRAP_ADMIN_PASSWORD": "s3cret",
+    "BOOTSTRAP_SSO_GATED": "false",
 }
+SSO_ENV = {**DEFAULT_ENV, "BOOTSTRAP_SSO_GATED": "true"}
 EMAIL = "alice@example.com"
 
 
@@ -79,6 +81,7 @@ class TestBootstrapAdmin(unittest.TestCase):
         verified: bool,
         env: dict[str, str] | None = None,
         superusers: dict[str, MagicMock] | None = None,
+        signup: bool = True,
     ) -> tuple[str, MagicMock, MagicMock, MagicMock]:
         created_user = MagicMock(name="created_user")
         manager = MagicMock(name="objects")
@@ -107,6 +110,8 @@ class TestBootstrapAdmin(unittest.TestCase):
         profile_cls.objects.get_or_create.return_value = (profile, False)
         settings = MagicMock(name="settings")
         settings.show_admin_signup_page = signup_page
+        settings.allow_new_signups = signup
+        settings.allow_signups_via_workspace_invitations = signup
 
         buf = io.StringIO()
         with (
@@ -137,6 +142,39 @@ class TestBootstrapAdmin(unittest.TestCase):
         self.assertFalse(settings.show_admin_signup_page)
         settings.save.assert_called_once_with(update_fields=["show_admin_signup_page"])
         self.assertEqual(out, "BOOTSTRAP_STATE=changed")
+
+    def test_the_sign_on_gate_closes_the_own_sign_up(self) -> None:
+        current = MagicMock(
+            name="current", username=EMAIL, email=EMAIL, first_name="alice"
+        )
+        out, _manager, _profile, settings = self._run(
+            existing={EMAIL: current}, signup_page=False, verified=True, env=SSO_ENV
+        )
+
+        self.assertFalse(settings.allow_new_signups)
+        self.assertFalse(settings.allow_signups_via_workspace_invitations)
+        settings.save.assert_called_once_with(
+            update_fields=[
+                "allow_new_signups",
+                "allow_signups_via_workspace_invitations",
+            ]
+        )
+        self.assertEqual(out, "BOOTSTRAP_STATE=changed")
+
+    def test_a_closed_sign_up_behind_the_gate_is_no_change(self) -> None:
+        current = MagicMock(
+            name="current", username=EMAIL, email=EMAIL, first_name="alice"
+        )
+        out, _manager, _profile, settings = self._run(
+            existing={EMAIL: current},
+            signup_page=False,
+            verified=True,
+            env=SSO_ENV,
+            signup=False,
+        )
+
+        settings.save.assert_not_called()
+        self.assertEqual(out, "BOOTSTRAP_STATE=unchanged")
 
     def test_moves_a_superuser_stored_under_the_username_to_its_email_address(
         self,

@@ -24,7 +24,7 @@ This deployment simplifies LDAP management by presenting a modern web interface 
 - **Flexible Environment Configuration:**  
   Customize your installation using environment variables and templated configuration files to match your infrastructure needs.
 
-- **Directory login with group-based write access:** behind the oauth2-proxy gate, sign in with your directory user name (`LDAP_LOGIN_ATTR`, rendered from `LDAP.USER.ATTRIBUTES.ID`) and your password. phpLDAPadmin binds as your own entry for every request, and the `svc-db-openldap` ACL grants write access, `userPassword` included, to members of the `web-app-phpldapadmin` administrator group. Other accounts get read access and cannot read or set foreign passwords.
+- **Directory login with group-based write access:** behind the oauth2-proxy gate, sign in with your directory user name (`LDAP_LOGIN_ATTR`, rendered from `LDAP.USER.ATTRIBUTES.ID`) and your password. phpLDAPadmin binds as your own entry for every request, and the `svc-db-openldap` ACL grants write access, `userPassword` included, to members of the `web-app-phpldapadmin` administrator group. Other accounts get read access and cannot read or set foreign passwords. phpLDAPadmin looks up the user name before it binds, and `svc-db-openldap` answers no read before a sign-in, so the form needs a directory account without roles in `LDAP_USERNAME` and `LDAP_PASSWORD`, which this role does not create. Never use the data administrator there: phpLDAPadmin's search answers as that account without a login.
 
 ## Other Resources
 

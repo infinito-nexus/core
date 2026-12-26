@@ -6,6 +6,8 @@ overlay:
   modes: [compose, swarm]
   topology: shared_net
   consumer:
-    kind: mcp_client
+    kind: [mcp_client, services_flags]
+    key: n8n
+    flags: [enabled, shared, instance_mcp]
 ipv6:
   state: verified
