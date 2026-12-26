@@ -14,6 +14,16 @@
     resolve_output_prefix: SEMAPHORE_DATABASE
     resolve_compose_cid: "{{ lookup('database', application_id, 'container') }}"
 
+- name: "✅ Refuse a value the psql variables of the token prune cannot hold"
+  ansible.builtin.assert:
+    that:
+      - SEMAPHORE_ADMIN_USERNAME is match('[A-Za-z0-9_.@-]+\\Z')
+      - SEMAPHORE_BREAKGLASS_TOKEN_NAME is match('[A-Za-z0-9_.-]+\\Z')
+    fail_msg: >-
+      web-app-semaphore: the admin username and SEMAPHORE_BREAKGLASS_TOKEN_NAME reach a psql \set,
+      so each must stay within its allowlist, without a backslash or a newline
+    quiet: true
+
 - name: "🧹 Delete the E2E break-glass API tokens an earlier deploy minted"
   ansible.builtin.command:
     argv:

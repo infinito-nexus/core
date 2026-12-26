@@ -42,7 +42,7 @@
     - name: "🧹 Drop the stored workspace token from the container"
       ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
         container exec {{ OPENBAO_LOCAL_CID | quote }}
-        sh -c 'bao token revoke -self >/dev/null 2>&1; rm -f ~/.bao-token'
+        sh -c 'bao token revoke -self >/dev/null 2>&1; rm -f ~/.vault-token'
       changed_when: false
       delegate_to: "{{ OPENBAO_HOST_NODE }}"
       when: OPENBAO_LOCAL_CID is defined

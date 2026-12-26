@@ -20,6 +20,7 @@ SERVER_SCRIPTS_ENABLED = {"true": True, "false": False}[
     os.environ["SERVER_SCRIPTS_ENABLED"].lower()
 ]
 SCRIPT_MANAGER = "Script Manager"
+SCHEDULER_OFF = "scheduler: off"
 
 if not isinstance(API_BOT_EXTRA_ROLES, list) or not all(
     isinstance(role, str) for role in API_BOT_EXTRA_ROLES
@@ -92,6 +93,8 @@ def bypass_setup_wizard():
     frappe.db.set_default("setup_complete", "1")
     if frappe.db.exists("DocType", "System Settings"):
         ss = frappe.get_doc("System Settings")
+        if not int(ss.setup_complete or 0):
+            ss.enable_scheduler = 1
         ss.setup_complete = 1
         if not ss.language:
             ss.language = "en"
@@ -104,6 +107,8 @@ def bypass_setup_wizard():
         ss.flags.ignore_permissions = True
         ss.flags.ignore_mandatory = True
         ss.save()
+        if not ss.enable_scheduler:
+            print(SCHEDULER_OFF)
 
     if frappe.db.table_exists("Installed Application"):
         for app in frappe.get_all("Installed Application", pluck="name"):
