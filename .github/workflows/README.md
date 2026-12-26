@@ -264,7 +264,10 @@ release's own tooling (a self-contained clone of the tag: its `dedicated.sh` for
 host and compose rows, its swarm matrix for swarm rows), pass 2 from the tree
 under test on the same stack, keeping the Docker root, the stack volumes and
 the credentials of the inventory pass 1 generated (`cli.meta.ci.carry` drops
-every other key, init rebuilds them). Before pass 1,
+every other key, init rebuilds them). A host or compose row then removes the
+apps only the baseline's dependencies took in (`cli.meta.ci.carry.dropped`): a
+server would keep them in its inventory, here they would run on with the
+credentials pass 2 rotates away. Before pass 1,
 `compat.sh checkout` turns the `when:` of the baseline's `test-e2e-playwright`
 and `test-e2e-cli` includes to `false` in its checkout, in every mode, and
 fails the row when it cannot find either gate, and drops the `-v` of its

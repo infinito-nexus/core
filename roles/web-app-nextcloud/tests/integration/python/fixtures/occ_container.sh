@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+[[ "$*" == *" -e OC_PASS "* ]] || OC_PASS=""
 case "$*" in
 *user:info*)
 	cat "$STUB_ROOT/info"
@@ -7,10 +8,11 @@ case "$*" in
 	;;
 *user:add* | *user:resetpassword*)
 	call="$*"
-	[[ "$call" == *" -e OC_PASS "* ]] || OC_PASS=""
 	echo "${call#*occ } with ${OC_PASS}" >>"$STUB_ROOT/calls"
 	[[ "$call" == *user:resetpassword* ]] || exit "$(cat "$STUB_ROOT/add_exit")"
 	;;
-*SHA=*) printf '%s' "$(sed -E 's/.*SHA=([0-9a-f]+).*/\1/' <<<"$*" | head -n 1)" >"$STUB_ROOT/marker" ;;
-*) cat "$STUB_ROOT/marker" ;;
+*password_verify*) [[ "$(cat "$STUB_ROOT/marker")" == "salted ${OC_PASS}" ]] ;;
+*password_hash*) printf 'salted %s' "${OC_PASS}" >"$STUB_ROOT/marker" ;;
+*"rm -f "*) : >"$STUB_ROOT/unsalted" ;;
+*) cat "$STUB_ROOT/unsalted" ;;
 esac

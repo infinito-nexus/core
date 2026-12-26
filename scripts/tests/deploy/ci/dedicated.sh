@@ -216,7 +216,9 @@ if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
 	docker exec "${_up_container}" mkdir -p "${_carried_inventory}"
 	# nocheck: container-cp - host-to-container handover of the baseline deploy's inventory on the CI host itself
 	docker cp "${_carried_inventory}/." "${_up_container}:${_carried_inventory}/"
-	docker exec -w "${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set}" "${_up_container}" \
+	_baseline_apps="$(docker exec -w "${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set}" "${_up_container}" \
+		python3 -m cli.meta.ci.carry.dropped "${INFINITO_INVENTORY_DIR}")"
+	docker exec -w "${INFINITO_SRC_DIR}" "${_up_container}" \
 		python3 -m cli.meta.ci.carry "${INFINITO_INVENTORY_DIR}"
 fi
 
@@ -262,6 +264,15 @@ fi
 echo ">>> init inventory"
 "${PYTHON}" -m cli.administration.deploy.development init \
 	"${_init_args[@]}"
+
+if [[ -n "${INFINITO_MIGRATION_BASELINE:-}" ]]; then
+	_dropped_apps="$(docker exec -w "${INFINITO_SRC_DIR}" "${_up_container}" \
+		python3 -m cli.meta.ci.carry.dropped "${INFINITO_INVENTORY_DIR}" --baseline "${_baseline_apps}")"
+	if [[ -n "${_dropped_apps}" ]]; then
+		echo ">>> Removing the apps only the ${INFINITO_MIGRATION_BASELINE} deploy took in: ${_dropped_apps}"
+		apps="${_dropped_apps}" bash scripts/tests/deploy/local/purge/entity.sh
+	fi
+fi
 
 echo ">>> deploy (PASS 1 + PASS 2 update per variant, --full-cycle)"
 "${PYTHON}" -m cli.administration.deploy.development deploy "${deploy_args[@]}" --full-cycle

@@ -2,7 +2,6 @@
 # covers: roles/web-app-nextcloud/tests/integration/python/fixtures/occ_container.sh
 from __future__ import annotations
 
-import hashlib
 import os
 import subprocess
 import tempfile
@@ -16,22 +15,25 @@ SCRIPT = ROLE / "files" / "shell" / "realign_admin_password.sh"
 CONTAINER = ROLE / "tests/integration/python/fixtures/occ_container.sh"
 NAME = "platformadmin"
 PASSWORD = "the-declared-password"
-MARK = hashlib.sha256(PASSWORD.encode()).hexdigest()
+MARK = f"salted {PASSWORD}"
 LOCAL = '{"user_id":"platformadmin","backend":"Database"}'
 DIRECTORY = '{"user_id":"platformadmin","backend":"LDAP"}'
 
 
 def _realign(
-    info: str, add_exit: int = 0
+    info: str, add_exit: int = 0, marker: str = "", unsalted: str = ""
 ) -> tuple[subprocess.CompletedProcess[str], list[str], str]:
     """Args:
         info: what ``occ user:info`` prints about the account; it fails when this
             is no JSON object.
         add_exit: the exit code of ``occ user:add``.
+        marker: the salted marker an earlier deploy left.
+        unsalted: the checksum a deploy of release 17 left.
 
     Returns:
         The finished script, the occ calls that change an account, each with the
-        password it received, and the marker the container holds afterwards.
+        password it received, and the salted and unsalted marker the container
+        holds afterwards, one after the other.
     """
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -39,7 +41,8 @@ def _realign(
         (root / "info").write_text(info, encoding="utf-8")
         (root / "add_exit").write_text(str(add_exit), encoding="utf-8")
         (root / "calls").touch()
-        (root / "marker").touch()
+        (root / "marker").write_text(marker, encoding="utf-8")
+        (root / "unsalted").write_text(unsalted, encoding="utf-8")
         done = subprocess.run(
             ["bash", str(SCRIPT), "nextcloud", "www-data", NAME, "occ"],
             input=PASSWORD,
@@ -52,8 +55,9 @@ def _realign(
             check=False,
         )
         calls = (root / "calls").read_text().splitlines()  # nocheck: cache-read tempdir
-        marker = (root / "marker").read_text()  # nocheck: cache-read tempdir
-    return done, calls, marker
+        left = (root / "marker").read_text()  # nocheck: cache-read tempdir
+        left += (root / "unsalted").read_text()  # nocheck: cache-read tempdir
+    return done, calls, left
 
 
 class TestRealignAdminPassword(unittest.TestCase):
@@ -98,6 +102,33 @@ class TestRealignAdminPassword(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn("[UNCHANGED]", done.stdout)
         self.assertEqual((calls, marker), ([], ""))
+
+    def test_a_password_that_is_already_set_stays(self) -> None:
+        done, calls, marker = _realign(LOCAL, marker=MARK)
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("[UNCHANGED]", done.stdout)
+        self.assertEqual((calls, marker), ([], MARK))
+
+    def test_the_checksum_of_release_17_becomes_a_salted_marker(self) -> None:
+        checksum = subprocess.run(
+            ["sha256sum"], input=PASSWORD, capture_output=True, text=True, check=True
+        ).stdout.split()[0]
+
+        done, calls, marker = _realign(LOCAL, unsalted=checksum)
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("[UNCHANGED]", done.stdout)
+        self.assertEqual((calls, marker), ([], MARK))
+
+    def test_a_changed_password_replaces_both_old_markers(self) -> None:
+        done, calls, marker = _realign(LOCAL, marker="salted old", unsalted="old")
+
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            calls, [f"user:resetpassword --password-from-env {NAME} with {PASSWORD}"]
+        )
+        self.assertEqual(marker, MARK)
 
 
 if __name__ == "__main__":

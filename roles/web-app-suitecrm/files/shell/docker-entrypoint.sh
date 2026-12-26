@@ -23,6 +23,10 @@ version_lt() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
 
+create_migration_table_with_three_byte_key() {
+  php bin/console dbal:run-sql -n "CREATE TABLE IF NOT EXISTS migration_versions (version VARCHAR(1024) NOT NULL, executed_at DATETIME DEFAULT NULL, execution_time INT DEFAULT NULL, PRIMARY KEY (version)) DEFAULT CHARACTER SET utf8mb3 COLLATE utf8mb3_unicode_ci ENGINE = InnoDB"
+}
+
 upgrade_tree() {
   log "Upgrading the SuiteCRM tree from $1 to ${APP_VERSION}..."
   rm -rf "$UPGRADE_DIR"
@@ -30,6 +34,7 @@ upgrade_tree() {
   (cd "$SEED_DIR" && zip -q -r -0 "${UPGRADE_DIR}/${UPGRADE_PACKAGE}.zip" .)
   php bin/console suitecrm:app:upgrade -n -t "$UPGRADE_PACKAGE"
   echo "installed" > "$INSTALL_FLAG"
+  create_migration_table_with_three_byte_key
   php bin/console suitecrm:app:upgrade-finalize -n -t "$UPGRADE_PACKAGE" -m keep
   rm -rf "$UPGRADE_DIR"
   find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name extensions -exec chown -R "$WEB_USER:$WEB_GROUP" {} +
