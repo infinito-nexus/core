@@ -5,8 +5,9 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from utils.cache.files import PROJECT_ROOT
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
-_VARS = Path(PROJECT_ROOT) / "roles" / "web-svc-legal" / "vars" / "main.yml"
+_VARS = Path(PROJECT_ROOT) / "roles" / "web-svc-legal" / ROLE_FILE_VARS_MAIN
 
 
 class TestLegalPageFiles(unittest.TestCase):
