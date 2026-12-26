@@ -2,7 +2,7 @@
 
 This charter is part of the Additional Use Grant in [LICENSE.md](../LICENSE.md). It decides whether a non-profit organisation or an educational institution may use this version of Infinito.Nexus Core free of charge. Each version of the Licensed Work is bound to the charter it ships with; a later change applies only to later versions.
 
-The rules judge conduct only, never belief, origin or identity. An organisation qualifies as long as none of them applies to it. A final decision in the rules below means a decision that can no longer be appealed, of a court or authority of a Member State of the European Union, of the Court of Justice of the European Union or of the European Court of Human Rights.
+The rules judge conduct only, never belief, origin or identity. An organisation qualifies as long as it meets all of them. A final decision in the rules below means a decision that can no longer be appealed, of a court or authority of a Member State of the European Union, of the Court of Justice of the European Union or of the European Court of Human Rights.
 
 ## Rules
 
