@@ -29,14 +29,13 @@ class TestPreflightFilters(unittest.TestCase):
             set(FilterModule().filters()),
             {
                 "preflight_disk_usage",
-                "preflight_network_containers",
                 "preflight_network_strangers",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
             },
         )
 
-    def test_own_containers_on_a_drifted_network_are_removed_without_complaint(self):
+    def test_own_containers_on_a_drifted_network_pass(self):
         probes = [
             {
                 "item": {"name": "wazuh", "owners": ["wazuh", "web-app-wazuh"]},
@@ -44,10 +43,6 @@ class TestPreflightFilters(unittest.TestCase):
             }
         ]
         self.assertEqual(PLUGIN.preflight_network_strangers(probes), [])
-        self.assertEqual(
-            PLUGIN.preflight_network_containers(probes),
-            ["wazuh-indexer", "wazuh-manager"],
-        )
 
     def test_a_foreign_container_on_a_drifted_network_is_named(self):
         probes = [
@@ -69,7 +64,6 @@ class TestPreflightFilters(unittest.TestCase):
 
     def test_no_drifted_network_lists_nothing(self):
         self.assertEqual(PLUGIN.preflight_network_strangers([]), [])
-        self.assertEqual(PLUGIN.preflight_network_containers([]), [])
 
     def test_an_unparsable_member_probe_is_a_filter_error(self):
         probes = [{"item": {"name": "wazuh", "owners": ["wazuh"]}, "stdout": "x"}]

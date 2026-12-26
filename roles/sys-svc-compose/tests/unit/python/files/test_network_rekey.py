@@ -33,10 +33,10 @@ class Docker:
     def __init__(self, members: dict[str, dict[str, Any]], refuse: str) -> None:
         """Args:
         members: container id -> its settings on the network ``stalwart``.
-        refuse: subcommand of ``container network`` that fails.
+        refuse: subcommand of ``container network`` that fails once.
         """
         self.members = dict(members)
-        self.network: str | None = "old"
+        self.network: str | None = "key=old"
         self.refuse = refuse
 
     def __call__(self, argv: list[str]) -> str:
@@ -46,16 +46,30 @@ class Docker:
             return json.dumps({"stalwart": self.members[argv[-1]], "other": {}})
         action = argv[2]
         if action == self.refuse:
+            self.refuse = ""
             raise RuntimeError(action)
+        if action == "inspect":
+            return json.dumps(
+                {
+                    "IPAM": {"Config": [{"Subnet": "192.168.9.0/24"}]},
+                    "Labels": {"key": "old"},
+                    "Options": {},
+                }
+            )
         if action == "disconnect":
-            del self.members[argv[-1]]
+            if self.members.pop(argv[-1], None) is None:
+                raise RuntimeError("not connected")
         elif action == "rm":
-            if self.members:
+            if self.members or self.network is None:
                 raise RuntimeError("network has active endpoints")
             self.network = None
         elif action == "create":
-            self.network = argv[4]
+            if self.network is not None:
+                raise RuntimeError("network exists")
+            self.network = argv[argv.index("--label") + 1]
         elif action == "connect":
+            if self.network is None:
+                raise RuntimeError("no such network")
             self.members[argv[-1]] = self._connected(argv[3:-2])
         else:
             raise AssertionError(argv)
@@ -95,15 +109,49 @@ class TestRekey(unittest.TestCase):
         docker.members["gone"] = {}
         with self.assertRaises(KeyError):
             self.m.rekey("stalwart", CREATE, docker)
-        self.assertEqual(docker.network, "old")
+        self.assertEqual(docker.network, "key=old")
         self.assertIn("mail", docker.members)
 
-    def test_a_failing_step_stops_the_deploy(self) -> None:
+    def test_a_failing_step_puts_the_old_network_back_and_a_rerun_heals(self) -> None:
+        members = {
+            "mail": _settings(["stalwart"], ""),
+            "resolver": _settings(None, "172.30.0.53"),
+        }
         for step in ("disconnect", "rm", "create", "connect"):
-            with self.subTest(step=step), self.assertRaises(RuntimeError):
-                self.m.rekey(
-                    "stalwart", CREATE, Docker({"mail": _settings(None, "")}, step)
-                )
+            with self.subTest(step=step):
+                docker = Docker(members, step)
+                with self.assertRaisesRegex(RuntimeError, f"^{step}$"):
+                    self.m.rekey("stalwart", CREATE, docker)
+                self.assertEqual(docker.network, "key=old")
+                self.assertEqual(docker.members, members)
+                self.m.rekey("stalwart", CREATE, docker)
+                self.assertEqual(docker.network, "key=stalwart")
+                self.assertEqual(docker.members, members)
+
+    def test_a_container_that_vanished_is_named_and_the_others_return(self) -> None:
+        docker = Docker({"mail": _settings(None, ""), "gone": _settings(None, "")}, "")
+
+        def run(argv: list[str]) -> str:
+            if argv[2] == "connect" and argv[-1] == "gone":
+                raise RuntimeError("no such container: gone")
+            return docker(argv)
+
+        with self.assertRaisesRegex(RuntimeError, "not put back: no such container"):
+            self.m.rekey("stalwart", CREATE, run)
+        self.assertEqual(docker.network, "key=old")
+        self.assertEqual(list(docker.members), ["mail"])
+
+    def test_an_old_network_that_cannot_return_is_named(self) -> None:
+        docker = Docker({}, "")
+
+        def run(argv: list[str]) -> str:
+            if argv[2] == "create":
+                raise RuntimeError("pool overlaps")
+            return docker(argv)
+
+        with self.assertRaisesRegex(RuntimeError, "not put back: pool overlaps"):
+            self.m.rekey("stalwart", CREATE, run)
+        self.assertIsNone(docker.network)
 
 
 if __name__ == "__main__":

@@ -44,17 +44,3 @@
     preflight_network_errors: >-
       {{ preflight_network_ownership.errors
          + (preflight_network_members.results | preflight_network_strangers) }}
-
-- name: "♻️ Remove the containers on each drifted own network; the deploy recreates them"
-  ansible.builtin.command:
-    argv: "{{ ['container', 'rm', '--force'] + preflight_network_containers }}"
-  vars:
-    preflight_network_containers: "{{ preflight_network_members.results | preflight_network_containers }}"
-  when: preflight_network_containers | length > 0
-  changed_when: true
-
-- name: "♻️ Remove each drifted own network; the deploy recreates it on its subnet"
-  ansible.builtin.command:
-    argv: "{{ ['container', 'network', 'rm'] + (preflight_network_ownership.recreatable | map(attribute='name') | list) }}"
-  when: preflight_network_ownership.recreatable | length > 0
-  changed_when: true

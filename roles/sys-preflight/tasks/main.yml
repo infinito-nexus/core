@@ -57,3 +57,10 @@
 - name: "🛫 Verify that the clearnet domains of the deploy resolve"
   ansible.builtin.include_tasks: domains.yml
   when: SYS_PREFLIGHT_CHECKS.domains.enabled | bool
+
+- name: "♻️ Re-address the own networks that drifted off their subnet"
+  ansible.builtin.include_tasks: readdress.yml
+  when:
+    - SYS_PREFLIGHT_CHECKS.networks.enabled | bool
+    - preflight_container_cli.stat.exists
+    - preflight_network_ownership.recreatable | length > 0

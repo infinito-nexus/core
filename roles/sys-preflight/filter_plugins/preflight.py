@@ -113,22 +113,10 @@ def preflight_network_strangers(probes: Sequence[Mapping[str, Any]]) -> list[str
     ]
 
 
-def preflight_network_containers(probes: Sequence[Mapping[str, Any]]) -> list[str]:
-    """The containers attached to the drifted networks, for their removal.
-
-    Args:
-        probes: as :func:`preflight_network_strangers` takes them.
-    """
-    return sorted(
-        {name for _, members in _network_members(probes) for name, _, _ in members}
-    )
-
-
 class FilterModule:
     def filters(self) -> dict[str, Any]:
         return {
             "preflight_disk_usage": preflight_disk_usage,
-            "preflight_network_containers": preflight_network_containers,
             "preflight_network_strangers": preflight_network_strangers,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
