@@ -20,10 +20,15 @@ case "$1" in
         case "$5" in
             *Mounts*) rows | awk -F'|' -v name="$6" '$1 == name { print $3 }' ;;
             *NetworkSettings*) echo "net " ;;
-            *ExitCode*) echo "running 0 healthy" ;;
+            *ExitCode*RestartCount*) echo "running 0 ${STUB_RESTARTS}" ;;
+            *RestartCount*) echo 0 ;;
+            *ExitCode*) echo "running 0 ${STUB_HEALTH}" ;;
             *State.Status*) echo exited ;;
             *) exit 64 ;;
         esac
+        ;;
+    events)
+        [[ -z "${STUB_DIE_EXITS}" ]] || tr ',' '\n' <<<"${STUB_DIE_EXITS}"
         ;;
     run)
         src="${4#*src=}"
