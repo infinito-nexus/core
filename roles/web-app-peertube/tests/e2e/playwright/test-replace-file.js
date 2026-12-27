@@ -1,41 +1,28 @@
 const crypto = require("node:crypto");
-const fs = require("node:fs");
-const path = require("node:path");
 const { test, expect } = require("@playwright/test");
 
-const { PEERTUBE_ROLE_USER, outsideRateLimit, passwordAccessToken } = require("./peertube-api");
+const {
+  PEERTUBE_ROLE_USER,
+  TRANSCODE_ONCE_MS,
+  VIDEO_STATE_PUBLISHED,
+  fixture,
+  passwordAccessToken,
+  signedInRequest,
+  uploadFilm,
+} = require("./peertube-api");
 const { resolveTimeout } = require("./timeouts");
 
-const VIDEO_STATE_PUBLISHED = 1;
-const VIDEO_PRIVACY_PUBLIC = 1;
 const FIRST = { name: "short.mp4", seconds: 5, height: 720 };
 const SECOND = { name: "shorter.mp4", seconds: 2, height: 240 };
 const SWITCH = { true: true, false: false };
 const BYTES_ABOVE_GENERAL_PROXY_LIMIT = 7 * 1024 * 1024;
-const REQUEST_MS = 60_000;
-const TRANSCODE_ONCE_MS = 180_000;
 const TRANSCODE_BOTH_FILES_MS = 600_000;
-
-const fixture = (name) => fs.readFileSync(path.join(__dirname, "fixtures", "video", name));
 
 function largeFixture(name) {
   const free = Buffer.alloc(BYTES_ABOVE_GENERAL_PROXY_LIMIT);
   free.writeUInt32BE(free.length, 0);
   free.write("free", 4, "latin1");
   return Buffer.concat([fixture(name), free]);
-}
-
-function signedInRequest(request, token, method, url, options) {
-  return outsideRateLimit(() =>
-    request.fetch(url, {
-      ...options,
-      method,
-      headers: { ...options.headers, Authorization: `Bearer ${token}` },
-      timeout: resolveTimeout(REQUEST_MS),
-    }),
-  ).catch((error) => {
-    throw new Error(`${method} ${new URL(url).pathname} got no answer: ${error.name}`);
-  });
 }
 
 async function createAccount(request, base, rootToken, username, domain) {
@@ -50,16 +37,8 @@ async function createAccount(request, base, rootToken, username, domain) {
 async function uploadVideo(request, base, token) {
   const me = await signedInRequest(request, token, "GET", `${base}/api/v1/users/me`, {});
   expect(me.status()).toBe(200);
-  const uploaded = await signedInRequest(request, token, "POST", `${base}/api/v1/videos/upload`, {
-    multipart: {
-      name: "infinito replace check",
-      channelId: String((await me.json()).videoChannels[0].id),
-      privacy: String(VIDEO_PRIVACY_PUBLIC),
-      videofile: { name: FIRST.name, mimeType: "video/mp4", buffer: fixture(FIRST.name) },
-    },
-  });
-  expect(uploaded.status(), `the upload answered ${await uploaded.text()}`).toBe(200);
-  return (await uploaded.json()).video;
+  const channelId = (await me.json()).videoChannels[0].id;
+  return uploadFilm(request, base, token, { channelId, name: "infinito replace check", file: FIRST.name });
 }
 
 async function publishedVideo(request, base, token, uuid, film) {

@@ -85,6 +85,7 @@ peertube:
     api_max_size: 6M
     video_file_max_size: 8G
     api_file_max_size: 4M
+  uploaders: []
   workers:
     transcoding_max: 8
   timeouts:

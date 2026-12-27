@@ -51,3 +51,6 @@
 
 - name: "🎨 PEERTUBE | Converge the corporate logos"
   include_tasks: 04_design.yml
+
+- name: "🎬 PEERTUBE | Converge the upload accounts"
+  include_tasks: 06_upload_accounts.yml

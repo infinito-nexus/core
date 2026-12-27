@@ -5,6 +5,11 @@
 # variant pinning every dynamic services.yml flag to true so the
 # matrix exercises the in-group_names branch of web-app-peertube.
 - services:
+    peertube:
+      uploaders:
+        - user: films
+          channel: platform_films
+          storage: 1G
     docs:
       enabled: false
       shared: false
@@ -40,6 +45,10 @@
       shared: true
 - services:
     peertube:
+      uploaders:
+        - user: films
+          channel: platform_films
+          storage: 1G
       video_file:
         update:
           enabled: false

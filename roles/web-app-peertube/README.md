@@ -32,6 +32,9 @@ This Docker Compose deployment sets up PeerTube with integrated support for esse
   `services.peertube.video_file.update.enabled` in [meta/services.yml](./meta/services.yml) lets everyone who manages a video replace its file while its address and number stay; it is `true` by default. An owner, an editor of the channel, a moderator or an administrator can therefore change what stands behind an address other people already shared; `false` in the inventory forbids it.
   The inventory wins over the same setting in PeerTube's administration.
 
+- **Upload accounts:**
+  `services.peertube.uploaders` in [meta/services.yml](./meta/services.yml) lists accounts for tools that upload films. It is empty by default. Such an account holds the role User, owns one channel and signs in with name and password over the API, with and without single sign-on. The section [Upload accounts](#upload-accounts) says how to declare one.
+
 - **Profile from the identity provider:**
   An account created through the OpenID Connect plugin takes its display name, email and interface language from the `name`, `email` and `locale` claims.
 
@@ -58,6 +61,32 @@ The native `root` account signs in with the **first 50 characters** of the platf
 The root password never enters the container environment. PeerTube's installer prints the initial root password to its log on first start, so `PT_INITIAL_ROOT_PASSWORD` stays unset: PeerTube logs a random password nobody uses, and [03_admin.yml](./tasks/03_admin.yml) replaces it right after through `npm run reset-password`, which reads the real password from stdin.
 
 See [Upgrade.md](./Upgrade.md) for guidance on upgrading your PeerTube deployment.
+
+### Upload accounts
+
+The inventory pins the password of a user without platform accounts and names the user, the channel and the storage limit in the list of the role:
+
+```yaml
+users:
+  films:
+    username: films
+    accounts: []
+    password: "{{ vault_films_password }}"
+applications:
+  web-app-peertube:
+    services:
+      peertube:
+        uploaders:
+          - user: films
+            channel: platform_films
+            storage: 20G
+```
+
+- `accounts: []` keeps the user out of Keycloak, the directory and the mail provider. The deploy stops and names the key when `accounts` holds an account of the platform, when no password is pinned or when PeerTube would refuse the password: it takes 8 to 50 characters and at most 72 bytes.
+- [06_upload_accounts.yml](./tasks/06_upload_accounts.yml) runs [upload_accounts.js](./files/javascript/upload_accounts.js) inside the PeerTube container. It gets every secret on stdin and uses the token the deploy already holds for `root`. It never signs in as an upload account: a changed password shows in the stored hash.
+- The program marks its accounts with `infinito-upload-account` in `"user"."pluginAuthExternalId"`, a column PeerTube reads only for plugin accounts. Only a marked account is changed or blocked. An unmarked account of the same name stops the deploy, unless it is a local User that owns the channel and already holds the pinned password, which is what an interrupted deploy leaves behind. So keep the entry until a deploy ran through: only then a later removal blocks the account. The mark also sets `lastLoginDate`, so the role group hook never links the account to the OIDC plugin.
+- An account that leaves the list is blocked and keeps its films. When it returns, it is unblocked. An account an administrator blocked by hand stays blocked and stops the deploy, and so does one whose role somebody changed by hand.
+- The deploy also stops when the list names another channel for an existing account, because PeerTube cannot rename a channel.
 
 ## Biber coverage
 
