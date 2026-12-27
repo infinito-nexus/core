@@ -86,7 +86,7 @@ class TestKubernetesStack(unittest.TestCase):
             if module_name == "kubernetes_image":
                 self.image_call = module_args
                 names = module_args["images"]
-                return {"images": {name: f"{name}-in-cluster" for name in names}}
+                return {"images": {name: f"images.example/{name}" for name in names}}
             sent.update(module_args)
             return {"changed": True}
 
@@ -338,7 +338,10 @@ networks:
         self.assertNotIn("imagePullSecrets", pod)
 
     def test_a_customer_gets_a_push_and_its_pods_the_access(self) -> None:
-        config = PASSWORD
+        foreign = {"auths": {"other.example": {"auth": "eTp6"}}}
+        config = json.dumps(
+            {"auths": {**json.loads(PASSWORD)["auths"], **foreign["auths"]}}
+        )
         sent, manifests = self.built(ACCESS, config)
         self.assertEqual("pushed", self.image_call["state"])
         self.assertEqual(ACCESS["docker_config"], self.image_call["docker_config"])
@@ -349,7 +352,8 @@ networks:
             if item.get("type") == "kubernetes.io/dockerconfigjson"
         ]
         self.assertEqual(
-            config, base64.b64decode(secret["data"][".dockerconfigjson"]).decode()
+            json.loads(PASSWORD),
+            json.loads(base64.b64decode(secret["data"][".dockerconfigjson"])),
         )
         self.assertLessEqual(
             sent["labels"].items(), secret["metadata"]["labels"].items()

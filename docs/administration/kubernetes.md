@@ -125,7 +125,7 @@ The inventory is a folder that says which app runs where. The [Deploy Guide](dep
              ...
    ```
 
-   Do the same with `registry_push` and `registry_pull` when your registry asks for a password. Each takes the content of a Docker `config.json`. The second one needs to read only.
+   Do the same with `registry_push` and `registry_pull` when your registry asks for a password. Each takes the content of a Docker `config.json`. The second one needs to read only. An app gets only the entry that opens its own images, and a file without such an entry is refused by name.
 
 4. Add the settings of your cluster to the same file, each at the start of a line:
 

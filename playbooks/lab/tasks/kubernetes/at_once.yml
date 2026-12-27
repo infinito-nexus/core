@@ -1,12 +1,12 @@
 ---
-- name: "📖 Read the step with which the pods of '{{ proof.role }}' wait for their network rules"
+- name: "📖 Read the step that waits for the network rules of '{{ proof.role }}'"
   ansible.builtin.command:
     argv: [kubectl, get, "deployment,daemonset", --namespace, "{{ proof.role }}", --output, "jsonpath={.items[0].spec.template.spec.initContainers[0]}"]
   register: proof_step
   changed_when: false
   failed_when: proof_step.rc != 0 or 'await-rules' not in proof_step.stdout
 
-- name: "⚡ Start pods that ask the API of the cluster at once, with the step and without it"
+- name: "⚡ Start pods that ask the API at once, with the step and without it"
   ansible.builtin.command:
     argv: [kubectl, create, --filename, "-"]
     stdin: "{{ hasty_pod | to_json }}"

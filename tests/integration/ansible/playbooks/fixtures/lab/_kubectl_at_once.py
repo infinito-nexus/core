@@ -32,7 +32,7 @@ elif asked[0] == "get":
     label = asked[asked.index("--selector") + 1].partition("=")[2]
     found = []
     for path in sorted(kept.iterdir()):
-        pod = json.loads(path.read_text())
+        pod = json.loads(path.read_text())  # nocheck: cache-read
         if pod["metadata"]["labels"]["proof"] != label:
             continue
         waits = bool(pod["spec"]["initContainers"])

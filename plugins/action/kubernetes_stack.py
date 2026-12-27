@@ -59,6 +59,7 @@ from utils.kubernetes.model import (
     WrittenFile,
 )
 from utils.kubernetes.policy import close_ports
+from utils.kubernetes.registry import logins_for
 from utils.kubernetes.render import render
 from utils.kubernetes.rights import role_rights
 from utils.kubernetes.storage import declared_volumes
@@ -186,8 +187,9 @@ class ActionModule(ActionBase):
         model = interpolate(model, {}, role)
         close_ports(role, model)
         images = self._import(model["services"], args, task_vars)
-        pull_config = read(access["pull_config"]) if access and images else b"{}"
-        has_password = bool(json.loads(pull_config).get("auths"))
+        logins = b""
+        if access and images:
+            logins = logins_for(role, images, read(access["pull_config"]))
         rendered = render(
             model,
             Context(
@@ -205,7 +207,7 @@ class ActionModule(ActionBase):
                 entry=REVERSE_PROXY_APPLICATION_ID,
                 closed_ranges=tuple(args["closed_ranges"]),
                 dns_rule=args["dns_rule"],
-                pull_secret=PULL_SECRET if has_password else "",
+                pull_secret=PULL_SECRET if logins else "",
                 rights=role_rights(
                     role, args["services"], model["services"], self._asker(task_vars)
                 ),
@@ -215,8 +217,8 @@ class ActionModule(ActionBase):
         if rendered.unused:
             named = "; ".join(f"{key}: {why}" for key, why in rendered.unused.items())
             self._display.warning(f"{role}: without effect in a cluster: {named}")
-        if has_password:
-            rendered.base.append(pull_secret(role, pull_config))
+        if logins:
+            rendered.base.append(pull_secret(role, logins))
         return json.dumps({"base": rendered.base, "waves": rendered.waves}), images
 
     def run(
