@@ -3,7 +3,9 @@ upstream fastcgi_backend {
 }
 
 server {
-  listen {{ MAGENTO_NGINX_PORT }};
+{% for target in query('bind_any', application_id, MAGENTO_NGINX_PORT, families=True) %}
+  listen {{ target }};
+{% endfor %}
 
   set $MAGE_ROOT {{ MAGENTO_ROOT }};
 
