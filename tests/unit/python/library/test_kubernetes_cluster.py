@@ -62,9 +62,13 @@ class Customer:
     def version_(self) -> dict[str, Any]:
         return {"serverVersion": {"gitVersion": self.version}}
 
-    def create(self, _arguments: list[str], data: str) -> Any:
+    def create(self, arguments: list[str], data: str) -> Any:
         item = json.loads(data)
         assert item["kind"] == "SelfSubjectRulesReview"
+        if not self.admin and "--validate=false" not in arguments:
+            raise _MOD.ClusterError(
+                "failed to check CRD: customresourcedefinitions is forbidden"
+            )
         rules = self._rules(item["spec"]["namespace"])
         return {"status": {"resourceRules": rules, "incomplete": False}}
 

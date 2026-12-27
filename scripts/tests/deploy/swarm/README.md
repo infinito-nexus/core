@@ -32,7 +32,7 @@ The backup drill, the drain and the steps 05 to 08 exist only for swarm.
 
 The run of `svc-ai-tika` then tries what this mode promises:
 
-- [`playbook-lab-kubernetes.yml`](../../../../playbook-lab-kubernetes.yml) applies OpenResty and Tika a second time, which may change nothing. It asks OpenResty on ports 80 and 443 of every server. It calls `exec`, `logs`, `inspect` and `restart` of the container wrapper for both, and expects that both namespaces refuse a pod with root.
+- [`playbook-lab-kubernetes.yml`](../../../../playbook-lab-kubernetes.yml) applies OpenResty and Tika a second time, which may change nothing. From the backup host, which is no part of the cluster, it asks OpenResty on ports 80 and 443 of every server. It calls `exec`, `logs`, `inspect` and `restart` of the container wrapper for both, and expects that both namespaces refuse a pod with root.
 - [`customer.py`](../../../../utils/tests/kubernetes/customer.py) follows the [guide for a customer's cluster](../../../../docs/administration/kubernetes.md) from the backup host, which is no part of the cluster. It takes away the version, the storage class, the network policies, the way in, a right and the level of Pod Security one after the other, and expects each time that the check names it. In the end it deploys Tika with the small account.
 - [`test_three_servers.py`](../../../../tests/integration/roles/sys-ctl-mtn-cert-renew/test_three_servers.py) renews the certificate of OpenResty on all servers while a client asks each of them all the time. It does so with every server on, with one server off, with a new pod that does not start and with a renewal that is killed halfway. It runs last, because it removes the namespace of OpenResty.
 

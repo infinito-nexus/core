@@ -20,6 +20,7 @@ ENV = {
     **parse_static_env(PROJECT_ROOT / "default.env"),
     "SWARM_NAME": "t",
     "INFINITO_SWARM_DB_TOPOLOGY": "ha",
+    "BACKUP_NODE": "t-backup",
 }
 
 
@@ -44,9 +45,13 @@ class TestJoinNodes(unittest.TestCase):
             matrix.join_nodes(devices, ENV)
             children = load_yaml_any(str(devices))["all"]["children"]
             self.assertEqual([], validate_kubernetes_topology(folder))
+            outside = load_yaml_any(str(devices.parent / matrix.OUTSIDE))
         self.assertEqual(app, children["web-app-x"])
         self.assertEqual(3, len(children["svc-k3s-server"]["hosts"]))
         members = children["svc-k3s-member"]["hosts"]
+        asking = outside["all"]["children"]["lab-outside"]["hosts"]
+        self.assertEqual(["t-backup"], list(asking))
+        self.assertNotIn("t-backup", members)
         self.assertEqual(
             ENV["INFINITO_SWARM_WRK1_IP"], members["t-swarm-wrk-01"]["k3s_node_ip"]
         )

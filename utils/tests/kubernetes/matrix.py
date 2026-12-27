@@ -40,6 +40,7 @@ PROVISION = (
 )
 PODS_PLAYBOOK = "playbook-lab-kubernetes.yml"
 PROOF_APP = "svc-ai-tika"
+OUTSIDE = Path("outside/devices.yml")
 
 
 def lab_variables(env: Mapping[str, str]) -> dict[str, Any]:
@@ -65,7 +66,8 @@ def join_nodes(devices: Path, env: Mapping[str, str]) -> None:
     """Put every node of the lab into the groups of the cluster.
 
     Args:
-        devices: the provisioned inventory, extended in place.
+        devices: the provisioned inventory, extended in place. The backup host is
+            no part of the cluster and gets its own inventory in a folder beside it.
         env: environment carrying the lab topology.
     """
     prefix = f"{env['SWARM_NAME']}-"
@@ -86,6 +88,10 @@ def join_nodes(devices: Path, env: Mapping[str, str]) -> None:
         "svc-k3s-server": {"hosts": {host: dict(DOCKER_VARS) for host in servers}},
     }
     dump_yaml(str(devices), inventory)
+    outside = devices.parent / OUTSIDE
+    outside.parent.mkdir(exist_ok=True)
+    hosts = {env["BACKUP_NODE"]: dict(DOCKER_VARS)}
+    dump_yaml(str(outside), {"all": {"children": {"lab-outside": {"hosts": hosts}}}})
 
 
 def provision(app_id: str, inv_dir: str, variants: dict[str, int]) -> int:
@@ -130,6 +136,8 @@ def try_pods(inv_dir: str) -> int:
             "ansible-playbook",
             "-i",
             f"{inv_dir}/devices.yml",
+            "-i",
+            f"{inv_dir}/{OUTSIDE}",
             "--vault-password-file",
             f"{inv_dir}/.password",
             PODS_PLAYBOOK,

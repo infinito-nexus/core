@@ -66,7 +66,7 @@ still_found() {
 	n=0
 	code=$NOT_CLOSED
 	while [ "$i" -lt "$ATTEMPTS" ]; do
-		if reach "$3" "$CLOSED_PORT"; then
+		if reach "$3" "$UNASKED_PORT"; then
 			n=0
 			code=$NOT_CLOSED
 		elif find_name "$1" "$2"; then

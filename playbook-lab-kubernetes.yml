@@ -55,6 +55,7 @@
         label: "{{ proof.role }}"
 
     - name: "🚪 Ask the proxy on port 80 of every server"
+      delegate_to: "{{ groups['lab-outside'][0] }}"
       uri_retry:
         url: "http://{{ hostvars[item].k3s_node_ip }}:80/"
         status_code: 404
@@ -62,10 +63,13 @@
         use_proxy: false
         timeout: "{{ lookup('timeout', 10) | int }}"
       register: proof_http
-      failed_when: "'This service is not provided' not in (proof_http.content | default(''))"
+      failed_when: >-
+        proof_http.status != 404
+        or 'This service is not provided' not in proof_http.content
       loop: "{{ groups['svc-k3s-server'] }}"
 
     - name: "🔒 Ask it on port 443, where the default server names no host and says so"
+      delegate_to: "{{ groups['lab-outside'][0] }}"
       ansible.builtin.command:
         argv: [openssl, s_client, -connect, "{{ hostvars[item].k3s_node_ip }}:443", -servername, "{{ DOMAIN_TEST }}"]
         stdin: ""

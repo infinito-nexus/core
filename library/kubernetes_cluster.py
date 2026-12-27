@@ -116,7 +116,10 @@ class Account:
 
     def review(self, kind, spec):
         document = {"apiVersion": "authorization.k8s.io/v1", "kind": kind, "spec": spec}
-        text = self.run(["create", "-o", "json", "-f", "-"], json.dumps(document))
+        text = self.run(
+            ["create", "--validate=false", "-o", "json", "-f", "-"],
+            json.dumps(document),
+        )
         return json.loads(text)["status"]
 
     def allowed(self, namespace, group, resource, verb):

@@ -110,8 +110,8 @@ class TestProbeProgram(unittest.TestCase):
         asked = ("still_found", NAME, RESOLVER, SERVER)
         self.assertEqual(UNREACHED, self._run(*asked))
         self.assertEqual(0, self._run(*asked, state=(FINDS,)))
-        closed = opened(CLOSED_PORT)
-        self.assertEqual(NOT_CLOSED, self._run(*asked, state=closed))
+        reached = opened(UNASKED_PORT)
+        self.assertEqual(NOT_CLOSED, self._run(*asked, state=reached))
 
 
 if __name__ == "__main__":
