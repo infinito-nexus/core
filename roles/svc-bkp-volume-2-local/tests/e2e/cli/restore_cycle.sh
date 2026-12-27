@@ -322,7 +322,8 @@ for name in "${!NETWORKS[@]}"; do
     done
 done
 
-DEADLINE=$(( $(date +%s) + BKP_TEST_HEALTH_TIMEOUT ))
+STARTED="$(date +%s)"
+DEADLINE=$(( STARTED + BKP_TEST_HEALTH_TIMEOUT ))
 NOHC_NAMES=()
 NOHC_RESTARTS=()
 for name in "${RUNNING[@]}"; do
@@ -361,6 +362,13 @@ if (( ${#NOHC_NAMES[@]} > 0 )); then
         read -r status exit_code restarts <<<"${state}"
         if [[ "${status}" == "exited" ]] && [[ "${exit_code}" == "0" ]]; then
             continue
+        fi
+        if [[ "${status}" == "running" ]] && (( restarts == NOHC_RESTARTS[idx] + 1 )); then
+            last_exit="$(container events --since "${STARTED}" --until "$(( $(date +%s) + 1 ))" --filter event=die --filter "container=${name}" --format '{{.Actor.Attributes.exitCode}}' | tail -n 1)"
+            if [[ "${last_exit}" == "0" ]]; then
+                echo "OK: ${name} finished with exit 0 and was started again"
+                continue
+            fi
         fi
         if [[ "${status}" != "running" ]] || [[ "${restarts}" != "${NOHC_RESTARTS[idx]}" ]]; then
             echo "FAIL: ${name} is crash-looping (status ${status}, restarts ${NOHC_RESTARTS[idx]} -> ${restarts})"
