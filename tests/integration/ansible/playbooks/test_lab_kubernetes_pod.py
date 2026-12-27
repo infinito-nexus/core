@@ -11,6 +11,7 @@ import unittest
 from ._lab import PLAYBOOK, play
 
 GOOD = {
+    "STAND_IN_COPIES": "1",
     "STAND_IN_USER": "65534",
     "STAND_IN_INPUT": "yes",
     "STAND_IN_RUNNING": "true",
@@ -35,9 +36,15 @@ class TestPods(unittest.TestCase):
         code, said = self.play()
         self.assertEqual(0, code, said)
 
+    def test_a_role_with_a_pod_on_every_server_passes(self) -> None:
+        code, said = self.play(STAND_IN_COPIES="4", STAND_IN_USER="65534 65534")
+        self.assertEqual(0, code, said)
+
     def test_a_pod_that_breaks_one_rule_fails_at_the_task_for_it(self) -> None:
         for task, changes in (
             ("Ask the container for its user", {"STAND_IN_USER": "0"}),
+            ("Ask the container for its user", {"STAND_IN_USER": "65534 0"}),
+            ("Ask the container for its user", {"STAND_IN_USER": ""}),
             ("Hand a command an input", {"STAND_IN_INPUT": ""}),
             ("Hand a command a variable", {"STAND_IN_VARIABLE": "OTHER=second"}),
             ("Read the last lines of its log", {"STAND_IN_LOGS": "1"}),

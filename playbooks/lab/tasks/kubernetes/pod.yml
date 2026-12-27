@@ -4,23 +4,22 @@
     argv: [container, exec, "{{ proof.role }}/{{ proof.service }}", id, -u]
   register: proof_user
   changed_when: false
-  failed_when: proof_user.rc != 0 or proof_user.stdout | trim == '0'
+  failed_when: proof_user.rc != 0 or proof_user.stdout_lines | length == 0 or '0' in proof_user.stdout_lines
 
 - name: "⌨️ Hand a command an input"
   ansible.builtin.command:
     argv: [container, exec, -i, "{{ proof.role }}/{{ proof.service }}", cat]
     stdin: "first"
-    stdin_add_newline: false
   register: proof_input
   changed_when: false
-  failed_when: proof_input.rc != 0 or proof_input.stdout != 'first'
+  failed_when: proof_input.rc != 0 or proof_input.stdout_lines | unique != ['first']
 
 - name: "⌨️ Hand a command a variable"
   ansible.builtin.command:
     argv: [container, exec, -e, PROOF=second, "{{ proof.role }}/{{ proof.service }}", printenv, PROOF]
   register: proof_variable
   changed_when: false
-  failed_when: proof_variable.rc != 0 or proof_variable.stdout != 'second'
+  failed_when: proof_variable.rc != 0 or proof_variable.stdout_lines | unique != ['second']
 
 - name: "📜 Read the last lines of its log"
   ansible.builtin.command:

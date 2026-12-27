@@ -33,21 +33,21 @@
     - name: "🚿 Flush the handlers of the proxy"
       ansible.builtin.meta: flush_handlers
   tasks:
-    - name: "🔁 Try whether a second run of '{{ proof.role }}' changes anything"
+    - name: "🔁 Try whether a second run changes anything"
       ansible.builtin.include_tasks: playbooks/lab/tasks/kubernetes/twice.yml
       loop: "{{ KUBERNETES_PROOFS }}"
       loop_control:
         loop_var: proof
         label: "{{ proof.role }}"
 
-    - name: "🧪 Try the pods of '{{ proof.role }}'"
+    - name: "🧪 Try the pods of the proxy and the app"
       ansible.builtin.include_tasks: playbooks/lab/tasks/kubernetes/pod.yml
       loop: "{{ KUBERNETES_PROOFS }}"
       loop_control:
         loop_var: proof
         label: "{{ proof.role }}"
 
-    - name: "⚡ Try whether a pod of '{{ proof.role }}' that connects at once gets out"
+    - name: "⚡ Try whether a pod that connects at once gets out"
       ansible.builtin.include_tasks: playbooks/lab/tasks/kubernetes/at_once.yml
       loop: "{{ KUBERNETES_PROOFS }}"
       loop_control:
