@@ -20,6 +20,7 @@ COMPAT_CHECKOUT_FIXUPS=(
 	baseline-single-pass
 	baseline-bridge-mtu
 	baseline-collections-from-git
+	baseline-instagram-bridge
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
@@ -67,6 +68,11 @@ COMPAT_RUNNER_IMAGE="roles/web-app-matrix/files/flavor/ansible/runner/Dockerfile
 COMPAT_COLLECTIONS_INSTALL='^RUN ansible-galaxy collection install [^-]'
 COMPAT_COLLECTIONS_DEPENDENCY="community.library_inventory_filtering_v1"
 COMPAT_COLLECTIONS_PINS="requirements/requirements.git.yml"
+
+COMPAT_BRIDGE_VARS="roles/web-app-matrix/templates/flavor/ansible/vars.yml.j2"
+COMPAT_BRIDGE_LOOP='{% for bridge_addon in MATRIX_BRIDGE_ADDONS %}'
+COMPAT_BRIDGE_VERSION="matrix_bridge_mautrix_meta_instagram_version:"
+COMPAT_BRIDGE_PIN="roles/web-app-matrix/meta/addons/mautrix-meta.yml"
 
 COMPAT_TEST_GATES=(
 	"tasks/stages/02_server.yml:test-e2e-playwright"
@@ -249,6 +255,23 @@ compat_baseline_collections_from_git() {
 		{ print }
 		END { exit missing || !(dependency in git) ? 1 : 0 }
 	' "${pins}"
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_instagram_bridge() {
+	local file="${1%/}/${COMPAT_BRIDGE_VARS}" pin version
+	if [[ ! -f "${file}" ]] || ! grep -qF "${COMPAT_BRIDGE_LOOP}" "${file}" || grep -qF "${COMPAT_BRIDGE_VERSION}" "${file}"; then
+		echo "[compat] baseline-instagram-bridge: ${COMPAT_BRIDGE_VARS} is gone, has no bridge addon or sets ${COMPAT_BRIDGE_VERSION%:} itself" >&2
+		return 0
+	fi
+	pin="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/${COMPAT_BRIDGE_PIN}"
+	version="$(awk '$1 == "version:" { print $2 }' "${pin}")"
+	_compat_rewrite "${file}" "no version in ${pin} or no single ${COMPAT_BRIDGE_LOOP} in ${file}" \
+		-v anchor="${COMPAT_BRIDGE_LOOP}" -v key="${COMPAT_BRIDGE_VERSION}" -v version="${version}" '
+		$0 == anchor { print key " \"" version "\""; done++ }
+		{ print }
+		END { exit done == 1 && version != "" ? 0 : 1 }
+	'
 }
 
 # Param: $1 name of the fixup array to run, COMPAT_FIXUPS or COMPAT_CHECKOUT_FIXUPS

@@ -4,6 +4,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from difflib import ndiff
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -30,6 +31,9 @@ RUNNER = Path("roles/web-app-matrix/files/flavor/ansible/runner/Dockerfile")
 REQUIREMENTS = PROJECT_ROOT / "requirements" / "requirements.git.yml"
 RELEASES = (BASELINE_FLOOR, "v17.0.0")
 FILTERING = "community.library_inventory_filtering_v1"
+BRIDGE_VARS = Path("roles/web-app-matrix/templates/flavor/ansible/vars.yml.j2")
+BRIDGE_PIN = Path("roles/web-app-matrix/meta/addons/mautrix-meta.yml")
+BRIDGE_VERSION = "matrix_bridge_mautrix_meta_instagram_version"
 
 
 def _services(root: Path, role: str) -> Path:
@@ -84,21 +88,22 @@ def _pins(texts: dict[str, str]) -> dict[str, str]:
 
 
 def _fixup(
-    raw: str, text: str, compat: Path
+    raw: str, relative: Path, text: str, compat: Path
 ) -> tuple[subprocess.CompletedProcess[str], str]:
     """Args:
         raw: the scratch directory the baseline checkout lands in.
-        text: the runner image of the baseline.
+        relative: the file of the baseline, relative to its root.
+        text: what that file holds.
         compat: the compat.sh to run.
 
     Returns:
-        the finished checkout fixups and the runner image after them.
+        the finished checkout fixups and the file after them.
     """
     root = Path(raw) / "checkout"
     root.mkdir()
     stages_here(root)
-    image = placed(root, RUNNER, text)
-    return checkout_fixups(root, compat), reread(image)
+    target = placed(root, relative, text)
+    return checkout_fixups(root, compat), reread(target)
 
 
 def _requested(image: str) -> list[str]:
@@ -173,18 +178,26 @@ class TestBaselinePinsFixed(unittest.TestCase):
         self.assertEqual(after, before)
 
 
-class TestBaselineCollectionsFromGit(unittest.TestCase):
-    def _release(self, ref: str) -> str:
-        text = _released(ref, RUNNER)
-        if text is None:
-            self.skipTest(f"{ref} is not fetched")
-        return text
+def _release(ref: str, path: Path) -> str:
+    """Args:
+        ref: the release tag to read from.
+        path: the file to read, relative to the repository root.
 
+    Returns:
+        the file at that release; the test is skipped without the tag.
+    """
+    text = _released(ref, path)
+    if text is None:
+        raise unittest.SkipTest(f"{ref} is not fetched")
+    return text
+
+
+class TestBaselineCollectionsFromGit(unittest.TestCase):
     def test_every_release_fetches_its_collections_from_git(self) -> None:
         for ref in RELEASES:
             with self.subTest(ref=ref), tempfile.TemporaryDirectory() as raw:
-                before = self._release(ref)
-                result, after = _fixup(raw, before, COMPAT)
+                before = _release(ref, RUNNER)
+                result, after = _fixup(raw, RUNNER, before, COMPAT)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 names = [*_requested(before), FILTERING]
                 self.assertEqual(set(_requested(after)), _from_git(names))
@@ -193,14 +206,14 @@ class TestBaselineCollectionsFromGit(unittest.TestCase):
     def test_a_baseline_that_installs_from_a_file_stays_as_released(self) -> None:
         here = read_text(str(PROJECT_ROOT / RUNNER))
         with tempfile.TemporaryDirectory() as raw:
-            result, after = _fixup(raw, here, COMPAT)
+            result, after = _fixup(raw, RUNNER, here, COMPAT)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(after, here)
 
     def test_a_collection_without_a_git_source_fails_the_fixup_loudly(self) -> None:
         unknown = "RUN ansible-galaxy collection install \\\n      acme.unknown\n"
         with tempfile.TemporaryDirectory() as raw:
-            result, after = _fixup(raw, unknown, COMPAT)
+            result, after = _fixup(raw, RUNNER, unknown, COMPAT)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("has no git source", result.stderr)
         self.assertEqual(after, unknown)
@@ -209,12 +222,64 @@ class TestBaselineCollectionsFromGit(unittest.TestCase):
         source = read_text(str(COMPAT))
         dropped = source.replace("\tbaseline-collections-from-git\n", "")
         self.assertNotEqual(dropped, source)
-        before = self._release(BASELINE_FLOOR)
+        before = _release(BASELINE_FLOOR, RUNNER)
         with tempfile.TemporaryDirectory() as raw:
             _empty, compat = patched_compat(raw, dropped)
-            result, after = _fixup(raw, before, compat)
+            result, after = _fixup(raw, RUNNER, before, compat)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertFalse([name for name in _requested(after) if "git+" in name])
+
+
+class TestBaselineInstagramBridge(unittest.TestCase):
+    def _added(self, compat: Path, raw: str) -> list[str]:
+        """Args:
+            compat: the compat.sh to run.
+            raw: the scratch directory the baseline checkout lands in.
+
+        Returns:
+            the lines the fixups add to the playbook variables of v17.0.0.
+        """
+        before = _release("v17.0.0", BRIDGE_VARS)
+        result, after = _fixup(raw, BRIDGE_VARS, before, compat)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        changes = list(ndiff(before.splitlines(), after.splitlines()))
+        self.assertFalse([line for line in changes if line.startswith("- ")])
+        return [line[2:] for line in changes if line.startswith("+ ")]
+
+    def test_the_release_pulls_the_bridge_this_tree_pulls(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            (added,) = self._added(COMPAT, raw)
+        pinned = load_yaml(str(PROJECT_ROOT / BRIDGE_PIN))["version"]
+        self.assertEqual(load_yaml_str(added), {BRIDGE_VERSION: pinned})
+
+    def test_a_baseline_without_the_gap_stays_as_released(self) -> None:
+        here = read_text(str(PROJECT_ROOT / BRIDGE_VARS))
+        for before in (here, _release(BASELINE_FLOOR, BRIDGE_VARS)):
+            with self.subTest(), tempfile.TemporaryDirectory() as raw:
+                result, after = _fixup(raw, BRIDGE_VARS, before, COMPAT)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(after, before)
+
+    def test_a_bridge_without_a_version_fails_the_fixup_loudly(self) -> None:
+        before = _release("v17.0.0", BRIDGE_VARS)
+        with tempfile.TemporaryDirectory() as raw:
+            tree = Path(raw) / "tree"
+            placed(tree, BRIDGE_PIN, "enabled: false\n")
+            compat = placed(
+                tree, COMPAT.relative_to(PROJECT_ROOT), read_text(str(COMPAT))
+            )
+            result, after = _fixup(raw, BRIDGE_VARS, before, compat)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no version in", result.stderr)
+        self.assertEqual(after, before)
+
+    def test_negative_control_without_the_fixup_no_version_is_set(self) -> None:
+        source = read_text(str(COMPAT))
+        dropped = source.replace("\tbaseline-instagram-bridge\n", "")
+        self.assertNotEqual(dropped, source)
+        with tempfile.TemporaryDirectory() as raw:
+            _empty, compat = patched_compat(raw, dropped)
+            self.assertEqual(self._added(compat, raw), [])
 
 
 if __name__ == "__main__":
