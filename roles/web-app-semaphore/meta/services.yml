@@ -114,6 +114,7 @@ semaphore:
         enabled: "{{ lookup('login_method', 'web-app-semaphore', '2fa') }}"
         enforced: true
   workspaces:
+    core_floor: "18.0.0"
     private_targets: []
     invite_client_id: ""
     suites:

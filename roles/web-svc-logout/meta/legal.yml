@@ -6,11 +6,7 @@ processing:
     recipients: []
     evidence: https://github.com/kevinveenbirkenbach/universal-logout/blob/v1.6.0/app.py
 storage: []
-external_hosts:
-  - host: cdn.jsdelivr.net
-    purpose: operation
-    country: PL
-    evidence: https://github.com/kevinveenbirkenbach/universal-logout/blob/v1.6.0/templates/conductor.html.j2
+external_hosts: []
 ai:
   interaction: false
   synthetic: false

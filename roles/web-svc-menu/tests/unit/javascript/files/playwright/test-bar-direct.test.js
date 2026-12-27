@@ -33,7 +33,7 @@ function fakeContext(barHosts, landings = {}) {
       },
       url: () => shown,
       waitForLoadState: async () => undefined,
-      barHosts,
+      locator: () => ({ hosts: barHosts }),
     };
   };
   return { newPage, opened };
@@ -41,36 +41,103 @@ function fakeContext(barHosts, landings = {}) {
 
 /**
  * Args:
- *   off: the entries of MENU_OFF_ROLES_JSON.
- *   targets: the entries of MENU_TARGET_ROLES_JSON.
+ *   title: a part of the title of the test to return.
+ *   lists: the role lists by their env key; a missing one is empty.
+ *   expect: the assertion stand-in of the specs.
+ *   dashboardUrl: the dashboard address of the pass.
  *
  * Returns:
- *   The body of the test that covers the roles with the bar switched off.
+ *   The body of that test of test-bar-direct.js.
  */
-function offRolesTest(off, targets = []) {
+function specBody(title, lists, expect, dashboardUrl = "") {
   const bodies = [];
-  const define = (title, body) => bodies.push({ title, body });
+  const define = (name, body) => bodies.push({ name, body });
   define.skip = () => undefined;
-  const expect = (found) => ({ toHaveCount: async (count) => assert.equal(found, count) });
-  const lists = { MENU_OFF_ROLES_JSON: off, MENU_TARGET_ROLES_JSON: targets, MENU_FRAME_ROLES_JSON: [] };
+  const playwright = { test: define, expect };
+  const personas = {
+    decodeDotenvJsonList: (value, name) => lists[name] ?? [],
+    decodeDotenvQuotedValue: () => dashboardUrl,
+    gotoOnion: (page, url) => page.goto(url),
+  };
   const helpers = loadInternals(
     path.join(SPECS, "_bar.js"),
-    ["env", "shownTarget"],
-    { "./personas": { decodeDotenvJsonList: (value, name) => lists[name], decodeDotenvQuotedValue: () => "" } },
+    ["FOLD_KEY", "HOST", "bar", "env", "openTarget", "shownTarget"],
+    { "@playwright/test": playwright, "./personas": personas },
     { URL },
   );
   const { register } = loadInternals(
     path.join(SPECS, "test-bar-direct.js"),
     ["register"],
-    {
-      "@playwright/test": { test: define, expect },
-      "./personas": { gotoOnion: (page, url) => page.goto(url) },
-      "./_bar": { ...helpers, bar: (page) => page.barHosts },
-    },
-    {},
+    { "@playwright/test": playwright, "./personas": personas, "./_bar": helpers },
+    { URL },
   );
   register();
-  return bodies.find(({ title }) => title.includes("services.menu off")).body;
+  return bodies.find(({ name }) => name.includes(title)).body;
+}
+
+/**
+ * Args:
+ *   off: the entries of MENU_OFF_ROLES_JSON.
+ *   targets: the entries of MENU_TARGET_ROLES_JSON.
+ *   landings: the entries of MENU_LANDING_ROLES_JSON.
+ *
+ * Returns:
+ *   The body of the test that covers the roles with the bar switched off.
+ */
+function offRolesTest(off, targets = [], landings = []) {
+  const expect = (found) => ({ toHaveCount: async (count) => assert.equal(found.hosts, count) });
+  return specBody(
+    "services.menu off",
+    { MENU_OFF_ROLES_JSON: off, MENU_TARGET_ROLES_JSON: targets, MENU_LANDING_ROLES_JSON: landings },
+    expect,
+  );
+}
+
+/**
+ * Args:
+ *   folded: whether the sign-in page starts with the bar folded.
+ *   home: the address its home entry leads to.
+ *
+ * Returns:
+ *   The run of the open-bar test on an onion role whose guest lands on the sign-in in clearnet.
+ */
+function openBarOnSignIn({ folded, home }) {
+  let open = !folded;
+  const page = {
+    addInitScript: async () => undefined,
+    goto: async () => ({ status: () => 200, headers: () => ({ "content-type": "text/html" }) }),
+    url: () => `${SIGN_IN_CONSOLE}realms/main/login`,
+    evaluate: async () => undefined,
+    locator: (selector) => ({
+      selector,
+      click: async () => {
+        open = true;
+      },
+      evaluate: async () => 40,
+    }),
+  };
+  const visible = (selector) => (selector.endsWith(".tab") ? !open : open);
+  const attributes = { "aria-label": "Platform", href: home };
+  const expect = (found, message) => ({
+    toBe: (value) => assert.equal(found, value, message),
+    toBeAttached: async () => undefined,
+    toBeGreaterThan: (value) => assert.ok(found > value, message),
+    toBeVisible: async () => assert.ok(visible(found.selector), message),
+    toHaveAttribute: async (name, pattern) => assert.ok(pattern.test(attributes[name]), message),
+    toHaveCount: async () => undefined,
+  });
+  const body = specBody(
+    "opened directly shows the bar",
+    {
+      MENU_TARGET_ROLES_JSON: [{ id: "web-app-prometheus", url: "http://prometheus.example.onion", folded: false }],
+      MENU_LANDING_ROLES_JSON: [
+        { id: "web-app-keycloak", url: SIGN_IN_CONSOLE, folded: true, dashboard: "https://dashboard.example.org/" },
+      ],
+    },
+    expect,
+    "http://dashboard.example.onion/",
+  );
+  return body({ context: { newPage: async () => page } });
 }
 
 const OFF = [
@@ -102,4 +169,20 @@ test("a bar on the own page of that role is a failure although the sign-in has o
 
 test("a bar on a sign-in that switched it off as well is a failure", async () => {
   await assert.rejects(offRolesTest(CLOUD_OFF)({ context: fakeContext(1, SENT_TO_SIGN_IN) }), assert.AssertionError);
+});
+
+test("the bar of a sign-in in another network does not count for the role that sent the guest there", async () => {
+  await offRolesTest(CLOUD_OFF, [], SIGN_IN_WITH_BAR)({ context: fakeContext(1, SENT_TO_SIGN_IN) });
+});
+
+test("the bar of a sign-in in another network starts folded and leads to the dashboard there", async () => {
+  await openBarOnSignIn({ folded: true, home: "https://dashboard.example.org/" });
+});
+
+test("an open bar on a sign-in that starts folded is a failure", async () => {
+  await assert.rejects(openBarOnSignIn({ folded: false, home: "https://dashboard.example.org/" }), /starts folded/);
+});
+
+test("a home entry of that sign-in that leads to the dashboard of the first network is a failure", async () => {
+  await assert.rejects(openBarOnSignIn({ folded: true, home: "http://dashboard.example.onion/" }), /home entry/);
 });

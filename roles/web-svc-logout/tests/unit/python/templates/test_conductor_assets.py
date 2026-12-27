@@ -14,11 +14,12 @@ from jinja2 import (
     select_autoescape,
 )
 
+from plugins.filter.mirror_filters import external_asset_origins
 from plugins.lookup import asset as asset_mod
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.networks.instances import labelled
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_META_CSP, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -128,6 +129,17 @@ class TestConductorAssets(unittest.TestCase):
         self.assertTrue(base.startswith(f"{CDN}/npm/bootstrap@"), base)
         self.assertIn(f'href="{base}dist/css/bootstrap.min.css"', body)
         self.assertIn(f'src="{base}dist/js/bootstrap.bundle.min.js"', body)
+
+    def test_the_mirror_of_the_onion_page_takes_no_host_of_the_conductor(self) -> None:
+        csp = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_CSP)))
+        mirrored = external_asset_origins({APP: {"csp": csp}}, APP)
+        body = upstream_conductor()
+        self.assertEqual(
+            [],
+            [host for host in mirrored if f"https://{host}/" in body],
+            "the onion page sends each such host to the mirror before sub_filter "
+            "can name the internal CDN",
+        )
 
 
 if __name__ == "__main__":

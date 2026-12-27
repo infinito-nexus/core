@@ -44,6 +44,7 @@ bigbluebutton:
   bond: 1
   enabled: true
   shared: true
+  former_subdomain: bbb.talk
   repository: https://github.com/bigbluebutton/docker.git
   ref: v3.0.39
   ref_kind: branch

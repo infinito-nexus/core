@@ -32,5 +32,5 @@ ai:
 publishes_user_content: false
 native_entry:
   route: selector
-  selector: "#footer"
-  reason: "Element read in https://raw.githubusercontent.com/espocrm/espocrm/10.1.9/client/res/templates/site/master.tpl"
+  selector: "body > footer > p"
+  reason: "Footer line of every page, the sign-in page included, read in https://raw.githubusercontent.com/espocrm/espocrm/10.1.9/client/res/templates/site/footer.tpl"

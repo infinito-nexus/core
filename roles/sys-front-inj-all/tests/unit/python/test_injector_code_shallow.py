@@ -76,6 +76,8 @@ def _config(variables, application_id, key, *default):
         return default[0]
     if key == "services.menu.folded":
         return variables["_folded"]
+    if key in ("services.menu.tab_offset", "services.menu.tab_docked"):
+        return default[0]
     if (application_id, key) != ("svc-net-tor", "services.tor.node"):
         raise AssertionError(f"unexpected config key: {application_id!r} {key!r}")
     return variables["_tor_node"]

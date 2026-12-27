@@ -56,5 +56,9 @@ ai:
   service: litellm
 publishes_user_content: true
 native_entry:
-  route: setting
-  reason: "Site settings tos_url and privacy_policy_url, read in https://raw.githubusercontent.com/discourse/discourse/main/config/site_settings.yml"
+  route: redirect
+  paths:
+    imprint: /tos
+    privacy: /privacy
+  page: /about
+  reason: "The role points the site settings tos_url and privacy_policy_url at these paths, read in https://github.com/discourse/discourse/blob/v2026.12.0/config/site_settings.yml; Discourse then links them on its about page, read in https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/templates/about.gjs, and a setting holds one address for every network, while the proxy answers each path in the visitor's own"

@@ -122,7 +122,7 @@ menu:
   bond: 1
   enabled: "{{ 'web-svc-menu' in group_names }}"
   shared: "{{ 'web-svc-menu' in group_names }}"
-  folded: false
+  folded: true
 # nocheck: dynamic-flag
 recaptcha:
   enabled: "{{ RECAPTCHA_ENABLED | bool }}"

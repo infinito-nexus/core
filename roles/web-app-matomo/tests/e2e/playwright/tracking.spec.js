@@ -168,11 +168,14 @@ for (const target of matomoTargetRoles) {
       await gotoOnion(page, targetUrl, { waitUntil: "domcontentloaded" });
     }
 
-    const html = await page.content();
-    expect(
-      html,
-      `Expected matomo tracker '_paq' marker in ${target.id} HTML body`
-    ).toContain("_paq");
+    let html;
+    await expect(async () => {
+      html = await page.content();
+      expect(
+        html,
+        `Expected matomo tracker '_paq' marker in ${target.id} HTML body`
+      ).toContain("_paq");
+    }).toPass({ timeout: resolveTimeout(30_000) });
 
     expect(
       html,

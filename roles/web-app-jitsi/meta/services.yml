@@ -62,6 +62,7 @@ jitsi:
   bond: 1
   enabled: true
   shared: true
+  former_subdomain: meet
   healthcheck:
     flavor: tcp
   modes:

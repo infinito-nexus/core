@@ -40,7 +40,7 @@
 
 .tab {
   right: 12px;
-  bottom: 0;
+  bottom: var(--menu-tab-offset, 0);
   display: flex;
   gap: 6px;
   align-items: center;
@@ -50,6 +50,15 @@
   border: 1px solid var(--menu-border);
   border-bottom: 0;
   border-radius: 6px 6px 0 0;
+}
+
+:host([data-tab="docked"]) {
+  display: block;
+}
+
+:host([data-tab="docked"]) .tab {
+  position: static;
+  margin: 0 12px 0 auto;
 }
 
 .logo {

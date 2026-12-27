@@ -32,9 +32,10 @@ function register() {
       }
       if (env.dashboardUrl) {
         const home = page.locator(`${HOST} .wide .entry-home a`);
+        const dashboardUrl = (landed.dashboard ?? env.dashboardUrl).replace(/\/+$/, "");
         await expect(home, `${target.id}: the home entry leads to the dashboard`).toHaveAttribute(
           "href",
-          new RegExp(`^${env.dashboardUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+          new RegExp(`^${dashboardUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
         );
       }
       if (env.legal) {

@@ -9,7 +9,7 @@ on:
         type: string
         default: ""
       index:
-        description: "Chunk index this call deploys; chunks run serially, one block per index."
+        description: "Chunk index this call deploys, one block per index."
         required: true
         type: string
       chunk_gate:

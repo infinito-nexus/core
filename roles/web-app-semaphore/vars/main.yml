@@ -499,7 +499,7 @@ SEMAPHORE_WORKSPACE_ALIAS: "ws-{{ WORKSPACE }}"
 SEMAPHORE_WORKSPACE_REPOSITORY_URL: >-
   ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh') }}/{{ SEMAPHORE_WORKSPACES_GITEA_OWNER
   }}/{{ SEMAPHORE_WORKSPACE_ALIAS }}.git
-SEMAPHORE_WORKSPACE_CORE_FLOOR: ""
+SEMAPHORE_WORKSPACE_CORE_FLOOR: "{{ lookup('config', application_id, 'services.semaphore.workspaces.core_floor') }}"
 SEMAPHORE_RUNNER_CHANGELOG_FILE: "/usr/local/share/semaphore-runner/CHANGELOG.md"
 SEMAPHORE_WORKSPACE_CORE_RELEASES: "{{ semaphore_runner_changelog.stdout | semaphore_workspace_releases(SEMAPHORE_WORKSPACE_CORE_FLOOR) }}"
 SEMAPHORE_WORKSPACE_OWN_BUILD: "{{ SOFTWARE_IMAGE ~ ':' ~ SOFTWARE_IMAGE_TAG if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else '' }}"

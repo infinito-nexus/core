@@ -7,6 +7,7 @@ const HOST = "#infinito-menu";
 
 const env = {
   targets: decodeDotenvJsonList(process.env.MENU_TARGET_ROLES_JSON, "MENU_TARGET_ROLES_JSON"),
+  landings: decodeDotenvJsonList(process.env.MENU_LANDING_ROLES_JSON, "MENU_LANDING_ROLES_JSON"),
   off: decodeDotenvJsonList(process.env.MENU_OFF_ROLES_JSON, "MENU_OFF_ROLES_JSON"),
   framed: decodeDotenvJsonList(process.env.MENU_FRAME_ROLES_JSON, "MENU_FRAME_ROLES_JSON"),
   dashboardUrl: decodeDotenvQuotedValue(process.env.MENU_DASHBOARD_URL || "").replace(/\/+$/, ""),
@@ -49,11 +50,12 @@ async function openTarget(page, target) {
  *
  * Returns:
  *   The entry whose page is shown: a role behind the sign-in sends a guest on
- *   to the sign-in, and the bar there starts in the state of that role.
+ *   to the sign-in, and the bar there starts in the state of that role. An entry
+ *   of MENU_LANDING_ROLES_JSON renders in another network and names its dashboard.
  */
 function shownTarget(page, target) {
   const { hostname } = new URL(page.url());
-  return env.targets.find((entry) => new URL(entry.url).hostname === hostname) || target;
+  return [...env.targets, ...env.landings].find((entry) => new URL(entry.url).hostname === hostname) || target;
 }
 
 /**

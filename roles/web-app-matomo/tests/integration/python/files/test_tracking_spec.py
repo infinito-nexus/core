@@ -58,6 +58,17 @@ PLAYWRIGHT_STUB = textwrap.dedent(
         toBeTruthy: () => check(Boolean(actual), "expected truthy"),
         toContain: (value) => check(String(actual).includes(value), `expected to contain ${value}`),
         toEqual: (value) => check(JSON.stringify(actual) === JSON.stringify(value), "expected equal"),
+        toPass: async () => {
+          for (let tries = 1; ; tries += 1) {
+            try {
+              return await actual();
+            } catch (error) {
+              if (tries === 3) {
+                throw error;
+              }
+            }
+          }
+        },
       };
     }
     module.exports = { test, expect, registered };
@@ -104,6 +115,7 @@ DRIVER = textwrap.dedent(
     const entry = registered.find((t) => t.title.startsWith(`matomo tracker injected in ${scenario.target.id} `));
     let current = "about:blank";
     const watchers = [];
+    let jumps = scenario.jumps;
     const page = {
       on: (event, handler) => watchers.push(handler),
       request: {
@@ -119,7 +131,13 @@ DRIVER = textwrap.dedent(
           throw new Error("waitForURL timed out");
         }
       },
-      content: async () => scenario.html,
+      content: async () => {
+        if (jumps > 0) {
+          jumps -= 1;
+          throw new Error("Unable to retrieve content because the page is navigating");
+        }
+        return scenario.html;
+      },
     };
     entry.fn({ page }).then(
       () => process.stdout.write("RAN\\n"),
@@ -157,12 +175,16 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
         landing: str,
         tracked: bool = True,
         requests: tuple[str, ...] = (),
+        html: str = TRACKER_HTML,
+        jumps: int = 0,
     ) -> str:
         """Args:
             status: HTTP status the target's anonymous GET answers with.
             landing: URL the browser ends on after navigating to the target.
             tracked: whether the visitor's statistics level loads the tracker.
             requests: URLs the browser asks for while it opens the target.
+            html: the page the target answers with.
+            jumps: how many reads of the page meet it while it moves on.
 
         Returns:
             The driver's stdout: ASSERTED and RAN, SKIP:<reason> or ERROR:<message>.
@@ -171,7 +193,8 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
             "matomo_host": MATOMO_HOST,
             "idp_url": IDP_URL,
             "status": status,
-            "html": TRACKER_HTML,
+            "html": html,
+            "jumps": jumps,
             "landing": landing,
             "tracked": tracked,
             "requests": requests,
@@ -213,6 +236,20 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
         out = self._run(200, f"http://{TARGET_HOST}/")
         self.assertIn("ASSERTED", out)
         self.assertIn("RAN", out)
+
+    def test_a_landing_that_moves_on_is_read_once_it_has_settled(self) -> None:
+        out = self._run(200, f"http://{TARGET_HOST}/", jumps=2)
+        self.assertIn("RAN", out)
+
+    def test_a_missing_or_doubled_tracker_stays_a_fault(self) -> None:
+        for html, fault in (
+            (f"<html>{MATOMO_HOST}</html>", "'_paq' marker"),
+            (TRACKER_HTML * 2, "injected twice"),
+        ):
+            with self.subTest(fault=fault):
+                out = self._run(200, f"http://{TARGET_HOST}/", html=html)
+                self.assertIn("ERROR:", out)
+                self.assertIn(fault, out)
 
     def test_an_untracked_visitor_passes_only_without_a_request_to_matomo(self) -> None:
         surface = f"http://{TARGET_HOST}/"

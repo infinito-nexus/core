@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import unittest
 import unittest.mock as mock
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from typing import ClassVar
 
 from cli.meta.ci import matrix
@@ -153,6 +154,61 @@ class TestPriorityChunks(unittest.TestCase):
         )
         self.assertTrue(
             all(e["priority"] == "false" for chunk in chunks[count:] for e in chunk)
+        )
+
+
+class TestBatchesBeside(unittest.TestCase):
+    def _slots(self, **answers: int) -> ExitStack:
+        known = {
+            "chunk_size": 2,
+            "chunk_blocks": 4,
+            "deploy_rows": 8,
+            "parallel_rows": 5,
+            **answers,
+        }
+        patched = ExitStack()
+        for name, answer in known.items():
+            patched.enter_context(
+                mock.patch.object(matrix.slots, name, return_value=answer)
+            )
+        return patched
+
+    def _entries(self, priority: int, regular: int) -> list[dict]:
+        return [
+            _entry(f"web-app-p{index}", "0", "compose", priority=True)
+            for index in range(priority)
+        ] + [_entry(f"web-app-r{index}", "0", "compose") for index in range(regular)]
+
+    def _indices(
+        self, priority: int, regular: int, *, first: int = 0, **answers: int
+    ) -> list[str]:
+        with self._slots(**answers):
+            batches = matrix.batches_beside(self._entries(priority, regular), first)
+        return [batch["index"] for batch in batches]
+
+    def test_priority_and_regular_rows_share_the_places(self) -> None:
+        self.assertEqual(self._indices(3, 2), ["1", "2", "3"])
+        self.assertEqual(self._indices(3, 3), [])
+
+    def test_only_the_rows_the_run_job_cap_leaves_are_counted(self) -> None:
+        self.assertEqual(self._indices(3, 3, deploy_rows=5), ["1", "2", "3"])
+        self.assertEqual(self._indices(3, 3, deploy_rows=-1), ["1", "2", "3"])
+
+    def test_the_priority_rows_star_the_batches_they_fill(self) -> None:
+        with self._slots():
+            batches = matrix.batches_beside(self._entries(3, 2), 0)
+        self.assertEqual([batch["marker"] for batch in batches], [" ⭐", "", ""])
+
+    def test_the_command_prints_them_for_the_index_it_resumes_from(self) -> None:
+        out = io.StringIO()
+        with (
+            self._slots(),
+            mock.patch.object(matrix, "entries_of", return_value=self._entries(0, 5)),
+            redirect_stdout(out),
+        ):
+            self.assertEqual(matrix.main(["--beside", "2", "--sweep", "0"]), 0)
+        self.assertEqual(
+            [batch["index"] for batch in json.loads(out.getvalue())], ["2", "3"]
         )
 
 

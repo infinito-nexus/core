@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import re
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.cache.yaml import load_yaml_str
+from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.github.variant.baseline import BASELINE_FLOOR
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
@@ -14,6 +15,7 @@ from ._migration_helpers import (
     COMPAT,
     checkout_fixups,
     patched_compat,
+    placed,
     reread,
     stages_here,
 )
@@ -24,20 +26,26 @@ PINNED = {
 }
 
 
+RUNNER = Path("roles/web-app-matrix/files/flavor/ansible/runner/Dockerfile")
+REQUIREMENTS = PROJECT_ROOT / "requirements" / "requirements.git.yml"
+RELEASES = (BASELINE_FLOOR, "v17.0.0")
+FILTERING = "community.library_inventory_filtering_v1"
+
+
 def _services(root: Path, role: str) -> Path:
     return root / "roles" / role / ROLE_FILE_META_SERVICES
 
 
-def _released(ref: str, role: str) -> str | None:
+def _released(ref: str, path: Path) -> str | None:
     """Args:
         ref: the release tag to read from.
-        role: the role whose service metadata is read.
+        path: the file to read, relative to the repository root.
 
     Returns:
         the file at that release, or None when the tag is not fetched.
     """
     shown = subprocess.run(
-        ["git", "show", f"{ref}:roles/{role}/{ROLE_FILE_META_SERVICES}"],
+        ["git", "show", f"{ref}:{path}"],
         cwd=PROJECT_ROOT,
         capture_output=True,
         text=True,
@@ -75,9 +83,53 @@ def _pins(texts: dict[str, str]) -> dict[str, str]:
     }
 
 
+def _fixup(
+    raw: str, text: str, compat: Path
+) -> tuple[subprocess.CompletedProcess[str], str]:
+    """Args:
+        raw: the scratch directory the baseline checkout lands in.
+        text: the runner image of the baseline.
+        compat: the compat.sh to run.
+
+    Returns:
+        the finished checkout fixups and the runner image after them.
+    """
+    root = Path(raw) / "checkout"
+    root.mkdir()
+    stages_here(root)
+    image = placed(root, RUNNER, text)
+    return checkout_fixups(root, compat), reread(image)
+
+
+def _requested(image: str) -> list[str]:
+    """Args:
+        image: the text of a runner image.
+
+    Returns:
+        the arguments its RUN line hands to ansible-galaxy collection install.
+    """
+    joined = image.replace("\\\n", " ")
+    found = re.search(
+        r"^RUN ansible-galaxy collection install (.*)$", joined, re.MULTILINE
+    )
+    if found is None:
+        raise AssertionError("the image installs no collection")
+    return found.group(1).split()
+
+
+def _from_git(names: list[str]) -> set[str]:
+    return {
+        f"git+{entry['source']},{entry['version']}"
+        for entry in load_yaml(str(REQUIREMENTS))["collections"]
+        if entry["name"] in names
+    }
+
+
 class TestBaselinePinsFixed(unittest.TestCase):
     def _floor(self) -> dict[str, str]:
-        texts = {role: _released(BASELINE_FLOOR, role) for role in PINNED}
+        texts = {
+            role: _released(BASELINE_FLOOR, _services(Path(), role)) for role in PINNED
+        }
         if None in texts.values():
             self.skipTest(f"{BASELINE_FLOOR} is not fetched")
         return texts
@@ -119,6 +171,50 @@ class TestBaselinePinsFixed(unittest.TestCase):
             _empty, compat = patched_compat(raw, dropped)
             after = _fixed(raw, before, compat)
         self.assertEqual(after, before)
+
+
+class TestBaselineCollectionsFromGit(unittest.TestCase):
+    def _release(self, ref: str) -> str:
+        text = _released(ref, RUNNER)
+        if text is None:
+            self.skipTest(f"{ref} is not fetched")
+        return text
+
+    def test_every_release_fetches_its_collections_from_git(self) -> None:
+        for ref in RELEASES:
+            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as raw:
+                before = self._release(ref)
+                result, after = _fixup(raw, before, COMPAT)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                names = [*_requested(before), FILTERING]
+                self.assertEqual(set(_requested(after)), _from_git(names))
+                self.assertEqual(len(_requested(after)), len(names))
+
+    def test_a_baseline_that_installs_from_a_file_stays_as_released(self) -> None:
+        here = read_text(str(PROJECT_ROOT / RUNNER))
+        with tempfile.TemporaryDirectory() as raw:
+            result, after = _fixup(raw, here, COMPAT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(after, here)
+
+    def test_a_collection_without_a_git_source_fails_the_fixup_loudly(self) -> None:
+        unknown = "RUN ansible-galaxy collection install \\\n      acme.unknown\n"
+        with tempfile.TemporaryDirectory() as raw:
+            result, after = _fixup(raw, unknown, COMPAT)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("has no git source", result.stderr)
+        self.assertEqual(after, unknown)
+
+    def test_negative_control_without_the_fixup_galaxy_is_asked(self) -> None:
+        source = read_text(str(COMPAT))
+        dropped = source.replace("\tbaseline-collections-from-git\n", "")
+        self.assertNotEqual(dropped, source)
+        before = self._release(BASELINE_FLOOR)
+        with tempfile.TemporaryDirectory() as raw:
+            _empty, compat = patched_compat(raw, dropped)
+            result, after = _fixup(raw, before, compat)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse([name for name in _requested(after) if "git+" in name])
 
 
 if __name__ == "__main__":

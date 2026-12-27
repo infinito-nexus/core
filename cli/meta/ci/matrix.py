@@ -1,7 +1,8 @@
 """Build the CI deploy matrix of one sweep, chunk by chunk.
 
 Usage:
-  python -m cli.meta.ci.matrix (--index N | --priority-chunks) [--sweep S] [--modes auto]
+  python -m cli.meta.ci.matrix (--index N | --priority-chunks | --beside FIRST)
+      [--sweep S] [--modes auto]
       [--whitelist "..."] [--named "..."] [--priority "..."] [--lifecycles "..."]
       [--network auto] [--distros "..."] [--filesystem "..."] [--architectures "..."]
       [--migration auto]
@@ -18,7 +19,7 @@ the run's shape is decided:
    narrows the row, what it leaves open the line decides as it always did.
 2. Every row is assigned its deploy mode, network mode, distro, filesystem and
    CPU architecture by its position in that list (:mod:`utils.github.variant.axes`).
-3. The list is cut into serial chunks with a hard boundary at the
+3. The list is cut into chunks with a hard boundary at the
    priority/regular seam (:mod:`cli.meta.ci.chunks`), sized by the run's job
    and queue budget (:mod:`cli.meta.ci.slots`).
 
@@ -28,6 +29,10 @@ passing state between them.
 
 ``--priority-chunks`` prints how many leading chunks hold priority rows
 instead.
+
+``--beside FIRST`` prints the batches from FIRST on that start together with
+batch 0 (:mod:`cli.meta.ci.beside`), ``[]`` when the runner slots do not hold
+the whole sweep and the run's other jobs at once.
 """
 
 from __future__ import annotations
@@ -41,7 +46,7 @@ import sys
 from cli.administration.deploy.development.inventory.planner import (
     plan_dev_inventory_matrix,
 )
-from cli.meta.ci import chunks, query, slots, stages
+from cli.meta.ci import beside, chunks, query, slots, stages
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT
 from utils.github.variant import (
@@ -295,6 +300,28 @@ def priority_chunks(entries: list[dict[str, str]]) -> int:
     )
 
 
+def batches_beside(entries: list[dict[str, str]], first: int) -> list[dict[str, str]]:
+    """
+    Args:
+        entries: the sweep's entries, axes assigned (:func:`assigned`).
+        first: lowest batch index the run deploys.
+
+    Returns:
+        The batches that start together with batch 0
+        (:func:`cli.meta.ci.beside.batches`), counted within the deploy rows
+        the run job cap leaves and from the head of the ranking, so a run
+        with an offset needs at most the places this assumes.
+    """
+    plan = chunks_of(entries, budget=max(slots.deploy_rows(), 0))
+    return beside.batches(
+        sum(len(chunk) for chunk in plan),
+        places=slots.parallel_rows(),
+        blocks=slots.chunk_blocks(),
+        first=first,
+        starred=priority_chunks(entries),
+    )
+
+
 def build_sweep(
     *,
     modes: tuple[str, ...],
@@ -336,6 +363,7 @@ def main(argv: list[str] | None = None) -> int:
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--index", type=int)
     target.add_argument("--priority-chunks", action="store_true")
+    target.add_argument("--beside", type=int, metavar="FIRST")
     parser.add_argument("--sweep", type=int, default=None)
     parser.add_argument("--modes", default=query.ALL_MODES)
     parser.add_argument("--whitelist", default="")
@@ -389,20 +417,23 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(priority_chunks(leading))
         return 0
-    plan = build_sweep(
-        modes=modes,
-        whitelist=codec.decode_list(args.whitelist),
-        priority=priority,
-        lifecycles=args.lifecycles,
-        sweep=sweep,
-        network_input=network_input,
-        vpn_mode=vpn_mode,
-        distros=distros,
-        filesystems=filesystems,
-        architectures=architectures,
-        offset=resolve_offset(args.offset),
-        migration_mode=migration_mode,
-    )
+    run = {
+        "modes": modes,
+        "whitelist": codec.decode_list(args.whitelist),
+        "priority": priority,
+        "lifecycles": args.lifecycles,
+        "sweep": sweep,
+        "network_input": network_input,
+        "vpn_mode": vpn_mode,
+        "distros": distros,
+        "filesystems": filesystems,
+        "architectures": architectures,
+        "migration_mode": migration_mode,
+    }
+    if args.beside is not None:
+        print(json.dumps(batches_beside(entries_of(**run), args.beside)))
+        return 0
+    plan = build_sweep(**run, offset=resolve_offset(args.offset))
     chunk = plan[args.index] if 0 <= args.index < len(plan) else []
     print(json.dumps([{k: v for k, v in e.items() if k not in DROPPED} for e in chunk]))
     return 0

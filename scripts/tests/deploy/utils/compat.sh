@@ -19,6 +19,7 @@ COMPAT_CHECKOUT_FIXUPS=(
 	baseline-pins-fixed
 	baseline-single-pass
 	baseline-bridge-mtu
+	baseline-collections-from-git
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
@@ -61,6 +62,11 @@ COMPAT_NETWORKS_MTU=(
 	"            blocks[0] += f'    driver_opts:\n      com.docker.network.driver.mtu: \"{mtu}\"\n'"
 	'        return blocks'
 )
+
+COMPAT_RUNNER_IMAGE="roles/web-app-matrix/files/flavor/ansible/runner/Dockerfile"
+COMPAT_COLLECTIONS_INSTALL='^RUN ansible-galaxy collection install [^-]'
+COMPAT_COLLECTIONS_DEPENDENCY="community.library_inventory_filtering_v1"
+COMPAT_COLLECTIONS_PINS="requirements/requirements.git.yml"
 
 COMPAT_TEST_GATES=(
 	"tasks/stages/02_server.yml:test-e2e-playwright"
@@ -219,6 +225,30 @@ compat_baseline_bridge_mtu() {
 		open && $0 == "        ]" { print mtu; open = 0; done++ }
 		END { exit done == 1 ? 0 : 1 }
 	'
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_collections_from_git() {
+	local file="${1%/}/${COMPAT_RUNNER_IMAGE}" pins
+	if [[ ! -f "${file}" ]] || ! grep -q "${COMPAT_COLLECTIONS_INSTALL}" "${file}"; then
+		echo "[compat] baseline-collections-from-git: ${COMPAT_RUNNER_IMAGE} is gone or names no collection itself" >&2
+		return 0
+	fi
+	pins="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/${COMPAT_COLLECTIONS_PINS}"
+	_compat_rewrite "${file}" "a collection of ${file} has no git source in ${pins}" \
+		-v install="${COMPAT_COLLECTIONS_INSTALL}" -v dependency="${COMPAT_COLLECTIONS_DEPENDENCY}" '
+		FNR == NR && $2 == "name:" { name = $3 }
+		FNR == NR && $1 == "source:" { source = $2 }
+		FNR == NR && $1 == "version:" { git[name] = "git+" source "," $2 }
+		FNR == NR { next }
+		$0 ~ install { print; print "      " git[dependency] " \\"; open = 1; next }
+		open {
+			if ($1 in git) { sub($1, git[$1]) } else { missing++ }
+			open = /\\$/
+		}
+		{ print }
+		END { exit missing || !(dependency in git) ? 1 : 0 }
+	' "${pins}"
 }
 
 # Param: $1 name of the fixup array to run, COMPAT_FIXUPS or COMPAT_CHECKOUT_FIXUPS

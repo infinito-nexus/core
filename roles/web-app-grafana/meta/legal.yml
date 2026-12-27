@@ -34,4 +34,5 @@ publishes_user_content: false
 native_entry:
   route: selector
   selector: "footer"
-  reason: "Footer element read in https://raw.githubusercontent.com/grafana/grafana/main/public/app/core/components/Footer/Footer.tsx; its class is a hashed CSS-module name, so only the element is stable"
+  page: /user/password/send-reset-email
+  reason: "Footer element read in https://raw.githubusercontent.com/grafana/grafana/main/public/app/core/components/Footer/Footer.tsx; its class is a hashed CSS-module name, so only the element is stable; with single sign-on the start page sends a guest to the identity provider, while the password page asks for no login and carries the same footer"

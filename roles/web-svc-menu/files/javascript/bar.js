@@ -181,9 +181,19 @@
     style.addEventListener("error", show);
   }
 
+  function raiseTab(host, offset) {
+    if (offset > 0) host.style.setProperty("--menu-tab-offset", `${offset}px`);
+  }
+
+  function dockTab(host, docked) {
+    if (docked) host.dataset.tab = "docked";
+  }
+
   function render(doc, menu, options, environment) {
     const host = doc.createElement("div");
     host.id = HOST_ID;
+    raiseTab(host, options.tabOffset);
+    dockTab(host, options.tabDocked);
     const root = host.attachShadow({ mode: "open" });
     const style = doc.createElement("link");
     style.rel = "stylesheet";
@@ -323,7 +333,12 @@
     return render(
       doc,
       global.infinitoMenu,
-      { folded: Boolean(options && options.folded), stylesheet },
+      {
+        folded: Boolean(options && options.folded),
+        tabOffset: (options && options.tabOffset) || 0,
+        tabDocked: Boolean(options && options.tabDocked),
+        stylesheet,
+      },
       {
         languages: global.navigator ? global.navigator.languages : [],
         hostname: global.location.hostname,
@@ -337,6 +352,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       FOLD_KEY,
+      dockTab,
       entryHref,
       entryText,
       hideUntilStyled,
@@ -345,6 +361,7 @@
       makeTranslator,
       openStorage,
       pickLanguage,
+      raiseTab,
       rememberFolded,
       splitEntries,
       startFolded,

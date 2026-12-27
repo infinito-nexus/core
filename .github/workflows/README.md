@@ -30,13 +30,14 @@ flowchart TB
         mirror["call-images-mirror-missing.yml"]
         vulndb["call-vulnerability-db.yml"]
 
-        subgraph chain["serial chunk chain"]
+        subgraph chain["chunk chain"]
             chunk0["test-deploy-chunk-0"]
             chunk0 --> chunk1["test-deploy-chunk-1"]
             chunk1 --> chunk2["test-deploy-chunk-2"]
             chunk2 --> chunk3["test-deploy-chunk-3"]
             chunk3 --> chunk4["test-deploy-chunk-4"]
             chunk4 --> chunk5["test-deploy-chunk-5"]
+            beside["test-deploy-chunk-beside: chunks 1 to 5 without the chunk gate"]
         end
 
         lintwf --> chain
@@ -61,6 +62,7 @@ flowchart TB
     chunk0 --> deploy["call-test-deploy.yml"]
     chunk1 --> deploy
     chunk2 --> deploy
+    beside --> deploy
 ```
 
 ### Test and lint jobs
@@ -73,7 +75,8 @@ flowchart TB
 
 A **sweep** is one orchestrator run. It builds a single ordered list of
 `role#variant` rows, assigns each row a deploy mode and a network mode, and
-deploys the list in serial **chunk** blocks.
+deploys the list in **chunk** blocks, one after the other or
+[side by side](#when-chunks-run-side-by-side).
 
 ### Why chunks exist
 
@@ -115,8 +118,8 @@ admit or stop other jobs, so lint, test and image jobs run regardless, and a run
 that never reaches deploy planning (the pull request fast lane with deploy
 disabled) never reads it. A positive value must exceed the reserved jobs plus
 the worst entry-workflow overhead, else deploy planning aborts naming that
-minimum; the selection validation only counts the priority batches under it
-and never aborts. The breakdown prints with
+minimum; the selection validation only counts the priority batches and the
+rows that could run side by side under it and never aborts. The breakdown prints with
 `INFINITO_CI_JOB_LIMIT=0 python -m cli.meta.ci.slots --matrix`, which works
 even while the configured limit is too low. The same planner serves a
 standalone dispatch of `call-test-deploy.yml`, which therefore needs the same
@@ -144,13 +147,38 @@ themselves and cost nothing.
 
 Run `python -m cli.meta.ci.slots --matrix` to see the whole budget.
 
+### When chunks run side by side
+
+A run with `chunk_gate: false` never stops at a red chunk, so its chunks wait
+for each other only to share the runners. The selection job of such a run counts
+the deploy rows of the whole sweep (`cli.meta.ci.matrix --beside`):
+
+```text
+rows side by side = INFINITO_CI_CONCURRENCY - every other job of the run
+```
+
+- When the sweep fits, the job writes chunks 1 to 5 into its `beside` output and
+  `test-deploy-chunk-beside` starts them together with chunk 0. An empty chunk
+  is written too, so no row depends on the count. A resumed run leaves out every
+  chunk below its start. The run then lasts as long as its longest chunk instead
+  of the sum of all chunks.
+- When it does not fit, `beside` is `[]` and the chain runs one chunk after the
+  other, so the 24 hours of the queue and the priority line keep their meaning.
+
+With 500 jobs at once 434 rows fit; with the 20 of `default.env` none do. A run
+with the chunk gate never asks and always keeps the chain. The count assumes the
+runners are free, like the chunk size does: rows of another run take their
+places from the same account.
+
 ### Priority
 
 `priority` names the roles that lead. They sort to the head of the list and the
 split forces a chunk boundary at the priority/regular seam, so a chunk is
 either all priority or all regular — the seam chunk stays short rather than
 being topped up. That is what guarantees every priority row is deployed before
-the first regular one starts. Priority rows never move with the sweep offset.
+the first regular one starts while the chunks run in line. Side by side the
+priority chunks start in the same minute as the regular ones, because every row
+has a runner. Priority rows never move with the sweep offset.
 
 Each chunk block shows up as `<keycap> Batch`, from `0️⃣ Batch` to `5️⃣ Batch`,
 and its discover job as `🔍 Batch <index>`. A batch that holds priority rows
@@ -457,9 +485,9 @@ failed chunk:
 | Value | Behaviour |
 |---|---|
 | `true` | the `1️⃣ Gate` job waits for chunk 0 and a running `test-workspace`; when either failed it turns red and the remaining chunks are skipped |
-| `false` | every chunk deploys and reports; the run still ends red |
+| `false` | every chunk deploys and reports, [side by side](#when-chunks-run-side-by-side) when the runners hold the whole sweep; the run still ends red |
 
-`skipped` counts as passed, so an empty chunk or a workspace test the run does not select never blocks the chain. With `chunk_gate: false` the gate is skipped, but chunk 1 still starts only after chunk 0 and `test-workspace` have finished. After
+`skipped` counts as passed, so an empty chunk or a workspace test the run does not select never blocks the chain. With `chunk_gate: false` the gate is skipped; side by side no chunk waits for another one or for `test-workspace`, in line chunk 1 still starts only after chunk 0 and `test-workspace` have finished. After
 fixing what broke a sweep, `resume_from_chunk` re-enters at that index instead
 of re-running the green chunks. Both are inputs on `entry-manual-steer.yml`;
 the other entry points take the defaults, except that a release push on `main`

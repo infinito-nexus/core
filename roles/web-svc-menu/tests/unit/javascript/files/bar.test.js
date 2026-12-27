@@ -44,6 +44,26 @@ test("a style sheet that fails still leaves the legal links reachable", () => {
   assert.equal(display(), undefined);
 });
 
+test("the tab leaves the lower edge only where the role asks for it", () => {
+  const raised = (offset) => {
+    const values = new Map();
+    bar.raiseTab({ style: { setProperty: (name, value) => values.set(name, value) } }, offset);
+    return Object.fromEntries(values);
+  };
+  assert.deepEqual(raised(32), { "--menu-tab-offset": "32px" });
+  assert.deepEqual(raised(0), {});
+});
+
+test("the tab leaves the window edge for the end of the page only where the role asks for it", () => {
+  const docked = (wanted) => {
+    const host = { dataset: {} };
+    bar.dockTab(host, wanted);
+    return host.dataset;
+  };
+  assert.deepEqual(docked(true), { tab: "docked" });
+  assert.deepEqual(docked(false), {});
+});
+
 test("the first preferred language with labels wins, English otherwise", () => {
   assert.equal(bar.pickLanguage(LABELS, ["fr-FR", "de-AT", "en"]), "de");
   assert.equal(bar.pickLanguage(LABELS, ["fr"]), "en");
