@@ -9,7 +9,7 @@ from tests.utils import PROJECT_ROOT
 from tests.utils.role.play import PLAYBOOK, play_with_fake_container
 
 STEP = PROJECT_ROOT / "roles/sys-svc-rdbms/tasks/utils/keep_postgres_major.yml"
-FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "dedicated_volume.sh"
+FAKE_CONTAINER = Path(__file__).parent / "fixtures" / "dedicated" / "volume.sh"
 APP = "web-app-taiga"
 SHOWN = "image tag:"
 
@@ -64,7 +64,14 @@ def _run(
             "storage": {"backend": "nfs" if nfs else "local"},
             "applications": {
                 APP: {"services": {"postgres": {"enabled": True, "shared": False}}},
-                "svc-db-postgres": {"services": {"postgres": {"version": pinned}}},
+                "svc-db-postgres": {
+                    "services": {
+                        "postgres": {
+                            "version": pinned,
+                            "upgrade": {"move_major": False},
+                        }
+                    }
+                },
             },
         }
         return play_with_fake_container(base, FAKE_CONTAINER, tasks, extra)

@@ -1,11 +1,24 @@
 ---
+- name: "🔧 For '{{ _database_consumer_id }}': Name its database"
+  ansible.builtin.set_fact:
+    _dedicated_database:
+      pinned: "{{ lookup('database', _database_consumer_id, 'pinned_version') | string }}"
+      major: "{{ lookup('database', _database_consumer_id, 'pinned_version') | string | regex_search('^[0-9]+') | default('', true) }}"
+      move: "{{ lookup('database', _database_consumer_id, 'move_major') }}"
+      volume: "{{ lookup('database', _database_consumer_id, 'volume') }}"
+      service: "{{ lookup('database', _database_consumer_id, 'service_name') }}"
+      swarm: "{{ (compose_mode_force | default('', true) or DEPLOYMENT_MODE) == 'swarm' }}"
+      setting: "applications.{{ _database_consumer_id }}.services.postgres"
+    _dedicated_data: {state: fresh, plan: {}}
+  changed_when: false
+
 - name: "🔍 For '{{ _database_consumer_id }}': Find its volume on every node"
   ansible.builtin.command:
     argv:
       - container
       - volume
       - inspect
-      - "{{ lookup('database', _database_consumer_id, 'volume') }}"
+      - "{{ _dedicated_database.volume }}"
   register: _dedicated_volumes
   changed_when: false
   check_mode: false
@@ -20,7 +33,7 @@
 - name: "🔍 For '{{ _database_consumer_id }}': Find the directories with its data"
   ansible.builtin.stat:
     path: >-
-      {{ [DIR_VAR_LIB, lookup('database', _database_consumer_id, 'volume')] | path_join
+      {{ [DIR_VAR_LIB, _dedicated_database.volume] | path_join
          if _dedicated_place.1 == 'nfs'
          else (_volume.Options.device if 'bind' in ((_volume.Options or {}).o | default('')) else _volume.Mountpoint) }}
   register: _dedicated_directories
@@ -34,54 +47,14 @@
   vars:
     _volume: "{{ _dedicated_place.0.stdout | from_json | first }}"
 
-- name: "🔍 For '{{ _database_consumer_id }}': Read the major in its volume"
-  ansible.builtin.script:
-    cmd: >-
-      {{ lookup('path_absolute', 'roles/svc-db-postgres/files/python/cluster.py') }} detect
-      --root {{ _dedicated_directory.stat.path | quote }}
-      --target {{ _dedicated_pinned | quote }}
-  register: _dedicated_clusters
-  changed_when: false
-  check_mode: false
-  loop: "{{ _dedicated_directories.results | selectattr('stat.exists') | list }}"
-  loop_control:
-    loop_var: _dedicated_directory
-    label: "{{ _dedicated_directory.stat.path }} @ {{ _dedicated_directory._dedicated_place.0._dedicated_node }}"
-  delegate_to: "{{ _dedicated_directory._dedicated_place.0._dedicated_node }}"
-  when: _dedicated_pinned | length > 0
-  vars:
-    _dedicated_pinned: "{{ lookup('database', _database_consumer_id, 'version') | string | regex_search('^[0-9]+') | default('', true) }}"
-
-- name: "📌 For '{{ _database_consumer_id }}': Remember what its volume holds"
-  ansible.builtin.set_fact:
-    _dedicated_plans: "{{ _dedicated_clusters.results | rejectattr('skipped', 'defined') | map(attribute='stdout') | map('from_json') | list }}"
-  changed_when: false
-
-- name: "📌 For '{{ _database_consumer_id }}': Keep the major that wrote it"
-  when:
-    - _dedicated_plans | selectattr('state', 'equalto', 'current') | length == 0
-    - _dedicated_plans | selectattr('state', 'equalto', 'upgrade') | length > 0
-  vars:
-    _dedicated_major: "{{ _dedicated_plans | selectattr('state', 'equalto', 'upgrade') | map(attribute='major') | max }}"
+- name: "📌 For '{{ _database_consumer_id }}': Keep the major that wrote its data"
+  when: _dedicated_database.major | length > 0
   block:
-    - name: "🛑 For '{{ _database_consumer_id }}': Stop on a major before 18"
-      ansible.builtin.fail:
-        msg: >-
-          The PostgreSQL of {{ _database_consumer_id }} in volume
-          '{{ lookup('database', _database_consumer_id, 'volume') }}' was written by PostgreSQL {{ _dedicated_major }}.
-          Images before 18 keep their data in another directory of the volume, so this deploy can neither keep that
-          major nor start PostgreSQL {{ lookup('database', _database_consumer_id, 'version') }} on it. No container
-          is changed yet. Move the data with a dump, see "An application with its own PostgreSQL" in
-          roles/svc-db-postgres/Upgrade.md, then deploy again.
-      when: _dedicated_major | int < 18
+    - name: "🔍 For '{{ _database_consumer_id }}': Read which major wrote it and where it lies"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major/read.yml') }}"
 
-    - name: "📌 For '{{ _database_consumer_id }}': Pin that major for this deploy"
-      ansible.builtin.set_fact:
-        dedicated_postgres_majors: "{{ dedicated_postgres_majors | combine({_database_consumer_id: _dedicated_major | string}) }}"
-      changed_when: false
+    - name: "🛑 For '{{ _database_consumer_id }}': Stop when no deploy may go on with it"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major/stop.yml') }}"
 
-    - name: "📜 For '{{ _database_consumer_id }}': Report the kept major"
-      ansible.builtin.debug:
-        msg: >-
-          {{ _database_consumer_id }} stays on PostgreSQL {{ _dedicated_major }}, which wrote its volume.
-          roles/svc-db-postgres/Upgrade.md says how to move it to a newer major.
+    - name: "📌 For '{{ _database_consumer_id }}': Pin the major and the node"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major/pin.yml') }}"

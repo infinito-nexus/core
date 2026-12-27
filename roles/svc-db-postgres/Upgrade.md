@@ -41,13 +41,70 @@ The copy shares its blocks with the live cluster only until PostgreSQL rewrites 
 
 ## An application with its own PostgreSQL 📌
 
-An application that runs its own PostgreSQL instead of the central one is not upgraded.
-Every deploy reads the major that wrote the volume `<entity>_database` and starts the image of that major, also when a newer one is pinned.
-A new volume starts on the pinned major.
-A volume written by PostgreSQL 17 or older stops the deploy before any container changes, because those images keep their data in another directory.
+An application that runs its own PostgreSQL instead of the central one stays on the major that wrote its volume `<entity>_database`, also when a newer one is pinned.
+Every deploy reads that major from the volume and starts the image of it. A new volume starts on the pinned major.
 
-To move such an application to the pinned major, back up the volume, dump the database with `pg_dump --format=custom`, stop the stack, move the directory `<old major>/` out of the volume, start the image of the pinned major by hand on that volume with the same database name, user and password, load the dump with `pg_restore`, stop that container and deploy again.
-Do not start the application before the dump is loaded, or it sets up an empty database.
+### Move to the pinned major 🚚
+
+Set this in the inventory and deploy:
+
+```yaml
+applications:
+  <app>:
+    services:
+      postgres:
+        upgrade:
+          move_major: true
+```
+
+The shipped value is `false`, in [services.yml](meta/services.yml). A deploy stops and names the setting when it is missing.
+
+1. The deploy brings the images of both majors to the node with the data and compares the extensions of every database with those of the new image. A missing extension stops the deploy while the old server still runs.
+2. It checks that the filesystem has room for three times the size of the cluster.
+3. It stops the old server and copies the cluster to `<pinned>/docker.moving` in the same volume.
+4. It starts the old major on that copy without a network, loads all roles and databases into a new cluster with `pg_dumpall` and `pg_dump`, starts that cluster again and compares databases, tables and row counts.
+5. It writes the fingerprints of both control files to `<pinned>/moved.json`, renames the new cluster to `<pinned>/docker` and starts the application on it.
+
+The application is down from step 3 on. The old cluster is only read and never removed. The last message of the move names the directory you may remove by hand once the application works.
+
+`pg_hba.conf`, `pg_ident.conf` and what `ALTER SYSTEM` set come along, edits of `postgresql.conf` do not.
+A cluster with tablespaces or with a linked directory, such as `pg_wal` on another disk, stops the deploy before the server does.
+So does a link in the volume in place of the directory of one of the two majors, because the move writes nowhere else.
+
+### When a move breaks off ↩️
+
+| Broke off | The next deploy |
+|---|---|
+| A step failed | Nothing left to do: that deploy already started the old server again and removed the copy |
+| The deploy was killed before step 5 | Starts the old server and removes the copy, then repeats the move if the setting is still `true` |
+| The deploy was killed after step 5 | Finishes the clean-up and starts the new major |
+| The old server was started by hand after step 5, and the new major never served | Keeps the old data, removes the new cluster, then repeats the move if the setting is still `true` |
+| Both majors served after step 5 | Stops and names both directories, because each holds changes the other lacks |
+
+Every start of a server rewrites `global/pg_control`, so a deploy knows from the fingerprints which cluster served since the move.
+A cluster of PostgreSQL 17 or older gets its server back too; with the setting `false` the deploy stops after that.
+Another container on the same data stops the move and the way back before anything changes, because two servers destroy a cluster.
+When it comes during the move, the old server stays down. Stop that container and deploy again.
+On a host without the record of a Stalwart 1.x deploy, the store check of `web-app-stalwart` runs before this recovery and asks for a running database. Start the old one by hand as its message says and deploy again.
+
+To go back to PostgreSQL 18 or newer after a move, stop the application, set `move_major: false` and `services.postgres.version` to the old major, move `<pinned>/` out of the volume and deploy. What the application wrote since the move is lost with it.
+An older major has no such way back, because no deploy starts one on its data. Its cluster stays in the volume. For a dump by hand start a server on a copy of it: a start on the cluster itself counts as use, and the next deploy stops because both served.
+
+### Several nodes 🐝
+
+The node the service of the database runs on decides whose data counts, and a volume that lies on one node binds the service to that node.
+With `storage.backend: nfs` all nodes share one directory, so the service stays free.
+
+| Found | Action |
+|---|---|
+| The service runs on a node outside the group `svc-swarm-node` | Keeps the major of its image, and the node when the data lies there; a move stops and names the node |
+| Two nodes with different majors, and the service runs on one of them | Uses the data of that node |
+| Two nodes with different majors, and the service runs on neither | Stops and names both places |
+| The service exists but runs nowhere, and the swarm has nodes outside the group | Stops and names those nodes and the data it found, unless that lies on NFS |
+| The service is bound to a node that left the swarm or joined it again under another id | Stops and names the command that binds it to the node with the data, unless that lies on NFS |
+| A newer major than the pinned one | Stops and names `applications.<app>.services.postgres.version` with the value that lets the next deploy run |
+| A cluster of PostgreSQL 17 or older, setting `false` | Stops before any container changes, because those images keep their data in another directory |
+| An older cluster and a pinned major of 17 or older, setting `true` | Stops before any container changes for the same reason; pin 18 or newer |
 
 ## References 🔗
 

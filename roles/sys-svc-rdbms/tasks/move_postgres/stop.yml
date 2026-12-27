@@ -1,0 +1,49 @@
+---
+- name: "⏹️ For '{{ _database_consumer_id }}': Stop its container"
+  ansible.builtin.command:
+    argv: [container, stop, --time, "600", "{{ _move.container }}"]
+  register: _move_stop
+  changed_when: _move_stop.rc == 0
+  failed_when:
+    - _move_stop.rc != 0
+    - "'no such container' not in (_move_stop.stderr | lower)"
+  when: not (_dedicated_database.swarm | bool)
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "⏹️ For '{{ _database_consumer_id }}': Stop its swarm service"
+  when: _dedicated_database.swarm | bool
+  block:
+    - name: "⏹️ For '{{ _database_consumer_id }}': Scale the service to zero"
+      ansible.builtin.command:
+        argv: >-
+          {{
+            ['container', 'service', 'update', '--replicas', '0']
+            + (['--constraint-add', 'node.id==' ~ _dedicated_data.node] if _dedicated_data.node else [])
+            + [_dedicated_database.service]
+          }}
+      register: _move_scale
+      changed_when: _move_scale.rc == 0
+      failed_when:
+        - _move_scale.rc != 0
+        - "'not found' not in (_move_scale.stderr | lower)"
+      timeout: "{{ lookup('timeout', 900) | int }}"
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: "⏳ For '{{ _database_consumer_id }}': Wait until the service is down"
+      ansible.builtin.command:
+        argv:
+          - container
+          - service
+          - ps
+          - --format
+          - "{{ '{{' }} .CurrentState {{ '}}' }}"
+          - "{{ _dedicated_database.service }}"
+      register: _move_tasks
+      changed_when: false
+      retries: 60
+      delay: 10
+      until:
+        - _move_tasks.rc == 0
+        - _move_tasks.stdout_lines | reject('match', '(Complete|Shutdown|Failed|Rejected|Remove|Orphaned)') | list | length == 0
+      when: _move_scale.rc == 0
+      delegate_to: "{{ STACK_HOST }}"

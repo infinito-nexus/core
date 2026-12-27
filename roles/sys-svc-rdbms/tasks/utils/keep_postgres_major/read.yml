@@ -1,0 +1,39 @@
+---
+- name: "🔍 For '{{ _database_consumer_id }}': Read the major in its volume"
+  ansible.builtin.script:
+    cmd: >-
+      {{ lookup('path_absolute', 'roles/svc-db-postgres/files/python/cluster.py') }} detect
+      --root {{ _dedicated_directory.stat.path | quote }}
+      --target {{ _dedicated_database.major | quote }}
+      --version-setting {{ (_dedicated_database.setting ~ '.version') | quote }}
+      --version {{ _dedicated_database.pinned | quote }}
+  register: _dedicated_clusters
+  changed_when: false
+  check_mode: false
+  loop: "{{ _dedicated_directories.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    loop_var: _dedicated_directory
+    label: "{{ _dedicated_directory.stat.path }} @ {{ _dedicated_directory._dedicated_place.0._dedicated_node }}"
+  delegate_to: "{{ _dedicated_directory._dedicated_place.0._dedicated_node }}"
+
+- name: "🐝 For '{{ _database_consumer_id }}': Ask the swarm where its database runs"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major/swarm.yml') }}"
+    apply:
+      check_mode: false
+  when: _dedicated_database.swarm | bool
+
+- name: "📌 For '{{ _database_consumer_id }}': Remember which data its database uses"
+  ansible.builtin.set_fact:
+    _dedicated_data: >-
+      {{ _dedicated_clusters.results | dedicated_postgres_place(
+           _dedicated_database.major | int,
+           ([DIR_VAR_LIB, _dedicated_database.volume] | path_join) if storage.backend == 'nfs' else '',
+           _dedicated_swarm if _dedicated_database.swarm | bool else none) }}
+  changed_when: false
+  vars:
+    _dedicated_swarm:
+      node_ids: "{{ _dedicated_node_ids.results }}"
+      nodes: "{{ _dedicated_nodes.stdout_lines }}"
+      tasks: "{{ _dedicated_tasks.stdout_lines | default([]) }}"
+      service: "{{ (_dedicated_service.stdout | from_json) if _dedicated_service.rc == 0 else {} }}"

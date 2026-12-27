@@ -28,6 +28,7 @@ postgres:
   exposed: false
   upgrade:
     backup_confirmed: false # Set true after confirming a backup when the volume's filesystem cannot reflink
+    move_major: false # Default for every application with its own PostgreSQL; set true under applications.<app>.services.postgres.upgrade to move its data to the pinned major
   ports:
     local:
       postgres: 5432

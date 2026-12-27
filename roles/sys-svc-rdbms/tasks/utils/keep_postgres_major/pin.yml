@@ -1,0 +1,45 @@
+---
+- name: "📌 For '{{ _database_consumer_id }}': Bind its database to the node with the data"
+  ansible.builtin.set_fact:
+    dedicated_postgres_nodes: "{{ dedicated_postgres_nodes | combine({_database_consumer_id: _dedicated_data.node}) }}"
+  changed_when: false
+  when: _dedicated_data.node | length > 0
+
+- name: "📜 For '{{ _database_consumer_id }}': Report a node nobody looked at"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _database_consumer_id }} runs its PostgreSQL {{ _dedicated_data.major }} on {{ _dedicated_data.live.name }},
+      which is not in the group svc-swarm-node. The deploy keeps it there and takes the major from the image.
+  when:
+    - _dedicated_data.outside | bool
+    - _dedicated_data.host | length == 0
+
+- name: "📌 For '{{ _database_consumer_id }}': Keep an older major"
+  when: _dedicated_data.state == 'upgrade'
+  block:
+    - name: "🛑 For '{{ _database_consumer_id }}': Stop on a major before 18"
+      ansible.builtin.fail:
+        msg: >-
+          The PostgreSQL of {{ _database_consumer_id }} in volume
+          '{{ _dedicated_database.volume }}' was written by PostgreSQL {{ _dedicated_data.major }}.
+          Images before 18 keep their data in another directory of the volume, so this deploy can neither keep that
+          major nor start PostgreSQL {{ _dedicated_database.pinned }} on it. No container
+          is changed yet. Set {{ _dedicated_database.setting }}.upgrade.move_major: true to let the deploy move the data, see
+          "An application with its own PostgreSQL" in roles/svc-db-postgres/Upgrade.md, then deploy again.
+      when:
+        - _dedicated_data.major | int < 18
+        - not _dedicated_database.move
+        - _dedicated_data.plan.unfinished | default([]) | length == 0
+
+    - name: "📌 For '{{ _database_consumer_id }}': Pin that major for this deploy"
+      ansible.builtin.set_fact:
+        dedicated_postgres_majors: "{{ dedicated_postgres_majors | combine({_database_consumer_id: _dedicated_data.major | string}) }}"
+      changed_when: false
+
+    - name: "📜 For '{{ _database_consumer_id }}': Report the kept major"
+      ansible.builtin.debug:
+        msg: >-
+          {{ _database_consumer_id }} stays on PostgreSQL {{ _dedicated_data.major }}, which wrote its volume.
+          Set {{ _dedicated_database.setting }}.upgrade.move_major: true to move its data to PostgreSQL
+          {{ _dedicated_database.pinned }}, see roles/svc-db-postgres/Upgrade.md.
+      when: not _dedicated_database.move
