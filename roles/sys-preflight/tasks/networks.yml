@@ -16,7 +16,7 @@
   ansible.builtin.set_fact:
     preflight_network_ownership: "{{ lookup('network_ownership', preflight_networks, group_names) }}"
 
-- name: "🔍 List the containers on each own network that drifted off its subnet"
+- name: "🔍 List the containers on each own network the deploy has to recreate"
   ansible.builtin.command:
     argv:
       - container

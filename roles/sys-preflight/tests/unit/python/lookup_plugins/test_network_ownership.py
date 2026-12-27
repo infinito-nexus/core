@@ -9,12 +9,15 @@ from . import load_plugin
 PLUGIN = load_plugin("network_ownership")
 LookupModule = PLUGIN.LookupModule
 MODULE = PLUGIN.__name__
-SUBNETS = {"web-app-matomo": "192.168.31.0/24"}
+CONFIG = {
+    ("web-app-matomo", "networks.local.subnet"): "192.168.31.0/24",
+    ("web-app-matomo", "networks.local.former_project"): "piwik",
+}
 
 
 def _config_run(terms, variables=None):
-    role, _path, default = terms
-    return [SUBNETS.get(role, default)]
+    role, path, default = terms
+    return [CONFIG.get((role, path), default)]
 
 
 class TestNetworkOwnershipLookup(unittest.TestCase):
@@ -93,11 +96,31 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                 {
                     "errors": [],
                     "recreatable": [
-                        {"name": "matomo", "owners": ["matomo", "web-app-matomo"]}
+                        {
+                            "name": "matomo",
+                            "owners": ["matomo", "piwik", "web-app-matomo"],
+                        }
                     ],
                 }
             ],
         )
+
+    def test_a_network_of_the_former_project_is_recreated(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Scope": "local",
+                "Labels": {"com.docker.compose.project": "piwik"},
+                "IPAM": {"Config": [{"Subnet": "192.168.31.0/24"}]},
+            }
+        )
+        terms = [probe, ["web-app-matomo", "web-app-gitea"]]
+        own, _closure = self._run(terms)
+        self.assertEqual([entry["name"] for entry in own[0]["recreatable"]], ["matomo"])
+        self.assertEqual(own[0]["errors"], [])
+        other, _closure = self._run(terms, whitelist=["web-app-gitea"])
+        self.assertEqual(other[0]["recreatable"], [])
+        self.assertEqual(len(other[0]["errors"]), 1)
 
     def test_a_whitelist_recreates_only_the_networks_of_its_own_roles(self):
         probe = self._probe(

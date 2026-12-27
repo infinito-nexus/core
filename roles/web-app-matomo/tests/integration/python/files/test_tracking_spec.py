@@ -72,6 +72,7 @@ SHARED_STUB = textwrap.dedent(
       oidcIssuerUrl: scenario.idp_url,
       matomoApiToken: "",
       matomoTrackingScope: "",
+      matomoTracked: scenario.tracked,
       matomoCanonicalDomain: scenario.matomo_host,
       matomoTargetRoles: [scenario.target],
       hostOf: (value) => value,
@@ -102,12 +103,15 @@ DRIVER = textwrap.dedent(
     const scenario = JSON.parse(process.env.SCENARIO);
     const entry = registered.find((t) => t.title.startsWith(`matomo tracker injected in ${scenario.target.id} `));
     let current = "about:blank";
+    const watchers = [];
     const page = {
+      on: (event, handler) => watchers.push(handler),
       request: {
         get: async (url) => ({ status: () => scenario.status, text: async () => scenario.html, url: () => url }),
       },
       goto: async (url) => {
         current = scenario.landing || url;
+        scenario.requests.forEach((sent) => watchers.forEach((watch) => watch({ url: () => sent })));
       },
       url: () => current,
       waitForURL: async (predicate) => {
@@ -147,10 +151,18 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
         (self.root / "run.js").write_text(DRIVER)
         shutil.copy(SPEC, self.root / "tracking.spec.js")
 
-    def _run(self, status: int, landing: str) -> str:
+    def _run(
+        self,
+        status: int,
+        landing: str,
+        tracked: bool = True,
+        requests: tuple[str, ...] = (),
+    ) -> str:
         """Args:
             status: HTTP status the target's anonymous GET answers with.
             landing: URL the browser ends on after navigating to the target.
+            tracked: whether the visitor's statistics level loads the tracker.
+            requests: URLs the browser asks for while it opens the target.
 
         Returns:
             The driver's stdout: ASSERTED and RAN, SKIP:<reason> or ERROR:<message>.
@@ -161,6 +173,8 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
             "status": status,
             "html": TRACKER_HTML,
             "landing": landing,
+            "tracked": tracked,
+            "requests": requests,
             "target": {
                 "id": "web-app-jenkins",
                 "canonical_domain": TARGET_HOST,
@@ -199,6 +213,23 @@ class TestTrackingSpecIdpLanding(unittest.TestCase):
         out = self._run(200, f"http://{TARGET_HOST}/")
         self.assertIn("ASSERTED", out)
         self.assertIn("RAN", out)
+
+    def test_an_untracked_visitor_passes_only_without_a_request_to_matomo(self) -> None:
+        surface = f"http://{TARGET_HOST}/"
+        logo = f"http://{MATOMO_HOST}/logo.svg"
+        quiet = self._run(200, surface, tracked=False, requests=(surface, logo))
+        self.assertIn("RAN", quiet)
+        self.assertNotIn("ASSERTED", quiet)
+        for tracker in ("matomo.js", "matomo.php?idsite=3&rec=1"):
+            with self.subTest(tracker=tracker):
+                out = self._run(
+                    200,
+                    surface,
+                    tracked=False,
+                    requests=(f"http://{MATOMO_HOST}/{tracker}",),
+                )
+                self.assertIn("ERROR:", out)
+                self.assertIn("nothing may reach Matomo", out)
 
 
 if __name__ == "__main__":

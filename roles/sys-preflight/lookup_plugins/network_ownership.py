@@ -34,6 +34,7 @@ from utils.roles.invocations import deploy_closure
 from utils.roles.validation.invokable import types_from_group_names
 
 _SUBNET_PATH = "networks.local.subnet"
+_FORMER_PROJECT_PATH = "networks.local.former_project"
 
 
 class LookupModule(LookupBase):
@@ -61,6 +62,26 @@ class LookupModule(LookupBase):
                     (role, str(subnet).strip())
                 )
         return declared
+
+    def _former(
+        self, roles: set[str], variables: dict[str, Any]
+    ) -> dict[str, list[str]]:
+        """Args:
+            roles: every role the deploy may run on the host.
+            variables: the variables of the host.
+
+        Returns:
+            Per network name, the compose projects older releases started
+            the stack of its roles under.
+        """
+        former: dict[str, list[str]] = {}
+        for role in sorted(roles):
+            project = self._lookup(
+                "config", [role, _FORMER_PROJECT_PATH, ""], variables
+            )
+            if project:
+                former.setdefault(entity_name(role), []).append(str(project))
+        return former
 
     def _rebuilt(self, roles: set[str], variables: dict[str, Any]) -> set[str]:
         """Args:
@@ -107,10 +128,11 @@ class LookupModule(LookupBase):
             raise AnsibleError(f"network_ownership: {exc}") from exc
 
         declared = self._declared(roles, vars_)
+        former = self._former(roles, vars_)
         rebuilt = self._rebuilt(roles, vars_)
         recreatable = {
             name: owners
-            for name, owners in recreatable_networks(networks, declared).items()
+            for name, owners in recreatable_networks(networks, declared, former).items()
             if rebuilt.issuperset(role for role, _ in declared[name])
         }
         kept = [

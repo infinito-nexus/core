@@ -200,8 +200,13 @@
     target.appendChild(form);
   }
 
-  function nativeEntry() {
+  function keepNativeEntry() {
     if (!config.selector) { return; }
+    nativeEntry();
+    new MutationObserver(nativeEntry).observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  function nativeEntry() {
     var place = document.querySelector(config.selector);
     if (!place || place.querySelector("[data-infinito-legal]")) { return; }
     [[text.legal_imprint, config.imprint_url], [text.legal_privacy, config.privacy_url]].forEach(function (entry) {
@@ -262,7 +267,7 @@
   window.infinitoConsent = { open: open };
 
   function start() {
-    nativeEntry();
+    keepNativeEntry();
     aiNotice();
     var target = document.getElementById("infinito-consent-settings");
     if (target) { settings(target); }

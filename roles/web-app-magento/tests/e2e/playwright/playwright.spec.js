@@ -15,6 +15,7 @@ const { forgetSessions } = require("./personas/consent");
 const { hideUsageNotice, twoFactorEnabled } = require("./admin");
 require("./test-admin-sign-in");
 require("./test-design");
+require("./test-legal-entry");
 require("./test-rbac");
 require("./test-email");
 require("./test-seaweedfs");

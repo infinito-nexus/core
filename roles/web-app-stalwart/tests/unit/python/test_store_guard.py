@@ -10,12 +10,7 @@ fresh install through.
 from __future__ import annotations
 
 import base64
-import contextlib
-import importlib.util
-import io
-import tempfile
 import unittest
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ansible.parsing.dataloader import DataLoader
@@ -35,13 +30,12 @@ ROLE = PROJECT_ROOT / "roles" / "web-app-stalwart"
 GUARD = ROLE / "tasks" / "store_guard.yml"
 MANAGER_OPS = ROLE / "tasks" / "manager_ops.yml"
 VARS = ROLE / ROLE_FILE_VARS_MAIN
-CLUSTER = PROJECT_ROOT / "roles" / "svc-db-postgres" / "files" / "python" / "cluster.py"
 
 PASS = "pass"
 ENGINE_DOWN = "Ensure the dedicated store database runs"
 PRE_1_0 = "Ensure Stalwart opens no store from before 1.0"
-OLD_MAJOR = "Ensure PostgreSQL opens the dedicated store database"
 MIGRATION = "store_guard/migrate.yml"
+KEEP_MAJOR = "roles/sys-svc-rdbms/tasks/utils/keep_postgres_major.yml"
 
 SKIPPED = {"skipped": True, "changed": False}
 NO_MARKER = {
@@ -122,7 +116,7 @@ def _facts(*, shared: bool) -> dict:
     }
 
 
-def _guard(results: dict[str, dict], *, shared: bool) -> str:
+def _guard(results: dict[str, dict], *, shared: bool, major_fits: bool = True) -> str:
     """Walk store_guard.yml in task order, the way Ansible runs it.
 
     Args:
@@ -130,6 +124,8 @@ def _guard(results: dict[str, dict], *, shared: bool) -> str:
         and the layout the migration leaves, keyed by MIGRATION; a task that
         runs without an entry fails the test with a KeyError.
       shared: whether the store lives on the shared PostgreSQL.
+      major_fits: whether the deploy can go on with the PostgreSQL major of a
+        dedicated store.
 
     Returns:
       the name and the message of the first task that stops, or PASS.
@@ -147,6 +143,9 @@ def _guard(results: dict[str, dict], *, shared: bool) -> str:
         include = _module(task, "include_tasks")
         if set_fact is not None:
             facts.update({k: _render(v, **facts) for k, v in set_fact.items()})
+        elif include is not None and _render(include, **facts).endswith(KEEP_MAJOR):
+            if not major_fits:
+                return KEEP_MAJOR
         elif include is not None:
             facts["stalwart_store_layout"] = results[include]
         elif _module(task, "assert") is None:
@@ -172,42 +171,6 @@ def _stdout(value: str) -> dict:
     return {"changed": False, "stdout": value}
 
 
-def _detect(root: str, pinned: str) -> str:
-    spec = importlib.util.spec_from_file_location("store_guard_cluster", CLUSTER)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    printed = io.StringIO()
-    with contextlib.redirect_stdout(printed):
-        module.main(["detect", "--root", root, "--target", pinned])
-    return printed.getvalue()
-
-
-def _volume(written_by: str | None, pinned: str) -> dict:
-    """Args:
-      written_by: the PostgreSQL major of the cluster in the volume, or None
-        for a host without the volume.
-      pinned: the PostgreSQL major the deploy pins.
-
-    Returns:
-      the results by register name; the cluster comes from the real detection
-      run on a volume directory with that cluster.
-    """
-    if written_by is None:
-        return {
-            "stalwart_store_mountpoint": {"rc": 1, "stderr": "no such volume"},
-        }
-    with tempfile.TemporaryDirectory() as root:
-        cluster = Path(root) / written_by / "docker"
-        (cluster / "global").mkdir(parents=True)
-        (cluster / "PG_VERSION").write_text(f"{written_by}\n", encoding="utf-8")
-        (cluster / "global" / "pg_control").touch()
-        detected = _detect(root, pinned)
-    return {
-        "stalwart_store_mountpoint": {"rc": 0, "stdout": root},
-        "stalwart_store_cluster": {"rc": 0, "stdout": detected},
-    }
-
-
 def _shared(layout: str) -> dict:
     return {
         **NO_MARKER,
@@ -219,7 +182,6 @@ def _shared(layout: str) -> dict:
 def _dedicated(engine: str, layout: str | None = None) -> dict:
     results = {
         **NO_MARKER,
-        **_volume("19", "19"),
         "stalwart_store_volume": _stdout("stalwart_database\n"),
         "stalwart_store_engine": _stdout(engine),
     }
@@ -230,8 +192,7 @@ def _dedicated(engine: str, layout: str | None = None) -> dict:
 
 class TestTheMarkerOfA1xDeployPassesWithoutTheStore(unittest.TestCase):
     def test_a_marked_dedicated_store_passes_with_its_database_down(self):
-        results = {**_volume("19", "19"), **_marker(_written_marker())}
-        self.assertEqual(_guard(results, shared=False), PASS)
+        self.assertEqual(_guard(_marker(_written_marker()), shared=False), PASS)
 
     def test_a_marked_shared_store_passes_without_a_query(self):
         self.assertEqual(_guard(_marker(_written_marker()), shared=True), PASS)
@@ -249,7 +210,6 @@ class TestAHostWithoutAStoreIsAFreshInstall(unittest.TestCase):
     def test_no_dedicated_volume_passes(self):
         results = {
             **NO_MARKER,
-            **_volume(None, "19"),
             "stalwart_store_volume": _stdout(""),
         }
         self.assertEqual(_guard(results, shared=False), PASS)
@@ -271,6 +231,15 @@ class TestASharedStoreIsRead(unittest.TestCase):
         self.assertEqual(_guard(_shared("absent"), shared=True), PASS)
 
 
+class TestThePostgresMajorOfAStoreIsCheckedFirst(unittest.TestCase):
+    def test_a_major_the_deploy_cannot_keep_stops_before_the_store_is_touched(self):
+        self.assertEqual(_guard({}, shared=False, major_fits=False), KEEP_MAJOR)
+
+    def test_the_shared_postgres_is_not_checked_here(self):
+        results = _shared("bytea")
+        self.assertEqual(_guard(results, shared=True, major_fits=False), PASS)
+
+
 class TestADedicatedStoreIsReadInItsRunningDatabase(unittest.TestCase):
     def test_a_stopped_database_stops_the_deploy_before_any_query(self):
         self.assertIn(ENGINE_DOWN, _guard(_dedicated(""), shared=False))
@@ -287,35 +256,6 @@ class TestADedicatedStoreIsReadInItsRunningDatabase(unittest.TestCase):
         self.assertEqual(
             _guard(_dedicated("4f2a9c1e7b3d\n", "bytea"), shared=False), PASS
         )
-
-
-class TestADedicatedVolumeOfAnOlderPostgresStopsTheDeploy(unittest.TestCase):
-    def test_a_marked_host_stops_before_the_newer_postgres_replaces_the_old(self):
-        results = {**_volume("18", "19"), **_marker(_written_marker())}
-        self.assertIn(OLD_MAJOR, _guard(results, shared=False))
-
-    def test_an_unmarked_host_stops_before_its_store_is_read(self):
-        self.assertIn(
-            OLD_MAJOR, _guard({**NO_MARKER, **_volume("18", "19")}, shared=False)
-        )
-
-    def test_the_message_names_the_pin_that_keeps_the_data_readable(self):
-        results = {**_volume("18", "19"), **_marker(_written_marker())}
-        self.assertIn(
-            f'applications.{ROLE.name}.services.postgres.version to "18"',
-            _guard(results, shared=False),
-        )
-
-    def test_a_store_from_before_18_is_never_told_to_pin_its_major(self):
-        stop = _guard(
-            {**_volume("17", "19"), **_marker(_written_marker())}, shared=False
-        )
-        self.assertIn(OLD_MAJOR, stop)
-        self.assertNotIn("services.postgres.version", stop)
-
-    def test_the_older_major_pinned_in_the_inventory_passes(self):
-        results = {**_volume("18", "18"), **_marker(_written_marker())}
-        self.assertEqual(_guard(results, shared=False), PASS)
 
 
 if __name__ == "__main__":

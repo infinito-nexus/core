@@ -229,6 +229,23 @@ class TestNativeEntry(unittest.TestCase):
                 declaration["native_entry"]["page"] = page
                 self.assertEqual(_web(declaration), expected)
 
+    def test_only_an_application_setting_may_differ_per_network(self):
+        expected = [
+            "native_entry.per_network: only `true`, and only with route `setting`"
+        ]
+        for route, value, problems in (
+            ("setting", True, []),
+            ("setting", False, expected),
+            ("selector", True, expected),
+        ):
+            with self.subTest(route=route, value=value):
+                declaration = gitea()
+                native = declaration["native_entry"]
+                if route == "setting":
+                    del native["selector"]
+                native.update(route=route, per_network=value)
+                self.assertEqual(_web(declaration), problems)
+
     def test_redirect_with_paths_passes(self):
         declaration = gitea()
         declaration["native_entry"] = {
@@ -270,6 +287,19 @@ class TestNativeEntry(unittest.TestCase):
         self.assertEqual(
             _web(declaration),
             ["native_entry.paths: must map a legal page to the application's address"],
+        )
+
+    def test_redirect_needs_a_page_that_every_site_has(self):
+        declaration = gitea()
+        declaration["native_entry"] = {"route": "redirect", "paths": {"terms": "/tos"}}
+        self.assertEqual(
+            _web(declaration),
+            [
+                (
+                    "native_entry.paths: must map at least one of "
+                    "['imprint', 'privacy', 'cookies']"
+                )
+            ],
         )
 
 

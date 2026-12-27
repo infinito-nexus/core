@@ -25,7 +25,7 @@
   when: preflight_readdress_containers | length > 0
   changed_when: true
 
-- name: "♻️ Remove each drifted own network; the deploy recreates it on its subnet"
+- name: "♻️ Remove each of these own networks; the deploy recreates it"
   ansible.builtin.command:
     argv: "{{ ['container', 'network', 'rm'] + (preflight_network_ownership.recreatable | map(attribute='name') | list) }}"
   changed_when: true

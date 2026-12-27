@@ -11,6 +11,7 @@ const GUNICORN_MAX_REQUESTS = 250;
 require("./test-mcp-guest").register();
 require("./test-design").register();
 require("./test-design-docs").register();
+require("./test-legal-entry").register();
 
 const baseUrl = normalizeBaseUrl(process.env.LIBRETRANSLATE_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");

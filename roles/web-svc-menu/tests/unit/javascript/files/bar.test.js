@@ -18,6 +18,32 @@ function memoryStorage(initial) {
   };
 }
 
+function hiddenHost() {
+  const values = new Map();
+  const host = {
+    style: {
+      setProperty: (name, value) => values.set(name, value),
+      removeProperty: (name) => values.delete(name),
+    },
+  };
+  const style = new EventTarget();
+  bar.hideUntilStyled(host, style);
+  return { style, display: () => values.get("display") };
+}
+
+test("the bar stays hidden until its style sheet is there", () => {
+  const { style, display } = hiddenHost();
+  assert.equal(display(), "none");
+  style.dispatchEvent(new Event("load"));
+  assert.equal(display(), undefined);
+});
+
+test("a style sheet that fails still leaves the legal links reachable", () => {
+  const { style, display } = hiddenHost();
+  style.dispatchEvent(new Event("error"));
+  assert.equal(display(), undefined);
+});
+
 test("the first preferred language with labels wins, English otherwise", () => {
   assert.equal(bar.pickLanguage(LABELS, ["fr-FR", "de-AT", "en"]), "de");
   assert.equal(bar.pickLanguage(LABELS, ["fr"]), "en");

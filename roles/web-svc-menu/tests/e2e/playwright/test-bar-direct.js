@@ -1,17 +1,25 @@
 const { test, expect } = require("@playwright/test");
 const { gotoOnion } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
-const { HOST, bar, env, openFirstTarget, openTarget } = require("./_bar");
+const { FOLD_KEY, HOST, bar, env, openFirstTarget, openTarget, shownTarget } = require("./_bar");
 
 function register() {
-  test("guest: an application opened directly shows the bar with the entries of the definition", async ({ page }) => {
+  test("guest: an application opened directly shows the bar with the entries of the definition", async ({ context }) => {
     const targets = env.targets.filter((entry) => !entry.folded);
     test.skip(targets.length === 0, "no deployed role starts with the bar open");
     let shown = 0;
     for (const target of targets) {
+      const page = await context.newPage();
       if (!(await openTarget(page, target))) continue;
       shown += 1;
       const nav = page.locator(`${HOST} nav`);
+      const landed = shownTarget(page, target);
+      if (landed.folded) {
+        const tab = page.locator(`${HOST} .tab`);
+        await expect(tab, `${target.id}: the bar starts folded on the page of ${landed.id}`).toBeVisible();
+        await tab.click();
+        await page.evaluate((key) => localStorage.removeItem(key), FOLD_KEY);
+      }
       await expect(nav, `${target.id}: the bar is a navigation landmark`).toBeVisible();
       await expect(nav, `${target.id}: the landmark is labelled`).toHaveAttribute("aria-label", /\S/);
       const height = await nav.evaluate((element) => element.getBoundingClientRect().height);
@@ -53,11 +61,13 @@ function register() {
     });
   });
 
-  test("guest: a role with services.menu off shows no bar", async ({ page }) => {
+  test("guest: a role with services.menu off shows no bar", async ({ context }) => {
     test.skip(env.off.length === 0, "every deployed role has services.menu on");
     for (const target of env.off) {
+      const page = await context.newPage();
       await gotoOnion(page, target.url);
       await page.waitForLoadState("load");
+      if (shownTarget(page, target) !== target) continue;
       await expect(bar(page), `${target.id}: the bar must stay away`).toHaveCount(0);
     }
   });

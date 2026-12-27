@@ -64,11 +64,15 @@ python3 -m cli.contributing.role.legal web-app-gitea web-app-nextcloud
 |---|---|
 | `route` | Key of `routes`, tried in this order: `setting` (the application's own legal link options), `redirect` (the proxy sends the application's legal addresses to the generated pages), `selector` (the shared script of the legal role inserts the entry at a declared place), `script` (the role's own injected JavaScript), `none`. |
 | `selector` | CSS selector of the place that takes the entry; required by and only by `selector`. |
-| `paths` | Legal page (`imprint`, `privacy`, `cookies`, `ai`, `licences`, `accessibility`, `terms`) mapped to the absolute URL path the application serves it at; required by and only by `redirect`. Every vhost of the role answers each path with a redirect to the generated page, the privacy path to the section of its site, while the page has an address. |
+| `paths` | Legal page (`imprint`, `privacy`, `cookies`, `ai`, `licences`, `accessibility`, `terms`) mapped to the absolute URL path the application serves it at; required by and only by `redirect`, with at least one of `imprint`, `privacy` and `cookies`: `terms` and `accessibility` exist only where the operator writes a text. Every vhost of the role answers each path with a redirect to the generated page, the privacy path to the section of its site, while the page has an address. |
 | `page` | Absolute URL path of the page that shows the entry; only for an application whose start page does not show it. The legal check of the Playwright run opens it. |
+| `per_network` | `true` for a role that runs one instance per network and gives each the page addresses of its network; allowed only with `setting`. Without it, `setting` writes one address, the same in every network. |
 | `reason` | Why the earlier routes do not fit; required for `script` and `none`. |
 
 A role with route `setting` points its application's options at `service_provider.legal.imprint` and at `service_provider.legal.privacy` followed by `#<domain>`, the section of its site; both are empty while the legal role is not deployed.
+
+Where the sign-in proxy hides the page of a `selector` entry from a visitor without a session, the shared legal check rests.
+The Playwright spec of such a role MUST check the entry after the sign-in, with the `selector` and `entries` of `LEGAL_CHECK_JSON`.
 
 On an instance that deploys the legal role, the deploy of `web-svc-legal` fails and names every deployed `web-app-` or `web-svc-` site whose `services.menu.enabled` is off and whose route is `none`.
 

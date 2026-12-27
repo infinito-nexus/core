@@ -32,7 +32,7 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: redirect
-  reason: "Friendica serves its own terms and privacy text at the fixed address /tos (src/Module/Tos.php at https://github.com/friendica/friendica); no option for external legal URLs found"
-  paths:
-    terms: /tos
+  route: selector
+  selector: "body > footer"
+  page: /friendica
+  reason: "Footer of every page, rendered by the server, read in https://github.com/friendica/friendica/blob/2026.05/view/theme/frio/php/default.php; with single sign-on the start page sends a guest to the identity provider, while the information page /friendica is public"

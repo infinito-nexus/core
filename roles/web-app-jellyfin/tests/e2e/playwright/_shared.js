@@ -37,6 +37,7 @@ const nativeAppsGroupPath = decodeDotenvQuotedValue(process.env.JELLYFIN_NATIVE_
 
 const BREAK_GLASS_CLIENT = 'MediaBrowser Client="playwright", Device="break-glass", DeviceId="infinito-break-glass", Version="1.0.0"';
 const CLEANUP_DEADLINE_MS = 90_000;
+const HEADER = ".skinHeader";
 
 /**
  * Args:
@@ -96,8 +97,8 @@ function onLoginSurface(page) {
 async function assertAuthenticated(page, label) {
   await expect(
     page
-      .getByRole("button", { name: "Menu" })
-      .or(page.getByRole("button", { name: "Search" }))
+      .locator(HEADER)
+      .getByRole("button", { name: /^(menu|search)$/i })
       .first(),
     `${label}: authenticated Jellyfin chrome must be visible`,
   ).toBeVisible({ timeout: resolveTimeout(60_000) });
@@ -257,6 +258,7 @@ async function sessionIsAdministrator(page, label) {
 async function logout(page, label = "session") {
   try {
     const menu = page
+      .locator(HEADER)
       .getByRole("button", { name: "Menu" })
       .or(page.locator(".headerUserButton, .mainDrawerButton"))
       .first();

@@ -163,7 +163,7 @@ The policy names none of these hosts, so the browser blocks such a request befor
 [vhost_extra.conf.j2](./templates/nginx/vhost_extra.conf.j2) sends further headers:
 
 - The policy of the platform goes out with every answer, because a browser replaces the stored policies of a page with those of a 304 answer.
-- A second policy limits pictures to the own hosts, because RomM falls back to the address of the picture service for a cover it did not store.
+- A second policy limits pictures to the own hosts and the host of the platform logo, because RomM falls back to the address of the picture service for a cover it did not store.
 - The policy of RomM is passed on, because it puts uploaded manuals and library files into a sandbox.
 - The player pages use `Cross-Origin-Embedder-Policy: credentialless`, because `require-corp` would block the shared stylesheet of the CDN host.
 

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
+
+from utils.networks.reachability import is_network
 
 BAR_KEYS = (
     "id",
@@ -150,8 +153,25 @@ def bar_entries(entries: list[dict]) -> list[dict]:
     return reduced
 
 
+def logo_in_network(logo: str, network: str) -> str:
+    """
+    Args:
+        logo: URL of the instance logo.
+        network: name of the network the page is served on.
+
+    Returns:
+        The logo, or ``""`` when its host belongs to another network.
+    """
+    host = urlsplit(logo).hostname
+    return logo if not host or is_network(host, network) else ""
+
+
 def bar_document(
-    entries: list[dict], catalogue: dict[str, dict[str, str]], logo: str, home: str
+    entries: list[dict],
+    catalogue: dict[str, dict[str, str]],
+    logo: str,
+    home: str,
+    network: str,
 ) -> dict:
     """
     Args:
@@ -160,13 +180,14 @@ def bar_document(
             ``i18n_catalogue`` lookup returns it.
         logo: URL of the instance logo.
         home: URL the logo links to; empty for no link.
+        network: name of the network the file is written for.
 
     Returns:
         The menu file of the instance: the logo, the labels of every language
         and the entries.
     """
     return {
-        "logo": logo,
+        "logo": logo_in_network(logo, network),
         "home": home,
         "labels": catalogue,
         "entries": bar_entries(entries),

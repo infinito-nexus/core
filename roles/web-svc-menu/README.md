@@ -17,7 +17,7 @@ This role owns the one menu definition of the instance, `services.menu.entries` 
 - **Hidden in the dashboard:** inside the dashboard frame the bar stays away, because the dashboard shows the same entries.
 - **Narrow screens:** below 640 px the bar shows the legal entry and one menu button that opens the other entries.
 - **Design and access:** the bar reads the colours and fonts of the design of the instance, is a labelled navigation landmark, works with the keyboard and closes its popups on Escape.
-- **No tracking:** the bar sets no cookie, loads its files from the same origin as the page and contacts no other host.
+- **No tracking:** the bar sets no cookie and loads its files from the same origin as the page; the logo comes from `service_provider.platform.logo` and is left out on a network its host does not belong to.
 
 ## Developer Notes
 

@@ -1,4 +1,4 @@
-# covers: ansible.cfg default.env plugins/** utils/** roles/web-svc-menu/** roles/sys-front-inj-legal/** roles/web-svc-legal/**
+# covers: ansible.cfg default.env plugins/** utils/** roles/web-svc-menu/** roles/web-app-dashboard/meta/** roles/sys-front-inj-legal/** roles/web-svc-legal/**
 """The bar, the consent window and the legal redirects of an onion vhost keep the visitor in Tor."""
 
 from __future__ import annotations
@@ -73,6 +73,10 @@ def _render(value: Any, application_id: str, domain: str, **extra: Any) -> Any:
         "applications": lambda: {
             **applications(),
             "web-svc-legal": {"legal": silent(), "services": {}},
+            "web-app-dashboard": {
+                "legal": _load("web-app-dashboard", "meta", "legal.yml"),
+                "services": {},
+            },
         },
         "config": _config,
     }
@@ -108,9 +112,10 @@ def _load(*parts: str) -> Any:
 
 
 def _bar_home_url(network_domain: str) -> str:
-    resolve = _load("web-svc-menu", "tasks", "_menu_file.yml")[0]
+    include = _load("web-svc-menu", "tasks", "_menu_file.yml")[0]
+    resolve = _load("web-svc-menu", "tasks", include["include_tasks"])[0]
     variables = _load("web-svc-menu", "vars", "main.yml")
-    owner = {"application_id": variables.pop("application_id"), **resolve["vars"]}
+    owner = {"application_id": variables.pop("application_id"), **include["vars"]}
     return _render(
         resolve["set_fact"]["menu_bar_home_url"],
         owner["application_id"],
@@ -166,6 +171,7 @@ class TestVhostLinkNetwork(unittest.TestCase):
         for application_id, sub, expected in (
             ("web-app-gitea", "git", ONION % "html"),
             ("web-app-keycloak", "auth", CLEARNET % "html"),
+            ("web-app-dashboard", "dashboard", ONION % "html"),
         ):
             with self.subTest(application_id=application_id):
                 self.assertEqual(

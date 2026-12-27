@@ -25,6 +25,7 @@ const MISSING_PAGE = "/design-missing-page";
 const ICON = "link[rel~='icon']";
 const HEADING = "h1";
 const TEXT = [HEADING, "h2", "p", "strong"];
+const PAGE_TEXT = ":is(h1, h2, p, a):not(#infinito-consent *, #infinito-ai-notice *)";
 const MAIL_LINK = "a[href^='mailto:']";
 const WEB_LINK = "a[href^='http']";
 const SERVER_LINE = "center:last-of-type";
@@ -119,16 +120,16 @@ async function assertPage(page, label) {
 }
 
 async function textColumn(page) {
-  return page.evaluate(() => {
+  return page.evaluate((selector) => {
     const root = document.documentElement;
-    const boxes = Array.from(document.querySelectorAll("h1, h2, p, a"), (node) => node.getBoundingClientRect());
+    const boxes = Array.from(document.querySelectorAll(selector), (node) => node.getBoundingClientRect());
     return {
       client: root.clientWidth,
       left: Math.min(...boxes.map((box) => box.left)),
       right: Math.max(...boxes.map((box) => box.right)),
       scroll: root.scrollWidth,
     };
-  });
+  }, PAGE_TEXT);
 }
 
 function views() {

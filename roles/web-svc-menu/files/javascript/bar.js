@@ -174,12 +174,20 @@
     return wrapper;
   }
 
+  function hideUntilStyled(host, style) {
+    const show = () => host.style.removeProperty("display");
+    host.style.setProperty("display", "none");
+    style.addEventListener("load", show);
+    style.addEventListener("error", show);
+  }
+
   function render(doc, menu, options, environment) {
     const host = doc.createElement("div");
     host.id = HOST_ID;
     const root = host.attachShadow({ mode: "open" });
     const style = doc.createElement("link");
     style.rel = "stylesheet";
+    hideUntilStyled(host, style);
     style.href = options.stylesheet;
     root.appendChild(style);
 
@@ -331,6 +339,7 @@
       FOLD_KEY,
       entryHref,
       entryText,
+      hideUntilStyled,
       iconPath,
       initPlatformBar,
       makeTranslator,

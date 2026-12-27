@@ -29,6 +29,7 @@ const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN);
 const domainPrimary = decodeDotenvQuotedValue(process.env.DOMAIN_PRIMARY);
 const matomoApiToken = decodeDotenvQuotedValue(process.env.MATOMO_API_TOKEN);
 const matomoTrackingScope = (process.env.MATOMO_TRACKING_SCOPE || "").trim().toLowerCase();
+const matomoTracked = requireDotenvValue(process.env.MATOMO_TRACKED, "MATOMO_TRACKED") === "true";
 const nativeLoginEnabled = process.env.LOGIN_METHOD_NATIVE_ENABLED === "true";
 const twoFactorEnforced = process.env.LOGIN_METHOD_2FA_ENFORCED === "true";
 const BREAKGLASS_LOGIN_PATH = "/index.php?module=Login&fallback=local";
@@ -235,6 +236,7 @@ module.exports = {
   canonicalDomain,
   matomoApiToken,
   matomoTrackingScope,
+  matomoTracked,
   matomoCanonicalDomain,
   matomoTargetRoles,
   nativeLoginEnabled,

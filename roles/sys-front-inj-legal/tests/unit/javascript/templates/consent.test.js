@@ -35,7 +35,7 @@ const CONFIG = {
   remove: ["_pk_id.*"],
   statistics: { before: "none", after: "full" },
 };
-const VISIT = { config: {}, cookies: {}, language: "en-GB", framed: false, answer: Promise.resolve() };
+const VISIT = { config: {}, cookies: {}, language: "en-GB", framed: false, drawn: true, answer: Promise.resolve() };
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
 class Element {
@@ -77,11 +77,11 @@ class Element {
 }
 
 /**
- * @param {object} options config overrides, cookies the browser holds, preferred language, whether the page is framed, answer of the consent log
+ * @param {object} options config overrides, cookies the browser holds, preferred language, whether the page is framed, whether its footer is drawn before the script runs, answer of the consent log
  * @returns {object} the page after the script ran: its cookies, logged choices, reload count, pending timers and elements
  */
 function loadPage(options) {
-  const { config, cookies, language, framed, answer } = { ...VISIT, ...options };
+  const { config, cookies, language, framed, drawn, answer } = { ...VISIT, ...options };
   const script = fs
     .readFileSync(TEMPLATE, "utf8")
     .replace(/\{%-[\s\S]*?-%\}/g, "")
@@ -89,7 +89,7 @@ function loadPage(options) {
   const jar = new Map(Object.entries(cookies));
   const body = new Element("body");
   const place = new Element("footer");
-  const page = { jar, body, place, logged: [], reloads: 0, timers: [] };
+  const page = { jar, body, place: drawn ? place : null, logged: [], reloads: 0, timers: [], observers: [] };
   const document = {
     body,
     readyState: "complete",
@@ -97,7 +97,7 @@ function loadPage(options) {
     createElement: (tag) => new Element(tag),
     createTextNode: () => new Element("#text"),
     getElementById: (id) => body.all().find((element) => element.id === id) || null,
-    querySelector: (selector) => (selector === "footer" ? place : null),
+    querySelector: (selector) => (selector === "footer" ? page.place : null),
     get cookie() {
       return [...jar].map(([name, value]) => `${name}=${value}`).join("; ");
     },
@@ -122,7 +122,20 @@ function loadPage(options) {
   window.self = window;
   window.top = framed ? {} : window;
   const location = { hostname: "app.example.test", protocol: "https:", reload: () => (page.reloads += 1) };
-  vm.runInNewContext(script, { document, window, location, navigator: { languages: [language] } });
+  class MutationObserver {
+    constructor(run) {
+      this.run = run;
+    }
+
+    observe() {
+      page.observers.push(this.run);
+    }
+  }
+  vm.runInNewContext(script, { document, window, location, MutationObserver, navigator: { languages: [language] } });
+  page.draw = () => {
+    page.place = new Element("footer");
+    page.observers.forEach((run) => run());
+  };
   page.dialog = () => document.getElementById(DIALOG);
   page.notice = () => document.getElementById(NOTICE);
   page.click = (label) => body.all().find((element) => element.textContent === label).listeners.click();
@@ -248,6 +261,16 @@ test("switching the popup off keeps the legal links and the AI notice", () => {
   assert.equal(page.dialog(), null);
   assert.equal(page.place.children.length, 1);
   assert.notEqual(page.notice(), null);
+});
+
+test("a footer the app draws after the script ran, or draws anew, gets the native entry once", () => {
+  const config = { selector: "footer", imprint_url: "https://html.example.test/imprint.html" };
+  const page = loadPage({ config, drawn: false });
+  for (const round of ["first", "anew"]) {
+    page.draw();
+    page.observers.forEach((run) => run());
+    assert.deepEqual(page.place.children.map((link) => link.textContent), ["imprint"], round);
+  }
 });
 
 test("the native entry links only the pages that have an address", () => {

@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from utils.legal.native import ENTRY_TOPICS
 from utils.legal.pages.build import PAGES
 
 TOP_KEYS = (
@@ -251,6 +252,10 @@ def _paths(value: Any) -> list[str]:
         problems += _url_path(f"native_entry.paths.{page}", path)
     if len(set(map(str, value.values()))) != len(value):
         problems.append("native_entry.paths: every address may lead to one page only")
+    if not set(value) & set(ENTRY_TOPICS):
+        problems.append(
+            f"native_entry.paths: must map at least one of {list(ENTRY_TOPICS)}"
+        )
     return problems
 
 
@@ -262,7 +267,10 @@ def _page(native_entry: dict[str, Any]) -> list[str]:
 
 def _native_entry(value: Any, vocabulary: dict[str, Any]) -> list[str]:
     problems = _keys(
-        "native_entry", value, ("route",), ("reason", "selector", "paths", "page")
+        "native_entry",
+        value,
+        ("route",),
+        ("reason", "selector", "paths", "page", "per_network"),
     )
     if problems:
         return problems
@@ -285,6 +293,12 @@ def _native_entry(value: Any, vocabulary: dict[str, Any]) -> list[str]:
         problems.append("native_entry.paths: required by and only by route `redirect`")
     elif route == "redirect":
         problems += _paths(value["paths"])
+    if "per_network" in value and (
+        route != "setting" or value["per_network"] is not True
+    ):
+        problems.append(
+            "native_entry.per_network: only `true`, and only with route `setting`"
+        )
     return problems + _page(value)
 
 

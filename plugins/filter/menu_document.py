@@ -21,18 +21,21 @@ def menu_source_keyed(catalogue):
     return source_keyed(dict(catalogue))
 
 
-def menu_bar_document(entries, catalogue, logo, home):
+def menu_bar_document(entries, catalogue, logo, home, network):
     """
     Args:
         entries: ``lookup('menu_entries', 'bar', ...)``.
         catalogue: ``lookup('menu_catalogue')``.
         logo: URL of the instance logo.
         home: URL the logo links to.
+        network: name of the network the file is written for.
 
     Returns:
         The menu file of the instance as a mapping.
     """
-    return bar_document(list(entries), dict(catalogue), str(logo), str(home))
+    return bar_document(
+        list(entries), dict(catalogue), str(logo), str(home), str(network)
+    )
 
 
 def menu_port_ui(entries, english):

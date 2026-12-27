@@ -204,7 +204,7 @@ semaphore:
   shared: "{{ 'web-app-semaphore' in group_names }}"
   control: false # nocheck: semaphore-contract  the role runs no container, so Semaphore has nothing to pause
   status: started
-# nocheck: bond-baseline, variants-coverage, playwright-service-flag  the role runs no container and its address only redirects to the CDN, so no variant round has a polarity to exercise
+# nocheck: bond-baseline, playwright-service-flag  the role runs no container and its address only redirects to the CDN
 prometheus:
   bond: 0.5
   enabled: "{{ 'web-app-prometheus' in group_names }}"

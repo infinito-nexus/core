@@ -49,3 +49,5 @@ publishes_user_content: true
 native_entry:
   route: selector
   selector: "#page-footer"
+  page: /admin/tool/dataprivacy/summary.php
+  reason: "Footer of every page of the theme; with single sign-on the start page sends a guest to the identity provider, while the data retention summary asks for no login, read in https://github.com/moodle/moodle/blob/v5.3.2/public/admin/tool/dataprivacy/summary.php"

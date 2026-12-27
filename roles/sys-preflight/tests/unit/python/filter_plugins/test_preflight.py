@@ -55,7 +55,7 @@ class TestPreflightFilters(unittest.TestCase):
             PLUGIN.preflight_network_strangers(probes),
             [
                 (
-                    "network 'wazuh' drifted off its declared subnet, but container "
+                    "network 'wazuh' has to be recreated, but container "
                     "'prometheus' of compose project 'prometheus' is attached to it, "
                     "so the pre-flight does not recreate the network"
                 )

@@ -80,7 +80,27 @@ STORE_PROBES = {
     "platform/data/store/semaphore/workspaces": {"read"},
     "platform/data/store/directory/ws-0a": set(),
     "platform/data/store/other/x": set(),
+    "platform/data/store/erpnext/orders": {"read"},
+    "platform/data/store/erpnext/catalog_read": {"read"},
+    "platform/data/store/erpnext/catalog_sync": {"read"},
+    "platform/data/store/erpnext/crm": {"read"},
+    "platform/data/store/erpnext/privacy": {"read"},
+    "platform/data/store/erpnext/partners": {"read"},
+    "platform/data/store/erpnext/pending/orders": {"read"},
+    "platform/data/store/erpnext/pending/catalog_read": {"read"},
+    "platform/data/store/erpnext/pending/catalog_sync": {"read"},
+    "platform/data/store/erpnext/pending/crm": {"read"},
+    "platform/data/store/erpnext/pending/privacy": {"read"},
+    "platform/data/store/erpnext/pending/partners": {"read"},
+    "platform/data/store/erpnext": set(),
+    "platform/data/store/erpnext/pending": set(),
     "platform/data/store/erpnext/api-identity": set(),
+    "platform/data/store/erpnext/orders/x": set(),
+    "platform/data/store/erpnext/pending/api-identity": set(),
+    "platform/metadata/store/erpnext/": set(),
+    "platform/metadata/store/erpnext/orders": set(),
+    "platform/metadata/store/erpnext/pending/": set(),
+    "platform/metadata/store/erpnext/pending/orders": set(),
     "platform/data/store/hostkeys/ws-0a/host.example/22": {
         "create",
         "read",
@@ -162,6 +182,9 @@ def render(policy: str, source: str | None = None) -> str:
         **literal_vars(),
         OPENBAO_JWT_ACCESSOR=JWT_ACCESSOR,
         OPENBAO_JWT_EXPORT_ACCESSOR=EXPORT_ACCESSOR,
+        OPENBAO_STORE_ERPNEXT_IDENTITIES=load_yaml_any(
+            str(ROLE_DIR / ROLE_FILE_VARS_MAIN)
+        )["OPENBAO_STORE_ERPNEXT_IDENTITIES"],
     )
 
 
@@ -584,6 +607,21 @@ class TestTheStorePolicy(unittest.TestCase):
             "platform/data/store/erpnext/api-identity: ['read'] != []",
             store_findings(grants),
         )
+
+    def test_control_more_than_a_read_of_the_named_erpnext_pairs_fails(self) -> None:
+        entries = "platform/data/store/erpnext"
+        for pattern, capabilities, probe in (
+            (f"{entries}/*", {"read"}, f"{entries}/api-identity"),
+            (f"{entries}/pending/*", {"read"}, f"{entries}/pending/api-identity"),
+            (f"{entries}/orders", {"read", "update"}, f"{entries}/orders"),
+            (f"{entries}/pending/crm", {"create", "read"}, f"{entries}/pending/crm"),
+        ):
+            with self.subTest(pattern=pattern):
+                grants = parse(render("store")) | {pattern: capabilities}
+                self.assertIn(
+                    f"{probe}: {sorted(capabilities)} != {sorted(STORE_PROBES[probe])}",
+                    store_findings(grants),
+                )
 
     def test_control_custom_secret_id_fails(self) -> None:
         grants = planted(

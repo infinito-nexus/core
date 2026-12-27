@@ -31,3 +31,4 @@ ai:
 publishes_user_content: false
 native_entry:
   route: setting
+  per_network: true

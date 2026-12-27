@@ -1,0 +1,9 @@
+---
+- name: "🔴 Disable SMTP on every node that publishes the mail ports"
+  include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-mail-smtp/tasks/disable.yml') }}"
+    apply:
+      delegate_to: "{{ smtp_node }}"
+  loop: "{{ query('node_hosts') }}"
+  loop_control:
+    loop_var: smtp_node

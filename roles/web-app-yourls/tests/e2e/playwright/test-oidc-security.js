@@ -3,6 +3,7 @@ const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("./personas");
 const { forgetSessions } = require("./personas/consent");
+const { OWN_LOGOUT } = require("./_shared");
 
 const baseUrl = normalizeBaseUrl(process.env.YOURLS_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -40,7 +41,7 @@ test("oidc-security: a forged identity header cannot bypass the oauth2-proxy gat
       .toContain("openid-connect/auth");
 
     await expect(
-      page.locator('a[href*="action=logout"]'),
+      page.locator(OWN_LOGOUT),
       "no authenticated YOURLS admin session may be minted from a forged header",
     ).toHaveCount(0);
   } finally {
@@ -62,7 +63,7 @@ test("oidc-security: the trusted-header bridge stays inert while SSO is disabled
     await gotoOnion(page, `${expectedBase}/admin/`, { waitUntil: "domcontentloaded" });
 
     await expect(
-      page.locator('a[href*="action=logout"]'),
+      page.locator(OWN_LOGOUT),
       "a forged identity header must never mint a YOURLS admin session while SSO is disabled",
     ).toHaveCount(0);
     await expect(
@@ -91,9 +92,7 @@ test("oidc-security: injected identity headers cannot re-identify an authenticat
 
   await gotoOnion(page, adminUrl, { waitUntil: "domcontentloaded" });
   await expect(
-    page
-      .locator('a[href*="action=logout"], a[href*="openid-connect/logout"]')
-      .or(page.getByRole("link", { name: /log\s*out/i })),
+    page.locator(OWN_LOGOUT),
     "the genuine oauth2 session must be authenticated before the injection probe",
   ).toBeVisible({ timeout: resolveTimeout(30_000) });
 
@@ -112,9 +111,7 @@ test("oidc-security: injected identity headers cannot re-identify an authenticat
   await gotoOnion(page, adminUrl, { waitUntil: "domcontentloaded" });
 
   await expect(
-    page
-      .locator('a[href*="action=logout"], a[href*="openid-connect/logout"]')
-      .or(page.getByRole("link", { name: /log\s*out/i })),
+    page.locator(OWN_LOGOUT),
     "the genuine oauth2 session must survive the injection probe",
   ).toBeVisible({ timeout: resolveTimeout(30_000) });
   expect(

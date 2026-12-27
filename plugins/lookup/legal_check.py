@@ -10,8 +10,10 @@ from ansible.plugins.lookup import LookupBase
 from utils.legal.check import spec_facts
 from utils.legal.facts import collect
 from utils.legal.vocabulary import load_vocabulary
+from utils.roles.applications.services.sso import gates_path, get_sso_config
 
 VHOST_ROUTES = ("selector", "redirect")
+SIGNED_IN_ROUTE = "signed_in"
 
 
 class LookupModule(LookupBase):
@@ -29,7 +31,12 @@ class LookupModule(LookupBase):
             The facts ``utils.legal.check.spec_facts`` returns for the role.
             ``entries`` of a route the vhost renders (``VHOST_ROUTES``) lie in
             the network of ``domain``; route ``setting`` writes one address
-            into the application, the same in every network.
+            into the application, the same in every network, unless the role
+            declares ``native_entry.per_network``. ``route`` is
+            ``SIGNED_IN_ROUTE`` instead of ``selector`` where the sign-in proxy
+            hides the page of the entry from a visitor without a session: the
+            shared guest check rests, and the role's own spec checks
+            ``selector`` after the sign-in.
         """
         if len(terms) != 1 or not {"legal", "consent_cookie"} <= kwargs.keys():
             raise AnsibleError(
@@ -46,8 +53,10 @@ class LookupModule(LookupBase):
         legal = kwargs["legal"] if isinstance(kwargs["legal"], dict) else {}
         root = Path(str(variables["playbook_dir"]))
         facts = collect(applications, list(variables["group_names"]), domains)
-        spec = spec_facts(facts, str(terms[0]), legal, load_vocabulary(root))
-        if spec["route"] in VHOST_ROUTES:
+        application_id = str(terms[0])
+        spec = spec_facts(facts, application_id, legal, load_vocabulary(root))
+        native = facts["roles"].get(application_id, {}).get("native_entry") or {}
+        if spec["route"] in VHOST_ROUTES or native.get("per_network"):
             network_url = lookup_loader.get(
                 "network_url", loader=self._loader, templar=self._templar
             )
@@ -58,4 +67,8 @@ class LookupModule(LookupBase):
                 }
                 for entry in spec["entries"]
             ]
+        if spec["route"] == "selector" and gates_path(
+            get_sso_config(applications, application_id), spec["page"] or "/"
+        ):
+            spec["route"] = SIGNED_IN_ROUTE
         return [{**spec, "consent_cookie": kwargs["consent_cookie"]}]

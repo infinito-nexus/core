@@ -334,17 +334,7 @@ applications:
 
 ## PostgreSQL major of a dedicated database
 
-In swarm, and in compose without `svc-db-postgres`, Stalwart keeps its store in a PostgreSQL of its own, in the volume `stalwart_database`. The image of a newer PostgreSQL major does not start on the data of an older one, and no deploy converts it. The first step of [`store_guard.yml`](tasks/store_guard.yml) reads the major from the volume and stops the deploy before Stalwart's containers are replaced when it is older than the pinned one. Roles deployed earlier in the same run are updated by then, so check this before the deploy.
-
-Keep the older major to stay on the data as it is:
-
-```yaml
-applications:
-  web-app-stalwart:
-    services:
-      postgres:
-        version: "18"
-```
+In swarm, and in compose without `svc-db-postgres`, Stalwart keeps its store in a PostgreSQL of its own, in the volume `stalwart_database`. Every deploy keeps the PostgreSQL major that wrote this volume, also when the platform pins a newer one, see [Upgrade.md](../svc-db-postgres/Upgrade.md).
 
 To move the store to the newer major, with a backup of the volume at hand:
 
@@ -352,11 +342,11 @@ To move the store to the newer major, with a backup of the volume at hand:
 2. Dump the database `stalwart` with `pg_dump --format=custom` from the running old database to a file outside the volume.
 3. Stop the old database and move the directory `<old major>/` out of the volume. Keep it until everything works.
 4. Start the new PostgreSQL image once by hand with the volume mounted at `/var/lib/postgresql` (not at `/var/lib/postgresql/data`), with the env file `.env/postgres.env` of the role's instance directory, and load the dump with `pg_restore`. Then stop it.
-5. Remove the pin and deploy.
+5. Deploy.
 
-Stalwart must not start between steps 3 and 5: on an empty database it creates a new, empty store. To give up after step 3 or 4, delete the directory of the newer major, move `<old major>/` back and keep the pin; with both in the volume, the deploy stops or opens the wrong one.
+Stalwart must not start between steps 3 and 5: on an empty database it creates a new, empty store. To give up after step 3 or 4, delete the directory of the newer major, move `<old major>/` back; with both in the volume, the deploy opens the newer one.
 
-The pin works from PostgreSQL 18 on, which 17.0.0 already uses. The image of 17 and older reads another directory of the volume, so such a store needs the dump.
+The deploy keeps majors from PostgreSQL 18 on. The image of 17 and older reads another directory of the volume, so the deploy stops on such a store and it needs the dump.
 
 ## Upgrading from 0.16
 

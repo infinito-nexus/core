@@ -115,6 +115,7 @@ class TestMenuFile(unittest.TestCase):
             merge_catalogues(MENU, LEGAL),
             "https://asset.example/logo.png",
             "https://dash.example",
+            "clearnet",
         )
 
         self.assertEqual(
@@ -147,9 +148,24 @@ class TestMenuFile(unittest.TestCase):
 
     def test_an_entry_without_an_address_keeps_its_identifier(self) -> None:
         contact = {"id": "matrix", "name": "Matrix", "identifier": "@c:example.org"}
-        document = bar_document([contact], MENU, "", "")
+        document = bar_document([contact], MENU, "", "", "clearnet")
 
         self.assertEqual(document["entries"], [contact])
+
+    def test_the_logo_never_leaves_the_network_of_the_page(self) -> None:
+        clearnet = "https://asset.example/logo.png"
+        onion = "http://asset.node.onion/logo.png"
+        relative = "/img/logo.png"
+        for logo, network, shown in (
+            (clearnet, "clearnet", clearnet),
+            (clearnet, "tor", ""),
+            (onion, "tor", onion),
+            (onion, "clearnet", ""),
+            (relative, "tor", relative),
+        ):
+            with self.subTest(logo=logo, network=network):
+                document = bar_document([], MENU, logo, "", network)
+                self.assertEqual(document["logo"], shown)
 
 
 class TestPortUi(unittest.TestCase):

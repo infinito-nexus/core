@@ -62,7 +62,7 @@ exports.register = function (shared) {
     test.setTimeout(resolveTimeout(420_000)); // the scan of the library, then two starts of the emulator
     test.info().annotations.push({ type: "test game", description: `${game.title} by ${game.author}, ${game.licence} licence` });
 
-    const bytes = await shared.downloadGame(request);
+    const bytes = await shared.downloadGame();
     await shared.signIn(page, shared.administrator);
     await shared.removeGame(page);
     const known = await shared.platformIds(page);

@@ -18,6 +18,16 @@ path "{{ OPENBAO_PLATFORM_MOUNT }}/data/{{ OPENBAO_STORE_WORKSPACES_PATH }}" {
   capabilities = ["read"]
 }
 
+{% for identity in OPENBAO_STORE_ERPNEXT_IDENTITIES %}
+path "{{ OPENBAO_PLATFORM_MOUNT }}/data/store/erpnext/{{ identity }}" {
+  capabilities = ["read"]
+}
+
+path "{{ OPENBAO_PLATFORM_MOUNT }}/data/store/erpnext/pending/{{ identity }}" {
+  capabilities = ["read"]
+}
+
+{% endfor %}
 path "{{ OPENBAO_PLATFORM_MOUNT }}/data/store/hostkeys/*" {
   capabilities = ["create", "read", "update", "delete"]
 }

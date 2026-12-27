@@ -110,6 +110,16 @@ end
 local meta_re = [[<meta[^>]+http-equiv=["']Content-Security-Policy["'][^>]*>\s*]]
 whole = ngx.re.gsub(whole, meta_re, "", "ijo")
 
+local document_re = [[^\s*<!doctype\s+html\b[^>]*>(?:\s*<html\b[^>]*>)?]]
+if ngx.re.find(whole, document_re, "ijo") then
+    if not ngx.re.find(whole, [[<(?:head|body)\b|</head\s*>]], "ijo") then
+        whole = ngx.re.sub(whole, document_re, function(m) return m[0] .. "<head></head>" end, "ijo")
+    end
+    if not ngx.re.find(whole, [[</body\s*>]], "ijo") then
+        whole = whole .. "</body>"
+    end
+end
+
 local top_snippets = {}
 {{ push_snippets('top_snippets', inj_top_features) }}
 if #top_snippets > 0 then

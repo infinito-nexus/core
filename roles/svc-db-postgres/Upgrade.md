@@ -39,6 +39,16 @@ When several older clusters exist, the one whose `global/pg_control` changed las
 Stop the container, in swarm mode scale `postgres_postgres` to zero, and replace the volume content with the reflink copy; it holds the old cluster in the layout of the release that wrote it.
 The copy shares its blocks with the live cluster only until PostgreSQL rewrites them, so delete it once the upgraded cluster is verified.
 
+## An application with its own PostgreSQL 📌
+
+An application that runs its own PostgreSQL instead of the central one is not upgraded.
+Every deploy reads the major that wrote the volume `<entity>_database` and starts the image of that major, also when a newer one is pinned.
+A new volume starts on the pinned major.
+A volume written by PostgreSQL 17 or older stops the deploy before any container changes, because those images keep their data in another directory.
+
+To move such an application to the pinned major, back up the volume, dump the database with `pg_dump --format=custom`, stop the stack, move the directory `<old major>/` out of the volume, start the image of the pinned major by hand on that volume with the same database name, user and password, load the dump with `pg_restore`, stop that container and deploy again.
+Do not start the application before the dump is loaded, or it sets up an empty database.
+
 ## References 🔗
 
 - [pg_upgrade](https://www.postgresql.org/docs/current/pgupgrade.html)

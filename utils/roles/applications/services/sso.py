@@ -289,6 +289,29 @@ def restricted_locations(raw: Any) -> list[dict[str, Any]]:
     return gates
 
 
+def gates_path(sso: Mapping[str, Any], path: str) -> bool:
+    """
+    Args:
+        sso: the mapping ``get_sso_config`` returns for the application.
+        path: absolute URL path on the application's vhost.
+
+    Returns:
+        Whether a visitor without a session gets the sign-in page for
+        ``path``, by the same precedence as
+        ``roles/sys-svc-proxy/templates/location/sso_acl.conf.j2``.
+    """
+    if not sso["is_proxy_gated"]:
+        return False
+    if path.startswith(
+        tuple(gate["location"] for gate in sso["oauth2_restricted_locations"])
+    ):
+        return True
+    acl = sso["oauth2_acl"]
+    if "blacklist" in acl:
+        return path.startswith(tuple(acl["blacklist"]))
+    return not path.startswith(tuple(acl.get("whitelist", ())))
+
+
 def proxy_instances(
     app_domains: Any, config_file: str, alpha_config_file: str
 ) -> list[dict[str, str]]:

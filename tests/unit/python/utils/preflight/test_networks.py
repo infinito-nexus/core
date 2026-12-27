@@ -203,42 +203,67 @@ class TestRecreatableNetworks(unittest.TestCase):
             _network("wazuh", "192.168.81.0/24", project="wazuh", scope="local")
         ]
         self.assertEqual(
-            recreatable_networks(networks, UPGRADED),
+            recreatable_networks(networks, UPGRADED, {}),
             {"wazuh": ["wazuh", "web-app-wazuh"]},
         )
 
     def test_an_unlabelled_own_network_off_its_subnet_is_recreated(self):
         networks = [_network("wazuh", "192.168.81.0/24", scope="local")]
-        self.assertEqual(list(recreatable_networks(networks, UPGRADED)), ["wazuh"])
+        self.assertEqual(list(recreatable_networks(networks, UPGRADED, {})), ["wazuh"])
 
     def test_a_network_on_its_declared_subnet_stays(self):
         networks = [
             _network("wazuh", "192.168.82.0/24", project="wazuh", scope="local")
         ]
-        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+        self.assertEqual(recreatable_networks(networks, UPGRADED, {}), {})
 
     def test_a_network_of_another_compose_project_stays(self):
         networks = [
             _network("wazuh", "192.168.81.0/24", project="legacy", scope="local")
         ]
-        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+        self.assertEqual(recreatable_networks(networks, UPGRADED, {}), {})
+
+    def test_a_network_of_the_former_project_is_recreated_on_its_subnet(self):
+        networks = [_network("wazuh", "192.168.82.0/24", project="siem", scope="local")]
+        self.assertEqual(
+            recreatable_networks(networks, UPGRADED, {"wazuh": ["siem"]}),
+            {"wazuh": ["siem", "wazuh", "web-app-wazuh"]},
+        )
+
+    def test_a_former_project_opens_no_other_network(self):
+        networks = [
+            _network("wazuh", "192.168.82.0/24", project="legacy", scope="local"),
+            _network(
+                "ai-agent-broker", "192.168.81.0/24", project="siem", scope="local"
+            ),
+        ]
+        self.assertEqual(
+            recreatable_networks(networks, UPGRADED, {"wazuh": ["siem"]}), {}
+        )
+        self.assertEqual(len(ownership_errors(networks, UPGRADED)), 2)
+
+    def test_a_swarm_network_of_the_former_project_stays(self):
+        networks = [_network("wazuh", "192.168.82.0/24", project="siem", scope="swarm")]
+        self.assertEqual(
+            recreatable_networks(networks, UPGRADED, {"wazuh": ["siem"]}), {}
+        )
 
     def test_a_swarm_network_stays(self):
         networks = [
             _network("wazuh", "192.168.81.0/24", project="wazuh", scope="swarm")
         ]
-        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+        self.assertEqual(recreatable_networks(networks, UPGRADED, {}), {})
 
     def test_a_network_no_role_names_stays(self):
         networks = [_network("legacy", "192.168.81.0/24", scope="local")]
-        self.assertEqual(recreatable_networks(networks, UPGRADED), {})
+        self.assertEqual(recreatable_networks(networks, UPGRADED, {}), {})
 
     def test_without_the_recreated_network_its_clash_is_gone_too(self):
         networks = [
             _network("wazuh", "192.168.81.0/24", project="wazuh", scope="local")
         ]
         self.assertEqual(len(ownership_errors(networks, UPGRADED)), 2)
-        recreated = recreatable_networks(networks, UPGRADED)
+        recreated = recreatable_networks(networks, UPGRADED, {})
         kept = [network for network in networks if network["Name"] not in recreated]
         self.assertEqual(ownership_errors(kept, UPGRADED), [])
 
@@ -256,12 +281,12 @@ class TestAttachedStrangers(unittest.TestCase):
             attached_strangers("wazuh", self.OWNERS, members),
             [
                 (
-                    "network 'wazuh' drifted off its declared subnet, but container "
+                    "network 'wazuh' has to be recreated, but container "
                     "'wazuh_manager.1' of stack 'wazuh' is attached to it, so the "
                     "pre-flight does not recreate the network"
                 ),
                 (
-                    "network 'wazuh' drifted off its declared subnet, but container "
+                    "network 'wazuh' has to be recreated, but container "
                     "'adhoc' of no compose project or stack is attached to it, so the "
                     "pre-flight does not recreate the network"
                 ),

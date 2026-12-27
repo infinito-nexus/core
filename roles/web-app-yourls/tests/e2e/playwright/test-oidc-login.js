@@ -3,6 +3,7 @@ const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, gotoOnion } = require("./personas");
 const { forgetSessions } = require("./personas/consent");
+const { OWN_LOGOUT } = require("./_shared");
 
 const baseUrl = normalizeBaseUrl(process.env.YOURLS_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -45,9 +46,7 @@ test("OIDC: oauth2-proxy + trusted-header bridge sign the visitor into a real YO
   ).toHaveCount(0);
 
   await expect(
-    page
-      .locator('a[href*="action=logout"], a[href*="openid-connect/logout"]')
-      .or(page.getByRole("link", { name: /log\s*out/i })),
+    page.locator(OWN_LOGOUT),
     "an authenticated YOURLS admin session must expose the logout link",
   ).toBeVisible({ timeout: resolveTimeout(30_000) });
   await expect(

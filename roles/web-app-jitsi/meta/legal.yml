@@ -25,5 +25,5 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: setting
-  reason: "Option legalUrls (privacy, terms) of config.js, read in https://raw.githubusercontent.com/jitsi/jitsi-meet/master/config.js; set through the custom config of the web container"
+  route: none
+  reason: "The sign-in proxy stands in front of every page, and the start page of the web client shows no link of the option legalUrls; the platform bar carries the legal entries."

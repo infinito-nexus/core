@@ -37,4 +37,5 @@ ai:
 publishes_user_content: true
 native_entry:
   route: selector
-  selector: ".public-layout__footer"
+  selector: "footer[data-context]"
+  reason: "Footer the web app draws beside its columns, read in https://github.com/mastodon/mastodon/blob/v4.6.2/app/javascript/mastodon/features/ui/components/link_footer.tsx; its class is a hashed CSS-module name, so only the element and its attribute are stable"

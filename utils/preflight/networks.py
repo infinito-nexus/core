@@ -1,10 +1,3 @@
-"""Check that the docker networks on a host belong to the roles that own them:
-named after the entity, labelled with it as compose project, holding a subnet
-inside the declared block, and no network on a subnet another role declares;
-and find the own networks that drifted off their block, which the pre-flight
-removes so the deploy recreates them.
-"""
-
 from __future__ import annotations
 
 import ipaddress
@@ -52,6 +45,7 @@ def _drifted(subnets: list[Network], claims: list[tuple[str, Network]]) -> bool:
 def recreatable_networks(
     networks: Iterable[Mapping[str, Any]],
     declared: Mapping[str, Iterable[tuple[str, str]]],
+    former: Mapping[str, Iterable[str]],
 ) -> dict[str, list[str]]:
     """The own networks the pre-flight removes so the deploy recreates them.
 
@@ -59,11 +53,14 @@ def recreatable_networks(
         networks: ``docker network inspect`` objects of every network on the host.
         declared: entity name -> every (role id, declared subnet), as
             :func:`ownership_errors` takes it.
+        former: entity name -> the compose projects older releases started
+            its stack under.
 
     Returns:
-        Network name -> the compose projects that own it (its entity and every
-        declaring role id), for every network of ``Scope`` ``local`` named
-        after its entity that holds no declared subnet and is labelled with no
+        Network name -> the compose projects that own it (its entity, every
+        declaring role id and its former projects), for every network of
+        ``Scope`` ``local`` named after its entity that is labelled with a
+        former project, or holds no declared subnet and is labelled with no
         other compose project. A swarm-scoped network is left out: its
         attachments are services of a stack, which a container removal does
         not take off it.
@@ -75,11 +72,12 @@ def recreatable_networks(
         claims = owners.get(name)
         if not claims or network.get("Scope") != LOCAL_SCOPE:
             continue
-        projects = sorted({name} | {role for role, _ in claims})
+        renamed = set(former.get(name, ()))
+        projects = sorted({name} | {role for role, _ in claims} | renamed)
         project = (network.get("Labels") or {}).get(PROJECT_LABEL, "")
         if project and project not in projects:
             continue
-        if _drifted(_subnets(network), claims):
+        if project in renamed or _drifted(_subnets(network), claims):
             recreatable[name] = projects
     return recreatable
 
@@ -115,7 +113,7 @@ def attached_strangers(
             if label
         )
         errors.append(
-            f"network '{name}' drifted off its declared subnet, but container "
+            f"network '{name}' has to be recreated, but container "
             f"'{container}' of {held or 'no compose project or stack'} is attached "
             f"to it, so the pre-flight does not recreate the network"
         )

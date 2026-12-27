@@ -36,7 +36,7 @@ The role pulls in [web-svc-menu](../web-svc-menu/README.md), so wherever the leg
 
 ## End-to-end checks
 
-The shared Playwright runner [test-e2e-playwright](../test-e2e-playwright/README.md) runs `files/legal.spec.js` next to every role spec, fed by `LEGAL_CHECK_JSON`, the lookup `legal_check` of the role while this role is deployed: the native entry of route `selector`, `redirect` or `setting` is visible on the start page and leads to a generated page, failing when a declared selector matches nothing; and, only while `TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK` is true (off by default), the browser holds no undeclared cookie or storage key and no cookie of a category that needs consent before consent.
+The shared Playwright runner [test-e2e-playwright](../test-e2e-playwright/README.md) runs `files/legal.spec.js` next to every role spec, fed by `LEGAL_CHECK_JSON`, the lookup `legal_check` of the role while this role is deployed: the native entry of route `selector`, `redirect` or `setting` is visible on the start page and leads to a generated page, failing when a declared selector matches nothing, while a `selector` entry behind the sign-in proxy is checked after the sign-in by the role's own spec; and, only while `TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK` is true (off by default), the browser holds no undeclared cookie or storage key and no cookie of a category that needs consent before consent.
 
 ## Instance values
 
