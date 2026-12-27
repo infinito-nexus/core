@@ -167,8 +167,9 @@ def listen_pair_findings(lines: list[str]) -> list[tuple[int, str]]:
     nginx opens ``[::]:<port>`` with ``IPV6_V6ONLY``, so every port needs an
     IPv4 ``listen`` (the bare port, ``*:`` or ``0.0.0.0:``) and its
     ``[::]:<port>`` twin, unless the IPv6 one sets ``ipv6only=off``. A target
-    that is a whole Jinja expression may be an address or a port: it pairs a
-    ``[::]:`` twin of the same expression and is otherwise left out.
+    that is a whole Jinja expression counts as a port, too, except in a file
+    that calls ``bind_any``, where it may stand for the targets of both
+    families: there it only pairs a ``[::]:`` twin of the same expression.
 
     Args:
         lines: the file content, one entry per line.
@@ -180,6 +181,7 @@ def listen_pair_findings(lines: list[str]) -> list[tuple[int, str]]:
     ipv4_expressions: set[tuple[str, str]] = set()
     ipv6: dict[tuple[str, str], list[int]] = {}
     dual: set[tuple[str, str]] = set()
+    calls_bind_any = any(_BIND_ANY_CALL.search(line) for line in lines)
     for number, line in enumerate(lines, start=1):
         match = _NGINX_LISTEN.match(line)
         if not match:
@@ -193,7 +195,11 @@ def listen_pair_findings(lines: list[str]) -> list[tuple[int, str]]:
         elif found := _LISTEN_IPV4.fullmatch(target):
             ipv4.setdefault(_listen_key(found["port"], flags), []).append(number)
         elif _LISTEN_EXPRESSION.fullmatch(target):
-            ipv4_expressions.add(_listen_key(target, flags))
+            key = _listen_key(target, flags)
+            if calls_bind_any:
+                ipv4_expressions.add(key)
+            else:
+                ipv4.setdefault(key, []).append(number)
     findings = [
         (number, LISTEN_WITHOUT_IPV6)
         for key, numbers in ipv4.items()
