@@ -4,6 +4,7 @@ import unittest
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.registry import logins_for, opens
 
+DOCKER_HUB_KEY = "https://index.docker.io/v1/"  # nocheck: url
 IMAGE = "images.example:5000/team/web-app-x/app:1-abc@sha256:0"
 
 
@@ -23,7 +24,7 @@ class TestRegistry(unittest.TestCase):
                 self.assertEqual(expected, opens(entry, IMAGE))
 
     def test_the_old_name_of_docker_hub_opens_its_images(self) -> None:
-        self.assertTrue(opens("https://index.docker.io/v1/", "docker.io/team/app:1"))
+        self.assertTrue(opens(DOCKER_HUB_KEY, "docker.io/team/app:1"))
 
     def test_only_the_sign_in_of_the_images_leaves(self) -> None:
         own = {"images.example:5000": {"auth": "eDp5"}}
