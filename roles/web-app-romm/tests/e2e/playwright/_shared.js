@@ -184,16 +184,15 @@ async function removeGame(page) {
 }
 
 /**
- * Args:
- *   request: Playwright request context that may reach GitHub.
+ * Exception: Playwright's request context sends this through the Tor proxy of an onion pass, and the private Tor network of the CI has no exit to GitHub.
  *
  * Returns:
  *   The bytes of the test game, checked against the pinned digest.
  */
-async function downloadGame(request) {
-  const response = await request.get(game.url, { timeout: resolveTimeout(60_000) });
-  expect(response.status(), `${game.url} must be reachable`).toBe(200);
-  const bytes = await response.body();
+async function downloadGame() {
+  const response = await fetch(game.url, { signal: AbortSignal.timeout(resolveTimeout(60_000)) });
+  expect(response.status, `${game.url} must be reachable`).toBe(200);
+  const bytes = Buffer.from(await response.arrayBuffer());
   expect(createHash("sha256").update(bytes).digest("hex"), "the test game must match its pinned digest").toBe(game.sha256);
   return bytes;
 }
