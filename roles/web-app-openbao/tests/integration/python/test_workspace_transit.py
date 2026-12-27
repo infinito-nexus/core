@@ -115,7 +115,7 @@ def run_cleanup(root: Path) -> str:
         root: the scratch directory whose ``backups`` folder the cleanup walks.
 
     Returns:
-        What ``sys-ctl-cln-bkps`` prints over a full disk, with another host's versions beside.
+        What ``sys-ctl-cln-bkps`` prints over a full disk without open files, with another host's versions beside.
     """
     script = PROJECT_ROOT / "roles/sys-ctl-cln-bkps/files/python/script.py"
     fake_psutil = ModuleType("psutil")
@@ -134,6 +134,7 @@ def run_cleanup(root: Path) -> str:
         patch.dict(sys.modules, {"psutil": fake_psutil}),
         patch.object(sys, "argv", argv),
         patch("time.time", return_value=0),
+        patch("subprocess.run", return_value=SimpleNamespace(returncode=1)),
         redirect_stdout(io.StringIO()) as out,
     ):
         runpy.run_path(str(script), run_name="__main__")
