@@ -158,7 +158,6 @@ class TestTextFindings(unittest.TestCase):
         for line in (
             "address = \"{{ lookup('bind_any', application_id, 8200) }}\"",
             "server.host: {{ lookup('bind_any', application_id, all_families=\"'::'\") }}",
-            "    listen {{ target }};",
             "bind_address: ::1",
             "listen fd00::1:8080;",
             "listen_url: http://[::1]:8080",
@@ -238,8 +237,15 @@ class TestListenPairFindings(unittest.TestCase):
             with self.subTest(ipv4=ipv4):
                 self.assertEqual(listen_pair_findings([ipv4, ipv6]), [])
 
-    def test_a_lone_jinja_target_may_be_an_address_and_is_left_out(self):
-        self.assertEqual(listen_pair_findings(["    listen {{ target }};"]), [])
+    def test_a_jinja_target_beside_bind_any_may_serve_both_families(self):
+        loop = "{% for target in query('bind_any', application_id, 80) %}"
+        self.assertEqual(listen_pair_findings([loop, "    listen {{ target }};"]), [])
+
+    def test_a_lone_jinja_port_lacks_its_ipv6_twin(self):
+        self.assertEqual(
+            listen_pair_findings(["  listen {{ MAGENTO_NGINX_PORT }};"]),
+            [(1, LISTEN_WITHOUT_IPV6)],
+        )
 
     def test_a_lone_jinja_ipv6_twin_lacks_its_ipv4_listen(self):
         self.assertEqual(
