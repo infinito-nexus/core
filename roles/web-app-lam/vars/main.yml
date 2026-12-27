@@ -16,6 +16,7 @@ LAM_CONFIG_PROFILE_FIELDS:
   defaultLanguage: lang
   loginSearchSuffix: loginSearchSuffix
   loginSearchFilter: loginSearchFilter
+  loginSearchDN: loginSearchDN
   suffix_user: suffix_user
   suffix_group: suffix_group
 LAM_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') }}"

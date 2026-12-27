@@ -21,6 +21,17 @@
   ansible.builtin.include_tasks: "{{ semaphore_admin_before }}"
   when: semaphore_admin_before is defined
 
+- name: "✅ Refuse a value the psql variables of the token mint cannot hold"
+  ansible.builtin.assert:
+    that:
+      - SEMAPHORE_ADMIN_USERNAME is match('[A-Za-z0-9_.@-]+\\Z')
+      - SEMAPHORE_API_TOKEN_NAME is match('[A-Za-z0-9_.-]+\\Z')
+      - SEMAPHORE_API_TOKEN_MINUTES | string is match('[0-9]+\\Z')
+    fail_msg: >-
+      web-app-semaphore: the admin username, token name and token minutes reach a psql \set,
+      so each must stay within its allowlist, without a backslash or a newline
+    quiet: true
+
 - name: "🎟️ Mint the admin API token"
   ansible.builtin.command:
     argv:
@@ -49,6 +60,15 @@
 
 - name: "🧭 Run the steps with the admin API token"
   block:
+    - name: "✅ Refuse an admin API token unlike the one the mint query builds"
+      ansible.builtin.assert:
+        that:
+          - semaphore_project_token is match('[0-9a-f]{44}\\Z')
+        fail_msg: >-
+          web-app-semaphore: the minted admin API token must be the 44 lowercase hex characters
+          the mint query builds; the revoke below still removes it
+        quiet: true
+
     - name: "🧭 Run {{ semaphore_admin_tasks | basename }} as the admin"
       ansible.builtin.include_tasks: "{{ semaphore_admin_tasks }}"
   always:

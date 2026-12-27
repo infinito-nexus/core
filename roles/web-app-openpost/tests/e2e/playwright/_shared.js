@@ -19,6 +19,7 @@ const env = {
   pixelfedBaseUrl: normalizeBaseUrl(decodeDotenvQuotedValue(process.env.PIXELFED_BASE_URL || "")),
   linkedinFakeUrl: normalizeBaseUrl(decodeDotenvQuotedValue(process.env.LINKEDIN_FAKE_URL || "")),
   organisationWorkspace: decodeDotenvQuotedValue(process.env.ORGANISATION_WORKSPACE),
+  crossposterPollSeconds: Number(process.env.CROSSPOSTER_POLL_SECONDS),
   oidcEnabled: isServiceEnabled("sso"),
 };
 

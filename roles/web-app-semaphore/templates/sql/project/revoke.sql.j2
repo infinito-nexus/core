@@ -1,5 +1,5 @@
-{# Param semaphore_project_token: the deploy token this run minted. #}
-\set token '{{ semaphore_project_token | replace("'", "''") }}'
+{# Param semaphore_project_token: the deploy token this run minted; only its SHA-256 hex digest reaches psql, so the revoke holds for any value, also one the token check refuses. #}
+\set token_digest '{{ semaphore_project_token | hash('sha256') }}'
 DELETE FROM public.user__token
-WHERE id = :'token'
+WHERE encode(sha256(convert_to(id, 'UTF8')), 'hex') = :'token_digest'
 RETURNING 'REVOKED';

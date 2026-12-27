@@ -6,7 +6,7 @@ import urllib.parse
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from crossposter import web
+from crossposter import adapt, web
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -38,7 +38,25 @@ class Destination:
 
 
 class TargetError(ValueError):
+    def __init__(self, message: str, connected: list[Destination]) -> None:
+        super().__init__(message)
+        self.connected = connected
+
+
+class SocialSetError(TargetError):
     pass
+
+
+def usable(
+    found: list[Destination], problems: list[str], refusal: type[TargetError]
+) -> list[Destination]:
+    known = [item for item in found if item.platform in adapt.LIMITS]
+    unknown = sorted({item.platform for item in found} - set(adapt.LIMITS))
+    if unknown:
+        problems = [*problems, f"the crossposter has no text rules for {unknown}"]
+    if problems:
+        raise refusal("; ".join(problems), known)
+    return known
 
 
 class OpenPost:
@@ -63,37 +81,47 @@ class OpenPost:
         return self._call("GET", path, None, "", (200,))
 
     def destinations(self, targets: Targets) -> list[Destination]:
-        accounts = {
-            str(item["id"]): item
-            for item in self.get(f"/accounts?workspace_id={self.workspace}") or []
-        }
+        accounts = self.get(f"/accounts?workspace_id={self.workspace}") or []
         if targets.social_set:
-            sets = self.get(f"/social-sets?workspace_id={self.workspace}") or []
-            chosen = [item for item in sets if item.get("name") == targets.social_set]
-            if not chosen:
-                raise TargetError(f"social set {targets.social_set!r} does not exist")
-            return [
-                Destination(
-                    account_id=str(entry["social_account_id"]),
-                    slug=str(
-                        accounts.get(str(entry["social_account_id"]), {}).get("slug")
-                        or ""
-                    ),
-                    platform=str(entry["platform"]),
-                    settings=dict(entry.get("default_settings") or {}),
-                )
-                for entry in chosen[0].get("accounts") or []
-            ]
-        by_slug = {str(item.get("slug")): item for item in accounts.values()}
-        missing = [slug for slug in targets.accounts if slug not in by_slug]
-        if missing:
-            raise TargetError(f"accounts {missing} are not connected in the workspace")
-        return [
+            return self._members(
+                targets.social_set,
+                {str(item["id"]): str(item.get("slug") or "") for item in accounts},
+            )
+        return self._accounts(
+            targets.accounts, {str(item.get("slug")): item for item in accounts}
+        )
+
+    def _members(self, name: str, slugs: dict[str, str]) -> list[Destination]:
+        sets = self.get(f"/social-sets?workspace_id={self.workspace}") or []
+        chosen = [item for item in sets if item.get("name") == name]
+        if not chosen:
+            raise TargetError(f"social set {name!r} does not exist", [])
+        found = [
+            Destination(
+                account_id=str(entry["social_account_id"]),
+                slug=slugs.get(str(entry["social_account_id"]), ""),
+                platform=str(entry["platform"]),
+                settings=dict(entry.get("default_settings") or {}),
+            )
+            for entry in chosen[0].get("accounts") or []
+        ]
+        problems = [] if found else [f"social set {name!r} holds no connected account"]
+        return usable(found, problems, SocialSetError)
+
+    @staticmethod
+    def _accounts(
+        wanted: tuple[str, ...], by_slug: dict[str, dict]
+    ) -> list[Destination]:
+        found = [
             Destination(
                 str(by_slug[slug]["id"]), slug, str(by_slug[slug]["platform"]), {}
             )
-            for slug in targets.accounts
+            for slug in wanted
+            if slug in by_slug
         ]
+        missing = [slug for slug in wanted if slug not in by_slug]
+        problems = [f"accounts {missing} are not connected"] if missing else []
+        return usable(found, problems, TargetError)
 
     def upload(self, source: Path, filename: str, mime: str) -> str:
         session = self._call(

@@ -5,6 +5,7 @@ const { resolveTimeout } = require("./timeouts");
 const REVIEW_ROUTE = "ci-review";
 const REVIEW_SET = "Crossposter review";
 const REVIEW_TAG = "crossposterreview";
+const ACTIVATION_POLLS = 2;
 
 async function routeReview(page, shared, headers, target) {
   const sets = await shared.apiRequest(page, headers, "GET", `/social-sets?workspace_id=${target.workspace}`);
@@ -15,6 +16,7 @@ async function routeReview(page, shared, headers, target) {
     is_default: Boolean(reviewSet.is_default),
     accounts: [{ social_account_id: target.account, default_settings: {} }],
   });
+  await page.waitForTimeout(shared.env.crossposterPollSeconds * ACTIVATION_POLLS * 1000);
   return target.workspace;
 }
 
