@@ -2,6 +2,10 @@
 # Param: 1 - how often it looks before it gives up
 # Env: KUBERNETES_SERVICE_HOST KUBERNETES_SERVICE_PORT
 set -u
+METRICS_OF_NAMES=9153
+answers() {
+	nc -z -w 1 "$1" "$2"
+}
 names=
 while read -r key value _; do
 	if [ "$key" = nameserver ] && [ -z "$names" ]; then
@@ -11,7 +15,7 @@ done </etc/resolv.conf
 left=$1
 closed=0
 while [ "$left" -gt 0 ]; do
-	if nc -z -w 1 "$names" 53 && ! nc -z -w 1 "$KUBERNETES_SERVICE_HOST" "$KUBERNETES_SERVICE_PORT"; then
+	if answers "$names" 53 && ! answers "$names" "$METRICS_OF_NAMES" && ! answers "$KUBERNETES_SERVICE_HOST" "$KUBERNETES_SERVICE_PORT"; then
 		closed=$((closed + 1))
 	else
 		closed=0
@@ -20,5 +24,5 @@ while [ "$left" -gt 0 ]; do
 	left=$((left - 1))
 	sleep 1
 done
-echo "the network rules of this pod are not in force: the name service must answer and the API of the cluster must not" >&2
+echo "the network rules of this pod are not in force: the name service must answer on port 53 only and the API of the cluster must not" >&2
 exit 1

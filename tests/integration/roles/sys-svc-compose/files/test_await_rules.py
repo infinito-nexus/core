@@ -19,11 +19,14 @@ GIVEN = f"search x.svc.cluster.local\nnameserver {NAMES}\nnameserver 192.0.2.54\
 
 
 class TestAwaitRules(unittest.TestCase):
-    def wait(self, open_at: str = "", mute_at: str = "") -> tuple[int, int]:
+    def wait(
+        self, open_at: str = "", mute_at: str = "", metrics_at: str = ""
+    ) -> tuple[int, int]:
         """
         Args:
             open_at: the looks at which the API answers.
             mute_at: the looks at which the name service does not.
+            metrics_at: the looks at which its port for metrics answers.
 
         Returns:
             The exit code of the program and how often it looked.
@@ -52,6 +55,7 @@ class TestAwaitRules(unittest.TestCase):
                     "KUBERNETES_SERVICE_PORT": "443",
                     "API_OPEN_AT": open_at,
                     "NAMES_MUTE_AT": mute_at,
+                    "METRICS_OPEN_AT": metrics_at,
                 },
                 capture_output=True,
                 text=True,
@@ -72,6 +76,10 @@ class TestAwaitRules(unittest.TestCase):
     def test_a_network_that_does_not_work_yet_is_no_proof(self) -> None:
         self.assertEqual((0, 5), self.wait(mute_at="1 2"))
         self.assertEqual((1, LOOKS), self.wait(mute_at="always"))
+
+    def test_a_dead_api_alone_is_no_proof(self) -> None:
+        self.assertEqual((0, 5), self.wait(metrics_at="1 2"))
+        self.assertEqual((1, LOOKS), self.wait(metrics_at="always"))
 
     def test_it_fails_when_the_rules_never_count(self) -> None:
         self.assertEqual((1, LOOKS), self.wait(open_at="always"))

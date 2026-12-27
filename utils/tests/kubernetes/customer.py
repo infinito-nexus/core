@@ -40,6 +40,8 @@ PLAYBOOK = "playbook-lab-customer.yml"
 RIGHTS = PROJECT_ROOT / "roles/svc-k8s-api/files/rights.yaml"
 VALUES = {
     "KUBERNETES_STORAGE_CLASSES": {"replicated": "local-path"},
+    "MASK_CREDENTIALS_IN_LOGS": True,
+    "NETWORK_CONTAINER_BRIDGE_RESOLVER": False,
     "NETWORK_KUBERNETES_ENCRYPTED": True,
     "NETWORK_KUBERNETES_POD_CIDR": "10.42.0.0/16",
     "NETWORK_KUBERNETES_SERVICE_CIDR": "10.43.0.0/16",
@@ -222,7 +224,7 @@ def write_inventory(inv_dir: str, access: str, env: Mapping[str, str]) -> str:
 
     Returns:
         The directory of the new inventory. Its only host is no part of the
-        cluster and deploys every app of the round.
+        cluster, runs no name service and deploys every app of the round.
     """
     host = env["BACKUP_NODE"]
     target = Path(f"{inv_dir}-customer")
@@ -248,7 +250,7 @@ def write_inventory(inv_dir: str, access: str, env: Mapping[str, str]) -> str:
                 for address in node_addresses(env, env[TOPOLOGY_KEY]).values()
             ),
         ],
-        "networks": {"internet": {**internet, "ip4": env["BACKUP_IP"]}},
+        "networks": {"internet": {**internet, "ip4": env["BACKUP_IP"], "dns": ""}},
         "applications": {**lab.get("applications", {}), "svc-k8s-api": credentials},
     }
     path = target / "host_vars" / f"{host}.yml"

@@ -19,6 +19,7 @@ from typing import Any
 from cli.administration.inventory.validate.topology import (
     validate_kubernetes_topology,
 )
+from plugins.lookup.container_dns import resolve_container_dns
 from tests.utils.kubernetes_modules import load_module
 from utils import PROJECT_ROOT
 from utils.cache.yaml import (
@@ -31,6 +32,7 @@ from utils.cache.yaml import (
 from utils.env.parser import parse_static_env
 from utils.kubernetes.model import namespace_labels
 from utils.tests.kubernetes import customer
+from utils.tests.kubernetes.matrix import lab_variables
 
 CLUSTER = load_module("kubernetes_cluster")
 PROBE = load_module("kubernetes_probe")
@@ -222,7 +224,12 @@ class TestInventory(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             inv_dir = Path(folder) / "inv"
             dump_yaml(inv_dir / "devices.yml", {"all": {"children": children}})
-            dump_yaml(inv_dir / "host_vars" / "t-mgr.yml", {"applications": {APP: {}}})
+            lab = {
+                "applications": {APP: {}},
+                "NETWORK_DOCKER_ADDRESS_POOLS": [{"base": "10.208.0.0/12", "size": 24}],
+                **lab_variables(ENV),
+            }
+            dump_yaml(inv_dir / "host_vars" / "t-mgr.yml", lab)
             target = customer.write_inventory(str(inv_dir), "the access file", ENV)
             devices = load_yaml_any(f"{target}/devices.yml")["all"]["children"]
             path = Path(target) / "host_vars" / "t-bkp.yml"
@@ -237,6 +244,7 @@ class TestInventory(unittest.TestCase):
         closed = variables["NETWORK_KUBERNETES_CLOSED_CIDRS"]
         self.assertIn(f"{ENV['INFINITO_SWARM_WRK1_IP']}/32", closed)
         self.assertEqual(6, len(closed))
+        self.assertEqual([], resolve_container_dns(variables))
 
     def test_the_access_file_names_one_cluster_and_the_token(self):
         file = load_yaml_str(customer.access_file("https://192.0.2.1", "Q0E=", "word"))
