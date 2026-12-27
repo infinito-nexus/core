@@ -38,9 +38,12 @@ STUBS = (
     ("sleep", SLEEP_STUB),
     ("container", CONTAINER_STUB),
 )
+HEALTHY = {"STUB_HEALTH": "healthy", "STUB_RESTARTS": "0", "STUB_DIE_EXITS": ""}
 
 
-def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProcess[str]:
+def _drill(
+    code_derived: str | None, registry: str, restored: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
     """
     Args:
         code_derived: the value of BKP_TEST_VOLUMES_CODE_DERIVED, or None to
@@ -48,6 +51,8 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
         registry: LOCAL when the scratch image is already on the host,
             REACHABLE when it must be pulled, DOWN when every pull fails,
             RECOVERING when the first OUTAGE_PULLS pulls fail.
+        restored: the health, the restart count and the exit codes the
+            container stub reports for every restored container.
 
     Returns:
         The finished drill.
@@ -78,6 +83,7 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
                 "REPO_DIR": str(root / "repo"),
                 "NEWEST_GENERATION": "gen",
                 **REGISTRY[registry],
+                **restored,
             }
         )
         if code_derived is not None:
@@ -109,7 +115,7 @@ def _emptied(result: subprocess.CompletedProcess[str]) -> list[str]:
 
 class TestCodeDerivedVolumes(unittest.TestCase):
     def _passed(self, code_derived: str) -> subprocess.CompletedProcess[str]:
-        result = _drill(code_derived, LOCAL)
+        result = _drill(code_derived, LOCAL, HEALTHY)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result
 
@@ -137,7 +143,7 @@ class TestCodeDerivedVolumes(unittest.TestCase):
         self.assertEqual(_emptied(self._passed(f"{LOKI},{DOCS}")), [APP])
 
     def test_an_unset_list_fails_before_the_teardown(self) -> None:
-        result = _drill(None, LOCAL)
+        result = _drill(None, LOCAL, HEALTHY)
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertEqual(_emptied(result), [])
         self.assertNotIn("Stopping every subject", result.stdout)
@@ -145,12 +151,12 @@ class TestCodeDerivedVolumes(unittest.TestCase):
 
 class TestScratchImage(unittest.TestCase):
     def test_a_local_image_is_not_pulled(self) -> None:
-        result = _drill(DOCS, LOCAL)
+        result = _drill(DOCS, LOCAL, HEALTHY)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stderr.count("STUB-PULLED"), 0)
 
     def test_a_missing_image_is_pulled_before_the_teardown(self) -> None:
-        result = _drill(DOCS, REACHABLE)
+        result = _drill(DOCS, REACHABLE, HEALTHY)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stderr.count("STUB-PULLED"), 1)
         self.assertLess(
@@ -159,7 +165,7 @@ class TestScratchImage(unittest.TestCase):
         )
 
     def test_an_unpullable_image_fails_before_the_teardown(self) -> None:
-        result = _drill(DOCS, DOWN)
+        result = _drill(DOCS, DOWN, HEALTHY)
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertEqual(result.stderr.count("STUB-PULLED"), len(_slept(result)) + 1)
         self.assertIn("nothing was torn down", result.stdout)
@@ -167,19 +173,54 @@ class TestScratchImage(unittest.TestCase):
         self.assertEqual(_emptied(result), [])
 
     def test_the_pull_outlasts_a_registry_outage_of_minutes(self) -> None:
-        result = _drill(DOCS, DOWN)
+        result = _drill(DOCS, DOWN, HEALTHY)
         self.assertGreaterEqual(sum(_slept(result)), REGISTRY_OUTAGE_S)
 
     def test_a_registry_back_within_the_backoff_does_not_fail_the_drill(
         self,
     ) -> None:
-        result = _drill(DOCS, RECOVERING)
+        result = _drill(DOCS, RECOVERING, HEALTHY)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stderr.count("STUB-PULLED"), OUTAGE_PULLS + 1)
         self.assertLess(
             result.stdout.index("OK: scratch image scratch:stub is local"),
             result.stdout.index("Stopping every subject"),
         )
+
+
+class TestStabilityWithoutHealthcheck(unittest.TestCase):
+    def _restored(self, restarts: str, exits: str) -> subprocess.CompletedProcess[str]:
+        return _drill(
+            DOCS,
+            LOCAL,
+            {
+                "STUB_HEALTH": "none",
+                "STUB_RESTARTS": restarts,
+                "STUB_DIE_EXITS": exits,
+            },
+        )
+
+    def test_a_container_that_never_restarts_is_stable(self) -> None:
+        result = self._restored("0", "")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("was started again", result.stdout)
+
+    def test_one_restart_after_exit_0_is_a_finished_run(self) -> None:
+        result = self._restored("1", "0")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            "OK: app finished with exit 0 and was started again", result.stdout
+        )
+
+    def test_any_other_restart_is_a_crash_loop(self) -> None:
+        for restarts, exits in (("1", "1"), ("1", "0,137"), ("1", ""), ("2", "0,0")):
+            with self.subTest(restarts=restarts, exits=exits):
+                result = self._restored(restarts, exits)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn(
+                    f"FAIL: app is crash-looping (status running, restarts 0 -> {restarts})",
+                    result.stdout,
+                )
 
 
 if __name__ == "__main__":
