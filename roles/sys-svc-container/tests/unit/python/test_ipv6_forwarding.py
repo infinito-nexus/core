@@ -20,7 +20,8 @@ from jinja2 import Environment
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
-IPV6_TASKS = Path(PROJECT_ROOT) / "tasks" / "utils" / "network" / "ipv6"
+TASKS = Path(PROJECT_ROOT) / "tasks"
+IPV6_TASKS = TASKS / "utils" / "network" / "ipv6"
 FORWARDING = IPV6_TASKS / "forwarding.yml"
 UPLINK_ONLY = IPV6_TASKS / "uplink.yml"
 UPLINK = "eth0"
@@ -31,7 +32,6 @@ _ENV = Environment(autoescape=True)
 _ENV.filters["bool"] = bool
 _ENV.filters["b64decode"] = lambda text: base64.b64decode(text).decode()
 _ENV.filters["dirname"] = posixpath.dirname
-_ENV.globals["lookup"] = lambda _plugin, path: str(Path(PROJECT_ROOT) / path)
 
 
 def _render(value, context: dict):
@@ -108,7 +108,7 @@ def _walk_file(
         if not _all_hold(task.get("when", []), context):
             continue
         if "ansible.builtin.include_tasks" in task:
-            included = Path(_render(task["ansible.builtin.include_tasks"], context))
+            included = TASKS / task["ansible.builtin.include_tasks"]
             _walk_file(included, kernel, context, directories, persisted)
             continue
         results = []
