@@ -8,7 +8,7 @@ jupyter:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   bond: 1
   enabled: true
   shared: true
@@ -23,6 +23,11 @@ jupyter:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "1000:100"
+    writable:
+      - /home/jovyan
+      - /tmp
   ports:
     internal:
       http: 8888

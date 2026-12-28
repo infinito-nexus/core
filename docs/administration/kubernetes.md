@@ -15,9 +15,8 @@ These things stay in the cluster:
 
 ## Which apps run on Kubernetes 📦
 
-So far this is one app: `svc-ai-tika`, which turns documents into plain text for other apps.
-Every other app still needs Compose or Swarm, and the deploy refuses an inventory that sends one of them to a cluster.
 The switch `modes.kubernetes.enabled` in the `meta/services.yml` of an app shows whether it runs there. Do not set it yourself: an app that is not ready fails or loses data.
+Every app without it still needs Compose or Swarm, and the deploy refuses an inventory that sends one of them to a cluster.
 
 ## What the cluster must provide 📋
 

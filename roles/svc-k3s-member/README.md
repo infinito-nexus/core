@@ -6,7 +6,7 @@
 
 ## Overview
 
-This role turns the hosts of the group `svc-k3s-member` into one Kubernetes cluster. As soon as that group has a host, every app of the inventory is deployed to Kubernetes instead of Compose or Swarm. An app that does not run on Kubernetes yet stops the deploy before it starts. So far only `svc-ai-tika` runs there.
+This role turns the hosts of the group `svc-k3s-member` into one Kubernetes cluster. As soon as that group has a host, every app of the inventory is deployed to Kubernetes instead of Compose or Swarm. An app that does not run on Kubernetes yet stops the deploy before it starts. The switch `modes.kubernetes.enabled` in the `meta/services.yml` of an app shows whether it runs there.
 
 The hosts that also belong to `svc-k3s-server` are the control servers. They store the state of the cluster and decide what runs where. Every change needs a majority of them, so the group holds 1 host, or an odd number of at least 3. With 3 control servers the cluster keeps working when any one of them is lost. All other hosts only run apps.
 

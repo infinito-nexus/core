@@ -7,7 +7,7 @@ typesense:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   # nocheck: default-placement-manager  engine on-disk search index, node-local in swarm (fsync/lock corruption on NFS)
   placement: manager
   enabled: true
@@ -24,6 +24,10 @@ typesense:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 1024
+  rights:
+    user: "10000:10000"
+    writable:
+      - /tmp
   healthcheck:
     test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8108; printf \"GET /health HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \"200 OK\" <&3'"]
     retries: 18

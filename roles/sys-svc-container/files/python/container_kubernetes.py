@@ -31,6 +31,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 from itertools import dropwhile
 from pathlib import Path
 from typing import NoReturn
@@ -59,6 +60,7 @@ STATES = {
 }
 FIELD = re.compile(r"\{\{\s*\.State\.([A-Za-z.]+)\s*\}\}")
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+UNIX_TIME = re.compile(r"[0-9]+(\.[0-9]+)?")
 RESTART_LIMIT = "10m"
 KINDS = ("deployment", "daemonset")
 SERVICE_LABEL = "app.kubernetes.io/name"
@@ -388,11 +390,27 @@ def run_inspect(argv: list[str]) -> None:
     print(answer)
 
 
+def limit(name: str, value: str) -> str:
+    """
+    Args:
+        name: ``--since`` or ``--tail``.
+        value: a number of lines, a duration such as ``10m``, or a Unix time.
+
+    Returns:
+        The option of ``kubectl logs``, which takes a date where ``docker`` takes a
+        Unix time.
+    """
+    if name != "--since" or not UNIX_TIME.fullmatch(value):
+        return f"{name}={value}"
+    began = time.gmtime(float(value))
+    return f"--since-time={time.strftime('%Y-%m-%dT%H:%M:%SZ', began)}"
+
+
 def run_logs(argv: list[str]) -> None:
     options, rest = split(argv, {"--since": "--since", "--tail": "--tail"}, mixed=True)
     if len(rest) != 1:
         die("usage: container logs [--since <time>] [--tail <n>] <role>/<service>")
-    limits = [f"{name}={value}" for name, value in options]
+    limits = [limit(name, value) for name, value in options]
     workload = find(rest[0])
     every = ["--all-pods"] if workload["kind"] == "DaemonSet" else []
     become(["kubectl", "logs", *limits, *every, *where(workload)])

@@ -53,13 +53,14 @@ def mask(value: str) -> None:
     """Register a secret with GitHub Actions so every later log line redacts it.
 
     Args:
-        value: the secret; each non-blank line is registered on its own.
+        value: the secret; each non-blank line is registered on its own, after a
+            line break, because GitHub only obeys a command that begins a line.
     """
     if not in_github_actions():
         return
     for line in value.splitlines():
         if line.strip():
-            print(f"::add-mask::{line}", file=sys.__stderr__, flush=True)
+            print(f"\n::add-mask::{line}", file=sys.__stderr__, flush=True)
 
 
 def warning(

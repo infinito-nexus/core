@@ -81,6 +81,11 @@ hugo:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /var/cache/nginx
   security:
     suppressions:
       # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands

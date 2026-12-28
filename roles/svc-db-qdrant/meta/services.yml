@@ -24,6 +24,10 @@ qdrant:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
+    writable:
+      - /qdrant/snapshots
   healthcheck:
     test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333; printf \"GET /readyz HTTP/1.0\\r\\n\\r\\n\" >&3; grep -q \"200 OK\" <&3'"]
     retries: 18

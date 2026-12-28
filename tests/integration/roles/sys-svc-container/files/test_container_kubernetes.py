@@ -388,6 +388,17 @@ class TestLogsAndRestart(Pods, unittest.TestCase):
             self.called(),
         )
 
+    def test_a_log_since_a_unix_time_is_asked_for_by_its_date(self) -> None:
+        for given in ("1731442394", "1731442394.75"):
+            with self.subTest(since=given):
+                done = self.container("logs", "--since", given, "web-app-x/app")
+                self.assertEqual(0, done.returncode, done.stderr)
+                self.assertEqual(
+                    "logs --since-time=2024-11-12T20:13:14Z"
+                    " --namespace web-app-x deployment/app",
+                    self.called()[-1],
+                )
+
     def test_a_restart_returns_when_every_pod_is_back(self) -> None:
         done = self.container("restart", "web-app-x/app", "web-app-x/app")
         self.assertEqual(0, done.returncode, done.stderr)
