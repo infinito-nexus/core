@@ -18,6 +18,12 @@ These things stay in the cluster:
 The switch `modes.kubernetes.enabled` in the `meta/services.yml` of an app shows whether it runs there. Do not set it yourself: an app that is not ready fails or loses data.
 Every app without it still needs Compose or Swarm, and the deploy refuses an inventory that sends one of them to a cluster.
 
+## Backups 💾
+
+**The deploy does not back up your cluster yet.** No volume and no database of an app is saved by Infinito.Nexus on Kubernetes.
+Back up the volumes with a tool of your cluster before you put data into an app that you cannot lose, and try the restore once.
+The deploy refuses an inventory that names `svc-bkp-volume-2-local`, because that app saves the volumes of Docker only.
+
 ## What the cluster must provide 📋
 
 The deploy checks this list before it changes anything in the cluster. First it reads the inventory, then it asks the cluster. Each of the two messages names everything that is missing, as far as it can be seen in one run.

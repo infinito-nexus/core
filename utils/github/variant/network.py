@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.modes import CLUSTER_MODES, COMPOSE
+from utils.modes import CLUSTER_MODES, COMPOSE, OPT_IN_MODES
 from utils.networks.reachability import (
     CLEARNET,
     MULTI,
@@ -231,24 +231,27 @@ def combinations(
     ]
 
 
-def _stays_on_compose(app: str, mode: str | None) -> bool:
-    """Whether a role ships a stack that runs in compose but not in *mode*.
+def _refuses_cluster(app: str, mode: str | None) -> bool:
+    """Whether a role cannot be deployed on a cluster that runs *mode*.
 
     Args:
         app: application id.
-        mode: the row's deploy mode; only the cluster modes refuse a stack.
+        mode: the row's deploy mode; only the cluster modes refuse a role.
 
     Returns:
-        ``False`` for host roles without a stack and for malformed role meta,
-        which the row must not lose over a lint finding.
+        ``True`` for a stack that runs in compose but not in *mode*, and for a
+        host role that switches an opt-in mode off by name. ``False`` for
+        malformed role meta, which the row must not lose over a lint finding.
     """
     role_dir = ROLES_DIR / app
-    if mode not in CLUSTER_MODES or not role_has_stack(role_dir):
+    if mode not in CLUSTER_MODES:
         return False
     try:
         offered = role_deploy_modes(role_dir, role_name=app)
     except MetaServicesShapeError:
         return False
+    if not role_has_stack(role_dir):
+        return mode in OPT_IN_MODES and offered.get(mode) is False
     return offered.get(COMPOSE) is True and offered.get(mode) is not True
 
 
@@ -267,7 +270,7 @@ def disabled_services(
         partner (:func:`_partner_networks`) the node serves none of the
         networks of, since the deploy refuses that partner there, and on a
         cluster row every deployed partner that cannot run on that cluster
-        (:func:`_stays_on_compose`).
+        (:func:`_refuses_cluster`).
     """
     tokens = [] if TOR in NODE_MODES[state] else [TOR_SERVICE]
     for name in services:
@@ -275,6 +278,6 @@ def disabled_services(
         unreachable = networks is not None and not set(NODE_MODES[state]) & set(
             networks
         )
-        if unreachable or _stays_on_compose(name, mode):
+        if unreachable or _refuses_cluster(name, mode):
             tokens.append(name)
     return " ".join(tokens)

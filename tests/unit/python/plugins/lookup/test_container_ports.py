@@ -38,6 +38,39 @@ def _run(terms, *, app_id="web-app-gitea", mode_vars=None, **kwargs):
         )
 
 
+class TestContainerPortsKubernetes(unittest.TestCase):
+    KUBERNETES: ClassVar[dict] = {"DEPLOYMENT_MODE": "kubernetes"}
+
+    def test_a_local_port_is_for_the_proxy_whatever_the_bind_address(self):
+        for address in ("0.0.0.0", "127.0.0.1", "192.0.2.10"):  # noqa: S104 - text of a rendered port, nothing listens
+            with self.subTest(address=address):
+                self.assertEqual(
+                    _run([["gitea", "http", address]], mode_vars=self.KUBERNETES),
+                    ['ports:\n  - "127.0.0.1:8002:3000"'],
+                )
+
+    def test_a_public_port_keeps_its_address(self):
+        self.assertEqual(
+            _run([["gitea", "ssh", "0.0.0.0"]], mode_vars=self.KUBERNETES),  # noqa: S104 - text of a rendered port, nothing listens
+            ['ports:\n  - "0.0.0.0:2201:22"'],
+        )
+
+    def test_a_local_term_without_an_address_stays_open_for_the_translator(self):
+        self.assertEqual(
+            _run([["gitea", "http"]], mode_vars=self.KUBERNETES),
+            ['ports:\n  - "8002:3000"'],
+        )
+
+    def test_a_role_forced_to_compose_keeps_its_bind_address(self):
+        self.assertEqual(
+            _run(
+                [["gitea", "http", "0.0.0.0"]],  # noqa: S104 - text of a rendered port, nothing listens
+                mode_vars={**self.KUBERNETES, "compose_mode_force": "compose"},
+            ),
+            ['ports:\n  - "0.0.0.0:8002:3000"'],
+        )
+
+
 class TestContainerPortsSwarmRoutingMesh(unittest.TestCase):
     SWARM: ClassVar[dict] = {"DEPLOYMENT_MODE": "swarm"}
 

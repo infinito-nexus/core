@@ -46,6 +46,12 @@ Refinements:
   IN on a non-swarm host.
 - **Per-role opt-IN** under Kubernetes: a role with a compose stack runs there only when its `meta/services.yml` declares `modes.kubernetes.enabled: true`.
   The inventory validator refuses every other one.
+- **Per-role opt-OUT** under Kubernetes: a role without a stack runs on the servers of a cluster unless it declares `modes.kubernetes.enabled: false`.
+  The inventory validator refuses that role, and a CI row leaves it out.
+
+**Kubernetes has no backup yet.**
+[svc-bkp-volume-2-local](../../../roles/svc-bkp-volume-2-local/) copies the volumes of a container engine and does not see the volumes and databases of a cluster, so it opts out.
+Until a backup for the cluster exists, a Kubernetes installation MUST NOT hold data that has no other copy.
 
 ## Kubernetes cluster
 

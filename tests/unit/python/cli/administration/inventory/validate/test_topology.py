@@ -161,6 +161,27 @@ class TestValidateSwarmTopology(unittest.TestCase):
         self.write(deployed)
         self.assertEqual(validate_kubernetes_roles(self.test_dir, roles), [])
 
+    def test_kubernetes_refuses_a_host_role_that_switches_it_off(self):
+        roles = Path(self.test_dir) / "roles"
+        for name, modes in {
+            "svc-opt-cron": {"host": {"enabled": True}},
+            "svc-opt-copy": {
+                "host": {"enabled": True},
+                "kubernetes": {"enabled": False},
+            },
+        }.items():
+            (roles / name / "meta").mkdir(parents=True)
+            dump_yaml(
+                str(roles / name / ROLE_FILE_META_SERVICES),
+                {name.removeprefix("svc-opt-"): {"modes": modes}},
+            )
+        self.write(
+            {name: ["a"] for name in ("svc-opt-cron", "svc-opt-copy", "svc-k8s-api")}
+        )
+        errors = validate_kubernetes_roles(self.test_dir, roles)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("svc-opt-copy", errors[0])
+
     def test_kubernetes_refuses_broken_groups(self):
         for expected, groups in {
             "is empty": {"svc-k3s-member": ["a"]},

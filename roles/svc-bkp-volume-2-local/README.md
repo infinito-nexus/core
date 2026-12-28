@@ -12,6 +12,8 @@ Database seeding for individual apps is contributed by the consumer roles via `t
 The first seed of a play reads `databases.csv` once through `tasks/05_read-seeded-databases.yml`; a consumer whose row already holds its credentials skips `baudolo-seed`, every other consumer still calls it at its own point in the play.
 `baudolo-seed` gets the password on stdin (`--password-stdin`), so it never shows in the host's process list.
 
+The role does not run on Kubernetes: it reads the volumes of a container engine and would report success without saving the volumes of the cluster.
+
 ## Schema
 
 How an NFS-backed volume is captured exactly once and restored only through

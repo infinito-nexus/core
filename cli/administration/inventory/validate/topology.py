@@ -12,7 +12,7 @@ from utils.roles.db.instances import (
     is_valid_quorum_size,
 )
 from utils.roles.deploy import role_has_stack
-from utils.roles.meta_lookup import get_role_mode_enabled
+from utils.roles.meta_lookup import get_role_declared_modes, get_role_mode_enabled
 
 from .loaders import load_yaml_file
 
@@ -90,11 +90,15 @@ def validate_kubernetes_topology(inv_dir) -> list[str]:
 
 
 def validate_kubernetes_roles(inv_dir, roles_dir) -> list[str]:
-    """Return an error per deployed role that is not enabled in kubernetes mode.
+    """Return an error per deployed role that does not run on Kubernetes.
 
     Args:
         inv_dir: inventory directory whose ``*.yml`` files are merged.
         roles_dir: the repository's roles directory.
+
+    Returns:
+        One error per role with a stack that is not enabled for the mode, and
+        per host role that switches the mode off by name.
     """
     groups = _collect_groups(inv_dir)
     if not (groups.get(K3S_MEMBER_GROUP) or groups.get(K8S_API_GROUP)):
@@ -104,7 +108,10 @@ def validate_kubernetes_roles(inv_dir, roles_dir) -> list[str]:
         "take it out of the inventory"
         for group, hosts in sorted(groups.items())
         if hosts
-        and role_has_stack(Path(roles_dir) / group)
+        and (
+            role_has_stack(Path(roles_dir) / group)
+            or KUBERNETES in get_role_declared_modes(Path(roles_dir) / group)
+        )
         and not get_role_mode_enabled(Path(roles_dir) / group, mode=KUBERNETES)
     ]
 

@@ -132,6 +132,8 @@ Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12
 - [ ] An image built during the deploy is on every server of the cluster afterwards.
 - [ ] A pod of a built image starts on another server while the server that built it is down.
 - [ ] One app with PostgreSQL and Keycloak login is green in CI, including its login and logout specs.
+- [ ] Naming the backup of the Docker volumes on Kubernetes fails validation, because it would save nothing.
+- [ ] A backup saves the volumes and the databases of the cluster.
 - [ ] A marker written into its volume before the backup is back after the restore.
 - [ ] A marker written into its database before the backup is back after the restore.
 

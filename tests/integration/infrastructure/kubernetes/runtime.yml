@@ -14,6 +14,7 @@ networks:
     ip4: 192.0.2.10
     ip6: ""
 variables:
+  DOCKER_IN_CONTAINER: true
   _runner_docker_gid: "999"
   matrix_mdad_registry_proxy_probe:
     stdout: '{"proxy":"","no_proxy":"","host":"","ip":"","mitm_ca":false}'

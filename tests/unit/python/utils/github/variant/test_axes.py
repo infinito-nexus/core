@@ -343,6 +343,24 @@ class TestNetworkStates(unittest.TestCase):
                     "",
                 )
 
+    def test_a_host_role_that_switches_kubernetes_off_leaves_that_row_only(
+        self,
+    ) -> None:
+        offers = {
+            "svc-bkp-cron": {"host": True, "swarm": False, "kubernetes": False},
+            "svc-opt-tuning": {"host": True, "swarm": False},
+        }
+        with mock.patch.object(
+            network,
+            "role_deploy_modes",
+            side_effect=lambda _role_dir, role_name: offers[role_name],
+        ):
+            for mode, expected in {"kubernetes": "svc-bkp-cron", "swarm": ""}.items():
+                with self.subTest(mode=mode):
+                    self.assertEqual(
+                        network.disabled_services("multi", offers, mode=mode), expected
+                    )
+
     def test_the_swarm_entry_carries_the_compose_only_token(self) -> None:
         deployed = ["svc-ai-litellm", "svc-ai-freellmapi"]
         entries = _assign(

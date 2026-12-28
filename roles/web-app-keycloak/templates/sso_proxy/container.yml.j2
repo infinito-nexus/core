@@ -14,7 +14,7 @@
 {% if ((compose_mode_force | default('')) or DEPLOYMENT_MODE) != 'swarm' %}
     ports:
       # nocheck: compose-ports-must-use-container-ports  the published port belongs to the consuming role's own entity and the container port to web-app-keycloak's sso_proxy, so the mapping spans two application_ids and no single container_ports call can read both
-      - {{ DOCKER_BIND_HOST }}:{{ lookup('config', application_id, 'services.' ~ (application_id | entity_name) ~ '.ports.local.' ~ sso_proxy_instance.port_key) }}:{{ lookup('config', 'web-app-keycloak', 'services.sso_proxy.ports.internal.http') }}/tcp
+      - {{ '127.0.0.1' if ((compose_mode_force | default('')) or DEPLOYMENT_MODE) == 'kubernetes' else DOCKER_BIND_HOST }}:{{ lookup('config', application_id, 'services.' ~ (application_id | entity_name) ~ '.ports.local.' ~ sso_proxy_instance.port_key) }}:{{ lookup('config', 'web-app-keycloak', 'services.sso_proxy.ports.internal.http') }}/tcp
 {% endif %}
     volumes:
       - "{{ lookup('container', application_id, 'directories.volumes') }}{{ sso_proxy_instance.config_file }}:/oauth2-proxy.cfg"
