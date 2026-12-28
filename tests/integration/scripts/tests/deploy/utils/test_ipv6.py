@@ -88,26 +88,28 @@ class Ipv6AbsentTests(_FakeDockerTestCase):
 
 
 class Ipv6ListenersTests(_FakeDockerTestCase):
-    def _containers_read(self, containers: str) -> set[str]:
+    def _listeners(self, containers: str) -> subprocess.CompletedProcess:
         (self.root / "containers").write_text(containers)
-        result = subprocess.run(
+        return subprocess.run(
             ["bash", "-c", f'. "{HELPER}"; ipv6_listeners manager-1'],
             env=self.env,
             capture_output=True,
             text=True,
             check=True,
         )
-        return {line.split()[0] for line in result.stdout.splitlines()}
 
     def test_only_containers_with_ipv6_on_and_an_address_are_read(self):
         pid = os.getpid()
+        result = self._listeners(
+            f"/matomo {pid} ipv6_off= fd3f:6fa1:8374:4::3\n"
+            f"/openclaw {pid} ipv6_off=1 fd3f:6fa1:8374:4::4\n"
+            f"/mariadb {pid} ipv6_off= invalid IP\n"
+        )
         self.assertEqual(
-            self._containers_read(
-                f"/matomo {pid} ipv6_off= fd3f:6fa1:8374:4::3\n"
-                f"/openclaw {pid} ipv6_off=1 fd3f:6fa1:8374:4::4\n"
-                f"/mariadb {pid} ipv6_off= invalid IP\n"
-            ),
-            {"matomo"},
+            {line.split()[0] for line in result.stdout.splitlines()}, {"matomo"}
+        )
+        self.assertRegex(
+            result.stderr, r"\A\[ipv6-off\] openclaw holds \d+ IPv6 addresses\n\Z"
         )
 
 
