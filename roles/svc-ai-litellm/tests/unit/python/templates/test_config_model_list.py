@@ -238,9 +238,9 @@ class TestNoBackend(unittest.TestCase):
 
     def test_one_provider_key_alone_publishes_its_route(self) -> None:
         published = routes(render(keys={"openrouter": "sk-or-test"}))
-        self.assertEqual(set(published), {"openrouter/auto"})
+        self.assertEqual(set(published), {"openrouter/free"})
         self.assertEqual(
-            published["openrouter/auto"]["api_key"], "os.environ/OPENROUTER_API_KEY"
+            published["openrouter/free"]["api_key"], "os.environ/OPENROUTER_API_KEY"
         )
 
     def test_each_keyed_provider_gets_its_own_route(self) -> None:
@@ -295,10 +295,11 @@ class TestConfiguredRemoteModels(unittest.TestCase):
                     ],
                 )
 
-    def test_shipped_openrouter_auto_uses_the_compatible_transport(self) -> None:
+    def test_shipped_openrouter_route_is_free_and_declares_its_window(self) -> None:
         config = render(keys={"openrouter": "sk-or-test"})
         entry = config["model_list"][0]
-        self.assertEqual(entry["litellm_params"]["model"], "openai/openrouter/auto")
+        self.assertEqual(entry["litellm_params"]["model"], "openai/openrouter/free")
+        self.assertEqual(entry["model_info"]["max_input_tokens"], 200000)
         self.assertEqual(entry["litellm_params"]["api_base"], OPENROUTER_BASE)
         self.assertIs(entry["model_info"]["traits"]["local"], False)
 
@@ -309,7 +310,7 @@ class TestConfiguredRemoteModels(unittest.TestCase):
                 remote_models=[*REMOTE_MODELS, BONSAI],
             )
         )
-        self.assertEqual(set(published), {"openrouter/auto", BONSAI["alias"]})
+        self.assertEqual(set(published), {"openrouter/free", BONSAI["alias"]})
         self.assertEqual(published[BONSAI["alias"]]["model"], BONSAI["model"])
         self.assertEqual(
             published[BONSAI["alias"]]["api_key"], "os.environ/OPENROUTER_API_KEY"

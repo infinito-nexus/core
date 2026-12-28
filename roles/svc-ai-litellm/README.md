@@ -149,12 +149,14 @@ Remote declarations may set an explicit `api_base`. Such entries must also set
 `traits.local` to a boolean: a remote URL must not be inferred to be a local
 backend just because it has an explicit endpoint.
 
-For OpenRouter's own router IDs, use the OpenAI-compatible transport:
+For OpenRouter's own router IDs, use the OpenAI-compatible transport, as the
+shipped entry does:
 
 ```yaml
 - alias: openrouter/free
   model: openai/openrouter/free
   provider: openrouter
+  context: 200000
   api_base: https://openrouter.ai/api/v1 # nocheck: url
   traits:
     local: false
@@ -167,6 +169,18 @@ model ID. Using the OpenAI transport preserves `openrouter/free` across both
 passes. `provider: openrouter` still selects `OPENROUTER_API_KEY`, and the
 explicit endpoint sends the request to OpenRouter. The provider validation uses
 the same endpoint as the rendered route. The client-facing alias is unchanged.
+
+`openrouter/free` picks a random free model per request and, on its own,
+[falls back only to other free models](https://openrouter.ai/docs/cookbook/get-started/free-models-router-playground),
+so it also answers for a key whose credit limit is 0. `openrouter/auto` can pick
+paid models and fails with such a key. To use it with a paid key, declare it in
+the inventory's `remote_models`, which replaces the shipped list.
+
+Providers behind free models may store prompts and train on them. OpenRouter has
+a [separate account setting](https://openrouter.ai/docs/guides/privacy/provider-logging)
+for free models that stops routing to providers that train. Turn training off
+there before private content can reach this route; fewer free models may then
+answer.
 
 `tasks/utils/validate/providers.yml` validates every declared remote model whose provider
 has a configured key, after the gateway container starts and before consumers

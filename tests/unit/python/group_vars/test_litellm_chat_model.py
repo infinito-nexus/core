@@ -86,7 +86,7 @@ class TestLitellmChatModel(unittest.TestCase):
                 AI_REMOTE_ALIASES=(
                     list(remote_aliases)
                     if remote_aliases is not None
-                    else (["openrouter/auto"] if api_key else [])
+                    else (["openrouter/free"] if api_key else [])
                 ),
                 lookup=_stub_lookup(
                     [{"alias": alias, "name": alias} for alias in preload_models],
@@ -112,7 +112,7 @@ class TestLitellmChatModel(unittest.TestCase):
 
     def test_no_backend_with_a_key_uses_openrouter(self):
         model, served = self._both(roles=["web-app-mattermost"], api_key="sk-test")
-        self.assertEqual(model, "openrouter/auto")
+        self.assertEqual(model, "openrouter/free")
         self.assertEqual(served, "True")
 
     def test_a_declared_mock_answers_when_no_backend_preloaded_anything(self):
@@ -148,7 +148,7 @@ class TestLitellmChatModel(unittest.TestCase):
             self._render(
                 "LITELLM_CHAT_MODEL", roles=["web-app-mattermost"], api_key="sk-test"
             ),
-            "openrouter/auto",
+            "openrouter/free",
             "production declares no mock, so it must resolve exactly as before",
         )
 
@@ -226,7 +226,7 @@ class TestAiRemoteAliases(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.models = [
-            {"alias": "openrouter/auto", "provider": "openrouter"},
+            {"alias": "openrouter/free", "provider": "openrouter"},
             {"alias": "openrouter/ternary-bonsai-2-27b", "provider": "openrouter"},
             {"alias": "openai/gpt-4o-mini", "provider": "openai"},
         ]
@@ -258,7 +258,7 @@ class TestAiRemoteAliases(unittest.TestCase):
     def test_every_model_of_an_enabled_provider_is_listed(self):
         self.assertEqual(
             self._render({"openrouter"}),
-            ["openrouter/auto", "openrouter/ternary-bonsai-2-27b"],
+            ["openrouter/free", "openrouter/ternary-bonsai-2-27b"],
         )
 
     def test_no_enabled_provider_lists_nothing(self):
