@@ -122,6 +122,11 @@ design:
       width: 160
       height: 32
       frame: true
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

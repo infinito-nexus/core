@@ -2,7 +2,7 @@
 
 Exports:
     KeycloakError: a failed call, naming method and path but never the body.
-    KeycloakHTTPError: a KeycloakError carrying the HTTP status as ``status``.
+    KeycloakHTTPError: a KeycloakError carrying the HTTP status as ``status`` and the names of rejected fields as ``fields``.
     container_credentials: the permanent admin read from ``/proc/<pid>/environ`` of the Keycloak container.
     Keycloak: client whose ``call`` paths are relative to ``/admin/realms/<realm>/`` and ``admin`` paths to ``/admin/realms/``.
     ServiceAccount: a Keycloak client signed in by the client-credentials grant of a confidential client of its realm.
@@ -43,11 +43,31 @@ class KeycloakHTTPError(KeycloakError):
         method: HTTP method.
         path: path below ``/admin/realms/``.
         status: the HTTP status Keycloak answered.
+        fields: names of the fields the answer rejects, empty when it names none.
     """
 
-    def __init__(self, method: str, path: str, status: int) -> None:
+    def __init__(
+        self, method: str, path: str, status: int, fields: tuple[str, ...] = ()
+    ) -> None:
         super().__init__(f"{method} {path}: HTTP {status}")
         self.status = status
+        self.fields = fields
+
+
+def rejected_fields(body: bytes) -> tuple[str, ...]:
+    """Return the names of the fields an error answer rejects, without their values.
+
+    Args:
+        body: the answer, one error naming its ``field`` or several below ``errors``.
+    """
+    try:
+        answer = json.loads(body)
+    except ValueError:
+        return ()
+    if not isinstance(answer, dict):
+        return ()
+    errors = answer.get("errors") or [answer]
+    return tuple(error["field"] for error in errors if error.get("field"))
 
 
 def container_credentials(environ: Path) -> tuple[str, str]:
@@ -182,7 +202,9 @@ class Keycloak:
                 raw = response.read()
                 location = response.headers.get("Location") or ""
         except urllib.error.HTTPError as error:
-            raise KeycloakHTTPError(method, path.split("?", 1)[0], error.code) from None
+            fields = rejected_fields(error.read())
+            bare = path.split("?", 1)[0]
+            raise KeycloakHTTPError(method, bare, error.code, fields) from None
         return (json.loads(raw) if raw else None), location.rsplit("/", 1)[-1]
 
     def children(self, group_id: str) -> list[dict]:

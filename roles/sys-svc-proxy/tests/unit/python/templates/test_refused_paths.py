@@ -90,7 +90,9 @@ def refuses(template: str, logout: bool = False) -> re.Pattern:
         trim_blocks=True,
     )
     rendered = environment.get_template(template).render(
-        application_id="web-app-x", inj_enabled={"logout": logout}
+        application_id="web-app-x",
+        group_names=[],
+        inj_enabled={"legal": False, "logout": logout},
     )
     (pattern,) = RULE.findall(rendered)
     return re.compile(pattern, re.IGNORECASE)

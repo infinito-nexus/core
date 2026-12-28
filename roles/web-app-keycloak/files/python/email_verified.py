@@ -20,8 +20,10 @@ Env:
         federation selection runs and ``EMAILS`` is not read.
 
 Output: one ``<outcome> <username>`` line per user, then one ``summary`` line.
+A user whose record Keycloak rejects, such as one with a malformed address, gets
+``refused <username>: <rejected fields>`` and stays unverified.
 Exit: 0 every selected user is verified, without an address, absent from the
-realm or holds another address, 1 otherwise.
+realm, holds another address or is refused, 1 otherwise.
 """
 
 from __future__ import annotations
@@ -32,11 +34,24 @@ import sys
 import urllib.parse
 from pathlib import Path
 
-from keycloak_admin import PAGE, Keycloak, KeycloakError, container_credentials
+from keycloak_admin import (
+    PAGE,
+    Keycloak,
+    KeycloakError,
+    KeycloakHTTPError,
+    container_credentials,
+)
 
-OUTCOMES = ("updated", "unchanged", "none", "missing", "foreign", "failed")
+OUTCOMES = ("updated", "unchanged", "none", "missing", "foreign", "refused", "failed")
 USER_STORAGE = "org.keycloak.storage.UserStorageProvider"
 ERRORS = (KeycloakError, OSError, KeyError, ValueError)
+
+
+class RefusedRecordError(Exception):
+    """
+    Args:
+        reason: what Keycloak rejects in this one user's record.
+    """
 
 
 def find_user(kc: Keycloak, username: str) -> dict | None:
@@ -52,15 +67,35 @@ def find_user(kc: Keycloak, username: str) -> dict | None:
     return next((user for user in found if user["username"].lower() == wanted), None)
 
 
-def mark_verified(kc: Keycloak, user_id: str) -> None:
-    """Write ``emailVerified: true`` onto the full representation of one user.
+def mark_verified(kc: Keycloak, user_id: str) -> str:
+    """Write ``emailVerified: true`` onto the representation of one user.
 
     Args:
         kc: client.
         user_id: the user's id.
+
+    Returns:
+        ``updated``, or ``missing`` when the user is gone. ``enabled`` is never
+        written, because Keycloak reads it as false while the directory is down.
+
+    Raises:
+        RefusedRecordError: Keycloak rejects fields of this record or finds its
+            username or email on another account. A 400 naming no field is no
+            such case: Keycloak answers it for every user of a directory that is down.
     """
-    current, _ = kc.call("GET", f"users/{user_id}")
-    kc.call("PUT", f"users/{user_id}", {**current, "emailVerified": True})
+    try:
+        current, _ = kc.call("GET", f"users/{user_id}")
+        kept = {key: value for key, value in current.items() if key != "enabled"}
+        kc.call("PUT", f"users/{user_id}", {**kept, "emailVerified": True})
+    except KeycloakHTTPError as error:
+        if error.status == 404:
+            return "missing"
+        if error.status == 409:
+            raise RefusedRecordError("username or email of another account") from error
+        if error.status == 400 and error.fields:
+            raise RefusedRecordError(", ".join(error.fields)) from error
+        raise
+    return "updated"
 
 
 def verify(kc: Keycloak, username: str, address: str) -> str:
@@ -82,8 +117,7 @@ def verify(kc: Keycloak, username: str, address: str) -> str:
         return "foreign"
     if user.get("emailVerified") is True:
         return "unchanged"
-    mark_verified(kc, user["id"])
-    return "updated"
+    return mark_verified(kc, user["id"])
 
 
 def federation_id(kc: Keycloak, name: str) -> str | None:
@@ -119,14 +153,14 @@ def federated_users(kc: Keycloak, provider_id: str) -> list[dict]:
             {"first": listed, "max": PAGE, "briefRepresentation": "true"}
         )
         page, _ = kc.call("GET", f"users?{query}")
+        if not page:
+            return found
         listed += len(page)
         found.extend(user for user in page if user.get("federationLink") == provider_id)
-        if len(page) < PAGE:
-            return found
 
 
 def trust(kc: Keycloak, user: dict) -> str:
-    """Return ``updated``, ``unchanged`` or ``none`` for one federated user.
+    """Return ``updated``, ``unchanged``, ``none`` or ``missing`` for one federated user.
 
     Args:
         kc: client.
@@ -136,8 +170,7 @@ def trust(kc: Keycloak, user: dict) -> str:
         return "none"
     if user.get("emailVerified") is True:
         return "unchanged"
-    mark_verified(kc, user["id"])
-    return "updated"
+    return mark_verified(kc, user["id"])
 
 
 def load_addresses(raw: str) -> dict[str, str]:
@@ -163,12 +196,15 @@ def run(selection: list[tuple[str, object]]) -> int:
     """
     outcomes = []
     for username, action in selection:
+        line = username
         try:
             outcome = action()
+        except RefusedRecordError as error:
+            outcome, line = "refused", f"{username}: {error}"
         except ERRORS as error:
             print(f"{username}: {error}", file=sys.stderr)
             outcome = "failed"
-        print(f"{outcome} {username}")
+        print(f"{outcome} {line}")
         outcomes.append(outcome)
 
     print("summary " + " ".join(f"{key}={outcomes.count(key)}" for key in OUTCOMES))

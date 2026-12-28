@@ -1,0 +1,1 @@
+<script defer src="{{ lookup('cdn', 'web-svc-cdn').urls.shared.js }}/{{ INJ_LEGAL_JS_FILE_NAME }}{{ lookup('local_mtime_qs', lookup('path_absolute', 'roles', 'sys-front-inj-legal', 'templates', INJ_LEGAL_JS_FILE_NAME ~ '.j2')) }}" data-config="{{ INJ_LEGAL_CONFIG | to_json | e }}"></script>

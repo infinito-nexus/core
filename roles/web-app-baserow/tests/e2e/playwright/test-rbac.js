@@ -11,6 +11,7 @@ const {
   performKeycloakLoginExpectingDenial,
   performKeycloakLoginForm,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const keycloakAdmin = require("./personas/utils/keycloak");
 
 const env = {
@@ -114,7 +115,7 @@ function withBiberInGroup(browser, groupPath, fn) {
 }
 
 async function reachKeycloak(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${env.baseUrl}/`);
   await expect
     .poll(() => page.url(), {

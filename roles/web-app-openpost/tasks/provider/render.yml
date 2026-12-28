@@ -30,6 +30,7 @@
     - src: "{{ role_path }}/files/python/provider/"
       dest: "{{ [OPENPOST_PROVIDER_BUILD_CONTEXT, 'provider'] | path_join }}/"
   notify:
+    - compose-pending
     - compose-build
     - compose-up
 

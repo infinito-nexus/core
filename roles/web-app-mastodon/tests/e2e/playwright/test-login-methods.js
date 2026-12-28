@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { clickOidcLoginLink, gotoOnion, normalizeBaseUrl, performKeycloakLogin, readEnv } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -37,7 +38,7 @@ async function expectEntry(page, selector, enabled, label) {
 test("login methods: with sso on the Mastodon sign-in offers Keycloak and no switched-off entry", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/auth/sign_in`, { waitUntil: "domcontentloaded" });
 
   const atKeycloak = () => page.url().includes("/protocol/openid-connect/auth");
@@ -66,7 +67,7 @@ test("login methods: with sso on the settings offer no second-factor enrollment"
   const canonicalDomain = readEnv("CANONICAL_DOMAIN");
   const adminUsername = readEnv("ADMIN_USERNAME");
   const adminPassword = readEnv("ADMIN_PASSWORD");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/auth/sign_in`, { waitUntil: "domcontentloaded" });
   if (!page.url().includes("openid-connect/auth")) {
     const strictLogin = page.getByRole("link", { name: /^\s*(log\s*in|sign\s*in|sso)\s*$/i }).first();
@@ -85,5 +86,5 @@ test("login methods: with sso on the settings offer no second-factor enrollment"
     page.locator(VISIBLE_ENROLLMENT),
     "login.method.2fa is off, so no second-factor enrollment entry may be visible",
   ).toHaveCount(0, { timeout: resolveTimeout(30_000) });
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });

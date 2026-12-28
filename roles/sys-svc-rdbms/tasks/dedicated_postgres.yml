@@ -1,4 +1,7 @@
 ---
+- name: "📌 For '{{ _database_consumer_id }}': Keep the major its data was written with"
+  ansible.builtin.include_tasks: utils/keep_postgres_major.yml
+
 - block:
     - name: "✅ Ensure initdb.d dir exists: {{ _database_initdb_dir }}"
       ansible.builtin.file:

@@ -14,7 +14,7 @@ from utils.cache.yaml import load_yaml_str
 ROLE = PROJECT_ROOT / "roles" / "web-app-dashboard"
 TEMPLATES = ROLE / "templates"
 GATE = "/roles/web-app-listmonk/administrator"
-STUBBED_MENUS = ("followus", "contact", "support", "header", "footer")
+STUBBED_MENUS = ("support", "header", "footer")
 
 
 def _module(name: str, path: Path):
@@ -31,7 +31,8 @@ def _module(name: str, path: Path):
 
 
 grouping = _module(
-    "docker_cards_grouped", ROLE / "lookup_plugins" / "docker_cards_grouped.py"
+    "docker_cards_grouped",
+    PROJECT_ROOT / "plugins" / "lookup" / "docker_cards_grouped.py",
 )
 first_seen = _module("first_seen", ROLE / "filter_plugins" / "first_seen.py")
 

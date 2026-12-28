@@ -1,0 +1,47 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+      - contact
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Gravatar (Automattic)"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-fider/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-fider/README.md
+storage:
+  - name: user_session_id
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://raw.githubusercontent.com/getfider/fider/main/app/middlewares/session.go
+  - name: auth
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://raw.githubusercontent.com/getfider/fider/main/app/pkg/web/context.go
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "#p-home .p-home__welcome-col"
+  reason: "The role sets LEGAL_TERMS_URL and LEGAL_PRIVACY_URL, but Fider links them only where a visitor signs in, signs up or gives feedback, read in https://github.com/getfider/fider/blob/v0.42.0/public/components/common/Legal.tsx; the start page has no footer, so its welcome column takes the entry, read in https://github.com/getfider/fider/blob/v0.42.0/public/pages/Home/Home.page.tsx"

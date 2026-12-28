@@ -20,6 +20,30 @@
       Remove the stale network or revert the networks.local.force_bridge change.
   when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) not in ['', 'bridge']
 
+- name: "🔧 Resolve how to create or re-key '{{ network_role_id }}' (compose)"
+  ansible.builtin.set_fact:
+    sys_svc_compose_bridge_create: >-
+      {{ ['container', 'network', 'create',
+          '--subnet', lookup('config', network_role_id, 'networks.local.subnet'),
+          '--label', 'com.docker.compose.network=' ~ lookup('shared_network_key', network_role_id),
+          '--label', 'com.docker.compose.project=' ~ (network_role_id | entity_name)]
+         + (['--opt', 'com.docker.network.driver.mtu=' ~ (SYS_DOCKER_DAEMONM_MTU | int)]
+            if SYS_DOCKER_DAEMONM_MTU is defined and SYS_DOCKER_DAEMONM_MTU | int > 0 else [])
+         + [network_role_id | entity_name] }}
+    sys_svc_compose_bridge_stale_key: >-
+      {{ network_role_id == application_id
+         and lookup('network_label', sys_svc_compose_bridge_probe, network_role_id, 'com.docker.compose.network')
+             not in ['', lookup('shared_network_key', network_role_id)] }}
+
+- name: "♻️ Re-key '{{ network_role_id }}' and move its containers over (compose)"
+  ansible.builtin.script:
+    cmd: >-
+      {{ lookup('path_absolute', 'roles/sys-svc-compose/files/python/network_rekey.py') }}
+      --network {{ network_role_id | entity_name | quote }}
+      -- {{ sys_svc_compose_bridge_create | map('quote') | join(' ') }}
+  when: sys_svc_compose_bridge_stale_key | bool
+  changed_when: true
+
 - name: "🔍 Read bridge network MTU for '{{ network_role_id }}' (compose)"
   ansible.builtin.command:
     argv:
@@ -33,6 +57,7 @@
   changed_when: false
   when:
     - lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) == 'bridge'
+    - not (sys_svc_compose_bridge_stale_key | bool)
     - SYS_DOCKER_DAEMONM_MTU is defined
     - SYS_DOCKER_DAEMONM_MTU | int > 0
 
@@ -49,13 +74,6 @@
 
 - name: "✅ Ensure docker bridge network for '{{ network_role_id }}' exists (compose)"
   ansible.builtin.command:
-    argv: >-
-      {{ ['container', 'network', 'create',
-          '--subnet', lookup('config', network_role_id, 'networks.local.subnet'),
-          '--label', 'com.docker.compose.network=' ~ lookup('shared_network_key', network_role_id),
-          '--label', 'com.docker.compose.project=' ~ (network_role_id | entity_name)]
-         + (['--opt', 'com.docker.network.driver.mtu=' ~ (SYS_DOCKER_DAEMONM_MTU | int)]
-            if SYS_DOCKER_DAEMONM_MTU is defined and SYS_DOCKER_DAEMONM_MTU | int > 0 else [])
-         + [network_role_id | entity_name] }}
+    argv: "{{ sys_svc_compose_bridge_create }}"
   when: lookup('network_driver', sys_svc_compose_bridge_probe, network_role_id) == ''
   changed_when: true

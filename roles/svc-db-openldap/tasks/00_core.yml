@@ -211,6 +211,16 @@
 
 - meta: flush_handlers
 
+- name: "📂 Grant new users their declared roles"
+  include_tasks:
+    file: 07_members.yml
+    apply:
+      run_once: true
+      delegate_to: "{{ STACK_HOST }}"
+  when:
+    - OPENLDAP_PROVISION_USERS | bool
+    - OPENLDAP_PROVISION_GROUPS | bool
+
 - name: "➕ Add Objects to all users"
   include_tasks:
     file: 05_update.yml

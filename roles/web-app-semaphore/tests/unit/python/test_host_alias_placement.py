@@ -113,6 +113,8 @@ def render_swarm(services=SERVICES):
         SEMAPHORE_EXPORT_RUNNER_SERVICE=VARIABLES["SEMAPHORE_EXPORT_RUNNER_SERVICE"],
         SEMAPHORE_EXPORT_RUNNER_ENABLED=True,
         SEMAPHORE_EGRESS_SERVICE=VARIABLES["SEMAPHORE_EGRESS_SERVICE"],
+        SEMAPHORE_EGRESS_BUILD_DIR="/opt/compose/semaphore/egress",
+        SEMAPHORE_EGRESS_BUILD_ARGS={},
     )
     return load_yaml_str(text)["services"]
 

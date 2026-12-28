@@ -2,6 +2,9 @@
 {% if lookup('config', application_id, 'services.matomo.enabled') | bool %}
 {% set _ = _picture_sources.append(lookup('tls', 'web-app-matomo', 'url.origin')) %}
 {% endif %}
+{% if lookup('config', application_id, 'services.menu.enabled') | bool %}
+{% set _ = _picture_sources.extend(lookup('network_url', service_provider.platform.logo) | regex_findall('^https?://[^/?#]+')) %}
+{% endif %}
 add_header Content-Security-Policy $csp always;
 add_header Content-Security-Policy "img-src {{ _picture_sources | join(' ') }}" always;
 add_header Content-Security-Policy $upstream_http_content_security_policy always;

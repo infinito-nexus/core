@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -380,7 +381,7 @@ test("design: the header and the sign-in page show the generated logo and the co
   if (!ssoEnabled && mastheadUrl) {
     const brandingUrl = requireDotenvValue(process.env.DESIGN_BRANDING_URL, "DESIGN_BRANDING_URL");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${base}/login`);
     await shown(USERNAME)(page);
     await expect(page.locator(`${BRANDING} img`)).toHaveCSS("content", `url("${brandingUrl}")`);

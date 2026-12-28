@@ -10,7 +10,12 @@ from .sources import Media, SourceItem
 
 LOCK_ID = 4_103_270_041
 SQL_DIR = Path(__file__).resolve().parent / "sql"
-SCHEMA = ("create/schema", "create/cursors", "create/items")
+SCHEMA = (
+    "create/schema",
+    "create/cursors",
+    "alter/cursors_source",
+    "create/items",
+)
 QUERIES = (
     *SCHEMA,
     "try_lock",
@@ -26,7 +31,15 @@ QUERIES = (
     "mark_notified",
 )
 
-STATES = ("pending", "drafted", "submitted", "published", "failed", "dead_lettered")
+STATES = (
+    "pending",
+    "drafted",
+    "submitted",
+    "published",
+    "failed",
+    "discarded",
+    "dead_lettered",
+)
 TRANSITIONS = {
     ("pending", "drafted"): "drafted",
     ("pending", "submitted"): "submitted",
@@ -35,6 +48,8 @@ TRANSITIONS = {
     ("drafted", "delivered"): "published",
     ("submitted", "delivery_failed"): "failed",
     ("drafted", "delivery_failed"): "failed",
+    ("drafted", "deleted"): "discarded",
+    ("submitted", "deleted"): "discarded",
     ("submitted", "resend"): "pending",
     ("submitted", "exhausted"): "dead_lettered",
 }
@@ -102,14 +117,18 @@ class Store:
         ).fetchone()
         return bool(row["held"])
 
-    def cursor(self, route: str) -> str | None:
+    def cursor(self, route: str, source: str) -> str | None:
         row = self.connection.execute(
-            query("select/cursor"), {"route": route}
+            query("select/cursor"), {"route": route, "source": source}
         ).fetchone()
         return None if row is None else str(row["cursor"])
 
     def advance(
-        self, route: str, cursor: str, enqueued: list[tuple[SourceItem, str, str]]
+        self,
+        route: str,
+        source: str,
+        cursor: str,
+        enqueued: list[tuple[SourceItem, str, str]],
     ) -> None:
         with self.connection.transaction():
             for item, target, network in enqueued:
@@ -125,7 +144,8 @@ class Store:
                     },
                 )
             self.connection.execute(
-                query("upsert_cursor"), {"route": route, "cursor": cursor}
+                query("upsert_cursor"),
+                {"route": route, "source": source, "cursor": cursor},
             )
 
     def due(self) -> list[dict]:

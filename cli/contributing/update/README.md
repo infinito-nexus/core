@@ -163,6 +163,17 @@ backs `.github/workflows/entry-pr-red-base-merge.yml`: `inspect` judges a failed
 outcome. See
 [configuration.md](../../../docs/contributing/tools/github/actions/configuration.md#ci_enable_auto_base_merge-).
 
+## Proven pull requests
+
+`python -m cli.contributing.update.merge` decides in
+`.github/workflows/entry-pr-green-update-merge.yml` whether an update PR merges
+itself. Beside author, pushes, checks and deployed roles it reads the commits
+the head adds to the default branch and refuses a merge commit that brings in a
+commit the default branch does not hold.
+`python -m cli.contributing.update.land --repo <owner/name> --pr <number> --sha <head>`
+then reads the PR once more and merges it only while it targets the default
+branch.
+
 ## Superseded pull requests
 
 `python -m cli.contributing.update.supersede --repo <owner/name> --pr <number>`

@@ -48,7 +48,7 @@ A change of the owner hands the whole Nod to the new person, with all conversati
 
 ### Language model
 
-When LiteLLM is usable, Nod talks to the shared gateway with a key of its own. The model must support tool calls and at least 64,000 tokens of context. Nod asks the same model whether an action is safe, so a weak model makes that check weak too. Nod reads the list of models only while it starts, so its start waits up to five minutes for the gateway. Without LiteLLM the page opens and asks for a model, which the owner sets under **Settings → Models**.
+When LiteLLM is usable, Nod talks to the shared gateway with a key of its own. The model must support tool calls and at least 64,000 tokens of context. Nod asks the same model whether an action is safe, so a weak model makes that check weak too. Nod reads the list of models only while it starts, so its start waits up to five minutes for the gateway, and the deploy lets Nod read the list again when the start got none. Without LiteLLM the page opens and asks for a model, which the owner sets under **Settings → Models**.
 
 ### Connection to n8n
 
@@ -81,6 +81,8 @@ These still leave the server when the owner or the agent uses them:
 | Websites the agent opens, and their icons | Browsing, downloads and saved logins |
 | OpenStreetMap, Google Flights | Map cards and flight search |
 | Name servers of Cloudflare and Google (`NETWORK_PUBLIC_DNS_RESOLVERS`) | Every name the browser and the workspace look up |
+
+Nod asks Exa without an account. The privacy notice names the standard contractual clauses for this transfer, and they only hold once the operator has concluded Exa's [data processing addendum](https://exa.ai/dpa).
 
 The page itself loads nothing from a foreign host. A map card therefore stays without its interactive map.
 

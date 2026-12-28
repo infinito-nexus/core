@@ -271,10 +271,12 @@ test.describe.serial("openbao store approle", () => {
     const ttl = HOURS.exec(storeSecretIdTtl);
     expect(ttl, `the store's secret_id_ttl ${storeSecretIdTtl} must read <hours>h`).toBeTruthy();
     const store = await storeIdentity(request, tokens);
+    const minted = [];
     const mint = async (token) => {
       const response = await bao(request, "POST", `auth/approle/role/${storeRole}/secret-id`, token, {});
       expectAnswer(response, [200], "the store's mint of a secret id");
-      return (await response.json()).data;
+      minted.push((await response.json()).data);
+      return minted[minted.length - 1];
     };
     const login = async (secretId, statuses, what) => {
       const response = await storeLogin(request, store.roleId, secretId);
@@ -285,13 +287,21 @@ test.describe.serial("openbao store approle", () => {
       }
       return null;
     };
-    const first = await mint(store.token);
-    const firstToken = await login(first.secret_id, [200], "a login with the first minted secret id");
-    const second = await mint(firstToken);
-    const secondToken = await login(second.secret_id, [200], "a login with the second minted secret id");
     try {
-      const destroyed = await bao(request, "POST", `auth/approle/role/${storeRole}/secret-id-accessor/destroy`, secondToken, {
-        secret_id_accessor: first.secret_id_accessor,
+      const first = await mint(store.token);
+      const firstToken = await login(first.secret_id, [200], "a login with the first minted secret id");
+      const second = await mint(firstToken);
+      const secondToken = await login(second.secret_id, [200], "a login with the second minted secret id");
+      expectAnswer(
+        await bao(request, "POST", `auth/approle/role/${storeRole}/secret-id-accessor/destroy`, secondToken, {
+          secret_id_accessor: first.secret_id_accessor,
+        }),
+        REFUSED,
+        "the store's destroy of a secret id by its accessor",
+      );
+      await login(first.secret_id, [200], "a login with the secret id the refused accessor destroy left alive");
+      const destroyed = await bao(request, "POST", `auth/approle/role/${storeRole}/secret-id/destroy`, secondToken, {
+        secret_id: first.secret_id,
       });
       expectAnswer(destroyed, [204], "the store's destroy of its first minted secret id");
       await login(first.secret_id, BAD_LOGIN, "a login with the destroyed secret id");
@@ -306,12 +316,13 @@ test.describe.serial("openbao store approle", () => {
         `a store secret id must expire ${ttl[1]} h after its creation, so OpenBao refuses an older one`,
       ).toBe(Number(ttl[1]) * 3_600_000);
     } finally {
-      await bao(request, "POST", `auth/approle/role/${storeRole}/secret-id-accessor/destroy`, store.token, {
-        secret_id_accessor: second.secret_id_accessor,
-      });
-      await bao(request, "POST", `auth/approle/role/${storeRole}/secret-id-accessor/destroy`, store.token, {
-        secret_id_accessor: first.secret_id_accessor,
-      });
+      const statuses = [];
+      for (const { secret_id: secretId } of minted) {
+        statuses.push((await bao(request, "POST", `auth/approle/role/${storeRole}/secret-id/destroy`, store.token, { secret_id: secretId })).status());
+      }
+      if (statuses.some((status) => status !== 204)) {
+        console.warn(`minted secret ids may be left, and the next deploy then stops at their count: ${statuses}`);
+      }
     }
   });
 

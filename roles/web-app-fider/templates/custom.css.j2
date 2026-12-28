@@ -243,3 +243,13 @@ body[data-theme="light"] .c-modal-dimmer {
 body[data-theme="dark"] .c-modal-dimmer {
   background-color: rgba(var(--design-neutral-50-rgb), 0.7);
 }
+body:has(#infinito-menu) {
+  display: flex;
+  flex-direction: column;
+  height: auto;
+  min-height: 100vh;
+}
+body:has(#infinito-menu) > #root {
+  flex: 1 0 auto;
+  height: auto;
+}

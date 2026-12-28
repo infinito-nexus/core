@@ -27,7 +27,7 @@
       {{ NEXTCLOUD_ZAMMAD_LOCAL_CID | quote }}
       bundle exec rails r -
     stdin: |-
-      {{ nextcloud_zammad_client_secret_current.stdout | trim }}
+      {{ (nextcloud_zammad_client_secret_current.stdout | trim | length > 0) | ternary('1', '') }}
       {{ lookup('file', 'ruby/utils/doorkeeper_allow_onion_redirect.rb') }}
       {{ lookup('file', 'ruby/addons/zammad/provision_oauth_app.rb') }}
   delegate_to: "{{ NEXTCLOUD_ZAMMAD_HOST_NODE }}"

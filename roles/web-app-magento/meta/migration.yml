@@ -1,0 +1,12 @@
+---
+broken:
+  - tag: v17.0.0
+    task: "web-app-magento : 📦 Install Magento dependencies"
+    reason: >-
+      The baseline deploy failed installing the Magento dependencies (CI run
+      49139969527).
+  - tag: v16.2.0
+    task: "web-app-magento : 📦 Install Magento dependencies"
+    reason: >-
+      The baseline deploy failed installing the Magento dependencies (CI run
+      49139969527).

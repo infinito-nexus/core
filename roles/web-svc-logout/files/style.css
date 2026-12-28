@@ -24,3 +24,22 @@ body.bg-light {
 .table > tbody > tr > td.status-failure {
   color: var(--design-danger);
 }
+
+@media (max-width: 640px) {
+  .table,
+  .table > tbody,
+  .table > tbody > tr,
+  .table > tbody > tr > td {
+    display: block;
+  }
+
+  .table > thead {
+    display: none;
+  }
+
+  .table > tbody > tr > td {
+    padding-right: 6rem;
+    overflow-wrap: anywhere;
+    text-align: start !important;
+  }
+}

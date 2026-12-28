@@ -25,6 +25,7 @@ _SIZERS = (
     "cli.meta.ci.matrix",
     "cli.meta.ci.plan",
     "cli.meta.ci.slots",
+    "scripts/github/resolve/beside_batches.sh",
     "scripts/github/resolve/output_apps.sh",
     "scripts/github/resolve/priority_batches.sh",
 )

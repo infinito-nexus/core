@@ -233,6 +233,7 @@ account (or the Keycloak SSO token when SSO is enabled).
   URLs with their query string, so `STALWART_REFUSED_SIGN_IN_LEVEL` raises the
   refused sign-ins to `info` instead. No new log file is written to
   the data volume.
+- **Roundcube's database lives on the volume `stalwart_webmail_db`**: address books, identities, signatures and settings. [Upgrade.md](./Upgrade.md) says how the data of 17.0.0 gets there.
 
 ## Logs
 
@@ -342,6 +343,22 @@ applications:
 - The source is not served by Stalwart and gets no DKIM key; it receives mail but sends none.
 - Removing every alias domain leaves the last rewrite in Stalwart; set the RCPT stage's rewrite back to `false` in WebAdmin.
 
+## PostgreSQL major of a dedicated database
+
+In swarm, and in compose without `svc-db-postgres`, Stalwart keeps its store in a PostgreSQL of its own, in the volume `stalwart_database`. Every deploy keeps the PostgreSQL major that wrote this volume, also when the platform pins a newer one, see [Upgrade.md](../svc-db-postgres/Upgrade.md).
+
+To move the store to the newer major, with a backup of the volume at hand:
+
+1. Stop Stalwart, so no mail arrives in the old store; other servers deliver again later.
+2. Dump the database `stalwart` with `pg_dump --format=custom` from the running old database to a file outside the volume.
+3. Stop the old database and move the directory `<old major>/` out of the volume. Keep it until everything works.
+4. Start the new PostgreSQL image once by hand with the volume mounted at `/var/lib/postgresql` (not at `/var/lib/postgresql/data`), with the env file `.env/postgres.env` of the role's instance directory, and load the dump with `pg_restore`. Then stop it.
+5. Deploy.
+
+Stalwart must not start between steps 3 and 5: on an empty database it creates a new, empty store. To give up after step 3 or 4, delete the directory of the newer major, move `<old major>/` back; with both in the volume, the deploy opens the newer one.
+
+The deploy keeps majors from PostgreSQL 18 on. The image of 17 and older reads another directory of the volume, so the deploy stops on such a store and it needs the dump.
+
 ## Upgrading from 0.16
 
 Stalwart 1.x refuses to open a 0.16 store and has no in-place upgrade. Every deploy checks the store in the role's database before it starts Stalwart, whatever state the running server is in, and stops when the store predates 1.0 ([`tasks/store_guard.yml`](tasks/store_guard.yml)). A store from before 1.0 keeps a `bigint` column `v` in table `u`, a 1.x store a `bytea` one, and a database without that column holds no store yet.
@@ -363,7 +380,7 @@ A deploy whose store guard finds a 0.16 store migrates it on its own ([`tasks/st
 | Phase | Steps below |
 |---|---|
 | `tool` | the `--help` banner of the `stalwart_migrate` image must name `v0.16` as a source and the major version the role deploys as the target; `upgrade` and `check` start with this phase |
-| `upgrade` | 1: pulls the floating tag `v0.16`, the last 0.16 release, and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
+| `upgrade` | 1: pulls the `stalwart_v016` image, the floating tag `v0.16` of the last 0.16 release, and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
 | `check` | 1: the running Stalwart must be that exact image; plus the guard's own conditions: 0.16 store, no swap yet, no marker |
 | `backup` | 2, the database dump only |
 | `target` | 3 |

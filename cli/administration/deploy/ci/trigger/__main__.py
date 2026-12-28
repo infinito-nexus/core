@@ -10,7 +10,7 @@ from cli.administration.deploy.ci.trigger import ledger, repair
 from cli.administration.deploy.ci.trigger import options as cli_args
 from cli.administration.deploy.ci.trigger import sources as source_runs
 from cli.meta.ci import matrix, query, stages, validate
-from utils.github.variant import axes, network, pools, selection, vpn
+from utils.github.variant import axes, migration, network, pools, selection, vpn
 from utils.roles import lifecycle
 
 if TYPE_CHECKING:
@@ -82,6 +82,7 @@ def _axes(config: dict[str, str]) -> dict:
         "vpn_mode": vpn.resolve_vpn_mode(config.get("vpn")),
         "distros": pools.resolve_distros(config.get("distros")),
         "filesystems": pools.resolve_filesystems(config.get("filesystem")),
+        "migration_mode": migration.resolve_migration_mode(config.get("migration")),
     }
 
 

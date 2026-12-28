@@ -52,7 +52,7 @@ exports.register = function (shared) {
       // their own /logout link (frio / vier both attach it to the
       // topbar when authenticated).
       await expect(
-        anonPage.locator("a[href*='/logout']"),
+        anonPage.locator(shared.OWN_LOGOUT),
         "Anonymous profile view must not expose the authenticated /logout link"
       ).toHaveCount(0);
     } finally {

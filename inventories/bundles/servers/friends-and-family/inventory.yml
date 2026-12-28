@@ -28,6 +28,9 @@ all:
     web-svc-legal:
       hosts:
         server:
+    web-svc-menu:
+      hosts:
+        server:
     web-svc-asset:
       hosts:
         server:

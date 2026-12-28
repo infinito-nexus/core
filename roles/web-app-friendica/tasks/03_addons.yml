@@ -70,6 +70,28 @@
   register: friendica_dbstructure_update
   changed_when: "'No tables need to be changed' not in friendica_dbstructure_update.stdout"
 
+- name: 🔎 Read who may register at Friendica
+  ansible.builtin.shell: > # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
+    container exec -i --user {{ FRIENDICA_USER }}
+    --workdir {{ FRIENDICA_APPLICATION_DIR }}
+    {{ FRIENDICA_LOCAL_CID | quote }}
+    {{ FRIENDICA_APPLICATION_DIR }}/bin/console config config register_policy
+  delegate_to: "{{ FRIENDICA_HOST_NODE }}"
+  register: friendica_register_policy
+  changed_when: false
+
+- name: 🔒 Close the registration of Friendica
+  ansible.builtin.shell: > # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
+    container exec -i --user {{ FRIENDICA_USER }}
+    --workdir {{ FRIENDICA_APPLICATION_DIR }}
+    {{ FRIENDICA_LOCAL_CID | quote }}
+    {{ FRIENDICA_APPLICATION_DIR }}/bin/console config config register_policy {{ FRIENDICA_REGISTER_CLOSED }}
+  delegate_to: "{{ FRIENDICA_HOST_NODE }}"
+  register: friendica_register_close
+  changed_when: true
+  failed_when: friendica_register_close.stdout | trim != 'config.register_policy <= ' ~ FRIENDICA_REGISTER_CLOSED
+  when: friendica_register_policy.stdout | trim != 'config.register_policy => ' ~ FRIENDICA_REGISTER_CLOSED
+
 - name: "🩹 Patch upstream friendica-addons/ldapauth autocreate return shape"
   script: >- # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
     shell/patch/ldapauth_autocreate.sh "container exec -i --user root {{ FRIENDICA_LOCAL_CID | quote }}"

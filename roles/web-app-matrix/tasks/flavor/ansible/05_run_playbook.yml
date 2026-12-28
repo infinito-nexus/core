@@ -37,6 +37,15 @@
     - compose-build
     - compose-up
 
+- name: "🎬 ansible-flavor: stage the pinned collections for the runner image"
+  stack_host_copy:
+    src: "{{ lookup('path_absolute', 'requirements/requirements.git.yml') }}"
+    dest: "{{ [ MATRIX_MDAD_RUNNER_BUILD_DIR, 'collections.yml' ] | path_join }}"
+    mode: "0644"
+  notify:
+    - compose-build
+    - compose-up
+
 - name: "🎬 ansible-flavor: route the inner docker via the stack's registry proxy"
   stack_host_template:
     src: "flavor/ansible/registry-cache-proxy.conf.j2"

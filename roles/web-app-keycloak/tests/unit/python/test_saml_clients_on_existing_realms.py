@@ -71,6 +71,7 @@ def render(name: str, declared_client_ids: list[str]):
         "KEYCLOAK_DECLARED_CLIENT_IDS": declared_client_ids,
         "KEYCLOAK_PROXY_CLIENTS": [],
         "KEYCLOAK_REALM": "cymais",
+        "KEYCLOAK_APP_SCOPE_NAMES": ["nextcloud", "moodle"],
     }
     templar = Templar(loader=DataLoader(), variables={**declared, **inputs})
     return templar.template(declared[name])
@@ -115,6 +116,22 @@ class TestDeclaredClientMappersReachExistingRealms(unittest.TestCase):
 
     def test_no_declared_client_selects_nothing(self):
         self.assertEqual([], render("KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS", []))
+
+
+class TestScopeMappersReachExistingRealms(unittest.TestCase):
+    def _selected(self, *names):
+        realm = {**REALM, "clientScopes": [{"name": name} for name in names]}
+        with mock.patch.dict(globals(), {"REALM": realm}):
+            return [scope["name"] for scope in render("KEYCLOAK_CONVERGED_SCOPES", [])]
+
+    def test_email_and_app_scopes_are_converged_and_built_ins_are_not(self):
+        self.assertEqual(
+            self._selected("profile", "email", "rbac", "nextcloud", "moodle"),
+            ["email", "nextcloud", "moodle"],
+        )
+
+    def test_an_app_scope_the_realm_does_not_declare_is_left_out(self):
+        self.assertEqual(self._selected("email", "nextcloud"), ["email", "nextcloud"])
 
 
 class TestSettingsSpec(unittest.TestCase):

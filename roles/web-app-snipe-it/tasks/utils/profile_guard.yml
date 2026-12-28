@@ -1,0 +1,30 @@
+---
+- name: "🛡️ snipe-it: protect profile fields people filled in from the first mapping"
+  when:
+    - not (DEMO | bool)
+    - not (SNIPE_IT_PROFILE_LOSS_CONFIRMED | bool)
+  block:
+    - name: "🔎 snipe-it: count the accounts the first directory mapping can overwrite"
+      ansible.builtin.shell:
+        cmd: >-
+          container exec -i
+          -e SNIPE_IT_SETTINGS={{ SNIPE_IT_LDAP_SETTINGS | to_json | b64encode | quote }}
+          -e SNIPE_IT_PROFILE_COLUMNS={{ SNIPE_IT_LDAP_PROFILE_USER_COLUMNS | to_json | b64encode | quote }}
+          -e SNIPE_IT_PROFILE_PROTECTED={{ SNIPE_IT_RBAC_PROTECTED_USERNAMES | to_json | b64encode | quote }}
+          {{ SNIPE_IT_CONTAINER_ADDRESS }} php
+        stdin: "{{ lookup('file', 'php/profile_at_risk.php') }}"
+      register: snipe_it_profile_at_risk
+      changed_when: false
+
+    - name: "🛑 snipe-it: stop before the directory overwrites profile fields"
+      ansible.builtin.fail:
+        msg: >-
+          Snipe-IT accounts hold values in fields this release maps to the directory for the first time
+          (field: accounts): {{ snipe_it_profile_at_risk.stdout }}. For every account the directory sync reaches,
+          deleted ones included, a different value in the directory replaces the one in Snipe-IT, and except for
+          the department no value empties it. No value was changed yet. To keep the values of Snipe-IT, set each
+          named field to "" below
+          applications.{{ application_id }}.services.snipe-it.ldap in the host_vars. To let the directory lead,
+          copy the values into it first, then set
+          applications.{{ application_id }}.services.snipe-it.upgrade.profile_loss_confirmed: true. Deploy again.
+      when: snipe_it_profile_at_risk.stdout | from_json | length > 0

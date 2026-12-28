@@ -1,6 +1,6 @@
 # Maltese translations for infinito-nexus.
 # Copyright (C) 2026 Kevin Veen-Birkenbach
-# This file is distributed under the Infinito.Nexus Community License (Non-Commercial).
+# This file is distributed under the Business Source License 1.1.
 # Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>, 2026.
 # https://infinito.nexus
 #
