@@ -412,7 +412,7 @@ gh workflow run call-test-deploy.yml --ref <branch> \
 
 ### IP flavor
 
-`ip_flavor` selects the address families of every compose and swarm row. `legacy`, the
+`ip_flavor` selects the address families of every row. `legacy`, the
 default, keeps the repository's `NETWORK_IP_FAMILIES` and an IPv4-only stack
 bridge; `standard` bakes `[ipv6, ipv4]` into the row's host_vars next to the
 `NETWORK_ULA_PREFIX` provisioning pins there. It also layers
@@ -434,7 +434,7 @@ infinito container reaches a port without an IPv6 publish
 On a swarm row the lab network and every node get an IPv6 address, and the
 same probes run on the manager and both workers, followed by a port scan of
 the edge ([00_one.sh](../../scripts/tests/deploy/swarm/routine/00_one.sh)).
-A host row fails at once. Like `upgrade`, only
+A host row runs the same probes as a compose row. Like `upgrade`, only
 [call-test-deploy.yml](call-test-deploy.yml) takes the input:
 
 ```bash
