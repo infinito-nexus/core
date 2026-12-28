@@ -1,9 +1,21 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, NamedTuple
+from urllib.parse import urlsplit
 
 from ansible.errors import AnsibleFilterError
+
+from utils import PROJECT_ROOT
+from utils.cache.yaml import load_yaml
+from utils.digests import COMMIT
+from utils.roles.mapping import ROLE_FILE_META_SERVICES
+
+ROLE_DIR = PROJECT_ROOT / "roles" / "web-app-peertube"
+
+_UNDECLARED = "undeclared"
+_INCOMPLETE = "incomplete"
+_NO_DATABASE = ". If this instance never had a database, delete peertube.release"
 
 LAST_MIGRATION_VERSIONS: dict[str, int] = {
     "6.0.0": 800,
@@ -53,6 +65,14 @@ LAST_MIGRATION_VERSIONS: dict[str, int] = {
 
 _RELEASE_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$")
 _SCRIPT_RE = re.compile(r"^peertube-(\d+)\.(\d+)(?:\.(\d+))?\.js$")
+
+
+class _Record(NamedTuple):
+    release: str
+    image: str
+    migration: int
+    declared: bool
+    complete: bool
 
 
 def _key(release: str) -> tuple[int, ...]:
@@ -112,13 +132,302 @@ def _release_for_migration(migration: int, ceiling: str) -> str:
     return max(candidates, key=_key)
 
 
-def peertube_upgrade_plan(pinned: Any, marker: Any, migration: Any) -> dict[str, Any]:
-    """Decide what a deploy of ``pinned`` has to do to the existing data.
+def _is_upstream(service: dict[str, Any]) -> bool:
+    upstream = load_yaml(ROLE_DIR / ROLE_FILE_META_SERVICES)["peertube"]["image"]
+    return not service["custom"] and f"/{service['image']}".endswith(f"/{upstream}")
+
+
+def _read_record(marker: Any) -> _Record:
+    lines = str(marker).split()
+    return _Record(
+        release=peertube_release(lines[0]) if lines else "",
+        image=lines[1] if len(lines) > 1 else "",
+        migration=int(lines[2]) if len(lines) > 2 else 0,
+        declared=_UNDECLARED not in lines[3:],
+        complete=_INCOMPLETE not in lines[3:],
+    )
+
+
+def _write_record(record: _Record) -> str:
+    if not record.image:
+        return record.release
+    notes = [
+        *([] if record.declared else [_UNDECLARED]),
+        *([] if record.complete else [_INCOMPLETE]),
+    ]
+    return "\n".join([record.release, record.image, str(record.migration), *notes])
+
+
+def peertube_pin(service: dict[str, Any]) -> dict[str, Any]:
+    """Describe the image a deploy rolls out.
 
     Args:
-        pinned: the image version this deploy rolls out.
-        marker: the release recorded on this host before the pinned image
-            started, ``""`` when none was recorded.
+        service: the merged ``services.peertube`` entry.
+
+    Returns:
+        ``release``: the upstream release the image is, or is based on.
+        ``image``: the commit of a build, the reference of another image,
+        ``""`` for the upstream image.
+        ``migration``: the migration the image leaves its database at.
+        ``declared``: whether the inventory names the last migration of a fork.
+        ``marker``: what the host records once the image took over the data:
+        the release, and for any other image than upstream its ``image``, its
+        ``migration`` and whether that number is undeclared, a line each.
+    """
+    release = peertube_release(service["version"])
+    declared = service["fork"]["migration_version"]
+    migration = int(declared or peertube_migration_version(release))
+    if _is_upstream(service):
+        image = ""
+    elif service["custom"]:
+        image = service["fork"]["commit"]
+    else:
+        image = f"{service['image']}:{service['version']}"
+    return {
+        "release": release,
+        "image": image,
+        "migration": migration,
+        "declared": bool(declared),
+        "marker": _write_record(
+            _Record(release, image, migration, bool(declared), complete=True)
+        ),
+    }
+
+
+def peertube_reached_record(pin: dict[str, Any], data: str, migration: Any) -> str:
+    """Record the migration a server reached beyond the one its image names.
+
+    Args:
+        pin: the ``peertube_pin`` of the image this deploy rolls out.
+        data: the ``data`` of the ``peertube_upgrade_plan``.
+        migration: ``application.migrationVersion`` read after the start.
+
+    Returns:
+        What the host records until a deploy of that data completes.
+    """
+    return _write_record(
+        _Record(
+            data or pin["release"],
+            pin["image"],
+            int(migration),
+            declared=True,
+            complete=False,
+        )
+    )
+
+
+def _carries_fork_migrations(record: _Record, migration: Any) -> bool:
+    if not record.image:
+        return False
+    if migration is None:
+        return record.declared
+    if not str(migration).strip():
+        return False
+    number = int(migration)
+    if not record.declared:
+        return number > record.migration
+    return (
+        number >= record.migration
+        or number > peertube_migration_version(record.release)
+        or number not in LAST_MIGRATION_VERSIONS.values()
+    )
+
+
+def _is_repository_address(address: str) -> bool:
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        return False
+    if "@" in address or parts.query or parts.fragment:
+        return False
+    if parts.scheme == "file":
+        return not parts.netloc and parts.path.startswith("/")
+    return parts.scheme == "https" and bool(parts.hostname)
+
+
+def _whitespace_problems(service: dict[str, Any], fork: dict[str, str]) -> list[str]:
+    values = {
+        "image": str(service["image"]),
+        "version": str(service["version"]),
+        **{f"fork.{key}": value for key, value in fork.items()},
+    }
+    return [
+        f"services.peertube.{key} must not contain whitespace"
+        for key, value in values.items()
+        if re.search(r"\s", value)
+    ]
+
+
+def _checkout_problems(checkout: dict[str, Any], fork: dict[str, str]) -> list[str]:
+    return [
+        f"services.stack.checkout.{key} and services.peertube.{alias} follow "
+        f"services.peertube.fork.{source}; set only that key"
+        for key, alias, source in (
+            ("url", "repository", "repository"),
+            ("ref", "ref", "commit"),
+        )
+        if str(checkout[key]) != fork[source]
+    ]
+
+
+def _build_problems(fork: dict[str, str]) -> list[str]:
+    problems = []
+    if not _is_repository_address(fork["repository"]):
+        problems.append(
+            "services.peertube.fork.repository must be an https:// address "
+            "without credentials, or file:// with an absolute path on the "
+            "stack host, and contain no @"
+        )
+    if COMMIT.fullmatch(fork["commit"]) is None:
+        problems.append(
+            "services.peertube.fork.commit must be a full lowercase "
+            "40-character commit id, not a branch, a tag or a short id"
+        )
+    return problems
+
+
+def _source_problems(custom: Any, fork: dict[str, str]) -> list[str]:
+    if not isinstance(custom, bool):
+        return ["services.peertube.custom must be true or false"]
+    if custom:
+        return _build_problems(fork)
+    return [
+        f"services.peertube.fork.{key} is set, but services.peertube.custom "
+        "is false, so nothing would be built from it"
+        for key in ("repository", "commit")
+        if fork[key]
+    ]
+
+
+def _migration_problems(service: dict[str, Any], migration: str) -> list[str]:
+    try:
+        last = peertube_migration_version(service["version"])
+    except AnsibleFilterError as exc:
+        return [str(exc)]
+    if migration and _is_upstream(service):
+        problem = (
+            "services.peertube.fork.migration_version is set, but "
+            "services.peertube.image is the upstream image"
+        )
+    elif migration and not (migration.isdecimal() and int(migration) >= last):
+        problem = (
+            "services.peertube.fork.migration_version must be a number of at "
+            f"least {last}, the last migration of the release that "
+            "services.peertube.version names"
+        )
+    else:
+        return []
+    return [problem]
+
+
+def peertube_fork_problems(
+    service: dict[str, Any], checkout: dict[str, Any]
+) -> list[str]:
+    """Find what keeps the configured image from being deployed.
+
+    Args:
+        service: the merged ``services.peertube`` entry.
+        checkout: the merged ``services.stack.checkout`` entry, which the
+            stack host clones.
+
+    Returns:
+        One message per problem, each naming the key to change. No message
+        repeats the address, which may carry credentials.
+    """
+    fork = {key: str(value) for key, value in service["fork"].items()}
+    return [
+        *_whitespace_problems(service, fork),
+        *_checkout_problems(checkout, fork),
+        *_source_problems(service["custom"], fork),
+        *_migration_problems(service, fork["migration_version"]),
+    ]
+
+
+def _refuse_lossy_deploy(pin: dict[str, Any], record: _Record, migration: Any) -> None:
+    if record.release and _key(record.release) > _key(pin["release"]):
+        raise AnsibleFilterError(
+            f"PeerTube data was deployed with release {record.release}, newer "
+            f"than the pinned release {pin['release']}; refusing to downgrade"
+        )
+    if _carries_fork_migrations(record, migration) and not pin["declared"]:
+        raise AnsibleFilterError(
+            "PeerTube data carries the migrations of a fork, and the inventory "
+            "declares none in services.peertube.fork.migration_version; the "
+            "server would skip its own migrations below them. Declare the last "
+            "migration of the fork to deploy its image, or restore a backup "
+            "from before the fork"
+            f"{'' if record.complete or migration is not None else _NO_DATABASE}"
+        )
+
+
+def _refuse_unknown_migration(
+    pin: dict[str, Any], record: _Record, migration: Any
+) -> None:
+    unfinished_fork = not record.declared and not record.complete
+    if (
+        migration is None
+        and unfinished_fork
+        and record.image != pin["image"]
+        and not pin["declared"]
+    ):
+        raise AnsibleFilterError(
+            "The last deploy from or to a fork did not finish, and the database "
+            "cannot be read to look up the migration it reached. Start the "
+            "database and deploy again, deploy the image of that fork again, or "
+            "declare its last migration in services.peertube.fork.migration_version"
+            f"{_NO_DATABASE}"
+        )
+
+
+def _release_of_data(pin: dict[str, Any], record: _Record, migration: Any) -> str:
+    if migration is None:
+        return record.release
+    if not str(migration).strip():
+        return ""
+    data_migration = int(migration)
+    if data_migration > pin["migration"]:
+        raise AnsibleFilterError(
+            f"PeerTube data is at migration {data_migration}, newer than "
+            f"migration {pin['migration']} of the pinned release "
+            f"{pin['release']}; refusing to downgrade. An image of a fork "
+            "with migrations of its own names the last one in "
+            "services.peertube.fork.migration_version"
+        )
+    known = [_release_for_migration(data_migration, pin["release"])]
+    if record.release:
+        known.append(record.release)
+    return min(known, key=_key)
+
+
+def _started_marker(
+    pin: dict[str, Any], record: _Record, data: str, stale: bool
+) -> str:
+    if pin["image"] and stale:
+        return _write_record(
+            _Record(
+                data or pin["release"],
+                pin["image"],
+                pin["migration"],
+                pin["declared"],
+                complete=False,
+            )
+        )
+    if data and _key(data) < _key(pin["release"]):
+        return data
+    if record.image and stale:
+        return _write_record(record._replace(complete=False))
+    return ""
+
+
+def peertube_upgrade_plan(
+    pin: dict[str, Any], marker: Any, migration: Any
+) -> dict[str, Any]:
+    """Decide what a deploy of ``pin`` has to do to the existing data.
+
+    Args:
+        pin: the ``peertube_pin`` of the image this deploy rolls out.
+        marker: what this host recorded before the pinned image started,
+            ``""`` when it recorded nothing.
         migration: ``application.migrationVersion`` read before the pinned
             image started, ``""`` when the database holds no PeerTube data,
             ``None`` when the database could not be read.
@@ -128,43 +437,28 @@ def peertube_upgrade_plan(pinned: Any, marker: Any, migration: Any) -> dict[str,
         ``data``: the oldest release the existing data may still be on,
         ``""`` when there is no data.
         ``upgrade``: whether ``data`` is older than ``pinned``.
+        ``migrate``: whether the server may migrate ``data`` on its start.
         ``replace_assets``: whether the image-seeded client assets may come
-        from another release than ``pinned``.
+        from another image than the pinned one.
+        ``marker``: what the host records from before the start until the
+        deploy completes, ``""`` when the present record stays.
     """
-    pinned_release = peertube_release(pinned)
-    pinned_migration = peertube_migration_version(pinned_release)
-    marker_release = peertube_release(marker) if str(marker).strip() else ""
+    pinned = pin["release"]
+    record = _read_record(marker)
+    _refuse_lossy_deploy(pin, record, migration)
+    _refuse_unknown_migration(pin, record, migration)
+    data = _release_of_data(pin, record, migration)
 
-    if marker_release and _key(marker_release) > _key(pinned_release):
-        raise AnsibleFilterError(
-            f"PeerTube data was deployed with release {marker_release}, newer "
-            f"than the pinned release {pinned_release}; refusing to downgrade"
-        )
-
-    if migration is None:
-        data = marker_release
-    elif not str(migration).strip():
-        data = ""
-    else:
-        data_migration = int(migration)
-        if data_migration > pinned_migration:
-            raise AnsibleFilterError(
-                f"PeerTube data is at migration {data_migration}, newer than "
-                f"migration {pinned_migration} of the pinned release "
-                f"{pinned_release}; refusing to downgrade"
-            )
-        known = [_release_for_migration(data_migration, pinned_release)]
-        if marker_release:
-            known.append(marker_release)
-        data = min(known, key=_key)
-
-    existing = bool(marker_release or data)
-    stale = marker_release != pinned_release or data not in ("", pinned_release)
+    replaces_image = record.image != pin["image"] or not record.complete
+    stale = replaces_image or record.release != pinned or data not in ("", pinned)
+    upgrade = bool(data) and _key(data) < _key(pinned)
     return {
-        "pinned": pinned_release,
+        "pinned": pinned,
         "data": data,
-        "upgrade": bool(data) and _key(data) < _key(pinned_release),
-        "replace_assets": existing and stale,
+        "upgrade": upgrade,
+        "migrate": upgrade or (bool(data) and replaces_image),
+        "replace_assets": bool(record.release or data) and stale,
+        "marker": _started_marker(pin, record, data, stale),
     }
 
 
@@ -197,8 +491,9 @@ def peertube_migration_scripts(filenames: Any, data: Any, pinned: Any) -> list[s
 class FilterModule:
     def filters(self):
         return {
-            "peertube_release": peertube_release,
-            "peertube_migration_version": peertube_migration_version,
+            "peertube_pin": peertube_pin,
+            "peertube_reached_record": peertube_reached_record,
+            "peertube_fork_problems": peertube_fork_problems,
             "peertube_upgrade_plan": peertube_upgrade_plan,
             "peertube_migration_scripts": peertube_migration_scripts,
         }

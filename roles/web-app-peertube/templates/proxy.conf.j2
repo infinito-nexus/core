@@ -17,7 +17,7 @@ server {
     try_files /dev/null {{ location }};
   }
 
-  location = /api/v1/videos/upload-resumable {
+  location ~ ^/api/v1/(videos/(upload-resumable|[^/]+/source/replace-resumable)|users/[^/]+/imports/import-resumable)$ {
     client_max_body_size    {{ PEERTUBE_UPLOAD_RESUMABLE_MAX_SIZE }};
     proxy_request_buffering off;
 
@@ -31,6 +31,10 @@ server {
 
     try_files /dev/null {{ location }};
   }
+
+  {% with location = '~ ^/api/v1/videos/[^/]+/audio-tracks/[^/]+$', proxy_lua_enabled = false, webserver_client_max_body_size = PEERTUBE_UPLOAD_VIDEO_MAX_SIZE, webserver_location_extra_configuration = 'add_header X-File-Maximum-Size ' ~ PEERTUBE_UPLOAD_VIDEO_FILE_MAX_SIZE ~ ' always; limit_except PUT DELETE OPTIONS { deny all; }' %}
+  {% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+  {% endwith %}
 
   location ~ ^/api/v1/(videos|video-playlists|video-channels|users/me) {
     client_max_body_size                      {{ PEERTUBE_UPLOAD_API_MAX_SIZE }};

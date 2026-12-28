@@ -40,7 +40,10 @@ PEERTUBE_DESIGN_THEME:
   HEADER_FOREGROUND_COLOR: "--design-text"
   HEADER_BACKGROUND_COLOR: "--design-surface-1"
 
-PEERTUBE_RELEASE: "{{ lookup('config', application_id, 'services.peertube.version') | peertube_release }}"
+PEERTUBE_CUSTOM: "{{ lookup('config', application_id, 'services.peertube.custom') | bool }}"
+PEERTUBE_DOCKERFILE: "support/docker/production/Dockerfile"
+PEERTUBE_FORK_PROBLEMS: "{{ lookup('config', application_id, 'services.peertube') | peertube_fork_problems(lookup('config', application_id, 'services.stack.checkout')) }}"
+PEERTUBE_PIN: "{{ lookup('config', application_id, 'services.peertube') | peertube_pin }}"
 PEERTUBE_RELEASE_MARKER: "{{ [lookup('container', application_id, 'directories.instance'), 'peertube.release'] | path_join }}"
 PEERTUBE_ASSETS_DIR: "{{ lookup('volume', application_id, 'assets').target }}"
 PEERTUBE_MIGRATION_SCRIPTS_DIR: "dist/scripts/migrations"
@@ -62,6 +65,24 @@ PEERTUBE_RBAC_ROLES: [administrator, moderator]
 
 PEERTUBE_LIVE_ENABLED: "{{ lookup('config', application_id, 'services.peertube.live.enabled') | bool }}"
 PEERTUBE_RTMP_PORT: "{{ lookup('config', application_id, 'services.peertube.ports.internal.rtmp') }}"
+
+PEERTUBE_VIDEO_FILE_UPDATE: "{{ lookup('config', application_id, 'services.peertube.video_file.update.enabled') | bool }}"
+
+PEERTUBE_UPLOAD_ACCOUNTS: "{{ lookup('peertube_upload_accounts', lookup('config', application_id, 'services.peertube.uploaders')) }}"
+PEERTUBE_UPLOAD_PROGRAM: "{{ lookup('file', lookup('path_absolute', 'roles/web-app-peertube/files/javascript/upload_accounts.js')) }}"
+PEERTUBE_UPLOAD_SETTINGS:
+  url: "{{ PEERTUBE_NETNS_URL }}"
+  role: "{{ PEERTUBE_ROLE_IDS.user | int }}"
+  timeout_ms: "{{ (lookup('timeout', 60) | int) * 1000 }}"
+  database:
+    host: "{{ lookup('database', application_id, 'host') }}"
+    port: "{{ lookup('database', application_id, 'port') }}"
+    user: "{{ lookup('database', application_id, 'username') }}"
+    password: "{{ lookup('database', application_id, 'password') }}"
+    database: "{{ lookup('database', application_id, 'name') }}"
+  sql:
+    held: "{{ lookup('file', lookup('path_absolute', 'roles/web-app-peertube/files/sql/upload/held.sql')) }}"
+    claim: "{{ lookup('file', lookup('path_absolute', 'roles/web-app-peertube/files/sql/upload/claim.sql')) }}"
 
 PEERTUBE_CPUS: "{{ lookup('cpus', application_id, 'peertube') | float }}"
 PEERTUBE_MEM_LIMIT: "{{ lookup('config', application_id, 'services.peertube.mem_limit') }}"

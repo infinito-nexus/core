@@ -54,7 +54,7 @@ test("peertube landing exposes canonical domain from applications lookup", async
   ).toBe(true);
 });
 
-async function signInViaDashboardOidc(page, username, password, personaLabel) {
+async function openKeycloakLogin(page, personaLabel) {
   const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
 
   await gotoOnion(page, `${peertubeBaseUrl}/login`);
@@ -90,7 +90,10 @@ async function signInViaDashboardOidc(page, username, password, personaLabel) {
       }
     )
     .toContain(expectedOidcAuthUrl);
+}
 
+async function signInViaDashboardOidc(page, username, password, personaLabel) {
+  await openKeycloakLogin(page, personaLabel);
   await performKeycloakLoginForm(page, username, password);
 
   await expect
@@ -204,6 +207,7 @@ const peertubeShared = {
     rootUsername,
     rootPassword,
   },
+  openKeycloakLogin,
   signIn: signInViaDashboardOidc,
   logout: (page) => peertubeLogout(page, peertubeBaseUrl),
 };
@@ -211,3 +215,11 @@ const peertubeShared = {
 require("./test-rbac").register(peertubeShared);
 require("./test-profile").register(peertubeShared);
 require("./test-login-methods").register(peertubeShared);
+require("./test-replace-file").register({ ...peertubeShared.env, canonicalDomain });
+require("./test-upload-accounts").register(peertubeShared);
+require("./test-audio-tracks").register({
+  peertubeBaseUrl,
+  rootUsername,
+  rootPassword,
+  fork: process.env.PEERTUBE_FORK === "true",
+});
