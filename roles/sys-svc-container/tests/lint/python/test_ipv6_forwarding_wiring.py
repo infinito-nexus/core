@@ -86,6 +86,10 @@ class TestIpv6ForwardingWiring(unittest.TestCase):
         self.assertTrue(self._runs(self.uplink, True, ""))
         self.assertFalse(self._runs(self.uplink, True, "nftables"))
 
+    def test_forwarding_reaches_the_uplink_from_every_playbook_folder(self) -> None:
+        tasks = load_yaml_any(str(PROJECT_ROOT / "tasks" / _FORWARDING))
+        self.assertEqual(tasks[0].get("ansible.builtin.include_tasks"), _UPLINK)
+
     def test_the_sysctl_tool_is_installed_first(self) -> None:
         tool = self._index("installs procps", lambda task: _installs(task, "procps"))
         self.assertLess(tool, min(self.forwarding, self.uplink))
