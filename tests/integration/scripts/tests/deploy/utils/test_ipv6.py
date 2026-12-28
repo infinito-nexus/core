@@ -49,6 +49,11 @@ class _FakeDockerTestCase(unittest.TestCase):
             "BASH_ENV": "",
         }
 
+    def _tool(self, name: str, body: str) -> None:
+        tool = self.root / "bin" / name
+        tool.write_text(f"#!/bin/sh\n{body}\n")
+        tool.chmod(0o755)
+
 
 class Ipv6AbsentTests(_FakeDockerTestCase):
     def _absent(self, networks: str, containers: str) -> subprocess.CompletedProcess:
@@ -88,14 +93,17 @@ class Ipv6AbsentTests(_FakeDockerTestCase):
 
 
 class Ipv6ListenersTests(_FakeDockerTestCase):
-    def _listeners(self, containers: str) -> subprocess.CompletedProcess:
+    def _listeners(
+        self, containers: str, held: int | None
+    ) -> subprocess.CompletedProcess:
         (self.root / "containers").write_text(containers)
+        self._tool("grep", "exit 2" if held is None else f"echo {held}")
         return subprocess.run(
             ["bash", "-c", f'. "{HELPER}"; ipv6_listeners manager-1'],
             env=self.env,
             capture_output=True,
             text=True,
-            check=True,
+            check=False,
         )
 
     def test_only_containers_with_ipv6_on_and_an_address_are_read(self):
@@ -103,22 +111,32 @@ class Ipv6ListenersTests(_FakeDockerTestCase):
         result = self._listeners(
             f"/matomo {pid} ipv6_off= fd3f:6fa1:8374:4::3\n"
             f"/openclaw {pid} ipv6_off=1 fd3f:6fa1:8374:4::4\n"
-            f"/mariadb {pid} ipv6_off= invalid IP\n"
+            f"/mariadb {pid} ipv6_off= invalid IP\n",
+            held=0,
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             {line.split()[0] for line in result.stdout.splitlines()}, {"matomo"}
         )
-        self.assertRegex(
-            result.stderr, r"\A\[ipv6-off\] openclaw holds \d+ IPv6 addresses\n\Z"
+        self.assertEqual(result.stderr, "[ipv6-off] openclaw holds 0 IPv6 addresses\n")
+
+    def test_a_container_that_holds_an_address_with_ipv6_off_fails(self):
+        pid = os.getpid()
+        result = self._listeners(
+            f"/openclaw {pid} ipv6_off=1 fd3f:6fa1:8374:4::4\n"
+            f"/matomo {pid} ipv6_off= fd3f:6fa1:8374:4::3\n",
+            held=40,
         )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("openclaw holds 40 IPv6 addresses", result.stderr)
+        self.assertIn("matomo tcp", result.stdout)
+
+    def test_a_container_that_stopped_before_the_count_passes(self):
+        result = self._listeners("/openclaw 0 ipv6_off=1 invalid IP\n", held=None)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class Ipv6FirewallTests(_FakeDockerTestCase):
-    def _tool(self, name: str, body: str) -> None:
-        tool = self.root / "bin" / name
-        tool.write_text(f"#!/bin/sh\n{body}\n")
-        tool.chmod(0o755)
-
     def _firewall(
         self, nftables: bool, forwarding: str, policy: str
     ) -> subprocess.CompletedProcess:
