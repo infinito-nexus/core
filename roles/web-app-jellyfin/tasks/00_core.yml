@@ -9,6 +9,7 @@
         jellyfin_auth_env_base:
           JELLYFIN_API: "{{ JELLYFIN_API }}"
           JELLYFIN_ADMIN_USERNAME: "{{ JELLYFIN_ADMIN_USERNAME }}"
+          JELLYFIN_FORMER_ADMIN_USERNAME: "{{ JELLYFIN_FORMER_ADMIN_USERNAME }}"
           JELLYFIN_SSO_ENABLED: "{{ JELLYFIN_SSO_ENABLED | string | lower }}"
           JELLYFIN_LDAP_PLUGIN_ENABLED: "{{ JELLYFIN_LDAP_PLUGIN_ENABLED | string | lower }}"
           JELLYFIN_LOGIN_SSO_ENABLED: "{{ JELLYFIN_LOGIN_SSO | string | lower }}"

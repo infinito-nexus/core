@@ -44,6 +44,7 @@ SYMBOLS: dict[str, str] = {
     "fresh": "🆕",
     "first_job": "🥇",
     "second_job": "🥈",
+    "third_job": "🥉",
     "origin": "🛫",
     "destination": "🛬",
     "vulnerability_engine": "🔬",

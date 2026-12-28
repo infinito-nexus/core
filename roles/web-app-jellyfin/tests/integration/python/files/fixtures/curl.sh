@@ -54,8 +54,16 @@ case "${url}" in
     esac
     ;;
   */Users/ForgotPassword)
-    printf '{"Pin":"%s"}' "${STUB_PIN}" > "${STUB_CONFIG}/passwordreset.json"
+    printf '{"Action":"PinCode","PinFile":"/config/passwordreset-own.json"}'
+    printf '{"Pin":"of-somebody-else"}' > "${STUB_CONFIG}/passwordreset-a.json"
+    [ ! -e "${STUB_LOG}/admin-unknown" ] || [[ "${*}" == *"\"EnteredUsername\":\"${JELLYFIN_FORMER_ADMIN_USERNAME}\""* ]] || exit 0
+    printf '{"Pin":"%s"}' "${STUB_PIN}" > "${STUB_CONFIG}/passwordreset-own.json"
     ;;
   */ldap-plugin.zip) cp "${STUB_PLUGIN}" "${output}" ;;
-  */Users/*/Password) : > "${STUB_LOG}/password-accepted" ;;
+  */Users/*/Password) [ -e "${STUB_LOG}/admin-unknown" ] || : > "${STUB_LOG}/password-accepted" ;;
+  */Users/New)
+    [ -e "${STUB_LOG}/admin-unknown" ] || exit 22
+    : > "${STUB_LOG}/password-accepted"
+    printf '%s' "${STUB_NEW_ACCOUNT}"
+    ;;
 esac

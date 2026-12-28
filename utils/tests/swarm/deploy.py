@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
-from utils.github.variant.parts import spanning_roles
+from utils.github.variant.parts import SECOND, THIRD, parts_of, spanning_roles
 from utils.tests.swarm.extend_inventory import (
     PROXMOX_HOST,
     drop_backup_network_mode,
@@ -48,7 +48,7 @@ def untested(apps: Iterable[str]) -> tuple[str, ...]:
 
     Returns:
         The extra vars of a first deploy whose tests another job runs: no CLI
-        test and no browser test, except the suites that read after the second
+        test, no detached service and no browser test, except the suites that read after the second
         deploy what they planted after the first
         (:func:`utils.github.variant.parts.spanning_roles`), without the
         workspace suites, which run in one deploy only.
@@ -62,7 +62,34 @@ def untested(apps: Iterable[str]) -> tuple[str, ...]:
         if spanning
         else ("DEPLOY_RUNS_BROWSER_TESTS=false",)
     )
-    return ("DEPLOY_RUNS_CLI_TESTS=false", *browser)
+    return (
+        "DEPLOY_RUNS_CLI_TESTS=false",
+        "DEPLOY_RUNS_DETACHED_SERVICES=false",
+        *browser,
+    )
+
+
+def tested_by(app: str, variant: int, part: str) -> tuple[str, ...]:
+    """
+    Args:
+        app: the role of the row.
+        variant: its variant index.
+        part: the job of the row, empty for a whole row.
+
+    Returns:
+        The extra vars of the second deploy of *part*. Only a row with a third
+        job narrows it: ``second`` runs the browser tests, ``third`` the CLI
+        tests and the detached services.
+    """
+    if THIRD not in parts_of(app, str(variant), "swarm"):
+        return ()
+    return {
+        SECOND: (
+            "DEPLOY_RUNS_CLI_TESTS=false",
+            "DEPLOY_RUNS_DETACHED_SERVICES=false",
+        ),
+        THIRD: ("DEPLOY_RUNS_BROWSER_TESTS=false",),
+    }.get(part, ())
 
 
 def deploy_round(
@@ -84,7 +111,7 @@ def deploy_round(
             the vhosts of the domains it no longer serves, as an update of a
             server does.
         tests: extra vars that narrow the tests after the deploy
-            (:func:`untested`); empty runs all of them.
+            (:func:`untested`, :func:`tested_by`); empty runs all of them.
     """
     from cli.administration.deploy.development.deploy.run import pin_deploy_image
 

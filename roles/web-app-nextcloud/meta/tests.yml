@@ -5,3 +5,4 @@ playwright:
   parallel: [2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
 swarm:
   two_jobs: [0, 2, 3, 4, 5, 6, 10, 12]
+  third_job: [6]
