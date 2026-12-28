@@ -11,9 +11,10 @@ from utils.cache.yaml import load_yaml_str
 TEMPLATES = PROJECT_ROOT / "roles/web-app-hermes/templates"
 
 
-def render(location: str) -> dict:
+def render(location: str, language: str) -> dict:
     """Args:
         location: value of HERMES_BOT_DESKTOP_LOCATION.
+        language: value of HERMES_SPEECH_LANGUAGE.
 
     Returns:
         The rendered config.yaml, parsed.
@@ -33,6 +34,8 @@ def render(location: str) -> dict:
         HERMES_LITELLM_ENABLED=False,
         HERMES_MODEL="",
         HERMES_BOT_DESKTOP_LOCATION=location,
+        HERMES_SPEECH_LANGUAGE=language,
+        HERMES_SPEECH_MODEL="small",
     )
     return load_yaml_str(text)
 
@@ -42,7 +45,17 @@ class TestBotDesktopLocation(unittest.TestCase):
         for location in ("auto", "terminal", "gateway"):
             with self.subTest(location=location):
                 self.assertEqual(
-                    {"placement": location}, render(location)["bot_desktop"]
+                    {"placement": location}, render(location, "")["bot_desktop"]
+                )
+
+
+class TestSpeech(unittest.TestCase):
+    def test_an_empty_language_is_written_so_that_hermes_detects_it(self) -> None:
+        for language in ("", "de"):
+            with self.subTest(language=language):
+                self.assertEqual(
+                    {"language": language, "local": {"model": "small"}},
+                    render("auto", language)["stt"],
                 )
 
 

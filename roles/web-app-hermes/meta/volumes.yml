@@ -19,7 +19,7 @@ hermes_config_seed_hook:
   mode: "0755"
   mounts:
     - service: hermes
-      target: /etc/cont-init.d/00-seed-config
+      target: /etc/cont-init.d/02-reconcile-matrix-env
 
 hermes_design_theme:
   type: config
