@@ -1,6 +1,6 @@
 ---
 - name: "🧩 Prepare the IPv6 uplink for forwarding"
-  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/network/ipv6/uplink.yml') }}"
+  ansible.builtin.include_tasks: utils/network/ipv6/uplink.yml
 
 - name: "🔀 Forward IPv6 on every interface, including those created later"
   ansible.posix.sysctl:
