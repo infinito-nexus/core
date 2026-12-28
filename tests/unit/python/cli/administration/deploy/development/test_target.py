@@ -377,6 +377,14 @@ class TestResetForDualStackSwarm(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, LAB_DYNAMIC_IP6):
             self._reset((LAB_DYNAMIC_IP6, LAB_IP))
 
+    def test_a_node_whose_resolver_drops_aaaa_records_is_ready(self) -> None:
+        daemon = self._reset((LAB_IP,))
+        self.assertEqual(_written(daemon.calls, f"{KEY}.address")[0], f"{LAB_IP}\n")
+
+    def test_a_hostname_without_its_ipv4_address_is_a_failure(self) -> None:
+        with self.assertRaisesRegex(RuntimeError, LAB_IP6):
+            self._reset((LAB_IP6,))
+
 
 class TestHandler(unittest.TestCase):
     def test_lab_and_nodes_come_together(self) -> None:
