@@ -1,3 +1,8 @@
 ---
 cli:
   timeout: 900
+playwright:
+  parallel: [2, 1]
+swarm:
+  two_jobs: [0]
+  third_job: [0]
