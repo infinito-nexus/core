@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { gotoOnion, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { isSplitRealmOidc, resolveTimeout } = require("./timeouts");
 const { webmailBaseUrl, expectedOidcAuthUrl } = require("./env");
@@ -12,7 +13,7 @@ test("login methods: with sso on, the webmail hands the sign-in to Keycloak and 
     requireDotenvValue(process.env.LOGIN_METHOD_NATIVE_ENABLED, "LOGIN_METHOD_NATIVE_ENABLED") === "true",
     "the inventory keeps the native Roundcube form next to the SSO entry",
   );
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await gotoOnion(page, `${webmailBaseUrl}/`);
   await expect

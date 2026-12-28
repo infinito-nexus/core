@@ -1,0 +1,5 @@
+{% for legal_redirect in {'route': 'redirect', 'paths': lookup('config', application_id, 'services.fider.legal_pages')} | legal_redirects(service_provider.legal, domain) %}
+location = {{ legal_redirect.path }} {
+  return 302 "{{ lookup('network_url', legal_redirect.url) }}";
+}
+{% endfor %}

@@ -8,6 +8,7 @@ from cli.meta.ci.failure_rows import (
     Deploy,
     Failure,
     Report,
+    artifact_name,
     deploys,
     issue_body,
     issue_row,
@@ -17,6 +18,8 @@ from cli.meta.ci.failure_rows import (
     settled_body,
     tied_axes,
 )
+from utils.github.variant.migration import migration_glyph
+from utils.github.variant.parts import PARTS, WHOLE
 from utils.github.variant.pools import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
 from utils.networks.reachability import NODE_MODES
 
@@ -33,6 +36,8 @@ EVERY_ROW = [
         ("", *FILESYSTEMS),
         ("", *ARCHITECTURES),
         (False, True),
+        (False, True),
+        (*WHOLE, *PARTS),
     )
 ]
 
@@ -121,6 +126,23 @@ class TestDeploys(unittest.TestCase):
             deploys(7, jobs), [Deploy(7, ROLE, ONION, "success", "https://x/2")]
         )
 
+    def test_an_upgrade_job_is_told_from_a_fresh_one(self) -> None:
+        rows = [
+            deploys(
+                7,
+                [
+                    {
+                        "name": f"🐳🧅🛣️🌀🦓🖥️🐙{migration_glyph(migrated)}{ROLE}#1",
+                        "conclusion": "failure",
+                        "html_url": "https://x/1",
+                    }
+                ],
+            )[0].row
+            for migrated in (True, False)
+        ]
+        self.assertEqual(rows, [ONION._replace(migration=True), ONION])
+        self.assertNotEqual(*(artifact_name(ROLE, row) for row in rows))
+
 
 class TestTiedAxes(unittest.TestCase):
     def test_one_failure_ties_nothing(self) -> None:
@@ -161,12 +183,18 @@ class TestProof(unittest.TestCase):
             "mode": ("swarm",),
             "variant": ("0", "0-1", ""),
             "architecture": ("arm64",),
+            "migration": (True,),
         }
         for axis, values in others.items():
             for value in values:
                 with self.subTest(axis, value=value):
                     seen = [_deploy(11, "success", ONION._replace(**{axis: value}))]
                     self.assertIsNone(_proof([ONION], seen))
+
+    def test_a_pass_of_the_other_job_of_a_row_is_no_proof(self) -> None:
+        first, second = (ONION._replace(mode="swarm", part=part) for part in PARTS)
+        self.assertIsNone(_proof([first], [_deploy(12, "success", second)]))
+        self.assertIsNotNone(_proof([first], [_deploy(12, "success", first)]))
 
     def test_only_a_success_is_proof(self) -> None:
         for conclusion in (

@@ -59,6 +59,10 @@ NEXTCLOUD_DESIGN_THEMING:
   primary_color: "{{ NEXTCLOUD_DESIGN_PRIMARY }}"
   background_color: "{{ NEXTCLOUD_DESIGN_PRIMARY }}"
   background: backgroundColor
+NEXTCLOUD_LEGAL_LINKS: "{{ service_provider.legal | legal_entry_links(lookup('domain', application_id)) | items2dict(key_name='topic', value_name='url') }}"
+NEXTCLOUD_LEGAL_THEMING:
+  imprintUrl: "{{ NEXTCLOUD_LEGAL_LINKS.imprint | default('') }}"
+  privacyUrl: "{{ NEXTCLOUD_LEGAL_LINKS.privacy | default('') }}"
 NEXTCLOUD_USER_LDAP_ENABLED: "{{ lookup('config', application_id, 'addons.user_ldap.enabled') }}"
 NEXTCLOUD_LDAP_CONFIG_PREFIX: "s01"
 NEXTCLOUD_LDAP_CACHE_TTL: 60 # Seconds until a role or profile change in the directory reaches Nextcloud

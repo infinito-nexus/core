@@ -1,6 +1,6 @@
 ---
 - name: "🔴 Disable SMTP to avoid port conflicts"
-  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-mail-smtp/tasks/disable.yml') }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-mail-smtp/tasks/disable_nodes.yml') }}"
 
 - name: ✅ Ensure Nginx overrides directory exists (host)
   file:

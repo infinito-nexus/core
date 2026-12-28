@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: communication
+    data:
+      - audio_video
+      - communication
+      - technical
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-jitsi/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-jitsi/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The sign-in proxy stands in front of every page, and the start page of the web client shows no link of the option legalUrls; the platform bar carries the legal entries."

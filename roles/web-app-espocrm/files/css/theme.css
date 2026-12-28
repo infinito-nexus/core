@@ -329,3 +329,7 @@
     border-color: var(--design-primary);
     text-shadow: none;
 }
+
+body:has(#infinito-menu) > footer > p {
+    padding-right: 96px;
+}

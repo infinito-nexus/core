@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { apiFetchOnion, apiGetOnion, decodeDotenvQuotedValue, escapeRegex, gotoOnion, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -512,7 +513,7 @@ exports.register = function (shared) {
     await seedShowcase(page);
     const post = await firstPublished(page, "posts");
     const entry = await firstPublished(page, "pages");
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
 
     const failures = [];
     const capture = async (views) => {

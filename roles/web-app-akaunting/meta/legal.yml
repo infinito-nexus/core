@@ -1,0 +1,50 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-akaunting/README.md
+  - purpose: commerce
+    data:
+      - financial
+      - contact
+      - identity
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-akaunting/README.md
+storage:
+  - name: laravel_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/config/session.php
+  - name: XSRF-TOKEN
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/config/session.php
+external_hosts:
+  - host: akaunting.com
+    purpose: operation
+    country: TR
+    evidence: https://akaunting.com/terms
+    safeguard: standard_clauses
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer.footer"
+  reason: "Selector of the admin layout read in https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/resources/views/components/layouts/admin/footer.blade.php"

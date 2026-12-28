@@ -377,6 +377,38 @@ class DatabaseLookupTests(unittest.TestCase):
 
         self.assertEqual(out["version"], "15")
 
+    def _version_with_kept_major(self, *, shared: bool, version: str) -> str:
+        vars_ = {
+            "applications": {
+                "web-app-foo": {
+                    "services": {"postgres": {"enabled": True, "shared": shared}},
+                    "secrets": {"credentials": {"database_password": "pw"}},
+                },
+                "svc-db-postgres": {
+                    "services": {
+                        "postgres": {"name": "postgres-central", "version": version}
+                    }
+                },
+            },
+            "ports": {"localhost": {"database": {"svc-db-postgres": "5432"}}},
+            "DIR_COMPOSITIONS": "/opt/compose/",
+            "dedicated_postgres_majors": {"web-app-foo": "18"},
+        }
+        lookup = self._make_lookup(vars_)
+        with mock.patch.object(
+            self.db_lookup_mod, "entity_name", side_effect=self._fake_entity_name
+        ):
+            return lookup.run(["web-app-foo"], variables=vars_)[0]["version"]
+
+    def test_a_kept_major_replaces_the_pinned_one_of_an_own_database(self):
+        self.assertEqual(
+            "18-bookworm",
+            self._version_with_kept_major(shared=False, version="19.1-bookworm"),
+        )
+
+    def test_a_kept_major_never_reaches_the_shared_database(self):
+        self.assertEqual("19", self._version_with_kept_major(shared=True, version="19"))
+
     def test_image_override_on_consumer_wins_over_default(self):
         applications = {
             "web-app-foo": {

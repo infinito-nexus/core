@@ -105,8 +105,8 @@
   loop_control:
     loop_var: mapper_client
 
-- name: "📂 Converge the email client scope of existing realms"
-  include_tasks: "{{ role_path }}/tasks/update/13_email_scope.yml"
+- name: "📂 Converge the role's own client scopes of existing realms"
+  include_tasks: "{{ role_path }}/tasks/update/13_scope_mappers.yml"
 
 - name: "🔀 Finish the email policy switch of realm '{{ KEYCLOAK_REALM }}'"
   when: kc_email_policy_change == 'switch'

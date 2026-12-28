@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -83,7 +84,7 @@ test("discourse-openid-connect: the OIDC plugin drives login against the distinc
   const issuerHost = new URL(oidcIssuerUrl).host;
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -130,6 +131,6 @@ test("discourse-openid-connect: the OIDC plugin drives login against the distinc
       "openid_connect_client_id must be provisioned; an empty client id makes every authorization request fail at the partner",
     ).toBeGreaterThan(0);
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

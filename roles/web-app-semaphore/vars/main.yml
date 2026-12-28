@@ -435,6 +435,7 @@ SEMAPHORE_WORKSPACES_SECRETS:
   SEMAPHORE_DB_PASS: "{{ lookup('database', application_id, 'password') }}"
 SEMAPHORE_EMAIL: "{{ lookup('email', application_id) }}"
 SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS: "{{ lookup('config', application_id, 'services.semaphore.workspaces.export.owner_min_age_days') }}"
+SEMAPHORE_EXPORT_PRUNE_AGE_MINUTES: "{{ lookup('config', application_id, 'services.semaphore.workspaces.export.prune_age_minutes') }}"
 SEMAPHORE_EXPORT_EVENT_RETENTION_DAYS: "{{ lookup('config', 'web-app-keycloak', 'services.keycloak.events.admin.expiration_days') }}"
 SEMAPHORE_EXPORT_VARIABLES:
   BAO_ADDR: "{{ SEMAPHORE_WORKSPACES_VARIABLES.BAO_ADDR }}"
@@ -449,6 +450,7 @@ SEMAPHORE_EXPORT_VARIABLES:
   EXPORT_MAIL_TLS: "{{ SEMAPHORE_EMAIL.tls | bool | string | lower }}"
   EXPORT_MAIL_AUTH: "{{ SEMAPHORE_EMAIL.auth | bool | string | lower }}"
   EXPORT_OWNER_MIN_AGE_DAYS: "{{ SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS | string }}"
+  EXPORT_PRUNE_AGE_MINUTES: "{{ SEMAPHORE_EXPORT_PRUNE_AGE_MINUTES | string }}"
 SEMAPHORE_EXPORT_MAIL_LOGIN:
   mount: platform
   path: export/mail
@@ -499,7 +501,7 @@ SEMAPHORE_WORKSPACE_ALIAS: "ws-{{ WORKSPACE }}"
 SEMAPHORE_WORKSPACE_REPOSITORY_URL: >-
   ssh://git@{{ lookup('domain', 'web-app-gitea') }}:{{ lookup('config', 'web-app-gitea', 'services.gitea.ports.public.ssh') }}/{{ SEMAPHORE_WORKSPACES_GITEA_OWNER
   }}/{{ SEMAPHORE_WORKSPACE_ALIAS }}.git
-SEMAPHORE_WORKSPACE_CORE_FLOOR: ""
+SEMAPHORE_WORKSPACE_CORE_FLOOR: "{{ lookup('config', application_id, 'services.semaphore.workspaces.core_floor') }}"
 SEMAPHORE_RUNNER_CHANGELOG_FILE: "/usr/local/share/semaphore-runner/CHANGELOG.md"
 SEMAPHORE_WORKSPACE_CORE_RELEASES: "{{ semaphore_runner_changelog.stdout | semaphore_workspace_releases(SEMAPHORE_WORKSPACE_CORE_FLOOR) }}"
 SEMAPHORE_WORKSPACE_OWN_BUILD: "{{ SOFTWARE_IMAGE ~ ':' ~ SOFTWARE_IMAGE_TAG if SEMAPHORE_DEPLOY_FIXTURE_ENABLED | bool else '' }}"

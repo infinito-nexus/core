@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -82,7 +83,7 @@ test("discourse-bbb: the BigBlueButton plugin is installed and points at the dis
   const discourseHost = new URL(discourseBaseUrl).host;
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -125,6 +126,6 @@ test("discourse-bbb: the BigBlueButton plugin is installed and points at the dis
       "bbb_secret must be provisioned so the plugin can sign BigBlueButton API calls; an empty secret makes every create/join call fail",
     ).toBeGreaterThan(0);
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

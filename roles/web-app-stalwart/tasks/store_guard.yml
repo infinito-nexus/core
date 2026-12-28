@@ -3,6 +3,16 @@
 # mask_values scrubs the role's names out of psql errors, so existence comes from the shared catalog or the dedicated volume, and a stopped dedicated database fails its own assert instead of a masked psql error.
 # The host marker outranks the store: a marked host that goes back to a 0.16 store (rollback, old backup) passes unless the marker is removed first.
 
+- name: "📌 Keep the PostgreSQL major of a dedicated store before anything stops"
+  when: not (STALWART_DATABASE_SHARED | bool)
+  block:
+    - name: "🔧 Name Stalwart as the owner of that database"
+      ansible.builtin.set_fact:
+        _database_consumer_id: "{{ application_id }}"
+
+    - name: "📌 Keep the major that wrote its volume"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major.yml') }}"
+
 - name: "🔍 Find the 1.x store marker of this host"
   ansible.builtin.stat:
     path: "{{ STALWART_STORE_MARKER_FILE }}"

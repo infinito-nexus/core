@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { decodeDotenvQuoted, keycloakAdminSetUserAttributes, normalizeBaseUrl } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const {
   holdsAdministration,
   keycloak,
@@ -52,7 +53,7 @@ exports.register = function () {
         status.active,
         "files/php/iam/saml_directory_sync.php must refuse an assertion that names no role group of SuiteCRM",
       ).toBe(false);
-      await page.context().clearCookies();
+      await forgetSessions(page.context());
     });
 
     test("rbac: the administrator group grants the admin flag at sign-in and leaving it withdraws the flag", async ({ browser }) => {

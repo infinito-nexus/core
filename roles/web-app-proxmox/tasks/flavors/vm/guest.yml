@@ -65,3 +65,17 @@
     proxmox_first_boot_digests.rc != 0
     and proxmox_first_boot_digests.stderr is not search('No such file or directory')
   delegate_to: "{{ PROXMOX_HOST_NODE }}"
+
+- name: "📌 Keep the address of the Proxmox VE guest on the VM bridge for the node"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      container exec -i
+      -e PROXMOX_NODE_ADDRESS -e PROXMOX_NODE_ADDRESS_UNIT
+      {{ PROXMOX_LOCAL_CID | quote }} pve-guest sh -s
+    stdin: "{{ lookup('file', 'shell/node-address.sh') }}"
+  environment:
+    PROXMOX_NODE_ADDRESS: "{{ PROXMOX_GUEST.address }}"
+    PROXMOX_NODE_ADDRESS_UNIT: "{{ lookup('template', 'node_address.service.j2') }}"
+  register: proxmox_node_address
+  changed_when: proxmox_node_address.stdout is search('\[CHANGED\]')
+  delegate_to: "{{ PROXMOX_HOST_NODE }}"

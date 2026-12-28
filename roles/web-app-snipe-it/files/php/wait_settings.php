@@ -1,18 +1,17 @@
 <?php
-// nocheck: mirrored-unit-test - boots Snipe-IT's Laravel kernel through
-// bootstrap/app.php to ask whether the settings table is seeded; the exit code against
-// a live install is the entire contract
-// Probe whether Snipe-IT's `settings` table exists AND has been seeded.
-// Exit 0 when ready; exit 1 otherwise. The Ansible task runs this in a
-// retry loop until rc == 0 (or the retry budget is exhausted).
+// nocheck: mirrored-unit-test - boots Snipe-IT's Laravel kernel through bootstrap/app.php; its exit code against a live install is the entire contract
+/**
+ * Exit: 0 when the settings row is stored, 1 when it is missing or the database refuses the query.
+ */
 require "vendor/autoload.php";
 $app = require "bootstrap/app.php";
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 
-if (
-    Illuminate\Support\Facades\Schema::hasTable("settings")
-    && \App\Models\Setting::query()->count() > 0
-) {
-    exit(0);
+try {
+    $stored = Illuminate\Support\Facades\Schema::hasTable("settings")
+        && \App\Models\Setting::query()->exists();
+} catch (Illuminate\Database\QueryException $refused) {
+    error_log($refused->getMessage());
+    exit(1);
 }
-exit(1);
+exit($stored ? 0 : 1);

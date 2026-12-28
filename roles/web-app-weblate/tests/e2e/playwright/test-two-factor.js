@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { resolveTimeout } = require("./timeouts");
 
 const appBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL, "APP_BASE_URL"));
@@ -140,7 +141,7 @@ exports.register = function () {
         200,
         "add the administrator to the probe team",
       );
-      await page.context().clearCookies();
+      await forgetSessions(page.context());
       await gotoOnion(page, `${appBaseUrl}/accounts/login/`, { waitUntil: "domcontentloaded" });
       await page.locator("input[name='username']").fill(adminUsername);
       const password = page.locator("input[name='password']");
@@ -154,7 +155,7 @@ exports.register = function () {
       });
     } finally {
       await api(request, "DELETE", `groups/${team}/`);
-      await page.context().clearCookies();
+      await forgetSessions(page.context());
     }
   });
 };

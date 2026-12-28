@@ -8,6 +8,7 @@ const {
   performKeycloakLoginForm,
   gotoOnion,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -74,7 +75,7 @@ test("discourse-ai: the Discourse AI model routes prompts through the in-cluster
   const discourseHost = new URL(discourseBaseUrl).host;
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -214,6 +215,6 @@ test("discourse-ai: the Discourse AI model routes prompts through the in-cluster
       `the gateway must answer the probe prompt with non-empty text in both the streaming and the non-streaming mode: ${JSON.stringify(completion.body.error || completion.body.validation_errors || completion.body.raw || completion.body)}`,
     ).toBe(true);
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

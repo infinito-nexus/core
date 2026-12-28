@@ -206,7 +206,7 @@
       unarchive:
         src: "{{ lab_runner_temp }}/infinito-src.tar"
         dest: "{{ lab_node_src }}"
-      timeout: 300
+      timeout: 900
 
     - name: sample what the resolver answers, not just whether it listens
       shell: |
