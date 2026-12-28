@@ -10,6 +10,11 @@ such a row becomes two jobs on the same axes:
   its tests. A role whose Playwright suite plants something in the first deploy
   that it reads after the second says so with ``swarm.spans_deploys``, and
   its suite runs in both deploys of ``second``.
+
+A split row whose ``second`` is still too long is listed under
+``swarm.third_job`` too: ``third`` deploys what ``second`` deploys, and the two
+share the tests of the second deploy. ``second`` runs the browser tests,
+``third`` the CLI tests and the detached services.
 """
 
 from __future__ import annotations
@@ -27,14 +32,16 @@ if TYPE_CHECKING:
 
 FIRST = "first"
 SECOND = "second"
+THIRD = "third"
 PARTS = (FIRST, SECOND)
+ALL_PARTS = (*PARTS, THIRD)
 WHOLE = ("",)
-PART_GLYPH_WORDS = {"first_job": FIRST, "second_job": SECOND}
+PART_GLYPH_WORDS = {"first_job": FIRST, "second_job": SECOND, "third_job": THIRD}
 
 
 def part_glyph(part: str) -> str:
     """Args:
-    part: one of :data:`PARTS`, empty for a whole row.
+    part: one of :data:`ALL_PARTS`, empty for a whole row.
     """
     return "".join(
         to_emoji(word) for word, name in PART_GLYPH_WORDS.items() if name == part
@@ -59,6 +66,17 @@ def declared_variants(app: str, root: Path = PROJECT_ROOT) -> list[int]:
     return _section(app, "swarm", root).get("two_jobs") or []
 
 
+def third_job_variants(app: str, root: Path = PROJECT_ROOT) -> list[int]:
+    """Args:
+        app: the role id.
+        root: the checkout whose roles are read.
+
+    Returns:
+        the variants whose split row *app* runs as three jobs.
+    """
+    return _section(app, "swarm", root).get("third_job") or []
+
+
 def spanning_roles(apps: Iterable[str], root: Path = PROJECT_ROOT) -> list[str]:
     """Args:
         apps: the roles a round deploys.
@@ -78,11 +96,14 @@ def parts_of(app: str, variant: str, mode: str) -> tuple[str, ...]:
         mode: the deploy mode of the row.
 
     Returns:
-        :data:`PARTS` for a row its role declares, :data:`WHOLE` for every other.
+        :data:`PARTS` for a row its role declares, :data:`ALL_PARTS` for one
+        with a third job, :data:`WHOLE` for every other.
     """
     if mode != "swarm" or not variant.isdigit():
         return WHOLE
-    return PARTS if int(variant) in declared_variants(app) else WHOLE
+    if int(variant) not in declared_variants(app):
+        return WHOLE
+    return ALL_PARTS if int(variant) in third_job_variants(app) else PARTS
 
 
 def without_lone_parts(
@@ -92,8 +113,8 @@ def without_lone_parts(
         chunks: the chunks a budget or an offset cut out of the sweep.
 
     Returns:
-        *chunks* without every part whose other part the cut left out, so a
-        row runs with both parts or not at all.
+        *chunks* without every part that misses another part of its row, so a
+        row runs with all its parts or not at all.
     """
     held: dict[str, set[str]] = {}
     for chunk in chunks:
@@ -103,7 +124,9 @@ def without_lone_parts(
         [
             entry
             for entry in chunk
-            if not entry["part"] or held[entry["row"]] == set(PARTS)
+            if not entry["part"]
+            or held[entry["row"]]
+            == set(parts_of(entry["apps"], entry["variant"], entry["mode"]))
         ]
         for chunk in chunks
     ]

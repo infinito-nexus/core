@@ -363,9 +363,10 @@ A swarm row deploys the tree under test twice and tests after each deploy.
 A role lists the variants whose swarm row is too long for one job under `swarm.two_jobs` in its `meta/tests.yml`; such a row runs as two jobs on the same axes.
 🥇 behind the migration glyph marks the first job: the first deploy with all its tests.
 🥈 marks the second job: the first deploy without those tests, then the second deploy with all of them.
-On an upgrade row both jobs deploy the baseline release first.
+A split row whose 🥈 is still too long is listed under `swarm.third_job` too: 🥉 deploys what 🥈 deploys, and after the second deploy 🥈 runs the browser tests, 🥉 the CLI tests and the detached services.
+On an upgrade row every job deploys the baseline release first.
 A role whose Playwright suite reads after the second deploy what it planted after the first sets `swarm.spans_deploys`, and its suite runs after both deploys of 🥈.
-The plan holds both jobs of a row or neither, and a selection token or a pasted title always brings both.
+The plan holds all jobs of a row or none, and a selection token or a pasted title always brings all.
 
 `distros`, `filesystem` and `architectures` narrow the pools the other axes
 draw from. All three default to empty, which means the whole declared set. That

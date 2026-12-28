@@ -124,6 +124,7 @@ class TestSwarmDeployCommands(unittest.TestCase):
                 )
                 cmd = run.call_args.kwargs["cmd"]
                 self.assertIn("DEPLOY_RUNS_CLI_TESTS=false", cmd)
+                self.assertIn("DEPLOY_RUNS_DETACHED_SERVICES=false", cmd)
                 self.assertIn(browser, cmd)
                 self.assertEqual(
                     "DEPLOY_RUNS_WORKSPACE_SPECS=false" in cmd, bool(spanning)
@@ -437,8 +438,27 @@ class TestMeshKeysPerPass(unittest.TestCase):
                     whole,
                 )
 
+    def test_the_second_and_third_job_share_the_tests_of_the_second_deploy(self):
+        narrowed = ("NARROWED=true",)
+        browser = "DEPLOY_RUNS_BROWSER_TESTS=false"
+        rest = ("DEPLOY_RUNS_CLI_TESTS=false", "DEPLOY_RUNS_DETACHED_SERVICES=false")
+        with unittest.mock.patch.object(
+            swarm_deploy, "parts_of", return_value=("first", "second", "third")
+        ):
+            whole, first, second, third = (
+                self._deploys("--migration-upgrade", "--part", part)
+                for part in ("", "first", "second", "third")
+            )
+        self.assertEqual(whole, [(False, ()), (True, ())])
+        self.assertEqual(first, [(False, ())])
+        self.assertEqual(second, [(False, narrowed), (True, rest)])
+        self.assertEqual(third, [(False, narrowed), (True, (browser,))])
+        self.assertEqual(
+            {browser, *rest}, set(swarm_deploy.untested(())), "a switch no job owns"
+        )
+
     def test_only_a_job_with_the_update_pass_looks_for_the_recovered_marker(self):
-        for part, runs in (("", 1), ("first", 0), ("second", 1)):
+        for part, runs in (("", 1), ("first", 0), ("second", 1), ("third", 1)):
             with self.subTest(part=part):
                 self._deploys("--part", part)
                 self.assertEqual(
