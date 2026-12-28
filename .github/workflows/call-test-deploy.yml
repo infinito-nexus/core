@@ -89,7 +89,7 @@ on:
         type: string
         default: ""
       ip_flavor:
-        description: "IP flavor of every compose and swarm row: legacy keeps the repository's NETWORK_IP_FAMILIES, standard deploys [ipv6, ipv4] with the provisioned NETWORK_ULA_PREFIX."
+        description: "IP flavor of every row: legacy keeps the repository's NETWORK_IP_FAMILIES, standard deploys [ipv6, ipv4] with the provisioned NETWORK_ULA_PREFIX."
         required: false
         type: string
         default: legacy
@@ -199,7 +199,7 @@ on:
         type: string
         default: ""
       ip_flavor:
-        description: "🌐 IP flavor of every compose and swarm row; a host row refuses standard"
+        description: "🌐 IP flavor of every row"
         required: false
         type: choice
         default: legacy
@@ -543,16 +543,6 @@ jobs:
           MODE: ${{ matrix.mode }}
         run: |
           echo "ip_flavor_from=${IP_FLAVOR_FROM} switches a compose or swarm row from legacy or standard to the other flavor in ip_flavor, without an upgrade; this ${MODE} row has ip_flavor=${IP_FLAVOR} and upgrade='${UPGRADE}'." >&2
-          exit 1
-
-      - name: "🛑 Refuse the standard IP flavor on a ${{ matrix.mode }} row"
-        if: ${{ inputs.ip_flavor != 'legacy' && matrix.mode != 'compose' && matrix.mode != 'swarm' }}
-        shell: bash
-        env:
-          IP_FLAVOR: ${{ inputs.ip_flavor }}
-          MODE: ${{ matrix.mode }}
-        run: |
-          echo "ip_flavor=${IP_FLAVOR} runs on compose and swarm rows only; a ${MODE} row does not take the flavor." >&2
           exit 1
 
       - name: 📥 Pull the pinned custom roles
