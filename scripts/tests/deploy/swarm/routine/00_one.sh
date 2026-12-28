@@ -24,7 +24,7 @@ set -euo pipefail
 #   INFINITO_SWARM_VPN                  'true' deploys the WireGuard mesh with the
 #                                       cluster; anything else leaves it out entirely
 #   INFINITO_MIGRATION_BASELINE         optional baseline release tag of a migration row
-#   INFINITO_SWARM_PART                 'first' or 'second' job of a row split over two,
+#   INFINITO_SWARM_PART                 'first', 'second' or 'third' job of a split row,
 #                                       empty for a whole row
 #
 # Exports:

@@ -66,7 +66,7 @@ wizard_completed() {
 
 authenticate() {
   post_json "${API}/Users/AuthenticateByName" \
-    "{\"Username\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\",\"Pw\":\"$(json_escape "${1-${JELLYFIN_ADMIN_PASSWORD}}")\"}" \
+    "{\"Username\":\"$(json_escape "${2-${JELLYFIN_ADMIN_USERNAME}}")\",\"Pw\":\"$(json_escape "${1-${JELLYFIN_ADMIN_PASSWORD}}")\"}" \
     -H "${CLIENT_HDR}"
 }
 
@@ -77,50 +77,103 @@ get_token() {
   authenticate | token_of
 }
 
-realign_admin_password() {
-  local pin pin_token user_id auth
-  ${CURL} -fsS -X POST "${API}/Users/ForgotPassword" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
-    -d "{\"EnteredUsername\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\"}" >/dev/null || {
+# Param: $1 name of the account; sets RESET_PIN and RESET_USER_ID and stages the session
+# Returns: 2 when Jellyfin wrote no pin, which is its answer for a name it does not know
+redeem_reset_pin() {
+  local answer auth pin_file pin_token
+  answer="$(${CURL} -fsS -X POST "${API}/Users/ForgotPassword" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
+    -d "{\"EnteredUsername\":\"$(json_escape "$1")\"}")" || {
     log "ERROR: Jellyfin refused the password reset request"
     return 1
   }
-  pin="$(container exec "${CT}" sh -c 'cat /config/passwordreset*.json 2>/dev/null' \
-    | sed -n 's/.*"Pin":"\([^"]*\)".*/\1/p' | head -n1)" || pin=""
-  if [ -z "${pin}" ]; then
-    log "ERROR: Jellyfin accepted the reset request but wrote no pin file"
-    return 1
+  pin_file="$(printf '%s' "${answer}" | sed -n 's/.*"PinFile":"\([^"]*\)".*/\1/p')"
+  RESET_PIN="$(container exec "${CT}" cat "${pin_file}" 2>/dev/null | sed -n 's/.*"Pin":"\([^"]*\)".*/\1/p')" || RESET_PIN=""
+  if [ -z "${RESET_PIN}" ]; then
+    log "Jellyfin accepted the reset request for '$1' but wrote no pin file"
+    return 2
   fi
-  post_json "${API}/Users/ForgotPassword/Pin" "{\"Pin\":\"$(json_escape "${pin}")\"}" -H "${CLIENT_HDR}" >/dev/null || {
+  post_json "${API}/Users/ForgotPassword/Pin" "{\"Pin\":\"$(json_escape "${RESET_PIN}")\"}" -H "${CLIENT_HDR}" >/dev/null || {
     log "ERROR: Jellyfin rejected the reset pin"
     return 1
   }
-  auth="$(authenticate "${pin}")" || auth=""
+  auth="$(authenticate "${RESET_PIN}" "$1")" || auth=""
   pin_token="$(printf '%s' "${auth}" | token_of)"
-  user_id="$(printf '%s' "${auth}" | user_id_of)"
-  if [ -z "${pin_token}" ] || [ -z "${user_id}" ]; then
-    log "ERROR: redeeming the reset pin cleared the stored password and the administrator still does not authenticate; the account is now WITHOUT a password"
+  RESET_USER_ID="$(printf '%s' "${auth}" | user_id_of)"
+  if [ -z "${pin_token}" ] || [ -z "${RESET_USER_ID}" ]; then
+    log "ERROR: redeeming the reset pin cleared the stored password and '$1' still does not authenticate; the account is now WITHOUT a password"
     return 1
   fi
   use_token "${pin_token}" || {
-    log "ERROR: could not stage the reset session token inside the container; the administrator is now WITHOUT a password"
+    log "ERROR: could not stage the reset session token inside the container; '$1' is now WITHOUT a password"
     return 1
   }
-  post_json "${API}/Users/${user_id}/Password" \
-    "{\"CurrentPw\":\"$(json_escape "${pin}")\",\"NewPw\":\"$(json_escape "${JELLYFIN_ADMIN_PASSWORD}")\"}" \
+}
+
+# Param: $1 the new password of the account redeem_reset_pin signed in
+replace_reset_password() {
+  post_json "${API}/Users/${RESET_USER_ID}/Password" \
+    "{\"CurrentPw\":\"$(json_escape "${RESET_PIN}")\",\"NewPw\":\"$(json_escape "$1")\"}" \
     -H "@${AUTH_HEADER_FILE}" >/dev/null || {
-    log "ERROR: the password change was rejected; the reset already cleared the old one, so the administrator is now WITHOUT a password"
+    log "ERROR: the password change was rejected; the reset already cleared the old one, so the account is now WITHOUT a password"
     return 1
   }
+}
+
+close_reset_session() {
+  ${CURL} -fsS -X POST "${API}/Sessions/Logout" -H "@${AUTH_HEADER_FILE}" >/dev/null \
+    || log "WARN: Jellyfin did not close the session of the reset pin"
+}
+
+realign_admin_password() {
+  redeem_reset_pin "${JELLYFIN_ADMIN_USERNAME}" || return
+  replace_reset_password "${JELLYFIN_ADMIN_PASSWORD}" || return
+  close_reset_session
   log "realigned the administrator password with the one this deployment declares"
 }
 
+adopt_former_admin() {
+  local account id policy
+  redeem_reset_pin "${JELLYFIN_FORMER_ADMIN_USERNAME}" || return
+  replace_reset_password "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" || return
+  account="$(post_json "${API}/Users/New" \
+    "{\"Name\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\",\"Password\":\"$(json_escape "${JELLYFIN_ADMIN_PASSWORD}")\"}" \
+    -H "@${AUTH_HEADER_FILE}")" || {
+    log "ERROR: '${JELLYFIN_FORMER_ADMIN_USERNAME}' may not create the administrator this deployment declares"
+    return 1
+  }
+  id="$(printf '%s' "${account}" | sed -n 's/^{[^{]*"Id":"\([^"]*\)".*/\1/p')"
+  policy="$(printf '%s' "${account}" | sed -n -e 's/"IsAdministrator":false/"IsAdministrator":true/' -e 's/.*"Policy":\({[^}]*}\).*/\1/p')"
+  if [ -z "${id}" ]; then
+    log "ERROR: Jellyfin answered the new administrator without its id"
+    return 1
+  fi
+  if [[ "${policy}" != *'"IsAdministrator":true'* ]] \
+    || ! post_json "${API}/Users/${id}/Policy" "${policy}" -H "@${AUTH_HEADER_FILE}" >/dev/null; then
+    log "ERROR: Jellyfin did not make the new account an administrator"
+    ${CURL} -fsS -X DELETE "${API}/Users/${id}" -H "@${AUTH_HEADER_FILE}" >/dev/null \
+      || log "ERROR: '${JELLYFIN_ADMIN_USERNAME}' stays behind without the administrator right; delete it before the next deploy"
+    return 1
+  fi
+  close_reset_session
+  log "created the declared administrator and closed the local password of '${JELLYFIN_FORMER_ADMIN_USERNAME}'"
+}
+
+use_admin_token() {
+  use_token "${TOKEN}" || return 1
+  ${CURL} -fsS -o /dev/null "${API}/Auth/Keys" -H "@${AUTH_HEADER_FILE}" || {
+    log "ERROR: '${JELLYFIN_ADMIN_USERNAME}' signs in but is no administrator; delete that account and deploy again"
+    return 1
+  }
+}
+
 seed_admin_and_get_token() {
+  local realigned=0
   for _ in $(seq 1 40); do
     if complete_wizard; then log "completed the setup wizard"; fi
     TOKEN="$(get_token || true)"
     if [ -n "${TOKEN:-}" ] && wizard_completed; then
-      use_token "${TOKEN}" || return 1
-      return 0
+      use_admin_token
+      return
     fi
     sleep 3
   done
@@ -128,11 +181,13 @@ seed_admin_and_get_token() {
     log "ERROR: the administrator authenticates but the setup wizard is still open"
     return 1
   fi
-  realign_admin_password || return 1
+  realign_admin_password || realigned=$?
+  [ "${realigned}" -ne 2 ] || { adopt_former_admin && realigned=0; }
+  [ "${realigned}" -eq 0 ] || return 1
   TOKEN="$(get_token)" || TOKEN=""
   [ -n "${TOKEN:-}" ] || return 1
   wizard_completed || return 1
-  use_token "${TOKEN}"
+  use_admin_token
 }
 
 install_plugin() {

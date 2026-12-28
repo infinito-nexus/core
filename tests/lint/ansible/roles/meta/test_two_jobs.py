@@ -3,6 +3,7 @@
 Failure modes covered, in ``swarm.two_jobs`` of every ``meta/tests.yml``:
 
 * an entry names no variant of the role, or names one twice;
+* ``swarm.third_job`` names a row that is not split, or one twice;
 * a Playwright suite of the row reads ``DEPLOY_IS_UPDATE``, so it may read after
   the second deploy what it planted after the first, and its role does not say
   so with ``swarm.spans_deploys``.
@@ -15,7 +16,11 @@ import unittest
 from cli.meta.ci.matrix import deployed_rounds
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
-from utils.github.variant.parts import declared_variants, spanning_roles
+from utils.github.variant.parts import (
+    declared_variants,
+    spanning_roles,
+    third_job_variants,
+)
 from utils.roles.mapping import ROLE_FILE_META_VARIANTS
 
 ROLES = PROJECT_ROOT / "roles"
@@ -37,6 +42,24 @@ def list_problems(declared: list[int], variants: int) -> list[str]:
     ] + [
         f"variant {index} is listed twice"
         for index in sorted({i for i in declared if declared.count(i) > 1})
+    ]
+
+
+def third_problems(third: list[int], declared: list[int]) -> list[str]:
+    """Args:
+        third: ``swarm.third_job`` of a role.
+        declared: ``swarm.two_jobs`` of the same role.
+
+    Returns:
+        one line per entry that names no split variant or repeats one.
+    """
+    return [
+        f"variant {index!r} is not split"
+        for index in third
+        if type(index) is not int or index not in declared
+    ] + [
+        f"variant {index} is listed twice"
+        for index in sorted({i for i in third if third.count(i) > 1})
     ]
 
 
@@ -67,6 +90,21 @@ class TestTwoJobs(unittest.TestCase):
                     default_if_missing=[{}],
                 )
                 self.assertEqual(list_problems(declared, len(variants)), [])
+
+    def test_every_third_job_belongs_to_a_split_row(self) -> None:
+        for role in sorted(ROLES.iterdir()):
+            if role.is_dir() and (third := third_job_variants(role.name)):
+                with self.subTest(role=role.name):
+                    self.assertEqual(
+                        third_problems(third, self.declared.get(role.name, [])), []
+                    )
+
+    def test_a_third_job_without_a_split_or_repeated_is_reported(self) -> None:
+        self.assertEqual(third_problems([1], [0, 1]), [])
+        self.assertEqual(
+            third_problems([2, 1, 1], [0, 1]),
+            ["variant 2 is not split", "variant 1 is listed twice"],
+        )
 
     def test_a_suite_that_tells_the_deploys_apart_says_so(self) -> None:
         suites = two_deploy_suites()
