@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import re
 import unittest
+
+from jinja2 import Environment, nodes
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -11,15 +12,63 @@ from utils.roles.mapping import ROLE_FILE_META_CSP
 
 from . import PROJECT_ROOT
 
-ASSET = re.compile(
-    r"(?:lookup|query|q)\(\s*['\"]asset['\"]\s*,"
-    r"(?:[^,)]+,[^,)]+,\s*['\"]([^'\"]*)['\"]\s*\))?"
-)
-ASSET_HOST = re.compile(r"\{\{\s*lookup\(\s*['\"]asset_host['\"]\s*\)\s*\}\}")
+JINJA = Environment(autoescape=True)
+LOOKUPS = {"lookup", "query", "q"}
 SCRIPT = "script-src-elem"
 STYLE = "style-src-elem"
 DIRECTIVES = {"js": (SCRIPT,), "mjs": (SCRIPT,), "css": (STYLE,)}
 SOURCES = ("templates", "vars", "tasks")
+
+
+def lookup_terms(source: str, plugin: str) -> list[list[nodes.Expr]]:
+    """Args:
+        source: the text of a Jinja template.
+        plugin: the name of a lookup plugin.
+
+    Returns:
+        the terms of every call of *plugin* in *source*, without its name.
+    """
+    if plugin not in source:
+        return []
+    return [
+        call.args[1:]
+        for call in JINJA.parse(source).find_all(nodes.Call)
+        if isinstance(call.node, nodes.Name)
+        and call.node.name in LOOKUPS
+        and call.args
+        and isinstance(call.args[0], nodes.Const)
+        and call.args[0].value == plugin
+    ]
+
+
+def asset_paths(source: str) -> list[str]:
+    """Args:
+        source: the text of a file of the role.
+
+    Returns:
+        the path of every asset *source* looks up, empty when it is computed.
+    """
+    return [
+        str(terms[2].value)
+        if len(terms) > 2 and isinstance(terms[2], nodes.Const)
+        else ""
+        for terms in lookup_terms(source, "asset")
+    ]
+
+
+def is_asset_host(token: str) -> bool:
+    """Args:
+        token: an entry of a CSP whitelist.
+
+    Returns:
+        whether *token* is nothing but the call of the asset_host lookup.
+    """
+    parts = [
+        type(part)
+        for block in JINJA.parse(token).body
+        for part in (block.nodes if isinstance(block, nodes.Output) else [block])
+    ]
+    return parts == [nodes.Call] and bool(lookup_terms(token, "asset_host"))
 
 
 def missing_directives(source: str, csp: dict) -> set[str]:
@@ -33,14 +82,14 @@ def missing_directives(source: str, csp: dict) -> set[str]:
     whitelist = csp.get("whitelist") or {}
     needed = {
         directive
-        for path in ASSET.findall(source)
+        for path in asset_paths(source)
         for directive in DIRECTIVES.get(path.rpartition(".")[2], (SCRIPT, STYLE))
     }
     return {
         directive
         for directive in needed
         if not any(
-            ASSET_HOST.fullmatch(str(token)) for token in whitelist.get(directive) or ()
+            is_asset_host(str(token)) for token in whitelist.get(directive) or ()
         )
     }
 
@@ -86,6 +135,10 @@ class TestCspAllowsAssets(unittest.TestCase):
             (folder, {"whitelist": {STYLE: host}}, {SCRIPT}),
             (folder, {"whitelist": {STYLE: host, SCRIPT: host}}, set()),
             ("no asset", {}, set()),
+            ("{# lookup('asset', application_id, 'x', 'dist/x.css') #}", {}, set()),
+            (style, {"whitelist": {STYLE: ["https://cdn.example.test"]}}, {STYLE}),
+            (style, {"whitelist": {STYLE: ["x.{{ lookup('asset_host') }}"]}}, {STYLE}),
+            (style, {"whitelist": {STYLE: ["{% if x %}y{% endif %}"]}}, {STYLE}),
         )
         for source, csp, expected in cases:
             with self.subTest(source=source, csp=csp):
