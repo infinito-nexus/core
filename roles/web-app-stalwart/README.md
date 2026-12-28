@@ -231,7 +231,8 @@ account (or the Keycloak SSO token when SSO is enabled).
   `clientIpSource: forwarded` with one trusted hop, `forwardedHops: 1`).
 - **The log level of Stalwart stays at `info`.** At `debug` it prints request
   URLs with their query string, so `STALWART_REFUSED_SIGN_IN_LEVEL` raises the
-  refused sign-ins to `info` instead.
+  refused sign-ins to `info` instead. No new log file is written to
+  the data volume.
 
 ## Logs
 
