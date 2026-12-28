@@ -9,6 +9,14 @@ SiteSetting.enable_passkeys = ENV.fetch("DISCOURSE_LOGIN_PASSKEY") == "true"
 SiteSetting.allow_new_registrations = ENV.fetch("DISCOURSE_ALLOW_NEW_REGISTRATIONS") == "true"
 SiteSetting.enforce_second_factor = second_factor_enforcement unless second_factor_enforcement == "no"
 
+JSON.parse(ENV.fetch("DISCOURSE_LEGAL_SETTINGS")).each do |key, address|
+  if address.fetch("served")
+    SiteSetting.public_send("#{key}=", address.fetch("path"))
+  elsif SiteSetting.public_send(key) == address.fetch("path")
+    SiteSetting.public_send("#{key}=", "")
+  end
+end
+
 JSON.parse(ENV.fetch("DISCOURSE_SITE_SETTINGS")).each do |key, value|
   SiteSetting.public_send("#{key}=", value)
 end

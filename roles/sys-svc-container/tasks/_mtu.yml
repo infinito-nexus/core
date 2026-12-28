@@ -12,6 +12,13 @@
       - iproute
       - iputils-ping
 
+- name: 📊 Read the network facts the first gather missed without 'ip'
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - network
+  when: ansible_facts.default_ipv4 is not defined
+
 - name: 📏 Read the egress MTU automtu measures against
   ansible.builtin.command:
     argv:

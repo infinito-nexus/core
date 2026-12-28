@@ -8,7 +8,10 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 from cli.administration.inventory.ruamel_io import load_document
-from cli.administration.inventory.user_renames import migrate_user_keys
+from cli.administration.inventory.user_renames import (
+    migrate_user_keys,
+    remove_retired_users,
+)
 
 VAULTED = (
     "users:\n"
@@ -74,6 +77,36 @@ class TestMigrateUserKeys(unittest.TestCase):
         moved, after, _ = self._migrate(text)
         self.assertEqual([], moved)
         self.assertEqual(text, after)
+
+
+class TestRemoveRetiredUsers(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.host_vars = Path(tmp.name) / "host.yml"
+
+    def _run(self, text: str) -> tuple[list[str], list[str], str]:
+        self.host_vars.write_text(text, encoding="utf-8")
+        moved = migrate_user_keys(self.host_vars)
+        removed = remove_retired_users(self.host_vars)
+        with self.host_vars.open(encoding="utf-8") as handle:
+            return moved, removed, handle.read()
+
+    def test_the_account_wazuh_5_does_not_know_leaves_the_inventory(self) -> None:
+        for key in ("web-app-wazuh-api", "wazuh-wui"):
+            with self.subTest(key):
+                moved, removed, _ = self._run(f"{VAULTED}  {key}:\n    uid: 2107\n")
+                self.assertEqual(["web-app-semaphore-breakglass"], moved)
+                self.assertEqual([key], removed)
+                self.assertEqual(
+                    {"administrator", "breakglass-admin"},
+                    set(load_document(self.host_vars)["users"]),
+                )
+
+    def test_an_inventory_without_a_retired_key_is_left_alone(self) -> None:
+        for text in ("users:\n  wazuh: {uid: 2107}\n", "networks: {}\n"):
+            with self.subTest(text):
+                self.assertEqual(([], [], text), self._run(text))
 
 
 if __name__ == "__main__":

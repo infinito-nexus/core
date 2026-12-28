@@ -36,6 +36,7 @@ class DirectoryMembersTests(unittest.TestCase):
                 ]
             }
         )
+        directory.bind_external()
 
         members = self.mod.directory_members(
             directory, LDAP, "web-app-weblate", "reviewer", []
@@ -117,6 +118,7 @@ class RoleGroupTests(unittest.TestCase):
         directory = StubDirectory(
             {group: [("uid=alice", {"uid": ["alice"], "mail": [ALICE["email"]]})]}
         )
+        directory.bind_external()
 
         members = self.mod.directory_members(
             directory,

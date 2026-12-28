@@ -1,0 +1,25 @@
+---
+- name: "🔍 List the nodes that run {{ application_id }}"
+  ansible.builtin.shell: |
+    container service ps {{ lookup('container_service', application_id, MATOMO_SERVICE) | quote }} \
+      --filter desired-state=running \
+      --format '{{ "{{.Node}}" }}' | sort -u
+  register: matomo_replica_nodes
+  changed_when: false
+  retries: 30
+  delay: 2
+  until: matomo_replica_nodes.stdout_lines | length > 0
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🧹 Clear the node-local caches of {{ application_id }}"
+  ansible.builtin.script:
+    cmd: >-
+      {{ role_path }}/files/shell/clear_node_caches.sh
+      {{ lookup('container_service', application_id, MATOMO_SERVICE) | quote }}
+      {{ MATOMO_RUNTIME_USER | quote }}
+      {{ MATOMO_CONSOLE | quote }}
+  changed_when: true
+  delegate_to: "{{ matomo_replica_node }}"
+  loop: "{{ matomo_replica_nodes.stdout_lines }}"
+  loop_control:
+    loop_var: matomo_replica_node

@@ -10,8 +10,9 @@
   `files/sql/rbac_reconcile.sql` provisions and disables accounts at a deploy
   or on the `sys-ctl-mtn-rbac-sync` timer; the admission of a `manager` or
   `viewer` member is not covered by Playwright because a spec can trigger
-  neither, nor by a unit test, because the repository has no SQL test harness.
-  Options: a claim-to-role mapping upstream in `OIDCFinish`.
+  neither. The unit test `test_rbac_reconcile.py` runs the script against
+  SQLite, not PostgreSQL. Options: a claim-to-role mapping upstream in
+  `OIDCFinish`.
 - Add `tests/e2e/playwright/test-seaweedfs.js` now that the administrator persona
   runs. The only bucket-write surface is the admin Media view; the model is
   `roles/web-app-pixelfed/tests/e2e/playwright/test-seaweedfs.js`. The

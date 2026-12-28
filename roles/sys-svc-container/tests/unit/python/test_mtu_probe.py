@@ -85,6 +85,32 @@ class TestAutomtuProbeWindow(unittest.TestCase):
             "confirmed end to end, which never exceeds the egress MTU",
         )
 
+    def _reads_network_facts(self, ansible_facts):
+        installed = False
+        for task in self.tasks:
+            if "iproute" in task.get("package_install", {}).get("id", []):
+                installed = True
+            setup = task.get("ansible.builtin.setup")
+            if setup is None or not installed:
+                continue
+            if "network" in setup["gather_subset"] and "filter" not in setup:
+                return _ENV.compile_expression(task["when"])(
+                    ansible_facts=ansible_facts
+                )
+        return False
+
+    def test_a_node_without_ip_at_the_first_gather_gets_its_address(self) -> None:
+        self.assertTrue(
+            self._reads_network_facts({"os_family": "Debian"}),
+            "setup returns no network facts while 'ip' is missing; roles that read "
+            "the stack host's default_ipv4 in swarm mode need them after the install",
+        )
+
+    def test_a_node_with_network_facts_is_not_read_again(self) -> None:
+        self.assertFalse(
+            self._reads_network_facts({"default_ipv4": {"address": "192.0.2.7"}})
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

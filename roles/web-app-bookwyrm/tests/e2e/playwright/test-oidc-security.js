@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(process.env.BOOKWYRM_BASE_URL || "");
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME || "");
@@ -60,7 +61,7 @@ test("oidc-security: injected identity headers cannot re-identify an authenticat
   skipUnlessServiceEnabled("sso");
   expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const expectedBase = baseUrl.replace(/\/$/, "");
   await gotoOnion(page, `${expectedBase}/`);

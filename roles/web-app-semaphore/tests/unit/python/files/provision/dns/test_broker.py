@@ -257,6 +257,45 @@ class TestTheBroker(unittest.TestCase):
         self.assertNotEqual(forwarded, raw)
         self.assertEqual(json.loads(forwarded), json.loads(raw))
 
+    def test_a_body_with_an_unknown_key_is_never_forwarded(self):
+        path = f"{CREATE_PATH}/{OWN_ID}"
+        for fields in (
+            {"Name": FOREIGN},
+            {"TYPE": "NS"},
+            {"content": "192.0.2.12", "zone_name": ZONE},
+            {"data": {"name": FOREIGN}},
+        ):
+            with self.subTest(fields=fields):
+                platform = FakePlatform()
+                with self.assertRaisesRegex(dns_scope.ScopeError, "unknown keys"):
+                    asked(platform, "PATCH", path, payload=json.dumps(fields).encode())
+                self.assertEqual(platform.calls, [lookup(OWN_ID)])
+        with self.assertRaisesRegex(dns_scope.ScopeError, "unknown keys"):
+            asked(
+                self.platform,
+                "POST",
+                CREATE_PATH,
+                payload=body(OWN, "A", Content="192.0.2.10"),
+            )
+        self.assertEqual(self.platform.calls, [])
+
+    def test_the_fields_of_a_provider_update_are_forwarded(self):
+        payload = body(
+            OWN,
+            "A",
+            content="192.0.2.11",
+            ttl=300,
+            proxied=False,
+            comment=None,
+            private_routing=None,
+            tags=[],
+            settings={"ipv4_only": None},
+        )
+        path = f"{CREATE_PATH}/{OWN_ID}"
+        status, _, _ = asked(self.platform, "PUT", path, payload=payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.platform.calls[-1][-1], payload)
+
     def test_an_own_record_is_changed_read_and_deleted(self):
         for method in RECORD_CALLS:
             with self.subTest(method=method):

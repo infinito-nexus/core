@@ -98,6 +98,7 @@ def run_build(script: str, iso: bytes, pin: str) -> Build:
                 "PROXMOX_GUEST_CPUS": "2",
                 "PROXMOX_GUEST_MEMORY": "4g",
                 "PROXMOX_GUEST_DISK": "64G",
+                "PROXMOX_GUEST_ADDRESS": "10.0.2.15",
                 "FAKE_ISO": str(root / "installer.iso"),
                 "FAKE_LOG": str(root / "log"),
                 "FAKE_ANSWER": str(root / "validated.toml"),

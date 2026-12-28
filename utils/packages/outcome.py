@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+PACMAN_MISSING_FILES = "failed to retrieve some files"
+
 
 def failure_message(result: dict[str, Any]) -> str:
     """Describe one failed module call.
@@ -32,6 +34,18 @@ def failure_message(result: dict[str, Any]) -> str:
         if value:
             return f"{module}: {str(value).strip()}"
     return f"{module}: failed without reporting anything"
+
+
+def index_is_stale(result: dict[str, Any]) -> bool:
+    """Whether pacman failed because no mirror serves a file its index names.
+
+    Args:
+        result: the module's own return dict.
+    """
+    return any(
+        PACMAN_MISSING_FILES in str(result.get(key, ""))
+        for key in ("msg", "stdout", "stderr")
+    )
 
 
 def aggregate(

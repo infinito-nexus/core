@@ -34,6 +34,7 @@ SEAWEEDFS_S3_LOCAL_URL: "http://127.0.0.1:{{ SEAWEEDFS_S3_PORT_INTERNAL }}"
 SEAWEEDFS_WORKSPACE_LOCATION_PREFIX: "/buckets/ws-"
 SEAWEEDFS_WORKSPACE_VOLUME_GROWTH: 1
 
+SEAWEEDFS_GID: "{{ lookup('users', 'seaweed').gid }}"
 SEAWEEDFS_S3_CONFIG_DIR: "{{ [ lookup('container', application_id, 'directories.volumes'), 's3' ] | path_join }}"
 SEAWEEDFS_S3_CONFIG_PATH: "{{ [ SEAWEEDFS_S3_CONFIG_DIR, 's3.json' ] | path_join }}"
 SEAWEEDFS_S3_CONFIG_TARGET: "{{ [ lookup('volume', application_id, 's3_config').target, 's3.json' ] | path_join }}"

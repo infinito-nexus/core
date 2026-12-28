@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { decodeDotenvQuotedValue, normalizeBaseUrl, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const joomlaBaseUrl = normalizeBaseUrl(process.env.JOOMLA_BASE_URL);
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
@@ -38,7 +39,7 @@ test("OIDC: /administrator?fallback=local hatch bypasses Keycloak and accepts th
   expect(joomlaBaseUrl, "JOOMLA_BASE_URL must be set in the Playwright env file").toBeTruthy();
   expect(adminUsername, "ADMIN_USERNAME must be set in the Playwright env file").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set in the Playwright env file").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   skipUnlessServiceEnabled("sso");
   const expectedJoomlaBaseUrl = joomlaBaseUrl.replace(/\/$/, "");
 

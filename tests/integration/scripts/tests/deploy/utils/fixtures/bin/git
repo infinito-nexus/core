@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Param: $3 the git subcommand after "-C <dir>"
+# Param: HAVE_TAG "true" lets rev-parse find the tag
+# Param: FAIL the subcommand that exits 1
+case "$3" in
+rev-parse) [ "${HAVE_TAG}" = true ] ;;
+"${FAIL}") exit 1 ;;
+*) exit 0 ;;
+esac

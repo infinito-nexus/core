@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -54,7 +55,7 @@ test("docker_manager: the docker_manager plugin is installed and registered on t
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -95,6 +96,6 @@ test("docker_manager: the docker_manager plugin is installed and registered on t
       "the upgrade surface the docker_manager plugin owns must answer with its progress payload",
     ).toBe(true);
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

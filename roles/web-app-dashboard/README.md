@@ -20,6 +20,7 @@ The purpose of tthis role is to simplify the deployment and management of a pers
 ## Features
 
 - **Unified Navigation**: Central menu bar with the same nested folders as the folder view.
+- **One Menu Definition**: the header and the footer render the menu definition of [web-svc-menu](../web-svc-menu/) (`services.menu.entries`), the same definition the platform bar shows on every other page; only full screen, new tab, reload and the sign-in stay in `templates/menu/header.yml.j2`. The dashboard pins its own `services.menu` off, because it already shows these entries.
 - **Folder View**: `vars/menu_categories.yml` holds a nested folder tree; an application appears in every folder whose `tags` share one of its galaxy tags, and in the `fallback` folder when no other folder takes it. The view opens at the top level and keeps the open folder in `?folder=` and the search in `?q=`. Switch it off per inventory with `services.dashboard.folders: false`.
 - **Search, Favourites and Recently Used**: a search field in the header finds every application by title, description, tags and folder names; pinned and recently opened applications sit at the top level.
 - **Access Locks**: a role-gated application (`services.sso.oauth2.allowed_groups`) shows a lock on its tile when the signed-in user holds none of its groups; the lock links to `web-svc-access-request` when that service is deployed, and asks an anonymous visitor to sign in. The tile always stays clickable, the SSO gate decides. Switch the locks off with `services.dashboard.locks.enabled: false`.

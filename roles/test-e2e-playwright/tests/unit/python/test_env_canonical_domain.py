@@ -25,7 +25,11 @@ CLEARNET = [f"api.s3.{PRIMARY}", f"console.s3.{PRIMARY}"]
 TOR = [f"api.s3.{NODE}", f"console.s3.{NODE}"]
 
 
-def render(pass_domain: str, passes: tuple[str, ...] = (CLEARNET[0], TOR[0])) -> str:
+def render(
+    pass_domain: str,
+    passes: tuple[str, ...] = (CLEARNET[0], TOR[0]),
+    group_names: tuple[str, ...] = (),
+) -> str:
     tasks = load_yaml_any(str(TASKS))
     task = next(t for t in tasks if t.get("name") == TASK_NAME)
     env = Environment(
@@ -34,6 +38,7 @@ def render(pass_domain: str, passes: tuple[str, ...] = (CLEARNET[0], TOR[0])) ->
         undefined=StrictUndefined,
     )
     env.filters.update(
+        bool=bool,
         dotenv_quote=dotenv_quote,
         in_network=in_network,
         network_of=network_of,
@@ -42,7 +47,14 @@ def render(pass_domain: str, passes: tuple[str, ...] = (CLEARNET[0], TOR[0])) ->
     )
     env.tests.update(JinjaTests().tests())
 
-    def lookup(name, *terms, template_vars=None):
+    def lookup(name, *terms, template_vars=None, legal=None, consent_cookie=None):
+        if name == "legal_check":
+            return {
+                "route": "selector",
+                "application": terms[0],
+                "legal": legal,
+                "consent_cookie": consent_cookie,
+            }
         if name == "template":
             return (
                 f'APP_BASE_URL="https://{template_vars["domain"]}/"\n'
@@ -67,6 +79,16 @@ def render(pass_domain: str, passes: tuple[str, ...] = (CLEARNET[0], TOR[0])) ->
         OIDC={"URL": f"https://auth.{PRIMARY}/realms/main"},
         DOMAIN_PRIMARY=PRIMARY,
         DEPLOYMENT_MODE="compose",
+        application_id="web-app-minio",
+        group_names=list(group_names),
+        service_provider={
+            "legal": {"imprint": "https://html.example/legal/imprint.html"}
+        },
+        TEST_E2E_PLAYWRIGHT_LEGAL_STORAGE_CHECK=False,
+        LEGAL_CONSENT_COOKIE="consent",
+        LEGAL_CONSENT_DOMAIN=next(
+            (base for base in (PRIMARY, NODE) if pass_domain.endswith(base)), ""
+        ),
     )
 
 
@@ -94,6 +116,40 @@ class TestEnvCanonicalDomain(unittest.TestCase):
         self.assertIn(f'CANONICAL_DOMAIN="{CLEARNET[1]}"\n', rendered)
         self.assertIn("PLAYWRIGHT_NETWORK_LEAK=false\n", rendered)
         self.assertNotIn("PLAYWRIGHT_PROXY_BYPASS", rendered)
+
+    def test_the_legal_facts_reach_the_run_only_while_the_legal_role_runs(self):
+        self.assertIn("LEGAL_CHECK_JSON=\n", render(CLEARNET[0]))
+        line = next(
+            line
+            for line in render(CLEARNET[0], group_names=("web-svc-legal",)).splitlines()
+            if line.startswith("LEGAL_CHECK_JSON=")
+        )
+        facts = json.loads(json.loads(line.split("=", 1)[1]))
+        self.assertEqual(facts["application"], "web-app-minio")
+        self.assertEqual(
+            facts["legal"]["imprint"], "https://html.example/legal/imprint.html"
+        )
+
+    def test_the_consent_answer_covers_each_base_domain_of_the_pass_once(self):
+        for pass_domain, domains in (
+            (TOR[0], [PRIMARY, NODE]),
+            (CLEARNET[0], [PRIMARY]),
+            ("", [PRIMARY]),
+        ):
+            with self.subTest(pass_domain=pass_domain):
+                rendered = render(pass_domain, (pass_domain,), ("web-svc-legal",))
+                line = next(
+                    line
+                    for line in rendered.splitlines()
+                    if line.startswith("LEGAL_CHECK_JSON=")
+                )
+                facts = json.loads(json.loads(line.split("=", 1)[1]))
+                self.assertEqual(
+                    facts["consent_cookie"], {"name": "consent", "domains": domains}
+                )
+
+    def test_the_storage_check_stays_off_for_every_role_by_default(self):
+        self.assertIn("LEGAL_STORAGE_CHECK=false\n", render(CLEARNET[0]))
 
     def test_canonical_network_pick_keeps_the_rendered_env(self):
         self.assertTrue(

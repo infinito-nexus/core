@@ -1,4 +1,10 @@
+const { expect } = require("@playwright/test");
+const { gotoOnion, requireDotenvValue } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
+
+const fiderBaseUrl = requireDotenvValue(process.env.FIDER_BASE_URL, "FIDER_BASE_URL").replace(/\/$/, "");
+
+const SIGN_IN_CONTROL = ".c-modal-window .c-signin-control";
 
 /**
  * Args:
@@ -19,4 +25,18 @@ async function clickFiderSsoButton(locator) {
   await ssoButton.first().click({ force: true, timeout: resolveTimeout(30_000) });
 }
 
-module.exports = { clickFiderSsoButton };
+/**
+ * Args:
+ *   page: Playwright page that ends on the open sign-in modal of the Fider board.
+ */
+async function openSignIn(page) {
+  await gotoOnion(page, `${fiderBaseUrl}/`);
+  const signIn = page.getByRole("button", { name: /sign in/i }).or(page.getByRole("link", { name: /sign in/i }));
+  await signIn.first().waitFor({ state: "visible", timeout: resolveTimeout(30_000) });
+  await signIn.first().click();
+  await expect(page.locator(SIGN_IN_CONTROL), "the header sign-in must open the sign-in modal").toBeVisible({
+    timeout: resolveTimeout(15_000),
+  });
+}
+
+module.exports = { SIGN_IN_CONTROL, clickFiderSsoButton, fiderBaseUrl, openSignIn };

@@ -1,0 +1,35 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-baserow/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-baserow/README.md
+storage:
+  - name: jwt_token
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: roles/web-app-baserow/templates/proxy.conf.j2
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: the footer belongs to the Baserow frontend and upstream offers no option or fixed address for legal links

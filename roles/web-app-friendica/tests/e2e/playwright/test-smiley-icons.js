@@ -143,7 +143,7 @@ exports.register = function (shared) {
       await login(page, shared.env.adminUsername, shared.env.adminPassword);
       await gotoOnion(page, `${baseUrl}/network`, { waitUntil: "load", timeout: resolveTimeout(90_000) });
       await expect(
-        page.locator("#topbar-first, #navbar-apps-menu, a[href*='/logout']").first(),
+        page.locator(shared.SIGNED_IN).first(),
         "Expected the authenticated Friendica surface on /network"
       ).toBeVisible({ timeout: resolveTimeout(30_000) });
       const networkSmileys = await smileySources(page);

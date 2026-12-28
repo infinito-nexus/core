@@ -3,6 +3,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceDisabled } = require("./service-gating");
 const { apiFetchOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const appBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL, "APP_BASE_URL"));
 const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
@@ -76,7 +77,7 @@ test("2fa enrollment: with its own second factor enforced EspoCRM sends a regula
     expect(created.status(), "the administrator must create the regular probe account").toBe(200);
     probeId = (await created.json()).id;
 
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${appBaseUrl}/`);
     const passwordField = page.locator("#field-password");
     await expect(passwordField, "EspoCRM must render its own sign-in form").toBeEditable({ timeout: resolveTimeout(60_000) });

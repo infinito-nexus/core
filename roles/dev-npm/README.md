@@ -25,5 +25,5 @@ vars:
 
 ## License
 
-Infinito.Nexus Community License (Non-Commercial)
+Business Source License 1.1
 [https://s.infinito.nexus/license](https://s.infinito.nexus/license)

@@ -1,0 +1,58 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-gitea/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-gitea/README.md
+  - purpose: operation
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: days_30
+    recipients: []
+    evidence: roles/web-app-gitea/README.md
+storage:
+  - name: i_like_gitea
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://docs.gitea.com/administration/config-cheat-sheet
+  - name: _csrf
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-gitea/README.md
+  - name: gitea_incredible
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://docs.gitea.com/administration/config-cheat-sheet
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "footer.page-footer"
+  reason: "Selector read in https://raw.githubusercontent.com/go-gitea/gitea/main/templates/base/footer_content.tmpl"

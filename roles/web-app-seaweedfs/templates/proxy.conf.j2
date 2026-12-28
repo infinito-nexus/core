@@ -5,11 +5,11 @@ server
   server_name {{ domain }};
   {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
   {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
+  {% include 'roles/sys-front-inj-all/templates/server.conf.j2'%}
+  {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
 
   {% if lookup('sso', application_id, 'is_proxy_gated') %}
     {% include 'roles/web-app-keycloak/templates/sso_proxy/endpoint.conf.j2'%}
-    {% include 'roles/sys-front-inj-all/templates/server.conf.j2'%}
-    {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
 
     {% set sso_proxy_enabled = true %}
     {% set location = "/" %}
@@ -22,10 +22,11 @@ server
     {% include 'roles/web-svc-seaweedfs/templates/nginx/locations.conf.j2' %}
 
   {% else %}
-    {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
-
     location /
     {
+      {% include 'roles/sys-svc-proxy/templates/headers/content_security_policy.conf.j2' %}
+      {% include 'roles/sys-front-inj-all/templates/location.lua.j2'%}
+
       return 403;
     }
   {% endif %}

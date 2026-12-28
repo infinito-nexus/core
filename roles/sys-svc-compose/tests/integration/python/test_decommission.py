@@ -211,6 +211,7 @@ class _Sandbox:
             "BIN_COMPOSE": str(self.fake_compose),
             "CLEANUP": True,
             "DEPLOYMENT_MODE": "compose",
+            "DEPLOY_RUNS_CLI_TESTS": True,
             "IS_COMPOSE_MODE": True,
             "APPLICATIONS_WHITELIST": [],
             "CURRENT_PLAY_APPLICATIONS": {"web-app-closure": {}},

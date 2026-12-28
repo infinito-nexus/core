@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { apiFetchOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -14,7 +15,7 @@ test.use({ ignoreHTTPSErrors: true });
 
 test("guest: with SSO on the administration login offers the Keycloak entry and no disabled method", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${base}/admin#/login`, { waitUntil: "domcontentloaded" });
 
   await expect(

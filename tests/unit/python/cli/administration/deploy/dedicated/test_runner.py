@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.metadata
 import io
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from cli.administration.deploy.dedicated import runner
+from cli.administration.deploy.dedicated.log import default_log_path
 from cli.administration.inventory.provision.services.disabler import (
     ServicesDisabledConflictError,
 )
@@ -27,6 +29,13 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        log_path = unittest.mock.patch.dict(
+            "os.environ", {"ANSIBLE_LOG_PATH": str(Path(held.name) / "deploy.log")}
+        )
+        log_path.start()
+        self.addCleanup(log_path.stop)
 
     def _fake_run_side_effect(
         self,
@@ -234,6 +243,42 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
         cmd_str = " ".join(last_cmd)
         self.assertIn("APPLICATIONS_WHITELIST=web-app-foo", cmd_str)
         self.assertIn("APPLICATIONS_WHITELIST=override-app", cmd_str)
+
+    @unittest.mock.patch("subprocess.run")
+    def test_ansible_starts_with_a_log_of_this_account_alone(self, mock_run):
+        logs: list[tuple[str, int]] = []
+
+        def _record(cmd, *args, **kwargs):
+            log = Path(os.environ["ANSIBLE_LOG_PATH"])
+            logs.append((str(log), log.stat().st_mode & 0o777))
+            return subprocess.CompletedProcess(cmd, 4)
+
+        mock_run.side_effect = _record
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            unittest.mock.patch("tempfile.tempdir", folder),
+            unittest.mock.patch.dict("os.environ", {"ANSIBLE_LOG_PATH": ""}),
+            unittest.mock.patch(
+                "cli.administration.deploy.dedicated.runner.assert_services_disabled_inventory_consistency_from_env"
+            ),
+            self.assertRaises(SystemExit),
+        ):
+            expected = default_log_path()
+            runner.run_ansible_playbook(
+                repo_root="/repo",
+                playbook_path="/repo/playbook.yml",
+                inventory_validator_path="/repo/validate.py",
+                inventory="/etc/inventories/github-ci/devices.yml",
+                modes={"CLEANUP": False, "VALIDATE": False, "DEBUG": False},
+                limit=None,
+                allowed_applications=None,
+                password_file=None,
+                verbose=0,
+                skip_build=True,
+                diff=False,
+                ansible_args=None,
+            )
+        self.assertEqual(logs[-1], (expected, 0o600))
 
     @unittest.mock.patch("subprocess.run")
     def test_run_ansible_playbook_failure_exits_with_code_and_skips_phases(

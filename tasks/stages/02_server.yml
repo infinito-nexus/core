@@ -85,7 +85,7 @@
 - name: ▶️ Run E2E Playwright tests
   include_role:
     name: "test-e2e-playwright"
-  when: RUNTIME in ['dev', 'act', 'github']
+  when: RUNTIME in ['dev', 'act', 'github'] and DEPLOY_RUNS_BROWSER_TESTS | bool
 
 - name: "✅ Fail on every Redis consumer that still presents a retired password"
   ansible.builtin.include_role:

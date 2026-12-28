@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -82,7 +83,7 @@ test("discourse-jitsi: the Jitsi plugin is installed and embeds the distinct mee
   const discourseHost = new URL(discourseBaseUrl).host;
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -119,6 +120,6 @@ test("discourse-jitsi: the Jitsi plugin is installed and embeds the distinct mee
       "jitsi_domain must be the Jitsi partner host, NOT Discourse itself — otherwise the iframe loads the forum into itself instead of a meeting",
     ).not.toBe(discourseHost.toLowerCase());
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

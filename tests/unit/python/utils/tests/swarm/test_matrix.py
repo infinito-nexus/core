@@ -1,6 +1,7 @@
 # covers: ansible.cfg default.env inventories/development/swarm.yml meta/distros.yml
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import os
@@ -15,6 +16,7 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml_any
 from utils.tests.swarm import deploy as swarm_deploy
 from utils.tests.swarm import matrix as swarm_matrix
+from utils.tests.swarm import mesh as swarm_mesh
 
 DEPLOY_IMAGE_TAG = "cli.administration.deploy.development.deploy.run.deploy_image_tag"
 TOPOLOGY = {
@@ -70,6 +72,62 @@ class TestSwarmDeployCommands(unittest.TestCase):
             first, second = run.call_args_list
             self.assertIn("target-reset", first.args[0])
             self.assertIn("cli.administration.deploy.swarm", second.kwargs["cmd"])
+
+    @unittest.mock.patch.dict(
+        os.environ,
+        {**TOPOLOGY, "INFINITO_IMAGE": "ghcr.io/infinito-nexus/core/arch:ci-0"},
+    )
+    @unittest.mock.patch(DEPLOY_IMAGE_TAG, return_value="ci-0")
+    @unittest.mock.patch.object(swarm_deploy, "run_step", return_value=0)
+    def test_only_the_upgrade_of_an_older_release_drops_its_vhosts(self, run, _tag):
+        for migration_upgrade in (False, True):
+            swarm_deploy.deploy_round(
+                app_id="web-app-taiga",
+                inv_dir="/tmp/inv-0",
+                extras_path="/tmp/extras.yml",
+                round_index=0,
+                total=1,
+                migration_upgrade=migration_upgrade,
+            )
+            with self.subTest(migration_upgrade=migration_upgrade):
+                cmd = run.call_args.kwargs["cmd"]
+                self.assertIn("--skip-cleanup", cmd)
+                self.assertEqual("CLN_DOMAINS_ENABLED=true" in cmd, migration_upgrade)
+
+    @unittest.mock.patch.dict(
+        os.environ,
+        {**TOPOLOGY, "INFINITO_IMAGE": "ghcr.io/infinito-nexus/core/arch:ci-0"},
+    )
+    @unittest.mock.patch(DEPLOY_IMAGE_TAG, return_value="ci-0")
+    @unittest.mock.patch.object(swarm_deploy, "run_step", return_value=0)
+    def test_an_untested_deploy_runs_only_the_suites_that_span_both(self, run, _tag):
+        for spanning, browser in (
+            ([], "DEPLOY_RUNS_BROWSER_TESTS=false"),
+            (
+                ["web-app-a", "web-app-b"],
+                "test_e2e_playwright_only_roles=web-app-a,web-app-b",
+            ),
+        ):
+            with (
+                self.subTest(spanning=spanning),
+                unittest.mock.patch.object(
+                    swarm_deploy, "spanning_roles", return_value=spanning
+                ),
+            ):
+                swarm_deploy.deploy_round(
+                    app_id="web-app-a",
+                    inv_dir="/tmp/inv-0",
+                    extras_path="/tmp/extras.yml",
+                    round_index=0,
+                    total=1,
+                    tests=swarm_deploy.untested(["web-app-a"]),
+                )
+                cmd = run.call_args.kwargs["cmd"]
+                self.assertIn("DEPLOY_RUNS_CLI_TESTS=false", cmd)
+                self.assertIn(browser, cmd)
+                self.assertEqual(
+                    "DEPLOY_RUNS_WORKSPACE_SPECS=false" in cmd, bool(spanning)
+                )
 
     @unittest.mock.patch.dict(os.environ, TOPOLOGY)
     @unittest.mock.patch.object(swarm_deploy, "run_step", return_value=3)
@@ -219,7 +277,7 @@ class TestSwarmDeployImage(unittest.TestCase):
 
 
 class TestSwarmProvisionPayload(unittest.TestCase):
-    @unittest.mock.patch.object(swarm_matrix, "_run", return_value=0)
+    @unittest.mock.patch.object(swarm_matrix, "run_step", return_value=0)
     def test_the_vars_payload_keeps_its_declared_key_order(self, run):
         canonical = {"web": "multi.example", "provider": "provider.multi.example"}
         swarm_matrix._provision(
@@ -235,6 +293,157 @@ class TestSwarmProvisionPayload(unittest.TestCase):
             list(payload["applications"]["web-app-multi"]["domains"]["canonical"]),
             ["web", "provider"],
         )
+
+
+MATRIX_STEPS = (
+    "_carry",
+    "_provision",
+    "_force_shared_db",
+    "_extend_inventory",
+    "_write_extras",
+    "bootstrap_mesh",
+    "lab_sudo_without_prompt",
+    "_reset_credentials",
+    "converge_mesh",
+    "mesh_controller",
+    "switch_to_mesh_transport",
+    "deploy_round",
+    "deploy_proxmox_host",
+    "_converge_and_verify",
+    "_verify_recovered_marker",
+)
+MATRIX_DATA = {
+    "mesh_enabled": True,
+    "deploy_inventory_overrides": {},
+    "ensure_swarm_keypairs": {},
+    "layout_applications": {},
+    "lab_port_overrides": {},
+    "upgrade_applications": {},
+    "host_storage_constrained": False,
+    "variant_scope": [],
+    "_drill_is_coming": False,
+}
+INVENTORY_MODULE = "cli.administration.deploy.development.inventory"
+
+
+class TestMeshKeysPerPass(unittest.TestCase):
+    def _mesh_commands(self, *argv: str) -> list[list[str]]:
+        mesh_run = unittest.mock.Mock(return_value=0)
+        plan = [(0, "/inv-0", {"web-app-docs": 0}, ("web-app-docs",), ())]
+        with contextlib.ExitStack() as stack:
+            enter = stack.enter_context
+            enter(unittest.mock.patch.dict(os.environ, {"MGR_IP": "a", "NFS_IP": "b"}))
+            self.steps = {
+                name: enter(
+                    unittest.mock.patch.object(swarm_matrix, name, return_value=0)
+                )
+                for name in MATRIX_STEPS
+            }
+            for name, value in MATRIX_DATA.items():
+                enter(
+                    unittest.mock.patch.object(swarm_matrix, name, return_value=value)
+                )
+            enter(
+                unittest.mock.patch.object(
+                    swarm_matrix, "with_extra_vars", side_effect=lambda value: value
+                )
+            )
+            enter(unittest.mock.patch.object(swarm_mesh, "run_step", mesh_run))
+            enter(
+                unittest.mock.patch.object(
+                    swarm_mesh, "mesh_enabled", return_value=True
+                )
+            )
+            enter(
+                unittest.mock.patch.object(
+                    swarm_mesh, "transport_mesh", return_value="swarm"
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    f"{INVENTORY_MODULE}.plan_dev_inventory_matrix", return_value=plan
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    f"{INVENTORY_MODULE}._resolve_variant_payloads", return_value={}
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    f"{INVENTORY_MODULE}._bake_overrides", return_value={}
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    "cli.administration.deploy.development.variant_select.apply_variant_filter",
+                    side_effect=lambda plan, _args: plan,
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    "utils.tests.swarm.backup_repos.backup_provider_ips",
+                    return_value=[],
+                )
+            )
+            enter(
+                unittest.mock.patch(
+                    "utils.tests.swarm.write.extras.backup_applications_overrides",
+                    return_value={},
+                )
+            )
+            self.assertEqual(swarm_matrix.main(["--id", "web-app-docs", *argv]), 0)
+        return [call.args[0] for call in mesh_run.call_args_list]
+
+    def test_the_upgrade_pass_keeps_the_carried_mesh_keys(self):
+        commands = self._mesh_commands("--migration-upgrade")
+        self.assertTrue(commands)
+        self.assertFalse(any("--rotate" in command for command in commands))
+
+    def test_negative_control_a_fresh_round_rotates_the_mesh_keys(self):
+        commands = self._mesh_commands()
+        self.assertEqual(sum("--rotate" in command for command in commands), 1)
+
+    def _deploys(self, *argv: str) -> list[tuple[bool, tuple[str, ...]]]:
+        """
+        Args:
+            argv: extra arguments of the matrix.
+
+        Returns:
+            Per deploy of the round whether it is the update pass and the
+            extra vars that narrow its tests.
+        """
+        with unittest.mock.patch.object(
+            swarm_matrix, "untested", return_value=("NARROWED=true",)
+        ):
+            self._mesh_commands(*argv)
+        return [
+            (call.kwargs.get("update_pass", False), call.kwargs.get("tests", ()))
+            for call in self.steps["deploy_round"].call_args_list
+        ]
+
+    def test_the_two_jobs_of_a_round_hold_every_tested_deploy_once(self):
+        narrowed = ("NARROWED=true",)
+        for upgrade in ((), ("--migration-upgrade",)):
+            with self.subTest(upgrade=upgrade):
+                whole = self._deploys(*upgrade)
+                first = self._deploys(*upgrade, "--part", "first")
+                second = self._deploys(*upgrade, "--part", "second")
+                self.assertEqual(whole, [(False, ()), (True, ())])
+                self.assertEqual(first, [(False, ())])
+                self.assertEqual(second, [(False, narrowed), (True, ())])
+                self.assertEqual(
+                    [deploy for deploy in first + second if deploy[1] != narrowed],
+                    whole,
+                )
+
+    def test_only_a_job_with_the_update_pass_looks_for_the_recovered_marker(self):
+        for part, runs in (("", 1), ("first", 0), ("second", 1)):
+            with self.subTest(part=part):
+                self._deploys("--part", part)
+                self.assertEqual(
+                    self.steps["_verify_recovered_marker"].call_count, runs
+                )
 
 
 if __name__ == "__main__":

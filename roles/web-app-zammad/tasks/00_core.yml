@@ -24,7 +24,8 @@
     role_templates:
       - src: "auto_wizard.json.j2"
         dest: "{{ ZAMMAD_AUTO_WIZARD_HOST_PATH }}"
-        mode: "0644"
+        group: "{{ ZAMMAD_GID }}"
+        mode: "0640"
       - src: "zz/omniauth_allow_get.rb.j2"
         dest: "{{ ZAMMAD_OMNIAUTH_INIT_HOST_PATH }}"
         mode: "0644"

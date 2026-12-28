@@ -1,16 +1,20 @@
 from __future__ import annotations
 
+import functools
 import json
 import unittest
+import unittest.mock as mock
 from typing import TYPE_CHECKING
 
 from ansible.parsing.dataloader import DataLoader
+from ansible.plugins.loader import lookup_loader
+from ansible.plugins.lookup import LookupBase
 from ansible.template import Templar
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.applications.converge import values
-from utils.roles.mapping import ROLE_FILE_META_FORMS
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
 
@@ -90,6 +94,7 @@ def _application(registration: bool, native: bool, sso: bool = True) -> dict:
                         "sso": {"enabled": sso},
                     }
                 },
+                "signup": {"open": registration},
                 "base_url": {
                     "parameters": ["web.base.url"],
                     "value": "https://odoo.example",
@@ -111,6 +116,75 @@ def _application(registration: bool, native: bool, sso: bool = True) -> dict:
             },
         },
     }
+
+
+class _Config(LookupBase):
+    def __init__(self, answer):
+        super().__init__()
+        self._answer = answer
+
+    def run(self, terms, variables=None, **kwargs):
+        return [self._answer(*terms)]
+
+
+def _signup_scope(registration: bool, ldap: bool, ldap_login: bool) -> str:
+    """The signup scope the role's own ``meta/services.yml`` and form yield.
+
+    Args:
+        registration: ``login.method.registration.enabled``.
+        ldap: ``services.ldap.enabled``.
+        ldap_login: ``login.method.ldap.enabled``.
+    """
+    flags = {
+        "services.ldap.enabled": ldap,
+        "services.odoo.login.method.ldap.enabled": ldap_login,
+        "services.odoo.login.method.registration.enabled": registration,
+        "services.odoo.login.method.native.enabled": True,
+    }
+    services = {"services": _tasks(ROLE / ROLE_FILE_META_SERVICES)}
+    templar = Templar(loader=DataLoader(), variables={})
+
+    def answer(application: str, path: str):
+        if application != "web-app-odoo":
+            raise AssertionError(f"read {application}, not web-app-odoo")
+        if path in flags:
+            return flags[path]
+        return templar.template(
+            functools.reduce(lambda node, key: node[key], path.split("."), services)
+        )
+
+    real_get = lookup_loader.get
+
+    def get(name, *args, **kwargs):
+        return _Config(answer) if name == "config" else real_get(name, *args, **kwargs)
+
+    application: dict = {}
+    with mock.patch.object(lookup_loader, "get", side_effect=get):
+        for field in _forms()["general"]["fields"].values():
+            *parents, leaf = field["source"].split(".")
+            node = application
+            for key in parents:
+                node = node.setdefault(key, {})
+            node[leaf] = answer("web-app-odoo", field["source"])
+    return values("general", _forms(), application, {})["auth_signup_uninvited"]
+
+
+class TestTheSignupScope(unittest.TestCase):
+    def test_the_directory_sign_in_keeps_the_signup_by_invitation(self) -> None:
+        for registration, ldap, ldap_login, expected in (
+            (True, True, True, "b2b"),
+            (False, True, True, "b2b"),
+            (True, True, False, "b2c"),
+            (True, False, True, "b2c"),
+            (True, False, False, "b2c"),
+            (False, False, False, "b2b"),
+        ):
+            with self.subTest(
+                registration=registration, ldap=ldap, ldap_login=ldap_login
+            ):
+                self.assertEqual(
+                    expected, _signup_scope(registration, ldap, ldap_login)
+                )
 
 
 class TestTheFormsMapTheLoginMethods(unittest.TestCase):

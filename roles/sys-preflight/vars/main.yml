@@ -1,2 +1,3 @@
 ---
 SYS_PREFLIGHT_CHECKS: "{{ lookup('config', 'sys-preflight', 'services.preflight.checks') }}"
+SYS_PREFLIGHT_PRUNE: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.prune') }}"

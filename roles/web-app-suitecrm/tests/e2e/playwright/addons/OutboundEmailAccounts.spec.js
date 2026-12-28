@@ -8,6 +8,7 @@ const {
   normalizeBaseUrl,
   performKeycloakLoginForm,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -29,7 +30,7 @@ test("addon OutboundEmailAccounts: SuiteCRM's mailer points at the deployed Mail
   expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await gotoOnion(page, `${appBaseUrl}/`, { waitUntil: "domcontentloaded" });
   await performKeycloakLoginForm(page, adminUsername, adminPassword);

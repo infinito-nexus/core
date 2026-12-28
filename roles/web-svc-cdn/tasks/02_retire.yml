@@ -1,0 +1,27 @@
+---
+- name: "🔍 Look for the build stack a deploy with the internal flavor left behind"
+  ansible.builtin.stat:
+    path: "{{ CDN_INSTANCE }}"
+  register: cdn_left_over
+
+- name: "🧹 Take the left over build stack down and keep the served files"
+  when: cdn_left_over.stat.exists
+  block:
+    - name: "🛑 Stop the left over build stack (compose)"
+      ansible.builtin.command:
+        argv: ["{{ BIN_COMPOSE }}", --chdir, "{{ CDN_INSTANCE }}", down, --remove-orphans]
+        removes: "{{ lookup('container', 'web-svc-cdn', 'files.compose') }}"
+      timeout: "{{ lookup('timeout', 600) | int }}"
+      when: IS_COMPOSE_MODE | bool
+
+    - name: "🛑 Remove the left over build stack (swarm)"
+      ansible.builtin.command:
+        argv: [container, stack, rm, "{{ 'web-svc-cdn' | entity_name }}"]
+      timeout: "{{ lookup('timeout', 600) | int }}"
+      changed_when: true
+      when: IS_SWARM_MODE | bool
+
+    - name: "🗑️ Remove the folder of the left over build stack"
+      ansible.builtin.file:
+        path: "{{ CDN_INSTANCE }}"
+        state: absent
