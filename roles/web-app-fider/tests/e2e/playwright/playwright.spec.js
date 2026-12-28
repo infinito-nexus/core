@@ -9,6 +9,7 @@ require("./test-seaweedfs");
 require("./test-mcp-guest").register();
 require("./test-design").register();
 require("./test-login-methods").register();
+require("./test-legal-entry").register();
 
 test.use({
   ignoreHTTPSErrors: true

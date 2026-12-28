@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -67,7 +68,7 @@ test("administrator: discourse-ldap-auth plugin binds Discourse to the distinct 
   const discourseHost = new URL(discourseBaseUrl).host;
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -144,6 +145,6 @@ test("administrator: discourse-ldap-auth plugin binds Discourse to the distinct 
       "ldap_user_filter must be set so login attempts resolve users against the LDAP partner",
     ).toBeGreaterThan(0);
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

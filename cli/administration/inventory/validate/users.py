@@ -7,6 +7,7 @@ import sys
 from cli.administration.inventory.user_renames import (
     MIGRATION_COMMAND,
     RENAMED_USER_KEYS,
+    RETIRED_USER_KEYS,
 )
 
 
@@ -18,6 +19,12 @@ def compare_user_keys(users, user_defaults, source) -> list[str]:
                 f"{source}: user key '{user}' was renamed to "
                 f"'{RENAMED_USER_KEYS[user]}'; run `{MIGRATION_COMMAND}` to move "
                 "its pinned values before deploying"
+            )
+            continue
+        if user in RETIRED_USER_KEYS:
+            errs.append(
+                f"{source}: no role uses the user key '{user}' any more; run "
+                f"`{MIGRATION_COMMAND}` to remove it before deploying"
             )
             continue
         if user not in user_defaults:

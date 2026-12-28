@@ -12,13 +12,20 @@ from ansible.plugins.loader import filter_loader, lookup_loader
 from ansible.plugins.lookup import LookupBase
 from ansible.template import Templar, trust_as_template
 
-from utils.cache.files import PROJECT_ROOT
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.cache.files import PROJECT_ROOT, read_text
+from utils.cache.yaml import load_yaml_str
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 from .files._semaphore_fake import load_workspace
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-semaphore"
 VARS = ROLE / ROLE_FILE_VARS_MAIN
+SERVICES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_SERVICES)))
+CONFIG = {
+    "services.semaphore.workspaces.core_floor": SERVICES["semaphore"]["workspaces"][
+        "core_floor"
+    ]
+}
 FILTERS = ROLE / "filter_plugins" / "semaphore_workspace.py"
 filter_loader.add_directory(str(FILTERS.parent))
 CHANGELOG = (
@@ -97,7 +104,7 @@ def resolve(runtime, floor, planted, controller=CHANGELOG, names=NAMES):
     trusted = {name: trust_as_template(value) for name, value in planted.items()}
     templar = Templar(loader=DataLoader(), variables={**declared, **facts, **trusted})
     stubs = {
-        "config": _Stub(lambda *_terms: True),
+        "config": _Stub(lambda _role, path, *_default: CONFIG.get(path, True)),
         "file": _Stub(lambda _path: controller),
         "path_absolute": _Stub(lambda path: path),
         "version": _Stub(lambda: OWN_VERSION),
@@ -197,6 +204,20 @@ class TestWorkspaceCorePicks(unittest.TestCase):
         picked = spec_releases("17.0.0", planted, NEWER_CONTROLLER)
         self.assertIn("17.3.0", picked)
         self.assertNotEqual(picked, accepted("17.0.0"))
+
+    def test_production_opens_a_workspace_with_the_first_release_that_ships_it(self):
+        module = load_workspace()
+        name = "SEMAPHORE_WORKSPACE_CORE_FLOOR"
+        floor = resolve("host", "", {}, names=(name,))[name]
+        older = "0.0.1"
+        released = [floor, older]
+        for asked in ("latest", floor):
+            with self.subTest(asked=asked):
+                self.assertEqual(
+                    module.core_version(asked, released, floor, "", ""), (floor, "")
+                )
+        with self.assertRaises(module.RefusalError):
+            module.core_version(older, released, floor, "", "")
 
     def test_an_empty_changelog_fails_loudly(self):
         spec = spec_from_file_location("semaphore_workspace_filters", str(FILTERS))

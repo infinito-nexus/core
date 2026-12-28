@@ -8,6 +8,7 @@ const {
   normalizeBaseUrl,
   runAdminFlow,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -23,7 +24,7 @@ test("OpenIDConnect: wiki login hands off to the Keycloak OIDC authorize endpoin
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   // Drive MediaWiki's PluggableAuth login entry directly. With OpenIDConnect
   // loaded and its provider wired to Keycloak (oidc.php -> $wgPluggableAuth_Config
@@ -83,7 +84,7 @@ test("OpenIDConnect: wiki login hands off to the Keycloak OIDC authorize endpoin
   // Full coupling: complete the OIDC round-trip through Keycloak and assert we
   // land on an authenticated MediaWiki surface (personal/logout tools that only
   // render once OpenIDConnect has authenticated the user).
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await runAdminFlow(page, {
     adminInteraction: async (interactivePage) => {
       const wikiSurface = interactivePage

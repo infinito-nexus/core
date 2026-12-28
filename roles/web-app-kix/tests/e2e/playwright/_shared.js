@@ -11,6 +11,7 @@ const {
   gotoOnion,
   withLdapGroupMember,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const keycloakAdmin = require("./personas/utils/keycloak");
 
@@ -146,7 +147,7 @@ async function runKixLogout(page) {
 
   await gotoOnion(page, logoutUrl, { waitUntil: "commit" }).catch(() => {});
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/`, { waitUntil: "domcontentloaded" });
   await expect
     .poll(() => page.url(), {
@@ -376,7 +377,7 @@ async function beforeEach({ page }) {
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
   expect(oidcIssuerUrl,   "OIDC_ISSUER_URL must be set").toBeTruthy();
   expect(logoutUrl,       "LOGOUT_URL must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 module.exports = {

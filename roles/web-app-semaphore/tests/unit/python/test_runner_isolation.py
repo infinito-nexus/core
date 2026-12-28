@@ -372,6 +372,8 @@ def render_compose(
         else [],
         SEMAPHORE_EGRESS_SERVICE=variables["SEMAPHORE_EGRESS_SERVICE"],
         SEMAPHORE_EGRESS_NAME="semaphore-egress",
+        SEMAPHORE_EGRESS_BUILD_DIR="/opt/compose/semaphore/egress",
+        SEMAPHORE_EGRESS_BUILD_ARGS={},
         SEMAPHORE_SANDBOX_ENTRYPOINT=variables["SEMAPHORE_SANDBOX_ENTRYPOINT"],
         **extra,
     )
@@ -866,8 +868,8 @@ class TestRunnerIsolation(unittest.TestCase):
             },
         }
         proxy = [
-            {"host": "openbao.example.onion", "port": 80, "connect": False},
-            {"host": relay, "port": 587, "connect": True},
+            {"host": "openbao.example.onion", "port": 80, "mode": "http"},
+            {"host": relay, "port": 587, "mode": "tunnel"},
         ]
         return render_compose(
             self.compose,

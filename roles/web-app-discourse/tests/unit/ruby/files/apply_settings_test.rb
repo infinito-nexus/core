@@ -58,13 +58,16 @@ class DiscourseApplySettingsLoginMethodsTest < Minitest::Test
   # @param enforcement [String] DISCOURSE_ENFORCE_SECOND_FACTOR
   # @param switches [Hash{String=>Boolean}] login method switches by site setting
   # @param script [String] path of the console script to run
+  # @param legal [Hash{String=>Hash}] DISCOURSE_LEGAL_SETTINGS, site setting mapped to its path and whether the proxy answers it
+  # @param site_settings [Hash] DISCOURSE_SITE_SETTINGS, the settings of the inventory
   # @return [Array(Hash, String, Process::Status)] site settings after the run, stderr and status
-  def apply(stored:, enforcement:, switches:, script: SCRIPT)
+  def apply(stored:, enforcement:, switches:, script: SCRIPT, legal: {}, site_settings: {})
     environment = {
       "STORED" => stored.to_json,
       "DISCOURSE_FORCE_HTTPS" => "true",
       "DISCOURSE_ENFORCE_SECOND_FACTOR" => enforcement,
-      "DISCOURSE_SITE_SETTINGS" => "{}",
+      "DISCOURSE_SITE_SETTINGS" => site_settings.to_json,
+      "DISCOURSE_LEGAL_SETTINGS" => legal.to_json,
       "DISCOURSE_OIDC_ENABLED" => "false",
     }
     switches.each { |setting, enabled| environment[SWITCHES.fetch(setting)] = enabled.to_s }
@@ -116,5 +119,33 @@ class DiscourseApplySettingsLoginMethodsTest < Minitest::Test
       refute_predicate status, :success?
       assert_includes stderr, "local_login_cannot_be_disabled_if_second_factor_enforced"
     end
+  end
+
+  # @param stored [String] tos_url before the run
+  # @param served [Boolean] whether the proxy answers the path with a generated page
+  # @param site_settings [Hash] settings of the inventory
+  # @return [String] tos_url after the run
+  def terms_after(stored:, served:, site_settings: {})
+    settings, stderr, status = apply(
+      stored: UNENFORCED_SSO.merge("tos_url" => stored),
+      enforcement: "no",
+      switches: all_switches(false),
+      legal: { "tos_url" => { "path" => "/tos", "served" => served } },
+      site_settings: site_settings,
+    )
+    assert_predicate status, :success?, stderr
+    settings.fetch("tos_url")
+  end
+
+  def test_the_legal_address_follows_the_generated_page
+    own = "https://example.org/terms"
+    assert_equal "/tos", terms_after(stored: "", served: true)
+    assert_equal "", terms_after(stored: "/tos", served: false)
+    assert_equal own, terms_after(stored: own, served: false)
+  end
+
+  def test_the_inventory_keeps_the_last_word_on_the_legal_address
+    own = "https://example.org/terms"
+    assert_equal own, terms_after(stored: "", served: true, site_settings: { "tos_url" => own })
   end
 end

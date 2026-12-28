@@ -156,6 +156,7 @@ LISTMONK_RBAC_ROLES:
       - media:get
       - bounces:get
 LISTMONK_RBAC_ADMIN_ROLE: administrator
+LISTMONK_RBAC_DISABLED_ROLE: no-access
 
 LISTMONK_DESIGN: "{{ lookup('design', application_id) }}"
 LISTMONK_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"

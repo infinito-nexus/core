@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, gotoOnion, isOnionUrl } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 
 const env = {
@@ -19,6 +20,7 @@ const env = {
   pixelfedBaseUrl: normalizeBaseUrl(decodeDotenvQuotedValue(process.env.PIXELFED_BASE_URL || "")),
   linkedinFakeUrl: normalizeBaseUrl(decodeDotenvQuotedValue(process.env.LINKEDIN_FAKE_URL || "")),
   organisationWorkspace: decodeDotenvQuotedValue(process.env.ORGANISATION_WORKSPACE),
+  crossposterPollSeconds: Number(process.env.CROSSPOSTER_POLL_SECONDS),
   oidcEnabled: isServiceEnabled("sso"),
 };
 
@@ -520,7 +522,7 @@ async function beforeEach({ page }) {
   await page.setViewportSize({ width: 1440, height: 1100 });
   expect(env.appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(env.canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 module.exports = {

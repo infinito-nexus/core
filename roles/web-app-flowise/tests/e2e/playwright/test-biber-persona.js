@@ -11,6 +11,7 @@ const {
   requireDotenvValue,
   safeIsEnabled,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(requireDotenvValue(process.env.FLOWISE_BASE_URL, "FLOWISE_BASE_URL"));
 const SIGN_IN_SUBMIT = "form button[type='submit']";
@@ -96,7 +97,7 @@ async function withUserInMcpGroup(browser, username, body) {
  *   oidcIssuerUrl: Keycloak issuer the gate redirects to.
  */
 async function reachKeycloak(page, oidcIssuerUrl) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${baseUrl}/`);
   await expect
     .poll(() => page.url(), {

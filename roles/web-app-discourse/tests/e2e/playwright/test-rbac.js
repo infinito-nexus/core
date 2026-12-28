@@ -14,6 +14,7 @@ const {
   requireDotenvValue,
   withLdapAttributes,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const { signInAs } = require("./sign-in");
@@ -147,7 +148,7 @@ async function withSignedIn(browser, username, password, body) {
     await signInAs(page, username, password);
     return await body(page);
   } finally {
-    await context.clearCookies().catch(() => {});
+    await forgetSessions(context).catch(() => {});
     await context.close().catch(() => {});
   }
 }
@@ -161,7 +162,7 @@ exports.register = function () {
       expect(user.admin, `expected ${env.adminUsername} to hold the Discourse admin flag`).toBe(true);
       expect(await adminPanelStatus(page), "expected the admin panel to open for the administrator").toBe(200);
     } finally {
-      await page.context().clearCookies().catch(() => {});
+      await forgetSessions(page.context()).catch(() => {});
     }
   });
 
@@ -189,7 +190,7 @@ exports.register = function () {
         "expected biber, who holds no role group, to carry no staff flag",
       ).not.toContain(env.biberUsername.toLowerCase());
     } finally {
-      await page.context().clearCookies().catch(() => {});
+      await forgetSessions(page.context()).catch(() => {});
     }
   });
 
@@ -203,7 +204,7 @@ exports.register = function () {
       expect(user.moderator, `expected ${env.biberUsername} to hold no Discourse moderator flag`).toBe(false);
       expect(await adminPanelStatus(page), "expected the admin panel to stay closed for biber").toBe(404);
     } finally {
-      await page.context().clearCookies().catch(() => {});
+      await forgetSessions(page.context()).catch(() => {});
     }
   });
 
@@ -367,7 +368,7 @@ exports.register = function () {
       await keycloakUpdateBiber(page.request, () => ({ ...previous, email: previous.email ?? "" })).catch((err) => {
         console.warn(`Restoring biber's Keycloak name and email failed: ${err}`);
       });
-      await page.context().clearCookies().catch(() => {});
+      await forgetSessions(page.context()).catch(() => {});
     }
   });
 };

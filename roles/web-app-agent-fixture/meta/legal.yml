@@ -1,0 +1,32 @@
+---
+processing: []
+storage:
+  - name: fixture_session
+    kind: cookie
+    purpose: preferences
+    category: preferences
+    lifetime: days_7
+    party: instance
+    evidence: roles/web-app-agent-fixture/files/app/config/nginx.conf
+external_hosts:
+  - host: fonts.googleapis.com
+    purpose: operation
+    country: US
+    evidence: roles/web-app-agent-fixture/files/app/html/index.html
+    safeguard: adequacy
+  - host: fonts.gstatic.com
+    purpose: operation
+    country: US
+    evidence: roles/web-app-agent-fixture/files/app/html/index.html
+    safeguard: adequacy
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: redirect
+  reason: The fixture serves its own imprint.html and privacy.html at fixed addresses.
+  paths:
+    imprint: /imprint.html
+    privacy: /privacy.html

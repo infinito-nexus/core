@@ -9,6 +9,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -24,7 +25,7 @@ test("oidc-authenticator: XWiki login is coupled to the Keycloak OIDC provider",
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const base = appBaseUrl.replace(/\/$/, "");
   const xwikiHost = new URL(base).hostname;

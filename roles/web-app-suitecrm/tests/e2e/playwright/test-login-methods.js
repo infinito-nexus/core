@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { decodeDotenvQuoted, gotoOnion, normalizeBaseUrl } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -12,7 +13,7 @@ const twoFactorEnabled = process.env.LOGIN_METHOD_2FA_ENABLED === "true";
 
 test("login methods: with sso on SuiteCRM hands a visitor to Keycloak without a local form", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/`, { waitUntil: "domcontentloaded" });
   await expect
     .poll(() => page.url(), {
@@ -26,7 +27,7 @@ test("login methods: with sso on SuiteCRM hands a visitor to Keycloak without a 
 test("break-glass: the local administrator signs in at /auth while sso is on and sees no 2FA enrollment", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
   test.setTimeout(resolveTimeout(180_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
   await gotoOnion(page, `${appBaseUrl}/auth`, { waitUntil: "domcontentloaded" });
@@ -61,5 +62,5 @@ test("break-glass: the local administrator signs in at /auth while sso is on and
       "login.method.2fa is off, so SuiteCRM's two-factor enrollment view must stay hidden",
     ).toHaveCount(0, { timeout: resolveTimeout(30_000) });
   }
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });

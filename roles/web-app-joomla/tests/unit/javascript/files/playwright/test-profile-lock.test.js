@@ -76,6 +76,7 @@ loadInternals(
       normalizeBaseUrl: () => SITE,
       requireDotenvValue: (value, name) => (name === "PROFILE_LOCK_I18N_JSON" ? LOCK_CATALOGUE : "{}"),
     },
+    "./personas/consent": { forgetSessions: async () => undefined },
     "./joomla-session": {
       signInToAdministrator: async () => undefined,
       signInToSite: async () => undefined,

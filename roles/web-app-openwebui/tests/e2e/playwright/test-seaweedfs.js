@@ -17,6 +17,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout, isOnionTarget } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { runSeaweedfsStorageCheck } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const shared = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -32,7 +33,7 @@ test("seaweedfs: an uploaded Open WebUI document is stored in the SeaweedFS buck
     action: async (appPage) => {
       const baseUrl = shared.env.openwebuiBaseUrl.replace(/\/$/, "");
 
-      await appPage.context().clearCookies();
+      await forgetSessions(appPage.context());
       await shared.signInViaDashboardOidc(
         appPage,
         shared.env.adminUsername,

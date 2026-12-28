@@ -177,6 +177,48 @@ class TestMirrorHostVars(unittest.TestCase):
             "rotated: false\nansible_host: 10.0.0.2\n",
         )
 
+    def test_a_meshed_worker_keeps_its_own_transport(self):
+        self.source.write_text(
+            "rotated: true\nansible_host: 10.100.0.1\nansible_user: administrator\n",
+            encoding="utf-8",
+        )
+        (self.host_vars_dir / "wrk-01.yml").write_text(
+            "rotated: false\nansible_host: 10.100.0.12\nansible_user: administrator\n",
+            encoding="utf-8",
+        )
+
+        _mirror_host_vars(self.host_vars_dir, self.source)
+
+        worker = load_document(self.host_vars_dir / "wrk-01.yml")
+        self.assertTrue(worker["rotated"])
+        self.assertEqual(worker["ansible_host"], "10.100.0.12")
+
+    def test_a_host_off_the_mesh_does_not_take_the_managers_transport(self):
+        self.source.write_text(
+            "rotated: true\nansible_host: 10.100.0.1\nansible_connection: ssh\n",
+            encoding="utf-8",
+        )
+
+        _mirror_host_vars(self.host_vars_dir, self.source)
+
+        nfs = load_document(self.host_vars_dir / "nfs-server.yml")
+        self.assertTrue(nfs["rotated"])
+        self.assertNotIn("ansible_host", nfs)
+        self.assertNotIn("ansible_connection", nfs)
+
+    def test_the_managers_mesh_key_does_not_reach_a_host_without_one(self):
+        self.source.write_text(
+            "applications:\n  svc-net-wireguard:\n    secrets:\n      credentials:\n"
+            "        mesh_private_key: manager-key\n",
+            encoding="utf-8",
+        )
+
+        _mirror_host_vars(self.host_vars_dir, self.source)
+
+        nfs = load_document(self.host_vars_dir / "nfs-server.yml")
+        secrets = nfs["applications"]["svc-net-wireguard"]["secrets"]
+        self.assertNotIn("mesh_private_key", secrets["credentials"])
+
     def test_a_backup_is_not_mirrored_over(self):
         backup = _backup(self.source)
         _mirror_host_vars(self.host_vars_dir, self.source)

@@ -29,7 +29,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from plugins.filter.mcp.authorization import BASIC_AUTHS
-from tests.utils.role_users import declared_universe
+from tests.utils.role.users import declared_universe
 from utils.annotations.suppress import is_suppressed_in_head
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any

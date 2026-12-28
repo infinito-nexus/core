@@ -13,6 +13,7 @@ const {
   withLdapAttributes,
   withLdapGroupMember,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { authenticatedContext, baseUrl, clickOdooSsoButton, loginMethods } = require("./_shared");
 
 const env = {
@@ -82,7 +83,7 @@ async function ownUser(page, uid, fields) {
 }
 
 async function ssoSignIn(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${baseUrl()}/web/login`);
   await clickOdooSsoButton(page);
   await awaitOnionHandoff(page, env.oidcIssuerUrl, async () => {
@@ -112,7 +113,7 @@ async function signOut(page) {
       .catch(() => {});
     await page.locator("#o_logout").first().click({ timeout: resolveTimeout(15_000) }).catch(() => {});
   }
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 async function withBiberIn(browser, groupPath, body) {
@@ -169,7 +170,7 @@ test.describe.serial("odoo RBAC and profile mapping", () => {
       .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "a user without a role must be sent back to the login page" })
       .toContain("oauth_error=");
     expect(await sessionUid(page), "a refused sign-in must not open an Odoo session").toBeFalsy();
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
   });
 
   test("biber: the user group grants the internal user and the profile claims are written", async ({ page, browser }) => {
@@ -301,7 +302,7 @@ test.describe.serial("odoo RBAC and profile mapping", () => {
       Boolean(body.error) || !(body.result && body.result.uid),
       `a directory user without a role must not authenticate: ${JSON.stringify(body.result || {})}`,
     ).toBe(true);
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
   });
 
   test("biber: LDAP sign-in with the user group maps the directory mail, phone and time zone", async ({ page }) => {
@@ -323,7 +324,7 @@ test.describe.serial("odoo RBAC and profile mapping", () => {
           expect((user.email || "").toLowerCase(), "the directory mail must land in the Odoo email field").toBe(env.biberEmail.toLowerCase());
           expect(user.phone, `the directory ${directory.phoneAttribute} must land in the Odoo phone field`).toBe("+49 40 1234567");
           expect(user.tz, "the directory time zone must land in the Odoo time zone").toBe("Europe/Vienna");
-          await page.context().clearCookies();
+          await forgetSessions(page.context());
         },
       ),
     );

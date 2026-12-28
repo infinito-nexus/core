@@ -107,6 +107,14 @@
     system_service_tpl_wanted_by: docker.service
     system_service_tpl_exec_start: "{{ system_service_script_exec }} {{ SHOWROOM_BRIDGE }}"
 
+- name: "🧩 Load the kernel module the address filters of the bridge need"
+  community.general.modprobe:
+    name: "{{ SHOWROOM_BRIDGE_FILTER_MODULE }}"
+    state: present
+    persistent: present
+  when: SHOWROOM_INSTANCES | length > 0
+  become: true
+
 - name: "🔍 Read the instances of every project"
   ansible.builtin.command: incus list --all-projects --format json
   register: svc_virt_showroom_list
@@ -129,7 +137,7 @@
   changed_when: true
   become: true
 
-- name: "🔍 Read the limits and the address of every server"
+- name: "🔍 Read the limits, the address and the address filters of every server"
   ansible.builtin.command:
     argv: >-
       {{ ['incus', 'config']
@@ -142,7 +150,7 @@
   changed_when: false
   become: true
 
-- name: "🔧 Reconcile the limits and the address of every server"
+- name: "🔧 Reconcile the limits, the address and the address filters of every server"
   ansible.builtin.command:
     argv: >-
       {{ ['incus', 'config']

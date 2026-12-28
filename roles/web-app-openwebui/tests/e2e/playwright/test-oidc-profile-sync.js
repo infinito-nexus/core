@@ -2,6 +2,7 @@ const { test, expect, request } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { keycloakAdminToken, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const RESTORE_DEADLINE_MS = 120_000;
 
@@ -105,7 +106,7 @@ exports.register = function (shared) {
             email: original.email,
             emailVerified: original.emailVerified,
           }));
-          await page.context().clearCookies();
+          await forgetSessions(page.context());
           await shared.signInViaDashboardOidc(page, biberUsername, biberPassword, "biber");
           await shared.expectSignInRequiredAfterLogout(page);
         })();

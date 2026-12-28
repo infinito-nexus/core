@@ -6,6 +6,7 @@
 const shared = require("./_shared");
 const { resolveTimeout } = require("./timeouts");
 const { expectHstsWhenTls, ownResponseHeaders, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { test, expect, skipUnlessServiceEnabled, runGuestFlow, runBiberFlow, runAdminFlow, env, penpotOidcLogin } = shared;
 
 test.use({ ignoreHTTPSErrors: true });
@@ -13,7 +14,7 @@ test.use({ ignoreHTTPSErrors: true });
 test.beforeEach(async ({ page }) => {
   expect(env.baseUrl, "PENPOT_BASE_URL must be set").toBeTruthy();
   expect(env.canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("baseline: Penpot responds on the canonical domain with TLS", async ({ page }) => {

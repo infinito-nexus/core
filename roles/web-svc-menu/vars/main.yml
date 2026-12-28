@@ -1,0 +1,15 @@
+---
+application_id: "web-svc-menu"
+
+MENU_CDN: "{{ lookup('cdn', application_id) }}"
+MENU_JS_DIR: "{{ MENU_CDN.role.release.js }}"
+MENU_CSS_DIR: "{{ MENU_CDN.role.release.css }}"
+MENU_FILE_PREFIX: "menu"
+MENU_BAR_SCRIPT_NAME: "bar.js"
+MENU_BAR_STYLE_NAME: "bar.css"
+MENU_NETWORK_ANCHOR: "web-svc-cdn"
+MENU_NETWORKS: "{{ lookup('domains')[MENU_NETWORK_ANCHOR] | network_instances }}"
+MENU_CATALOGUE: "{{ lookup('menu_catalogue') }}"
+MENU_CATEGORIES_FILE: "{{ lookup('path_absolute', 'roles', 'web-app-dashboard', 'vars', 'menu_categories.yml') }}"
+MENU_LOGO_URL: "{{ lookup('network_url', service_provider.platform.logo) }}"
+MENU_HOME_URL: "{{ lookup('landing_url', 'web-app-dashboard') if 'web-app-dashboard' in group_names else '' }}"

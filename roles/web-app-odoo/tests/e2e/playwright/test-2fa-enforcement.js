@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceDisabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const { baseUrl, nativeLoginToOdoo, submitAdminPassword, twoFactorEnforced } = require("./_shared");
@@ -11,7 +12,7 @@ const MAILED_CODE = 'form input[name="totp_token"]';
 test("2fa: with its own second factor enforced Odoo holds the administrator's password sign-in at the mailed code", async ({ page }) => {
   test.skip(!twoFactorEnforced, "LOGIN_METHOD_2FA_ENFORCED=false");
   test.setTimeout(resolveTimeout(180_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await submitAdminPassword(page, baseUrl());
   await expect(page, "the password must end on the second-factor step").toHaveURL(/\/web\/login\/totp/, {
@@ -30,7 +31,7 @@ test("2fa: with the enforcement off Odoo lets the administrator's password sign-
   skipUnlessServiceDisabled("sso");
   test.skip(twoFactorEnforced, "LOGIN_METHOD_2FA_ENFORCED=true");
   test.setTimeout(resolveTimeout(180_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await nativeLoginToOdoo(page, baseUrl(), page.locator(WEB_CLIENT).first());
   await expect(page, "without the enforcement the sign-in must leave the login pages").not.toHaveURL(/\/web\/login/);

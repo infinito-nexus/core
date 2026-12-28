@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { gotoOnion, inAppLogout, normalizeBaseUrl, requireDotenvValue, withLdapGroupMember } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { awaitSession, espoApi } = require("./_shared");
 
@@ -24,7 +25,7 @@ const userTeam = requireDotenvValue(process.env.ESPOCRM_TEAM_USER, "ESPOCRM_TEAM
  *   admission: why ldapUserLoginFilter admits the account, shown when no session appears.
  */
 async function signInThroughForm(page, username, password, admission) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/`);
 
   const passwordField = page.locator("#field-password");

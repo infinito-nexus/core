@@ -8,6 +8,7 @@ const {
   performKeycloakLoginForm,
   gotoOnion,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 // plg_system_keycloak is Joomla's native OIDC SSO plugin (in-role plugin,
 // configured purely via JOOMLA_OIDC_* env vars injected by templates/env.j2;
@@ -39,7 +40,7 @@ test("addon plg_system_keycloak: OIDC handshake couples Joomla to the configured
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
   expect(oidcIssuerUrl, "OIDC_ISSUER_URL must be set when OIDC is enabled").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
   const expectedJoomlaBaseUrl = joomlaBaseUrl.replace(/\/$/, "");

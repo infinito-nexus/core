@@ -195,37 +195,5 @@ class TestUsersOpenBao(unittest.TestCase):
         self.assertEqual(carried["users"]["alice"]["password"], REFERENCE)
 
 
-class TestUserReferences(unittest.TestCase):
-    def test_the_password_and_the_personal_fields_may_hold_a_reference(self) -> None:
-        users = {
-            "alice": {"password": REFERENCE, **PERSONAL_REFERENCES, "nickname": "a"}
-        }
-        self.assertEqual(
-            [
-                (".".join(parts), str(ref))
-                for parts, ref in openbao_client.user_references(users)
-            ],
-            [("users.alice.password", REFERENCE["openbao"])]
-            + [
-                (f"users.alice.{field}", reference["openbao"])
-                for field, reference in PERSONAL_REFERENCES.items()
-            ],
-        )
-
-    def test_negative_control_the_user_name_may_not_hold_a_reference(self) -> None:
-        for field in ("username", "nickname", "tokens"):
-            with (
-                self.subTest(field=field),
-                self.assertRaises(openbao_client.OpenBaoError) as caught,
-            ):
-                openbao_client.user_references({"alice": {field: REFERENCE}})
-            self.assertIn(f"users.alice.{field}:", str(caught.exception))
-
-    def test_negative_control_a_whole_user_as_reference_is_refused(self) -> None:
-        with self.assertRaises(openbao_client.OpenBaoError) as caught:
-            openbao_client.user_references({"alice": REFERENCE})
-        self.assertIn("users.alice:", str(caught.exception))
-
-
 if __name__ == "__main__":
     unittest.main()

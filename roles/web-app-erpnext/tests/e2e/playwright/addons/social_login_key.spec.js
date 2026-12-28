@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 const shared = require("../_shared");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -16,7 +17,7 @@ test("addon social_login_key: Frappe's login offers the deployed Keycloak and ha
   expect(erpnextBaseUrl, "ERPNEXT_BASE_URL must be set").toBeTruthy();
   expect(oidcIssuerUrl, "OIDC_ISSUER_URL must be set when SSO is on").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${erpnextBaseUrl}/login`);
 
   const oidcSignIn = page
