@@ -37,7 +37,7 @@ function trackPeerConnections(relayOnly) {
         const remote = pair && entries.get(pair.remoteCandidateId);
         if (local && remote) {
           pairs.push({
-            localType: local.candidateType,
+            localType: local.relayProtocol ? "relay" : local.candidateType,
             remoteType: remote.candidateType,
             remoteAddress: remote.address || remote.ip,
             remotePort: remote.port,
