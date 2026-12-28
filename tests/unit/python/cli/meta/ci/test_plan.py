@@ -10,6 +10,7 @@ from contextlib import redirect_stdout
 from cli.meta.ci import plan
 from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 from utils.github.variant import migration
+from utils.github.variant.parts import PARTS, part_glyph
 from utils.symbol_glossary import keycap, to_emoji
 
 
@@ -26,6 +27,7 @@ def _entry(
     instructions: str = "",
     baseline: str = "",
     dependencies: str = "",
+    part: str = "",
 ) -> dict:
     return {
         "apps": app,
@@ -46,6 +48,7 @@ def _entry(
         "filesystem": "zfs",
         "architecture": "arm64",
         "label": f"{to_emoji(mode)}{app} {variant}",
+        "part": part,
     }
 
 
@@ -177,6 +180,20 @@ class TestCells(unittest.TestCase):
         self.assertEqual(
             [row[column] for row in rows],
             [migration.migration_glyph(False), migration.migration_glyph(True)],
+        )
+
+    def test_the_two_jobs_of_a_row_report_their_own_chunk_and_glyph(self) -> None:
+        jobs = [
+            _entry("web-app-a", "0", "swarm", baseline="v9.1.0", part=part)
+            for part in PARTS
+        ]
+        rows = plan.cells(jobs, [[jobs[0]], [jobs[1]]])
+        batch = plan._COLUMNS.index("batch")
+        glyph = plan._COLUMNS.index("migration")
+        self.assertEqual([row[batch] for row in rows], [keycap(0), keycap(1)])
+        self.assertEqual(
+            [row[glyph] for row in rows],
+            [migration.migration_glyph(True) + part_glyph(part) for part in PARTS],
         )
 
     def test_an_upgrade_row_names_origin_and_destination_per_dependency(

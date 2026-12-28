@@ -6,6 +6,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from utils.github.variant.migration import MIGRATION_GLYPH_WORDS
+from utils.github.variant.parts import PART_GLYPH_WORDS
 from utils.github.variant.pools import (
     ARCHITECTURES,
     DISTROS,
@@ -50,6 +51,7 @@ LABEL_RE = re.compile(
     r"(?P<architecture>" + _alternation(ARCHITECTURES) + r")?️?"
     r"(?P<engine>" + _alternation(ENGINES) + r")?️?"
     r"(?P<migration>" + _alternation(tuple(MIGRATION_GLYPH_WORDS)) + r")?️?"
+    r"(?P<part>" + _alternation(tuple(PART_GLYPH_WORDS)) + r")?️?"
     r"[" + re.escape(_AXIS_GLYPHS) + r"️\s]*"
     r"(?P<name>.+?)"
     r"(?:" + re.escape(VARIANT_SEPARATOR) + r"(?P<variant>[0-9,]+))?"
@@ -74,6 +76,7 @@ class Label(NamedTuple):
     vpn: bool = False
     engine: str = ""
     migration: bool = False
+    part: str = ""
 
 
 def parse_label(name: str) -> Label | None:
@@ -99,7 +102,9 @@ def parse_label(name: str) -> Label | None:
         built from the title alone would otherwise replay a different
         combination than the one that failed. ``migration`` reads the
         upgrade glyph; the fresh glyph and a title without either read as
-        ``False``.
+        ``False``. ``part`` names which of the two jobs of one swarm row
+        the title belongs to (:mod:`utils.github.variant.parts`), empty for
+        a whole row.
     """
     match = LABEL_RE.match(name.strip())
     if match is None:
@@ -117,6 +122,7 @@ def parse_label(name: str) -> Label | None:
         match.group("vpn") is not None,
         to_word(match.group("engine") or ""),
         bool(migration) and MIGRATION_GLYPH_WORDS[to_word(migration)],
+        PART_GLYPH_WORDS.get(to_word(match.group("part") or ""), ""),
     )
 
 
@@ -130,6 +136,7 @@ def artifact_slug(
     architecture: str = "",
     vpn: bool = False,
     migration: bool = False,
+    part: str = "",
 ) -> str:
     """What identifies one deploy job's artifacts.
 
@@ -139,7 +146,8 @@ def artifact_slug(
     is an artifact conflict, not an overwrite. The distro and filesystem are
     in it for the same reason -- a selection may name one row on two distros
     (``role#0%debian role#0%fedora``), and those are two deploys of one mode,
-    variant and network mode.
+    variant and network mode. The part keeps the two jobs of one swarm
+    row apart (:mod:`utils.github.variant.parts`).
     """
     shards = (
         variant,
@@ -149,5 +157,6 @@ def artifact_slug(
         filesystem,
         architecture,
         "migration" if migration else "",
+        part,
     )
     return f"{mode}-{app}" + "".join(f"-{shard}" for shard in shards if shard)

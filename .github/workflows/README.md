@@ -359,6 +359,14 @@ glyph. A failed pass 1 fails the job with
 `Upgrade deploy failed (from <tag>)`, and both passes append their outcome to
 the job summary.
 
+A swarm row deploys the tree under test twice and tests after each deploy.
+A role lists the variants whose swarm row is too long for one job under `swarm.two_jobs` in its `meta/tests.yml`; such a row runs as two jobs on the same axes.
+🥇 behind the migration glyph marks the first job: the first deploy with all its tests.
+🥈 marks the second job: the first deploy without those tests, then the second deploy with all of them.
+On an upgrade row both jobs deploy the baseline release first.
+A role whose Playwright suite reads after the second deploy what it planted after the first sets `swarm.spans_deploys`, and its suite runs after both deploys of 🥈.
+The plan holds both jobs of a row or neither, and a selection token or a pasted title always brings both.
+
 `distros`, `filesystem` and `architectures` narrow the pools the other axes
 draw from. All three default to empty, which means the whole declared set. That
 is what a sweep wants, because the rows are spread over the pool rather than all

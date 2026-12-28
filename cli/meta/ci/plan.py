@@ -28,6 +28,9 @@ that already embeds this one -- empty when nothing does. A row with a 🔰 is
 redundant coverage: whatever it would prove, the row it points at proves first. 🐑 marks the other reason a row is cut: it
 shares its service set with an earlier role, which stands in for it.
 
+🥇 and 🥈 behind the upgrade glyph are the two jobs one long swarm row runs as
+(:mod:`utils.github.variant.parts`).
+
 A selected role outside the run's lifecycles has no row; a ``not deployed``
 line below the table names it with its stage (:mod:`cli.meta.ci.stages`).
 """
@@ -46,6 +49,7 @@ from utils.github.variant import (
     instructions,
     migration,
     network,
+    parts,
     pools,
     vpn,
 )
@@ -125,6 +129,7 @@ def _key(entry: dict[str, str]) -> tuple[str, ...]:
         entry["network"],
         entry["vpn"],
         entry["migration"],
+        entry["part"],
         entry["distro"],
         entry["filesystem"],
         entry["architecture"],
@@ -173,7 +178,8 @@ def cells(
                 to_emoji(entry["architecture"]),
                 to_emoji(entry["network"]),
                 to_emoji("vpn" if entry["vpn"] == "true" else "direct"),
-                migration.migration_glyph(entry["migration"] == "true"),
+                migration.migration_glyph(entry["migration"] == "true")
+                + parts.part_glyph(entry["part"]),
                 origin,
                 destination,
                 status,

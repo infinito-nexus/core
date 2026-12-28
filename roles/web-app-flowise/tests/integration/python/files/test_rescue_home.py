@@ -52,21 +52,22 @@ def _lookup(mode: str, name: str, _application_id: str, key: str) -> object:
 def _rescue_command(mode: str) -> list[str]:
     """
     Args:
-        mode: how the host deploys, ``compose`` or ``swarm``.
+        mode: how the host deploys, ``compose`` or ``swarm``, or ``node`` for one node of a swarm.
 
     Returns:
-        The command line the stage of the role runs on the host.
+        The command line the stage of the role runs there.
     """
     environment = Environment(
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False, default=False),
     )
-    environment.globals["lookup"] = partial(_lookup, mode)
+    deployment = "swarm" if mode == "node" else mode
+    environment.globals["lookup"] = partial(_lookup, deployment)
     environment.filters.update(path_join=path_join, quote=quote)
     names = ("FLOWISE_SERVICE", "FLOWISE_DATA_DIR", "FLOWISE_DATA_VOLUME")
     declared = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
     context = {
-        "DEPLOYMENT_MODE": mode,
+        "DEPLOYMENT_MODE": deployment,
         "application_id": APPLICATION_ID,
         "entity_name": CONTAINER,
         "role_path": str(ROLE),
@@ -75,7 +76,13 @@ def _rescue_command(mode: str) -> list[str]:
         name: environment.from_string(declared[name]).render(context) for name in names
     }
     stage = load_yaml_any(str(ROLE / "tasks/utils/stack/stage.yml"))
-    script = next(task for task in stage if "ansible.builtin.script" in task)
+    whole, per_node = (
+        task
+        for entry in stage
+        for task in entry.get("block", [entry])
+        if "ansible.builtin.script" in task
+    )
+    script = per_node if mode == "node" else whole
     command = environment.from_string(script["ansible.builtin.script"]["cmd"])
     return ["bash", *shlex.split(command.render(context | values))]
 
@@ -101,6 +108,35 @@ class TestRescueHome(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(content)
 
+    def _service(self, target: str, replicas: str, states: str) -> None:
+        """Leave the swarm service of the previous deploy in the cluster.
+
+        Args:
+            target: the directory its volume is mounted at.
+            replicas: how many tasks it asks for.
+            states: the current state of every task, one line each.
+        """
+        self._write(
+            self.host / "services" / SERVICE,
+            {"targets": f"{target}\n", "replicas": f"{replicas}\n", "states": states},
+        )
+
+    def _task(self, task: str, mounts: dict[str, str], layer: dict[str, str]) -> Path:
+        """Leave a running container of the swarm service on the node.
+
+        Args:
+            task: the name of the container.
+            mounts: the volume behind every mount point.
+            layer: the files Flowise wrote below its home, outside every volume.
+
+        Returns:
+            The directory that stands for the container.
+        """
+        self.box = self.host / "containers" / task
+        self._container(mounts, layer)
+        self._write(self.box, {"service": f"{SERVICE}\n"})
+        return self.box
+
     def _container(self, mounts: dict[str, str], layer: dict[str, str]) -> None:
         """Leave a container of the previous deploy on the host.
 
@@ -117,7 +153,7 @@ class TestRescueHome(unittest.TestCase):
         """Run the rescue the way the stage of the role does.
 
         Args:
-            mode: how the host deploys, ``compose`` or ``swarm``.
+            mode: how the host deploys, ``compose`` or ``swarm``, or ``node`` for one node of a swarm.
             failing: the subcommand of the container CLI that ends with an error, empty for none.
         """
         parts = _rescue_command(mode)
@@ -229,8 +265,24 @@ class TestRescueHome(unittest.TestCase):
         self.assertEqual(self._rescue("compose", "").stdout.strip(), "RESCUED")
         self.assertEqual(self._volume_files(), {UPLOAD: "only copy"})
 
-    def test_swarm_stops_before_it_replaces_a_release_17_service(self) -> None:
-        self._write(self.host / "services", {SERVICE: f"{V17_DATA_DIR}\n"})
+    def test_the_stack_host_tells_what_the_nodes_have_to_do(self) -> None:
+        self.assertEqual(self._rescue("swarm", "").stdout.strip(), "ABSENT")
+
+        for target, replicas, states, answer in (
+            (DATA_DIR, "1", "Running 2 minutes ago\n", "MOUNTED"),
+            (V17_DATA_DIR, "1", "Running 2 minutes ago\n", "OUTDATED"),
+            (V17_DATA_DIR, "0", "", "ABSENT"),
+        ):
+            with self.subTest(target=target, replicas=replicas):
+                self._service(target, replicas, states)
+
+                result = self._rescue("swarm", "")
+
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), answer)
+
+    def test_a_release_17_service_without_a_running_task_stops_the_deploy(self) -> None:
+        self._service(V17_DATA_DIR, "1", "Preparing 5 seconds ago\n")
 
         result = self._rescue("swarm", "")
 
@@ -238,12 +290,70 @@ class TestRescueHome(unittest.TestCase):
         self.assertIn(SERVICE, result.stderr)
         self.assertIn(DATA_DIR, result.stderr)
 
-    def test_swarm_passes_a_mounted_service_and_a_first_installation(self) -> None:
-        self.assertEqual(self._rescue("swarm", "").stdout.strip(), "ABSENT")
+    def test_a_node_carries_the_uploads_of_every_replica_and_lets_them_run(
+        self,
+    ) -> None:
+        mounts = {V17_DATA_DIR: VOLUME}
+        boxes = [
+            self._task(f"{SERVICE}.{slot}", mounts, {f"storage/{slot}.pdf": slot})
+            for slot in ("1", "2")
+        ]
 
-        self._write(self.host / "services", {SERVICE: f"{DATA_DIR}\n"})
+        result = self._rescue("node", "")
 
-        self.assertEqual(self._rescue("swarm", "").stdout.strip(), "MOUNTED")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.split(), ["RESCUED", "RESCUED"])
+        self.assertEqual(
+            self._volume_files(), {"storage/1.pdf": "1", "storage/2.pdf": "2"}
+        )
+        self.assertEqual(len(self._calls("pause")), 2)
+        for box in boxes:
+            self.assertFalse((box / "paused").exists())
+            self.assertFalse((box / "stopped").exists())
+
+    def test_a_container_swarm_replaced_after_a_restart_gives_its_uploads_too(
+        self,
+    ) -> None:
+        mounts = {V17_DATA_DIR: VOLUME}
+        old = self._task(
+            f"{SERVICE}.1.a", mounts, {UPLOAD: "older", "storage/old.pdf": "old"}
+        )
+        (old / "stopped").touch()
+        self._task(f"{SERVICE}.1.b", mounts, {UPLOAD: "newer"})
+
+        result = self._rescue("node", "")
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self._volume_files(), {UPLOAD: "newer", "storage/old.pdf": "old"}
+        )
+        self.assertEqual(self._calls("pause"), [f"pause {SERVICE}.1.b"])
+        self.assertEqual(self._calls("start"), [])
+
+    def test_a_node_without_a_container_of_the_service_changes_nothing(self) -> None:
+        self._container({V17_DATA_DIR: VOLUME}, {UPLOAD: "of another deploy"})
+
+        self.assertEqual(self._rescue("node", "").stdout.strip(), "ABSENT")
+        self.assertEqual(self._volume_files(), {})
+
+    def test_a_node_without_the_volume_stops_the_deploy_untouched(self) -> None:
+        self._task(SERVICE, {V17_DATA_DIR: "renamed_by_hand"}, {UPLOAD: "only copy"})
+
+        result = self._rescue("node", "")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self._calls("pause"), [])
+
+    def test_a_failing_copy_on_a_node_leaves_the_container_running(self) -> None:
+        box = self._task(SERVICE, {V17_DATA_DIR: VOLUME}, {UPLOAD: "only copy"})
+
+        for failing in ("diff", "cp", "run"):
+            with self.subTest(failing=failing):
+                self.assertNotEqual(self._rescue("node", failing).returncode, 0)
+                self.assertFalse((box / "paused").exists())
+
+        self.assertEqual(self._rescue("node", "").stdout.strip(), "RESCUED")
+        self.assertEqual(self._volume_files(), {UPLOAD: "only copy"})
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ FILTERING = "community.library_inventory_filtering_v1"
 BRIDGE_VARS = Path("roles/web-app-matrix/templates/flavor/ansible/vars.yml.j2")
 BRIDGE_PIN = Path("roles/web-app-matrix/meta/addons/mautrix-meta.yml")
 BRIDGE_VERSION = "matrix_bridge_mautrix_meta_instagram_version"
+MATOMO_LOCK = Path("roles/web-app-matomo/files/shell/first_start.sh")
 
 
 def _services(root: Path, role: str) -> Path:
@@ -280,6 +281,41 @@ class TestBaselineInstagramBridge(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             _empty, compat = patched_compat(raw, dropped)
             self.assertEqual(self._added(compat, raw), [])
+
+
+class TestBaselineMatomoAlone(unittest.TestCase):
+    SERVICES = _services(Path(), "web-app-matomo")
+
+    def test_every_release_fills_its_volume_from_one_matomo(self) -> None:
+        for ref in RELEASES:
+            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as raw:
+                before = _release(ref, self.SERVICES)
+                result, after = _fixup(raw, self.SERVICES, before, COMPAT)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                expected = load_yaml_str(before)
+                expected["matomo"]["replicas"] = 1
+                self.assertEqual(load_yaml_str(after), expected)
+
+    def test_a_baseline_whose_first_start_locks_stays_as_released(self) -> None:
+        here = read_text(str(PROJECT_ROOT / self.SERVICES))
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "checkout"
+            stages_here(root)
+            placed(root, MATOMO_LOCK, "")
+            services = placed(root, self.SERVICES, here)
+            result = checkout_fixups(root, COMPAT)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(reread(services), here)
+
+    def test_negative_control_without_the_fixup_every_node_starts_one(self) -> None:
+        source = read_text(str(COMPAT))
+        dropped = source.replace("\tbaseline-matomo-alone\n", "")
+        self.assertNotEqual(dropped, source)
+        before = _release("v17.0.0", self.SERVICES)
+        with tempfile.TemporaryDirectory() as raw:
+            _empty, compat = patched_compat(raw, dropped)
+            _result, after = _fixup(raw, self.SERVICES, before, compat)
+        self.assertEqual(after, before)
 
 
 if __name__ == "__main__":

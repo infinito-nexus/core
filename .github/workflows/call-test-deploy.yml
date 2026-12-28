@@ -367,6 +367,7 @@ jobs:
       INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
       INFINITO_ARCHITECTURE: ${{ matrix.architecture }}
       INFINITO_MIGRATION_BASELINE: ${{ matrix.baseline }}
+      INFINITO_SWARM_PART: ${{ matrix.part }}
       RESCHED_TIMEOUT: "120"
       SCRIPTS: scripts/tests/deploy/swarm/routine
 

@@ -33,6 +33,8 @@ def _entry(
         "priority": "true" if priority else "false",
         "covered": covered,
         "clone": "true" if clone else "false",
+        "row": f"{mode}-{app}-{variant}-{network}",
+        "part": "",
     }
 
 

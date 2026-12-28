@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Environment:
-#   STUB_HOST  directory with containers/<name>/{image,mounts,layer}, volumes/<name> and services/<name>
-#              mounts holds one "<destination> <volume>" line per mount, a service one target per line
+#   STUB_HOST  directory with containers/<name>/{image,mounts,layer,service}, volumes/<name>
+#              and services/<name>/{targets,replicas,states}
+#              mounts holds one "<destination> <volume>" line per mount, targets one target per line,
+#              states one line per task, service the name of the service a container belongs to,
+#              whose containers count as the newer the later their names sort
 #   STUB_LOG   file every call is appended to
 #   STUB_FAIL  subcommand that ends with an error, empty for none
 set -euo pipefail
@@ -10,8 +13,17 @@ printf '%s\n' "$*" >>"${STUB_LOG}"
 containers="${STUB_HOST}/containers"
 
 list() {
-	local name
+	local name box
 	name="${*: -1}"
+	if [[ "${name}" == label=* ]]; then
+		for box in "${containers}"/*/service; do
+			if [[ -e "${box}" && "$(<"${box}")" == "${name##*=}" ]] &&
+				[[ "$1" == "--all" || ! -e "${box%/service}/stopped" ]]; then
+				basename "${box%/service}"
+			fi
+		done | sort --reverse
+		return
+	fi
 	name="${name#name=^}"
 	name="${name%\$}"
 	if [[ ! -d "${containers}/${name}" ]]; then
@@ -28,6 +40,7 @@ inspect() {
 	*Destination*) cut -d ' ' -f 1 "${box}/mounts" ;;
 	*Name*) cut -d ' ' -f 2 "${box}/mounts" ;;
 	*Image*) cat "${box}/image" ;;
+	*Running*) if [[ -e "${box}/stopped" ]]; then echo false; else echo true; fi ;;
 	*) return 64 ;;
 	esac
 }
@@ -35,7 +48,14 @@ inspect() {
 service() {
 	case "$1" in
 	ls) ls "${STUB_HOST}/services" ;;
-	inspect) cat "${STUB_HOST}/services/$4" ;;
+	inspect)
+		case "$3" in
+		*Mounts*) cat "${STUB_HOST}/services/$4/targets" ;;
+		*Replicas*) cat "${STUB_HOST}/services/$4/replicas" ;;
+		*) return 64 ;;
+		esac
+		;;
+	ps) cat "${STUB_HOST}/services/${*: -1}/states" ;;
 	*) return 64 ;;
 	esac
 }
@@ -96,6 +116,8 @@ inspect) inspect "$@" ;;
 service) service "$@" ;;
 start) rm -f "${containers}/$1/stopped" ;;
 stop) touch "${containers}/$1/stopped" ;;
+pause) mkdir "${containers}/$1/paused" ;;
+unpause) rmdir "${containers}/$1/paused" ;;
 diff) changed "$1" ;;
 cp) copy_out "$1" ;;
 run) run "$@" ;;

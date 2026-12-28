@@ -312,6 +312,8 @@
         invite_client_id: workspace-store-fixture
         suites:
           - workspace-export-expiry
+        export:
+          prune_age_minutes: 20
 
 - services:
     docs:

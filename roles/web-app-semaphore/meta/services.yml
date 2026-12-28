@@ -154,6 +154,7 @@ semaphore:
       - partners-openbao
     export:
       owner_min_age_days: 7
+      prune_age_minutes: 60
     dns:
       flavor: knot
       zone: "ws.{{ DOMAIN_PRIMARY }}" # nocheck: domain-spot  delegated subzone with no vhost

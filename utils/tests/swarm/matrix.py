@@ -11,12 +11,14 @@ import sys
 from cli.meta.ci.carry.upgrade import upgrade_applications
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils import PROJECT_ROOT
+from utils.github.variant.parts import FIRST, PARTS, SECOND, WHOLE
 from utils.security.deploy import deploy_inventory_overrides
 from utils.storage.constrained import host_storage_constrained
 from utils.tests.swarm.deploy import (
     deploy_backup_host,
     deploy_proxmox_host,
     deploy_round,
+    untested,
 )
 from utils.tests.swarm.derive_includes import derive_includes, variant_scope
 from utils.tests.swarm.extend_inventory import SWARM_NODES, mesh_enabled
@@ -277,6 +279,17 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
             "inventory first and confirm the backups an upgrade asks for."
         ),
     )
+    p.add_argument(
+        "--part",
+        default="",
+        choices=(*WHOLE, *PARTS),
+        help=(
+            "Run one job of a round split over two: 'first' ends after the "
+            "initial deploy and its tests, 'second' leaves those tests to the "
+            "first job, but for suites that span both deploys, and goes on to "
+            "the update pass. Default: the whole round."
+        ),
+    )
     add_variant_args(p, action="deploy")
     return p.parse_args(argv)
 
@@ -399,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
             "extras_path": deploy_extras,
             "round_index": round_index,
             "total": total,
+            "migration_upgrade": args.migration_upgrade,
         }
         drills = (
             rc == 0
@@ -421,7 +435,10 @@ def main(argv: list[str] | None = None) -> int:
             "round_index": round_index,
         }
         if rc == 0:
-            rc = deploy_round(**deploy_args)
+            rc = deploy_round(
+                **deploy_args,
+                tests=untested(round_include) if args.part == SECOND else (),
+            )
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args)
         if rc == 0:
@@ -433,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:
                 deploy_extras=deploy_extras,
                 drill_extras=extras_path,
             )
+        if rc == 0 and args.part == FIRST:
+            continue
         if rc == 0 and not meshed:
             rc = _reset_credentials(
                 app_id=app_id, inv_dir=inv_root, round_variants=round_variants

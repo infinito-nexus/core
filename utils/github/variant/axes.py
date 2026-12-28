@@ -54,6 +54,7 @@ rather than repeating one pair.
 
 from __future__ import annotations
 
+import functools
 import os
 from typing import TYPE_CHECKING
 
@@ -79,6 +80,7 @@ from utils.github.variant.network import (
     row_pulls_tor,
     row_states,
 )
+from utils.github.variant.parts import part_glyph, parts_of
 from utils.github.variant.pins import (
     check_pins,
     draw_pair,
@@ -240,7 +242,9 @@ def assign(
         says whether the row deploys ``baseline`` first, and ``dependencies``
         carries the migrated dependencies' versions in that tag and at
         ``HEAD`` (:func:`utils.github.variant.baseline.versions`); both are
-        empty on every other row.
+        empty on every other row. A swarm row its role declares too long
+        for one job yields two entries on the same axes, told apart by
+        ``part`` and tied by ``row`` (:mod:`utils.github.variant.parts`).
     """
     codec = display_names()
     baselines = baselines or baselines_for(migration_mode)
@@ -389,7 +393,19 @@ def assign(
                 + to_emoji(engine)
                 + migration_glyph(migrated)
             )
-            entries.append(
+            slug = functools.partial(
+                artifact_slug,
+                mode,
+                app,
+                variant_csv,
+                state,
+                distro,
+                filesystem,
+                architecture,
+                meshed,
+                migrated,
+            )
+            entries.extend(
                 {
                     "apps": app,
                     "variant": variant_csv,
@@ -418,45 +434,14 @@ def assign(
                     "covered": str(row.get("covered_by", 0)),
                     "clone": "true" if row.get("clone") else "false",
                     "pinned": "true" if row.get("pin_explicit") else "false",
-                    "artifact": artifact_slug(
-                        mode,
-                        app,
-                        variant_csv,
-                        state,
-                        distro,
-                        filesystem,
-                        architecture,
-                        meshed,
-                        migrated,
-                    ),
-                    "label": f"{glyphs}{label}",
+                    "row": slug(),
+                    "part": part,
+                    "artifact": slug(part),
+                    "label": f"{glyphs}{part_glyph(part)}{label}",
                 }
+                for part in parts_of(app, variant_csv, mode)
             )
-    return instructions.mark(_one_per_deploy(entries), variants_per_app)
-
-
-def _one_per_deploy(entries: list[dict[str, str]]) -> list[dict[str, str]]:
-    """Collapse entries that describe the same deployment, keeping the first.
-
-    Two selection tokens can pin different axes of one row -- ``role#0%debian``
-    and ``role#0/zfs`` -- and each leaves the other's axis to the rotation. When
-    the rotation lands on exactly that value, both tokens resolve to the same
-    deploy. That is one job, not two: they would carry one artifact name, and
-    ``actions/upload-artifact`` rejects the second upload rather than merging
-    it. The artifact slug is the identity because it is precisely what
-    distinguishes one deploy job's output from another's.
-
-    ``enforce_filesystem`` is OR-ed rather than taken from the survivor: the
-    token that pinned the kind may be the one collapsing into a token that did
-    not, and dropping its demand would let the deploy fall back to a filesystem
-    the operator explicitly named against.
-    """
-    kept: dict[str, dict[str, str]] = {}
-    for entry in entries:
-        first = kept.setdefault(entry["artifact"], entry)
-        if entry["enforce_filesystem"] == "true":
-            first["enforce_filesystem"] = "true"
-    return list(kept.values())
+    return instructions.mark(instructions.one_per_deploy(entries), variants_per_app)
 
 
 def _offering(

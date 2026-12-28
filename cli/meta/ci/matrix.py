@@ -54,13 +54,14 @@ from utils.github.variant import (
     instructions,
     migration,
     network,
+    parts,
     pools,
     selection,
     vpn,
 )
 from utils.roles.display import display_names
 
-DROPPED = ("priority", "id", "covered", "clone", "pinned", "dependencies")
+DROPPED = ("priority", "id", "covered", "clone", "pinned", "dependencies", "row")
 """Entry keys the plan table reads but the matrix JSON withholds, so a deploy
 job cannot reference one: they describe the row's rank, not its deployment."""
 
@@ -252,7 +253,9 @@ def chunks_of(
     Chunk 0 holds the head of the ranking unless *offset* moves it; the order
     *inside* a chunk is then sorted
     (:func:`utils.github.variant.axes.sort_key`), so the job list reads by role
-    rather than by rank.
+    rather than by rank. A swarm row that runs as two jobs is planned with
+    both or, where the cut falls between them, with neither
+    (:func:`utils.github.variant.parts.without_lone_parts`).
 
     Args:
         entries: the sweep's entries, axes assigned.
@@ -269,13 +272,15 @@ def chunks_of(
     ]
     return [
         sorted(chunk, key=axes.sort_key)
-        for chunk in chunks.plan(
-            [entry for entry in entries if entry["priority"] == "true"],
-            regular,
-            size=slots.chunk_size(),
-            blocks=slots.chunk_blocks(),
-            budget=rows,
-            offset=offset_index(offset, regular),
+        for chunk in parts.without_lone_parts(
+            chunks.plan(
+                [entry for entry in entries if entry["priority"] == "true"],
+                regular,
+                size=slots.chunk_size(),
+                blocks=slots.chunk_blocks(),
+                budget=rows,
+                offset=offset_index(offset, regular),
+            )
         )
     ]
 

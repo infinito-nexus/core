@@ -19,6 +19,7 @@ from cli.meta.ci.failure_rows import (
     tied_axes,
 )
 from utils.github.variant.migration import migration_glyph
+from utils.github.variant.parts import PARTS, WHOLE
 from utils.github.variant.pools import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
 from utils.networks.reachability import NODE_MODES
 
@@ -36,6 +37,7 @@ EVERY_ROW = [
         ("", *ARCHITECTURES),
         (False, True),
         (False, True),
+        (*WHOLE, *PARTS),
     )
 ]
 
@@ -188,6 +190,11 @@ class TestProof(unittest.TestCase):
                 with self.subTest(axis, value=value):
                     seen = [_deploy(11, "success", ONION._replace(**{axis: value}))]
                     self.assertIsNone(_proof([ONION], seen))
+
+    def test_a_pass_of_the_other_job_of_a_row_is_no_proof(self) -> None:
+        first, second = (ONION._replace(mode="swarm", part=part) for part in PARTS)
+        self.assertIsNone(_proof([first], [_deploy(12, "success", second)]))
+        self.assertIsNotNone(_proof([first], [_deploy(12, "success", first)]))
 
     def test_only_a_success_is_proof(self) -> None:
         for conclusion in (

@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 import jinja2
+from ansible.plugins.filter.core import FilterModule as CoreFilters
 
 from cli.meta.roles.services.called import required_role_ids
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -25,6 +26,7 @@ from ._migration_helpers import (
 )
 
 TEST_ROLES = "test-e2e-"
+TEST_SWITCHES = ("DEPLOY_RUNS_BROWSER_TESTS", "DEPLOY_RUNS_CLI_TESTS")
 CI_RUNTIME = "github"
 
 
@@ -75,7 +77,10 @@ def _tested(stages: Path) -> tuple[set[str], set[str]]:
         the test roles a CI deploy of those stages runs, and every gated test
         role.
     """
-    compile_ = jinja2.Environment(autoescape=True).compile_expression
+    environment = jinja2.Environment(autoescape=True)
+    environment.filters["bool"] = CoreFilters().filters()["bool"]
+    general = load_yaml_any(PROJECT_ROOT / "group_vars" / "all" / "00_general.yml")
+    switches = {name: general[name] for name in TEST_SWITCHES}
     gated = [
         gate
         for path in sorted(stages.glob("*.yml"))
@@ -85,7 +90,9 @@ def _tested(stages: Path) -> tuple[set[str], set[str]]:
         role
         for role, conditions in gated
         if all(
-            compile_(str(condition))(RUNTIME=CI_RUNTIME, lookup=_lookup)
+            environment.compile_expression(str(condition))(
+                RUNTIME=CI_RUNTIME, lookup=_lookup, **switches
+            )
             for condition in conditions
         )
     }

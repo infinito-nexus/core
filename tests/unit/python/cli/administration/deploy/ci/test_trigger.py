@@ -168,6 +168,8 @@ class TestTriggerMain(_Stubbed, unittest.TestCase):
             "clone": "false",
             "covered": "0",
             "id": str(index),
+            "row": f"compose-web-app-{name}",
+            "part": "",
         }
         for index, name in enumerate(("a", "b", "c"), start=1)
     ]

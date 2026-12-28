@@ -19,8 +19,10 @@ COMPAT_CHECKOUT_FIXUPS=(
 	baseline-pins-fixed
 	baseline-single-pass
 	baseline-bridge-mtu
+	baseline-created-bridge-mtu
 	baseline-collections-from-git
 	baseline-instagram-bridge
+	baseline-matomo-alone
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
@@ -64,6 +66,15 @@ COMPAT_NETWORKS_MTU=(
 	'        return blocks'
 )
 
+COMPAT_CREATE="roles/sys-svc-compose/tasks/utils/network/create.yml"
+COMPAT_CREATE_BRIDGE="roles/sys-svc-compose/tasks/utils/network/create/bridge.yml"
+COMPAT_CREATE_TASK="✅ Ensure docker bridge network for '{{ network_role_id }}' exists"
+COMPAT_CREATE_NAME='      - "{{ network_role_id | entity_name }}"'
+COMPAT_CREATE_MTU=(
+	'      - --opt'
+	'      - "com.docker.network.driver.mtu={{ SYS_DOCKER_DAEMONM_MTU | default(1500) }}"'
+)
+
 COMPAT_RUNNER_IMAGE="roles/web-app-matrix/files/flavor/ansible/runner/Dockerfile"
 COMPAT_COLLECTIONS_INSTALL='^RUN ansible-galaxy collection install [^-]'
 COMPAT_COLLECTIONS_DEPENDENCY="community.library_inventory_filtering_v1"
@@ -73,6 +84,10 @@ COMPAT_BRIDGE_VARS="roles/web-app-matrix/templates/flavor/ansible/vars.yml.j2"
 COMPAT_BRIDGE_LOOP='{% for bridge_addon in MATRIX_BRIDGE_ADDONS %}'
 COMPAT_BRIDGE_VERSION="matrix_bridge_mautrix_meta_instagram_version:"
 COMPAT_BRIDGE_PIN="roles/web-app-matrix/meta/addons/mautrix-meta.yml"
+
+COMPAT_MATOMO_SERVICES="roles/web-app-matomo/meta/services.yml"
+COMPAT_MATOMO_LOCK="roles/web-app-matomo/files/shell/first_start.sh"
+COMPAT_MATOMO_NAME="  name: matomo"
 
 COMPAT_TEST_GATES=(
 	"tasks/stages/02_server.yml:test-e2e-playwright"
@@ -234,6 +249,25 @@ compat_baseline_bridge_mtu() {
 }
 
 # Param: $1 - baseline checkout root
+compat_baseline_created_bridge_mtu() {
+	local file="${1%/}/${COMPAT_CREATE_BRIDGE}"
+	[[ -f "${file}" ]] || file="${1%/}/${COMPAT_CREATE}"
+	if [[ ! -f "${file}" ]] || grep -qF driver.mtu "${file}"; then
+		echo "[compat] baseline-created-bridge-mtu: ${file} is gone or writes the MTU already" >&2
+		return 0
+	fi
+	_compat_rewrite "${file}" "no single bridge create call in ${file}" \
+		-v task="${COMPAT_CREATE_TASK}" -v name="${COMPAT_CREATE_NAME}" \
+		-v mtu="$(printf '%s\n' "${COMPAT_CREATE_MTU[@]}")" '
+		index($0, task) { open = 1 }
+		{ line = $0; sub(/get_entity_name/, "entity_name", line) }
+		open && line == name { print mtu; open = 0; done++ }
+		{ print }
+		END { exit done == 1 ? 0 : 1 }
+	'
+}
+
+# Param: $1 - baseline checkout root
 compat_baseline_collections_from_git() {
 	local file="${1%/}/${COMPAT_RUNNER_IMAGE}" pins
 	if [[ ! -f "${file}" ]] || ! grep -q "${COMPAT_COLLECTIONS_INSTALL}" "${file}"; then
@@ -271,6 +305,20 @@ compat_baseline_instagram_bridge() {
 		$0 == anchor { print key " \"" version "\""; done++ }
 		{ print }
 		END { exit done == 1 && version != "" ? 0 : 1 }
+	'
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_matomo_alone() {
+	local file="${1%/}/${COMPAT_MATOMO_SERVICES}"
+	if [[ ! -f "${file}" || -f "${1%/}/${COMPAT_MATOMO_LOCK}" ]]; then
+		echo "[compat] baseline-matomo-alone: ${COMPAT_MATOMO_SERVICES} is gone or its first start takes a lock" >&2
+		return 0
+	fi
+	_compat_rewrite "${file}" "no single ${COMPAT_MATOMO_NAME} in ${file}" -v anchor="${COMPAT_MATOMO_NAME}" '
+		{ print }
+		$0 == anchor { print "  replicas: 1"; done++ }
+		END { exit done == 1 ? 0 : 1 }
 	'
 }
 

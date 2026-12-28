@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 import unittest
+from functools import partial
 from unittest.mock import MagicMock, patch
 
 from jinja2 import (
@@ -27,6 +28,9 @@ APP = "web-svc-logout"
 ROLE = PROJECT_ROOT / "roles" / APP
 VHOST = f"roles/{APP}/templates/proxy.conf.j2"
 CDN = "https://cdn.example.test"
+EXTERNAL = asset_mod.resolve_host({}, None, None)
+LOADED = re.compile(r'(href|src)="(https://[^/"]+)/')
+DIRECTIVES = {"href": "style-src-elem", "src": "script-src-elem"}
 STUBS = {
     "roles/sys-svc-proxy/templates/vhost/basic.conf.j2": "{{ webserver_extra_configuration }}",
     "roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2": "",
@@ -53,28 +57,32 @@ def upstream_conductor() -> str:
     )
 
 
-def asset_lookup(*terms) -> str:
+def asset_lookup(*terms, host: str = CDN) -> str:
     """Resolve lookup('asset') against the role's committed lockfile.
 
     Args:
         terms: application id, package and path within the package.
+        host: the origin that serves the assets.
     """
     module = asset_mod.LookupModule.__new__(asset_mod.LookupModule)
     module._loader = MagicMock()
     module._templar = MagicMock(available_variables={})
-    with patch.object(asset_mod, "resolve_host", return_value=CDN):
+    with patch.object(asset_mod, "resolve_host", return_value=host):
         return module.run(list(terms), variables={"group_names": [APP]})[0]
 
 
-def lookup(name, *terms, **kwargs):
+def lookup(name, *terms, host, **kwargs):
     """
     Args:
         name: the lookup plugin.
         terms: its positional terms.
+        host: the origin that serves the assets.
         kwargs: its keyword arguments.
     """
     if name == "asset":
-        return asset_lookup(*terms)
+        return asset_lookup(*terms, host=host)
+    if name == "asset_host":
+        return host
     if name == "config":
         return 8048
     if name == "proxy_pass":
@@ -82,7 +90,11 @@ def lookup(name, *terms, **kwargs):
     raise AssertionError(f"unexpected lookup: {name} {terms} {kwargs}")
 
 
-def render_vhost() -> str:
+def render_vhost(host: str = CDN) -> str:
+    """
+    Args:
+        host: the origin that serves the assets.
+    """
     env = Environment(
         autoescape=select_autoescape(default_for_string=False),
         loader=ChoiceLoader([DictLoader(STUBS), FileSystemLoader(str(PROJECT_ROOT))]),
@@ -90,7 +102,7 @@ def render_vhost() -> str:
         trim_blocks=True,
     )
     env.filters.update(labelled=labelled, network_of=lambda _domain: "clearnet")
-    env.globals["lookup"] = lookup
+    env.globals["lookup"] = partial(lookup, host=host)
     return env.get_template(VHOST).render(
         application_id=APP,
         domain="logout.example.test",
@@ -100,6 +112,25 @@ def render_vhost() -> str:
             "LOGOUT_CONDUCTOR_BOOTSTRAP_UPSTREAM"
         ],
     )
+
+
+def allowed_origins(directive: str, host: str) -> list[str]:
+    """Args:
+        directive: a directive of the role's CSP whitelist.
+        host: the origin that serves the assets.
+
+    Returns:
+        the origins the role allows for it.
+    """
+    csp = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_CSP)))
+    env = Environment(
+        autoescape=select_autoescape(default_for_string=False),
+        undefined=StrictUndefined,
+    )
+    env.globals["lookup"] = partial(lookup, host=host)
+    return [
+        env.from_string(token).render() for token in csp["whitelist"].get(directive, [])
+    ]
 
 
 def served_conductor(vhost: str) -> str:
@@ -129,6 +160,16 @@ class TestConductorAssets(unittest.TestCase):
         self.assertTrue(base.startswith(f"{CDN}/npm/bootstrap@"), base)
         self.assertIn(f'href="{base}dist/css/bootstrap.min.css"', body)
         self.assertIn(f'src="{base}dist/js/bootstrap.bundle.min.js"', body)
+
+    def test_the_page_may_load_its_assets_with_either_cdn_flavor(self) -> None:
+        for host in (CDN, EXTERNAL):
+            loaded = LOADED.findall(served_conductor(render_vhost(host)))
+            self.assertEqual(len(loaded), 2)
+            for attribute, origin in loaded:
+                directive = DIRECTIVES[attribute]
+                with self.subTest(host=host, directive=directive):
+                    self.assertEqual(origin, host)
+                    self.assertIn(origin, allowed_origins(directive, host))
 
     def test_the_mirror_of_the_onion_page_takes_no_host_of_the_conductor(self) -> None:
         csp = load_yaml_str(read_text(str(ROLE / ROLE_FILE_META_CSP)))

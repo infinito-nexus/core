@@ -8,5 +8,9 @@ whitelist:
   connect-src:
     - "*.{{ DOMAIN_PRIMARY }}"
     - "{{ DOMAIN_PRIMARY }}"
+  script-src-elem:
+    - "{{ lookup('asset_host') }}"
+  style-src-elem:
+    - "{{ lookup('asset_host') }}"
   frame-ancestors:
     - "{{ lookup('domain', 'web-app-keycloak') }}"

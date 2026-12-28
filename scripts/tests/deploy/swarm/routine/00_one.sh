@@ -24,6 +24,8 @@ set -euo pipefail
 #   INFINITO_SWARM_VPN                  'true' deploys the WireGuard mesh with the
 #                                       cluster; anything else leaves it out entirely
 #   INFINITO_MIGRATION_BASELINE         optional baseline release tag of a migration row
+#   INFINITO_SWARM_PART                 'first' or 'second' job of a row split over two,
+#                                       empty for a whole row
 #
 # Exports:
 #   MGR/WRK1/WRK2/NFS_SERVER/BACKUP_NODE and their *_IP peers, from the topology SPOT
@@ -200,11 +202,11 @@ if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
 fi
 if [ -n "${INFINITO_MIGRATION_BASELINE:-}" ]; then
 	upgrade_matrix() {
-		bash "${SCRIPT_DIR}/../utils/node_src.sh" "${REPO_ROOT}" && run_matrix --migration-upgrade
+		bash "${SCRIPT_DIR}/../utils/node_src.sh" "${REPO_ROOT}" && run_matrix --migration-upgrade --part "${INFINITO_SWARM_PART}"
 	}
 	migration_pass2 upgrade_matrix
 else
-	run_matrix
+	run_matrix --part "${INFINITO_SWARM_PART}"
 fi
 
 bash "${SCRIPT_DIR}/05_seed_content.sh"

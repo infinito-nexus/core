@@ -1,5 +1,6 @@
 # covers: scripts/tests/deploy/utils/compat.sh
 # covers: plugins/lookup/compose_networks.py
+# covers: roles/sys-svc-compose/tasks/utils/network/create/bridge.yml
 from __future__ import annotations
 
 import importlib.util
@@ -10,7 +11,7 @@ import unittest.mock
 from pathlib import Path
 from types import SimpleNamespace
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 from utils.github.variant.baseline import BASELINE_FLOOR
 from utils.networks.render import BRIDGE_MTU_OPTION
@@ -18,19 +19,23 @@ from utils.networks.render import BRIDGE_MTU_OPTION
 from ._migration_helpers import COMPAT, checkout_fixups, placed, reread, stages_here
 
 NETWORKS = Path("plugins/lookup/compose_networks.py")
+CREATE = Path("roles/sys-svc-compose/tasks/utils/network/create.yml")
+CREATE_BRIDGE = CREATE.parent / "create/bridge.yml"
+MTU = "com.docker.network.driver.mtu={{ SYS_DOCKER_DAEMONM_MTU | default(1500) }}"
 BRIDGE = "networks:\n  default:\n    name: openbao\n    driver: bridge\n"
 OVERLAY = "networks:\n  default:\n    name: openbao\n    driver: overlay\n"
 
 
-def _released(ref: str) -> str | None:
+def _released(ref: str, path: Path = NETWORKS) -> str | None:
     """Args:
         ref: the release tag to read from.
+        path: the file to read.
 
     Returns:
-        The network lookup at that release, or None when the tag is not fetched.
+        The file at that release, or None when the tag is not fetched.
     """
     shown = subprocess.run(
-        ["git", "show", f"{ref}:{NETWORKS.as_posix()}"],
+        ["git", "show", f"{ref}:{path.as_posix()}"],
         cwd=PROJECT_ROOT,
         capture_output=True,
         text=True,
@@ -39,15 +44,30 @@ def _released(ref: str) -> str | None:
     return shown.stdout if shown.returncode == 0 else None
 
 
-def _fixed(text: str) -> str:
+def _fixed(text: str, path: Path = NETWORKS) -> str:
     with tempfile.TemporaryDirectory() as raw:
         root = Path(raw)
         stages_here(root)
-        target = placed(root, NETWORKS, text)
+        target = placed(root, path, text)
         result = checkout_fixups(root, COMPAT)
         if result.returncode:
             raise AssertionError(result.stderr)
         return reread(target)
+
+
+def _creates(text: str) -> dict[str, list[str]]:
+    """Args:
+        text: a task file that creates networks.
+
+    Returns:
+        The argument list of every create call, by the driver its task names.
+    """
+    return {
+        "overlay" if "overlay" in task["name"] else "bridge": argv
+        for task in load_yaml_str(text)
+        for argv in [task.get("ansible.builtin.command", {}).get("argv", [])]
+        if "create" in argv
+    }
 
 
 def _default_network(source: str, rendered: str, mtu: int | None) -> dict:
@@ -113,6 +133,21 @@ class TestBaselineBridgeMtu(unittest.TestCase):
     def test_a_baseline_that_writes_the_mtu_stays_as_released(self) -> None:
         text = "bridge_mtu = None\n"
         self.assertEqual(_fixed(text), text)
+
+    def test_a_bridge_a_task_creates_carries_the_nested_daemons_mtu(self) -> None:
+        for ref, path in ((BASELINE_FLOOR, CREATE), ("v17.0.0", CREATE_BRIDGE)):
+            released = _released(ref, path)
+            if released is None:
+                self.skipTest(f"{ref} is not fetched")
+            with self.subTest(ref=ref):
+                before, after = _creates(released), _creates(_fixed(released, path))
+                *arguments, name = before.pop("bridge")
+                self.assertEqual(after.pop("bridge"), [*arguments, "--opt", MTU, name])
+                self.assertEqual(after, before)
+
+    def test_a_task_that_writes_the_mtu_stays_as_released(self) -> None:
+        text = read_text(str(PROJECT_ROOT / CREATE_BRIDGE))
+        self.assertEqual(_fixed(text, CREATE_BRIDGE), text)
 
 
 if __name__ == "__main__":
