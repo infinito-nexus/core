@@ -10,13 +10,15 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from ansible.plugins.loader import filter_loader
 from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
 
-from plugins.filter.dotenv import FilterModule as DotenvFilters
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.docker.image.toolchain import instructions
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
+
+filter_loader.add_directory(str(PROJECT_ROOT / "plugins" / "filter"))
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-mattermost"
 FORWARDED = PROJECT_ROOT / "roles/sys-svc-proxy/templates/headers/forwarded.conf.j2"
@@ -49,8 +51,12 @@ def environment() -> dict[str, str]:
         undefined=StrictUndefined,
         autoescape=select_autoescape(default_for_string=False),
     )
-    env.filters.update(DotenvFilters().filters())
-    env.filters.update(bool=bool, to_json=json.dumps)
+    env.filters.update(
+        {
+            plugin.ansible_name.rpartition(".")[2]: plugin.j2_function
+            for plugin in filter_loader.all()
+        }
+    )
     env.globals["lookup"] = lambda name, *terms: (
         SimpleNamespace(enabled=False) if name == "email" else False
     )
@@ -72,6 +78,7 @@ def environment() -> dict[str, str]:
         ],
         application_id="web-app-mattermost",
         DEPLOYMENT_MODE="swarm",
+        service_provider={"legal": {}},
     )
     return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 
