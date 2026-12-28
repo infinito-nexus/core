@@ -8,7 +8,7 @@ from utils.cache.yaml import load_yaml
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 SERVICES = PROJECT_ROOT / "roles/svc-ai-ollama" / ROLE_FILE_META_SERVICES
-FINITE = re.compile(r"[1-9]\d*[smh]")
+FINITE = re.compile(r"^[1-9]\d*[smh]$")
 
 
 class TestKeepAlive(unittest.TestCase):

@@ -384,6 +384,9 @@ def refusal_verdict(alias: str, status: int, body: str) -> str:
 def _probe_refusal(base: str, key: str, windows: dict) -> list[str]:
     """Whether a model named directly refuses a prompt its window cannot hold."""
     alias = min(windows, key=windows.get)
+    wait = request_timeout(time.time())
+    if not wait:
+        return [f"CLI_DEADLINE left no time to ask '{alias}' for its refusal"]
     prompt, needed = oversized_prompt(
         windows[alias], int(os.environ["MIN_CHARS_PER_TOKEN"])
     )
@@ -398,7 +401,7 @@ def _probe_refusal(base: str, key: str, windows: dict) -> list[str]:
             base,
             key,
             "/v1/chat/completions",
-            request_timeout(time.time()),
+            wait,
             payload,
         )
         status, body = 200, json.dumps(answer)

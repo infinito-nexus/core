@@ -487,6 +487,15 @@ class TestCliDeadline(unittest.TestCase):
             "probe attempt would leave further prefills running on the backend",
         )
 
+    def test_a_spent_deadline_is_not_blamed_on_the_refusal(self) -> None:
+        clock = Clock()
+        env, frozen, backend = harness(clock, prefill=0)
+        with env, frozen, backend as urlopen:
+            clock.now += SHIPPED_CLI_TIMEOUT
+            failures = probe._probe_refusal(GATEWAY, "k", {ALIAS: 4096})
+        urlopen.assert_not_called()
+        self.assertIn("CLI_DEADLINE", failures[0])
+
     def test_a_slow_healthy_prefill_still_answers(self) -> None:
         env, frozen, backend = harness(Clock(), prefill=157)
         with env, frozen, backend:
