@@ -1,0 +1,5 @@
+---
+# nocheck: info-media the upstream README of nod-v0.11.3 links no demo video
+logo:
+  class: fa-solid fa-user-astronaut
+homepage: https://github.com/n8n-io/nod

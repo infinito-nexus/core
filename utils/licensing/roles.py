@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from utils.licensing import contexts
 
 RULE = "license-declared"
-OWN_LICENSE = "LicenseRef-Infinito-Nexus-Community"
+OWN_LICENSE = "LicenseRef-Infinito-Nexus-Core"
 
 
 def deploys_nothing(role_dir: Path) -> bool:

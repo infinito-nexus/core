@@ -39,6 +39,7 @@ def render_config() -> dict:
     env.filters.update(CoreFilters().filters())
     rendered = env.get_template(TEMPLATE).render(
         ACCESS_REQUEST_URL="https://access.example.org",
+        ACCESS_REQUEST_ORIGINS=["https://access.example.org"],
         ACCESS_REQUEST_SIGNOUT_URL=SIGNOUT_URL,
         ACCESS_REQUEST_FOUR_EYES=False,
         ACCESS_REQUEST_PLATFORM_GROUP="/roles/web-svc-access-request/administrator",

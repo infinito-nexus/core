@@ -11,6 +11,7 @@ const {
   performKeycloakLogin,
   readEnv,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -68,7 +69,7 @@ async function signInAndReadRole(browser, username, password) {
     expect(state.meta && state.meta.me, `expected ${username} to hold a Mastodon session`).toBeTruthy();
     return (state.role && state.role.name) || "";
   } finally {
-    await context.clearCookies().catch(() => {});
+    await forgetSessions(context).catch(() => {});
     await context.close().catch(() => {});
   }
 }

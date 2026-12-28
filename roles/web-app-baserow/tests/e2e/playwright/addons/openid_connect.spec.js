@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { gotoOnion, normalizeBaseUrl } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -15,7 +16,7 @@ test("addon openid_connect: the enterprise OIDC auth provider is registered and 
 
   test.skip(!baserowBaseUrl, "BASEROW_BASE_URL is not staged for this role");
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   const response = await gotoOnion(page, `${baserowBaseUrl}/api/sso/oauth2/providers/`, { waitUntil: "domcontentloaded" });
 
   expect(

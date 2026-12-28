@@ -87,9 +87,8 @@ class CredentialSchemaRenderTests(unittest.TestCase):
         self.assertEqual(sorted(self.rendered), sorted(ROLES))
         self.assertNotIn(SENTINEL, self.text)
         self.assertNotIn("{{", self.text)
-        values = [value for value in self.produced if value != schema.UNDEFINED]
-        self.assertTrue(values)
-        for value in values:
+        self.assertTrue(self.produced)
+        for value in self.produced:
             self.assertNotIn(value, self.text)
 
     def test_entries_name_path_field_and_kind_only(self):

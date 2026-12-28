@@ -15,6 +15,7 @@ const {
   normalizeBaseUrl,
   decodeDotenvQuotedValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -40,7 +41,7 @@ async function postWhileTableLocked(appPage, url, options, label) {
 }
 
 async function getBaserowSession(appPage, baseUrl, adminUsername, adminPassword) {
-  await appPage.context().clearCookies();
+  await forgetSessions(appPage.context());
   await appPage.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
 
   if (/openid-connect\/auth|\/oauth2\//.test(appPage.url())) {

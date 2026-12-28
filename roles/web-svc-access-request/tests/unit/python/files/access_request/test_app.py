@@ -86,8 +86,11 @@ SIGNOUT_URL = (
     "/protocol/openid-connect/logout"
 )
 SIGNOUT_LINK = f'id="signout" href="{SIGNOUT_URL}">signout_action</a>'
+ORIGIN = "https://access.example.org"
+ONION_ORIGIN = "http://access.example.onion"
 CONFIG = {
-    "public_url": "https://access.example.org",
+    "public_url": f"{ORIGIN}/",
+    "origins": [ORIGIN, ONION_ORIGIN],
     "signout_url": SIGNOUT_URL,
     "four_eyes": False,
     "platform_group": PLATFORM,
@@ -146,11 +149,30 @@ class TestService(unittest.TestCase):
             "QUERY_STRING": query,
             "CONTENT_LENGTH": str(len(body)),
             "wsgi.input": io.BytesIO(body),
+            **({"HTTP_ORIGIN": ORIGIN} if method == "POST" else {}),
             **headers,
         }
         status = []
         page = b"".join(self.service(environ, lambda s, h: status.append(s))).decode()
         return status[0], page
+
+    def decide(self, origin, action):
+        _, page = self.submit(["user"])
+        request_id = page.split("/review/")[1].split('"')[0]
+        admin = _headers("sub-admin", "administrator", PLATFORM)
+        with (
+            mock.patch.object(app.keycloak, "user_groups", return_value=[]),
+            mock.patch.object(
+                app.keycloak, "grant", return_value=["/roles/web-app-x/user"]
+            ) as grant,
+        ):
+            status, _ = self.call(
+                "POST",
+                f"/review/{request_id}",
+                {**admin, "HTTP_ORIGIN": origin},
+                {"action": action, "roles": ["user"]},
+            )
+        return status, grant.called, self.store.get(request_id)["status"]
 
     def submit(self, roles, requester="sub-biber"):
         return self.call(
@@ -312,6 +334,55 @@ class TestService(unittest.TestCase):
         self.assertEqual(
             (["biber@example.org"], "rejected web-app-x"), self.mail.sent[-1][:2]
         )
+
+    def test_a_decision_counts_from_every_address_of_the_service(self):
+        for origin in (ORIGIN, ONION_ORIGIN):
+            with self.subTest(origin=origin):
+                self.assertEqual(
+                    ("200 OK", True, "granted"), self.decide(origin, "confirm")
+                )
+
+    def test_a_decision_from_any_other_address_changes_nothing(self):
+        for origin in (
+            "",
+            "null",
+            "https://blog.example.org",
+            "http://access.example.org",
+            "https://access.example.org.example.net",
+            f"{ORIGIN}, https://blog.example.org",
+        ):
+            for action in ("confirm", "reject"):
+                with self.subTest(origin=origin, action=action):
+                    self.assertEqual(
+                        ("403 Forbidden", False, store.OPEN),
+                        self.decide(origin, action),
+                    )
+
+    def test_a_request_from_another_address_is_not_stored(self):
+        status, _ = self.call(
+            "POST",
+            "/",
+            {
+                **_headers("sub-biber", "biber"),
+                "HTTP_ORIGIN": "https://blog.example.org",
+            },
+            {"application": "web-app-x", "roles": ["user"], "reason": "need it"},
+        )
+
+        self.assertEqual("403 Forbidden", status)
+        self.assertEqual([], self.mail.sent)
+
+    def test_a_page_lets_the_browser_name_the_address_of_its_own_forms(self):
+        sent = {}
+        environ = {
+            "REQUEST_METHOD": "GET",
+            "PATH_INFO": "/",
+            "QUERY_STRING": "application=web-app-x",
+            **_headers("sub-biber", "biber"),
+        }
+        self.service(environ, lambda _status, headers: sent.update(headers))
+
+        self.assertEqual("same-origin", sent.get("Referrer-Policy"))
 
     def test_an_application_administrator_cannot_keep_the_administrator_role(self):
         _, page = self.submit(["administrator"])

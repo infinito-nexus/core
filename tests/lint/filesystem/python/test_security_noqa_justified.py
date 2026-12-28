@@ -58,7 +58,6 @@ _SECURITY_CODE_RE = re.compile(r"^S\d+$")
 
 _BASELINE: frozenset[str] = frozenset(
     {
-        "cli/administration/deploy/dedicated/runner.py",
         "cli/administration/deploy/development/deploy.py",
         "cli/administration/deploy/development/proc.py",
         "cli/contributing/mirror/cleanup/__main__.py",

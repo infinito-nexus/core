@@ -1320,7 +1320,7 @@ exports.register = function (shared) {
       const alias = `ws-${workspace}`;
       await awaitRunnerOnline(page, alias);
       const run = await destroyed(page, ops, workspace, sharedWorkspace.done);
-      expectStep(run, `Align the runner row of ${alias}`, ["ok"]);
+      expectStep(run, `Write the runner row of ${alias}`, ["ok"]);
       expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
       expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
       expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
@@ -1349,7 +1349,7 @@ exports.register = function (shared) {
           is_default: before.is_default,
         });
         expectStep(second.run, `Create the runner token of ${alias} once`, ["skipping"]);
-        expectStep(second.run, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(second.run, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(second.run, `Apply ${alias} projects`, ["ok"]);
         expectStep(second.run, `Bring up the runner and egress of ${alias}`, ["ok"]);
         expect(
@@ -1374,7 +1374,7 @@ exports.register = function (shared) {
         const stopped = await destroyRun(page, ops, workspace);
         expectStatus(stopped, "error");
         expectLine(stopped, `organizations carry the marker of ${workspace}`);
-        expectStep(stopped, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(stopped, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(stopped, `Stop the runner and egress of ${alias}`, ["changed"]);
         await expectNoRunner(page, alias);
         expect(
@@ -1386,7 +1386,7 @@ exports.register = function (shared) {
         expectLine(finished, `deleted organization ${alias}`);
         const third = await destroyed(page, ops, workspace, done);
         expectLine(third, `gone organization ${alias}`);
-        expectStep(third, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(third, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(third, `Stop the runner and egress of ${alias}`, ["skipping"]);
         expectStep(third, `Remove the runner images of ${alias}`, ["ok"]);
         expectStep(third, `Remove the compose project directory of ${alias}`, ["ok"]);
@@ -1474,10 +1474,11 @@ exports.register = function (shared) {
 
     test("workspace egress: only the listed targets answer", async ({ browser }) => {
       requireWorkspaces("2");
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       const listed = `${address}:${SSH_PORT}`;
-      await withWorkspace(shared, browser, LABEL, listed, async (fixture) => {
+      await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
+        await applied(fixture.page, await operations(fixture.page), fixture.workspace, pickedCore(), listed);
         const verdicts = await egressVerdicts(fixture, [`proxy:listed=${listed}`, `proxy:unlisted=${UNLISTED_PUBLIC}`]);
         expect(verdicts["proxy-listed"], `${LABEL}: the listed target ${listed} must answer through the proxy`).toBe("allowed 200");
         expect(verdicts["proxy-unlisted"], `${LABEL}: the proxy itself must refuse the unlisted ${UNLISTED_PUBLIC}`).toBe("refused 403");
@@ -1878,7 +1879,7 @@ exports.register = function (shared) {
           created: 0,
           deleted: 0,
         });
-        expectStep(retried, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(retried, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(retried, `Stop the runner and egress of ${alias}`, ["skipping"]);
         expectStep(retried, `Remove the runner images of ${alias}`, ["ok"]);
         expectStep(retried, `Remove the compose project directory of ${alias}`, ["ok"]);

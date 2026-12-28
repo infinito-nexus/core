@@ -17,7 +17,9 @@
 
 - name: "🌐 Load the port-ui content catalogs from the core translations"
   set_fact:
-    dashboard_i18n_content: "{{ lookup('i18n_content', 'role:', 'menu:', 'logout:choice_') }}"
+    dashboard_i18n_content: >-
+      {{ lookup('i18n_content', 'role:', 'menu:', 'logout:choice_')
+         | combine(lookup('menu_catalogue') | menu_source_keyed, recursive=True) }}
   run_once: true
 
 - name: "🏠 Stack-host side of the dashboard deployment"

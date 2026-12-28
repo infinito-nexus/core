@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import posixpath
 import shlex
 import unittest
@@ -25,13 +26,59 @@ OTHERS_WRITE = 0o002
 LOG_DIRECTIVES = ("access_log", "cache_log")
 STDIO_LINES = ("access_log stdio:/dev/stdout", "cache_log stdio:/dev/stderr")
 IMAGE_MOUNTPOINT_MODE = 0o755
-IMAGE_ENTRYPOINT = ["entrypoint.sh"]
-IMAGE_COMMAND = ["-f", "/etc/squid/squid.conf", "-NYC"]
+EGRESS_DOCKERFILE = read_text(str(ROLE / "files" / "egress" / "Dockerfile"))
+EGRESS_ENTRYPOINT = read_text(
+    str(ROLE / "files" / "shell" / "egress" / "entrypoint.sh")
+)
 SHELL = ["/bin/sh", "-c"]
 MODE_DROPPED = frozenset({"swarm"})
 MODES = ("compose", "swarm")
 VARIABLES = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 COMPOSE = read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))
+
+
+def image_exec(instruction, dockerfile):
+    """
+    Args:
+        instruction: ``ENTRYPOINT`` or ``CMD``.
+        dockerfile: the egress Dockerfile, possibly planted.
+
+    Returns:
+        The exec-form argv of the last such instruction.
+    """
+    return next(
+        json.loads(line.split(maxsplit=1)[1])
+        for line in reversed(dockerfile.splitlines())
+        if line.startswith(f"{instruction} ")
+    )
+
+
+IMAGE_ENTRYPOINT = image_exec("ENTRYPOINT", EGRESS_DOCKERFILE)
+IMAGE_COMMAND = image_exec("CMD", EGRESS_DOCKERFILE)
+
+
+def journal_findings(config, entrypoint):
+    """
+    Args:
+        config: a rendered ``squid.conf``.
+        entrypoint: the egress image's ``entrypoint.sh``, possibly planted.
+
+    Returns:
+        Every log Squid writes whose lines the entrypoint does not follow onto
+        the container output, which journald collects for ``egress_log.py``.
+    """
+    followed = {
+        word
+        for line in entrypoint.splitlines()
+        if shlex.split(line)[:2] == ["tail", "-F"]
+        for word in shlex.split(line)
+        if word.startswith("/")
+    }
+    return [
+        f"{directive} {path} never reaches the journal"
+        for directive, path in sorted(log_paths(config).items())
+        if path not in followed
+    ]
 
 
 def log_paths(config):
@@ -276,6 +323,33 @@ class TestEgressLogs(unittest.TestCase):
                     start(render_egress(mode))[1], [*IMAGE_ENTRYPOINT, *IMAGE_COMMAND]
                 )
         self.assertEqual(role_variable("SEMAPHORE_EGRESS_CONF_FILE"), IMAGE_COMMAND[1])
+
+    def test_the_image_entrypoint_follows_every_squid_log_into_the_journal(self):
+        self.assertEqual(
+            journal_findings(render("squid.conf", []), EGRESS_ENTRYPOINT), []
+        )
+
+    def test_negative_control_an_unfollowed_access_log_is_reported(self):
+        config = render("squid.conf", [])
+        access = log_paths(config)["access_log"]
+        planted = EGRESS_ENTRYPOINT.replace(f" {access}", "")
+        self.assertNotEqual(planted, EGRESS_ENTRYPOINT)
+        self.assertEqual(
+            journal_findings(config, planted),
+            [f"access_log {access} never reaches the journal"],
+        )
+
+    def test_negative_control_the_stack_egress_exec_of_another_entrypoint_is_reported(
+        self,
+    ):
+        planted = EGRESS_DOCKERFILE.replace(
+            f"ENTRYPOINT {json.dumps(IMAGE_ENTRYPOINT)}", 'ENTRYPOINT ["squid"]'
+        )
+        self.assertNotEqual(planted, EGRESS_DOCKERFILE)
+        self.assertNotEqual(
+            start(render_egress("compose"))[1],
+            [*image_exec("ENTRYPOINT", planted), *image_exec("CMD", planted)],
+        )
 
     def test_negative_control_a_tmpfs_mode_without_the_chmod_fails_in_swarm(self):
         config = render("squid.conf", [])

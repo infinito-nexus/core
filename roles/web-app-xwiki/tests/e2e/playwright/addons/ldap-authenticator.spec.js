@@ -9,6 +9,7 @@ const {
   requireDotenvValue,
   withLdapAttributes,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -132,7 +133,7 @@ test("guest: ldap-authenticator makes XWiki enforce its LDAP-backed native crede
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const base = appBaseUrl.replace(/\/$/, "");
 

@@ -285,6 +285,10 @@ KEYCLOAK_SETTINGS_CLIENT_IDS: >-
      | unique | list }}
 KEYCLOAK_SETTINGS_MISSING_CLIENT_IDS: "{{ KEYCLOAK_SETTINGS_CLIENT_IDS | reject('in', KEYCLOAK_DICTIONARY_REALM.clients | map(attribute='clientId') | list) | list
   }}"
+KEYCLOAK_APP_SCOPE_NAMES: "{{ lookup('config', application_id, 'services.keycloak.scopes').values() | list }}"
+KEYCLOAK_CONVERGED_SCOPES: >-
+  {{ KEYCLOAK_DICTIONARY_REALM.clientScopes
+     | selectattr('name', 'in', ['email', KEYCLOAK_WORKSPACE_ROLES_SCOPE] + KEYCLOAK_APP_SCOPE_NAMES) | list }}
 KEYCLOAK_SETTINGS_SPEC:
   clientScopes: "{{ KEYCLOAK_DICTIONARY_REALM.clientScopes }}"
   clients: "{{ KEYCLOAK_DICTIONARY_REALM.clients | selectattr('clientId', 'in', KEYCLOAK_SETTINGS_CLIENT_IDS) | list }}"
@@ -295,6 +299,9 @@ KEYCLOAK_SETTINGS_SPEC:
         verifyEmail: "{{ KEYCLOAK_DICTIONARY_REALM.verifyEmail }}"
         loginWithEmailAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.loginWithEmailAllowed }}"
         duplicateEmailsAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.duplicateEmailsAllowed }}"
+        eventsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.eventsEnabled }}"
+        eventsExpiration: "{{ KEYCLOAK_DICTIONARY_REALM.eventsExpiration }}"
+        enabledEventTypes: "{{ KEYCLOAK_DICTIONARY_REALM.enabledEventTypes }}"
         adminEventsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.adminEventsEnabled }}"
         adminPermissionsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.adminPermissionsEnabled }}"
         organizationsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.organizationsEnabled }}"
@@ -382,6 +389,7 @@ KEYCLOAK_EXPORT_CLIENT_LOGIN:
     client_secret: "{{ KEYCLOAK_EXPORT_CLIENT_SECRET }}"
 KEYCLOAK_EXPORT_RECIPIENT_ATTRIBUTE: "export_recipient"
 KEYCLOAK_EXPORT_RECIPIENT_PATTERN: "^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$"
+KEYCLOAK_MANAGED_ATTRIBUTE: "infinito_managed"
 KEYCLOAK_STORE_FIXTURE_CLIENT_ID: "workspace-store-fixture"
 KEYCLOAK_STORE_FIXTURE_CLIENT_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.store_fixture_client_secret') }}"
 KEYCLOAK_STORE_FIXTURE_ENABLED: >-

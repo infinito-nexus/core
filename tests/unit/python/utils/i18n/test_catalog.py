@@ -148,7 +148,7 @@ class TestTranslations(unittest.TestCase):
             "Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>",
             "https://infinito.nexus",
             "Report-Msgid-Bugs-To: contact@infinito.nexus",
-            "# This file is distributed under the Infinito.Nexus Community License (Non-Commercial).",
+            "# This file is distributed under the Business Source License 1.1.",
         ):
             self.assertIn(expected, text)
         for placeholder in (

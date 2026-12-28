@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import unittest
 
+from ansible.plugins.filter.core import FilterModule as CoreFilters
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.filter.legal_native import FilterModule as LegalNativeFilters
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_str
 
@@ -56,6 +58,8 @@ def render_env(siblings: list[str]) -> dict[str, str]:
         raise AssertionError(f"env.j2 renders an unexpected lookup {name}{terms}")
 
     env.globals["lookup"] = lookup
+    env.filters.update(LegalNativeFilters().filters())
+    env.filters["items2dict"] = CoreFilters().filters()["items2dict"]
     env.filters["bool"] = bool
     env.filters["dotenv_quote"] = lambda value: value
     env.filters["ternary"] = lambda value, yes, no: yes if value else no
@@ -77,6 +81,7 @@ def render_env(siblings: list[str]) -> dict[str, str]:
         WEBLATE_EMAIL_ENABLED=False,
         WEBLATE_CONTAINER=SERVICE_NAME,
         NETWORK_LOOPBACK_HOSTS=LOOPBACK_HOSTS,
+        service_provider={"legal": {}},
     )
     return dict(
         line.split("=", 1)

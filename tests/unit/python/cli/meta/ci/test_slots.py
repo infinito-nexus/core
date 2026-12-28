@@ -43,6 +43,12 @@ def _tree(timeout: int = 355) -> TemporaryDirectory:
           test-deploy-chunk-1:
             needs: [test-deploy-chunk-0]
             uses: ./.github/workflows/call-test-deploy.yml
+          test-deploy-chunk-beside:
+            needs: [build]
+            strategy:
+              matrix:
+                include: ${{ fromJSON(needs.build.outputs.beside) }}
+            uses: ./.github/workflows/call-test-deploy.yml
           installs:
             needs: [gate]
             uses: ./.github/workflows/installs.yml
@@ -129,6 +135,28 @@ class TestReservedSlots(unittest.TestCase):
                 slots._job_slots(root, jobs["test-deploy-chunk-0"], count_dynamic=True),
                 1 + slots._DYNAMIC_MATRIX_ESTIMATE,
             )
+
+    def test_the_job_beside_chunk_0_replaces_blocks_that_are_counted_already(
+        self,
+    ) -> None:
+        with _tree() as tmp:
+            breakdown = dict(slots.reserved_breakdown(Path(tmp)))
+        self.assertEqual(breakdown["test-deploy-chunk-1"], 1)
+        self.assertEqual(breakdown["test-deploy-chunk-beside"], 0)
+
+
+class TestParallelRows(unittest.TestCase):
+    def test_the_other_jobs_of_the_run_keep_their_runners(self) -> None:
+        for concurrency, rows in (("500", 478), ("20", -2)):
+            with (
+                self.subTest(concurrency=concurrency),
+                _tree() as tmp,
+                mock.patch.dict(
+                    "os.environ",
+                    {**_SETTINGS, "INFINITO_CI_CONCURRENCY": concurrency},
+                ),
+            ):
+                self.assertEqual(slots.parallel_rows(Path(tmp)), rows)
 
 
 class TestEntryOverhead(unittest.TestCase):

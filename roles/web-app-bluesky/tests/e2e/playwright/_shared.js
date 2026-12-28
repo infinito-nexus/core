@@ -12,6 +12,7 @@ const {
   runBiberFlow,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(process.env.BLUESKY_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
@@ -26,7 +27,7 @@ const pdsBaseUrl = requireDotenvValue(process.env.PDS_BASE_URL, "PDS_BASE_URL");
 async function beforeEach({ page }) {
   expect(baseUrl, "BLUESKY_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 async function loginThroughBroker(page) {

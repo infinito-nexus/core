@@ -223,6 +223,22 @@
 - name: "🧹 Drop the stored reconciliation token from the container"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec {{ OPENBAO_LOCAL_CID | quote }}
-    sh -c 'bao token revoke -self >/dev/null 2>&1; rm -f ~/.bao-token'
+    sh -c 'bao token revoke -self >/dev/null 2>&1; rm -f ~/.vault-token'
   changed_when: false
   delegate_to: "{{ OPENBAO_HOST_NODE }}"
+
+- name: "✅ Fail when the store AppRole holds more SecretIDs than the store uses"
+  ansible.builtin.assert:
+    that:
+      - openbao_store_secret_ids.stdout | trim | int <= OPENBAO_STORE_SECRET_ID_LIMIT
+    fail_msg: >-
+      The store AppRole {{ OPENBAO_STORE_APPROLE }} holds {{ openbao_store_secret_ids.stdout | trim }}
+      SecretIDs, yet the store uses at most {{ OPENBAO_STORE_SECRET_ID_LIMIT }}. A leaked store
+      token may have minted the rest. Fix, as the Ansible AppRole or with a root token, since the
+      administrator login may not read `auth/`: list the accessors with `bao list auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id`, find the live one with
+      `bao write auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id/lookup secret_id=-` fed the
+      store's secret_id file on stdin, destroy every other with
+      `bao write auth/approle/role/{{ OPENBAO_STORE_APPROLE }}/secret-id-accessor/destroy secret_id_accessor=<accessor>`,
+      and trace the minting token in the audit log.
+    quiet: true
+  when: OPENBAO_WORKSPACES_ENABLED | bool

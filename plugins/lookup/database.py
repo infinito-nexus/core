@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 import shlex
 from typing import Any
 
@@ -186,6 +187,9 @@ class LookupModule(LookupBase):
             strict=False,
             default=default_version,
         )
+        kept_major = (vars_.get("dedicated_postgres_majors") or {}).get(consumer_id)
+        if kept_major and not central_enabled:
+            version = re.sub(r"^[0-9.]+", str(kept_major), str(version))
 
         default_image = get(
             applications,

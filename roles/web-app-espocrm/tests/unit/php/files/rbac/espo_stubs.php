@@ -69,6 +69,54 @@ namespace Espo\Entities {
     }
 }
 
+namespace Espo\ORM {
+    use Espo\Entities\User;
+
+    class TransactionManager
+    {
+        /**
+         * @param array<string, User> $users the stored accounts a rollback restores the teams of
+         */
+        public function __construct(private array $users)
+        {
+        }
+
+        public function run(\Closure $function): mixed
+        {
+            $before = array_map(self::teams(...), $this->users);
+
+            try {
+                return $function();
+            } catch (\Throwable $error) {
+                foreach ($this->users as $name => $user) {
+                    $user->inTeams($before[$name]);
+                }
+
+                throw $error;
+            }
+        }
+
+        private static function teams(User $user): array
+        {
+            $user->loadLinkMultipleField('teams');
+
+            return $user->getLinkMultipleIdList('teams');
+        }
+    }
+
+    class EntityManager
+    {
+        public function __construct(private TransactionManager $transactionManager)
+        {
+        }
+
+        public function getTransactionManager(): TransactionManager
+        {
+            return $this->transactionManager;
+        }
+    }
+}
+
 namespace Espo\Core\Utils {
     class Config
     {

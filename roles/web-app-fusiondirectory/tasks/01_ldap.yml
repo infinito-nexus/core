@@ -30,7 +30,7 @@
 - name: "📇 Add the FusionDirectory schemas, admin ACL and configuration to LDAP"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-      container exec -i -e FD_ADMIN_DN -e FD_ADMINISTRATOR_GROUP_DN -e FD_USER_MANAGER_GROUP_DN -e FD_SELF_SERVICE_GROUP_DN
+      container exec -i -e FD_ADMIN_DN -e FD_ADMINISTRATOR_GROUP_DN -e FD_PRIVILEGED_GROUP_DNS -e FD_USER_MANAGER_GROUP_DN -e FD_SELF_SERVICE_GROUP_DN
       -e FD_GROUP_RDN -e FD_HTTP_HEADER_NAME -e FD_LOGIN_ATTRIBUTE -e FD_LOGIN_METHOD -e FD_OGROUP_RDN -e FD_THEME -e FD_TIMEZONE -e FD_USER_RDN
       {{ FUSIONDIRECTORY_LOCAL_CID | quote }}
       bash -s
@@ -38,6 +38,7 @@
   environment:
     FD_ADMIN_DN: "{{ lookup('users', 'platform_administrator') | ldap_user_dn(LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS) }}"
     FD_ADMINISTRATOR_GROUP_DN: "{{ FUSIONDIRECTORY_ADMINISTRATOR_GROUP_DN }}"
+    FD_PRIVILEGED_GROUP_DNS: "{{ FUSIONDIRECTORY_PRIVILEGED_GROUP_DNS | join(';') }}"
     FD_USER_MANAGER_GROUP_DN: "{{ FUSIONDIRECTORY_USER_MANAGER_GROUP_DN }}"
     FD_SELF_SERVICE_GROUP_DN: "{{ FUSIONDIRECTORY_SELF_SERVICE_GROUP_DN }}"
     FD_GROUP_RDN: "{{ FUSIONDIRECTORY_CONFIG.fdGroupRDN }}"

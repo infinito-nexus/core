@@ -1,3 +1,4 @@
+const { randomUUID } = require("node:crypto");
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
@@ -10,6 +11,7 @@ const {
   performKeycloakLoginExpectingDenial,
   performKeycloakLoginForm,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const keycloakAdmin = require("./personas/utils/keycloak");
 
 const env = {
@@ -113,7 +115,7 @@ function withBiberInGroup(browser, groupPath, fn) {
 }
 
 async function reachKeycloak(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${env.baseUrl}/`);
   await expect
     .poll(() => page.url(), {
@@ -185,6 +187,29 @@ test("biber: user role group admits baserow without staff", async ({ browser, pa
     await signIn(page, env.biberUsername, env.biberPassword);
     const user = await bridgeUser(page);
     expect(user.is_staff, `${env.userGroupPath} MUST NOT grant Baserow staff`).toBe(false);
+    await signOut(page);
+  });
+});
+
+test("biber: a member of the user role group cannot sign another address up", async ({ browser, page }) => {
+  skipUnlessServiceEnabled("sso");
+  test.setTimeout(resolveTimeout(240_000));
+
+  await withBiberInGroup(browser, env.userGroupPath, async () => {
+    await signIn(page, env.biberUsername, env.biberPassword);
+    const response = await page.request.post(`${env.baseUrl}/api/user/`, {
+      data: {
+        name: "Colleague",
+        email: `colleague@${env.canonicalDomain}`,
+        password: randomUUID(),
+        language: "en",
+        authenticate: false,
+      },
+      timeout: resolveTimeout(30_000),
+    });
+    const body = await response.text();
+    expect(response.status(), `Baserow's own sign-up answered: ${body.slice(0, 200)}`).toBe(400);
+    expect(JSON.parse(body).error, "The gate MUST close Baserow's own sign-up").toBe("ERROR_DISABLED_SIGNUP");
     await signOut(page);
   });
 });

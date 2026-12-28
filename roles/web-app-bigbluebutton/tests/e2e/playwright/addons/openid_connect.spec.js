@@ -3,6 +3,7 @@ const { resolveTimeout, isOnionTarget } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { gotoOnion, normalizeBaseUrl } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -20,7 +21,7 @@ test("addon openid_connect: Greenlight's external authentication resolves to Key
 
   const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${bbbBaseUrl}/?sso=true`);
 
   await page

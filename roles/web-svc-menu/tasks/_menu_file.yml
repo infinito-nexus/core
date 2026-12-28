@@ -1,0 +1,11 @@
+---
+- name: "🧩 Resolve the bar entries as the owner of the {{ menu_network.network }} vhost"
+  include_tasks: _menu_entries.yml
+  vars:
+    application_id: "{{ MENU_NETWORK_ANCHOR }}"
+
+- name: "📄 Write the menu file for the {{ menu_network.network }} network"
+  stack_host_copy:
+    content: "window.infinitoMenu = {{ menu_bar_entries | menu_bar_document(MENU_CATALOGUE, MENU_LOGO_URL, menu_bar_home_url, menu_network.network) | to_json }};\n"
+    dest: "{{ [MENU_JS_DIR, MENU_FILE_PREFIX ~ '-' ~ menu_network.network ~ '.js'] | path_join }}"
+    mode: "0644"

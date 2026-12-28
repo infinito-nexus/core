@@ -13,7 +13,7 @@ ALICE = {
     "emailVerified": True,
     "id": "kc-alice",
 }
-ALICE_ACCOUNT = {"id": 7, "email": "alice@example.org"}
+ALICE_ACCOUNT = {"id": 7, "email": "alice@example.org", "has_password": False}
 
 
 def _plan():
@@ -35,8 +35,22 @@ class TestBindSsoSubjects(unittest.TestCase):
     def test_the_administrator_is_bound_to_the_bootstrap_account_by_username(self):
         directory = [{**ALICE, "username": ADMIN[0], "emailVerified": False}]
         self.assertEqual(
-            self.plan(directory, [{"id": 1, "email": ADMIN[1]}], {}, *ADMIN),
+            self.plan(
+                directory,
+                [{"id": 1, "email": ADMIN[1], "has_password": True}],
+                {},
+                *ADMIN,
+            ),
             ([(1, ADMIN[0])], []),
+        )
+
+    def test_an_account_somebody_signed_up_with_a_password_is_never_bound(self):
+        bind, skipped = self.plan(
+            [ALICE], [{**ALICE_ACCOUNT, "has_password": True}], {}, *ADMIN
+        )
+        self.assertEqual(bind, [])
+        self.assertEqual(
+            skipped, [("alice", "somebody signed the account up with a password")]
         )
 
     def test_an_unverified_keycloak_email_is_skipped_by_username(self):

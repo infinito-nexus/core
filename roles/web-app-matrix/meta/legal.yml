@@ -1,0 +1,42 @@
+---
+processing:
+  - purpose: communication
+    data:
+      - identity
+      - contact
+      - communication
+      - content
+      - technical
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other Matrix homeservers that receive federated room events"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-matrix/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-matrix/README.md
+  - purpose: ai
+    data:
+      - communication
+      - content
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-matrix/meta/addons/baibot.yml
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+publishes_user_content: true
+native_entry:
+  route: setting

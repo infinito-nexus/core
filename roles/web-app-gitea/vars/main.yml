@@ -29,7 +29,6 @@ GITEA_OIDC_AUTH_ARGS:
   - "--provider {{ GITEA_OAUTH_SOURCE.oauth2_provider }}"
   - '--name "{{ GITEA_OIDC_SOURCE_NAME }}"'
   - '--key "{{ GITEA_OAUTH_SOURCE.oauth2_key }}"'
-  - '--secret "$GITEA_OIDC_CLIENT_SECRET"'
   - '--auto-discover-url "{{ GITEA_OAUTH_SOURCE.open_id_connect_auto_discovery_url }}"'
   - '--scopes "{{ GITEA_OAUTH_SOURCE.oauth2_scopes }}"'
   - '--group-claim-name "{{ GITEA_OAUTH_SOURCE.oauth2_group_claim_name }}"'
@@ -53,6 +52,7 @@ GITEA_PATCH_DIR: "patch"
 GITEA_PATCH_FILES:
   - "oauth2/redirect-uri-public-url.patch"
   - "oauth2/account-linking-by-name.patch"
+  - "cli/auth-secrets-from-env.patch"
 GITEA_PATCH_DIR_HOST_ABS: "{{ [lookup('container', application_id, 'directories.instance'), GITEA_PATCH_DIR] | path_join }}"
 
 GITEA_LOG_LEVEL: "{{ 'debug' if lookup('debug') | bool else lookup('config', application_id, 'services.gitea.log_level') }}"

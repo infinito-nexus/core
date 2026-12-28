@@ -53,6 +53,12 @@ seaweedfs:
 design:
   enabled: false
   shared: false
+# nocheck: bond-baseline, variants-coverage  the variants pin no true and false design pair the bar could mirror; no task of the role branches on the bar, the provider's own variants switch it on and off
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 # nocheck: variants-coverage — the tor conjunct is the tor-contract invariant above, so no variant may pin the true polarity on an onion node
 # nocheck: bond-baseline — same reason: variant 0 must not pin the scrape consumer on
 prometheus:

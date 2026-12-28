@@ -1,0 +1,35 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-semaphore/README.md
+  - purpose: operation
+    data:
+      - account
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-semaphore/README.md
+storage:
+  - name: semaphore
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-semaphore/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The Semaphore UI renders its own navigation and offers no option or fixed address for legal links; the role's injected script inserts the entry."

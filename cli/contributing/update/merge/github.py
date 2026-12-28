@@ -86,6 +86,27 @@ def pushes(gh: Gh, repo: str, branch: str) -> list[dict[str, Any]]:
     ]
 
 
+def commits_ahead(gh: Gh, repo: str, base: str, sha: str) -> list[dict[str, Any]]:
+    """Every commit *sha* has and the branch *base* lacks.
+
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        base: the branch to compare with.
+        sha: the head commit.
+
+    Returns:
+        ``sha``, ``parents`` in order and ``total``, the number of such
+        commits GitHub counts, per commit.
+    """
+    return items(
+        gh,
+        f"repos/{repo}/compare/{quote(base, safe='/')}...{sha}?per_page=100",
+        ".total_commits as $total | .commits[]"
+        " | {sha, parents: [.parents[].sha], total: $total}",
+    )
+
+
 def check_runs(gh: Gh, repo: str, sha: str) -> list[dict[str, Any]]:
     """The latest check run per name on *sha*."""
     return items(

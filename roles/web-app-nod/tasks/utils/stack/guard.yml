@@ -1,0 +1,21 @@
+---
+- name: "🛑 Refuse to serve {{ application_id }} without the sign-in gate"
+  ansible.builtin.assert:
+    that:
+      - NOD_SSO_ENABLED | bool
+    fail_msg: >-
+      services.sso.enabled resolves to false for {{ inventory_hostname }}. The
+      proxy adds the access token of Nod to every request behind the gate, so
+      without the gate every visitor would own the agent. Deploy
+      web-app-keycloak in the same inventory first.
+    quiet: true
+
+- name: "🛑 Refuse to serve {{ application_id }} on a host that lists no address"
+  ansible.builtin.assert:
+    that:
+      - NOD_HOST_IPV4 | length > 0 or DOCKER_IN_CONTAINER | bool
+    fail_msg: >-
+      Ansible found no IPv4 address of {{ inventory_hostname }}, so the
+      firewall of the browser and the workspace cannot close the addresses of
+      this host. Install the ip tool (package iproute2) and deploy again.
+    quiet: true

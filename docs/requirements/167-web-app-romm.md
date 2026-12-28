@@ -50,7 +50,7 @@ Every decision is a proposal until the maintainer accepts it.
 | 13 | Proposal | The role mounts no firmware folder, ships no game and no firmware, and names no source for them. |
 | 14 | Proposal | While single sign-on is on, the proxy refuses the calls of RomM that create an account, invite somebody or reset a password, and only the local administrator signs in with a password. The platform groups stay the only way in. |
 | 15 | Proposal | Covers, screenshots and manuals need a session. |
-| 16 | In force | The Python files of the role that run inside RomM are licensed under AGPL-3.0-only as well, for this combination only: the section "Extensions of deployed software" of [LICENSE.md](../../LICENSE.md) says so for every such file. |
+| 16 | In force | The Python files of the role that run inside RomM are licensed under AGPL-3.0-only as well, for this combination only: the paragraph of [LICENSE.md](../../LICENSE.md) on files that extend a deployed application says so for every such file. |
 
 ## Acceptance Criteria
 

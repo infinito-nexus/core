@@ -1,10 +1,11 @@
 const { test } = require("@playwright/test");
+const { forgetSessions } = require("./personas/consent");
 const shared = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
 
 test.beforeEach(async ({ context }) => {
-  await context.clearCookies();
+  await forgetSessions(context);
 });
 
 require("./test-administrator-persona").register(shared);

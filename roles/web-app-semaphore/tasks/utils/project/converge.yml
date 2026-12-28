@@ -5,6 +5,15 @@
     semaphore_admin_before: "{{ role_path }}/tasks/utils/project/inputs.yml"
     semaphore_admin_tasks: "{{ role_path }}/tasks/utils/project/sync.yml"
 
+- name: "✅ Refuse a pool project name the psql variable of the runner rows cannot hold"
+  ansible.builtin.assert:
+    that:
+      - SEMAPHORE_POOL_PROJECT_NAME is match('[A-Za-z0-9_. -]+\\Z')
+    fail_msg: >-
+      web-app-semaphore: SEMAPHORE_POOL_PROJECT_NAME reaches a psql \set, so it must hold only
+      letters, digits, space, dot, underscore and hyphen
+    quiet: true
+
 - name: "🏃 Align one runner row per platform project and one per pool runner"
   ansible.builtin.command:
     argv:

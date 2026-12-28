@@ -90,5 +90,5 @@ openbao:
 
 ## License
 
-This role is released under the Infinito.Nexus Community License (Non-Commercial) (CNCL).  
+This role is released under the Business Source License 1.1.  
 See [license details](https://s.infinito.nexus/license).

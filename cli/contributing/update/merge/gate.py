@@ -89,6 +89,33 @@ def push_refusals(
     return refusals
 
 
+def ancestry_refusals(
+    commits: Iterable[Mapping[str, Any]], sha: str, base: str
+) -> list[str]:
+    """Why the merge commits of the head branch bring in more than *base*.
+
+    Args:
+        commits: every commit *sha* has and *base* lacks, each with ``sha``,
+            ``parents`` in order and ``total``, the number of such commits.
+        sha: the head commit the merge would take.
+        base: the branch the pull request must target.
+
+    Returns:
+        one line when the commits are not listed completely, otherwise one
+        line per parent after the first of a merge commit that *base* does
+        not hold.
+    """
+    listed = {commit["sha"]: commit for commit in commits}
+    if sha not in listed or len(listed) != listed[sha]["total"]:
+        return [f"the commits {sha} adds to {base} are not listed completely"]
+    return [
+        f"merge commit {commit['sha']} brings in {parent}, no commit of {base}"
+        for commit in listed.values()
+        for parent in commit["parents"][1:]
+        if parent in listed
+    ]
+
+
 def check_refusals(
     check_runs: Iterable[Mapping[str, Any]],
     statuses: Iterable[Mapping[str, Any]],

@@ -9,6 +9,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { performKeycloakLogin } = require("./personas/utils/keycloak");
 const { confirmKeycloakLogoutIfPrompted } = require("./personas/utils/logout");
 const { skipUnlessServiceEnabled } = require("./service-gating");
@@ -50,7 +51,7 @@ async function submitKeycloakSignIn(page, username, password) {
   expect(username, "username must be set").toBeTruthy();
   expect(password, "password must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/admin`, { waitUntil: "domcontentloaded" });
   const ssoButton = page
     .locator("a.heptacom-admin-open-auth--button")
@@ -92,7 +93,7 @@ async function signOut(page) {
   if (clicked) {
     await confirmKeycloakLogoutIfPrompted(page);
   }
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 function aclRoleNames(user) {
@@ -110,7 +111,7 @@ test.describe.serial("shopware RBAC through the Keycloak groups claim", () => {
       (await page.context().cookies()).some((cookie) => cookie.name === "bearerAuth"),
       "a refused sign-in must not leave an administration token",
     ).toBe(false);
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
   });
 
   test("biber: editor group membership grants the Editor ACL role", async ({ page, browser }) => {
