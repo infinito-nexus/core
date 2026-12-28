@@ -1,5 +1,304 @@
 # Changelog
 
+## [18.0.0] - 2026-12-28
+
+Most apps move to a newer version, a shared menu and legal pages are new, and the licence changes.
+
+⚠️ Breaking:
+
+- Licence: Business Source License 1.1, check that free use still fits you
+- MinIO: the role is gone, move its files to SeaweedFS before the update
+- Data: most apps convert their data, only a 17.0.0 backup leads back
+- Stalwart: copy the webmail address books out before the last backup
+- Decidim: uploads outside SeaweedFS are lost, copy them out first
+- Flowise: copy the uploads out first, the old container holds them
+- PostgreSQL 19: the shared database converts, also in a swarm
+- PostgreSQL 19: on ext4 the deploy first wants *backup_confirmed: true*
+- Wazuh: 5.0.0 starts empty, alerts and agents need an export first
+- GitLab: open background migrations stop the deploy, let them finish
+- OpenCloud: 7 to 9 in one step, the role has no step for old data
+- Magento: now *pre-alpha*; a shop stays on 2.4.8, pin PHP to *8.4-fpm*
+- WordPress: the deploy replaces the core, its own core updates are off
+- Moodle, MediaWiki: plugins added by hand are gone, the role must ship them
+- Semaphore: own projects need a runner, the role sets up none for them
+- Clean-up: a daily job deletes old Mastodon media and Nextcloud trash
+- Docker: the deploy stops all containers, again at each Docker upgrade
+- Legal pages: *web-svc-legal* stops without the group *web-svc-menu*
+- Legal pages: the deploy stops until each chosen AI provider is named
+- Legal pages: put in your own name, *imprint.html* is now in *legal/*
+- Matomo: a visit counts only after the visitor agreed
+- Access: 12 more apps admit only people in one of their role groups
+- Access: 28 apps withdraw admin rights that were given inside the app
+- Access: GitLab and Pixelfed admins sign in by Keycloak once before
+- Keycloak: with mail on, local accounts confirm their address to sign in
+- Sign-in: with Keycloak, some 40 apps hide their own password form
+- Sign-in: without Keycloak, 13 apps demand a second factor
+- Jellyfin: with Keycloak, apps sign in by Quick Connect, not by password
+- SSO: an old local account is linked only by a verified address or a name
+- SSO: GitLab, Weblate, BigBlueButton, WordPress keep only existing links
+- BookWyrm, Bluesky: every account of the domain may sign in
+- Bluesky: the first visit gives user name and name to servers outside
+- Friendica: each deploy closes the registration
+- Matomo: Keycloak is on; people outside its role groups lose all sites
+- Nextcloud: shows only directory groups named *web-app-nextcloud-…*
+- Snipe-IT: the deploy stops before the directory replaces profile fields
+- ERPNext: each deploy sets the rounding, default *Banker's Rounding*
+- Admin pages: a deploy writes managed values back, copy your own first
+- Keycloak: a deploy resets session times and rules for one-time codes
+- Keycloak: admin events are now recorded, and deleted after 365 days
+- Deploy: disk, clock and port checks run only with *--validate true*
+- Unbound: port 53 is no longer open on the host
+- Swarm: local ports of apps and databases are not open on the nodes
+- Storage: containers reach the shared storage only through their volumes
+- Repair: own Compose stacks outside */opt/compose/* are left alone
+- Proxy: an own proxy in front must send the host name as SNI, else 421
+- Proxy: a path with a *..* segment or a backslash gets the answer 400
+- LDAP: entries carry the user name, such as *uid=platformadmin*
+- LDAP: the directory answers only after a sign-in, own programs too
+- Keycloak: the deploy refuses an account whose owner is not certain
+- Matrix: the deploy stops when registration and Keycloak are both on
+- Matrix: Element shows no map until you set *map_style_url*
+- FusionDirectory: user managers cannot change administrators any more
+- Semaphore: jobs reach platform services only under their public name
+- LibreTranslate: needs the role *svc-ai-libretranslate-engine* beside it
+- MCP: 16 of 24 servers refuse an own client that uses the shared key
+- Backup: the account *backup* can only read backups as root
+- Navigator: the address starts with *navigator*, no longer with *slides*
+- Storage: list every other computer that mounts the shared storage
+- Inventory: two users and secrets are missing, run *provision* first
+- Mail: the deploy stops until the new group *web-app-email* is added
+- Keycloak: *totp_enabled: false* now also needs *totp_enforced: false*
+- LiteLLM: a failing provider key stops the deploy, each test can cost money
+- Scan: a critical weakness fails the deploy, exceptions end on 2026-12-31
+- Deploy: the prefix *MODE_* is gone, and its switch *ASSERT* is now *VALIDATE*
+- Settings: upload sizes and sign-in switches have new keys
+- Tor: *egress.enabled* is now *egress.route*: *none*, *onion* or *all*
+- Inventory: remove *upstream_dns* of Pi-hole
+- Inventory: remove the group of the hard container repair
+- Roles: *svc-stack* replaces *sys-stk-full*, *-backend*, *-front-proxy*
+
+✨ Added:
+
+- Legal pages: imprint, privacy, cookies, licences from your inventory (draft)
+- Legal pages: a window names the cookies and asks before statistics
+- Menu: *web-svc-menu* puts apps and legal links on every site (alpha)
+- Semaphore: pause and resume 59 of 95 apps, visitors see a notice (alpha)
+- Logs: Loki and Grafana make 7 days of all host logs searchable (alpha)
+- Access: *web-svc-access-request* lets people ask for a role (alpha)
+- Access: OpenLDAP role groups reach about 30 apps every 15 minutes
+- Sign-in: switch SSO, LDAP, own form, registration where an app has them
+- Keycloak: sign out on this device or all, some apps keep their session
+- Keycloak: roles *user-manager*, *auditor*, *impersonator* (acts as others)
+- Dashboard: folders, search, app health, a lock where access is missing
+- Inventory: a password can be a reference to OpenBao
+- WireGuard: the tunnel can run over IPv6 with *underlay: ipv6*
+- AI: speech to text, text to English speech, *svc-ai-speech* (alpha)
+- Presenton: a first draft of a presentation as PPTX or PDF (alpha)
+- RomM: play your own retro games in the browser, it ships none (alpha)
+- Nextcloud: *notify_push* tells clients about changes at once
+- OpenPost: write a post once for several social networks
+- OpenPost: turns posts from Mastodon, Pixelfed, PeerTube into drafts
+- Nod: a personal agent for one person, builds workflows in n8n (alpha)
+- Restore: a guide and a check that says whether a backup is complete
+- Workspace: a code editor in the browser, in an isolated container
+- Map Animator, World Monitor: map apps, tiles come from others (alpha)
+- Roles: *fork* takes an official role from a copy the inventory names
+
+🔧 Changed:
+
+- Versions: Matomo 6, OpenProject 18, PeerTube 9, Mattermost 12, Baserow 3
+- PostgreSQL: the own database of a single app stays on 18 until you move it
+- Docker: the deploy upgrades it, *apt upgrade* skips it
+- Backup: dumps are compressed, 17.0.0 cannot restore them
+- Second disk: each app stops once per move, copies are compared first
+- Deploy: each account writes its own log, only that account can read it
+- Element: sends no error reports or usage data by itself any more
+- LAM: finds people with an account of its own, *directorylookup*
+- Licence: files that extend an app also carry the licence of that app
+
+🐛 Fixed:
+
+- ERPNext: an update of the image migrates the site
+- ERPNext: the scheduler of a new site runs, an old site keeps its state
+- Funkwhale: sign-in is fast, also by e-mail address, and icons appear
+- Host: output of apps is read as text, never as a command
+- SSH: a user with several keys can sign in
+- Restore: a database volume without a backup now ends in an error
+- Deploy: an image is fetched again after a short network fault
+- Registry cache: it serves stored images while a registry is away
+- Matomo: an unfinished first start is taken up again
+- Jellyfin: an update sets up the administrator the inventory declares
+- Shopware: after an update the shop answers on its configured address
+- Matrix: invitations from and to other servers work
+- Nextcloud: call recordings no longer stall at a fixed cap of two CPUs
+- PeerTube: the request limit counts every visitor on their own
+- XWiki: the sign-in through LDAP works
+- SSO: two tabs can sign in at once, for apps behind the login proxy
+
+🔒 Security:
+
+- SSO: protects the identity the login proxy hands to an app
+- SeaweedFS: protects the files that people store in eight apps
+- Host: protects the files that hold server settings
+
+📦 Version jumps (net since 17.0.0):
+
+- *dsk-gnt-claude*: 2.1.314 to 2.1.358
+- *dsk-gnt-codex*: 0.166.0 to 0.180.0
+- *dsk-gnt-pi*: 1.4.0 to 1.11.0
+- *pkgmgr*: v2.4.0 to v2.22.0
+- *svc-ai-agent-broker*: socket-proxy 1.13.1 to 1.14.0
+- *svc-ai-libretranslate-engine*: v1.9.6 to v1.11.0
+- *svc-ai-litellm*: v1.77.7 to v1.106.6
+- *svc-ai-lmstudio*: llmster 0.0.25-1 to 0.1.6-1
+- *svc-ai-lmstudio*: Ubuntu 22.04 to 27.04
+- *svc-ai-ltengine*: commit 9b748dd to v0.1.1
+- *svc-ai-ltengine*: Rust 1.99.0 to 1.101.0
+- *svc-ai-nllb-engine*: Python 3.13.15-slim to 3.13-slim
+- *svc-ai-ollama*: 0.40.15 to 0.40.25
+- *svc-ai-s1*: Python 3.12.14-slim to 3.12-slim
+- *svc-ai-tika*: 4.0.0 to 4.3.0
+- *svc-bkp-volume-2-local*: backup-docker-to-local 7.1.1 to 8.0.4
+- *svc-bkp-volume-2-local*: Alpine 3.24 to 3.25 in its test
+- *svc-cache-package*: 3.91.1 to 3.99.2
+- *svc-db-elasticsearch*: 9.5.5 to 9.6.0
+- *svc-db-mariadb*: 13.0 to 13.1
+- *svc-db-memcached*: 1.6.45 to 1.6.47
+- *svc-db-openldap*: Debian 13.7 to 13.8
+- *svc-db-postgres*: 18 to 19
+- *svc-db-qdrant*: v1.20.0 to v1.21.0
+- *svc-db-redis*: 8.10.3 to 8.12.2
+- *svc-net-tor*: Debian 13.7 to 13.8
+- *svc-prx-openresty*: 1.31.8.1 to 1.31.9.1
+- *svc-runner*: BuildKit v0.34.2 to v0.35.2
+- *sys-lint*: hadolint v2.15.1 to v2.17.0, shfmt v3.14.1 to v3.15.0
+- *sys-os*: Fedora 44 to 45
+- *sys-os*: Arch latest to 20260322, CentOS stream10 to 10
+- *test-e2e-playwright*: v1.65.0 to v1.66.1
+- *test-e2e-playwright*: axe 4.14.0 to 4.14.1
+- *web-app-baserow*: 2.4.1 to 3.0.2
+- *web-app-bigbluebutton*: dockerize v0.16.0 to v0.17.1
+- *web-app-bluesky*: view 1.137.0 to 1.139.1
+- *web-app-bookwyrm*: v0.9.4 to v0.10.2
+- *web-app-bridgy-fed*: commit e7c6f80 to 58195bc
+- *web-app-checkmk*: 2.4.0p39 to 2.4.0p44
+- *web-app-dashboard*: 2.2.2 to 2.3.0
+- *web-app-discourse*: v2026.10.0 to v2026.12.0
+- *web-app-discourse*: core commit 7759038 to 5c4749e
+- *web-app-discourse*: activity-pub commit d89d1b0 to b1d767b
+- *web-app-discourse*: akismet commit 21ff08f to da936ed
+- *web-app-discourse*: prometheus main to commit 12424c2
+- *web-app-discourse*: docker_manager commit 8b13689 to 4bbb1d9
+- *web-app-docs*: Mermaid 12.1.0 to 13.0.0
+- *web-app-docs*: Python 3.13 to 3.14
+- *web-app-erpnext*: v16.54.0 to v16.64.1
+- *web-app-espocrm*: 10.0.11 to 10.1.9
+- *web-app-fider*: v0.39.0 to v0.42.0
+- *web-app-flowise*: SQLite library 13.0.3 to 13.2.0
+- *web-app-funkwhale*: 2.0.13 to 2.0.18
+- *web-app-gitea*: 28.3.0 to 28.5.0, MCP server 1.13.0 to 1.14.0
+- *web-app-gitlab*: v19.5.3 to v19.7.0
+- *web-app-hermes*: v2026.9.24 to v1.1.0, its numbers start again
+- *web-app-hugo*: builder v0.169.0 to v0.172.1
+- *web-app-jenkins*: 2.580.2 to 2.580.3
+- *web-app-jenkins*: Mattermost plugin latest to 3.1.3
+- *web-app-joomla*: 6.2.0 to 6.2.2, plg_system_keycloak 1.0.0 to 1.4.0
+- *web-app-keycloak*: 26.8.2 to 26.8.4
+- *web-app-kix*: stable to 38.1.0
+- *web-app-lam*: 9.7 to 9.8
+- *web-app-magento*: 2.4.8 to 2.4.9, PHP 8.4 to 8.5
+- *web-app-magento*: nginx 1.28 to 1.30, OpenSearch 3.9.0 to 3.10.1
+- *web-app-matomo*: 5.14.2 to 6.0.0
+- *web-app-matrix*: Synapse v1.164.2 to v1.167.1, Element v1.12.33 to v1.12.38
+- *web-app-mattermost*: v11.11.1 to v12.2.1
+- *web-app-mattermost*: Alertmanager plugin v0.4.0 to v0.6.1
+- *web-app-mattermost*: GitLab plugin v1.13.1 to v2.1.0
+- *web-app-mattermost*: Jira plugin v5.0.0 to v5.1.1, Debian 13.7 to 13.8
+- *web-app-mediawiki*: 1.46 to 1.47.0
+- *web-app-mediawiki*: AWS extension v0.14.0 to v0.15.0
+- *web-app-meta*: v2.0.4 to 2.3.0
+- *web-app-mobilizon*: 5.2.4 to 5.3.0
+- *web-app-moodle*: 5.3.0 to 5.3.2, auth_oidc v5.3.0 to v5.3.2
+- *web-app-moodle*: step version 4.5.15 to 4.5.17 for old data
+- *web-app-n8n*: 3.1.0 to 3.7.6
+- *web-app-nextcloud*: Janus v1.4.0 to v1.4.7, NATS 2.12.6 to 2.15.4
+- *web-app-nextcloud*: recording v0.2.1 to v0.3.1, Python 3.14.3 to 3.15.2
+- *web-app-nextcloud*: Alpine of Janus 3.23.3 to 3.25.1
+- *web-app-nextcloud*: context_agent 2.11.0 to 2.13.0, signaling 2.1.1 to 2.2.1
+- *web-app-openbao*: 2.7.2 to 2.7.4
+- *web-app-opencloud*: 7.2.4 to 9.1.2
+- *web-app-openproject*: 17 to 18
+- *web-app-opentalk*: LiveKit v1.13.11 to v1.14.1, RabbitMQ 4.4.0 to 4.4.2
+- *web-app-openwebui*: 0.11.0 to 0.11.1
+- *web-app-peertube*: v8.3.2 to v9.0.1
+- *web-app-penpot*: 2.18.6 to 2.20.0
+- *web-app-pgadmin*: 9.19 to 9.20
+- *web-app-phpldapadmin*: 2.3.11 to 2.3.12
+- *web-app-phpmyadmin*: phpredis 6.3.0 to 6.4.0
+- *web-app-pihole*: 2026.10.1 to 2026.12.0
+- *web-app-pretix*: v2026.9.0 to v2026.10.2
+- *web-app-prometheus*: v3.16.0 to v3.17.0, Alertmanager v0.34.2 to v0.35.1
+- *web-app-prometheus*: cAdvisor v0.55.1 to 0.61.1
+- *web-app-prometheus*: node-exporter v1.12.1 to v1.13.1
+- *web-app-prometheus*: blackbox-exporter v0.29.1 to v0.30.0
+- *web-app-semaphore*: v2.19.17 to v2.20.26
+- *web-app-shopware*: OpenSearch 3.9.0 to 3.10.1
+- *web-app-snipe-it*: v8.8.3 to v8.8.7
+- *web-app-socialhome*: 2026.11.7 to 2026.12.13
+- *web-app-stalwart*: PostgreSQL 18 to 19, webmail 1.7.5 to 1.7.7
+- *web-app-stalwart*: v1.0.3 to v1.3.2, WebUI v2.0.5 to v2.3.1
+- *web-app-stalwart*: ClamAV 1.5.4 to 1.5.5, migration step 1.0.4 to 1.2.0
+- *web-app-suitecrm*: 8.10.2 to 8.10.4
+- *web-app-suitecrm*: phpredis 6.3.0 to 6.4.0
+- *web-app-taiga*: main to 6.9.0
+- *web-app-wazuh*: 4.14.10 to 5.0.0
+- *web-app-weblate*: 2026.9 to 2026.12
+- *web-app-wordpress*: 7.1.4 to 7.2.0, mcp-adapter v0.7.1 to v0.7.4
+- *web-app-wordpress*: s3-uploads 3.0.10 to 3.0.14
+- *web-app-xwiki*: 18.9.0 to 18.10.1, OIDC 2.30.0 to 2.32.0
+- *web-app-zammad*: Elasticsearch 9.5.6 to 9.6.0
+- *web-svc-api*: Python 3.13 to 3.15
+- *web-svc-collabora*: 26.04.6.1.1 to 26.04.6.2.1
+- *web-svc-coturn*: 4.18.0 to 4.19.2
+- *web-svc-libretranslate*: v1.9.6 moved to its engine role, now nginx 1.31.11
+- *web-svc-logout*: v1.5.2 to v1.6.0
+- *web-svc-seaweedfs*: 4.52 to 4.59
+- *web-svc-xmpp*: 26.09 to 26.12
+- nginx 1.31.8 to 1.31.11: *web-app-fediwall*, *web-app-littlejs*
+- nginx 1.31.8 to 1.31.11: *web-app-nextcloud*, *web-app-taiga*
+- nginx 1.31.8 to 1.31.11: *web-svc-coturn*
+- Python 3.13.15 to 3.14.11: *svc-ai-agent-broker*, *svc-ai-mcp-adapter*
+- Python 3.13.15 to 3.14.11: *svc-db-qdrant*, *web-app-baserow*
+- Python 3.13.15 to 3.14.11: *web-app-checkmk*, *web-app-fider*, *web-app-gitea*
+- Python 3.13.15 to 3.14.11: *web-app-gitlab*, *web-app-jellyfin*
+- Python 3.13.15 to 3.14.11: *web-app-jenkins*, *web-app-listmonk*
+- Python 3.13.15 to 3.14.11: *web-app-mattermost*, *web-app-nextcloud*
+- Python 3.13.15 to 3.14.11: *web-app-pretix*, *web-app-prometheus*
+- Python 3.13.15 to 3.14.11: *web-app-snipe-it*, *web-app-zammad*
+- Python 3.13.15 to 3.14.11: *web-svc-libretranslate*, *web-svc-translate*
+- Ansible: *ansible.mariadb* 6.0.2 to 6.0.3
+- Ansible: *community.general* 14.0.0 to 14.1.0
+- Ansible: *community.docker* 5.4.0 to 5.4.2, *hetzner.hcloud* 7.2.0 to 7.3.0
+- Python: *ruff* 0.17.3 to 0.17.8
+
+⬆️ Upgrade notes:
+
+- Backup: make the last full backup with 17.0.0 and copy it to another host
+- Files: copy out Decidim, Flowise and the webmail address books before it
+- MinIO: move its files first, its guide deploys a version in between
+- Inventory: run *inventory provision*, then *inventory validate*
+- PostgreSQL 19: set *backup_confirmed: true* where the disk uses ext4
+- Magento: a shop that stays on 2.4.8 pins PHP to *8.4-fpm*
+- Deploy: update the whole host in one run, without *--id*
+
+👥 Contributors:
+
+- [Kevin Veen-Birkenbach](https://veen.world): updates, sign-in, menu, AI
+- [Evangelos Tsakoudis](https://evangelostsak.com): OpenPost, WireGuard IPv6
+- [Alejandro Roman Ibanez](https://github.com/AlejandroRomanIbanez): deploy time
+- [Prageeth Panicker](https://github.com/pragepani): Pixelfed access log
+- [Walle](https://github.com/kevinveenbirkenbach/walle): Hermes version pin
+
 ## [17.0.0] - 2026-11-08
 
 Breaking:
@@ -78,7 +377,7 @@ Fixed:
 Version jumps (net since 16.2.3):
 
 - *pkgmgr*: v2.0.4 to v2.4.0
-- *svc-ai-lmstudio*: preview image to llmster 0.0.25-1
+- *svc-ai-lmstudio*: preview image to llmster 0.0.25-1 on Ubuntu 22.04
 - *svc-ai-ollama*: 0.40.7 to 0.40.15
 - *svc-db-qdrant*: v1.19.2 to v1.20.0
 - *svc-db-redis*: 8.10.2 to 8.10.3
@@ -89,10 +388,15 @@ Version jumps (net since 16.2.3):
 - *test-e2e-playwright*: v1.64.1 to v1.65.0
 - *web-app-bigbluebutton*: v3.0.23 to v3.0.39, webrtc-sfu v2.22.0 to v2.24.0
 - *web-app-bigbluebutton*: FreeSWITCH v1.10.12 to v1.11.3
+- *web-app-bigbluebutton*: dockerize v0.15.2 to v0.16.0
 - *web-app-bluesky*: view 1.135.0 to 1.137.0
 - *web-app-bookwyrm*: v0.9.3 to v0.9.4
 - *web-app-checkmk*: 2.4.0p37 to 2.4.0p39
-- *web-app-discourse*: v2026.9.0 to v2026.10.0, core and plugins on commits
+- *web-app-discourse*: v2026.9.0 to v2026.10.0, core main to commit 7759038
+- *web-app-discourse*: activity-pub main to commit d89d1b0
+- *web-app-discourse*: akismet main to commit 21ff08f
+- *web-app-discourse*: ldap-auth master to commit 9776c1d
+- *web-app-discourse*: docker_manager main to commit 8b13689
 - *web-app-erpnext*: v16.52.0 to v16.54.0
 - *web-app-espocrm*: 10.0.10 to 10.0.11
 - *web-app-fider*: stable to v0.39.0
@@ -105,11 +409,12 @@ Version jumps (net since 16.2.3):
 - *web-app-keycloak*: 26.8.1 to 26.8.2, oauth2-proxy v7.15.5 to v7.15.6
 - *web-app-matomo*: 5.14.0 to 5.14.2
 - *web-app-matrix*: Synapse v1.163.0 to v1.164.2, Element v1.12.32 to v1.12.33
-- *web-app-mattermost*: 12.0.0 to 13.7
+- *web-app-mattermost*: 12.0.0 to v11.11.1, own image on Debian 13.7
 - *web-app-meta*: latest to v2.0.4
 - *web-app-moodle*: auth_oidc v5.2.1 to v5.3.0
 - *web-app-n8n*: 2.45.1 to 3.1.0
-- *web-app-nextcloud*: Talk pinned to 3.23.3, context_agent 2.9.1 to 2.11.0
+- *web-app-nextcloud*: Janus v1.4.0 on Alpine 3.23.3, context_agent 2.9.1 to 2.11.0
+- *web-app-nextcloud*: Talk recording built on Python 3.14.3-alpine3.23
 - *web-app-odoo*: 20.0 to 19.0
 - *web-app-openbao*: 2.7.1 to 2.7.2, auth-ldap v0.1.0 to v0.2.0
 - *web-app-opentalk*: LiveKit v1.13.10 to v1.13.11
@@ -118,7 +423,7 @@ Version jumps (net since 16.2.3):
 - *web-app-pgadmin*: 9.18 to 9.19
 - *web-app-pihole*: 2026.10.0 to 2026.10.1
 - *web-app-pixelfed*: 20261021 to v0.15.2
-- *web-app-pretix*: 2026.8.0 to v2026.9.0
+- *web-app-pretix*: 2026.8.0 to v2026.9.0, own image on Python 3.13
 - *web-app-prometheus*: v3.15.1 to v3.16.0, Alertmanager v0.34.1 to v0.34.2
 - *web-app-prometheus*: blackbox-exporter v0.29.0 to v0.29.1
 - *web-app-shopware*: 2.10 to 2.11, PHP 8.3 to 8.3.36
@@ -133,9 +438,11 @@ Version jumps (net since 16.2.3):
 - *web-svc-collabora*: 26.04.5.1.1 to 26.04.6.1.1
 - *web-svc-logout*: v1.4.2 to v1.5.2
 - *web-svc-seaweedfs*: 4.48 to 4.52
-- nginx 1.31.7 to 1.31.8: Coturn, Fediwall, LittleJS, Nextcloud, Taiga
 - Ansible: *ansible.mysql* 5.2.0 replaced by *ansible.mariadb* 6.0.2
 - Ansible: *community.general* 13.5.0 to 14.0.0, *ansible* pinned to 14.4.0
+- nginx 1.31.7 to 1.31.8: *web-app-fediwall*, *web-app-littlejs*
+- nginx 1.31.7 to 1.31.8: *web-app-nextcloud*, *web-app-taiga*, *web-svc-coturn*
+- Python: *ruff* 0.17.1 to 0.17.3
 
 Upgrade notes:
 
@@ -144,7 +451,7 @@ Upgrade notes:
 - Odoo: an instance already on 20.0 cannot be moved back to 19.0
 - Stalwart: the first deploy migrates a 0.16 store to the 1.0 format
 - Lifecycle: Confluence, Jira, MinIO and phpLDAPadmin no longer deploy
-- n8n 3, Mattermost 13 and community.general 14 are major upgrades
+- n8n 3 and community.general 14 are major upgrades
 
 Contributors:
 
@@ -394,6 +701,7 @@ Version jumps (net since 15.0.0):
 - *web-app-n8n*: 1.100.1 to 2.44.3
 - *web-app-nextcloud*: context_agent 2.8.0 to 2.9.1
 - *web-app-nextcloud*: proxy 1.31.5-alpine to 1.31.7-alpine
+- *web-app-nextcloud*: onlyoffice v10.1.2 to v10.2.1
 - *web-app-openbao*: 2.6.2 to 2.7.1
 - *web-app-opentalk*: frontend v2.9.0 to v2.9.2 (product 26.2.1)
 - *web-app-opentalk*: controller v0.34.1 to v0.34.5
@@ -870,31 +1178,47 @@ Contributors:
   - *sys-ctl-hlth-csp* (csp-checker): 2.2.1 to 3.0.4
   - *sys-lint* (shfmt): v3.13.1 to v3.14.1
   - *test-e2e-playwright*: v1.62.1-noble to v1.63.0-noble
+  - *web-app-bigbluebutton*: dockerize latest to v0.15.1
   - *web-app-bluesky* (view): 1.131.1 to 1.132.0
   - *web-app-bookwyrm*: v0.9.2 to v0.9.3
+  - *web-app-bookwyrm*: 3.11-bookworm to 3.11-slim
+  - *web-app-bridgy-fed*: 3.14-bookworm to 3.14-slim
   - *web-app-confluence*: 10.2.15 to 10.2.18
   - *web-app-dashboard*: 2.0.0 to 2.1.3
   - *web-app-erpnext*: v16.32.3 to v16.34.2
   - *web-app-espocrm*: 10.0.6 to 10.0.8
+  - *web-app-fediwall*: alpine to 1.31.6-alpine
   - *web-app-funkwhale*: 2.0.9 to 2.0.10
   - *web-app-gitea*: 1.27.2 to 1.27.3
   - *web-app-gitlab* (webservice, sidekiq, workhorse, gitaly, shell, rails): v19.3.0 to v19.3.2
   - *web-app-jira*: 11.3.10 to 11.3.11
   - *web-app-keycloak*: 26.7.2 to 26.7.3
+  - *web-app-littlejs*: alpine to 1.31.6-alpine
   - *web-app-matrix* (Synapse): v1.159.0 to v1.160.0
   - *web-app-matrix* (Element): v1.12.26 to v1.12.28
+  - *web-app-matrix*: upstream master to commit 40179e6
   - *web-app-mattermost*: 11.10.1 to 11.11.0
   - *web-app-n8n*: 1.95.3 to 1.100.1
   - *web-app-nextcloud* (proxy): 1.31.3-alpine to 1.31.5-alpine
   - *web-app-opentalk* (LiveKit): v1.13.5 to v1.13.6
   - *web-app-opentalk* (RabbitMQ): 4.3.4 to 4.3.5
   - *web-app-penpot* (frontend, backend, exporter): 2.17.1 to 2.17.2
+  - *web-app-postmarks*: 26-bookworm to 26-slim
+  - *web-app-roulette-wheel*: 26-bookworm to 26-slim
   - *web-app-seaweedfs*: 4.44 to 4.46
   - *web-app-semaphore*: v2.19.8 to v2.19.14
   - *web-app-socialhome*: 2026.6.16 to 2026.9.18
+  - *web-app-xwiki*: lts-postgres-tomcat to 17.10.13-postgres-tomcat
   - *web-app-yourls*: 1.10.4-apache to 1.10.6-apache
   - *web-app-zammad*: 6.5.0 to 7.1.2
+  - *web-svc-cdn*: build 26-bookworm to 26-slim
   - *web-svc-coturn*: 4.17.2 to 4.18.0
+  - *web-svc-simpleicons*: 26-bookworm to 26-slim
+  - Ansible: ansible.mysql main to 5.2.0, ansible.posix main to 2.2.2
+  - Ansible: community.docker main to 5.3.0, community.general main to 13.4.0
+  - Ansible: community.library_inventory_filtering_v1 stable-1 to 1.1.5
+  - Ansible: hetzner.hcloud main to 7.0.1, kewlfft.aur master to commit 7affd00
+  - Python: ruff 0.16.4 to 0.16.6
 
 - Moving tags that now carry a release, one per role: *web-app-discourse* master to
   v2026.8.0, *web-app-jenkins* lts to 2.568.3-lts, *web-app-openwebui* main to 0.11.0,
@@ -1059,6 +1383,33 @@ Contributors:
 - Role credential declarations move from *meta/credentials.yml* to *meta/secrets.yml*,
   addressed at *secrets.credentials* like every other meta file.
 - The NSS half of *sys-hostname* becomes its own role, *sys-svc-nss*.
+
+**Version jumps (net since 11.6.0):**
+
+- *pkgmgr*: v1.16.0 to v1.16.1
+- *svc-db-memcached*: latest to alpine
+- *web-app-akaunting*: latest to 3.1.21
+- *web-app-bigbluebutton*: main to v3.0.23
+- *web-app-bluesky*: pds latest to 0.4.0, view 1.127.0 to 1.131.1
+- *web-app-bookwyrm*: v0.9.0 to v0.9.2
+- *web-app-lam*: latest to 9.6
+- *web-app-listmonk*: latest to v6.2.0
+- *web-app-magento*: nginx latest to 1.28
+- *web-app-mastodon*: latest to v4.6.2
+- *web-app-matrix*: matrix-chatgpt-bot latest to 3.1.5
+- *web-app-mini-qr*: latest to v0.26.3
+- *web-app-opentalk*: controller v0.33.2 to v0.34.1
+- *web-app-phpldapadmin*: latest to 2.3.11
+- *web-app-phpmyadmin*: latest to 5.2.3
+- *web-app-prometheus*: alertmanager v0.33.1 to v0.34.0
+- *web-app-prometheus*: node-exporter v1.11.1 to v1.12.1
+- *web-app-roulette-wheel*: latest to 26-bookworm
+- *web-app-sphinx*: latest to v1.0.70
+- *web-app-taiga*: events latest to 6.10.0, protected latest to 6.10.1
+- *web-svc-collabora*: latest to 26.04.2.1.1
+- *web-svc-libretranslate*: latest to v1.9.6
+- *web-svc-onlyoffice*: latest to 9.4.0
+- *web-svc-simpleicons*: latest to 26-bookworm
 
 **Contributors**
 
@@ -1316,6 +1667,7 @@ Contributors:
 - Matrix bridges modernized: Signal, Telegram, WhatsApp and Slack bridges migrate to bridgev2 config, the dead mautrix-facebook/instagram bridges are replaced by mautrix-meta, bridge specs are gated by the deployed addon, Synapse loads the bridge registrations from a mounted directory, and the role now tracks *matrix-docker-ansible-deploy* from the spantaleev upstream.
 - CA-trust and OIDC-over-self-signed-TLS hardening: the internal CA is installed into the OS bundle for PHP libcurl OIDC (*web-app-pixelfed*, *web-app-joomla*, plus a WordPress must-use plugin), the CA-trust wrapper is kept on probe timeout instead of degrading to env-only, and the CA injection is bounded so it cannot hang the handler. HSTS is now emitted on every response including non-2xx, *ansible-vault encrypt_string* reads plaintext from stdin so leading-dash values encrypt, and Mastodon allows inline *script-src-elem* for its server-rendered SPA.
 - Image and dependency version jumps (net since 10.1.1):
+  - *web-app-bookwyrm*: v0.8.7 to v0.9.0
   - *web-app-erpnext*: v16.23.1 to v16.25.0
   - *web-app-gitlab*: 19.1.0-ee.0 to 19.1.1-ee.0
   - *web-app-opencloud*: 4.0.7 to 7.2.0
@@ -1345,6 +1697,13 @@ Contributors:
 - New Pi-hole role (*web-app-pihole*) that ships the upstream Pi-hole DNS sinkhole and network-wide ad blocker, with its admin web interface gated behind *oauth2-proxy* and Keycloak RBAC and a native admin-password login (the *FTLCONF* web API password) available as a fallback variant. The upstream resolver and timezone are configurable, the role waits on the Pi-hole HTTP endpoint during deploy, and it is exercised end-to-end with Playwright covering the OAuth2, native-login and guest-access scenarios. The role ships at lifecycle beta.
 - Routine maintenance: Docker image version bumps, a dependabot update of *globals* from 15.15.0 to 17.7.0, and minor *services.yml* self-provider flag corrections for ERPNext, GitLab, SeaweedFS and the Playwright end-to-end role.
 
+**Version jumps (net since 10.0.1):**
+
+- *test-e2e-playwright*: v1.61.0 to v1.61.1
+- *web-app-erpnext*: v16.23.0 to v16.23.1
+- *web-app-gitlab*: 19.0.2 to 19.1.0
+- *web-app-seaweedfs*: 4.34 to 4.35
+
 **Contributors**
 
 - [Prageeth Panicker](https://github.com/pragepani): Pi-hole role and its Playwright test suite
@@ -1366,6 +1725,18 @@ Contributors:
 - Extensive deploy and end-to-end hardening, much of it reproduced in Docker-in-Docker: native username and password login fallbacks for the no-SSO admin persona across Akaunting, Snipe-IT, YOURLS and OpenProject; OpenProject linked to the LDAP auth source for header SSO to fix a trusted-header 401, with all rails-runner Ruby extracted to dedicated files under *files/ruby/*; Shopware retries asset and theme builds against a restarting SeaweedFS; Mailu retries user creation and waits for antispam readiness before DKIM keygen; YOURLS creates its database schema on deploy; and OpenProject boots db:migrate under Ruby 4.0.
 - Routine maintenance: Docker image and git-reference bumps, skills-lock refreshes, and dependabot updates (actions/checkout 6 to 7, @playwright/test 1.60.0 to 1.61.0, eslint 10.4.1 to 10.5.0).
 
+**Version jumps (net since 9.3.0):**
+
+- *test-e2e-playwright*: v1.60.0 to v1.61.0
+- *web-app-bluesky*: view 1.123.0 to 1.125.0
+- *web-app-erpnext*: v16.22.0 to v16.23.0
+- *web-app-mattermost*: 11.8.0 to 11.8.1
+- *web-app-minio*: latest to RELEASE.2025-09-07T16-13-09Z
+- *web-app-opentalk*: rabbit 4.3.1 to 4.3.2
+- *web-app-peertube*: v8.2.0 to v8.2.1
+- *web-app-prometheus*: alertmanager v0.32.2 to v0.33.0
+- *web-app-yourls*: latest to 1.10.4-apache
+
 **Contributors**
 
 - [Kevin Veen-Birkenbach](https://veen.world): object-store service, trusted-header SSO bridges, role fixes and review
@@ -1376,6 +1747,20 @@ Contributors:
 - The Matrix role gains an ansible flavor (requirement 025) built on a unified compose template, with full Docker-in-Docker isolation, host-network mode cascaded to the addons and Jitsi, a central Postgres backend sharing the MATRIX_POSTGRES variables, and a central coturn aligned to the shared coturn variables for the MASH role. A dedicated MDAD runner image (python 3.13-slim with docker 28.0.4 CLI, migration validated against v2026.05.18.0) mounts the Infinito self-signed CA into both the runner and Synapse, and bootstrap now recovers cleanly from a stale marker.
 - Smaller role fixes: ERPNext bypasses the v16 setup wizard per app and clears the Frappe cache after applying social-login, LDAP and email configuration; Friendica strips a trailing slash from the base URL and makes the admin-follow Playwright test idempotent; Funkwhale starts its API with gunicorn and binds the port.
 - Routine maintenance: a lint that enforces a parameterised FROM in role Dockerfiles, a re-sync of the Claude settings allow-list with upstream, git references bumped to the latest semver tags (Bluesky 1.122.0 to 1.123.0, Bookwyrm v0.8.6 to v0.8.7), and Docker image version bumps across ERPNext v15.45.0 to v16.22.0, Friendica 2026.01 to 2026.05, Funkwhale 2.0.2 to 2.0.4, GitLab 19.0.1-ee.0 to 19.0.2-ee.0, Mattermost 11.7.2 to 11.8.0, OpenTalk v1.12.0 to v1.13.1, Prometheus v0.32.1 to v0.32.2, Shopware 3.6.0 to 3.7.0, MariaDB 12.2 to 12.3 and CoreDNS 1.14.3 to 1.14.4.
+
+**Version jumps (net since 9.2.0):**
+
+- *svc-db-mariadb*: 12.2 to 12.3
+- *web-app-bluesky*: view 1.122.0 to 1.123.0
+- *web-app-bookwyrm*: v0.8.6 to v0.8.7
+- *web-app-erpnext*: v15.45.0 to v16.22.0
+- *web-app-friendica*: 2026.01 to 2026.05
+- *web-app-funkwhale*: 2.0.2 to 2.0.4
+- *web-app-gitlab*: 19.0.1 to 19.0.2
+- *web-app-mattermost*: 11.7.2 to 11.8.0
+- *web-app-opentalk*: livekit v1.12.0 to v1.13.1
+- *web-app-prometheus*: alertmanager v0.32.1 to v0.32.2
+- *web-app-shopware*: opensearch 3.6.0 to 3.7.0
 
 **Contributors**
 
@@ -1388,6 +1773,10 @@ Contributors:
 - New Jitsi Meet role that adds an oauth2-proxy gated meeting surface plus matching LDAP-variant Playwright coverage. The spec layout is reorganised into a shared module and per-scenario test files so future scenarios can be added without touching the monolith.
 - Outbound mail and Nix install resilience: the dev-nix role guards its set_fact against getent returning None on hosts without an nixbld group, and the host-stack mail health checks keep behaving cleanly on minimal images.
 - Routine maintenance: Docker image version bumps including Friendica 2026.01, eslint 10.4.0 to 10.4.1, and a dockerignore re-sync after the recent claude hooks addition.
+
+**Version jumps (net since 9.1.0):**
+
+- *web-app-shopware*: 2.9 to 2.10
 
 **Contributors**
 
@@ -1407,6 +1796,18 @@ Contributors:
 ## [9.0.2] - 2026-05-29
 
 - Restores the Debian dev-image build by introducing the INFINITO_VENV_DIR SPOT and calling infinito via its absolute venv path in scripts/docker/entry.sh, so the post-`make install` version check no longer trips on the PATH that bash -lc clobbers via /etc/profile; also scopes the auto-update PR dedup fingerprint to the files a run actually committed (instead of the whole commit tree) so unrelated drift on main no longer forces a fresh PR on every daily cron, nests web-app-bluesky's nocheck markers under the acl block they describe, and rolls up dependabot bumps (actions/cache 4→5, actions/setup-node 4→6) plus routine Docker image / git ref refreshes.
+
+Version jumps (net since 9.0.1):
+
+- *sys-svc-container*: busybox 1.37 to 1.38
+- *web-app-bluesky*: view 1.121.0 to 1.122.0
+- *web-app-bookwyrm*: v0.8.5 to v0.8.6
+- *web-app-gitlab*: 19.0.0 to 19.0.1
+- *web-app-joomla*: 6.1.0 to 6.1.1
+- *web-app-mattermost*: 11.7.1 to 11.7.2
+- *web-app-opentalk*: rabbit 4.3.0 to 4.3.1
+- *web-app-peertube*: v8.1.6 to v8.2.0
+- *web-app-prometheus*: v3.11.3 to v3.12.0
 
 ## [9.0.1] - 2026-05-28
 

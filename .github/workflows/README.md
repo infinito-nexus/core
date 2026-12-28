@@ -162,6 +162,9 @@ rows side by side = INFINITO_CI_CONCURRENCY - every other job of the run
   is written too, so no row depends on the count. A resumed run leaves out every
   chunk below its start. The run then lasts as long as its longest chunk instead
   of the sum of all chunks.
+- With `queue_rows: true`, which a release push sets, the rows may also wait for
+  a runner. The sweep fits when its last row still starts inside the queue
+  window, `rows side by side * waves`.
 - When it does not fit, `beside` is `[]` and the chain runs one chunk after the
   other, so the 24 hours of the queue and the priority line keep their meaning.
 
@@ -500,7 +503,10 @@ failed chunk:
 fixing what broke a sweep, `resume_from_chunk` re-enters at that index instead
 of re-running the green chunks. Both are inputs on `entry-manual-steer.yml`;
 the other entry points take the defaults, except that a release push on `main`
-(a `vX.Y.Z` tag on the pushed commit) runs with `chunk_gate: false`. A retrigger carries the source run's
+(a `vX.Y.Z` tag on the pushed commit or a subject that starts with
+`Release version `) runs with `chunk_gate: false`, unless the repository
+variable `CI_RELEASE_SIDE_BY_SIDE` is `false`. Its batch 0 is a normal batch that
+holds the priority line against the last release tag. A retrigger carries the source run's
 `chunk_gate` over unless `infinito administration deploy ci trigger
 --chunk-gate false` overrides it; the `i8ciallon` alias is `i8ciall` with that
 override, for sweeps that should report every chunk before anyone looks.
