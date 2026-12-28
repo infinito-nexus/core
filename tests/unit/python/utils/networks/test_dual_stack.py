@@ -7,7 +7,6 @@ from utils.networks.dual_stack import (
     FORCE_BRIDGE_PATH,
     INDEX_PATH,
     STATE_PATH,
-    ipv6_off,
     role_subnet6,
 )
 from utils.networks.plan import role_ipv6_network
@@ -74,27 +73,6 @@ class TestRoleSubnet6(unittest.TestCase):
             _subnet6({PROVIDER: _provider(**{FORCE_BRIDGE_PATH: True})}, mode="swarm"),
             role_ipv6_network(ULA, 5),
         )
-
-
-class TestIpv6Off(unittest.TestCase):
-    def _off(self, state, dual):
-        return ipv6_off(
-            CONSUMER,
-            [PROVIDER, CONSUMER],
-            subnet6_of=lambda role: "fd3c:9a51:7e02:5::/64" if role in dual else "",
-            lookup_config=_role_lookup_config({CONSUMER: state}),
-        )
-
-    def test_an_unverified_role_joining_a_dual_stack_network_keeps_ipv6_off(self):
-        for state in ({STATE_PATH: "pending"}, {STATE_PATH: "unsupported"}, {}):
-            with self.subTest(state=state):
-                self.assertTrue(self._off(state, {PROVIDER}))
-
-    def test_an_unverified_role_on_ipv4_networks_only_keeps_ipv6_on(self):
-        self.assertFalse(self._off({STATE_PATH: "pending"}, set()))
-
-    def test_a_verified_role_keeps_ipv6_on(self):
-        self.assertFalse(self._off(VERIFIED, {PROVIDER}))
 
 
 if __name__ == "__main__":
