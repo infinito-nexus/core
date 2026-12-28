@@ -7,7 +7,9 @@ const directMediaEnabled = decodeDotenvQuotedValue(process.env.NEXTCLOUD_TALK_DI
 const directMediaAddress = decodeDotenvQuotedValue(process.env.NEXTCLOUD_TALK_DIRECT_MEDIA_ADDRESS);
 const directMediaPortStart = Number(decodeDotenvQuotedValue(process.env.NEXTCLOUD_TALK_DIRECT_MEDIA_PORT_START));
 const directMediaPortEnd = Number(decodeDotenvQuotedValue(process.env.NEXTCLOUD_TALK_DIRECT_MEDIA_PORT_END));
+const relayCheckEnabled = decodeDotenvQuotedValue(process.env.NEXTCLOUD_TALK_RELAY_CHECK_ENABLED) === "true";
 const callParticipants = 6;
+const relayedParticipants = 2;
 const ocsHeaders = { "OCS-APIRequest": "true", Accept: "application/json" };
 const joinCallPattern = /^(join call|start call|anruf beitreten|anruf starten)$/i;
 const leaveCallPattern = /^(leave call|anruf verlassen)$/i;
@@ -15,7 +17,7 @@ const guestNamePattern = /enter your name|display name|anzeigename/i;
 const submitGuestNamePattern = /submit name and join/i;
 const turnQuotaReachedCode = 486;
 
-function trackPeerConnections() {
+function trackPeerConnections(relayOnly) {
   const Original = window.RTCPeerConnection;
   const stats = { connections: [], iceErrorCodes: [] };
   stats.selectedPairs = async () => {
@@ -46,8 +48,8 @@ function trackPeerConnections() {
     return pairs;
   };
   window.__talkCallStats = stats;
-  function Tracked(...args) {
-    const connection = new Original(...args);
+  function Tracked(configuration, ...args) {
+    const connection = new Original(relayOnly ? { ...configuration, iceTransportPolicy: "relay" } : configuration, ...args);
     stats.connections.push(connection);
     connection.addEventListener("icecandidateerror", (event) => stats.iceErrorCodes.push(event.errorCode));
     return connection;
@@ -90,11 +92,11 @@ async function createPublicRoom(page, baseUrl) {
   return (await response.json()).ocs.data.token;
 }
 
-async function joinCallAsGuest(browser, roomUrl, name) {
+async function joinCallAsGuest(browser, roomUrl, name, relayOnly = false) {
   // Talk flags a HeadlessChrome user agent as unsupported, and that error toast covers the call button.
   const userAgent = `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`;
   const context = await browser.newContext({ ignoreHTTPSErrors: true, permissions: ["camera", "microphone"], userAgent });
-  await context.addInitScript(trackPeerConnections);
+  await context.addInitScript(trackPeerConnections, relayOnly);
   const page = await context.newPage();
   await gotoOnion(page, roomUrl, { waitUntil: "domcontentloaded", timeout: resolveTimeout(60_000) });
   const dialog = page.getByRole("dialog");
@@ -119,6 +121,46 @@ async function joinCallAsGuest(browser, roomUrl, name) {
   return { name, page, context };
 }
 
+async function holdCall(browser, shared, participants, relayOnly, checkGuest) {
+  const baseUrl = shared.env.nextcloudBaseUrl;
+  const adminContext = await browser.newContext({ ignoreHTTPSErrors: true });
+  const adminPage = await adminContext.newPage();
+  const mediaBrowser = await chromium.launch({
+    args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
+  });
+  const guests = [];
+  let token = "";
+
+  try {
+    await shared.loginToStandaloneNextcloud(adminPage);
+    token = await createPublicRoom(adminPage, baseUrl);
+
+    for (let index = 1; index <= participants; index += 1) {
+      guests.push(
+        await joinCallAsGuest(mediaBrowser, new URL(`call/${token}`, baseUrl).toString(), `Playwright guest ${index}`, relayOnly),
+      );
+    }
+
+    for (const guest of guests) {
+      await expect
+        .poll(async () => (await readCallStats(guest.page)).connected, {
+          timeout: resolveTimeout(120_000),
+          message: `${guest.name} must hold a connected peer connection to every participant of the ${participants}-person call`,
+        })
+        .toBeGreaterThanOrEqual(participants);
+      await checkGuest(guest);
+    }
+  } finally {
+    await mediaBrowser.close().catch(() => {});
+    if (token) {
+      await adminPage.request
+        .delete(new URL(`ocs/v2.php/apps/spreed/api/v4/room/${token}`, baseUrl).toString(), { headers: ocsHeaders })
+        .catch(() => {});
+    }
+    await adminContext.close().catch(() => {});
+  }
+}
+
 exports.ocsHeaders = ocsHeaders;
 exports.createPublicRoom = createPublicRoom;
 exports.joinCallAsGuest = joinCallAsGuest;
@@ -129,57 +171,39 @@ exports.register = function (shared) {
     test.skip(isOnionTarget(), "Nextcloud Talk realtime (HPB signaling + STUN/TURN) is WebRTC; not reachable over Tor");
     test.setTimeout(resolveTimeout(15 * 60_000));
 
-    const baseUrl = shared.env.nextcloudBaseUrl;
-    const adminContext = await browser.newContext({ ignoreHTTPSErrors: true });
-    const adminPage = await adminContext.newPage();
-    const mediaBrowser = await chromium.launch({
-      args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"],
-    });
-    const guests = [];
-    let token = "";
-
-    try {
-      await shared.loginToStandaloneNextcloud(adminPage);
-      token = await createPublicRoom(adminPage, baseUrl);
-
-      for (let index = 1; index <= callParticipants; index += 1) {
-        guests.push(await joinCallAsGuest(mediaBrowser, new URL(`call/${token}`, baseUrl).toString(), `Playwright guest ${index}`));
-      }
-
-      for (const guest of guests) {
+    await holdCall(browser, shared, callParticipants, false, async (guest) => {
+      expect(
+        (await readCallStats(guest.page)).iceErrorCodes,
+        `${guest.name}: TURN answered ${turnQuotaReachedCode} Allocation Quota Reached`,
+      ).not.toContain(turnQuotaReachedCode);
+      if (directMediaEnabled) {
         await expect
-          .poll(async () => (await readCallStats(guest.page)).connected, {
-            timeout: resolveTimeout(120_000),
-            message: `${guest.name} must hold a connected peer connection to every participant of the ${callParticipants}-person call`,
-          })
-          .toBeGreaterThanOrEqual(callParticipants);
-        expect(
-          (await readCallStats(guest.page)).iceErrorCodes,
-          `${guest.name}: TURN answered ${turnQuotaReachedCode} Allocation Quota Reached`,
-        ).not.toContain(turnQuotaReachedCode);
-        if (directMediaEnabled) {
-          await expect
-            .poll(
-              async () => {
-                const pairs = await readSelectedPairs(guest.page);
-                return pairs.some(isDirectPair) ? "direct" : JSON.stringify(pairs);
-              },
-              {
-                timeout: resolveTimeout(60_000),
-                message: `${guest.name} must carry media to Janus on ${directMediaAddress}:${directMediaPortStart}-${directMediaPortEnd} without a TURN relay`,
-              },
-            )
-            .toBe("direct");
-        }
+          .poll(
+            async () => {
+              const pairs = await readSelectedPairs(guest.page);
+              return pairs.some(isDirectPair) ? "direct" : JSON.stringify(pairs);
+            },
+            {
+              timeout: resolveTimeout(60_000),
+              message: `${guest.name} must carry media to Janus on ${directMediaAddress}:${directMediaPortStart}-${directMediaPortEnd} without a TURN relay`,
+            },
+          )
+          .toBe("direct");
       }
-    } finally {
-      await mediaBrowser.close().catch(() => {});
-      if (token) {
-        await adminPage.request
-          .delete(new URL(`ocs/v2.php/apps/spreed/api/v4/room/${token}`, baseUrl).toString(), { headers: ocsHeaders })
-          .catch(() => {});
-      }
-      await adminContext.close().catch(() => {});
-    }
+    });
+  });
+
+  test("nextcloud talk call reaches Janus through the TURN relay alone", async ({ browser }) => {
+    test.skip(!relayCheckEnabled, "The TURN relay does not carry the Talk media of this deploy");
+    test.skip(isOnionTarget(), "Nextcloud Talk realtime (HPB signaling + STUN/TURN) is WebRTC; not reachable over Tor");
+    test.setTimeout(resolveTimeout(10 * 60_000));
+
+    await holdCall(browser, shared, relayedParticipants, true, async (guest) => {
+      const localTypes = (await readSelectedPairs(guest.page)).map((pair) => pair.localType);
+      expect(localTypes.length, `${guest.name} must report the candidate pair of every connection`).toBeGreaterThanOrEqual(
+        relayedParticipants,
+      );
+      expect(new Set(localTypes), `${guest.name} must send its media from relay candidates alone`).toEqual(new Set(["relay"]));
+    });
   });
 };
