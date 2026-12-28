@@ -83,7 +83,7 @@ KEEP_REMOTE = (
 )
 IMAGE = "mcr.microsoft.com/playwright:v0-noble"
 ARGV_VARS = {
-    "IS_SWARM_MODE": True,
+    "IS_CLUSTER_MODE": True,
     "test_e2e_playwright_keep": False,
     "TEST_E2E_PLAYWRIGHT_GLOBAL_TIMEOUT_MS": "1000",
     "TEST_E2E_PLAYWRIGHT_PROXY": "",

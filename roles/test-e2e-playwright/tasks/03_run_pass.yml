@@ -185,7 +185,7 @@
                     + [('docker' if (_playwright_secrets_template_stat.stat.exists | bool) else 'container'), 'run', '--rm', '--ipc=host', '--shm-size=1g', '--ulimit=core=0']
                     + (
                         ['--network', 'host']
-                        if IS_SWARM_MODE
+                        if IS_CLUSTER_MODE
                         else (
                           ['--add-host=host.docker.internal:host-gateway']
                           + (

@@ -19,6 +19,7 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml
 from utils.github.variant import network, pools, vpn
 from utils.modes import KUBERNETES
+from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 from utils.roles.lifecycle import tested_lifecycles
 from utils.tests.swarm.derive_includes import derive_includes
 
@@ -76,6 +77,11 @@ class TestKubernetesRows(unittest.TestCase):
         for job in jobs:
             with self.subTest(app=job["apps"], variant=job["variant"]):
                 self.assertEqual([], _refusals(job))
+
+    def test_no_planned_job_switches_the_proxy_of_the_cluster_off(self) -> None:
+        for job in _jobs():
+            with self.subTest(app=job["apps"], variant=job["variant"]):
+                self.assertNotIn(REVERSE_PROXY_APPLICATION_ID, job["disable"].split())
 
 
 if __name__ == "__main__":
