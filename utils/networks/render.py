@@ -65,7 +65,7 @@ from utils.networks.attachments import (
     _shared_network_key,
     _suppress_default,
 )
-from utils.networks.dual_stack import ipv6_off_lines
+from utils.networks.dual_stack import with_ipv6_off
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 
 BRIDGE_MTU_OPTION = "com.docker.network.driver.mtu"
@@ -381,9 +381,9 @@ def render_container_networks(
             reached through ``default``.
         ipv4_address: fixed address on the role's own network, compose only.
         subnet6_of: what :func:`utils.networks.dual_stack.role_subnet6` returns
-            for a role and a deployment mode; given, a service that
-            :func:`utils.networks.dual_stack.ipv6_off` names also gets the
-            ``sysctls:`` block that keeps its IPv6 off.
+            for a role and a deployment mode; given, a service of a role that
+            is not ``verified`` also gets the settings of
+            :func:`utils.networks.dual_stack.with_ipv6_off`.
         ipv6: False keeps the service's IPv6 off on every dual-stack network
             it joins, also in a ``verified`` role, for a service whose peers
             trust only its pinned IPv4.
@@ -398,7 +398,7 @@ def render_container_networks(
     if internal is not None:
         _check_internal_name(internal)
         lines = ["networks:", f"  {internal}: {{}}"]
-        reached: list[str] = []
+        reached: dict[str, str] = {}
         if egress:
             lines.append("  default: {}")
             if reach:
@@ -418,11 +418,16 @@ def render_container_networks(
                     if host in networks:
                         lines.append(f"  {host}: {{}}")
                         if networks[host]["topology"] != STREAM_RELAY:
-                            reached.append(networks[host]["role"])
-        off = ipv6_off_lines(
-            application_id, reached, deployment_mode, subnet6_of, lookup_config, ipv6
+                            reached[host] = networks[host]["role"]
+        return with_ipv6_off(
+            lines,
+            application_id,
+            reached,
+            deployment_mode,
+            subnet6_of,
+            lookup_config,
+            ipv6,
         )
-        return "\n" + "\n".join([*off, *lines])
     attachments, default_aliases = _compute_attachments(
         registry, application_id, deployment_mode, lookup_config, lookup_database
     )
@@ -430,7 +435,7 @@ def render_container_networks(
         default_aliases = list(dict.fromkeys([*default_aliases, *aliases]))
     pin = ipv4_address if deployment_mode == "compose" else ""
     pinned = False
-    joined: list[str] = []
+    joined: dict[str, str] = {}
     lines: list[str] = ["networks:"]
     for att in attachments:
         if att["is_provider"] and att["topology"] == "default_net":
@@ -441,9 +446,10 @@ def render_container_networks(
             and not (reverse_proxy and att["role"] == REVERSE_PROXY_APPLICATION_ID)
         ):
             continue
+        network = att.get("network") or entity_name(att["role"])
         if att["topology"] != STREAM_RELAY:
-            joined.append(att["role"])
-        lines.append(f"  {att.get('network') or entity_name(att['role'])}:")
+            joined[network] = att["role"]
+        lines.append(f"  {network}:")
         aliases = att["aliases"]
         if att["is_provider"] and not provider_self_alias:
             aliases = []
@@ -470,7 +476,7 @@ def render_container_networks(
     if not own_network_only and not _drops_default(
         application_id, attachments, lookup_database
     ):
-        joined.append(application_id)
+        joined["default"] = application_id
         if default_aliases:
             lines.append("  default:")
             lines.append("    aliases:")
@@ -481,7 +487,6 @@ def render_container_networks(
     if len(lines) == 1:
         return ""
 
-    off = ipv6_off_lines(
-        application_id, joined, deployment_mode, subnet6_of, lookup_config, ipv6
+    return with_ipv6_off(
+        lines, application_id, joined, deployment_mode, subnet6_of, lookup_config, ipv6
     )
-    return "\n" + "\n".join([*off, *lines])
