@@ -81,6 +81,7 @@ def render(
     logo_url="",
     ui_sso=False,
     audio_routes=(),
+    ollama_context=0,
 ):
     """The rendered config as a parsed mapping.
 
@@ -97,6 +98,7 @@ def render(
         ui_sso: LITELLM_UI_SSO; whether the admin UI signs in through Keycloak.
         audio_routes: LITELLM_AUDIO_ROUTES; empty while svc-ai-speech is not
             deployed.
+        ollama_context: LITELLM_OLLAMA_CONTEXT; 0 gives an undeclared window none.
     """
     env = Environment(
         undefined=StrictUndefined,
@@ -114,6 +116,7 @@ def render(
         AI_MOCK_PROVIDER=MOCK["provider"],
         LITELLM_MAX_OUTPUT_TOKENS=512,
         LITELLM_UPSTREAM_TIMEOUT=60,
+        LITELLM_OLLAMA_CONTEXT=str(ollama_context),
         LITELLM_REMOTE_MODELS=list(remote_models),
         LITELLM_SERVED_PROVIDERS=[name for name, key in (keys or {}).items() if key]
         + [MOCK["provider"]],
@@ -166,6 +169,21 @@ class TestContextWindow(unittest.TestCase):
         entry = (render(ollama=[SHARED]).get("model_list") or [])[0]
         self.assertNotIn("num_ctx", entry["litellm_params"])
         self.assertNotIn("model_info", entry)
+
+    def test_an_undeclared_ollama_window_is_the_shared_one_on_both_sides(self) -> None:
+        entry = (render(ollama=[SHARED], ollama_context=4096).get("model_list") or [])[
+            0
+        ]
+        self.assertEqual(entry["litellm_params"]["num_ctx"], 4096)
+        self.assertEqual(entry["model_info"]["max_input_tokens"], 4096)
+
+    def test_the_gateway_checks_the_window_before_it_picks_a_deployment(self) -> None:
+        self.assertIs(
+            render(ollama=[SHARED])["router_settings"]["enable_pre_call_checks"],
+            True,
+            "without the check a prompt of 700000 tokens reaches a local model, "
+            "which answers the few percent it kept",
+        )
 
 
 class TestLmstudioOnly(unittest.TestCase):

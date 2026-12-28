@@ -362,6 +362,57 @@ def _probe_router(
     return failures
 
 
+def refusal_verdict(alias: str, status: int, body: str) -> str:
+    """Why this answer is no refusal for the window's sake, or the empty string.
+
+    Args:
+        alias: the model the oversized prompt named.
+        status: the HTTP status the gateway answered with.
+        body: the response body.
+
+    Returns:
+        One message, empty when the gateway refused the prompt as too long.
+    """
+    if status == 400 and "ContextWindowExceeded" in body:
+        return ""
+    return (
+        f"'{alias}' got a prompt larger than its declared window and answered "
+        f"HTTP {status} instead of refusing it: {body[:200]}"
+    )
+
+
+def _probe_refusal(base: str, key: str, windows: dict) -> list[str]:
+    """Whether a model named directly refuses a prompt its window cannot hold."""
+    alias = min(windows, key=windows.get)
+    prompt, needed = oversized_prompt(
+        windows[alias], int(os.environ["MIN_CHARS_PER_TOKEN"])
+    )
+    payload = {
+        "model": alias,
+        "messages": [{"role": "user", "content": prompt}],
+        "max_tokens": 1,
+        "num_retries": 0,
+    }
+    try:
+        answer, _ = _call(
+            base,
+            key,
+            "/v1/chat/completions",
+            request_timeout(time.time()),
+            payload,
+        )
+        status, body = 200, json.dumps(answer)
+    except urllib.error.HTTPError as exc:
+        status, body = exc.code, exc.read().decode(errors="replace")
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        return [f"'{alias}' gave no answer to an oversized prompt: {exc}"]
+    verdict = refusal_verdict(alias, status, body)
+    if verdict:
+        return [verdict]
+    print(f"[OK]   '{alias}' refused about {needed} tokens (window {windows[alias]})")
+    return []
+
+
 def main() -> int:
     key = os.environ["LITELLM_MASTER_KEY"]
     base = f"http://127.0.0.1:{os.environ['PORT']}"
@@ -411,6 +462,7 @@ def main() -> int:
         failures.extend(
             _probe_router(base, key, router_alias, windows, retries, pause, mocks)
         )
+        failures.extend(_probe_refusal(base, key, windows))
 
     for failure in failures:
         print(f"[FAIL] {failure}", file=sys.stderr)

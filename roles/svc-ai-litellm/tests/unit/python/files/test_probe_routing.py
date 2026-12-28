@@ -499,6 +499,25 @@ class TestCliDeadline(unittest.TestCase):
         )
 
 
+class TestRefusalVerdict(unittest.TestCase):
+    """Only a refusal that names the window proves that the check ran."""
+
+    def test_the_window_refusal_passes(self) -> None:
+        body = '{"error": {"message": "litellm.ContextWindowExceededError: ..."}}'
+        self.assertEqual(probe.refusal_verdict(ALIAS, 400, body), "")
+
+    def test_an_answer_or_another_error_fails(self) -> None:
+        for status, body in (
+            (200, '{"choices": []}'),
+            (400, '{"error": {"message": "unknown model"}}'),
+            (500, "ContextWindowExceeded"),
+        ):
+            with self.subTest(status=status, body=body):
+                self.assertIn(
+                    f"HTTP {status}", probe.refusal_verdict(ALIAS, status, body)
+                )
+
+
 class TestOversizedPrompt(unittest.TestCase):
     """The prompt has to clear the smallest window by the hook's own floor."""
 

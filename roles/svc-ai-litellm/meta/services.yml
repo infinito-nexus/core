@@ -20,6 +20,7 @@ litellm:
   name: litellm
   max_output_tokens: 512
   upstream_timeout: 240
+  ollama_context: 4096
   gateway_host: ""
   gateway_url: ""
   gateway_model: ""

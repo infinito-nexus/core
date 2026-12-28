@@ -4,6 +4,9 @@ A backend pulls its preload model at deploy time but only loads it into memory
 on the first inference. That cold load outlives the reverse proxy's read
 timeout, so the first consumer request comes back as a 504 instead of an answer
 while every later one succeeds. Warming here moves the cost into the deploy.
+The model leaves memory again once it was idle for svc-ai-ollama's
+``keep_alive``; the next prompt then pays the load. The request names no
+``keep_alive`` of its own, so it never overrides that setting.
 
 Environment:
     LITELLM_MASTER_KEY: master key the gateway accepts, read from its own

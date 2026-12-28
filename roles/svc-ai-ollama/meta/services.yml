@@ -26,7 +26,7 @@ ollama:
     internal:
       http: 11434
   preload_models: "{{ AI_LOCAL_MODELS }}"
-  keep_alive: "-1"
+  keep_alive: "15m"
   lifecycle: beta
 
 # nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
