@@ -15,7 +15,11 @@ import unittest
 from typing import ClassVar
 
 from utils.cache.yaml import load_yaml_str
-from utils.networks.dual_stack import IPV6_OFF_SYSCTL, STATE_PATH
+from utils.networks.dual_stack import (
+    ENDPOINT_IPV6_OFF,
+    IPV6_OFF_SYSCTL,
+    STATE_PATH,
+)
 from utils.networks.render import render_compose_networks, render_container_networks
 
 from ._render_helpers import (
@@ -406,11 +410,27 @@ class TestRenderIpv6Off(unittest.TestCase):
             with self.subTest(state=state):
                 service, _ = self._render(state, {self.PROVIDER})
                 self.assertEqual(service["sysctls"], {IPV6_OFF_SYSCTL: "1"})
-                self.assertIn("postgres", service["networks"])
+                self.assertEqual(
+                    service["networks"]["postgres"]["driver_opts"], ENDPOINT_IPV6_OFF
+                )
+                self.assertNotIn("driver_opts", service["networks"]["default"] or {})
+
+    def test_the_endpoint_setting_keeps_the_rest_of_the_attachment(self):
+        dual = {self.PROVIDER, self.CONSUMER}
+        with_ipv6, _ = self._render("pending", set(), aliases=["extra"])
+        without, _ = self._render("pending", dual, aliases=["extra"])
+        self.assertEqual(
+            without["networks"],
+            {
+                name: {**(attachment or {}), "driver_opts": ENDPOINT_IPV6_OFF}
+                for name, attachment in with_ipv6["networks"].items()
+            },
+        )
 
     def test_a_verified_role_keeps_ipv6_on(self):
         service, calls = self._render("verified", {self.PROVIDER})
         self.assertNotIn("sysctls", service)
+        self.assertNotIn("driver_opts", service["networks"]["postgres"])
         self.assertEqual(calls, [])
 
     def test_an_unverified_role_on_ipv4_networks_renders_no_sysctls(self):
