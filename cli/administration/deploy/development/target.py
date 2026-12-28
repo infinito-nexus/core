@@ -295,7 +295,7 @@ def _await_hostname(holder: Holder, lab: Lab) -> None:
     for _ in range(HOSTNAME_TRIES):
         result = holder.run(["getent", "ahosts", SERVICE], capture=True, check=False)
         seen = {line.split()[0] for line in result.stdout.splitlines() if line.split()}
-        if seen == expected:
+        if lab.address in seen and seen <= expected:
             return
         time.sleep(HOSTNAME_DELAY_S)
     raise RuntimeError(
