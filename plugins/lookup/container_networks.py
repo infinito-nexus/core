@@ -23,9 +23,9 @@ to: it also joins each role network named like one of them.
 Pass ``ipv4_address`` to pin the service to a fixed address on the role's own
 network in compose mode; swarm ignores the pin. A service of a role that is
 not ``verified`` and joins a dual-stack network also gets the ``sysctls:``
-block that keeps its IPv6 off. Pass ``ipv6=False`` for a service whose peers
-trust only its pinned IPv4: it gets that block on any dual-stack network, also
-in a ``verified`` role.
+block and the ``driver_opts`` that keep its IPv6 off. Pass ``ipv6=False`` for a
+service whose peers trust only its pinned IPv4: it gets both on any dual-stack
+network, also in a ``verified`` role.
 """
 
 from __future__ import annotations
