@@ -2,7 +2,7 @@
 galaxy_info:
   author: Kevin Veen-Birkenbach
   description: Provisioning role for Cloudflare wildcard DNS records (*.parent) on parent hosts and the apex domain
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

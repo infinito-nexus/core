@@ -8,6 +8,7 @@ const {
   tokenValue,
 } = require("./design");
 const { decodeDotenvQuotedValue, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { resolveTimeout } = require("./timeouts");
 
 const logoUrl = decodeDotenvQuotedValue(process.env.DESIGN_LOGO_URL || "");
@@ -558,7 +559,7 @@ exports.register = function (shared) {
 
     await signIn(page);
     const signedIn = signedInViews(await seedShowcase(page));
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     const failures = [];
     await captureDesignGallery(page, visitorViews()).catch((error) => failures.push(error.message));
     await signIn(page);

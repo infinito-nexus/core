@@ -18,6 +18,21 @@
       {%- endfor -%}
       {{ empty }}
 
+- name: "🛑 Abort if a token holds a character a reader would interpret"
+  ansible.builtin.assert:
+    that:
+      - sys_token_store_unsafe | length == 0
+    fail_msg: >-
+      Refusing to persist the tokens of {{ sys_token_store_unsafe }}.
+      A token consists of letters, digits and the characters . _ ~ + / = : @ , | -
+  vars:
+    sys_token_store_unsafe: >-
+      {%- set unsafe = [] -%}
+      {%- for entry in sys_token_store_entries if entry.token | string | trim is search('[^A-Za-z0-9._~+/=:@,|-]') -%}
+      {%-   set _ = unsafe.append(entry.user_key ~ '/' ~ entry.app) -%}
+      {%- endfor -%}
+      {{ unsafe }}
+
 - name: "🔨 Build merged structure"
   ansible.builtin.set_fact:
     sys_token_store_users_merged: >-

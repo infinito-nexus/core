@@ -5,6 +5,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 test.use({ ignoreHTTPSErrors: true });
 
 const baseUrl = normalizeBaseUrl(process.env.AKAUNTING_BASE_URL || "");
@@ -13,7 +14,7 @@ const canonicalDomain = requireDotenvValue(process.env.CANONICAL_DOMAIN, "CANONI
 test("baseline: Akaunting responds on the canonical domain", async ({ page }) => {
   expect(baseUrl, "AKAUNTING_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const r = await gotoOnion(page, `${baseUrl}/`);
   expect(r).toBeTruthy();

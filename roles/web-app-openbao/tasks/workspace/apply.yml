@@ -207,8 +207,8 @@
       ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
         container exec {{ OPENBAO_LOCAL_CID | quote }}
         bao kv put -mount={{ OPENBAO_PLATFORM_MOUNT }} {{ OPENBAO_TRANSIT_RECORD_PREFIX }}/ws-{{ WORKSPACE }}
-        key_created_at={{ (openbao_workspace_key_info.stdout | from_json).data['keys'].values() | max }}
-        snapshot_at={{ openbao_workspace_snapshot.stdout | trim }}
+        key_created_at={{ (openbao_workspace_key_info.stdout | from_json).data['keys'].values() | max | int }}
+        snapshot_at={{ openbao_workspace_snapshot.stdout | int }}
       changed_when: true
 
 - name: "👥 Pin the Owner group of ws-{{ WORKSPACE }} for the export"

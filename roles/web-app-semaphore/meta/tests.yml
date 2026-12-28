@@ -6,3 +6,6 @@ playwright:
     - web-app-gitea
     - web-app-openbao
     - web-svc-logout
+swarm:
+  spans_deploys: true
+  two_jobs: [3, 4, 5, 7, 8, 10, 11, 12, 16, 17]

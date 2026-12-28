@@ -9,6 +9,7 @@ SHOWROOM_PROJECTS: "{{ lookup('config', application_id, 'services.showroom.proje
 SHOWROOM_BUDGET_MEMORY: "{{ lookup('config', application_id, 'services.showroom.budget.memory') }}"
 SHOWROOM_STORAGE_POOL: "{{ lookup('config', application_id, 'services.showroom.storage_pool') }}"
 SHOWROOM_BRIDGE: "{{ lookup('config', application_id, 'services.showroom.bridge') }}"
+SHOWROOM_BRIDGE_FILTER_MODULE: br_netfilter
 SHOWROOM_SUBNET: "{{ lookup('config', application_id, 'networks.local.subnet') }}"
 SHOWROOM_CANONICAL_DOMAINS: "{{ lookup('config', application_id, 'domains.canonical') }}"
 SHOWROOM_INSTANCES: "{{ SHOWROOM_PROJECTS | showroom_instances(SHOWROOM_STORAGE_POOL.name, SHOWROOM_BRIDGE) }}"

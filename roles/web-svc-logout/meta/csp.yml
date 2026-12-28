@@ -8,10 +8,9 @@ whitelist:
   connect-src:
     - "*.{{ DOMAIN_PRIMARY }}"
     - "{{ DOMAIN_PRIMARY }}"
-    - https://cdn.jsdelivr.net # nocheck: external-cdn,url  TODO: migrate to lookup('asset') or confirm the upstream app loads this CDN itself
   script-src-elem:
-    - https://cdn.jsdelivr.net # nocheck: external-cdn,url  TODO: migrate to lookup('asset') or confirm the upstream app loads this CDN itself
+    - "{{ lookup('asset_host') }}"
   style-src-elem:
-    - https://cdn.jsdelivr.net # nocheck: external-cdn,url  TODO: migrate to lookup('asset') or confirm the upstream app loads this CDN itself
+    - "{{ lookup('asset_host') }}"
   frame-ancestors:
     - "{{ lookup('domain', 'web-app-keycloak') }}"

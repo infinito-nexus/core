@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -13,7 +14,7 @@ test("biber: app → keycloak → oauth2 gate refuses biber outside the postmark
   const biberUsername = requireDotenvValue(process.env.BIBER_USERNAME, "BIBER_USERNAME");
   const biberPassword = requireDotenvValue(process.env.BIBER_PASSWORD, "BIBER_PASSWORD");
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   const [callback] = await Promise.all([
     page.waitForResponse((response) => new URL(response.url()).pathname === "/oauth2/callback", {
       timeout: resolveTimeout(120_000),

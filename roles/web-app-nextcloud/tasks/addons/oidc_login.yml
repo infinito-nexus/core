@@ -1,0 +1,6 @@
+---
+- name: "🧹 Drop the provider addresses oidc_login keeps of another issuer"
+  ansible.builtin.command:
+    cmd: "{{ NEXTCLOUD_DOCKER_EXEC_OCC }} config:app:delete oidc_login {{ item }}"
+  loop: "{{ nextcloud_app_config.stdout | from_json | nextcloud_oidc_login_stale_keys(OIDC.CLIENT.ISSUER_URL) }}"
+  changed_when: true

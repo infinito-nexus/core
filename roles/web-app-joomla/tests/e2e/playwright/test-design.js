@@ -16,6 +16,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -705,7 +706,7 @@ test("design: gallery of site and administrator", async ({ page }) => {
   };
   await signInToAdministrator(page);
   const articleId = await seedShowcase(page);
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await capture(visitorViews(articleId));
   await signInToSite(page);
   await capture(memberViews());

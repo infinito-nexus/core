@@ -1,0 +1,26 @@
+---
+- name: "🔍 Ask Nod for its model connections"
+  uri_retry:
+    url: "{{ NOD_API_URL }}/api/models"
+    headers: "{{ NOD_API_HEADERS }}"
+    use_proxy: false
+  register: nod_models
+  retries: 60
+  delay: 10
+  until: nod_models is success
+
+- name: "🔌 Let Nod load the models of its gateway again"
+  uri_retry:
+    url: "{{ NOD_API_URL }}/api/models/connections/{{ item.id }}/refresh"
+    method: POST
+    headers: "{{ NOD_API_HEADERS }}"
+    timeout: "{{ lookup('timeout', 60) | int }}"
+    use_proxy: false
+  loop: "{{ nod_models.json.connections | selectattr('managed') | rejectattr('status', 'equalto', 'connected') }}"
+  loop_control:
+    label: "{{ item.provider }}: {{ item.issue if 'issue' in item else item.status }}"
+  register: nod_models_loaded
+  retries: 30
+  delay: 5
+  until: nod_models_loaded is success
+  changed_when: true

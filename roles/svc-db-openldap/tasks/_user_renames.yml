@@ -10,6 +10,7 @@
     attrs:
       - dn
       - "{{ LDAP.USER.ATTRIBUTES.ID }}"
+      - "{{ LDAP.USER.ATTRIBUTES.FULLNAME }}"
       - objectClass
       - homeDirectory
   register: openldap_users_named

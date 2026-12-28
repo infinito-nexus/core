@@ -14,6 +14,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const appBaseUrl = normalizeBaseUrl(process.env.APP_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
@@ -28,6 +29,7 @@ const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN);
 const domainPrimary = decodeDotenvQuotedValue(process.env.DOMAIN_PRIMARY);
 const matomoApiToken = decodeDotenvQuotedValue(process.env.MATOMO_API_TOKEN);
 const matomoTrackingScope = (process.env.MATOMO_TRACKING_SCOPE || "").trim().toLowerCase();
+const matomoTracked = requireDotenvValue(process.env.MATOMO_TRACKED, "MATOMO_TRACKED") === "true";
 const nativeLoginEnabled = process.env.LOGIN_METHOD_NATIVE_ENABLED === "true";
 const twoFactorEnforced = process.env.LOGIN_METHOD_2FA_ENFORCED === "true";
 const BREAKGLASS_LOGIN_PATH = "/index.php?module=Login&fallback=local";
@@ -108,7 +110,7 @@ async function setupMatomoPage(page) {
   expect(adminPassword, "ADMIN_PASSWORD must be set in the Playwright env file").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set in the Playwright env file").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 }
 
@@ -234,6 +236,7 @@ module.exports = {
   canonicalDomain,
   matomoApiToken,
   matomoTrackingScope,
+  matomoTracked,
   matomoCanonicalDomain,
   matomoTargetRoles,
   nativeLoginEnabled,

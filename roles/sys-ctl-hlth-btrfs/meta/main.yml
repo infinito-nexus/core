@@ -5,7 +5,7 @@ galaxy_info:
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   min_ansible_version: "2.9"
   platforms:
     - name: ArchLinux

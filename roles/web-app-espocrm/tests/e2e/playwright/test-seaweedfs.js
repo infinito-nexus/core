@@ -11,6 +11,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const PNG_1x1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -42,7 +43,7 @@ test("seaweedfs: an uploaded EspoCRM attachment is stored in the SeaweedFS bucke
   await runSeaweedfsStorageCheck(page, browser, {
     label: "an EspoCRM company-logo attachment upload",
     action: async (appPage) => {
-      await appPage.context().clearCookies();
+      await forgetSessions(appPage.context());
       await appPage.goto(`${expectedBase}/`, { waitUntil: "domcontentloaded" });
 
       if (oidcEnabled) {

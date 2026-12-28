@@ -93,6 +93,7 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
             "SUITECRM_IAM_SIGNIN_LOG": str(self.mounted_signin_log),
             "STUB_PHP_LOG": str(self.php_log),
             "STUB_POSIX_MKDIR": str(bin_dir / "mkdir"),
+            "STUB_MIGRATION_TABLE": str(self.root / "migration-table"),
             "STUB_UPGRADE_RC": "0",
             "STUB_FINALIZE_RC": "0",
             "STUB_WARMUP_SECONDS": "0",

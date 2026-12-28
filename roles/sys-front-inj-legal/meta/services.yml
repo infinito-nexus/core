@@ -1,0 +1,4 @@
+---
+# nocheck: required-by-coverage  sys-front-inj-all includes the role per vhost wherever services.legal.enabled is on, so no category requires it on its own
+legal:
+  lifecycle: beta

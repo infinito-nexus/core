@@ -9,6 +9,7 @@ const {
   performKeycloakLoginForm,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL, "APP_BASE_URL"));
 const canonicalDomain = requireDotenvValue(process.env.CANONICAL_DOMAIN, "CANONICAL_DOMAIN");
@@ -37,7 +38,7 @@ async function openLoginForm(page) {
 
 exports.register = function () {
   test("directory login: the administrator signs in to phpLDAPadmin with its directory user name", async ({ page }) => {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await openLoginForm(page);
     await page.locator(LOGIN_USER).fill(admin.username);
     await page.locator(LOGIN_PASSWORD).fill(admin.password);
@@ -49,7 +50,7 @@ exports.register = function () {
 
   test("rbac: biber without the phpLDAPadmin administrator role is denied at the oauth2-proxy gate", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${baseUrl}/`);
     await expect
       .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected the oauth2-proxy redirect to Keycloak" })

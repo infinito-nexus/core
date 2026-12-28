@@ -1,6 +1,7 @@
 const { randomUUID } = require("node:crypto");
 const { resolveTimeout } = require("./timeouts");
 const { apiFetchOnion, keycloakAdminToken, requireDotenvValue, withLdapAttributes } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const CLEANUP_DEADLINE_MS = 30_000;
 
@@ -132,7 +133,7 @@ exports.register = (shared) => {
           console.warn(`Cleanup of the Keycloak user ${person.username} failed: ${err}`),
         );
       }
-      await context.clearCookies().catch(() => {});
+      await forgetSessions(context).catch(() => {});
       await context.close().catch(() => {});
       await admin.close().catch(() => {});
     }

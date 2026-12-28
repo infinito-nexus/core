@@ -34,14 +34,30 @@
   include_tasks: breakglass/recover.yml
   when: openpost_breakglass_login.status == 401
 
+- name: "🧾 Keep the answer that signed the break-glass account in"
+  ansible.builtin.set_fact:
+    openpost_breakglass_session: >-
+      {{ (openpost_breakglass_login if openpost_breakglass_login.status == 200
+          else openpost_breakglass_register if openpost_breakglass_register.status == 200
+          else openpost_breakglass_relogin).content | from_json }}
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "❌ Fail when the break-glass account asks for a second factor"
+  ansible.builtin.fail:
+    msg: >-
+      OpenPost asks for a second factor after the break-glass password, and a
+      deploy cannot give one. Sign in as the break-glass account, remove its
+      second factor and deploy again; see the break-glass section in
+      Administration.md.
+  when: openpost_breakglass_session.requires_mfa
+
+- name: "🛡️ Keep the break-glass account an instance admin"
+  include_tasks: breakglass/admin.yml
+  when: not openpost_breakglass_session.user.is_admin
+
 - name: "🔐 Keep the break-glass session headers for the following API calls"
   ansible.builtin.set_fact:
-    openpost_breakglass_headers: "{{ OPENPOST_API_HEADERS | combine({'Authorization': 'Bearer ' ~ (openpost_breakglass_session.content | from_json).token}) }}"
-  vars:
-    openpost_breakglass_session: >-
-      {{ openpost_breakglass_login if openpost_breakglass_login.status == 200
-         else openpost_breakglass_register if openpost_breakglass_register.status == 200
-         else openpost_breakglass_relogin }}
+    openpost_breakglass_headers: "{{ OPENPOST_API_HEADERS | combine({'Authorization': 'Bearer ' ~ openpost_breakglass_session.token}) }}"
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔍 List the workspaces of the break-glass instance admin"

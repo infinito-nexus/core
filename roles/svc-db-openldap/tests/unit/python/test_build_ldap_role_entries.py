@@ -36,6 +36,39 @@ LDAP_FIXTURE = {
 }
 
 
+class TestLdapCreatedMemberEntries(unittest.TestCase):
+    def setUp(self):
+        self.applications = {
+            "app1": {"group_id": 10000, "rbac": {"roles": {"editor": {}}}}
+        }
+        self.users = {
+            "platform": {"username": "platformadmin", "roles": ["administrator"]},
+            "alice": {"username": "alice", "roles": ["administrator", "editor"]},
+        }
+        self.ldap = {**LDAP_FIXTURE, "RBAC": {**LDAP_FIXTURE["RBAC"]}}
+        self.ldap["RBAC"]["FLAVORS"] = ["groupOfNames", "posixGroup"]
+
+    def entries(self, created):
+        return ble_module.ldap_created_member_entries(
+            self.applications, self.users, self.ldap, ["app1"], created
+        )
+
+    def test_only_the_new_user_joins_only_its_declared_groups(self):
+        new = "uid=platformadmin,ou=users,dc=example,dc=org"
+        self.assertEqual(
+            self.entries([new]),
+            [
+                {
+                    "dn": "cn=app1-administrator,ou=roles,dc=example,dc=org",
+                    "attributes": {"member": [new], "memberUid": ["platformadmin"]},
+                }
+            ],
+        )
+
+    def test_a_run_that_creates_no_user_changes_no_group(self):
+        self.assertEqual(self.entries([]), [])
+
+
 class TestBuildLdapRoleEntriesNonTenant(unittest.TestCase):
     """Flat-DN layout: every group entry is a direct child of ou=roles.
     Parent-child relationship is encoded in the `member` attribute."""

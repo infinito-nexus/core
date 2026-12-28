@@ -11,6 +11,7 @@ from typing import Any
 from cli.administration.inventory.user_renames import (
     RENAMED_USER_KEYS,
     migrate_user_keys,
+    remove_retired_users,
 )
 
 from .credentials_generator import generate_credentials_for_roles
@@ -321,6 +322,8 @@ def main(argv: list[str] | None = None) -> int:
 
     for old_key in migrate_user_keys(host_vars_file):
         print(f"[INFO] Moved users.{old_key} to users.{RENAMED_USER_KEYS[old_key]}")
+    for retired in remove_retired_users(host_vars_file):
+        print(f"[INFO] Removed users.{retired}, no role uses it any more")
 
     print(
         f"[INFO] Pinning a password for every user the {len(application_ids)} "

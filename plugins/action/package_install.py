@@ -40,6 +40,7 @@ from ansible.plugins.action import ActionBase
 from utils.packages.calls import (
     GENERIC_PACKAGE,
     MANAGER_ARGS,
+    PACMAN_REFRESH,
     STATE_PRESENT,
     STATES,
     ModuleCall,
@@ -55,7 +56,7 @@ from utils.packages.installed import (
     query_argv,
     state_holds,
 )
-from utils.packages.outcome import aggregate
+from utils.packages.outcome import aggregate, index_is_stale
 from utils.packages.plan import (
     HOST_ARCHITECTURE_VAR,
     build_plan,
@@ -155,6 +156,8 @@ class ActionModule(ActionBase):
                 return result
             if attempt < call.retry.attempts:
                 time.sleep(call.retry.seconds)
+                if index_is_stale(result):
+                    self._execute(PACMAN_REFRESH, task_vars, facts)
         return result
 
     def _state_holds(

@@ -12,6 +12,7 @@ const {
   requireDotenvValue,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { confirmationHeading, confirmDevice, ensureRecoveryKey } = require("./_verification");
 
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -488,7 +489,7 @@ async function beforeEach({ page }) {
   expect(biberUsername, "BIBER_USERNAME must be set").toBeTruthy();
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 }
 

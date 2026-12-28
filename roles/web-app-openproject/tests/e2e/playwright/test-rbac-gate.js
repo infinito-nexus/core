@@ -15,6 +15,7 @@ const {
   requireDotenvValue,
   withLdapGroupMember,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { openManagementSurface, withAdminSession } = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -101,7 +102,7 @@ async function withBiberInUserGroup(browser, body) {
 
 test("rbac: biber without an OpenProject role is denied at the oauth2-proxy gate", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${env.baseUrl}/`);
   await expect
     .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected the oauth2-proxy redirect to Keycloak" })
@@ -149,7 +150,7 @@ async function biberSignsInOverTheHeaderBridge(browser) {
 async function biberSignsInOverTheLdapLogin(page) {
   test.setTimeout(resolveTimeout(180_000));
   await withLdapGroupMember(env.userGroupDn, env.biberDn, async () => {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${env.baseUrl}/login`);
     const username = page.locator("#login-form input#username");
     const password = page.locator("#login-form input#password");
@@ -180,7 +181,7 @@ async function biberSignsInOverTheLdapLogin(page) {
 test("biber: the LDAP login refuses biber without an OpenProject role", async ({ page }) => {
   skipUnlessServiceEnabled("ldap");
   skipUnlessServiceDisabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${env.baseUrl}/login`);
   const username = page.locator("#login-form input#username");
   const password = page.locator("#login-form input#password");
@@ -210,7 +211,7 @@ test("biber: in the user group, signs in to OpenProject without administrator ri
 });
 
 test("rbac: the administrator holds OpenProject administrator rights", async ({ page }) => {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await withAdminSession(page, async (adminPage) => {
     const me = await currentUser(adminPage);
     expect(String(me.user.login || "").toLowerCase()).toBe(env.adminUsername.toLowerCase());
@@ -225,7 +226,7 @@ test("rbac: the administrator holds OpenProject administrator rights", async ({ 
 test("rbac: the role group reconcile keeps the GitLab bot an OpenProject admin", async ({ page }) => {
   skipUnlessAddonEnabled("gitlab_integration");
   skipUnlessServiceDisabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await withAdminSession(page, async (adminPage) => {
     const bot = await userByLogin(adminPage, env.gitlabBotUsername);
     expect(bot, `the GitLab bot ${env.gitlabBotUsername} must exist`).toBeTruthy();

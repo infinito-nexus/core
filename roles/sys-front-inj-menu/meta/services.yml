@@ -1,0 +1,4 @@
+---
+# nocheck: required-by-coverage  sys-front-inj-all includes the role per vhost wherever services.menu.enabled is on, so no category requires it on its own
+menu:
+  lifecycle: alpha

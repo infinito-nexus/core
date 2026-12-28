@@ -10,6 +10,7 @@ const {
   runGuestFlow,
   signInToLam,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -158,7 +159,7 @@ async function beforeEach({ page }) {
   expect(env.adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
   expect(env.biberUsername, "BIBER_USERNAME must be set").toBeTruthy();
   expect(env.biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 }
 

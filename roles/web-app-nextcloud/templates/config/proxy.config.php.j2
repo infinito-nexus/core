@@ -1,16 +1,15 @@
 <?php
-{% if NEXTCLOUD_SSO_ENABLED and ((NEXTCLOUD_OIDC_HOST | network_of) == 'tor') %}
+{% set through_tor = NEXTCLOUD_SSO_ENABLED and ((NEXTCLOUD_OIDC_HOST | network_of) == 'tor') %}
 return [
-    'proxy' => '{{ NEXTCLOUD_TOR_SOCKS_PROXY }}',
+    'proxy' => '{{ NEXTCLOUD_TOR_SOCKS_PROXY if through_tor else '' }}',
     'proxyexclude' => [
-{% for host in NEXTCLOUD_PROXY_EXCLUDED_HOSTS %}
+{% for host in (NEXTCLOUD_PROXY_EXCLUDED_HOSTS if through_tor else []) %}
         '{{ host }}',
 {% endfor %}
     ],
     'social_login_http_client' => [
+{% if through_tor %}
         'proxy' => '{{ NEXTCLOUD_TOR_SOCKS_PROXY }}',
+{% endif %}
     ],
 ];
-{% else %}
-return [];
-{% endif %}

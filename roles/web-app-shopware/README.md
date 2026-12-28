@@ -15,7 +15,7 @@ With automated setup, update handling, variable management, and plugin-based aut
 
 - **Modern and Scalable:** A robust Symfony-based framework optimized for commerce innovation.
 - **Automated Setup & Maintenance:** Installs, migrates, and configures Shopware automatically.
-- **Version Upgrades:** When the image ships another Shopware than the version recorded in `deployment.version`, the init container runs `system:update:finish` and the plugin updates once, then records the new version.
+- **Version Upgrades:** When the image ships another Shopware than the version recorded in `deployment.version`, the init container runs `system:update:finish` once, then records the new version. Every start updates the data of each active plugin the image ships in a newer version, because a rebuilt image can carry a newer plugin beside an unchanged Shopware.
 - **Extensible Architecture:** Optional Redis, OpenSearch, and plugin-based IAM integrations.
 - **Memory-map floor:** the bundled OpenSearch gets `vm.max_map_count: 262144` (`SHOPWARE_SYSCTL_PARAMETERS`) through [sys-sysctl](../sys-sysctl/), persisted in `/etc/sysctl.d/99-shopware.conf`; the key is host-global, so it is skipped inside a container.
 - **Centralized Database Access:** Connects seamlessly to the shared MariaDB service.

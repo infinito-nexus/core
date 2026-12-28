@@ -84,6 +84,17 @@ pixelfed:
     avatar_max_size: 2000K
   quota:
     account_size: 1000000K
+  default_pictures:
+    repository: "pixelfed/pixelfed"
+    commit: "b19607f1315b45aead25bc827c5e691a62317894"
+    files:
+      avatars/default.jpg: "fb743598e09c09b51e595ebe7553ab815e12b8a68cb4021ba13662cfa48a2ced"
+      avatars/default.png: "a55d2643eb328a48ad44f685074e12ea588b948cd8e0427416d5f7ab57be11c4"
+      emoji/missing.png: "b2417070d2bf6f9b3fcfa9c4b2c602d4b76067f53134dfcfd1d2a14af0655f81"
+      headers/default.jpg: "df4c704dc4ea1df1662dce35c76de5939b4744d86d211aab369dcbcffc4d9043"
+      headers/missing.png: "b2417070d2bf6f9b3fcfa9c4b2c602d4b76067f53134dfcfd1d2a14af0655f81"
+      no-preview.png: "7aa125472a59000e9cedd0da5cd03a95fbe9031008de3a122de035a3718adf28"
+      textimg/bg_1.jpg: "1c0c6bcc9353cea4ceef1a78197e943c79afecea29dc0e191540a72aa193c9a2"
 worker:
   # nocheck: single-replica
   replicas: 1
@@ -117,6 +128,11 @@ design:
     brand:
       width: 180
       height: 32
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

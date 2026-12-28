@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 const shared = require("../_shared");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -16,7 +17,7 @@ test("addon taiga-contrib-oidc-auth: the login route resolves to the Keycloak au
   expect(taigaUrls.expectedTaigaBaseUrl, "TAIGA_BASE_URL must be set").toBeTruthy();
   expect(taigaUrls.expectedOidcAuthUrl, "OIDC_ISSUER_URL must be set while the sso service is enabled").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${taigaUrls.expectedTaigaBaseUrl}/login`, { waitUntil: "domcontentloaded" });
 
   const entry = await shared.reachTopLevelTaigaAuthEntry(

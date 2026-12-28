@@ -1,0 +1,64 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-discourse/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-discourse/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+      - technical
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-discourse/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-discourse/meta/addons/discourse-ai.yml
+storage:
+  - name: _forum_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/discourse/discourse/main/config/initializers/100-session_store.rb
+  - name: _t
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://raw.githubusercontent.com/discourse/discourse/main/config/site_settings.yml
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+  service: litellm
+publishes_user_content: true
+native_entry:
+  route: redirect
+  paths:
+    imprint: /tos
+    privacy: /privacy
+  page: /about
+  reason: "The role points the site settings tos_url and privacy_policy_url at these paths, read in https://github.com/discourse/discourse/blob/v2026.12.0/config/site_settings.yml; Discourse then links them on its about page, read in https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/templates/about.gjs, and a setting holds one address for every network, while the proxy answers each path in the visitor's own"

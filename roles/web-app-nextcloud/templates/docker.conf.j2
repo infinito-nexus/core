@@ -41,6 +41,10 @@ http {
         https   on;
         default off;
     }
+    map $http_cookie $nextcloud_cookies {
+        "~^(?<before>|.*;\s*){{ LEGAL_CONSENT_COOKIE }}=[^;]*(?:;\s*)?(?<after>.*)$" $before$after;
+        default $http_cookie;
+    }
     server {
         listen 80;
         {% if lookup('tls', application_id, 'enabled') | bool %}
@@ -93,6 +97,7 @@ http {
             try_files $fastcgi_script_name =404;
             include fastcgi_params;
             fastcgi_param HTTPS $nextcloud_forwarded_https;
+            fastcgi_param HTTP_COOKIE $nextcloud_cookies;
             fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
             fastcgi_param PATH_INFO $path_info;
             fastcgi_param modHeadersAvailable true;         # Avoid sending the security headers twice

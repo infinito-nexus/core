@@ -63,10 +63,8 @@ RUN python3 -m venv "$VIRTUAL_ENV" \
       pyyaml \
       requests
 
-RUN ansible-galaxy collection install \
-      community.docker \
-      community.general \
-      ansible.posix
+COPY collections.yml /tmp/collections.yml
+RUN ansible-galaxy collection install -r /tmp/collections.yml
 
 COPY daemon.json /etc/docker/daemon.json
 COPY synapse-console.conf /etc/systemd/system/matrix-synapse.service.d/console.conf

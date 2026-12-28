@@ -11,6 +11,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { claimedEmail } = require("./claimed-email");
 
 const env = {
@@ -154,7 +155,7 @@ const wpActivePluginAction = env.multisiteEnabled ? /network deactivate/i : /dea
 // `redirect_on_logout: true` SLO-confirmation hop which is fragile to
 // navigate out of inside a Playwright flow.
 async function wpSignOut(page, wpBaseUrl) {
-  await page.context().clearCookies().catch(() => {});
+  await forgetSessions(page.context()).catch(() => {});
   await gotoOnion(page, `${wpBaseUrl}/`, { waitUntil: "domcontentloaded" }).catch(() => {});
 }
 
@@ -622,7 +623,7 @@ async function beforeEach({ page }) {
   expect(env.biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(env.canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
   expect(env.rbacGroupMapJson, "WORDPRESS_RBAC_GROUP_MAP must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 }
 

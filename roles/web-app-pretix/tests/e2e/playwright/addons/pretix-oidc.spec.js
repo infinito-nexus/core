@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { runAdminFlow, gotoOnion, normalizeBaseUrl } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 // pretix-oidc is Pretix's OIDC SSO plugin. It is pip-installed at image-build
 // time and activated purely through environment: the role appends
@@ -26,7 +27,7 @@ test("addon pretix-oidc: login affordance routes to the Keycloak authorization e
   const appBaseUrl = normalizeBaseUrl(process.env.APP_BASE_URL);
   test.skip(!appBaseUrl, "APP_BASE_URL not set for this role");
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/control/login`, { waitUntil: "domcontentloaded" }).catch(() => {});
 
   // The pretix-oidc backend renders a login link whose href is the full Keycloak

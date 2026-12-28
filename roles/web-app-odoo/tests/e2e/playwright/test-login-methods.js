@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const { BREAKGLASS_LOGIN_PATH, baseUrl, loginMethods, nativeLoginToOdoo } = require("./_shared");
@@ -10,7 +11,7 @@ const SSO_ENTRY = `${LOGIN_FORM} .o_login_auth a[href*="redirect_uri="][href*="a
 
 test("guest: with SSO on the sign-in page offers the SSO entry and no disabled method", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${baseUrl()}/web/login`, { waitUntil: "domcontentloaded", timeout: resolveTimeout(60_000) });
 
   await expect(
@@ -50,7 +51,7 @@ test("administrator: the break-glass URL signs the local administrator in throug
 }) => {
   skipUnlessServiceEnabled("sso");
   test.setTimeout(resolveTimeout(180_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   const webClient = page.locator(".o_web_client, .o_main_navbar, .o_action_manager").first();
 
   await gotoOnion(page, `${baseUrl()}${BREAKGLASS_LOGIN_PATH}`, { waitUntil: "domcontentloaded", timeout: resolveTimeout(60_000) });
