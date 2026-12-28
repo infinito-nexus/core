@@ -73,6 +73,8 @@ The dashboard accepts a change only from a page of its own address. The role set
 
 `services.hermes.bot_desktop.location` (`auto`, `terminal` or `gateway`) becomes `bot_desktop.placement` in `config.yaml`; the inventory key avoids the name `placement`, which `meta/services.yml` reserves for swarm node pinning. `auto`, the default, lets Hermes follow its terminal backend; when that backend is a remote host without a desktop stack (Xvnc, Xfce), the browser and computer-use desktop fail there. `gateway` keeps the desktop in the agent container whatever the terminal backend. Any other value fails the deploy naming the three.
 
+`services.hermes.compression.threshold_tokens` (300000) becomes `compression.threshold_tokens` in `config.yaml`: a chat is compacted at that many tokens or at Hermes' own share of the model window, whichever comes first. Without the cap a model with a window of 1000000 tokens compacts only at 500000, and every call until then sends the whole chat. A lower value compacts more often, and each compaction can lose detail. `0` removes the cap. Subagents follow the same cap while `delegation.compression_threshold_tokens` is unset.
+
 ### Corporate design
 
 | Carrier | Content |

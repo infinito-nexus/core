@@ -80,6 +80,7 @@ def _rendered(
         HERMES_LITELLM_ENABLED=litellm,
         HERMES_MODEL=model,
         HERMES_BOT_DESKTOP_LOCATION="auto",
+        HERMES_COMPRESSION_THRESHOLD_TOKENS=300000,
     )
     return {"document": document, "parsed": load_yaml_str(document)}
 
