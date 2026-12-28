@@ -13,7 +13,8 @@
  *                                           access on every site; every other account ends with
  *                                           no access
  *
- * Output: one "CHANGED <what> <login>" line per move, UNCHANGED when a clean run moved nothing.
+ * Output: one "CHANGED <what> <login>" line per move, one "REFUSED <login> <reason>" line per member
+ *         whose e-mail another account holds, UNCHANGED when a clean run moved and refused nothing.
  * Exit 1 with [FAIL] lines on stderr when an input is missing or an account could not be converged.
  */
 
@@ -87,12 +88,13 @@ $environment = new Environment(null);
 $environment->init();
 FrontController::getInstance()->init();
 
-[$changes, $failures] = Access::doAsSuperUser(function () use ($desired, $protected): array {
+[$changes, $refusals, $failures] = Access::doAsSuperUser(function () use ($desired, $protected): array {
     $api = API::getInstance();
     $model = new Model();
     $siteIds = array_map('intval', SitesApi::getInstance()->getAllSitesId());
     sort($siteIds);
     $changes = [];
+    $refusals = [];
     $failures = [];
 
     foreach ($desired as $login => $want) {
@@ -107,7 +109,7 @@ FrontController::getInstance()->init();
                 continue;
             }
             if ($heldByOther) {
-                $failures[] = "$login: the e-mail {$want['email']} belongs to the Matomo account {$holder['login']}";
+                $refusals[] = "$login its e-mail address belongs to the Matomo account {$holder['login']}";
             } elseif (empty($user)) {
                 $api->addUser($login, bin2hex(random_bytes(32)), $want['email']);
                 $changes[] = "created $login";
@@ -158,13 +160,16 @@ FrontController::getInstance()->init();
         }
     }
 
-    return [$changes, $failures];
+    return [$changes, $refusals, $failures];
 });
 
 foreach ($changes as $change) {
     echo "CHANGED $change\n";
 }
-if ($changes === [] && $failures === []) {
+foreach ($refusals as $refusal) {
+    echo "REFUSED $refusal\n";
+}
+if ($changes === [] && $refusals === [] && $failures === []) {
     echo "UNCHANGED\n";
 }
 foreach ($failures as $failure) {

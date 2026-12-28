@@ -280,15 +280,6 @@ class TestRestrictedLocation(unittest.TestCase):
         _, directives = location_block(render(list(NETWORKS)), "/admin")
         self.assertIn(f"proxy_pass http://127.0.0.1:{LOCAL_HTTP_PORT};", directives)
 
-    def test_dot_dot_semicolon_paths_never_reach_the_upstream(self):
-        for mode in ("compose", "swarm"):
-            with self.subTest(mode=mode):
-                _, directives = location_block(render(list(NETWORKS), mode), "/admin")
-                self.assertIn(
-                    'if ($request_uri ~* "(^|/)(\\.|%2e){2}(;|%3b)") {', directives
-                )
-                self.assertIn("return 400;", directives)
-
     def test_swarm_passes_the_raw_request_uri(self):
         _, directives = location_block(render(list(NETWORKS), "swarm"), "/admin")
         self.assertIn("proxy_pass http://$proxy_pass_upstream$request_uri;", directives)

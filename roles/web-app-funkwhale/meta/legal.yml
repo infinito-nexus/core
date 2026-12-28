@@ -1,0 +1,34 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+      - audio_video
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-funkwhale/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-funkwhale/README.md
+storage: []
+external_hosts:
+  - host: unpkg.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-funkwhale/templates/nginx.conf.j2
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: the Funkwhale frontend renders the footer and upstream offers no fixed address for legal links

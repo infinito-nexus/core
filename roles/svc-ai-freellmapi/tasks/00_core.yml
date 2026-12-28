@@ -26,6 +26,12 @@
     quiet: true
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
+- name: "🧩 Load the container runtime before the test script queues a start"
+  include_role:
+    name: sys-svc-container
+    public: false
+  when: run_once_sys_svc_container is not defined
+
 - name: "🧪 Stage the deterministic test upstream"
   when: FREELLMAPI_MOCK_ENABLED | bool
   block:

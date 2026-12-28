@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { isOnionTarget, isSplitRealmOidc, resolveTimeout } = require("./timeouts");
 
@@ -64,7 +65,7 @@ function skipUnreachable() {
  *   page: Playwright page that ends signed in as the administrator on /rooms, through Keycloak when sso is on, through Greenlight's own form otherwise.
  */
 async function signIn(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   if (ssoEnabled) {
     await gotoOnion(page, `${base}/?sso=true`);
     await page.waitForURL((u) => u.toString().startsWith(`${oidcIssuer}/protocol/openid-connect/auth`), {
@@ -364,7 +365,7 @@ function visitor(name, path, ready) {
     name,
     url,
     prepare: async (page) => {
-      await page.context().clearCookies();
+      await forgetSessions(page.context());
       await gotoOnion(page, "about:blank");
       await gotoOnion(page, url);
       await shown(ready)(page);

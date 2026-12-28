@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const { AUTH_PATH, CALLBACK_PATH, signInThroughOidc } = require("./_oidc-sign-in");
@@ -16,7 +17,7 @@ test.use({ ignoreHTTPSErrors: true });
 
 test("oidc: the browser can reach the auth_url endpoint the login form depends on", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${baseUrl}${AUTH_PATH}`, { waitUntil: "domcontentloaded" });
 
   const probe = await page.evaluate(async (callbackPath) => {

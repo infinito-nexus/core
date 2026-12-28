@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -89,7 +90,7 @@ test("discourse-prometheus: the exporter plugin is installed and its scrape coll
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -118,6 +119,6 @@ test("discourse-prometheus: the exporter plugin is installed and its scrape coll
       })
       .toMatch(/^#\s*(HELP|TYPE)\s/m);
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

@@ -45,7 +45,6 @@ def _render(*, debug_enabled: bool) -> str:
         SVC_STORAGE_NFS_SERVER_MINOR_VERSIONS="0, 1, 2",
         svc_storage_nfs_server_allowed_ips=["192.168.244.10"],
         STORAGE_NFS_STATE_PATH="/srv/nfs/infinito-state",
-        SVC_STORAGE_NFS_SERVER_STATE_ALLOWED_CIDRS=["192.168.244.0/24"],
     )
 
 

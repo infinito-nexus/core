@@ -1,4 +1,9 @@
 ---
+- name: 📂 Include dependency 'sys-lock'
+  include_role:
+    name: sys-lock
+  when: run_once_sys_lock is not defined
+
 - block:
     - name: 🧩 Load role to delete anonymous volumes
       include_role:
@@ -15,7 +20,8 @@
         system_service_on_calendar: "{{ SYS_SCHEDULE_CLEANUP_DOCKER }}"
         system_service_copy_files: true
         system_service_tpl_exec_start: "{{ system_service_script_exec }} {{ SIZE_PERCENT_CLEANUP_DISC_SPACE }}"
-        system_service_tpl_exec_start_pre: ""
+        system_service_tpl_exec_start_pre: '{{ BIN_LOCK }} {{ SYS_SERVICE_GROUP_MANIPULATION | join(" ") }} --ignore {{ SYS_SERVICE_GROUP_CLEANUP | join(" ") }} --timeout
+          "{{ SYS_TIMEOUT_BACKUP_SERVICES }}"'
         system_service_tpl_environment:
           - "SYS_SERVICE_CLEANUP_ANONYMOUS_VOLUMES={{ SYS_SERVICE_CLEANUP_ANONYMOUS_VOLUMES }}"
         system_service_tpl_on_failure: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE }}"

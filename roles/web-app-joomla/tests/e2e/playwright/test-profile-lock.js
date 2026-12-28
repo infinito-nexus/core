@@ -10,6 +10,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { signInToAdministrator, signInToSite, signInViaKeycloak, userManagerRow } = require("./joomla-session");
 
 const base = normalizeBaseUrl(process.env.JOOMLA_BASE_URL);
@@ -74,7 +75,7 @@ async function newSession(browser) {
 }
 
 async function closeSignedOut(context) {
-  await context.clearCookies().catch(() => {});
+  await forgetSessions(context).catch(() => {});
   await context.close().catch(() => {});
 }
 

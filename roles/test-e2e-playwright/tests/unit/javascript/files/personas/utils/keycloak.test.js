@@ -57,12 +57,13 @@ function response(body, status = 200) {
  *   cascade: whether a leave also drops every held group of the same name, as Keycloak 26.8.2 does for LDAP role groups.
  *   leaveStatus: HTTP status the leave answers with after its cascade.
  *   refusedJoins: ids of the groups whose join answers 403.
+ *   uses: how many admin calls each token is good for before it answers 401; a token never expires without it.
  *   lost: what the transport loses of every other request, the first included: the "request" before the realm sees it, or the "answer" once the realm processed it.
  *
  * Returns:
  *   A request double over a one-user realm, its verbs going through `fetch` as in Playwright, that records every request in `sent` and every join in `joins`.
  */
-function fakeKeycloak(members, { base = KEYCLOAK, cascade, leaveStatus = 204, refusedJoins = [], lost }) {
+function fakeKeycloak(members, { base = KEYCLOAK, cascade, leaveStatus = 204, refusedJoins = [], uses, lost }) {
   const userUrl = `${base}/admin/realms/${REALM}/users/${USER_ID}`;
   const membershipPrefix = `${userUrl}/groups`;
   const idOf = (url) => url.slice(membershipPrefix.length + 1);
@@ -70,11 +71,18 @@ function fakeKeycloak(members, { base = KEYCLOAK, cascade, leaveStatus = 204, re
     held: new Set(members),
     joins: [],
     sent: [],
+    tokens: 0,
     user: { id: USER_ID, username: "platformadmin", attributes: { department: ["Sales"] } },
   };
   const { held, joins, sent } = state;
+  let spent = 0;
   const realm = {
-    POST: (url) => (url.endsWith("/token") ? response({ access_token: "probe-token" }) : response(null, 201)),
+    POST: (url) => {
+      if (!url.endsWith("/token")) return response(null, 201);
+      state.tokens += 1;
+      spent = 0;
+      return response({ access_token: `probe-token-${state.tokens}` });
+    },
     GET: (url) => {
       if (url === userUrl) return response(state.user);
       if (url.includes("/users?username=")) return response([state.user]);
@@ -110,11 +118,16 @@ function fakeKeycloak(members, { base = KEYCLOAK, cascade, leaveStatus = 204, re
       return response(null, 204);
     },
   };
+  const admits = (url, headers) => {
+    if (url.endsWith("/token")) return true;
+    spent += 1;
+    return !(spent > uses) && headers.Authorization === `Bearer probe-token-${state.tokens}`;
+  };
   const fetch = async (url, { method, ...opts }) => {
     sent.push(`${method} ${url}`);
     const loses = sent.length % 2 === 1 ? lost : null;
     if (loses === "request") throw new Error(LOST);
-    const answer = realm[method](url, opts);
+    const answer = admits(url, opts.headers) ? realm[method](url, opts) : response({ error: "HTTP 401 Unauthorized" }, 401);
     if (loses === "answer") throw new Error(LOST);
     return answer;
   };
@@ -222,4 +235,26 @@ test("the user helpers over Tor repeat a request whose answer is lost, only a cr
 
   await assert.rejects(keycloakAdminCreateUser(...realm, { username: "fresh" }, ...admin), new RegExp(LOST));
   assert.equal(keycloak.sent.filter((request) => request === `POST ${ONION_KEYCLOAK}/admin/realms/${REALM}/users`).length, 1);
+});
+
+test("a leave, a join and the user helpers complete although every admin token expires after one call", async () => {
+  const keycloak = fakeKeycloak(["baserow-admin", "prometheus-admin"], { cascade: true, uses: 1 });
+  const realm = [keycloak, KEYCLOAK, REALM];
+  const admin = ["admin", "probe-secret"];
+
+  await leave(keycloak, GROUPS["baserow-admin"].path);
+  assert.deepEqual([...keycloak.held], ["prometheus-admin"]);
+  assert.equal(await keycloakAdminAddUserToGroup(...realm, GROUPS["baserow-user"].path, "platformadmin", ...admin), true);
+  assert.deepEqual([...keycloak.held].sort(), ["baserow-user", "prometheus-admin"]);
+
+  await keycloakAdminSetUserAttributes(...realm, "platformadmin", { department: "Support" }, ...admin);
+  await keycloakAdminUpdateUser(...realm, USER_ID, { username: "renamed" }, ...admin);
+  assert.deepEqual(keycloak.user, { id: USER_ID, username: "renamed", attributes: { department: ["Support"] } });
+});
+
+test("a leave whose fresh token is refused as well gives up after one repeat", async () => {
+  const keycloak = fakeKeycloak(["baserow-admin"], { uses: 0 });
+  await assert.rejects(leave(keycloak, GROUPS["baserow-admin"].path), /Keycloak user lookup failed: 401/);
+  assert.equal(keycloak.tokens, 2);
+  assert.deepEqual([...keycloak.held], ["baserow-admin"]);
 });

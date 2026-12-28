@@ -22,9 +22,7 @@ _unit = importlib.import_module(
 )
 SIGNAL_OWNERS = _unit.SIGNAL_OWNERS
 signal_references = _unit.signal_references
-switched_off = importlib.import_module(
-    "roles.svc-bkp-volume-2-local.lookup_plugins.backup_stop_applications"
-)._switched_off
+OFF = frozenset({"false", "no", "0", "off", ""})
 SIGNAL_SOURCE = re.compile(
     r"^(?:/run/infinito/maintenance|\{\{\s*DIR_MAINTENANCE\s*\}\})(?:/|$)"
 )
@@ -119,7 +117,7 @@ def maintenance_consumers(roles_dir):
         if (
             isinstance(entry, dict)
             and entry.get("enabled") is not None
-            and not switched_off(entry.get("enabled"))
+            and str(entry["enabled"]).strip().lower() not in OFF
         ):
             consumers.add(services_file.parent.parent.name)
     return consumers

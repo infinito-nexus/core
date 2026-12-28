@@ -1320,7 +1320,7 @@ exports.register = function (shared) {
       const alias = `ws-${workspace}`;
       await awaitRunnerOnline(page, alias);
       const run = await destroyed(page, ops, workspace, sharedWorkspace.done);
-      expectStep(run, `Align the runner row of ${alias}`, ["ok"]);
+      expectStep(run, `Write the runner row of ${alias}`, ["ok"]);
       expectStep(run, `Stop the runner and egress of ${alias}`, ["changed"]);
       expectStep(run, `Remove the runner images of ${alias}`, ["changed"]);
       expectStep(run, `Remove the compose project directory of ${alias}`, ["changed"]);
@@ -1330,7 +1330,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a second apply changes nothing", async ({ page }) => {
-      requireWorkspaces("6");
+      requireWorkspaces("13");
       test.setTimeout(resolveTimeout(BASE_MS + RUNNER_ONLINE_MS + 3 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1349,7 +1349,7 @@ exports.register = function (shared) {
           is_default: before.is_default,
         });
         expectStep(second.run, `Create the runner token of ${alias} once`, ["skipping"]);
-        expectStep(second.run, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(second.run, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(second.run, `Apply ${alias} projects`, ["ok"]);
         expectStep(second.run, `Bring up the runner and egress of ${alias}`, ["ok"]);
         expect(
@@ -1361,7 +1361,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: a stopped destroy finishes when run again", async ({ page }) => {
-      requireWorkspaces("1");
+      requireWorkspaces("7");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1374,7 +1374,7 @@ exports.register = function (shared) {
         const stopped = await destroyRun(page, ops, workspace);
         expectStatus(stopped, "error");
         expectLine(stopped, `organizations carry the marker of ${workspace}`);
-        expectStep(stopped, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(stopped, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(stopped, `Stop the runner and egress of ${alias}`, ["changed"]);
         await expectNoRunner(page, alias);
         expect(
@@ -1386,7 +1386,7 @@ exports.register = function (shared) {
         expectLine(finished, `deleted organization ${alias}`);
         const third = await destroyed(page, ops, workspace, done);
         expectLine(third, `gone organization ${alias}`);
-        expectStep(third, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(third, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(third, `Stop the runner and egress of ${alias}`, ["skipping"]);
         expectStep(third, `Remove the runner images of ${alias}`, ["ok"]);
         expectStep(third, `Remove the compose project directory of ${alias}`, ["ok"]);
@@ -1474,10 +1474,11 @@ exports.register = function (shared) {
 
     test("workspace egress: only the listed targets answer", async ({ browser }) => {
       requireWorkspaces("2");
-      test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
+      test.setTimeout(resolveTimeout(BASE_MS + 3 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       const listed = `${address}:${SSH_PORT}`;
-      await withWorkspace(shared, browser, LABEL, listed, async (fixture) => {
+      await withWorkspace(shared, browser, LABEL, "", async (fixture) => {
+        await applied(fixture.page, await operations(fixture.page), fixture.workspace, pickedCore(), listed);
         const verdicts = await egressVerdicts(fixture, [`proxy:listed=${listed}`, `proxy:unlisted=${UNLISTED_PUBLIC}`]);
         expect(verdicts["proxy-listed"], `${LABEL}: the listed target ${listed} must answer through the proxy`).toBe("allowed 200");
         expect(verdicts["proxy-unlisted"], `${LABEL}: the proxy itself must refuse the unlisted ${UNLISTED_PUBLIC}`).toBe("refused 403");
@@ -1515,7 +1516,7 @@ exports.register = function (shared) {
     });
 
     test("workspace isolation: a task of one workspace reads nothing of another", async ({ browser }) => {
-      requireWorkspaces("2");
+      requireWorkspaces("10");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * PROBE_TASK_MS));
       const state = new URL(requireDotenvValue(process.env.PROVISION_STATE_ENDPOINT, "PROVISION_STATE_ENDPOINT")).origin;
       const tokenFile = requireDotenvValue(process.env.SEMAPHORE_RUNNER_TOKEN_FILE, "SEMAPHORE_RUNNER_TOKEN_FILE");
@@ -1580,7 +1581,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: no vault password and no vault block", async ({ browser }) => {
-      requireWorkspaces("2");
+      requireWorkspaces("8");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1603,7 +1604,7 @@ exports.register = function (shared) {
     });
 
     test("workspace deploy: SSH key and host keys come from OpenBao", async ({ browser }) => {
-      requireWorkspaces("2");
+      requireWorkspaces("9");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + DEPLOY_RUN_MS + PROBE_TASK_MS));
       const { address } = await sharedTargetAddress();
       await withWorkspace(shared, browser, LABEL, `${address}:${SSH_PORT}`, async (fixture) => {
@@ -1660,7 +1661,7 @@ exports.register = function (shared) {
     });
 
     test("members: a new member holds the role at the first login", async ({ page, browser }) => {
-      requireWorkspaces("3");
+      requireWorkspaces("14");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1878,7 +1879,7 @@ exports.register = function (shared) {
           created: 0,
           deleted: 0,
         });
-        expectStep(retried, `Align the runner row of ${alias}`, ["ok"]);
+        expectStep(retried, `Write the runner row of ${alias}`, ["ok"]);
         expectStep(retried, `Stop the runner and egress of ${alias}`, ["skipping"]);
         expectStep(retried, `Remove the runner images of ${alias}`, ["ok"]);
         expectStep(retried, `Remove the compose project directory of ${alias}`, ["ok"]);
@@ -1888,7 +1889,7 @@ exports.register = function (shared) {
     });
 
     test("members: a retried remove finishes", async ({ page }) => {
-      requireWorkspaces("5");
+      requireWorkspaces("15");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + 6 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -1943,7 +1944,7 @@ exports.register = function (shared) {
     });
 
     test("inventory commit: a task runs exactly the given commit", async ({ page }) => {
-      requireWorkspaces("4");
+      requireWorkspaces("11");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + PROBE_TASK_MS));
       const address = privateTargetAddress();
       await signIn(page);
@@ -2122,7 +2123,7 @@ exports.register = function (shared) {
     });
 
     test("workspace: no admin token outlives its task", async ({ page }) => {
-      requireWorkspaces("4");
+      requireWorkspaces("11");
       test.setTimeout(resolveTimeout(BASE_MS + 4 * WORKSPACE_TASK_MS + 3 * MEMBERS_TASK_MS));
       await signIn(page);
       const ops = await operations(page);
@@ -2159,7 +2160,7 @@ exports.register = function (shared) {
     });
 
     test("workspace roles: a task runner runs templates and changes nothing", async ({ page, browser }) => {
-      requireWorkspaces("4");
+      requireWorkspaces("12");
       test.setTimeout(resolveTimeout(BASE_MS + 2 * WORKSPACE_TASK_MS + MEMBERS_TASK_MS + PROBE_TASK_MS + 2 * SIGN_IN_MS));
       await signIn(page);
       const ops = await operations(page);

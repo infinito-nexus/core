@@ -53,7 +53,7 @@ test("integration integration_gitlab: per-user OAuth connect reaches the partner
         timeout: resolveTimeout(30_000),
       })
       .catch(() => null);
-    await connect.click({ timeout: resolveTimeout(10_000) });
+    await shared.clickWithModalRetry(page, page, connect);
     const request = await requestPromise;
     const response = request ? await request.response().catch(() => null) : null;
 

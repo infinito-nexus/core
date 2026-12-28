@@ -8,7 +8,7 @@ import json
 import re
 import urllib.error
 import urllib.request
-from urllib.parse import quote, urlencode, urljoin
+from urllib.parse import quote, urljoin
 
 from utils.docker.image.ref import (
     GHCR_REGISTRY,
@@ -65,57 +65,16 @@ def is_ghcr(image: str) -> bool:
     return parsed is not None and parsed[0] == GHCR_REGISTRY
 
 
-def ghcr_repo(image: str) -> str:
-    parsed = split_registry_and_name(image)
-    if parsed is None or parsed[0] != GHCR_REGISTRY:
-        raise ValueError(f"Image is not a GHCR reference: {image!r}")
-    return parsed[1]
-
-
 def fetch_ghcr_tags(image: str) -> list[str]:
-    name = ghcr_repo(image)
-    token_query = urlencode(
-        {"scope": f"repository:{name}:pull", "service": GHCR_REGISTRY}
-    )
-    token_url = f"https://{GHCR_REGISTRY}/token?{token_query}"
-    try:
-        req = urllib.request.Request(
-            token_url, headers={"User-Agent": "infinito-nexus-version-updater"}
-        )
-        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310 - fixed https GHCR token URL
-            token_body = json.loads(resp.read().decode())
-        token = token_body.get("token") or token_body.get("access_token")
-    except (
-        urllib.error.URLError,
-        OSError,
-        http.client.HTTPException,
-        json.JSONDecodeError,
-    ):
-        return []
+    """
+    Args:
+        image: GHCR reference.
 
-    if not token:
-        return []
-
-    tags_url = f"https://{GHCR_REGISTRY}/v2/{quote(name, safe='/')}/tags/list"
-    req = urllib.request.Request(
-        tags_url,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "User-Agent": "infinito-nexus-version-updater",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=15) as resp:  # noqa: S310 - fixed https GHCR tags URL
-            body = json.loads(resp.read().decode())
-    except (
-        urllib.error.URLError,
-        OSError,
-        http.client.HTTPException,
-        json.JSONDecodeError,
-    ):
-        return []
-
-    return body.get("tags") or []
+    Returns:
+        Every tag of *image*, read from the first page on: GHCR answers a
+        cursor that names no tag with an empty listing.
+    """
+    return fetch_registry_tags(image)
 
 
 def is_mcr(image: str) -> bool:

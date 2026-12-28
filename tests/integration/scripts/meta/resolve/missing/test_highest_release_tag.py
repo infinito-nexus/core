@@ -23,7 +23,7 @@ STUBS = {
 }
 
 
-def pick(*missing: str) -> subprocess.CompletedProcess:
+def pick(*missing: str, withdrawn: str = "") -> subprocess.CompletedProcess:
     """Run the picker against stubbed ``git`` tags and ``docker`` manifests.
 
     A present tag answers with a manifest index serving the whole architecture
@@ -32,6 +32,7 @@ def pick(*missing: str) -> subprocess.CompletedProcess:
 
     Args:
         missing: tags whose images the registry does not hold.
+        withdrawn: space-separated tags whose images were taken back.
     """
     with tempfile.TemporaryDirectory() as tmp:
         for name, body in STUBS.items():
@@ -47,6 +48,7 @@ def pick(*missing: str) -> subprocess.CompletedProcess:
             "REGISTRY": "ghcr.io",
             "REPO_PREFIX": "core",
             "INFINITO_DISTROS": "debian arch",
+            "WITHDRAWN_RELEASE_TAGS": withdrawn,
         }
         return subprocess.run(
             ["bash", str(SCRIPT)],
@@ -66,6 +68,19 @@ class TestHighestReleaseTag(unittest.TestCase):
 
     def test_the_highest_missing_tag_is_picked(self) -> None:
         self.assertEqual("v14.1.0\n", pick("v14.1.0", "v9.0.1").stdout)
+
+    def test_a_withdrawn_tag_is_passed_over(self) -> None:
+        self.assertEqual(
+            "v14.1.0\n", pick("v15.0.0", "v14.1.0", withdrawn="v1.0.0 v15.0.0").stdout
+        )
+
+    def test_a_missing_latest_comes_from_the_highest_tag_that_is_left(self) -> None:
+        self.assertEqual(
+            "v14.1.0\n", pick("latest", "v15.0.0", withdrawn="v15.0.0").stdout
+        )
+
+    def test_a_withdrawn_tag_takes_no_longer_tag_with_it(self) -> None:
+        self.assertEqual("v15.0.0\n", pick("v15.0.0", withdrawn="v15.0").stdout)
 
 
 if __name__ == "__main__":

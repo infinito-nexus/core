@@ -4,7 +4,7 @@
   when: IS_STACK_HOST | bool
 
 - name: "🔴 Disable SMTP to avoid port conflicts"
-  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-mail-smtp/tasks/disable.yml') }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-mail-smtp/tasks/disable_nodes.yml') }}"
 
 - name: ✅ Ensure Stalwart config directory exists
   file:
@@ -77,3 +77,9 @@
     mode: "0644"
   register: stalwart_clamav_conf
   when: STALWART_ANTIVIRUS_ENABLED | bool
+
+- name: "📦 Carry Roundcube's database onto its volume"
+  include_tasks: webmail_db.yml
+  when:
+    - IS_STACK_HOST | bool
+    - IS_COMPOSE_MODE

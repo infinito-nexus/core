@@ -33,7 +33,7 @@ from pathlib import Path
 
 from backup_maintenance import active
 from hook_runner import run_hook, unchanged_since
-from ldap_client import Connection, DirectoryError, SocketMissingError
+from ldap_client import SUCCESS, Connection, DirectoryError, SocketMissingError
 from mailbox_seed import read_mailbox, seed_mailboxes
 from member_reader import hook_members
 
@@ -89,9 +89,33 @@ def missing_socket_reason(config, remote, now):
     return ""
 
 
-def reach_directory(connect, config, remote, now):
-    """Return ``(connection, None)``, or ``(None, exit code)`` after one line saying why not.
+def sign_in(connect, uri):
+    """
+    Args:
+        connect: ``ldap_client.Connection`` or a stand-in.
+        uri: the ``ldapi://`` URI of the directory.
 
+    Returns:
+        A connection on which the directory signed in the user of this process.
+
+    Raises:
+        DirectoryError: no socket exists on this node, or the directory refused the bind.
+        OSError: the socket does not answer.
+    """
+    connection = connect(uri)
+    try:
+        code = connection.bind_external()
+    except (DirectoryError, OSError):
+        connection.close()
+        raise
+    if code != SUCCESS:
+        connection.close()
+        raise DirectoryError(f"bind answered result code {code}")
+    return connection
+
+
+def reach_directory(connect, config, remote, now):
+    """
     Args:
         connect: ``ldap_client.Connection`` or a stand-in.
         config: the parsed ``config.json``.
@@ -99,12 +123,13 @@ def reach_directory(connect, config, remote, now):
         now: the current time in seconds.
 
     Returns:
-        Exit code 0 where OpenLDAP does not run on this node or is stopped for the
-        backup, 1 for every other directory that does not answer.
+        ``(connection, None)``, or ``(None, exit code)`` after one line saying why
+        not: exit code 0 where OpenLDAP does not run on this node or is stopped for
+        the backup, 1 for every other directory that does not answer.
     """
     uri = config["ldap"]["uri"]
     try:
-        return connect(uri), None
+        return sign_in(connect, uri), None
     except SocketMissingError as error:
         reason = missing_socket_reason(config, remote, now)
         if reason:

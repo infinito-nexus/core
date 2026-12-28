@@ -59,7 +59,7 @@ def items(gh: Gh, path: str, jq: str) -> list[dict[str, Any]]:
     Returns:
         the objects, across all pages.
     """
-    out = gh(["api", "--paginate", path, "--jq", jq]).decode("utf-8")
+    out = gh(["api", "--paginate", path, "--jq", jq])
     return [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
@@ -84,6 +84,27 @@ def pushes(gh: Gh, repo: str, branch: str) -> list[dict[str, Any]]:
         )
         if event["activity_type"] != "branch_deletion"
     ]
+
+
+def commits_ahead(gh: Gh, repo: str, base: str, sha: str) -> list[dict[str, Any]]:
+    """Every commit *sha* has and the branch *base* lacks.
+
+    Args:
+        gh: runs ``gh`` with the given arguments and returns its stdout.
+        repo: ``owner/name``.
+        base: the branch to compare with.
+        sha: the head commit.
+
+    Returns:
+        ``sha``, ``parents`` in order and ``total``, the number of such
+        commits GitHub counts, per commit.
+    """
+    return items(
+        gh,
+        f"repos/{repo}/compare/{quote(base, safe='/')}...{sha}?per_page=100",
+        ".total_commits as $total | .commits[]"
+        " | {sha, parents: [.parents[].sha], total: $total}",
+    )
 
 
 def check_runs(gh: Gh, repo: str, sha: str) -> list[dict[str, Any]]:

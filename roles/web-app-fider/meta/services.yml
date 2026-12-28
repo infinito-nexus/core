@@ -60,6 +60,9 @@ fider:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  legal_pages:
+    imprint: /terms
+    privacy: /privacy
   login:
     method:
       sso:
@@ -94,6 +97,12 @@ design:
     logo:
       width: 256
       height: 256
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
+  tab_docked: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — canonical:cdn alias of static-asset provider
 javascript:

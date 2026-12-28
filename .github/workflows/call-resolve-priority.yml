@@ -2,6 +2,12 @@ name: "⭐ Resolve: Role priority"
 
 on:
   workflow_call:
+    inputs:
+      listed:
+        description: "Space-separated roles the run may deploy; empty when it may deploy every role."
+        required: false
+        type: string
+        default: ""
     outputs:
       priority:
         description: "Space-separated application ids this branch changes or adds, for the orchestrator's priority line; empty when none or above the cap."
@@ -25,6 +31,9 @@ jobs:
 
       - id: resolve
         shell: bash
+        env:
+          LISTED: ${{ inputs.listed }}
         run: |
           set -euo pipefail
-          echo "priority=$(bash scripts/meta/resolve/diff/priority_roles.sh)" >> "$GITHUB_OUTPUT"
+          priority="$(bash scripts/meta/resolve/diff/priority_roles.sh "$LISTED")"
+          echo "priority=$priority" >> "$GITHUB_OUTPUT"

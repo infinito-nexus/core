@@ -12,8 +12,9 @@
 #                                        tests/, OR
 #                                      * the diff contains only such
 #                                        skipped paths, OR
-#                                      * any seed role is non-modellable
-#                                        in the reverse resolver
+#                                      * a seed role without
+#                                        application_id cannot be narrowed
+#                                        to the applications that run it
 #                                        (resolver exit 2), OR
 #                                      * the resolver itself errors out
 #                                        (any other non-zero exit).
@@ -52,8 +53,7 @@ emit_all() {
 }
 
 baseline_remote="$(./scripts/meta/resolve/baseline_remote.sh)"
-git fetch --quiet --no-tags --depth=50 "${baseline_remote}" main:refs/remotes/origin/main --force >/dev/null 2>&1 ||
-	git fetch --quiet --no-tags "${baseline_remote}" main:refs/remotes/origin/main --force
+git fetch --quiet --no-tags "${baseline_remote}" main:refs/remotes/origin/main --force
 
 if base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
 	mapfile -t changed_paths < <(git diff --name-only "${base}" HEAD --)

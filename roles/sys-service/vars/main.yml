@@ -78,3 +78,4 @@ system_service_tpl_exec_stop_post: ""
 system_service_tpl_restart: "" # Restart= policy of a long-running unit, empty for none
 system_service_tpl_restart_sec: "" # RestartSec= pause before such a restart, empty for the systemd default
 system_service_tpl_timeout_start_sec: "{{ SYS_SERVICE_DEFAULT_RUNTIME if system_service_tpl_type == 'oneshot' else '' }}"
+system_service_tpl_timeout_stop_sec: "" # Time a stopped unit has to end by itself before a kill, empty for the manager default

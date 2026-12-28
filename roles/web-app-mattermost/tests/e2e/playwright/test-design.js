@@ -10,6 +10,7 @@ const {
   tokenValue,
 } = require("./design");
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, performKeycloakLoginForm } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -218,7 +219,7 @@ exports.register = function (shared) {
    */
   async function signOutQuietly(page) {
     const session = await page.context().cookies();
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await page.evaluate(() => {
       for (const key of Object.keys(localStorage)) {
         if (key.includes("was_logged_in")) localStorage.setItem(key, "false");

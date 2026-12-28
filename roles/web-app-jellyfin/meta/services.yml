@@ -34,6 +34,11 @@ design:
     splash:
       width: 192
       height: 64
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -87,6 +92,8 @@ jellyfin:
         enabled: "{{ lookup('login_method', 'web-app-jellyfin', 'ldap') }}"
       native:
         enabled: "{{ lookup('login_method', 'web-app-jellyfin', 'native') }}"
+  native_apps:
+    enabled: false
   security:
     suppressions:
       # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands

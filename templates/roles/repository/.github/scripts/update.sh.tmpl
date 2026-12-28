@@ -32,4 +32,9 @@ git switch -c "$branch"
 git commit -am "Pin Infinito.Nexus core $tag"
 git push origin "$branch"
 gh pr create --head "$branch" --title "Pin Infinito.Nexus core $tag" --body "Pins infinito.yml and the verify caller to core $tag ($commit)."
-gh pr merge "$branch" --auto --squash
+id="$(gh pr view "$branch" --json id --jq .id)"
+# gh pr merge --auto merges at once while no check is required; GitHub refuses this call then.
+if ! gh api graphql --silent -f query="mutation { enablePullRequestAutoMerge(input: {pullRequestId: \"$id\", mergeMethod: SQUASH}) { clientMutationId } }"; then
+	echo "GitHub refused auto-merge, so $branch waits for a person: allow auto-merge and require the verify check on the default branch, see README.md" >&2
+	exit 1
+fi

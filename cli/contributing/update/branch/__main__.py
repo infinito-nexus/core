@@ -91,11 +91,15 @@ def update(gh: Gh, repo: str, number: int, sha: str) -> str:
     """
     Returns:
         ``MERGED`` once the head moved past *sha* after GitHub accepted the
-        merge; ``STALE`` when the pull request closed or a refused merge found
-        it moved past *sha* meanwhile; ``CONFLICT`` when GitHub reports it
-        unmergeable; ``MANUAL`` when the merge failed for any other reason or
-        the head did not move within the polling window.
+        merge; ``STALE`` when the pull request no longer targets the default
+        branch right before the merge, which then is not requested, when it
+        closed or when a refused merge found it moved past *sha* meanwhile;
+        ``CONFLICT`` when GitHub reports it unmergeable; ``MANUAL`` when the
+        merge failed for any other reason or the head did not move within the
+        polling window.
     """
+    if not github.targets_default_branch(github.pull_request(gh, repo, number)):
+        return STALE
     try:
         github.update_branch(gh, repo, number, sha)
     except subprocess.CalledProcessError as error:
@@ -153,7 +157,7 @@ def _run_update(args: argparse.Namespace) -> int:
 
 def _run_comment(args: argparse.Namespace) -> int:
     body = BODIES[args.kind].format(ref=args.base_ref, sha=args.base_sha)
-    github.upsert_comment(merge_github.run_gh, args.repo, args.pr, body)
+    github.upsert_comment(merge_github.run_gh, args.repo, args.pr, github.MARKER, body)
     print(f"#{args.pr}: {args.kind} comment written.")
     return 0
 

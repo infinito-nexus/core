@@ -1,8 +1,8 @@
 ---
 galaxy_info:
   author: Kevin Veen-Birkenbach
-  description: Object-storage layer for SeaweedFS/MinIO backend resolution and per-consumer bucket and credential provisioning
-  license: Infinito.Nexus Community License (Non-Commercial)
+  description: Object-storage layer for SeaweedFS backend resolution and per-consumer bucket and credential provisioning
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world
@@ -24,7 +24,7 @@ galaxy_info:
       versions:
         - all
   galaxy_tags:
-    - minio
+    - seaweedfs
     - objectstore
     - s3
     - docker

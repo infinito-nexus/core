@@ -4,6 +4,7 @@ const { test, expect } = require("@playwright/test");
 const { admitAttempt, finishAttempt, isSplitRealmOidc, resolveTimeout } = require("./timeouts");
 const {
   apiFetchOnion,
+  decodeDotenvJsonList,
   decodeDotenvQuotedValue,
   keycloakAdminToken,
   normalizeBaseUrl,
@@ -34,6 +35,9 @@ const webmailBaseUrl = normalizeBaseUrl(process.env.WEBMAIL_BASE_URL);
 const organizationsEnabled =
   requireDotenvValue(process.env.KEYCLOAK_ORGANIZATIONS_ENABLED, "KEYCLOAK_ORGANIZATIONS_ENABLED") === "true";
 const workspacesEnabled = process.env.SEMAPHORE_WORKSPACES_ENABLED === "true";
+const workspaceSuites = workspacesEnabled
+  ? decodeDotenvJsonList(process.env.SEMAPHORE_WORKSPACES_SUITES_JSON, "SEMAPHORE_WORKSPACES_SUITES_JSON")
+  : [];
 const workspacesClientId = requireDotenvValue(process.env.KEYCLOAK_WORKSPACES_CLIENT_ID, "KEYCLOAK_WORKSPACES_CLIENT_ID");
 const rolesClaim = requireDotenvValue(process.env.KEYCLOAK_WORKSPACE_ROLES_CLAIM, "KEYCLOAK_WORKSPACE_ROLES_CLAIM");
 const membersClientId = requireDotenvValue(
@@ -90,6 +94,7 @@ const realmUrl = `${issuerBaseUrl}/realms/${realmPath}`;
 const adminUrl = `${issuerBaseUrl}/admin/realms/${realmPath}`;
 const tokenUrl = `${realmUrl}/protocol/openid-connect/token`;
 const ROLES = ["Owner", "Admin", "Operator", "Billing", "Viewer"];
+const PARTNER_SUITE = "partners-keycloak";
 const MARKER = "workspace.id";
 const PENDING = "workspace.pending.";
 const INVITE = "workspace.invite.";
@@ -825,43 +830,64 @@ function skipUnlessInvitationMail() {
   test.skip(isSplitRealmOidc(), SPLIT_REALM);
 }
 
-function registerWorkspaceTasks() {
-  test.describe.serial("keycloak organizations: workspace tasks", () => {
+/**
+ * Args:
+ *   title: the group's title; its attempt ledger is named after it.
+ *   suitePart: the part of `partners-keycloak` that runs the group, "" for
+ *     the suite itself; the group runs where `partners-keycloak-<suitePart>`
+ *     is listed.
+ *   ownWorkspace: whether the setup applies workspace X before the first test.
+ *   createUsers: receives the admin client and the users map and creates the
+ *     group's probe users in it.
+ *   body: receives the group handle and registers the group's tests and
+ *     group-wide skips.
+ */
+function workspaceGroup(title, suitePart, ownWorkspace, createUsers, body) {
+  const suite = suitePart ? `${PARTNER_SUITE}-${suitePart}` : PARTNER_SUITE;
+  test.describe.serial(title, () => {
     test.skip(!organizationsEnabled, WITHOUT_ORGANIZATIONS);
     test.skip(!workspacesEnabled, WITHOUT_WORKSPACES);
     test.skip(!storeClientId, WITHOUT_STORE);
+    test.skip(
+      !workspaceSuites.includes(suite),
+      `SEMAPHORE_WORKSPACES_SUITES_JSON leaves out ${suite}: services.semaphore.workspaces.suites hands it to another variant`,
+    );
 
-    const ids = { X: randomUUID(), Y: randomUUID(), Z: randomUUID() };
-    const state = { failed: false, applied: [], handmade: [], staged: [], projects: {} };
-    let ctx = null;
+    const group = {
+      ids: { X: randomUUID(), Y: randomUUID(), Z: randomUUID() },
+      state: { failed: false, applied: [], handmade: [], staged: [], projects: {} },
+      ctx: null,
+      async stage(workspace, key, email, role) {
+        group.state.staged.push([workspace, key]);
+        await group.ctx.vault.stage(workspace, key, email, role);
+      },
+      async serviceAccountWrites(run) {
+        return (await adminEventsIn(group.ctx.kc, windowOf(run))).filter(
+          (event) => (event.authDetails ?? {}).userId === group.ctx.serviceAccountId,
+        );
+      },
+    };
     let attempt = null;
 
     function attemptLedger() {
-      return path.join(test.info().project.outputDir, "keycloak-organizations-workspace-tasks.attempts.json");
-    }
-
-    async function stage(workspace, key, email, role) {
-      state.staged.push([workspace, key]);
-      await ctx.vault.stage(workspace, key, email, role);
-    }
-
-    async function serviceAccountWrites(run) {
-      return (await adminEventsIn(ctx.kc, windowOf(run))).filter(
-        (event) => (event.authDetails ?? {}).userId === ctx.serviceAccountId,
-      );
+      return path.join(test.info().project.outputDir, `${title.replace(/\W+/g, "-")}.attempts.json`);
     }
 
     async function destroyWorkspace(workspace) {
-      const result = workspaceResult(await workspaceTask(ctx.sem, workspace, "destroy"));
+      const result = workspaceResult(await workspaceTask(group.ctx.sem, workspace, "destroy"));
       expect(result.destroyed, `destroy of ${workspace} must report the workspace destroyed`).toBe(true);
-      expect(await markedOrganizations(ctx.kc, workspace), `destroy of ${workspace} must leave no organization`).toEqual([]);
+      expect(await markedOrganizations(group.ctx.kc, workspace), `destroy of ${workspace} must leave no organization`).toEqual(
+        [],
+      );
     }
 
+    body(group);
+
     test.beforeAll(async ({ browser }) => {
-      test.setTimeout(resolveTimeout(FLOW_MS));
+      test.setTimeout(resolveTimeout(ownWorkspace ? FLOW_MS + WORKSPACE_RUN_MS : FLOW_MS)); // the workspace apply of the setup
       const admission = admitAttempt(attemptLedger(), Date.now());
       if ("refused" in admission) {
-        throw new Error(`the workspace tasks refuse this retry: ${admission.refused}`);
+        throw new Error(`the time budget refuses this retry: ${admission.refused}`);
       }
       attempt = admission.attempt;
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -869,10 +895,6 @@ function registerWorkspaceTasks() {
       const kc = keycloakAdmin(api);
       const sem = await semaphoreSession(api);
       await removeSemaphoreProbes(sem);
-      const biber = emailMailbox ? null : await userNamed(kc, biberUsername);
-      if (!emailMailbox) {
-        expect(Boolean(biber && biber.email), "biber must hold an address the invitation mail can reach").toBe(true);
-      }
       const membersClient = await clientNamed(kc, membersClientId);
       const serviceAccount = await kc.json(
         "GET",
@@ -882,15 +904,8 @@ function registerWorkspaceTasks() {
         `reading the service account of ${membersClientId}`,
       );
       const users = {};
-      for (const name of ["owner", "second", "outsider", "admin", "claims", "remove", "erase"]) {
-        users[name] = await createProbeUser(kc, name, probeAddress(name));
-      }
-      users.invitee = await createProbeUser(
-        kc,
-        "invitee",
-        emailMailbox ? probeAddress("invitee") : subAddress(biber.email, "invitee"),
-      );
-      ctx = {
+      await createUsers(kc, users);
+      group.ctx = {
         context,
         api,
         kc,
@@ -902,14 +917,22 @@ function registerWorkspaceTasks() {
         workspacesClient: await clientNamed(kc, workspacesClientId),
         serviceAccountId: serviceAccount.id,
       };
+      if (ownWorkspace) {
+        const { X } = group.ids;
+        group.state.applied.push(X);
+        group.state.failed = true; // Playwright runs no afterEach after a failed beforeAll
+        group.state.projects[X] = workspaceResult(await workspaceTask(sem, X, "apply")).project_id;
+        group.state.failed = false;
+      }
     });
 
     test.afterEach(async () => {
-      state.failed ||= test.info().status !== test.info().expectedStatus;
+      group.state.failed ||= test.info().status !== test.info().expectedStatus;
     });
 
     test.afterAll(async () => {
-      test.setTimeout(resolveTimeout(2 * (WORKSPACE_RUN_MS + TEARDOWN_STEP_MS) + 4 * TEARDOWN_STEP_MS));
+      test.setTimeout(resolveTimeout(2 * (WORKSPACE_RUN_MS + TEARDOWN_STEP_MS) + 4 * TEARDOWN_STEP_MS)); // one workspace destroy per applied workspace
+      const { ctx, state } = group;
       if (!ctx) {
         return;
       }
@@ -931,16 +954,25 @@ function registerWorkspaceTasks() {
         finishAttempt(attemptLedger(), attempt, Date.now());
       }
     });
+  });
+}
 
+function registerWorkspaceTasks() {
+  const createUsers = async (kc, users) => {
+    for (const name of ["admin", "claims"]) {
+      users[name] = await createProbeUser(kc, name, probeAddress(name));
+    }
+  };
+  workspaceGroup("keycloak organizations: workspace tasks", "", false, createUsers, (g) => {
     test("organizations: apply creates one marked organization", async () => {
-      test.setTimeout(resolveTimeout(2 * WORKSPACE_RUN_MS + 3 * MEMBERS_RUN_MS));
-      const { kc, sem } = ctx;
-      const { X, Z } = ids;
+      test.setTimeout(resolveTimeout(2 * WORKSPACE_RUN_MS + 3 * MEMBERS_RUN_MS)); // the workspace apply, then the refused one
+      const { kc, sem } = g.ctx;
+      const { X, Z } = g.ids;
       expect(await markedOrganizations(kc, X), `no organization may carry the marker of ${X} before its apply`).toEqual([]);
-      state.applied.push(X);
+      g.state.applied.push(X);
       const first = workspaceResult(await workspaceTask(sem, X, "apply"));
       expect([first.alias, first.workspace], "the apply result must name the workspace").toEqual([`ws-${X}`, X]);
-      state.projects[X] = first.project_id;
+      g.state.projects[X] = first.project_id;
       const created = await theOrganization(kc, X);
       expect(created.alias, "the organization must carry the alias ws-<id>").toBe(`ws-${X}`);
       expect(attributesOf(created)[MARKER], "the organization must carry the marker").toEqual([X]);
@@ -949,11 +981,11 @@ function registerWorkspaceTasks() {
       const handmade = await kc.send("POST", "organizations", { name: `ws-${Z}`, alias: `ws-${Z}`, enabled: true });
       expect(handmade.status(), "the super administrator must create the unmarked organization").toBe(201);
       const handmadeId = handmade.headers()["location"].split("/").pop();
-      state.handmade.push(handmadeId);
+      g.state.handmade.push(handmadeId);
       const snapshot = async () => ({
         organization: await readOrganization(kc, handmadeId),
         groups: Object.keys(await organizationGroups(kc, handmadeId)).sort(),
-        roles: await workspaceClientRoles(kc, ctx.workspacesClient.id, Z),
+        roles: await workspaceClientRoles(kc, g.ctx.workspacesClient.id, Z),
         projects: (await sem.call("GET", "/projects")).filter((project) => project.name === `ws-${Z}`),
       });
       const before = await snapshot();
@@ -970,14 +1002,14 @@ function registerWorkspaceTasks() {
     });
 
     test("organizations: apply creates groups, roles and mappings once", async () => {
-      test.setTimeout(resolveTimeout(2 * WORKSPACE_RUN_MS + 2 * MEMBERS_RUN_MS));
-      const { kc, sem } = ctx;
-      const { Y } = ids;
-      state.applied.push(Y);
+      test.setTimeout(resolveTimeout(2 * WORKSPACE_RUN_MS + 2 * MEMBERS_RUN_MS)); // two workspace applies
+      const { kc, sem } = g.ctx;
+      const { Y } = g.ids;
+      g.state.applied.push(Y);
       const result = workspaceResult(await workspaceTask(sem, Y, "apply"));
-      state.projects[Y] = result.project_id;
+      g.state.projects[Y] = result.project_id;
       const organization = await theOrganization(kc, Y);
-      const clientUuid = ctx.workspacesClient.id;
+      const clientUuid = g.ctx.workspacesClient.id;
       const structure = await structureOf(kc, organization.id, clientUuid, Y);
       expect(structure.groups.map((group) => group.name), "apply must create exactly the five role groups").toEqual(
         [...ROLES].sort(),
@@ -1012,14 +1044,248 @@ function registerWorkspaceTasks() {
       expect(writes, "the admin events of the second apply must hold no write").toEqual([]);
     });
 
+    test("members: list shows one workspace and changes nothing", async () => {
+      test.skip(!emailSmtp, WITHOUT_SMTP);
+      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS)); // one invite and two list tasks
+      const { kc, sem, users } = g.ctx;
+      const { X, Y } = g.ids;
+      await ensureRole(kc, (await theOrganization(kc, X)).id, "Operator", users.claims.id);
+      const organization = await theOrganization(kc, Y);
+      await ensureRole(kc, organization.id, "Admin", users.admin.id);
+      const key = randomUUID();
+      await g.stage(Y, key, probeAddress("k2"), "Viewer");
+      succeeded(await membersTask(sem, Y, "invite", { INVITE_KEY: key }), "invite of the pending Viewer");
+
+      const first = await membersTask(sem, Y, "list");
+      const second = await membersTask(sem, Y, "list");
+      const expected = {
+        workspace: Y,
+        members: [{ id: users.admin.id, groups: ["Admin"], enabled: true }],
+        pending: [{ key, role: "Viewer" }],
+      };
+      expect(succeeded(first, "first list"), "list must show exactly the member and the pending invitation").toEqual(expected);
+      expect(succeeded(second, "second list"), "a second list must show the same").toEqual(expected);
+      expect(second.lines.at(-1), "both lists must print the same last line").toBe(first.lines.at(-1));
+      for (const run of [first, second]) {
+        expect(run.lines.join("\n"), `list task ${run.id} must name nothing of workspace X`).not.toContain(X);
+        expect(await g.serviceAccountWrites(run), `the admin events of list task ${run.id} must hold no write`).toEqual([]);
+      }
+    });
+
+    test("members: an invite keeps the address out of Semaphore", async () => {
+      test.skip(!emailSmtp, WITHOUT_SMTP);
+      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS)); // the invite, list and uninvite tasks
+      const { sem } = g.ctx;
+      const { Y } = g.ids;
+      const key = randomUUID();
+      const address = probeAddress("k3");
+      await g.stage(Y, key, address, "Viewer");
+      const runs = [
+        await membersTask(sem, Y, "invite", { INVITE_KEY: key }),
+        await membersTask(sem, Y, "list"),
+        await membersTask(sem, Y, "uninvite", { INVITE_KEY: key }),
+      ];
+      for (const run of runs) {
+        succeeded(run, `members task ${run.id}`);
+      }
+      expect(JSON.stringify(runs[0].record), "the stored task input must be the one the spec sent").toContain(key);
+      const template = await sem.call("GET", `/project/${sem.projectId}/templates/${sem.templates.members}`);
+      expect(JSON.stringify(template).toLowerCase(), "the members survey must not hold the staged address").not.toContain(
+        address,
+      );
+      for (const run of runs) {
+        const stored = await sem.call("GET", `/project/${sem.projectId}/tasks/${run.id}`);
+        const output = await sem.call("GET", `/project/${sem.projectId}/tasks/${run.id}/output`);
+        expect(JSON.stringify(stored).toLowerCase(), `task ${run.id} must not store the staged address`).not.toContain(address);
+        expect(JSON.stringify(output).toLowerCase(), `the log of task ${run.id} must not hold the staged address`).not.toContain(
+          address,
+        );
+      }
+      await g.ctx.vault.unstage(Y, key);
+    });
+
+    test("organizations: the flat claim lists each membership", async ({ browser }) => {
+      test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
+      test.setTimeout(resolveTimeout(FLOW_MS)); // two OIDC round trips after two group joins
+      const { kc, users } = g.ctx;
+      const { X, Y } = g.ids;
+      const claims = users.claims;
+      await ensureRole(kc, (await theOrganization(kc, X)).id, "Operator", claims.id);
+      await ensureRole(kc, (await theOrganization(kc, Y)).id, "Viewer", claims.id);
+      const tokens = await signIn(browser, g.ctx.store, claims, STORE_SCOPE);
+      const answers = [
+        ["access token", jwtPayload(tokens.access_token)],
+        ["ID token", jwtPayload(tokens.id_token)],
+        ["userinfo answer", await userinfo(g.ctx.api, tokens.access_token)],
+      ];
+      for (const [label, payload] of answers) {
+        expect(workspaceRolesIn(payload), `the store's ${label} must list exactly both workspace roles`).toEqual(
+          [`${X}:Operator`, `${Y}:Viewer`].sort(),
+        );
+        expect(aliasesOf(payload.organization), `the store's ${label} must name both organizations`).toEqual(
+          [`ws-${X}`, `ws-${Y}`].sort(),
+        );
+      }
+      const semaphoreTokens = await signIn(browser, g.ctx.semaphore, claims, "openid");
+      for (const [label, token] of [
+        ["access token", semaphoreTokens.access_token],
+        ["ID token", semaphoreTokens.id_token],
+      ]) {
+        expect(jwtPayload(token)[rolesClaim], `a Semaphore ${label} must carry no workspace roles`).toBeUndefined();
+      }
+    });
+
+    test("organizations: leaving a group drops its claim entry", async ({ browser }) => {
+      test.setTimeout(resolveTimeout(FLOW_MS)); // two OIDC round trips around a group change
+      const { kc, users } = g.ctx;
+      const { X, Y } = g.ids;
+      const claims = users.claims;
+      const organization = await theOrganization(kc, X);
+      await ensureRole(kc, organization.id, "Operator", claims.id);
+      await ensureRole(kc, (await theOrganization(kc, Y)).id, "Viewer", claims.id);
+      const before = jwtPayload((await signIn(browser, g.ctx.store, claims, STORE_SCOPE)).access_token);
+      expect(workspaceRolesIn(before), "the member must hold both entries before leaving").toEqual(
+        [`${X}:Operator`, `${Y}:Viewer`].sort(),
+      );
+      await leaveRole(kc, organization.id, "Operator", claims.id);
+      const after = jwtPayload((await signIn(browser, g.ctx.store, claims, STORE_SCOPE)).access_token);
+      expect(workspaceRolesIn(after), "the next token must drop the entry of the group left").toEqual([`${Y}:Viewer`]);
+    });
+
+    test("organizations: workspace roles grant nothing on the platform", async ({ browser }) => {
+      test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
+      test.setTimeout(resolveTimeout(FLOW_MS)); // the OIDC sign-in to Semaphore
+      const { kc, sem, users } = g.ctx;
+      const operator = users.claims;
+      await ensureRole(kc, (await theOrganization(kc, g.ids.X)).id, "Operator", operator.id);
+      const groups = await kc.json(
+        "GET",
+        `users/${operator.id}/groups?briefRepresentation=true&first=0&max=100`,
+        undefined,
+        200,
+        "listing the groups of the workspace Operator",
+      );
+      expect(
+        groups.filter((group) => String(group.path).startsWith(`${rbacRoot}/`)),
+        "a workspace Operator must hold no platform RBAC group",
+      ).toEqual([]);
+      const tokens = await signIn(browser, g.ctx.semaphore, operator, "openid");
+      for (const token of [tokens.access_token, tokens.id_token]) {
+        const held = [].concat(jwtPayload(token)[groupClaim] ?? []).map(String);
+        expect(held, "the Semaphore token must carry no platform operator group").not.toContain(semaphoreOperatorGroup);
+        expect(held.filter((path) => path.startsWith(`${rbacRoot}/`)), "the Semaphore token must carry no RBAC group").toEqual(
+          [],
+        );
+      }
+      const appControl = await appControlProject(sem);
+      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      try {
+        await expectSemaphoreAdmits(browser, context.request, g.ctx.semaphore, operator, `ws-${g.ids.X}`);
+        await semaphoreOidcSignIn(context.request, operator);
+        const listed = await apiFetchOnion(context.request, `${semaphoreBaseUrl}/api/projects`, {
+          method: "GET",
+          failOnStatusCode: false,
+          timeout: resolveTimeout(CALL_MS),
+        });
+        expect(listed.status(), "the workspace Operator must list projects").toBe(200);
+        expect(
+          (await listed.json()).map((project) => project.id),
+          "the app-control project must not be listed to a workspace Operator",
+        ).not.toContain(appControl.id);
+        const direct = await apiFetchOnion(context.request, `${semaphoreBaseUrl}/api/project/${appControl.id}/templates`, {
+          method: "GET",
+          failOnStatusCode: false,
+          timeout: resolveTimeout(CALL_MS),
+        });
+        expect([401, 403, 404], "Semaphore's app-control project must deny a workspace Operator").toContain(direct.status());
+      } finally {
+        await context.close();
+      }
+    });
+
+    test("clients: a token for one consumer is refused by another", async ({ browser }) => {
+      test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
+      test.skip(!openbaoClientId, WITHOUT_OPENBAO_CLIENT);
+      test.skip(!giteaClientId, WITHOUT_GITEA_CLIENT);
+      test.setTimeout(resolveTimeout(FLOW_MS)); // the OIDC round trips to OpenBao and Gitea
+      const user = g.ctx.users.claims;
+      const tokens = await signIn(browser, g.ctx.semaphore, user, "openid");
+      expect(audiences(jwtPayload(tokens.id_token)), "the ID token must name Semaphore's client alone").toEqual([
+        semaphoreClientId,
+      ]);
+
+      const openbao = await browser.newContext({ ignoreHTTPSErrors: true });
+      try {
+        const direct = await apiFetchOnion(openbao.request, `${openbaoBaseUrl}/v1/auth/oidc/login`, {
+          method: "POST",
+          data: { jwt: tokens.id_token },
+          failOnStatusCode: false,
+          timeout: resolveTimeout(CALL_MS),
+        });
+        expect(direct.status(), "OpenBao's OIDC login must refuse an ID token minted for Semaphore").toBe(400);
+        expect((await direct.json()).auth, "the refused login must issue no OpenBao token").toBeFalsy();
+        const started = await apiFetchOnion(openbao.request, `${openbaoBaseUrl}/v1/auth/oidc/oidc/auth_url`, {
+          method: "POST",
+          data: { role: "", redirect_uri: `${openbaoBaseUrl}/ui/vault/auth/oidc/oidc/callback` },
+          failOnStatusCode: false,
+          timeout: resolveTimeout(CALL_MS),
+        });
+        expect(started.status(), "OpenBao must start its own OIDC login").toBe(200);
+        const authUrl = (await started.json()).data.auth_url;
+        expect(authUrl, "OpenBao must hand out an authorization URL").toBeTruthy();
+        const openbaoState = new URL(authUrl).searchParams.get("state");
+        expect(new URL(authUrl).searchParams.get("client_id"), "OpenBao must sign in through its own client").toBe(openbaoClientId);
+        const foreign = await authorize(openbao.request, g.ctx.semaphore.client, user, "openid");
+        const callback = await apiFetchOnion(
+          openbao.request,
+          `${openbaoBaseUrl}/v1/auth/oidc/oidc/callback?${new URLSearchParams({ state: openbaoState, code: foreign.code })}`,
+          { method: "GET", failOnStatusCode: false, timeout: resolveTimeout(CALL_MS) },
+        );
+        expect(callback.status(), "OpenBao must refuse a code Keycloak issued to Semaphore").toBe(400);
+        expect((await callback.json()).auth, "the refused callback must issue no OpenBao token").toBeFalsy();
+      } finally {
+        await openbao.close();
+      }
+
+      const gitea = await browser.newContext({ ignoreHTTPSErrors: true });
+      try {
+        const { request } = gitea;
+        const source = giteaOidcSource();
+        const start = await request.get(`${giteaBaseUrl}${source}`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
+        expect([302, 303, 307], "Gitea must send the browser to Keycloak").toContain(start.status());
+        const keycloakAuth = new URL(start.headers()["location"]);
+        expect(keycloakAuth.searchParams.get("client_id"), "Gitea must sign in through its own client").toBe(giteaClientId);
+        const foreign = await authorize(request, g.ctx.semaphore.client, user, "openid");
+        const callbackQuery = new URLSearchParams({ code: foreign.code, state: keycloakAuth.searchParams.get("state") });
+        await request.get(`${giteaBaseUrl}${source}/callback?${callbackQuery}`, {
+          maxRedirects: 0,
+          timeout: resolveTimeout(CALL_MS),
+        });
+        const settings = await request.get(`${giteaBaseUrl}/user/settings`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
+        expect(settings.status(), "Gitea must stay signed out after a code Keycloak issued to Semaphore").not.toBe(200);
+        expect(settings.headers()["location"] ?? "", "Gitea must send the browser to its sign-in page").toContain("/user/login");
+      } finally {
+        await gitea.close();
+      }
+    });
+  });
+}
+
+function registerWorkspaceMembers() {
+  const createUsers = async (kc, users) => {
+    for (const name of ["owner", "second", "outsider", "remove", "erase"]) {
+      users[name] = await createProbeUser(kc, name, probeAddress(name));
+    }
+  };
+  workspaceGroup("keycloak organizations: workspace members", "1", true, createUsers, (g) => {
     test("members: add makes the first owner only", async () => {
       test.skip(!emailSmtp, WITHOUT_SMTP);
-      test.setTimeout(resolveTimeout(6 * MEMBERS_RUN_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
+      test.setTimeout(resolveTimeout(6 * MEMBERS_RUN_MS)); // six members tasks
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
       const key = randomUUID();
-      await stage(X, key, probeAddress("k0"), "Viewer");
+      await g.stage(X, key, probeAddress("k0"), "Viewer");
       succeeded(await membersTask(sem, X, "invite", { INVITE_KEY: key }), "invite of a pending invitation");
       refusedWith(
         await membersTask(sem, X, "add", { WORKSPACE_MEMBER: users.owner.id }),
@@ -1033,7 +1299,7 @@ function registerWorkspaceTasks() {
         "the refused add must keep the pending invitation",
       ).toEqual([key]);
       succeeded(await membersTask(sem, X, "uninvite", { INVITE_KEY: key }), "uninvite of the pending invitation");
-      await ctx.vault.unstage(X, key);
+      await g.ctx.vault.unstage(X, key);
 
       const added = await membersTask(sem, X, "add", { WORKSPACE_MEMBER: users.owner.id });
       const line = succeeded(added, "add of the first member");
@@ -1052,7 +1318,7 @@ function registerWorkspaceTasks() {
       const again = await membersTask(sem, X, "add", { WORKSPACE_MEMBER: users.owner.id });
       expect(succeeded(again, "second add"), "a second add must print the same membership").toEqual(line);
       expect([...changeLines(again), ...semaphoreLines(again)], "a second add must change nothing").toEqual([]);
-      expect(await serviceAccountWrites(again), "a second add must write nothing to Keycloak").toEqual([]);
+      expect(await g.serviceAccountWrites(again), "a second add must write nothing to Keycloak").toEqual([]);
 
       refusedWith(
         await membersTask(sem, X, "add", { WORKSPACE_MEMBER: users.second.id }),
@@ -1064,9 +1330,9 @@ function registerWorkspaceTasks() {
     });
 
     test("members: role keeps exactly one role group", async () => {
-      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
+      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS)); // three members tasks
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
       const second = users.second.id;
       await enrol(kc, organization.id, second);
@@ -1102,9 +1368,9 @@ function registerWorkspaceTasks() {
     });
 
     test("members: a disabled owner does not count", async () => {
-      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
+      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS)); // two members tasks
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
       const [owner, second] = [users.owner.id, users.second.id];
       await ensureRole(kc, organization.id, "Owner", owner);
@@ -1135,15 +1401,15 @@ function registerWorkspaceTasks() {
 
     test("organizations: core writes keep the marker and the pending entries", async () => {
       test.skip(!emailSmtp, WITHOUT_SMTP);
-      test.setTimeout(resolveTimeout(WORKSPACE_RUN_MS + 4 * MEMBERS_RUN_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
+      test.setTimeout(resolveTimeout(WORKSPACE_RUN_MS + 4 * MEMBERS_RUN_MS)); // the second workspace apply
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
       await ensureRole(kc, organization.id, "Owner", users.owner.id);
       await ensureRole(kc, organization.id, "Owner", users.second.id);
       const key = randomUUID();
       const address = probeAddress("k1");
-      await stage(X, key, address, "Viewer");
+      await g.stage(X, key, address, "Viewer");
       succeeded(await membersTask(sem, X, "invite", { INVITE_KEY: key }), "invite before the core writes");
       const kept = async () => {
         const current = await readOrganization(kc, organization.id);
@@ -1170,243 +1436,98 @@ function registerWorkspaceTasks() {
       expect(updates, "an apply on an existing organization must not update it").toEqual([]);
 
       succeeded(await membersTask(sem, X, "uninvite", { INVITE_KEY: key }), "uninvite after the core writes");
-      await ctx.vault.unstage(X, key);
+      await g.ctx.vault.unstage(X, key);
     });
 
-    test("members: list shows one workspace and changes nothing", async () => {
-      test.skip(!emailSmtp, WITHOUT_SMTP);
-      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const { X, Y } = ids;
-      const organization = await theOrganization(kc, Y);
-      await ensureRole(kc, organization.id, "Admin", users.admin.id);
-      const key = randomUUID();
-      await stage(Y, key, probeAddress("k2"), "Viewer");
-      succeeded(await membersTask(sem, Y, "invite", { INVITE_KEY: key }), "invite of the pending Viewer");
-
-      const first = await membersTask(sem, Y, "list");
-      const second = await membersTask(sem, Y, "list");
-      const expected = {
-        workspace: Y,
-        members: [{ id: users.admin.id, groups: ["Admin"], enabled: true }],
-        pending: [{ key, role: "Viewer" }],
-      };
-      expect(succeeded(first, "first list"), "list must show exactly the member and the pending invitation").toEqual(expected);
-      expect(succeeded(second, "second list"), "a second list must show the same").toEqual(expected);
-      expect(second.lines.at(-1), "both lists must print the same last line").toBe(first.lines.at(-1));
-      for (const run of [first, second]) {
-        expect(run.lines.join("\n"), `list task ${run.id} must name nothing of workspace X`).not.toContain(X);
-        expect(await serviceAccountWrites(run), `the admin events of list task ${run.id} must hold no write`).toEqual([]);
-      }
-    });
-
-    test("members: an invite keeps the address out of Semaphore", async () => {
-      test.skip(!emailSmtp, WITHOUT_SMTP);
-      test.setTimeout(resolveTimeout(3 * MEMBERS_RUN_MS + FLOW_MS));
-      const { sem } = ctx;
-      const { Y } = ids;
-      const key = randomUUID();
-      const address = probeAddress("k3");
-      await stage(Y, key, address, "Viewer");
-      const runs = [
-        await membersTask(sem, Y, "invite", { INVITE_KEY: key }),
-        await membersTask(sem, Y, "list"),
-        await membersTask(sem, Y, "uninvite", { INVITE_KEY: key }),
-      ];
-      for (const run of runs) {
-        succeeded(run, `members task ${run.id}`);
-      }
-      expect(JSON.stringify(runs[0].record), "the stored task input must be the one the spec sent").toContain(key);
-      const template = await sem.call("GET", `/project/${sem.projectId}/templates/${sem.templates.members}`);
-      expect(JSON.stringify(template).toLowerCase(), "the members survey must not hold the staged address").not.toContain(
-        address,
-      );
-      for (const run of runs) {
-        const stored = await sem.call("GET", `/project/${sem.projectId}/tasks/${run.id}`);
-        const output = await sem.call("GET", `/project/${sem.projectId}/tasks/${run.id}/output`);
-        expect(JSON.stringify(stored).toLowerCase(), `task ${run.id} must not store the staged address`).not.toContain(address);
-        expect(JSON.stringify(output).toLowerCase(), `the log of task ${run.id} must not hold the staged address`).not.toContain(
-          address,
-        );
-      }
-      await ctx.vault.unstage(Y, key);
-    });
-
-    test("organizations: the flat claim lists each membership", async ({ browser }) => {
-      test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
-      test.setTimeout(resolveTimeout(FLOW_MS));
-      const { kc, users } = ctx;
-      const { X, Y } = ids;
-      const claims = users.claims;
-      await ensureRole(kc, (await theOrganization(kc, X)).id, "Operator", claims.id);
-      await ensureRole(kc, (await theOrganization(kc, Y)).id, "Viewer", claims.id);
-      const tokens = await signIn(browser, ctx.store, claims, STORE_SCOPE);
-      const answers = [
-        ["access token", jwtPayload(tokens.access_token)],
-        ["ID token", jwtPayload(tokens.id_token)],
-        ["userinfo answer", await userinfo(ctx.api, tokens.access_token)],
-      ];
-      for (const [label, payload] of answers) {
-        expect(workspaceRolesIn(payload), `the store's ${label} must list exactly both workspace roles`).toEqual(
-          [`${X}:Operator`, `${Y}:Viewer`].sort(),
-        );
-        expect(aliasesOf(payload.organization), `the store's ${label} must name both organizations`).toEqual(
-          [`ws-${X}`, `ws-${Y}`].sort(),
-        );
-      }
-      const semaphoreTokens = await signIn(browser, ctx.semaphore, claims, "openid");
-      for (const [label, token] of [
-        ["access token", semaphoreTokens.access_token],
-        ["ID token", semaphoreTokens.id_token],
-      ]) {
-        expect(jwtPayload(token)[rolesClaim], `a Semaphore ${label} must carry no workspace roles`).toBeUndefined();
-      }
-    });
-
-    test("organizations: leaving a group drops its claim entry", async ({ browser }) => {
-      test.setTimeout(resolveTimeout(FLOW_MS));
-      const { kc, users } = ctx;
-      const { X, Y } = ids;
-      const claims = users.claims;
+    test("organizations: remove ends the membership and keeps the user", async ({ browser }) => {
+      test.setTimeout(resolveTimeout(2 * MEMBERS_RUN_MS + FLOW_MS)); // the sync and remove tasks
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
-      await ensureRole(kc, organization.id, "Operator", claims.id);
-      await ensureRole(kc, (await theOrganization(kc, Y)).id, "Viewer", claims.id);
-      const before = jwtPayload((await signIn(browser, ctx.store, claims, STORE_SCOPE)).access_token);
-      expect(workspaceRolesIn(before), "the member must hold both entries before leaving").toEqual(
-        [`${X}:Operator`, `${Y}:Viewer`].sort(),
+      const leaver = users.remove;
+      await ensureRole(kc, organization.id, "Admin", leaver.id);
+      await ensureRole(kc, organization.id, "Viewer", leaver.id);
+      succeeded(await membersTask(sem, X, "sync"), "sync before the removal");
+      const account = await semaphoreAccount(sem, leaver.username);
+      expect(account, `${leaver.username} must hold a Semaphore account after the sync`).toBeTruthy();
+      expect(await projectUserIds(sem, g.state.projects[X]), "the member must hold a role in the project").toContain(account.id);
+
+      const removal = await membersTask(sem, X, "remove", { WORKSPACE_MEMBER: leaver.id });
+      const line = succeeded(removal, "remove");
+      expect(line.members.map((member) => member.id), "the membership line must drop the member").not.toContain(leaver.id);
+      expect(changeLines(removal), "remove must leave both groups and the organization").toEqual(
+        expect.arrayContaining([
+          `change workspace=${X} action=remove user=${leaver.id} group=Admin change=left`,
+          `change workspace=${X} action=remove user=${leaver.id} group=Viewer change=left`,
+          `change workspace=${X} action=remove user=${leaver.id} change=left_organization`,
+        ]),
       );
-      await leaveRole(kc, organization.id, "Operator", claims.id);
-      const after = jwtPayload((await signIn(browser, ctx.store, claims, STORE_SCOPE)).access_token);
-      expect(workspaceRolesIn(after), "the next token must drop the entry of the group left").toEqual([`${Y}:Viewer`]);
+      expect((await kc.send("GET", `users/${leaver.id}`)).status(), "the removed member's user must still exist").toBe(200);
+      expect(await memberIds(kc, organization.id), "the membership must end").not.toContain(leaver.id);
+      const token = jwtPayload((await signIn(browser, g.ctx.store, leaver, STORE_SCOPE)).access_token);
+      expect(rolesOfWorkspace(token, X), "the next token must hold no role of the workspace").toEqual([]);
+      expect(aliasesOf(token.organization), "the next token must not name the organization").not.toContain(`ws-${X}`);
+      expect(await projectUserIds(sem, g.state.projects[X]), "the member must hold no role in the project").not.toContain(
+        account.id,
+      );
     });
 
-    test("organizations: workspace roles grant nothing on the platform", async ({ browser }) => {
-      test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
-      test.setTimeout(resolveTimeout(FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const operator = users.claims;
-      await ensureRole(kc, (await theOrganization(kc, ids.X)).id, "Operator", operator.id);
-      const groups = await kc.json(
-        "GET",
-        `users/${operator.id}/groups?briefRepresentation=true&first=0&max=100`,
-        undefined,
-        200,
-        "listing the groups of the workspace Operator",
-      );
+    test("users: erase removes the platform account", async ({ browser }) => {
+      test.setTimeout(resolveTimeout(2 * MEMBERS_RUN_MS + FLOW_MS)); // two erase tasks
+      const { kc, sem, users } = g.ctx;
+      const erased = users.erase;
+      const byAddress = { username: erased.email, password: erased.password };
+      const control = await browser.newContext({ ignoreHTTPSErrors: true });
+      try {
+        await authorize(control.request, g.ctx.store.client, byAddress, "openid");
+      } finally {
+        await control.close();
+      }
+
+      const first = await eraseTask(sem, erased.id);
+      expect(first.status, `erase task ${first.id} must succeed`).toBe("success");
+      expect(first.lines, "erase must name the deleted user").toContain(`erased user ${erased.id}`);
+      expect(lastJson(first)).toEqual({ user: erased.id, erased: true });
+      expect((await kc.send("GET", `users/${erased.id}`)).status(), "the erased user must be gone").toBe(404);
+      expect(await userNamed(kc, erased.username), "no account may answer to the erased username").toBeUndefined();
       expect(
-        groups.filter((group) => String(group.path).startsWith(`${rbacRoot}/`)),
-        "a workspace Operator must hold no platform RBAC group",
+        await kc.json("GET", `users?email=${encodeURIComponent(erased.email)}&exact=true`, undefined, 200, "searching the address"),
+        "no account may answer to the erased address",
       ).toEqual([]);
-      const tokens = await signIn(browser, ctx.semaphore, operator, "openid");
-      for (const token of [tokens.access_token, tokens.id_token]) {
-        const held = [].concat(jwtPayload(token)[groupClaim] ?? []).map(String);
-        expect(held, "the Semaphore token must carry no platform operator group").not.toContain(semaphoreOperatorGroup);
-        expect(held.filter((path) => path.startsWith(`${rbacRoot}/`)), "the Semaphore token must carry no RBAC group").toEqual(
-          [],
-        );
-      }
-      const appControl = await appControlProject(sem);
-      const context = await browser.newContext({ ignoreHTTPSErrors: true });
+      const refused = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
-        await expectSemaphoreAdmits(browser, context.request, ctx.semaphore, operator, `ws-${ids.X}`);
-        await semaphoreOidcSignIn(context.request, operator);
-        const listed = await apiFetchOnion(context.request, `${semaphoreBaseUrl}/api/projects`, {
-          method: "GET",
-          failOnStatusCode: false,
-          timeout: resolveTimeout(CALL_MS),
-        });
-        expect(listed.status(), "the workspace Operator must list projects").toBe(200);
-        expect(
-          (await listed.json()).map((project) => project.id),
-          "the app-control project must not be listed to a workspace Operator",
-        ).not.toContain(appControl.id);
-        const direct = await apiFetchOnion(context.request, `${semaphoreBaseUrl}/api/project/${appControl.id}/templates`, {
-          method: "GET",
-          failOnStatusCode: false,
-          timeout: resolveTimeout(CALL_MS),
-        });
-        expect([401, 403, 404], "Semaphore's app-control project must deny a workspace Operator").toContain(direct.status());
+        const { response } = await submitLogin(refused.request, g.ctx.store.client, byAddress, "openid");
+        expect(response.status(), "a login with the erased address must find no account").not.toBe(302);
       } finally {
-        await context.close();
+        await refused.close();
       }
+
+      const second = await eraseTask(sem, erased.id);
+      expect(second.status, `the repeated erase task ${second.id} must succeed`).toBe("success");
+      expect(lastJson(second)).toEqual({ user: erased.id, erased: true });
+      expect(second.lines, "the repeated erase must delete nothing").not.toContain(`erased user ${erased.id}`);
     });
+  });
+}
 
-    test("clients: a token for one consumer is refused by another", async ({ browser }) => {
-      test.skip(!semaphoreClientId, WITHOUT_SEMAPHORE_CLIENT);
-      test.skip(!openbaoClientId, WITHOUT_OPENBAO_CLIENT);
-      test.skip(!giteaClientId, WITHOUT_GITEA_CLIENT);
-      test.setTimeout(resolveTimeout(FLOW_MS));
-      const user = ctx.users.claims;
-      const tokens = await signIn(browser, ctx.semaphore, user, "openid");
-      expect(audiences(jwtPayload(tokens.id_token)), "the ID token must name Semaphore's client alone").toEqual([
-        semaphoreClientId,
-      ]);
-
-      const openbao = await browser.newContext({ ignoreHTTPSErrors: true });
-      try {
-        const direct = await apiFetchOnion(openbao.request, `${openbaoBaseUrl}/v1/auth/oidc/login`, {
-          method: "POST",
-          data: { jwt: tokens.id_token },
-          failOnStatusCode: false,
-          timeout: resolveTimeout(CALL_MS),
-        });
-        expect(direct.status(), "OpenBao's OIDC login must refuse an ID token minted for Semaphore").toBe(400);
-        expect((await direct.json()).auth, "the refused login must issue no OpenBao token").toBeFalsy();
-        const started = await apiFetchOnion(openbao.request, `${openbaoBaseUrl}/v1/auth/oidc/oidc/auth_url`, {
-          method: "POST",
-          data: { role: "", redirect_uri: `${openbaoBaseUrl}/ui/vault/auth/oidc/oidc/callback` },
-          failOnStatusCode: false,
-          timeout: resolveTimeout(CALL_MS),
-        });
-        expect(started.status(), "OpenBao must start its own OIDC login").toBe(200);
-        const authUrl = (await started.json()).data.auth_url;
-        expect(authUrl, "OpenBao must hand out an authorization URL").toBeTruthy();
-        const openbaoState = new URL(authUrl).searchParams.get("state");
-        expect(new URL(authUrl).searchParams.get("client_id"), "OpenBao must sign in through its own client").toBe(openbaoClientId);
-        const foreign = await authorize(openbao.request, ctx.semaphore.client, user, "openid");
-        const callback = await apiFetchOnion(
-          openbao.request,
-          `${openbaoBaseUrl}/v1/auth/oidc/oidc/callback?${new URLSearchParams({ state: openbaoState, code: foreign.code })}`,
-          { method: "GET", failOnStatusCode: false, timeout: resolveTimeout(CALL_MS) },
-        );
-        expect(callback.status(), "OpenBao must refuse a code Keycloak issued to Semaphore").toBe(400);
-        expect((await callback.json()).auth, "the refused callback must issue no OpenBao token").toBeFalsy();
-      } finally {
-        await openbao.close();
-      }
-
-      const gitea = await browser.newContext({ ignoreHTTPSErrors: true });
-      try {
-        const { request } = gitea;
-        const source = giteaOidcSource();
-        const start = await request.get(`${giteaBaseUrl}${source}`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
-        expect([302, 303, 307], "Gitea must send the browser to Keycloak").toContain(start.status());
-        const keycloakAuth = new URL(start.headers()["location"]);
-        expect(keycloakAuth.searchParams.get("client_id"), "Gitea must sign in through its own client").toBe(giteaClientId);
-        const foreign = await authorize(request, ctx.semaphore.client, user, "openid");
-        const callbackQuery = new URLSearchParams({ code: foreign.code, state: keycloakAuth.searchParams.get("state") });
-        await request.get(`${giteaBaseUrl}${source}/callback?${callbackQuery}`, {
-          maxRedirects: 0,
-          timeout: resolveTimeout(CALL_MS),
-        });
-        const settings = await request.get(`${giteaBaseUrl}/user/settings`, { maxRedirects: 0, timeout: resolveTimeout(CALL_MS) });
-        expect(settings.status(), "Gitea must stay signed out after a code Keycloak issued to Semaphore").not.toBe(200);
-        expect(settings.headers()["location"] ?? "", "Gitea must send the browser to its sign-in page").toContain("/user/login");
-      } finally {
-        await gitea.close();
-      }
-    });
+function registerWorkspaceInvitations() {
+  const createUsers = async (kc, users) => {
+    const biber = await userNamed(kc, biberUsername);
+    expect(Boolean(biber && biber.email), "biber must hold an address the invitation mail can reach").toBe(true);
+    users.invitee = await createProbeUser(kc, "invitee", subAddress(biber.email, "invitee"));
+  };
+  workspaceGroup("keycloak organizations: workspace invitations", "2", true, createUsers, (g) => {
+    skipUnlessInvitationMail();
 
     test("organizations: an invitation reaches the invitee", async ({ browser }) => {
-      skipUnlessInvitationMail();
-      test.setTimeout(resolveTimeout(MEMBERS_RUN_MS + MAIL_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
+      test.setTimeout(resolveTimeout(MEMBERS_RUN_MS + MAIL_MS + FLOW_MS)); // the delivery of the invitation mail
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
       const invitee = users.invitee;
       const key = randomUUID();
-      state.inviteKey = key;
-      await stage(X, key, invitee.email, "Admin");
+      g.state.inviteKey = key;
+      await g.stage(X, key, invitee.email, "Admin");
       const run = await membersTask(sem, X, "invite", { INVITE_KEY: key });
       succeeded(run, "invite of the invitee");
       expect(changeLines(run), "invite must print the sent and the pending change").toEqual(
@@ -1441,26 +1562,25 @@ function registerWorkspaceTasks() {
         expect(new URL(href).pathname, "the link must lead to the realm's action-token endpoint").toBe(
           `/realms/${realmName}/login-actions/action-token`,
         );
-        state.inviteLink = href;
+        g.state.inviteLink = href;
       } finally {
         await context.close();
       }
     });
 
     test("organizations: an accepted invitation returns to the store", async ({ browser }) => {
-      skipUnlessInvitationMail();
-      test.setTimeout(resolveTimeout(FLOW_MS));
-      const { kc, users } = ctx;
-      const organization = await theOrganization(kc, ids.X);
-      expect(state.inviteLink, "the invitation link must have reached the mailbox").toBeTruthy();
-      const store = ctx.store.client;
+      test.setTimeout(resolveTimeout(FLOW_MS)); // the action-token redirect back to the store
+      const { kc, users } = g.ctx;
+      const organization = await theOrganization(kc, g.ids.X);
+      expect(g.state.inviteLink, "the invitation link must have reached the mailbox").toBeTruthy();
+      const store = g.ctx.store.client;
       const landing = /^https?:\/\//.test(store.baseUrl ?? "")
         ? store.baseUrl
         : `${withoutTrailingSlash(store.rootUrl ?? "")}${store.baseUrl ?? ""}`;
       expect(landing, "the store's client must declare a baseUrl").toMatch(/^https?:\/\//);
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       try {
-        const info = await context.request.get(state.inviteLink, { timeout: resolveTimeout(CALL_MS) });
+        const info = await context.request.get(g.state.inviteLink, { timeout: resolveTimeout(CALL_MS) });
         expect(info.status(), "the invitation link must open Keycloak's confirmation page").toBe(200);
         const proceed = actionTokenHref(await info.text());
         expect(proceed, "the confirmation page must offer to proceed").toBeTruthy();
@@ -1483,39 +1603,37 @@ function registerWorkspaceTasks() {
     });
 
     test("members: an accepted invitee is placed at the next task", async ({ browser }) => {
-      skipUnlessInvitationMail();
-      test.setTimeout(resolveTimeout(MEMBERS_RUN_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
+      test.setTimeout(resolveTimeout(MEMBERS_RUN_MS + FLOW_MS)); // the sync task between two OIDC round trips
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
       const invitee = users.invitee;
       expect(await rolesOf(kc, organization.id, invitee.id), "the invitee must hold no role group before a task").toEqual([]);
-      const before = jwtPayload((await signIn(browser, ctx.store, invitee, STORE_SCOPE)).access_token);
+      const before = jwtPayload((await signIn(browser, g.ctx.store, invitee, STORE_SCOPE)).access_token);
       expect(aliasesOf(before.organization), "the invitee's token must name the organization").toContain(`ws-${X}`);
       expect(rolesOfWorkspace(before, X), "the invitee's token must hold no role of the workspace yet").toEqual([]);
       const sync = await membersTask(sem, X, "sync");
       succeeded(sync, "sync after the acceptance");
-      state.placement = sync;
-      const after = jwtPayload((await signIn(browser, ctx.store, invitee, STORE_SCOPE)).access_token);
+      g.state.placement = sync;
+      const after = jwtPayload((await signIn(browser, g.ctx.store, invitee, STORE_SCOPE)).access_token);
       expect(rolesOfWorkspace(after, X), "the next token must hold the invited role").toEqual([`${X}:Admin`]);
     });
 
     test("members: an accepted invitation lands in its role group", async () => {
-      skipUnlessInvitationMail();
-      test.setTimeout(resolveTimeout(4 * MEMBERS_RUN_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
+      test.setTimeout(resolveTimeout(4 * MEMBERS_RUN_MS + FLOW_MS)); // three members tasks
+      const { kc, sem, users } = g.ctx;
+      const { X } = g.ids;
       const organization = await theOrganization(kc, X);
       const invitee = users.invitee;
-      const key = state.inviteKey;
-      expect(state.placement, "the sync after the acceptance must have run").toBeTruthy();
-      expect(changeLines(state.placement), "the sync must place the invitee and drop the invitation").toEqual(
+      const key = g.state.inviteKey;
+      expect(g.state.placement, "the sync after the acceptance must have run").toBeTruthy();
+      expect(changeLines(g.state.placement), "the sync must place the invitee and drop the invitation").toEqual(
         expect.arrayContaining([
           `change workspace=${X} action=sync user=${invitee.id} group=Admin change=joined`,
           `change workspace=${X} action=sync invite=${key} group=Admin change=placed`,
         ]),
       );
-      const placed = lastJson(state.placement);
+      const placed = lastJson(g.state.placement);
       expect(memberEntry(placed, invitee.id).groups).toEqual(["Admin"]);
       expect(placed.pending.map((entry) => entry.key), "the placed key must leave the pending list").not.toContain(key);
       const attributes = attributesOf(await readOrganization(kc, organization.id));
@@ -1524,7 +1642,7 @@ function registerWorkspaceTasks() {
       expect(await rolesOf(kc, organization.id, invitee.id), "the invitee must hold exactly Admin").toEqual(["Admin"]);
 
       const memberKey = randomUUID();
-      await stage(X, memberKey, invitee.email, "Viewer");
+      await g.stage(X, memberKey, invitee.email, "Viewer");
       refusedWith(
         await membersTask(sem, X, "invite", { INVITE_KEY: memberKey }),
         X,
@@ -1532,11 +1650,11 @@ function registerWorkspaceTasks() {
         "invitation of a member's address",
       );
       expect(pendingEntries(await readOrganization(kc, organization.id))[memberKey]).toBeUndefined();
-      await ctx.vault.unstage(X, memberKey);
+      await g.ctx.vault.unstage(X, memberKey);
 
       const otherKey = randomUUID();
       const address = probeAddress("k6");
-      await stage(X, otherKey, address, "Viewer");
+      await g.stage(X, otherKey, address, "Viewer");
       succeeded(await membersTask(sem, X, "invite", { INVITE_KEY: otherKey }), "invite to be withdrawn");
       expect(await invitationsFor(kc, organization.id, address), "Keycloak must hold the invitation").toHaveLength(1);
       expect(pendingEntries(await readOrganization(kc, organization.id))[otherKey]).toEqual({ role: "Viewer", address });
@@ -1550,76 +1668,7 @@ function registerWorkspaceTasks() {
       );
       expect(await invitationsFor(kc, organization.id, address), "uninvite must delete the invitation").toEqual([]);
       expect(pendingEntries(await readOrganization(kc, organization.id))[otherKey], "uninvite must drop the entry").toBeUndefined();
-      await ctx.vault.unstage(X, otherKey);
-    });
-
-    test("organizations: remove ends the membership and keeps the user", async ({ browser }) => {
-      test.setTimeout(resolveTimeout(2 * MEMBERS_RUN_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const { X } = ids;
-      const organization = await theOrganization(kc, X);
-      const leaver = users.remove;
-      await ensureRole(kc, organization.id, "Admin", leaver.id);
-      await ensureRole(kc, organization.id, "Viewer", leaver.id);
-      succeeded(await membersTask(sem, X, "sync"), "sync before the removal");
-      const account = await semaphoreAccount(sem, leaver.username);
-      expect(account, `${leaver.username} must hold a Semaphore account after the sync`).toBeTruthy();
-      expect(await projectUserIds(sem, state.projects[X]), "the member must hold a role in the project").toContain(account.id);
-
-      const removal = await membersTask(sem, X, "remove", { WORKSPACE_MEMBER: leaver.id });
-      const line = succeeded(removal, "remove");
-      expect(line.members.map((member) => member.id), "the membership line must drop the member").not.toContain(leaver.id);
-      expect(changeLines(removal), "remove must leave both groups and the organization").toEqual(
-        expect.arrayContaining([
-          `change workspace=${X} action=remove user=${leaver.id} group=Admin change=left`,
-          `change workspace=${X} action=remove user=${leaver.id} group=Viewer change=left`,
-          `change workspace=${X} action=remove user=${leaver.id} change=left_organization`,
-        ]),
-      );
-      expect((await kc.send("GET", `users/${leaver.id}`)).status(), "the removed member's user must still exist").toBe(200);
-      expect(await memberIds(kc, organization.id), "the membership must end").not.toContain(leaver.id);
-      const token = jwtPayload((await signIn(browser, ctx.store, leaver, STORE_SCOPE)).access_token);
-      expect(rolesOfWorkspace(token, X), "the next token must hold no role of the workspace").toEqual([]);
-      expect(aliasesOf(token.organization), "the next token must not name the organization").not.toContain(`ws-${X}`);
-      expect(await projectUserIds(sem, state.projects[X]), "the member must hold no role in the project").not.toContain(
-        account.id,
-      );
-    });
-
-    test("users: erase removes the platform account", async ({ browser }) => {
-      test.setTimeout(resolveTimeout(2 * MEMBERS_RUN_MS + FLOW_MS));
-      const { kc, sem, users } = ctx;
-      const erased = users.erase;
-      const byAddress = { username: erased.email, password: erased.password };
-      const control = await browser.newContext({ ignoreHTTPSErrors: true });
-      try {
-        await authorize(control.request, ctx.store.client, byAddress, "openid");
-      } finally {
-        await control.close();
-      }
-
-      const first = await eraseTask(sem, erased.id);
-      expect(first.status, `erase task ${first.id} must succeed`).toBe("success");
-      expect(first.lines, "erase must name the deleted user").toContain(`erased user ${erased.id}`);
-      expect(lastJson(first)).toEqual({ user: erased.id, erased: true });
-      expect((await kc.send("GET", `users/${erased.id}`)).status(), "the erased user must be gone").toBe(404);
-      expect(await userNamed(kc, erased.username), "no account may answer to the erased username").toBeUndefined();
-      expect(
-        await kc.json("GET", `users?email=${encodeURIComponent(erased.email)}&exact=true`, undefined, 200, "searching the address"),
-        "no account may answer to the erased address",
-      ).toEqual([]);
-      const refused = await browser.newContext({ ignoreHTTPSErrors: true });
-      try {
-        const { response } = await submitLogin(refused.request, ctx.store.client, byAddress, "openid");
-        expect(response.status(), "a login with the erased address must find no account").not.toBe(302);
-      } finally {
-        await refused.close();
-      }
-
-      const second = await eraseTask(sem, erased.id);
-      expect(second.status, `the repeated erase task ${second.id} must succeed`).toBe("success");
-      expect(lastJson(second)).toEqual({ user: erased.id, erased: true });
-      expect(second.lines, "the repeated erase must delete nothing").not.toContain(`erased user ${erased.id}`);
+      await g.ctx.vault.unstage(X, otherKey);
     });
   });
 }
@@ -1632,7 +1681,7 @@ function registerClientsAndRecipient() {
     let ctx = null;
 
     test.beforeAll(async ({ browser }) => {
-      test.setTimeout(resolveTimeout(FLOW_MS));
+      test.setTimeout(resolveTimeout(FLOW_MS)); // the creation of two probe users
       const context = await browser.newContext({ ignoreHTTPSErrors: true });
       const kc = keycloakAdmin(context.request);
       ctx = {
@@ -1757,5 +1806,7 @@ function registerClientsAndRecipient() {
 
 exports.register = function () {
   registerWorkspaceTasks();
+  registerWorkspaceMembers();
+  registerWorkspaceInvitations();
   registerClientsAndRecipient();
 };

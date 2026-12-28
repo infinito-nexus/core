@@ -1,0 +1,24 @@
+---
+- name: "🔍 Resolve {{ application_id }} hosting node + container id"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "{{ entity_name }}"
+    resolve_output_prefix: ROMM
+    resolve_compose_cid: "{{ ROMM_CONTAINER }}"
+
+- name: "⏳ Wait until RomM has migrated its database and answers"
+  ansible.builtin.command:
+    argv:
+      - container
+      - inspect
+      - --type
+      - container
+      - --format
+      - "{{ '{{.State.Health.Status}}' }}"
+      - "{{ ROMM_LOCAL_CID }}" # nocheck: container-exec-resolver  ROMM_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+  register: romm_health
+  retries: 120
+  delay: 5
+  until: romm_health.rc == 0 and romm_health.stdout == "healthy"
+  delegate_to: "{{ ROMM_HOST_NODE }}"
+  changed_when: false

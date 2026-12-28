@@ -139,6 +139,12 @@ a:active {
 #app footer {
   background-color: rgba(var(--design-surface-1-rgb), 0.8);
 }
+body:has(#infinito-menu) #drawer-preview-container {
+  bottom: 28px;
+}
+body:has(#infinito-menu):has(#drawer-preview-container) #app {
+  padding-bottom: 28px;
+}
 :is(.icon-button, .button, .secondary-button, [role="combobox"], [aria-labelledby="data-to-encode-modal-title"]) svg :is([fill="#abcbca"], [fill="#abcabc"], [fill="#888888"]) {
   fill: currentColor;
 }

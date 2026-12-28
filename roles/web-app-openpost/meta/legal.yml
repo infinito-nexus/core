@@ -1,0 +1,310 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openpost/README.md
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Meta (Facebook Pages, Instagram, Threads)"
+        country: US
+        safeguard: adequacy
+      - name: "X"
+        country: US
+        safeguard: standard_clauses
+      - name: "LinkedIn"
+        country: US
+        safeguard: adequacy
+      - name: "YouTube (Google)"
+        country: US
+        safeguard: adequacy
+      - name: "Bluesky"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-openpost/README.md
+storage:
+  - name: openpost_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/server/internal/api/handlers/auth.go
+  - name: openpost_oidc_binding
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/server/internal/api/handlers/oidc.go
+  - name: "sidebar:state"
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/packages/ui/src/lib/components/sidebar/constants.ts
+  - name: "oauth_fediverse_*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/account-management-route.ts
+  - name: oauth_workspace_id
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/account-management-route.ts
+  - name: openpost-landing
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/stores/sidebar-preferences.svelte.ts
+  - name: openpost-sidebar-drafts
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/stores/sidebar-preferences.svelte.ts
+  - name: openpost_current_workspace
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/stores/workspace.svelte.ts
+  - name: "mode-watcher-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/app.html
+  - name: "openpost:repurpose:*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/quick-cut/repurpose-review.svelte.ts
+  - name: "openpost-publication-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/stores/publication-view.svelte.ts
+  - name: "openpost:interface-sounds"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/stores/sound-preferences.svelte.ts
+  - name: "openpost:install-invitation-seen"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/components/pwa-manager.svelte
+  - name: openpost-composer-side-preview
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/components/compose-text-post.svelte
+  - name: "openpost:publication-build:*"
+    kind: local_storage
+    purpose: ai
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/components/compose-text-post.svelte
+  - name: "openpost-workflow-canvas-v1:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/workflows/view-storage.ts
+  - name: "openpost-image-editor-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/image-editor/components/image-editor-shell.svelte
+  - name: "openpost-video-editor-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/video-editor/sequences/sequence-view-storage.ts
+  - name: "openpost:video-project-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/video-editor/cloud/project-repository.ts
+  - name: "timeline:*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/components/editor-color-scopes.svelte
+  - name: "openpost_reauth_*"
+    kind: session_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/auth/reauth.ts
+  - name: "openpost:x-messaging-authorization"
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/auth/x-messaging.ts
+  - name: "openpost:inbox-send:*"
+    kind: session_storage
+    purpose: communication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/inbox-send-operation.ts
+  - name: "openpost:ideate:*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/components/post-builder/ideate-dialog.svelte
+  - name: "openpost:series:*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/components/post-builder/series-results.svelte
+  - name: "openpost:batch-schedule:*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/components/batch-schedule-dialog.svelte
+  - name: "openpost:editor-handoff:return:*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/editor-handoff.ts
+  - name: openpost-composer-open
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/stores/sidebar-preferences.svelte.ts
+  - name: "openpost-image-editor-export-v1:*"
+    kind: session_storage
+    purpose: content
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/image-editor/components/image-editor-shell.svelte
+  - name: "openpost:chunk-recovery:v1"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/packages/telemetry/src/chunk-recovery.ts
+  - name: openpost-video-library
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/video-editor/library/repository.ts
+  - name: openpost-studio
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/image-editor/local-persistence.ts
+  - name: openpost-tool-drafts
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/composer/tool-draft-storage.ts
+  - name: openpost-video-project-sync
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/video-editor/cloud/project-repository.ts
+  - name: openpost-video-handles-db
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/packages/editor-shared/src/workspace-fs/handles-db.ts
+  - name: openpost-cloud-video-projects-v1
+    kind: cache
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/video-editor/cloud/offline-project-cache.ts
+  - name: openpost-onnx-models-v1
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/video-editor/transcript/engine/onnx-model-cache.ts
+  - name: transformers-cache
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/web/src/lib/video-editor/local-ai/model-cache.ts
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "The browser renders the dashboard after the page has loaded, so no place exists when the entries are inserted; the options for terms and privacy links show only on the pages for sign-up and acceptance, never on the start page, and the platform bar carries the legal entries."

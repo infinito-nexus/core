@@ -5,7 +5,7 @@ This directory contains Pull Request-specific resolver scripts used by the PR wo
 Examples in this folder:
 
 - `scope.sh` resolves whether a Pull Request is agents-only, documentation-only, or full scope
-- `branch_prefix.sh` validates that the PR branch prefix matches the detected scope; see [branch.md](../../../../docs/contributing/artefact/git/branch.md) for the authoritative list of valid prefixes and their CI impact
+- `branch_prefix.sh` validates that the PR branch name matches a pattern of [branch_name.py](../../../../utils/github/branch_name.py) and that its prefix belongs to the detected scope; see [branch.md](../../../../docs/contributing/artefact/git/branch.md) for the naming rule and the CI impact of each prefix
 - `part.sh` resolves which part of the pipeline runs: the fast tests of a draft, the deploys of a commit whose fast tests are green, or everything
 - `merge_ref.sh` resolves the merge ref used for forked PR workflows
 

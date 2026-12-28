@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, runGuestFlow, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 require("./test-seaweedfs");
 require("./test-design").register();
@@ -13,7 +14,7 @@ async function peertubeLogout(page, peertubeBaseUrl) {
   await page
     .goto(`${peertubeBaseUrl}/logout`, { waitUntil: "commit" })
     .catch(() => {});
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -40,7 +41,7 @@ test.beforeEach(async ({ page }) => {
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("peertube landing exposes canonical domain from applications lookup", async ({ page }) => {

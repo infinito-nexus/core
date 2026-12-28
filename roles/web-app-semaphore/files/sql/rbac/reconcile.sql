@@ -6,7 +6,7 @@ WITH administrator AS (
   SELECT DISTINCT ON (lower(entry->>'username'))
          entry->>'username' AS username,
          entry->>'email' AS email,
-         COALESCE(NULLIF(entry->>'name', ''), entry->>'username') AS name
+         left(COALESCE(NULLIF(entry->>'name', ''), entry->>'username'), 255) AS name
   FROM jsonb_array_elements(:'members'::jsonb->'administrator') AS entry
   WHERE COALESCE(entry->>'username', '') <> ''
     AND COALESCE(entry->>'email', '') <> ''
@@ -29,7 +29,7 @@ WITH operator AS (
   SELECT DISTINCT ON (lower(entry->>'username'))
          entry->>'username' AS username,
          entry->>'email' AS email,
-         COALESCE(NULLIF(entry->>'name', ''), entry->>'username') AS name
+         left(COALESCE(NULLIF(entry->>'name', ''), entry->>'username'), 255) AS name
   FROM jsonb_array_elements(:'members'::jsonb->'operator') AS entry
   WHERE COALESCE(entry->>'username', '') <> ''
     AND COALESCE(entry->>'email', '') <> ''
@@ -49,8 +49,7 @@ RETURNING 'CHANGED ' || username || ' created';
 \set operator_created_changes :ROW_COUNT
 
 WITH administrator AS (
-  SELECT lower(entry->>'username') AS username,
-         lower(entry->>'email') AS email
+  SELECT lower(entry->>'username') AS username
   FROM jsonb_array_elements(:'members'::jsonb->'administrator') AS entry
 ),
 kept AS (
@@ -60,11 +59,10 @@ kept AS (
 desired AS (
   SELECT account.id,
          lower(account.username) IN (SELECT username FROM kept) AS kept,
-         EXISTS (
+         account.external AND EXISTS (
            SELECT 1
            FROM administrator
            WHERE administrator.username = lower(account.username)
-              OR (administrator.email <> '' AND administrator.email = lower(account.email))
          ) AS admin
   FROM public."user" AS account
 )
@@ -81,7 +79,7 @@ WITH member AS (
   SELECT DISTINCT ON (lower(entry->>'username'))
          lower(entry->>'username') AS username,
          NULLIF(entry->>'email', '') AS email,
-         NULLIF(entry->>'name', '') AS name
+         left(NULLIF(entry->>'name', ''), 255) AS name
   FROM jsonb_each(:'members'::jsonb) AS grp
   CROSS JOIN jsonb_array_elements(grp.value) AS entry
   ORDER BY lower(entry->>'username'),
@@ -115,8 +113,7 @@ RETURNING 'CHANGED ' || account.username || ' profile';
 \set profile_changes :ROW_COUNT
 
 WITH operator AS (
-  SELECT lower(entry->>'username') AS username,
-         lower(COALESCE(entry->>'email', '')) AS email
+  SELECT lower(entry->>'username') AS username
   FROM jsonb_array_elements(:'members'::jsonb->'operator') AS entry
   WHERE COALESCE(entry->>'username', '') <> ''
 ),
@@ -133,11 +130,10 @@ task_runner_role AS (
 member AS (
   SELECT account.id
   FROM public."user" AS account
-  WHERE EXISTS (
+  WHERE account.external AND EXISTS (
     SELECT 1
     FROM operator
     WHERE operator.username = lower(account.username)
-       OR (operator.email <> '' AND operator.email = lower(account.email))
   )
 )
 INSERT INTO public.project__user_role (project_id, user_id, role_id)
@@ -155,8 +151,7 @@ RETURNING 'CHANGED user ' || user_id || ' task_runner granted';
 \set granted_changes :ROW_COUNT
 
 WITH operator AS (
-  SELECT lower(entry->>'username') AS username,
-         lower(COALESCE(entry->>'email', '')) AS email
+  SELECT lower(entry->>'username') AS username
   FROM jsonb_array_elements(:'members'::jsonb->'operator') AS entry
   WHERE COALESCE(entry->>'username', '') <> ''
 ),
@@ -178,11 +173,10 @@ task_runner_role AS (
 member AS (
   SELECT account.id
   FROM public."user" AS account
-  WHERE EXISTS (
+  WHERE account.external AND EXISTS (
     SELECT 1
     FROM operator
     WHERE operator.username = lower(account.username)
-       OR (operator.email <> '' AND operator.email = lower(account.email))
   )
 )
 UPDATE public.project__user_role AS granted
@@ -202,8 +196,7 @@ RETURNING 'CHANGED user ' || granted.user_id || ' task_runner promoted';
 \set promoted_changes :ROW_COUNT
 
 WITH operator AS (
-  SELECT lower(entry->>'username') AS username,
-         lower(COALESCE(entry->>'email', '')) AS email
+  SELECT lower(entry->>'username') AS username
   FROM jsonb_array_elements(:'members'::jsonb->'operator') AS entry
   WHERE COALESCE(entry->>'username', '') <> ''
 ),
@@ -220,11 +213,10 @@ task_runner_role AS (
 member AS (
   SELECT account.id
   FROM public."user" AS account
-  WHERE EXISTS (
+  WHERE account.external AND EXISTS (
     SELECT 1
     FROM operator
     WHERE operator.username = lower(account.username)
-       OR (operator.email <> '' AND operator.email = lower(account.email))
   )
 )
 DELETE FROM public.project__user_role AS granted
@@ -274,8 +266,7 @@ RETURNING 'CHANGED user ' || granted.user_id || ' deploy membership revoked';
 \set deploy_revoked_changes :ROW_COUNT
 
 WITH member AS (
-  SELECT lower(entry->>'username') AS username,
-         lower(entry->>'email') AS email
+  SELECT lower(entry->>'username') AS username
   FROM jsonb_each(:'members'::jsonb) AS grp
   CROSS JOIN jsonb_array_elements(grp.value) AS entry
 ),
@@ -292,7 +283,6 @@ outsider AS (
       SELECT 1
       FROM member
       WHERE member.username = lower(account.username)
-         OR (member.email <> '' AND member.email = lower(account.email))
     )
 ),
 expired_session AS (

@@ -38,6 +38,7 @@ deploy = [
 dev = [
   "ruff==0.17.8",
   "import-linter",
+  "markdown-it-py",
   "pre-commit",
   "git-maintainer-tools",
   "passledger==0.5.0",

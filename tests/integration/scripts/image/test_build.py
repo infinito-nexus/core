@@ -13,11 +13,12 @@ DOCKER_STUB = Path(__file__).parent / "fixtures" / "build-labels-docker.sh"
 
 
 class TestImageBuildLabels(unittest.TestCase):
-    def run_build(self, *args):
+    def run_build(self, *args, **setting):
         """Run build.sh against a stubbed docker CLI in an empty build context.
 
         Args:
             args: the arguments build.sh receives.
+            setting: further variables of its environment.
 
         Returns:
             Tuple of the exit code and every docker call, one string each.
@@ -41,6 +42,7 @@ class TestImageBuildLabels(unittest.TestCase):
                 "INFINITO_DOCKER_CLI_INSTALL_SCRIPT": "docker-cli.sh",
                 "INFINITO_BUILD_CACHE_MAX_SIZE": "20g",
                 "INFINITO_GPU_COUNT": "0",
+                **setting,
             }
             done = subprocess.run(
                 ["bash", str(SCRIPT), *args],
@@ -76,6 +78,16 @@ class TestImageBuildLabels(unittest.TestCase):
         builds = [call for call in calls if call.startswith("build ")]
         self.assertEqual(len(builds), 1)
         self.assertNotIn("--label", builds[0])
+
+    def test_the_nix_setting_reaches_the_build_as_a_secret_only(self):
+        rc, calls = self.run_build(
+            "--target", "full", NIX_CONFIG="access-tokens = github.com=probe"
+        )
+        self.assertEqual(rc, 0)
+        builds = [call for call in calls if call.startswith("build ")]
+        self.assertEqual(len(builds), 1)
+        self.assertIn("--secret id=nix_config,env=NIX_CONFIG", builds[0])
+        self.assertNotIn("github.com=probe", builds[0])
 
     def test_a_label_without_a_value_is_refused_before_any_docker_call(self):
         rc, calls = self.run_build("--label", "nexus.infinito.prune")

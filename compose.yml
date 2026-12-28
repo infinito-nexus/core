@@ -35,7 +35,6 @@ services:
         INFINITO_VENV_DIR: ${INFINITO_VENV_DIR:?Run 'make dotenv' to generate the .env single source of truth}
         INFINITO_APT_UBUNTU_MIRRORS: ${INFINITO_APT_UBUNTU_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
         INFINITO_APT_UBUNTU_PORTS_MIRRORS: ${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?Run 'make dotenv' to generate the .env single source of truth}
-        NIX_CONFIG: ${NIX_CONFIG}
     image: "${INFINITO_IMAGE}"
     pull_policy: "${INFINITO_PULL_POLICY:?Run 'make dotenv' to generate the .env single source of truth}"
     depends_on:

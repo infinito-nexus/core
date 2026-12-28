@@ -6,6 +6,7 @@ const {
   performKeycloakLoginExpectingDenial,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const {
@@ -68,7 +69,7 @@ async function acceptPasswordReply(page) {
 
 exports.register = function () {
   test("directory login: LAM asks for a user name instead of listing administrator DNs", async ({ page }) => {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await open(page, "login.php", LOGIN_BUTTON);
     await expect(page.locator(LOGIN_USERNAME), "the search login renders a free user name field").toBeEditable({
       timeout: resolveTimeout(READY_MS),
@@ -78,7 +79,7 @@ exports.register = function () {
 
   test("rbac: biber without the LAM administrator role is denied at the oauth2-proxy gate", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${APP}/lam/templates/login.php`);
     await expect
       .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected the oauth2-proxy redirect to Keycloak" })
@@ -88,7 +89,7 @@ exports.register = function () {
 
   test("directory login: an account outside the LAM administrator group cannot sign in", async ({ page }) => {
     skipUnlessServiceDisabled("sso");
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await submitLogin(page, BIBER_USERNAME, BIBER_PASSWORD);
     await expect(page.locator("div.statusError"), "the group filter must refuse a non-member").toBeVisible({
       timeout: resolveTimeout(30_000),
@@ -97,7 +98,7 @@ exports.register = function () {
   });
 
   test("directory login: the LAM administrator group edits other directory entries", async ({ page }) => {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await openBiberEntry(page);
     const previous = await page.locator(DESCRIPTION_FIELD).inputValue();
     const marker = `lam-acl-probe-${Date.now()}`;
@@ -111,7 +112,7 @@ exports.register = function () {
   });
 
   test("directory login: the LAM administrator group sets the password of another account", async ({ page }) => {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await openBiberEntry(page);
     await page.locator(SET_PASSWORD_BUTTON).first().click();
     await expect(page.locator(NEW_PASSWORD), "LAM must open its Set password dialog").toBeEditable({

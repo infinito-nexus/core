@@ -1,0 +1,21 @@
+{% include 'roles/web-app-jellyfin/templates/nginx/password_login.conf.j2' %}
+
+location = /_infinito/jellyfin-elevation {
+  internal;
+  if ($request_method != POST) {
+    return 204;
+  }
+  {{ lookup('proxy_pass', application_id, application_id | entity_name, 'http', tail='/Auth/Providers', local_port=http_port) }}
+  {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
+
+  {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
+
+  {% include 'roles/sys-svc-proxy/templates/headers/forwarded_base.conf.j2' %}
+
+  proxy_pass_request_body off;
+  proxy_set_header Content-Length "";
+}
+
+{% with sso_proxy_enabled = false, proxy_lua_enabled = false, location = '~* ^/((emby|mediabrowser)/)*Users(/[^/]*[0-9][^/]*)?/*$', webserver_location_extra_configuration = 'auth_request /_infinito/jellyfin-elevation;' %}
+{% include 'roles/sys-svc-proxy/templates/location/html.conf.j2' %}
+{% endwith %}

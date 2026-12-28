@@ -44,7 +44,7 @@ A `# variant-pin:` comment on the line above a service entry forces the partner 
       shared: true
 ```
 
-The token follows the `role#variant` form used by the priority slots. `#reciprocal` resolves to the partner's variant that switches this role back on, so neither side tracks the other's index:
+The token follows the `role#variant` form used by the priority slots. `#reciprocal` resolves to the partner's variant that switches this role back on, so neither side tracks the other's index. It needs exactly one such variant; where the partner has several, name the index of one of them:
 
 ```yaml
     # variant-pin: web-app-nextcloud#reciprocal

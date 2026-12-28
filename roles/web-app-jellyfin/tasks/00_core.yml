@@ -10,7 +10,7 @@
           JELLYFIN_API: "{{ JELLYFIN_API }}"
           JELLYFIN_ADMIN_USERNAME: "{{ JELLYFIN_ADMIN_USERNAME }}"
           JELLYFIN_SSO_ENABLED: "{{ JELLYFIN_SSO_ENABLED | string | lower }}"
-          JELLYFIN_LDAP_ENABLED: "{{ JELLYFIN_LDAP_ENABLED | string | lower }}"
+          JELLYFIN_LDAP_PLUGIN_ENABLED: "{{ JELLYFIN_LDAP_PLUGIN_ENABLED | string | lower }}"
           JELLYFIN_LOGIN_SSO_ENABLED: "{{ JELLYFIN_LOGIN_SSO | string | lower }}"
           JELLYFIN_LOGIN_FORM_ENABLED: "{{ (JELLYFIN_LOGIN_NATIVE | bool or JELLYFIN_LOGIN_LDAP | bool) | string | lower }}"
         jellyfin_auth_env_ldap:
@@ -37,11 +37,11 @@
           JELLYFIN_OIDC_ADMIN_ROLE: "{{ JELLYFIN_OIDC_ADMIN_ROLE }}"
         jellyfin_auth_env: >-
           {{ jellyfin_auth_env_base
-             | combine(jellyfin_auth_env_ldap if JELLYFIN_LDAP_ENABLED | bool else {})
+             | combine(jellyfin_auth_env_ldap if JELLYFIN_LDAP_PLUGIN_ENABLED | bool else {})
              | combine(jellyfin_auth_env_sso if JELLYFIN_SSO_ENABLED | bool else {}) }}
         jellyfin_auth_stdin: |-
           {{ JELLYFIN_ADMIN_PASSWORD }}
-          {{ JELLYFIN_LDAP_BIND_PASSWORD if JELLYFIN_LDAP_ENABLED | bool else '' }}
+          {{ JELLYFIN_LDAP_BIND_PASSWORD if JELLYFIN_LDAP_PLUGIN_ENABLED | bool else '' }}
           {{ JELLYFIN_OIDC_CLIENT_SECRET if JELLYFIN_SSO_ENABLED | bool else '' }}
       ansible.builtin.include_tasks: 00_core/auth.yml
 

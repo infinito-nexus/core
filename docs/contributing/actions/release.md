@@ -47,12 +47,14 @@ A higher count is fine for short bursts of releases, but the active changelog SH
 
 ## CI on Tag Push 🤖
 
-A `v*` tag push fans out into two CI workflows:
+Two CI workflows publish the images of a `v*` tag:
 
 | Workflow | Purpose |
 |---|---|
-| [call-release-version.yml](../../../.github/workflows/call-release-version.yml) | Backfills CI images for the version tag if missing, retags them to release tags, and publishes the version-specific image set. |
-| [cron-release-highest.yml](../../../.github/workflows/cron-release-highest.yml) | Decides whether the new version is the highest published version and, if so, advances the `latest` floating tag. |
+| [call-release-version.yml](../../../.github/workflows/call-release-version.yml) | Runs after the green pipeline of the release push: backfills CI images for the version tag if missing, retags them to release tags, publishes the version-specific image set, and advances the `latest` floating tag when the version is the highest one. |
+| [cron-release-highest.yml](../../../.github/workflows/cron-release-highest.yml) | Runs every night: starts the first workflow for the highest tag whose images are missing, but only when the whole pipeline of the tagged commit was green. |
+
+Both leave out a tag that stands in the repository variable `WITHDRAWN_RELEASE_TAGS`, see [configuration.md](../tools/github/actions/configuration.md).
 
 Both run from the trusted workflow ref and check out the version tag for the actual build payload, so the release artefacts match the tagged commit byte-for-byte.
 

@@ -19,6 +19,7 @@
 #   DB_USER         database user     (postgres)
 #   DB_NAME         database name     (postgres)
 #   DB_PASSWORD_B64 base64 password   (avoids shell-quoting issues)
+#   DB_OS_USER, PROVISION_SQL_B64     read by provision_guard.sh (variant 1)
 #   RETRIES         attempts          (default 20)
 #   SLEEP_SECONDS   wait between      (default 15)
 
@@ -169,7 +170,8 @@ attempt=1
 while [ "${attempt}" -le "${RETRIES}" ]; do
 	if run_auth; then
 		echo "[OK]   postgres credential auth ${mode} succeeded (SELECT 1)"
-		exit 0
+		[ "${TOR_ENABLED}" = "true" ] || bash "$(dirname -- "${BASH_SOURCE[0]}")/provision_guard.sh"
+		exit
 	fi
 	attempt=$((attempt + 1))
 	[ "${attempt}" -le "${RETRIES}" ] && sleep "${SLEEP_SECONDS}"

@@ -238,7 +238,6 @@ portfolio_menu_categories:
           - storage
           - object-storage
           - s3
-          - minio
           - datasets
       Development:
         description: "Development and CI/CD tools"

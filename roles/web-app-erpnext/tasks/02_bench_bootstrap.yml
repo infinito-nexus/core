@@ -135,6 +135,15 @@
   register: erpnext_api_bot_apply
   changed_when: false
 
+- name: "📣 Report a scheduler that is off"
+  ansible.builtin.debug:
+    msg: >-
+      The scheduler of {{ ERPNEXT_SITE_NAME }} is off, so no subscription writes an invoice, no queued mail leaves
+      and no log is cleaned up. Switching it on works off everything that is overdue at once.
+      README.md of {{ application_id }} says what to look at first; then run
+      `bench --site {{ ERPNEXT_SITE_NAME }} enable-scheduler` inside the backend container.
+  when: "'scheduler: off' in erpnext_api_bot_apply.stdout_lines"
+
 - name: "📜 align server_script_enabled with services.erpnext.server_scripts"
   ansible.builtin.shell:
     cmd: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node

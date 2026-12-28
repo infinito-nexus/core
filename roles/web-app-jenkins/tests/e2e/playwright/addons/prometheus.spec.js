@@ -19,21 +19,28 @@ test("addon prometheus: the metrics plugin is active and its endpoint is not pub
   ).toBeTruthy();
   expect(plugin.active, "the prometheus plugin must be active, not merely downloaded").toBe(true);
 
-  const anonymous = await playwright.request.newContext({ ignoreHTTPSErrors: true });
-  const metrics = await anonymous.get(`${baseUrl}/prometheus`, {
-    timeout: resolveTimeout(60_000),
-  });
-  const body = await metrics.text();
-  await anonymous.dispose();
+  for (const path of ["/prometheus/", "/manage/prometheus/"]) {
+    const refused = await page.request.get(`${baseUrl}${path}`, { timeout: resolveTimeout(60_000) });
+    expect(refused.status(), `the proxy must refuse ${path} to signed-in users as well`).toBe(403);
+  }
 
-  expect(
-    metrics.status(),
-    `an anonymous visitor must not read the scrape endpoint on the public vhost; web-app-prometheus ` +
-      `reaches it on the internal container port instead (see templates/prometheus.yml.j2). Got ` +
-      `${metrics.status()} with ${body.length} bytes`,
-  ).toBeGreaterThanOrEqual(400);
-  expect(
-    body,
-    "an anonymous refusal must not leak the metrics it refuses",
-  ).not.toMatch(/^#\s*HELP/m);
+  const anonymous = await playwright.request.newContext({ ignoreHTTPSErrors: true });
+  for (const path of ["/prometheus", "/prometheus/", "/prometheus;x=1", "/;x=1/prometheus/"]) {
+    const metrics = await anonymous.get(`${baseUrl}${path}`, {
+      timeout: resolveTimeout(60_000),
+    });
+    const body = await metrics.text();
+
+    expect(
+      metrics.status(),
+      `an anonymous visitor must not read the scrape endpoint at ${path} on the public vhost; ` +
+        `web-app-prometheus reaches it on the internal container port instead (see ` +
+        `templates/prometheus.yml.j2). Got ${metrics.status()} with ${body.length} bytes`,
+    ).toBeGreaterThanOrEqual(400);
+    expect(
+      body,
+      `an anonymous refusal at ${path} must not leak the metrics it refuses`,
+    ).not.toMatch(/^#\s*HELP/m);
+  }
+  await anonymous.dispose();
 });

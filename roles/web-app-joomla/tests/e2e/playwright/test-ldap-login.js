@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { decodeDotenvQuotedValue, normalizeBaseUrl, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { signInToSite, signOutOfAdministrator, signOutOfSite } = require("./joomla-session");
 
 const joomlaBaseUrl = normalizeBaseUrl(process.env.JOOMLA_BASE_URL);
@@ -17,7 +18,7 @@ test("administrator: Joomla core LDAP plugin authenticates at /administrator (LD
   expect(joomlaBaseUrl, "JOOMLA_BASE_URL must be set in the Playwright env file").toBeTruthy();
   expect(adminUsername, "ADMIN_USERNAME must be set in the Playwright env file").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set in the Playwright env file").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   skipUnlessServiceEnabled("ldap");
   skipUnlessServiceDisabled("sso");
   const expectedJoomlaBaseUrl = joomlaBaseUrl.replace(/\/$/, "");
@@ -62,7 +63,7 @@ test("biber: signs in through the core LDAP plugin with the directory uid and ma
   expect(biberUsername, "BIBER_USERNAME must be set in the Playwright env file").toBeTruthy();
   expect(biberPassword, "BIBER_PASSWORD must be set in the Playwright env file").toBeTruthy();
   expect(biberEmail, "BIBER_EMAIL must be set in the Playwright env file").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await signInToSite(page, joomlaBaseUrl, biberUsername, biberPassword);
   await gotoOnion(page, `${joomlaBaseUrl}/index.php?option=com_users&view=profile&layout=edit`);
