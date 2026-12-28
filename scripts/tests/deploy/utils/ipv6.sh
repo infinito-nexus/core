@@ -9,21 +9,28 @@ ipv4_subnets() {
 
 # Param: $1 container whose inner docker holds the stacks: the infinito container, or a Swarm node
 # Prints: "<container> <table> <line>" per line of /proc/<pid>/net/{tcp,tcp6,udp,udp6} of every running container with an IPv6 address that does not run with net.ipv6.conf.all.disable_ipv6=1, since Docker still reports an address it never configured there
-# Prints on stderr: "[ipv6-off] <container> holds <count> IPv6 addresses" per container that runs with it, counted in /proc/<pid>/net/if_inet6
+# Prints on stderr: "[ipv6-off] <container> holds <count> IPv6 addresses" per container that runs with it, counted in /proc/<pid>/net/if_inet6 without the loopback
+# Returns: 1 when such a container holds one
 ipv6_listeners() {
 	docker exec "${1:?ipv6_listeners needs the container}" sh -c '
 		docker ps --quiet |
 			xargs -r docker inspect --format "{{.Name}} {{.State.Pid}} ipv6_off={{index .HostConfig.Sysctls \"net.ipv6.conf.all.disable_ipv6\"}} {{range .NetworkSettings.Networks}}{{.GlobalIPv6Address}}{{end}}" |
-			while read -r name pid ipv6_off ip6; do
-				if [ "${ipv6_off}" = "ipv6_off=1" ]; then
-					echo "[ipv6-off] ${name#/} holds $(wc -l <"/proc/${pid}/net/if_inet6") IPv6 addresses" >&2
-					continue
-				fi
-				case "${ip6}" in *:*) ;; *) continue ;; esac
-				for table in tcp tcp6 udp udp6; do
-					sed "s|^|${name#/} ${table} |" "/proc/${pid}/net/${table}"
+			{
+				leaked=0
+				while read -r name pid ipv6_off ip6; do
+					if [ "${ipv6_off}" = "ipv6_off=1" ]; then
+						count="$(grep -vc " lo$" "/proc/${pid}/net/if_inet6")"
+						echo "[ipv6-off] ${name#/} holds ${count} IPv6 addresses" >&2
+						case "${count}" in "" | 0) ;; *) leaked=1 ;; esac
+						continue
+					fi
+					case "${ip6}" in *:*) ;; *) continue ;; esac
+					for table in tcp tcp6 udp udp6; do
+						sed "s|^|${name#/} ${table} |" "/proc/${pid}/net/${table}"
+					done
 				done
-			done'
+				exit "${leaked}"
+			}'
 }
 
 # Param: $1 container whose inner docker holds the stacks: the infinito container, or a Swarm node
