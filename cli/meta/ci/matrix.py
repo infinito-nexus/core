@@ -253,8 +253,8 @@ def chunks_of(
     Chunk 0 holds the head of the ranking unless *offset* moves it; the order
     *inside* a chunk is then sorted
     (:func:`utils.github.variant.axes.sort_key`), so the job list reads by role
-    rather than by rank. A swarm row that runs as two jobs is planned with
-    both or, where the cut falls between them, with neither
+    rather than by rank. A swarm row that runs as several jobs is planned
+    with all of them or, where the cut falls between them, with none
     (:func:`utils.github.variant.parts.without_lone_parts`).
 
     Args:

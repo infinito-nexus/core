@@ -9,10 +9,12 @@ import time
 import unittest
 from pathlib import Path
 
-from utils.cache.yaml import dump_yaml
+from utils.cache.yaml import dump_yaml, load_yaml_any
 
 from . import PROJECT_ROOT
 
+GENERAL = PROJECT_ROOT / "group_vars" / "all" / "00_general.yml"
+SWITCH = "DEPLOY_RUNS_DETACHED_SERVICES"
 SCAN = "scan.test.service"
 PLAIN = "plain.test.service"
 NEXT_STEP = "next step"
@@ -148,6 +150,7 @@ class _Sandbox:
                             "DEBUG": True,
                             "IS_COMPOSE_MODE": True,
                             "IS_SWARM_MODE": False,
+                            SWITCH: load_yaml_any(str(GENERAL))[SWITCH],
                             "system_service_run_list": [SCAN, PLAIN],
                             "system_service_run_once_list": [SCAN],
                             "system_service_run_detached_list": detached,
@@ -213,6 +216,28 @@ class TestADetachedUnit(unittest.TestCase):
         self.assertLess(markers.index(NEXT_STEP), markers.index(f"done {SCAN}"))
         self.assertLess(markers.index(f"done {SCAN}"), markers.index(AWAITED))
         self.assertEqual(markers.count(f"start {SCAN}"), 1)
+
+    def test_a_deploy_whose_scan_another_job_runs_starts_and_awaits_only_the_rest(self):
+        markers, result = self.box.play([SCAN], SCAN, SINGLE, {SWITCH: False}, {})
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn(f"probe {SCAN}", markers)
+        self.assertNotIn(f"start {SCAN}", markers)
+        self.assertIn(f"done {PLAIN}", markers)
+        self.assertIn(AWAITED, markers)
+
+    def test_the_units_start_in_the_order_the_roles_queued_them(self):
+        plain = [f"unit-{index}.test.service" for index in (5, 2, 7, 0, 6, 3, 1, 4)]
+        queued = [*plain[:4], SCAN, *plain[4:]]
+        markers, result = self.box.play(
+            [SCAN], "", SINGLE, {"system_service_run_list": queued}, {}
+        )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(
+            [line for line in markers if line.startswith("start ")],
+            [f"start {unit}" for unit in queued],
+        )
 
     def test_a_failing_scan_fails_the_play_at_the_await(self):
         markers, result = self.box.play([SCAN], SCAN, SINGLE, {}, {})

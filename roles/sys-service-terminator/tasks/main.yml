@@ -1,7 +1,12 @@
 ---
 - name: "📐 Normalize final run list"
   ansible.builtin.set_fact:
-    system_service_run_list: "{{ (system_service_run_list | default([])) | unique }}"
+    system_service_run_list: >-
+      {{
+        (system_service_run_list | default([])) | unique
+        | reject('in', [] if DEPLOY_RUNS_DETACHED_SERVICES | bool else system_service_run_detached_list | default([]))
+        | list
+      }}
 
 - name: "👁️ Show final run list (debug)"
   ansible.builtin.debug:

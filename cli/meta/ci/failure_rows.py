@@ -5,7 +5,7 @@ from itertools import product
 from typing import NamedTuple
 
 from utils.github.variant import axes
-from utils.github.variant.parts import PARTS, WHOLE
+from utils.github.variant.parts import ALL_PARTS, WHOLE
 from utils.networks.reachability import CLEARNET
 from utils.roles.display import display_names
 
@@ -158,7 +158,7 @@ def read_row(role: str, line: str) -> Failure:
     """
     found = _ROW.fullmatch(line)
     for vpn, migration, part in (
-        product((False, True), (False, True), (*WHOLE, *PARTS)) if found else ()
+        product((False, True), (False, True), (*WHOLE, *ALL_PARTS)) if found else ()
     ):
         failure = Failure(
             found["mode"],

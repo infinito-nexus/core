@@ -23,6 +23,7 @@ COMPAT_CHECKOUT_FIXUPS=(
 	baseline-collections-from-git
 	baseline-instagram-bridge
 	baseline-matomo-alone
+	baseline-weblate-apart
 )
 
 COMPAT_DOWN_DIR="cli/administration/deploy/development"
@@ -88,6 +89,8 @@ COMPAT_BRIDGE_PIN="roles/web-app-matrix/meta/addons/mautrix-meta.yml"
 COMPAT_MATOMO_SERVICES="roles/web-app-matomo/meta/services.yml"
 COMPAT_MATOMO_LOCK="roles/web-app-matomo/files/shell/first_start.sh"
 COMPAT_MATOMO_NAME="  name: matomo"
+
+COMPAT_TRANSLATE_VARIANTS="roles/web-svc-translate/meta/variants.yml"
 
 COMPAT_TEST_GATES=(
 	"tasks/stages/02_server.yml:test-e2e-playwright"
@@ -319,6 +322,21 @@ compat_baseline_matomo_alone() {
 		{ print }
 		$0 == anchor { print "  replicas: 1"; done++ }
 		END { exit done == 1 ? 0 : 1 }
+	'
+}
+
+# Param: $1 - baseline checkout root
+compat_baseline_weblate_apart() {
+	local file="${1%/}/${COMPAT_TRANSLATE_VARIANTS}"
+	if [[ ! -f "${file}" ]]; then
+		echo "[compat] baseline-weblate-apart: ${COMPAT_TRANSLATE_VARIANTS} is gone" >&2
+		return 0
+	fi
+	_compat_rewrite "${file}" "cannot read ${file}" '
+		/^- / { variant++ }
+		/^    [^ ]/ { inside = variant == 1 && $1 == "weblate:" }
+		inside && ($1 == "enabled:" || $1 == "shared:") { sub(/true$/, "false") }
+		{ print }
 	'
 }
 
