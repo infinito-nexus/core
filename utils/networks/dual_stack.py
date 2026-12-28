@@ -16,13 +16,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from utils.cache.yaml import dump_yaml_str, load_yaml_str
 from utils.networks.attachments import _coerce_bool
 from utils.networks.audit import IPV6_KEY, STATE_VERIFIED
 from utils.networks.plan import role_ipv6_network
-from utils.networks.sysctl import IPV6_OFF_SYSCTL
+from utils.networks.sysctl import ENDPOINT_IPV6_OFF, IPV6_OFF_SYSCTL
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable
 
 STATE_PATH = f"networks.{IPV6_KEY}.state"
 INDEX_PATH = "networks.local.index"
@@ -76,43 +77,20 @@ def role_subnet6(
     return role_ipv6_network(ula_prefix, index)
 
 
-def ipv6_off(
+def with_ipv6_off(
+    lines: list[str],
     application_id: str,
-    joined: Iterable[str],
-    *,
-    subnet6_of: Callable[[str], str],
-    lookup_config: Callable[[str, str, Any], Any],
-) -> bool:
-    """Whether a container must run with ``IPV6_OFF_SYSCTL`` set.
-
-    Args:
-        application_id: the role the container belongs to.
-        joined: the roles whose networks the container joins.
-        subnet6_of: what :func:`role_subnet6` returns for a role, in the
-            container's deployment mode.
-        lookup_config: config value accessor.
-
-    Returns:
-        True when the role is not ``verified`` and a joined network is
-        dual-stack.
-    """
-    if _verified(application_id, lookup_config):
-        return False
-    return any(subnet6_of(role) for role in joined)
-
-
-def ipv6_off_lines(
-    application_id: str,
-    joined: list[str],
+    joined: dict[str, str],
     deployment_mode: str,
     subnet6_of: Callable[[str, str], str] | None,
     lookup_config: Callable[[str, str, Any], Any],
     ipv6: bool,
-) -> list[str]:
+) -> str:
     """
     Args:
+        lines: the service's ``networks:`` block.
         application_id: the role whose service is rendered.
-        joined: the roles whose networks the service joins.
+        joined: the networks the service joins, each with its role.
         deployment_mode: compose or swarm.
         subnet6_of: what :func:`role_subnet6` returns for a role and a
             deployment mode, or None.
@@ -121,19 +99,25 @@ def ipv6_off_lines(
             in a ``verified`` role.
 
     Returns:
-        The ``sysctls:`` block that keeps the service's IPv6 off where
-        :func:`ipv6_off` or ``ipv6`` asks for it, else none.
+        The block, starting with a newline. Where the service joins a
+        dual-stack network and its role is not ``verified`` or ``ipv6`` is
+        False, ``IPV6_OFF_SYSCTL`` precedes it, and each dual-stack network
+        carries ``ENDPOINT_IPV6_OFF``: gVisor ignores the container's sysctl,
+        while Docker applies the endpoint's itself.
     """
-    if subnet6_of is None:
-        return []
-
-    def subnet6(role: str) -> str:
-        return subnet6_of(role, deployment_mode)
-
-    if ipv6:
-        off = ipv6_off(
-            application_id, joined, subnet6_of=subnet6, lookup_config=lookup_config
-        )
-    else:
-        off = any(subnet6(role) for role in joined)
-    return ["sysctls:", f'  {IPV6_OFF_SYSCTL}: "1"'] if off else []
+    rendered = "\n" + "\n".join(lines)
+    if subnet6_of is None or (ipv6 and _verified(application_id, lookup_config)):
+        return rendered
+    dual_stack = [
+        network for network, role in joined.items() if subnet6_of(role, deployment_mode)
+    ]
+    if not dual_stack:
+        return rendered
+    block = load_yaml_str(rendered)
+    for network in dual_stack:
+        block["networks"][network] = {
+            **(block["networks"][network] or {}),
+            "driver_opts": dict(ENDPOINT_IPV6_OFF),
+        }
+    off = {"sysctls": {IPV6_OFF_SYSCTL: "1"}, **block}
+    return "\n" + dump_yaml_str(off).rstrip("\n")
