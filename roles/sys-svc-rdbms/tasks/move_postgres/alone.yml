@@ -1,0 +1,35 @@
+---
+- name: "🔍 For '{{ _database_consumer_id }}': List the containers on its data"
+  ansible.builtin.command:
+    argv:
+      - container
+      - ps
+      - --filter
+      - "volume={{ _dedicated_database.volume }}"
+      - --filter
+      - "volume={{ _dedicated_data.path }}"
+      - --format
+      - "{{ '{{' }} .Names {{ '}}' }}"
+  register: _move_users
+  changed_when: false
+  loop: "{{ _move.hosts }}"
+  loop_control:
+    loop_var: _move_host
+  delegate_to: "{{ _move_host }}"
+
+- name: "🛑 For '{{ _database_consumer_id }}': Stop beside another server on its data"
+  ansible.builtin.fail:
+    msg: >-
+      {{ _move_strangers | join(', ') }} on {{ _move_user._move_host }} uses the data of {{ _database_consumer_id }} beside its own
+      server. Two servers on one cluster destroy it, so this deploy starts none and leaves the data as it is. Stop that
+      container, then deploy again.
+  when: _move_strangers | length > 0
+  loop: "{{ _move_users.results }}"
+  loop_control:
+    loop_var: _move_user
+    label: "{{ _move_user._move_host }}"
+  vars:
+    _move_own: >-
+      {{ '^(' ~ ((_move.helpers + [_move.container]) | map('regex_escape') | join('|')) ~ ')$'
+         ~ '|^' ~ (_dedicated_database.service | regex_escape) ~ '[.]' }}
+    _move_strangers: "{{ _move_user.stdout_lines | reject('search', _move_own) | list }}"

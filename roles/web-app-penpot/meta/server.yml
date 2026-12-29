@@ -7,3 +7,4 @@ status_codes:
 vhosts:
   default:
     client_max_body_size: "100m"
+    extra_template: nginx/email_change_refusal.conf.j2

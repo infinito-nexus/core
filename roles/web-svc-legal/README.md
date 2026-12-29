@@ -32,7 +32,13 @@ A role with `native_entry.route: setting` writes the links of the filter `legal_
 
 ## Legal links on every site
 
-The role pulls in [web-svc-menu](../web-svc-menu/README.md), so wherever the legal pages are deployed the platform bar is too. The deploy fails and names every deployed `web-app-` or `web-svc-` site that shows the legal links neither through the platform bar (`services.menu.enabled`) nor through a native entry (`native_entry.route` other than `none`), as the lookup `legal_unlinked` lists them.
+The role deploys [web-svc-menu](../web-svc-menu/README.md), but a site loads the platform bar only on a host the inventory puts into the group `web-svc-menu`. An inventory with the group `web-svc-legal` therefore needs that group too, unless every site of the host has a native entry. The deploy fails and names every deployed `web-app-` or `web-svc-` site that shows the legal links neither through the platform bar (`services.menu.enabled`) nor through a native entry (`native_entry.route` other than `none`), as the lookup `legal_unlinked` lists them.
+
+`infinito administration inventory validate` reports the same sites, the keys of `service_provider.legal.providers` the inventory leaves out, and every provider or processor that breaks the rules of [Instance values](#instance-values).
+It reads the inventory only, so it does not see a value you give the deploy with `-e`.
+A deploy runs it before it touches the server and stops there, unless you give it `--validate false`.
+With `--limit`, the legal pages of the other hosts do not count.
+A deploy of single applications with `--id` that does not run this role only prints a warning, so you can repair an application before you complete the inventory.
 
 ## End-to-end checks
 

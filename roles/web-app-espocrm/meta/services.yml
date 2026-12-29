@@ -42,6 +42,7 @@ espocrm:
   version: "10.1.9"
   custom: true
   name: espocrm
+  former_administrator: administrator
   min_storage: 470MB
   cpus: 1.5
   mem_reservation: 1.2g

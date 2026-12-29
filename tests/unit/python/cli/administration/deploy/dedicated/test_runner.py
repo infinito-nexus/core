@@ -149,6 +149,8 @@ class TestRunAnsiblePlaybook(unittest.TestCase):
             self.assertEqual(
                 call_cmd[call_cmd.index("--inventory-file") + 1], inventory_path
             )
+            self.assertEqual(call_cmd[call_cmd.index("--limit") + 1], limit)
+            self.assertEqual(call_cmd[call_cmd.index("--id") + 1 :], allowed_apps)
 
         self.assertGreaterEqual(len(calls), 1)
         last_cmd, last_kw = calls[-1]

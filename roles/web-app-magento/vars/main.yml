@@ -14,6 +14,7 @@ MAGENTO_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 
 MAGENTO_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 MAGENTO_ADMIN_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
+MAGENTO_FORMER_ADMIN_USERNAME: "{{ lookup('config', application_id, 'services.magento.former_administrator') }}"
 
 MAGENTO_PHP_HOST: "php"
 MAGENTO_PHP_PORT: "{{ lookup('config', application_id, 'services.php.ports.internal.fpm') }}"

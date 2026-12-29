@@ -1,7 +1,8 @@
 """Build the CI deploy matrix of one sweep, chunk by chunk.
 
 Usage:
-  python -m cli.meta.ci.matrix (--index N | --priority-chunks | --beside FIRST)
+  python -m cli.meta.ci.matrix (--index N | --priority-chunks
+      | --beside FIRST --queue-rows false)
       [--sweep S] [--modes auto]
       [--whitelist "..."] [--named "..."] [--priority "..."] [--lifecycles "..."]
       [--network auto] [--distros "..."] [--filesystem "..."] [--architectures "..."]
@@ -32,7 +33,8 @@ instead.
 
 ``--beside FIRST`` prints the batches from FIRST on that start together with
 batch 0 (:mod:`cli.meta.ci.beside`), ``[]`` when the runner slots do not hold
-the whole sweep and the run's other jobs at once.
+the whole sweep and the run's other jobs at once. ``--queue-rows true`` lets rows
+wait for a runner as long as the last one starts inside the queue window.
 """
 
 from __future__ import annotations
@@ -305,11 +307,15 @@ def priority_chunks(entries: list[dict[str, str]]) -> int:
     )
 
 
-def batches_beside(entries: list[dict[str, str]], first: int) -> list[dict[str, str]]:
+def batches_beside(
+    entries: list[dict[str, str]], first: int, *, queue_rows: bool
+) -> list[dict[str, str]]:
     """
     Args:
         entries: the sweep's entries, axes assigned (:func:`assigned`).
         first: lowest batch index the run deploys.
+        queue_rows: whether rows may wait for a runner, up to the waves the
+            queue window affords (:func:`cli.meta.ci.slots.waves`).
 
     Returns:
         The batches that start together with batch 0
@@ -320,7 +326,7 @@ def batches_beside(entries: list[dict[str, str]], first: int) -> list[dict[str, 
     plan = chunks_of(entries, budget=max(slots.deploy_rows(), 0))
     return beside.batches(
         sum(len(chunk) for chunk in plan),
-        places=slots.parallel_rows(),
+        places=slots.parallel_rows() * (slots.waves() if queue_rows else 1),
         blocks=slots.chunk_blocks(),
         first=first,
         starred=priority_chunks(entries),
@@ -361,7 +367,7 @@ def build_sweep(
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Build the CI deploy matrix of one sweep chunk."
     )
@@ -369,6 +375,7 @@ def main(argv: list[str] | None = None) -> int:
     target.add_argument("--index", type=int)
     target.add_argument("--priority-chunks", action="store_true")
     target.add_argument("--beside", type=int, metavar="FIRST")
+    parser.add_argument("--queue-rows", choices=("true", "false"))
     parser.add_argument("--sweep", type=int, default=None)
     parser.add_argument("--modes", default=query.ALL_MODES)
     parser.add_argument("--whitelist", default="")
@@ -391,7 +398,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--architectures", default="")
     parser.add_argument("--offset", default=None)
     args = parser.parse_args(argv)
+    if args.beside is not None and args.queue_rows is None:
+        parser.error("--beside needs --queue-rows true or false")
+    return args
 
+
+def main(argv: list[str] | None = None) -> int:
+    args = _arguments(argv)
     codec = display_names()
     if args.lifecycles.strip():
         os.environ["INFINITO_LIFECYCLES"] = args.lifecycles
@@ -400,43 +413,33 @@ def main(argv: list[str] | None = None) -> int:
     priority = codec.decode_list(args.priority)
     if stages.manual_run():
         stages.refuse(f"{priority} {args.named}", args.lifecycles)
-    sweep = axes.resolve_sweep() if args.sweep is None else args.sweep
-    network_input = network.resolve_network_input(args.network)
-    vpn_mode = vpn.resolve_vpn_mode(args.vpn)
-    migration_mode = migration.resolve_migration_mode(args.migration)
-    distros = pools.resolve_distros(args.distros)
-    filesystems = pools.resolve_filesystems(args.filesystem)
-    architectures = pools.resolve_architectures(args.architectures)
+    chosen = {
+        "sweep": axes.resolve_sweep() if args.sweep is None else args.sweep,
+        "network_input": network.resolve_network_input(args.network),
+        "vpn_mode": vpn.resolve_vpn_mode(args.vpn),
+        "migration_mode": migration.resolve_migration_mode(args.migration),
+        "distros": pools.resolve_distros(args.distros),
+        "filesystems": pools.resolve_filesystems(args.filesystem),
+        "architectures": pools.resolve_architectures(args.architectures),
+    }
     if args.priority_chunks:
-        leading = assigned(
-            priority_candidates(
-                modes=modes, priority=priority, lifecycles=args.lifecycles
-            ),
-            sweep=sweep,
-            network_input=network_input,
-            vpn_mode=vpn_mode,
-            distros=distros,
-            filesystems=filesystems,
-            architectures=architectures,
-            migration_mode=migration_mode,
+        candidates = priority_candidates(
+            modes=modes, priority=priority, lifecycles=args.lifecycles
         )
-        print(priority_chunks(leading))
+        print(priority_chunks(assigned(candidates, **chosen)))
         return 0
     run = {
         "modes": modes,
         "whitelist": codec.decode_list(args.whitelist),
         "priority": priority,
         "lifecycles": args.lifecycles,
-        "sweep": sweep,
-        "network_input": network_input,
-        "vpn_mode": vpn_mode,
-        "distros": distros,
-        "filesystems": filesystems,
-        "architectures": architectures,
-        "migration_mode": migration_mode,
+        **chosen,
     }
     if args.beside is not None:
-        print(json.dumps(batches_beside(entries_of(**run), args.beside)))
+        named = batches_beside(
+            entries_of(**run), args.beside, queue_rows=args.queue_rows == "true"
+        )
+        print(json.dumps(named))
         return 0
     plan = build_sweep(**run, offset=resolve_offset(args.offset))
     chunk = plan[args.index] if 0 <= args.index < len(plan) else []

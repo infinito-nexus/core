@@ -1,8 +1,9 @@
 """Inventory overrides of the upgrade pass of a migration row.
 
 The CI stack is thrown away after the row, so every backup an upgrade asks
-the operator to confirm is confirmed here; the guards themselves stay intact
-for every other deploy.
+the operator to confirm is confirmed here, and every application that runs its
+own PostgreSQL moves to the pinned major; the guards themselves stay intact for
+every other deploy.
 """
 
 from __future__ import annotations
@@ -21,13 +22,11 @@ POSTGRES = "svc-db-postgres"
 def upgrade_applications() -> dict[str, Any]:
     """Returns:
     the ``applications`` overrides that confirm the backup of every upgrade
-    guard pass 2 of a migration row runs into.
+    guard pass 2 of a migration row runs into, and that let the own database of
+    an application change its major.
     """
-    return {
-        POSTGRES: {
-            "services": {entity_name(POSTGRES): {"upgrade": {"backup_confirmed": True}}}
-        }
-    }
+    upgrade = {"backup_confirmed": True, "move_major": True}
+    return {POSTGRES: {"services": {entity_name(POSTGRES): {"upgrade": upgrade}}}}
 
 
 def with_upgrade(payload: dict[str, Any]) -> dict[str, Any]:
