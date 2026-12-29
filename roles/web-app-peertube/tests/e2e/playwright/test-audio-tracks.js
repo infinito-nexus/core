@@ -15,7 +15,7 @@ const AUDIO_TRACK_STATE_PUBLISHED = 1;
 const VIDEO_BEING_TRANSCODED = 409;
 const LANGUAGE = "de";
 const SOURCE = "short.mp4";
-const ANSWER = { fork: 401, upstream: 404 };
+const ANSWER = { fork: 401, upstream: 400 };
 
 function trackPath(base, video, language) {
   return `${base}/api/v1/videos/${video}/audio-tracks/${language}`;
