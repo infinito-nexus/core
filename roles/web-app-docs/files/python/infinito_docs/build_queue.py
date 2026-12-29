@@ -275,12 +275,19 @@ class Queue:
             with self._lock:
                 self._in_flight.discard(marker)
 
+    def _forget_failures(self):
+        """Drop every failed state, so a new builder tries those builds once more."""
+        for path in self.states.glob("*.json"):
+            if self._failed_at(path.stem):
+                path.unlink(missing_ok=True)
+
     def run_builder(self, interval, parallel=1):
         """Serve the queue until the process ends.
 
         Only the lock holder writes the scratch, so what a killed holder left
         there, a build or a pruned tag halfway deleted, would stay forever
-        unless the next holder clears it before its first build.
+        unless the next holder clears it before its first build. It forgets
+        the failed builds too: they can stem from the holder that was replaced.
 
         Args:
             interval: seconds between fetches of the mirror.
@@ -291,6 +298,7 @@ class Queue:
         while not self.acquire_builder():
             time.sleep(POLL_SECONDS)
         shutil.rmtree(self.scratch, ignore_errors=True)
+        self._forget_failures()
         next_fetch = 0.0
         slots = max(1, int(parallel))
         with ThreadPoolExecutor(max_workers=slots) as pool:
