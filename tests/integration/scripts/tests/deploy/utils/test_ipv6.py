@@ -92,6 +92,24 @@ class Ipv6AbsentTests(_FakeDockerTestCase):
         self.assertIn("manager-1 still hold an IPv6 address", result.stderr)
 
 
+class Ipv6InnerDockerdTests(_FakeDockerTestCase):
+    def _inner_dockerd(self) -> int:
+        return subprocess.run(
+            ["/bin/bash", "-c", f'. "{HELPER}"; ipv6_inner_dockerd manager-1'],
+            env={**self.env, "PATH": str(self.root / "bin")},
+            check=False,
+        ).returncode
+
+    def test_an_installed_dockerd_counts_even_when_it_is_down(self):
+        (self.root / "bin" / "sh").symlink_to("/bin/sh")
+        self._tool("dockerd", "exit 1")
+        self.assertEqual(self._inner_dockerd(), 0)
+
+    def test_a_host_without_dockerd_is_told_apart(self):
+        (self.root / "bin" / "sh").symlink_to("/bin/sh")
+        self.assertNotEqual(self._inner_dockerd(), 0)
+
+
 class Ipv6ListenersTests(_FakeDockerTestCase):
     def _listeners(
         self, containers: str, held: int | None
