@@ -146,6 +146,9 @@ def _range_ends(bindings: dict[int, frozenset[str]]) -> set[int]:
 
 
 def _published_udp(runner: Runner, container: str) -> dict[int, bool]:
+    dockerd = ["docker", "exec", container, "sh", "-c", "command -v dockerd"]
+    if runner(dockerd).returncode != 0:
+        return {}
     names = checked(
         runner,
         ["docker", "exec", container, "docker", "ps", "--format", "{{.Names}}"],
@@ -182,7 +185,8 @@ def udp_candidates(runner: Runner, container: str) -> dict[int, bool]:
         that is neither loopback nor link-local, and both ends of every run of
         consecutive UDP host ports one container of the inner Docker publishes
         on the same host addresses, in ascending order. Each maps to whether
-        one of them serves it on IPv6.
+        one of them serves it on IPv6. A container without a ``dockerd``
+        binary publishes none.
     """
     found = _published_udp(runner, container)
     for table in ("udp", "udp6"):
