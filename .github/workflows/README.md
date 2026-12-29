@@ -367,6 +367,9 @@ A role lists the variants whose swarm row is too long for one job under `swarm.t
 🥇 behind the migration glyph marks the first job: the first deploy with all its tests.
 🥈 marks the second job: the first deploy without those tests, then the second deploy with all of them.
 A split row whose 🥈 is still too long is listed under `swarm.third_job` too: 🥉 deploys what 🥈 deploys, and after the second deploy 🥈 runs the browser tests, 🥉 the CLI tests and the detached services.
+Browser suites that still do not fit move to 🏅, 🏆 and 🎀, listed per variant under `swarm.browser_jobs`: `suites` names the services whose suites the job runs, `after` the deploy, `first` or `second`, after which it runs them.
+The job that held these suites skips exactly them, and each of the new jobs also runs the suite of the identity provider, which creates the users.
+`swarm.prune_floor_mib` gives a variant with enough free disk a lower limit below which the first deploy of its untested jobs cleans Docker up.
 On an upgrade row every job deploys the baseline release first.
 A role whose Playwright suite reads after the second deploy what it planted after the first sets `swarm.spans_deploys`, and its suite runs after both deploys of 🥈.
 The plan holds all jobs of a row or none, and a selection token or a pasted title always brings all.
