@@ -229,6 +229,13 @@ test("a short username gets a handle without prefix", async () => {
   assert.equal(pds.accounts.get("did:plc:biber").handle, `biber.${DOMAIN}`);
 });
 
+test("the handoff never sends the browser to another origin", async () => {
+  for (const requestPath of ["//x//example.org/y", "/.//example.org/y"]) {
+    const res = await request(broker, { user: "biber", email: "biber@example.test", requestPath });
+    assert.match(res.body, /window\.location\.replace\("\/example\.org\/y"\)/);
+  }
+});
+
 test("a reserved username falls back to the i8- prefix", async () => {
   const res = await request(broker, { user: "administrator", email: "admin@example.test" });
   assert.equal(res.status, 200);

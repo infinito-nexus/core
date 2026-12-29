@@ -31,6 +31,12 @@ This containerized YOURLS solution is built on robust Docker Compose and Ansible
 - [YOURLS GitHub Repository](https://github.com/YOURLS/YOURLS)
 - [Corporate design review: screenshots in light, dark, desktop and mobile](https://claude.ai/artifact/T2ntCqsaAupkTweX8wiAmz)
 
+## Sign-in
+
+With SSO on, people reach `/admin/` through Keycloak. The interface `/yourls-api.php` and the private statistics of a link ask YOURLS itself, so the YOURLS administrator then has a generated password of its own (`credentials.admin_password` in [`meta/secrets.yml`](./meta/secrets.yml)) and the platform password opens neither. Programs should use the signature token, which `/admin/tools.php` shows, instead of any password. Without SSO the platform administrator signs in with the platform password.
+
+Upgrade note: create the credential `admin_password` in the inventory before the update, otherwise the deploy stops at the missing value. A program that sends the platform password to `/yourls-api.php` is refused after the update. Give it the signature token.
+
 ## Network origins
 
 YOURLS builds every link, asset URL and cookie from `YOURLS_SITE`, which holds the canonical URL. The drop-in [`files/sso/infinito_sso.php`](./files/sso/infinito_sso.php) answers the `get_yourls_site` filter with the base URL of the network sibling the request's `Host` names, taken from `INFINITO_NETWORK_BASE_URLS` in [`templates/env.j2`](./templates/env.j2), and serves the favicon from the CDN of that network through `DESIGN_FAVICON_URLS`. Any other host keeps `YOURLS_SITE` and `DESIGN_FAVICON_URL`.

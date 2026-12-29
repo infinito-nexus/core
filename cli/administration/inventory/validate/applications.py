@@ -19,6 +19,14 @@ from .open_subtrees import open_subtree_paths
 if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
 
+POSTGRES_PROVIDER = "svc-db-postgres"
+OWN_POSTGRES_KEYS = {
+    "services.postgres.image",
+    "services.postgres.version",
+    "services.postgres.upgrade",
+    "services.postgres.upgrade.move_major",
+}
+
 
 @dataclass(frozen=True)
 class RoleContract:
@@ -70,11 +78,26 @@ def _mode_switch_keys(app_id: str) -> set[str]:
     return keys
 
 
+def _own_postgres_keys(declared: set[str], contract: RoleContract) -> set[str]:
+    """Args:
+        declared: the keys the role and its variants declare.
+        contract: the keys the roles allow.
+
+    Returns:
+        What a role with a PostgreSQL service may override of the central
+        database's defaults without a default of its own.
+    """
+    if "services.postgres" not in declared:
+        return set()
+    provider = recursive_keys(contract.defaults.get(POSTGRES_PROVIDER, {}))
+    return provider & OWN_POSTGRES_KEYS
+
+
 def _legal_keys(app_id: str, contract: RoleContract) -> set[str]:
     legal = recursive_keys(contract.defaults[app_id]) | _mode_switch_keys(app_id)
     for variant in contract.variants.get(app_id, []):
         legal |= recursive_keys(variant)
-    return legal
+    return legal | _own_postgres_keys(legal, contract)
 
 
 def compare_application_keys(

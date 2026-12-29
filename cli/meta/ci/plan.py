@@ -28,7 +28,7 @@ that already embeds this one -- empty when nothing does. A row with a 🔰 is
 redundant coverage: whatever it would prove, the row it points at proves first. 🐑 marks the other reason a row is cut: it
 shares its service set with an earlier role, which stands in for it.
 
-🥇, 🥈 and 🥉 behind the upgrade glyph are the jobs one long swarm row runs as
+🥇, 🥈, 🥉, 🏅, 🏆 and 🎀 behind the upgrade glyph are the jobs one long swarm row runs as
 (:mod:`utils.github.variant.parts`).
 
 A selected role outside the run's lifecycles has no row; a ``not deployed``

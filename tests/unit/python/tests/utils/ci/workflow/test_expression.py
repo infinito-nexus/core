@@ -64,6 +64,9 @@ class TestEvaluate(unittest.TestCase):
                 "contains(needs.*.result, 'cancelled')": False,
                 """contains(fromJSON('["success","skipped"]'), needs.lint.result)""": True,
                 "contains('a marathon', 'Marathon')": True,
+                "startsWith('Release version 1', 'release ')": True,
+                "startsWith('A release', 'release')": False,
+                "startsWith(inputs.missing, 'release')": False,
                 "'it''s'": "it's",
             }
         )

@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
-const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("./personas");
+const { apiFetchOnion, normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("./personas");
 const { forgetSessions } = require("./personas/consent");
 const { OWN_LOGOUT } = require("./_shared");
 
@@ -9,6 +9,7 @@ const baseUrl = normalizeBaseUrl(process.env.YOURLS_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
 const adminUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME || "");
 const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD || "");
+const adminNativePassword = decodeDotenvQuotedValue(process.env.ADMIN_NATIVE_PASSWORD || "");
 
 const FORGED_IDENTITY_HEADERS = {
   "X-Forwarded-Preferred-Username": "administrator",
@@ -118,4 +119,22 @@ test("oidc-security: injected identity headers cannot re-identify an authenticat
     (await page.content()).toLowerCase(),
     "the oauth2-proxy identity must win; an injected header must not switch the YOURLS_USER",
   ).not.toContain(forgedMarker);
+});
+
+test("oidc-security: the interface refuses the platform password and takes the password of its own", async ({ request }) => {
+  skipUnlessServiceEnabled("sso");
+  expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
+  expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
+  expect(adminNativePassword, "ADMIN_NATIVE_PASSWORD must be set").toBeTruthy();
+
+  const stats = async (password) => {
+    const response = await apiFetchOnion(request, `${baseUrl.replace(/\/$/, "")}/yourls-api.php`, {
+      method: "POST",
+      form: { username: adminUsername, password, action: "db-stats", format: "json" },
+    });
+    return (await response.text()).includes('"total_links"');
+  };
+
+  expect(await stats(adminNativePassword), "the password of its own opens the interface").toBe(true);
+  expect(await stats(adminPassword), "the platform password must not open the interface").toBe(false);
 });

@@ -1,0 +1,78 @@
+---
+- name: "⏹️ For '{{ _database_consumer_id }}': Stop the server"
+  ansible.builtin.import_tasks: stop.yml
+
+- name: "🔍 For '{{ _database_consumer_id }}': Check its working directory again"
+  ansible.builtin.script:
+    cmd: "{{ _move_script }} check --plan {{ _move_plan | to_json | quote }}"
+  changed_when: false
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "📁 For '{{ _database_consumer_id }}': Create the directory of the move scripts"
+  ansible.builtin.file:
+    path: "{{ [_move_stage, 'assets'] | path_join }}"
+    state: directory
+    mode: "0755"
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "📄 For '{{ _database_consumer_id }}': Bring the move scripts to the node"
+  ansible.builtin.copy:
+    src: "{{ lookup('path_absolute', 'roles/svc-db-postgres/files', _move_asset.src) }}"
+    dest: "{{ [_move_stage, 'assets', _move_asset.dest] | path_join }}"
+    mode: "0644"
+  loop:
+    - {src: shell/move_major.sh, dest: move_major.sh}
+    - {src: pg_hba.move.conf, dest: pg_hba.conf}
+    - {src: sql/databases.sql, dest: databases.sql}
+    - {src: sql/move/bootstrap.sql, dest: bootstrap.sql}
+    - {src: sql/move/locale.sql, dest: locale.sql}
+    - {src: sql/move/rows.sql, dest: rows.sql}
+  loop_control:
+    loop_var: _move_asset
+    label: "{{ _move_asset.dest }}"
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "💾 For '{{ _database_consumer_id }}': Copy the stopped cluster"
+  ansible.builtin.script:
+    cmd: "{{ _move_script }} copy --plan {{ _move_plan | to_json | quote }}"
+  register: _move_copy
+  timeout: "{{ lookup('timeout', 21600) | int }}"
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "▶️ For '{{ _database_consumer_id }}': Start the old major on the copy"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        ['container', 'run', '--detach', '--name', _move.helpers[0], '--network', 'none']
+        + _move_run_args
+        + ['--entrypoint', 'postgres', _move_images[0], '-D', '/move/old']
+        + ['-c', 'listen_addresses=127.0.0.1', '-c', 'port=5432', '-c', 'unix_socket_directories=/tmp']
+        + ['-c', 'hba_file=/move/assets/pg_hba.conf']
+        + ['-c', 'max_locks_per_transaction=' ~ _move_max_locks]
+      }}
+  changed_when: true
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "🚚 For '{{ _database_consumer_id }}': Load the new major and compare"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        ['container', 'run', '--rm', '--name', _move.helpers[1], '--network', 'container:' ~ _move.helpers[0]]
+        + _move_run_args
+        + ['--env', 'STAGE=/move', '--env', 'ASSETS=/move/assets', '--env', 'START_SECONDS=' ~ _move.limits.start_seconds]
+        + ['--env', 'SWITCH_SECONDS=' ~ _move.limits.switch_seconds, '--env', 'SUPERUSER=' ~ _move.superuser]
+        + ['--env', 'MAX_LOCKS=' ~ _move_max_locks]
+        + ['--entrypoint', 'bash', _move_images[1], '/move/assets/move_major.sh']
+      }}
+  register: _move_load
+  changed_when: true
+  timeout: "{{ lookup('timeout', 21600) | int }}"
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "✅ For '{{ _database_consumer_id }}': Put the new cluster in its place"
+  ansible.builtin.script:
+    cmd: >-
+      {{ _move_script }} adopt --plan {{ _move_plan | to_json | quote }}
+      --control {{ (_move_copy.stdout | from_json).control | quote }}
+  register: _move_adopt
+  delegate_to: "{{ _dedicated_data.host }}"

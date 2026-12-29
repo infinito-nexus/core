@@ -1440,10 +1440,6 @@ msgctxt "rbac:web-app-openclaw:agent-user:description"
 msgid "May start a personal OpenClaw agent from Open WebUI through svc-ai-agent-broker"
 msgstr ""
 
-msgctxt "rbac:web-app-workspace:agent-user:description"
-msgid "May start a personal workspace IDE instance through svc-ai-agent-broker"
-msgstr ""
-
 msgctxt "menu:Meetings:title"
 msgid "Meetings"
 msgstr ""
@@ -1914,6 +1910,10 @@ msgstr ""
 
 msgctxt "access_request:review_requester"
 msgid "Requester"
+msgstr ""
+
+msgctxt "rbac:web-app-workspace:agent-user:description"
+msgid "Reserved for a personal workspace IDE instance; opens no shared instance"
 msgstr ""
 
 msgctxt "role:sys-util-git-pull:description"
@@ -2784,3 +2784,4 @@ msgstr "வெளியேறுகிறது"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{total} சேவைகளில் {done} வெளியேறியது"
+

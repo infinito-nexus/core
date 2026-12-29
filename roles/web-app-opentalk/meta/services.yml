@@ -95,11 +95,6 @@ opentalk:
   run_after:
     - web-app-keycloak
   lifecycle: beta
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v2.9.2"
-        until: 2026-12-31
 controller:
   name: opentalk-controller
   image: registry.opencode.de/opentalk/controller
@@ -120,11 +115,6 @@ controller:
       http: 8072
     internal:
       http: 11311
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v0.34.5"
-        until: 2026-12-31
 livekit:
   name: opentalk-livekit
   image: livekit/livekit-server
@@ -181,11 +171,6 @@ recorder:
   mem_reservation: 512m
   mem_limit: 2g
   pids_limit: 1024
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v0.17.5"
-        until: 2026-12-31
 # nocheck: playwright-service-flag — verified by web-svc-design provider spec
 design:
   bond: 1

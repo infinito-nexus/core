@@ -29,6 +29,31 @@ def require_processors(instance: dict[str, Any], vocabulary: dict[str, Any]) -> 
         raise ValueError("; ".join(problems))
 
 
+def refused(
+    roles: dict[str, dict[str, Any]],
+    instance: dict[str, Any],
+    vocabulary: dict[str, Any],
+) -> list[str]:
+    """
+    Args:
+        roles: deployed role mapped to its ``legal`` declaration.
+        instance: the ``service_provider`` mapping of the inventory.
+        vocabulary: the mapping ``utils.legal.vocabulary.load_vocabulary`` returns.
+
+    Returns:
+        Every message for which :func:`require_processors` or :func:`merged`
+        stops a deploy, except for a provider the inventory does not declare.
+    """
+    declared = _declared(instance)
+    processors = (instance.get("legal") or {}).get("processors", [])
+    problems = processors_problems(PROCESSORS, processors, vocabulary)
+    for app in _choosing(roles):
+        if app in declared:
+            where = f"service_provider.{PROVIDERS}.{app}"
+            problems += recipients_problems(where, declared[app], vocabulary)
+    return problems
+
+
 def _choosing(roles: dict[str, dict[str, Any]]) -> list[str]:
     return sorted(
         app
