@@ -9,6 +9,7 @@ wiki="${NEW_NODE}: docker exec -i -u www-data ${STUB_CONTAINER} php maintenance/
 tasks="${MGR}: docker service ps --filter node=${INITIAL_NODE} --format {{.CurrentState}}"
 case "${node}: $*" in
 "${tasks} mediawiki_mediawiki") printf '%s\n' "${STUB_LEFT?}" ;;
+"${MGR}: docker service ls --format {{.Name}}") printf '%s\n' "${STUB_SERVICES?}" ;;
 "${MGR}: docker service ls "*) echo "mediawiki_mediawiki ${STUB_REPLICAS}" ;;
 "${NEW_NODE}: docker ps "*) echo "${STUB_CONTAINER}" ;;
 "${wiki} edit Swarm_drill") tee "${STUB_LOG}.text" >>"${STUB_LOG}" ;;

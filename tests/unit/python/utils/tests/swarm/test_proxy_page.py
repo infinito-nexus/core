@@ -43,6 +43,9 @@ class TestMatomoSite(unittest.TestCase):
             "ahead of a policy in other letters": page(
                 f"{SCRIPT}<META\nHTTP-EQUIV=content-security-policy content=x>", ""
             ),
+            "ahead of a policy behind a sign that ends no element": page(
+                f"{SCRIPT}{POLICY.replace('default-src', 'a > b')}", ""
+            ),
             "in a noscript": page(f"<noscript>{SCRIPT}</noscript>", ""),
             "after an element that ends the head": page(f"<br>{SCRIPT}", ""),
             "after an element named like a link": page(f"<link-x>{SCRIPT}", ""),

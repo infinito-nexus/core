@@ -45,6 +45,7 @@ GREEN_RUN = {
     "NEW_NODE": "lab-wrk-2",
     "RESCHED_TIMEOUT": "3",
     "SWARM_DRILL_ENV": "",
+    "STUB_SERVICES": "mediawiki_mediawiki",
     "STUB_LEFT": "Shutdown 5 seconds ago",
     "STUB_REPLICAS": "3/3",
     "STUB_CONTAINER": "0123456789ab",
@@ -171,6 +172,18 @@ class TestProxyPage(unittest.TestCase):
                 self.assertEqual([rc, calls], [0, []], output)
                 self.assertIn(SKIP, output)
                 self.assertNotIn(PASSED, output)
+
+    def test_a_job_that_ends_with_the_stack_torn_down_skips_the_check(self) -> None:
+        for services in ("", "mediawiki_database"):
+            with self.subTest(services):
+                rc, output, calls = check(
+                    STUB_SERVICES=services, INITIAL_NODE=None, NEW_NODE=None
+                )
+                self.assertEqual([rc, len(calls)], [0, 1], output)
+                self.assertIn(SKIP, output)
+                self.assertNotIn(PASSED, output)
+        self.assert_red("did not leave lab-wrk-1", STUB_REPLICAS="")
+        self.assert_red("STUB_SERVICES", STUB_SERVICES=None, INITIAL_NODE=None)
 
     def test_the_whole_matrix_checks_the_variant_deployed_last(self) -> None:
         for variant in ("", ","):

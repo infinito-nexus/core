@@ -33,7 +33,9 @@ HEAD_ELEMENT = re.compile(
 )
 SITE_ID = re.compile(r"\s+data-matomo-site-id=\"([1-9][0-9]*)\"")
 META_POLICY = re.compile(
-    r"<meta\s[^>]*http-equiv\s*=\s*[\"']?Content-Security-Policy", re.IGNORECASE
+    r"<meta\s(?:[^>\"']|\"[^\"]*\"|'[^']*')*"
+    r"http-equiv\s*=\s*[\"']?Content-Security-Policy",
+    re.IGNORECASE,
 )
 
 

@@ -16,6 +16,14 @@ if [ "${ROUND#* }" = "False" ]; then
 	exit 0
 fi
 
+if [ ! -v INITIAL_NODE ]; then
+	services="$(docker exec "${MGR}" docker service ls --format '{{.Name}}')"
+	if ! grep -qxF "${SERVICE_NAME}" <<<"${services}"; then
+		echo "SKIP: proxy page check: this job ended with the stack of ${APP_ID} torn down"
+		exit 0
+	fi
+fi
+
 : "${INITIAL_NODE:?INITIAL_NODE is required (written by 05_seed_content.sh)}"
 : "${NEW_NODE:?NEW_NODE is required (written by 06_drain_worker.sh)}"
 
