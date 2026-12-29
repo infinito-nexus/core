@@ -72,6 +72,7 @@ def _run(root: Path, scenario: str, mode: str) -> dict:
         "POSTGRES_CONTAINER": "postgres",
         "POSTGRES_VOLUME": "postgres_data",
         "POSTGRES_VERSION_MAJOR": "19",
+        "POSTGRES_UPGRADE_STOP_SECONDS": 600,
         "postgres_cluster": {"major": 18, "source_path": "/volume/18/docker"},
         "ansible_become": False,
         "ansible_python_interpreter": sys.executable,

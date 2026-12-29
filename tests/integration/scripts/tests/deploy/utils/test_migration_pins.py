@@ -10,7 +10,7 @@ from pathlib import Path
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml, load_yaml_str
 from utils.github.variant.baseline import BASELINE_FLOOR
-from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VARIANTS
 
 from ._migration_helpers import (
     COMPAT,
@@ -315,6 +315,50 @@ class TestBaselineMatomoAlone(unittest.TestCase):
         with tempfile.TemporaryDirectory() as raw:
             _empty, compat = patched_compat(raw, dropped)
             _result, after = _fixup(raw, self.SERVICES, before, compat)
+        self.assertEqual(after, before)
+
+
+class TestBaselineWeblateApart(unittest.TestCase):
+    VARIANTS = Path("roles/web-svc-translate") / ROLE_FILE_META_VARIANTS
+
+    def test_only_the_first_variant_of_the_release_leaves_weblate_out(self) -> None:
+        before = _release("v17.0.0", self.VARIANTS)
+        with tempfile.TemporaryDirectory() as raw:
+            result, after = _fixup(raw, self.VARIANTS, before, COMPAT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected = load_yaml_str(before)
+        here = load_yaml_str(read_text(str(PROJECT_ROOT / self.VARIANTS)))
+        self.assertNotEqual(
+            expected[0]["services"]["weblate"], here[0]["services"]["weblate"]
+        )
+        expected[0]["services"]["weblate"] = here[0]["services"]["weblate"]
+        self.assertEqual(load_yaml_str(after), expected)
+
+    def test_a_baseline_that_leaves_it_out_stays_as_released(self) -> None:
+        here = read_text(str(PROJECT_ROOT / self.VARIANTS))
+        with tempfile.TemporaryDirectory() as raw:
+            result, after = _fixup(raw, self.VARIANTS, here, COMPAT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(after, here)
+
+    def test_a_baseline_without_the_variants_passes(self) -> None:
+        self.assertIsNone(_released(BASELINE_FLOOR, self.VARIANTS))
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw) / "checkout"
+            root.mkdir()
+            stages_here(root)
+            result = checkout_fixups(root, COMPAT)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((root / self.VARIANTS).exists())
+
+    def test_negative_control_without_the_fixup_weblate_stays(self) -> None:
+        source = read_text(str(COMPAT))
+        dropped = source.replace("\tbaseline-weblate-apart\n", "")
+        self.assertNotEqual(dropped, source)
+        before = _release("v17.0.0", self.VARIANTS)
+        with tempfile.TemporaryDirectory() as raw:
+            _empty, compat = patched_compat(raw, dropped)
+            _result, after = _fixup(raw, self.VARIANTS, before, compat)
         self.assertEqual(after, before)
 
 

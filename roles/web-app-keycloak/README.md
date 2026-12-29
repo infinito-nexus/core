@@ -12,6 +12,7 @@ This role deploys Keycloak in a Docker environment, integrating it with a Postgr
 
 - **Comprehensive Identity Management:** Manage users, roles, and permissions across your applications with robust SSO and user federation.
 - **Advanced Security Options:** Benefit from multi-factor authentication, configurable password policies, and secure session management.
+- **Slowed-Down Password Guessing:** After 30 failed sign-ins of one account Keycloak refuses that account for a minute, and longer with every further round, up to 15 minutes. The lock ends by itself. Every deploy switches this on in the application realm and in the master realm, also where they exist already. While the permanent administrator is locked, a deploy fails at its Keycloak sign-in; run it again after the lock.
 - **Standards Support:** Seamlessly integrate with SAML, OpenID Connect, and OAuth2 to support various authentication flows.
 - **Scalable and Customizable:** Easily tailor settings and scale your Keycloak instance to meet growing demands.
 - **Directory Profile:** Contact, address, locale and organization attributes from OpenLDAP appear in the account and admin consoles under "Contact and locale" (user-editable) and "Organization" (administrator-only), and reach applications through the standard `profile`, `phone` and `address` claims.

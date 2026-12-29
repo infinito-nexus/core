@@ -11,14 +11,15 @@ import sys
 from cli.meta.ci.carry.upgrade import upgrade_applications
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils import PROJECT_ROOT
-from utils.github.variant.parts import FIRST, PARTS, SECOND, WHOLE
+from utils.github.variant.parts import ALL_PARTS, WHOLE, ends_after_first
 from utils.security.deploy import deploy_inventory_overrides
 from utils.storage.constrained import host_storage_constrained
 from utils.tests.swarm.deploy import (
     deploy_backup_host,
     deploy_proxmox_host,
     deploy_round,
-    untested,
+    first_tested_by,
+    tested_by,
 )
 from utils.tests.swarm.derive_includes import derive_includes, variant_scope
 from utils.tests.swarm.extend_inventory import SWARM_NODES, mesh_enabled
@@ -282,12 +283,14 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument(
         "--part",
         default="",
-        choices=(*WHOLE, *PARTS),
+        choices=(*WHOLE, *ALL_PARTS),
         help=(
-            "Run one job of a round split over two: 'first' ends after the "
-            "initial deploy and its tests, 'second' leaves those tests to the "
-            "first job, but for suites that span both deploys, and goes on to "
-            "the update pass. Default: the whole round."
+            "Run one job of a split round: 'first' ends after the initial "
+            "deploy and its tests, 'second' leaves those tests to the first "
+            "job, but for suites that span both deploys, and goes on to the "
+            "update pass, 'third' does the same and shares the tests of "
+            "that pass with 'second'; every later one runs the browser "
+            "suites the role moved to it. Default: the whole round."
         ),
     )
     add_variant_args(p, action="deploy")
@@ -437,7 +440,7 @@ def main(argv: list[str] | None = None) -> int:
         if rc == 0:
             rc = deploy_round(
                 **deploy_args,
-                tests=untested(round_include) if args.part == SECOND else (),
+                tests=first_tested_by(app_id, round_index, args.part, round_include),
             )
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args)
@@ -450,14 +453,18 @@ def main(argv: list[str] | None = None) -> int:
                 deploy_extras=deploy_extras,
                 drill_extras=extras_path,
             )
-        if rc == 0 and args.part == FIRST:
+        if rc == 0 and ends_after_first(app_id, str(round_index), args.part):
             continue
         if rc == 0 and not meshed:
             rc = _reset_credentials(
                 app_id=app_id, inv_dir=inv_root, round_variants=round_variants
             )
         if rc == 0:
-            rc = deploy_round(**deploy_args, update_pass=True)
+            rc = deploy_round(
+                **deploy_args,
+                update_pass=True,
+                tests=tested_by(app_id, round_index, args.part, round_include),
+            )
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args, update_pass=True)
         if rc == 0:

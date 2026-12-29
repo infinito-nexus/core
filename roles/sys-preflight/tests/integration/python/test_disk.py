@@ -1,4 +1,4 @@
-# covers: roles/sys-preflight/tasks/disk.yml roles/sys-svc-compose/files/shell/prune.sh roles/sys-svc-compose/meta/services.yml
+# covers: roles/sys-preflight/tasks/disk.yml roles/sys-preflight/tasks/room.yml roles/sys-svc-compose/files/shell/prune.sh roles/sys-svc-compose/meta/services.yml
 from __future__ import annotations
 
 import json
@@ -57,12 +57,14 @@ def _check(
     after: dict[str, int],
     constrained: bool = True,
     second_deploy: bool = True,
+    tasks_from: str = "disk.yml",
 ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
     """Args:
         before: used percent and free MiB of the disk when the check starts.
         after: the same once a prune ran.
         constrained: STORAGE_CONSTRAINED of the deploy.
         second_deploy: DEPLOY_IS_UPDATE of the deploy.
+        tasks_from: task file of sys-preflight that runs.
 
     Returns:
         The finished playbook run and the prunes the container CLI answered.
@@ -92,7 +94,7 @@ def _check(
                         {
                             "ansible.builtin.include_role": {
                                 "name": "sys-preflight",
-                                "tasks_from": "disk.yml",
+                                "tasks_from": tasks_from,
                             }
                         }
                     ],
@@ -165,6 +167,23 @@ class TestDisk(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("92 % full", result.stdout)
                 self.assertEqual(prunes, [])
+
+    def test_room_is_made_in_any_deploy_of_a_host_short_of_storage(self) -> None:
+        for before, constrained, pruned in (
+            (FULL, True, True),
+            (ROOMY, True, False),
+            (FULL, False, False),
+        ):
+            with self.subTest(before=before, constrained=constrained):
+                result, prunes = _check(
+                    before=before,
+                    after=ROOMY,
+                    constrained=constrained,
+                    second_deploy=False,
+                    tasks_from="room.yml",
+                )
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual("image prune" in prunes, pruned)
 
 
 if __name__ == "__main__":

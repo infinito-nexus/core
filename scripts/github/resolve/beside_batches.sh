@@ -10,6 +10,7 @@
 # Param: INPUT_ARCHITECTURES - architecture pool of the run ('' = amd64 and arm64)
 # Param: INPUT_LIFECYCLES - lifecycle envelope of the run
 # Param: INPUT_RESUME - lowest batch index the run deploys
+# Param: INPUT_QUEUE_ROWS - 'true' lets rows wait for a runner inside the queue window
 # Param: INFINITO_CI_SWEEP - sweep number driving the axis rotations
 # Param: INFINITO_CI_CHUNK_SIZE - rows one batch holds ('' or 0 = derived)
 set -euo pipefail
@@ -19,6 +20,7 @@ source scripts/meta/env/load.sh
 
 batches="$(
 	"${PYTHON}" -m cli.meta.ci.matrix --beside "${INPUT_RESUME}" \
+		--queue-rows "${INPUT_QUEUE_ROWS}" \
 		--sweep "${INFINITO_CI_SWEEP}" \
 		--whitelist "${INFINITO_WHITELIST}" \
 		--priority "${INPUT_PRIORITY}" \

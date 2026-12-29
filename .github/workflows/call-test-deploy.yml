@@ -465,6 +465,11 @@ jobs:
         shell: bash
         run: ./scripts/github/runner/raise_sysctl_floors.sh roles/svc-runner/vars/main.yml
 
+      - name: 🔒 Reserve the published host ports of the stack
+        if: ${{ !env.ACT }}
+        shell: bash
+        run: ./scripts/github/runner/reserve_compose_ports.sh ./compose.yml
+
       - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
         if: ${{ !env.ACT }}
         shell: bash

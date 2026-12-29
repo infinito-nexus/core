@@ -92,6 +92,11 @@ on:
         required: false
         type: boolean
         default: false
+      queue_rows:
+        description: "⏳ On: name the batches also when some rows have to wait for a runner, as long as the last one still starts inside the queue window."
+        required: false
+        type: boolean
+        default: false
       resume_from_chunk:
         description: "⏭️ Lowest batch index the run deploys; no batch below it is named to start beside batch 0."
         required: false
@@ -261,6 +266,7 @@ jobs:
           INPUT_ARCHITECTURES: ${{ inputs.architectures }}
           INPUT_LIFECYCLES: ${{ inputs.lifecycles }}
           INPUT_RESUME: ${{ inputs.resume_from_chunk }}
+          INPUT_QUEUE_ROWS: ${{ inputs.queue_rows }}
           INFINITO_WHITELIST: ${{ steps.roles.outputs.whitelist }}
           INFINITO_CI_SWEEP: ${{ inputs.sweep }}
           INFINITO_CI_CHUNK_SIZE: ${{ inputs.chunk_size }}

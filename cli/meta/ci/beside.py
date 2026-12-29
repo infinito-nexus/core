@@ -10,7 +10,8 @@ def batches(
     Args:
         rows: deploy rows of the whole sweep.
         places: deploy rows that hold a runner at once
-            (``slots.parallel_rows``).
+            (``slots.parallel_rows``), times the waves of the queue window when
+            rows may wait for one.
         blocks: chunk blocks the workflow declares (``slots.chunk_blocks``).
         first: lowest batch index the run deploys (``resume_from_chunk``).
         starred: leading batches that hold priority rows.
