@@ -20,6 +20,7 @@ OF_THE_BLOCKS = (
 )
 OF_THE_SELECTION = (
     "beside",
+    "queue_rows",
     "resume_from_chunk",
     "fork_prereqs",
     "image_wait_attempts",

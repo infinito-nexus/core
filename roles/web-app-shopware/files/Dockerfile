@@ -38,7 +38,8 @@ RUN set -eux; \
       --ignore-platform-req=ext-intl \
       --ignore-platform-req=ext-mbstring \
       --ignore-platform-req=ext-pdo_mysql \
-      --ignore-platform-req=ext-redis
+      --ignore-platform-req=ext-redis; \
+    test -f /app/bin/console
 
 
 FROM ${SHOPWARE_PHP_IMAGE}:${SHOPWARE_PHP_VERSION}

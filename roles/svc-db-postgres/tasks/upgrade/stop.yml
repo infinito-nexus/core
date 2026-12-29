@@ -4,7 +4,7 @@
   block:
     - name: "⏹️ POSTGRES | Stop the server that runs on the old cluster"
       ansible.builtin.command:
-        argv: [container, stop, --time, "600", "{{ POSTGRES_CONTAINER }}"]
+        argv: [container, stop, --time, "{{ POSTGRES_UPGRADE_STOP_SECONDS }}", "{{ POSTGRES_CONTAINER }}"]
       register: postgres_old_stop
       changed_when: postgres_old_stop.rc == 0
       failed_when:

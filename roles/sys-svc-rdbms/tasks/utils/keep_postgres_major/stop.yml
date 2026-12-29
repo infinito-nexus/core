@@ -1,0 +1,36 @@
+---
+- name: "🛑 For '{{ _database_consumer_id }}': Stop when nothing tells whose data counts"
+  ansible.builtin.fail:
+    msg: >-
+      The nodes hold data of different majors for the PostgreSQL of {{ _database_consumer_id }}:
+      {{ _dedicated_data.places | join('; ') }}. Its service {{ _dedicated_database.service }} runs on none of them,
+      so this deploy cannot tell which data is in use. No container is changed yet. Start the service on the
+      node with the right data, "container service update --constraint-add node.hostname==<node> --replicas 1
+      {{ _dedicated_database.service }}", or move the other directory out of its volume, then deploy again.
+  when: _dedicated_data.state == 'split'
+
+- name: "🛑 For '{{ _database_consumer_id }}': Stop when an unknown node may hold its data"
+  ansible.builtin.fail:
+    msg: >-
+      The service {{ _dedicated_database.service }} of {{ _database_consumer_id }} exists, but nothing tells which
+      major wrote its data.
+      {% if _dedicated_data.lost_pin %}
+      It is bound with '{{ _dedicated_data.lost_pin }}' to a node that left the swarm or joined it again under another id.
+      {% else %}
+      The swarm has nodes this deploy did not look at: {{ _dedicated_data.strangers | join(', ') }}.
+      {% endif %}
+      In the group svc-swarm-node lies
+      {{ _dedicated_data.places | join('; ') or 'no data of it' }}. No container is changed yet. Add the missing nodes
+      to that group, or bind the service to the node with the right data, "container service update
+      {{ "--constraint-rm '" ~ _dedicated_data.lost_pin ~ "' " if _dedicated_data.lost_pin else '' }}--constraint-add node.id==<id>
+      {{ _dedicated_database.service }}", or remove the service when it never held data, then deploy again.
+  when: _dedicated_data.state == 'unseen'
+
+- name: "🛑 For '{{ _database_consumer_id }}': Stop on a newer major outside the inventory"
+  ansible.builtin.fail:
+    msg: >-
+      The PostgreSQL of {{ _database_consumer_id }} runs {{ _dedicated_data.live.image }} on
+      {{ _dedicated_data.live.name }}, newer than the pinned {{ _dedicated_database.major }}; set
+      {{ _dedicated_database.setting }}.version: "{{ _dedicated_database.pinned | regex_replace('^[0-9.]+', _dedicated_data.major | string) }}"
+      in the inventory and deploy again. No container is changed yet.
+  when: _dedicated_data.state == 'newer'

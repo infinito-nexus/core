@@ -113,6 +113,19 @@
   register: magento_db_password_realign
   changed_when: "'You saved the new configuration' in magento_db_password_realign.stdout"
 
+- name: "🪪 Create the declared Magento administrator beside the former one"
+  ansible.builtin.shell:
+    cmd: >-
+      container exec -i --user {{ MAGENTO_USER }}
+      -e MAGENTO_ROOT -e MAGENTO_FORMER_ADMIN_USERNAME
+      {{ MAGENTO_PHP_CONTAINER_ADDRESS }} php
+    stdin: "{{ lookup('file', 'php/create_missing_administrator.php') }}"
+  environment:
+    MAGENTO_ROOT: "{{ MAGENTO_ROOT }}"
+    MAGENTO_FORMER_ADMIN_USERNAME: "{{ MAGENTO_FORMER_ADMIN_USERNAME }}"
+  register: magento_missing_administrator
+  changed_when: magento_missing_administrator.stdout is search('\[CHANGED\]')
+
 - name: "🔑 Realign the Magento administrator password with the declared one"
   ansible.builtin.shell:
     cmd: >-
