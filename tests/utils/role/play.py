@@ -11,6 +11,26 @@ from utils.cache.files import read_text
 from utils.cache.yaml import dump_yaml
 
 PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
+NODE_SHELL = PROJECT_ROOT / "tests" / "utils" / "fixtures" / "node_shell.sh"
+
+
+def _swarm_inventory(base: Path, nodes: tuple[str, ...]) -> str:
+    """Args:
+        base: the directory of the run.
+        nodes: the hosts of the group svc-swarm-node.
+
+    Returns:
+        The path of an inventory with these hosts, all of them this machine.
+    """
+    hosts = {}
+    for node in nodes:
+        shell = base / "bin" / node / "sh"
+        shell.parent.mkdir()
+        shell.symlink_to(NODE_SHELL)
+        hosts[node] = {"ansible_shell_executable": str(shell)}
+    inventory = base / "hosts.yml"
+    dump_yaml(inventory, {"all": {"children": {"svc-swarm-node": {"hosts": hosts}}}})
+    return str(inventory)
 
 
 def play_with_fake_container(
@@ -18,6 +38,9 @@ def play_with_fake_container(
     fake_container: Path,
     tasks: list[dict[str, Any]],
     extra: dict[str, Any],
+    *,
+    handlers: list[dict[str, Any]] | None = None,
+    nodes: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     """Args:
         base: a directory for this run alone. The stand-in finds it in
@@ -25,6 +48,10 @@ def play_with_fake_container(
         fake_container: the script that stands in for the container command.
         tasks: the tasks of the play, which runs on this machine.
         extra: the extra variables of the play.
+        handlers: the handlers of the play.
+        nodes: the hosts of the group svc-swarm-node the play runs on, all of
+            them this machine. The stand-in finds the host a call is meant for
+            in ``STUB_NODE``. Without nodes the play runs on localhost.
 
     Returns:
         ``rc``, the combined ``output`` on one line and the ``calls``, each
@@ -33,12 +60,18 @@ def play_with_fake_container(
     (base / "bin").mkdir()
     (base / "bin" / "container").symlink_to(fake_container)
     (base / "calls").write_text("", encoding="utf-8")
-    play = {"hosts": "localhost", "connection": "local", "gather_facts": False}
+    play = {
+        "hosts": "svc-swarm-node" if nodes else "localhost",
+        "connection": "local",
+        "gather_facts": False,
+        "handlers": handlers or [],
+    }
     dump_yaml(base / "play.yml", [{**play, "tasks": tasks}])
     dump_yaml(
         base / "extra.yml", {"ansible_python_interpreter": sys.executable, **extra}
     )
-    command = [str(PLAYBOOK), "-i", "localhost,", str(base / "play.yml")]
+    inventory = _swarm_inventory(base, nodes) if nodes else "localhost,"
+    command = [str(PLAYBOOK), "-i", inventory, str(base / "play.yml")]
     result = subprocess.run(
         [*command, "-e", f"@{base / 'extra.yml'}"],
         cwd=str(PROJECT_ROOT),
