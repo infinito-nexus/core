@@ -76,6 +76,7 @@ install_sshd() {
 
 configure_sshd() {
 	rm -f /etc/ssh/ssh_host_*
+	systemctl mask sshd-keygen.service sshd-keygen.target sshdgenkeys.service
 
 	mkdir -p /etc/ssh/sshd_config.d
 	printf 'PermitRootLogin prohibit-password\nPubkeyAuthentication yes\n' >"${SSHD_DROP_IN}"
