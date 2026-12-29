@@ -27,6 +27,7 @@ _REPOS: tuple[tuple[str, str], ...] = (
     ("volume", "backup-docker-to-local"),
     ("secrets", "backup-secrets-to-local"),
 )
+CLUSTER_REPO = "backup-kubernetes-to-local"
 PULL_STAGE_PREFIX = "infinito-recover-pull-"
 VOLUME_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
@@ -44,13 +45,20 @@ def plan(root: Path) -> tuple[list[tuple[str, str]], list[str]]:
         The steps, with the volume repo's database step after its file steps
         even when the generation holds no dump, since that step reports a
         database volume of the target the generation lacks. Then the repos
-        whose manifest could not be read. A repo that
+        whose manifest could not be read, and the one of a cluster, which
+        only its own role can restore. A repo that
         cannot state its layout is skipped rather than guessed at, but it must
         not take the others with it: recovering two repos of three beats
         recovering none because one manifest is corrupt.
     """
     steps: list[tuple[str, str]] = []
     unreadable: list[str] = []
+    cluster = _newest_gen(root, CLUSTER_REPO)
+    if cluster is not None:
+        unreadable.append(
+            f"{CLUSTER_REPO}: {cluster} goes back with recover.py of "
+            "svc-bkp-kubernetes-2-local on the host that deploys the cluster"
+        )
     inside = root.resolve()
     for rtype, repo in _REPOS:
         generation = _newest_gen(root, repo)

@@ -70,6 +70,8 @@ _EXPLICIT_INCLUDES: tuple[str, ...] = (
 
 _KUBERNETES_INCLUDES: tuple[str, ...] = ("svc-k3s-member", "svc-k3s-server")
 
+KUBERNETES_BESIDE: dict[str, str] = {"svc-bkp-kubernetes-2-local": "svc-db-typesense"}
+
 
 def _explicit_includes() -> tuple[str, ...]:
     """Return the roles of the cluster itself, by ``INFINITO_DEPLOY_MODE``."""
@@ -245,12 +247,13 @@ def lab_consumer_closure(
 ) -> list[str]:
     """Return the lab consumer of APP_ID plus its hard dependencies.
 
-    Active only with ``SWARM_LAB_CONSUMER=lightest``. The consumer is judged
+    Active only with ``SWARM_LAB_CONSUMER=lightest``, and in the Kubernetes lab
+    for the roles of ``KUBERNETES_BESIDE``. The consumer is judged
     on its base config, never a variant: a variant may pin optional
     co-deploys to ``true`` that the lab does not deploy.
 
     Args:
-        app_id: engine role the consumer must use.
+        app_id: engine role the consumer must use, or role that serves it.
         base_applications: rendered base configs; read when omitted.
         service_registry: service key -> provider entry; built when omitted.
 
@@ -258,7 +261,9 @@ def lab_consumer_closure(
         the consumer first, then the roles it cannot run without; empty when
         the lab mode is off or no consumer qualifies.
     """
-    if os.environ.get("SWARM_LAB_CONSUMER") != "lightest":
+    is_kubernetes = os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES
+    beside = KUBERNETES_BESIDE.get(app_id) if is_kubernetes else None
+    if not beside and os.environ.get("SWARM_LAB_CONSUMER") != "lightest":
         return []
     if base_applications is None:
         base_applications = get_merged_applications(roles_dir=str(_ROLES_DIR))
@@ -266,7 +271,9 @@ def lab_consumer_closure(
         service_registry = build_service_registry_from_applications(base_applications)
     blocked = _disabled_provider_roles(service_registry) - {app_id}
     minimal = _without_optional_codeploys(_force_shared_db_view(base_applications))
-    consumer = lightest_consumer(app_id, minimal, service_registry, blocked=blocked)
+    consumer = beside or lightest_consumer(
+        app_id, minimal, service_registry, blocked=blocked
+    )
     if not consumer:
         return []
     deps = applications_if_group_and_all_deps(

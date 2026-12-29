@@ -16,7 +16,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
 msgctxt "paused:illustration"
 msgid "A beaver sleeping behind a pause sign"
@@ -2110,6 +2110,10 @@ msgstr "Runtimes encapsulados"
 msgctxt "role:svc-bkp-nfs-2-local:description"
 msgid "Scheduled backup job for hard-linked differential rsync snapshots of an NFS export into the local backup tree"
 msgstr "Backup job pour les sauvegardes différencielles à base de copie de rsync liées par copie de ficher vers un répertoire de sauvegarde local prévu par NFS programmée"
+
+msgctxt "role:svc-bkp-kubernetes-2-local:description"
+msgid "Scheduled backup of the volumes and databases of every app in a Kubernetes cluster into the local backup tree"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-cln-certs:description"

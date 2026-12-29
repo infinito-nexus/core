@@ -22,13 +22,18 @@ PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
 
 
 def play(
-    tasks: str, programs: Mapping[str, str], answers: Mapping[str, str]
+    tasks: str,
+    programs: Mapping[str, str],
+    answers: Mapping[str, str],
+    **proof: str,
 ) -> tuple[int, str]:
     """
     Args:
         tasks: the file below ``playbooks/lab/tasks/kubernetes``.
         programs: the stand-in below ``fixtures/lab`` by the program it replaces.
         answers: the environment that tells the stand-ins what to answer.
+        proof: what the tasks learn beside the role and its service. The
+            stand-ins lie in ``playbook_dir``.
 
     Returns:
         The exit status of the tasks and their output.
@@ -50,7 +55,7 @@ def play(
             },
             "vars": {
                 "ansible_python_interpreter": sys.executable,
-                "proof": {"role": "web-app-x", "service": "app"},
+                "proof": {"role": "web-app-x", "service": "app", **proof},
             },
             "tasks": [{"ansible.builtin.include_tasks": str(path)}],
         }

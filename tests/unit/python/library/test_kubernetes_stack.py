@@ -7,7 +7,7 @@ import unittest.mock as mock
 from typing import Any
 
 from tests.utils.kubernetes_modules import load_module
-from utils.kubernetes.cluster import ClusterError
+from utils.kubernetes.cluster import RESTORE_MARK, ClusterError
 
 LABELS = {"infinito.nexus/role": "web-app-x"}
 _MOD = load_module("kubernetes_stack")
@@ -99,6 +99,7 @@ class Cluster:
         stuck: the reason a service does not start, by its name.
         failed: the Jobs that use up their attempts once they are created.
         growing: the storage classes whose volumes can grow.
+        restoring: the Deployments that an unfinished restore holds.
     """
 
     def __init__(
@@ -108,11 +109,13 @@ class Cluster:
         stuck: dict[str, str] | None = None,
         failed: tuple = (),
         growing: tuple = (),
+        restoring: tuple = (),
     ) -> None:
         self.owned = owned
         self.stuck = stuck or {}
         self.failed = failed
         self.growing = growing
+        self.restoring = restoring
         self.steps: list[list[str]] = []
         self.held: dict[tuple[str, str], dict[str, Any]] = {}
 
@@ -160,6 +163,8 @@ class Cluster:
                 "conditions": [{"type": state, "status": "True", "message": "why"}]
             }
         elif key[0] == "Deployment":
+            if short in self.restoring:
+                item["metadata"]["annotations"] = {RESTORE_MARK: "1"}
             count = 0 if short in self.stuck else 1
             item["status"] = {
                 "observedGeneration": entry["generation"],
@@ -191,7 +196,7 @@ class Cluster:
         if arguments[0] == "storageclass":
             growing = arguments[1] in self.growing
             return json.dumps({"allowVolumeExpansion": True} if growing else {})
-        if arguments[0] in ("job", "persistentvolumeclaim", "service"):
+        if arguments[0] in ("deployment", "job", "persistentvolumeclaim", "service"):
             found = [
                 self._reported(key)
                 for key in self.held
@@ -350,6 +355,15 @@ class TestDeploy(unittest.TestCase):
     def test_a_foreign_namespace_is_left_alone(self) -> None:
         cluster = Cluster(owned=False)
         with self.assertRaisesRegex(ClusterError, "belongs to someone else"):
+            self.deploy(cluster)
+        self.assertEqual([], cluster.steps)
+
+    def test_an_app_that_a_restore_holds_is_left_alone(self) -> None:
+        cluster = Cluster(owned=True)
+        self.deploy(cluster)
+        cluster.steps.clear()
+        cluster.restoring = ("app",)
+        with self.assertRaisesRegex(ClusterError, "did not finish and holds app"):
             self.deploy(cluster)
         self.assertEqual([], cluster.steps)
 

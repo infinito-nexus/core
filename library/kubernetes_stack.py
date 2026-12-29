@@ -30,6 +30,7 @@ import time
 from ansible.module_utils.basic import AnsibleModule
 from ansible.module_utils.kubernetes.cluster import (
     ADMISSION_POLICY,
+    RESTORE_MARK,
     ClusterError,
     caller,
     default_class,
@@ -135,6 +136,24 @@ class Stack:
                 f"{self.selector}, so it belongs to someone else"
             )
         return carried
+
+    def check_restore(self):
+        """
+        Raises:
+            ClusterError: a restore broke off and holds a Deployment, which
+                would start with half of its data.
+        """
+        held = [
+            item["metadata"]["name"]
+            for item in self.listed("Deployment")
+            if RESTORE_MARK in (item["metadata"].get("annotations") or {})
+        ]
+        if held:
+            raise ClusterError(
+                f"a restore of {self.namespace} did not finish and holds "
+                f"{', '.join(held)}. Run it again. To give it up and start with the "
+                f"data that is there, remove the annotation {RESTORE_MARK}"
+            )
 
     def objects(self):
         """
@@ -349,6 +368,7 @@ def deploy(stack, manifests, timeout, grace, recreate):
             "cluster the deploy account may not create one"
         )
     carried = stack.check_owner()
+    stack.check_restore()
     before = stack.objects()
     asked = {
         (item["kind"], item["metadata"]["name"])

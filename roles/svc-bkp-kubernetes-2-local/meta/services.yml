@@ -1,0 +1,49 @@
+---
+# nocheck: garbage-collector-required  backup generations; sys-ctl-cln-bkps owns their retention
+kubernetes-2-local:
+  modes:
+    compose:
+      enabled: false
+    swarm:
+      enabled: false
+    kubernetes:
+      enabled: true
+    host:
+      enabled: false
+  bond: 1
+  enabled: true
+  shared: true
+  provides: kubernetes_backup
+  lifecycle: alpha
+  kubectl: /usr/local/bin/kubectl
+  fetched_elsewhere: false
+  reserve_percent: 15
+  answer_seconds: 30
+  start_seconds: 600
+  copy_seconds: 14400
+  pod_resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      cpu: 1000m
+      memory: 64Mi
+  min_storage: 0GB
+  cpus: "0.5"
+  mem_reservation: "256m"
+  mem_limit: "512m"
+  pids_limit: 256
+
+# nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  the role runs no container, so Semaphore has nothing to pause
+  status: started

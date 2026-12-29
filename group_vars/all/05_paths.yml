@@ -40,6 +40,7 @@ DIR_BACKUPS: "{{ [DIR_VAR_LIB, 'backup'] | path_join }}"
 DIR_BACKUPS_NODE: "{{ DIR_VAR_LIB ~ '-backup' }}"
 BACKUP_REPOSITORIES:
   - backup-docker-to-local
+  - backup-kubernetes-to-local
   - backup-nfs-to-local
   - backup-secrets-to-local
 DIR_SECRETS: "{{ [DIR_VAR_LIB, 'secrets'] | path_join }}"

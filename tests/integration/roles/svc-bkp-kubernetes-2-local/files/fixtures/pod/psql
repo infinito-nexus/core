@@ -1,0 +1,26 @@
+#!/bin/bash
+# Arguments: those of psql
+# Environment:
+#   DATABASE  the file that is the database
+# Input: SQL without a --command
+set -euo pipefail
+
+fresh="${DATABASE}.fresh"
+is_asked=""
+
+while [[ $# -gt 0 ]]; do
+    if [[ "$1" == "--command" ]]; then
+        is_asked="yes"
+        case "$2" in
+            'DROP DATABASE IF EXISTS "demo_restore"') rm -f "${fresh}" ;;
+            'CREATE DATABASE "demo_restore" TEMPLATE template0') : >"${fresh}" ;;
+            'DROP DATABASE IF EXISTS "demo" WITH (FORCE)') rm -f "${DATABASE}" ;;
+            'ALTER DATABASE "demo_restore" RENAME TO "demo"') mv "${fresh}" "${DATABASE}" ;;
+            *) exit 3 ;;
+        esac
+        shift
+    fi
+    shift
+done
+
+[[ -n "${is_asked}" ]] || grep -v '^--' >"${fresh}"

@@ -32,7 +32,7 @@
     system_service_on_calendar: "{{ SYS_SCHEDULE_CLEANUP_BACKUPS }}"
     system_service_tpl_on_failure: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE }}"
     system_service_tpl_exec_start: "{{ system_service_script_exec }} --backups-folder-path {{ DIR_BACKUPS }} --maximum-backup-size-percent {{ SIZE_PERCENT_MAXIMUM_BACKUP
-      }}"
+      }} --maximum-percent-with-spared {{ SYS_CTL_CLN_BKPS_MAXIMUM_PERCENT_WITH_SPARED }}"
     system_service_tpl_exec_start_pre: '{{ BIN_LOCK }} {{ SYS_SERVICE_GROUP_MANIPULATION | join(" ")  }} --ignore {{ SYS_SERVICE_GROUP_CLEANUP | join(" ") }} --timeout
       "{{ sys_ctl_cln_bkps_lock_timeout }}"'
     system_service_copy_files: true

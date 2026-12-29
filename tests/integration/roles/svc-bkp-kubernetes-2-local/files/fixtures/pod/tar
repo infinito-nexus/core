@@ -1,0 +1,5 @@
+#!/bin/bash
+# Arguments: those of tar
+set -euo pipefail
+
+PATH="${PATH#*:}" exec tar "$@" --no-same-permissions

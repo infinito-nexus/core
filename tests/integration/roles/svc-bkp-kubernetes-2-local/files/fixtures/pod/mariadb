@@ -1,0 +1,7 @@
+#!/bin/bash
+# Environment:
+#   DATABASE  the file that is the database
+# Input: SQL
+set -euo pipefail
+
+grep -v '^--' >"${DATABASE}"

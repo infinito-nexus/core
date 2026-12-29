@@ -49,9 +49,10 @@ Refinements:
 - **Per-role opt-OUT** under Kubernetes: a role without a stack runs on the servers of a cluster unless it declares `modes.kubernetes.enabled: false`.
   The inventory validator refuses that role, and a CI row leaves it out.
 
-**Kubernetes has no backup yet.**
+**Kubernetes has a backup role of its own.**
 [svc-bkp-volume-2-local](../../../roles/svc-bkp-volume-2-local/) copies the volumes of a container engine and does not see the volumes and databases of a cluster, so it opts out.
-Until a backup for the cluster exists, a Kubernetes installation MUST NOT hold data that has no other copy.
+[svc-bkp-kubernetes-2-local](../../../roles/svc-bkp-kubernetes-2-local/) saves them, as [Backup and Restore on Kubernetes](kubernetes-backup.md) describes.
+It is a draft: an installation whose restore nobody has tried MUST NOT hold data that has no other copy.
 
 ## Kubernetes cluster
 

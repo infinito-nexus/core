@@ -1,0 +1,7 @@
+---
+- services:
+    docs:
+      enabled: true
+      shared: true
+    kubernetes-2-local:
+      fetched_elsewhere: true

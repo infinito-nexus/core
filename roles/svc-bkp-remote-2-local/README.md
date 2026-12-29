@@ -27,8 +27,10 @@ flowchart TD
 
 ## Features
 
+- **Knows the cluster:** in a Kubernetes inventory it also asks every host of [svc-bkp-kubernetes-2-local](../svc-bkp-kubernetes-2-local/), without an entry in `backup_providers`.
 - **Pull-only trust model:** the local host owns the SSH session; provider hosts never gain credentials on this side.
 - **Retry-with-backoff:** transient SSH/rsync failures retry up to twelve times across a long window before surfacing as a hard failure.
+- **A broken fetch never looks complete:** the `manifest.json` of a generation is put in place only after all its data, and a later fetch of the same generation that breaks leaves it there. A provider serves its newest generation only, so the file is read first and waits outside of the backups.
 - **Snapshot-aware:** rsync `--link-dest` against the previous local snapshot deduplicates unchanged files.
 - **Schedule-coordinated:** the systemd unit is part of the global manipulation group, so it never races backup/cleanup/repair jobs on the same host.
 
@@ -36,7 +38,7 @@ flowchart TD
 
 This role's direction is one-way by design (`files/python/recover.py.nocheck`): it pulls provider backups onto this host, so the pulled tree under `<backups>/<machine-hash>/<repo>/<generation>/` IS the recovery store and there is no live target here to restore into.
 
-To recover a source system, transfer the wanted generation to it (the provider's `backup` user only whitelists pull commands, so pushing requires an explicit operator rsync with a root-capable target) and run the matching role's `recover.py` there (`svc-bkp-volume-2-local` for docker volumes, `svc-bkp-nfs-2-local` for NFS exports).
+To recover a source system, transfer the wanted generation to it (the provider's `backup` user only whitelists pull commands, so pushing requires an explicit operator rsync with a root-capable target) and run the matching role's `recover.py` there (`svc-bkp-volume-2-local` for docker volumes, `svc-bkp-nfs-2-local` for NFS exports, `svc-bkp-kubernetes-2-local` for a cluster).
 
 ## Further Resources
 

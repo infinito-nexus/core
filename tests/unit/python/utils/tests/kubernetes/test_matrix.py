@@ -105,6 +105,16 @@ class TestMain(unittest.TestCase):
             labels[3:],
         )
 
+    def test_the_backup_saves_and_restores_the_app_beside_it(self) -> None:
+        plan = [(0, "/inv", {matrix.BACKUP_APP: 0}, (matrix.BACKUP_APP,), ())]
+        proof = "save an app, change it and bring it back"
+        for codes in ([0, 0, 0, 0], [0, 0, 0, 2]):
+            with self.subTest(codes=codes):
+                rc, labels = self.run_plan(plan, codes, matrix.BACKUP_APP)
+                self.assertEqual((codes[-1], [proof]), (rc, labels[3:]))
+        rc, labels = self.run_plan(plan, [0, 0, 5], matrix.BACKUP_APP)
+        self.assertEqual((5, 3), (rc, len(labels)))
+
     def test_pods_that_fail_the_proof_end_the_run(self) -> None:
         plan = [(0, "/inv", {matrix.PROOF_APP: 0}, (matrix.PROOF_APP,), ())]
         rc, labels = self.run_plan(plan, [0, 0, 0, 2], matrix.PROOF_APP)

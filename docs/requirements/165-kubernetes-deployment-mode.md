@@ -56,6 +56,7 @@ Counted on `main` at `ed91c3b3` by a static scan of all 138 roles with a compose
 | Distribution | k3s with embedded etcd, exact version pinned, traffic between servers encrypted with `--flannel-backend=wireguard-native`; a customer's cluster is used only through its API, and only when the inventory states that it encrypts this traffic too | Small (2 GB per server documented), enforces network policies by default. Its default network is not encrypted, while Swarm's is. Talos replaces the whole operating system; RKE2 needs twice the memory. |
 | Bundled parts | Traefik off, [ServiceLB](https://docs.k3s.io/networking/networking-services) on | openresty replaces Traefik. ServiceLB gives it ports 80 and 443 on every server through a Service of type `LoadBalancer`, the same object a customer's cluster answers with its own load balancer. Opening the ports on the pod itself was dropped: the Pod Security level `baseline` forbids it. kube-vip was dropped: it needs a spare address in the network of the servers, which many hosting providers do not give. |
 | Entry point | `svc-prx-openresty` runs inside the cluster, one copy on every server. The DNS names of the apps list the addresses of all servers. It is the only role with ports that are open to everyone | Its Lua pipeline has no counterpart in any gateway. Keeping it on one host in compose was dropped: that host would be a single point of failure, and a customer's cluster gives no access to its hosts. ingress-nginx is retired since March 2026. |
+| Backup | `svc-bkp-kubernetes-2-local` copies volumes and dumps to `STACK_HOST`, and a host outside of the cluster fetches them. The copies are not encrypted at rest, and the token for a customer's cluster lives 30 days | No new program, account or open port. Reading the cluster from outside needs the API open to another host; Velero needs a store and an agent with root. [Backup and Restore on Kubernetes](../contributing/design/kubernetes-backup.md) compares them. |
 | Namespaces | One per role, named like the role id | Matches one stack per role today; rights and policies end at the role. |
 | Names between roles | Explicit names of the form `<service>.<role>.svc`, as the lookups already return them. An nginx that looks a name up at each call gets the full name with `.cluster.local`, because its resolver knows no search domains (proposal of an agent, 2026-12-24, not confirmed) | DNS search domains were dropped: with two providers that both hold a `redis`, the first one wins and receives the credentials. |
 | Services | A stable cluster address where a compose service declares its ports, a headless Service where it declares none | Clients that remember an address keep working when a pod moves. Making every Service headless was dropped for that reason. A port that a role uses but does not declare fails on the first deploy. |
@@ -136,6 +137,13 @@ Decided by the operator one by one, on 2026-12-22 and, for Discourse, on 2026-12
 - [ ] A backup saves the volumes and the databases of the cluster.
 - [ ] A marker written into its volume before the backup is back after the restore.
 - [ ] A marker written into its database before the backup is back after the restore.
+- [ ] A backup that saved nothing fails.
+- [ ] A backup that finds no room fails and leaves the older ones as they are.
+- [ ] A second backup leaves the first one as it is.
+- [ ] A restore that breaks off, or a backup that lacks a part of an app, never lets the app run with half of its data.
+- [ ] Only root and the account that fetches the backups can read them.
+- [ ] The deploy refuses a backup of the own cluster that no host outside of it fetches.
+- [ ] The guide for administrators says step by step how to restore an app, a lost cluster and a lost deploying host.
 
 ### Slice 3: a server fails
 

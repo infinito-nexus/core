@@ -49,6 +49,18 @@ class PlanTest(unittest.TestCase):
             self.assertTrue(any(s.endswith("pg_data/files") for _, s in steps))
             self.assertTrue(any(s.endswith("redis/files") for _, s in steps))
 
+    def test_the_backup_of_a_cluster_is_named_and_not_restored(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            self._tree(root)
+            before, _unreadable = full.plan(root)
+            generation = root / "HASH/backup-kubernetes-to-local/20260101000000"
+            (generation / "web-app-demo/data/files").mkdir(parents=True)
+            steps, (skipped,) = full.plan(root)
+            self.assertEqual(steps, before)
+            self.assertIn(str(generation), skipped)
+            self.assertIn("svc-bkp-kubernetes-2-local", skipped)
+
     def test_a_dump_compressed_or_plain_adds_the_database_step(self):
         for name in ("zammad.backup.sql.gz", "zammad.backup.sql"):
             with self.subTest(dump=name), tempfile.TemporaryDirectory() as td:

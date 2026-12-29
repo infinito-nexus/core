@@ -1,0 +1,61 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🧭 Refuse a host that cannot save the cluster"
+  ansible.builtin.assert:
+    that:
+      - IS_KUBERNETES_MODE
+      - IS_STACK_HOST | bool
+    fail_msg: >-
+      {{ application_id }} saves the apps of a Kubernetes cluster and runs on the
+      host that deploys them. Put {{ STACK_HOST }} into its group, and no other host.
+
+- name: "🧭 Refuse a backup that is lost together with the cluster"
+  ansible.builtin.assert:
+    that: >-
+      BKP_KUBERNETES_2_LOCAL_HOSTS_OUTSIDE | length > 0
+      or BKP_KUBERNETES_2_LOCAL.fetched_elsewhere | bool
+    fail_msg: >-
+      {{ STACK_HOST }} is a server of the cluster, and no host outside fetches its
+      backups. Put a host that is not in svc-k3s-member into svc-bkp-remote-2-local.
+      If another installation fetches them, set
+      services.kubernetes-2-local.fetched_elsewhere of {{ application_id }} to true.
+
+- name: 📂 Include dependencies
+  include_role:
+    name: "{{ svc_bkp_kubernetes_2_local_dependency }}"
+  loop:
+    - sys-lock
+    - sys-ctl-alm-compose
+    - sys-ctl-cln-bkps
+    - user-backup
+  loop_control:
+    loop_var: svc_bkp_kubernetes_2_local_dependency
+
+- include_tasks: 01_program.yml
+
+- name: "🪪 Ask which machine this is"
+  ansible.builtin.stat:
+    path: /etc/machine-id
+    checksum_algorithm: sha256
+  register: bkp_kubernetes_2_local_machine
+
+- name: "🔎 Look for a backup from before"
+  ansible.builtin.find:
+    paths: >-
+      {{ [DIR_BACKUPS, bkp_kubernetes_2_local_machine.stat.checksum,
+          BKP_KUBERNETES_2_LOCAL_REPO_NAME] | path_join }}
+    patterns: "[0-9]*"
+    file_type: directory
+  register: bkp_kubernetes_2_local_before
+
+- include_role:
+    name: sys-service
+  vars:
+    is_first_backup: "{{ bkp_kubernetes_2_local_before.matched == 0 }}"
+    system_service_timer_enabled: true
+    system_service_force_linear_sync: true
+    system_service_force_flush_instant: "{{ (BACKUP | bool) and not is_first_backup }}"
+    system_service_force_flush_final: "{{ (BACKUP | bool) and is_first_backup }}"
+    system_service_state: "{{ 'started' if (BACKUP | bool) and not is_first_backup else omit }}"
+    system_service_on_calendar: "{{ SYS_SCHEDULE_BACKUP_KUBERNETES_TO_LOCAL }}"

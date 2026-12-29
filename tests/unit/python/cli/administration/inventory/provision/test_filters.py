@@ -85,6 +85,23 @@ class TestFilters(unittest.TestCase):
         self.assertEqual({"svc-k8s-api"}, kept(include={"svc-k8s-api"}))
         self.assertEqual({"svc-k3s-member"}, kept(legacy={"svc-k3s-member"}))
 
+    def test_a_role_of_kubernetes_alone_is_let_in_only_by_its_name(self):
+        kubernetes_only = "svc-bkp-kubernetes-2-local"
+        in_every_mode = "svc-ai-tika"
+        children = {name: {} for name in (kubernetes_only, in_every_mode)}
+
+        def kept(include=None, exclude=None, legacy=None):
+            return set(
+                filter_dynamic_inventory(
+                    {"all": {"children": children}}, include, exclude, legacy
+                )["all"]["children"]
+            )
+
+        self.assertEqual({in_every_mode}, kept())
+        self.assertEqual({in_every_mode}, kept(exclude={"web-app-matomo"}))
+        self.assertEqual({kubernetes_only}, kept(include={kubernetes_only}))
+        self.assertEqual({kubernetes_only}, kept(legacy={kubernetes_only}))
+
     def test_filter_dynamic_inventory_legacy_roles(self):
         original_inventory = {"all": {"children": {"a": {}, "b": {}, "c": {}}}}
 

@@ -28,12 +28,11 @@
   ansible.builtin.include_tasks: 02_permissions_folders/acl.yml
   when: _backups_acl_probe.rc == 0
 
-- name: 📁 Fix ownership level 0..2 directories to backup:backup
+- name: 📁 Give levels 0..2 to the backup user, but not what root lets it list
   ansible.builtin.shell: >
-    find "{{ DIR_BACKUPS }}" -mindepth 0 -maxdepth 2 -xdev -type d -exec chown {{ USER_BACKUP_USER }}:{{ USER_BACKUP_USER }} {} +
-  changed_when: false
-
-- name: 📁 Fix perms level 0..2 directories to 0700
-  ansible.builtin.shell: >
-    find "{{ DIR_BACKUPS }}" -mindepth 0 -maxdepth 2 -xdev -type d -exec chmod 700 {} +
+    find "{{ DIR_BACKUPS }}" -mindepth 0 -maxdepth 2 -xdev
+    -user root -group {{ USER_BACKUP_USER }} -perm 0750 -prune
+    -o -type d
+    -exec chown {{ USER_BACKUP_USER }}:{{ USER_BACKUP_USER }} {} +
+    -exec chmod 700 {} +
   changed_when: false

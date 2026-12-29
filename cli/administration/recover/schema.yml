@@ -45,6 +45,8 @@ types:
       A host source is rsync-pulled first, a device is recovered to its
       restore-root first, then the newest generation of each repo under the
       root is recovered.
+      A generation of svc-bkp-kubernetes-2-local is named and skipped: only the
+      recover.py of that role on STACK_HOST reaches the cluster.
 
 source_segments:
   "/absolute/path": "restore destination, overrides the derived default target"

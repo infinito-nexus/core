@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from itertools import dropwhile
 from typing import Any
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.kubernetes.programs import body
 
 PROGRAMS = PROJECT_ROOT / "roles/sys-svc-compose/files/shell/kubernetes"
 LOOKS = 30
@@ -21,8 +21,7 @@ def step_program(name: str) -> str:
     Returns:
         What the step runs: the file from its first line that is no comment.
     """
-    lines = read_text(str(PROGRAMS / name)).splitlines(keepends=True)
-    return "".join(dropwhile(lambda line: line.startswith("#"), lines))
+    return body(read_text(str(PROGRAMS / name)))
 
 
 def step_command(name: str, *arguments: str) -> list[str]:

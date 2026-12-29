@@ -1,0 +1,9 @@
+#!/bin/bash
+# Environment:
+#   DATABASE   the file that is the database
+#   IS_SILENT  whether the closing line is missing
+# Output: SQL
+set -euo pipefail
+
+cat "${DATABASE}"
+[[ -n "${IS_SILENT}" ]] || printf -- '--\n-- PostgreSQL database dump complete\n--\n'

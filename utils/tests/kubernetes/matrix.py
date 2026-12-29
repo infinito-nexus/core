@@ -25,7 +25,7 @@ from cli.meta.runtime import detect_runtime
 from utils import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml_any
 from utils.tests.kubernetes import customer
-from utils.tests.swarm.derive_includes import variant_scope
+from utils.tests.swarm.derive_includes import KUBERNETES_BESIDE, variant_scope
 from utils.tests.swarm.extend_inventory import DOCKER_VARS
 from utils.tests.swarm.extra_vars import with_extra_vars
 from utils.tests.swarm.run import run_step
@@ -40,6 +40,8 @@ PROVISION = (
 )
 PODS_PLAYBOOK = "playbook-lab-kubernetes.yml"
 PROOF_APP = "svc-ai-tika"
+BACKUP_PLAYBOOK = "playbook-lab-kubernetes-backup.yml"
+BACKUP_APP = "svc-bkp-kubernetes-2-local"
 OUTSIDE = Path("outside/devices.yml")
 
 
@@ -125,11 +127,14 @@ def provision(app_id: str, inv_dir: str, variants: dict[str, int]) -> int:
     return rc
 
 
-def try_pods(inv_dir: str) -> int:
-    """Try on the lab cluster what the pods of the proxy and of one app may do.
+def play(inv_dir: str, playbook: str, given: Mapping[str, str], *, label: str) -> int:
+    """Play a proof on the lab cluster.
 
     Args:
         inv_dir: inventory directory of the round.
+        playbook: the playbook of the proof.
+        given: its variables.
+        label: name of the step.
     """
     return run_step(
         [
@@ -140,10 +145,12 @@ def try_pods(inv_dir: str) -> int:
             f"{inv_dir}/{OUTSIDE}",
             "--vault-password-file",
             f"{inv_dir}/.password",
-            PODS_PLAYBOOK,
+            "-e",
+            json.dumps(given),
+            playbook,
         ],
         env=os.environ.copy(),
-        label="try the pods of the proxy and the app",
+        label=label,
     )
 
 
@@ -214,9 +221,18 @@ def main(argv: list[str] | None = None) -> int:
         or deploy(app_id, inv_dir, variant, update=False)
         or deploy(app_id, inv_dir, variant, update=True)
     )
+    if not rc and app_id == BACKUP_APP:
+        return play(
+            inv_dir,
+            BACKUP_PLAYBOOK,
+            {"KUBERNETES_KEPT_APP": KUBERNETES_BESIDE[app_id]},
+            label="save an app, change it and bring it back",
+        )
     if rc or app_id != PROOF_APP:
         return rc
-    return try_pods(inv_dir) or deploy(
+    return play(
+        inv_dir, PODS_PLAYBOOK, {}, label="try the pods of the proxy and the app"
+    ) or deploy(
         app_id,
         customer.prove(app_id, inv_dir),
         variant,

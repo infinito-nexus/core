@@ -20,8 +20,46 @@ Every app without it still needs Compose or Swarm, and the deploy refuses an inv
 
 ## Backups 💾
 
-**The deploy does not back up your cluster yet.** No volume and no database of an app is saved by Infinito.Nexus on Kubernetes.
-Back up the volumes with a tool of your cluster before you put data into an app that you cannot lose, and try the restore once.
+The role [svc-bkp-kubernetes-2-local](../../roles/svc-bkp-kubernetes-2-local/) saves every volume and every PostgreSQL and MariaDB database of your apps each night to the disk of the deploying host.
+It starts at 01:52, after the backup of the secrets of that host.
+The copy to a USB device starts at 02:00 and does not wait for it, so that device can lack the backup of the last night.
+It waits for programs like these when they run already, and so does the backup of the secrets: whoever waits longer than an hour fails.
+Without this role nothing of your apps is saved.
+The role is new and has run on test clusters only, so try a [restore](#restore-) once before you rely on it.
+
+1. Add `svc-bkp-kubernetes-2-local` to `--include` when you [fill the inventory](#fill-the-inventory-), for the same host as `svc-k8s-api`. Do so together with the first app that keeps data: a backup that saves nothing fails, and so does the deploy that starts it.
+2. Give that host enough disk. It needs room for all data of the apps, because each night copies everything before it stores an unchanged file only once. The backup always leaves 15 percent of the disk free. A volume that does not fit beside them is not saved, and the backup fails.
+3. Fetch the backups to another host with [svc-bkp-remote-2-local](../../roles/svc-bkp-remote-2-local/). It asks the deploying host by itself when both are in one inventory. Otherwise a deploying host that breaks takes the backups with it.
+4. Renew the token of the [account](#create-the-account-) by hand before its 30 days are over, and deploy, because the backup uses the one of your last deploy. When it ends in less than about four and a half hours, the backup fails with a message that names the end, and no app is stopped for it.
+5. Watch the alarm. A backup that misses a volume, saves nothing or finds no room fails, and the host sends the same message as for every other failed service.
+6. Give the disk more room when backups fail for lack of it and the log of the clean-up says that a backup `is still needed and keeps the disk above the limit`. That is the newest complete one, and it stays until a newer one is complete. When it takes the room that a large volume needs, no newer one ever is. If you cannot give more room, copy the named folder to another host, check the copy, and only then delete the folder.
+
+Once a backup exists, each deploy makes a new one before it changes an app, and it ends when that backup fails. Add `--skip-backup` to a deploy that repairs the cause.
+
+You should know nine things about it:
+
+- **An app is away while its volumes are read.** It stops, its volumes are copied, and it starts again. An app with a database keeps the database running.
+- **A deploying host that dies meanwhile leaves that app stopped.** The next backup starts it again. To start it earlier, run this as root on that host:
+
+  ```bash
+  cd /opt/scripts/systemctl/svc-bkp-kubernetes-2-local
+  python3 script.py settings.json --resume
+  ```
+
+- **Backups are not encrypted.** Only root can read them on the deploying host, and the account that fetches them can read them too.
+- **Passwords are not in the backup.** Keep the inventory folder and its file `.password` in a second place. Without them a restored app cannot be deployed.
+- **What a role leaves out is named.** The journal and the file `manifest.json` of each backup list the volumes that are left out and those that failed.
+- **`LATE` with the name of an app means that its data is saved.** The backup is complete, but the app did not start again in time, so look at the app.
+- **An app that left the inventory is not saved any more.** While it still runs in the cluster, one backup fails and names it. The backups after it only list it below `left_out`. Add it to the inventory again, or [delete its namespace](#remove-an-app-).
+- **A volume that the cluster lost fails one backup.** The backups after it count as complete and only list the volume below `left_out`. From then on the clean-up may delete the older backup that still holds it. [Restore](#restore-) the volume before that, or copy the folder of that backup to another host.
+- **A volume that no service mounts is read as the user `nobody`.** An older release of an app can leave one behind. When its files are closed to other users, every backup fails and names it. The deploy account cannot delete a volume. Look at what it holds, then delete it yourself:
+
+  ```bash
+  kubectl delete persistentvolumeclaim <volume> --namespace web-app-example
+  ```
+
+  If the app still lists the volume in its `meta/volumes.yml`, you can keep it instead and leave it out of the backup with `backup: false` there.
+
 The deploy refuses an inventory that names `svc-bkp-volume-2-local`, because that app saves the volumes of Docker only.
 
 ## What the cluster must provide 📋
@@ -62,10 +100,10 @@ It cannot create or change a namespace, read the Secrets of your system, or reac
    kubectl apply -f rights.yaml
    ```
 
-2. Create a token. Your cluster may shorten its lifetime. After it ends, create a new one, store it in the inventory again and deploy:
+2. Create a token that lives 30 days. The nightly [backup](#backups-) uses it too. Nothing renews it for you: before the 30 days are over, create a new one, store it in the inventory again and deploy. Your cluster may shorten its lifetime, then renew it sooner:
 
    ```bash
-   kubectl create token infinito-deploy --namespace infinito-deploy --duration 24h
+   kubectl create token infinito-deploy --namespace infinito-deploy --duration 720h
    ```
 
 3. Print the certificate authority of your cluster in base64:
@@ -203,11 +241,106 @@ No deploy to OpenShift has been tried yet, and the names alone are not enough th
 
 Repeat the three steps when an app is added.
 
-A deploy that names single apps with `--id` MUST also name `svc-k8s-api`. Otherwise it skips the check and keeps the old token.
+A deploy that names single apps with `--id` MUST also name `svc-k8s-api`. Otherwise it skips the check and keeps the old token. The backup learns of a new app by itself.
+
+## Restore ⏪
+
+A restore replaces the volumes and databases of an app with those of one backup. Everything the app wrote after that backup is lost.
+Run the commands as root on the deploying host.
+
+### One app or all apps, the cluster still runs 🔁
+
+1. List the backups. The name of a folder is the time it started, in UTC:
+
+   ```bash
+   ls -d /var/lib/infinito/backup/*/backup-kubernetes-to-local/*
+   ```
+
+   The restore refuses a backup that another host made, or one in a folder you moved aside. When you know where it comes from, copy it to `/root/restore` with `cp -a` and use the copy.
+
+2. Read what the backup holds. An app that is listed below `failed` is not complete in it, and the restore refuses it. Choose an older backup for this app:
+
+   ```bash
+   less <backup>/manifest.json
+   ```
+
+3. Restore. Name the apps, or name none to restore every app of the backup:
+
+   ```bash
+   cd /opt/scripts/systemctl/svc-bkp-kubernetes-2-local
+   python3 roles/svc-bkp-kubernetes-2-local/files/python/recover.py settings.json <backup> web-app-example
+   ```
+
+   The command first saves the state of now as a new backup. Then it checks that the old backup is still whole, stops the app, puts the data back and starts the app again. It ends with `OK`.
+   When no backup holds all of the app, `--incomplete` brings back what is there and names what stays as it is.
+   The clean-up of old backups does not touch this backup until the command ends.
+
+4. Open the app and look for something you know was there.
+
+When the command ends with `ERROR`, read the message above it:
+
+- **The backup before the restore failed:** Nothing was replaced. This happens when a volume cannot be read any more. When the state of now is worth nothing, add `--no-safety-backup`. It also happens when an app does not start any more. The journal then calls the backup complete, and you lose nothing with `--no-safety-backup`.
+- **The backup `does not hold` a volume:** The backup of this volume failed, or the cluster had lost the volume before the backup was made. No app was touched. Take another backup that holds the volume. When none does, run the command again with `--incomplete`: the volume stays as it is, and the rest comes back.
+- **An app `has no volume`, and none of its services mounts it:** The backup holds a volume that the cluster does not have any more, for example because a newer release of the app dropped it. The app was not touched. If the last deploy of this app broke off, finish it first. Then run the command again with `--incomplete`: it names the volume, leaves it in the backup and brings back the rest. When the message says `deploy it` instead, the app needs the volume, so deploy the app first.
+- **`FAILED` with the name of an app:** Once the restore has begun to change this app, it stays stopped, so that nobody works with half of its data. Remove the cause and run the command again with `--no-safety-backup`, because the first run saved the state from before. Until then each backup fails, and a deploy refuses this app. Deploy other apps with `--skip-backup`. The clean-up spares this backup only while the command runs, so stop the timers as in step 1 of [the cluster is lost](#the-cluster-is-lost-) until it ends with `OK`, and again after each deploy. The next deploy after that starts them.
+
+To give up the restore and start the app with the data that is there, remove the mark and deploy the app with `--skip-backup`:
+
+```bash
+kubectl annotate deployments --all --namespace web-app-example infinito.nexus/stopped-by-restore-
+```
+
+### The cluster is lost 🆘
+
+1. Stop the timers of the backup and of the clean-up on the deploying host. A backup of the new cluster would hold empty apps, and the clean-up would then delete older backups for it. The last two timers start the clean-up as well when the disk is full:
+
+   ```bash
+   systemctl stop 'svc-bkp-kubernetes-2-local.*.timer' 'cln-bkps.*.timer' 'cln-disc-space.*.timer' 'hlth-disc-space.*.timer'
+   ```
+
+2. Prepare a new cluster as this guide describes, with the same inventory: the account, the access file and the namespaces.
+
+3. Deploy without a backup, because the new cluster is still empty and a backup of it would fail:
+
+   ```bash
+   infinito administration deploy dedicated /etc/infinito.nexus/inventories/customer/devices.yml \
+     --password-file /etc/infinito.nexus/inventories/customer/.password \
+     --skip-backup
+   ```
+
+   Every app now runs without data. Do not let anybody use it yet.
+   A deploy starts every timer again when it ends, so repeat the command of step 1 now. Do the same after a restart of the host.
+
+4. Restore every app from the newest complete backup from before the loss. A backup that ran after the new deploy holds empty apps:
+
+   ```bash
+   cd /opt/scripts/systemctl/svc-bkp-kubernetes-2-local
+   python3 roles/svc-bkp-kubernetes-2-local/files/python/recover.py settings.json <backup> --no-safety-backup
+   ```
+
+   An app that is in the backup but not in the inventory stops the command before it changes anything. Add the app, or name the apps to restore.
+
+5. Open the apps and look for something you know was there.
+
+6. Deploy once more, now without `--skip-backup`. This saves the restored apps first and starts the timers again.
+
+### The deploying host is lost too 🖥️
+
+1. Set up a new deploying host and do steps 2 and 3 above.
+
+2. Bring one backup back. Run this as root on the host that fetches the backups:
+
+   ```bash
+   rsync -aHAX --numeric-ids /var/lib/infinito/backup/<id>/backup-kubernetes-to-local/<time> root@deploy.example:/root/restore/
+   ```
+
+3. Do steps 4 to 6 above with `/root/restore/<time>` as the backup, then delete `/root/restore`. The restore refuses a place where another account may write, and one that a link leads to.
 
 ## Remove an app 🧺
 
-The deploy account cannot delete a namespace. After you take an app out of the inventory, delete its namespace yourself. This deletes the data of the app. The first command lists every namespace of Infinito.Nexus:
+The deploy account cannot delete a namespace. After you take an app out of the inventory, delete its namespace yourself. This deletes the data of the app.
+Do it before the next deploy: a deploy starts with a backup, and that backup fails once for an app that still runs and is not in the inventory any more.
+The first command lists every namespace of Infinito.Nexus:
 
 ```bash
 kubectl get namespaces --selector app.kubernetes.io/managed-by=infinito
@@ -216,7 +349,7 @@ kubectl delete namespace svc-ai-tika
 
 ## Remove everything 🧹
 
-This deletes the apps and their data. Make a backup first, and look at the list before you delete:
+This deletes the apps and their data. Make a [backup](#backups-) first and bring it to another host, and look at the list before you delete:
 
 ```bash
 kubectl get namespaces --selector app.kubernetes.io/managed-by=infinito

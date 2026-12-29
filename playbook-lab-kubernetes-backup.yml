@@ -1,0 +1,27 @@
+---
+# Param: KUBERNETES_KEPT_APP the app beside the backup whose volume `data` is saved and restored
+- name: "💾 Save an app of the lab cluster, change it and bring it back"
+  hosts: svc-k3s-server[0]
+  become: true
+  any_errors_fatal: true
+  vars_files:
+    - roles/svc-bkp-kubernetes-2-local/vars/main.yml
+  pre_tasks:
+    - name: "🔀 Merge variables"
+      ansible.builtin.include_tasks: "tasks/utils/constructor/variables.yml"
+
+    - name: "🧊 Render the applications SPOT once and carry it into every task's worker"
+      applications_carrier: {}
+  tasks:
+    - name: "🧪 Try the backup and the restore of a volume"
+      ansible.builtin.include_tasks: playbooks/lab/tasks/kubernetes/backup.yml
+      vars:
+        kept_mount: "{{ lookup('applications', KUBERNETES_KEPT_APP).volumes.data.mounts | first }}"
+        proof:
+          role: "{{ KUBERNETES_KEPT_APP }}"
+          service: "{{ kept_mount.service }}"
+          marker: "{{ [kept_mount.target, 'infinito-lab-marker'] | path_join }}"
+          unit: "{{ lookup('unit_name', system_service_id) }}"
+          backups: "{{ DIR_BACKUPS }}"
+          recover: "{{ [BKP_KUBERNETES_2_LOCAL_DIR, BKP_KUBERNETES_2_LOCAL_SHARED_FILES | select('search', '/recover[.]py$') | first] | path_join }}"
+          settings: "{{ BKP_KUBERNETES_2_LOCAL_SETTINGS }}"

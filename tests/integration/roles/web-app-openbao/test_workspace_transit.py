@@ -127,6 +127,8 @@ def run_cleanup(root: Path) -> str:
         "script.py",
         "--maximum-backup-size-percent",
         "75",
+        "--maximum-percent-with-spared",
+        "80",
         "--backups-folder-path",
         str(root / "backups"),
     ]

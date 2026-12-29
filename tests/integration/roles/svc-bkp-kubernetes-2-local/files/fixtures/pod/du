@@ -1,0 +1,11 @@
+#!/bin/bash
+# Arguments: those of du
+# Environment:
+#   KIB  what it says, empty for the truth
+set -euo pipefail
+
+if [[ -n "${KIB}" ]]; then
+    echo "${KIB} ."
+    exit
+fi
+PATH="${PATH#*:}" exec du "$@"

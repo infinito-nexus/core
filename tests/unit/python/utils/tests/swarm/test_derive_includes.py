@@ -4,6 +4,7 @@ from __future__ import annotations
 import unittest
 import unittest.mock
 
+from utils.roles.meta_lookup import get_role_mode_enabled
 from utils.tests.swarm import derive_includes as mod
 
 
@@ -216,6 +217,23 @@ class TestLabConsumerClosure(unittest.TestCase):
     def test_off_without_the_lab_mode(self):
         with unittest.mock.patch.dict(mod.os.environ, {}, clear=True):
             self.assertEqual(mod.lab_consumer_closure("svc-db-postgres", {}, {}), [])
+
+    def test_the_kubernetes_lab_has_an_app_with_a_volume_beside_the_backup(self):
+        backup = "svc-bkp-kubernetes-2-local"
+        beside = mod.KUBERNETES_BESIDE[backup]
+        volumes = mod.get_merged_applications(roles_dir=str(mod._ROLES_DIR))[beside]
+        self.assertIn(
+            "volume", {volume["type"] for volume in volumes["volumes"].values()}
+        )
+        self.assertTrue(get_role_mode_enabled(beside, mode="kubernetes"))
+        for mode, is_there in (("kubernetes", True), ("swarm", False)):
+            lab = {"INFINITO_DEPLOY_MODE": mode}
+            with (
+                self.subTest(mode=mode),
+                unittest.mock.patch.dict(mod.os.environ, lab, clear=True),
+            ):
+                self.assertEqual(is_there, beside in mod.derive_includes(backup))
+                self.assertNotIn(beside, mod.variant_scope(backup))
 
     def test_variant_scope_leaves_the_consumer_on_its_base_config(self):
         with (

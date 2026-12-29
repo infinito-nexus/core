@@ -1,0 +1,38 @@
+---
+- name: "📁 Create the folders of the program"
+  ansible.builtin.file:
+    path: "{{ [BKP_KUBERNETES_2_LOCAL_DIR, bkp_kubernetes_2_local_folder] | path_join }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ BKP_KUBERNETES_2_LOCAL_SHARED_FILES | map('dirname') | unique }}"
+  loop_control:
+    loop_var: bkp_kubernetes_2_local_folder
+
+- name: "📦 Ship the program and what it shares with the deploy"
+  ansible.builtin.copy:
+    src: "{{ lookup('path_absolute', bkp_kubernetes_2_local_file) }}"
+    dest: "{{ [BKP_KUBERNETES_2_LOCAL_DIR, bkp_kubernetes_2_local_file] | path_join }}"
+    mode: "0644"
+  loop: "{{ BKP_KUBERNETES_2_LOCAL_SHARED_FILES }}"
+  loop_control:
+    loop_var: bkp_kubernetes_2_local_file
+
+- name: "📄 Tell it about the cluster and its apps"
+  ansible.builtin.copy:
+    content: "{{ bkp_kubernetes_2_local_settings | to_nice_json }}\n"
+    dest: "{{ BKP_KUBERNETES_2_LOCAL_SETTINGS }}"
+    mode: "0600"
+  vars:
+    bkp_kubernetes_2_local_settings:
+      kubectl: >-
+        {{ [BKP_KUBERNETES_2_LOCAL.kubectl]
+           + (['--kubeconfig=' ~ KUBERNETES_ACCESS.kubeconfig] if KUBERNETES_ACCESS else []) }}
+      image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
+      backups: "{{ DIR_BACKUPS }}"
+      repository: "{{ BKP_KUBERNETES_2_LOCAL_REPO_NAME }}"
+      reserve_percent: "{{ BKP_KUBERNETES_2_LOCAL.reserve_percent | int }}"
+      answer_seconds: "{{ BKP_KUBERNETES_2_LOCAL.answer_seconds | int }}"
+      start_seconds: "{{ BKP_KUBERNETES_2_LOCAL.start_seconds | int }}"
+      copy_seconds: "{{ BKP_KUBERNETES_2_LOCAL.copy_seconds | int }}"
+      pod_resources: "{{ BKP_KUBERNETES_2_LOCAL.pod_resources }}"
+      apps: "{{ lookup('kubernetes_backup_apps', lookup('application_closure', group_names)) }}"

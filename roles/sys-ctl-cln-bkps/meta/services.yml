@@ -1,6 +1,7 @@
 ---
 bkps:
   lifecycle: beta
+  maximum_percent_with_spared: 80
   required_by:
     compose:
       categories: [svc-bkp]

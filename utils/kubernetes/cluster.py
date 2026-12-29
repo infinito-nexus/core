@@ -16,6 +16,7 @@ BASELINE = "baseline"
 DEFAULT_CLASS = "storageclass.kubernetes.io/is-default-class"
 NAMESPACE_LABEL = "kubernetes.io/metadata.name"
 ADMISSION_POLICY = "ValidatingAdmissionPolicy"
+RESTORE_MARK = "infinito.nexus/stopped-by-restore"
 
 
 class ClusterError(Exception):

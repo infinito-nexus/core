@@ -1,0 +1,44 @@
+---
+application_id: svc-bkp-kubernetes-2-local
+system_service_id: "{{ application_id }}"
+
+BKP_KUBERNETES_2_LOCAL: "{{ lookup('config', application_id, 'services.kubernetes-2-local') }}"
+BKP_KUBERNETES_2_LOCAL_REPO_NAME: backup-kubernetes-to-local
+BKP_KUBERNETES_2_LOCAL_DIR: "{{ [DIR_SCRIPTS_SYSTEMCTL, system_service_id] | path_join }}"
+BKP_KUBERNETES_2_LOCAL_SETTINGS: "{{ [BKP_KUBERNETES_2_LOCAL_DIR, 'settings.json'] | path_join }}"
+BKP_KUBERNETES_2_LOCAL_HOSTS_OUTSIDE: >-
+  {{ ([STACK_HOST] + (groups['svc-bkp-remote-2-local'] | default([])))
+     | difference(groups['svc-k3s-member'] | default([])) }}
+BKP_KUBERNETES_2_LOCAL_SHARED_FILES:
+  - roles/svc-bkp-kubernetes-2-local/files/python/recover.py
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/mariadb.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/dump/postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/measure_files.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/receive_files.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/mariadb.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/replay/postgres.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/send_files.sh
+  - roles/svc-bkp-kubernetes-2-local/files/shell/pod/set_rights.sh
+  - utils/__init__.py
+  - utils/kubernetes/__init__.py
+  - utils/kubernetes/backup/__init__.py
+  - utils/kubernetes/backup/cluster.py
+  - utils/kubernetes/backup/content.py
+  - utils/kubernetes/backup/errors.py
+  - utils/kubernetes/backup/folders.py
+  - utils/kubernetes/backup/generation.py
+  - utils/kubernetes/backup/helper.py
+  - utils/kubernetes/backup/programs.py
+  - utils/kubernetes/backup/restore.py
+  - utils/kubernetes/backup/run.py
+  - utils/kubernetes/backup/settings.py
+  - utils/kubernetes/backup/workloads.py
+  - utils/kubernetes/cluster.py
+  - utils/kubernetes/errors.py
+  - utils/kubernetes/model.py
+  - utils/kubernetes/probe_pods.py
+  - utils/kubernetes/programs.py
+  - utils/recovery/__init__.py
+  - utils/recovery/base.py
+  - utils/recovery/layout.py
+  - utils/recovery/manifest.py
