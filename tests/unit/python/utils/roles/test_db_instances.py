@@ -121,6 +121,17 @@ class TestBuildInstances(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no branch .* 'kubernetes'"):
             self.build(NODES[:3], mode="kubernetes")
 
+    def test_kubernetes_places_the_instances_itself(self):
+        result = build_instances(
+            "web-app-jenkins",
+            NODES[:3],
+            deployment_mode="kubernetes",
+            swarm_nodes=NODES,
+            legacy_volume_host=None,
+        )
+        self.assertEqual(result["form"], "cluster")
+        self.assertEqual(result["instances"], [])
+
     def test_no_hosts_is_standalone_with_todays_names(self):
         result = self.build([])
         self.assertEqual(result["form"], "standalone")

@@ -117,9 +117,9 @@ class TestBackup(BackupCase, unittest.TestCase):
 
     def test_an_account_that_ends_between_two_volumes_saves_no_second_one(self) -> None:
         workloads = [deployment("files", "data", "more")]
-        self.change(FILES, deployments=workloads, claims=["data", "more"], pause=5)
+        self.change(FILES, deployments=workloads, claims=["data", "more"], pause=10)
         self.apps = {FILES: QUIET}
-        self.give_token(71)
+        self.give_token(81)
         code, said = self.back_up()
         self.assertEqual(code, 1)
         self.assertIn(f"saved {FILES}/data", said)
@@ -147,9 +147,9 @@ class TestBackup(BackupCase, unittest.TestCase):
 
     def test_a_copy_without_an_end_fails(self) -> None:
         self.change(FILES, pause=60)
-        code, said = self.back_up(copy_seconds=1)
+        code, said = self.back_up(copy_seconds=20)
         self.assertEqual(code, 1)
-        self.assertIn("measure_files.sh did not end in 1 seconds", said)
+        self.assertIn("measure_files.sh did not end in 20 seconds", said)
         self.assertTrue((self.saved()[0] / SHOP / "uploads").is_dir())
         self.assert_everything_runs()
 

@@ -46,7 +46,7 @@ roulette-wheel:
   min_storage: 612MB
   cpus: 0.5
   mem_reservation: 126m
-  mem_limit: 265m
+  mem_limit: 512m
   pids_limit: 126
   rights:
     user: "1000:1000"

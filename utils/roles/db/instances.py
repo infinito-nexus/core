@@ -6,13 +6,14 @@ import hashlib
 import re
 from typing import TYPE_CHECKING
 
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.entity.name import entity_name
 from utils.roles.ha_lookup import (
     get_role_ha,
     get_role_service_keys,
     iter_roles_with_ha,
 )
+from utils.roles.meta_lookup import get_role_mode_enabled
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 SWARM_NODE_GROUP = "svc-swarm-node"
 FORM_STANDALONE = "standalone"
 FORM_HA = "ha"
+FORM_CLUSTER = "cluster"
 PRIMARY_PROBE_PREFIX = "primary-probe-"
 PRIMARY_PROBE_HTTP = "http"
 
@@ -174,15 +176,26 @@ def build_instances(
             the first host, the original standalone host on a migration.
 
     Returns:
-        ``{"form": "standalone"|"ha", "instances": [...], "warnings": [...],
-        "ha": ha_spec(application_id)}`` where each instance has ``host``,
-        ``host_id``, ``service``, ``volume``.
+        ``{"form": "standalone"|"ha"|"cluster", "instances": [...],
+        "warnings": [...], "ha": ha_spec(application_id)}`` where each instance
+        has ``host``, ``host_id``, ``service``, ``volume``. The form is
+        ``cluster`` on kubernetes, where the cluster places the instances and
+        the list is empty.
+
+    Raises:
+        ValueError: the engine has no form for the mode. On kubernetes that is
+            every engine whose meta does not switch the mode on.
     """
-    require_arm(deployment_mode, (COMPOSE, SWARM), "db_instances")
+    placed = get_role_mode_enabled(application_id, mode=KUBERNETES)
+    arms = (COMPOSE, SWARM, *([KUBERNETES] if placed else []))
+    require_arm(deployment_mode, arms, "db_instances")
     engine = entity_name(application_id)
     legacy_volume = f"{engine}_data"
     hosts = list(hosts)
     spec = ha_spec(application_id)
+
+    if deployment_mode == KUBERNETES:
+        return {"form": FORM_CLUSTER, "instances": [], "warnings": [], "ha": spec}
 
     if deployment_mode != "swarm" or len(hosts) <= 1 or not spec["capable"]:
         return {
@@ -425,7 +438,7 @@ def coordination_store_needed(
         groups: Ansible ``groups``.
         deployment_mode: ``DEPLOYMENT_MODE``.
     """
-    return any(
+    return deployment_mode != KUBERNETES and any(
         engine_model(engine, groups, deployment_mode)["form"] == FORM_HA
         for engine in sorted(coordinated_engines())
     )

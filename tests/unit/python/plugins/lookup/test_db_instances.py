@@ -99,14 +99,24 @@ class TestDbInstancesLookup(unittest.TestCase):
                 self.assertTrue(answers[0][0])
                 self.assertEqual(*answers)
 
-    def test_kubernetes_is_refused_the_instances_of_an_engine(self):
-        for question in ({}, {"coordination_store_needed": True}):
-            with self.subTest(question=question), self.assertRaises(ValueError):
-                LookupModule().run(
-                    ["svc-db-postgres"],
-                    variables={"DEPLOYMENT_MODE": "kubernetes"},
-                    **question,
-                )
+    def test_kubernetes_names_no_host_and_needs_no_coordination_store(self):
+        hosts = ["m1", "m2", "m3"]
+        groups = {"web-app-jenkins": hosts, "svc-swarm-node": hosts}
+        result = _run(["web-app-jenkins"], DEPLOYMENT_MODE="kubernetes", groups=groups)
+        self.assertEqual((result["form"], result["instances"]), ("cluster", []))
+        needed = LookupModule().run(
+            [],
+            variables={
+                "DEPLOYMENT_MODE": "kubernetes",
+                "groups": {"svc-db-postgres": hosts, "svc-swarm-node": hosts},
+            },
+            coordination_store_needed=True,
+        )
+        self.assertEqual(needed, [False])
+
+    def test_kubernetes_is_refused_an_engine_that_does_not_run_there(self):
+        with self.assertRaisesRegex(ValueError, "no branch .* 'kubernetes'"):
+            _run(["svc-db-redis"], DEPLOYMENT_MODE="kubernetes", groups={})
 
     def test_too_many_terms(self):
         with self.assertRaises(AnsibleError):

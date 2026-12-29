@@ -276,10 +276,13 @@ def send(calls: list[list[str]], given: Input | None) -> None:
         calls: the command for each pod, one after the other.
         given: the input; None hands on the one of this program as it is.
     """
+    alone = len(calls) == 1
+    if alone:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL)
     for call in calls:
         if given is not None:
             feed(given)
-        if len(calls) == 1:
+        if alone:
             become(call)
         run(call)
 

@@ -27,7 +27,7 @@ from ansible.plugins.lookup import LookupBase
 from ansible.utils.display import Display
 
 from plugins.lookup.tor_reachable import is_reachable
-from utils.modes import COMPOSE, SWARM, require_arm
+from utils.modes import COMPOSE, KUBERNETES, SWARM, require_arm
 from utils.roles.db.instances import (
     DbInstancesError,
     coordination_store,
@@ -87,7 +87,7 @@ class LookupModule(LookupBase):
             raise AnsibleError(str(exc)) from exc
         mode = require_arm(
             _templated(vars_.get("DEPLOYMENT_MODE", "compose")),
-            (COMPOSE, SWARM),
+            (COMPOSE, SWARM, KUBERNETES),
             "db_instances",
         )
         groups = vars_.get("groups", {}) or {}

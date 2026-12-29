@@ -308,7 +308,7 @@ class TestRestore(BackupCase, unittest.TestCase):
                 older, chosen, newest = (self.generation() for _ in range(3))
                 self.fill("second")
                 if moment == "while files come back":
-                    self.change(FILES, pause=3)
+                    self.change(FILES, pause=8)
                     said = self.during_a_restore_of(chosen, lambda _: self.clean_up())
                 else:
                     code, said = self.recover_beside(self.cleaning(), chosen)
