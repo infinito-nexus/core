@@ -1,0 +1,19 @@
+---
+- name: "🔧 Write the settings of the agent"
+  ansible.builtin.template: # nocheck: stack-host-template (host agent: every watched host has its own settings)
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    group: "{{ WAZUH_AGENT_ACCOUNT }}"
+    mode: "0640"
+  loop:
+    - { src: ossec.conf.j2, dest: "{{ WAZUH_AGENT_CONFIG }}" }
+    - { src: local_internal_options.conf.j2, dest: "{{ WAZUH_AGENT_OPTIONS }}" }
+  loop_control:
+    label: "{{ item.src }}"
+  register: wazuh_agent_files
+
+- name: "🚫 Take the right to store an upgrade file from the agent"
+  ansible.builtin.file:
+    path: "{{ WAZUH_AGENT_INCOMING }}"
+    state: directory
+    mode: "0750"

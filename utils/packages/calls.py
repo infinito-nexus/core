@@ -21,6 +21,9 @@ directly, so it must swap this marker for the host's `ansible_facts.pkg_mgr`."""
 
 DEB_INSTALL = "ansible.builtin.apt"
 
+COPY = "ansible.builtin.copy"
+FILE_MODE = "0644"
+
 
 @dataclass(frozen=True)
 class RetryPolicy:
@@ -66,6 +69,19 @@ class ModuleCall:
 PACMAN_REFRESH = ModuleCall("community.general.pacman", {"update_cache": True})
 
 MANAGER_ARGS: dict[str, dict[str, Any]] = {"apt": {"install_recommends": False}}
+
+
+def write_call(path: str, content: str) -> ModuleCall:
+    return ModuleCall(
+        COPY,
+        {
+            "dest": path,
+            "content": content,
+            "owner": "root",
+            "group": "root",
+            "mode": FILE_MODE,
+        },
+    )
 
 
 def package_call(names: list[str], state: str) -> ModuleCall:

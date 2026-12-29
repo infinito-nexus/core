@@ -914,6 +914,11 @@ meta-tree:
 	@echo "Generating Tree"
 	@"$${PYTHON}" -m cli.build.tree -D 2
 
+.PHONY: monitoring-table
+# Render the table of how far Wazuh watches each role into docs/security/monitoring.md.
+monitoring-table:
+	@"$${PYTHON}" -m cli.build.monitoring --doc docs/security/monitoring.md --roles-dir roles
+
 .PHONY: network-dns-remove
 # Remove the DNS configuration.
 network-dns-remove:

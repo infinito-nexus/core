@@ -227,6 +227,7 @@ def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prep
     if errors:
         raise DeclarationError(redact("\n".join(errors), masks))
     owners: dict[str, str] = {}
+    owned: dict[str, list[str]] = {}
     repositories: set[str] = set()
     for group, source in sorted(declared.items()):
         repository = github_repository(source.url)
@@ -236,10 +237,13 @@ def prepare(text: str, directory: Path, roles_dir: Path, own_owner: str) -> Prep
                 "the run's token reaches GitHub only"
             )
         owners.setdefault(repository[0].lower(), repository[0])
+        owned.setdefault(repository[0].lower(), []).append(group)
         repositories.add(repository[1])
     if len(owners) != 1:
         raise DeclarationError(
-            f"{DECLARATION_NAME} spans more than one GitHub owner; one installation token covers one owner"
+            f"{DECLARATION_NAME} spans more than one GitHub owner; one installation "
+            "token covers one owner. The roles of each owner: "
+            f"{' / '.join(', '.join(groups) for groups in owned.values())}"
         )
     return Prepared(
         inventory=inventory,

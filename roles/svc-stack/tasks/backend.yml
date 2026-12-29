@@ -79,3 +79,18 @@
     apply:
       delegate_to: "{{ STACK_HOST }}"
       run_once: true
+
+- name: "⏳ Diagnose '{{ application_id }}' when it still fails after the realign"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/steady.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    steady_node: "{{ STACK_HOST }}"
+    steady_up_failed: false
+    steady_in_handler: false
+  when:
+    - stack_backend_flush | bool
+    - (compose_mode_force | default('') or DEPLOYMENT_MODE) == 'compose'
+    - lookup('database', application_id, 'local') | bool
+    - lookup('database', application_id, 'type') == 'postgres'

@@ -6,6 +6,15 @@
     - compose-up
     - swarm-deploy
 
+- name: "🛑 swarm: stop while a config or secret has a missing or empty source file"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/sources.yml') }}"
+  vars:
+    sources_node: "{{ STACK_HOST }}"
+  run_once: true
+  listen:
+    - compose-up
+    - swarm-deploy
+
 - name: "🐝 swarm: pre-deploy build of local images"
   ansible.builtin.shell: |
     set -euo pipefail
@@ -194,27 +203,20 @@
   run_once: true
   delegate_to: "{{ STACK_HOST }}"
 
-- name: "⏳ swarm: wait until stack tasks converge"
-  ansible.builtin.script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/swarm/stack_ready.sh') }}"
-  environment:
-    STACK: "{{ application_id | entity_name }}"
-    FATAL_GRACE: "{{ swarm_stack_fatal_grace }}"
-    DEPLOY_SINCE: "{{ swarm_deploy_result.stdout_lines | default([]) | first | default('') }}"
-    DEPLOYED_SERVICES: "{{ swarm_deploy_result | swarm_deployed_services | join(' ') }}"
-  register: _swarm_stack_ready_handler
-  retries: "{{ swarm_stack_converge_retries }}"
-  delay: 2
-  changed_when: false
-  until: _swarm_stack_ready_handler.rc in [0, 2]
-  failed_when: _swarm_stack_ready_handler.rc != 0
+- name: "⏳ swarm: fail with a diagnosis when the stack does not converge"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/converged.yml') }}"
   listen:
     - compose-up
     - swarm-deploy
-  run_once: true
-  delegate_to: "{{ STACK_HOST }}"
 
 - name: "🛡️ swarm: bound the ports the routing mesh now publishes on every node"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-swarm-node/tasks/utils/ingress_guard/refresh.yml') }}"
+  listen:
+    - compose-up
+    - swarm-deploy
+
+- name: "⏳ swarm: look again for a task that died right after its start"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/converged.yml') }}"
   listen:
     - compose-up
     - swarm-deploy
@@ -232,7 +234,42 @@
   retries: 5
   delay: 15
   until: _swarm_force_recreate is succeeded
+  ignore_errors: true
   listen:
     - container-recreate
   run_once: true
   delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔎 swarm: name the services of the stack that was not recreated"
+  ansible.builtin.command:
+    argv:
+      - timeout
+      - "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.diagnose.call_timeout') }}"
+      - container
+      - stack
+      - services
+      - --format
+      - 'diagnose: label=com.docker.swarm.service.name={{ "{{.Name}}" }}'
+      - "{{ application_id | entity_name }}"
+  register: _swarm_recreated_services
+  changed_when: false
+  failed_when: false
+  when: _swarm_force_recreate is failed
+  listen:
+    - container-recreate
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🩺 swarm: diagnose the services whose recreated tasks did not converge"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/diagnose.yml') }}"
+    apply:
+      run_once: true
+  vars:
+    diagnose_subject: "the recreated swarm stack '{{ application_id | entity_name }}' of {{ application_id }}"
+    diagnose_gate: {}
+    diagnose_targets: "{{ _swarm_recreated_services | diagnose_targets }}"
+    diagnose_nodes: "{{ query('node_hosts') }}"
+  when: _swarm_force_recreate is failed
+  listen:
+    - container-recreate

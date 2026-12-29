@@ -217,6 +217,26 @@ class TestArchIndexMirrorFallback(unittest.TestCase):
         self.assertIn(ARCH_SECOND, outcome.detail)
 
 
+class TestVendorSource(unittest.TestCase):
+    def test_a_package_of_a_vendor_source_is_not_sought_in_the_distribution(
+        self,
+    ) -> None:
+        repo = {"baseurl": "https://packages.example.org/stable"}
+        for distro in ("debian", "ubuntu", "fedora", "centos"):
+            with (
+                self.subTest(distro=distro),
+                unittest.mock.patch.object(
+                    probes, "_get", side_effect=AssertionError("asked")
+                ),
+            ):
+                outcome = probes._probe(
+                    probes.Probe("pkg", distro, "example-agent", repo, SOURCE_REPO)
+                )
+                self.assertTrue(outcome.declared)
+                self.assertIsNone(outcome.available)
+                self.assertIn(repo["baseurl"], outcome.detail)
+
+
 class TestDebianIndex(unittest.TestCase):
     def test_debian_reads_deb_debian_org(self) -> None:
         outcome, requested = _probe("debian", "0ad", lambda url: _index("0ad"))

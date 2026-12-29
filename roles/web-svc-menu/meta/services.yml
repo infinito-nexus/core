@@ -17,6 +17,15 @@ menu:
   mem_reservation: "32m"
   mem_limit: "64m"
   pids_limit: 64
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: the role writes static files that web-svc-cdn serves and runs nothing of its own
+      log: the requests for its files stand in the log of the front proxy under web-svc-cdn
+      login_probe: nobody signs in to the menu
   entries:
     home:
       order: 10

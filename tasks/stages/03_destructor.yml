@@ -70,7 +70,7 @@
           ansible.builtin.set_fact:
             deploy_timers_unlocked: true
 
-- name: "⏯️ Apply the persisted pause state of every application as the last step"
+- name: "⏯️ Apply the persisted pause state of every application"
   include_role:
     name: sys-svc-app-control
   when:
@@ -120,3 +120,28 @@
         application_id: web-app-openbao
         openbao_store_credentials_after: true
       when: openbao_store_credentials_seed | length > 0
+
+- name: "🛰️ Watch every host but the workstations once the inventory has Wazuh"
+  any_errors_fatal: false
+  vars:
+    host_types: "{{ group_names | get_deployment_types_from_groups }}"
+  when:
+    - (groups.get('web-app-wazuh') or []) | length > 0
+    - "'server' in host_types or 'workstation' not in host_types"
+  block:
+    - name: "🛰️ Join this host to the Wazuh manager this deploy ran"
+      ansible.builtin.include_role:
+        name: sys-svc-wazuh-agent
+      when: lookup('deployment').whitelist | length == 0 or 'web-app-wazuh' in lookup('deployment').whitelist
+
+    - name: "✅ Fail while the Wazuh manager does not hear this host"
+      ansible.builtin.include_role:
+        name: sys-svc-wazuh-agent
+        tasks_from: check.yml
+
+- name: "🧪 Run the CLI tests that need the whole deploy behind them"
+  ansible.builtin.include_role:
+    name: test-e2e-cli
+  when: lookup('e2e_cli').runs and DEPLOY_RUNS_CLI_TESTS | bool
+  vars:
+    TEST_E2E_CLI_LATE: true

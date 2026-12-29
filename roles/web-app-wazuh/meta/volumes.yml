@@ -58,11 +58,11 @@ dashboard_custom:
 
 certs_generator_config:
   type: config
-  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs.yml' ] | path_join }}"
+  source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs.list' ] | path_join }}"
   mode: "0444"
   mounts:
     - service: certs_generator
-      target: /config/certs.yml
+      target: /config/certs.list
 certs_generator_entrypoint:
   type: config
   source: "{{ [ lookup('container', 'web-app-wazuh', 'directories.instance'), 'certs-entrypoint.sh' ] | path_join }}"

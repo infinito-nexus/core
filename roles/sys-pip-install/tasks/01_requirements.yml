@@ -1,0 +1,58 @@
+---
+# Param: requirements_file - path on the host of a requirements file that names every package with version and hash
+# Param: virtualenv_path   - absolute path of the virtual environment the packages go into, created when missing
+
+- name: ✅ Require an own virtual environment for {{ requirements_file }}
+  ansible.builtin.assert:
+    that:
+      - package_name is not defined
+      - virtualenv_path is defined
+      - virtualenv_path is abs
+    fail_msg: >-
+      sys-pip-install installs requirements_file into virtualenv_path only: set an
+      absolute virtualenv_path and leave package_name unset.
+
+- name: 📦 Install the package that brings ensurepip
+  package_install: # nocheck: package-install only a requirements file needs it
+    id: python-venv
+
+- name: 🔎 Look for a working pip in {{ virtualenv_path }}
+  ansible.builtin.command:
+    argv:
+      - "{{ virtualenv_path }}/bin/python"
+      - -m
+      - pip
+      - --version
+  register: sys_pip_install_environment_result
+  changed_when: false
+  failed_when: false
+
+- name: 📦 Create the virtual environment {{ virtualenv_path }}
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter }}"
+      - -m
+      - venv
+      - "{{ virtualenv_path }}"
+  when: sys_pip_install_environment_result.rc != 0
+  changed_when: true
+
+- name: 📦 Install {{ requirements_file }} into {{ virtualenv_path }}
+  ansible.builtin.command:
+    argv:
+      - "{{ virtualenv_path }}/bin/python"
+      - -m
+      - pip
+      - install
+      - --require-hashes
+      - "--only-binary=:all:"
+      - --no-build-isolation
+      - --requirement
+      - "{{ requirements_file }}"
+  register: sys_pip_install_requirements_result
+  changed_when: sys_pip_install_requirements_result.stdout is search('Successfully installed')
+  retries: 5
+  delay: 15
+  until: >-
+    sys_pip_install_requirements_result is succeeded or
+    sys_pip_install_requirements_result.stderr is search('--require-hashes mode|DO NOT MATCH THE HASHES')

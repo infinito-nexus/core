@@ -23,22 +23,22 @@ As a developer who wants to run an existing web application on Infinito.Nexus, I
 
 ### Renderer
 
-- [ ] `python -m cli.contributing.role.skeleton schema` prints every manifest field with its help text, its type, its choices and its default as JSON.
-- [ ] `python -m cli.contributing.role.skeleton render --target <dir>` writes `<dir>/web-app-cst-<name>/` from a manifest on stdin and prints the path of the role directory.
-- [ ] `render` refuses an existing role directory unless `--force` is given.
-- [ ] A manifest with a missing required field, a `name` outside `[a-z0-9-]`, an `image` without a tag, a `port` outside 1 to 65535, an unknown `database`, `login` or feature, or a `description` longer than 120 characters stops with exit code 2 and one line per error naming the field, and writes nothing.
-- [ ] A `name` whose entity name equals the entity name of an in-tree role stops with a message naming that role.
+- [x] `python -m cli.contributing.role.skeleton schema` prints every manifest field with its help text, its type, its choices and its default as JSON.
+- [x] `python -m cli.contributing.role.skeleton render --target <dir>` writes `<dir>/web-app-cst-<name>/` from a manifest on stdin and prints the path of the role directory.
+- [x] `render` refuses an existing role directory unless `--force` is given.
+- [x] A manifest with a missing required field, a `name` outside `[a-z0-9-]`, an `image` without a tag, a `port` outside 1 to 65535, an unknown `database`, `login` or feature, or a `description` longer than 120 characters stops with exit code 2 and one line per error naming the field, and writes nothing.
+- [x] A `name` whose entity name equals the entity name of an in-tree role stops with a message naming that role.
 - [ ] The rendered role has a local HTTP port and a subnet that no role of the core checkout uses.
-- [ ] `make role-skeleton manifest=<file> target=<dir>` runs `render` with that manifest.
-- [ ] `sparse.txt` lists every path the renderer reads; a render inside a sparse checkout made from it succeeds.
+- [x] `make role-skeleton manifest=<file> target=<dir>` runs `render` with that manifest.
+- [x] `sparse.txt` lists every path the renderer reads; a render inside a sparse checkout made from it succeeds.
 
 ### Rendered role
 
 - [ ] The role has `vars/main.yml` with `application_id: web-app-cst-<name>`, `tasks/main.yml` guarded by `run_once`, `README.md` with the Description, Overview and Features sections, `meta/main.yml`, `meta/services.yml`, `meta/variants.yml`, `meta/info.yml`, `meta/license.yml`, `meta/domains.yml`, `meta/networks.yml`, `meta/csp.yml`, `templates/compose.yml.j2`, `templates/playwright.env.j2` and `files/playwright/playwright.spec.js`.
-- [ ] `database: postgres` or `mariadb` declares the database service and passes its connection values to the container from `lookup('database', application_id, ...)`.
+- [x] `database: postgres` or `mariadb` declares the database service and passes its connection values to the container from `lookup('database', application_id, ...)`.
 - [ ] `login: oidc` declares `sso` with flavor `oidc` and passes the client values; `login: ldap` declares `ldap`; `login: none` opts out of SSO with its nocheck reason.
-- [ ] `features: [email]` and `features: [redis]` declare the email and redis services.
-- [ ] `environment` entries reach the container environment through `templates/env.j2`, and every `volumes` path becomes a named volume with `backup.stop_required`.
+- [x] `features: [email]` and `features: [redis]` declare the email and redis services.
+- [x] `environment` entries reach the container environment through `templates/env.j2`, and every `volumes` path becomes a named volume with `backup.stop_required`.
 - [ ] The README names the parts the developer must review: CSP, RBAC, application settings and Playwright coverage beyond the baseline.
 
 ### Static kind
@@ -48,7 +48,7 @@ As a developer who wants to run an existing web application on Infinito.Nexus, I
 
 ### Contract
 
-- [ ] `make role-skeleton-check` renders one sample manifest per database and login choice into `roles/web-app-cst-*`, runs `make test` and `make lint` against them, and removes them afterwards, also when a check fails.
-- [ ] Unit tests cover the manifest validation, the schema output and the file set of a rendered role.
+- [x] `make role-skeleton-check` renders one sample manifest per database and login choice into `roles/web-app-cst-*`, runs `make test` and `make lint` against them, and removes them afterwards, also when a check fails.
+- [x] Unit tests cover the manifest validation, the schema output and the file set of a rendered role.
 - [ ] Whenever `templates/roles/skeleton/`, `cli/contributing/role/` or a role lint changes, the regular CI test and lint jobs render the sample roles with `make role-skeleton-samples` first, so no second full suite runs.
 - [ ] `make test` passes.

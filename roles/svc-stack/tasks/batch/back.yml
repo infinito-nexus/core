@@ -24,7 +24,7 @@
     application_id: "{{ stack_batch_consumer }}"
     stack_consumer_id: "{{ stack_batch_consumer }}"
     stack_backend_database_enabled: "{{ lookup('database', stack_batch_consumer, 'enabled') | bool }}"
-    stack_backend_flush: "{{ lookup('config', stack_batch_consumer, 'services.stack.flush', false) | bool }}"
+    stack_backend_flush: "{{ STACK_FLUSH }}"
     stack_backend_checkout_url: "{{ lookup('config', stack_batch_consumer, 'services.stack.checkout.url', '') }}"
     stack_backend_checkout_recursive: "{{ lookup('config', stack_batch_consumer, 'services.stack.checkout.recursive', true) | bool }}"
     stack_backend_checkout_bases: "{{ lookup('config', stack_batch_consumer, 'services.stack.checkout.build.bases', {}) }}"

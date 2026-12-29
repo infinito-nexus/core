@@ -12,9 +12,11 @@ from __future__ import annotations
 import unittest
 
 from utils.packages.calls import STATE_ABSENT, STATE_PRESENT
+from utils.packages.pin import PINNED_PACKAGE
 from utils.packages.plan import build_plan
 from utils.packages.registry import build_registry, resolve
 from utils.packages.schema import DISTRO_FAMILY
+from utils.packages.signed_source import SIGNING_KEY
 
 from . import PROJECT_ROOT
 
@@ -22,6 +24,7 @@ ALLOWED_MODULES: frozenset[str] = frozenset(
     {
         "ansible.builtin.apt",
         "ansible.builtin.command",
+        "ansible.builtin.copy",
         "ansible.builtin.dnf",
         "ansible.builtin.file",
         "ansible.builtin.get_url",
@@ -35,6 +38,8 @@ ALLOWED_MODULES: frozenset[str] = frozenset(
         "community.general.flatpak_remote",
         "community.general.pacman",
         "kewlfft.aur.aur",
+        PINNED_PACKAGE,
+        SIGNING_KEY,
     }
 )
 """Modules a package install may invoke. Widening this set means a deploy

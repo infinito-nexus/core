@@ -26,6 +26,7 @@ from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.distros import galaxy_platforms
 from utils.meta.scan import iter_role_dirs
+from utils.roles.applications.wazuh.monitoring import ROLE_PREFIXES
 from utils.roles.custom import COMMUNITY_TOPIC as TOPIC
 from utils.roles.custom import MANIFEST_FILE, REPOSITORY_PREFIX
 from utils.roles.entity.name import entity_name
@@ -143,6 +144,7 @@ def context(manifest: Manifest) -> dict[str, Any]:
         "maintainer": manifest.maintainer,
         "year": manifest.year,
         "required_by": manifest.required_by,
+        "monitored": manifest.role.startswith(ROLE_PREFIXES),
         "topic": TOPIC,
         "core_repository": manifest.core.repository,
         "run_once": "run_once_" + manifest.role.replace("-", "_"),

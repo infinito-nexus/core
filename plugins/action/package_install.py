@@ -22,6 +22,11 @@ manager share one call, so a long list costs one transaction, and
 :mod:`utils.packages.installed` skips that call when the host's package
 database already shows every name in the requested state.
 
+An entry with ``version`` is compared with the installed version first, so the
+host decides which calls it takes (:mod:`utils.packages.pin_run`). A
+source with a ``fingerprint`` is registered only after its key file passed
+:mod:`plugins.filter.pinned_openpgp_key`.
+
 Args:
     id: logical package id, or a list of ids, each declared either in the
         calling role's own meta/packages.yml or in the shared root
@@ -32,39 +37,58 @@ Args:
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from typing import Any
 
-from ansible.errors import AnsibleActionFail, AnsibleError
+from ansible.errors import AnsibleActionFail, AnsibleError, AnsibleFilterError
+from ansible.module_utils.parsing.convert_bool import boolean
 from ansible.plugins.action import ActionBase
+from ansible.template import trust_as_template
 
+from plugins.filter.pinned_openpgp_key import pinned_openpgp_key
 from utils.packages.calls import (
+    COPY,
     GENERIC_PACKAGE,
     MANAGER_ARGS,
     PACMAN_REFRESH,
+    STATE_ABSENT,
     STATE_PRESENT,
     STATES,
     ModuleCall,
+    write_call,
 )
 from utils.packages.facts import distribution_and_family, read_fact
-from utils.packages.installed import (
-    deb_pin,
-    deb_pin_argv,
-    installed_version,
-    installed_version_argv,
-    minimum_argv,
-    minimum_reached,
-    query_argv,
-    state_holds,
+from utils.packages.installed import deb_reached, query_argv, state_holds
+from utils.packages.outcome import aggregate, failure_message, index_is_stale
+from utils.packages.pin import (
+    PINNED_PACKAGE,
+    Pin,
+    PinError,
+    is_expression,
+    version_fault,
 )
-from utils.packages.outcome import aggregate, index_is_stale
+from utils.packages.pin_hosts import host_package
+from utils.packages.pin_run import PinRun
 from utils.packages.plan import (
     HOST_ARCHITECTURE_VAR,
     build_plan,
     ensure_published,
+    is_pinned,
     merge_plans,
 )
 from utils.packages.registry import build_registry, project_root_from_env, resolve
-from utils.packages.schema import ROLE_FILE_META_PACKAGES, PackagesShapeError
+from utils.packages.schema import (
+    ROLE_FILE_META_PACKAGES,
+    PackageSpec,
+    PackagesShapeError,
+)
+from utils.packages.signed_source import (
+    FINGERPRINT,
+    SIGNING_KEY,
+    fetch_call,
+    stored_text,
+    unanswered,
+)
 
 
 class ActionModule(ActionBase):
@@ -99,23 +123,61 @@ class ActionModule(ActionBase):
                     ensure_published(package_id, distribution, kernel, by_kernel, spec)
                 except ValueError as exc:
                     raise AnsibleActionFail(str(exc)) from exc
-            plan = self._plan_for(spec, state)
+            plan = self._plan_for(spec, state, os_family)
             if not plan:
                 skipped.append(package_id)
                 continue
             plans.append(plan)
 
+        return aggregate(
+            self._run_plans(plans, task_vars, facts), skipped, distribution
+        )
+
+    def _run_plans(
+        self,
+        plans: list[list[ModuleCall]],
+        task_vars: dict[str, Any],
+        facts: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """Run every plan, but nothing after a pinned one that failed."""
         results: list[dict[str, Any]] = []
         for plan in merge_plans(plans):
             results.extend(self._run_plan(plan, task_vars, facts))
+            if is_pinned(plan) and any(result.get("failed") for result in results):
+                break
+        return results
 
-        return aggregate(results, skipped, distribution)
-
-    def _plan_for(self, spec, state) -> list[ModuleCall]:
+    def _plan_for(
+        self, spec: PackageSpec, state: str, os_family: str
+    ) -> list[ModuleCall]:
+        if state == STATE_PRESENT and spec.version is not None:
+            spec = self._rendered_pin(spec, os_family)
         try:
             return build_plan(spec, state)
         except ValueError as exc:
             raise AnsibleActionFail(str(exc)) from exc
+
+    def _rendered_pin(self, spec: PackageSpec, os_family: str) -> PackageSpec:
+        """
+        Raises:
+            AnsibleActionFail: a value renders to something that cannot be
+                pinned. Raised before any package of the task is touched.
+        """
+        names = ", ".join(spec.names)
+        version = self._rendered(spec.version)
+        fault = version_fault(os_family, version)
+        if fault:
+            raise AnsibleActionFail(f"{names}: {fault}")
+        try:
+            allow_downgrade = boolean(self._rendered(spec.allow_downgrade))
+        except TypeError as exc:
+            raise AnsibleActionFail(f"{names}: allow_downgrade: {exc}") from exc
+        return replace(spec, version=version, allow_downgrade=allow_downgrade)
+
+    def _rendered(self, value: Any) -> Any:
+        if not is_expression(value):
+            return value
+        return self._templar.template(trust_as_template(value))
 
     def _run_plan(
         self,
@@ -125,11 +187,82 @@ class ActionModule(ActionBase):
     ) -> list[dict[str, Any]]:
         results: list[dict[str, Any]] = []
         for call in plan:
-            result = self._attempt(call, task_vars, facts)
-            results.append(result)
-            if result.get("failed"):
+            results.extend(self._run_call(call, task_vars, facts))
+            if any(result.get("failed") for result in results):
                 break
         return results
+
+    def _run_call(
+        self, call: ModuleCall, task_vars: dict[str, Any], facts: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        if call.module == PINNED_PACKAGE:
+            return self._run_pinned(call, task_vars, facts)
+        if call.module == SIGNING_KEY:
+            return self._run_signing_key(call, task_vars, facts)
+        return [self._attempt(call, task_vars, facts)]
+
+    def _run_pinned(
+        self, call: ModuleCall, task_vars: dict[str, Any], facts: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        run = PinRun(
+            read=lambda name: host_package(
+                name,
+                read_fact(facts, "pkg_mgr"),
+                lambda argv: self._query(argv, task_vars, in_check_mode=True),
+            ),
+            run=lambda calls: self._run_plan(calls, task_vars, facts),
+            check_mode=bool(self._task.check_mode),
+        )
+        names = tuple(call.args["name"])
+        try:
+            if call.args["state"] == STATE_ABSENT:
+                return run.remove(names)
+            return run.install(
+                Pin(names, call.args["version"], call.args["allow_downgrade"])
+            )
+        except PinError as exc:
+            return [{"failed": True, "msg": str(exc), "module": call.module}]
+
+    def _run_signing_key(
+        self, call: ModuleCall, task_vars: dict[str, Any], facts: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """Write the source's key once it is proven to be the declared one."""
+        url, fingerprint, dest = (call.args[k] for k in ("url", FINGERPRINT, "dest"))
+        fetched = self._attempt(fetch_call(url), task_vars, facts)
+        if unanswered(fetched):
+            key = self._stored_key(dest, fingerprint, task_vars)
+            if key is None:
+                return [fetched]
+            if fetched.get("failed"):
+                self._display.warning(
+                    f"{url}: {failure_message(fetched)}. The key on the host stays in use."
+                )
+        elif fetched.get("failed"):
+            return [fetched]
+        else:
+            try:
+                key = pinned_openpgp_key(str(fetched.get("content")), fingerprint)
+            except AnsibleFilterError as exc:
+                msg = f"{url}: {exc}"
+                return [{"failed": True, "msg": msg, "module": call.module}]
+        return [self._attempt(write_call(dest, key), task_vars, facts)]
+
+    def _stored_key(
+        self, path: str, fingerprint: str, task_vars: dict[str, Any]
+    ) -> str | None:
+        stored = stored_text(
+            self._execute_module(
+                module_name="ansible.builtin.slurp",
+                module_args={"src": path},
+                task_vars=task_vars,
+            )
+        )
+        if stored is None:
+            return None
+        try:
+            return pinned_openpgp_key(stored, fingerprint)
+        except AnsibleFilterError:
+            return None
 
     def _attempt(
         self, call: ModuleCall, task_vars: dict[str, Any], facts: dict[str, Any]
@@ -144,7 +277,7 @@ class ActionModule(ActionBase):
                 "msg": f"{', '.join(call.args['name'])} already {call.args['state']}",
                 "module": call.module,
             }
-        reached = self._pin_reached(call, task_vars)
+        reached = deb_reached(call, lambda argv: self._query(argv, task_vars))
         if reached is not None:
             return {"changed": False, "msg": reached, "module": call.module}
         if call.retry is None:
@@ -169,26 +302,18 @@ class ActionModule(ActionBase):
             return False
         return state_holds(call, pkg_mgr, self._query(argv, task_vars))
 
-    def _pin_reached(self, call: ModuleCall, task_vars: dict[str, Any]) -> str | None:
-        argv = deb_pin_argv(call)
-        if argv is None:
-            return None
-        pin = deb_pin(self._query(argv, task_vars))
-        if pin is None:
-            return None
-        package, pinned = pin
-        installed = installed_version(
-            self._query(installed_version_argv(package), task_vars)
-        )
-        if installed is None:
-            return None
-        if not minimum_reached(self._query(minimum_argv(installed, pinned), task_vars)):
-            return None
-        return (
-            f"{package} {installed} already installed, at or above the pinned {pinned}"
-        )
-
-    def _query(self, argv: list[str], task_vars: dict[str, Any]) -> dict[str, Any]:
+    def _query(
+        self, argv: list[str], task_vars: dict[str, Any], in_check_mode: bool = False
+    ) -> dict[str, Any]:
+        """
+        Args:
+            argv: a command that only reads.
+            task_vars: the task's variables.
+            in_check_mode: whether check mode runs the command too instead of
+                skipping it, which a pinned package needs to refuse a downgrade.
+        """
+        check_mode = self._task.check_mode
+        self._task.check_mode = check_mode and not in_check_mode
         try:
             return self._execute_module(
                 module_name="ansible.builtin.command",
@@ -197,6 +322,8 @@ class ActionModule(ActionBase):
             )
         except AnsibleError:
             return {}
+        finally:
+            self._task.check_mode = check_mode
 
     def _tagged(
         self, call: ModuleCall, task_vars: dict[str, Any], facts: dict[str, Any]
@@ -212,6 +339,8 @@ class ActionModule(ActionBase):
         module = self._module_name(call, facts)
         if call.module == GENERIC_PACKAGE:
             args.update(MANAGER_ARGS.get(module, {}))
+        if call.module == COPY:
+            return self._copy(args, task_vars)
         if not call.become_user:
             return self._execute_module(
                 module_name=module, module_args=args, task_vars=task_vars
@@ -231,6 +360,21 @@ class ActionModule(ActionBase):
             )
         finally:
             become.set_option("become_user", previous)
+
+    def _copy(self, args: dict[str, Any], task_vars: dict[str, Any]) -> dict[str, Any]:
+        """Run the copy action, the module alone takes no ``content``."""
+        task = self._task.copy()
+        task.args = args
+        action = self._shared_loader_obj.action_loader.get(
+            "ansible.legacy.copy",
+            task=task,
+            connection=self._connection,
+            play_context=self._play_context,
+            loader=self._loader,
+            templar=self._templar,
+            shared_loader_obj=self._shared_loader_obj,
+        )
+        return action.run(task_vars=task_vars)
 
     def _module_name(self, call: ModuleCall, facts: dict[str, Any]) -> str:
         if call.module != GENERIC_PACKAGE:

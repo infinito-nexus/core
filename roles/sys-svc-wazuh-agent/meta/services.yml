@@ -1,0 +1,20 @@
+---
+svc-wazuh-agent:
+  required_by:
+    compose:
+      roles: [web-app-wazuh]
+    swarm:
+      roles: [web-app-wazuh]
+  modes:
+    compose:
+      enabled: true
+    swarm:
+      enabled: true
+  state: present
+  allow_downgrade: false
+  key_revision: 1
+  token_ttl: 15m
+  wait:
+    retries: 30
+    delay: 10
+  lifecycle: alpha

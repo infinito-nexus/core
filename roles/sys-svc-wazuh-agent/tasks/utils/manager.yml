@@ -1,0 +1,12 @@
+---
+# Param: wazuh_agent_manager_file  file below tasks/agents/ of the role of the manager
+- name: "🛰️ Turn to the manager of {{ inventory_hostname }}"
+  ansible.builtin.include_role:
+    name: web-app-wazuh
+    tasks_from: "agents/{{ wazuh_agent_manager_file }}"
+    apply:
+      delegate_to: "{{ WAZUH_AGENT_MANAGER_HOST }}"
+  vars:
+    application_id: web-app-wazuh
+    WAZUH_AGENT_PORT: "{{ WAZUH_AGENT_MANAGER_PORT }}"
+    wazuh_agents_wait: "{{ WAZUH_AGENT_SETTINGS.wait }}"

@@ -1,0 +1,22 @@
+---
+- name: "🩺 Look after the agent of {{ inventory_hostname }}"
+  when: WAZUH_AGENT_MANAGER_HOSTS | length > 0
+  block:
+    - name: "🛑 Take no state but present and absent"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/state.yml"
+
+    - name: "✅ Prove that Wazuh watches {{ inventory_hostname }}"
+      when:
+        - WAZUH_AGENT_PACKAGED | bool
+        - WAZUH_AGENT_SETTINGS.state == 'present'
+        - not ansible_check_mode
+      block:
+        - name: "⏯️ Expect no agent while the manager is paused"
+          ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/pause.yml"
+
+        - name: "📇 Ask the manager for the active agent of {{ inventory_hostname }}"
+          ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/manager.yml"
+          vars:
+            wazuh_agent_manager_file: ask.yml
+            wazuh_agents_action: active
+          when: not (WAZUH_AGENT_PAUSED | bool)

@@ -10,6 +10,7 @@ SCRYPT_N = 16384
 SCRYPT_R = 8
 SCRYPT_P = 1
 SCRYPT_DKLEN = 32
+NO_USERS = "# No directory user gets a render account, so nobody can sign in here.\n"
 
 
 def _b64url(raw: bytes) -> str:
@@ -63,7 +64,9 @@ def map_animator_users_file(directory_users, salt_key):
         salt_key: the role's secret HMAC key (secrets.credentials.users_salt_key).
 
     Returns:
-        One ``<name>:scrypt:<salt>:<hash>`` line per user, sorted by name.
+        One ``<name>:scrypt:<salt>:<hash>`` line per user, sorted by name;
+        without a user one comment line, which the server skips, because a
+        mounted secret without content stops the deploy.
     """
     lines = []
     for user in directory_users.values():
@@ -73,7 +76,7 @@ def map_animator_users_file(directory_users, salt_key):
         lines.append(
             f"{username}:{map_animator_password_hash(user['password'], salt_key, username)}"
         )
-    return "".join(f"{line}\n" for line in sorted(lines))
+    return "".join(f"{line}\n" for line in sorted(lines)) or NO_USERS
 
 
 class FilterModule:

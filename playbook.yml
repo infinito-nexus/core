@@ -65,6 +65,7 @@
             - deploy_timers_unlocked is not defined
 
         - name: "🛑 Fail the play after the timers were unlocked"
+          any_errors_fatal: false
           ansible.builtin.fail:
             msg: "The deploy failed; the timers it locked were unlocked again"
   post_tasks:

@@ -10,7 +10,26 @@
             skip_roles=TEST_E2E_CLI_SKIP_ROLES,
             mode=DEPLOYMENT_MODE
           )
+        | cli_roles_of_pass(playbook_dir, TEST_E2E_CLI_LATE | bool, TEST_E2E_CLI_UNDECLARED_LATE | bool)
       }}
+
+- name: ⏯️ Leave out the applications the operator paused
+  when: TEST_E2E_CLI_LATE | bool
+  block:
+    - name: ⏯️ Read the pause state of every late CLI test role
+      ansible.builtin.shell: "[ ! -e {{ marker | quote }} ] || cat {{ marker | quote }}"
+      vars:
+        marker: "{{ [lookup('container', cli_role_id, 'directories.instance'), APP_CONTROL_STATE_FILE] | path_join }}"
+      loop: "{{ _cli_apps }}"
+      loop_control:
+        loop_var: cli_role_id
+      register: _cli_pause
+      changed_when: false
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: ⏯️ Keep the late CLI test roles that run
+      ansible.builtin.set_fact:
+        _cli_apps: "{{ _cli_pause.results | rejectattr('stdout', 'equalto', 'stopped') | map(attribute='cli_role_id') | list }}"
 
 - name: 🔍 Show detected CLI test roles
   ansible.builtin.debug:

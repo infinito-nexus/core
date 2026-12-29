@@ -3,9 +3,7 @@
 ``service_converged.sh`` gates a swarm deploy on one service and is driven by an
 Ansible ``until`` loop of up to 600 polls, so both its verdict and how much it
 prints on a failing poll matter. Exercised here against a stub docker: a running
-service passes silently, every refusal names its reason on stderr, and only the
-branch that has task rows to show prints them, filtered to the rows carrying an
-error.
+service passes silently and every refusal names its reason on stderr.
 """
 
 from __future__ import annotations
@@ -123,18 +121,13 @@ class TestServiceConverged(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertIn("service ps failed or timed out", proc.stderr)
 
-    def test_pending_tasks_report_only_the_rows_carrying_an_error(self):
+    def test_pending_tasks_keep_the_caller_waiting_without_their_raw_errors(self):
         proc = self._run(
             filtered_ps="Preparing\n",
-            full_ps=(
-                "demo_app.1 node-a Running Preparing error=\n"
-                "demo_app.2 node-b Shutdown Failed error=task: non-zero exit (1)\n"
-            ),
+            full_ps="demo_app.2 node-b Shutdown Failed error=exec: app --password=x\n",
         )
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("tasks not running yet", proc.stderr)
-        self.assertIn("demo_app.2", proc.stderr)
-        self.assertNotIn("demo_app.1", proc.stderr)
+        self.assertEqual(proc.stderr, "demo_app: tasks not running yet\n")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,7 @@ about the others.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
@@ -15,10 +16,12 @@ from utils.packages.calls import (
     AUR_FETCH,
     DEB_INSTALL,
     EXTERNAL_FETCH,
+    GENERIC_PACKAGE,
     STATE_PRESENT,
     ModuleCall,
     package_call,
 )
+from utils.packages.signed_source import signed_source_calls
 
 PACMAN_CONF = "/etc/pacman.conf"
 AUR_BUILDER_USER = "aur_builder"
@@ -244,10 +247,23 @@ def pacman_section_calls(section: str, names: list[str]) -> list[ModuleCall]:
     ]
 
 
-def repository_calls(repo: dict[str, Any], names: list[str]) -> list[ModuleCall]:
-    """Enable the declared repository, then install through it."""
+def _with_fresh_index(install: ModuleCall) -> ModuleCall:
+    """Let a plain install read the index of the source registered before it."""
+    if install.module != GENERIC_PACKAGE:
+        return install
+    return replace(install, args={**install.args, "update_cache": True})
+
+
+def repository_calls(repo: dict[str, Any], install: ModuleCall) -> list[ModuleCall]:
+    """Enable the declared repository, then install through it.
+
+    Args:
+        repo: the ``repo`` mapping of the package entry.
+        install: the call that installs the entry's names, plain or pinned.
+    """
+    names = install.args["name"]
     if repo.get("managed_externally"):
-        return [package_call(names, STATE_PRESENT)]
+        return [install]
 
     if repo.get("pacman_section"):
         return pacman_section_calls(str(repo["pacman_section"]), names)
@@ -263,7 +279,7 @@ def repository_calls(repo: dict[str, Any], names: list[str]) -> list[ModuleCall]
                 },
                 retry=EXTERNAL_FETCH,
             ),
-            package_call(names, STATE_PRESENT),
+            install,
         ]
 
     if repo.get("ppa"):
@@ -273,13 +289,13 @@ def repository_calls(repo: dict[str, Any], names: list[str]) -> list[ModuleCall]
                 {"repo": repo["ppa"], "update_cache": True},
                 retry=EXTERNAL_FETCH,
             ),
-            package_call(names, STATE_PRESENT),
+            install,
         ]
 
     if repo.get("bootstrap_package"):
         return [
             package_call([repo["bootstrap_package"]], STATE_PRESENT),
-            package_call(names, STATE_PRESENT),
+            install,
         ]
 
     if repo.get("enable_existing"):
@@ -295,16 +311,4 @@ def repository_calls(repo: dict[str, Any], names: list[str]) -> list[ModuleCall]
             )
         ]
 
-    return [
-        ModuleCall(
-            "ansible.builtin.yum_repository",
-            {
-                "name": repo["name"],
-                "description": repo["description"],
-                "baseurl": repo["baseurl"],
-                "gpgkey": repo["gpgkey"],
-                "gpgcheck": repo.get("gpgcheck", True),
-            },
-        ),
-        package_call(names, STATE_PRESENT),
-    ]
+    return [*signed_source_calls(repo), _with_fresh_index(install)]

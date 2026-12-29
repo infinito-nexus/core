@@ -20,4 +20,17 @@
       delay: "{{ wait_delay | default(2) }}"
       until: _swarm_converged.rc != 1
       failed_when: _swarm_converged.rc != 0
+      ignore_errors: true
       delegate_to: "{{ STACK_HOST }}"
+
+    - name: "🩺 swarm | diagnose '{{ wait_service_key }}'"
+      ansible.builtin.include_tasks:
+        file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/diagnose.yml') }}"
+        apply:
+          run_once: true
+      vars:
+        diagnose_subject: "the swarm service '{{ _wait_service_name }}' of {{ application_id }}"
+        diagnose_gate: "{{ _swarm_converged }}"
+        diagnose_targets: ["label=com.docker.swarm.service.name={{ _wait_service_name }}"]
+        diagnose_nodes: "{{ query('node_hosts') }}"
+      when: _swarm_converged is failed

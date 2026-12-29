@@ -1,0 +1,44 @@
+---
+- name: "🔍 Find out whether there is an agent to stop"
+  ansible.builtin.include_tasks: utils/unit.yml
+
+- name: "🛑 Stop the agent"
+  ansible.builtin.systemd_service:
+    name: wazuh-agent
+    state: stopped
+    enabled: false
+  when: wazuh_agent_unit.stdout | trim | length > 0
+
+- name: "📦 Remove the package and lift its hold"
+  package_install: # nocheck: package-install removes the agent, the batch only installs
+    id: wazuh-agent
+    state: absent
+
+- name: "🧹 Purge what the Debian package keeps"
+  ansible.builtin.command:
+    argv: [dpkg, --purge, wazuh-agent]
+  register: wazuh_agent_purge
+  changed_when: "'Purging' in wazuh_agent_purge.stdout"
+  when: ansible_facts.os_family == 'Debian'
+
+- name: "🧹 Remove the files of the agent and its package source"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ [WAZUH_AGENT_HOME] + WAZUH_AGENT_SOURCE_FILES }}"
+
+- name: "👤 Remove the account of the agent"
+  ansible.builtin.user:
+    name: "{{ WAZUH_AGENT_ACCOUNT }}"
+    state: absent
+
+- name: "👥 Remove the group of the agent"
+  ansible.builtin.group:
+    name: "{{ WAZUH_AGENT_ACCOUNT }}"
+    state: absent
+
+- name: "📇 Take the host off the list of the manager"
+  ansible.builtin.include_tasks: utils/manager.yml
+  vars:
+    wazuh_agent_manager_file: ask.yml
+    wazuh_agents_action: remove

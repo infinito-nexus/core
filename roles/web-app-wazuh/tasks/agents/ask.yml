@@ -1,0 +1,33 @@
+---
+# Param: wazuh_agents_action  list, active or remove, see files/python/agents.py
+# Param: wazuh_agents_wait  mapping with the tries (retries) and the seconds between them (delay)
+- name: "📇 Ask the manager about {{ inventory_hostname }}"
+  block:
+    - name: "📇 Ask the manager for '{{ wazuh_agents_action }}' of {{ inventory_hostname }}"
+      ansible.builtin.shell:
+        cmd: >-
+          container exec -i
+          -e WAZUH_AGENT_ACTION
+          -e WAZUH_AGENT_NAME
+          -e WAZUH_API_CA
+          -e WAZUH_API_PORT
+          -e API_USERNAME
+          {{ WAZUH_MANAGER_CONTAINER_ADDRESS }}
+          {{ WAZUH_MANAGER_PYTHON }} -
+        stdin: "{{ lookup('file', 'python/agents.py') }}"
+      environment:
+        WAZUH_AGENT_ACTION: "{{ 'list' if (ansible_check_mode and wazuh_agents_action == 'remove') else wazuh_agents_action }}"
+        WAZUH_AGENT_NAME: "{{ inventory_hostname }}"
+        WAZUH_API_CA: "{{ WAZUH_MANAGER_API_CA }}"
+        WAZUH_API_PORT: "{{ WAZUH_MANAGER_API_PORT }}"
+        API_USERNAME: "{{ WAZUH_API_USERNAME }}"
+      register: wazuh_agents
+      changed_when: wazuh_agents_action == 'remove' and wazuh_agents.rc == 0 and (wazuh_agents.stdout | from_json | length > 0)
+      retries: "{{ wazuh_agents_wait.retries }}"
+      delay: "{{ wazuh_agents_wait.delay }}"
+      until: wazuh_agents.rc == 0
+      check_mode: false
+  rescue:
+    - name: "❌ Name the host the manager was asked about" # nocheck: rescue-extra-diagnostics the answer of the manager does not name the host when its container or its API is gone, and the deploy has to
+      ansible.builtin.fail:
+        msg: "The Wazuh manager of {{ inventory_hostname }} ended '{{ wazuh_agents_action }}' with: {{ wazuh_agents.stderr }}"

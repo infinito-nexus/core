@@ -5,19 +5,61 @@ FORMS_DRIFT_IDENTIFIER: "infinito-forms-drift" # SYSLOG_IDENTIFIER of the journa
 FORMS_DRIFT_PRIORITY: 4 # Journal priority of that event (warning)
 
 LOG_REDACTION_REPLACEMENT: "[REDACTED]" # Text that replaces the secret capture group of every redaction rule
+LOG_REDACTION_NAMES: '(?:(?:password|passwd|passphrase|secret|api[_-]?key|access[_-]?key|private[_-]?key|credential)[\w.-]{0,64}|token(?:(?:[^\Wi]|[.-]|i[^\Wzs])[\w.-]{0,64})?|(?:encryption|deterministic|encryption[_-]primary|signing|master|app|application|auth|session|cookie|logged[_-]in|nonce|salt|seal|admin|server|gateway|relay|broker|orchestrator|provisioner|cluster|assertion|storage|litellm|model|valid|s1|s3)[_-]?keys?(?:[_.-][\w.-]{0,64})?|(?:\b|_|require|db|admin)(?:pass|salt)|masterauth|_pwd?|cookie_hash|key[_-]?base|api[_-]?hash|basic[_-]auth(?:[_-]b64)?|session[_-]?id)' # Names whose value is a secret; a plain KEY, PRIMARY_KEY, compass, PWD or tokenizer is none
 LOG_REDACTION_RULES: # Ordered RE2-compatible patterns; each holds exactly one capture group, the secret the replacement overwrites
+  - name: private-key-block
+    pattern: '-----BEGIN [A-Z ]{0,32}PRIVATE KEY(?: BLOCK)?-----((?:[^\r\n-]|-[^\r\n-])+)'
+  - name: private-key-line
+    pattern: '(?:^|\]: |\| )\s*([A-Za-z0-9+/]{64,76}={0,2})\s*$'
+  - name: escaped-key-value-secret
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}(?:\\+[\x22\x27])?\s*(?:=>|[:=])\s*\\+[\x22\x27]((?:[^\x22\\\r\n]|\\\\(?:\\.|[^\\\r\n])|\\[^\x22\x27\\\r\n])+)'
+  - name: key-value-scheme-secret
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}[\x22\x27]?\s*(?:=>|[:=])\s*[\x22\x27]?(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})'
+  - name: array-value-secret
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}[\x22\x27]?\s*(?:=>|[:=])\s*(\[\s*[\x22\x27](?:[^\]\r\n]|\][^\s,}\]])+\]?)'
+  - name: double-quoted-key-value-secret
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}[\x22\x27]?\s*(?:=>|[:=])\s*\x22((?:[^\x22\\\r\n]|\\.|\x22\w)+)'
+  - name: single-quoted-key-value-secret
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}[\x22\x27]?\s*(?:=>|[:=])\s*\x27((?:[^\x27\\\r\n]|\\.|\x27\w)+)'
   - name: key-value-secret
-    pattern: "(?i)(?:password|passwd|passphrase|secret|token|api[_-]?key|access[_-]?key|private[_-]?key|credential)[\\w.-]*[\\x22\\x27]?\\s*[:=]\\s*[\\x22\\x27]?([^\\\
-      s\\x22\\x27,;&]+)"
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}[\x22\x27]?\s*(?:=>|[:=])\s*[\x22\x27]?([^\s\x22\x27,;&]+)'
+  - name: double-quoted-sql-password
+    pattern: '(?i)\b(?:identified\s+(?:with\s+\S+\s+)?by|password)\s+(?:password\s+)?\x22((?:[^\x22\\\r\n]|\\.|\x22\w)+)'
+  - name: single-quoted-sql-password
+    pattern: '(?i)\b(?:identified\s+(?:with\s+\S+\s+)?by|password)\s+(?:password\s+)?\x27((?:[^\x27\\\r\n]|\\.|\x27\w)+)'
+  - name: mysql-command-line-password
+    pattern: '\b(?:mysql|mariadb)[\w-]{0,64}\s(?:[^\r\n]{0,256}?\s)?-p[\x22\x27]?([^\s\x22\x27]+)'
+  - name: command-line-user-password
+    pattern: '(?i)(?:^|[\s\x22\x27])(?:-u|--user)(?:[\x22\x27],\s*|[\s=]\s*)[\x22\x27]?[\w.@+-]{0,64}[a-z][\w.@+-]{0,64}:([^\s\x22\x27/][^\s\x22\x27]*)'
+  - name: config-directive-secret
+    pattern: '(?i)\b(?:requirepass|masterauth)\s+[\x22\x27]?([^\s\x22\x27-][^\s\x22\x27]*)'
+  - name: unseal-key
+    pattern: '(?i)\bunseal key(?: \d{1,3})?\s*:\s*(\S+)'
   - name: authorization-header
-    pattern: "(?i)authorization[\\x22\\x27]?\\s*[:=]\\s*[\\x22\\x27]?(?:bearer|basic|token|digest)?\\s*([A-Za-z0-9._~+/=-]{6,})"
+    pattern: '(?i)authorization[\x22\x27]?\s*[:=]\s*[\x22\x27]?(?:(?:bearer|basic|token|digest)\s+)?([A-Za-z0-9._~+/=-]{6,})'
   - name: bearer-token
-    pattern: "(?i)\\bbearer\\s+([A-Za-z0-9._~+/=-]{8,})"
+    pattern: '(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{8,})'
+  - name: cookie-header
+    pattern: '(?i)(?:\b|_)cookies?[\x22\x27]?\s*[:=]\s*[\x22\x27]?([^\s;=\x22\x27]+=(?:\x22[^\s;\x22]*\x22|[^\s;\x22\x27]*)(?:;\s*[^\s;=\x22\x27]+(?:=(?:\x22[^\s;\x22]*\x22|[^\s;\x22\x27]*))?)*)'
   - name: url-userinfo-password
-    pattern: "(?i)\\b[a-z][a-z0-9+.-]*://[^\\s:/@]+:([^\\s/@]+)@"
+    pattern: '(?i)\b[a-z][a-z0-9+.-]{0,30}://[^\s:/@]*:([^\s/@]+)@'
   - name: json-web-token
-    pattern: "\\b(eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,})"
+    pattern: '\b(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})'
   - name: query-credential
-    pattern: "(?i)[?&](?:code|sig|signature|x-amz-signature|x-amz-credential|x-amz-security-token)=([^&\\s\\x22\\x27]+)"
+    pattern: '(?i)[?&](?:code|key|session|sid|jwt|auth|pwd|sig|signature|x-amz-signature|x-amz-credential|x-amz-security-token)=([^&\s\x22\x27]+)'
   - name: aws-access-key-id
-    pattern: "\\b((?:AKIA|ASIA)[A-Z0-9]{16})\\b"
+    pattern: '\b((?:AKIA|ASIA)[A-Z0-9]{16})\b'
+  - name: escaped-command-line-secret
+    pattern: '(?i)(?:^|[\s\x22\x27])--?[\w.-]{0,64}?{{ LOG_REDACTION_NAMES }}(?:\\+[\x22\x27],\s*|\s+)\\+[\x22\x27]((?:[^\x22\\\r\n]|\\\\(?:\\.|[^\\\r\n])|\\[^\x22\x27\\\r\n])+)'
+  - name: double-quoted-command-line-secret
+    pattern: '(?i)(?:^|[\s\x22\x27])--?[\w.-]{0,64}?{{ LOG_REDACTION_NAMES }}(?:[\x22\x27],\s*|\s+)\x22((?:[^\x22\\\r\n]|\\.|\x22\w)+)'
+  - name: single-quoted-command-line-secret
+    pattern: '(?i)(?:^|[\s\x22\x27])--?[\w.-]{0,64}?{{ LOG_REDACTION_NAMES }}(?:[\x22\x27],\s*|\s+)\x27((?:[^\x27\\\r\n]|\\.|\x27\w)+)'
+  - name: command-line-secret
+    pattern: '(?i)(?:^|[\s\x22\x27])--?[\w.-]{0,64}?{{ LOG_REDACTION_NAMES }}\s+([^\s\x22\x27\\-][^\s\x22\x27]*)'
+  - name: array-key-secret
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}[\x22\x27]?\]\s*(?:=>|[:=])\s*[\x22\x27]?([^\s\x22\x27,;&]+)'
+  - name: xml-element-secret
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}(?:\s[^<>\r\n]{0,512})?>(?:<!\[CDATA\[)?([^<\r\n]+)<\\*/'
+  - name: key-value-secret-rest
+    pattern: '(?i){{ LOG_REDACTION_NAMES }}[\x22\x27]?\s*(?:=>|[:=])\s*[\x22\x27]?([^\s\x22\x27,;&]+(?:[,;&]+[^\s\x22\x27,;&=:]+)+)(?:[\s\x22\x27,;&]|$)'
