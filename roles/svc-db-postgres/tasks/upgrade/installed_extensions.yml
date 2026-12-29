@@ -6,23 +6,23 @@
       - exec
       - -i
       - --user
-      - "{{ POSTGRES_OS_USER }}"
+      - "{{ lookup('users', 'postgres').username }}"
       - "{{ postgres_old_server.stdout_lines | first }}" # nocheck: container-exec-resolver  running container id, read from the volume it holds
       - psql
       - -XAt
       - -v
       - ON_ERROR_STOP=1
       - -U
-      - postgres
+      - "{{ POSTGRES_OLD_SUPERUSER }}"
       - -d
       - postgres
-    stdin: "{{ lookup('file', 'sql/databases.sql') }}"
+    stdin: "{{ lookup('file', [POSTGRES_OLD_SQL_DIR, 'databases.sql'] | path_join) }}"
   register: postgres_old_databases
   changed_when: false
   retries: 5
   delay: 5
   until: postgres_old_databases.rc == 0
-  delegate_to: "{{ STACK_HOST }}"
+  delegate_to: "{{ POSTGRES_OLD_NODE }}"
 
 - name: "🔍 POSTGRES | List the extensions of every database in the old cluster"
   ansible.builtin.command:
@@ -31,7 +31,7 @@
       - exec
       - -i
       - --user
-      - "{{ POSTGRES_OS_USER }}"
+      - "{{ lookup('users', 'postgres').username }}"
       - --env
       - "PGDATABASE={{ postgres_old_database }}"
       - "{{ postgres_old_server.stdout_lines | first }}" # nocheck: container-exec-resolver  running container id, read from the volume it holds
@@ -40,8 +40,8 @@
       - -v
       - ON_ERROR_STOP=1
       - -U
-      - postgres
-    stdin: "{{ lookup('file', 'sql/extensions.sql') }}"
+      - "{{ POSTGRES_OLD_SUPERUSER }}"
+    stdin: "{{ lookup('file', [POSTGRES_OLD_SQL_DIR, 'extensions.sql'] | path_join) }}"
   register: postgres_old_extensions
   changed_when: false
   retries: 5
@@ -50,7 +50,7 @@
   loop: "{{ postgres_old_databases.stdout_lines }}"
   loop_control:
     loop_var: postgres_old_database
-  delegate_to: "{{ STACK_HOST }}"
+  delegate_to: "{{ POSTGRES_OLD_NODE }}"
 
 - name: "🔍 POSTGRES | List the extensions the upgrade image holds"
   ansible.builtin.command:
@@ -62,21 +62,19 @@
       - none
       - --entrypoint
       - find
-      - "{{ POSTGRES_UPGRADE_IMAGE }}:{{ postgres_cluster.majors | join('-') }}"
-      - "{{ ['/usr/share/postgresql', POSTGRES_VERSION_MAJOR | string, 'extension'] | path_join }}"
+      - "{{ POSTGRES_NEW_IMAGE }}"
+      - "{{ ['/usr/share/postgresql', POSTGRES_NEW_MAJOR | string, 'extension'] | path_join }}"
       - -name
       - "*.control"
   register: postgres_new_extensions
   changed_when: false
-  delegate_to: "{{ STACK_HOST }}"
+  delegate_to: "{{ POSTGRES_OLD_NODE }}"
 
 - name: "🛑 POSTGRES | Stop: a database uses an extension the image does not hold"
   ansible.builtin.fail:
     msg: >-
       Database {{ postgres_old_installed.postgres_old_database }} uses {{ postgres_old_missing | join(', ') }},
-      which no deployed role brings to PostgreSQL {{ POSTGRES_VERSION_MAJOR }}. pg_upgrade would refuse the
-      whole cluster. Nothing is changed yet and PostgreSQL {{ postgres_cluster.major }} still runs. Add the role
-      this database belongs to back to the inventory, or save the database with pg_dump and drop it, then deploy again.
+      {{ POSTGRES_EXTENSION_ADVICE }}
   when: postgres_old_missing | length > 0
   vars:
     postgres_old_missing: >-

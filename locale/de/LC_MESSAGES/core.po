@@ -1778,11 +1778,6 @@ msgid "May start a personal OpenClaw agent from Open WebUI through svc-ai-agent-
 msgstr "Darf über svc-ai-agent-broker aus Open WebUI einen persönlichen OpenClaw-Agenten starten"
 
 # translated-by: claude
-msgctxt "rbac:web-app-workspace:agent-user:description"
-msgid "May start a personal workspace IDE instance through svc-ai-agent-broker"
-msgstr "Darf über svc-ai-agent-broker eine persönliche Workspace-IDE-Instanz starten"
-
-# translated-by: claude
 msgctxt "menu:Meetings:title"
 msgid "Meetings"
 msgstr "Besprechungen"
@@ -2359,6 +2354,10 @@ msgstr "Zugriff anfordern"
 msgctxt "access_request:review_requester"
 msgid "Requester"
 msgstr "Antragsteller"
+
+msgctxt "rbac:web-app-workspace:agent-user:description"
+msgid "Reserved for a personal workspace IDE instance; opens no shared instance"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:sys-util-git-pull:description"
@@ -3428,3 +3427,4 @@ msgstr "wird abgemeldet"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{done} von {total} Diensten abgemeldet"
+

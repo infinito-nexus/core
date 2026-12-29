@@ -8,6 +8,7 @@ Split by concern (DRY/SPOT/KISS):
 - ``hosts``: ``all.children`` host-group validation
 - ``api``: API credential validation
 - ``variables``: top-level inventory variables core never reads
+- ``legal``: what the deploy of the legal pages asserts
 - ``__main__``: argparse + orchestration
 """
 

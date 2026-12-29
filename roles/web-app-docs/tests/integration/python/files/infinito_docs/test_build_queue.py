@@ -288,22 +288,38 @@ class TestBuilderLoop(QueueFixture, unittest.TestCase):
         self.assertIn(f"fetch of {missing} failed", stderr.getvalue())
         self.assertIn(str(missing), stderr.getvalue().partition("status 128.")[2])
 
-    def test_a_new_builder_clears_the_scratch_a_killed_one_left(self) -> None:
-        leftover = self.library.scratch / ".pruned.1.1" / "sites.v1.0.0" / "html"
-        leftover.mkdir(parents=True)
-
-        class StoppedError(Exception):
-            pass
+    def _run_until_idle(self) -> None:
+        """Run the builder loop until it first waits; the pool ends its builds."""
 
         def sleep(_seconds):
-            raise StoppedError
+            raise StopBuilderError
 
         clock = SimpleNamespace(monotonic=time.monotonic, sleep=sleep)
         with (
             patch.object(build_queue, "time", clock),
-            self.assertRaises(StoppedError),
+            self.assertRaises(StopBuilderError),
         ):
             self.library.run_builder(3600)
+
+    def test_a_new_builder_tries_a_failed_build_once_more(self) -> None:
+        head = self.library.refs()[0]
+        self.library._save_state("latest", state="failed", ref=head, log=["gone"])
+        self.library._dequeue("latest")
+        self.assertTrue(self.library.failed("latest"))
+
+        self._run_until_idle()
+
+        self.assertFalse(self.library.failed("latest"))
+        self.assertTrue(
+            self.library.servable("latest"),
+            "a failure the replaced builder left would answer 500 until a new commit",
+        )
+
+    def test_a_new_builder_clears_the_scratch_a_killed_one_left(self) -> None:
+        leftover = self.library.scratch / ".pruned.1.1" / "sites.v1.0.0" / "html"
+        leftover.mkdir(parents=True)
+
+        self._run_until_idle()
 
         self.assertFalse(
             (self.library.scratch / ".pruned.1.1").exists(),

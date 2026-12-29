@@ -70,6 +70,21 @@
     file: extensions.yml
     apply:
       run_once: true
+  vars:
+    POSTGRES_OLD_NODE: "{{ STACK_HOST }}"
+    POSTGRES_OLD_RUN_ONCE: true
+    POSTGRES_OLD_SUPERUSER: postgres
+    POSTGRES_OLD_SQL_DIR: sql
+    POSTGRES_OLD_CONTAINER: "{{ POSTGRES_CONTAINER }}"
+    POSTGRES_OLD_SERVICE: "{{ lookup('container_service', application_id, entity_name) }}"
+    POSTGRES_OLD_VOLUME: "{{ POSTGRES_VOLUME }}"
+    POSTGRES_OLD_ON_SWARM: "{{ IS_SWARM_MODE }}"
+    POSTGRES_NEW_IMAGE: "{{ POSTGRES_UPGRADE_IMAGE }}:{{ postgres_cluster.majors | join('-') }}"
+    POSTGRES_NEW_MAJOR: "{{ POSTGRES_VERSION_MAJOR }}"
+    POSTGRES_EXTENSION_ADVICE: >-
+      which no deployed role brings to PostgreSQL {{ POSTGRES_VERSION_MAJOR }}. pg_upgrade would refuse the
+      whole cluster. Nothing is changed yet and PostgreSQL {{ postgres_cluster.major }} still runs. Add the role
+      this database belongs to back to the inventory, or save the database with pg_dump and drop it, then deploy again.
 
 - name: "🗑️ POSTGRES | Remove the upgrade build context"
   ansible.builtin.file:

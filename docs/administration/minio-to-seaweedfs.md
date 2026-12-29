@@ -60,6 +60,39 @@ cp --archive /etc/infinito.nexus/inventories/production /root/minio-move/invento
 The examples use Gitea.
 For another application, replace `gitea` with its name everywhere.
 
+### Know What Step 3 Changes ⚠️
+
+Step 3 deploys a version that is newer than `v17.0.0`, before the first file moves.
+This deploy converts the databases of your server for good:
+
+| Container | In `v17.0.0` | After step 3 |
+| --- | --- | --- |
+| `postgres` | PostgreSQL 18 | PostgreSQL 19 |
+| `mariadb` | MariaDB 13.0 | MariaDB 13.1 |
+
+Neither of them can go back to the older version.
+[Go Back](#go-back-) returns an application to MinIO, but it does not return your server to `v17.0.0`.
+Only [Restore a Whole Server](../../roles/svc-bkp-volume-2-local/Restore.md) does that, and it needs these things from before step 3:
+
+- A full backup that you made with `v17.0.0` and put aside, which is part of step 2.
+- Your old settings, which you just copied to `/root/minio-move/inventory`.
+- The files of Flowise, Decidim, Postmarks and the webmail, if your server has them, because no backup holds them; you copy them in step 2.
+
+The newer version also needs settings that your inventory does not hold yet, and it refuses to deploy without them.
+Step 3 adds them and checks the inventory before its first deploy.
+
+An application can have a PostgreSQL of its own, which stays on PostgreSQL 18.
+Look for one:
+
+```bash
+docker ps --format '{{.Names}} {{.Image}}' | grep -- '-database .*:18'
+```
+
+If the answer is empty, go on.
+If not, each line starts with the name of such an application, and you have nothing to do for it now.
+If it already stopped after an earlier deploy, its data is unharmed, and the deploy of step 13 starts it again.
+After step 13 you can move its database to PostgreSQL 19 as in [An Application With Its Own PostgreSQL](../../roles/svc-db-postgres/Upgrade.md#an-application-with-its-own-postgresql-).
+
 ## Step 1: Save the Images of MinIO 💿
 
 Do this before anything else.
@@ -106,7 +139,9 @@ If one of the two is missing, or only there in another version, this is what sti
 
 In both cases:
 
-- Skip the deploy in step 3, because it would stop in the middle.
+- Skip the deploy in step 3, because it would stop in the middle, and do everything else there.
+  The old containers then run on until a later deploy replaces them, which can already be the one in step 6, and `v17.0.0` itself replaces them once a week.
+  Tell your users that they can lose what they upload to Flowise or Decidim or save in Postmarks or the webmail before the end of step 12, and [put the copied files back](#put-the-copied-files-back-) whenever something is missing there.
 - A deploy in step 6, 7 or 10 can end with an error about the missing image, or with one that only says `the output has been hidden`.
   Go on if the check after it is good; in step 10, this means that the application runs and shows its files.
 - The switch in step 10 is final for the application, so check its copy with special care.
@@ -116,6 +151,71 @@ If `quay.io/minio/mc` is missing, also move the applications in this order, what
 The deploy of one application can start with another one, and it stops there if that one still uses MinIO.
 
 ## Step 2: Make a Backup 💾
+
+### Copy Out What No Backup Holds 🧷
+
+Four applications of `v17.0.0` keep files inside their container.
+No backup holds these files, and they are gone as soon as step 3 replaces the container:
+
+| Container | What it holds |
+| --- | --- |
+| `flowise` | The files that users uploaded to Flowise. |
+| `decidim` | The pictures and documents that users uploaded to Decidim while SeaweedFS was not on the server. |
+| `web-app-postmarks` | All bookmarks of Postmarks. |
+| `stalwart_webmail` | The address books, identities, signatures and settings of the webmail of Stalwart. |
+
+Do this before you start the backup, because the backup can already replace the container of the webmail.
+Look which of the four your server has:
+
+```bash
+docker ps --format '{{.Names}}' | grep --extended-regexp '^(flowise|decidim|web-app-postmarks|stalwart_webmail)$'
+```
+
+If the answer is empty, go on with [the backup](#start-the-backup-%EF%B8%8F).
+If not, nobody may use these applications until you put the files back, because what they save in the meantime is lost.
+
+Copy the files of Flowise:
+
+```bash
+docker stop flowise
+docker cp --archive flowise:/home/node/.flowise/. /root/minio-move/flowise
+docker start flowise
+```
+
+If the answer of the second command is `Could not find the file`, no user has uploaded a file, and you skip Flowise from here on.
+
+Copy the files of Decidim, where the same answer means the same:
+
+```bash
+docker stop decidim
+docker cp --archive decidim:/code/storage/. /root/minio-move/decidim
+docker start decidim
+```
+
+Copy the bookmarks of Postmarks:
+
+```bash
+docker stop web-app-postmarks
+docker cp --archive web-app-postmarks:/app/.data/. /root/minio-move/postmarks
+docker start web-app-postmarks
+```
+
+Copy the database of the webmail:
+
+```bash
+docker stop stalwart_webmail
+docker cp --archive stalwart_webmail:/var/roundcube/db/. /root/minio-move/webmail
+docker start stalwart_webmail
+```
+
+Look at all copies.
+The folder `webmail` MUST contain the file `sqlite.db`:
+
+```bash
+ls -l /root/minio-move/flowise /root/minio-move/decidim /root/minio-move/postmarks /root/minio-move/webmail
+```
+
+### Start the Backup 🗄️
 
 Show the name of the backup service, then start it with the name you see.
 The backup stops some applications for a moment:
@@ -152,6 +252,14 @@ diff --recursive --brief --exclude .minio.sys \
 | `Only in`, and the line ends with the name of a bucket, such as `: gitea` | A whole bucket is missing. Stop here. |
 | A line that ends with `differ` | An application changed this file after the backup, or the backup is damaged. Make a new backup and compare again. |
 
+### Put the Backup Aside 📦
+
+This is the last backup that can bring `v17.0.0` back, and the server deletes its oldest backups when the disk gets full.
+Check it and copy it to another machine, as in [Before the Update: Keep One Good Backup](../../roles/svc-bkp-volume-2-local/Restore.md#before-the-update-keep-one-good-backup-).
+You MUST NOT go on before the check there says `YES`.
+Copy the folder `/root/minio-move` to that machine as well, into a folder that only `root` can open.
+It holds passwords and the personal data of your users, so the disk there MUST be encrypted.
+
 ## Step 3: Get the Version for the Move 🏷️
 
 `v17.0.0` is the last release that can deploy MinIO.
@@ -174,20 +282,63 @@ ls -d roles/web-app-minio
 
 You MUST NOT change to a version that is older than the one you deployed last, because an application may then no longer read its data.
 If you got a newer version since your last deploy, `git reflog --date=iso` lists the earlier ones with the day you got them.
+After the commands below, the date is the day you ran them.
+If you ran them and did not finish the deploy of this step, skip the table and go on right below the commands.
 
 | Version you deployed last | What you do |
 | --- | --- |
 | Older than 2026-12-24 | Get the version below. |
-| From 2026-12-24 or newer, and the folder of MinIO is in it | Stay on it and go on with step 4. |
+| From 2026-12-24 or newer, and the folder of MinIO is in it | Stay on it and go on with [Put the Copied Files Back](#put-the-copied-files-back-). |
 | Without the folder of MinIO | Read [An Application Started Without Its Files](#an-application-started-without-its-files-). |
 
 Get the version for the move:
 
 ```bash
-git fetch origin main
-git checkout 33be668b9f14370d4e60cd525b9f31605383b61f
+git fetch origin main 019ab1c01c9931d535ac9e4cdcf3655814f8680a &&
+git checkout 33be668b9f14370d4e60cd525b9f31605383b61f &&
+git checkout 019ab1c01c9931d535ac9e4cdcf3655814f8680a -- \
+  cli/administration/inventory/provision/cli.py \
+  cli/administration/inventory/user_renames.py \
+  cli/administration/inventory/validate/users.py \
+  group_vars/all/24_stack.yml \
+  plugins/lookup/database.py \
+  plugins/lookup/network_driver.py \
+  plugins/lookup/network_label.py \
+  roles/svc-db-mariadb/tasks/00_core.yml \
+  roles/svc-db-postgres/files/python/cluster.py \
+  roles/svc-db-postgres/files/sql/databases.sql \
+  roles/svc-db-postgres/files/sql/extensions.sql \
+  roles/svc-db-postgres/tasks \
+  roles/svc-db-postgres/vars/main.yml \
+  roles/sys-svc-compose/files/python/network_rekey.py \
+  roles/sys-svc-compose/tasks/03_repository.yml \
+  roles/sys-svc-compose/tasks/utils/network/create/bridge.yml \
+  roles/sys-svc-rdbms/tasks/dedicated_postgres.yml \
+  roles/sys-svc-rdbms/tasks/utils/keep_postgres_major.yml \
+  roles/web-app-baserow/tasks/01_manager_ops.yml \
+  roles/web-app-baserow/vars/main.yml \
+  roles/web-app-keycloak/files/python/email_verified.py \
+  roles/web-app-keycloak/files/python/keycloak_admin.py \
+  roles/web-app-keycloak/tasks/update/06_users/email \
+  roles/web-app-matomo/files/php/rbac_reconcile.php \
+  roles/web-app-matomo/tasks/10_rbac.yml \
+  roles/web-app-mediawiki/files/install/or_update.sh \
+  roles/web-app-mediawiki/files/shell/refresh_extensions.sh \
+  roles/web-app-mediawiki/tasks \
+  roles/web-app-mediawiki/vars/main.yml \
+  roles/web-app-nextcloud/files/shell/realign_admin_password.sh \
+  roles/web-app-shopware/files/shell/init.sh \
+  roles/web-app-suitecrm/files/shell/docker-entrypoint.sh \
+  utils/networks/probe.py &&
+git -c user.name=root -c user.email=root@localhost commit --no-verify --message 'Repairs for the move from MinIO' &&
 make install
 ```
+
+The second `git checkout` takes repairs from a newer version, and they are under the [license](../../LICENSE.md) of that version.
+Without them, the update from `v17.0.0` can stop halfway at Baserow, Keycloak, MariaDB, Matomo, MediaWiki, Nextcloud, PostgreSQL, Shopware, Stalwart, SuiteCRM, Taiga, Wazuh or an application with its own PostgreSQL, and most of them stop there again when you repeat it.
+The commit stays on your server and lets you change to another version later.
+If one command fails, the ones after it do not run.
+Correct what its message names and run the whole block again.
 
 If you run the platform from a Docker image, build the image again instead of `make install`, as in the [Installation Guide](installation.md).
 This page is not part of that version, so keep it open in your browser.
@@ -202,19 +353,140 @@ echo "$APPS"
 
 The answer MUST show every application of your server, with commas in between.
 If a name is missing, write the list by hand, for example `APPS=web-app-minio,web-app-gitea`.
-Then add the missing settings and update the whole server:
+Then add the missing settings and check the inventory:
 
 ```bash
 infinito administration inventory provision /etc/infinito.nexus/inventories/production \
   --inventory-file /etc/infinito.nexus/inventories/production/devices.yml \
   --host localhost \
   --include "$APPS"
+infinito administration inventory validate /etc/infinito.nexus/inventories/production
+```
+
+The last line MUST be `Inventory directory is valid against defaults and hosts.`
+If it is not, the lines name what is missing or wrong, and nothing has changed on your server yet.
+If a line tells you to add an application or says that a group is missing, add its name to the list, for example with `APPS="$APPS,web-app-email"`.
+Correct everything else in the file that the line names.
+Then run both commands again.
+
+This version changes five applications without a question, so prepare those that your server has.
+
+If you use GitLab, this version replaces it without a look at its unfinished work, which can damage its database.
+Sign in to GitLab as an administrator and open **Admin > Monitoring > Background migrations**.
+Retry what failed, resume what is paused, and wait until the lists **Queued**, **Finalizing** and **Failed** are empty.
+
+If you use Snipe-IT and `svc-db-openldap` is on your server, this version fills the profiles of the users from the directory for the first time.
+A value of the directory then replaces the one in Snipe-IT, and an empty value deletes it, except for the department.
+To keep what people typed into Snipe-IT, add these lines to `host_vars/localhost.yml`.
+If the entry `web-app-snipe-it:` is already there, put only the missing lines below it:
+
+```yaml
+applications:
+  web-app-snipe-it:
+    services:
+      snipe-it:
+        ldap:
+          ldap_display_name: ""
+          ldap_emp_num: ""
+          ldap_phone_field: ""
+          ldap_mobile: ""
+          ldap_jobtitle: ""
+          ldap_dept: ""
+          ldap_address: ""
+          ldap_city: ""
+          ldap_state: ""
+          ldap_zip: ""
+          ldap_country: ""
+```
+
+If you use EspoCRM with Keycloak and made teams of your own in EspoCRM, this version removes each user from them at the next sign-in.
+No setting prevents this.
+Write down the members of each team in **Administration > Teams**, and add them again after step 13.
+
+If you use Moodle and installed plugins in its web interface, they stop working with this version, because it runs only the plugins in its image.
+Their files stay on the volume `moodle_code`, and [Bitnami Layout and the Former Code Volume](../../roles/web-app-moodle/README.md#bitnami-layout-and-the-former-code-volume) says more.
+
+If you use Wazuh, this version starts Wazuh 5 without your old alerts and without your agents, and it leaves the data of Wazuh 4 untouched on the server.
+Do points 1 to 3 of [Upgrading From Wazuh 4.x](../../roles/web-app-wazuh/README.md#upgrading-from-wazuh-4x) before the deploy below, and points 5 and 6 after it.
+
+From here on, only the backup from step 2 brings `v17.0.0` back.
+Update the whole server:
+
+```bash
 infinito administration deploy dedicated /etc/infinito.nexus/inventories/production/devices.yml \
   --password-file /etc/infinito.nexus/inventories/production/.password
 ```
 
+If it stops and the message contains `pg_upgrade --link`, your disk cannot keep a copy of the old database during the conversion.
+You put the backup aside in step 2, so confirm it in `host_vars/localhost.yml` and deploy again.
+If the entry `svc-db-postgres:` is already there, put only the missing lines below it:
+
+```yaml
+applications:
+  svc-db-postgres:
+    services:
+      postgres:
+        upgrade:
+          backup_confirmed: true
+```
+
+When the deploy is good, change the value to `false`, so that the next conversion asks for a backup too.
+
 MinIO stays in use: the deploy tries to download it, reports that it cannot, and goes on with the images on your server.
-Open your applications afterwards and check that they still work.
+
+### Put the Copied Files Back 📥
+
+Skip an application that you did not copy in step 2.
+If you skipped the deploy, put back only what is missing, which can already be the address book of the webmail after the backup, and come back here whenever something else is.
+
+Put the files of Flowise on its volume, where every backup holds them from now on:
+
+```bash
+docker cp --archive /root/minio-move/flowise/. flowise:/home/node/.flowise
+docker exec --user root flowise chown --recursive node:node /home/node/.flowise
+docker restart flowise
+```
+
+Put the files of Decidim on its volume.
+Every later deploy keeps them there, but no backup holds this volume:
+
+```bash
+docker cp --archive /root/minio-move/decidim/. decidim:/code/storage
+```
+
+Put the bookmarks of Postmarks back:
+
+```bash
+docker stop web-app-postmarks
+docker cp --archive /root/minio-move/postmarks/. web-app-postmarks:/app/.data
+docker start web-app-postmarks
+docker exec --user root web-app-postmarks chown --recursive appuser:appuser /app/.data
+docker restart web-app-postmarks
+```
+
+No version keeps these bookmarks on a volume yet, so every later deploy of the whole server can empty Postmarks again.
+Look right before each such deploy whether your bookmarks are there:
+
+- If they are, put the old copy aside with `mv /root/minio-move/postmarks "/root/minio-move/postmarks-$(date +%F-%H%M)"`, and copy them again as in [Copy Out What No Backup Holds](#copy-out-what-no-backup-holds-).
+- If they are not, copy nothing, because the empty list would replace the good one.
+
+After the deploy, put the copy back with the commands above.
+
+Put the database of the webmail back:
+
+```bash
+docker stop stalwart_webmail
+docker cp --archive /root/minio-move/webmail/. stalwart_webmail:/var/roundcube/db
+docker start stalwart_webmail
+```
+
+This version still keeps that database inside the container, so the nightly backup and every later deploy can empty it again.
+Tell your users that everything they save in the settings and address books of the webmail before step 13 can be lost.
+Whenever the address book is empty, repeat the three commands.
+Keep the folder `/root/minio-move/webmail` until the end of step 13, and do not copy the webmail out again, because an empty database would replace the good one.
+
+Open your applications and check that they still work.
+In Flowise and Decidim, open an uploaded file; in Postmarks, open the bookmarks; in the webmail, open the address book.
 
 ## Step 4: Set Up the Copy Tool 🔧
 
@@ -560,7 +832,7 @@ If only the check in the private window fails, you used the wrong copy command f
 Run the first of the two commands from step 8 again and add `--ignore-times`.
 If something else does not work, [go back](#go-back-).
 
-New files now exist only on SeaweedFS, so make a new backup as in step 2.
+New files now exist only on SeaweedFS, so make a new backup as in [Start the Backup](#start-the-backup-%EF%B8%8F).
 Its folder MUST contain `seaweedfs_data`.
 
 Repeat steps 7 to 10 for the next application.
@@ -638,6 +910,9 @@ This command shows what is left, and it MUST print nothing:
 grep --recursive --line-number 'minio' /etc/infinito.nexus/inventories/production
 ```
 
+If you skipped the deploy in step 3, copy the files of Flowise and Decidim once more as in [Copy Out What No Backup Holds](#copy-out-what-no-backup-holds-), because the next deploy replaces their containers.
+If you use Postmarks, look at its bookmarks now, even if you did not skip that deploy, and do what [Put the Copied Files Back](#put-the-copied-files-back-) says about them.
+
 Then deploy the whole server, still with the version from step 3.
 This updates every application and takes a while, so choose a quiet hour:
 
@@ -645,6 +920,9 @@ This updates every application and takes a while, so choose a quiet hour:
 infinito administration deploy dedicated /etc/infinito.nexus/inventories/production/devices.yml \
   --password-file /etc/infinito.nexus/inventories/production/.password
 ```
+
+If you skipped the deploy in step 3, [put the copied files back](#put-the-copied-files-back-) once more now.
+If you did not, put only the bookmarks of Postmarks back.
 
 This deploy removes the program and its folder `/opt/compose/minio`.
 The first deploy of the whole server with a newer version does the same, so MinIO is gone from your server after step 13 at the latest.
@@ -657,8 +935,9 @@ If Docker answers `volume is in use`, MinIO is still installed:
 docker volume rm minio_data
 ```
 
-At last, delete the folder with the images, the keys and the copies of your settings.
-Do this even if you decide to keep the files of MinIO, because it contains the passwords of your server:
+At last, delete the folder with the images, the keys and the copies of your settings, and also its copy on the other machine.
+If you copied Flowise, Decidim, Postmarks or the webmail in step 2, do this only at the end of step 13.
+Do this even if you decide to keep the files of MinIO, because it contains the passwords of your server and personal data of your users:
 
 ```bash
 rm -r /root/minio-move
@@ -667,7 +946,14 @@ rm -r /root/minio-move
 ## Step 13: Update the Server ⬆️
 
 Now you can update to a newer version.
-Get it in the folder that holds the source code of the platform, and deploy the whole server as in the [Deploy Guide](deploy.md).
+If you use Postmarks, first look at its bookmarks and do what [Put the Copied Files Back](#put-the-copied-files-back-) says about them.
+Get it in the folder that holds the source code of the platform, add the missing settings and check the inventory as in step 3, and deploy the whole server as in the [Deploy Guide](deploy.md).
+
+The newer version keeps the database of the webmail on a volume of its own.
+If you copied Flowise, Decidim, Postmarks or the webmail in step 2, open an uploaded file, the bookmarks and the address book after this deploy.
+If one of them is empty, put its copy back once more as in [Put the Copied Files Back](#put-the-copied-files-back-).
+Then delete the folder `/root/minio-move` and its copy on the other machine, as at the end of step 12.
+Until a version keeps the bookmarks of Postmarks on a volume, copy them to another folder before every later update and put them back after it.
 
 If the deploy stops with `web-app-minio is no longer part of Infinito.Nexus`, nothing was changed on your server.
 The message lists each entry that is still there:
@@ -678,6 +964,7 @@ The message lists each entry that is still there:
 ## Go Back 🔙
 
 You can go back until you remove MinIO in step 12.
+This returns an application to MinIO, while the server stays on the version from step 3.
 You need both images from step 1 and the version from step 3.
 
 Run these two commands in any case.
@@ -729,7 +1016,7 @@ Look for the folder `roles/web-app-minio` in the folder that holds the source co
   Put the entry of `web-app-minio` back into `devices.yml` as step 12 shows it, and give each application the lines for `minio` and `seaweedfs` as step 6 shows them.
   Begin with step 3 and skip the rest of this section.
   The deploy installs MinIO again with the images on your server, and it finds the old files.
-- If it is not there, start MinIO [by hand](#start-minio-by-hand-) and come back.
+- If it is not there, start MinIO [by hand](#start-minio-by-hand-%EF%B8%8F) and come back.
 
 If MinIO runs, set up the copy tool as in step 4.
 Until you are done, deploy single applications only, because a deploy of the whole server removes MinIO from its folder again.
@@ -747,7 +1034,8 @@ grep '"name"' /opt/compose/seaweedfs/volumes/s3/s3.json
 
 When every application shows its files again, do step 11.
 If you started MinIO by hand, stop it with `docker rm --force minio` instead of the `compose` command there.
-After two weeks, delete what is left of MinIO, and nothing brings it back:
+After two weeks, delete the copy of `/root/minio-move` on the other machine.
+Then delete what is left of MinIO, and nothing brings it back:
 
 ```bash
 docker volume rm minio_data

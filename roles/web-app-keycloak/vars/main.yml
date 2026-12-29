@@ -298,6 +298,7 @@ KEYCLOAK_SETTINGS_SPEC:
         smtpServer: "{{ KEYCLOAK_DICTIONARY_REALM.smtpServer }}"
         verifyEmail: "{{ KEYCLOAK_DICTIONARY_REALM.verifyEmail }}"
         loginWithEmailAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.loginWithEmailAllowed }}"
+        bruteForceProtected: "{{ KEYCLOAK_DICTIONARY_REALM.bruteForceProtected }}"
         duplicateEmailsAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.duplicateEmailsAllowed }}"
         eventsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.eventsEnabled }}"
         eventsExpiration: "{{ KEYCLOAK_DICTIONARY_REALM.eventsExpiration }}"
@@ -320,6 +321,7 @@ KEYCLOAK_SETTINGS_SPEC:
     - realm: master
       desired:
         smtpServer: "{{ KEYCLOAK_DICTIONARY_REALM.smtpServer }}"
+        bruteForceProtected: "{{ KEYCLOAK_DICTIONARY_REALM.bruteForceProtected }}"
 KEYCLOAK_CLIENT_FORM_PATHS:
   redirect_uris: [redirectUris]
   web_origins: [webOrigins]

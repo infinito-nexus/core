@@ -81,6 +81,7 @@ def render_env(
         "services.gitea.configuration.repository.default_push_create_private": True,
         "services.gitea.configuration.git.gc_args": "--prune=1.day.ago",
         "services.gitea.configuration.git.timeout.gc": 1800,
+        "services.gitea.configuration.git.timeout.migrate": 3600,
         "services.gitea.configuration.git.timeout.mirror": 3600,
         "services.gitea.configuration.cron.git_gc_repos.enabled": True,
         "services.gitea.configuration.cron.git_gc_repos.schedule": "@every 72h",

@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import os
-import subprocess
-import tempfile
 import unittest
-from pathlib import Path
 
+from tests.integration.scripts.github.runner._sysctl import Outcome, run_with_sysctl
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -31,15 +28,8 @@ HOSTED_IMAGE = {
     "vm.max_map_count": "262144",
 }
 
-FIXTURES = Path(__file__).parent / "fixtures" / "raise_sysctl_floors"
-SUDO_STUB = FIXTURES / "sudo.sh"
-SYSCTL_READ_STUB = FIXTURES / "sysctl" / "read.sh"
-SYSCTL_WRITE_STUB = FIXTURES / "sysctl" / "write.sh"
 
-
-def run(
-    current: dict[str, str], vars_text: str | None = None
-) -> tuple[subprocess.CompletedProcess, list[str], list[str]]:
+def run(current: dict[str, str], vars_text: str | None = None) -> Outcome:
     """Args:
         current: what ``sysctl -n`` reports per key.
         vars_text: vars file content, None for the real svc-runner vars.
@@ -47,48 +37,9 @@ def run(
     Returns:
         The finished process, every sudo call and every sysctl write.
     """
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        bin_dir = root / "bin"
-        bin_dir.mkdir()
-        stub_bin = root / "privileged"
-        stub_bin.mkdir()
-        for path, fixture in (
-            (bin_dir / "sudo", SUDO_STUB),
-            (bin_dir / "sysctl", SYSCTL_READ_STUB),
-            (stub_bin / "sysctl", SYSCTL_WRITE_STUB),
-        ):
-            path.symlink_to(fixture)
-        state = root / "state"
-        state.write_text("".join(f"{key} {value}\n" for key, value in current.items()))
-        vars_file = RUNNER_VARS
-        if vars_text is not None:
-            vars_file = root / "vars.yml"
-            vars_file.write_text(vars_text)
-        log = root / "sudo.log"
-        log.touch()
-        writes = root / "writes"
-        writes.touch()
-        env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
-        env.update(
-            PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
-            STUB_LOG=str(log),
-            STUB_BIN=str(stub_bin),
-            STUB_STATE=str(state),
-            STUB_WRITES=str(writes),
-        )
-        done = subprocess.run(
-            ["bash", str(SCRIPT), str(vars_file)],
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        return (
-            done,
-            log.read_text().splitlines(),  # nocheck: cache-read  stub call log
-            writes.read_text().splitlines(),  # nocheck: cache-read  stub write log
-        )
+    return run_with_sysctl(
+        SCRIPT, RUNNER_VARS if vars_text is None else vars_text, current
+    )
 
 
 class TestRaiseSysctlFloors(unittest.TestCase):

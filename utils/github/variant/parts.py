@@ -15,6 +15,12 @@ A split row whose ``second`` is still too long is listed under
 ``swarm.third_job`` too: ``third`` deploys what ``second`` deploys, and the two
 share the tests of the second deploy. ``second`` runs the browser tests,
 ``third`` the CLI tests and the detached services.
+
+Browser suites that still do not fit move to jobs of their own, listed per
+variant under ``swarm.browser_jobs``: each entry names the services whose suites
+it runs under ``suites`` and the deploy it runs them ``after``, ``first`` or
+``second``. The job that held them skips exactly those, and every such job also runs the suite
+of the identity provider, which creates the users the others sign in with.
 """
 
 from __future__ import annotations
@@ -23,7 +29,12 @@ from typing import TYPE_CHECKING, Any
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.roles.applications.services.registry import (
+    build_service_registry_from_roles_dir,
+)
+from utils.roles.applications.topics import provider_of
 from utils.roles.mapping import ROLE_FILE_META_TESTS
+from utils.roles.meta_lookup import get_role_provides
 from utils.symbol_glossary import to_emoji
 
 if TYPE_CHECKING:
@@ -34,9 +45,11 @@ FIRST = "first"
 SECOND = "second"
 THIRD = "third"
 PARTS = (FIRST, SECOND)
-ALL_PARTS = (*PARTS, THIRD)
+BROWSER_PARTS = ("fourth", "fifth", "sixth")
+ALL_PARTS = (*PARTS, THIRD, *BROWSER_PARTS)
 WHOLE = ("",)
-PART_GLYPH_WORDS = {"first_job": FIRST, "second_job": SECOND, "third_job": THIRD}
+PART_GLYPH_WORDS = {f"{part}_job": part for part in ALL_PARTS}
+SSO_SERVICE = "sso"
 
 
 def part_glyph(part: str) -> str:
@@ -77,6 +90,99 @@ def third_job_variants(app: str, root: Path = PROJECT_ROOT) -> list[int]:
     return _section(app, "swarm", root).get("third_job") or []
 
 
+def browser_jobs(
+    app: str, variant: str, root: Path = PROJECT_ROOT
+) -> dict[str, Mapping[str, Any]]:
+    """Args:
+        app: the role id.
+        variant: the row's variant index.
+        root: the checkout whose roles are read.
+
+    Returns:
+        the declared jobs of that row that run moved browser suites, by part.
+    """
+    declared = _section(app, "swarm", root).get("browser_jobs") or {}
+    jobs = declared.get(int(variant)) or []
+    return dict(zip(BROWSER_PARTS, jobs, strict=False))
+
+
+def job_suites(
+    app: str, variant: str, part: str, root: Path = PROJECT_ROOT
+) -> list[str]:
+    """Args:
+        app: the role id.
+        variant: the row's variant index.
+        part: one of :data:`BROWSER_PARTS`.
+        root: the checkout whose roles are read.
+
+    Returns:
+        the roles whose browser suites that job runs.
+
+    Raises:
+        ValueError: when no role provides a listed service, since its suite
+            would run in no job.
+    """
+    registry = build_service_registry_from_roles_dir(root / "roles")
+    roles = {
+        service: provider_of(service, registry)
+        for service in browser_jobs(app, variant, root)[part]["suites"]
+    }
+    unknown = [service for service, role in roles.items() if not role]
+    if unknown:
+        raise ValueError(
+            f"{app} variant {variant}: no role provides {', '.join(unknown)}"
+        )
+    return list(roles.values())
+
+
+def moved_suites(
+    app: str, variant: str, after: str, root: Path = PROJECT_ROOT
+) -> list[str]:
+    """Args:
+        app: the role id.
+        variant: the row's variant index.
+        after: :data:`FIRST` or :data:`SECOND` deploy.
+        root: the checkout whose roles are read.
+
+    Returns:
+        the roles whose browser suites jobs of their own run after that deploy.
+    """
+    return [
+        suite
+        for part, job in browser_jobs(app, variant, root).items()
+        if job["after"] == after
+        for suite in job_suites(app, variant, part, root)
+    ]
+
+
+def sign_in_roles(apps: Iterable[str], root: Path = PROJECT_ROOT) -> list[str]:
+    """Args:
+        apps: the roles a round deploys.
+        root: the checkout whose roles are read.
+
+    Returns:
+        those that provide the sign-in, whose suite creates the users.
+    """
+    return [
+        app
+        for app in apps
+        if get_role_provides(root / "roles" / app, role_name=app) == SSO_SERVICE
+    ]
+
+
+def prune_floor(app: str, variant: str, root: Path = PROJECT_ROOT) -> int | None:
+    """Args:
+        app: the role id.
+        variant: the row's variant index.
+        root: the checkout whose roles are read.
+
+    Returns:
+        the free MiB below which a deploy without tests cleans Docker up in
+        that row, None for the floor of a server.
+    """
+    return (_section(app, "swarm", root).get("prune_floor_mib") or {}).get(int(variant))
+
+
 def spanning_roles(apps: Iterable[str], root: Path = PROJECT_ROOT) -> list[str]:
     """Args:
         apps: the roles a round deploys.
@@ -96,14 +202,30 @@ def parts_of(app: str, variant: str, mode: str) -> tuple[str, ...]:
         mode: the deploy mode of the row.
 
     Returns:
-        :data:`PARTS` for a row its role declares, :data:`ALL_PARTS` for one
-        with a third job, :data:`WHOLE` for every other.
+        :data:`PARTS` for a row its role declares, with :data:`THIRD` for one
+        with a third job and one of :data:`BROWSER_PARTS` per browser job;
+        :data:`WHOLE` for every other.
     """
     if mode != "swarm" or not variant.isdigit():
         return WHOLE
     if int(variant) not in declared_variants(app):
         return WHOLE
-    return ALL_PARTS if int(variant) in third_job_variants(app) else PARTS
+    third = (THIRD,) if int(variant) in third_job_variants(app) else ()
+    return (*PARTS, *third, *browser_jobs(app, variant))
+
+
+def ends_after_first(app: str, variant: str, part: str) -> bool:
+    """Args:
+        app: the role id.
+        variant: the row's variant index.
+        part: the job of the row, empty for a whole row.
+
+    Returns:
+        whether that job ends with the tests of the first deploy.
+    """
+    if part in BROWSER_PARTS:
+        return browser_jobs(app, variant)[part]["after"] == FIRST
+    return part == FIRST
 
 
 def without_lone_parts(

@@ -27,10 +27,9 @@ def _contract_errors(overrides: dict) -> list[str]:
     return compare_application_keys(overrides, "upgrade", _contract())
 
 
-def _confirmed(applications: dict) -> object:
-    return applications[POSTGRES]["services"][entity_name(POSTGRES)]["upgrade"][
-        "backup_confirmed"
-    ]
+def _confirmed(applications: dict) -> set[object]:
+    upgrade = applications[POSTGRES]["services"][entity_name(POSTGRES)]["upgrade"]
+    return {upgrade["backup_confirmed"], upgrade["move_major"]}
 
 
 def _printed(payload: str) -> dict:
@@ -54,11 +53,13 @@ class TestUpgradeApplications(unittest.TestCase):
         }
         self.assertNotEqual(_contract_errors(misspelt), [])
 
-    def test_the_overrides_confirm_what_the_defaults_leave_unconfirmed(self) -> None:
-        defaults = {POSTGRES: _contract().defaults[POSTGRES]}
-        self.assertFalse(_confirmed(defaults))
-        self.assertTrue(
-            _confirmed(merge_with_defaults(defaults, upgrade_applications()))
+    def test_the_overrides_win_over_defaults_that_confirm_nothing(self) -> None:
+        unconfirmed = {"backup_confirmed": False, "move_major": False}
+        defaults = {
+            POSTGRES: {"services": {entity_name(POSTGRES): {"upgrade": unconfirmed}}}
+        }
+        self.assertEqual(
+            _confirmed(merge_with_defaults(defaults, upgrade_applications())), {True}
         )
 
 

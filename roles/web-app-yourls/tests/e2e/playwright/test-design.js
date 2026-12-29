@@ -24,6 +24,7 @@ const base = normalizeBaseUrl(requireDotenvValue(process.env.YOURLS_BASE_URL, "Y
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
 const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const adminPassword = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
+const adminNativePassword = requireDotenvValue(process.env.ADMIN_NATIVE_PASSWORD, "ADMIN_NATIVE_PASSWORD");
 const title = decodeDotenvQuotedValue(process.env.DESIGN_TITLE || "");
 const faviconUrl = decodeDotenvQuotedValue(process.env.DESIGN_FAVICON_URL || "");
 const logoUrl = decodeDotenvQuotedValue(process.env.DESIGN_LOGO_URL || "");
@@ -52,7 +53,7 @@ async function seed(request) {
       method: "POST",
       form: {
         username: adminUsername,
-        password: adminPassword,
+        password: adminNativePassword,
         action: "shorturl",
         url: `https://example.org/${keyword}`,
         keyword,
@@ -69,7 +70,7 @@ async function seed(request) {
   for (const keyword of SEED.slice(0, 3)) {
     const stats = await apiFetchOnion(request, `${base}/yourls-api.php`, {
       method: "POST",
-      form: { username: adminUsername, password: adminPassword, action: "url-stats", shorturl: keyword, format: "json" },
+      form: { username: adminUsername, password: adminNativePassword, action: "url-stats", shorturl: keyword, format: "json" },
     });
     if (Number((await stats.json()).link.clicks) < 2) {
       await apiGetOnion(request, `${base}/${keyword}`, {
@@ -92,7 +93,7 @@ async function nativeForm(page) {
   await user.fill(adminUsername);
   const password = page.locator("#password");
   await expect(password).toBeEditable({ timeout: resolveTimeout(READY) });
-  await password.fill(adminPassword);
+  await password.fill(adminNativePassword);
   await page.locator("#submit").click();
 }
 

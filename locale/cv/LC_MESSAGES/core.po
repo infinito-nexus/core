@@ -1638,10 +1638,6 @@ msgctxt "rbac:web-app-openclaw:agent-user:description"
 msgid "May start a personal OpenClaw agent from Open WebUI through svc-ai-agent-broker"
 msgstr ""
 
-msgctxt "rbac:web-app-workspace:agent-user:description"
-msgid "May start a personal workspace IDE instance through svc-ai-agent-broker"
-msgstr ""
-
 msgctxt "menu:Meetings:title"
 msgid "Meetings"
 msgstr ""
@@ -2185,6 +2181,10 @@ msgstr ""
 
 msgctxt "access_request:review_requester"
 msgid "Requester"
+msgstr ""
+
+msgctxt "rbac:web-app-workspace:agent-user:description"
+msgid "Reserved for a personal workspace IDE instance; opens no shared instance"
 msgstr ""
 
 # translated-by: ollama
@@ -3213,3 +3213,4 @@ msgstr "гацаа эм"
 msgctxt "logout:counter"
 msgid "{done} of {total} services signed out"
 msgstr "{done} хуваалтын {total} хуваалт оруунын зуучу"
+
