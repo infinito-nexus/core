@@ -76,6 +76,7 @@ class FakeDocker:
             "udp": _table(UDP_UNCONNECTED, ("127.0.0.11", 53), (ANY4, 3478)),
             "udp6": _table(UDP_UNCONNECTED, (ANY6, 3478), ("fe80::1", 546)),
         }
+        self.dockerd = True
         self.names = "jitsi"
         self.ports = {"jitsi": _published(BOTH, 10000)}
         self.tcp = f"{V4} 22\n{V4} 3306\n{V6} 22"
@@ -102,6 +103,10 @@ class FakeDocker:
             rest = argv[3:]
             if rest[0] == "cat":
                 out = self.tables[rest[1].removeprefix("/proc/net/")]
+            elif rest == ["sh", "-c", "command -v dockerd"]:
+                return subprocess.CompletedProcess(argv, 0 if self.dockerd else 127)
+            elif not self.dockerd:
+                raise AssertionError(argv)
             elif rest[:2] == ["docker", "ps"]:
                 out = self.names
             elif rest[:2] == ["docker", "inspect"]:
@@ -222,6 +227,9 @@ class TestUdpCandidates(unittest.TestCase):
         self.assertEqual(
             [3478], list(udp_candidates(_docker(names="web", ports=ports), INFINITO))
         )
+
+    def test_a_host_without_dockerd_is_probed_at_its_own_sockets_only(self):
+        self.assertEqual({3478: True}, udp_candidates(_docker(dockerd=False), INFINITO))
 
     def test_no_running_container_inspects_nothing(self):
         docker = _docker(names="")
