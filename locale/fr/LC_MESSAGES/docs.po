@@ -95999,8 +95999,8 @@ msgid "[Self-Hosted Runner](roles/svc-runner/)"
 msgstr "[Coureur autonome](roles/svc-runner/)"
 
 # translated-by: libretranslate
-msgid "[Self-hosting Bluesky with Docker and SWAG](https://therobbiedavis.com/selfhosting-bluesky-with-web-app-and-swag/)"
-msgstr "[Auto-accueil Bluesky avec Docker et SWAG](https://therobbiedavis.com/selfhosting-bluesky-with-web-app-and-swag/)"
+msgid "[Self-hosting Bluesky with Docker and SWAG](https://therobbiedavis.com/selfhosting-bluesky-with-docker-and-swag/)"
+msgstr "[Auto-accueil Bluesky avec Docker et SWAG](https://therobbiedavis.com/selfhosting-bluesky-with-docker-and-swag/)"
 
 msgid "[Self-hosting guide](https://github.com/koala73/worldmonitor/blob/v2.11.8/SELF_HOSTING.md)"
 msgstr ""
