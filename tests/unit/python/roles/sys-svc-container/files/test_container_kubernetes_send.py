@@ -4,8 +4,7 @@ from __future__ import annotations
 import importlib.util
 import signal
 import sys
-import unittest
-from unittest import mock
+from unittest import TestCase, main, mock
 
 from . import PROJECT_ROOT
 
@@ -18,7 +17,7 @@ with mock.patch.object(sys, "path", [str(FOLDER), *sys.path]):
     spec.loader.exec_module(program)
 
 
-class TestSend(unittest.TestCase):
+class TestSend(TestCase):
     def ends_at_once(self, calls: list[list[str]]) -> list[bool]:
         """
         Args:
@@ -53,4 +52,4 @@ class TestSend(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    main()
