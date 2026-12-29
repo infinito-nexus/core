@@ -355,6 +355,19 @@ def reset_target(compose: Compose, holders: Sequence[Holder], lab: Lab | None) -
         template_relpath=COREFILE_TEMPLATE,
         output_relpath=COREFILE,
     ).render(show_preview=False)
+    # Exception: a role that serves NFS mounts its own export hard, and once the stop kills the server the kernel never lets that mount go, so Docker cannot stop the container.
+    _in_target(
+        compose,
+        "timeout",
+        "60",
+        "umount",
+        "--all",
+        "--lazy",
+        "--types",
+        "nfs,nfs4",
+        capture=True,
+        check=False,
+    )
     compose.run(["rm", "--stop", "--force", "--volumes", SERVICE, RESOLVER])
     subprocess.run(
         ["docker", "volume", "rm", "--force", f"{prefix}-target-docker"],
