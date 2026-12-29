@@ -98,6 +98,10 @@
       shared: false # nocheck: variants-static-override backup shared stays literally true
 - services:
     peertube:
+      uploaders:
+        - user: films
+          channel: platform_films
+          storage: 1G
       custom: true
       version: v9.0.1
       fork:

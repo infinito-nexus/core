@@ -12,6 +12,7 @@ const {
 const { resolveTimeout } = require("./timeouts");
 
 const AUDIO_TRACK_STATE_PUBLISHED = 1;
+const VIDEO_BEING_TRANSCODED = 409;
 const LANGUAGE = "de";
 const SOURCE = "short.mp4";
 const ANSWER = { fork: 401, upstream: 404 };
@@ -30,6 +31,26 @@ async function publishedVideo(request, base, token, uuid) {
       { timeout: resolveTimeout(TRANSCODE_ONCE_MS), message: `video ${uuid} must be published before it takes an audio track` },
     )
     .toBe(VIDEO_STATE_PUBLISHED);
+}
+
+async function addTrack(request, base, token, uuid) {
+  let added;
+  await expect
+    .poll(
+      async () => {
+        added = await signedInRequest(request, token, "PUT", trackPath(base, uuid, LANGUAGE), {
+          multipart: { label: "Deutsch", audiofile: { name: SOURCE, mimeType: "video/mp4", buffer: fixture(SOURCE) } },
+        });
+        return added.status();
+      },
+      {
+        intervals: [2_000, 5_000],
+        timeout: resolveTimeout(TRANSCODE_ONCE_MS),
+        message: `video ${uuid} must finish transcoding before it takes an audio track`,
+      },
+    )
+    .not.toBe(VIDEO_BEING_TRANSCODED);
+  return added;
 }
 
 function register({ peertubeBaseUrl, rootUsername, rootPassword, fork }) {
@@ -58,9 +79,7 @@ function register({ peertubeBaseUrl, rootUsername, rootPassword, fork }) {
     const video = await uploadFilm(request, peertubeBaseUrl, token, { channelId, name: "infinito audio track check", file: SOURCE });
     await publishedVideo(request, peertubeBaseUrl, token, video.uuid);
 
-    const added = await signedInRequest(request, token, "PUT", trackPath(peertubeBaseUrl, video.uuid, LANGUAGE), {
-      multipart: { label: "Deutsch", audiofile: { name: SOURCE, mimeType: "video/mp4", buffer: fixture(SOURCE) } },
-    });
+    const added = await addTrack(request, peertubeBaseUrl, token, video.uuid);
     expect(added.status(), `adding the track answered ${await added.text()}`).toBe(204);
 
     await expect
