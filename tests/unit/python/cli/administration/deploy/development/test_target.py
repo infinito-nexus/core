@@ -31,6 +31,15 @@ LAB_SUBNET6 = "fd53:73a7:1db1::/64"
 LAB_IP6 = "fd53:73a7:1db1::20"
 LAB_DYNAMIC_IP6 = "fd53:73a7:1db1:0:8000::1"
 NODES = ("web-app-docs-swarm-mgr-01", "web-app-docs-swarm-wrk-01")
+UNMOUNT_NFS = (
+    "timeout",
+    "60",
+    "umount",
+    "--all",
+    "--lazy",
+    "--types",
+    "nfs,nfs4",
+)
 STACK_COREFILE_TEMPLATE = "compose/coredns/Corefile.tmpl"
 ENVIRONMENT = {
     "INFINITO_DOMAIN": DOMAIN,
@@ -228,8 +237,9 @@ class TestResetForCompose(unittest.TestCase):
         )
         services = (target.SERVICE, target.RESOLVER)
         self.assertEqual(
-            stack.calls[:2],
+            stack.calls[:3],
             [
+                ("run", ("exec", "-T", target.SERVICE, *UNMOUNT_NFS)),
                 ("run", ("rm", "--stop", "--force", "--volumes", *services)),
                 ("up_with_retries", ("up", "-d", "--build", *services)),
             ],
