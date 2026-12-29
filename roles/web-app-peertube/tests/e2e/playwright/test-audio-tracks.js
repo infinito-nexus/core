@@ -199,7 +199,7 @@ function register({ peertubeBaseUrl, rootUsername, rootPassword, fork }) {
 
       await removeTracks(request, peertubeBaseUrl, token, video.uuid);
       await openPlayer(page, peertubeBaseUrl, video.uuid);
-      expect(await withSettings(page, () => audioEntry(page).count())).toBe(0);
+      await withSettings(page, () => expect(audioEntry(page)).toBeHidden());
 
       const removed = await signedInRequest(request, token, "DELETE", `${peertubeBaseUrl}/api/v1/videos/${video.uuid}`, {});
       expect(removed.status()).toBe(204);
