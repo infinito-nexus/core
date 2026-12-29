@@ -168,6 +168,7 @@ jobs:
       priority: ${{ needs.resolve-priority.outputs.priority }}
       role_skeleton: ${{ needs.detect-role-skeleton-scope.outputs.affected == 'true' }}
       chunk_gate: ${{ !contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
+      queue_rows: ${{ contains(github.event.pull_request.labels.*.name, '🏃 Marathon') }}
       part: ${{ needs.detect-pr-scope.outputs.part }}
       deploy: ${{ needs.detect-pr-scope.outputs.part != 'fast' && needs.detect-pr-scope.outputs.fast_lane != 'true' && needs.detect-pr-scope.outputs.deploy == 'true' }}
       workspace: ${{ (needs.detect-pr-scope.outputs.part == 'fast' || needs.detect-pr-scope.outputs.fast_lane == 'true' || needs.detect-pr-scope.outputs.deploy != 'true') && 'false' || 'auto' }}

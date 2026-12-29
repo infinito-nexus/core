@@ -6,6 +6,7 @@ of their own.
     {{ lookup('container_deploy') | indent(4) }}                # topology default
     {{ lookup('container_deploy', replicas=1) | indent(4) }}    # single-writer sidecar
     {{ lookup('container_deploy', replicas=n) | indent(4) }}    # explicit; '' = default
+    {{ lookup('container_deploy', node=id) | indent(4) }}       # node-local data, in place of the role placement; '' = none
 
 Callers that also need ``update_config``, ``restart_policy`` or ``resources``
 append them under the same key.
@@ -67,10 +68,9 @@ class LookupModule(LookupBase):
 
         lines = ["deploy:", f"  {replicas}"]
         placement = get_role_placement(str(application_id))
-        if placement:
-            lines += [
-                "  placement:",
-                "    constraints:",
-                f"      - node.role == {placement}",
-            ]
+        constraint = f"node.role == {placement}" if placement else ""
+        if kwargs.get("node"):
+            constraint = f"node.id == {kwargs['node']}"
+        if constraint:
+            lines += ["  placement:", "    constraints:", f"      - {constraint}"]
         return ["\n".join(lines)]

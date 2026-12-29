@@ -103,6 +103,7 @@ gitea:
       gc_args: "--prune=1.day.ago"
       timeout:
         gc: 1800
+        migrate: 3600
         mirror: 3600
     cron:
       git_gc_repos:

@@ -132,13 +132,18 @@ realign_admin_password() {
 }
 
 adopt_former_admin() {
-  local account id policy
+  local account id policy random
+  random="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  if [ "${#random}" -ne 64 ]; then
+    log "ERROR: this host gave no random password for '${JELLYFIN_FORMER_ADMIN_USERNAME}'; that account is unchanged"
+    return 1
+  fi
   redeem_reset_pin "${JELLYFIN_FORMER_ADMIN_USERNAME}" || return
-  replace_reset_password "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" || return
+  replace_reset_password "${random}" || return
   account="$(post_json "${API}/Users/New" \
     "{\"Name\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\",\"Password\":\"$(json_escape "${JELLYFIN_ADMIN_PASSWORD}")\"}" \
     -H "@${AUTH_HEADER_FILE}")" || {
-    log "ERROR: '${JELLYFIN_FORMER_ADMIN_USERNAME}' may not create the administrator this deployment declares"
+    log "ERROR: '${JELLYFIN_FORMER_ADMIN_USERNAME}' may not create the administrator this deployment declares; its own password was replaced, so give it a new one if a person uses it"
     return 1
   }
   id="$(printf '%s' "${account}" | sed -n 's/^{[^{]*"Id":"\([^"]*\)".*/\1/p')"

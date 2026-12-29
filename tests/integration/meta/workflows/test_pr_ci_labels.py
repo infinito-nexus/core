@@ -8,6 +8,7 @@ import json
 import re
 import unittest
 
+from tests.utils.ci.workflow.expression import evaluate
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 
@@ -62,12 +63,20 @@ class TestPrCiLabels(unittest.TestCase):
         self.assertIn(MARATHON, read)
         self.assertLessEqual(read, set(self.restart))
 
-    def test_marathon_turns_the_chunk_gate_off(self) -> None:
-        chunk_gate = self.pr["jobs"]["ci-orchestrator"]["with"]["chunk_gate"]
-        self.assertEqual(
-            chunk_gate,
-            f"${{{{ !contains(github.event.pull_request.labels.*.name, '{MARATHON}') }}}}",
-        )
+    def test_marathon_opens_the_gate_and_lets_rows_wait_for_a_runner(self) -> None:
+        inputs = self.pr["jobs"]["ci-orchestrator"]["with"]
+        for labels, marathon in (
+            ([], False),
+            (["🧩 Subset"], False),
+            ([MARATHON], True),
+        ):
+            event = {
+                "pull_request": {"labels": {name: {"name": name} for name in labels}}
+            }
+            context = {"github": {"event": event}}
+            with self.subTest(labels=labels):
+                self.assertIs(evaluate(inputs["chunk_gate"], context), not marathon)
+                self.assertIs(evaluate(inputs["queue_rows"], context), marathon)
 
     def test_every_chunk_hands_the_gate_to_its_matrix(self) -> None:
         jobs = load_yaml_any(str(ORCHESTRATOR))["jobs"]

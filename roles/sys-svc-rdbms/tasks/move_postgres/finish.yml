@@ -1,0 +1,33 @@
+---
+- name: "🗑️ For '{{ _database_consumer_id }}': Remove the container of the old major"
+  ansible.builtin.command:
+    argv: [container, rm, --force, --volumes, "{{ _move.container }}"]
+  register: _move_container_rm
+  changed_when: _move_container_rm.rc == 0
+  failed_when:
+    - _move_container_rm.rc != 0
+    - "'no such container' not in (_move_container_rm.stderr | lower)"
+  when: not (_dedicated_database.swarm | bool)
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "🗑️ For '{{ _database_consumer_id }}': Remove the working directory of the move"
+  ansible.builtin.script:
+    cmd: "{{ _move_script }} abandon --plan {{ _move_adopted | to_json | quote }}"
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "📜 For '{{ _database_consumer_id }}': Report what the operator may remove"
+  ansible.builtin.debug:
+    msg: >-
+      {{ _database_consumer_id }} moved to PostgreSQL {{ _move.major }} in {{ _dedicated_data.path }}
+      on {{ _dedicated_data.host }}.
+      {{ (_move_load.stdout_lines | default([])) | select('search', '^\[pg-move\]') | map('regex_replace', '$', '.') | join(' ') }}
+      The deploy keeps the old data and never removes it. Once the application works, you may remove
+      {{ _move_leftovers | join(' and ') }} on that node by hand.
+  vars:
+    _move_leftovers: >-
+      {%- set paths = [] -%}
+      {%- for rel in _move_adopted.ignored -%}
+      {%- set _ = paths.append(([_dedicated_data.path, rel] | path_join) if rel
+                               else ('everything in ' ~ _dedicated_data.path ~ ' except its directory ' ~ _move.major)) -%}
+      {%- endfor -%}
+      {{ paths }}

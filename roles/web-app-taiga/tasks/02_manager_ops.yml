@@ -39,6 +39,13 @@
     dest: "{{ TAIGA_FRONTEND_CONF_PATH }}"
   notify: compose-up
 
+- name: "📋 render the RabbitMQ config of the Taiga worker"
+  stack_host_template:
+    src: "rabbitmq.conf.j2"
+    dest: "{{ TAIGA_ASYNC_RABBITMQ_CONF_PATH }}"
+    mode: "0644"
+  notify: compose-up
+
 - name: "🎨 render the design plugin of the Taiga front"
   stack_host_template:
     src: "{{ item.src }}"
@@ -60,3 +67,15 @@
 
 - name: "🛂 Include the Taiga superuser reconcile"
   include_tasks: 03_rbac.yml
+
+- name: "⏳ Wait until the Taiga worker answers over its broker"
+  ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+    container exec -i
+    {{ TAIGA_MANAGER_LOCAL_CID | quote }}
+    celery -A taiga.celery inspect ping --timeout 10
+  register: taiga_worker_ping
+  until: taiga_worker_ping.rc == 0
+  retries: 30
+  delay: 10
+  changed_when: false
+  delegate_to: "{{ TAIGA_MANAGER_HOST_NODE }}"

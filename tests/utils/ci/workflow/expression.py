@@ -82,7 +82,9 @@ def truthy(value: Any) -> bool:
     Returns:
         Whether it lets its job or step run.
     """
-    return not (value is None or value in (False, "", 0) or value != value)
+    if isinstance(value, float) and math.isnan(value):
+        return False
+    return value is not None and value not in (False, "", 0)
 
 
 class _Parser:

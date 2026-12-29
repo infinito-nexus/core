@@ -162,9 +162,9 @@ rows side by side = INFINITO_CI_CONCURRENCY - every other job of the run
   is written too, so no row depends on the count. A resumed run leaves out every
   chunk below its start. The run then lasts as long as its longest chunk instead
   of the sum of all chunks.
-- With `queue_rows: true`, which a release push sets, the rows may also wait for
-  a runner. The sweep fits when its last row still starts inside the queue
-  window, `rows side by side * waves`.
+- With `queue_rows: true`, which a release push and the `🏃 Marathon` label of a
+  pull request set, the rows may also wait for a runner. The sweep fits when its
+  last row still starts inside the queue window, `rows side by side * waves`.
 - When it does not fit, `beside` is `[]` and the chain runs one chunk after the
   other, so the 24 hours of the queue and the priority line keep their meaning.
 

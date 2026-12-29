@@ -24,6 +24,7 @@
           "{{ SYS_TIMEOUT_BACKUP_SERVICES }}"'
         system_service_tpl_environment:
           - "SYS_SERVICE_CLEANUP_ANONYMOUS_VOLUMES={{ SYS_SERVICE_CLEANUP_ANONYMOUS_VOLUMES }}"
+          - "CONTAINERD_ROOT={{ SYS_CTL_CLN_DOCKER_CONTAINERD_ROOT }}"
         system_service_tpl_on_failure: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE }}"
         system_service_force_linear_sync: false
 

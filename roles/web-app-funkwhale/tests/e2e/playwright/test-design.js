@@ -496,10 +496,10 @@ exports.register = function () {
       { name: "about", url: `${base}/about`, prepare: shown(HEADING) },
       { name: "password-reset", url: `${base}/auth/password/reset`, prepare: shown(HEADING) },
       { name: "signup", url: `${base}/signup`, prepare: shown(HEADING) },
-      { name: "django-admin-login", url: `${ADMIN}/login/`, prepare: shown(ADMIN_LOGIN_FORM) },
     ];
     if (isServiceEnabled("sso")) return views;
     return [
+      { name: "django-admin-login", url: `${ADMIN}/login/`, prepare: shown(ADMIN_LOGIN_FORM) },
       { name: "login", url: `${base}/login`, prepare: shown(PASSWORD) },
       {
         name: "login-focus",

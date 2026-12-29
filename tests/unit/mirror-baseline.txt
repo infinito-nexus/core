@@ -36,7 +36,6 @@ roles/sys-ctl-alm-compose/templates/script.sh.j2
 roles/sys-ctl-alm-telegram/templates/script.sh.j2
 roles/sys-ctl-cln-apps/files/shell/script.sh
 roles/sys-ctl-cln-disc-space/files/shell/script.sh
-roles/sys-ctl-cln-docker/files/shell/script.sh
 roles/sys-ctl-hlth-btrfs/files/shell/script.sh
 roles/sys-ctl-hlth-volumes/files/shell/script.sh
 roles/sys-ctl-mtn-cert-deploy/files/shell/script.sh

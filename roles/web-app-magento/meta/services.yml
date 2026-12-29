@@ -66,11 +66,6 @@ mariadb:
   enabled: true
   image: mariadb
   version: "11.4" # nocheck: docker-version — deliberate pin, predates this change; the bot must not move a database major under Magento without a compatibility check
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "11.4"
-        until: 2026-12-31
 # nocheck: shared
 # nocheck: dynamic-flag
 redis:
@@ -132,6 +127,7 @@ magento:
   # nocheck: default-placement-manager  01_setup.yml bootstraps through `container exec` from IS_STACK_HOST, which can only reach a container the manager itself runs
   placement: manager
   backend_frontname: admin
+  former_administrator: administrator
   composer:
     repository: https://mirror.mage-os.org/
     package: magento/project-community-edition

@@ -40,6 +40,7 @@ REALM = {
     "smtpServer": SMTP,
     "verifyEmail": True,
     "loginWithEmailAllowed": True,
+    "bruteForceProtected": True,
     "duplicateEmailsAllowed": False,
     **USER_EVENTS,
     "adminEventsEnabled": True,
@@ -153,6 +154,7 @@ class TestSettingsSpec(unittest.TestCase):
                         "smtpServer": SMTP,
                         "verifyEmail": True,
                         "loginWithEmailAllowed": True,
+                        "bruteForceProtected": True,
                         "duplicateEmailsAllowed": False,
                         **USER_EVENTS,
                         "adminEventsEnabled": True,
@@ -165,7 +167,10 @@ class TestSettingsSpec(unittest.TestCase):
                         **OTP_POLICY,
                     },
                 },
-                {"realm": "master", "desired": {"smtpServer": SMTP}},
+                {
+                    "realm": "master",
+                    "desired": {"smtpServer": SMTP, "bruteForceProtected": True},
+                },
             ],
         )
 
