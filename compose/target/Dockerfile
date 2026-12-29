@@ -14,4 +14,4 @@ RUN /bin/bash /tmp/target-mirrors/apt-mirrors.sh && \
 ENV container=docker
 STOPSIGNAL SIGRTMIN+3
 
-ENTRYPOINT ["/sbin/init"]
+ENTRYPOINT ["/bin/sh", "-c", "mount --make-rshared / && exec /sbin/init"]
