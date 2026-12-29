@@ -17,6 +17,7 @@ from utils.cache.yaml import dump_yaml, load_yaml_any
 from utils.tests.swarm import deploy as swarm_deploy
 from utils.tests.swarm import matrix as swarm_matrix
 from utils.tests.swarm import mesh as swarm_mesh
+from utils.tests.swarm.extend_inventory import lab_shape
 
 DEPLOY_IMAGE_TAG = "cli.administration.deploy.development.deploy.run.deploy_image_tag"
 TOPOLOGY = {
@@ -30,25 +31,27 @@ TOPOLOGY = {
 class TestSharedTargetReset(unittest.TestCase):
     @unittest.mock.patch.dict(os.environ, TOPOLOGY)
     @unittest.mock.patch.object(swarm_deploy, "run_step", return_value=0)
-    def test_the_lab_and_every_swarm_node_go_to_the_shared_reset(self, run):
-        self.assertEqual(swarm_deploy.reset_target(), 0)
-        self.assertEqual(
-            run.call_args.args[0],
-            [
-                "python3",
-                "-m",
-                "cli.administration.deploy.development",
-                "target-reset",
-                "--lab",
-                TOPOLOGY["SWARM_LAB_NETWORK"],
-                "--node",
-                TOPOLOGY["MGR"],
-                "--node",
-                TOPOLOGY["WRK1"],
-                "--node",
-                TOPOLOGY["WRK2"],
-            ],
-        )
+    def test_every_node_of_either_lab_shape_and_no_other_gets_a_key(self, run):
+        for topology in ("standalone", "ha"):
+            managers, workers = lab_shape(topology, prefix="web-app-docs-")
+            nodes = (*managers, *workers)
+            with (
+                self.subTest(topology=topology),
+                unittest.mock.patch.object(swarm_deploy, "SWARM_NODES", nodes),
+            ):
+                self.assertEqual(swarm_deploy.reset_target(), 0)
+                argv = run.call_args.args[0]
+                self.assertEqual(
+                    argv[argv.index("--lab") + 1], TOPOLOGY["SWARM_LAB_NETWORK"]
+                )
+                self.assertEqual(
+                    tuple(
+                        argv[index + 1]
+                        for index, arg in enumerate(argv)
+                        if arg == "--node"
+                    ),
+                    nodes,
+                )
 
 
 class TestSwarmDeployCommands(unittest.TestCase):

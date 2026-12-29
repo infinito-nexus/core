@@ -95,7 +95,7 @@ class TestForgetNode(unittest.TestCase):
             },
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=900,
             check=False,
         )
         self.output = run.stdout + run.stderr

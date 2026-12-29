@@ -10,6 +10,7 @@ shift
 [ "$1" != -i ] || shift
 id="$1"
 shift
+# shellcheck source=/dev/null
 . "$CONTAINERS/$id" || exit 1
 echo "$id $*" | awk '{ print $1, $(NF - 1), $NF }' >>"$CALLS"
 exec "$@"
