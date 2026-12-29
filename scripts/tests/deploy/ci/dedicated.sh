@@ -384,22 +384,26 @@ if [[ "${_final_flavor}" == "legacy" && -n "${INFINITO_IP_FLAVOR_FROM}" ]]; then
 	ipv6_absent "${INFINITO_CONTAINER}"
 fi
 if [[ "${_final_flavor}" == "standard" ]]; then
-	echo ">>> networks of the standard flavor"
-	upgrade_networks
-	echo ">>> IPv6 firewall of the inner docker"
-	ipv6_firewall "${INFINITO_CONTAINER}"
-	echo ">>> listeners of the dual-stack containers"
-	ipv6_listeners "${INFINITO_CONTAINER}" | "${PYTHON}" -m cli.meta.ci.ipv6.listeners
 	_glibc_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-glibc-client mirror)"
 	_musl_client="$(bash "${REPO_ROOT}/scripts/meta/resolve/image/service_ref.sh" sys-svc-container ipv6-musl-client mirror)"
-	echo ">>> glibc and musl clients of the dual-stack containers"
-	"${PYTHON}" -m cli.meta.ci.ipv6.reachability --container "${INFINITO_CONTAINER}" \
-		--glibc-client "${_glibc_client}" --musl-client "${_musl_client}"
-	echo ">>> another host with an injected route to the dual-stack networks"
-	"${PYTHON}" -m cli.meta.ci.ipv6.isolation --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
-	echo ">>> an external IPv6 client relaying mail through the SMTP publish"
-	"${PYTHON}" -m cli.meta.ci.ipv6.relay --container "${INFINITO_CONTAINER}" --client "${_musl_client}" \
-		--recipient relay-probe@infinito.nexus
+	if ipv6_inner_dockerd "${INFINITO_CONTAINER}"; then
+		echo ">>> networks of the standard flavor"
+		upgrade_networks
+		echo ">>> IPv6 firewall of the inner docker"
+		ipv6_firewall "${INFINITO_CONTAINER}"
+		echo ">>> listeners of the dual-stack containers"
+		ipv6_listeners "${INFINITO_CONTAINER}" | "${PYTHON}" -m cli.meta.ci.ipv6.listeners
+		echo ">>> glibc and musl clients of the dual-stack containers"
+		"${PYTHON}" -m cli.meta.ci.ipv6.reachability --container "${INFINITO_CONTAINER}" \
+			--glibc-client "${_glibc_client}" --musl-client "${_musl_client}"
+		echo ">>> another host with an injected route to the dual-stack networks"
+		"${PYTHON}" -m cli.meta.ci.ipv6.isolation --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
+		echo ">>> an external IPv6 client relaying mail through the SMTP publish"
+		"${PYTHON}" -m cli.meta.ci.ipv6.relay --container "${INFINITO_CONTAINER}" --client "${_musl_client}" \
+			--recipient relay-probe@infinito.nexus
+	else
+		echo ">>> NOTE no dockerd in ${INFINITO_CONTAINER} (non-stack role deploy): it holds no network, container or publish to probe, the port scan still runs"
+	fi
 	echo ">>> a port scan of both addresses of the infinito container from the outer network"
 	"${PYTHON}" -m cli.meta.ci.ipv6.portscan --container "${INFINITO_CONTAINER}" --client "${_musl_client}"
 fi
