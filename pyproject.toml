@@ -41,7 +41,7 @@ dev = [
   "markdown-it-py",
   "pre-commit",
   "git-maintainer-tools",
-  "passledger==0.5.0",
+  "passledger==0.6.0",
   "pytest>=9.1",
   "pytest-xdist",
   "myst-parser",
