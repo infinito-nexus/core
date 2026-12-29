@@ -7,6 +7,12 @@ ipv4_subnets() {
 	awk '{ line = $1; for (i = 2; i <= NF; i++) if ($i ~ /\./) line = line " " $i; print line }' | sort
 }
 
+# Param: $1 the infinito container, or a Swarm node
+# Returns: non-zero when it holds no dockerd binary; an installed dockerd that is down returns 0
+ipv6_inner_dockerd() {
+	docker exec "${1:?ipv6_inner_dockerd needs the container}" sh -c 'command -v dockerd' >/dev/null
+}
+
 # Param: $1 container whose inner docker holds the stacks: the infinito container, or a Swarm node
 # Prints: "<container> <table> <line>" per line of /proc/<pid>/net/{tcp,tcp6,udp,udp6} of every running container with an IPv6 address that does not run with net.ipv6.conf.all.disable_ipv6=1, since Docker still reports an address it never configured there
 # Prints on stderr: "[ipv6-off] <container> holds <count> IPv6 addresses" per container that runs with it, counted in /proc/<pid>/net/if_inet6 without the loopback
