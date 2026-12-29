@@ -1,5 +1,6 @@
 const { expect } = require("@playwright/test");
 const { gotoOnion, normalizeBaseUrl, performKeycloakLogin, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { resolveTimeout } = require("./timeouts");
 
 const AUTH_PATH = "/ui/vault/auth?with=oidc";
@@ -16,7 +17,7 @@ const issuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
  *   password: Keycloak password of the persona.
  */
 async function signInThroughOidc(page, username, password) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   if (issuerUrl) {
     const warmup = await page.context().newPage();

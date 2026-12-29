@@ -220,9 +220,11 @@ When a database engine lists more than one host in its inventory group, every ho
 
 Before migrating an engine from standalone to HA, the deploy starts this unit on `STACK_HOST`, waits for it and aborts when it fails. A restart-requiring change in the HA form does the same on the primary's host through `roles/sys-svc-compose/tasks/utils/db/pre_change_backup.yml`.
 
-After a migration, a health gate requires exactly one reachable primary or writer behind the write endpoint. If it fails before the new instances have joined, remove the added hosts from the engine group and re-run: the engine returns to standalone on the untouched legacy volume. Restore damaged data from the pre-migration backup. Going back from HA to standalone in place is not supported; restore a backup into the standalone form instead.
+After a migration, a health gate requires exactly one reachable primary or writer behind the write endpoint. If it fails before the new instances have joined, follow the runbook `The health gate fails during a migration` in the README of the engine. Restore damaged data from the pre-migration backup. Going back from HA to standalone in place is not supported; restore a backup into the standalone form instead.
 
 ## Recover
+
+A whole server, after a broken update or a total loss: [Restore.md](Restore.md) is one page to follow step by step. `files/python/check_generation.py` says yes or no whether a generation is complete.
 
 ### A stack host with workspaces
 

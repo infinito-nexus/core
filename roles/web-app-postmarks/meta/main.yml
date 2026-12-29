@@ -2,7 +2,7 @@
 galaxy_info:
   author: Kevin Veen-Birkenbach
   description: Single-user ActivityPub bookmarking site federating public bookmarks to Mastodon and the Fediverse
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

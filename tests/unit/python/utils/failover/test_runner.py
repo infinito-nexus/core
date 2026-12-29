@@ -112,6 +112,14 @@ class TestRunScenario(unittest.TestCase):
         self.assertEqual(result.failures, [])
         self.assertTrue(any("lost" in n for n in result.notes))
 
+    def test_one_old_lost_write_fails_a_best_effort_engine(self):
+        acks = [*range(1, 62), *range(82, 90)]
+        log = "start r 0\n" + "".join(f"ack {s} {s * 1000}\n" for s in acks)
+        log += "".join(f"present {s}\n" for s in acks if s != 1) + "done\n"
+        _, result = self._run(log, "node-crash", "redis")
+        self.assertEqual(len(result.failures), 1)
+        self.assertIn("60.0s", result.failures[0])
+
     def test_unfinished_checker_fails(self):
         _, result = self._run("start r 0\nack 1 100\n")
         self.assertTrue(any("did not finish" in f for f in result.failures))

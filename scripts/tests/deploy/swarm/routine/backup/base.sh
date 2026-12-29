@@ -244,9 +244,7 @@ if has_swarm_service; then
 		echo "    removing stack ${_stack}"
 		docker exec "${MGR}" bash "${BKP_IN_NODE}/04_stack/rm_wait.sh" "${_stack}"
 	done
-	for _node in "${WRK1}" "${WRK2}" "${MGR}"; do
-		docker exec "${_node}" bash "${BKP_IN_NODE}/04_stack/net_gone.sh" "${STACK_NAME}"
-	done
+	bash "${SCRIPT_DIR}/04_stack/nodes_net_gone.sh" "${STACK_NAME}" "${BKP_IN_NODE}"
 else
 	# shellcheck disable=SC2086  # the lab node lists are space-separated words
 	for _node in ${SWARM_LAB_MANAGERS} ${SWARM_LAB_WORKERS}; do

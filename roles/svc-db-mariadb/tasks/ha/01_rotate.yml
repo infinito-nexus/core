@@ -1,7 +1,23 @@
 ---
+- name: "🔍 MariaDB HA | Look for the root option file of an earlier deploy"
+  ansible.builtin.stat: # nocheck: stack-host-consumer (00_core includes this file only when IS_STACK_HOST)
+    path: "{{ MARIADB_HA_ROOT_CNF_SOURCE }}"
+  register: _mariadb_root_cnf
+
+- name: "💾 MariaDB HA | Keep it until every instance took the new password"
+  ansible.builtin.copy: # nocheck: stack-host-consumer (00_core includes this file only when IS_STACK_HOST)
+    src: "{{ MARIADB_HA_ROOT_CNF_SOURCE }}"
+    dest: "{{ MARIADB_HA_PREVIOUS_ROOT_CNF }}"
+    remote_src: true
+    force: false
+    mode: "0600"
+  changed_when: false
+  when: _mariadb_root_cnf.stat.exists
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
 - name: "📖 MariaDB HA | Read the root option file the running cluster was given"
   ansible.builtin.slurp: # nocheck: stack-host-consumer (00_core includes this file only when IS_STACK_HOST)
-    src: "{{ lookup('volume', application_id, 'ha_root_cnf', field='source') }}"
+    src: "{{ MARIADB_HA_PREVIOUS_ROOT_CNF }}"
   register: _mariadb_previous_root_cnf
   failed_when: false
 

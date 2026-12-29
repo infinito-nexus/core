@@ -13,6 +13,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .lock import EtcdLeaseLock, http_transport
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from typing import Any
@@ -93,6 +95,30 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     if args.seed_port and not args.seed_relay:
         parser.error("--seed-port requires --seed-relay")
     return args
+
+
+def build_lock(
+    args: argparse.Namespace, key: str, identity: str, ttl: int
+) -> EtcdLeaseLock:
+    """One etcd key, reached with the elector's own endpoints and login.
+
+    Args:
+        args: the parsed options.
+        key: the key, below the prefix the etcd user may write.
+        identity: host id stored as the key's value.
+        ttl: lease TTL in seconds.
+    """
+    return EtcdLeaseLock(
+        http_transport(
+            [url.strip() for url in args.etcd_endpoints.split(",") if url.strip()],
+            ca_file=args.etcd_ca_file or None,
+        ),
+        key,
+        identity,
+        ttl=ttl,
+        user=args.etcd_user,
+        password=read_secret(args.etcd_password_file),
+    )
 
 
 def build_role(args: argparse.Namespace) -> Role:

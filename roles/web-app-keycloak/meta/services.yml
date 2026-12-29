@@ -142,18 +142,6 @@ postgres:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-postgres' in group_names }}"
-database:
-  security:
-    suppressions:
-      # nocheck: cve go1.24.6 in the statically linked postgres:19 binary; lift it once a rebuilt image lands
-      - id: CVE-2025-68121
-        until: 2026-12-31
-      # nocheck: cve go1.24.6 in the statically linked postgres:19 binary; lift it once a rebuilt image lands
-      - id: CVE-2026-56857
-        until: 2026-12-31
-      # nocheck: cve go1.24.6 in the statically linked postgres:19 binary; lift it once a rebuilt image lands
-      - id: CVE-2026-78663
-        until: 2026-12-31
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"
@@ -164,6 +152,11 @@ design:
       width: 300
       height: 65
       frame: true
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — captcha backend, infrastructural
 recaptcha:

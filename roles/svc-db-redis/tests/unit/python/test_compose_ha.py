@@ -10,6 +10,7 @@ from plugins.filter.swarm.instance_service import (
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_str
 from utils.roles.db.instances import build_instances
+from utils.roles.db.volumes import founder
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
 TEMPLATE = f"roles/svc-db-redis/{ROLE_FILE_TEMPL_COMPOSE}"
@@ -23,7 +24,7 @@ def _render(hosts):
 
     def lookup(name, *_args, **_kwargs):
         if name == "db_instances":
-            return instances
+            return founder(instances) if _kwargs.get("founder") else instances
         if name == "container_image":
             return f"image: redis-{_args[1]}"
         return ""
@@ -100,6 +101,10 @@ class TestRedisComposeHa(unittest.TestCase):
         env = _render(HOSTS)["redis-mgr-02"]["environment"]
         self.assertEqual(env["REDIS_HA_SELF"], "redis-mgr-02")
         self.assertEqual(env["REDIS_HA_BOOTSTRAP"], "redis-mgr-01")
+        self.assertEqual(
+            env["REDIS_HA_INSTANCES"].split(),
+            ["redis-mgr-01", "redis-mgr-02", "redis-mgr-03"],
+        )
         self.assertEqual(
             env["REDIS_HA_SENTINELS"].split(),
             [

@@ -1,0 +1,26 @@
+---
+# Param: application_id              - HA-capable engine role
+# Param: _roll_changed               - members the stack deploy would restart, the sidecars first
+# Param: _roll_has_primary           - whether the engine has a primary to hand over from
+# Param: DB_HA_ROLL_PRIMARY_INSTANCE - instance that is primary now, empty while none answers
+# Param: DB_HA_ROLL_LEAD             - application_id -> instance that has to move before every other one, when there is one
+# Returns: _roll_first               - members to roll one after the other
+# Returns: _roll_primary             - primary to hand over from and to roll last, empty when there is none
+- name: "🛡️ db_ha_rolling | refuse to move another member before the newest data"
+  ansible.builtin.assert:
+    that: DB_HA_ROLL_LEAD[application_id] | default('') | length == 0 or DB_HA_ROLL_LEAD[application_id] in _roll_changed
+    fail_msg: >-
+      {{ DB_HA_ROLL_LEAD[application_id] | default('') }} holds the newest data and cannot log in to the empty coordination store,
+      and this deploy changes nothing about that, so an older copy would lead. No instance was restarted.
+      Look for the reason in the log of {{ _roll_stack }}_{{ DB_HA_ROLL_LEAD[application_id] | default('') }} and deploy again.
+    quiet: true
+
+- name: "🔧 db_ha_rolling | order: sidecars, replicas, then the old primary"
+  ansible.builtin.set_fact:
+    _roll_primary: "{{ DB_HA_ROLL_PRIMARY_INSTANCE if (_roll_has_primary | bool) and _roll_lead | length == 0 else '' }}"
+    _roll_first: >-
+      {{ [_roll_lead] + (_roll_changed | reject('equalto', _roll_lead) | list) if _roll_lead | length > 0
+         else _roll_changed | reject('equalto', DB_HA_ROLL_PRIMARY_INSTANCE) | list }}
+    DB_HA_ROLL_LEAD: "{{ DB_HA_ROLL_LEAD | combine({application_id: ''}) }}"
+  vars:
+    _roll_lead: "{{ DB_HA_ROLL_LEAD[application_id] | default('') }}"

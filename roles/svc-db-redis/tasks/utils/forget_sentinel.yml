@@ -1,0 +1,26 @@
+---
+# Param: redis_forget_instance  - instance whose Sentinel is reset
+# Param: redis_forget_sentinels - instances whose Sentinel container runs
+# Param: redis_forget_master    - instance that is the master
+# Param: redis_forget_replicas  - number of replicas that are connected to it
+- name: "🔄 Redis | SENTINEL RESET on {{ redis_forget_instance.host }}"
+  ansible.builtin.shell: |
+    container exec {{ lookup('container_address', application_id, 'sentinel', instance=redis_forget_instance) }} {{ REDIS_SENTINEL_CLI }} RESET '*'
+  delegate_to: "{{ redis_forget_instance.host }}"
+  changed_when: true
+
+- name: "⏳ Redis | Wait until this Sentinel has its memory back"
+  ansible.builtin.shell: |
+    container exec {{ lookup('container_address', application_id, 'sentinel', instance=redis_forget_instance) }} {{ REDIS_SENTINEL_CLI }} MASTER {{ REDIS_HA_MASTER_NAME | quote }}
+  vars:
+    _known: "{{ dict(_redis_forget_known.stdout_lines[::2] | zip(_redis_forget_known.stdout_lines[1::2])) }}"
+  register: _redis_forget_known
+  until: >-
+    _redis_forget_known.rc == 0
+    and _known.ip.split('.')[0] == redis_forget_master.service
+    and _known['num-slaves'] | int >= redis_forget_replicas | int
+    and _known['num-other-sentinels'] | int >= redis_forget_sentinels | length - 1
+  retries: 20
+  delay: 2
+  delegate_to: "{{ redis_forget_instance.host }}"
+  changed_when: false

@@ -15,21 +15,6 @@
     psql_node: "{{ POSTGRES_LEGACY_HOST_NODE }}"
     psql_cid: "{{ POSTGRES_LEGACY_LOCAL_CID }}"
 
-- name: "🛑 POSTGRES | Stop the standalone service so only Patroni opens the legacy volume"
-  ansible.builtin.command:
-    argv:
-      - container
-      - service
-      - scale
-      - --detach=false
-      - "{{ entity_name }}_{{ entity_name }}=0"
-  delegate_to: "{{ STACK_HOST }}"
-  run_once: true
-
-- name: "🔧 POSTGRES | Patroni key prefix of this cluster"
-  ansible.builtin.set_fact:
-    postgres_dcs_prefix: "{{ (lookup('config', application_id, 'services.etcd.prefix') | regex_replace('/+$', '')) ~ '/' ~ entity_name ~ '/' }}"
-
 - name: "🗑️ POSTGRES | Drop Patroni state left from an earlier HA cluster"
   ansible.builtin.include_role:
     name: svc-dcs-etcd
@@ -38,4 +23,4 @@
       run_once: true
   vars:
     application_id: svc-dcs-etcd
-    etcd_delete_prefix: "{{ postgres_dcs_prefix }}"
+    etcd_delete_prefix: "{{ POSTGRES_PATRONI_KEYS }}"

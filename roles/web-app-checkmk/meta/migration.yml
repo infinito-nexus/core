@@ -1,0 +1,7 @@
+---
+broken:
+  - tag: v17.0.0
+    task: "sys-service-terminator : 🔄 Apply state (retry up to 25 times)"
+    reason: >-
+      The health check of v17.0.0 refuses the PHP 8.1 inside its own Checkmk
+      image, so the baseline deploy never ends green (CI run 52371111703).

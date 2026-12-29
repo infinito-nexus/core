@@ -1,0 +1,22 @@
+---
+# Param: dcs_instances - instances that run or hold data, as db_instances lists them
+# Returns: postgres_dcs_shut_out - the instance that has to lead first, when it cannot log in to the store as it runs now; otherwise empty
+- name: "🔧 POSTGRES | Find the instance with the newest data"
+  ansible.builtin.include_tasks: utils/dcs/order.yml
+
+- name: "🔄 POSTGRES | Rejoin the instance with the newest data"
+  ansible.builtin.include_tasks: utils/dcs/rejoin_instance.yml
+  vars:
+    rejoin_instance: "{{ postgres_dcs_order | first }}"
+
+- name: "🔧 POSTGRES | Remember whether the newest data can lead"
+  ansible.builtin.set_fact:
+    postgres_dcs_shut_out: "{{ '' if postgres_dcs_login.rc == 0 else (postgres_dcs_order | first).service }}"
+
+- name: "🔄 POSTGRES | Rejoin the other instances"
+  ansible.builtin.include_tasks: utils/dcs/rejoin_instance.yml
+  loop: "{{ postgres_dcs_order[1:] }}"
+  loop_control:
+    loop_var: rejoin_instance
+    label: "{{ rejoin_instance.service }}"
+  when: postgres_dcs_shut_out | length == 0

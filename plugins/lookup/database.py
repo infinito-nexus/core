@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 from typing import Any
 
 from ansible.errors import AnsibleError
@@ -55,6 +56,11 @@ class LookupModule(LookupBase):
         host and port that client connects to. Standalone: service_name and
         two empty strings (local socket). HA form: the instance service on
         STACK_HOST (else the first instance) and the write endpoint.
+      - 'version' follows the major a deploy keeps, 'pinned_version' does not
+      - 'move_major' is resolved only when it is asked for by name
+      - 'node' is the swarm node id the data of an own database is bound to
+      - 'own_container' is the container of an own database, empty for a
+        central one
     """
 
     def run(
@@ -120,6 +126,7 @@ class LookupModule(LookupBase):
                 "service_name": "",
                 "host": "",
                 "container": "",
+                "own_container": "",
                 "network": "",
                 "username": consumer_entity,
                 "password": "",
@@ -135,6 +142,8 @@ class LookupModule(LookupBase):
                 "volume": "",
                 "image": "",
                 "version": "",
+                "pinned_version": "",
+                "node": "",
                 "reach_host": "127.0.0.1",
                 "client_service": "",
                 "client_host": "",
@@ -145,6 +154,9 @@ class LookupModule(LookupBase):
 
         central_enabled = shared
         db_id = f"svc-db-{dbtype}"
+
+        if want == "move_major":
+            return [self._move_major(applications, consumer_id, db_id, dbtype)]
 
         central_name = get(
             applications,
@@ -206,6 +218,12 @@ class LookupModule(LookupBase):
             strict=False,
             default=default_version,
         )
+        pinned_version = version
+        kept_major = (vars_.get("dedicated_postgres_majors") or {}).get(consumer_id)
+        if kept_major and not central_enabled:
+            version = re.sub(r"^[0-9.]+", str(kept_major), str(version))
+        bound_nodes = vars_.get("dedicated_postgres_nodes") or {}
+        node = "" if central_enabled else str(bound_nodes.get(consumer_id, ""))
 
         default_image = get(
             applications,
@@ -326,6 +344,7 @@ class LookupModule(LookupBase):
             "service_name": service_name,
             "host": host,
             "container": container,
+            "own_container": "" if central_enabled else dedicated_container,
             "network": network,
             "username": username,
             "password": password,
@@ -341,6 +360,8 @@ class LookupModule(LookupBase):
             "volume": volume,
             "image": image,
             "version": version,
+            "pinned_version": pinned_version,
+            "node": node,
             "reach_host": reach_host,
             "client_service": client_service,
             "client_host": client_host,
@@ -358,6 +379,36 @@ class LookupModule(LookupBase):
         }
 
         return [resolved if want == "all" else resolved.get(want, "")]
+
+    @staticmethod
+    def _move_major(
+        applications: dict[str, Any], consumer_id: str, db_id: str, dbtype: str
+    ) -> bool:
+        """Args:
+        applications: the unrendered applications payload.
+        consumer_id: the database consumer.
+        db_id: the role that provides the engine and the default.
+        dbtype: the engine.
+
+        Returns:
+            Whether the consumer's own database may move to the pinned major.
+        """
+        path = f"services.{dbtype}.upgrade.move_major"
+        default = get(
+            applications,
+            db_id,
+            path,
+            strict=False,
+            default="",
+            skip_missing_app=True,
+        )
+        value = get(applications, consumer_id, path, strict=False, default=default)
+        if not isinstance(value, bool):
+            raise AnsibleError(
+                f"database: applications.{consumer_id}.{path} must be true or false, "
+                f"and applications.{db_id}.{path} sets no usable default"
+            )
+        return value
 
     def _password(
         self, applications: dict[str, Any], consumer_id: str, vars_: dict[str, Any]

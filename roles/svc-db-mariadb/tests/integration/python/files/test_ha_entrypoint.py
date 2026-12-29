@@ -18,12 +18,12 @@ ELECTOR = "python3 -m infinito_elector"
 FIXTURES = Path(__file__).with_name("fixtures")
 STUBS = {
     "gosu": FIXTURES / "gosu_stub.sh",
-    "python3": FIXTURES / "python3_seed_request_stub.sh",
+    "python3": FIXTURES / "python3/seed_request_stub.sh",
     "mbstream": FIXTURES / "mbstream_stub.sh",
     "mariadb-backup": FIXTURES / "logging_stub.sh",
-    "docker-entrypoint.sh": FIXTURES / "docker_entrypoint_stub.sh",
+    "docker-entrypoint.sh": FIXTURES / "docker_entrypoint/stub.sh",
     "mariadb-admin": FIXTURES / "succeeding_stub.sh",
-    "mariadb": FIXTURES / "mariadb_stub.sh",
+    "mariadb": FIXTURES / "mariadb/stub.sh",
     "chown": FIXTURES / "succeeding_stub.sh",
     "flock": FIXTURES / "succeeding_stub.sh",
     "sleep": FIXTURES / "succeeding_stub.sh",
@@ -82,28 +82,36 @@ class TestHaEntrypointSeeding(unittest.TestCase):
         self.assertEqual(len(matches), 1, f"{wanted!r} in {calls}")
         return matches[0]
 
-    def assert_seeded(self):
+    def assert_seeded(self, request):
         calls = self.calls()
         receive = f"python3 {RELAY} recv 4444 {self.env['ELECTOR_REPLICATION_PASSWORD_FILE']} 600"
         prepare = f"mariadb-backup --prepare --target-dir={self.datadir}"
         order = [
             self.index(calls, wanted)
-            for wanted in (REQUEST, receive, prepare, ATTACH, ELECTOR)
+            for wanted in (request, receive, prepare, ATTACH, ELECTOR)
         ]
         self.assertEqual(order, sorted(order), calls)
         self.assertTrue((self.datadir / ".infinito-ha-ready").exists())
         self.assertFalse((self.datadir / ".infinito-ha-reseed").exists())
+        self.assertFalse((self.datadir / ".infinito-ha-partial").exists())
 
     def test_an_empty_instance_seeds_itself_from_a_peer_and_marks_itself_ready(self):
         self.start("0")
-        self.assert_seeded()
+        self.assert_seeded(REQUEST)
 
     def test_a_partial_seed_left_by_a_crash_is_discarded_and_seeded_again(self):
-        (self.datadir / "mysql").mkdir()
         (self.datadir / "ibdata1").write_text("partial")
+        (self.datadir / ".infinito-ha-partial").touch()
+        self.start("0")
+        self.assert_seeded(REQUEST)
+        self.assertFalse((self.datadir / "ibdata1").exists())
+
+    def test_a_diverged_copy_is_replaced_by_a_seed(self):
+        (self.datadir / "mysql").mkdir()
+        (self.datadir / "ibdata1").write_text("diverged")
         (self.datadir / ".infinito-ha-reseed").touch()
         self.start("0")
-        self.assert_seeded()
+        self.assert_seeded(f"{REQUEST} diverged")
         self.assertFalse((self.datadir / "ibdata1").exists())
 
     def test_an_instance_holding_data_never_asks_for_a_seed(self):
@@ -113,12 +121,6 @@ class TestHaEntrypointSeeding(unittest.TestCase):
         calls = self.calls()
         self.assertNotIn(REQUEST, calls)
         self.assertIn(ELECTOR, calls)
-
-    def test_an_empty_bootstrap_instance_initialises_itself_instead_of_seeding(self):
-        (self.datadir / ".infinito-ha-ready").touch()
-        self.start(bootstrap="1")
-        self.assertNotIn(REQUEST, self.calls())
-        self.assertFalse((self.datadir / ".infinito-ha-reseed").exists())
 
 
 if __name__ == "__main__":

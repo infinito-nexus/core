@@ -1,0 +1,39 @@
+---
+processing:
+  - purpose: monitoring
+    data:
+      - technical
+      - device
+      - usage
+    basis: legitimate_interests
+    retention: days_90
+    recipients:
+      - name: "Google (DNS servers that answer the names the filter lets through)"
+        country: US
+        safeguard: adequacy
+    evidence: https://github.com/pi-hole/docker-pi-hole/blob/2026.12.0/src/bash_functions.sh
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-pihole/README.md
+storage:
+  - name: PHPSESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://www.php.net/manual/en/session.configuration.php
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Administrative DNS filter UI with no footer or menu for legal links; the platform bar carries the legal entries."

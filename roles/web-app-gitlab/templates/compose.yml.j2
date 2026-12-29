@@ -10,7 +10,9 @@
       CONFIG_DIRECTORY: "/srv/gitlab/config"
       GITLAB_WEBSERVER: "PUMA"
       ACTION_CABLE_IN_APP: "true"
+      {% if GITLAB_DATABASE_HA | bool %}
       WORKER_PROCESSES: "{{ GITLAB_WEBSERVICE_WORKERS }}"
+      {% endif %}
       INFINITO_NETWORK_BASE_URLS: "{{ GITLAB_NETWORK_BASE_URLS | join(' ') }}"
     command: ["/scripts/wait-for-deps", "/scripts/process-wrapper"]
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

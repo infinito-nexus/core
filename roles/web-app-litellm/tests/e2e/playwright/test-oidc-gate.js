@@ -7,6 +7,7 @@ const {
   performKeycloakLoginForm,
   gotoOnion,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(process.env.LITELLM_UI_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -22,7 +23,7 @@ test("biber: the LiteLLM admin UI refuses a Keycloak account outside the adminis
   expect(oidcIssuerUrl, "OIDC_ISSUER_URL must be set").toBeTruthy();
   expect(biberUsername, "BIBER_USERNAME must be set").toBeTruthy();
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const expectedBase = baseUrl.replace(/\/$/, "");
   await gotoOnion(page, `${expectedBase}/sso/key/generate`);

@@ -1,5 +1,6 @@
 const { test } = require("@playwright/test");
 const { gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -29,7 +30,7 @@ exports.register = function (shared) {
   test("biber: denied on Filer and Master (admin-only)", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
     await assertDenied(page, env.filerUrl);
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await assertDenied(page, env.masterUrl);
   });
 };

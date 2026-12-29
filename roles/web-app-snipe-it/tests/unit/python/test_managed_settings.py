@@ -186,7 +186,7 @@ class TestSinks(unittest.TestCase):
 class TestFieldMap(unittest.TestCase):
     def test_the_field_map_holds_exactly_the_profile_columns(self):
         columns = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[
-            "SNIPE_IT_LDAP_PROFILE_COLUMNS"
+            "SNIPE_IT_LDAP_PROFILE_USER_COLUMNS"
         ]
         self.assertEqual(sorted(columns), sorted(_sink("SNIPE_IT_LDAP_FIELD_MAP")))
         self.assertEqual({}, _sink("SNIPE_IT_LDAP_FIELD_MAP", ldap=False))
@@ -200,6 +200,49 @@ class TestFieldMap(unittest.TestCase):
         )
         written = {*SPEC_SETTING.findall(block.group(1)), "ldap_dept"}
         self.assertEqual(written, set(_sink("SNIPE_IT_LDAP_FIELD_MAP")))
+
+
+class TestProfileLossStop(unittest.TestCase):
+    GUARD = "protect profile fields people filled in"
+
+    def _stops(self, confirmed: bool, at_risk: str, demo: bool) -> bool:
+        guard = _task("utils/profile_guard.yml", self.GUARD)
+        stop = next(task for task in guard["block"] if "ansible.builtin.fail" in task)
+        return all(
+            _templated(
+                _trust_as_template("{{ (" + condition + ") | bool }}"),
+                {
+                    "DEMO": demo,
+                    "SNIPE_IT_PROFILE_LOSS_CONFIRMED": confirmed,
+                    "snipe_it_profile_at_risk": {"stdout": at_risk},
+                },
+                {},
+            )
+            for condition in [*guard["when"], stop["when"]]
+        )
+
+    def test_the_deploy_stops_until_the_loss_is_confirmed(self):
+        filled = '{"ldap_phone_field": 3}'
+        self.assertTrue(self._stops(confirmed=False, at_risk=filled, demo=False))
+        self.assertFalse(self._stops(confirmed=True, at_risk=filled, demo=False))
+        self.assertFalse(self._stops(confirmed=False, at_risk="{}", demo=False))
+
+    def test_seeded_demo_accounts_stop_no_deploy(self):
+        self.assertFalse(
+            self._stops(confirmed=False, at_risk='{"ldap_phone_field": 3}', demo=True)
+        )
+
+    def test_every_field_that_can_lose_a_value_can_be_left_unmapped(self):
+        columns = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[
+            "SNIPE_IT_LDAP_PROFILE_USER_COLUMNS"
+        ]
+        settings = _rendered_settings()
+        settings["ldap"].update(dict.fromkeys(columns, ""))
+        with mock.patch.dict(globals(), _rendered_settings=lambda: settings):
+            unmapped = _sink("SNIPE_IT_LDAP_SETTINGS")
+        self.assertEqual(
+            dict.fromkeys(columns, ""), {field: unmapped[field] for field in columns}
+        )
 
 
 class TestConverge(unittest.TestCase):

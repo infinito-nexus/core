@@ -124,6 +124,19 @@ class TestContainerDeployLookup(unittest.TestCase):
         }
         self.assertNotIn("stack_host", self._run(vars_, replicas=1))
 
+    def test_a_node_with_the_data_replaces_the_placement_of_the_role(self):
+        for placement in (None, "manager"):
+            self.placement = placement
+            with self.subTest(placement=placement):
+                self.assertEqual(
+                    self._run(SWARM, replicas=1, node="id-w"),
+                    "deploy:\n"
+                    "  replicas: 1\n"
+                    "  placement:\n"
+                    "    constraints:\n"
+                    "      - node.id == id-w",
+                )
+
     def test_a_positional_term_is_rejected(self):
         lm = self.mod.LookupModule()
         lm._templar = _DummyTemplar(SWARM)

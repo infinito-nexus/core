@@ -30,7 +30,12 @@ DRIFT_READ = ROLE / "tasks" / "01_forms_drift.yml"
 SHARED_RENDERER = "roles/sys-front-inj-javascript/templates/profile_lock.js.j2"
 PAGE = "/lam/templates/config/"
 ADMIN_VALUE = "admin-value-0"
-USERS = {"platform_administrator": {"password": ADMIN_VALUE}}
+LOOKUP_VALUE = "lookup-value-0"
+LOOKUP_DN = "uid=directorylookup,ou=users,dc=example,dc=test"
+USERS = {
+    "platform_administrator": {"password": ADMIN_VALUE},
+    "directorylookup": {"password": LOOKUP_VALUE},
+}
 BASE_DN = "dc=example,dc=test"
 FILTER = (
     "(&(uid=%USER%)(memberOf=cn=web-app-lam-administrator,ou=roles,dc=example,dc=test))"
@@ -42,6 +47,7 @@ PROFILE = {
     "language": "en_US.utf8",
     "login_search_suffix": "ou=users,dc=example,dc=test",
     "login_search_filter": FILTER,
+    "login_search_dn": LOOKUP_DN,
 }
 SINK = {
     "master_login": ADMIN_VALUE,
@@ -50,6 +56,8 @@ SINK = {
     "lang": "en_US.utf8",
     "loginSearchSuffix": "ou=users,dc=example,dc=test",
     "loginSearchFilter": FILTER,
+    "loginSearchDN": LOOKUP_DN,
+    "loginSearchPassword": LOOKUP_VALUE,
     "suffix_user": BASE_DN,
     "suffix_group": BASE_DN,
 }
@@ -119,6 +127,8 @@ class TestConfigForm(unittest.TestCase):
             "LDAP_GROUPS_DN": BASE_DN,
             "LAM_LOGIN_SEARCH_SUFFIX": '"ou=users,dc=example,dc=test"',
             "LAM_LOGIN_SEARCH_FILTER": json.dumps(FILTER),
+            "LAM_LOGIN_SEARCH_DN": json.dumps(LOOKUP_DN),
+            "LAM_LOGIN_SEARCH_PASSWORD": json.dumps(LOOKUP_VALUE),
         }
         self.assertEqual(
             managed,

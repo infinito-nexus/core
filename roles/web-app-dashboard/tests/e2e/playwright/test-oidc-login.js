@@ -171,7 +171,14 @@ async function confirmLogoutIfNeeded(page) {
   ).catch(() => null);
 
   if (logoutConfirmButton) {
+    const returnUrl = new URL(page.url()).searchParams.get("post_logout_redirect_uri");
     await logoutConfirmButton.click({ timeout: resolveTimeout(30_000) }).catch(() => {});
+    if (returnUrl) {
+      await page.waitForURL((url) => url.href.startsWith(returnUrl), {
+        waitUntil: "commit",
+        timeout: resolveTimeout(60_000),
+      });
+    }
   }
 }
 

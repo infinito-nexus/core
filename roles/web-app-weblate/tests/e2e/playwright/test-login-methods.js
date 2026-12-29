@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -38,7 +39,7 @@ async function expectEntry(page, selector, enabled, label) {
 
 test("login methods: with sso on the Weblate sign-in offers Keycloak and no switched-off entry", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/accounts/login/`, { waitUntil: "domcontentloaded" });
 
   const atKeycloak = () => page.url().includes("/protocol/openid-connect/auth");
@@ -62,7 +63,7 @@ test("login methods: with sso on the account settings offer no second-factor enr
   skipUnlessServiceEnabled("sso");
   test.skip(twoFactorEnabled, "LOGIN_METHOD_2FA_ENABLED=true keeps Weblate's own enrollment on");
   test.setTimeout(resolveTimeout(180_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/accounts/login/`, { waitUntil: "domcontentloaded" });
   if (!page.url().includes("/protocol/openid-connect/auth")) {
     await page
@@ -87,5 +88,5 @@ test("login methods: with sso on the account settings offer no second-factor enr
     page.locator(VISIBLE_ENROLLMENT),
     "login.method.2fa is off, so no second-factor enrollment entry may be visible",
   ).toHaveCount(0, { timeout: resolveTimeout(30_000) });
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });

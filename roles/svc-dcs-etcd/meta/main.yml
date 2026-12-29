@@ -2,7 +2,7 @@
 galaxy_info:
   author: Alejandro Roman Ibanez
   description: Shared etcd coordination store for leader election of the central database clusters on Docker Swarm
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

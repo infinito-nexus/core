@@ -6,6 +6,7 @@ database_type: "{{ entity_name }}"
 
 POSTGRES_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.name') }}"
 POSTGRES_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
+POSTGRES_SERVICE: "{{ lookup('container_service', application_id, entity_name) }}"
 POSTGRES_IMAGE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.image') }}"
 POSTGRES_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.version') }}"
 POSTGRES_VERSION_MAJOR: "{{ POSTGRES_VERSION | regex_replace('^([0-9]+).*', '\\1') }}"
@@ -17,6 +18,7 @@ POSTGRES_OS_USER: "{{ lookup('users', 'postgres').username }}"
 POSTGRES_OS_UID: "{{ lookup('users', 'postgres').uid }}"
 POSTGRES_OS_GID: "{{ lookup('users', 'postgres').gid }}"
 POSTGRES_UPGRADE_BACKUP_CONFIRMED: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.upgrade.backup_confirmed') }}"
+POSTGRES_UPGRADE_STOP_SECONDS: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.upgrade.stop_seconds') }}"
 POSTGRES_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.POSTGRES_PASSWORD') }}"
 POSTGRES_PORT: "{{ database_port | default(lookup('config', application_id, 'services.postgres.ports.local.postgres')) }}"
 POSTGRES_EXPOSED: "{{ lookup('config', application_id, 'services.postgres.exposed') | bool }}"
@@ -66,6 +68,7 @@ POSTGRES_PATRONI_BOOTSTRAP_GRACE_S: 20
 POSTGRES_DATA_DIR: "/var/lib/postgresql/{{ POSTGRES_VERSION_MAJOR }}/docker"
 POSTGRES_BIN_DIR: "/usr/lib/postgresql/{{ POSTGRES_VERSION_MAJOR }}/bin"
 POSTGRES_REPLICATION_SUBNET: "{{ lookup('config', application_id, 'networks.internal.subnet') }}"
+POSTGRES_PATRONI_KEYS: "{{ (lookup('config', 'svc-db-postgres', 'services.etcd.prefix') | regex_replace('/+$', '')) ~ '/' ~ ('svc-db-postgres' | entity_name) ~ '/' }}"
 POSTGRES_PATRONI_DYNAMIC: >-
   {{ lookup('patroni_config', 'dynamic',
             parameters=POSTGRES_TUNING,

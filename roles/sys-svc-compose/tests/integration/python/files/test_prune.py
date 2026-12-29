@@ -30,22 +30,23 @@ ROLE_VARIABLES = {
 HANDLERS = DataLoader().load_from_file(
     str(ROLE / ROLE_FILE_HANDLERS_MAIN), trusted_as_template=True
 )
-PRUNE_HANDLER = next(h for h in HANDLERS if "ansible.builtin.script" in h)
+PRUNE_HANDLER, NODES_HANDLER = (h for h in HANDLERS if "ansible.builtin.script" in h)
 RECORD_HANDLER = next(h for h in HANDLERS if "ansible.builtin.set_fact" in h)
 
 
-def handler_env(last_free_mib):
+def handler_env(handler, last_free_mib):
     """
     Args:
-        last_free_mib: compose_prune_last_free_mib when the prune handler runs.
+        handler: the prune handler of the stack host or of the other nodes.
+        last_free_mib: compose_prune_last_free_mib when the handler runs.
 
     Returns:
-        The environment the prune handler passes prune.sh under the role
-        defaults and the prune values of meta/services.yml.
+        The environment the handler passes prune.sh under the role defaults
+        and the prune values of meta/services.yml.
     """
     variables = {**ROLE_VARIABLES, "compose_prune_last_free_mib": last_free_mib}
     rendered = Templar(loader=DataLoader(), variables=variables).template(
-        PRUNE_HANDLER["environment"]
+        handler["environment"]
     )
     return {key: str(value) for key, value in rendered.items()}
 
@@ -114,7 +115,7 @@ class TestPruneScript(unittest.TestCase):
                 "STUB_ROOT": root,
                 "STUB_FREE_MIB": free_mib,
                 "STUB_FREE_AFTER_MIB": free_after_mib,
-                **handler_env(""),
+                **handler_env(PRUNE_HANDLER, ""),
             }
             for key, value in overrides.items():
                 if value is None:
@@ -153,7 +154,7 @@ class TestPruneScript(unittest.TestCase):
         proc, calls = self.run_script(
             free_mib=free_mib,
             free_after_mib=free_after_mib,
-            **handler_env(last_free_mib),
+            **handler_env(PRUNE_HANDLER, last_free_mib),
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         result = {"stdout": proc.stdout}
@@ -305,6 +306,37 @@ class TestPruneScript(unittest.TestCase):
                 )
                 self.assertEqual(ran, pruned)
                 self.assertEqual(last_free_mib, recorded)
+
+    def test_the_other_nodes_prune_whenever_the_stack_host_did(self):
+        for constrained, host_pruned, expected in (
+            (True, True, True),
+            (True, False, False),
+            (False, False, False),
+        ):
+            templar = Templar(
+                loader=DataLoader(),
+                variables={
+                    "STORAGE_CONSTRAINED": constrained,
+                    "compose_prune_result": {"changed": host_pruned},
+                },
+            )
+            with self.subTest(constrained=constrained, host_pruned=host_pruned):
+                self.assertEqual(
+                    all(
+                        templar.evaluate_conditional(cond)
+                        for cond in NODES_HANDLER["when"]
+                    ),
+                    expected,
+                )
+
+    def test_a_node_does_not_skip_because_of_what_the_stack_host_kept(self):
+        for handler, pruned in ((PRUNE_HANDLER, False), (NODES_HANDLER, True)):
+            with self.subTest(handler=handler["name"]):
+                proc, calls = self.run_script(
+                    free_mib="20000", **handler_env(handler, "24000")
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(bool(self.prunes(calls)), pruned)
 
     def test_host_whose_prune_regains_the_floor_prunes_below_it_every_flush(self):
         last_free_mib = ""

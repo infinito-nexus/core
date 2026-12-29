@@ -1,4 +1,4 @@
-# covers: roles/sys-ctl-mtn-mailbox-watch/** roles/sys-ctl-mtn-mailbox-watch/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/tasks/00_core.yml roles/sys-service/vars/main.yml
+# covers: roles/sys-ctl-mtn-mailbox-watch/** roles/sys-ctl-mtn-mailbox-watch/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-db-openldap/tasks/00_core.yml roles/svc-db-openldap/tasks/08_standalone.yml roles/sys-service/vars/main.yml
 from __future__ import annotations
 
 import unittest
@@ -16,7 +16,7 @@ ROLES = PROJECT_ROOT / "roles"
 ROLE_NAME = "sys-ctl-mtn-mailbox-watch"
 ROLE = ROLES / ROLE_NAME
 OPENLDAP_TASKS = ROLES / "svc-db-openldap" / "tasks"
-OPENLDAP_CORE_FILES = ("00_core.yml", "07_standalone.yml")
+OPENLDAP_CORE_FILES = ("00_core.yml", "08_standalone.yml")
 VERSION_SUFFIX = ".1.2.3.infinito.nexus"
 
 

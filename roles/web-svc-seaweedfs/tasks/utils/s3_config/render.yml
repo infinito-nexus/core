@@ -3,7 +3,9 @@
   ansible.builtin.file:
     path: "{{ SEAWEEDFS_S3_CONFIG_DIR }}"
     state: directory
-    mode: "0755"
+    owner: root
+    group: "{{ SEAWEEDFS_GID }}"
+    mode: "0750"
 
 - name: "📁 Ensure the workspace identity records directory exists"
   ansible.builtin.file:
@@ -32,7 +34,9 @@
   stack_host_template:
     src: s3.json.j2
     dest: "{{ SEAWEEDFS_S3_CONFIG_PATH }}"
-    mode: "0444"
+    mode: "0440"
+    owner: root
+    group: "{{ SEAWEEDFS_GID }}"
   vars:
     seaweedfs_workspace_records: >-
       {{ _seaweedfs_identity_reads.results

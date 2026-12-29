@@ -25,7 +25,7 @@ async function assertValidCredentialBinds(browser, login) {
     await gotoOnion(page, `${baseUrl}/network`, { waitUntil: "domcontentloaded" }).catch(() => {});
 
     const authenticatedSurface = page
-      .locator("#topbar-first, #navbar-apps-menu, a[href*='/logout']")
+      .locator(shared.SIGNED_IN)
       .first();
     await expect(
       authenticatedSurface,
@@ -78,7 +78,7 @@ async function assertBogusCredentialIsRejected(browser) {
     await gotoOnion(negPage, `${baseUrl}/network`, { waitUntil: "domcontentloaded" }).catch(() => {});
 
     await expect(
-      negPage.locator("#topbar-first, #navbar-apps-menu, a[href*='/logout']").first(),
+      negPage.locator(shared.SIGNED_IN),
       "Expected NO authenticated session when ldapauth rejects a bogus password against openldap"
     ).toHaveCount(0);
   } finally {

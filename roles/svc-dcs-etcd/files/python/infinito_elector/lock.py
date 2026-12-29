@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import abc
 import base64
+import http.client
 import json
 import ssl
 import urllib.error
@@ -107,10 +108,10 @@ def http_transport(
                 answered(endpoint)
                 try:
                     reply = json.loads(error.read().decode() or "{}")
-                except ValueError:
+                except (http.client.HTTPException, ValueError):
                     reply = {}
                 return {"code": error.code, "error": error.reason, **reply}
-            except (urllib.error.URLError, OSError, ValueError) as error:
+            except (http.client.HTTPException, OSError, ValueError) as error:
                 last = error
             else:
                 answered(endpoint)
@@ -247,3 +248,39 @@ class EtcdLeaseLock(Lock):
 
     def holder(self) -> str | None:
         return self._value()[0]
+
+    def publish(self) -> None:
+        """Write the key whoever wrote it before: a note that expires with its
+        lease, not a lock."""
+        lease = self._call("/v3/lease/grant", {"TTL": self._ttl}).get("ID")
+        if not lease:
+            raise LockError("etcd granted no lease")
+        self._call(
+            "/v3/kv/put",
+            {"key": _b64(self._key), "value": _b64(self._identity), "lease": lease},
+        )
+
+    def withdraw(self) -> None:
+        """Delete the key, whichever process published it."""
+        self._call("/v3/kv/deleterange", {"key": _b64(self._key)})
+
+    def revisions(self) -> tuple[int, int]:
+        """Tell when the key was written, in etcd's own count of writes.
+
+        Returns:
+            The store's revision now, and the one at which this identity
+            wrote the key, else 0.
+        """
+        reply = self._call("/v3/kv/range", {"key": _b64(self._key)})
+        own = [
+            entry
+            for entry in reply.get("kvs") or []
+            if entry.get("value") == _b64(self._identity)
+        ]
+        try:
+            return (
+                int(reply["header"]["revision"]),
+                int(own[0]["mod_revision"]) if own else 0,
+            )
+        except (KeyError, ValueError) as error:
+            raise LockError(f"etcd named no revision: {error!r}") from error

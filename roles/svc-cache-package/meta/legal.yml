@@ -1,0 +1,15 @@
+processing:
+  - purpose: operation
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/svc-cache-package/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

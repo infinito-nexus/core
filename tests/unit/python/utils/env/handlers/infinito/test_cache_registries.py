@@ -35,6 +35,17 @@ class TestImageRegistries(unittest.TestCase):
             ["ghcr.io", "mcr.microsoft.com", "quay.io"],
         )
 
+    def test_a_registry_stays_listed_while_one_role_naming_it_is_not_skipped(self):
+        roles = Path(self._tmp.name) / "roles"
+        shared = roles / "web-app-e" / "meta"
+        shared.mkdir(parents=True)
+        (shared / "services.yml").write_text("app:\n  image: ghcr.io/foo/e\n")
+        skipped = {"web-app-a", "web-app-b"}
+        self.assertEqual(
+            registries.image_registries(skip=lambda role: role in skipped),
+            ["ghcr.io", "mcr.microsoft.com"],
+        )
+
     def test_the_proxy_list_adds_the_base_registries_on_top(self):
         self.assertEqual(
             registries.declared_registries(),

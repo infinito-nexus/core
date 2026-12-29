@@ -3,6 +3,7 @@
 Sentinel answers with the hostname a replica announced. When it answers with
 an IP instead, the probe must map it to the instance whose swarm task holds
 that IP, and must never cut an IP at its first dot into a bogus service key.
+A master the Sentinel only remembers, but that does not run, is no primary.
 """
 
 from __future__ import annotations
@@ -35,8 +36,9 @@ class TestRedisPrimaryProbe(unittest.TestCase):
             shutil.copy(fixture, self.tmp / name)
         self.log = self.tmp / "resolve.log"
 
-    def _run(self, answer, instance):
+    def _run(self, answer, instance, silent=""):
         env = {
+            "SILENT": silent,
             **os.environ,
             "PATH": f"{self.tmp}:{os.environ['PATH']}",
             "SENTINEL_ANSWER": answer,
@@ -63,6 +65,12 @@ class TestRedisPrimaryProbe(unittest.TestCase):
     def test_ip_answer_maps_to_the_instance_holding_it(self):
         self.assertEqual(self._run("10.0.1.7", "redis-m2"), 0)
         self.assertEqual(self._run("10.0.1.7", "redis-m1"), 1)
+
+    def test_every_instance_reports_a_named_master_that_does_not_run(self):
+        for answer in ("redis-m2", "10.0.1.7"):
+            for instance in ("redis-m1", "redis-m2"):
+                with self.subTest(answer=answer, instance=instance):
+                    self.assertEqual(self._run(answer, instance, silent=answer), 4)
 
     def test_unknown_ip_confirms_no_instance(self):
         self.assertEqual(self._run("10.0.9.9", "redis-m2"), 1)

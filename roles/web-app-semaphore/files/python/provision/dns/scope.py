@@ -12,6 +12,19 @@ DELETE = "DELETE"
 METHODS = frozenset({CREATE, REPLACE, CHANGE, READ, DELETE})
 BODILESS = frozenset({READ, DELETE})
 FULL_BODY = frozenset({CREATE, REPLACE})
+RECORD_KEYS = frozenset(
+    {
+        "name",
+        "type",
+        "content",
+        "ttl",
+        "proxied",
+        "comment",
+        "tags",
+        "settings",
+        "private_routing",
+    }
+)
 
 
 class ScopeError(Exception):
@@ -90,6 +103,22 @@ def _require_type(kind):
         raise ScopeError(
             f"the type {kind!r} is none of {', '.join(sorted(RECORD_TYPES))}"
         )
+
+
+def check_keys(record):
+    """Args:
+        record: the JSON object the broker forwards for a create or a change.
+
+    Returns:
+        None once every key is one of ``RECORD_KEYS`` in that letter case,
+        the fields the provider writes for a type of ``RECORD_TYPES``.
+
+    Raises:
+        ScopeError: the object carries any other key.
+    """
+    unknown = sorted(record.keys() - RECORD_KEYS)
+    if unknown:
+        raise ScopeError(f"the body names the unknown keys {', '.join(unknown)}")
 
 
 def check(request, scope, existing, interface):

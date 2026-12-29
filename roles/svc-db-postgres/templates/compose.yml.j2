@@ -18,8 +18,9 @@
       DB_REPLICATION_SUBNET: "{{ POSTGRES_REPLICATION_SUBNET }}"
       DB_POSTGRES_PORT: "{{ POSTGRES_INTERNAL_PORT }}"
       DB_PATRONI_API_PORT: "{{ POSTGRES_PATRONI_PORT }}"
-      DB_BOOTSTRAP_ALLOWED: "{{ db_instance.legacy | bool | lower }}"
+      DB_BOOTSTRAP_ALLOWED: "{{ (db_instance.service == lookup('db_instances', founder=true).service) | lower }}"
       DB_BOOTSTRAP_GRACE: "{{ POSTGRES_PATRONI_BOOTSTRAP_GRACE_S }}"
+      DB_PEERS: "{{ _db.instances | map(attribute='service') | reject('equalto', db_instance.service) | join(' ') }}"
       DB_OS_USER: "{{ POSTGRES_OS_USER }}"
       DB_OS_GID: "{{ POSTGRES_OS_GID }}"
     {% else %}

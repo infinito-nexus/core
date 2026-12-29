@@ -14,6 +14,7 @@ RUNNER_HELPERS = (
     "relocate_docker_dataroot.sh",
     "enlarge_swap.sh",
     "raise_sysctl_floors.sh",
+    "reserve_compose_ports.sh",
 )
 
 

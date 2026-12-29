@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Param: MARIADB_HA_BOOTSTRAP  1 on the instance that may initialise an empty data directory
+# Param: MARIADB_HA_BOOTSTRAP  1 on the founder: it may create a new database once every other instance is empty too
 # Param: MARIADB_SEED_PORT     port an empty or diverged instance receives its seed stream on
 # Param: ELECTOR_MARIADB_LOCAL_USER - image user the seed tools and the elector run as, also their unix_socket SQL login
 # Param: ELECTOR_*             options of the writer elector (python -m infinito_elector); without ELECTOR_HOST_ID the stock entrypoint runs (standalone form)
@@ -14,6 +14,7 @@ datadir=/var/lib/mysql
 ready="${datadir}/.infinito-ha-ready"
 recovered="${datadir}/.infinito-ha-recovered"
 reseed="${datadir}/.infinito-ha-reseed"
+partial="${datadir}/.infinito-ha-partial"
 db=""
 elector=""
 
@@ -56,48 +57,89 @@ if ! flock -x -n 9; then
   flock -x 9
 fi
 
-if [ "${MARIADB_HA_BOOTSTRAP:-}" != "1" ] && [ ! -d "${datadir}/mysql" ]; then
+contents=(find "$datadir" -mindepth 1 -maxdepth 1 ! -name .instance.lock ! -name lost+found)
+request=()
+if [ -e "$partial" ]; then
+  echo "infinito-ha: an earlier creation or seed broke off; its files do not count as data" >&2
+  request=(request)
+elif [ ! -d "${datadir}/mysql" ]; then
+  unknown="$("${contents[@]}" ! -name '.infinito-ha-*' -printf '%f\0' | xargs -0r printf '%q ')"
+  if [ -n "$unknown" ]; then
+    echo "infinito-ha: ${datadir} holds no database, but it is not empty: ${unknown}" >&2
+    echo "infinito-ha: put the missing files back, or move these away to have a peer seed this instance" >&2
+    exit 1
+  fi
   echo "infinito-ha: empty data directory" >&2
-  touch "$reseed"
+  request=(request)
+elif [ -e "$reseed" ]; then
+  echo "infinito-ha: this copy diverged from the writer; keeping it until a peer donates a seed" >&2
+  request=(request diverged)
 fi
 
 donor=""
-if [ -e "$reseed" ]; then
-  echo "infinito-ha: discarding ${datadir} and seeding it from a peer" >&2
-  find "$datadir" -mindepth 1 -maxdepth 1 ! -name .instance.lock ! -name "$(basename "$reseed")" -exec rm -rf {} +
-  chown "${os_user}:" "$datadir"
-  until donor="$(gosu "$os_user" python3 -m infinito_elector.mariadb_seed request)"; do
+if [ "${#request[@]}" -gt 0 ]; then
+  rm -f "$ready"
+  if [ "${MARIADB_HA_BOOTSTRAP:-}" = "1" ] && [ "${#request[@]}" = 1 ]; then
+    request+=(founder)
+  fi
+  asked_at=""
+  while true; do
+    rc=0
+    answer="$(gosu "$os_user" python3 -m infinito_elector.mariadb_seed "${request[@]}" ${asked_at:+"$asked_at"})" || rc=$?
+    case "$rc" in
+      0 | 5) break ;;
+      75) ;;
+      *)
+        echo "infinito-ha: asking for a seed broke off with exit code ${rc}" >&2
+        exit "$rc"
+        ;;
+    esac
+    asked_at="$answer"
     echo "infinito-ha: no peer can donate a seed yet" >&2
     sleep 10
   done
-  echo "infinito-ha: ${donor} streams the seed to port ${MARIADB_SEED_PORT}" >&2
-  gosu "$os_user" python3 "${ELECTOR_SEED_RELAY:?}" recv "${MARIADB_SEED_PORT}" "${ELECTOR_REPLICATION_PASSWORD_FILE:?}" 600 | gosu "$os_user" mbstream -x -C "$datadir"
-  gosu "$os_user" mariadb-backup --prepare --target-dir="$datadir"
+  touch "$partial"
+  "${contents[@]}" ! -name "$(basename "$partial")" -exec rm -rf {} +
+  chown "${os_user}:" "$datadir"
+  if [ "$rc" = 5 ]; then
+    echo "infinito-ha: no other instance holds data; creating a new database" >&2
+  else
+    donor="$answer"
+    echo "infinito-ha: ${donor} streams the seed to port ${MARIADB_SEED_PORT}" >&2
+    gosu "$os_user" python3 "${ELECTOR_SEED_RELAY:?}" recv "${MARIADB_SEED_PORT}" "${ELECTOR_REPLICATION_PASSWORD_FILE:?}" 600 | gosu "$os_user" mbstream -x -C "$datadir"
+    gosu "$os_user" mariadb-backup --prepare --target-dir="$datadir"
+  fi
 fi
+
+until gosu "$os_user" python3 -m infinito_elector.mariadb_seed withdraw; do sleep 10; done &
 
 docker-entrypoint.sh "$@" &
 db=$!
 
-if [ -n "$donor" ]; then
-  until mariadb-admin --socket="${ELECTOR_MARIADB_SOCKET:?}" ping --silent >/dev/null 2>&1; do
+# Param: $@ - how mariadb-admin reaches the local server
+wait_for_server() {
+  until mariadb-admin "$@" ping --silent >/dev/null 2>&1; do
     kill -0 "$db" 2>/dev/null || shutdown 1
     sleep 1
   done
+}
+
+if [ -n "$donor" ]; then
+  wait_for_server --socket="${ELECTOR_MARIADB_SOCKET:?}"
   gosu "$os_user" python3 -m infinito_elector.mariadb_seed attach "$donor"
   touch "$ready"
-  rm -f "$reseed"
   echo "infinito-ha: seeded from ${donor} and attached" >&2
+elif [ -e "$partial" ]; then
+  wait_for_server --no-defaults --host=127.0.0.1 --protocol=tcp --skip-ssl
 fi
+rm -f "$partial"
 
 while [ ! -e "$ready" ]; do
   kill -0 "$db" 2>/dev/null || shutdown 1
   sleep 2
 done
 
-until mariadb-admin --socket="${ELECTOR_MARIADB_SOCKET:?}" ping --silent >/dev/null 2>&1; do
-  kill -0 "$db" 2>/dev/null || shutdown 1
-  sleep 1
-done
+wait_for_server --socket="${ELECTOR_MARIADB_SOCKET:?}"
 
 gosu "$os_user" python3 -m infinito_elector &
 elector=$!

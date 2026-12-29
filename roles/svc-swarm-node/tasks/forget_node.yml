@@ -19,6 +19,11 @@
   ansible.builtin.set_fact:
     _forget_node_plan: "{{ _forget_node_inspect.stdout | swarm_forget_node_plan(SWARM_FORGET_NODE) }}"
 
+- name: "🛡️ Forget node | Let every HA engine refuse before anything is changed"
+  ansible.builtin.include_tasks: utils/forget_engines.yml
+  vars:
+    forget_step: forget_check
+
 - name: "⬇️ Forget node | Demote the lost manager"
   ansible.builtin.command: "docker node demote {{ _forget_node_plan.node | quote }}"
   when: _forget_node_plan.manager | bool
@@ -29,16 +34,6 @@
   changed_when: true
 
 - name: "🗑️ Forget node | Let every HA engine drop the lost node"
-  ansible.builtin.include_role:
-    name: "{{ forget_engine }}"
-    tasks_from: utils/forget.yml
+  ansible.builtin.include_tasks: utils/forget_engines.yml
   vars:
-    application_id: "{{ forget_engine }}"
-    forget_node_plan: "{{ _forget_node_plan }}"
-  loop: "{{ lookup('db_instances', ha_engines=true) }}"
-  loop_control:
-    loop_var: forget_engine
-  when:
-    - lookup('path_absolute', 'roles/' ~ forget_engine ~ '/tasks/utils/forget.yml') is file
-    - lookup('db_instances', forget_engine).form == 'ha'
-    - not lookup('db_instances', forget_engine).ha.coordination_store or lookup('db_instances', coordination_store_needed=true)
+    forget_step: forget

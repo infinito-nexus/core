@@ -10,11 +10,18 @@
     db_endpoint_check_user: "{{ REDIS_HAPROXY_CHECK_USER }}"
     db_endpoint_check_password: "{{ REDIS_HAPROXY_CHECK_PASSWORD }}"
 
-- name: "📄 REDIS | Render the HA configuration, Sentinel secret and wrappers"
-  include_tasks: 01_ha.yml
-  when:
-    - REDIS_HA.form == 'ha'
-    - IS_STACK_HOST | bool
+- name: "📄 REDIS | Prepare the HA form before the roll"
+  when: REDIS_HA.form == 'ha'
+  block:
+    - name: "📄 REDIS | Render the HA configuration, Sentinel secret and wrappers"
+      include_tasks: 01_ha.yml
+      when: IS_STACK_HOST | bool
+
+    - name: "🔑 REDIS | Let the running instances accept the rotated passwords before the roll"
+      include_tasks:
+        file: utils/rotation/accept.yml
+        apply:
+          run_once: true
 
 # Exception: a first deploy has no container and a crash-looping one is no healthy engine; both mean nothing to carry, and the routine below still has to run to heal them.
 - name: "📖 REDIS | Read whether an earlier deploy left a healthy engine"

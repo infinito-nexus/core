@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from crossposter.sources import SourceItem
 
 PLATFORMS = frozenset({"mastodon", "pixelfed", "peertube"})
+TOKENLESS_PLATFORMS = frozenset({"peertube"})
 MODES = frozenset({"review", "auto"})
 VISIBILITIES = frozenset({"public", "unlisted", "private", "direct"})
 MEDIA_FILTERS = frozenset({"any", "required", "none"})
@@ -31,6 +32,10 @@ class Source:
     base_url: str
     account: str
     token: str
+
+    @property
+    def identity(self) -> str:
+        return f"{self.platform} {self.base_url} {self.account}"
 
 
 @dataclass(frozen=True)
@@ -221,7 +226,9 @@ def _route(raw: dict, tokens: dict, tor_suffix: str) -> Route:
             platform,
             base_url,
             account,
-            _value(tokens, name, name, "source.token"),
+            ""
+            if platform in TOKENLESS_PLATFORMS
+            else _value(tokens, name, name, "source.token"),
         ),
         filters=Filters(
             visibility=visibility,

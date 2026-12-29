@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const oidcIssuerUrl = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
 
@@ -11,7 +12,7 @@ exports.register = function (shared) {
     // nocheck: playwright-sso-ldap-gate -- gates on the sso login method, which an inventory can switch off while the sso service stays on
     test.skip(!shared.env.loginMethodSso, "LOGIN_METHOD_SSO_ENABLED=false");
     test.setTimeout(resolveTimeout(90_000));
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
 
     await gotoOnion(page, `${shared.env.baseUrl}/ui`);
     await expect
@@ -31,7 +32,7 @@ exports.register = function (shared) {
     test.setTimeout(resolveTimeout(120_000));
     expect(shared.env.adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
     expect(shared.env.uiPassword, "LITELLM_UI_PASSWORD must be set").toBeTruthy();
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
 
     await shared.signIn(page);
   });

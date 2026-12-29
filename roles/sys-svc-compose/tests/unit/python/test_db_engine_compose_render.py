@@ -20,8 +20,14 @@ from utils.cache.applications import get_application_defaults
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_str
 from utils.roles.applications.config import get
+from utils.roles.db.volumes import founder
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
+BOOTSTRAP_FLAGS = {
+    "svc-db-postgres": ("DB_BOOTSTRAP_ALLOWED", "true"),
+    "svc-db-mariadb": ("MARIADB_HA_BOOTSTRAP", "1"),
+    "svc-db-openldap": ("OPENLDAP_HA_SEED", "true"),
+}
 ENGINES = {
     "svc-db-postgres": "postgres",
     "svc-db-mariadb": "mariadb",
@@ -38,6 +44,8 @@ MEMORY_MB = 820
 def _lookup_factory(application_id, model):
     def lookup(name, *args, **kwargs):
         if name == "db_instances":
+            if kwargs.get("founder"):
+                return founder(model)
             return "svc-dcs-etcd" if kwargs.get("coordination_store") else model
         if name == "db_endpoint":
             return {}
@@ -169,6 +177,21 @@ class TestStandaloneUnchanged(unittest.TestCase):
 
 
 class TestThreeHostHa(unittest.TestCase):
+    def test_only_the_instance_with_data_may_create_a_database(self):
+        for application_id, (flag, value) in BOOTSTRAP_FLAGS.items():
+            engine = ENGINES[application_id]
+            model = ha_model(engine)
+            for instance in model["instances"]:
+                instance.update(legacy=False, has_data=instance["host"] == "mgr-03")
+            services = render(application_id, model)["services"]
+            allowed = [
+                host
+                for host in HA_HOSTS
+                if services[f"{engine}-{host}"]["environment"][flag] == value
+            ]
+            with self.subTest(application_id):
+                self.assertEqual(allowed, ["mgr-03"])
+
     def test_every_instance_is_pinned_to_its_host(self):
         for application_id, engine in ENGINES.items():
             with self.subTest(application_id):
@@ -226,6 +249,16 @@ class TestThreeHostHa(unittest.TestCase):
                     self.assertIn(
                         f'\\"instance\\": \\"{key}\\"', json.dumps(services[key])
                     )
+
+    def test_every_directory_instance_knows_the_port_it_serves(self):
+        services = render(
+            "svc-db-openldap", ha_model("openldap"), OPENLDAP_CONTAINER_PORT=1389
+        )["services"]
+        ports = {
+            services[f"openldap-{host}"]["environment"].get("LDAP_PORT")
+            for host in HA_HOSTS
+        }
+        self.assertEqual(ports, {"1389"})
 
     def test_redis_runs_one_sentinel_per_instance_host(self):
         services = render("svc-db-redis", ha_model("redis"))["services"]

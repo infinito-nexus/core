@@ -91,11 +91,46 @@ class TestDestinations(unittest.TestCase):
         ):
             client().destinations(Targets(("myspace-press",), ""))
 
+    def test_a_missing_account_still_names_the_connected_ones(self) -> None:
+        with (
+            patch.object(openpost.web, "request", FakeOpenPost()),
+            self.assertRaises(openpost.TargetError) as raised,
+        ):
+            client().destinations(Targets(("x-press", "myspace-press"), ""))
+        self.assertIn("myspace-press", str(raised.exception))
+        self.assertEqual(
+            [item.account_id for item in raised.exception.connected], ["acc-x"]
+        )
+
     def test_a_social_set_expands_to_its_accounts_with_their_defaults(self) -> None:
         with patch.object(openpost.web, "request", FakeOpenPost()):
             found = client().destinations(Targets((), "Commercial"))
         self.assertEqual([item.slug for item in found], ["x-press", "linkedin-press"])
         self.assertEqual(found[1].settings, {"visibility": "PUBLIC"})
+
+    def test_a_network_without_text_rules_is_named_and_left_out(self) -> None:
+        chat = {"social_account_id": "acc-dc", "platform": "discord"}
+        mixed = [{"name": "Mixed", "accounts": [*SOCIAL_SETS[0]["accounts"], chat]}]
+        with (
+            patch.dict(globals(), SOCIAL_SETS=mixed),
+            patch.object(openpost.web, "request", FakeOpenPost()),
+            self.assertRaises(openpost.TargetError) as raised,
+        ):
+            client().destinations(Targets((), "Mixed"))
+        self.assertIn("discord", str(raised.exception))
+        self.assertEqual(
+            [item.platform for item in raised.exception.connected], ["x", "linkedin"]
+        )
+
+    def test_a_social_set_without_a_connected_account_offers_no_target(self) -> None:
+        with (
+            patch.dict(globals(), SOCIAL_SETS=[{"name": "Empty", "accounts": []}]),
+            patch.object(openpost.web, "request", FakeOpenPost()),
+            self.assertRaises(openpost.TargetError) as raised,
+        ):
+            client().destinations(Targets((), "Empty"))
+        self.assertIn("Empty", str(raised.exception))
+        self.assertEqual(raised.exception.connected, [])
 
     def test_an_unknown_social_set_is_refused(self) -> None:
         with (

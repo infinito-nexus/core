@@ -1,0 +1,70 @@
+---
+- name: "🔍 For '{{ _database_consumer_id }}': Look for another server on its data"
+  ansible.builtin.import_tasks: alone.yml
+
+- name: "🔍 For '{{ _database_consumer_id }}': Read the image of its server"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        ['container', 'service', 'inspect', '--format', '{{ .Spec.TaskTemplate.ContainerSpec.Image }}', _dedicated_database.service]
+        if _dedicated_database.swarm | bool
+        else ['container', 'inspect', '--format', '{{ .Config.Image }}', _move.container]
+      }}
+  register: _move_server_image
+  changed_when: false
+  failed_when:
+    - _move_server_image.rc != 0
+    - "'no such' not in (_move_server_image.stderr | lower)"
+  delegate_to: "{{ STACK_HOST if _dedicated_database.swarm | bool else _dedicated_data.host }}"
+
+- name: "▶️ For '{{ _database_consumer_id }}': Start its server on the old data"
+  ansible.builtin.command:
+    argv: >-
+      {{
+        ['container', 'service', 'update', '--detach', '--replicas', '1', _dedicated_database.service]
+        if _dedicated_database.swarm | bool
+        else ['container', 'start', _move.container]
+      }}
+  register: _move_start
+  changed_when: true
+  when: _move_server_image.stdout | trim | image_major == _dedicated_data.major | int
+  delegate_to: "{{ STACK_HOST if _dedicated_database.swarm | bool else _dedicated_data.host }}"
+
+- name: "🗑️ For '{{ _database_consumer_id }}': Remove the unfinished copy"
+  ansible.builtin.script:
+    cmd: "{{ _move_script }} abandon --plan {{ _move_adopted | to_json | quote }}"
+  register: _move_abandon
+  changed_when: (_move_abandon.stdout | from_json).abandoned | length > 0
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "⏳ For '{{ _database_consumer_id }}': Wait until its service runs"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - ps
+      - --filter
+      - desired-state=running
+      - --format
+      - "{{ '{{' }} .CurrentState {{ '}}' }}"
+      - "{{ _dedicated_database.service }}"
+  register: _move_service
+  changed_when: false
+  retries: 60
+  delay: 10
+  until:
+    - _move_service.rc == 0
+    - _move_service.stdout_lines | select('match', 'Running') | list | length > 0
+  when:
+    - _dedicated_database.swarm | bool
+    - _move_start is not skipped
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "📜 For '{{ _database_consumer_id }}': Report the way back"
+  ansible.builtin.debug:
+    msg: >-
+      A move of {{ _database_consumer_id }} broke off. Its unfinished copy is removed and PostgreSQL
+      {{ _dedicated_data.major }}
+      {{ 'uses its untouched data again when this deploy starts the stack' if _move_start is skipped else 'runs again on its untouched data' }},
+      {{ _dedicated_data.path }} on {{ _dedicated_data.host }}.
+      {{ 'A deploy repeats the move with ' ~ _move.setting ~ ': true' ~ _move.stay ~ '.' if _move_adopted.state == 'upgrade' else '' }}

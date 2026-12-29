@@ -20,6 +20,7 @@ SEARCH_RESULT_DONE = 0x65
 MODIFY_REQUEST = 0x66
 MODIFY_RESPONSE = 0x67
 SIMPLE_AUTHENTICATION = 0x80
+SASL_AUTHENTICATION = 0xA3
 FILTER_EQUALITY = 0xA3
 FILTER_PRESENT = 0x87
 CONTROLS = 0xA0
@@ -328,15 +329,38 @@ class Connection:
         return operation
 
     def bind(self, dn, password):
-        """Return the result code of a simple bind.
-
+        """
         Args:
             dn: the DN to bind as.
             password: its password.
+
+        Returns:
+            The result code of the simple bind.
         """
-        credentials = tlv(SIMPLE_AUTHENTICATION, password.encode("utf-8"))
+        return self.authenticate(
+            dn, tlv(SIMPLE_AUTHENTICATION, password.encode("utf-8"))
+        )
+
+    def bind_external(self):
+        """
+        Returns:
+            The result code of a SASL EXTERNAL bind as the user of this process.
+        """
+        return self.authenticate(
+            "", tlv(SASL_AUTHENTICATION, text("EXTERNAL") + text(""))
+        )
+
+    def authenticate(self, dn, choice):
+        """
+        Args:
+            dn: the DN to bind as, empty where the SASL mechanism names the client.
+            choice: the encoded AuthenticationChoice.
+
+        Returns:
+            The result code of the bind.
+        """
         message_id = self.send(
-            tlv(BIND_REQUEST, number(INTEGER, LDAP_VERSION) + text(dn) + credentials)
+            tlv(BIND_REQUEST, number(INTEGER, LDAP_VERSION) + text(dn) + choice)
         )
         tag, content = self.response(message_id)
         if tag != BIND_RESPONSE:

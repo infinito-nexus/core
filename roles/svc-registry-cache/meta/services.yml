@@ -61,11 +61,6 @@ cache:
     mirror_path: "{{ [lookup('container', 'svc-registry-cache', 'directories.volumes'), 'mirror'] | path_join }}"
     ca_path: "{{ [lookup('container', 'svc-registry-cache', 'directories.volumes'), 'ca'] | path_join }}"
   lifecycle: beta
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "3"
-        until: 2026-12-31
 # nocheck: dynamic-flag  the vendor caches have no group of their own; one runs per vendor registry exactly when the cache they extend does
 vendor:
   healthcheck:
@@ -123,11 +118,6 @@ front:
       # nocheck: onion-flag  the vendor front serves this node's own docker daemon; publishing it would relay every vendor registry for strangers
       registry: false
   lifecycle: beta
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "1.31-alpine"
-        until: 2026-12-31
 # nocheck: dynamic-flag - pull-through cache content is re-fetchable, the backup consumer stays permanently off
 container_backup:
   enabled: false

@@ -60,6 +60,19 @@
   delay: 10
   delegate_to: "{{ ESPOCRM_HOST_NODE }}"
 
+- name: "🧹 Drop the cache a copy of the previous version filled during the update"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      container exec --user root {{ ESPOCRM_LOCAL_CID | quote }}
+      sh -c {{ lookup('file', 'shell/drop_cache.sh') | quote }} drop_cache
+      {{ ESPOCRM_CACHE_DIR | quote }}
+  register: espocrm_cache_drop
+  changed_when: false
+  until: espocrm_cache_drop.rc == 0
+  retries: 10
+  delay: 3
+  delegate_to: "{{ ESPOCRM_HOST_NODE }}"
+
 - name: "🌐 Answer siteUrl with the network sibling the request arrived on"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
@@ -93,7 +106,7 @@
 - name: "▶️ Write the EspoCRM settings that differ"
   shell: |
     # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container exec --user root {{ ESPOCRM_LOCAL_CID | quote }} \
+    container exec --user {{ ESPOCRM_USER }} {{ ESPOCRM_LOCAL_CID | quote }} \
       php {{ ESPOCRM_SCRIPT_SEED_DOCKER }}
   register: flags_result_root
   changed_when: "'CHANGED' in flags_result_root.stdout"
@@ -116,14 +129,16 @@
 - name: 🚿 Flush handlers to make DB available before password reset
   meta: flush_handlers
 
-- name: 🪪 Carry the administrator EspoCRM installed onto the declared username
+- name: 🪪 Carry the administrator onto the declared username or create it
   ansible.builtin.shell:
     cmd: |
       # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-      container exec -i -e ESPOCRM_ADMIN_USERNAME {{ ESPOCRM_LOCAL_CID | quote }} php
+      container exec -i -e ESPOCRM_ROOT -e ESPOCRM_ADMIN_USERNAME -e ESPOCRM_FORMER_ADMIN_USERNAME {{ ESPOCRM_LOCAL_CID | quote }} php
     stdin: "{{ lookup('file', 'php/carry_admin_username.php') }}"
   environment:
+    ESPOCRM_ROOT: "{{ ESPOCRM_APP_DIR }}"
     ESPOCRM_ADMIN_USERNAME: "{{ ESPOCRM_ADMIN_USERNAME }}"
+    ESPOCRM_FORMER_ADMIN_USERNAME: "{{ ESPOCRM_FORMER_ADMIN_USERNAME }}"
   register: espocrm_admin_carry
   changed_when: espocrm_admin_carry.stdout is search('\[CHANGED\]')
   delegate_to: "{{ ESPOCRM_HOST_NODE }}"

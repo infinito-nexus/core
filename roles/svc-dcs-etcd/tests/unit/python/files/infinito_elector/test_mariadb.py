@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import os
 import tempfile
+import time
 import unittest
 
-from infinito_elector_src.mariadb import GtidPosition, MariaDBRole
+from infinito_elector_src.mariadb import BOOTSTRAP_SECONDS, GtidPosition, MariaDBRole
 from infinito_elector_src.roles import (
     ReseedRequired,
     RestartRequired,
@@ -92,6 +94,14 @@ class TestGtidChoice(unittest.TestCase):
             role, _ = _role({"local": {}})
             role._bootstrap_marker = marker.name
             self.assertEqual(role.quorum(), 1)
+
+    def test_a_bootstrap_marker_that_a_broken_off_deploy_left_runs_out(self) -> None:
+        with tempfile.NamedTemporaryFile() as marker:
+            placed = time.time() - BOOTSTRAP_SECONDS - 1
+            os.utime(marker.name, (placed, placed))
+            role, _ = _role({"local": {}})
+            role._bootstrap_marker = marker.name
+            self.assertEqual(role.quorum(), 2)
 
     def test_a_newly_silent_peer_blocks_promotion_until_the_grace_ends_in_five(
         self,

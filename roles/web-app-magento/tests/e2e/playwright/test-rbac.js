@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLoginForm, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -42,5 +43,5 @@ test("rbac: biber without the administrator group is refused at the admin backen
     timeout: resolveTimeout(60_000),
   });
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });

@@ -1,17 +1,24 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
+from infinito_elector_src.lock import LockError
 from infinito_elector_src.mariadb_seed import (
+    ASK_AGAIN_EXIT_CODE,
+    EVERY_PEER_EMPTY_EXIT_CODE,
     Donor,
     backup_argv,
     request_seed,
     seed_position,
     token,
     verify,
+    withdraw_note,
+    without_donor,
 )
 
 SECRET = b"seed-secret"
@@ -207,6 +214,126 @@ class TestRequest(unittest.TestCase):
                 post=lambda *_: 202,
             )
         )
+
+
+PEERS = ("m1", "m2", "m3")
+
+
+class FakeStore:
+    """The "I am empty" keys of every host.
+
+    Args:
+        revision: the revision of the store now.
+        written: host id to the revision that wrote its key.
+    """
+
+    def __init__(self, revision: int, **written: int) -> None:
+        self.revision = revision
+        self.written = written
+        self.down = False
+
+
+class FakeNote:
+    def __init__(self, store: FakeStore, host: str) -> None:
+        self.store = store
+        self.host = host
+
+    def publish(self) -> None:
+        self._up().revision += 1
+        self.store.written[self.host] = self.store.revision
+
+    def withdraw(self) -> None:
+        self._up().written.pop(self.host, None)
+
+    def revisions(self) -> tuple[int, int]:
+        return self._up().revision, self.store.written.get(self.host, 0)
+
+    def _up(self) -> FakeStore:
+        if self.store.down:
+            raise LockError("down")
+        return self.store
+
+
+class TestWithoutDonor(unittest.TestCase):
+    def settle(self, store, **changed):
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = without_donor(
+                note=lambda host: FakeNote(store, host),
+                **{"host_id": "m1", "peers": PEERS, "founder": True, **changed},
+            )
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_an_empty_instance_says_so_and_asks_again(self) -> None:
+        store = FakeStore(10)
+        self.assertEqual(
+            self.settle(store, founder=False, host_id="m2"),
+            (ASK_AGAIN_EXIT_CODE, "", ""),
+        )
+        self.assertEqual(store.written, {"m2": 11})
+
+    def test_only_the_founder_may_create_when_all_are_empty(self) -> None:
+        store = FakeStore(10, m2=9, m3=10)
+        self.assertEqual(
+            self.settle(store, asked_at=8), (EVERY_PEER_EMPTY_EXIT_CODE, "", "")
+        )
+        self.assertEqual(self.settle(store, founder=False)[0], ASK_AGAIN_EXIT_CODE)
+
+    def test_the_founder_names_every_silent_peer(self) -> None:
+        code, _, log = self.settle(FakeStore(10, m2=9), asked_at=8)
+        self.assertEqual(code, ASK_AGAIN_EXIT_CODE)
+        self.assertIn("waiting for m3:", log)
+        self.assertIn("waiting for m2, m3:", self.settle(FakeStore(10))[2])
+
+    def test_a_word_from_before_the_question_does_not_count(self) -> None:
+        store = FakeStore(10, m2=8, m3=9)
+        self.assertEqual(self.settle(store)[:2], (ASK_AGAIN_EXIT_CODE, "10\n"))
+        self.assertIn("waiting for m2:", self.settle(store, asked_at=8)[2])
+
+    def test_a_waiting_founder_keeps_its_question(self) -> None:
+        self.assertEqual(
+            self.settle(FakeStore(10), asked_at=8)[:2], (ASK_AGAIN_EXIT_CODE, "8\n")
+        )
+
+    def test_a_rebuilt_store_gets_a_new_question(self) -> None:
+        store = FakeStore(3, m2=2, m3=3)
+        self.assertEqual(
+            self.settle(store, asked_at=900)[:2], (ASK_AGAIN_EXIT_CODE, "3\n")
+        )
+
+    def test_an_unreachable_store_creates_nothing_and_drops_the_question(self) -> None:
+        store = FakeStore(10, m2=9, m3=10)
+        store.down = True
+        code, question, log = self.settle(store, asked_at=8)
+        self.assertEqual((code, question), (ASK_AGAIN_EXIT_CODE, ""))
+        self.assertIn("waiting for etcd", log)
+
+    def test_a_single_instance_needs_no_store(self) -> None:
+        store = FakeStore(10)
+        store.down = True
+        self.assertEqual(
+            self.settle(store, peers=("m1",))[0], EVERY_PEER_EMPTY_EXIT_CODE
+        )
+
+
+class TestWithdrawNote(unittest.TestCase):
+    def withdraw(self, store) -> tuple[int, str]:
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = withdraw_note(lambda host: FakeNote(store, host), "m2")
+        return code, stderr.getvalue()
+
+    def test_only_the_own_word_is_taken_back(self) -> None:
+        store = FakeStore(10, m2=9, m3=10)
+        self.assertEqual(self.withdraw(store), (0, ""))
+        self.assertEqual(store.written, {"m3": 10})
+
+    def test_a_refusal_is_reported(self) -> None:
+        store = FakeStore(10, m2=9)
+        store.down = True
+        code, log = self.withdraw(store)
+        self.assertEqual(code, 1)
+        self.assertIn("may stand", log)
 
 
 class TestSeedPosition(unittest.TestCase):

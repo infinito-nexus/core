@@ -6,6 +6,12 @@
   changed_when: false
   when: preflight_container_cli.stat.exists
 
+- name: "🧹 Make room before a round's second deploy"
+  ansible.builtin.include_tasks: room.yml
+  when:
+    - DEPLOY_IS_UPDATE | bool
+    - preflight_container_cli.stat.exists
+
 - name: "🔍 Measure the usage of / and of the docker root directory"
   ansible.builtin.command:
     argv: "{{ ['df', '-P', '-k', '--'] + preflight_disk_paths }}"

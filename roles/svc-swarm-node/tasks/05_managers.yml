@@ -2,7 +2,7 @@
 - name: "🔍 Read the swarm role of every listed manager"
   ansible.builtin.command: >-
     docker node inspect --format '{{ "{{" }}.Spec.Role{{ "}}" }}'
-    {{ hostvars[item].ansible_facts.hostname | default(item) }}
+    {{ hostvars[item].ansible_facts.nodename | default(item) }}
   loop: "{{ groups['svc-swarm-manager'] }}"
   register: svc_swarm_manager_roles
   changed_when: false
@@ -10,7 +10,7 @@
 - name: "⬆️ Promote listed managers that joined as workers"
   ansible.builtin.command: >-
     docker node promote
-    {{ hostvars[item.item].ansible_facts.hostname | default(item.item) }}
+    {{ hostvars[item.item].ansible_facts.nodename | default(item.item) }}
   loop: "{{ svc_swarm_manager_roles.results }}"
   loop_control:
     label: "{{ item.item }}"

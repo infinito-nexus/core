@@ -11,6 +11,7 @@ from ansible.plugins.filter.core import FilterModule as CoreFilters
 from tests.utils.openbao_stub import OpenBaoStub
 from utils import openbao_client
 from utils.cache import ROLES_DIR
+from utils.cache.users import openbao as openbao_users
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.services.database import has_single_database_service
 from utils.roles.mapping import (
@@ -178,7 +179,7 @@ class TestFixtureReferences(unittest.TestCase):
         self.assertEqual(
             [
                 ".".join(parts)
-                for parts, _ in openbao_client.user_references(built["users"])
+                for parts, _ in openbao_users.user_references(built["users"])
             ],
             ["users.platform_administrator.password"],
         )
@@ -197,7 +198,7 @@ class TestFixtureReferences(unittest.TestCase):
         client = openbao_client.OpenBaoClient(self.stub.addr, self.stub.cafile, TOKEN)
         built = self.references()
         leaves = [
-            *(ref for _, ref in openbao_client.user_references(built["users"])),
+            *(ref for _, ref in openbao_users.user_references(built["users"])),
             *(
                 ref
                 for config in built["applications"].values()

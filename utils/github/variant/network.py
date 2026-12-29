@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.github.variant.pools import rotate
 from utils.networks.reachability import (
     CLEARNET,
     MULTI,
@@ -228,6 +229,47 @@ def combinations(
         for mode in offered
         for state in network_states(mode, states=states, network_input=network_input)
     ]
+
+
+def offering(
+    offered: Sequence[str],
+    pin: str | None,
+    *,
+    states: Sequence[str],
+    network_input: str,
+) -> tuple[str, ...]:
+    """The modes the rotation may still draw from: the ones that can take the
+    pinned network mode, or any network mode the run's input leaves open.
+    Pinning ``tor``, or running the whole sweep on ``tor``, must not rotate a
+    row that also offers host onto host, where no onion exists."""
+    kept = []
+    for mode in offered:
+        allowed = network_states(mode, states=states, network_input=network_input)
+        if (pin in allowed) if pin is not None else allowed:
+            kept.append(mode)
+    return tuple(kept)
+
+
+def rotated_network(
+    mode: str,
+    *,
+    states: Sequence[str],
+    network_input: str,
+    position: int,
+    sweep: int,
+    pin: str | None = None,
+) -> list[str]:
+    """The single network mode a regular row takes this sweep, or nothing when
+    the run's network input rules the row out. A pinned mode replaces the
+    rotation -- it was proven possible by :func:`utils.github.variant.pins.check_pins`
+    before we get here. The rotation turns on ``sweep // 2`` so it does not flip
+    in lockstep with the deploy mode."""
+    allowed = network_states(mode, states=states, network_input=network_input)
+    if pin is not None:
+        return [pin]
+    if len(allowed) < 2:
+        return allowed
+    return [rotate(allowed, position, sweep // 2)]
 
 
 def _compose_only(app: str) -> bool:

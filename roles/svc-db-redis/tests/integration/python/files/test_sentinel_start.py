@@ -87,11 +87,50 @@ class SentinelStartTests(unittest.TestCase):
         ):
             self.assertIn(expected, lines)
 
-    def test_fresh_sentinel_follows_the_master_its_peers_report(self):
-        (self.base / "answers" / "redis-sentinel-b").write_text(
-            "redis-c\n6379\n", encoding="utf-8"
+    def _peer_says(self, peer, master, epoch=0):
+        """Args:
+        peer: the other Sentinel that answers.
+        master: the instance it names.
+        epoch: the number of the failover that made it the master.
+        """
+        answers = self.base / "answers"
+        (answers / peer).write_text(f"{master}\n6379\n", encoding="utf-8")
+        (answers / f"{peer}.MASTER").write_text(
+            f"name\nredis\nip\n{master}\nport\n6379\nconfig-epoch\n{epoch}\n",
+            encoding="utf-8",
         )
-        self.assertIn("sentinel monitor redis redis-c 6379 2", self._run())
+
+    def _remember(self, master, epoch):
+        self.conf.write_text(
+            f"sentinel monitor redis {master} 6379 2\n"
+            f"sentinel config-epoch redis {epoch}\n",
+            encoding="utf-8",
+        )
+
+    def test_fresh_sentinel_follows_the_master_its_peers_report(self):
+        self._peer_says("redis-sentinel-b", "redis-c", epoch=3)
+        lines = self._run()
+        self.assertIn("sentinel monitor redis redis-c 6379 2", lines)
+        self.assertIn("sentinel config-epoch redis 3", lines)
+
+    def test_a_peer_that_missed_the_last_failover_does_not_decide(self):
+        self._remember("redis-c", 2)
+        for peer in ("redis-sentinel-b", "redis-sentinel-c"):
+            self._peer_says(peer, "redis-a", epoch=1)
+        lines = self._run()
+        self.assertIn("sentinel monitor redis redis-c 6379 2", lines)
+        self.assertIn("sentinel config-epoch redis 2", lines)
+
+    def test_the_peer_that_saw_the_last_failover_decides(self):
+        self._remember("redis-a", 1)
+        self._peer_says("redis-sentinel-b", "redis-a", epoch=1)
+        self._peer_says("redis-sentinel-c", "redis-c", epoch=2)
+        lines = self._run()
+        self.assertIn("sentinel monitor redis redis-c 6379 2", lines)
+        self.assertEqual(
+            [line for line in lines if line.startswith("sentinel config-epoch")],
+            ["sentinel config-epoch redis 2"],
+        )
 
     def test_rewritten_state_survives_and_owned_lines_are_refreshed(self):
         self.conf.write_text(
@@ -119,18 +158,14 @@ class SentinelStartTests(unittest.TestCase):
             "sentinel monitor redis redis-a 6379 2\n", encoding="utf-8"
         )
         for peer in ("redis-sentinel-b", "redis-sentinel-c"):
-            (self.base / "answers" / peer).write_text(
-                "redis-b\n6379\n", encoding="utf-8"
-            )
+            self._peer_says(peer, "redis-b")
         self.assertIn("sentinel monitor redis redis-b 6379 2", self._run())
 
     def test_peers_naming_an_unknown_instance_cast_no_vote(self):
         self.conf.write_text(
             "sentinel monitor redis redis-a 6379 2\n", encoding="utf-8"
         )
-        (self.base / "answers" / "redis-sentinel-b").write_text(
-            "redis-gone\n6379\n", encoding="utf-8"
-        )
+        self._peer_says("redis-sentinel-b", "redis-gone", epoch=9)
         self.assertIn("sentinel monitor redis redis-a 6379 2", self._run())
 
 

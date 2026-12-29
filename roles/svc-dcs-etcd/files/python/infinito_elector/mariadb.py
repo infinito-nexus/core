@@ -33,6 +33,7 @@ class GtidPosition:
 
 
 BOOTSTRAP_MARKER = "/var/lib/mysql/.infinito-ha-bootstrap"
+BOOTSTRAP_SECONDS = 600
 RECOVERED_MARKER = "/var/lib/mysql/.infinito-ha-recovered"
 DIVERGED_ERRNO = "1236"
 ACK_HOLDERS = 2
@@ -61,7 +62,8 @@ class MariaDBRole(Role):
         relay_wait_seconds: how long one promotion attempt waits for the
             relay log; kept under the runner's 5 s timeout and the renew
             deadline, a lagging relay log is retried on the next tick.
-        bootstrap_marker: file whose presence lets this instance promote alone.
+        bootstrap_marker: file that lets this instance promote alone for
+            ``BOOTSTRAP_SECONDS`` after it was touched.
         recovered_marker: file a former writer leaves before its forced
             restart, so the restarted instance follows instead of restarting again.
         silence_grace_seconds: how long a peer must stay unanswering before a
@@ -164,17 +166,25 @@ class MariaDBRole(Role):
         received = self._slave_status(host).get("Gtid_IO_Pos", "")
         return max(applied, GtidPosition.parse(received)) if received else applied
 
-    def quorum(self) -> int:
-        """A majority of all instances, or one while the bootstrap marker exists.
+    def _bootstrapping(self) -> bool:
+        try:
+            touched = Path(self._bootstrap_marker).stat().st_mtime
+        except FileNotFoundError:
+            return False
+        return time.time() - touched < BOOTSTRAP_SECONDS
 
-        The deploy places the marker on the first writer before any other
-        instance holds data and removes it once every instance is seeded.
+    def quorum(self) -> int:
+        """A majority of all instances, or one while the bootstrap marker is fresh.
+
+        The deploy places the marker on a full instance that has no majority
+        beside it and removes it once the others are seeded. A deploy that
+        broke off never removes it, so it also runs out by itself.
 
         An acknowledged write sits on the writer and one replica. A majority
         of three always holds one of them, so a silent peer delays a promotion
         only in larger groups, where a majority can miss both.
         """
-        if Path(self._bootstrap_marker).exists():
+        if self._bootstrapping():
             return 1
         majority = super().quorum()
         if len(self.peers) + 1 - majority >= ACK_HOLDERS and any(

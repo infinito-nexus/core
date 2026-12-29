@@ -17,7 +17,7 @@ from tests.utils.ci.job_names import deploy_job_name
 from tests.utils.ci.run_name import render
 from tests.utils.ci.trigger import run_trigger
 
-from ._trigger_fakes import _AXES, _RUN_URL, _green, _job, _row, _Stubbed
+from ._trigger_fakes import _AXES, _RUN_URL, _STILL, _green, _job, _row, _Stubbed
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -64,9 +64,9 @@ class TestSeveralRuns(_Stubbed):
         self.assertEqual(trial.rc, 0)
         self.assertEqual(
             trial.dispatched[0]["priority"],
-            f"web-app-x#0,1@swarm+clearnet{_AXES}&direct"
-            f" web-app-y#0,1@compose+clearnet{_AXES}"
-            f" web-app-z#0,1@compose+clearnet{_AXES}",
+            f"web-app-x#0,1@swarm+clearnet{_AXES}&direct{_STILL}"
+            f" web-app-y#0,1@compose+clearnet{_AXES}{_STILL}"
+            f" web-app-z#0,1@compose+clearnet{_AXES}{_STILL}",
         )
 
     def test_the_ledger_chain_stands_in_for_the_hand_listed_runs(self) -> None:

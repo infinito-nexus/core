@@ -23,6 +23,8 @@ RUN rm -rf /var/lib/apt/lists/* \
 COPY infinito_elector {{ [DB_ELECTOR_DIR, 'infinito_elector'] | path_join }}
 ENV PYTHONPATH={{ DB_ELECTOR_DIR }}
 COPY render_cn_config.py /render_cn_config.py
+COPY may_found.sh /may_found.sh
+RUN chmod +x /may_found.sh
 
 {% endif %}
 COPY entrypoint.sh /entrypoint.sh

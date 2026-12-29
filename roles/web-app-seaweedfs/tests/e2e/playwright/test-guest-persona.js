@@ -1,5 +1,6 @@
 const { test } = require("@playwright/test");
 const { gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 exports.register = function (shared) {
@@ -17,7 +18,7 @@ exports.register = function (shared) {
   test("guest: redirected to auth, never reaches Filer or Master", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
     await assertRedirectedToAuth(page, env.filerUrl);
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await assertRedirectedToAuth(page, env.masterUrl);
   });
 };

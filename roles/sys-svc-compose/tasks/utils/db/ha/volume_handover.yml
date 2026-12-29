@@ -1,0 +1,43 @@
+---
+# Param: application_id  - HA-capable engine role (its meta declares ha.capable)
+# Param: DB_HA_MIGRATING - application_id -> true while a standalone service still owns the engine's name
+- name: "🛑 db_ha_handover | stop the old form of '{{ application_id }}'"
+  when: IS_SWARM_MODE | bool
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+  vars:
+    _handover_word: "{{ application_id | entity_name }}"
+    _handover_leaving: >-
+      {{ [_handover_word ~ '_' ~ _handover_word] if (DB_HA_MIGRATING.get(application_id, false) | bool)
+         else (_handover_live.stdout_lines | swarm_departed_instances(application_id, _handover_word, [_handover_word])
+               if lookup('db_instances', application_id).form == 'standalone' else []) }}
+  block:
+    - name: "🔍 db_ha_handover | list the services of the swarm"
+      ansible.builtin.command:
+        argv:
+          - container
+          - service
+          - ls
+          - --format
+          - "{{ '{{.Name}}' }}"
+      register: _handover_live
+      changed_when: false
+
+    - name: "🛑 db_ha_handover | free the volume the new form opens"
+      when: _handover_leaving | length > 0
+      block:
+        - name: "🛑 db_ha_handover | stop {{ _handover_leaving | join(', ') }}"
+          ansible.builtin.command:
+            argv: "{{ ['container', 'service', 'scale', '--detach=false'] + (_handover_leaving | product(['=0']) | map('join') | list) }}"
+          changed_when: true
+
+        - name: "⏳ db_ha_handover | wait until no process of the old form is left"
+          ansible.builtin.command:
+            argv: "{{ ['container', 'service', 'ps', '--format', '{{.CurrentState}}'] + _handover_leaving }}"
+          register: _handover_tasks
+          changed_when: false
+          retries: 90
+          delay: 2
+          until:
+            - _handover_tasks.rc == 0
+            - _handover_tasks.stdout_lines | reject('match', '(Complete|Failed|Orphaned|Rejected|Remove|Shutdown)( |$)') | list | length == 0

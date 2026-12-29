@@ -2,6 +2,8 @@ import functools
 import os
 from pathlib import Path
 
+from utils.roles.deploy import role_is_swarm_only
+
 _APPLICATION_MARKER_FILES = (
     "services.yml",
     "server.yml",
@@ -20,7 +22,8 @@ def _discover_sorted_application_ids(roles_dir_abs: str) -> tuple[str, ...]:
     ``_discover_sorted_application_ids.cache_clear()``).
 
     An "application role" is identified by the presence of at least one
-    project-owned ``meta/<topic>.yml`` marker file.
+    project-owned ``meta/<topic>.yml`` marker file. Roles that never run on a
+    single server come last, so they move no number of such a server.
     """
     discovered: list[str] = []
     with os.scandir(roles_dir_abs) as entries:
@@ -32,20 +35,23 @@ def _discover_sorted_application_ids(roles_dir_abs: str) -> tuple[str, ...]:
                 if (meta_dir / marker).is_file():
                     discovered.append(entry.name)
                     break
-    return tuple(sorted(discovered))
+    roles_dir = Path(roles_dir_abs)
+    return tuple(
+        sorted(discovered, key=lambda name: (role_is_swarm_only(name, roles_dir), name))
+    )
 
 
 def compute_application_gid(application_id, roles_dir="roles", base_gid=10000):
     """Pure-Python GID resolver — no ansible dependency.
 
     Sorts every `<roles_dir>/<role>/meta/services.yml`-bearing role
-    alphabetically by `<role>` and returns ``base_gid + index`` for the
-    requested ``application_id``. Extracted so callers that only need
-    the GID computation (e.g. ``utils.cache.applications._build_variants`` on
-    the GitHub Actions runner host, where the runner Python ships
-    without ``ansible``) can import THIS function instead of the
-    ``LookupModule`` class — that one transitively pulls
-    ``ansible.plugins.lookup.LookupBase`` and raises
+    alphabetically by `<role>`, the swarm-only ones last, and returns
+    ``base_gid + index`` for the requested ``application_id``. Extracted so
+    callers that only need the GID computation (e.g.
+    ``utils.cache.applications._build_variants`` on the GitHub Actions runner
+    host, where the runner Python ships without ``ansible``) can import THIS
+    function instead of the ``LookupModule`` class — that one transitively
+    pulls ``ansible.plugins.lookup.LookupBase`` and raises
     ``ModuleNotFoundError`` on ansible-less hosts.
 
     An "application role" carries at least one project-owned

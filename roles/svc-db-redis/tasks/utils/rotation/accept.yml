@@ -1,0 +1,22 @@
+---
+- name: "🔑 Redis | Accept the declared passwords beside the current ones"
+  ansible.builtin.shell: |
+    set -eu
+    if ! container inspect --type container {{ lookup('container_address', application_id, entity_name, instance=item) }} >/dev/null 2>&1; then echo absent; exit 0; fi
+    container exec -i {{ lookup('container_address', application_id, entity_name, instance=item) }} sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli -p "$REDIS_HA_PORT"'
+  args:
+    stdin: |
+      ACL SETUSER default #{{ REDIS_PASSWORD | hash('sha256') }}
+      ACL SETUSER {{ REDIS_SENTINEL_USER }} #{{ REDIS_SENTINEL_PASSWORD | hash('sha256') }}
+      ACL SETUSER {{ REDIS_HAPROXY_CHECK_USER }} #{{ REDIS_HAPROXY_CHECK_PASSWORD | hash('sha256') }}
+      ACL SETUSER {{ REDIS_REPLICA_USER }} #{{ REDIS_REPLICA_PASSWORD | hash('sha256') }}
+  register: redis_rotation_accepted
+  delegate_to: "{{ item.host }}"
+  loop: "{{ REDIS_HA.instances }}"
+  loop_control:
+    label: "{{ item.service }}"
+  changed_when: false
+  failed_when: >-
+    redis_rotation_accepted.stdout_lines not in [['absent'], ['OK', 'OK', 'OK', 'OK']]
+    and redis_rotation_accepted.stderr is not search('Could not connect to Redis|WRONGPASS')
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"

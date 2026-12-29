@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - SEMAPHORE_WORKSPACES_ENABLED | bool
-      - WORKSPACE is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
+      - WORKSPACE is match('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\Z')
       - WORKSPACE_ACTION == 'destroy'
     fail_msg: >-
       web-app-semaphore: the stop of the workspace tasks needs services.semaphore.workspaces, a

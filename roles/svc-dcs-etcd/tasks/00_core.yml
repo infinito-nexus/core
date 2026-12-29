@@ -1,14 +1,14 @@
 ---
 - include_tasks: utils/once/flag.yml
 
-- name: "🔐 ETCD | Mint TLS material and password files on the stack host"
+- name: "🔐 ETCD | Mint TLS material and read the root password on the stack host"
   delegate_to: "{{ STACK_HOST }}"
   run_once: true
   block:
     - name: "🔐 ETCD | TLS from the coordination-store CA"
       ansible.builtin.include_tasks: 01_tls.yml
 
-    - name: "🔑 ETCD | Password files delivered as swarm secrets"
+    - name: "🔑 ETCD | Root password of the running cluster"
       ansible.builtin.include_tasks: 02_secrets.yml
 
 - name: "➕ ETCD | Register replacement members of a running cluster"
@@ -30,3 +30,14 @@
     file: 03_auth.yml
     apply:
       run_once: true
+
+- name: "🔑 ETCD | Write the root password file a later rotation authenticates with"
+  ansible.builtin.copy:
+    content: "{{ ETCD_ROOT_PASSWORD }}"
+    dest: "{{ [ETCD_SECRETS_DIR, 'root'] | path_join }}"
+    owner: root
+    group: root
+    mode: "0400"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true

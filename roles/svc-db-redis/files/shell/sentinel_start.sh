@@ -31,27 +31,42 @@ touch "$conf"
 instances=" ${SENTINEL_INSTANCES:?} "
 sentinels=" $SENTINEL_SELF ${SENTINEL_PEERS?} "
 
-peer_master() {
-  for peer in ${SENTINEL_PEERS?}; do
-    timeout 3 redis-cli -h "$peer" -p "$port" --raw \
-      SENTINEL get-master-addr-by-name "$name" 2>/dev/null |
-      head -1 | awk -F. '!/^[0-9.]+$/ && !/:/ { print $1 }'
-  done | grep -E '^[A-Za-z0-9_-]+$' | sort | uniq -c | sort -rn | awk -v instances="$instances" '
-    index(instances, " " $2 " ") { print $2; exit }'
+ask() {
+  timeout 3 redis-cli -h "$1" -p "$port" --raw SENTINEL "$2" "$name" 2>/dev/null
 }
 
-saved=$(awk -v n="$name" '$1 == "sentinel" && $2 == "monitor" && $3 == n { print $4 }' "$conf" | tail -1)
+# Returns: per peer that answers the number of the last failover it knows and the master it names
+peer_answers() {
+  for peer in ${SENTINEL_PEERS?}; do
+    epoch=$(ask "$peer" MASTER | awk 'field == "config-epoch" { print $1 } { field = $1 }')
+    [ -n "$epoch" ] || continue
+    ask "$peer" get-master-addr-by-name | awk -F. -v epoch="$epoch" -v instances="$instances" '
+      NR == 1 && $1 ~ /^[A-Za-z0-9_-]+$/ && index(instances, " " $1 " ") { print epoch, $1 }'
+  done
+}
+
+remembered() {
+  awk -v key="$1" -v n="$name" '$1 == "sentinel" && $2 == key && $3 == n { print $4 }' "$conf" | tail -1
+}
+
+saved=$(remembered monitor)
+saved_epoch=$(remembered config-epoch)
 case "$instances" in *" $saved "*) ;; *) saved="" ;; esac
-master=$(peer_master)
-if [ -z "$master" ] && [ -n "$saved" ]; then
+answers=$(peer_answers)
+if [ -z "$answers" ] && [ -n "$saved" ]; then
   deadline=$(($(date +%s) + ${SENTINEL_PEER_WAIT_S:?}))
-  while [ -z "$master" ] && [ "$(date +%s)" -lt "$deadline" ]; do
+  while [ -z "$answers" ] && [ "$(date +%s)" -lt "$deadline" ]; do
     sleep 2
-    master=$(peer_master)
+    answers=$(peer_answers)
   done
 fi
-[ -n "$master" ] || master="$saved"
-[ -n "$master" ] || master="$SENTINEL_BOOTSTRAP"
+newest=$(echo "${answers:-0 $SENTINEL_BOOTSTRAP}" | sort | uniq -c | sort -k2,2nr -k1,1nr | awk 'NR == 1 { print $2, $3 }')
+epoch="${newest% *}"
+master="${newest#* }"
+if [ -n "$saved" ] && { [ -z "$answers" ] || [ "${saved_epoch:-0}" -gt "$epoch" ]; }; then
+  epoch="${saved_epoch:-0}"
+  master="$saved"
+fi
 
 {
   printf 'port %s\n' "$port"
@@ -61,6 +76,7 @@ fi
   printf 'sentinel announce-hostnames yes\n'
   printf 'sentinel announce-ip %s\n' "$SENTINEL_SELF"
   printf 'sentinel monitor %s %s %s %s\n' "$name" "$master" "$redis_port" "${SENTINEL_QUORUM:?}"
+  printf 'sentinel config-epoch %s %s\n' "$name" "$epoch"
   printf 'sentinel auth-user %s %s\n' "$name" "$SENTINEL_AUTH_USER"
   printf 'sentinel auth-pass %s %s\n' "$name" "$password"
   printf 'sentinel down-after-milliseconds %s %s\n' "$name" "${SENTINEL_DOWN_AFTER_MS:?}"
@@ -68,7 +84,7 @@ fi
   printf 'sentinel parallel-syncs %s %s\n' "$name" "${SENTINEL_PARALLEL_SYNCS:?}"
   awk -v instances="$instances" -v sentinels="$sentinels" '
     $1 != "sentinel" { next }
-    $2 ~ /^(myid|current-epoch|config-epoch|leader-epoch)$/ { print; next }
+    $2 ~ /^(myid|current-epoch|leader-epoch)$/ { print; next }
     { split($4, host, ".") }
     $2 == "known-replica" && index(instances, " " host[1] " ") { print; next }
     $2 == "known-sentinel" && index(sentinels, " " host[1] " ") { print }

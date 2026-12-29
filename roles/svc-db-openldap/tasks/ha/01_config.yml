@@ -33,3 +33,4 @@
 
 - name: "🛡️ Guard the standalone-to-HA migration"
   ansible.builtin.include_tasks: ha/02_migration_guard.yml
+  when: DB_HA_MIGRATING[application_id] | bool

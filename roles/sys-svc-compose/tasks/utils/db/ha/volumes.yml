@@ -1,0 +1,47 @@
+---
+# Returns: DB_HA_VOLUMES_WITH_DATA - inventory host -> what files/shell/volumes_with_data.sh says about its database volumes; a host that did not answer is missing
+- name: "🔍 db_ha_volumes | ask every database host which volumes hold data"
+  ansible.builtin.script:
+    cmd: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/volumes_with_data.sh') }} {{ item.volumes | map('quote') | join(' ') }}"
+    executable: /bin/sh
+  register: _db_ha_volumes
+  changed_when: false
+  failed_when: false
+  ignore_unreachable: true
+  ignore_errors: true
+  delegate_to: "{{ item.host }}"
+  run_once: true
+  loop: "{{ lookup('db_instances', data_volume_candidates=true) }}"
+  loop_control:
+    label: "{{ item.host }}"
+
+- name: "🔧 db_ha_volumes | keep the answer of every host that gave one"
+  ansible.builtin.set_fact:
+    DB_HA_VOLUMES_WITH_DATA: >-
+      {{ dict(_answers | map(attribute='item.host') | zip(_answers | map(attribute='stdout_lines'))) }}
+  vars:
+    _answers: "{{ _db_ha_volumes.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list }}"
+  run_once: true
+
+- name: "🛡️ db_ha_volumes | stop when the volumes leave open which data counts"
+  ansible.builtin.assert:
+    that: _conflicts | length == 0
+    fail_msg: >-
+      {{ item }}: {{ _conflicts | join('; ') }}.
+      Nothing was changed. Keep the volume with the right data, move the other one out of the way on its host and deploy again.
+    quiet: true
+  vars:
+    _conflicts: "{{ lookup('db_instances', item, data_conflicts=true) }}"
+  when: item != lookup('db_instances', coordination_store=true) or lookup('db_instances', coordination_store_needed=true)
+  run_once: true
+  loop: "{{ lookup('db_instances', ha_engines=true) }}"
+
+- name: "🛡️ db_ha_volumes | keep a majority of the healthy copies"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/replaced_hosts.yml') }}"
+    apply:
+      run_once: true
+  loop: "{{ lookup('db_instances', ha_engines=true) }}"
+  loop_control:
+    loop_var: replaced_engine
+  when: groups[replaced_engine] | default([]) | length > 0 and lookup('db_instances', replaced_engine).ha.backup is not none

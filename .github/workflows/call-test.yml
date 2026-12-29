@@ -69,6 +69,13 @@ jobs:
         shell: bash
         run: bash scripts/install/interpreters.sh
 
+      - name: 🧰 Install the Redis server the integration suite starts
+        if: ${{ matrix.suite == 'integration' }}
+        shell: bash
+        run: |
+          ./scripts/install/apt.sh redis-server
+          redis-server --version
+
       - name: ▶️ Run the suite's share of make test
         timeout-minutes: 38
         shell: bash

@@ -19,6 +19,7 @@ This role runs a collected list of systemd services at the end of a play.
 - Consumes `system_service_run_list` (created by `sys-service` when `system_service_force_flush_final=true`).
 - Enables and starts/restarts each service.
 - Awaits each unit of `system_service_run_detached_list` it started later instead: such a unit is a `Type=exec` unit, whose start returns once its `ExecStartPre` steps passed and its main process runs, so the CLI tests run while it runs. `tasks/03_await.yml`, which the destructor includes after the CLI tests and before the timers unlock, also when a step before it failed, waits until every such unit ended, shows the diagnostics of each that did not end with `Result=success`, and fails the deploy with their names.
+- Leaves the units of `system_service_run_detached_list` out when `DEPLOY_RUNS_DETACHED_SERVICES` is false: another job of the same test row makes the same deploy, runs them and awaits them.
 - Shows diagnostics (`systemctl status`, `journalctl -xeu`) on failure.
 
 ## Variables

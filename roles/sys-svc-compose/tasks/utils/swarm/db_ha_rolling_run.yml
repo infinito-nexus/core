@@ -79,11 +79,11 @@
     primary_output_prefix: DB_HA_ROLL
   when: _roll_primary_answers | bool
 
-- name: "🔧 db_ha_rolling | order: sidecars, replicas, then the old primary"
-  ansible.builtin.set_fact:
-    _roll_primary: "{{ DB_HA_ROLL_PRIMARY_INSTANCE if (_roll_has_primary | bool) else '' }}"
-    _roll_first: "{{ _roll_changed | reject('equalto', DB_HA_ROLL_PRIMARY_INSTANCE) | list }}"
-  run_once: true
+- name: "🔧 db_ha_rolling | order the members of '{{ application_id }}'"
+  ansible.builtin.include_tasks:
+    file: db_ha_rolling_order.yml
+    apply:
+      run_once: true
 
 - name: "💾 db_ha_rolling | back up before restarting members of '{{ application_id }}'"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/pre_change_backup.yml') }}"

@@ -106,6 +106,10 @@ The PR-scope short-circuits in [scope.sh](../../../../scripts/meta/resolve/pr/sc
 
 The reverse closure is implemented in [affected resolver](../../../../cli/meta/roles/applications/resolution/affected/__main__.py) and invoked from [affected_roles.sh](../../../../scripts/meta/resolve/diff/affected_roles.sh). The workflow glue lives in [effective_whitelist.sh](../../../../scripts/github/resolve/effective_whitelist.sh).
 
+#### Migration rows 🪜
+
+The deploy matrix carries a `migration` axis next to mode, network and mesh; every row shows 🪜 for an upgrade or 🆕 for a fresh install. A row whose role has a baseline release, as [cli.meta.ci.baseline](../../../../cli/meta/ci/baseline.py) resolves it from the release tags and the role's `meta/services.yml`, may deploy that release first with its own tooling and then upgrade the same stack from the tree under test. A release tag is a baseline candidate only from `BASELINE_FLOOR` (`v16.2.0`) on, when its own tooling deploys the row's mode, its own CI deployed on the row's architecture and it declares the row's variant; its images must still be pullable, or pass 1 fails naming the tag. On host and compose rows both passes share one compose project and the baseline teardown keeps its volumes, so `/var/lib/infinito` and `/etc/letsencrypt` survive with the Docker root, while of the inventory pass 1 generated only the credentials carry over ([carry](../../../../cli/meta/ci/carry/__main__.py)) and init rebuilds every other key. This proves the automatic major upgrades before they reach an operator, in host, compose and swarm mode alike. The `migration` input of [call-test-deploy.yml](../../../../.github/workflows/call-test-deploy.yml), [call-orchestrator.yml](../../../../.github/workflows/call-orchestrator.yml) and [entry-manual-steer.yml](../../../../.github/workflows/entry-manual-steer.yml) is `auto` (rotated, never random), `enabled`, `latest` (from the newest release, as a server that follows the releases) or `disabled`; the workflow [README](../../../../.github/workflows/README.md) documents the baseline rule, the rotation and the token syntax.
+
 #### Subset label 🧩
 
 Add a `## Roles` section with a fenced `roles:` YAML list to the PR body and apply the `🧩 Subset` label:
@@ -134,7 +138,7 @@ The `🧩 Subset` label must exist in the repository's label set and is applied 
 
 #### Marathon label 🏃
 
-By default a PR run stops at its first failure: a failed deploy row cancels the rest of its batch (matrix `fail-fast`), and the `1️⃣ Gate` stops every later batch. Apply the `🏃 Marathon` label to see every failure of a PR in one run instead: [entry-pr-change-orchestrate.yml](../../../../.github/workflows/entry-pr-change-orchestrate.yml) then calls the orchestrator with `chunk_gate: false`, so every row of every batch deploys to its end. Lint, code tests and the CI image build still gate the deploys. Adding the label starts a fresh run; removing it changes nothing until the next push.
+By default a PR run stops at its first failure: a failed deploy row cancels the rest of its batch (matrix `fail-fast`), and the `1️⃣ Gate` stops every later batch. Apply the `🏃 Marathon` label to see every failure of a PR in one run instead: [entry-pr-change-orchestrate.yml](../../../../.github/workflows/entry-pr-change-orchestrate.yml) then calls the orchestrator with `chunk_gate: false`, so every row of every batch deploys to its end. The batches then start together, and a row that finds no free runner waits for one, as long as the last row still starts inside the 24 hours of the queue. That makes a full run hours shorter; see [when chunks run side by side](../../../../.github/workflows/README.md#when-chunks-run-side-by-side). The changed roles get no priority line of their own: they rotate through their combinations like every other role, and a manual run with a priority line covers all of them. Lint, code tests and the CI image build still gate the deploys. Adding the label starts a fresh run; removing it changes nothing until the next push.
 
 ### 10. Installation Tests 📦
 
@@ -147,7 +151,7 @@ The `test-workspace` stage runs the workspace workflow listed in the `Infrastruc
 ### 12. Swarm Data Failover 🗄️
 
 The `test-swarm-data` stage runs the failover suite listed in the `Infrastructure tests` table of [workflows.md](../../tools/github/actions/workflows.md) against the HA database stack.
-It runs only while the `INFINITO_CI_SWARM_DATA` repository variable is `true`, see [configuration.md](../../tools/github/actions/configuration.md); otherwise it is skipped, which `done` treats as passed.
+It runs while the `INFINITO_CI_SWARM_DATA` repository variable is `true`, or in a manual run that names an engine or `all` in `failover`, see [configuration.md](../../tools/github/actions/configuration.md); otherwise it is skipped, which `done` treats as passed.
 
 ### 13. Done 🏁
 

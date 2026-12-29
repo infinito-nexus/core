@@ -80,6 +80,7 @@ class TestSuiteCrmEntrypoint(unittest.TestCase):
             "SUITECRM_URL": "https://suitecrm.example",
             "STUB_PHP_LOG": str(self.php_log),
             "STUB_POSIX_MKDIR": str(bin_dir / "mkdir"),
+            "STUB_MIGRATION_TABLE": str(self.root / "migration-table"),
             "STUB_UPGRADE_RC": "0",
             "STUB_FINALIZE_RC": "0",
             "STUB_WARMUP_SECONDS": "0",

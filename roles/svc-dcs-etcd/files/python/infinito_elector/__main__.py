@@ -9,9 +9,8 @@ import threading
 from typing import TYPE_CHECKING
 
 from . import LEASE_SECONDS, RENEW_DEADLINE_SECONDS, RETRY_SECONDS
-from .config import build_role, parse_args, read_secret
+from .config import build_lock, build_role, parse_args
 from .elector import Elector, FatalError
-from .lock import EtcdLeaseLock, http_transport
 from .roles import RESEED_EXIT_CODE, RESTART_EXIT_CODE, ReseedRequired, RestartRequired
 from .server import serve
 
@@ -19,7 +18,6 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Sequence
 
-    from .lock import Lock
     from .roles import Role
 
 
@@ -42,20 +40,6 @@ def build_donor(
     ).handle
 
 
-def build_lock(args: argparse.Namespace) -> Lock:
-    return EtcdLeaseLock(
-        http_transport(
-            [url.strip() for url in args.etcd_endpoints.split(",") if url.strip()],
-            ca_file=args.etcd_ca_file or None,
-        ),
-        args.key,
-        args.host_id,
-        ttl=LEASE_SECONDS,
-        user=args.etcd_user,
-        password=read_secret(args.etcd_password_file),
-    )
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
@@ -65,7 +49,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "writer elector for %s starting", args.host_id
     )
     elector = Elector(
-        build_lock(args),
+        build_lock(args, args.key, args.host_id, LEASE_SECONDS),
         build_role(args),
         args.host_id,
         lease_seconds=LEASE_SECONDS,

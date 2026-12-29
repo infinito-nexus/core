@@ -56,6 +56,9 @@ class LookupModule(LookupBase):
                 raise AnsibleError(
                     "db_backup: 'local' needs bin_dir, the directory of the primary probes"
                 )
-            return [local_backup_instances(groups, mode, host, str(bin_dir))]
+            held = vars_.get("DB_HA_VOLUMES_WITH_DATA")
+            if templar is not None:
+                held = templar.template(held)
+            return [local_backup_instances(groups, mode, host, str(bin_dir), held)]
         except DbInstancesError as exc:
             raise AnsibleError(str(exc)) from exc

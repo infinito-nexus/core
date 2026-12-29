@@ -8,12 +8,20 @@
     lookup('db_instances', ha_engines=true)                  # [role id], sorted
     lookup('db_instances', primary_probes=true)              # [{"name", "src"}]
     lookup('db_instances', 'svc-db-openldap', exposure_conflicts=true)  # [str]
+    lookup('db_instances', 'svc-db-postgres', founder=true)  # one instance
+    lookup('db_instances', data_volume_candidates=true)      # [{"host", "volumes"}]
+    lookup('db_instances', 'svc-db-postgres', data_conflicts=true)       # [str]
+    lookup('db_instances', 'svc-db-postgres', render_conflicts=true)     # [str]
+    lookup('db_instances', 'svc-db-postgres', migration_conflicts=true)  # [str]
 
 An empty engine group falls back to the group its meta declares as
 ``ha.host_group``.
 
 Returns ``{"form", "instances", "warnings", "ha"}`` from
 ``utils.roles.db.instances.build_instances``; warnings are also displayed.
+The fact ``DB_HA_VOLUMES_WITH_DATA`` (inventory host to its volumes that hold
+data) decides which instance keeps the standalone volume and which one is the
+founder (``utils.roles.db.volumes``).
 """
 
 from __future__ import annotations
@@ -35,6 +43,13 @@ from utils.roles.db.instances import (
     ha_engines,
     ha_exposure_conflicts,
     primary_probes,
+)
+from utils.roles.db.volumes import (
+    data_conflicts,
+    data_volume_candidates,
+    founder,
+    migration_conflicts,
+    render_conflicts,
 )
 
 display = Display()
@@ -64,7 +79,20 @@ class LookupModule(LookupBase):
         app_id = str(_templated(terms[0] if terms else vars_.get("application_id")))
         mode = str(_templated(vars_.get("DEPLOYMENT_MODE", "compose"))).strip()
         groups = vars_.get("groups", {}) or {}
+        held = _templated(vars_.get("DB_HA_VOLUMES_WITH_DATA")) or {}
         try:
+            if kwargs.get("data_volume_candidates"):
+                return [data_volume_candidates(groups, mode)]
+            if kwargs.get("render_conflicts"):
+                return [render_conflicts(app_id, groups, mode, held)]
+            if kwargs.get("data_conflicts") or kwargs.get("migration_conflicts"):
+                conflicts = (
+                    data_conflicts
+                    if kwargs.get("data_conflicts")
+                    else migration_conflicts
+                )
+                stack_host = str(_templated(vars_.get("STACK_HOST")))
+                return [conflicts(app_id, groups, mode, held, stack_host)]
             if kwargs.get("coordination_store_needed"):
                 return [coordination_store_needed(groups, mode)]
             if kwargs.get("coordination_store"):
@@ -94,9 +122,12 @@ class LookupModule(LookupBase):
                 groups,
                 mode,
                 legacy_volume_host=kwargs.get("legacy_volume_host"),
+                held=held,
             )
         except DbInstancesError as exc:
             raise AnsibleError(str(exc)) from exc
+        if kwargs.get("founder"):
+            return [founder(result)]
         for warning in result["warnings"]:
             display.warning(warning)
         return [result]

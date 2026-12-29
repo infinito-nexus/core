@@ -1,0 +1,2 @@
+---
+CLN_DOMAINS_ENABLED: "{{ CLEANUP | bool }}"

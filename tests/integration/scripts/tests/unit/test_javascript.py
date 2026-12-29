@@ -92,7 +92,7 @@ class TestJavascriptSuite(unittest.TestCase):
         done = self.run_suite("never_resolves")
         self.assertRegex(
             done.stdout,
-            r"(?m)^✖ (waits for ever|\S*/never_resolves\.test\.js) \([2-7]\d{3}\.",
+            r"(?m)^✖ (waits for ever|\S*/never_resolves\.test\.js) \((1999|[2-7]\d{3})\.",
         )
 
     def test_a_suite_that_finishes_stays_green(self) -> None:

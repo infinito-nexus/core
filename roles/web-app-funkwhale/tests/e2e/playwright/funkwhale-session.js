@@ -2,6 +2,7 @@ const { expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { gotoOnion, isAuthChain, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { performKeycloakLoginForm } = require("./personas/utils/keycloak");
 const { isServiceEnabled } = require("./service-gating");
 
@@ -21,8 +22,8 @@ const hostOf = (page) => {
 const onIdentityProvider = (page) => isAuthChain(page.url()) && hostOf(page) !== canonicalDomain;
 const backOnApp = (page) => hostOf(page) === canonicalDomain && !isAuthChain(page.url());
 
-async function signIn(page, label, username, password) {
-  await page.context().clearCookies();
+async function openSignInForm(page, username, password) {
+  await forgetSessions(page.context());
   await gotoOnion(page, `${appBaseUrl}/login`, { waitUntil: "domcontentloaded" });
 
   if (ssoEnabled) {
@@ -41,6 +42,9 @@ async function signIn(page, label, username, password) {
       .toBe(true);
   }
 
+}
+
+async function submitSignInForm(page, label, login, password) {
   const passwordField = page.locator("input[type='password']:visible").first();
   await expect(
     passwordField,
@@ -50,7 +54,7 @@ async function signIn(page, label, username, password) {
   await page
     .locator("input[autocomplete='username']:visible, input[type='text']:visible, input[type='email']:visible")
     .first()
-    .fill(username);
+    .fill(login);
   await passwordField.fill(password);
   await passwordField.press("Enter");
 
@@ -58,6 +62,11 @@ async function signIn(page, label, username, password) {
     signInAffordance(page),
     `the sidebar must stop offering sign-in once ${label} holds a Funkwhale session`,
   ).toBeHidden({ timeout: resolveTimeout(60_000) });
+}
+
+async function signIn(page, label, username, password) {
+  await openSignInForm(page, username, password);
+  await submitSignInForm(page, label, username, password);
 }
 
 async function signOut(page, label) {
@@ -107,4 +116,4 @@ async function currentUser(page) {
   return response.json();
 }
 
-module.exports = { appBaseUrl, signIn, signOut, currentUser };
+module.exports = { appBaseUrl, openSignInForm, submitSignInForm, signIn, signOut, currentUser };

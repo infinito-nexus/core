@@ -12,6 +12,8 @@ from . import PROJECT_ROOT
 
 BUNDLES = PROJECT_ROOT / "inventories" / "bundles"
 ROLES = PROJECT_ROOT / "roles"
+LEGAL = "web-svc-legal"
+LEGAL_BAR = "web-svc-menu"
 
 
 def bundle_roles(inventory: Path) -> list[str]:
@@ -48,7 +50,42 @@ def undeployable(roles_dir: Path, bundles_dir: Path) -> list[str]:
     return found
 
 
+def without_legal_bar(bundles_dir: Path) -> list[str]:
+    """Args:
+        bundles_dir: the directory holding ``<kind>/<bundle>/inventory.yml``.
+
+    Returns:
+        Every inventory that deploys the legal pages without the bar that
+        links them on each site, which stops the deploy.
+    """
+    return [
+        str(inventory.relative_to(bundles_dir))
+        for inventory in sorted(bundles_dir.glob("*/*/inventory.yml"))
+        if LEGAL in (roles := bundle_roles(inventory)) and LEGAL_BAR not in roles
+    ]
+
+
 class TestBundleRolesDeployable(unittest.TestCase):
+    def test_no_bundle_deploys_the_legal_pages_without_their_bar(self):
+        self.assertEqual(without_legal_bar(BUNDLES), [])
+
+    def test_red_only_the_bundle_with_legal_pages_and_no_bar_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, roles in (
+                ("both", (LEGAL, LEGAL_BAR)),
+                ("legal", (LEGAL,)),
+                ("neither", ("web-svc-probe",)),
+            ):
+                bundle = Path(tmp) / "servers" / name
+                bundle.mkdir(parents=True)
+                (bundle / "inventory.yml").write_text(
+                    "all:\n  children:\n" + "".join(f"    {role}:\n" for role in roles),
+                    encoding="utf-8",
+                )
+            self.assertEqual(
+                without_legal_bar(Path(tmp)), ["servers/legal/inventory.yml"]
+            )
+
     def test_no_bundle_deploys_a_role_without_a_mode(self):
         self.assertEqual(undeployable(ROLES, BUNDLES), [])
 

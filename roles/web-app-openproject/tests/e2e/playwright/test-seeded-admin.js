@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { adminUsername, base } = require("./_shared");
 const { skipUnlessServiceDisabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
@@ -13,7 +14,7 @@ const SEEDED_PUBLISHED_PASSWORD = "admin";
 test("seeded admin: the upstream account with the published password cannot sign in", async ({ page }) => {
   skipUnlessServiceDisabled("sso");
   test.skip(adminUsername.toLowerCase() === SEEDED_LOGIN, "the platform administrator owns the seeded login and its password is converged");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${base}/login`);
   const user = page.locator("#login-form input#username");
   const password = page.locator("#login-form input#password");

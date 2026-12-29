@@ -4610,3 +4610,9 @@ body:not(.editor_enable) #wrapwrap:has([data-age-verification-pending="true"]):h
 .text-bg-danger {
   --color: var(--design-on-danger);
 }
+
+@media (min-width: 768px) {
+  body:has(#infinito-menu) .o_footer_copyright > div {
+    padding-right: 96px;
+  }
+}

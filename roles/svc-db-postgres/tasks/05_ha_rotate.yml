@@ -1,4 +1,8 @@
 ---
+- name: "🗳️ POSTGRES | Have the newest data lead when the coordination store was rebuilt"
+  ansible.builtin.include_tasks: utils/dcs/rebuilt.yml
+  when: POSTGRES_INSTANCES.instances | selectattr('has_data', 'defined') | selectattr('has_data') | list | length > 1
+
 - name: "🔍 POSTGRES | Ask the running instances which one is primary"
   ansible.builtin.command:
     argv:

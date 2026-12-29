@@ -1,0 +1,39 @@
+---
+# Param: dcs_instances - instances that run or hold data, as db_instances lists them
+# Returns: postgres_dcs_order - the instances, the one with the newest data first
+- name: "🔍 POSTGRES | Ask every instance how far its data goes"
+  ansible.builtin.shell: >
+    container exec -i --user {{ POSTGRES_OS_USER }} {{ lookup('container_address', application_id, entity_name, instance=item) }}
+    psql -X -qAt -d postgres -v ON_ERROR_STOP=1 -f -
+  args:
+    stdin: "{{ lookup('file', 'sql/wal_position.sql') }}"
+  register: postgres_dcs_positions
+  delegate_to: "{{ item.host }}"
+  changed_when: false
+  failed_when: false
+  ignore_unreachable: true
+  retries: "{{ POSTGRES_RETRIES }}"
+  delay: "{{ POSTGRES_DELAY }}"
+  until: postgres_dcs_positions.rc is defined and postgres_dcs_positions.rc == 0
+  loop: "{{ dcs_instances }}"
+  loop_control:
+    label: "{{ item.service }}"
+
+- name: "🔧 POSTGRES | Order the instances, the newest data first"
+  ansible.builtin.set_fact:
+    postgres_dcs_order: >-
+      {{ (_answered | sort(attribute='stdout', reverse=true) | map(attribute='item') | list)
+         + (postgres_dcs_positions.results | rejectattr('item.service', 'in', _answered | map(attribute='item.service') | list)
+            | map(attribute='item') | list) }}
+    postgres_dcs_silent: "{{ (postgres_dcs_positions.results | length) - (_answered | length) }}"
+  vars:
+    _answered: "{{ postgres_dcs_positions.results | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0) | list }}"
+
+- name: "🛡️ POSTGRES | Refuse to pick a leader that could miss an acknowledged write"
+  ansible.builtin.assert:
+    that: postgres_dcs_silent | int < 2
+    fail_msg: >-
+      The coordination store is empty and {{ postgres_dcs_silent }} instances do not say how far their data goes.
+      Every write is on two instances, so the ones that answer could both miss the newest writes.
+      No instance was restarted. Bring the silent hosts back and deploy again.
+    quiet: true

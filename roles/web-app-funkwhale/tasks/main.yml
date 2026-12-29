@@ -4,6 +4,13 @@
     name: svc-stack
     tasks_from: consumer.yml
 
+- name: "🖼️ Publish the icons of {{ application_id }} on the CDN"
+  stack_host_copy:
+    src: "iconify/"
+    dest: "{{ FUNKWHALE_ICONS_DIR }}/"
+    mode: "0644"
+    directory_mode: "0755"
+
 - name: "🐍 Render the Django settings module of {{ application_id }}"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"

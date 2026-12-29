@@ -9,6 +9,7 @@ const {
   normalizeBaseUrl,
   safeIsEnabled,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { holdsAdministration, rbacGroups, samlLogin, withUserInGroups } = require("./saml-login");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
@@ -29,7 +30,7 @@ test.beforeEach(async ({ page }) => {
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("biber: the SAML round trip establishes a SuiteCRM session carrying the assertion's attributes", async ({ page, browser }) => {
@@ -51,7 +52,7 @@ test("biber: the SAML round trip establishes a SuiteCRM session carrying the ass
       "biber holds only the user group, so files/php/iam/saml_directory_sync.php must leave it without the admin flag",
     ).toBe(false);
   });
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("administrator: the SAML round trip establishes a SuiteCRM session", async ({ page }) => {
@@ -63,7 +64,7 @@ test("administrator: the SAML round trip establishes a SuiteCRM session", async 
     await holdsAdministration(page, appBaseUrl),
     "the platform administrator must keep the SuiteCRM admin flag",
   ).toBe(true);
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("biber: the authenticated surface carries the injector CSP and the in-app logout ends the session", async ({ page, browser }) => {

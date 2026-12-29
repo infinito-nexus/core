@@ -75,7 +75,6 @@ const PERSISTENCE_COVERS = { cwd: ["yes", "ro"], home: ["yes"], tempdir: ["yes"]
 const EXPIRY_PART = "expiry";
 const EXPIRY_TEST = "export: the link and the object expire";
 const LINK_SECONDS = 900;
-const PRUNE_AGE_MS = 60 * 60_000;
 const CLOCK_GRACE_MS = 2 * 60_000;
 const SETUP_MS = 45 * 60_000;
 const CLEANUP_MS = 35 * 60_000;
@@ -94,6 +93,10 @@ function exportRunnerTag() {
 
 function minAgeDays() {
   return Number(requireDotenvValue(process.env.SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS, "SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS"));
+}
+
+function pruneAgeMinutes() {
+  return Number(requireDotenvValue(process.env.SEMAPHORE_EXPORT_PRUNE_AGE_MINUTES, "SEMAPHORE_EXPORT_PRUNE_AGE_MINUTES"));
 }
 
 async function sleepUntil(epochMs) {
@@ -550,14 +553,15 @@ exports.register = function (shared) {
     });
 
     test(EXPIRY_TEST, async () => {
-      test.setTimeout(resolveTimeout(EXPORT_RUN_MS + PRUNE_AGE_MS + 2 * CLOCK_GRACE_MS + 2 * PRUNE_RUN_MS));
+      const pruneAgeMs = pruneAgeMinutes() * 60_000;
+      test.setTimeout(resolveTimeout(EXPORT_RUN_MS + pruneAgeMs + 2 * CLOCK_GRACE_MS + 2 * PRUNE_RUN_MS));
       const exported = await standingOwnerExport();
       await sleepUntil(exported.signedAt + LINK_SECONDS * 1000 + CLOCK_GRACE_MS);
       const expired = await workspaces.http(fixture.context, "GET", exported.link);
       expect(expired.status(), `${LABEL}: the presigned link of ${exported.key} must answer 403 once its ${LINK_SECONDS} seconds passed`).toBe(
         403,
       );
-      await sleepUntil(exported.lastModified + PRUNE_AGE_MS + CLOCK_GRACE_MS);
+      await sleepUntil(exported.lastModified + pruneAgeMs + CLOCK_GRACE_MS);
       const deleted = `prune exports: deleted ${exported.key}`;
       const project = await workspaces.namedProject(shared, fixture.page, exportProjectName());
       const template = await workspaces.namedTemplate(shared, fixture.page, project.id, PRUNE_TEMPLATE);
@@ -577,7 +581,7 @@ exports.register = function (shared) {
         ).toBe(false);
         pruned = run.lines.some((line) => line.includes(deleted));
       }
-      expect(pruned, `${LABEL}: a prune exports run must delete ${exported.key} once it is older than an hour`).toBe(true);
+      expect(pruned, `${LABEL}: a prune exports run must delete ${exported.key} once it is older than ${pruneAgeMinutes()} minutes`).toBe(true);
     });
 
     test("export: apply creates the export template", async () => {

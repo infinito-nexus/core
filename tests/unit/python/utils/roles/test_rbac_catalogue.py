@@ -5,6 +5,7 @@ import unittest
 
 from utils.roles.rbac.catalogue import (
     access_catalogue,
+    administrator_group_cns,
     approver_grants,
     delegated_groups,
     is_administrator_role,
@@ -116,6 +117,19 @@ class TestAccessCatalogue(unittest.TestCase):
             {"user-manager": True, "viewer": False, "administrator": True}, flags
         )
         self.assertEqual("viewer", catalogue["web-app-idp"]["default"])
+
+    def test_every_administrator_role_group_is_named_once_by_its_ldap_cn(self):
+        self.assertEqual(
+            [
+                "web-app-agent-administrator",
+                "web-app-blog-administrator",
+                "web-app-multi-a.example-administrator",
+                "web-app-multi-b.example-administrator",
+                "web-app-multi-network-administrator",
+                "web-app-vault-administrator",
+            ],
+            administrator_group_cns(self.catalogue),
+        )
 
 
 class TestDelegatedGroups(unittest.TestCase):

@@ -170,7 +170,8 @@ def render_cn_config(
             f'by dn.exact="{ROOT_PEERCRED}" manage by self write{editors} '
             "by anonymous auth by * none",
             f'olcAccess: {{1}}to * by dn.exact="{root_dn}" manage '
-            f'by dn.exact="{ROOT_PEERCRED}" manage{editors} by * read',
+            f'by dn.exact="{ROOT_PEERCRED}" manage{editors} '
+            "by users read by anonymous auth by * none",
             *syncrepls,
             "olcMultiProvider: TRUE",
         ),

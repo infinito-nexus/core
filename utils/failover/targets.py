@@ -54,8 +54,8 @@ def evaluate(
         fault: one of ``FAULTS`` or ``none``.
         gap_s: longest stretch without an acknowledged write.
         lost: acknowledged sequence numbers missing after the run.
-        lost_window_s: seconds from the first to the last acknowledgement
-            of the missing writes, as ``checker.lost_window_s`` measures it.
+        lost_window_s: seconds of acknowledged writes the loss reaches back,
+            as ``checker.lost_window_s`` measures it.
 
     Returns:
         A ``Verdict``; any entry in ``failures`` fails the scenario.
@@ -82,13 +82,13 @@ def evaluate(
             )
         elif lost_window_s > BEST_EFFORT_LOSS_S + 1e-9:
             verdict.failures.append(
-                f"{engine} {fault}: {lost} acknowledged writes lost, acknowledged "
-                f"across {lost_window_s:.1f}s, above the {BEST_EFFORT_LOSS_S:.0f}s target"
+                f"{engine} {fault}: {lost} acknowledged writes lost, reaching "
+                f"back {lost_window_s:.1f}s, above the {BEST_EFFORT_LOSS_S:.0f}s target"
             )
         else:
             verdict.notes.append(
-                f"{engine} {fault}: {lost} acknowledged writes lost, acknowledged "
-                f"across {lost_window_s:.1f}s (target {BEST_EFFORT_LOSS_S:.0f}s)"
+                f"{engine} {fault}: {lost} acknowledged writes lost, reaching "
+                f"back {lost_window_s:.1f}s (target {BEST_EFFORT_LOSS_S:.0f}s)"
             )
     return verdict
 

@@ -1,5 +1,26 @@
 ---
 # Param: handover_primary - Redis instance that is master before the roll
+- name: "⏳ Redis | Wait until every replica that may lead follows its master"
+  ansible.builtin.shell: |
+    set -eu
+    if ! container inspect --type container {{ lookup('container_address', application_id, entity_name, instance=item) }} >/dev/null 2>&1; then echo absent; exit 0; fi
+    container exec {{ lookup('container_address', application_id, entity_name, instance=item) }} sh -c 'REDISCLI_AUTH="$REDIS_PASSWORD" exec redis-cli -p "$REDIS_HA_PORT" INFO replication'
+  register: _redis_handover_links
+  until: _redis_handover_links.stdout is not search('master_link_status:down') or _redis_handover_links.stdout is search('slave_priority:0')
+  retries: 150
+  delay: 2
+  delegate_to: "{{ item.host }}"
+  loop: "{{ REDIS_HA.instances | rejectattr('service', 'equalto', handover_primary) }}"
+  loop_control:
+    label: "{{ item.service }}"
+  run_once: true
+  changed_when: false
+  failed_when: _redis_handover_links.stdout is search('master_link_status:down') and _redis_handover_links.stdout is not search('slave_priority:0')
+
+- name: "⏳ Redis | Let Sentinel read which replicas may take over"
+  ansible.builtin.pause:
+    seconds: 11
+
 - name: "🔀 Redis | SENTINEL FAILOVER away from {{ handover_primary }}"
   ansible.builtin.shell: |
     set -eu

@@ -1,10 +1,12 @@
 {% for key, user in OPENLDAP_USERS.items() %}
 {% set _dn = user | ldap_user_dn(LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS) %}
+{% if 'dn: ' ~ _dn not in openldap_ha_mail_holders.stdout_lines %}
 dn: {{ _dn }}
 changetype: modify
-replace: mail
+add: mail
 mail: {{ user.email }}
 
+{% endif %}
 dn: {{ _dn }}
 changetype: modify
 replace: {{ LDAP.USER.ATTRIBUTES.ID }}

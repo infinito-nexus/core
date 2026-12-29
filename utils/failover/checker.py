@@ -6,6 +6,8 @@ import itertools
 import re
 from dataclasses import dataclass, field
 
+from utils.failover.targets import STEADY_STATE_GAP_S
+
 INTERVAL_S = 0.2
 TIMEOUT_S = 1
 _RECORD = re.compile(r"(?:^|\|\s*)(start|ack|fail|present|done)\b(.*)$")
@@ -68,17 +70,44 @@ def audit(run: CheckerRun) -> list[int]:
     return sorted(seq for seq in run.acks if seq not in run.present)
 
 
+def write_gaps_ms(run: CheckerRun) -> list[tuple[int, int]]:
+    """Return ``(start, end)`` of every stretch without an acknowledged write.
+
+    The stretches lie between consecutive acknowledgements, and also from the
+    run start to the first one and from the last one to the last attempt.
+
+    Args:
+        run: the parsed checker run, with at least one acknowledged write.
+    """
+    stamps = sorted(run.acks.values())
+    started = run.started_ms if run.started_ms is not None else stamps[0]
+    ended = max([*run.acks.values(), *run.fails.values()])
+    return list(itertools.pairwise([started, *stamps, ended]))
+
+
 def lost_window_s(run: CheckerRun, lost: list[int]) -> float:
-    """Return the seconds from the first to the last acknowledgement of ``lost``.
+    """Return how many seconds of acknowledged writes the loss reaches back.
+
+    Each lost write counts from its acknowledgement to the start of the next
+    outage, a write gap above ``STEADY_STATE_GAP_S``, or to the last attempt
+    when no outage follows. The result is the longest of these times, and never
+    less than the time from the oldest to the newest lost write.
 
     Args:
         run: the parsed checker run.
         lost: acknowledged sequence numbers missing from the engine.
     """
-    stamps = [run.acks[seq] for seq in lost]
-    if not stamps:
+    if not lost:
         return 0.0
-    return (max(stamps) - min(stamps)) / 1000.0
+    stamps = [run.acks[seq] for seq in lost]
+    gaps = write_gaps_ms(run)
+    ended = gaps[-1][1]
+    outages = [start for start, end in gaps if end - start > STEADY_STATE_GAP_S * 1000]
+    reach = [
+        min((start for start in outages if start >= stamp), default=ended) - stamp
+        for stamp in stamps
+    ]
+    return max(*reach, max(stamps) - min(stamps)) / 1000.0
 
 
 def acks_between(run: CheckerRun, start_ms: int, end_ms: int) -> list[int]:
@@ -87,16 +116,7 @@ def acks_between(run: CheckerRun, start_ms: int, end_ms: int) -> list[int]:
 
 
 def max_write_gap_s(run: CheckerRun) -> float:
-    """Return the longest stretch in seconds without an acknowledged write.
-
-    The stretch is measured between consecutive acknowledgements, and also from
-    the run start to the first one and from the last one to the last attempt.
-    """
+    """Return the longest stretch in seconds without an acknowledged write."""
     if not run.acks:
         return float("inf")
-    stamps = sorted(run.acks.values())
-    events = [*run.acks.values(), *run.fails.values()]
-    edges = [stamps[0] - (run.started_ms if run.started_ms is not None else stamps[0])]
-    edges += [b - a for a, b in itertools.pairwise(stamps)]
-    edges.append(max(events) - stamps[-1])
-    return max(edges) / 1000.0
+    return max(end - start for start, end in write_gaps_ms(run)) / 1000.0
