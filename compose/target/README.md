@@ -40,7 +40,7 @@ python -m cli.administration.deploy.development target-reset \
 `coredns` starts with `target-resolver`, so the reset needs no running `infinito` container. A reset:
 
 1. renders the stack's [Corefile.tmpl](../coredns/Corefile.tmpl) and this [Corefile.tmpl](Corefile.tmpl) into their `Corefile`;
-2. removes `target`, `target-resolver` and the `/var/lib/docker` volume, then builds and starts both again;
+2. unmounts every NFS mount in `target`, removes `target`, `target-resolver` and the `/var/lib/docker` volume, then builds and starts both again;
 3. in a swarm round, connects the new target to the lab network at its lab address, under the alias `target`;
 4. waits until systemd reports `running` or `degraded`;
 5. points the target's `/etc/resolv.conf` at `INFINITO_TARGET_RESOLVER_IP` and waits until a name under `INFINITO_DOMAIN` resolves to the target's own address;
@@ -61,7 +61,7 @@ The swarm teardown disconnects the target from the lab network before it removes
 
 | File | Role |
 | --- | --- |
-| `Dockerfile` | builds the target from `INFINITO_PARENT_IMAGE`, first running the stack image's [apt-mirrors.sh](../../scripts/install/apt-mirrors.sh) and [dnf-mirrors.sh](../../scripts/install/dnf-mirrors.sh) from the `install` build context, so apt on an Ubuntu target fails over along `INFINITO_APT_UBUNTU_MIRRORS` as the `infinito` container does, and boots `/sbin/init` |
+| `Dockerfile` | builds the target from `INFINITO_PARENT_IMAGE`, first running the stack image's [apt-mirrors.sh](../../scripts/install/apt-mirrors.sh) and [dnf-mirrors.sh](../../scripts/install/dnf-mirrors.sh) from the `install` build context, so apt on an Ubuntu target fails over along `INFINITO_APT_UBUNTU_MIRRORS` as the `infinito` container does, and boots `/sbin/init` on a shared `/` like a real machine, so an unmount also reaches the services with a mount namespace of their own |
 | `init.sh` | installs systemd and an ssh server, removes the host keys, installs `target-host-keys.service`, turns off the `systemd-resolved` stub listener on port 53, masks the units that escape a container |
 | `.dockerignore` | keeps the build context to `Dockerfile` and `init.sh` |
 | `Corefile.tmpl` | the resolver's configuration; `${INFINITO_DOMAIN}`, `${INFINITO_TARGET_IP}`, `${INFINITO_TARGET_RESOLVER_IP}` and `${INFINITO_DNS_IP}` come from `.env` |
