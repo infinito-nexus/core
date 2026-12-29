@@ -35,7 +35,9 @@ ai:
   synthetic: true
   models: provider
   service: litellm
+  pinned: true
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The dashboard is a single-page application that renders its own panels and offers no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: ".site-footer-meta"
+  reason: "The footer of the dashboard is one row of 28 pixels at the lower edge, and this is the left part with the version, read in https://github.com/koala73/worldmonitor/blob/v2.11.11/src/app/panel-layout.ts and https://github.com/koala73/worldmonitor/blob/v2.11.11/src/styles/main.css; the folded platform bar covers the right end only, and the open one carries the entries itself. Below 768 pixels the page hides the footer, so there the platform bar carries them"

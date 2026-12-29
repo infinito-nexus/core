@@ -44,7 +44,7 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
     evidence: https://github.com/getopenpost/openpost/blob/v7.42.2/apps/server/internal/api/handlers/oidc.go
   - name: "sidebar:state"

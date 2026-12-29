@@ -47,5 +47,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "Webmail and the admin UI have no option for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: "footer.main-footer"
+  reason: "Footer of the sign-in page, where a visitor without a session lands, rendered by the server, read in https://raw.githubusercontent.com/heviat/Mailu-OIDC/2024.06/core/admin/mailu/sso/templates/base_sso.html (image with single sign-on) and https://raw.githubusercontent.com/Mailu/Mailu/2024.06/core/admin/mailu/sso/templates/base_sso.html (image without)"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import subprocess
 from typing import TYPE_CHECKING
 
 from utils.cache import PROJECT_ROOT
@@ -15,6 +16,7 @@ SERVICE = "quality"
 PROFILE = "tools"
 GITDIR_PREFIX = "gitdir:"
 COMMENT_PREFIX = "#"
+DAEMON_ANSWER_SECONDS = 30
 
 
 def add_parser(sub: argparse._SubParsersAction) -> None:
@@ -112,10 +114,34 @@ def git_mounts(root: Path) -> list[str]:
     return [f"{path}:{path}:ro" for path in kept]
 
 
+def require_docker() -> None:
+    try:
+        probe = subprocess.run(
+            ["docker", "version", "--format", "{{.Server.Version}}"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=DAEMON_ANSWER_SECONDS,
+        )
+    except FileNotFoundError:
+        reason = "there is no docker command on PATH"
+    except subprocess.TimeoutExpired:
+        reason = f"the daemon did not answer within {DAEMON_ANSWER_SECONDS} seconds"
+    else:
+        if probe.returncode == 0:
+            return
+        reason = probe.stderr.strip()
+    raise SystemExit(
+        f"quality needs Docker: it runs from the pinned image of the compose "
+        f"service `{SERVICE}`, also with INFINITO_LINT_RUNNER=host: {reason}"
+    )
+
+
 def handler(args: argparse.Namespace) -> int:
     quality_args = args.args[1:] if args.args[:1] == ["--"] else list(args.args)
     if not quality_args:
         raise SystemExit("quality needs its arguments, such as: -- check --staged")
+    require_docker()
     mounts = [flag for mount in git_mounts(PROJECT_ROOT) for flag in ("-v", mount)]
     r = make_compose().run(
         ["--profile", PROFILE, "run", "--rm", *mounts, SERVICE, *quality_args],

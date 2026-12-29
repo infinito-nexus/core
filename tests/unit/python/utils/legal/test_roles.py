@@ -86,6 +86,137 @@ class TestDeclarationProblems(unittest.TestCase):
         services.write_text("gate: {enabled: true}\n", encoding="utf-8")
         self.assertEqual(declaration_problems(self.role, VOCABULARY), [])
 
+    def test_every_service_of_the_ai_must_exist_in_the_role(self):
+        (self.role / ROLE_FILE_META_LEGAL).write_text(
+            _SILENT.replace(
+                "{interaction: false, synthetic: false, models: none}",
+                "{interaction: true, synthetic: false, models: provider, "
+                "service: [gate, panel]}",
+            ),
+            encoding="utf-8",
+        )
+        services = self.role / ROLE_FILE_META_SERVICES
+        services.write_text("gate: {enabled: true}\n", encoding="utf-8")
+        problems = declaration_problems(self.role, VOCABULARY)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("ai.service: `panel` is not in", problems[0])
+
+    def test_the_direct_way_of_the_ai_must_exist_in_the_role(self):
+        (self.role / ROLE_FILE_META_LEGAL).write_text(
+            _SILENT.replace(
+                "{interaction: false, synthetic: false, models: none}",
+                "{interaction: true, synthetic: false, models: provider, "
+                "service: gate, direct: demo.bridge}",
+            ),
+            encoding="utf-8",
+        )
+        services = self.role / ROLE_FILE_META_SERVICES
+        for demo, problems in (
+            ("demo: {bridge: {enabled: true, url: 'https://api.acme.example'}}", 0),
+            ("demo: {bridge: {enabled: true}}", 1),
+            ("demo: {bridge: true}", 1),
+            ("demo: {}", 1),
+            ("other: {}", 1),
+        ):
+            with self.subTest(demo=demo):
+                services.write_text(f"gate: {{enabled: true}}\n{demo}\n", "utf-8")
+                found = declaration_problems(self.role, VOCABULARY)
+                self.assertEqual(len(found), problems, found)
+                self.assertTrue(all("ai.direct: `demo.bridge`" in p for p in found))
+
+
+class TestScriptRoute(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.role = Path(scratch.name) / "web-app-demo"
+        (self.role / "meta").mkdir(parents=True)
+        (self.role / "templates").mkdir()
+        (self.role / ROLE_FILE_META_SERVER).write_text("{}\n", encoding="utf-8")
+        (self.role / ROLE_FILE_META_LEGAL).write_text(
+            _SILENT + "native_entry: {route: script, reason: no footer}\n",
+            encoding="utf-8",
+        )
+
+    def _script(self, text: str) -> None:
+        (self.role / "templates" / "javascript.js.j2").write_text(text, "utf-8")
+
+    def _refused(self) -> bool:
+        problems = declaration_problems(self.role, VOCABULARY)
+        return any("`script` needs" in problem for problem in problems)
+
+    def test_a_role_without_a_script_may_not_claim_one(self):
+        self.assertTrue(self._refused())
+
+    def test_a_script_for_something_else_writes_no_entry(self):
+        self._script("document.title = 'demo';\n")
+        self.assertTrue(self._refused())
+
+    def test_a_script_that_writes_the_entry_is_accepted(self):
+        for source in (
+            "a.href = {{ service_provider.legal.imprint | to_json }};\n",
+            "{% for e in service_provider.legal | legal_entry_links(d) %}{% endfor %}",
+        ):
+            with self.subTest(source=source):
+                self._script(source)
+                self.assertEqual(declaration_problems(self.role, VOCABULARY), [])
+
+
+class TestMovingLinks(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.role = Path(scratch.name) / "web-app-demo"
+        (self.role / "meta").mkdir(parents=True)
+
+    def _refused(self, link: str) -> bool:
+        (self.role / ROLE_FILE_META_LEGAL).write_text(
+            _SILENT.replace(
+                "external_hosts: []",
+                "external_hosts: [{host: api.example.org, purpose: account, "
+                f"country: DE, evidence: 'Read in {link}'}}]",
+            ),
+            encoding="utf-8",
+        )
+        problems = declaration_problems(self.role, VOCABULARY)
+        return any("moving name" in problem for problem in problems)
+
+    def test_a_link_that_follows_a_branch_is_refused(self):
+        for link in (
+            "https://github.com/acme/app/blob/main/session.py",
+            "https://github.com/acme/app/tree/develop/src",
+            "https://gitlab.com/acme/app/-/blob/master/session.rb",
+            "https://raw.githubusercontent.com/acme/app/master/session.py",
+            "https://raw.githubusercontent.com/acme/app/refs/heads/dev/a.py",
+            "https://github.com/acme/app",
+            "https://docs.example.org/server/latest/config.html",
+            "https://docs.example.org/en/stable/ref/",
+        ):
+            with self.subTest(link=link):
+                self.assertTrue(self._refused(link))
+
+    def test_a_link_that_holds_a_version_is_accepted(self):
+        for link in (
+            "https://github.com/acme/app/blob/v1.4.0/src/main/session.py",
+            "https://raw.githubusercontent.com/acme/app/refs/tags/1.4.0/a.py",
+            "https://github.com/acme/app/blob/0123abc/a.py",
+            "https://docs.example.org/1.4/config.html",
+            "https://provider.example.org/privacy/",
+        ):
+            with self.subTest(link=link):
+                self.assertFalse(self._refused(link))
+
+    def test_a_branch_the_role_itself_deploys_is_its_version(self):
+        (self.role / ROLE_FILE_META_SERVICES).write_text(
+            "app: {ref: main}\n", encoding="utf-8"
+        )
+        self.assertFalse(
+            self._refused("https://github.com/acme/app/blob/main/session.py")
+        )
+        self.assertTrue(
+            self._refused("https://github.com/acme/app/blob/master/session.py")
+        )
+
 
 class TestLoadVocabulary(unittest.TestCase):
     def test_lists_become_sets_and_categories_carry_consent(self):

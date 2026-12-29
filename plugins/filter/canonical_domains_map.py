@@ -3,9 +3,12 @@ from pathlib import Path
 
 from ansible.errors import AnsibleError, AnsibleFilterError
 
-from utils.domains.list import render_domain_value
+from utils.domains.list import (
+    DEFAULT_DOMAIN_PREFIXES,
+    default_domain,
+    render_domain_value,
+)
 from utils.roles.dependency_resolver import RoleDependencyResolver
-from utils.roles.entity.name import entity_name
 from utils.templating.ansible import render_ansible_strict
 
 
@@ -80,14 +83,12 @@ class FilterModule:
         result = {}
         seen_domains = {}
 
-        auto_default_prefixes = ("web-", "svc-db-")
-
         for app_id in sorted(target_apps):
             cfg = apps.get(app_id)
             if cfg is None:
                 continue
 
-            is_auto_default = str(app_id).startswith(auto_default_prefixes)
+            is_auto_default = str(app_id).startswith(DEFAULT_DOMAIN_PREFIXES)
             has_canonical = (
                 isinstance(cfg, dict)
                 and isinstance(cfg.get("domains"), dict)
@@ -120,21 +121,20 @@ class FilterModule:
         return result
 
     def _add_default_domain(self, app_id, domain_primary, seen_domains, result):
-        entity = entity_name(app_id)
         dp = str(domain_primary)
         if "{{" in dp or "}}" in dp or "{%" in dp:
             raise AnsibleFilterError(
                 f"canonical_domains_map: domain_primary is not rendered "
                 f"(contains Jinja expression): {domain_primary!r}"
             )
-        default_domain = f"{entity}.{dp}"
-        if default_domain in seen_domains:
+        domain = default_domain(app_id, dp)
+        if domain in seen_domains:
             raise AnsibleFilterError(
-                f"Domain '{default_domain}' is already configured for "
-                f"'{seen_domains[default_domain]}' and '{app_id}'"
+                f"Domain '{domain}' is already configured for "
+                f"'{seen_domains[domain]}' and '{app_id}'"
             )
-        seen_domains[default_domain] = app_id
-        result[app_id] = [default_domain]
+        seen_domains[domain] = app_id
+        result[app_id] = [domain]
 
     def _process_canonical_domains(
         self, app_id, canonical_domains, seen_domains, result

@@ -11,6 +11,7 @@ from tests.unit.python.utils.legal._fixtures import (
     applications,
 )
 from utils.legal.facts import collect
+from utils.legal.pages.blocks import country, para, section
 from utils.legal.pages.build import build_pages
 from utils.legal.pages.register import entry
 from utils.legal.pages.render import render_all, wordings
@@ -40,8 +41,10 @@ def _texts():
 
 
 def _models():
-    facts = collect(applications(), ["web-app-gitea", "web-app-chat"], DOMAINS)
-    return build_pages(facts, copy.deepcopy(INSTANCE), None, VOCABULARY["eea"])
+    facts = collect(applications(), ["web-app-gitea", "web-app-chat"], DOMAINS, [])
+    return build_pages(
+        facts, copy.deepcopy(INSTANCE), None, VOCABULARY["eea"], popup=True
+    )
 
 
 def _texts_of(section):
@@ -101,6 +104,29 @@ class TestRender(unittest.TestCase):
         table = next(block for block in site["blocks"] if block["kind"] == "table")
         self.assertEqual(table["rows"][0][1], "en:data_identity, en:data_contact")
         self.assertEqual(_texts_of(site), ["en:privacy_site_intro"])
+
+
+class TestCountry(unittest.TestCase):
+    def _said(self, code):
+        text = {"note": "-> {country}"}
+        words = {lang: _Merged(lang, text) for lang in ("en", "de")}
+        blocks = [para("note", country=country(code))]
+        page = {
+            "name": "privacy",
+            "title": "privacy_title",
+            "sections": [section("site", "privacy_site", blocks)],
+        }
+        documents = render_all({"privacy": page}, words, {})["privacy"]
+        return [_texts_of(documents[lang]["sections"][0]) for lang in ("en", "de")]
+
+    def test_a_country_has_its_name_in_the_page_language(self):
+        self.assertEqual(
+            self._said("US"), [["-> United States"], ["-> Vereinigte Staaten"]]
+        )
+
+    def test_a_code_of_no_country_is_refused_with_the_code(self):
+        with self.assertRaisesRegex(ValueError, "`QQ`"):
+            self._said("QQ")
 
 
 class _Merged(_Words):
