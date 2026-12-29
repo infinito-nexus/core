@@ -10,6 +10,10 @@ const GUARD = path.join(
   PROJECT_ROOT,
   "roles/web-app-bluesky/files/javascript/pds_migrations.js",
 );
+const PROGRAM = path.join(
+  PROJECT_ROOT,
+  "tests/integration/roles/web-app-bluesky/fixtures/pds_index.js",
+);
 const guard = require(GUARD);
 
 const FAKE_SQLITE = `
@@ -77,10 +81,10 @@ function applied(data, relative, names) {
   writeFile(path.join(data, relative), JSON.stringify(names));
 }
 
-function runGuard({ app, data }) {
+function runGuard({ app, data }, ...program) {
   return spawnSync(
     process.execPath,
-    [GUARD, data, "bluesky_pds_data", "ghcr.io/bluesky-social/pds"],
+    [GUARD, data, "bluesky_pds_data", "ghcr.io/bluesky-social/pds", ...program],
     { cwd: app, encoding: "utf8" },
   );
 }
@@ -244,6 +248,26 @@ test("the guard accepts a database that has no migration table yet", () => {
   const result = runGuard(layout);
 
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("the guard starts the program it is given on data the pinned PDS knows", () => {
+  const layout = fakePds({ version: "0.4.66", account: ["001"], actor: ["001"] });
+  applied(layout.data, "account.sqlite", ["001"]);
+
+  const result = runGuard(layout, PROGRAM);
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /RECORDED: .*\nthe PDS starts/);
+});
+
+test("the guard never starts the program on data a newer PDS has migrated", () => {
+  const layout = fakePds({ version: "0.4.66", account: ["001"], actor: ["001"] });
+  applied(layout.data, "account.sqlite", ["001", "002"]);
+
+  const result = runGuard(layout, PROGRAM);
+
+  assert.equal(result.status, guard.DOWNGRADE_EXIT, result.stderr);
+  assert.doesNotMatch(result.stdout, /the PDS starts/);
 });
 
 test("the guard refuses to run without its three arguments", () => {

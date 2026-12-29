@@ -15,6 +15,7 @@ from utils.kubernetes.model import (
     SERVICE_LABEL,
     SHARED,
     Context,
+    Rights,
     WrittenFile,
     content_name,
     dns_label,
@@ -295,17 +296,18 @@ class Content:
             volume, mount = self.scratch(name, "tmpfs", target, size)
             volumes[volume["name"]] = volume
             mounts.append(mount)
-        rights = self.context.rights.get(name)
-        for target in rights.writable if rights else ():
+        rights = self.context.rights.get(name) or Rights()
+        for key, target in (
+            *(("writable", path) for path in rights.writable),
+            *(("filled", path) for path in rights.filled),
+        ):
             volume = dns_label(
-                f"write-{target}", f"{self.role}: service {name!r}: rights.writable"
+                f"write-{target}", f"{self.role}: service {name!r}: rights.{key}"
             )
             if volume in volumes or any(
                 mount["mountPath"].rstrip("/") == target.rstrip("/") for mount in mounts
             ):
-                raise self.fail(
-                    name, "rights.writable", f"{target!r} is mounted already"
-                )
+                raise self.fail(name, f"rights.{key}", f"{target!r} is mounted already")
             volumes[volume] = {"name": volume, "emptyDir": {}}
             mounts.append({"name": volume, "mountPath": target})
         if service.get("shm_size") is not None:

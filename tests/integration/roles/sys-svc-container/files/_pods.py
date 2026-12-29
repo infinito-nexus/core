@@ -99,11 +99,17 @@ class Pods(unittest.TestCase):
         (self.folder / name).chmod(0o755)
 
     def container(
-        self, *arguments: str, data: bytes = b"", **variables: str
+        self,
+        *arguments: str,
+        data: bytes = b"",
+        stdin: int | None = None,
+        through: Sequence[str] = (),
+        **variables: str,
     ) -> subprocess.CompletedProcess[bytes]:
+        given = {"input": data} if stdin is None else {"stdin": stdin}
         return subprocess.run(
-            [str(self.folder / "container"), *arguments],
-            input=data,
+            [*through, str(self.folder / "container"), *arguments],
+            **given,
             capture_output=True,
             check=False,
             timeout=30,

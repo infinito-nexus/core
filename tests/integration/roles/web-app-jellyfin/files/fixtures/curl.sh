@@ -17,12 +17,14 @@ for arg in "$@"; do
   if [ "${prev}" = "-H" ] && [ "${arg:0:1}" = "@" ]; then
     files+=("${arg:1}")
   fi
+  [ "${prev}" != "-o" ] || output="${arg}"
   prev="${arg}"
 done
 for file in "${files[@]}"; do
   record headers "${url}" "${file}" "$(cat "${file}")"
 done
 case "${url}" in
+  */ldap.zip) cp "${STUB_LDAP_ZIP}" "${output}" ;;
   */Users/AuthenticateByName)
     case "${body}" in
       *"\"Pw\":\"${STUB_PIN}\""*) printf '%s' "${STUB_PIN_AUTH_RESPONSE}" ;;

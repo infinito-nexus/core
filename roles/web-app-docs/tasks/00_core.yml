@@ -73,6 +73,7 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
   vars:
     netns_output_prefix: DOCS
+    netns_pod_python: python
 
 - name: "🔥 Queue the build of the deployed working tree for '{{ application_id }}'"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"

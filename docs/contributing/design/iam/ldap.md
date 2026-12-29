@@ -18,7 +18,7 @@ The high-level structure:
 | `LDAP.DN.OU.GROUPS` | Container for organizational groups |
 | `LDAP.DN.OU.ROLES` | Container for application RBAC roles |
 | `LDAP.BIND_CREDENTIAL` | Password for the data administrator DN |
-| `LDAP.SERVER.DOMAIN` | Hostname or container name to dial |
+| `LDAP.SERVER.DOMAIN` | Hostname or container name to dial, on Kubernetes the name of the Service in the namespace of `svc-db-openldap` |
 | `LDAP.SERVER.PORT` | Port resolved through the ports registry |
 | `LDAP.SERVER.URI` | Full `ldap[s]://host:port` URI |
 | `LDAP.SERVER.SOCKET_URI` | `ldapi://` URI of the socket OpenLDAP binds into its volumes directory, for host-side clients on the OpenLDAP node in either mode, since swarm publishes no local port. The Playwright runner gets it as `LDAP_URL` and mounts the socket directory read-only only for a role whose `templates/playwright.env.j2` renders `LDAP_URL`, while `STACK_HOST` is a host of `svc-db-openldap` |

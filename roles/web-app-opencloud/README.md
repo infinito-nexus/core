@@ -6,7 +6,7 @@
 
 ## Overview
 
-This role deploys OpenCloud using Docker Compose in single-binary mode and exposes it under `open.cloud.{{ DOMAIN_PRIMARY }}` through the central reverse proxy. OpenCloud answers under one origin only, so on a node that also serves Tor it is published on its onion address alone. It wires the deployment to the shared Keycloak realm via OIDC, sources users and groups from the central `svc-db-openldap` directory, and runs side by side with `web-app-nextcloud` so both file platforms can coexist on the same host. For identity wiring details see [IAM.md](docs/IAM.md) and [LDAP.md](docs/LDAP.md).
+This role deploys OpenCloud in single-binary mode and exposes it under `open.cloud.{{ DOMAIN_PRIMARY }}` through the central reverse proxy. OpenCloud answers under one origin only, so on a node that also serves Tor it is published on its onion address alone. It wires the deployment to the shared Keycloak realm via OIDC, sources users and groups from the central `svc-db-openldap` directory, and runs side by side with `web-app-nextcloud` so both file platforms can coexist on the same host. For identity wiring details see [IAM.md](docs/IAM.md) and [LDAP.md](docs/LDAP.md).
 
 ## Features
 
@@ -17,7 +17,7 @@ This role deploys OpenCloud using Docker Compose in single-binary mode and expos
 - **Login methods:** `services.opencloud.login.method` declares `sso`, `ldap` and `native`. `sso` renders the `OC_OIDC_ISSUER` block of `templates/env.j2`, which points OpenCloud Web and the proxy at Keycloak. `ldap` and `native` both keep the built-in identity provider running (`OC_EXCLUDE_RUN_SERVICES=idp` is set only while both are off); it authenticates against the directory when `svc-db-openldap` is deployed and against the built-in IDM accounts otherwise, so LDAP mode admits no local account. OpenCloud has no own second factor and no self-registration. **Break-glass:** with SSO on no browser path admits the built-in `admin` account; administer the instance through the `opencloud` CLI inside the container, or set `login.method.sso.enabled: false` and `login.method.native.enabled: true` in the inventory and redeploy to get the built-in sign-in back.
 - **OpenTalk Cross-Launch:** Start a video meeting in OpenTalk from a file context without re-authenticating when `web-app-opentalk` is deployed alongside.
 - **Coexists with Nextcloud:** Runs in parallel with `web-app-nextcloud` on a distinct canonical hostname.
-- **No root under Kubernetes:** The pod runs as `1000:1000`, the user of the image. It needs only its two volumes, so `rights` in `meta/services.yml` names no other folder. Compose and Swarm still start the container as root. Kubernetes is not enabled for this role yet.
+- **No root under Kubernetes:** The pod runs as `1000:1000`, the user of the image. It needs only its two volumes, so `rights` in `meta/services.yml` names no other folder. Compose and Swarm still start the container as root.
 
 ## Developer Notes
 

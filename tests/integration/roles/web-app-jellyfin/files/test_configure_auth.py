@@ -1,10 +1,13 @@
+import hashlib
+import io
 import os
 import re
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
-from typing import NamedTuple
+from typing import ClassVar, NamedTuple
 
 from utils.cache.files import PROJECT_ROOT, read_text
 
@@ -86,7 +89,7 @@ def _records(path: Path) -> list[list[str]]:
     ]
 
 
-def _run(root: Path, scenario: _Scenario) -> _Run:
+def _run(root: Path, scenario: _Scenario, **more: str) -> _Run:
     stubs, log, tmp, container_tmp, config = (
         root / name for name in ("bin", "log", "tmp", "container-tmp", "config")
     )
@@ -125,6 +128,7 @@ def _run(root: Path, scenario: _Scenario) -> _Run:
             "JELLYFIN_OIDC_ROLE_CLAIM": "roles",
             "JELLYFIN_OIDC_USERNAME_CLAIM": "preferred_username",
             "JELLYFIN_OIDC_DISABLE_HTTPS": "true",
+            **more,
         },
         timeout=60,
         check=False,
@@ -237,6 +241,50 @@ class TestConfigureAuthKeepsTheTokenOffArgv(unittest.TestCase):
                         argv for argv in run.argvs if any(path in a for a in argv)
                     ]
                     self.assertEqual(touches[-1][:2], ["container", "exec"])
+
+
+class TestTheLdapPluginReachesTheServer(unittest.TestCase):
+    FILES: ClassVar[dict[str, bytes]] = {
+        "LDAP-Auth.dll": bytes(range(128)),
+        "locale/meta.json": b'{"name": "LDAP Authentication"}',
+    }
+
+    def test_every_file_of_the_download_arrives_through_container_exec(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            published = root / "published"
+            packed = io.BytesIO()
+            with zipfile.ZipFile(packed, "w") as archive:
+                for name, content in self.FILES.items():
+                    archive.writestr(name, content)
+                archive.extractall(published)
+            package = root / "package.zip"
+            package.write_bytes(packed.getvalue())
+            run = _run(
+                root / "run",
+                SCENARIOS["install"],
+                STUB_LDAP_ZIP=str(package),
+                JELLYFIN_LDAP_ENABLED="true",
+                JELLYFIN_LDAP_PLUGIN_URL="http://plugins.test/ldap.zip",
+                JELLYFIN_LDAP_PLUGIN_VERSION="22",
+                JELLYFIN_LDAP_PLUGIN_MD5=hashlib.md5(
+                    packed.getvalue(), usedforsecurity=False
+                ).hexdigest(),
+            )
+            self.assertEqual(0, run.returncode, run.output)
+            arrived = root / "run/config/plugins/LDAP Authentication_22"
+            compared = subprocess.run(
+                ["diff", "--recursive", str(published), str(arrived)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(
+                (0, ""), (compared.returncode, compared.stdout + compared.stderr)
+            )
+            self.assertEqual(
+                {"exec"}, {argv[1] for argv in run.argvs if argv[0] == "container"}
+            )
 
 
 if __name__ == "__main__":

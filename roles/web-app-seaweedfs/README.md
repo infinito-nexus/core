@@ -27,6 +27,7 @@ The embedded S3 listener performs no authentication, so it MUST stay confined to
 - **Admin-gated consoles:** Both interfaces are reachable only for members of the administrator group.
 - **Separable from the store:** The console deploys and scales independently of the storage engine.
 - **Onion-capable:** Unlike the storage engine, the console is a browser surface and is served over the node onion when Tor is enabled.
+- **No root under Kubernetes:** The pod runs as `101:101` and may write to `/run` and `/var/cache/nginx` only. The consoles answer `403` without Keycloak, and Keycloak does not run on Kubernetes yet.
 
 ## Further Resources
 

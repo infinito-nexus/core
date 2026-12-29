@@ -691,5 +691,69 @@ class TestRestartService(unittest.TestCase):
         self.assertIn("update --force seaweedfs_seaweedfs failed: boom", failure)
 
 
+POD = "web-svc-seaweedfs/seaweedfs"
+HOSTNAME = ["container", "exec", POD, "hostname"]
+
+
+class TestPodProbe(unittest.TestCase):
+    def _restart(self, before: str, after: str, returncode: int) -> list[str]:
+        answers = [
+            _done(before),
+            _done(returncode=returncode, stderr="boom"),
+            _done(after),
+        ]
+        _, restart = probe.gateway(
+            {
+                "SEAWEEDFS_TEST_REGION": "us-east-1",
+                "SEAWEEDFS_TEST_LOOPBACK_URL": LOOPBACK,
+                "SEAWEEDFS_TEST_POD": POD,
+                "SEAWEEDFS_TEST_CONTAINER": POD,
+            }
+        )
+        with mock.patch.object(
+            restart_race.subprocess, "run", side_effect=answers
+        ) as run:
+            failures = restart()
+        calls = [call.args[0] for call in run.call_args_list]
+        expected = [HOSTNAME, ["container", "restart", POD], HOSTNAME]
+        self.assertEqual(expected[: len(calls)], calls)
+        return failures
+
+    def test_a_new_pod_proves_the_restart(self) -> None:
+        self.assertEqual([], self._restart("seaweedfs-a\n", "seaweedfs-b\n", 0))
+
+    def test_negative_control_a_pod_that_stays_is_caught(self) -> None:
+        (failure,) = self._restart("seaweedfs-a\n", "seaweedfs-a\n", 0)
+        self.assertIn("never replaced", failure)
+
+    def test_a_pod_that_does_not_answer_before_the_restart_is_caught(self) -> None:
+        (failure,) = self._restart("", "seaweedfs-a\n", 0)
+        self.assertIn(f"no pod of {POD} answers before", failure)
+
+    def test_a_pod_that_never_comes_back_is_caught(self) -> None:
+        (failure,) = self._restart("seaweedfs-a\n", "", 0)
+        self.assertIn(f"no pod of {POD} runs", failure)
+
+    def test_a_failed_restart_is_reported(self) -> None:
+        (failure,) = self._restart("seaweedfs-a\n", "", 1)
+        self.assertIn(f"container restart {POD} failed: boom", failure)
+
+    def test_the_gateway_is_asked_inside_the_pod(self) -> None:
+        engine, _ = probe.gateway(
+            {
+                "SEAWEEDFS_TEST_REGION": "us-east-1",
+                "SEAWEEDFS_TEST_LOOPBACK_URL": LOOPBACK,
+                "SEAWEEDFS_TEST_POD": POD,
+            }
+        )
+        with mock.patch.object(
+            s3_engine.subprocess, "run", return_value=_done(_http(403))
+        ) as run:
+            self.assertEqual(403, engine.request("GET", "/")[0])
+        argv = run.call_args.args[0]
+        self.assertEqual(["container", "exec", "-i", POD, "curl"], argv[:5])
+        self.assertEqual(f"{LOOPBACK}/", argv[-1])
+
+
 if __name__ == "__main__":
     unittest.main()

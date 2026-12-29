@@ -1,0 +1,2 @@
+#!/bin/sh
+cat "$IMAGE/app/artisan" "$IMAGE/app/.env"

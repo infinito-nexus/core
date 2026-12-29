@@ -9,7 +9,7 @@ mini-qr:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   image: ghcr.io/lyqht/mini-qr
   version: v0.26.3
   ports:
@@ -19,6 +19,10 @@ mini-qr:
       http: 8059
   lifecycle: beta
   min_storage: 304MB
+  rights:
+    user: "1000:1000"
+    filled:
+      - /app/dist
   cpus: "0.2"
   mem_reservation: 128m
   mem_limit: 256m

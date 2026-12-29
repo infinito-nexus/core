@@ -17,6 +17,8 @@ mcp-adapter:
   custom: true
   name: mcp-adapter
   min_storage: 130MB
+  rights:
+    user: "10000:10000"
   cpus: "0.25"
   mem_reservation: 24m
   mem_limit: 48m

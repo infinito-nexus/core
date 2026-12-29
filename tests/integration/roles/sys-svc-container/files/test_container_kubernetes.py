@@ -1,16 +1,22 @@
-# covers: roles/sys-svc-container/files/python/container_kubernetes.py roles/sys-svc-container/files/shell/container_kubernetes.sh roles/sys-svc-container/tasks/00_core.yml roles/sys-svc-container/files/python/container.py utils/kubernetes/model.py
+# covers: roles/sys-svc-container/files/python/container_kubernetes.py roles/sys-svc-container/files/python/container_kubernetes_input.py roles/sys-svc-container/files/shell/container_kubernetes.sh roles/sys-svc-container/files/shell/container_kubernetes_input.sh roles/sys-svc-container/tasks/00_core.yml roles/sys-svc-container/files/python/container.py utils/kubernetes/model.py
 """The container wrapper on pods, against a kubectl that runs the command here."""
 
 from __future__ import annotations
 
 import json
 import os
+import subprocess
 import time
 import unittest
+from pathlib import Path
 
 from utils.kubernetes.model import SERVICE_LABEL
 
 from ._pods import KUBECTL, Pods, daemon_set, deployment, job, pod
+
+FIXTURES = Path(__file__).parent / "fixtures"
+LOSSY_EXEC = str(FIXTURES / "_lossy_exec.py")
+CLOSED = ("sh", "-c", 'exec "$@" <&-', "sh")
 
 ROOT_ID = """#!/bin/sh
 case "$*" in
@@ -52,6 +58,140 @@ class TestExec(Pods, unittest.TestCase):
             "exec", "-i", "web-app-x/app", "cat", data=b"\x00line\n\xff"
         )
         self.assertEqual(b"\x00line\n\xff", done.stdout)
+
+    def test_an_early_end_of_the_input_loses_nothing(self) -> None:
+        data = bytes(range(256)) * 700
+        for given in (b"", b"short", data):
+            for options, wanted in (
+                (["-i"], given),
+                (["-i", "-e", "GIVEN=1"], given),
+                (["-e", "GIVEN=1"], b""),
+            ):
+                with self.subTest(options=options, size=len(given)):
+                    done = self.container(
+                        "exec",
+                        *options,
+                        "web-app-x/app",
+                        "cat",
+                        data=given,
+                        KUBECTL_THROUGH=LOSSY_EXEC,
+                    )
+                    self.assertEqual(
+                        (0, True), (done.returncode, done.stdout == wanted), done.stderr
+                    )
+
+    def test_the_exit_code_of_a_command_that_leaves_its_input_arrives(self) -> None:
+        done = self.container(
+            "exec", "-i", "web-app-x/app", "sh", "-c", "exit 7", data=b"x" * 200000
+        )
+        self.assertEqual(7, done.returncode, done.stderr)
+
+    def test_a_command_does_not_wait_for_an_input_it_never_reads(self) -> None:
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        for options in (["-i"], ["-i", "-e", "GIVEN=1"]):
+            with self.subTest(options):
+                done = self.container(
+                    "exec", *options, "web-app-x/app", "echo", "done", stdin=reader
+                )
+                self.assertEqual((0, b"done\n"), (done.returncode, done.stdout))
+
+    def test_a_line_typed_on_a_terminal_arrives_before_the_input_ends(self) -> None:
+        keyboard, terminal = os.openpty()
+        self.addCleanup(os.close, keyboard)
+        self.addCleanup(os.close, terminal)
+        for options in (["-i"], ["-i", "-e", "GIVEN=1"]):
+            with self.subTest(options):
+                os.write(keyboard, b"typed\n")
+                done = self.container(
+                    "exec",
+                    *options,
+                    "web-app-x/app",
+                    "sh",
+                    "-c",
+                    'read -r line; echo "$line"',
+                    stdin=terminal,
+                )
+                self.assertEqual((0, b"typed\n"), (done.returncode, done.stdout))
+
+    def test_the_input_ends_for_a_sed_that_reads_ahead(self) -> None:
+        tools = self.programs(sed=FIXTURES / "_sed_ahead.py")
+        for given in (b"", b"line", b"x" * 200000):
+            with self.subTest(size=len(given)):
+                done = self.container(
+                    "exec",
+                    "-i",
+                    "web-app-x/app",
+                    "cat",
+                    data=given,
+                    KUBECTL_PATH=f"{tools}:{os.environ['PATH']}",
+                )
+                self.assertEqual((0, given), (done.returncode, done.stdout))
+
+    def test_nothing_but_the_command_speaks(self) -> None:
+        done = self.container(
+            "exec", "-i", "web-app-x/app", "echo", "done", data=b"x" * 200000
+        )
+        self.assertEqual((b"done\n", b""), (done.stdout, done.stderr))
+
+    def programs(self, **programs: str | Path) -> str:
+        """
+        Args:
+            programs: the file behind each name.
+
+        Returns:
+            A folder that holds these programs and nothing else.
+        """
+        tools = self.folder / "tools"
+        tools.mkdir()
+        for name, target in programs.items():
+            (tools / name).symlink_to(target)
+        return str(tools)
+
+    def test_an_image_without_the_tools_is_named(self) -> None:
+        done = self.container(
+            "exec",
+            "-i",
+            "web-app-x/app",
+            "echo",
+            "no",
+            data=b"line",
+            KUBECTL_PATH=self.programs(sh="/bin/sh"),
+        )
+        self.assertEqual((126, b""), (done.returncode, done.stdout))
+        self.assertIn(b"web-app-x/app needs base64 and sed", done.stderr)
+
+    def test_a_variable_alone_needs_nothing_but_a_shell(self) -> None:
+        done = self.container(
+            "exec",
+            "-e",
+            "GIVEN=1",
+            "web-app-x/app",
+            "sh",
+            "-c",
+            'echo "$GIVEN"',
+            KUBECTL_PATH=self.programs(sh="/bin/sh"),
+        )
+        self.assertEqual((0, b"1\n", b""), (done.returncode, done.stdout, done.stderr))
+
+    def test_a_command_is_a_program_and_no_word_of_the_shell(self) -> None:
+        reader, writer = os.pipe()
+        self.addCleanup(os.close, reader)
+        self.addCleanup(os.close, writer)
+        done = self.container("exec", "-i", "web-app-x/app", "exit", "3", stdin=reader)
+        self.assertEqual(127, done.returncode, done.stderr)
+
+    def test_an_input_that_breaks_off_is_no_success(self) -> None:
+        broken = os.open("/proc/self/mem", os.O_RDONLY)
+        self.addCleanup(os.close, broken)
+        for options in (["-i"], ["-i", "-e", "GIVEN=1"]):
+            with self.subTest(options):
+                done = self.container(
+                    "exec", *options, "web-app-x/app", "cat", stdin=broken
+                )
+                self.assertNotEqual(0, done.returncode)
+                self.assertIn(b"the input broke off", done.stderr)
 
     def test_a_value_arrives_and_stays_out_of_the_command_line(self) -> None:
         value = "a b\\n'$HOME'%s\n--\nsecond\n"
@@ -252,6 +392,32 @@ class TestOnePodPerServer(Pods, unittest.TestCase):
             data=b"line\n",
         )
         self.assertEqual(b"1line\n" * 2, done.stdout, done.stderr)
+
+    def test_an_early_end_of_the_input_loses_nothing_in_any_pod(self) -> None:
+        done = self.container(
+            "exec",
+            "-i",
+            "web-app-x/app",
+            "cat",
+            data=b"line\n",
+            KUBECTL_THROUGH=LOSSY_EXEC,
+        )
+        self.assertEqual((0, b"line\n" * 2), (done.returncode, done.stdout))
+
+    def test_a_closed_input_reaches_every_pod_as_an_empty_one(self) -> None:
+        for options in (["-i"], ["-e", "GIVEN=1"]):
+            with self.subTest(options):
+                done = self.container(
+                    "exec",
+                    *options,
+                    "web-app-x/app",
+                    "sh",
+                    "-c",
+                    "cat; echo done",
+                    stdin=subprocess.DEVNULL,
+                    through=CLOSED,
+                )
+                self.assertEqual((0, b"done\n" * 2), (done.returncode, done.stdout))
 
     def test_the_first_pod_that_fails_ends_it(self) -> None:
         done = self.container("exec", "web-app-x/app", "sh", "-c", "exit 7")

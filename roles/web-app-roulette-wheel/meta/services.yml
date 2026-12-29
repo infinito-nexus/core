@@ -36,7 +36,7 @@ roulette-wheel:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   image: node
   version: 26-slim
   custom: true
@@ -48,6 +48,8 @@ roulette-wheel:
   mem_reservation: 126m
   mem_limit: 265m
   pids_limit: 126
+  rights:
+    user: "1000:1000"
   ports:
     local:
       http: 8013

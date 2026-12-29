@@ -7,11 +7,11 @@
   notify: compose-service-up
   when: IS_COMPOSE_MODE
 
-- name: "🧱 Rebuild the {{ application_id }} MCP adapter with its swarm stack"
+- name: "🧱 Rebuild the {{ application_id }} MCP adapter with its stack in the cluster"
   ansible.builtin.debug:
     msg: "MCP adapter build context staged for {{ application_id }}"
   changed_when: true
   notify:
     - compose-build
     - compose-up
-  when: IS_SWARM_MODE
+  when: IS_CLUSTER_MODE

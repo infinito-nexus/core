@@ -1,0 +1,7 @@
+---
+- name: "Record what would go into the cluster"
+  ansible.builtin.lineinfile:
+    path: "{{ calls }}"
+    line: "apply {{ application_id }} recreate={{ kubernetes_recreate }}"
+    create: true
+    mode: "0644"

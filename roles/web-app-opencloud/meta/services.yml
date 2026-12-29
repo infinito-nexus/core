@@ -39,7 +39,7 @@ opencloud:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   # nocheck: single-replica
   replicas: 1
   name: opencloud

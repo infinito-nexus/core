@@ -50,6 +50,11 @@ class TestTestScript(unittest.TestCase):
         self.assertNotEqual(0, done.returncode)
         self.assertIn("SEAWEEDFS_TEST_LOOPBACK_URL", done.stderr)
 
+    def test_a_pod_without_the_loopback_url_fails_with_its_name(self) -> None:
+        done = self._run({**SCRIPT_ENV, "SEAWEEDFS_TEST_POD": "a-role/a-service"})
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("SEAWEEDFS_TEST_LOOPBACK_URL", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

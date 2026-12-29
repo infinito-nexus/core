@@ -11,6 +11,7 @@ This role deploys Jenkins on Docker Compose. It builds a custom Jenkins image th
 ## Features
 
 - **Containerized deployment:** Run Jenkins through Docker Compose with the role-specific custom image.
+- **No root under Kubernetes:** `rights` in `meta/services.yml` gives the pod `1000:1000`, the user of the image, and `/tmp` beside its volume.
 - **Native OIDC SSO:** Authenticate users against Keycloak via the `oic-auth` plugin, configured by JCasC at boot.
 - **LDAP variant:** Switch to Jenkins's core `ldap` plugin via the role's matrix-deploy variant 1 against `svc-db-openldap`.
 - **Login methods:** `services.jenkins.login.method` declares `sso`, `ldap`, `native` and `registration` (see [Login Methods](../../docs/contributing/design/iam/login.md)). Jenkins runs one security realm, so [`templates/casc.yaml.j2`](./templates/casc.yaml.j2) maps them onto it: the `oic` realm while `sso` is on, else the `ldap` realm while `ldap` is on, else the `local` realm, which seeds the platform administrator while `native` is on and sets `allowsSignup` from `registration`. Jenkins core has no second factor, so the role declares no `2fa`.

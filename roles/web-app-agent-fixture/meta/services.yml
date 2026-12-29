@@ -36,7 +36,7 @@ agent-fixture:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   image: nginx
   version: 1.31.11-alpine
   custom: true
@@ -45,6 +45,11 @@ agent-fixture:
   mem_reservation: 64m
   mem_limit: 128m
   pids_limit: 128
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /var/cache/nginx
   ports:
     local:
       http: 8106

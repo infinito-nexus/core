@@ -75,18 +75,30 @@ What it cannot know stands in the role's `meta/services.yml`, below the service:
     user: "1000:1000"
     writable:
       - /tmp
+    filled:
+      - /etc/nginx
 ```
 
 | Key | Meaning |
 | --- | ------- |
 | `user` | The numbers of user and group. Leave it out where the compose file already names a `user` other than root. |
 | `writable` | Folders of the image the service writes to. Each one starts empty with every pod, and hides what the image holds there. Use a volume for data that has to stay. |
+| `filled` | Folders the service writes to and reads files of its image from. Each new pod gets a copy of what the image holds there. The user has to be able to read it. |
 | `exception.reason` | Why the service cannot run without root. Only the owner of the project allows an exception. |
 
-Compose and Swarm do not read `user`, `writable` and `exception`.
-A database, Redis, object store or login proxy that comes into a role from the shared template takes `user` and `writable` from the role that provides it.
+Compose and Swarm do not read `user`, `writable`, `filled` and `exception`.
+A database, Redis, object store or login proxy that comes into a role from the shared template takes `user`, `writable` and `filled` from the role that provides it.
 An exception gives the namespace the level `baseline` and an admission policy that lets only this service run as root.
 A service may still use a port below 1024, and it can read the files the deploy wrote.
+
+### Input of a command in a pod
+
+`kubectl exec -i` can lose the last bytes of an input that ends at once, and still reports success.
+`container exec -i` therefore sends the input as lines of base64, tells the pod where it ends and keeps the connection open until the command has ended.
+Keep to `container exec -i` in a role, and do not call `kubectl exec -i` directly.
+The image needs `sh`, `base64` and `sed` for it. Without `-i`, `sh` is enough.
+The command gets its input once a block is full or the input has ended. A caller that sends a line and waits for the answer before it sends the next waits forever, so use a terminal for a session.
+A service that runs once per server gets the input only after it has ended, because every pod gets all of it.
 
 ## Manager identification
 

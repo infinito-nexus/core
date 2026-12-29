@@ -96,6 +96,25 @@ class TestRestricted(unittest.TestCase):
         }
         self.assertEqual(found, {"/tmp": {}, "/var/run": {}})
 
+    def test_a_filled_folder_starts_with_the_files_of_the_image(self):
+        rights = {"app": Rights(user="7", writable=("/run",), filled=("/etc/x",))}
+        rendered = build({"app": service(user=None)}, rights=rights)
+        spec = pod(rendered)["spec"]
+        volumes = {item["name"]: item for item in spec["volumes"]}
+        mounted = {
+            mount["mountPath"]: mount["name"]
+            for mount in container(rendered)["volumeMounts"]
+        }
+        self.assertEqual(volumes[mounted["/etc/x"]]["emptyDir"], {})
+        (step,) = spec["initContainers"]
+        ((path, target),) = [step["command"][4:]]
+        self.assertEqual(path, "/etc/x")
+        self.assertEqual(
+            step["volumeMounts"],
+            [{"name": mounted["/etc/x"], "mountPath": target}],
+        )
+        self.assertEqual(step["securityContext"]["runAsUser"], 7)
+
     def test_the_group_of_the_user_reads_the_files_of_the_deploy(self):
         rendered = build(
             {"app": service(volumes=["/opt/app/tls.key:/tls.key:ro"])},
@@ -104,13 +123,14 @@ class TestRestricted(unittest.TestCase):
         self.assertEqual(pod(rendered)["spec"]["securityContext"]["fsGroup"], 20)
 
     def test_a_folder_that_is_mounted_already_is_refused(self):
-        for writable, extra in (
-            (("/run",), {"tmpfs": ["/run"]}),
-            (("/a.b", "/a-b"), {}),
+        for named, extra in (
+            (Rights(writable=("/run",)), {"tmpfs": ["/run"]}),
+            (Rights(writable=("/a.b", "/a-b")), {}),
+            (Rights(writable=("/run",), filled=("/run",)), {}),
         ):
-            rights = {"app": Rights(writable=writable)}
+            rights = {"app": named}
             with (
-                self.subTest(writable),
+                self.subTest(named),
                 self.assertRaisesRegex(RenderError, "mounted already"),
             ):
                 build({"app": service(**extra)}, rights=rights)
@@ -197,14 +217,20 @@ class TestDeclared(unittest.TestCase):
         found = declared_rights(
             ROLE,
             {
-                "app": {"rights": {"user": "7:8", "writable": ["/tmp"]}},
+                "app": {
+                    "rights": {
+                        "user": "7:8",
+                        "writable": ["/tmp"],
+                        "filled": ["/etc/x"],
+                    }
+                },
                 "plain": {"min_storage": "1GB"},
                 "scanned": {"security": {"suppressions": []}},
             },
         )
         self.assertEqual(
             found,
-            {"app": Rights(user="7:8", writable=("/tmp",))},
+            {"app": Rights(user="7:8", writable=("/tmp",), filled=("/etc/x",))},
         )
 
     def test_a_wrong_block_is_refused_with_its_service(self):
@@ -216,6 +242,8 @@ class TestDeclared(unittest.TestCase):
             ({"writable": "/tmp"}, "must list"),
             ({"writable": ["tmp"]}, "must list"),
             ({"writable": ["/a/../etc"]}, "must list"),
+            ({"filled": "/etc/nginx"}, "rights.filled must list"),
+            ({"filled": ["/"]}, "rights.filled must list"),
             ({"exception": {}}, "must name in reason"),
             ({"exception": {"reason": " "}}, "must name in reason"),
             ({"exception": {"reason": "x", "host": True}}, "only the key reason"),

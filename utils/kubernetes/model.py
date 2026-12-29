@@ -72,11 +72,14 @@ class Rights:
     Attributes:
         user: ``uid`` or ``uid:gid``, ``None`` where the role names none.
         writable: the folders of the image that become empty folders of the pod.
+        filled: the folders of the image that become writable and start with
+            the files the image holds there, in every new pod.
         reason: why the service may run as root, ``None`` without an exception.
     """
 
     user: str | None = None
     writable: tuple[str, ...] = ()
+    filled: tuple[str, ...] = ()
     reason: str | None = None
 
 

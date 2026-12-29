@@ -138,7 +138,7 @@ class _Role(Container):
         waiter = self.context.waiter_image
         steps = [
             *([await_rules(waiter)] if waiter else ()),
-            *fill_volumes(container, volumes),
+            *fill_volumes(container, volumes, self.rights(name).filled),
         ]
         if steps:
             spec["initContainers"] = steps

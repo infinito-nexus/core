@@ -17,5 +17,7 @@ rollout | logs)
 esac
 while [ "$1" != "--" ]; do shift; done
 shift
+[ -z "$KUBECTL_PATH" ] || PATH=$KUBECTL_PATH
 [ -z "$KUBECTL_CUT" ] || exec "$@" </dev/null
+[ -z "$KUBECTL_THROUGH" ] || exec "$KUBECTL_THROUGH" "$@"
 exec "$@"

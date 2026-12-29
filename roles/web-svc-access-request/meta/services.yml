@@ -7,7 +7,7 @@ access-request:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   image: python
   version: 3.15-slim
   custom: true
@@ -26,6 +26,8 @@ access-request:
   healthcheck:
     flavor: http_status
     path: healthz
+  rights:
+    user: "10001:10001"
   lifecycle: alpha
   min_storage: 1GB
   cpus: "0.5"

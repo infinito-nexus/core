@@ -12,6 +12,7 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
   vars:
     netns_output_prefix: DASHBOARD
+    netns_pod_python: python
 
 - name: "⏳ Wait for the {{ dashboard_instance.network }} Dashboard instance"
   ansible.builtin.include_tasks:

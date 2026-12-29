@@ -83,7 +83,7 @@ seaweedfs-console:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   ports:
     local:
       sso: 16507
@@ -98,6 +98,11 @@ seaweedfs-console:
   mem_reservation: 64m
   mem_limit: 128m
   pids_limit: 128
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /var/cache/nginx
   run_after:
     - web-svc-seaweedfs
     - web-app-keycloak

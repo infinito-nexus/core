@@ -20,6 +20,7 @@ Jellyfin stores its metadata in internal SQLite under `/config` - it needs **no 
 - **LDAP profile image:** an account the LDAP plugin creates takes the directory photo (`jpegPhoto`) as its avatar, and [files/python/photo_sync.py](./files/python/photo_sync.py) pushes a changed photo to the existing account as a host hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer.
 - **No external database** - self-contained SQLite under `/config`.
 - **CPU transcoding** - the container gets no GPU device, so Jellyfin transcodes in software on the CPU.
+- **No root under Kubernetes:** The pod runs as `1000:1000` and may write to its three volumes and `/tmp` only. Its image has no Python, so [tasks/utils/request.yml](./tasks/utils/request.yml) sends the API calls of the deploy with the pod's own `curl`; Compose and Swarm send them from the host through the network namespace of the container.
 
 ## Authentication & Admin Model
 

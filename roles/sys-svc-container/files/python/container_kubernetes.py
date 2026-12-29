@@ -34,7 +34,12 @@ import sys
 import time
 from itertools import dropwhile
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
+
+from container_kubernetes_input import feed, input_of
+
+if TYPE_CHECKING:
+    from container_kubernetes_input import Input
 
 EXEC_VALUES = {
     "-e": "env",
@@ -77,14 +82,13 @@ def die(message: str, code: int = 2) -> NoReturn:
     raise SystemExit(code)
 
 
-def run(call: list[str], given: bytes | None = None) -> None:
+def run(call: list[str]) -> None:
     """End this program with the exit code of *call* unless that is 0.
 
     Args:
-        call: the command.
-        given: its input; None hands on the one of this program.
+        call: the command, which gets the input of this program.
     """
-    code = subprocess.run(call, input=given, check=False).returncode
+    code = subprocess.run(call, check=False).returncode
     if code:
         raise SystemExit(code if code > 0 else 128 - code)
 
@@ -233,13 +237,17 @@ def become(call: list[str]) -> NoReturn:
     os.execvp(call[0], call)  # noqa: S606  list-form exec, no shell on this host
 
 
-def pod_program() -> str:
+def pod_program(ending: str) -> str:
     """
+    Args:
+        ending: what follows the name of this program in the name of the file.
+
     Returns:
         What the shell in the container runs: the file beside this one, from its
         first line that is no comment.
     """
-    lines = Path(__file__).with_suffix(".sh").read_text().splitlines(keepends=True)
+    here = Path(__file__)
+    lines = here.with_name(here.stem + ending).read_text().splitlines(keepends=True)
     return "".join(dropwhile(lambda line: line.startswith("#"), lines))
 
 
@@ -262,26 +270,30 @@ def prologue(variables: list[str]) -> bytes:
     return os.fsencode("".join(f"{line}\n" for line in [*lines, "--"]))
 
 
-def feed(head: bytes, interactive: bool) -> None:
-    """Make stdin deliver *head* and then, if asked for, what it held before.
-
-    Args:
-        head: the bytes that come first.
-        interactive: whether the original input follows.
+def send(calls: list[list[str]], given: Input | None) -> None:
     """
-    store = os.memfd_create("variables")
-    with os.fdopen(os.dup(store), "wb") as target:
-        target.write(head)
-    os.lseek(store, 0, os.SEEK_SET)
-    if interactive:
-        both = subprocess.Popen(
-            ["cat", f"/dev/fd/{store}", "-"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            pass_fds=(store,),
-        )
-        store = both.stdout.fileno()
-    os.dup2(store, 0)
+    Args:
+        calls: the command for each pod, one after the other.
+        given: the input; None hands on the one of this program as it is.
+    """
+    for call in calls:
+        if given is not None:
+            feed(given)
+        if len(calls) == 1:
+            become(call)
+        run(call)
+
+
+def in_shell(ending: str, *arguments: str) -> list[str]:
+    """
+    Args:
+        ending: as in ``pod_program``.
+        arguments: what the program in that file gets.
+
+    Returns:
+        The call of a shell in the container that runs it.
+    """
+    return ["sh", "-c", pod_program(ending), "sh", *arguments]
 
 
 def run_exec(argv: list[str]) -> None:
@@ -290,33 +302,24 @@ def run_exec(argv: list[str]) -> None:
         die("usage: container exec [options] <role>/<service> <command>")
     target, *inner = rest
     switches = [name for name, _ in options if name.startswith("-")]
-    interactive = any("i" in switch for switch in switches)
-    head = None
-    values: dict[str, list[str]] = {"env": [], "user": [], "folder": []}
-    for name, value in options:
-        if name in values:
-            values[name].append(value)
-    if any(values.values()):
-        if any("t" in switch for switch in switches):
-            die("-t cannot be combined with -e, -u or -w in a pod")
-        user, folder = ((values[key] or [""])[-1] for key in ("user", "folder"))
-        inner = ["sh", "-c", pod_program(), "sh", user, folder, target, *inner]
-        head = prologue(values["env"])
+    interactive, terminal = (letter in "".join(switches) for letter in "it")
+    shell = len(switches) < len(options)
+    if shell and terminal:
+        die("-t cannot be combined with -e, -u or -w in a pod")
+    head = b""
+    if shell:
+        head = prologue([value for name, value in options if name == "env"])
         switches = ["-i"]
-    calls = [
-        ["kubectl", "exec", *switches, *pod, "--", *inner]
-        for pod in copies(find_lasting(target, "exec"))
-    ]
-    if not calls:
+    pods = copies(find_lasting(target, "exec"))
+    if not pods:
         die(f"{target} is not running", 1)
-    if len(calls) > 1:
-        given = (head or b"") + (sys.stdin.buffer.read() if interactive else b"")
-        for call in calls:
-            run(call, given)
-        return
-    if head is not None:
-        feed(head, interactive)
-    become(calls[0])
+    given = input_of(head, interactive and not terminal, len(pods) > 1)
+    if given and given.held:
+        inner = in_shell("-input.sh", target if given.mark else "", *inner)
+    if shell:
+        user, folder = (dict(options).get(name, "") for name in ("user", "folder"))
+        inner = in_shell(".sh", user, folder, target, *inner)
+    send([["kubectl", "exec", *switches, *pod, "--", *inner] for pod in pods], given)
 
 
 def is_up(workload: dict) -> bool:
@@ -466,6 +469,8 @@ def main() -> None:
     if not shutil.which("kubectl"):
         die("kubectl not found", 127)
     signal.signal(signal.SIGTERM, lambda number, _: sys.exit(128 + number))
+    if sys.stdin is None:
+        os.open(os.devnull, os.O_RDONLY)
     RUNS[sys.argv[1]](sys.argv[2:])
 
 

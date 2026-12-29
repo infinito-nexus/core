@@ -16,6 +16,11 @@
 
 - name: "▶️ Execute PDS routines"
   ansible.builtin.include_tasks: "03_pds.yml"
+  when: not IS_KUBERNETES_MODE
+
+- name: "🛡️ Stage the guard that starts the PDS in its pod"
+  ansible.builtin.include_tasks: "utils/pds_guard_stage.yml"
+  when: IS_KUBERNETES_MODE
 
 - name: "🧹 Heal oauth2-proxy cfg bind-mount (if it became a directory in a prior deploy)"
   ansible.builtin.script: "{{ role_path }}/files/shell/heal_sso_proxy_cfg.sh"

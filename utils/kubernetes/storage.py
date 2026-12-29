@@ -16,15 +16,19 @@ SEED = ".seed"
 def fill_volumes(
     container: Mapping[str, Any],
     volumes: Iterable[Mapping[str, Any]],
+    filled: Iterable[str] = (),
 ) -> list[dict[str, Any]]:
     """
     Args:
         container: the container of the pod, with its mounts and its rights.
         volumes: the volumes of the pod.
+        filled: the mount paths of the folders that start with the files of
+            the image, as ``Rights.filled`` names them.
 
     Returns:
-        The step that gives an empty volume the files the image holds at its
-        mount path, as Docker does; no step for a pod that writes to no volume.
+        The step that gives an empty volume and each filled folder the files
+        the image holds at its mount path, as Docker does; no step for a pod
+        that has neither.
         It finishes a copy that broke off, unless another user left the mark.
         A volume with a seed folder beside it, mounted at its path plus
         ``SEED``, gets a step of its own that runs the ``seed.py`` of that
@@ -32,9 +36,10 @@ def fill_volumes(
     """
     claims = {item["name"] for item in volumes if "persistentVolumeClaim" in item}
     mounted = {mount["mountPath"]: mount for mount in container.get("volumeMounts", ())}
+    wanted = set(filled)
     paths, mounts, steps = [], [], []
     for path, mount in mounted.items():
-        if mount["name"] in claims and not mount["readOnly"]:
+        if path in wanted or (mount["name"] in claims and not mount["readOnly"]):
             target = f"/.infinito-volumes/{len(mounts)}"
             paths += [path, target]
             mounts.append({"name": mount["name"], "mountPath": target})

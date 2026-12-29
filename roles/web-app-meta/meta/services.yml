@@ -37,11 +37,19 @@ meta:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
+      enabled: true
   image: ghcr.io/infinito-nexus/meta
   version: 2.3.0
   name: meta
   min_storage: 1040MB
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /tmp
+      - /var/cache/nginx
+    filled:
+      - /etc/nginx
   ports:
     internal:
       http: 80

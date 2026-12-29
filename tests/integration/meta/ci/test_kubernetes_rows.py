@@ -44,13 +44,13 @@ def _jobs() -> list[dict[str, str]]:
     )
 
 
-def _refusals(job: dict[str, str]) -> list[str]:
+def _groups(job: dict[str, str]) -> list[str]:
     """
     Args:
         job: one row of the matrix.
 
     Returns:
-        What the check before the playbook says about the inventory of its lab.
+        The roles its lab deploys.
     """
     app = job["apps"]
     settings = {"INFINITO_DEPLOY_MODE": KUBERNETES, "disable": job["disable"]}
@@ -61,8 +61,19 @@ def _refusals(job: dict[str, str]) -> list[str]:
         rounds = plan_dev_inventory_matrix(
             roles_dir=str(ROLES), primary_apps=[app], base_inventory_dir=folder
         )
-        groups = derive_includes(app, variants=rounds[int(job["variant"])][2])
-        hosts = {group: {"hosts": {"node": {}}} for group in groups}
+        return list(derive_includes(app, variants=rounds[int(job["variant"])][2]))
+
+
+def _refusals(job: dict[str, str]) -> list[str]:
+    """
+    Args:
+        job: one row of the matrix.
+
+    Returns:
+        What the check before the playbook says about the inventory of its lab.
+    """
+    hosts = {group: {"hosts": {"node": {}}} for group in _groups(job)}
+    with tempfile.TemporaryDirectory() as folder:
         dump_yaml(Path(folder) / "devices.yml", {"all": {"children": hosts}})
         return [
             *validate_kubernetes_topology(folder),
@@ -82,6 +93,14 @@ class TestKubernetesRows(unittest.TestCase):
         for job in _jobs():
             with self.subTest(app=job["apps"], variant=job["variant"]):
                 self.assertNotIn(REVERSE_PROXY_APPLICATION_ID, job["disable"].split())
+
+    def test_no_planned_job_deploys_the_design_without_the_cdn_that_serves_it(
+        self,
+    ) -> None:
+        for job in _jobs():
+            with self.subTest(app=job["apps"], variant=job["variant"]):
+                served = {"web-svc-design", "web-svc-cdn"} & {*_groups(job)}
+                self.assertNotEqual({"web-svc-design"}, served)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,8 @@ from utils.roles.applications.services.engines import ENGINES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 LOGIN_PROXY = ("web-app-keycloak", "sso_proxy")
-KEYS = frozenset({"exception", "user", "writable"})
+FOLDERS = ("writable", "filled")
+KEYS = frozenset({"exception", "user", *FOLDERS})
 REASON = "reason"
 
 _FIXED = ("object.spec.containers", "object.spec.?initContainers.orValue([])")
@@ -69,15 +70,16 @@ def problems(declared: Any) -> list[str]:
             )
         elif int(uid) == 0 and "exception" not in declared:
             found.append("rights.user is root, which needs rights.exception.reason")
-    writable = declared.get("writable", [])
-    if not isinstance(writable, list) or any(
-        not isinstance(path, str)
-        or not path.startswith("/")
-        or path == "/"
-        or ".." in path.split("/")
-        for path in writable
-    ):
-        found.append("rights.writable must list absolute folders below /")
+    for key in FOLDERS:
+        folders = declared.get(key, [])
+        if not isinstance(folders, list) or any(
+            not isinstance(path, str)
+            or not path.startswith("/")
+            or path == "/"
+            or ".." in path.split("/")
+            for path in folders
+        ):
+            found.append(f"rights.{key} must list absolute folders below /")
     if "exception" in declared:
         exception = declared["exception"]
         reason = exception.get(REASON) if isinstance(exception, Mapping) else None
@@ -114,6 +116,7 @@ def declared_rights(role: str, services: Mapping[str, Any]) -> dict[str, Rights]
         result[name] = Rights(
             user=str(declared["user"]) if "user" in declared else None,
             writable=tuple(declared.get("writable", ())),
+            filled=tuple(declared.get("filled", ())),
             reason=(declared.get("exception") or {}).get(REASON),
         )
     return result

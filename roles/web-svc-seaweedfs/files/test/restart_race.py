@@ -54,6 +54,28 @@ def restart_container(container: str) -> list[str]:
     return []
 
 
+def restart_pod(pod: str) -> list[str]:
+    """
+    Args:
+        pod: the engine's pods in the cluster, as ``<role>/<service>``.
+
+    Returns:
+        The failures; empty once a new pod runs the engine.
+    """
+    before = _container("exec", pod, "hostname").stdout.strip()
+    if not before:
+        return [f"F: no pod of {pod} answers before its restart"]
+    restarted = _container("restart", pod)
+    if restarted.returncode != 0:
+        return [f"F: container restart {pod} failed: {restarted.stderr.strip()[:200]}"]
+    after = _container("exec", pod, "hostname").stdout.strip()
+    if not after:
+        return [f"F: no pod of {pod} runs after its restart"]
+    if after == before:
+        return [f"F: {pod} still runs in {before}, so it was never replaced"]
+    return []
+
+
 def running_container(service: str) -> str:
     """
     Args:

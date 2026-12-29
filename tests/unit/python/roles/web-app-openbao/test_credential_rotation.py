@@ -26,6 +26,7 @@ HCL_CONTEXT = {
 ENV_CONTEXT = {
     "OPENBAO_SEAL_KEY": "current-key",
     "OPENBAO_SEAL_KEY_PREVIOUS": "previous-key",
+    "IS_KUBERNETES_MODE": False,
     "container_port": "8200",
 }
 
