@@ -78,6 +78,21 @@ class TestPrCiLabels(unittest.TestCase):
                 self.assertIs(evaluate(inputs["chunk_gate"], context), not marathon)
                 self.assertIs(evaluate(inputs["queue_rows"], context), marathon)
 
+    def test_marathon_leaves_the_priority_line_empty(self) -> None:
+        priority = self.pr["jobs"]["ci-orchestrator"]["with"]["priority"]
+        resolved = {"resolve-priority": {"outputs": {"priority": "web-app-x"}}}
+        for labels, line in (
+            ([], "web-app-x"),
+            (["🧩 Subset"], "web-app-x"),
+            (["🧩 Subset", MARATHON], ""),
+        ):
+            event = {
+                "pull_request": {"labels": {name: {"name": name} for name in labels}}
+            }
+            context = {"github": {"event": event}, "needs": resolved}
+            with self.subTest(labels=labels):
+                self.assertEqual(evaluate(priority, context), line)
+
     def test_every_chunk_hands_the_gate_to_its_matrix(self) -> None:
         jobs = load_yaml_any(str(ORCHESTRATOR))["jobs"]
         chunks = {

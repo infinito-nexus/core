@@ -1,0 +1,27 @@
+---
+broken:
+  - tag: v17.0.0
+    task: "sys-svc-compose : 🐝 swarm: rebuild without cache once the spaced retries are exhausted"
+    reason: >-
+      The pinned Bridgy Fed requires brevity 0.2.17, but fetches the main
+      branch of granary, which needs 0.2.18 (CI run 52489308192).
+  - tag: v16.2.3
+    task: "sys-svc-compose : 🐝 swarm: rebuild without cache once the spaced retries are exhausted"
+    reason: >-
+      The pinned Bridgy Fed requires brevity 0.2.17, but fetches the main
+      branch of granary, which needs 0.2.18 (CI run 52489308192).
+  - tag: v16.2.2
+    task: "sys-svc-compose : 🐝 swarm: rebuild without cache once the spaced retries are exhausted"
+    reason: >-
+      The pinned Bridgy Fed requires brevity 0.2.17, but fetches the main
+      branch of granary, which needs 0.2.18 (CI run 52489308192).
+  - tag: v16.2.1
+    task: "sys-svc-compose : 🐝 swarm: rebuild without cache once the spaced retries are exhausted"
+    reason: >-
+      The pinned Bridgy Fed requires brevity 0.2.17, but fetches the main
+      branch of granary, which needs 0.2.18 (CI run 52489308192).
+  - tag: v16.2.0
+    task: "sys-svc-compose : 🐝 swarm: rebuild without cache once the spaced retries are exhausted"
+    reason: >-
+      The pinned Bridgy Fed requires brevity 0.2.17, but fetches the main
+      branch of granary, which needs 0.2.18 (CI run 52489308192).

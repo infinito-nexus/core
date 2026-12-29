@@ -57,15 +57,24 @@ const ADMIN_TOGGLE = "#branding button.theme-toggle";
 
 /**
  * Args:
- *   page: Playwright page that ends signed in as the Funkwhale administrator, through Keycloak first when the proxy gates /login.
+ *   page: Playwright page that ends on url, through Keycloak as the administrator first when the proxy gates it.
+ *   url: address of a page of Funkwhale.
  */
-async function signIn(page) {
-  await gotoOnion(page, `${base}/login`);
+async function openGated(page, url) {
+  await gotoOnion(page, url);
   if (isAuthChain(page.url()) && new URL(page.url()).hostname !== canonicalDomain) {
     await performKeycloakLoginForm(page, adminUsername, adminPassword);
     await expect.poll(() => new URL(page.url()).hostname, { timeout: resolveTimeout(60_000) }).toBe(canonicalDomain);
-    await gotoOnion(page, `${base}/login`);
+    await gotoOnion(page, url);
   }
+}
+
+/**
+ * Args:
+ *   page: Playwright page that ends signed in as the Funkwhale administrator, through Keycloak first when the proxy gates /login.
+ */
+async function signIn(page) {
+  await openGated(page, `${base}/login`);
   const password = page.locator(PASSWORD).first();
   await expect(password).toBeEditable({ timeout: resolveTimeout(30_000) });
   const username = page.locator(USERNAME).first();
@@ -412,7 +421,7 @@ exports.register = function () {
     const toggle = page.locator(ADMIN_TOGGLE);
     const submit = `${ADMIN_LOGIN_FORM} input[type='submit']`;
     await page.emulateMedia({ colorScheme: "light" });
-    await gotoOnion(page, `${ADMIN}/login/`);
+    await openGated(page, `${ADMIN}/login/`);
     await shown(ADMIN_LOGIN_FORM)(page);
     await page.waitForLoadState("load");
     await expect(root).toHaveAttribute("data-theme", "auto");
