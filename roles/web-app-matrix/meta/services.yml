@@ -206,13 +206,20 @@ matrix:
   # nocheck: default-placement-manager  load-bearing only in the compose flavor, where synapse's /data holds the federation signing key and media store, 01_docker.yml provisions that volume with an undelegated chown and reaches the container through `container exec` under IS_STACK_HOST; the ansible flavor sets compose_mode_force to compose, so no deploy block is rendered at all
   placement: manager
   flavor: ansible
+  update:
+    key: runner.docker_cli_version
+    type: registry_tags
+    image: docker
   upstream:
     repo: https://github.com/spantaleev/matrix-docker-ansible-deploy
+    # nocheck: unwatched-version  the playbook has no releases and brings breaking changes on its branch, so a person moves the commit after a reinstall, see README.md
     ref: 40179e6d4a36513eb77c4ef2eff067716ebb1821
+    # nocheck: unwatched-version  the last breaking change of the playbook a person has dealt with, moved together with the commit above
     migration_validated_version: v2026.05.18.0
   runner:
     image: infinito/web-app-matrix-mdad-runner:1
     base_image: python
+    # nocheck: unwatched-version  base of the runner, held on the 3.13 minor tag (patches still arrive) because ansible-core 2.18, which its Dockerfile installs, names no newer Python
     base_version: 3.13-slim
     docker_cli_image: docker
     docker_cli_version: 28.0.4-cli

@@ -6,7 +6,7 @@
 
 ## Overview
 
-The role runs the upstream CPU image pinned to the commit of release v1.9.5, on amd64 as `main-<commit>` and on arm64 as `main-arm64-<commit>`, the tag `services.speech.architecture_tags` derives from the one `version` pin by the stack host's architecture, and serves `whisper-server` on port 8080 inside the container network only. No port is published and no proxy entry is created, so no upload passes through OpenResty and no body-size limit applies on the way.
+The role runs the upstream CPU image pinned to the commit of a release, on amd64 as `main-<commit>` and on arm64 as `main-arm64-<commit>`, the tag `services.speech.architecture_tags` derives from the one `version` pin by the stack host's architecture, and serves `whisper-server` on port 8080 inside the container network only. No port is published and no proxy entry is created, so no upload passes through OpenResty and no body-size limit applies on the way.
 
 The server answers `POST /v1/audio/transcriptions`, the route an OpenAI client appends to the base URL `http://speech:8080/v1`. It converts every upload with ffmpeg first, so any container ffmpeg reads works, the WebM of a Talk recording with its video track included. It detects the spoken language unless the request names one.
 

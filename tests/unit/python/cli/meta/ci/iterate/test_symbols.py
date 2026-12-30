@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from cli.meta.ci.iterate.classify import roles_naming
 from cli.meta.ci.iterate.names import (
     MODULE,
     NAME,
@@ -85,6 +86,29 @@ TREE = {
     "tests/utils/middle.py": "from tests.utils.helper import X\n",
     "tests/unit/python/test_uses_helper.py": "from tests.utils.middle import X\n",
     ".github/workflows/x.yml": "run: bash scripts/github/step.sh\n",
+    "utils/shared/jobs/run.py": "x = 1\n",
+    "utils/shared/jobs/unused.py": "x = 1\n",
+    "roles/web-app-f/files/shell/shared.sh": (
+        'code="${SRC:?no core tree}/utils/shared"\npython3 "${code}/jobs/run.py"\n'
+    ),
+    "roles/web-app-g/files/python/jobs/run.py": "import step\n",
+    "roles/web-app-g/files/python/jobs/step.py": "x = 1\n",
+    "roles/web-app-g/files/python/jobs/deep/far.py": "x = 1\n",
+    "roles/web-app-g/files/python/other/lone.py": "x = 1\n",
+    "roles/web-app-g/files/shell/own.sh": (
+        'code="roles/web-app-g/files/python"\npython3 "$code/other/lone.py"\n'
+    ),
+    "roles/web-app-h/files/shell/one.sh": (
+        'export code="${SRC}/roles/web-app-g/files/python"\n'
+        'python3 "${code}/jobs/run.py" now\n'
+    ),
+    "roles/web-app-i/files/shell/path.sh": (
+        "code=../../roles/web-app-g/files/python/\n"
+        'export PYTHONPATH="${code}/jobs:${SRC}"\n'
+    ),
+    "roles/web-app-k/files/shell/pick.sh": (
+        'code="${SRC}/roles/web-app-g/files/python"\nbash "$code/jobs/${job}.py"\n'
+    ),
 }
 
 
@@ -229,6 +253,36 @@ class TestReach(_Tree):
     def test_negative_control_unnamed_script_reaches_nothing(self) -> None:
         reach = self.index.reach(start_symbols("scripts/lint/lonely.sh"))
         self.assertEqual((reach.roles, reach.full), ({}, ""))
+
+
+class TestFoldersInVariables(_Tree):
+    CODE = "roles/web-app-g/files/python"
+
+    def test_a_module_reaches_the_role_that_starts_it(self) -> None:
+        reach = self.index.reach(start_symbols("utils/shared/jobs/run.py"))
+        self.assertEqual(set(reach.roles), {"web-app-f"})
+
+    def test_negative_control_a_module_beside_it_reaches_nothing(self) -> None:
+        reach = self.index.reach(start_symbols("utils/shared/jobs/unused.py"))
+        self.assertEqual((reach.roles, reach.full), ({}, ""))
+
+    def test_a_role_file_reaches_who_names_it_its_folder_or_its_pattern(self) -> None:
+        for rel, roles in {
+            "jobs/run.py": {"web-app-h", "web-app-i", "web-app-k"},
+            "jobs/step.py": {"web-app-i", "web-app-k"},
+            "jobs/deep/far.py": set(),
+            "other/lone.py": set(),
+        }.items():
+            with self.subTest(rel=rel):
+                named = roles_naming(self.index, f"{self.CODE}/{rel}")
+                self.assertEqual(set(named), roles)
+
+    def test_the_trail_quotes_the_words_that_name_the_file(self) -> None:
+        named = roles_naming(self.index, f"{self.CODE}/jobs/run.py")
+        self.assertEqual(
+            named["web-app-h"],
+            "roles/web-app-h/files/shell/one.sh names ${code}/jobs/run.py",
+        )
 
 
 class TestMakefileAndDispatchers(_Tree):

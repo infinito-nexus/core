@@ -13,6 +13,7 @@ update:
   catalog: github-releases
   upstream_id: jellyfin/jellyfin-plugin-ldapauth
 config:
+  # nocheck: unwatched-version  the tag of the release whose version is held above
   tag: "v23"
   url: "https://github.com/jellyfin/jellyfin-plugin-ldapauth/releases/download/v23/ldap-authentication_23.0.0.0.zip"
   md5: "e67eda7dd1b91a71315bd6620c8b03f1"

@@ -14,11 +14,16 @@ from urllib.parse import urlsplit
 from tests.lint.repository import dockerfile_instructions
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.cache.yaml import load_yaml_str
+from utils.cache.yaml import load_yaml_any, load_yaml_str
 from utils.env.context import BuildContext, EnvBuilder
 from utils.env.handlers.infinito.cache import hosts as cache_hosts
 from utils.env.handlers.infinito.cache import http_hosts
-from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
+from utils.roles.mapping import (
+    ROLE_FILE_META_SERVICES,
+    ROLE_FILE_TEMPL_COMPOSE,
+    ROLE_FILE_VARS_MAIN,
+)
+from utils.update.pins import value_at
 
 gates = importlib.import_module(
     "roles.svc-ai-models.tests.unit.python.test_engine_gates"
@@ -47,9 +52,21 @@ PYTORCH = frozenset({PYTORCH_INDEX, WHEEL_HOST[PYTORCH_INDEX]})
 CA_INSTALLER = "package-frontend-ca.sh"
 FRONTEND_IP = "172.30.0.4"
 BUILT = "image"
+NLLB = "svc-ai-nllb-engine"
+NLLB_RUNTIME = {
+    "transformers": "NLLB_TRANSFORMERS_VERSION",
+    "sentencepiece": "NLLB_SENTENCEPIECE_VERSION",
+    "fastapi": "NLLB_FASTAPI_VERSION",
+    "uvicorn[standard]": "NLLB_UVICORN_VERSION",
+}
+RUNTIME_PINS = {
+    variable: f"{number}.0.1"
+    for number, variable in enumerate(NLLB_RUNTIME.values(), 1)
+}
 BUILDS = {
     "svc-ai-nllb-engine": [
-        {"NLLB_SERVICE": "nllb-engine", "NLLB_GPU": gpu} for gpu in ("true", "false")
+        {"NLLB_SERVICE": "nllb-engine", "NLLB_GPU": gpu, **RUNTIME_PINS}
+        for gpu in ("true", "false")
     ],
     "svc-ai-s1": [
         {
@@ -310,6 +327,58 @@ class TestTorchPin(unittest.TestCase):
                     done, torch = _build({**texts, key: dropped}, variants[0])
                     self.assertNotEqual(done.returncode, 0)
                     self.assertEqual(torch, [])
+
+
+class TestNllbRuntimePins(unittest.TestCase):
+    def _installed(
+        self, texts: dict[str, str], variables: dict
+    ) -> tuple[int, set[str]]:
+        done, calls = _run(texts, variables)
+        return done.returncode, {token for call in calls for token in call}
+
+    def test_every_build_installs_the_releases_it_is_handed(self) -> None:
+        expected = {
+            f"{package}=={RUNTIME_PINS[variable]}"
+            for package, variable in NLLB_RUNTIME.items()
+        }
+        for variables in BUILDS[NLLB]:
+            with self.subTest(variables=variables):
+                code, installed = self._installed(_texts(NLLB), variables)
+                self.assertEqual(code, 0)
+                self.assertLessEqual(expected, installed)
+
+    def test_the_releases_come_from_the_settings_of_the_role(self) -> None:
+        base = PROJECT_ROOT / "roles" / NLLB
+        settings = {"services": load_yaml_any(str(base / ROLE_FILE_META_SERVICES))}
+        role_vars = load_yaml_any(str(base / ROLE_FILE_VARS_MAIN))
+        for package, variable in NLLB_RUNTIME.items():
+            with self.subTest(package=package):
+                rendered = gates.render(
+                    role_vars[variable],
+                    {"application_id": NLLB},
+                    lambda _name, _role, key: value_at(settings, key),
+                )
+                pinned = value_at(
+                    settings,
+                    f"services.nllb-engine.{package.partition('[')[0]}_version",
+                )
+                self.assertIsNotNone(pinned)
+                self.assertEqual(rendered, str(pinned))
+
+    def test_negative_control_a_release_the_build_never_gets_stops_it_at_once(
+        self,
+    ) -> None:
+        texts = _texts(NLLB)
+        for variable in NLLB_RUNTIME.values():
+            line = f"ARG {variable.removeprefix('NLLB_')}\n"
+            with self.subTest(variable=variable):
+                self.assertIn(line, texts["dockerfile"])
+                code, installed = self._installed(
+                    {**texts, "dockerfile": texts["dockerfile"].replace(line, "")},
+                    BUILDS[NLLB][0],
+                )
+                self.assertNotEqual(code, 0)
+                self.assertEqual(installed, set())
 
 
 class TestTorchThroughTheCache(unittest.TestCase):

@@ -25,6 +25,23 @@ nllb-engine:
   # nocheck: docker-version  base of the self-built inference server, held on the 3.13 minor tag (patches still arrive) because the torch release AI_TORCH_VERSION in group_vars/all/16_ai.yml pins has no cp315 wheel; see TODO.md
   version: "3.13-slim"
   custom: true
+  transformers_version: 4.57.1
+  sentencepiece_version: 0.2.1
+  fastapi_version: 0.122.0
+  uvicorn_version: 0.40.0
+  update:
+    - key: transformers_version
+      type: pypi
+      package: transformers
+    - key: sentencepiece_version
+      type: pypi
+      package: sentencepiece
+    - key: fastapi_version
+      type: pypi
+      package: fastapi
+    - key: uvicorn_version
+      type: pypi
+      package: uvicorn
   gpu: true
   model: facebook/nllb-200-distilled-600M
   beams: 4

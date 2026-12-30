@@ -11,7 +11,7 @@ from urllib.parse import urlencode, urlparse
 
 from utils.docker.image.ref import dockerhub_repo, is_dockerhub
 from utils.docker.registry import fetch_registry_tags
-from utils.update.base import captured_versions
+from utils.update.base import captured_versions, newer_version
 from utils.update.docker.tags import (
     fetch_dockerhub_tags,
     fetch_ghcr_tags,
@@ -20,9 +20,12 @@ from utils.update.docker.tags import (
     is_mcr,
 )
 from utils.update.fetch import TIMEOUT_SECONDS, documents, get
+from utils.update.repository import git_ls_remote_tag_commits, latest_release
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+COMMIT_PLACEHOLDER = "{commit}"
 
 
 def dockerhub_named_tags(image: str, match: str) -> list[str]:
@@ -106,6 +109,37 @@ def http_regex_versions(
     except OSError:
         return []
     return captured_versions(body, pattern, template)
+
+
+def release_commit(repository: str, template: str, current: str) -> str | None:
+    """Return the pin that names the commit of a newer release.
+
+    Args:
+        repository: git repository whose tags are the releases.
+        template: the pin with ``{commit}`` where the commit of the release
+            stands, such as ``main-{commit}``.
+        current: the pinned value.
+
+    Returns:
+        *template* with the commit of the newest release above the pinned one;
+        ``None`` when there is none, and ``None``, reported on stderr, when no
+        release of *repository* has the pinned commit, so nothing orders the
+        pin against the releases.
+    """
+    named = {
+        tag: template.replace(COMMIT_PLACEHOLDER, commit)
+        for tag, commit in git_ls_remote_tag_commits(repository).items()
+    }
+    pinned = latest_release([tag for tag, value in named.items() if value == current])
+    if pinned is None:
+        print(
+            f"[source] WARN {current}: no release of {repository} has this "
+            "commit, or its tags are unreadable; proposing nothing",
+            file=sys.stderr,
+        )
+        return None
+    newest = newer_version(pinned, list(named), assembled=False)
+    return named[newest] if newest else None
 
 
 def _role_script(repo_root: Path, role: str, path: str) -> Path | None:

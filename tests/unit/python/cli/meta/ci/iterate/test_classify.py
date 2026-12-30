@@ -1,4 +1,4 @@
-# covers: cli/meta/ci/iterate/classify.py cli/meta/ci/iterate/names.py cli/meta/ci/iterate/symbols.py utils/roles/mapping.py
+# covers: cli/meta/ci/iterate/classify.py cli/meta/ci/iterate/folders.py cli/meta/ci/iterate/names.py cli/meta/ci/iterate/symbols.py utils/roles/mapping.py
 # nocheck: workflow-references  fixture workflow names, not real files
 from __future__ import annotations
 
@@ -18,9 +18,15 @@ TASKS = f"roles/web-app-a/{ROLE_FILE_TASKS_MAIN}"
 class _Index:
     """Records what the classifier asks the symbol index and answers *reach*."""
 
-    def __init__(self, reach: Reach | None = None, naming: set | None = None) -> None:
+    def __init__(
+        self,
+        reach: Reach | None = None,
+        naming: set | None = None,
+        variables: dict | None = None,
+    ) -> None:
         self.answer = reach or Reach()
         self.naming = naming or set()
+        self.variables = variables or {}
         self.asked: list[set] = []
 
     def reach(self, start):
@@ -29,6 +35,9 @@ class _Index:
 
     def tests_naming(self, role):
         return self.naming
+
+    def variables_naming(self, path):
+        return self.variables
 
 
 def _reader(old: str | None, new: str | None):
@@ -52,6 +61,14 @@ class TestRolePaths(unittest.TestCase):
         naming = {"tests/unit/python/cli/test_reads_roles.py"}
         change = _run(TASKS, OLD, NEW, _Index(naming=naming))
         self.assertEqual(change.tests, tuple(naming))
+
+    def test_role_file_seeds_the_roles_that_run_it_too(self) -> None:
+        script = "roles/web-app-b/files/shell/run.sh"
+        change = _run(
+            TASKS, OLD, NEW, _Index(variables={TASKS: "own", script: "${code}/x"})
+        )
+        self.assertEqual(change.roles, ("web-app-a", "web-app-b"))
+        self.assertIn(f"web-app-b via {script} names ${{code}}/x", change.reason)
 
     def test_deploy_read_marker_drop_seeds_its_role(self) -> None:
         old = "a:\n  options: # nocheck: inventory-open-subtree why\n    k: 1\n"

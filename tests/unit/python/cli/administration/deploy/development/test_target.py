@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from cli.administration.deploy.development import target
+from cli.administration.deploy.development import target, target_service
 from cli.administration.deploy.development.coredns import CoreDNSCorefileRenderer
 from utils.cache.files import read_text
 from utils.domains.default_primary import default_domain_primary
@@ -23,7 +23,14 @@ RESOLVER_IP = "172.30.0.21"
 KEY = "/root/.infinito-target/id_ed25519"
 HOST_KEY = "ssh-ed25519 AAAAhost root@target"
 PUBLIC_KEY = "ssh-ed25519 AAAAuser infinito-target"
+CONTAINER = "infinito-test-target"
 CONTAINER_ID = "0123456789ab"
+SHARE = "/var/lib/infinito"
+PROCESSES = """PID STAT WCHAN COMMAND
+700 Ss do_sys_poll sshd
+812 D rpc_wait_bit_killable postfix-script
+813
+"""
 LAB = "web-app-docs-swarm-lab"
 LAB_SUBNET = "192.168.244.0/24"
 LAB_IP = "192.168.244.20"
@@ -60,9 +67,14 @@ class _Stack:
     def __init__(self, repo_root: Path) -> None:
         self.repo_root = repo_root
         self.calls: list[tuple[str, tuple[str, ...]]] = []
+        self.endless: list[list[str]] = []
 
-    def run(self, args: list[str], **_: object) -> subprocess.CompletedProcess:
+    def run(
+        self, args: list[str], *, limit_s: int | None = None, **_: object
+    ) -> subprocess.CompletedProcess:
         self.calls.append(("run", tuple(args)))
+        if not limit_s:
+            self.endless.append(args)
         stdout = ""
         if args == ["ps", "-q", target.SERVICE]:
             stdout = f"{CONTAINER_ID}\n"
@@ -79,8 +91,12 @@ class _Stack:
     def up_with_retries(self, args: list[str], **_: object) -> None:
         self.calls.append(("up_with_retries", tuple(args)))
 
-    def exec(self, cmd: list[str], **_: object) -> subprocess.CompletedProcess:
+    def exec(
+        self, cmd: list[str], *, limit_s: int | None = None, **_: object
+    ) -> subprocess.CompletedProcess:
         self.calls.append(("exec", tuple(cmd)))
+        if not limit_s:
+            self.endless.append(cmd)
         stdout = f"{PUBLIC_KEY}\n" if cmd[0] == "cat" else ""
         return subprocess.CompletedProcess(cmd, 0, stdout=stdout, stderr="")
 
@@ -89,9 +105,14 @@ class _OuterDaemon:
     def __init__(self, subnets: str) -> None:
         self.subnets = subnets
         self.calls: list[tuple[str, ...]] = []
+        self.endless: list[list[str]] = []
 
-    def __call__(self, cmd: list[str], **_: object) -> subprocess.CompletedProcess:
+    def __call__(
+        self, cmd: list[str], *, timeout: int | None = None, **_: object
+    ) -> subprocess.CompletedProcess:
         self.calls.append(tuple(cmd))
+        if not timeout:
+            self.endless.append(cmd)
         stdout = ""
         if cmd[:3] == ["docker", "network", "inspect"]:
             stdout = self.subnets
@@ -202,9 +223,12 @@ class TestResetForCompose(unittest.TestCase):
             daemon.calls,
             [("docker", "volume", "rm", "--force", "infinito-test-target-docker")],
         )
+        self.assertEqual(stack.endless + daemon.endless, [])
         services = (target.SERVICE, target.RESOLVER)
+        kind, asked = stack.calls[0]
+        self.assertEqual((kind, asked[3]), ("run", "findmnt"))
         self.assertEqual(
-            stack.calls[:2],
+            stack.calls[1:3],
             [
                 ("run", ("rm", "--stop", "--force", "--volumes", *services)),
                 ("up_with_retries", ("up", "-d", "--build", *services)),
@@ -239,6 +263,96 @@ class TestResetForCompose(unittest.TestCase):
         self.assertIn(f"root@{TARGET_IP}", probe[1])
 
 
+class _NfsTarget(_Stack):
+    """A target that mounts its own NFS export.
+
+    Docker cannot remove it while the share is mounted in it or in a container
+    of its engine, nor while a process of it hangs.
+    """
+
+    def __init__(self, repo_root: Path, refusal: Exception | None = None) -> None:
+        super().__init__(repo_root)
+        self.refusal = refusal
+        self.mounted = True
+        self.engine_runs = True
+        self.limit_s: int | None = None
+
+    def run(
+        self, args: list[str], *, limit_s: int | None = None, **options: object
+    ) -> subprocess.CompletedProcess:
+        result = super().run(args, limit_s=limit_s, **options)
+        command = args[3:]
+        if command[:1] == ["findmnt"] and self.mounted:
+            result.stdout = f"{SHARE}\n"
+        elif command[-4:] == ["systemctl", "stop", "docker.socket", "docker"]:
+            self.engine_runs = False
+        elif args[0] == "rm":
+            self.limit_s = limit_s
+            if self.refusal:
+                raise self.refusal
+            if self.mounted or self.engine_runs:
+                raise subprocess.CalledProcessError(1, args)
+        return result
+
+
+class _NfsDaemon(_OuterDaemon):
+    def __init__(self, stack: _NfsTarget) -> None:
+        super().__init__("")
+        self.stack = stack
+
+    def __call__(self, cmd: list[str], **options: object) -> object:
+        result = super().__call__(cmd, **options)
+        if cmd == [
+            "bash",
+            str(self.stack.repo_root / target_service.NFS_DETACH),
+            CONTAINER,
+        ]:
+            self.stack.mounted = False
+        elif cmd[:3] == ["docker", "top", CONTAINER]:
+            result.stdout = PROCESSES
+        return result
+
+
+class TestResetOfAnNfsServer(unittest.TestCase):
+    def _reset(self, refusal: Exception | None = None) -> _NfsTarget:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        _stack(root)
+        self.stack = _NfsTarget(root, refusal)
+        self.daemon = _NfsDaemon(self.stack)
+        with (
+            patch.dict(os.environ, ENVIRONMENT),
+            patch.object(target.subprocess, "run", self.daemon),
+        ):
+            target.reset_stack_target(self.stack)
+        return self.stack
+
+    def test_its_own_share_is_detached_before_it_stops(self) -> None:
+        self.assertFalse(self._reset().mounted)
+        self.assertEqual(self.stack.endless + self.daemon.endless, [])
+        self.assertTrue((PROJECT_ROOT / target_service.NFS_DETACH).is_file())
+
+    def test_a_target_docker_cannot_remove_stops_the_reset_with_the_reason(
+        self,
+    ) -> None:
+        for refusal in (
+            subprocess.CalledProcessError(1, ["docker"]),
+            subprocess.TimeoutExpired(["docker"], 1),
+        ):
+            with (
+                self.subTest(refusal=refusal),
+                self.assertRaises(RuntimeError) as raised,
+            ):
+                self._reset(refusal)
+            message = str(raised.exception)
+            self.assertIn(CONTAINER, message)
+            self.assertIn("812 D rpc_wait_bit_killable postfix-script", message)
+            self.assertNotIn("sshd", message)
+            self.assertGreater(self.stack.limit_s or 0, 0)
+            self.assertNotIn("up_with_retries", [kind for kind, _ in self.stack.calls])
+
+
 class TestResetForSwarm(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -259,6 +373,9 @@ class TestResetForSwarm(unittest.TestCase):
             for call in self.daemon.calls
             if call[:3] == ("docker", "exec", node)
         ]
+
+    def test_no_command_of_the_round_can_wait_for_ever(self) -> None:
+        self.assertEqual(self.stack.endless + self.daemon.endless, [])
 
     def test_joins_the_recreated_target_to_the_lab_under_its_hostname(self) -> None:
         self.assertIn(

@@ -1,0 +1,9 @@
+{
+  "using": ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"],
+  "methodCalls": [
+{% if stalwart_signs_in_through | intersect(stalwart_oidc_left_ids) | length > 0 %}
+    ["x:Authentication/set", {"update": {"singleton": {"directoryId": null}}}, "Authentication"],
+{% endif %}
+    ["x:Directory/set", {"destroy": {{ stalwart_oidc_left_ids | to_json }}}, "Directory"]
+  ]
+}

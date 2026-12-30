@@ -23,4 +23,4 @@ flags:
   script-src-elem:
     unsafe-inline: false
   script-src-attr:
-    unsafe-inline: true # nocheck: csp-unsafe  Reason: port-ui 2.2.2 renders inline event handlers (menu onclick entries, openDynamicPopup, closeAllModals, card image onerror)
+    unsafe-inline: true # nocheck: csp-unsafe  Reason: port-ui 2.3.0 renders the onclick of a menu entry as an inline event handler (nav.menu-header a[onclick]); 2.2.2 did the same for openDynamicPopup, closeAllModals and the onerror of a card image

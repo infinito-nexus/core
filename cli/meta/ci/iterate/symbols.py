@@ -6,7 +6,9 @@ answers to the package name. Any other file reaches whoever names its path,
 by the repository path or a shorter tail of it, and its siblings that name
 it by file name, and whoever builds a path into its directory from a variable
 (``<dir>/${lint_type}.sh``); such a dispatcher passes the walk on only
-to the lines that hand it the value naming the file. A plugin reaches whoever
+to the lines that hand it the value naming the file. A module and any other
+file reach whoever names them below a folder a shell variable holds
+(``${code}/jobs/run.py``, :mod:`folders`). A plugin reaches whoever
 calls one of its names; a group_vars key reaches whoever reads it, a key of
 another group_vars file included. The walk ends at a role (a seed), a test
 (T0), a Makefile target of :data:`TOOLING_TARGETS` (T0), deploy machinery, a
@@ -37,6 +39,7 @@ from typing import TYPE_CHECKING
 import yaml
 
 from cli.meta.ci.iterate import surface
+from cli.meta.ci.iterate.folders import Held, held, use_naming
 from cli.meta.ci.iterate.names import (
     MODULE,
     NAME,
@@ -315,6 +318,25 @@ class Index:
                     found.setdefault(other, name[: len(name) - len(tail)])
         return found
 
+    @cached_property
+    def _folders(self) -> dict[str, tuple[Held, ...]]:
+        return {
+            rel: variables for rel in self.corpus if (variables := held(self.text(rel)))
+        }
+
+    def variables_naming(self, rel: str) -> dict[str, str]:
+        """Return the corpus files that name *rel* below a folder a shell
+        variable of theirs holds, mapped to the words that name it.
+
+        Args:
+            rel: repository-relative POSIX path.
+        """
+        return {
+            other: use
+            for other, variables in self._folders.items()
+            if other != rel and (use := use_naming(self.text(other), variables, rel))
+        }
+
     def tests_naming(self, role: str) -> set[str]:
         """Return the unit test files that name *role* by its path or, for a
         name with a dash, by its name: the unit tests that read its files from
@@ -386,6 +408,10 @@ class Index:
                 words |= {symbol, symbol.replace(".", "/")}
                 for rel in sorted(self.importers(symbol)):
                     hits.setdefault(rel, (set(), f"imports {symbol}"))[0].add(symbol)
+            if kind in (MODULE, PATH):
+                path = f"{symbol.replace('.', '/')}.py" if kind == MODULE else symbol
+                for rel, use in sorted(self.variables_naming(path).items()):
+                    hits.setdefault(rel, (set(), f"names {use}"))[0].add(symbol)
             if kind == PATH:
                 words |= path_words(symbol)
                 name = symbol.rpartition("/")[2]

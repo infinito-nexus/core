@@ -10,7 +10,7 @@ import unittest.mock as mock
 from pathlib import Path
 
 from utils.roles.mapping import ROLE_DIR_META_ADDONS, ROLE_FILE_META_SERVICES
-from utils.update import repository, rolling, upstream
+from utils.update import checksum, repository, rolling, upstream
 from utils.update import source as module
 
 SERVICES = """\
@@ -156,6 +156,52 @@ stack:
 """
 
 
+STALE = "a" * 64
+FRESH = "b" * 64
+NESTED = f"""\
+---
+shop:
+  labels:
+    version: 9.9.9
+  image: example
+  version: "1.2.3"
+  update:
+    - key: package.version
+      type: pypi
+      package: shop
+    - key: upgrade.bridges.1.version
+      type: git_tags
+      repository: https://example.test/shop.git
+      match: "5.4."
+      checksum_key: upgrade.bridges.1.sha256
+      checksum_url: https://example.test/{{version}}/shop-{{version}}.tar.gz
+  package:
+    version: 6.0.1
+  upgrade:
+    bridges:
+      - version: 4.4.0
+        sha256: {STALE}
+      - version: 5.4.9
+        sha256: {STALE}
+"""
+
+COMMITS = {"v1.9.4": "4" * 40, "v1.9.5": "5" * 40, "v1.10.0": "c" * 40}
+BUILT = f"""\
+---
+speech:
+  image: example/speech
+  version: main-{COMMITS["v1.9.5"]}
+  update:
+    type: release_commit
+    repository: https://example.test/speech.git
+    template: "main-{{commit}}"
+  architecture_tags:
+    arm64:
+      prefix: main-
+      replacement: main-arm64-
+"""
+
+
 def _repo(services: str = SERVICES) -> Path:
     tmp = Path(tempfile.mkdtemp())
     config = tmp / "roles" / "web-app-example" / ROLE_FILE_META_SERVICES
@@ -185,6 +231,130 @@ class TestCollectEntries(unittest.TestCase):
             ],
         )
         self.assertEqual([e.line for e in entries], [5, 4])
+
+
+class TestNestedPins(unittest.TestCase):
+    def _written(self, root: Path) -> str:
+        config = root / "roles" / "web-app-example" / ROLE_FILE_META_SERVICES
+        return config.read_text()  # nocheck: cache-read  just rewritten here
+
+    def test_a_pin_below_the_entity_is_found_at_its_own_line(self) -> None:
+        entries = module.collect_entries(_repo(NESTED))
+
+        self.assertEqual(
+            [(e.key, e.current, e.line) for e in entries],
+            [
+                ("package.version", "6.0.1", 18),
+                ("upgrade.bridges.1.version", "5.4.9", 23),
+            ],
+        )
+
+    def test_only_the_named_pin_and_its_checksum_move(self) -> None:
+        root = _repo(NESTED)
+        with (
+            mock.patch.object(module, "fetch_pypi_versions", return_value=["6.0.2"]),
+            mock.patch.object(
+                module, "git_ls_remote_tags", return_value=["5.4.10", "6.2.0", "4.4.9"]
+            ),
+            mock.patch.object(checksum, "digest", return_value=FRESH) as fetched,
+        ):
+            module.apply_updates(module.outdated(module.collect_entries(root), root))
+
+        fetched.assert_called_once_with(
+            "https://example.test/5.4.10/shop-5.4.10.tar.gz"
+        )
+        self.assertEqual(
+            self._written(root),
+            NESTED.replace("version: 6.0.1", "version: 6.0.2").replace(
+                f"version: 5.4.9\n        sha256: {STALE}",
+                f"version: 5.4.10\n        sha256: {FRESH}",
+            ),
+        )
+
+    def test_a_key_that_leads_nowhere_is_reported(self) -> None:
+        for gone in ("package.release", "upgrade.bridges.2.version", "package"):
+            with self.subTest(key=gone):
+                problems = module.invalid_declarations(
+                    _repo(NESTED.replace("key: package.version", f"key: {gone}"))
+                )
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{gone}", problems[0])
+
+    def test_a_neighbour_that_repeats_the_version_is_reported(self) -> None:
+        repeated = NESTED.replace(
+            "    version: 6.0.1\n",
+            "    version: 6.0.1\n    url: https://example.test/v6.0.1/shop.tgz\n",
+        )
+
+        self.assertEqual(module.invalid_declarations(_repo(NESTED)), [])
+        self.assertEqual(
+            module.invalid_declarations(_repo(repeated)),
+            [
+                (
+                    "web-app-example/shop.package.version: 'url' beside it repeats the "
+                    "pinned version, so a bump would move only one of the two; read the "
+                    "version from the pin"
+                )
+            ],
+        )
+
+
+class TestReleaseCommit(unittest.TestCase):
+    def _outdated(
+        self, commits: dict[str, str], missing: tuple[str, ...] = ()
+    ) -> list[str]:
+        root = _repo(BUILT)
+        with (
+            mock.patch.object(
+                upstream, "git_ls_remote_tag_commits", return_value=commits
+            ),
+            mock.patch.object(
+                module,
+                "manifest_exists",
+                side_effect=lambda _image, tag: tag not in missing,
+            ),
+        ):
+            updates = module.outdated(module.collect_entries(root), root)
+        return [update.latest for update in updates]
+
+    def test_the_pin_moves_to_the_commit_of_the_newest_release(self) -> None:
+        self.assertEqual(
+            self._outdated(COMMITS | {"v2.0.0-rc1": "d" * 40}),
+            [f"main-{COMMITS['v1.10.0']}"],
+        )
+
+    def test_the_newest_release_stays(self) -> None:
+        self.assertEqual(
+            self._outdated({k: v for k, v in COMMITS.items() if k != "v1.10.0"}), []
+        )
+
+    def test_a_commit_no_release_has_is_reported_and_stays(self) -> None:
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            moved = self._outdated({"v1.10.0": COMMITS["v1.10.0"]})
+
+        self.assertEqual(moved, [])
+        self.assertIn("no release of https://example.test/speech.git", said.getvalue())
+
+    def test_a_release_without_the_image_of_one_architecture_is_withheld(self) -> None:
+        for tag in ("main-", "main-arm64-"):
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    self._outdated(COMMITS, missing=(f"{tag}{COMMITS['v1.10.0']}",)), []
+                )
+
+    def test_a_pin_the_template_does_not_write_is_reported(self) -> None:
+        self.assertEqual(module.invalid_declarations(_repo(BUILT)), [])
+        for services, said in (
+            (
+                BUILT.replace("version: main-", "version: edge-"),
+                "does not name a commit",
+            ),
+            (BUILT.replace("main-{commit}", "main"), "must carry '{commit}'"),
+        ):
+            with self.subTest(said=said):
+                problems = module.invalid_declarations(_repo(services))
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(said, problems[0])
 
 
 class TestCandidates(unittest.TestCase):
@@ -520,7 +690,7 @@ class TestAddons(unittest.TestCase):
                 (
                     "web-app-example/addons/broken.version: unknown update.type "
                     "'carrier_pigeon', expected one of git_tags, registry_tags, npm, "
-                    "http_regex, script"
+                    "pypi, http_regex, script, release_commit"
                 ),
             ],
         )

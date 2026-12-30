@@ -8,6 +8,10 @@ NLLB_PORT: "{{ lookup('config', application_id, 'services.nllb-engine.ports.inte
 
 NLLB_BASE_IMAGE: "{{ lookup('config', application_id, 'services.nllb-engine.image') }}"
 NLLB_BASE_VERSION: "{{ lookup('config', application_id, 'services.nllb-engine.version') }}"
+NLLB_TRANSFORMERS_VERSION: "{{ lookup('config', application_id, 'services.nllb-engine.transformers_version') }}"
+NLLB_SENTENCEPIECE_VERSION: "{{ lookup('config', application_id, 'services.nllb-engine.sentencepiece_version') }}"
+NLLB_FASTAPI_VERSION: "{{ lookup('config', application_id, 'services.nllb-engine.fastapi_version') }}"
+NLLB_UVICORN_VERSION: "{{ lookup('config', application_id, 'services.nllb-engine.uvicorn_version') }}"
 NLLB_USER: "{{ lookup('users', 'nllb').username }}"
 NLLB_UID: "{{ lookup('users', 'nllb').uid }}"
 NLLB_GID: "{{ lookup('users', 'nllb').gid }}"

@@ -1,0 +1,34 @@
+---
+# include-gated: when: not (STALWART_SSO_ENABLED | bool)
+- name: "📖 List Stalwart's directories and the one it signs in through"
+  include_tasks: jmap_call.yml
+  vars:
+    stalwart_jmap_body: "{{ lookup('template', 'jmap/oidc_off/get.json.j2') }}"
+
+- name: "🔍 Resolve the Keycloak directories an earlier deploy left"
+  ansible.builtin.set_fact:
+    stalwart_oidc_left_ids: >-
+      {%- set left = [] -%}
+      {%- for directory in stalwart_jmap.methodResponses[0][1].list if directory['@type'] == 'Oidc' -%}
+      {%-   if directory.get('issuerUrl') == OIDC.CLIENT.ISSUER_URL
+              or directory.get('description') == STALWART_OIDC_DIRECTORY_DESCRIPTION -%}
+      {%-     set _ = left.append(directory.id) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ left }}
+    stalwart_signs_in_through: >-
+      {{ stalwart_jmap.methodResponses[1][1].list
+         | selectattr('directoryId', 'defined') | map(attribute='directoryId') | list }}
+
+- name: "🧹 Sign in through Stalwart's own directory again"
+  when: stalwart_oidc_left_ids | length > 0
+  block:
+    - name: "🧹 Take the Keycloak directory out of Stalwart's settings"
+      include_tasks: jmap_call.yml
+      vars:
+        stalwart_jmap_body: "{{ lookup('template', 'jmap/oidc_off/set.json.j2') }}"
+
+    - name: "🔄 Reload Stalwart's settings"
+      include_tasks: jmap_call.yml
+      vars:
+        stalwart_jmap_body: "{{ STALWART_JMAP_RELOAD_SETTINGS }}"

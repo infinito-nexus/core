@@ -17,6 +17,7 @@ coturn:
   bond: 1
   enabled: "{{ 'web-svc-coturn' in group_names }}"
   shared: "{{ 'web-svc-coturn' in group_names }}"
+  media: true
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
@@ -234,6 +235,7 @@ talk:
   ref: v1.4.7
   # nocheck: single-replica  the signaling server addresses exactly one Janus by URL and keeps every media session on it
   replicas: 1
+  stack_host: true
   turn_server:
     standalone_enabled: "{{ 'web-svc-coturn' in group_names }}"
   network_mode: bridge

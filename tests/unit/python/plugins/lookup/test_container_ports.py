@@ -365,6 +365,14 @@ def _run_edge(terms):
         return lookup.run(terms, variables={"application_id": "web-svc-coturn"})[0]
 
 
+RELAY_TERM = {
+    "service": "coturn",
+    "protocol": "relay",
+    "transport": "udp",
+    "container": "same",
+}
+
+
 class TestContainerPortsDictTerms(unittest.TestCase):
     def test_one_list_item_per_transport(self):
         out = _run_edge(
@@ -425,6 +433,43 @@ class TestContainerPortsDictTerms(unittest.TestCase):
             "  - target: 80\n    published: 80\n"
             "    protocol: tcp\n    mode: host\n    host_ip: 203.0.113.10",
         )
+
+    def test_host_mode_renders_a_range_as_one_block_per_port(self):
+        out = _run_edge([{**RELAY_TERM, "mode": "host", "count": 3}])
+        self.assertEqual(
+            out,
+            "ports:\n"
+            + "\n".join(
+                f"  - target: {port}\n    published: {port}\n"
+                "    protocol: udp\n    mode: host"
+                for port in (20000, 20001, 20002)
+            ),
+        )
+
+    def test_count_shortens_a_range_from_its_start(self):
+        for count, expected in ((1, "20000"), (2, "20000-20001")):
+            with self.subTest(count=count):
+                self.assertEqual(
+                    _run_edge([{**RELAY_TERM, "count": count}]),
+                    f'ports:\n  - "{expected}:{expected}/udp"',
+                )
+
+    def test_count_past_the_end_keeps_the_declared_range(self):
+        self.assertEqual(
+            _run_edge([{**RELAY_TERM, "count": 50000}]), _run_edge([RELAY_TERM])
+        )
+
+    def test_count_leaves_a_single_port_alone(self):
+        term = {"service": "openresty", "protocol": "http"}
+        self.assertEqual(_run_edge([{**term, "count": 5}]), _run_edge([term]))
+
+    def test_a_count_that_is_no_positive_number_is_rejected(self):
+        for count in (0, -1, "", "many"):
+            with (
+                self.subTest(count=count),
+                self.assertRaisesRegex(AnsibleError, "count must be a positive"),
+            ):
+                _run_edge([{**RELAY_TERM, "count": count}])
 
     def test_host_mode_without_an_ip_binds_every_interface(self):
         out = _run_edge([{"service": "openresty", "protocol": "http", "mode": "host"}])

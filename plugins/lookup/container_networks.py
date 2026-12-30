@@ -19,7 +19,9 @@ defines it), and add ``egress=True`` for the one member that also joins
 ``default``. Pass ``serves=['<name>', ...]`` for a service its internal
 networks' members must reach: it joins them next to its role networks. Pass
 ``reach=['<host>', ...]`` with ``egress=True`` for the hosts the egress forwards
-to: it also joins each role network named like one of them.
+to: it also joins each role network named like one of them. Pass ``media=True``
+for a service that exchanges media with a TURN server or relays it: it joins the
+``media_net`` of each provider its role uses, and no other service does.
 """
 
 from __future__ import annotations
@@ -93,5 +95,6 @@ class LookupModule(LookupBase):
                 serves=serves,
                 aliases=aliases,
                 reach=tuple(reach),
+                media=bool(kwargs.get("media", False)),
             )
         ]

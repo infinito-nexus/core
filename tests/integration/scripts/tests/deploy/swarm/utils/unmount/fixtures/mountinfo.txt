@@ -1,0 +1,4 @@
+21 1 0:20 / / rw,relatime - overlay overlay rw
+40 21 0:45 / /srv/share rw,relatime shared:1 - nfs4 nfs-server:/ rw,vers=4.2,hard
+41 40 0:46 / /srv/share/my\040data rw,relatime shared:2 master:1 - nfs nfs-server:/data rw,hard
+42 21 0:47 / /srv/local rw,relatime - ext4 /dev/sda1 rw

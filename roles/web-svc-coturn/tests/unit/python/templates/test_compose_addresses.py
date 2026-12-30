@@ -20,6 +20,7 @@ from __future__ import annotations
 import functools
 import re
 import unittest
+from typing import TYPE_CHECKING, Any
 
 from ansible.parsing.dataloader import DataLoader
 from ansible.plugins.filter.core import to_bool
@@ -30,6 +31,9 @@ from utils.cache.files import read_text
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 ROLE = PROJECT_ROOT / "roles/web-svc-coturn"
 TEMPLATE = ROLE / ROLE_FILE_TEMPL_COMPOSE
@@ -51,6 +55,7 @@ RESOLVED = (
     "COTURN_RELAY_IP",
     "COTURN_ADDRESSES_PINNED",
     "COTURN_LISTENING_IPS",
+    "COTURN_RELAY_PORT_END",
 )
 
 STUBBED = {
@@ -62,7 +67,7 @@ STUBBED = {
     "COTURN_STUN_TURN_PORT": 3481,
     "COTURN_STUN_TURN_PORT_TLS": 5351,
     "COTURN_RELAY_PORT_START": 20000,
-    "COTURN_RELAY_PORT_END": 39999,
+    "COTURN_RELAY_RANGE_END": 39999,
     "COTURN_TLS_ENABLED": True,
     "COTURN_TLS_CERT_PATH": "/etc/coturn/cert.pem",
     "COTURN_TLS_KEY_PATH": "/etc/coturn/key.pem",
@@ -70,7 +75,7 @@ STUBBED = {
 }
 
 INCLUDES = {
-    "roles/sys-svc-compose/templates/base.yml.j2": "services:\n",
+    "roles/sys-svc-compose/templates/base.yml.j2": "services:\n\n",
     "roles/sys-svc-container/templates/base.yml.j2": "",
 }
 
@@ -96,6 +101,8 @@ def render(
     facts: dict | None = None,
     mode: str = "compose",
     network: str = "host",
+    lookup: Callable[..., Any] = lambda *_args, **_kwargs: "",
+    **stubs: Any,
 ) -> str:
     """The coturn compose file for one deployment.
 
@@ -105,17 +112,21 @@ def render(
         facts: the host's ``ansible_facts``; ``None`` means a host owning ``OWNED``.
         mode: ``DEPLOYMENT_MODE``.
         network: ``services.coturn.network_mode``.
+        lookup: answers the template's lookups; every one is empty by default.
+        stubs: role variables that replace their ``STUBBED`` value.
     """
+    stubbed = {**STUBBED, **stubs}
     inputs = {
         "networks": {"internet": {"ip4": ip4, "ip6": ip6, "dns": ""}},
         "defaults_networks": _network_defaults(),
         "ansible_facts": OWNED if facts is None else facts,
         "DEPLOYMENT_MODE": mode,
         "IS_COMPOSE_MODE": mode == "compose",
+        "IS_SWARM_MODE": mode == "swarm",
         "COTURN_NETWORK_MODE": network,
     }
     declared = DataLoader().load_from_file(str(VARS), trusted_as_template=True)
-    templar = Templar(loader=DataLoader(), variables={**declared, **inputs})
+    templar = Templar(loader=DataLoader(), variables={**declared, **stubbed, **inputs})
     values = {name: templar.template(declared[name]) for name in RESOLVED}
 
     env = Environment(
@@ -126,9 +137,9 @@ def render(
         loader=DictLoader(INCLUDES),
     )
     env.filters["bool"] = to_bool
-    env.globals["lookup"] = lambda *_args, **_kwargs: ""
+    env.globals["lookup"] = lookup
     return env.from_string(read_text(str(TEMPLATE))).render(
-        **STUBBED, **inputs, **values
+        **stubbed, **inputs, **values
     )
 
 

@@ -16,8 +16,21 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'coturn') }}
     {{ lookup('compose_only', 'container_name', COTURN_CONTAINER) }}
+    {% if IS_SWARM_MODE | bool %}
+    {{ lookup('container_ports',
+              {'service': 'coturn', 'protocol': 'stun_turn',
+               'transport': ['udp', 'tcp'], 'container': 'same', 'mode': 'host'},
+              {'service': 'coturn', 'protocol': 'relay',
+               'transport': 'udp', 'container': 'same', 'mode': 'host',
+               'count': COTURN_TOTAL_QUOTA},
+              *([{'service': 'coturn', 'protocol': 'stun_turn_tls',
+                  'transport': 'tcp', 'container': 'same', 'mode': 'host'}]
+                if COTURN_TLS_ENABLED | bool else [])) | indent(4) }}
+    {{ lookup('container_networks', own_network_only=True, media=True) | indent(4) }}
+    {% else %}
     network_mode: {{ COTURN_NETWORK_MODE }}
-    {% if COTURN_NETWORK_MODE == 'bridge' %}
+    {% endif %}
+    {% if IS_COMPOSE_MODE | bool and COTURN_NETWORK_MODE == 'bridge' %}
     {% if COTURN_TLS_ENABLED | bool %}
     {{ lookup('container_ports',
               {'service': 'coturn', 'protocol': 'stun_turn',

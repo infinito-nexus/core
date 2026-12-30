@@ -140,6 +140,19 @@
     - compose-up
     - swarm-deploy
 
+- name: "🐝 swarm: pre-create the media networks for the stack"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/create/media.yml') }}"
+    apply:
+      run_once: true
+      delegate_to: "{{ STACK_HOST }}"
+  loop: "{{ lookup('media_networks') if IS_SWARM_MODE | bool else [] }}"
+  loop_control:
+    loop_var: media_net
+  listen:
+    - compose-up
+    - swarm-deploy
+
 - name: "✅ swarm: validate stack file via docker stack config"
   ansible.builtin.shell: |
     set -euo pipefail

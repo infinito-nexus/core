@@ -24,12 +24,12 @@ on:
         type: string
         default: "0"
       chunk_size:
-        description: "Rows one chunk holds; 0 derives it from the runner slots and the queue window."
+        description: "Rows one chunk holds; 0 derives it from the runner slots and the queue window. 256 is the most one job matrix takes."
         required: false
         type: string
-        default: "0"
+        default: "256"
       whitelist:
-        description: "Optional space-separated whitelist of app ids. Empty: diff vs origin/main. '__ALL__': every app."
+        description: "Optional space-separated whitelist of app ids. Empty: diff vs origin/main. '__ALL__': every app the agents bundle deploys."
         required: false
         type: string
         default: ""
@@ -69,7 +69,7 @@ on:
   workflow_dispatch:
     inputs:
       whitelist:
-        description: "🎯 Apps to integrate. Empty: diff vs origin/main. '__ALL__': every app."
+        description: "🎯 Apps to integrate. Empty: diff vs origin/main. '__ALL__': the whole bundle."
         required: false
         type: string
         default: "__ALL__"
@@ -165,7 +165,8 @@ jobs:
           INFINITO_CI_SWEEP: ${{ inputs.sweep }}
           INFINITO_CI_CHUNK: ${{ inputs.index }}
           INFINITO_CI_OFFSET: ${{ inputs.offset }}
-          INFINITO_CI_CHUNK_SIZE: ${{ inputs.chunk_size }}
+          INFINITO_CI_CHUNK_SIZE: ${{ inputs.chunk_size || '256' }}
+          INFINITO_CI_AGENTS_BUNDLE: "true"
         run: ./scripts/github/resolve/output_apps.sh
 
   integrate:
@@ -194,6 +195,9 @@ jobs:
       INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
       INFINITO_ARCHITECTURE: ${{ matrix.architecture }}
       RESCHED_TIMEOUT: "120"
+      INIT_VARS_EXTRA: >-
+        "test_e2e_playwright_skip_roles": "{{ [] if lookup('deployment').running == ['${{ matrix.apps }}'] else lookup('deployment').running }}",
+        "TEST_E2E_CLI_SKIP_ROLES": ["web-app-docs"]
 
     steps:
       - name: 🧹 Free disk space
@@ -283,10 +287,10 @@ jobs:
         shell: bash
         run: make agents-preseed
 
-      - name: 🐳 Deploy the agents bundle (local models behind LiteLLM)
+      - name: 🐳 Deploy the part of the agents bundle that holds the app
         timeout-minutes: 240
         shell: bash
-        run: ./scripts/tests/deploy/job/entry.sh make compose-deploy bundles=agents
+        run: ./scripts/tests/deploy/job/entry.sh make compose-deploy bundles=agents apps="${{ matrix.bundle_apps }}" variant=${{ matrix.variant }}
 
       - name: "🚀 Deploy ${{ matrix.apps }} onto the agents bundle"
         timeout-minutes: 240
@@ -296,11 +300,13 @@ jobs:
           ./scripts/tests/deploy/job/entry.sh make compose-deploy mode=update apps='${{ matrix.apps }}' variant='${{ matrix.variant }}' 2>&1 | tee "/tmp/ansible-${{ matrix.apps }}.log"
 
       - name: "🎭 Run every Playwright spec of ${{ matrix.apps }}"
+        if: ${{ matrix.browser_spec == 'true' }}
         timeout-minutes: 90
         shell: bash
         run: make compose-playwright role='${{ matrix.apps }}'
 
       - name: 🧪 Play every agent scenario
+        if: ${{ matrix.bundle_part == 'platform' }}
         timeout-minutes: 120
         shell: bash
         run: |
@@ -308,7 +314,7 @@ jobs:
           python -m cli.agents.scenarios --mode '${{ matrix.mode }}' 2>&1 | tee "/tmp/agents-verify-${{ matrix.apps }}.log"
 
       - name: 📊 Result table (id, mode, result, duration, log)
-        if: always()
+        if: ${{ always() && matrix.bundle_part == 'platform' }}
         shell: bash
         run: |
           set -euo pipefail

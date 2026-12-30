@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Run the SaaS integration workflow locally through act: the app matrix of
-# call-test-deploy.yml, each app deployed together with the agents bundle, with
-# local models only, one app after the other. CI runs the
-# same file in parallel.
+# Run the SaaS integration workflow locally through act: every app and variant
+# the agents bundle deploys, each on the part of the bundle that holds it, with
+# local models only, one row after the other. CI runs the same file in parallel.
 # Inputs (env):
 #   whitelist - space-separated app ids to integrate (empty: diff vs main)
 #   priority  - space-separated app ids to integrate first

@@ -40,7 +40,7 @@ python -m cli.administration.deploy.development target-reset \
 `coredns` starts with `target-resolver`, so the reset needs no running `infinito` container. A reset:
 
 1. renders the stack's [Corefile.tmpl](../coredns/Corefile.tmpl) and this [Corefile.tmpl](Corefile.tmpl) into their `Corefile`;
-2. removes `target`, `target-resolver` and the `/var/lib/docker` volume, then builds and starts both again;
+2. detaches the NFS shares of the old target while the NFS server it may run still answers, removes `target`, `target-resolver` and the `/var/lib/docker` volume, then builds and starts both again. When Docker does not remove the old target within five minutes, the reset stops and names the processes that keep it;
 3. in a swarm round, connects the new target to the lab network at its lab address, under the alias `target`;
 4. waits until systemd reports `running` or `degraded`;
 5. points the target's `/etc/resolv.conf` at `INFINITO_TARGET_RESOLVER_IP` and waits until a name under `INFINITO_DOMAIN` resolves to the target's own address;

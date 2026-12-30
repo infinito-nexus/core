@@ -51,6 +51,11 @@ shopware:
   version: "2.11"
   custom: true
   min_storage: 278MB
+  update:
+    key: package.version
+    type: http_regex
+    url: https://repo.packagist.org/p2/shopware/production.json
+    pattern: '"version":\s*"v?([0-9.]+)"'
   package:
     name: shopware/production
     version: 6.7.13.0

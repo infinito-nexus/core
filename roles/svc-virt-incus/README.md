@@ -11,7 +11,7 @@ This role turns a Debian or Arch host into the local hypervisor for agent VM wor
 ## Features
 
 - **Hardware virtualization only:** The deploy refuses a host without `/dev/kvm` and says how to enable VT-x, AMD-V or nested virtualization.
-- **Copy-on-write clones:** The agent storage pool uses btrfs, zfs or an lvm thin pool; the `dir` driver is refused because it copies the whole disk per clone.
+- **Copy-on-write clones:** The agent storage pool uses btrfs, zfs or an lvm thin pool; the `dir` driver is refused because it copies the whole disk per clone. For a btrfs pool, the default, the deploy installs `btrfs-progs`, on CentOS Stream from EPEL. For a zfs or lvm pool, install the tools of the driver on the host first.
 - **Capacity check:** The deploy refuses a host whose free memory or storage is below the warm pool plus `agents.max_running` times the largest agent VM size plus the reserve in `services.incus.agents.reserve`.
 - **Restricted project:** `agents-<instance>` allows unprivileged instances only, pool-managed disks only (no host path), managed network cards on the agent bridge only and no low-level VM options.
 - **Agent bridge:** `services.incus.network` is a bridge without NAT and without IPv6, so a VM leaves the host only through the egress proxy the agent firewall compiles.

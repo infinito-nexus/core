@@ -3,7 +3,8 @@ or nothing a deploy runs.
 
 The rule of the classifier: a path it cannot model widens to the full set,
 never to nothing. Narrowing comes only from the rules that can prove it: a
-role path seeds its role, a format-only edit (same AST, same loaded YAML or
+role path seeds its role and every other role that runs the file through a
+shell variable, a format-only edit (same AST, same loaded YAML or
 JSON) reaches nothing, a test or a document runs no deploy, and a shared
 symbol (a plugin name, a module, a group_vars key) reaches the roles the
 symbol index finds consuming it. A role file adds every unit test that names
@@ -139,6 +140,22 @@ def _symbol_change(path: str, kind: str, start: set, index: Index) -> Change:
     return Change(path, kind, SEED, roles, tests, trail, targets=targets)
 
 
+def roles_naming(index: Index, path: str) -> dict[str, str]:
+    """Return the other roles that run a role file through a shell variable,
+    mapped to the trail that leads there.
+
+    Args:
+        index: the symbol index of the tree.
+        path: repository-relative POSIX path of the role file.
+    """
+    found: dict[str, str] = {}
+    for other, use in sorted(index.variables_naming(path).items()):
+        where = surface.place(other)
+        if where.kind == surface.ROLE and where.role != surface.place(path).role:
+            found.setdefault(where.role, f"{other} names {use}")
+    return found
+
+
 def classify(
     path: str,
     read: Callable[[str], tuple[str | None, str | None]],
@@ -169,7 +186,10 @@ def classify(
                 path, where.kind, DOC_SEED, (where.role,), (), "role document"
             )
         tests = tuple(sorted(index.tests_naming(where.role)))
-        return Change(path, where.kind, SEED, (where.role,), tests, "role file")
+        named = roles_naming(index, path)
+        roles = tuple(sorted({where.role, *named}))
+        why = "; ".join(["role file", *(f"{r} via {via}" for r, via in named.items())])
+        return Change(path, where.kind, SEED, roles, tests, why)
     if where.kind == surface.TEST:
         if is_test_file(path):
             return Change(path, where.kind, TESTS, (), (path,), "test")

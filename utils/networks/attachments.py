@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from utils.networks import STREAM_RELAY
+from utils.networks import MEDIA_NET, STREAM_RELAY
 from utils.networks.proxy import REVERSE_PROXY_APPLICATION_ID
 from utils.roles.entity.name import entity_name
 
@@ -83,6 +83,30 @@ def _stream_relay_attachment(
         "role": entry["role"],
         "network": f"{entry['entity_name']}-relay",
         "topology": STREAM_RELAY,
+        "aliases": [entry["entity_name"]] if is_provider else [],
+        "is_provider": is_provider,
+    }
+
+
+def _media_net_attachment(
+    entry: dict[str, Any],
+    application_id: str,
+    deployment_mode: str,
+    lookup_config: Callable[[str, str, Any], Any],
+    lookup_database: Callable[[str, str], Any],
+) -> dict[str, Any] | None:
+    overlay = entry.get("overlay") or {}
+    if not overlay.get(MEDIA_NET) or deployment_mode not in overlay.get("modes", []):
+        return None
+    is_provider = application_id == entry.get("role")
+    if not is_provider and not _is_consumer(
+        entry, application_id, lookup_config, lookup_database
+    ):
+        return None
+    return {
+        "role": entry["role"],
+        "network": f"{entry['entity_name']}-media",
+        "topology": MEDIA_NET,
         "aliases": [entry["entity_name"]] if is_provider else [],
         "is_provider": is_provider,
     }
@@ -170,7 +194,7 @@ def _compute_attachments(
     lookup_database: Callable[[str, str], Any],
 ) -> tuple[list[dict[str, Any]], list[str]]:
     attachments: list[dict[str, Any]] = []
-    relays: list[dict[str, Any]] = []
+    dedicated: list[dict[str, Any]] = []
     default_aliases: list[str] = []
 
     for entry in registry.values():
@@ -183,7 +207,12 @@ def _compute_attachments(
             entry, application_id, deployment_mode, lookup_config
         )
         if relay:
-            relays.append(relay)
+            dedicated.append(relay)
+        media = _media_net_attachment(
+            entry, application_id, deployment_mode, lookup_config, lookup_database
+        )
+        if media:
+            dedicated.append(media)
         if deployment_mode not in overlay.get("modes", []):
             continue
 
@@ -255,7 +284,7 @@ def _compute_attachments(
                 }
             )
 
-    return attachments + relays, default_aliases
+    return attachments + dedicated, default_aliases
 
 
 def _suppress_default(

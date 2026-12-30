@@ -23,6 +23,7 @@ set -euo pipefail
 #   INFINITO_ARCHITECTURES         architecture pool; empty: amd64 and arm64
 #   INFINITO_LIFECYCLES            lifecycle envelope for discovery; default from the run's context in meta/lifecycle.yml
 #   INFINITO_DISCOVERY_SORT        complexity --sort spec (coverage-first)
+#   INFINITO_CI_AGENTS_BUNDLE      true keeps the rows the agents bundle deploys
 #   INFINITO_REQUIRED_STORAGE      per-runner CI storage budget
 #   INFINITO_APP_DISCOVERY_RUNNER  host|docker
 #
@@ -80,7 +81,8 @@ matrix_json="$(
 		--migration "${INFINITO_MIGRATION}" \
 		--distros "${INFINITO_DISTROS}" \
 		--filesystem "${INFINITO_DOCKER_FILESYSTEM_ALLOWED}" \
-		--architectures "${INFINITO_ARCHITECTURES}"
+		--architectures "${INFINITO_ARCHITECTURES}" \
+		--agents-bundle "${INFINITO_CI_AGENTS_BUNDLE}"
 )"
 
 if [[ -n "${GITHUB_ACTIONS:-}" && -z "${ACT:-}" ]]; then

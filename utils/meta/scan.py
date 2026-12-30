@@ -14,7 +14,7 @@ import ipaddress
 from typing import TYPE_CHECKING
 
 from utils.cache.yaml import load_yaml_any
-from utils.networks import STREAM_RELAY
+from utils.networks import MEDIA_NET, STREAM_RELAY
 from utils.roles.mapping import ROLE_FILE_META_NETWORKS, ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
@@ -110,16 +110,19 @@ def iter_subnets() -> Iterable[tuple[str, ipaddress.IPv4Network]]:
     """Yield ``(owner, subnet)`` for every subnet a role pins.
 
     ``owner`` is the role for its ``local.subnet`` and ``<role>:stream_relay``
-    for the subnet of its stream relay network, so the allocator and the pool
-    lint see both.
+    or ``<role>:media_net`` for the subnet of its dedicated network, so the
+    allocator and the pool lint see all of them.
     """
     for role_dir in iter_role_dirs():
         networks = _load_yaml(role_dir / ROLE_FILE_META_NETWORKS)
         pinned = (
             (role_dir.name, _subnet_at(networks, "local", "subnet")),
-            (
-                f"{role_dir.name}:{STREAM_RELAY}",
-                _subnet_at(networks, "overlay", STREAM_RELAY, "subnet"),
+            *(
+                (
+                    f"{role_dir.name}:{dedicated}",
+                    _subnet_at(networks, "overlay", dedicated, "subnet"),
+                )
+                for dedicated in (STREAM_RELAY, MEDIA_NET)
             ),
         )
         for owner, subnet_str in pinned:

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       whitelist:
-        description: "🎯 Apps to integrate. Empty integrates every app."
+        description: "🎯 Apps to integrate. Empty integrates every app the agents bundle deploys."
         required: false
         type: string
         default: "__ALL__"

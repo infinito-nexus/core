@@ -135,6 +135,7 @@ moodle:
       lastnamephonetic: name_phonetic_family
   auth_ldap:
     host_url: "{{ LDAP.SERVER.URI }}"
+    # nocheck: unwatched-version  the version of the LDAP protocol, not a release
     ldap_version: 3
     start_tls: 0
     admin_dn: "{{ LDAP.DN.ADMINISTRATOR.DATA }}"

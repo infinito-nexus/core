@@ -67,7 +67,9 @@ stalwart:
 ```
 
 `key` names the pinned key and defaults to `version`; an entity with several
-pins declares a list of such blocks. An `image` + `version` pin that declares a
+pins declares a list of such blocks. A pin below the entity is named by its
+path, a list item by its index: `upstream.version`,
+`upgrade.bridges.0.version`. An `image` + `version` pin that declares a
 source for `version` is bumped from that source alone, the Docker updater skips
 it. Types:
 
@@ -76,8 +78,10 @@ it. Types:
 | `git_tags`      | `repository`          | `git ls-remote --tags`                  |
 | `registry_tags` | `image`               | the registry's v2 tag list             |
 | `npm`           | `package`             | the npm registry                       |
+| `pypi`          | `package`             | the releases on PyPI, yanked ones left out |
 | `http_regex`    | `url`, `pattern`      | the first capture group of each match  |
 | `script`        | `path`                | a role-local script printing versions  |
+| `release_commit` | `repository`, `template` | the commits of the release tags      |
 
 `match` keeps only the versions carrying that prefix (and filters server-side
 on Docker Hub), `strip: true` removes it again so a pin without the upstream's
@@ -86,6 +90,27 @@ on Docker Hub), `strip: true` removes it again so a pin without the upstream's
 A pin whose asset is fetched by digest names its companion checksum beside the
 type (`checksum_key`, `checksum_url`), see
 [checksum.py](../../../utils/update/checksum.py).
+
+A bump rewrites the pin and its checksum, nothing else. A text beside the pin
+that needs the version reads it from the pin through `lookup('config', ...)`;
+one that repeats it fails
+`tests/lint/ansible/services/test_version_keys.py`.
+
+`release_commit` follows an upstream that names its images after commits only.
+`template` says how, with `{commit}` for the commit. The pin moves to the commit
+of the newest release above the one it names, and only when the image has that
+tag for every entry of `architecture_tags`. A pin on a commit that is no release
+stays and is reported on stderr:
+
+```yaml
+speech:
+  image: ghcr.io/ggml-org/whisper.cpp
+  version: main-d1be6fde11ac6e0407606b4e42fe72d34add8037
+  update:
+    type: release_commit
+    repository: https://github.com/ggml-org/whisper.cpp.git
+    template: "main-{commit}"
+```
 
 A `repository` + `ref` pin that declares a source with `key: ref` is bumped
 from that source alone, the repository updater skips it. A bump to a name the
@@ -113,7 +138,8 @@ A templated pin moves when the assembled value changes, its suffix included, and
 searched as one text, in the listed order. Every document is fetched once per
 run, so all pins that read it resolve against the same snapshot.
 
-The pinned value is a semver such as `v1.0.5`, `26.04.4.2.1` or `2.4.0p32`. A
+Except for `release_commit`, the pinned value is a semver such as `v1.0.5`,
+`26.04.4.2.1` or `2.4.0p32`. A
 moving tag behind an `update:` block, or as the `version` of a monitored addon,
 fails `tests/lint/ansible/services/test_version_keys.py`.
 

@@ -1496,7 +1496,7 @@ sequenceDiagram
 
 - Inventory: `inventories/bundles/servers/agents/` (`inventory.yml` plus `README.md`) deploys the complete agent infrastructure against localhost with `make compose-deploy`. It contains every role this requirement names, plus `web-app-gitea`, `web-app-matrix`, `web-app-openproject`, `web-app-nextcloud`, `web-app-zammad`, `web-app-weblate`, `web-app-keycloak`, `svc-db-openldap`, `svc-db-postgres`, `svc-ai-ollama`, `svc-ai-litellm` and a local mail sink for the email channel.
 - Workflow `call-test-agents-local.yml` deploys that bundle and runs every agent scenario. `make agents-verify` runs it locally through act.
-- Workflow `call-test-agents-saas.yml` integrates the agents into the full SaaS server system: the app matrix of `call-test-deploy.yml`, each app deployed together with the agents bundle, every Playwright spec of the deployed app, every agent scenario, local models only. The CI runs the matrix in parallel; `make agents-integration` runs the same file locally through act, one app after the other.
+- Workflow `call-test-agents-saas.yml` integrates the agents into the SaaS server system: a row for every app and variant the agents bundle deploys, each on the part of the bundle that holds it, every Playwright spec of the deployed app, every agent scenario on the part that deploys the agents, local models only. The CI runs the matrix in parallel; `make agents-integration` runs the same file locally through act, one app after the other.
 - Triggers: `call-test-agents-local.yml` runs from `entry-pr-change-orchestrate.yml` on every pull request that touches `agents/` or an AI role; `call-test-agents-saas.yml` runs on manual dispatch, nightly, and is required before `feature/agents` merges into `main`.
 - `make agents-verify mode=compose|swarm` selects the deploy mode; without `mode` both run in sequence.
 - `make agents-verify scenario=<id>` runs one scenario against the already running stack without redeploying, for the edit-test loop.
@@ -1547,11 +1547,11 @@ SaaS integration (`call-test-agents-saas.yml`):
 flowchart LR
   MK(["⌨️ make agents-integration"]) --> ACT["🎬 act runs<br/>call-test-agents-saas.yml"]
   NI(["🌙 nightly, manual,<br/>before feature/agents merges"]) --> CI["☁️ CI runs<br/>call-test-agents-saas.yml"]
-  ACT --> SET["🧩 App matrix of call-test-deploy.yml,<br/>each app + agents bundle<br/>(local: one after the other)"]
-  CI --> SET2["🧩 Same matrix<br/>(CI: in parallel)"]
+  ACT --> SET["🧩 Every app and variant<br/>the agents bundle deploys<br/>(local: one after the other)"]
+  CI --> SET2["🧩 Same rows<br/>(CI: in parallel)"]
   SET --> LM["🧠 Local models only<br/>(Ollama behind LiteLLM)"]
   SET2 --> LM
-  LM --> DEP["🚀 Deploy app + agents bundle"]
+  LM --> DEP["🚀 Deploy the part of the bundle<br/>that holds the app, then the app"]
   DEP --> PW["🎭 Every Playwright spec<br/>of the deployed app"]
   DEP --> SCN["🧪 Every agent scenario"]
   PW --> TAB(["📊 One result table"])
@@ -1570,7 +1570,7 @@ How every criterion of this file is proven and checked off:
 
 1. Per change: a unit test or lint with its red fixture, then `make compose-deploy mode=update` of the touched role only, then an in-container probe through `make compose-exec`, then `make agents-verify scenario=<id>`.
 2. Per phase: a gate runs `call-test-agents-local.yml` through act in compose mode; each phase is its own pull request into `feature/agents`.
-3. SaaS integration: the full app matrix with the agents bundle, locally through act one app after the other, and in the CI in parallel.
+3. SaaS integration: every app and variant the agents bundle deploys, locally through act one app after the other, and in the CI in parallel.
 4. Swarm: proven only by the CI on `infinito-nexus/core`; locally every run uses compose while the swarm NFS probe failure on the host kernel stays open.
 5. CI: only after the store-i18n CI agent reports done and the shared gate blockers are resolved. A CI run counts as proof only through the job-log line where the change ran, never through its green status alone.
 6. External credentials (GitHub accounts per role, Anthropic `api_key` and `subscription`): their scenarios report `skipped` until the operator supplies the credentials for the final acceptance; the criteria stay open until a real run passes.
