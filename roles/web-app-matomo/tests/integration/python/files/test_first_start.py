@@ -27,6 +27,7 @@ RELEASE = {
     "matomo.php": "tracker",
     "index.php": "front controller",
     "core/Version.php": "    public const VERSION = '6.0.0';\n",
+    "core/Updates/6.0.0-b6.php": "creates a table",
     "vendor/autoload.php": "autoload",
     "plugins/CoreHome/plugin.json": "{}",
     "config/global.ini.php": "release defaults",
@@ -332,7 +333,14 @@ class TestFirstStart(unittest.TestCase):
 
         self.assertEqual(
             _content(self.copies).splitlines(),
-            [f"sync {RECORD}", "copy", f"chown -R {OWNER} .", "sync -f ."],
+            [
+                f"sync {RECORD}",
+                "copy",
+                f"chown -R {OWNER} .",
+                "sync -f .",
+                f"chown {OWNER} ./core/Version.php.new",
+                "sync -f .",
+            ],
         )
         self.copies.write_text("")
         self._write(self.volume, OLDER)
@@ -344,8 +352,47 @@ class TestFirstStart(unittest.TestCase):
                 "copy",
                 f"chown -R {OWNER} {self.volume}",
                 f"sync -f {self.volume}",
+                f"chown {OWNER} {self.volume}/core/Version.php.new",
+                f"sync -f {self.volume}",
             ],
         )
+
+    def test_the_release_number_arrives_after_every_other_file(self) -> None:
+        self._command("sync", '[ "$1" != -f ]')
+        cut_upgrade = {".release-upgrade.gitkeep": "5.14.3\n"}
+        for command, before in (
+            (self._upgrade_command(), {}),
+            (self._start_command(), cut_upgrade),
+        ):
+            with self.subTest(command=command[1]):
+                shutil.rmtree(self.volume)
+                self._write(self.volume, OLDER | before)
+
+                process = self._spawn(command, "none")
+                process.communicate(timeout=30)
+
+                self.assertNotEqual(process.returncode, 0)
+                self._assert_holds(
+                    RELEASE | {"core/Version.php": OLDER["core/Version.php"]}
+                )
+
+    def test_the_web_root_gets_the_mode_of_the_release(self) -> None:
+        self.release.chmod(0o750)
+        for command, before in (
+            (self._start_command(), {}),
+            (self._upgrade_command(), OLDER),
+        ):
+            with self.subTest(command=command[1]):
+                shutil.rmtree(self.volume)
+                self.volume.mkdir()
+                self._write(self.volume, before)
+                self.volume.chmod(0o1777)
+
+                process = self._spawn(command, "none")
+                _, err = process.communicate(timeout=30)
+
+                self.assertEqual(process.returncode, 0, err)
+                self.assertEqual(self.volume.stat().st_mode & 0o7777, 0o750)
 
     def test_the_served_command_does_not_hold_the_lock(self) -> None:
         self._command(STOCK_COMMAND[0], "echo serving\nexec sleep 30")

@@ -42,6 +42,9 @@ base = Path(__file__).resolve().parent.parent
 disk = json.loads((base / "disk").read_text())
 state = disk["after" if (base / "prunes").read_text() else "before"]
 if "-P" in sys.argv:
+    if len(disk["settling"]) > 0 and (base / "prunes").read_text():
+        state = disk["settling"].pop(0)
+        (base / "disk").write_text(json.dumps(disk))
     print("Filesystem 1024-blocks Used Available Capacity Mounted on")
     for _ in sys.argv[sys.argv.index("--") + 1 :]:
         print("/dev/root 1 1", state["free_mib"] * 1024, f"{state['used']}%", "/")
@@ -55,6 +58,7 @@ def _check(
     *,
     before: dict[str, int],
     after: dict[str, int],
+    settling: tuple[dict[str, int], ...] = (),
     constrained: bool = True,
     second_deploy: bool = True,
     tasks_from: str = "disk.yml",
@@ -62,6 +66,7 @@ def _check(
     """Args:
         before: used percent and free MiB of the disk when the check starts.
         after: the same once a prune ran.
+        settling: what the first measurements after the prune still see.
         constrained: STORAGE_CONSTRAINED of the deploy.
         second_deploy: DEPLOY_IS_UPDATE of the deploy.
         tasks_from: task file of sys-preflight that runs.
@@ -75,7 +80,8 @@ def _check(
         (base / "roles").symlink_to(PROJECT_ROOT / "roles")
         (base / "prunes").touch()
         (base / "disk").write_text(
-            json.dumps({"before": before, "after": after}), encoding="utf-8"
+            json.dumps({"before": before, "after": after, "settling": settling}),
+            encoding="utf-8",
         )
         for name, source in (("container", FAKE_CONTAINER), ("df", FAKE_DF)):
             fake = base / "bin" / name
@@ -108,6 +114,7 @@ def _check(
             "SYS_PREFLIGHT_PRUNE": load_yaml_any(str(COMPOSE_SERVICES))["svc-compose"][
                 "prune"
             ],
+            "SYS_PREFLIGHT_SETTLE": {"retries": 2, "delay": 0},
             "SIZE_PERCENT_MAXIMUM_DISK_USAGE": 90,
             "SIZE_GB_MINIMUM_DISK_FREE": 20,
             "preflight_container_cli": {"stat": {"exists": True}},
@@ -154,6 +161,13 @@ class TestDisk(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("92 % full", result.stdout)
         self.assertIn("image prune", prunes)
+
+    def test_the_second_deploy_waits_for_room_the_prune_hands_back_late(self) -> None:
+        for settling, passes in (((FULL, FULL), True), ((FULL,) * 3, False)):
+            with self.subTest(measurements=len(settling)):
+                result, _ = _check(before=FULL, after=ROOMY, settling=settling)
+                self.assertEqual(result.returncode == 0, passes, result.stdout)
+                self.assertEqual("92 % full" in result.stdout, not passes)
 
     def test_a_host_with_room_keeps_its_docker_data(self) -> None:
         result, prunes = _check(before=ROOMY, after=ROOMY)

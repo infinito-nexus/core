@@ -3,3 +3,4 @@ cli:
   timeout: 900
 swarm:
   two_jobs: [0]
+  third_job: [0]
