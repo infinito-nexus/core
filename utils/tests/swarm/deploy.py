@@ -6,7 +6,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
-from utils.github.variant.parts import SECOND, THIRD, parts_of, spanning_roles
+from utils.github.variant.parts import (
+    BROWSER_PARTS,
+    FIRST,
+    SECOND,
+    THIRD,
+    WHOLE,
+    ends_after_first,
+    job_suites,
+    moved_suites,
+    parts_of,
+    prune_floor,
+    sign_in_roles,
+    spanning_roles,
+)
 from utils.tests.swarm.extend_inventory import (
     PROXMOX_HOST,
     drop_backup_network_mode,
@@ -20,6 +33,10 @@ if TYPE_CHECKING:
 
 _SWARM_EXTRAS_VARS = "inventories/development/swarm.yml"
 _SKIPPED_MODES = ("--skip-cleanup", "--skip-backup")
+_ONLY_BROWSER = (
+    "DEPLOY_RUNS_CLI_TESTS=false",
+    "DEPLOY_RUNS_DETACHED_SERVICES=false",
+)
 
 
 def reset_target() -> int:
@@ -62,34 +79,79 @@ def untested(apps: Iterable[str]) -> tuple[str, ...]:
         if spanning
         else ("DEPLOY_RUNS_BROWSER_TESTS=false",)
     )
-    return (
-        "DEPLOY_RUNS_CLI_TESTS=false",
-        "DEPLOY_RUNS_DETACHED_SERVICES=false",
-        *browser,
-    )
+    return (*_ONLY_BROWSER, *browser)
 
 
-def tested_by(app: str, variant: int, part: str) -> tuple[str, ...]:
+def _without_moved(app: str, variant: str, after: str) -> tuple[str, ...]:
+    moved = moved_suites(app, variant, after)
+    return (f"test_e2e_playwright_skip_roles={','.join(moved)}",) if moved else ()
+
+
+def _moved_to(
+    app: str, variant: str, part: str, apps: Iterable[str]
+) -> tuple[str, ...]:
+    suites = [*sign_in_roles(apps), *job_suites(app, variant, part)]
+    return (*_ONLY_BROWSER, f"test_e2e_playwright_only_roles={','.join(suites)}")
+
+
+def first_tested_by(
+    app: str, variant: int, part: str, apps: Iterable[str]
+) -> tuple[str, ...]:
     """
     Args:
         app: the role of the row.
         variant: its variant index.
         part: the job of the row, empty for a whole row.
+        apps: the roles the round deploys.
 
     Returns:
-        The extra vars of the second deploy of *part*. Only a row with a third
-        job narrows it: ``second`` runs the browser tests, ``third`` the CLI
-        tests and the detached services.
+        The extra vars of the first deploy of *part*: ``first`` skips the
+        browser suites that jobs of their own run after this deploy, such a job
+        runs nothing else, and a job that goes on to the second deploy runs no
+        test here (:func:`untested`).
     """
-    if THIRD not in parts_of(app, str(variant), "swarm"):
+    row = str(variant)
+    if part in WHOLE:
         return ()
-    return {
-        SECOND: (
-            "DEPLOY_RUNS_CLI_TESTS=false",
-            "DEPLOY_RUNS_DETACHED_SERVICES=false",
-        ),
-        THIRD: ("DEPLOY_RUNS_BROWSER_TESTS=false",),
-    }.get(part, ())
+    if part == FIRST:
+        return _without_moved(app, row, FIRST)
+    if ends_after_first(app, row, part):
+        return _moved_to(app, row, part, apps)
+    floor = prune_floor(app, row)
+    return (
+        *untested(apps if part == SECOND else ()),
+        *((f"COMPOSE_PRUNE_FREE_FLOOR_MIB={floor}",) if floor else ()),
+    )
+
+
+def tested_by(
+    app: str, variant: int, part: str, apps: Iterable[str] = ()
+) -> tuple[str, ...]:
+    """
+    Args:
+        app: the role of the row.
+        variant: its variant index.
+        part: the job of the row, empty for a whole row.
+        apps: the roles the round deploys.
+
+    Returns:
+        The extra vars of the second deploy of *part*. In a row with a third
+        job ``second`` runs the browser tests, ``third`` the CLI tests and the
+        detached services. ``second`` skips the browser suites that jobs of
+        their own run after this deploy, and such a job runs nothing else.
+    """
+    row = str(variant)
+    if part in BROWSER_PARTS:
+        return _moved_to(app, row, part, apps)
+    if part == THIRD:
+        return ("DEPLOY_RUNS_BROWSER_TESTS=false",)
+    if part != SECOND:
+        return ()
+    has_third = THIRD in parts_of(app, row, "swarm")
+    return (
+        *(_ONLY_BROWSER if has_third else ()),
+        *_without_moved(app, row, SECOND),
+    )
 
 
 def deploy_round(
@@ -111,7 +173,7 @@ def deploy_round(
             the vhosts of the domains it no longer serves, as an update of a
             server does.
         tests: extra vars that narrow the tests after the deploy
-            (:func:`untested`, :func:`tested_by`); empty runs all of them.
+            (:func:`first_tested_by`, :func:`tested_by`); empty runs all.
     """
     from cli.administration.deploy.development.deploy.run import pin_deploy_image
 

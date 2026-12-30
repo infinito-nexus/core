@@ -14,6 +14,7 @@ from utils.roles.mapping import ROLE_FILE_META_TESTS
 HEAVY = "web-app-heavy"
 LIGHT = "web-app-light"
 SAME = ("row", "part", "artifact", "label")
+THREE_PARTS = (*parts.PARTS, parts.THIRD)
 
 
 def _row(name: str, variant: int, *modes: str, priority: bool = False) -> dict:
@@ -81,13 +82,13 @@ class TestTheTwoJobsOfARow(unittest.TestCase):
 
     def test_a_row_with_a_third_job_becomes_three_on_the_same_axes(self) -> None:
         jobs = _entries(_row(HEAVY, 1, "swarm"), third=[1])
-        self.assertEqual(tuple(job["part"] for job in jobs), parts.ALL_PARTS)
+        self.assertEqual(tuple(job["part"] for job in jobs), THREE_PARTS)
         self.assertEqual(len({job["row"] for job in jobs}), 1)
         self.assertEqual(len({job["artifact"] for job in jobs}), 3)
         self.assertEqual(len({job["baseline"] for job in jobs}), 1)
         self.assertEqual(
             tuple(axes.parse_label(f"ci / {job['label']}").part for job in jobs),
-            parts.ALL_PARTS,
+            THREE_PARTS,
         )
 
     def test_every_other_row_stays_whole(self) -> None:
@@ -151,7 +152,7 @@ class TestNoPartRunsAlone(unittest.TestCase):
             for size in (1, 2, 4)
             for offset in range(5)
         }
-        self.assertEqual(seen, {(), parts.ALL_PARTS})
+        self.assertEqual(seen, {(), THREE_PARTS})
 
     def test_every_cut_keeps_both_parts_or_the_row_goes(self) -> None:
         seen = set()

@@ -10,6 +10,6 @@
   register: wazuh_securityadmin
   changed_when: "'Done with success' in wazuh_securityadmin.stdout"
   failed_when: wazuh_securityadmin.rc != 0 or 'Done with success' not in wazuh_securityadmin.stdout
-  retries: 10
-  delay: 10
-  until: wazuh_securityadmin.rc == 0
+  retries: "{{ WAZUH_INDEXER_WAIT.retries }}"
+  delay: "{{ WAZUH_INDEXER_WAIT.delay }}"
+  until: wazuh_securityadmin.rc == 0 and 'Done with success' in wazuh_securityadmin.stdout

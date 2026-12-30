@@ -201,6 +201,45 @@ class TestDetect(VolumeFixture, unittest.TestCase):
         self.assertEqual(cluster.detect(self.root, 18)["state"], "fresh")
 
 
+class TestWayOutOfANewerVolume(VolumeFixture, unittest.TestCase):
+    def test_the_stop_names_the_setting_with_the_tag_that_opens_the_volume(
+        self,
+    ) -> None:
+        make_cluster(self.root, "19/docker", "19")
+        for version, way_out in (("18", "19"), ("18.1-bookworm", "19-bookworm")):
+            with (
+                self.subTest(version=version),
+                self.assertRaises(cluster.VolumeError) as stopped,
+            ):
+                cluster.detect(self.root, 18, "applications.app.version", version)
+            self.assertIn(
+                f'applications.app.version: "{way_out}"', str(stopped.exception)
+            )
+
+
+class TestMoveInTheVolume(VolumeFixture, unittest.TestCase):
+    def test_an_unfinished_move_is_listed_and_changes_no_decision(self) -> None:
+        make_cluster(self.root, "18/docker", "18")
+        make_cluster(self.root, "19/docker.moving/new", "19")
+        plan = cluster.detect(self.root, 19)
+        self.assertEqual(
+            (plan["state"], plan["source"], plan["unfinished"]),
+            ("upgrade", "18/docker", ["19/docker.moving"]),
+        )
+
+    def test_a_root_cluster_lists_what_does_not_belong_to_it(self) -> None:
+        make_cluster(self.root, "", "17")
+        make_cluster(self.root, "16/docker", "16", mtime=1_000_000)
+        self.assertEqual(
+            cluster.detect(self.root, 19)["foreign"],
+            ["16", "19", "data", "lost+found", "pgdata"],
+        )
+
+    def test_a_cluster_with_its_own_directory_has_nothing_foreign(self) -> None:
+        make_cluster(self.root, "18/docker", "18")
+        self.assertEqual(cluster.detect(self.root, 19)["foreign"], [])
+
+
 class TestCleanup(VolumeFixture, unittest.TestCase):
     def test_removes_retired_pgdata_and_keeps_target(self) -> None:
         make_cluster(self.root, "pgdata", "17", state="retired")

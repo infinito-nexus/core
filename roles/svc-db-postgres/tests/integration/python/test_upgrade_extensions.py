@@ -66,6 +66,7 @@ def _variables(cluster: Path) -> dict[str, Any]:
         "POSTGRES_VOLUME_TARGET": "/var/lib/postgresql",
         "POSTGRES_UPGRADE_IMAGE": "postgres-upgrade",
         "POSTGRES_UPGRADE_BACKUP_CONFIRMED": True,
+        "POSTGRES_UPGRADE_STOP_SECONDS": 600,
         "POSTGRES_LIBRARIES": [],
         "POSTGRES_OS_USER": "postgres",
         "POSTGRES_OS_UID": 999,

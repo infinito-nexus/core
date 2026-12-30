@@ -21,5 +21,5 @@ The role's purpose is to automate the provisioning and configuration of a centra
 - **Supports Multiple Engines:** Easily switch between MariaDB and PostgreSQL.
 - **Centralized Data Management:** Improves data consistency and security.
 - **Docker Compose Integration:** Automates container setup and configuration.
-- **Safe Updates:** An application with its own PostgreSQL keeps the major that wrote its data, see [Upgrade.md](../svc-db-postgres/Upgrade.md).
+- **Safe Updates:** An application with its own PostgreSQL keeps the major that wrote its data until the inventory lets it move, see [Upgrade.md](../svc-db-postgres/Upgrade.md).
 - **Simplified Variable Management:** Preconfigured templates minimize manual intervention.

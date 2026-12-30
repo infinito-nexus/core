@@ -1,0 +1,27 @@
+---
+- name: "📁 For '{{ _database_consumer_id }}': Open the working directory"
+  ansible.builtin.script:
+    cmd: "{{ _move_script }} open --plan {{ _move_plan | to_json | quote }}"
+  register: _move_open
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "📌 For '{{ _database_consumer_id }}': Remember the working directory"
+  ansible.builtin.set_fact:
+    _move_stage: "{{ (_move_open.stdout | from_json).stage }}"
+    _move_run_args:
+      - --user
+      - "{{ (_move_open.stdout | from_json).uid }}:{{ (_move_open.stdout | from_json).gid }}"
+      - --shm-size
+      - "{{ _move.limits.shm_size }}"
+      - --volume
+      - "{{ (_move_open.stdout | from_json).stage }}:/move"
+    _move_max_locks: "{{ POSTGRES_MAX_LOCKS_PER_TRANSACTION }}"
+  changed_when: false
+
+- name: "⬆️ For '{{ _database_consumer_id }}': Load the new major or go back"
+  block:
+    - name: "🚚 For '{{ _database_consumer_id }}': Stop the server and load a copy"
+      ansible.builtin.import_tasks: load.yml
+  always:
+    - name: "↩️ For '{{ _database_consumer_id }}': Go back unless the new major is ready"
+      ansible.builtin.import_tasks: revert.yml

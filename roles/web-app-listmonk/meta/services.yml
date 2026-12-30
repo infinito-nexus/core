@@ -102,11 +102,6 @@ listmonk:
       2fa:
         enabled: "{{ lookup('login_method', 'web-app-listmonk', '2fa') }}"
         enforced: true
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v6.2.0"
-        until: 2026-12-31
 # nocheck: playwright-service-flag — object store, no Playwright surface
 seaweedfs:
   bond: 1
