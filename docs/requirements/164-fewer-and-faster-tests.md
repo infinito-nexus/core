@@ -22,6 +22,12 @@ As the operator, I want slow tests made fast and tests that cannot find a bug re
 3. **List first, delete after the operator's pick.** The audit changes no test.
 4. **In doubt a test stays.** Scans for a forbidden pattern across many files, security checks and real logic on synthetic input always stay.
 5. **Runtime alone is no reason to delete.** A slow test that proves something gets faster.
+6. **The integration job gets faster by cheaper computing on its one machine, not by a second job** (operator, 2026-12-29). A lint test keeps the gain.
+7. **A duplicate test goes only after a proof** (operator, 2026-12-29): the fault it guards is planted, and one of the remaining tests reports it.
+8. **A lookup renders what its caller reads** (agent, 2026-12-29). It asks for named applications, for named key paths, or says why it needs every role. The price: the render error of an application or user nobody reads stays unseen by that caller.
+9. **What every forked worker of a play builds alike reaches the workers of all later tasks** (agent, 2026-12-29). Rendered users and applications are left out, because they hold credentials.
+10. **The warning before a time limit covers the jobs of the pull request pipeline** (agent, 2026-12-29). Jobs outside of it hold secrets beside a foreign checkout, where one more step that runs code of that checkout is no gain.
+11. **A suite runs two test workers per processor on GitHub instead of four** (agent, 2026-12-30). The processors are busy with either number, but each worker first collects every test of its suite. On 4 processors the integration suite takes 6 % less time, the unit suite 18 % and the lint suite 21 %. With 16 workers the lint suite also used up the 16 GB of memory in four of five runs. Stored bytecode gained nothing and stays off there.
 
 ## Approach
 
@@ -46,8 +52,12 @@ flowchart TD
 ### Speed
 
 - [ ] The integration job of a pull request ends in under 12 minutes and the lint job in under 10, on the same machine size and without an additional job.
-- [ ] Each speed change has a before and an after from the same machine, at least 5 runs, with median and spread; a gain below 5 % is not merged.
-- [ ] A speed change leaves the collected test ids of its suite unchanged, and a planted violation is still reported by the lint job.
+- [x] Each speed change has a before and an after from the same machine, at least 5 runs, with median and spread; a gain below 5 % is not merged.
+- [x] A speed change leaves the collected test ids of its suite unchanged, and a planted violation is still reported by the lint job.
+- [x] A lookup plugin that takes the whole applications map without naming applications, key paths or a reason turns the lint job red, and the message says what to write instead.
+- [x] A lookup that names one application or one user renders no other, and answers as before for every role, for an unknown name and for an error inside a render.
+- [x] A play imports the filter plugins once, and the role defaults a worker built reach the workers of every later task and, in a test run, every later play.
+- [x] A job of the pull request pipeline that used more than 70 % of its time limit says so in its summary, with the limit read from the workflow.
 
 ### Audit
 

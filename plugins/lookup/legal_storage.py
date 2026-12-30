@@ -31,7 +31,9 @@ class LookupModule(LookupBase):
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=self._templar
-        ).run([], variables=variables)[0]
+        ).run(
+            [], variables=variables, every_role="the page lists what every role stores"
+        )[0]
         roles = declarations(applications, list(variables["group_names"]))
         root = Path(str(variables["playbook_dir"]))
         return [consent_storage(roles, load_vocabulary(root))]

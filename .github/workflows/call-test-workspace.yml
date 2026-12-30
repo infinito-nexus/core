@@ -47,6 +47,11 @@ jobs:
             --mode "${WORKSPACE_TRACK:-rotate}" --run "${RUN_NUMBER:-0}")"
           echo "matrix=${matrix}" | tee -a "$GITHUB_OUTPUT"
 
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-workspace.yml
+
   test-workspace:
     name: ${{ matrix.icon }} Workspace (${{ matrix.label }})
     runs-on: ubuntu-26.04
@@ -224,3 +229,8 @@ jobs:
           name: rescue-diagnostics-workspace-${{ env.INFINITO_WORKSPACE_SLUG }}
           path: ${{ env.INFINITO_RESCUE_DIAGNOSTICS_BASE }}/
           if-no-files-found: ignore
+
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-workspace.yml

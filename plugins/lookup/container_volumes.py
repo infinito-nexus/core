@@ -8,6 +8,7 @@ service in ``compose.yml.j2``.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleError, AnsibleFilterError, AnsibleUndefinedVariable
@@ -158,7 +159,7 @@ def container_volumes(
     """Return the per-service mount block (``volumes:`` + ``configs:`` +
     ``secrets:``) as a YAML string starting at column 0.
     """
-    if not isinstance(applications, dict):
+    if not isinstance(applications, Mapping):
         raise AnsibleFilterError("container_volumes: 'applications' must be a dict")
     if not isinstance(application_id, str) or not application_id.strip():
         raise AnsibleFilterError(
@@ -304,7 +305,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
 
         maintenance_dir = vars_.get("DIR_MAINTENANCE")
         if templar is not None and maintenance_dir is not None:

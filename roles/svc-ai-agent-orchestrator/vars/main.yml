@@ -69,6 +69,7 @@ AGENT_ORCHESTRATOR_LIBS:
   - utils/cache/__init__.py
   - utils/cache/files.py
   - utils/cache/gitignore.py
+  - utils/cache/parsed.py
   - utils/cache/yaml.py
   - utils/design/__init__.py
   - utils/design/gallery.py

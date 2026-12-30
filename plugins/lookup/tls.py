@@ -52,7 +52,7 @@ class LookupModule(LookupBase):
         ).run([], variables=variables)[0]
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=variables)[0]
+        ).run([], variables=variables, lazy=True)[0]
         enabled_default = require(variables, "TLS_ENABLED", (bool, int))
         mode_default = as_str(require(variables, "TLS_MODE", str))
 

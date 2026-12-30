@@ -1,9 +1,9 @@
 """User-domain cache: defs, hydration, materialization, merged lookup.
 
 Owns `_USERS_DEFAULTS_CACHE` and `_MERGED_USERS_CACHE`. Public API:
-`get_user_defaults`, `get_merged_users`. The Ansible-facing `users`
-lookup plugin consumes `get_merged_users` directly from this module
-(`from utils.cache.users import get_merged_users`).
+`get_user_defaults`, `get_merged_users`, `get_lazy_users`. The Ansible-facing `users`
+lookup plugin reads a named user through `get_lazy_users` and the whole map
+through `get_merged_users`.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from utils.cache import forks
 from utils.cache import tokens as _tokens
 from utils.cache.base import (
     _RENDER_GUARD,
     _cache_key,
     _deep_merge,
-    _render_with_templar,
     _resolve_override_mapping,
     _resolve_roles_dir,
     _stable_variables_signature,
@@ -28,10 +28,8 @@ from utils.cache.base import (
 from utils.cache.carrier import _carried_users, merged_users_cache_key
 from utils.cache.users.accounts import holds_directory_only
 from utils.cache.users.email_policy import apply_email_policy as _apply_email_policy
-from utils.cache.users.email_policy import (
-    drop_mail_domain_secondaries as _drop_mail_domain_secondaries,
-)
 from utils.cache.users.forwards import validate_forwards as _validate_forwards
+from utils.cache.users.lazy import LazyUsers
 from utils.cache.users.placeholders import (
     substitute_primary_domain_placeholder as _substitute_primary_domain_placeholder,
 )
@@ -63,7 +61,7 @@ if TYPE_CHECKING:
 RETIRED_UIDS = frozenset({1020})
 
 _USERS_DEFAULTS_CACHE: dict[str, dict[str, Any]] = {}
-_MERGED_USERS_CACHE: dict[tuple, dict[str, Any]] = {}
+_MERGED_USERS_CACHE: dict[tuple, Mapping[str, Any]] = {}
 FALLBACK_USER_PASSWORD = f"{{{{ {USER_PASSWORD_LENGTH} | user_password }}}}"
 
 
@@ -317,6 +315,7 @@ def get_user_defaults(
         )
         cached = {key: built[key] for key in sorted(built)}
         _USERS_DEFAULTS_CACHE[key] = cached
+        forks.REPORTS.built(__name__, "_USERS_DEFAULTS_CACHE", key, cached)
     return copy.deepcopy(cached)
 
 
@@ -344,12 +343,25 @@ def _with_domain_variables(
     return variables
 
 
-def get_merged_users(
+def get_lazy_users(
     *,
     variables: dict[str, Any] | None = None,
     roles_dir: str | os.PathLike[str] | None = None,
     templar: Any = None,
-) -> dict[str, Any]:
+) -> Mapping[str, Any]:
+    """Return the users of *variables*, rendering none of them yet.
+
+    Args:
+        variables: the variables scope; the ``users`` overrides, the domains
+            and the token store shape the payload.
+        roles_dir: roles tree to build from, defaulting to the project's own.
+        templar: the templar to render with; ``None`` renders nothing.
+
+    Returns:
+        The carried payload when the carrier key matches, the unrendered
+        users inside a render of users, else the cached
+        :class:`LazyUsers` of the key.
+    """
     source_variables = variables
     variables = _with_domain_variables(variables, templar)
 
@@ -368,6 +380,8 @@ def get_merged_users(
         policy,
     )
     cached = _MERGED_USERS_CACHE.get(cache_key)
+    if isinstance(cached, LazyUsers) and cached.rendering:
+        return cached.nested
     if cached is not None:
         return cached
 
@@ -411,19 +425,25 @@ def get_merged_users(
         materialized = _substitute_scalar_placeholders(
             materialized, variables, templar=templar
         )
-        rendered = _drop_mail_domain_secondaries(
-            _render_with_templar(
-                materialized,
-                templar=templar,
-                variables=variables,
-                raw_users=materialized,
-            )
-        )
     finally:
         _RENDER_GUARD.users = False
 
-    _MERGED_USERS_CACHE[cache_key] = rendered
-    return rendered
+    users = LazyUsers(
+        materialized, nested=hydrated, variables=variables, templar=templar
+    )
+    _MERGED_USERS_CACHE[cache_key] = users
+    return users
+
+
+def get_merged_users(
+    *,
+    variables: dict[str, Any] | None = None,
+    roles_dir: str | os.PathLike[str] | None = None,
+    templar: Any = None,
+) -> dict[str, Any]:
+    """Return every user of *variables* rendered; arguments of `get_lazy_users`."""
+    users = get_lazy_users(variables=variables, roles_dir=roles_dir, templar=templar)
+    return users.materialize() if isinstance(users, LazyUsers) else users
 
 
 def _reset() -> None:

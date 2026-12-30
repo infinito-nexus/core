@@ -100,7 +100,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=variables)[0]
+        ).run([], variables=variables, lazy=True)[0]
 
         proxy_app_id = as_str(kwargs.get("proxy_app_id", "svc-prx-openresty")).strip()
         if not proxy_app_id:

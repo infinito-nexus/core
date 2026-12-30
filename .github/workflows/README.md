@@ -69,6 +69,8 @@ flowchart TB
 
 [call-test.yml](call-test.yml) runs `make test` once per suite on its own runner: `integration`, `unit`, and `lint-external` (the external and lint suites side by side), each passing its share of the suites as `targets`. The three jobs together run exactly the four suites of `make test`, `fail-fast` is off so every suite reports, and the `🧪 Test` job fails unless all three passed. Each job restores the JUnit reports of its suite's last run (same branch first, then `main`) so the longest-first order and the worker split see real durations, drops every restored report the run did not rewrite before the summary and the upload, and saves its fresh reports per commit.
 
+Every job a pull request starts that has a `timeout-minutes` and checks out the repository ends with `python3 -m utils.github.time_limit <workflow>`. It reads the limit from the workflow and warns in the log and in the job summary once the job has used more than 70 percent of it. [test_job_warns_before_its_limit.py](../../tests/lint/repository/test_job_warns_before_its_limit.py) reports a job without this step.
+
 [call-lint.yml](call-lint.yml) keys the ansible-lint stamp `build/ansible-lint.stamp` ([stamp.sh](../../scripts/lint/ansible/stamp.sh)) by the fingerprint of everything ansible-lint reads, tool versions included. A run whose inputs a green run already linted restores the stamp and skips ansible-lint; the playbook syntax check always runs. Only a run that did not restore the stamp and linted green saves one.
 
 ## Sweeps and chunks

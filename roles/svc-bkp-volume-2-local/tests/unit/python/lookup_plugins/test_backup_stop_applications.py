@@ -3,6 +3,8 @@ import importlib
 import unittest
 from unittest.mock import MagicMock, patch
 
+from tests.utils.recording_applications import RecordingApplications
+
 STOPS = importlib.import_module(
     "roles.svc-bkp-volume-2-local.lookup_plugins.backup_stop_applications"
 )
@@ -53,6 +55,18 @@ class TestBackupList(unittest.TestCase):
             },
         }
         self.assertEqual(listed(applications, ["web-app-live", "web-app-consumer"]), [])
+
+    def test_only_the_deployed_applications_are_read(self):
+        applications = RecordingApplications(
+            {
+                name: {"services": {"main": service()}}
+                for name in ("web-app-here", "web-app-elsewhere")
+            }
+        )
+        self.assertEqual(
+            ["web-app-here"], STOPS.stop_applications(applications, ["web-app-here"])
+        )
+        self.assertEqual(["web-app-here"], applications.read)
 
 
 if __name__ == "__main__":

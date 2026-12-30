@@ -75,6 +75,7 @@ from utils.roles.applications.dashboard import (
 )
 from utils.roles.applications.mcp import (
     DEFAULT_MCP_TRANSPORT,
+    declared_mcp_consumers,
     derive_allowed_consumers,
 )
 from utils.roles.entity.name import entity_name
@@ -196,15 +197,10 @@ class LookupModule(LookupBase):
             raise AnsibleError("roles_with_service: service name must be non-empty")
 
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
-        applications = lookup_loader.get(
+        payload = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
-
-        services_by_role = {
-            role_id: config.get("services")
-            for role_id, config in applications.items()
-            if isinstance(config, dict)
-        }
+        )
+        applications = payload.run([], variables=vars_, lazy=True)[0]
 
         scope = str(kwargs.get("scope", "host")).strip().lower()
         topic = kwargs.get("topic")
@@ -212,6 +208,16 @@ class LookupModule(LookupBase):
         direction = (
             str(direction_raw).strip().lower() if direction_raw is not None else None
         )
+        services_by_role: dict[str, Any] = {}
+        if direction is not None:
+            services_by_role = {
+                role_id: config.get("services")
+                for role_id, config in payload.run(
+                    [], variables=vars_, paths=(("services",),)
+                )[0].items()
+                if isinstance(config, dict)
+            }
+        consumers = declared_mcp_consumers(services_by_role)
         deployed = _deployed_roles(scope, vars_)
         include_headless = bool(kwargs.get("include_headless", False))
         pass_network = kwargs.get("network")
@@ -231,8 +237,16 @@ class LookupModule(LookupBase):
         )
         lists_dashboard_cards = not topic and service_name == DASHBOARD_SERVICE
 
+        blocks = applications
+        if deployed is None:
+            path = (str(topic),) if topic else ("services", service_name)
+            blocks = payload.run([], variables=vars_, paths=(path,))[0]
+
         results: list[dict[str, Any]] = []
-        for role_id, app_config in applications.items():
+        for role_id in applications:
+            if deployed is not None and str(role_id) not in deployed:
+                continue
+            app_config = blocks[role_id]
             if not isinstance(app_config, dict):
                 continue
             services = app_config.get("services")
@@ -253,12 +267,14 @@ class LookupModule(LookupBase):
                 block_direction = str(block.get("direction") or "").strip().lower()
                 if block_direction not in (direction, "both"):
                     continue
-            if deployed is not None and str(role_id) not in deployed:
-                continue
             if entity_name(str(role_id)) == service_name:
                 continue
             if lists_dashboard_cards and not str(role_id).startswith(CARD_ROLE_PREFIX):
                 continue
+            app_config = applications[role_id]
+            services = app_config.get("services")
+            if not isinstance(services, dict):
+                services = {}
             canonical = _resolve_canonical_domain(str(role_id), app_config)
             if not canonical and direction is None and not include_headless:
                 continue
@@ -324,7 +340,7 @@ class LookupModule(LookupBase):
                     "key": credential.get("key"),
                 }
                 entry["allowed_consumers"] = derive_allowed_consumers(
-                    str(role_id), services_by_role
+                    str(role_id), services_by_role, consumers
                 )
                 tools = block.get("tools")
                 tools = tools if isinstance(tools, dict) else {}

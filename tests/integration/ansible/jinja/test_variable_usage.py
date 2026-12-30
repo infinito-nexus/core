@@ -1,6 +1,8 @@
 import logging
 import re
 import unittest
+from collections import defaultdict
+from itertools import chain
 from pathlib import Path
 
 import yaml
@@ -66,6 +68,11 @@ class TestTopLevelVariableUsage(unittest.TestCase):
         self.scanned_files = tuple(
             iter_project_files_with_content(extensions=self.valid_extensions)
         )
+        self.files_of_role = defaultdict(list)
+        for path_str, content in self.scanned_files:
+            if path_str.startswith(roles_prefix):
+                role, _, _ = path_str[len(roles_prefix) :].partition("/")
+                self.files_of_role[roles_prefix + role].append((path_str, content))
 
     def get_top_level_keys(self, file_path):
         try:
@@ -89,12 +96,13 @@ class TestTopLevelVariableUsage(unittest.TestCase):
 
     def find_usage_in_project(self, varname, definition_path):
         """
-        Search the whole project for varname, skipping only the single
-        declaration line in definition_path.
+        Search the whole project for varname, the role that declares it
+        first, skipping only the single declaration line in definition_path.
         """
         decl_line = self.find_declaration_line(definition_path, varname)
 
-        for path, content in self.scanned_files:
+        own_files = self.files_of_role[str(Path(definition_path).parent.parent)]
+        for path, content in chain(own_files, self.scanned_files):
             if varname not in content:
                 continue
 

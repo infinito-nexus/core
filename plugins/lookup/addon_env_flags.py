@@ -103,7 +103,9 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=variables)[0]
+        ).run(
+            [], variables=variables, every_role="an addon flag may read any application"
+        )[0]
         addons = get(
             applications=applications,
             application_id=application_id,

@@ -26,7 +26,9 @@ class LookupModule(LookupBase):
             "applications",
             loader=self._loader,
             templar=getattr(self, "_templar", None),
-        ).run([], variables=vars_)[0]
+        ).run(
+            [], variables=vars_, every_role="a backup covers the services of every role"
+        )[0]
 
         names: set[str] = set()
         if isinstance(applications, Mapping):

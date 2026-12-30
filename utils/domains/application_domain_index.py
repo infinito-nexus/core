@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from ansible.errors import AnsibleError
@@ -82,7 +83,7 @@ def iter_app_domains(app_conf: Any, include_aliases: bool = True) -> Iterable[st
 
 
 def build_domain_index(
-    applications: dict[str, Any], include_aliases: bool = True
+    applications: Mapping[str, Any], include_aliases: bool = True
 ) -> dict[str, str]:
     """
     Build a case-insensitive domain -> application_id index.
@@ -92,10 +93,13 @@ def build_domain_index(
     include_aliases); the result is returned as-is, so callers MUST treat it
     as read-only.
     """
-    if not isinstance(applications, dict):
+    if not isinstance(applications, Mapping):
         raise AnsibleError("application_domain_index: applications must be a dict")
 
+    from utils.cache.applications import applications_at
     from utils.cache.base import _fingerprint_mapping
+
+    applications = applications_at(applications, (("domains",),))
 
     domains_only = {
         app_id: app_conf.get("domains") if isinstance(app_conf, dict) else None

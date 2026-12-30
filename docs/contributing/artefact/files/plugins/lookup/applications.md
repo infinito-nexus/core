@@ -19,6 +19,11 @@ The `applications` lookup is the ONLY supported runtime entry point for merged a
 | `lookup('applications', '<application_id>')` | Merged entry for that application. Raises when missing. |
 | `lookup('applications', '<application_id>', default_value)` | Merged entry, or `default_value` when the entry is missing. |
 | `lookup('applications', carrier=True)` | `{"key": [...], "applications": {...}}`: the full mapping plus the cache key it is valid under. Reserved for the `applications_carrier` action (see below). |
+| `lookup('applications', lazy=True)` | The full mapping, which renders an application on its first read. For a plugin, a task or a template that reads named applications only: an application that nobody reads is never rendered, so its render errors stay unseen. |
+| `lookup('applications', paths=(('services', 'tor'),))` | The full mapping cut to the named key paths of every application, which renders nothing else. For lookup plugins that read a few keys of every role. |
+| `lookup('applications', every_role='<why>')` | The full merged mapping. A plugin that reads whole applications of every role states the reason here. |
+
+A plugin that runs the lookup without terms MUST pass `lazy`, `paths` or `every_role`. A render of every role costs seconds of CPU in each forked task worker, so [test_whole_applications_map.py](../../../../../../tests/lint/filesystem/python/test_whole_applications_map.py) reports a call that passes none of them, and an `every_role` whose plugin only reads applications by name.
 
 ## Data Sources 📚
 

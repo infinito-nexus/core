@@ -45,7 +45,9 @@ class LookupModule(LookupBase):
         templar = getattr(self, "_templar", None)
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=vars_)[0]
+        ).run(
+            [], variables=vars_, every_role="every role may be a consumer of the target"
+        )[0]
         config = lookup_loader.get("config", loader=self._loader, templar=templar)
 
         def flag(application_id: str, path: str) -> bool:

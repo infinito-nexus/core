@@ -46,7 +46,7 @@ class LookupModule(LookupBase):
         templar = getattr(self, "_templar", None)
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
         volume = lookup_loader.get("volume", loader=self._loader, templar=templar)
 
         providers = {provider_of(engine) for engine in RDBMS_SERVICE_KEYS}

@@ -33,12 +33,6 @@ class LookupModule(LookupBase):
     ) -> list[bool]:
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
 
-        applications = lookup_loader.get(
-            "applications",
-            loader=self._loader,
-            templar=getattr(self, "_templar", None),
-        ).run([], variables=vars_)[0]
-
         if terms and isinstance(terms[0], str):
             application_id: str = terms[0]
         else:
@@ -52,10 +46,19 @@ class LookupModule(LookupBase):
         if application_id == "web-app-prometheus":
             return [True]
 
+        application = (
+            lookup_loader.get(
+                "applications",
+                loader=self._loader,
+                templar=getattr(self, "_templar", None),
+            )
+            .run([], variables=vars_, lazy=True)[0]
+            .get(application_id, {})
+        )
+
         try:
             enabled = bool(
-                applications.get(application_id, {})
-                .get("services", {})
+                application.get("services", {})
                 .get("prometheus", {})
                 .get("enabled", False)
             )

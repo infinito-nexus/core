@@ -30,3 +30,8 @@ jobs:
 
       - name: 📦 Install & test in every distribution base container (parallel)
         run: ./scripts/tests/install/make.sh
+
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-install.yml

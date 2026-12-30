@@ -138,9 +138,7 @@ def get(
         return obj
 
     path_trace = [f"applications[{application_id!r}]"]
-    try:
-        obj = applications[application_id]
-    except KeyError:
+    if application_id not in applications:
         if skip_missing_app:
             return default if default is not None else False
         raise AppConfigKeyError(
@@ -148,8 +146,9 @@ def get(
             f"path_trace: {path_trace}\n"
             f"applications keys: {list(applications.keys())}\n"
             f"config_path: {config_path}"
-        ) from None
+        )
 
+    obj = applications[application_id]
     for part in config_path.split("."):
         path_trace.append(part)
         obj = access(obj, part, path_trace)

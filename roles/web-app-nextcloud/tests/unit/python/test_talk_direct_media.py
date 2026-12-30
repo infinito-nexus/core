@@ -197,7 +197,7 @@ def _render(template_text: str, *, direct: bool, mode: str, network: str) -> str
         return env.from_string(expression).render(variables)
 
     class _Applications:
-        def run(self, terms, variables=None):
+        def run(self, terms, variables=None, **_):
             return [applications]
 
     class _Loader:

@@ -14,7 +14,7 @@ from cli.meta.ci.iterate.names import (
     plugin_names,
     start_symbols,
 )
-from cli.meta.ci.iterate.symbols import Index
+from cli.meta.ci.iterate.symbols import Index, _word
 from utils.roles.mapping import ROLE_FILE_TASKS_MAIN, ROLE_FILE_VARS_MAIN
 
 FILTER = """
@@ -177,6 +177,95 @@ class TestImporters(_Tree):
                 "cli/meta/tool.py",
             },
         )
+
+
+class TestImportSpellings(unittest.TestCase):
+    """An importer counts however its import is spelled."""
+
+    def _importers(self, module: str, **files: str) -> set[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in files.items():
+                path = Path(tmp) / "utils" / "pkg" / f"{name}.py"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            corpus = [f"utils/pkg/{name}.py" for name in files]
+            found = Index(Path(tmp), corpus).importers(module)
+        return {Path(rel).stem for rel in found}
+
+    def test_every_spelling_of_the_module_is_found(self) -> None:
+        spellings = {
+            "plain": "import utils.pkg.base\n",
+            "split": "from utils.pkg import base\n",
+            "wrapped": "from utils \\\n    .pkg import (\n    base,\n)\n",
+            "below": "from utils.pkg.base import x\n",
+            "relative": "from . import base\n",
+            "tight": "from .base import x\n",
+            "continued": "from \\\n  .base import x\n",
+            "parent": "from ..pkg import base\n",
+            "wide": "from ut\uff49ls.pkg import base\n",
+            "shipped": "from ansible.module_utils.pkg.base import x\n",
+            "longer": "from utils.pkg.base2 import x\n",
+            "sibling": "from .base2 import base\n",
+        }
+        self.assertEqual(
+            set(spellings) - {"longer", "sibling"},
+            self._importers("utils.pkg.base", **spellings),
+        )
+
+
+class TestHolding(unittest.TestCase):
+    """``holding`` must keep every file a bounded search for a name matches."""
+
+    TEXTS = (
+        "utils.cache.yaml",
+        "x = (utils.cache.yaml)",
+        "utils/cache/yaml",
+        "utils.cache.yamls",
+        "my_utils.cache.yaml",
+        "yaml cache utils",
+        "a/b-c.sh",
+        "'a' / \"b-c.sh\"",
+        "a/${x}.sh",
+        "\u00fcutils.cache.yaml",
+        "...",
+        "",
+    )
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.corpus = [f"f{number}.yml" for number in range(len(self.TEXTS))]
+        for rel, text in zip(self.corpus, self.TEXTS, strict=True):
+            (Path(tmp.name) / rel).write_text(text, encoding="utf-8")
+        self.index = Index(Path(tmp.name), self.corpus)
+
+    def test_mentions_equals_a_scan_of_every_file(self) -> None:
+        for names in (
+            {"utils.cache.yaml"},
+            {"utils/cache/yaml", "b-c.sh"},
+            {"yaml"},
+            {"a"},
+            {"..."},
+            {"absent"},
+            {"absent", "cache"},
+        ):
+            with self.subTest(names=names):
+                pattern = _word(names)
+                scanned = {
+                    rel: {match.group(0) for match in pattern.finditer(text)}
+                    for rel, text in zip(self.corpus, self.TEXTS, strict=True)
+                    if pattern.search(text)
+                }
+                found = self.index.mentions(names)
+                self.assertEqual(list(scanned.items()), list(found.items()))
+
+    def test_files_come_in_corpus_order_and_need_every_run_of_a_name(self) -> None:
+        self.assertEqual(
+            ["f0.yml", "f1.yml", "f2.yml", "f5.yml"],
+            self.index.holding(["utils.cache.yaml"]),
+        )
+        self.assertEqual([], self.index.holding(["utils.absent"]))
+        self.assertEqual(self.corpus, self.index.holding(["absent", "..."]))
 
 
 class TestReach(_Tree):

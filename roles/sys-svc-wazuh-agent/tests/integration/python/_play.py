@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.utils.local_play import run_plays, write_inventory
+from tests.utils.local_play import only_roles, run_plays, write_inventory
 from utils.roles.entity.name import entity_name
 
 from . import PROJECT_ROOT
@@ -35,6 +35,7 @@ PROGRAMS = {
     "systemctl": "_systemctl.py",
 }
 ACTIONS = {"copy": "_copy.py", "package_install": "_package_install.py"}
+READ = (ROLE, APPLICATION, "svc-net-firewall", "svc-net-wireguard")
 RECAP_LINE = re.compile(rf"^{HOST}\s.*changed=(\d+)", re.MULTILINE)
 
 
@@ -64,6 +65,7 @@ class RolePlay(unittest.TestCase):
         self.replaced = {"WAZUH_AGENT_SOURCE_FILES": [str(self.sources)]}
         for name in ("group_vars", "roles", "tasks"):
             (self.work / name).symlink_to(PROJECT_ROOT / name)
+        self.few = only_roles(self.work, *READ)
         for host in ADDRESSES:
             self._programs(host)
         actions = self.work / "actions"
@@ -237,6 +239,7 @@ class RolePlay(unittest.TestCase):
             FAKE_HOME=str(self.home),
             FAKE_PYTHON=sys.executable,
             FAKE_WORLD=str(self.work / "world.json"),
+            **self.few,
         )
 
     def deploy(self, *options: str, **given: object) -> str:

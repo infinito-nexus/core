@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from .addons import META_ADDONS_DIR, load_addons_dir
-from .schema_credentials import extract_default_credentials
-from .yaml import load_yaml as _load_yaml_cached
-from .yaml import load_yaml_any as _load_yaml_any_cached
+from utils.cache.addons import META_ADDONS_DIR, load_addons_dir
+from utils.cache.schema_credentials import extract_default_credentials
+from utils.cache.yaml import load_yaml as _load_yaml_cached
+from utils.cache.yaml import load_yaml_any as _load_yaml_any_cached
 
 if TYPE_CHECKING:
     from pathlib import Path

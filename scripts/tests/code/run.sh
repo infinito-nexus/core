@@ -67,6 +67,9 @@ if "${PYTHON}" -c 'import pytest, xdist' >/dev/null 2>&1; then
 	_status=0
 	"${PYTHON}" -m utils.tests.cpu_pin "${INFINITO_WORKER_CPU}" \
 		"${PYTHON}" -m pytest "${_targets[@]}" -q -n "${pytest_workers:-auto}" --dist loadscope --no-loadscope-reorder -p utils.tests.pytest.passes -p utils.tests.pytest.longest_first -p no:cacheprovider \
+		-p utils.tests.pytest.compiled_templates \
+		-p utils.tests.pytest.parsed_yaml \
+		-p utils.tests.pytest.module_code \
 		--import-mode=importlib \
 		--junitxml="${_junit_report}" \
 		-o consider_namespace_packages=true \

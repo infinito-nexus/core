@@ -31,7 +31,11 @@ class LookupModule(LookupBase):
         deployed = list(variables["group_names"])
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=self._templar
-        ).run([], variables=variables)[0]
+        ).run(
+            [],
+            variables=variables,
+            every_role="the page lists what every role declares",
+        )[0]
         provider = variables.get("service_provider") or {}
         statements = (provider.get("legal") or {}).get("statements") or {}
         try:

@@ -341,7 +341,7 @@ class TestUsersLookup(unittest.TestCase):
         _reset_cache_for_tests()
         variables[USERS_RENDERED_FACT] = parked
         with patch(
-            "utils.cache.users._render_with_templar",
+            "utils.cache.users.lazy._render_with_templar",
             side_effect=AssertionError("rendered"),
         ):
             result = self.lookup.run(["alice"], variables=variables, roles_dir=roles)[0]

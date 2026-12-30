@@ -35,7 +35,9 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=vars_)[0]
+        ).run(
+            [], variables=vars_, every_role="a backup covers the services of every role"
+        )[0]
 
         deployment_mode = vars_.get("DEPLOYMENT_MODE", "")
         storage = vars_.get("storage")

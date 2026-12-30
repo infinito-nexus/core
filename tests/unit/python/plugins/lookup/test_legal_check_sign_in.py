@@ -32,7 +32,7 @@ def _check(sso: dict[str, Any], **native: Any) -> dict[str, Any]:
     }
 
     def get(name, *_args, **_kwargs):
-        return mock.Mock(run=lambda terms, variables: answers[name](terms))
+        return mock.Mock(run=lambda terms, variables, **_options: answers[name](terms))
 
     variables = {"group_names": [APP], "playbook_dir": str(PROJECT_ROOT)}
     with mock.patch.object(lookup_loader, "get", side_effect=get):

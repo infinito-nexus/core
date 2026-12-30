@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tests.utils.recording_applications import RecordingApplications
 from utils.roles.applications.config import (
     AppConfigKeyError,
     ConfigEntryNotSetError,
@@ -96,6 +97,23 @@ class TestGetAppConf(unittest.TestCase):
                 default=True,
                 skip_missing_app=False,
             )
+
+    def test_a_key_error_of_the_render_is_no_missing_application(self):
+        failure = KeyError("a variable of the render")
+        applications = RecordingApplications({"web-app-demo": failure})
+        for skip_missing_app in (True, False):
+            with (
+                self.subTest(skip_missing_app=skip_missing_app),
+                self.assertRaises(KeyError) as raised,
+            ):
+                get(
+                    applications,
+                    "web-app-demo",
+                    "features.oidc",
+                    default=True,
+                    skip_missing_app=skip_missing_app,
+                )
+            self.assertIs(failure, raised.exception)
 
     def test_existing_app_returns_expected_value(self):
         """Existing app and key should return the configured value."""

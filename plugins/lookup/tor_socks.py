@@ -57,5 +57,5 @@ class LookupModule(LookupBase):
             "applications",
             loader=getattr(self, "_loader", None),
             templar=getattr(self, "_templar", None),
-        ).run([], variables=variables, roles_dir=kwargs.get("roles_dir"))[0]
+        ).run([], variables=variables, roles_dir=kwargs.get("roles_dir"), lazy=True)[0]
         return [resolve_socks_endpoint(applications, host)]

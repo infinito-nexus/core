@@ -203,17 +203,19 @@ def _announced(
 
 
 def _selected(paths: tuple[str, ...], globs: tuple[str, ...]) -> Iterable[str]:
+    """The paths that match a glob; ``a/**`` matches ``a`` too."""
     if "**" in globs:
         return paths
-    root = str(PROJECT_ROOT)
-    compiled = [glob_regex(glob) for glob in globs]
+    root = f"{PROJECT_ROOT}{os.sep}"
+    regexes = [glob_regex(glob) for glob in globs]
+    starts = tuple(
+        root + re.split(r"[*?]", glob, maxsplit=1)[0].rstrip("/") for glob in globs
+    )
     return (
         path
         for path in paths
-        if any(
-            regex.match(os.path.relpath(path, root).replace(os.sep, "/"))
-            for regex in compiled
-        )
+        if path.startswith(starts)
+        and any(regex.match(path.removeprefix(root)) for regex in regexes)
     )
 
 

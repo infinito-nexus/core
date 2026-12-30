@@ -15,7 +15,6 @@ from ansible.template import Templar, trust_as_template
 
 from plugins.action.stack_host_template import ActionModule as StackHostTemplate
 from utils.cache.files import PROJECT_ROOT, iter_project_files, read_text
-from utils.cache.reset import _reset_cache_for_tests
 from utils.cache.yaml import load_yaml_any
 from utils.domains.default_primary import default_domain_primary
 from utils.roles.applications.services.registry import (
@@ -29,6 +28,7 @@ from utils.roles.mapping import (
     ROLE_FILE_VARS_MAIN,
 )
 from utils.tests.buckets import buckets, register
+from utils.tests.caches import reset_caches
 
 ROLES = PROJECT_ROOT / "roles"
 STACK = ROLES / "svc-stack"
@@ -467,7 +467,7 @@ class _Harness:
         """
         try:
             for tls, tor, providers in scenarios:
-                _reset_cache_for_tests()
+                reset_caches(files_changed=False)
                 for app in roles:
                     position = FRONT_PROXY_ROLES.index(app)
                     for offset, (vhost, action_vars, fold_vars) in enumerate(
@@ -477,7 +477,7 @@ class _Harness:
                         case = (app, vhost, tls, tor, providers, parity)
                         yield case, action_vars, fold_vars
         finally:
-            _reset_cache_for_tests()
+            reset_caches(files_changed=False)
 
     def fold(self, fold_vars: dict, entry: str):
         def render():
@@ -653,7 +653,7 @@ class TestTheLuaCasesReachEveryBranch(unittest.TestCase):
     def test_an_outranking_include_param_cannot_reach_the_lua(self) -> None:
         self.assertEqual(len(self.mirrored), 3)
         for case, action, fold_vars in self.mirrored:
-            _reset_cache_for_tests()
+            reset_caches(files_changed=False)
             for drift in ({"domain": DOMAIN}, {"application_id": "web-svc-html"}):
                 drifted = {**fold_vars, **drift}
                 with self.subTest(case=case, drift=drift):
@@ -661,7 +661,7 @@ class TestTheLuaCasesReachEveryBranch(unittest.TestCase):
                     self.assertNotEqual(
                         self.harness.fold(drifted, UNPINNED_ENTRY), action
                     )
-        _reset_cache_for_tests()
+        reset_caches(files_changed=False)
 
 
 for _index, _bucket in enumerate(ROLE_BUCKETS):

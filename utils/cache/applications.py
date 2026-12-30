@@ -2,11 +2,9 @@
 
 Owns `_APPLICATIONS_DEFAULTS_CACHE` and `_MERGED_APPLICATIONS_CACHE`; the
 variants live in `utils.cache.variants`, the per-role base config in
-`utils.cache.role_config`. Public API: `get_application_defaults`,
-`get_variants`, `get_merged_applications`, `get_lazy_applications`. Strictly ansible-free at
-import time so the GitHub Actions runner-host CLI path
-(`cli.administration.deploy.development.init` -> `plan_dev_inventory_matrix` ->
-`get_variants`) keeps working without ansible installed.
+`utils.cache.role.config`. Strictly ansible-free at import time so the GitHub
+Actions runner-host CLI path (`cli.administration.deploy.development.init` ->
+`plan_dev_inventory_matrix` -> `get_variants`) works without ansible.
 """
 
 from __future__ import annotations
@@ -23,6 +21,7 @@ from utils.roles.mapping import (
     ROLE_FILE_META_VOLUMES,
 )
 
+from . import forks
 from .base import (
     _RENDER_GUARD,
     _cache_key,
@@ -33,11 +32,12 @@ from .base import (
     _resolve_roles_dir,
 )
 from .carrier import _carried_applications, merged_applications_cache_key
-from .role_config import (
+from .role.config import (
     _CANONICAL_VOLUMES_BY_ROLE,
     _build_role_base_config,
     _iter_application_role_dirs,
 )
+from .role.defaults import shared_defaults
 from .variants import (
     _VARIANT_OVERRIDES_ONLY_CACHE,
     _VARIANTS_CACHE,
@@ -53,6 +53,7 @@ __all__ = [
     "_build_role_base_config",
     "_build_variants",
     "_load_variants_overrides",
+    "applications_at",
     "get_application_defaults",
     "get_canonical_volumes",
     "get_lazy_applications",
@@ -91,8 +92,9 @@ def get_application_defaults(
     key = _cache_key(resolved_roles_dir)
     cached = _APPLICATIONS_DEFAULTS_CACHE.get(key)
     if cached is None:
-        cached = _build_application_defaults(resolved_roles_dir)
+        cached = shared_defaults(resolved_roles_dir, _build_application_defaults)
         _APPLICATIONS_DEFAULTS_CACHE[key] = cached
+        forks.REPORTS.built(__name__, "_APPLICATIONS_DEFAULTS_CACHE", key, cached)
     return copy.deepcopy(cached)
 
 
@@ -310,6 +312,21 @@ class LazyApplications(Mapping[str, Any]):
     def __contains__(self, application_id: object) -> bool:
         return application_id in self._merged
 
+    def get(self, application_id: str, default: Any = None) -> Any:
+        """Exception: ``Mapping.get`` would answer a ``KeyError`` of the render
+        with the default.
+
+        Args:
+            application_id: the application to read.
+            default: the answer for an id the payload does not know.
+
+        Returns:
+            The rendered application or the default.
+        """
+        if application_id not in self:
+            return default
+        return self[application_id]
+
     def __iter__(self) -> Iterator[str]:
         return iter(self._merged)
 
@@ -401,6 +418,7 @@ def get_merged_applications(
     roles_dir: str | os.PathLike[str] | None = None,
     templar: Any = None,
     paths: KeyPaths | None = None,
+    every_role: str | None = None,
 ) -> dict[str, Any]:
     """Return the rendered applications payload for *variables*, cached per key.
 
@@ -413,6 +431,8 @@ def get_merged_applications(
         templar: the templar to render with; ``None`` renders nothing.
         paths: key paths to return per application instead of the whole
             payload; ``None`` returns everything.
+        every_role: why a plugin reads whole applications of every role; the
+            lint ``test_whole_applications_map`` asks for it.
 
     Returns:
         The same dict for every call with one key, or the unrendered payload
@@ -426,6 +446,24 @@ def get_merged_applications(
     if paths is None:
         return applications.materialize()
     return applications.view(paths)
+
+
+def applications_at(
+    applications: Mapping[str, Any], paths: KeyPaths
+) -> Mapping[str, Any]:
+    """Let a reader of a few keys of every role spare the render of the rest.
+
+    Args:
+        applications: what the ``applications`` lookup returned.
+        paths: the key paths the caller reads, see `LazyApplications.view`.
+
+    Returns:
+        The parts at *paths* of every application of a lazy payload, any other
+        mapping as it is.
+    """
+    if isinstance(applications, LazyApplications):
+        return applications.view(paths)
+    return applications
 
 
 def get_canonical_volumes(application_id: str) -> dict[str, Any]:

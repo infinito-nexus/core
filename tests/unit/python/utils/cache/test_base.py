@@ -134,6 +134,26 @@ class _WeakDict(dict):
     pass
 
 
+class _AnsweringTemplar:
+    """
+    Args:
+        answers: what each template source renders to; an exception is raised,
+            any other source comes back unchanged.
+    """
+
+    def __init__(self, answers: dict[str, object]) -> None:
+        self.answers = answers
+        self.asked: list[str] = []
+        self.available_variables: dict = {}
+
+    def template(self, text: str, **_kwargs: object) -> object:
+        self.asked.append(str(text))
+        answer = self.answers.get(str(text), text)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
 class _CountingTemplar:
     def __init__(self, variables: dict) -> None:
         self.available_variables = variables
@@ -442,6 +462,57 @@ class TestRenderWithTemplar(unittest.TestCase):
         sentinel = {"a": 1, "b": [2, 3]}
         result = base._render_with_templar(sentinel, templar=None, variables={"x": 1})
         self.assertIs(result, sentinel)
+
+    def _render(self, answers: dict[str, object], text: str) -> tuple[object, list]:
+        templar = _AnsweringTemplar(answers)
+        return (
+            base._render_with_templar(text, templar=templar, variables={"home": "/h"}),
+            templar.asked,
+        )
+
+    def test_a_string_expression_is_evaluated_once(self):
+        rendered, asked = self._render({"{{ name }}": "gitea"}, "{{ name }}")
+        self.assertEqual("gitea", rendered)
+        self.assertEqual(["{{ name }}"], asked)
+
+    def test_a_string_that_still_holds_jinja_is_rendered_again(self):
+        for start, end in (("{{", "}}"), ("{%", "%}"), ("{#", "#}")):
+            with self.subTest(start=start):
+                second = f"x {start} inner {end}"
+                rendered, asked = self._render(
+                    {"{{ outer }}": second, second: "x"}, "{{ outer }}"
+                )
+                self.assertEqual("x", rendered)
+                self.assertEqual(["{{ outer }}", second], asked)
+
+    def test_a_string_with_an_override_header_is_rendered_again(self):
+        header = "#jinja2: trim_blocks: False\nx"
+        rendered, _asked = self._render(
+            {"{{ outer }}": header, header: "x"}, "{{ outer }}"
+        )
+        self.assertEqual("x", rendered)
+
+    def test_an_unchanged_expression_still_takes_the_fallback(self):
+        rendered, _asked = self._render({}, "{{ home }}")
+        self.assertEqual("/h", rendered)
+
+    def test_an_expression_the_templar_refuses_still_takes_the_fallback(self):
+        rendered, _asked = self._render({"{{ home }}": ValueError("no")}, "{{ home }}")
+        self.assertEqual("/h", rendered)
+
+    def test_an_unsupported_fallback_keeps_the_source(self):
+        rendered, _asked = self._render({}, "{{ a + b }}")
+        self.assertEqual("{{ a + b }}", rendered)
+
+    def test_a_typed_result_keeps_its_type(self):
+        rendered, asked = self._render({"{{ ports }}": [80, 443]}, "{{ ports }}")
+        self.assertEqual([80, 443], rendered)
+        self.assertEqual(1, asked.count("{{ ports }}"))
+
+    def test_rounds_end_at_the_limit(self):
+        chain = {f"{{{{ v{i} }}}}": f"{{{{ v{i + 1} }}}}" for i in range(9)}
+        rendered, _asked = self._render(chain, "{{ v0 }}")
+        self.assertEqual("{{ v4 }}", rendered)
 
 
 class TestResolveOverrideMapping(unittest.TestCase):

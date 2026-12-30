@@ -429,7 +429,9 @@ def main(argv: list[str] | None = None) -> int:
         overridden_providers(roles_dir),
         {
             role: max(1, len(entries or [{}]))
-            for role, entries in get_variants(roles_dir=roles_dir).items()
+            for role, entries in get_variants(
+                roles_dir=roles_dir, readonly=True
+            ).items()
         },
         planner=rounds(roles_dir),
     )

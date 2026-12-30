@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,12 @@ Semaphore into every round. A round keeps such an edge only on a primary app
 whose resolved services switch it on as a literal ``true``; the host's own
 rounds still deploy it, because a primary app is always part of its round."""
 
-_MERGED_SERVICES: dict[tuple[str, int], tuple[tuple[int, int], Any, Any]] = {}
+Claim = tuple[str, str, str, Any]
+"""The role that claims, the service key, the topic and the demanded value."""
+
+_MERGED_SERVICES: dict[
+    tuple[str, int], tuple[tuple[int, int], Any, Any, list[Claim]]
+] = {}
 
 
 class NestedOverrideConflictError(RuntimeError):
@@ -51,30 +57,21 @@ def primary_only(services: Mapping[str, Any], *, primary: bool) -> dict[str, Any
     return result
 
 
-def _claims(payloads: Mapping[str, Any]) -> list[tuple[str, str, str, Any]]:
-    """Return the ``(role, service_key, topic, value)`` a round's payloads carry.
-
-    Args:
-        payloads: ``{role: variant payload}`` for one round.
-
-    Reading this before the service registry keeps a round whose variants
-    override nothing from paying for the registry at all.
+def _claims(role_name: str, services: Mapping[str, Any]) -> list[Claim]:
     """
-    claims: list[tuple[str, str, str, Any]] = []
-    for role_name, payload in payloads.items():
-        if not isinstance(payload, Mapping):
-            continue
-        services = payload.get("services")
-        if not isinstance(services, Mapping):
-            continue
-        for service_key, entry in services.items():
-            if not isinstance(entry, Mapping):
-                continue
-            claims.extend(
-                (role_name, service_key, topic, entry[topic])
-                for topic in sorted(CONFIG_TOPICS & set(entry))
-            )
-    return claims
+    Args:
+        role_name: the role that declares the services.
+        services: its services map in one variant.
+
+    Returns:
+        What the role demands of its providers.
+    """
+    return [
+        (role_name, service_key, topic, entry[topic])
+        for service_key, entry in services.items()
+        if isinstance(entry, Mapping)
+        for topic in sorted(CONFIG_TOPICS & entry.keys())
+    ]
 
 
 def collect_provider_overrides(
@@ -90,7 +87,28 @@ def collect_provider_overrides(
         NestedOverrideConflictError: two roles demand different values for the
             same topic of the same provider.
     """
-    claims = _claims(payloads)
+    claims: list[Claim] = []
+    for role_name, payload in payloads.items():
+        services = payload.get("services") if isinstance(payload, Mapping) else None
+        if isinstance(services, Mapping):
+            claims.extend(_claims(role_name, services))
+    return _demanded(claims, roles_dir=roles_dir)
+
+
+def _demanded(claims: list[Claim], *, roles_dir: str) -> dict[str, dict[str, Any]]:
+    """
+    Args:
+        claims: what the roles of one round demand.
+        roles_dir: roles directory the service registry is built from; a round
+            without claims never pays for it.
+
+    Returns:
+        ``{provider: {topic: value}}``.
+
+    Raises:
+        NestedOverrideConflictError: two roles demand different values for the
+            same topic of the same provider.
+    """
     if not claims:
         return {}
 
@@ -113,7 +131,9 @@ def collect_provider_overrides(
     return demanded
 
 
-def _apply_nested_service_maps(overrides: dict[str, dict], *, roles_dir: str) -> None:
+def _apply_nested_service_maps(
+    overrides: dict[str, dict], claims: list[Claim], *, roles_dir: str
+) -> None:
     """Replace a pulled-in provider's services map with what the round demands.
 
     Only the ``services`` topic reaches this path: the closure walks service
@@ -122,18 +142,32 @@ def _apply_nested_service_maps(overrides: dict[str, dict], *, roles_dir: str) ->
 
     Args:
         overrides: ``{role: services map}``, mutated in place.
+        claims: what these services maps demand.
         roles_dir: roles directory the service registry is built from.
     """
-    payloads = {role: {"services": services} for role, services in overrides.items()}
-    for provider, topics in collect_provider_overrides(
-        payloads, roles_dir=roles_dir
-    ).items():
+    for provider, topics in _demanded(claims, roles_dir=roles_dir).items():
         if "services" not in topics:
             continue
         overrides[provider] = apply_topic(overrides.get(provider), topics["services"])
 
 
-def _merged_services(services_path: Path, index: int, variant: Mapping) -> Any:
+@functools.cache
+def _services_path(roles_dir: str, role_name: str) -> Path:
+    """
+    Args:
+        roles_dir: the roles tree.
+        role_name: the role.
+
+    Returns:
+        Its ``meta/services.yml``; the same object each time, because a path
+        spells itself out once and a sweep asks for every role in every round.
+    """
+    return Path(roles_dir) / role_name / ROLE_FILE_META_SERVICES
+
+
+def _merged_services(
+    role_name: str, services_path: Path, index: int, variant: Mapping
+) -> tuple[Any, list[Claim]]:
     """Return ``variant`` deep-merged onto ``meta/services.yml``, once per variant.
 
     An entry is reused only while the file keeps its mtime and size and
@@ -143,32 +177,34 @@ def _merged_services(services_path: Path, index: int, variant: Mapping) -> Any:
     downstream may mutate it.
 
     Args:
-        services_path: the role's ``meta/services.yml``.
+        role_name: the role.
+        services_path: its ``meta/services.yml``.
         index: the variant ``variant`` belongs to.
         variant: the variant's ``services`` block.
 
     Returns:
         The merged map, or ``None`` when the role has no readable
-        ``meta/services.yml`` mapping.
+        ``meta/services.yml`` mapping, and what the map demands of providers.
     """
     try:
         stat = services_path.stat()
     except OSError:
-        return None
+        return None, []
     key = (str(services_path), index)
     signature = (stat.st_mtime_ns, stat.st_size)
     hit = _MERGED_SERVICES.get(key)
     if hit is not None and hit[0] == signature and hit[1] is variant:
-        return hit[2]
+        return hit[2], hit[3]
     try:
         base_services = load_yaml_any(services_path) or {}
     except (OSError, ValueError, yaml.YAMLError):
-        return None
+        return None, []
     if not isinstance(base_services, Mapping):
-        return None
+        return None, []
     merged = _deep_merge(dict(base_services), dict(variant))
-    _MERGED_SERVICES[key] = (signature, variant, merged)
-    return merged
+    claims = _claims(role_name, merged)
+    _MERGED_SERVICES[key] = (signature, variant, merged, claims)
+    return merged, claims
 
 
 def overrides_for_assignment(
@@ -192,7 +228,7 @@ def overrides_for_assignment(
         ``meta/services.yml``.
     """
     overrides: dict[str, dict] = {}
-    roles_path = Path(roles_dir)
+    claims: list[Claim] = []
     for role_name, variant_list in variants_per_app.items():
         if not variant_list:
             continue
@@ -203,12 +239,13 @@ def overrides_for_assignment(
         variant_services = variant_payload.get("services", {})
         if not isinstance(variant_services, Mapping):
             continue
-        merged = _merged_services(
-            roles_path / role_name / ROLE_FILE_META_SERVICES, index, variant_services
+        merged, demands = _merged_services(
+            role_name, _services_path(roles_dir, role_name), index, variant_services
         )
         if isinstance(merged, dict):
+            claims.extend(demands)
             overrides[role_name] = primary_only(
                 merged, primary=role_name in primary_app_variants
             )
-    _apply_nested_service_maps(overrides, roles_dir=roles_dir)
+    _apply_nested_service_maps(overrides, claims, roles_dir=roles_dir)
     return overrides

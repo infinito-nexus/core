@@ -40,6 +40,8 @@ per-application group-ldap-mapper
 `/<group_root>/<application_id>` with `group.name.ldap.attribute=description`.
 """
 
+from collections.abc import Mapping
+
 from ansible.errors import AnsibleError
 from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
@@ -66,9 +68,9 @@ def _get_rbac_group_name(variables):
 
 def _get_application(variables, application_id, loader=None, templar=None):
     apps = lookup_loader.get("applications", loader=loader, templar=templar).run(
-        [], variables=variables
+        [], variables=variables, lazy=True
     )[0]
-    if not isinstance(apps, dict):
+    if not isinstance(apps, Mapping):
         raise AnsibleError(
             "rbac_group_path: 'applications' could not be merged. "
             "Make sure the lookup runs after meta/*.yml topics have been "

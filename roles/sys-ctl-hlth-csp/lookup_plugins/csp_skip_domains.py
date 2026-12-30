@@ -78,7 +78,9 @@ class LookupModule(LookupBase):
                     skip.add(domain)
         return skip
 
-    def _lookup(self, name: str, variables: dict[str, Any] | None) -> Any:
+    def _lookup(
+        self, name: str, variables: dict[str, Any] | None, **kwargs: Any
+    ) -> Any:
         return lookup_loader.get(
             name,
             loader=self._loader,
@@ -88,6 +90,7 @@ class LookupModule(LookupBase):
             variables=variables
             or getattr(self._templar, "available_variables", {})
             or {},
+            **kwargs,
         )[0]
 
     def run(
@@ -96,7 +99,7 @@ class LookupModule(LookupBase):
         variables: dict[str, Any] | None = None,
         **kwargs: Any,
     ) -> list[list[str]]:
-        applications = self._lookup("applications", variables)
+        applications = self._lookup("applications", variables, lazy=True)
 
         if not isinstance(applications, Mapping):
             return [[]]

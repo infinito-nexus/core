@@ -8,7 +8,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from tests.utils.local_play import run_plays, write_inventory
+from tests.utils.local_play import only_roles, run_plays, write_inventory
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
@@ -106,6 +106,7 @@ class CertsPlay:
         self.want(CERTIFICATES)
         self.running({})
         self.groups = {ROLE: [HOST]}
+        self.few = only_roles(self.work, ROLE)
 
     def want(self, certificates: dict[str, str]) -> None:
         lines = [f"{name}|{rest}\n" for name, rest in certificates.items()]
@@ -174,6 +175,7 @@ class CertsPlay:
             FAKE_CONTAINER_CALLS=str(calls),
             FAKE_STACK=str(self.work / "stacks.json"),
             PATH=f"{self.work / 'bin'}:{os.environ['PATH']}",
+            **self.few,
         )
         return Outcome(
             green,

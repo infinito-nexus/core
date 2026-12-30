@@ -13,7 +13,7 @@ from utils.roles.applications.mcp import derive_mcp_presence
 from utils.roles.mapping import ROLE_FILE_META_VARIANTS
 
 from .base import _cache_key, _deep_merge, _resolve_roles_dir
-from .role_config import _build_role_base_config, _iter_application_role_dirs
+from .role.config import _build_role_base_config, _iter_application_role_dirs
 from .yaml import load_yaml_any as _load_yaml_any_cached
 
 if TYPE_CHECKING:

@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from utils.cache.yaml import dump_yaml
-from utils.roles.categories import categories_file
+from utils.roles.categories import categories_file, category_paths_longest_first
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 
@@ -93,6 +93,19 @@ class TestGetEntityNameFilter(unittest.TestCase):
     def test_declared_jinja_expression_falls_back_to_the_derivation(self):
         self._declare("web-app-nextcloud", "{{ application_id | entity_name }}")
         self.assertEqual(self.entity_name("web-app-nextcloud"), "nextcloud")
+
+    def test_a_rewritten_category_file_changes_the_derivation(self):
+        self.assertEqual(self.entity_name("web-app-nextcloud"), "nextcloud")
+        dump_yaml(self.categories_file, {"roles": {"web": {"title": "Web"}}})
+        self.assertEqual(self.entity_name("web-app-nextcloud"), "app-nextcloud")
+
+    def test_the_paths_come_longest_first_and_once_per_tree(self):
+        tree = {"Web": {"app": {"x": {}}}, "sys": {"title": "System"}}
+        paths = category_paths_longest_first(tree)
+        self.assertEqual(("web-app-x", "web-app", "web", "sys"), paths)
+        self.assertIs(paths, category_paths_longest_first(tree))
+        self.assertEqual(("web",), category_paths_longest_first({"web": {}}))
+        self.assertEqual(paths, category_paths_longest_first(dict(tree)))
 
     def test_role_without_vars_file_falls_back_to_the_derivation(self):
         self.assertEqual(self.entity_name("web-app-mastodon"), "mastodon")

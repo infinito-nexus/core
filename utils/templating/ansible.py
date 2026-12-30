@@ -407,6 +407,20 @@ def _templar_render_best_effort(templar: Any, s: str, variables: dict) -> str:
             with contextlib.suppress(Exception):
                 templar.disable_lookups = prev_disable_1
 
+    return _settle_rendered(s, rendered, variables)
+
+
+def _settle_rendered(s: str, rendered: Any, variables: dict) -> str:
+    """
+    Args:
+        s: the template source.
+        rendered: what the templar returned for it.
+        variables: the scope of the fallback.
+
+    Returns:
+        ``rendered`` as a string, or the fallback rendering when the templar
+        returned the source unchanged and no non-env lookup forbids it.
+    """
     out_s = "" if rendered is None else str(rendered)
 
     if out_s.strip() == s.strip() and ("{{" in s or "{%" in s):

@@ -62,11 +62,13 @@ def _inspected(probe: Any) -> list[dict[str, Any]]:
 
 
 class LookupModule(LookupBase):
-    def _lookup(self, name: str, terms: list[Any], variables: dict[str, Any]) -> Any:
+    def _lookup(
+        self, name: str, terms: list[Any], variables: dict[str, Any], **kwargs: Any
+    ) -> Any:
         plugin = lookup_loader.get(
             name, loader=self._loader, templar=getattr(self, "_templar", None)
         )
-        return plugin.run(terms, variables=variables)[0]
+        return plugin.run(terms, variables=variables, **kwargs)[0]
 
     def _declared(
         self, roles: set[str], variables: dict[str, Any]
@@ -154,7 +156,12 @@ class LookupModule(LookupBase):
         """
         try:
             return deploy_closure(
-                self._lookup("applications", [], variables),
+                self._lookup(
+                    "applications",
+                    [],
+                    variables,
+                    every_role="the closure follows the services of every role",
+                ),
                 groups,
                 project_root=PROJECT_ROOT,
                 host_types=types_from_group_names(groups),
