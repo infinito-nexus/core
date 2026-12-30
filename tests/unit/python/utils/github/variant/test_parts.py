@@ -14,6 +14,7 @@ from utils.roles.mapping import ROLE_FILE_META_TESTS
 HEAVY = "web-app-heavy"
 LIGHT = "web-app-light"
 SAME = ("row", "part", "artifact", "label")
+THREE_PARTS = (*parts.PARTS, parts.THIRD)
 
 
 def _row(name: str, variant: int, *modes: str, priority: bool = False) -> dict:
@@ -24,12 +25,19 @@ def _baseline(app: str, _mode: str, _architecture: str, _variant: str):
     return baseline.Baseline(app, "v9.1.0", ())
 
 
-def _entries(*rows: dict, migration_mode: str = "enabled") -> list[dict[str, str]]:
-    with mock.patch.object(
+def _declared(third: list[int]):
+    tests = {"two_jobs": [1], "third_job": third}
+    return mock.patch.object(
         parts,
-        "declared_variants",
-        side_effect=lambda app: [1] if app == HEAVY else [],
-    ):
+        "_section",
+        side_effect=lambda app, _name, _root: tests if app == HEAVY else {},
+    )
+
+
+def _entries(
+    *rows: dict, migration_mode: str = "enabled", third: list[int] | None = None
+) -> list[dict[str, str]]:
+    with _declared(third or []):
         return axes.assign(
             rows,
             sweep=0,
@@ -41,8 +49,15 @@ def _entries(*rows: dict, migration_mode: str = "enabled") -> list[dict[str, str
         )
 
 
-def _planned(entries: list[dict[str, str]], budget: int, size: int, offset: int = 0):
+def _planned(
+    entries: list[dict[str, str]],
+    budget: int,
+    size: int,
+    offset: int = 0,
+    third: list[int] | None = None,
+):
     with (
+        _declared(third or []),
         mock.patch.object(slots, "chunk_size", return_value=size),
         mock.patch.object(slots, "chunk_blocks", return_value=20),
     ):
@@ -64,6 +79,17 @@ class TestTheTwoJobsOfARow(unittest.TestCase):
                     {key: value for key, value in first.items() if key not in SAME},
                     {key: value for key, value in second.items() if key not in SAME},
                 )
+
+    def test_a_row_with_a_third_job_becomes_three_on_the_same_axes(self) -> None:
+        jobs = _entries(_row(HEAVY, 1, "swarm"), third=[1])
+        self.assertEqual(tuple(job["part"] for job in jobs), THREE_PARTS)
+        self.assertEqual(len({job["row"] for job in jobs}), 1)
+        self.assertEqual(len({job["artifact"] for job in jobs}), 3)
+        self.assertEqual(len({job["baseline"] for job in jobs}), 1)
+        self.assertEqual(
+            tuple(axes.parse_label(f"ci / {job['label']}").part for job in jobs),
+            THREE_PARTS,
+        )
 
     def test_every_other_row_stays_whole(self) -> None:
         for row in (
@@ -106,12 +132,27 @@ class TestNoPartRunsAlone(unittest.TestCase):
         _row(LIGHT, 1, "swarm"),
     )
 
-    def _parts_of_the_heavy_row(self, *rows: dict, **cut: int) -> list[str]:
+    def _parts_of_the_heavy_row(
+        self, *rows: dict, third: list[int] | None = None, **cut: int
+    ) -> list[str]:
         return sorted(
             entry["part"]
-            for entry in _planned(_entries(*rows), **cut)
+            for entry in _planned(_entries(*rows, third=third), third=third, **cut)
             if entry["apps"] == HEAVY
         )
+
+    def test_every_cut_keeps_all_three_parts_or_the_row_goes(self) -> None:
+        seen = {
+            tuple(
+                self._parts_of_the_heavy_row(
+                    *self.ROWS, third=[1], budget=budget, size=size, offset=offset
+                )
+            )
+            for budget in range(1, 7)
+            for size in (1, 2, 4)
+            for offset in range(5)
+        }
+        self.assertEqual(seen, {(), THREE_PARTS})
 
     def test_every_cut_keeps_both_parts_or_the_row_goes(self) -> None:
         seen = set()

@@ -19,7 +19,7 @@ from cli.meta.ci.failure_rows import (
     tied_axes,
 )
 from utils.github.variant.migration import migration_glyph
-from utils.github.variant.parts import PARTS, WHOLE
+from utils.github.variant.parts import ALL_PARTS, PARTS, WHOLE
 from utils.github.variant.pools import ARCHITECTURES, DISTROS, FILESYSTEMS, MODES
 from utils.networks.reachability import NODE_MODES
 
@@ -37,7 +37,7 @@ EVERY_ROW = [
         ("", *ARCHITECTURES),
         (False, True),
         (False, True),
-        (*WHOLE, *PARTS),
+        (*WHOLE, *ALL_PARTS),
     )
 ]
 

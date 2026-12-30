@@ -102,7 +102,7 @@ def parse_label(name: str) -> Label | None:
         built from the title alone would otherwise replay a different
         combination than the one that failed. ``migration`` reads the
         upgrade glyph; the fresh glyph and a title without either read as
-        ``False``. ``part`` names which of the two jobs of one swarm row
+        ``False``. ``part`` names which of the jobs of one swarm row
         the title belongs to (:mod:`utils.github.variant.parts`), empty for
         a whole row.
     """
@@ -146,7 +146,7 @@ def artifact_slug(
     is an artifact conflict, not an overwrite. The distro and filesystem are
     in it for the same reason -- a selection may name one row on two distros
     (``role#0%debian role#0%fedora``), and those are two deploys of one mode,
-    variant and network mode. The part keeps the two jobs of one swarm
+    variant and network mode. The part keeps the jobs of one swarm
     row apart (:mod:`utils.github.variant.parts`).
     """
     shards = (

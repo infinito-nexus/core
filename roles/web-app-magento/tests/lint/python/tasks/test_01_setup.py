@@ -12,6 +12,9 @@ _READ = "🔎 Read the Composer version of Magento's PHP container"
 _UPGRADE = "⬆️ Pin the Composer version of Magento's PHP container"
 _PIN = "📌 Pin Magento's root composer requirements"
 _INSTALL = "📦 Install Magento dependencies"
+_SHOP = "▶️ Run Magento setup:install (in container)"
+_CREATE = "🪪 Create the declared Magento administrator beside the former one"
+_REALIGN = "🔑 Realign the Magento administrator password with the declared one"
 
 
 def _tasks() -> list[dict[str, Any]]:
@@ -62,6 +65,13 @@ class TestComposerUpgrade(unittest.TestCase):
         for name in (_READ, _UPGRADE):
             with self.subTest(task=name):
                 self.assertEqual(_task(name)["args"]["creates"], install)
+
+
+class TestDeclaredAdministrator(unittest.TestCase):
+    def test_the_account_exists_before_its_password_is_realigned(self) -> None:
+        names = [task["name"] for task in _tasks()]
+        self.assertLess(names.index(_SHOP), names.index(_CREATE))
+        self.assertLess(names.index(_CREATE), names.index(_REALIGN))
 
 
 if __name__ == "__main__":

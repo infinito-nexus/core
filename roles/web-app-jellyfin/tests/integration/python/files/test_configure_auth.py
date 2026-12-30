@@ -3,6 +3,7 @@ import itertools
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -29,11 +30,22 @@ TOKEN = "tok-abc-123"
 PIN = "pin-7788"
 PIN_TOKEN = "pin-tok-456"
 PIN_AUTH_RESPONSE = AUTH_RESPONSE.replace(TOKEN, PIN_TOKEN)
+FORMER_ADMIN = "former-admin"
+NEW_ACCOUNT = (
+    '{"Name":"administrator","ServerId":"e5c","Id":"n3w1d","HasPassword":true,'
+    '"Configuration":{"OrderedViews":[]},"Policy":{"IsAdministrator":false,'
+    '"IsHidden":true,"BlockedTags":[],"AuthenticationProviderId":"default"}}'
+)
 TOKEN_HEADER = f'Authorization: MediaBrowser Token="{TOKEN}"'
 PIN_TOKEN_HEADER = f'Authorization: MediaBrowser Token="{PIN_TOKEN}"'
 SSO_CONFIGURATION = f"{API}/Plugins/505ce9d1-d916-42fa-86ca-673ef241d7df/Configuration"
 BRANDING = f"{API}/System/Configuration/branding"
-CONFIGURE_CALLS = [(SSO_CONFIGURATION, TOKEN_HEADER), (BRANDING, TOKEN_HEADER)]
+ADMIN_CHECK = (f"{API}/Auth/Keys", TOKEN_HEADER)
+CONFIGURE_CALLS = [
+    ADMIN_CHECK,
+    (SSO_CONFIGURATION, TOKEN_HEADER),
+    (BRANDING, TOKEN_HEADER),
+]
 
 
 class _Scenario(NamedTuple):
@@ -47,6 +59,7 @@ class _Scenario(NamedTuple):
 
 
 INSTALL_CALLS = [
+    ADMIN_CHECK,
     (f"{API}/Repositories", TOKEN_HEADER),
     (f"{API}/Packages/Installed/SSO%20Authentication", TOKEN_HEADER),
 ]
@@ -65,7 +78,23 @@ SCENARIOS = {
         "configure",
         ("wizard-closed",),
         [PIN_TOKEN_HEADER, TOKEN_HEADER],
-        [(f"{API}/Users/a1b2c3d4/Password", PIN_TOKEN_HEADER), *CONFIGURE_CALLS],
+        [
+            (f"{API}/Users/a1b2c3d4/Password", PIN_TOKEN_HEADER),
+            (f"{API}/Sessions/Logout", PIN_TOKEN_HEADER),
+            *CONFIGURE_CALLS,
+        ],
+    ),
+    "admin-of-an-older-release": _Scenario(
+        "install",
+        ("wizard-closed", "admin-unknown"),
+        [PIN_TOKEN_HEADER, TOKEN_HEADER],
+        [
+            (f"{API}/Users/a1b2c3d4/Password", PIN_TOKEN_HEADER),
+            (f"{API}/Users/New", PIN_TOKEN_HEADER),
+            (f"{API}/Users/n3w1d/Policy", PIN_TOKEN_HEADER),
+            (f"{API}/Sessions/Logout", PIN_TOKEN_HEADER),
+            *INSTALL_CALLS,
+        ],
     ),
 }
 
@@ -145,7 +174,12 @@ def _directory_env(root: Path) -> dict[str, str]:
     }
 
 
-def _run(root: Path, scenario: _Scenario, config: Path | None = None) -> _Run:
+def _run(
+    root: Path,
+    scenario: _Scenario,
+    config: Path | None = None,
+    new_account: str = NEW_ACCOUNT,
+) -> _Run:
     config = config or root / "config"
     stubs, log, tmp, container_tmp = (
         root / name for name in ("bin", "log", "tmp", "container-tmp")
@@ -178,10 +212,12 @@ def _run(root: Path, scenario: _Scenario, config: Path | None = None) -> _Run:
             "STUB_PIN": PIN,
             "STUB_AUTH_RESPONSE": AUTH_RESPONSE,
             "STUB_PIN_AUTH_RESPONSE": PIN_AUTH_RESPONSE,
+            "STUB_NEW_ACCOUNT": new_account,
             "JELLYFIN_API": API,
             "JELLYFIN_CT": "jellyfin",
             "JELLYFIN_PHASE": scenario.phase,
             "JELLYFIN_ADMIN_USERNAME": "administrator",
+            "JELLYFIN_FORMER_ADMIN_USERNAME": FORMER_ADMIN,
             "JELLYFIN_SSO_ENABLED": str(scenario.sso).lower(),
             "JELLYFIN_LDAP_PLUGIN_ENABLED": str(scenario.directory).lower(),
             "JELLYFIN_LOGIN_SSO_ENABLED": str(scenario.sso).lower(),
@@ -263,6 +299,99 @@ class TestConfigureAuthClosesTheWizard(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0, run.output)
         self.assertEqual(_requested(run, "/Users/ForgotPassword"), 0)
         self.assertEqual(run.headers, [])
+
+
+class TestConfigureAuthAdoptsTheFormerAdmin(unittest.TestCase):
+    def _run_state(
+        self, *state: str, refused_url: str = "", new_account: str = NEW_ACCOUNT
+    ) -> _Run:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return _run(
+            Path(tmp.name),
+            _Scenario("install", state, [], [], refused_url=refused_url),
+            new_account=new_account,
+        )
+
+    def test_the_declared_account_becomes_an_administrator(self) -> None:
+        run = self._run_state("wizard-closed", "admin-unknown")
+        self.assertEqual(run.returncode, 0, run.output)
+        self.assertEqual(
+            run.posted(f"{API}/Users/New"),
+            [{"Name": "administrator", "Password": "admin-secret"}],
+        )
+        self.assertEqual(
+            run.posted(f"{API}/Users/n3w1d/Policy"),
+            [json.loads(NEW_ACCOUNT)["Policy"] | {"IsAdministrator": True}],
+        )
+
+    def test_the_former_account_loses_its_known_password(self) -> None:
+        run = self._run_state("wizard-closed", "admin-unknown")
+        (change,) = run.posted(f"{API}/Users/a1b2c3d4/Password")
+        self.assertEqual(change["CurrentPw"], PIN)
+        self.assertRegex(change["NewPw"], "^[0-9a-f]{64}$")
+
+    def test_without_a_random_password_the_former_account_is_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            od = Path(tmp) / "bin" / "od"
+            od.parent.mkdir()
+            od.symlink_to(shutil.which("false"))
+            run = _run(
+                Path(tmp),
+                _Scenario("install", ("wizard-closed", "admin-unknown"), [], []),
+            )
+        self.assertEqual(run.returncode, 1, run.output)
+        self.assertEqual(_requested(run, "/Users/ForgotPassword"), 1)
+
+    def test_a_known_administrator_never_touches_the_former_account(self) -> None:
+        run = self._run_state("wizard-closed")
+        self.assertEqual(run.returncode, 0, run.output)
+        self.assertEqual(run.posted(f"{API}/Users/New"), [])
+        self.assertEqual(_requested(run, "/Users/ForgotPassword"), 1)
+
+    def test_an_account_without_the_right_is_deleted_again(self) -> None:
+        for refused, deleted in (("n3w1d/Policy", 1), ("New", 0)):
+            with self.subTest(refused=refused):
+                run = self._run_state(
+                    "wizard-closed",
+                    "admin-unknown",
+                    refused_url=f"{API}/Users/{refused}",
+                )
+                deletes = [
+                    argv
+                    for argv in run.argvs
+                    if argv[0] == "curl"
+                    and "DELETE" in argv
+                    and f"{API}/Users/n3w1d" in argv
+                ]
+                self.assertEqual(len(deletes), deleted)
+
+    def test_an_answer_without_a_policy_leaves_no_account_behind(self) -> None:
+        run = self._run_state(
+            "wizard-closed", "admin-unknown", new_account='{"Id":"n3w1d"}'
+        )
+        self.assertEqual(run.returncode, 1, run.output)
+        self.assertEqual(run.posted(f"{API}/Users/n3w1d/Policy"), [])
+        self.assertTrue(
+            any("DELETE" in argv and f"{API}/Users/n3w1d" in argv for argv in run.argvs)
+        )
+
+    def test_a_declared_account_without_the_right_stops_the_deploy(self) -> None:
+        for state in ((), ("wizard-closed", "admin-unknown")):
+            with self.subTest(state=state):
+                run = self._run_state(
+                    *(state or SET_UP), refused_url=f"{API}/Auth/Keys"
+                )
+                self.assertEqual(run.returncode, 1, run.output)
+                self.assertIn("is no administrator", run.output)
+
+    def test_a_refused_step_stops_the_deploy(self) -> None:
+        for path in ("a1b2c3d4/Password", "New", "n3w1d/Policy"):
+            with self.subTest(path=path):
+                run = self._run_state(
+                    "wizard-closed", "admin-unknown", refused_url=f"{API}/Users/{path}"
+                )
+                self.assertEqual(run.returncode, 1, run.output)
 
 
 class TestConfigureAuthKeepsTheTokenOffArgv(unittest.TestCase):

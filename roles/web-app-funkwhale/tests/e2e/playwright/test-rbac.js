@@ -1,9 +1,10 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
-const { requireDotenvValue, withLdapGroupMember } = require("./personas");
+const { gotoOnion, isAuthChain, requireDotenvValue, withLdapGroupMember } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const { currentUser, signIn, signOut } = require("./funkwhale-session");
+const { appBaseUrl, currentUser, openSignInForm, signIn, signOut } = require("./funkwhale-session");
 
 const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const adminPassword = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
@@ -59,4 +60,27 @@ test("biber: account outside the role groups holds no Funkwhale permission", asy
     settings: false,
   });
   await signOut(page, "biber");
+});
+
+for (const path of ["/api/admin/login/", "/api/v2/users/login"]) {
+  test(`guest: ${path} hands a visitor to Keycloak`, async ({ page }) => {
+    skipUnlessServiceEnabled("sso");
+    await forgetSessions(page.context());
+    await gotoOnion(page, `${appBaseUrl}${path}`, { waitUntil: "domcontentloaded" });
+    await expect
+      .poll(() => isAuthChain(page.url()), {
+        timeout: resolveTimeout(60_000),
+        message: `the gate must cover ${path}`,
+      })
+      .toBe(true);
+  });
+}
+
+test("biber: the Django administration refuses a person outside the administrator group", async ({ page }) => {
+  skipUnlessServiceEnabled("sso");
+  test.setTimeout(resolveTimeout(180_000));
+  await openSignInForm(page, biberUsername, biberPassword);
+  const refused = await page.request.get(`${appBaseUrl}/api/admin/login/`, { maxRedirects: 0 });
+  expect([302, 403], "the gate refuses, or hands over to the access request page").toContain(refused.status());
+  expect(isAuthChain(refused.headers().location), "the person is signed in, so the group is what refuses").toBe(false);
 });

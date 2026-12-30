@@ -125,6 +125,9 @@ indexer:
   image: wazuh/wazuh-indexer
   version: "5.0.0"
   name: wazuh.indexer
+  wait:
+    retries: 30
+    delay: 10
   # nocheck: min-storage-headroom  Reason: budgets room for the OpenSearch index data (security events/alerts Wazuh continuously ingests) to grow well beyond the base image over the service's lifetime, not just the image itself.
   min_storage: 20GB
   cpus: "2.0"

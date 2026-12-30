@@ -24,6 +24,7 @@ from utils.preflight.switches import PREFLIGHT_ROLE, check_enabled
 
 from .log import log_path, open_private_log
 from .proc import run, run_make
+from .switches import switched_off
 
 _REQUIREMENT_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _EXACT_PIN = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([^\s;,]+)\s*$")
@@ -151,18 +152,19 @@ def run_ansible_playbook(
         )
     else:
         print("\n🔍 Validating inventory before deployment...\n", flush=True)
+        validation = [
+            sys.executable,
+            inventory_validator_path,
+            str(Path(inventory).parent),
+            "--inventory-file",
+            str(inventory),
+        ]
+        if limit:
+            validation.extend(["--limit", limit])
+        if allowed_applications:
+            validation.extend(["--id", *allowed_applications])
         try:
-            run(
-                [
-                    sys.executable,
-                    inventory_validator_path,
-                    str(Path(inventory).parent),
-                    "--inventory-file",
-                    str(inventory),
-                ],
-                cwd=repo_root,
-                check=True,
-            )
+            run(validation, cwd=repo_root, check=True)
         except subprocess.CalledProcessError:
             print(
                 "\n[ERROR] Inventory validation failed. Aborting deployment.\n",
@@ -219,6 +221,7 @@ def run_ansible_playbook(
             log_byte_offset=log_offset_before,
             deployed_role_ids=allowed_applications,
             runtime=detect_runtime(),
+            switched_off=switched_off(ansible_args or ()),
         )
         if not ok:
             print(

@@ -1,0 +1,35 @@
+---
+- name: "🗑️ For '{{ _database_consumer_id }}': Remove the containers of the move"
+  ansible.builtin.command:
+    argv: "{{ ['container', 'rm', '--force', '--volumes'] + _move.helpers }}"
+  register: _move_helpers_rm
+  changed_when: _move_helpers_rm.rc == 0
+  failed_when:
+    - _move_helpers_rm.rc != 0
+    - "'no such container' not in (_move_helpers_rm.stderr | lower)"
+  loop: "{{ _move.hosts }}"
+  loop_control:
+    loop_var: _move_host
+  delegate_to: "{{ _move_host }}"
+
+- name: "🔍 For '{{ _database_consumer_id }}': Read how far the move came"
+  ansible.builtin.script:
+    cmd: "{{ _move_detect_command }}"
+  register: _move_state
+  changed_when: false
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "📌 For '{{ _database_consumer_id }}': Remember how far the move came"
+  ansible.builtin.set_fact:
+    _move_adopted: "{{ _move_state.stdout | from_json }}"
+    _move_ready: >-
+      {{ (_move_state.stdout | from_json).state == 'current'
+         and (_move_state.stdout | from_json).stage in (_move_state.stdout | from_json).unfinished }}
+  changed_when: false
+
+- name: "↩️ For '{{ _database_consumer_id }}': Bring the old major back"
+  ansible.builtin.include_tasks:
+    file: go_back.yml
+    apply:
+      run_once: "{{ _dedicated_database.swarm | bool }}"
+  when: not (_move_ready | bool)
