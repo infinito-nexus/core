@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { expect } = require("@playwright/test");
+const { gotoOnion } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
 
 const PEERTUBE_ROLE_ADMINISTRATOR = 0;
@@ -19,6 +20,20 @@ async function outsideRateLimit(send) {
   if (response.status() !== TOO_MANY_REQUESTS) return response;
   await sleep(Number(response.headers()["retry-after"]) * 1_000);
   return send();
+}
+
+function openOutsideRateLimit(page, url) {
+  return outsideRateLimit(async () => {
+    const refused = [];
+    const collect = (response) => {
+      if (response.status() === TOO_MANY_REQUESTS && response.request().method() === "GET") refused.push(response);
+    };
+    page.on("response", collect);
+    const opened = await gotoOnion(page, url);
+    await page.waitForLoadState("networkidle").catch(() => {});
+    page.off("response", collect);
+    return refused.length > 0 ? refused[0] : opened;
+  });
 }
 
 function signedInRequest(request, token, method, url, options) {
@@ -90,6 +105,7 @@ module.exports = {
   VIDEO_PRIVACY_PUBLIC,
   VIDEO_STATE_PUBLISHED,
   fixture,
+  openOutsideRateLimit,
   passwordAccessToken,
   peertubeAccountOf,
   requestPasswordToken,

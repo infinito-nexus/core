@@ -3,6 +3,7 @@ const { resolveTimeout } = require("./timeouts");
 
 const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, runGuestFlow, gotoOnion } = require("./personas");
 const { forgetSessions } = require("./personas/consent");
+const { openOutsideRateLimit } = require("./peertube-api");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 require("./test-seaweedfs");
 require("./test-design").register();
@@ -57,8 +58,7 @@ test("peertube landing exposes canonical domain from applications lookup", async
 async function openKeycloakLogin(page, personaLabel) {
   const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
 
-  await gotoOnion(page, `${peertubeBaseUrl}/login`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await openOutsideRateLimit(page, `${peertubeBaseUrl}/login`);
 
   const oidcButtonPatterns = [
     oidcButtonText ? new RegExp(oidcButtonText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null,

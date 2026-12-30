@@ -71,6 +71,9 @@ if [ -n "$STUB_FREE_AFTER_MIB" ] && grep -q 'image prune' "$STUB_CALLS"; then
 \tfree="$STUB_FREE_AFTER_MIB"
 fi
 printf 'Avail\\n%sM\\n' "$free"
+if [ -n "$STUB_HOST_FREE_MIB" ] && [ "${!#}" = / ]; then
+\tprintf '%sM\\n' "$STUB_HOST_FREE_MIB"
+fi
 """
 
 
@@ -94,7 +97,8 @@ class TestPruneScript(unittest.TestCase):
                 the path and only its presence matters.
             keep_label: the label argument, None to pass none.
             overrides: PRUNE_* variables replacing the prune handler's
-                environment under the role defaults; None leaves one unset.
+                environment under the role defaults, or STUB_HOST_FREE_MIB,
+                the free MiB of ``/``; None leaves one unset.
 
         Returns:
             The completed process and the logged ``container`` calls.
@@ -115,6 +119,7 @@ class TestPruneScript(unittest.TestCase):
                 "STUB_ROOT": root,
                 "STUB_FREE_MIB": free_mib,
                 "STUB_FREE_AFTER_MIB": free_after_mib,
+                "STUB_HOST_FREE_MIB": "",
                 **handler_env(PRUNE_HANDLER, ""),
             }
             for key, value in overrides.items():
@@ -198,6 +203,20 @@ class TestPruneScript(unittest.TestCase):
                 "builder prune -af",
             ],
         )
+
+    def test_a_nearly_full_host_prunes_a_data_root_on_a_disk_of_its_own(self):
+        for free_mib, host_free_mib, pruned in (
+            ("45000", "15359", True),
+            ("45000", "15360", False),
+            ("29000", "45000", True),
+            ("45000", "", False),
+        ):
+            with self.subTest(free_mib=free_mib, host_free_mib=host_free_mib):
+                proc, calls = self.run_script(
+                    free_mib=free_mib, STUB_HOST_FREE_MIB=host_free_mib
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(bool(self.prunes(calls)), pruned)
 
     def test_unreadable_data_root_prunes(self):
         proc, calls = self.run_script(free_mib="999999", root="")

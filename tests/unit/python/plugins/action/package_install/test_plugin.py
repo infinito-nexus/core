@@ -1,4 +1,5 @@
 # covers: ** reason: observe recorded it reading the repository as a whole
+import contextlib
 import unittest
 import unittest.mock as mock
 from typing import ClassVar
@@ -199,6 +200,33 @@ class TestBecomeEscalation(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             action._execute(ModuleCall("m", {}, become_user="aur_builder"), {}, {})
         self.assertEqual(self.become.get_option("become_user"), "root")
+
+    def test_no_later_command_waits_for_an_answer_of_the_build_user(self):
+        self.become.set_options(
+            direct={"become_user": "root", "become_pass": "dummy-value"}
+        )
+        for outcome in (None, RuntimeError("boom")):
+            with self.subTest(outcome=outcome):
+                asked = []
+
+                def build(outcome=outcome, asked=asked, **_kwargs):
+                    self._record()
+                    asked.append(
+                        self.become.expect_prompt()
+                        and self.become.success.endswith(self.become._id)
+                    )
+                    if outcome:
+                        raise outcome
+
+                action = self._action(self.become)
+                action._execute_module.side_effect = build
+                with contextlib.suppress(RuntimeError):
+                    action._execute(
+                        ModuleCall("m", {}, become_user="aur_builder"), {}, {}
+                    )
+                self.assertEqual(asked, [True])
+                self.assertFalse(self.become.expect_prompt())
+                self.assertEqual((self.become.success, self.become._id), ("", ""))
 
     def test_without_a_become_plugin_it_fails_loud(self):
         action = self._action(None)
