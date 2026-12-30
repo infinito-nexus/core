@@ -88,6 +88,14 @@
   changed_when: "'Everything is already up to date' not in matomo_core_update.stdout"
   delegate_to: "{{ MATOMO_HOST_NODE }}"
 
+- name: "📋 Matomo upgrade | Report the code and the database release"
+  ansible.builtin.debug:
+    msg: >-
+      code: {{ matomo_code_upgrade.stdout | trim }};
+      database: {{ (matomo_core_update.stdout
+      | regex_findall('upgraded from version [^ ]+ to the new version [^ \n]+')
+      | unique | join) or 'no update of the core recorded' }}
+
 - name: "🔐 Matomo upgrade | Recreate the web server security files"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec --user {{ MATOMO_RUNTIME_OWNER | quote }} {{ MATOMO_LOCAL_CID | quote }}

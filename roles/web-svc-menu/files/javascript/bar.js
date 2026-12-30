@@ -189,6 +189,19 @@
     if (docked) host.dataset.tab = "docked";
   }
 
+  function keepOnPage(doc, host, scope) {
+    const putBack = () => {
+      if (!doc.body || host.isConnected) return;
+      host.style.setProperty("display", "none");
+      doc.body.appendChild(host);
+    };
+    putBack();
+    const observer = new scope.MutationObserver(() => {
+      if (!host.isConnected) scope.requestAnimationFrame(putBack);
+    });
+    observer.observe(doc, { childList: true, subtree: true });
+  }
+
   function render(doc, menu, options, environment) {
     const host = doc.createElement("div");
     host.id = HOST_ID;
@@ -319,7 +332,7 @@
     root.appendChild(nav);
     root.appendChild(tab);
     apply(startFolded(environment.storage, options.folded));
-    doc.body.appendChild(host);
+    keepOnPage(doc, host, environment.scope);
     return host;
   }
 
@@ -343,6 +356,7 @@
         languages: global.navigator ? global.navigator.languages : [],
         hostname: global.location.hostname,
         storage: openStorage(global),
+        scope: global,
       },
     );
   }
@@ -358,6 +372,7 @@
       hideUntilStyled,
       iconPath,
       initPlatformBar,
+      keepOnPage,
       makeTranslator,
       openStorage,
       pickLanguage,

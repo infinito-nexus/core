@@ -13,6 +13,21 @@ release_of() {
 	sed -n "s/^[[:space:]]*\(public[[:space:]]\{1,\}\)\{0,1\}const VERSION = '\([^']*\)';.*/\2/p" "$1/core/Version.php"
 }
 
+copy_release_without_version() {
+	test ! -L "$2/core"
+	chmod --reference="$1" "$2"
+	mkdir -p "$2/core"
+	find "$1" -mindepth 1 -maxdepth 1 ! -name core -exec cp -a --remove-destination -t "$2" {} +
+	find "$1/core" -mindepth 1 -maxdepth 1 ! -name Version.php -exec cp -a --remove-destination -t "$2/core" {} +
+}
+
+publish_version_after_its_updates() {
+	cp -a --remove-destination "$1/core/Version.php" "$2/core/Version.php.new"
+	chown "${owner}" "$2/core/Version.php.new"
+	mv -fT "$2/core/Version.php.new" "$2/core/Version.php"
+	sync -f "$2"
+}
+
 prune_gone_files() {
 	[ -d "${target_dir}/$1" ] || return 0
 	(cd "${target_dir}/$1" && find . -mindepth 1 -depth) | while IFS= read -r path; do
@@ -22,7 +37,6 @@ prune_gone_files() {
 	done
 }
 
-# Exception: core/Version.php is no proof of a finished upgrade, because the copy writes it long before its last file; this marker names the replaced release until the upgrade is done, and first_start.sh copies the release again while it exists.
 marker="${target_dir}/.release-upgrade.gitkeep"
 # Exception: first_start.sh holds this lock while it copies the release into the same volume.
 record="${target_dir}/.release-copy.gitkeep"
@@ -69,7 +83,7 @@ if [ ! -s "${marker}" ]; then
 	echo "${installed}" >"${marker}"
 	sync "${marker}"
 fi
-cp -a --remove-destination "${source_dir}/." "${target_dir}/"
+copy_release_without_version "${source_dir}" "${target_dir}"
 {
 	printf '%s\n' core libs vendor node_modules
 	(cd "${source_dir}" && find plugins -mindepth 1 -maxdepth 1 -type d)
@@ -78,5 +92,6 @@ cp -a --remove-destination "${source_dir}/." "${target_dir}/"
 done
 chown -R "${owner}" "${target_dir}"
 sync -f "${target_dir}"
+publish_version_after_its_updates "${source_dir}" "${target_dir}"
 rm -f "${marker}"
 echo "upgraded ${installed} ${shipped}"
