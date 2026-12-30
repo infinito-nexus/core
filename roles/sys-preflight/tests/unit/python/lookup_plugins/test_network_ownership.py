@@ -76,6 +76,7 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                         "network 'matomo' holds 192.168.40.0/24, but web-app-matomo declares 192.168.31.0/24"
                     ],
                     "recreatable": [],
+                    "stacks": [],
                 }
             ],
         )
@@ -101,9 +102,38 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
                             "owners": ["matomo", "piwik", "web-app-matomo"],
                         }
                     ],
+                    "stacks": [],
                 }
             ],
         )
+
+    def test_a_drifted_swarm_network_goes_with_its_stack_when_the_deploy_runs_it(self):
+        probe = self._probe(
+            {
+                "Name": "matomo",
+                "Id": "matomo-id",
+                "Scope": "swarm",
+                "Labels": {"com.docker.stack.namespace": "matomo"},
+                "IPAM": {"Config": [{"Subnet": "192.168.40.0/24"}]},
+            }
+        )
+        terms = [probe, ["web-app-matomo", "web-app-gitea"]]
+        own, _closure = self._run(terms)
+        self.assertEqual(
+            own,
+            [
+                {
+                    "errors": [],
+                    "recreatable": [],
+                    "stacks": [
+                        {"stack": "matomo", "name": "matomo", "id": "matomo-id"}
+                    ],
+                }
+            ],
+        )
+        other, _closure = self._run(terms, whitelist=["web-app-gitea"])
+        self.assertEqual(other[0]["stacks"], [])
+        self.assertEqual(len(other[0]["errors"]), 1)
 
     def test_a_network_of_the_former_project_is_recreated(self):
         probe = self._probe(
@@ -149,7 +179,7 @@ class TestNetworkOwnershipLookup(unittest.TestCase):
             }
         )
         result, _closure = self._run([probe, ["web-app-matomo"]])
-        self.assertEqual(result, [{"errors": [], "recreatable": []}])
+        self.assertEqual(result, [{"errors": [], "recreatable": [], "stacks": []}])
 
     def test_the_host_groups_seed_the_closure(self):
         _result, closure = self._run([self._probe(), ["web-app-matomo", "servers"]])

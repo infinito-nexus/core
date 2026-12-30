@@ -8,11 +8,13 @@ Args:
     group_names: every group of the host, after the swarm auto-placement.
 
 Returns:
-    ``{"errors": [...], "recreatable": [{"name": ..., "owners": [...]}]}``
+    ``{"errors": [...], "recreatable": [{"name": ..., "owners": [...]}],
+    "stacks": [{"stack": ..., "name": ..., "id": ...}]}``
     over every role the deploy may run on the host
     (:func:`utils.roles.invocations.deploy_closure`) that declares
     ``networks.local.subnet``: ``recreatable`` lists those of
-    :func:`utils.preflight.networks.recreatable_networks` whose every
+    :func:`utils.preflight.networks.recreatable_networks` and ``stacks``
+    those of :func:`utils.preflight.networks.removable_stacks` whose every
     declaring role this deploy runs, which a whitelist narrows to its
     ``application_closure``, and ``errors`` holds the messages of
     :func:`utils.preflight.networks.ownership_errors` for every other network.
@@ -28,13 +30,35 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils import PROJECT_ROOT
-from utils.preflight.networks import ownership_errors, recreatable_networks
+from utils.preflight.networks import (
+    ownership_errors,
+    recreatable_networks,
+    removable_stacks,
+)
 from utils.roles.entity.name import entity_name
 from utils.roles.invocations import deploy_closure
 from utils.roles.validation.invokable import types_from_group_names
 
 _SUBNET_PATH = "networks.local.subnet"
 _FORMER_PROJECT_PATH = "networks.local.former_project"
+
+
+def _inspected(probe: Any) -> list[dict[str, Any]]:
+    """Args:
+        probe: the registered result of the network inspect command.
+
+    Returns:
+        The networks it printed.
+
+    Raises:
+        AnsibleError: when it holds no JSON.
+    """
+    try:
+        return json.loads(probe["stdout"])
+    except (KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise AnsibleError(
+            f"network_ownership: unparsable network inspect probe: {exc}"
+        ) from exc
 
 
 class LookupModule(LookupBase):
@@ -96,6 +120,49 @@ class LookupModule(LookupBase):
             return set(roles)
         return roles & set(self._lookup("application_closure", [whitelist], variables))
 
+    def _runs(
+        self,
+        roles: set[str],
+        declared: dict[str, list[tuple[str, str]]],
+        variables: dict[str, Any],
+    ) -> set[str]:
+        """Args:
+            roles: every role the deploy may run on the host.
+            declared: per network name, each role that declares it.
+            variables: the variables of the host.
+
+        Returns:
+            The networks whose every declaring role this deploy runs.
+        """
+        rebuilt = self._rebuilt(roles, variables)
+        return {
+            name
+            for name, claims in declared.items()
+            if rebuilt.issuperset(role for role, _ in claims)
+        }
+
+    def _roles(self, groups: list[str], variables: dict[str, Any]) -> set[str]:
+        """Args:
+            groups: every group of the host.
+            variables: the variables of the host.
+
+        Returns:
+            Every role the deploy may run on the host.
+
+        Raises:
+            AnsibleError: when the closure of the deploy cannot be resolved.
+        """
+        try:
+            return deploy_closure(
+                self._lookup("applications", [], variables),
+                groups,
+                project_root=PROJECT_ROOT,
+                host_types=types_from_group_names(groups),
+                group_names=groups,
+            )
+        except (TypeError, ValueError) as exc:
+            raise AnsibleError(f"network_ownership: {exc}") from exc
+
     def run(
         self,
         terms: list[Any] | None,
@@ -107,45 +174,29 @@ class LookupModule(LookupBase):
                 "lookup('network_ownership', probe, group_names) expects exactly 2 terms"
             )
         probe, group_names = terms
-        try:
-            networks = json.loads(probe["stdout"])
-        except (KeyError, TypeError, json.JSONDecodeError) as exc:
-            raise AnsibleError(
-                f"network_ownership: unparsable network inspect probe: {exc}"
-            ) from exc
-
-        groups = [str(group) for group in group_names]
+        networks = _inspected(probe)
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
-        try:
-            roles = deploy_closure(
-                self._lookup("applications", [], vars_),
-                groups,
-                project_root=PROJECT_ROOT,
-                host_types=types_from_group_names(groups),
-                group_names=groups,
-            )
-        except (TypeError, ValueError) as exc:
-            raise AnsibleError(f"network_ownership: {exc}") from exc
-
+        roles = self._roles([str(group) for group in group_names], vars_)
         declared = self._declared(roles, vars_)
-        former = self._former(roles, vars_)
-        rebuilt = self._rebuilt(roles, vars_)
-        recreatable = {
-            name: owners
-            for name, owners in recreatable_networks(networks, declared, former).items()
-            if rebuilt.issuperset(role for role, _ in declared[name])
-        }
-        kept = [
+        runs = self._runs(roles, declared, vars_)
+        drifted = recreatable_networks(networks, declared, self._former(roles, vars_))
+        stacks = [
             network
-            for network in networks
-            if str(network.get("Name", "")) not in recreatable
+            for network in removable_stacks(networks, declared)
+            if network["stack"] in runs
+        ]
+        recreatable = [
+            {"name": name, "owners": drifted[name]}
+            for name in sorted(runs & drifted.keys())
+        ]
+        gone = {network["name"] for network in recreatable + stacks}
+        kept = [
+            network for network in networks if str(network.get("Name", "")) not in gone
         ]
         return [
             {
                 "errors": ownership_errors(kept, declared),
-                "recreatable": [
-                    {"name": name, "owners": owners}
-                    for name, owners in sorted(recreatable.items())
-                ],
+                "recreatable": recreatable,
+                "stacks": stacks,
             }
         ]

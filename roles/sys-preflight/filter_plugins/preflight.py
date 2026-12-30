@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 from ansible.errors import AnsibleFilterError
 
 from utils.preflight.host import disk_usage_errors
-from utils.preflight.networks import attached_strangers
+from utils.preflight.networks import attached_strangers, service_strangers
 from utils.preflight.ownership import parse_labelled
 from utils.preflight.ports import (
     containerised_pids,
@@ -103,14 +103,44 @@ def preflight_network_strangers(probes: Sequence[Mapping[str, Any]]) -> list[str
     Args:
         probes: the ``results`` of ``container ps --all --filter network=<name>``
             in the ``<names>\\t<compose project>\\t<stack namespace>`` format,
-            looped over the ``recreatable`` entries of
-            ``lookup('network_ownership', ...)``, each with that entry as ``item``.
+            looped over the ``recreatable`` and the ``stacks`` entries of
+            ``lookup('network_ownership', ...)``, each with that entry as
+            ``item``.
     """
     return [
         error
         for network, members in _network_members(probes)
-        for error in attached_strangers(network["name"], network["owners"], members)
+        for error in attached_strangers(
+            network["name"],
+            network.get("owners", ()),
+            members,
+            stack=network.get("stack", ""),
+        )
     ]
+
+
+def preflight_service_strangers(
+    probe: Mapping[str, Any], stacks: Sequence[Mapping[str, str]]
+) -> list[str]:
+    """Every service that keeps the network of a removed stack in use.
+
+    Args:
+        probe: the registered result of ``container service inspect <every id>``
+            in the ``<name>\\t<stack namespace>\\t<network> <network> ...``
+            format; skipped on a host that is not the stack host.
+        stacks: the ``stacks`` of ``lookup('network_ownership', ...)``.
+    """
+    if probe.get("skipped"):
+        return []
+    services = []
+    for line in str(probe["stdout"]).splitlines():
+        fields = line.split("\t")
+        if len(fields) != 3:
+            raise AnsibleFilterError(
+                f"preflight_service_strangers: unparsable service: {line!r}"
+            )
+        services.append((fields[0], fields[1], fields[2].split()))
+    return service_strangers(stacks, services)
 
 
 class FilterModule:
@@ -120,4 +150,5 @@ class FilterModule:
             "preflight_network_strangers": preflight_network_strangers,
             "preflight_port_cgroups": preflight_port_cgroups,
             "preflight_port_conflicts": preflight_port_conflicts,
+            "preflight_service_strangers": preflight_service_strangers,
         }

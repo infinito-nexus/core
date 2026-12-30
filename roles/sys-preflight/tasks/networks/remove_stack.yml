@@ -1,0 +1,21 @@
+---
+- name: "⏹️ Remove the services of the swarm stack and keep its volumes"
+  ansible.builtin.command:
+    argv:
+      - container
+      - stack
+      - rm
+      - "{{ swarm_stack_name }}"
+  changed_when: true
+
+- name: "⏳ Wait until the containers and networks of the stack are gone"
+  ansible.builtin.command:
+    argv: "{{ ['container'] + item + ['--quiet', '--filter', 'label=com.docker.stack.namespace=' ~ swarm_stack_name] }}"
+  loop:
+    - [ps]
+    - [network, ls]
+  register: preflight_stack_rest
+  until: preflight_stack_rest.rc == 0 and preflight_stack_rest.stdout | trim | length == 0
+  retries: 60
+  delay: 5
+  changed_when: false

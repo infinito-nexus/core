@@ -2,21 +2,22 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.cache.files import read_text
-from utils.cache.yaml import dump_yaml, load_yaml_any
+from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 from . import PROJECT_ROOT
+from ._playbook import PLAYBOOK, plant_command, run_tasks
+
+if TYPE_CHECKING:
+    import subprocess
 
 COMPOSE_SERVICES = PROJECT_ROOT / "roles/sys-svc-compose" / ROLE_FILE_META_SERVICES
-PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
 FULL = {"used": 92, "free_mib": 12200}
 ROOMY = {"used": 78, "free_mib": 31000}
 FAKE_CONTAINER = """\
@@ -71,36 +72,12 @@ def _check(
     """
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
-        (base / "bin").mkdir()
-        (base / "roles").symlink_to(PROJECT_ROOT / "roles")
         (base / "prunes").touch()
         (base / "disk").write_text(
             json.dumps({"before": before, "after": after}), encoding="utf-8"
         )
-        for name, source in (("container", FAKE_CONTAINER), ("df", FAKE_DF)):
-            fake = base / "bin" / name
-            fake.write_text(
-                source.replace("{python}", sys.executable), encoding="utf-8"
-            )
-            fake.chmod(0o755)
-        dump_yaml(
-            base / "play.yml",
-            [
-                {
-                    "hosts": "localhost",
-                    "connection": "local",
-                    "gather_facts": False,
-                    "tasks": [
-                        {
-                            "ansible.builtin.include_role": {
-                                "name": "sys-preflight",
-                                "tasks_from": tasks_from,
-                            }
-                        }
-                    ],
-                }
-            ],
-        )
+        plant_command(base, "container", FAKE_CONTAINER)
+        plant_command(base, "df", FAKE_DF)
         extra = {
             "STORAGE_CONSTRAINED": constrained,
             "DEPLOY_IS_UPDATE": second_deploy,
@@ -112,32 +89,8 @@ def _check(
             "SIZE_GB_MINIMUM_DISK_FREE": 20,
             "preflight_container_cli": {"stat": {"exists": True}},
             "preflight_disk_paths": ["/", "/var/lib/docker"],
-            "ansible_become": False,
-            "ansible_python_interpreter": sys.executable,
         }
-        env = {
-            **os.environ,
-            "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
-            "ANSIBLE_CONFIG": str(PROJECT_ROOT / "ansible.cfg"),
-            "ANSIBLE_HOME": str(base / "ansible-home"),
-            "ANSIBLE_LOCAL_TEMP": str(base / "ansible-local"),
-            "ANSIBLE_REMOTE_TEMP": str(base / "ansible-remote"),
-        }
-        result = subprocess.run(
-            [
-                str(PLAYBOOK),
-                "-i",
-                "localhost,",
-                str(base / "play.yml"),
-                "-e",
-                json.dumps(extra),
-            ],
-            cwd=str(PROJECT_ROOT),
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        result = run_tasks(base, tasks_from, extra)
         return result, read_text(str(base / "prunes")).splitlines()
 
 
