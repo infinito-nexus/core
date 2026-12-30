@@ -6,6 +6,7 @@ test("administrator: the server refuses a new local account", async ({ page }) =
   test.setTimeout(resolveTimeout(120_000)); // the Keycloak sign-in
 
   await visit(page, `${env.baseUrl}/register/`, env.administrator);
+  await page.waitForFunction(() => window.require?.defined?.("jquery"), null, { timeout: resolveTimeout(60_000) });
   const answer = await page.evaluate(
     () =>
       new Promise((resolve) => {

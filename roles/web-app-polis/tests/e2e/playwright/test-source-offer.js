@@ -7,7 +7,7 @@ test.use({ ignoreHTTPSErrors: true });
 
 test("source: the footer hands out the source of the running version", async ({ page }) => {
   await gotoOnion(page, `${env.appBaseUrl}/signin`, { waitUntil: "domcontentloaded" });
-  const target = await page.getByRole("link", { name: "Source code" }).getAttribute("href");
+  const target = await page.locator("#root").getByRole("link", { name: "Source code" }).getAttribute("href");
   const response = await page.request.get(new URL(target, page.url()).href);
   expect(response.status()).toBe(200);
   const archive = gunzipSync(await response.body());

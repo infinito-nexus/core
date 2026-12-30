@@ -49,6 +49,22 @@ async function expectKeycloak(page, path) {
     .toContain(`${env.issuerUrl}/protocol/openid-connect/auth`);
 }
 
+async function expectSessionEnds(page) {
+  await expect
+    .poll(
+      async () => {
+        await gotoOnion(page, `${env.baseUrl}/`);
+        return page.url();
+      },
+      {
+        timeout: resolveTimeout(90_000),
+        intervals: [5_000],
+        message: "Expected the gate to ask for a sign-in again after the sign-out",
+      },
+    )
+    .toContain(`${env.issuerUrl}/protocol/openid-connect/auth`);
+}
+
 async function signIn(page, username, password, path) {
   await expectKeycloak(page, "/");
   await performKeycloakLoginForm(page, username, password);
@@ -123,6 +139,7 @@ module.exports = {
   expectAdministration,
   expectKeycloak,
   expectLine,
+  expectSessionEnds,
   guestsEnabled,
   newPadName,
   padText,

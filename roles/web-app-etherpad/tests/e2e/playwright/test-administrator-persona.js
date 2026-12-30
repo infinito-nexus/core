@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { gotoOnion, runAdminFlow } = require("./personas");
-const { env, expectKeycloak, newPadName, padText } = require("./_shared");
+const { env, expectSessionEnds, newPadName, padText } = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -13,5 +13,5 @@ test("administrator: app -> pad -> universal logout", async ({ page }) => {
       await expect(padText(interactivePage)).toBeVisible({ timeout: resolveTimeout(60_000) });
     },
   });
-  await expectKeycloak(page, "/");
+  await expectSessionEnds(page);
 });
