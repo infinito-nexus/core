@@ -224,6 +224,7 @@ class ActionModule(ActionBase):
                 "this package, but the task runs without become."
             )
         previous = become.get_option("become_user")
+        awaited = become.prompt, become.success, become._id
         become.set_option("become_user", call.become_user)
         try:
             return self._execute_module(
@@ -231,6 +232,7 @@ class ActionModule(ActionBase):
             )
         finally:
             become.set_option("become_user", previous)
+            become.prompt, become.success, become._id = awaited
 
     def _module_name(self, call: ModuleCall, facts: dict[str, Any]) -> str:
         if call.module != GENERIC_PACKAGE:
