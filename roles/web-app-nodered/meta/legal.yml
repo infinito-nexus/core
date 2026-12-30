@@ -29,7 +29,7 @@ storage:
     category: essential
     lifetime: deletion
     party: instance
-    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-client/src/js/user-settings.js
+    evidence: https://github.com/node-red/node-red/blob/5.0.12/packages/node_modules/@node-red/editor-client/src/js/i18n.js
   - name: hiddenTabs
     kind: local_storage
     purpose: preferences
