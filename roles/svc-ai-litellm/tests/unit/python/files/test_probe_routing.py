@@ -487,6 +487,15 @@ class TestCliDeadline(unittest.TestCase):
             "probe attempt would leave further prefills running on the backend",
         )
 
+    def test_a_spent_deadline_is_not_blamed_on_the_refusal(self) -> None:
+        clock = Clock()
+        env, frozen, backend = harness(clock, prefill=0)
+        with env, frozen, backend as urlopen:
+            clock.now += SHIPPED_CLI_TIMEOUT
+            failures = probe._probe_refusal(GATEWAY, "k", {ALIAS: 4096})
+        urlopen.assert_not_called()
+        self.assertIn("CLI_DEADLINE", failures[0])
+
     def test_a_slow_healthy_prefill_still_answers(self) -> None:
         env, frozen, backend = harness(Clock(), prefill=157)
         with env, frozen, backend:
@@ -497,6 +506,23 @@ class TestCliDeadline(unittest.TestCase):
             "a CPU prefill of the oversized router prompt took 157 s in CI; the "
             "deadline cut must not starve a route that is slow but healthy",
         )
+
+
+class TestRefusalVerdict(unittest.TestCase):
+    def test_the_window_refusal_passes(self) -> None:
+        body = '{"error": {"message": "litellm.ContextWindowExceededError: ..."}}'
+        self.assertEqual(probe.refusal_verdict(ALIAS, 400, body), "")
+
+    def test_an_answer_or_another_error_fails(self) -> None:
+        for status, body in (
+            (200, '{"choices": []}'),
+            (400, '{"error": {"message": "unknown model"}}'),
+            (500, "ContextWindowExceeded"),
+        ):
+            with self.subTest(status=status, body=body):
+                self.assertIn(
+                    f"HTTP {status}", probe.refusal_verdict(ALIAS, status, body)
+                )
 
 
 class TestOversizedPrompt(unittest.TestCase):

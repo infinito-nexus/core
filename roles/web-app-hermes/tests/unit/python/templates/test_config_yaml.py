@@ -13,11 +13,17 @@ TEMPLATES = PROJECT_ROOT / "roles/web-app-hermes/templates"
 PORT = 4711
 
 
-def render(location: str = "auto", language: str = "", webui: bool = False) -> dict:
+def render(
+    location: str = "auto",
+    language: str = "",
+    webui: bool = False,
+    threshold_tokens: int | str = 0,
+) -> dict:
     """Args:
         location: value of HERMES_BOT_DESKTOP_LOCATION.
         language: value of HERMES_SPEECH_LANGUAGE.
         webui: value of HERMES_WEBUI_ENABLED.
+        threshold_tokens: value of HERMES_COMPRESSION_THRESHOLD_TOKENS.
 
     Returns:
         The rendered config.yaml, parsed.
@@ -41,6 +47,7 @@ def render(location: str = "auto", language: str = "", webui: bool = False) -> d
         HERMES_BOT_DESKTOP_LOCATION=location,
         HERMES_SPEECH_LANGUAGE=language,
         HERMES_SPEECH_MODEL="small",
+        HERMES_COMPRESSION_THRESHOLD_TOKENS=threshold_tokens,
     )
     return load_yaml_str(text)
 
@@ -50,7 +57,17 @@ class TestBotDesktopLocation(unittest.TestCase):
         for location in ("auto", "terminal", "gateway"):
             with self.subTest(location=location):
                 self.assertEqual(
-                    {"placement": location}, render(location, "")["bot_desktop"]
+                    {"placement": location}, render(location)["bot_desktop"]
+                )
+
+
+class TestCompressionCap(unittest.TestCase):
+    def test_the_cap_reaches_the_agent_config_as_a_number(self) -> None:
+        for value, expected in (("120000", 120000), (0, 0)):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    {"threshold_tokens": expected},
+                    render(threshold_tokens=value)["compression"],
                 )
 
 

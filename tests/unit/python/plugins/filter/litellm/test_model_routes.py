@@ -25,7 +25,7 @@ MOCK = {
 }
 
 
-def routes(ollama=(), lmstudio=(), declared=()):
+def routes(ollama=(), lmstudio=(), declared=(), ollama_context=None):
     return litellm_model_routes(
         list(ollama),
         list(lmstudio),
@@ -35,6 +35,7 @@ def routes(ollama=(), lmstudio=(), declared=()):
         max_tokens=512,
         timeout=60,
         mock_provider=MOCK["provider"],
+        ollama_context=ollama_context,
     )
 
 
@@ -74,6 +75,34 @@ class TestLocalBackends(unittest.TestCase):
         route = by_alias(routes(lmstudio=[LMSTUDIO_ONLY]))[LMSTUDIO_ONLY["alias"]]
         self.assertNotIn("num_ctx", route["params"])
         self.assertIsNone(route["context"])
+
+    def test_an_undeclared_ollama_window_is_sent_and_published(self) -> None:
+        undeclared = {"alias": "lfm3:1.7b"}
+        route = by_alias(routes(ollama=[undeclared], ollama_context=4096))["lfm3:1.7b"]
+        self.assertEqual(route["params"]["num_ctx"], 4096)
+        self.assertEqual(route["context"], 4096)
+
+    def test_a_declared_window_outranks_the_shared_one(self) -> None:
+        route = by_alias(routes(ollama=[SHARED], ollama_context=4096))[SHARED["alias"]]
+        self.assertEqual(route["context"], SHARED["context"])
+
+    def test_the_shared_window_is_not_claimed_for_lmstudio(self) -> None:
+        route = by_alias(routes(lmstudio=[LMSTUDIO_ONLY], ollama_context=4096))[
+            LMSTUDIO_ONLY["alias"]
+        ]
+        self.assertIsNone(
+            route["context"],
+            "LM Studio never receives the window, so publishing one would be a guess",
+        )
+
+    def test_only_local_routes_are_tried_once(self) -> None:
+        built = by_alias(
+            routes(ollama=[SHARED], lmstudio=[LMSTUDIO_ONLY], declared=[REMOTE])
+        )
+        for alias in (SHARED["alias"], LMSTUDIO_ONLY["alias"]):
+            with self.subTest(alias=alias):
+                self.assertEqual(built[alias]["params"]["num_retries"], 0)
+        self.assertNotIn("num_retries", built[REMOTE["alias"]]["params"])
 
     def test_lmstudio_publishes_the_window_it_declares(self) -> None:
         route = by_alias(routes(lmstudio=[SHARED]))[SHARED["alias"]]

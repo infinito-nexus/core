@@ -76,6 +76,7 @@ def _rendered(
         HERMES_BOT_DESKTOP_LOCATION="auto",
         HERMES_SPEECH_LANGUAGE="",
         HERMES_SPEECH_MODEL="small",
+        HERMES_COMPRESSION_THRESHOLD_TOKENS=300000,
     )
     return {"document": document, "parsed": load_yaml_str(document)}
 

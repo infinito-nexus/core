@@ -30,6 +30,8 @@ hermes:
   speech:
     language: ""
     model: small
+  compression:
+    threshold_tokens: 300000
   cpus: "2.0"
   mem_reservation: 2g
   mem_limit: 4g

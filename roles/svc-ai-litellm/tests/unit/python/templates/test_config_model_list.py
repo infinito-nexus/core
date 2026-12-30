@@ -29,6 +29,9 @@ OPENROUTER_BASE = "https://openrouter.ai/api/v1"  # nocheck: url
 REMOTE_MODELS = load_yaml(
     PROJECT_ROOT / "roles/svc-ai-litellm" / ROLE_FILE_META_SERVICES
 )["litellm"]["remote_models"]
+SHIPPED_OPENROUTER = {
+    model["alias"] for model in REMOTE_MODELS if model["provider"] == "openrouter"
+}
 BONSAI = {
     "alias": "openrouter/ternary-bonsai-2-27b",
     "model": "openrouter/prism-ml/ternary-bonsai-2-27b",
@@ -81,6 +84,7 @@ def render(
     logo_url="",
     ui_sso=False,
     audio_routes=(),
+    ollama_context=0,
 ):
     """The rendered config as a parsed mapping.
 
@@ -97,6 +101,7 @@ def render(
         ui_sso: LITELLM_UI_SSO; whether the admin UI signs in through Keycloak.
         audio_routes: LITELLM_AUDIO_ROUTES; empty while svc-ai-speech is not
             deployed.
+        ollama_context: LITELLM_OLLAMA_CONTEXT; 0 gives an undeclared window none.
     """
     env = Environment(
         undefined=StrictUndefined,
@@ -114,6 +119,7 @@ def render(
         AI_MOCK_PROVIDER=MOCK["provider"],
         LITELLM_MAX_OUTPUT_TOKENS=512,
         LITELLM_UPSTREAM_TIMEOUT=60,
+        LITELLM_OLLAMA_CONTEXT=str(ollama_context),
         LITELLM_REMOTE_MODELS=list(remote_models),
         LITELLM_SERVED_PROVIDERS=[name for name, key in (keys or {}).items() if key]
         + [MOCK["provider"]],
@@ -166,6 +172,13 @@ class TestContextWindow(unittest.TestCase):
         entry = (render(ollama=[SHARED]).get("model_list") or [])[0]
         self.assertNotIn("num_ctx", entry["litellm_params"])
         self.assertNotIn("model_info", entry)
+
+    def test_an_undeclared_ollama_window_is_the_shared_one_on_both_sides(self) -> None:
+        entry = (render(ollama=[SHARED], ollama_context=4096).get("model_list") or [])[
+            0
+        ]
+        self.assertEqual(entry["litellm_params"]["num_ctx"], 4096)
+        self.assertEqual(entry["model_info"]["max_input_tokens"], 4096)
 
 
 class TestLmstudioOnly(unittest.TestCase):
@@ -238,9 +251,10 @@ class TestNoBackend(unittest.TestCase):
 
     def test_one_provider_key_alone_publishes_its_route(self) -> None:
         published = routes(render(keys={"openrouter": "sk-or-test"}))
-        self.assertEqual(set(published), {"openrouter/auto"})
+        self.assertEqual(set(published), SHIPPED_OPENROUTER)
         self.assertEqual(
-            published["openrouter/auto"]["api_key"], "os.environ/OPENROUTER_API_KEY"
+            {params["api_key"] for params in published.values()},
+            {"os.environ/OPENROUTER_API_KEY"},
         )
 
     def test_each_keyed_provider_gets_its_own_route(self) -> None:
@@ -295,13 +309,6 @@ class TestConfiguredRemoteModels(unittest.TestCase):
                     ],
                 )
 
-    def test_shipped_openrouter_auto_uses_the_compatible_transport(self) -> None:
-        config = render(keys={"openrouter": "sk-or-test"})
-        entry = config["model_list"][0]
-        self.assertEqual(entry["litellm_params"]["model"], "openai/openrouter/auto")
-        self.assertEqual(entry["litellm_params"]["api_base"], OPENROUTER_BASE)
-        self.assertIs(entry["model_info"]["traits"]["local"], False)
-
     def test_an_added_model_shares_its_provider_key(self) -> None:
         published = routes(
             render(
@@ -309,7 +316,7 @@ class TestConfiguredRemoteModels(unittest.TestCase):
                 remote_models=[*REMOTE_MODELS, BONSAI],
             )
         )
-        self.assertEqual(set(published), {"openrouter/auto", BONSAI["alias"]})
+        self.assertEqual(set(published), {*SHIPPED_OPENROUTER, BONSAI["alias"]})
         self.assertEqual(published[BONSAI["alias"]]["model"], BONSAI["model"])
         self.assertEqual(
             published[BONSAI["alias"]]["api_key"], "os.environ/OPENROUTER_API_KEY"

@@ -20,6 +20,7 @@ litellm:
   name: litellm
   max_output_tokens: 512
   upstream_timeout: 240
+  ollama_context: 4096
   gateway_host: ""
   gateway_url: ""
   gateway_model: ""
@@ -69,9 +70,10 @@ litellm:
     - alias: anthropic/claude-sonnet-5-5
       model: anthropic/claude-sonnet-5-5
       provider: anthropic
-    - alias: openrouter/auto
-      model: openai/openrouter/auto
+    - alias: openrouter/free
+      model: openai/openrouter/free
       provider: openrouter
+      context: 200000
       api_base: https://openrouter.ai/api/v1 # nocheck: url
       traits:
         local: false

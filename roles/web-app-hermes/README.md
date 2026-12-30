@@ -101,6 +101,8 @@ The same hook then reconciles the role's Matrix settings in `/opt/data/.env`, wh
 
 `services.hermes.speech` sets how voice messages are transcribed. `language` becomes `stt.language`: empty, the default, lets the speech model detect the language of each message, and a code such as `de` forces one. Without the key Hermes assumes English and turns speech in any other language into broken English. `model` becomes `stt.local.model`, the size of the local Whisper model.
 
+`services.hermes.compression.threshold_tokens` becomes `compression.threshold_tokens` in `config.yaml`: a chat is compacted at that many tokens or at Hermes' own share of the model window, whichever comes first. Without the cap a model with a window of 1000000 tokens compacts only at 500000, and every call until then sends the whole chat. A lower value compacts more often, and each compaction can lose detail. `0` removes the cap. Subagents follow the same cap while `delegation.compression_threshold_tokens` is unset.
+
 ### Corporate design
 
 | Carrier | Content |
