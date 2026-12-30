@@ -269,8 +269,8 @@ def render_compose_networks(
         swarm_encrypted: encrypt the swarm overlays.
         node_local: render as compose regardless of deployment_mode.
         subnet6: what :func:`utils.networks.dual_stack.role_subnet6` returns
-            for ``application_id``; set, the role's own network is
-            dual-stack.
+            for ``application_id``; set, the role's own bridge is
+            dual-stack. The overlay of a stack stays IPv4.
         internal: role-private networks without a route out, defined after
             the role's own networks.
         internal_only: define the ``internal`` networks alone, for a compose
@@ -316,7 +316,7 @@ def render_compose_networks(
             lines.append("    driver_opts:")
             lines.append(f'      encrypted: "{"true" if swarm_encrypted else "false"}"')
             if not is_own_shared_net_provider:
-                lines.extend(_ipam_lines(application_id, lookup_config, subnet6))
+                lines.extend(_ipam_lines(application_id, lookup_config, ""))
         else:
             if is_own_shared_net_provider:
                 lines.append("    driver: bridge")
