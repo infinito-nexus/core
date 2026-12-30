@@ -314,24 +314,26 @@ class TestRenderSubnet6(unittest.TestCase):
             subnet6=subnet6,
         )
 
-    def test_both_families_render_in_compose_and_swarm(self):
-        for mode in ("compose", "swarm"):
-            with self.subTest(mode=mode):
-                default = load_yaml_str(
-                    self._render(
-                        mode,
-                        "fd3c:9a51:7e02:5::/64",
-                        **{"networks.local.subnet": "10.192.5.0/24"},
-                    )
-                )["networks"]["default"]
-                self.assertIs(default["enable_ipv6"], True)
-                self.assertEqual(
-                    default["ipam"]["config"],
-                    [
-                        {"subnet": "10.192.5.0/24"},
-                        {"subnet": "fd3c:9a51:7e02:5::/64"},
-                    ],
-                )
+    def test_a_compose_bridge_renders_both_families(self):
+        default = load_yaml_str(
+            self._render(
+                "compose",
+                "fd3c:9a51:7e02:5::/64",
+                **{"networks.local.subnet": "10.192.5.0/24"},
+            )
+        )["networks"]["default"]
+        self.assertIs(default["enable_ipv6"], True)
+        self.assertEqual(
+            default["ipam"]["config"],
+            [{"subnet": "10.192.5.0/24"}, {"subnet": "fd3c:9a51:7e02:5::/64"}],
+        )
+
+    def test_a_stack_overlay_ignores_the_subnet6_of_a_force_bridge_role(self):
+        subnet = {"networks.local.subnet": "10.192.5.0/24"}
+        self.assertEqual(
+            self._render("swarm", "fd3c:9a51:7e02:5::/64", **subnet),
+            self._render("swarm", "", **subnet),
+        )
 
     def test_without_subnet6_the_network_stays_ipv4_only(self):
         for mode in ("compose", "swarm"):
