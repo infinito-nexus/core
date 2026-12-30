@@ -106,7 +106,7 @@
       version: v9.0.1
       fork:
         repository: https://github.com/infinito-nexus/PeerTube.git # nocheck: repository-declared  test variant builds the audio tracks fork
-        commit: 8932b536113234f5f94187f77c1b278fc627c90e
+        commit: 52a668b2655f6f040317d6781fbe378c042d0f15
         migration_version: 1211
       login:
         method:
