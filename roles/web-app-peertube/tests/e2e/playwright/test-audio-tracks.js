@@ -1,7 +1,6 @@
 const crypto = require("node:crypto");
 const { test, expect } = require("@playwright/test");
 
-const config = require("../playwright.config");
 const {
   TRANSCODE_ONCE_MS,
   VIDEO_STATE_PUBLISHED,
@@ -10,6 +9,7 @@ const {
   signedInRequest,
   uploadFilm,
 } = require("./peertube-api");
+const { recordVideoOptions } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
 
 const AUDIO_TRACK_STATE_PUBLISHED = 1;
@@ -23,6 +23,14 @@ const ANSWER = { fork: 401, upstream: 400 };
 const PREFERRED_LANGUAGE = "peertube-videojs-preferred-audio-language";
 const AUDIO_RENDITION = /^#EXT-X-MEDIA:TYPE=AUDIO,.*NAME="([^"]*)",LANGUAGE="[^"]*".*URI="([^"]*)"/;
 const PLAYED_SECONDS = 1;
+
+const recordedTest = test.extend({
+  page: async ({ browser }, use, testInfo) => {
+    const context = await browser.newContext(recordVideoOptions(testInfo));
+    await use(await context.newPage());
+    await context.close();
+  },
+});
 
 function trackPath(base, video, language) {
   return `${base}/api/v1/videos/${video}/audio-tracks/${language}`;
@@ -162,48 +170,44 @@ function register({ peertubeBaseUrl, rootUsername, rootPassword, fork }) {
     ).toBe(ANSWER[image]);
   });
 
-  test.describe("audio tracks in the player", () => {
-    test.use({ video: config.use.video === "off" ? "off" : "on" });
+  recordedTest("audio tracks: the fork player switches between two languages and remembers the choice", async ({ page, request }) => {
+    test.skip(!fork, "only the fork image stores audio tracks");
+    test.setTimeout(resolveTimeout(4 * TRANSCODE_ONCE_MS));
 
-    test("audio tracks: the fork player switches between two languages and remembers the choice", async ({ page, request }) => {
-      test.skip(!fork, "only the fork image stores audio tracks");
-      test.setTimeout(resolveTimeout(4 * TRANSCODE_ONCE_MS));
+    const token = await passwordAccessToken(request, peertubeBaseUrl, rootUsername, rootPassword);
+    const me = await signedInRequest(request, token, "GET", `${peertubeBaseUrl}/api/v1/users/me`, {});
+    expect(me.status()).toBe(200);
+    const channelId = (await me.json()).videoChannels[0].id;
+    const video = await uploadFilm(request, peertubeBaseUrl, token, { channelId, name: "infinito audio track check", file: SOURCE });
+    await publishedVideo(request, peertubeBaseUrl, token, video.uuid);
 
-      const token = await passwordAccessToken(request, peertubeBaseUrl, rootUsername, rootPassword);
-      const me = await signedInRequest(request, token, "GET", `${peertubeBaseUrl}/api/v1/users/me`, {});
-      expect(me.status()).toBe(200);
-      const channelId = (await me.json()).videoChannels[0].id;
-      const video = await uploadFilm(request, peertubeBaseUrl, token, { channelId, name: "infinito audio track check", file: SOURCE });
-      await publishedVideo(request, peertubeBaseUrl, token, video.uuid);
+    for (const track of TRACKS) await addTrack(request, peertubeBaseUrl, token, video.uuid, track);
+    await expect
+      .poll(() => listedTracks(request, peertubeBaseUrl, token, video.uuid), {
+        timeout: resolveTimeout(TRANSCODE_ONCE_MS),
+        message: `both tracks of ${video.uuid} must be published`,
+      })
+      .toEqual(TRACKS.map(({ language }) => ({ language, state: AUDIO_TRACK_STATE_PUBLISHED })));
+    const uris = await audioRenditions(request, peertubeBaseUrl, video.uuid);
+    expect(Object.keys(uris).sort()).toEqual(TRACKS.map(({ label }) => label).sort());
 
-      for (const track of TRACKS) await addTrack(request, peertubeBaseUrl, token, video.uuid, track);
-      await expect
-        .poll(() => listedTracks(request, peertubeBaseUrl, token, video.uuid), {
-          timeout: resolveTimeout(TRANSCODE_ONCE_MS),
-          message: `both tracks of ${video.uuid} must be published`,
-        })
-        .toEqual(TRACKS.map(({ language }) => ({ language, state: AUDIO_TRACK_STATE_PUBLISHED })));
-      const uris = await audioRenditions(request, peertubeBaseUrl, video.uuid);
-      expect(Object.keys(uris).sort()).toEqual(TRACKS.map(({ label }) => label).sort());
+    await openPlayer(page, peertubeBaseUrl, video.uuid);
+    for (const { label } of [...TRACKS].reverse()) await switchAudio(page, label, uris[label]);
 
-      await openPlayer(page, peertubeBaseUrl, video.uuid);
-      for (const { label } of [...TRACKS].reverse()) await switchAudio(page, label, uris[label]);
+    const [remembered] = TRACKS;
+    const reloaded = playlistRequest(page, uris[remembered.label]);
+    await page.reload();
+    await playAndPause(page);
+    await reloaded;
+    expect(await page.evaluate((key) => localStorage.getItem(key), PREFERRED_LANGUAGE)).toBe(remembered.language);
+    expect(await selectedAudio(page)).toBe(remembered.label);
 
-      const [remembered] = TRACKS;
-      const reloaded = playlistRequest(page, uris[remembered.label]);
-      await page.reload();
-      await playAndPause(page);
-      await reloaded;
-      expect(await page.evaluate((key) => localStorage.getItem(key), PREFERRED_LANGUAGE)).toBe(remembered.language);
-      expect(await selectedAudio(page)).toBe(remembered.label);
+    await removeTracks(request, peertubeBaseUrl, token, video.uuid);
+    await openPlayer(page, peertubeBaseUrl, video.uuid);
+    await withSettings(page, () => expect(audioEntry(page)).toBeHidden());
 
-      await removeTracks(request, peertubeBaseUrl, token, video.uuid);
-      await openPlayer(page, peertubeBaseUrl, video.uuid);
-      await withSettings(page, () => expect(audioEntry(page)).toBeHidden());
-
-      const removed = await signedInRequest(request, token, "DELETE", `${peertubeBaseUrl}/api/v1/videos/${video.uuid}`, {});
-      expect(removed.status()).toBe(204);
-    });
+    const removed = await signedInRequest(request, token, "DELETE", `${peertubeBaseUrl}/api/v1/videos/${video.uuid}`, {});
+    expect(removed.status()).toBe(204);
   });
 }
 
