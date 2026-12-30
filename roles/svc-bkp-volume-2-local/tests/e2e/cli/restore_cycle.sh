@@ -32,6 +32,11 @@ recover() {
         "$1" "$2" localhost --no-safety-backup
 }
 
+ends_after_each_task() {
+    container inspect --type container -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" |
+        grep -cE '^([A-Z0-9_]+_)?ONE_OFF=true$' >/dev/null
+}
+
 empty_volume() {
     # shellcheck disable=SC2016
     container run --rm --mount "type=volume,src=$1,dst=/subject" \
@@ -325,6 +330,9 @@ done
 DEADLINE=$(( $(date +%s) + BKP_TEST_HEALTH_TIMEOUT ))
 NOHC_NAMES=()
 NOHC_RESTARTS=()
+EXITS="$(mktemp)"
+container events --filter type=container --filter event=die --until "$(( DEADLINE + 60 ))" \
+    --format '{{.Actor.Attributes.name}} {{.Actor.Attributes.exitCode}}' >"${EXITS}" 2>&1 &
 for name in "${RUNNING[@]}"; do
     while :; do
         state="$(container inspect --type container -f '{{.State.Status}} {{.State.ExitCode}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "${name}" 2>/dev/null)" || {
@@ -362,8 +370,13 @@ if (( ${#NOHC_NAMES[@]} > 0 )); then
         if [[ "${status}" == "exited" ]] && [[ "${exit_code}" == "0" ]]; then
             continue
         fi
+        last_exit="$(awk -v name="${name}" '$1 == name { code = $2 } END { print code }' "${EXITS}")"
+        if [[ "${status}" == "running" ]] && (( restarts == NOHC_RESTARTS[idx] + 1 )) && [[ "${last_exit}" == "0" ]] && ends_after_each_task "${name}"; then
+            echo "OK: ${name} ends after each task, did so once with exit 0 and was started again"
+            continue
+        fi
         if [[ "${status}" != "running" ]] || [[ "${restarts}" != "${NOHC_RESTARTS[idx]}" ]]; then
-            echo "FAIL: ${name} is crash-looping (status ${status}, restarts ${NOHC_RESTARTS[idx]} -> ${restarts})"
+            echo "FAIL: ${name} is crash-looping (status ${status}, restarts ${NOHC_RESTARTS[idx]} -> ${restarts}, last exit ${last_exit:-unknown})"
             exit 1
         fi
     done
@@ -371,7 +384,7 @@ if (( ${#NOHC_NAMES[@]} > 0 )); then
 fi
 
 trap - EXIT
-rm -f "${TORN_DOWN_MARKER}"
+rm -f "${TORN_DOWN_MARKER}" "${EXITS}"
 echo "OK: all restored containers healthy"
 
 if [[ "${BKP_TEST_WORKSPACES}" == "true" ]]; then

@@ -47,14 +47,14 @@ def _keys(
         return [f"{where}: must be a mapping"]
     problems = [
         f"{where}: unknown key `{key}`"
-        for key in sorted(set(entry) - set(required) - set(optional))
+        for key in sorted(set(entry) - set(required) - set(optional), key=str)
     ]
     problems += [f"{where}: missing `{key}`" for key in required if key not in entry]
     return problems
 
 
 def _term(where: str, value: Any, terms: frozenset[str], vocabulary: str) -> list[str]:
-    if value in terms:
+    if isinstance(value, str) and value in terms:
         return []
     return [f"{where}: `{value}` is not a key of the `{vocabulary}` vocabulary"]
 

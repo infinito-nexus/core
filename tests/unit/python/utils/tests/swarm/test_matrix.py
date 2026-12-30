@@ -415,7 +415,7 @@ class TestMeshKeysPerPass(unittest.TestCase):
             extra vars that narrow its tests.
         """
         with unittest.mock.patch.object(
-            swarm_matrix, "untested", return_value=("NARROWED=true",)
+            swarm_deploy, "untested", return_value=("NARROWED=true",)
         ):
             self._mesh_commands(*argv)
         return [

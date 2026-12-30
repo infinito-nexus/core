@@ -6,22 +6,22 @@
       - ps
       - --quiet
       - --filter
-      - "volume={{ POSTGRES_VOLUME }}"
+      - "volume={{ POSTGRES_OLD_VOLUME }}"
       - --filter
       - "{{
-          ('label=com.docker.swarm.service.name=' ~ lookup('container_service', application_id, entity_name))
-          if IS_SWARM_MODE
-          else ('name=^' ~ POSTGRES_CONTAINER ~ '$')
+          ('label=com.docker.swarm.service.name=' ~ POSTGRES_OLD_SERVICE)
+          if POSTGRES_OLD_ON_SWARM | bool
+          else ('name=^' ~ POSTGRES_OLD_CONTAINER ~ '$')
         }}"
       - --filter
       - status=running
   register: postgres_old_server
   changed_when: false
-  delegate_to: "{{ STACK_HOST }}"
+  delegate_to: "{{ POSTGRES_OLD_NODE }}"
 
 - name: "🧩 POSTGRES | Compare its extensions with those of the upgrade image"
   ansible.builtin.include_tasks:
     file: installed_extensions.yml
     apply:
-      run_once: true
+      run_once: "{{ POSTGRES_OLD_RUN_ONCE | bool }}"
   when: postgres_old_server.stdout_lines | length > 0

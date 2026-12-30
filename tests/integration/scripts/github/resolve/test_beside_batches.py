@@ -18,6 +18,7 @@ PYTHON_STUB = FIXTURES / "matrix_python.sh"
 BATCHES = [{"index": "1", "name": "1️⃣ Batch ⭐", "marker": " ⭐"}]
 FLAGS = {
     "--beside": ("INPUT_RESUME", "1"),
+    "--queue-rows": ("INPUT_QUEUE_ROWS", "true"),
     "--sweep": ("INFINITO_CI_SWEEP", "7"),
     "--whitelist": ("INFINITO_WHITELIST", "web-app-a web-app-b"),
     "--priority": ("INPUT_PRIORITY", "web-app-a"),

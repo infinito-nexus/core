@@ -11,15 +11,15 @@ import sys
 from cli.meta.ci.carry.upgrade import upgrade_applications
 from plugins.filter.merge.with_defaults import merge_with_defaults
 from utils import PROJECT_ROOT
-from utils.github.variant.parts import ALL_PARTS, FIRST, SECOND, WHOLE
+from utils.github.variant.parts import ALL_PARTS, WHOLE, ends_after_first
 from utils.security.deploy import deploy_inventory_overrides
 from utils.storage.constrained import host_storage_constrained
 from utils.tests.swarm.deploy import (
     deploy_backup_host,
     deploy_proxmox_host,
     deploy_round,
+    first_tested_by,
     tested_by,
-    untested,
 )
 from utils.tests.swarm.derive_includes import derive_includes, variant_scope
 from utils.tests.swarm.extend_inventory import SWARM_NODES, mesh_enabled
@@ -34,6 +34,7 @@ from utils.tests.swarm.mesh import (
     switch_to_mesh_transport,
     write_mesh,
 )
+from utils.tests.swarm.room import make_room
 from utils.tests.swarm.run import run_step
 from utils.tests.swarm.watchdog import DISK_FLOOR_MB
 from utils.tests.swarm.write.extras import ensure_swarm_keypairs
@@ -172,7 +173,11 @@ def _drill_is_coming(*, app_id: str, inv_dir: str, extras_path: str) -> bool:
 def _backup_phase(
     *, app_id: str, inv_dir: str, deploy_extras: str, drill_extras: str
 ) -> int:
-    rc = deploy_backup_host(app_id=app_id, inv_dir=inv_dir, extras_path=deploy_extras)
+    rc = make_room()
+    if rc == 0:
+        rc = deploy_backup_host(
+            app_id=app_id, inv_dir=inv_dir, extras_path=deploy_extras
+        )
     if rc == 0:
         rc = run_step(
             ["bash", str(_SWARM_SCRIPTS / "backup" / "base.sh")],
@@ -289,7 +294,8 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
             "deploy and its tests, 'second' leaves those tests to the first "
             "job, but for suites that span both deploys, and goes on to the "
             "update pass, 'third' does the same and shares the tests of "
-            "that pass with 'second'. Default: the whole round."
+            "that pass with 'second'; every later one runs the browser "
+            "suites the role moved to it. Default: the whole round."
         ),
     )
     add_variant_args(p, action="deploy")
@@ -439,9 +445,7 @@ def main(argv: list[str] | None = None) -> int:
         if rc == 0:
             rc = deploy_round(
                 **deploy_args,
-                tests=()
-                if args.part in (*WHOLE, FIRST)
-                else untested(round_include if args.part == SECOND else ()),
+                tests=first_tested_by(app_id, round_index, args.part, round_include),
             )
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args)
@@ -454,7 +458,7 @@ def main(argv: list[str] | None = None) -> int:
                 deploy_extras=deploy_extras,
                 drill_extras=extras_path,
             )
-        if rc == 0 and args.part == FIRST:
+        if rc == 0 and ends_after_first(app_id, str(round_index), args.part):
             continue
         if rc == 0 and not meshed:
             rc = _reset_credentials(
@@ -464,7 +468,7 @@ def main(argv: list[str] | None = None) -> int:
             rc = deploy_round(
                 **deploy_args,
                 update_pass=True,
-                tests=tested_by(app_id, round_index, args.part),
+                tests=tested_by(app_id, round_index, args.part, round_include),
             )
         if rc == 0:
             rc = deploy_proxmox_host(**proxmox_args, update_pass=True)

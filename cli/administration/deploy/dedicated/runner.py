@@ -152,18 +152,19 @@ def run_ansible_playbook(
         )
     else:
         print("\n🔍 Validating inventory before deployment...\n", flush=True)
+        validation = [
+            sys.executable,
+            inventory_validator_path,
+            str(Path(inventory).parent),
+            "--inventory-file",
+            str(inventory),
+        ]
+        if limit:
+            validation.extend(["--limit", limit])
+        if allowed_applications:
+            validation.extend(["--id", *allowed_applications])
         try:
-            run(
-                [
-                    sys.executable,
-                    inventory_validator_path,
-                    str(Path(inventory).parent),
-                    "--inventory-file",
-                    str(inventory),
-                ],
-                cwd=repo_root,
-                check=True,
-            )
+            run(validation, cwd=repo_root, check=True)
         except subprocess.CalledProcessError:
             print(
                 "\n[ERROR] Inventory validation failed. Aborting deployment.\n",

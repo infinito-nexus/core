@@ -4,5 +4,15 @@ cli:
 playwright:
   parallel: [2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
 swarm:
-  two_jobs: [0, 2, 3, 4, 5, 6, 10, 12]
+  two_jobs: [0, 1, 2, 3, 4, 5, 6, 9, 10, 12, 13]
   third_job: [6]
+  browser_jobs:
+    6:
+      - after: first
+        suites: [cosmos, matomo]
+      - after: second
+        suites: [cosmos, stalwart]
+      - after: second
+        suites: [dashboard, gitlab, mattermost, prometheus]
+  prune_floor_mib:
+    6: 15360

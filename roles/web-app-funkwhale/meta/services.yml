@@ -81,11 +81,6 @@ typesense:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "30.2"
-        until: 2026-12-31
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
@@ -139,6 +134,11 @@ sso:
     acl:
       blacklist:
         - /login
+        - /api/v2/users/login
+    restricted_locations:
+      - location: /api/admin
+        groups:
+          - "{{ lookup('rbac_group_path', application_id='web-app-funkwhale', role='administrator') }}"
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

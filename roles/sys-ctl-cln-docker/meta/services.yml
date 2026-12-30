@@ -1,5 +1,6 @@
 ---
 docker:
+  containerd_root: /var/lib/containerd
   lifecycle: beta
   required_by:
     compose:

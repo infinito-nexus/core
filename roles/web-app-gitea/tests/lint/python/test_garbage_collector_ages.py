@@ -18,6 +18,7 @@ class TestGiteaGcAges(unittest.TestCase):
         configuration = self.gitea["configuration"]
         self.timeouts = {
             "git.timeout.gc": configuration["git"]["timeout"]["gc"],
+            "git.timeout.migrate": configuration["git"]["timeout"]["migrate"],
             "git.timeout.mirror": configuration["git"]["timeout"]["mirror"],
             "cron.git_gc_repos.timeout": _seconds(
                 configuration["cron"]["git_gc_repos"]["timeout"]

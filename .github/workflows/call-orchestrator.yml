@@ -57,6 +57,11 @@ on:
         required: false
         type: boolean
         default: true
+      queue_rows:
+        description: "⏳ Start the chunks side by side also when some rows have to wait for a runner, as long as the last one still starts inside the queue window. Counts only without the chunk gate."
+        required: false
+        type: boolean
+        default: false
       deploy:
         description: "🚀 Run the deploy matrix (batches 0 to 3). Off: only for a pull request on the CI_AUTO_MERGE_RULES fast lane, whose merge needs no deploy proof; lint, tests, images and DNS still run."
         required: false
@@ -147,6 +152,7 @@ jobs:
       sweep: ${{ inputs.sweep != '' && inputs.sweep || github.run_number }}
       chunk_size: ${{ inputs.chunk_size }}
       beside: ${{ inputs.deploy && !inputs.chunk_gate && inputs.part != 'fast' }}
+      queue_rows: ${{ inputs.queue_rows }}
       resume_from_chunk: ${{ inputs.resume_from_chunk }}
       fork_prereqs: ${{ inputs.part != 'fast' }}
       image_wait_attempts: ${{ inputs.image_wait_attempts }}
