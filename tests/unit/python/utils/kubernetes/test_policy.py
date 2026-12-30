@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/** utils/networks/**
 from __future__ import annotations
 
 import unittest

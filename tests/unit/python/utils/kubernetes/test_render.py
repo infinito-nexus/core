@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/** utils/networks/**
 import base64
 import unittest
 from typing import ClassVar

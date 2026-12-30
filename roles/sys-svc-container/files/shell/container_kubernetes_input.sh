@@ -1,4 +1,5 @@
 #!/bin/sh
+# nocheck: mirrored-unit-test - a real shell runs it in roles/sys-svc-container/tests/integration/python/files/test_container_kubernetes.py
 # Args: $1 the name the messages carry, empty for a command that gets no input,
 #       then the command.
 

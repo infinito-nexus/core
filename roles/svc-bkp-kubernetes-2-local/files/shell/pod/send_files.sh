@@ -1,4 +1,5 @@
 #!/bin/sh
+# nocheck: mirrored-unit-test - a real shell runs it in roles/svc-bkp-kubernetes-2-local/tests/integration/python/files/test_script.py
 # Arguments:
 #   $1  the folder
 # Output: its content as a tar stream, and on stderr the checksum of the stream

@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/compose.py utils/kubernetes/errors.py
 import unittest
 
 from utils.kubernetes.compose import interpolate, merge, parse_env_file

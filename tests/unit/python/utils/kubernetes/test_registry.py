@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/registry.py utils/kubernetes/errors.py
 import json
 import unittest
 

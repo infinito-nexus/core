@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/** roles/sys-svc-compose/files/shell/kubernetes/fill_volumes.sh utils/sizes.py
 import unittest
 from typing import ClassVar
 

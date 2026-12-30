@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/**
 import unittest
 
 from utils.kubernetes.errors import RenderError

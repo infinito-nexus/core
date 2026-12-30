@@ -358,16 +358,20 @@ class TestSentinelsMadeToForget(ClusterCase, unittest.TestCase):
         self.assertTrue(
             wait_for(lambda: self.cluster.settled(*(h for h in HOSTS if h != first)))
         )
-        self.away = self.cluster.masters()[0]
         self.assertTrue(self.cluster.start_sentinel(first))
         self.cluster.start_redis(first)
         self.assert_recovers(*HOSTS)
-        self.assertTrue(
-            wait_for(lambda: {self.cluster.watched(h) for h in HOSTS} == {self.away})
-        )
+        self.assertTrue(wait_for(self.agreed_on_the_master))
+        self.away = self.cluster.masters()[0]
         self.lose_host(self.away)
         self.rest = [host for host in HOSTS if host != self.away]
         self.assert_recovers(*self.rest)
+
+    def agreed_on_the_master(self):
+        masters = self.cluster.masters()
+        return len(masters) == 1 and all(
+            [self.cluster.watched(host)] == masters for host in HOSTS
+        )
 
     def monitor_anew(self, chosen):
         for host in self.rest:

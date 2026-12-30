@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/** utils/roles/mapping.py tests/unit/python/utils/kubernetes/test_render.py
 import unittest
 
 from utils.kubernetes.errors import RenderError

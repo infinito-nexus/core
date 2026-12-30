@@ -1,3 +1,4 @@
+# covers: utils/kubernetes/** roles/sys-svc-compose-ca/files/python/compose_ca.py group_vars/all/02_tls.yml
 import base64
 import importlib.util
 import tempfile

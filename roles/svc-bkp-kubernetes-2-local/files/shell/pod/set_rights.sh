@@ -1,4 +1,5 @@
 #!/bin/sh
+# nocheck: mirrored-unit-test - a real shell runs it in roles/svc-bkp-kubernetes-2-local/tests/integration/python/files/test_recover.py
 # Arguments:
 #   $1  the folder the names start in
 #   $2  the rights as an octal number

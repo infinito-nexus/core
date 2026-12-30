@@ -1,4 +1,5 @@
 #!/bin/sh
+# nocheck: mirrored-unit-test - a real shell runs it in roles/sys-svc-compose/tests/integration/python/files/test_await_rules.py
 # Param: 1 - how often it looks before it gives up
 # Env: KUBERNETES_SERVICE_HOST KUBERNETES_SERVICE_PORT
 set -u

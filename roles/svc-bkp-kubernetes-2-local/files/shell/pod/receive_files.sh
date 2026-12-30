@@ -1,4 +1,5 @@
 #!/bin/sh
+# nocheck: mirrored-unit-test - a real shell runs it in roles/svc-bkp-kubernetes-2-local/tests/integration/python/files/shell/pod/test_receive_files.py
 # Arguments:
 #   $1  the folder whose content is replaced
 # Input: a tar stream

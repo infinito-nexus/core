@@ -1,3 +1,4 @@
+# covers: utils/networks/** utils/roles/mapping.py tests/unit/python/utils/networks/_render_helpers.py
 """The provider of ``prometheus`` joins the network of every role it reads."""
 
 from __future__ import annotations

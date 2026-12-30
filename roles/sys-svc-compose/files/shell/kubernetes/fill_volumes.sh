@@ -1,4 +1,5 @@
 #!/bin/sh
+# nocheck: mirrored-unit-test - a real shell runs it in roles/sys-svc-compose/tests/integration/python/files/test_fill_volumes.py
 # shellcheck disable=SC3067
 set -eu
 while [ "$#" -gt 0 ]; do

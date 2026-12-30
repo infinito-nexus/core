@@ -1,3 +1,4 @@
+# covers: utils/modes.py group_vars/all/18_swarm.yml
 import unittest
 
 from ansible.parsing.dataloader import DataLoader
