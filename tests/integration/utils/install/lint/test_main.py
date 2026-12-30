@@ -46,6 +46,14 @@ class TestImageBake(unittest.TestCase):
         )
         self.assertEqual(interpreters.returncode, 0, interpreters.stderr)
 
+    def test_the_slice_holds_the_files_another_stage_hands_over(self) -> None:
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+
+        image_slice.materialise(Path(tmp.name), frozenset({_TOOLCHAIN_STAGE}))
+
+        self.assertTrue((Path(tmp.name) / "pyproject.toml").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

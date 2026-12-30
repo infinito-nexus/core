@@ -37,6 +37,11 @@ on:
         required: false
         type: string
         default: ""
+      build:
+        description: "🌳 Off: build and tag nothing, for a push to main that took the images of a tested tree over."
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -69,6 +74,7 @@ jobs:
 
   build:
     name: 💿 Images ${{ matrix.architecture }}
+    if: ${{ inputs.build }}
     needs: pools
     runs-on: ${{ matrix.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-26.04' }}
     strategy:
@@ -114,11 +120,6 @@ jobs:
         if: ${{ !env.ACT }}
         shell: bash
         run: ./scripts/github/runner/relocate_docker_dataroot.sh 75
-
-      - name: 🩺 Runner state after the disk layout
-        if: ${{ !env.ACT }}
-        shell: bash
-        run: ./scripts/github/runner/dump_state.sh "image build disk layout"
 
       - name: 💽 Disk pressure (start)
         shell: bash
@@ -210,7 +211,12 @@ jobs:
         shell: bash
         run: bash scripts/github/runner/disk/pressure_report.sh POST-BUILD
 
-      - name: 🧹 Cleanup (always)
+      - name: 🩺 Runner state after a failure
+        if: ${{ failure() && !env.ACT }}
+        shell: bash
+        run: ./scripts/github/runner/dump_state.sh "image build failure (${{ matrix.architecture }})"
+
+      - name: 🧹 Cleanup on own runners
         if: always()
         shell: bash
         run: bash scripts/github/runner/cleanup_docker.sh

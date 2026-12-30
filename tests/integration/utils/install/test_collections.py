@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from tests.utils.image_slice import copy_roots
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.docker.image.toolchain import instructions
@@ -38,20 +39,22 @@ def _materialise_image_slice(destination: Path) -> None:
         for index, instruction in enumerate(parsed)
         if instruction.keyword == "RUN" and _CHECK in instruction.args
     )
-    for instruction in parsed[:check]:
-        if instruction.keyword != "COPY":
-            continue
-        *sources, target = instruction.args.split()
-        if not target.startswith(_SRC_DIR):
-            continue
-        into = destination / target.removeprefix(_SRC_DIR)
-        for source in (PROJECT_ROOT / rel for rel in sources):
-            if source.is_dir():
-                shutil.copytree(source, into, dirs_exist_ok=True)
+    with copy_roots() as roots:
+        for instruction in parsed[:check]:
+            if instruction.keyword != "COPY":
                 continue
-            copied = into / source.name if target.endswith("/") else into
-            copied.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, copied)
+            *sources, target = instruction.args.split()
+            if not target.startswith(_SRC_DIR):
+                continue
+            root = roots[sources.pop(0) if sources[0].startswith("--") else ""]
+            into = destination / target.removeprefix(_SRC_DIR)
+            for source in (root / rel.lstrip("/") for rel in sources):
+                if source.is_dir():
+                    shutil.copytree(source, into, dirs_exist_ok=True)
+                    continue
+                copied = into / source.name if target.endswith("/") else into
+                copied.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, copied)
 
 
 _BOOTSTRAP_PROBE = """

@@ -5,6 +5,10 @@
 #   IMAGE_TAG            the one tag every distro gets (required)
 #   IMAGE_ARCHITECTURES  space-separated architectures the tag must cover (required)
 #   IMAGE_DIGEST_DIR     directory holding one <distro>.<arch> digest file per build (required)
+#
+# Output:
+#   ci-image <distro> <digest>  one line per tagged image; cli/meta/ci/tested_tree reads it from the
+#                               log of the job before main takes the images over
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -47,6 +51,11 @@ for distro in "${distros[@]}"; do
 	echo "🏗️  ${image}:${IMAGE_TAG} <- ${sources[*]}"
 	if docker buildx imagetools create --tag "${image}:${IMAGE_TAG}" "${sources[@]}"; then
 		echo "✅ ${distro}"
+		if digest="$(docker buildx imagetools inspect "${image}:${IMAGE_TAG}" --format '{{json .Manifest}}' | jq -er '.digest')"; then
+			echo "ci-image ${distro} ${digest}"
+		else
+			echo "::warning::${distro}: the digest of ${image}:${IMAGE_TAG} is unknown, main will not take this run over"
+		fi
 	else
 		echo "❌ ${distro}"
 		failed+=("${distro}")

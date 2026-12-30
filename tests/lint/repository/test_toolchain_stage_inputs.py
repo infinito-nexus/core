@@ -5,6 +5,9 @@ hashes and the local build sends as its context
 (``utils/docker/image/toolchain.py``). A ``RUN`` of that stage that reads a
 repository path outside the set builds from a file the tag does not cover, so
 two checkouts sharing a tag could build different images.
+
+The stage copies the release files late. A ``RUN`` that installs Python or the
+tools after them would run again for every new version.
 """
 
 from __future__ import annotations
@@ -96,6 +99,14 @@ COPY . ${INFINITO_SRC_DIR}
 WHOLE_TREE_TOOLCHAIN = NEGATIVE_DOCKERFILE.replace("FROM toolchain AS full\n", "")
 PYTHON_INSTALL = "scripts/install/python.sh"
 COMPAT = "PIP_CONFIG_SETTINGS=editable_mode=compat"
+RELEASE_FILES = (
+    "pyproject.toml",
+    "packaging/arch/PKGBUILD",
+    "packaging/debian/changelog",
+    "packaging/fedora/infinito-nexus.spec",
+)
+PACKAGE_REFRESH = '${INFINITO_PACKAGE_INSTALL_SCRIPT:?}" refresh'
+_INSTALLER_RE = re.compile(r"_INSTALL_SCRIPT|utils\.install\.lint|/ansible\.sh")
 
 
 def strict_editable_installs(text: str) -> list[int]:
@@ -112,6 +123,40 @@ def strict_editable_installs(text: str) -> list[int]:
         if instruction.keyword == "RUN"
         and PYTHON_INSTALL in instruction.args
         and COMPAT not in instruction.args
+    ]
+
+
+def release_bound_runs(text: str) -> list[str]:
+    """Args:
+        text: the Dockerfile's content.
+
+    Returns:
+        The arguments of each toolchain ``RUN`` that a new version runs again:
+        those after the first copy of a release file from the build context.
+    """
+    bound = False
+    runs: list[str] = []
+    for instruction in stages(text)[TOOLCHAIN_STAGE]:
+        if instruction.keyword == "COPY" and "--from=" not in instruction.args:
+            sources = instruction.args.split()[:-1]
+            bound = bound or any(_covered(path, sources) for path in RELEASE_FILES)
+        if instruction.keyword == "RUN" and bound:
+            runs.append(instruction.args)
+    return runs
+
+
+def slow_release_bound_runs(text: str) -> list[str]:
+    """Args:
+        text: the Dockerfile's content.
+
+    Returns:
+        The runs of :func:`release_bound_runs` that install Python, Ansible or
+        the tools again.
+    """
+    return [
+        args
+        for args in release_bound_runs(text)
+        if _INSTALLER_RE.search(args) and PACKAGE_REFRESH not in args
     ]
 
 
@@ -156,6 +201,20 @@ class TestToolchainStageInputs(unittest.TestCase):
         planted = self.text.replace(COMPAT + " ", "")
         self.assertNotEqual(planted, self.text)
         self.assertNotEqual(strict_editable_installs(planted), [])
+
+    def test_a_new_version_installs_neither_python_nor_the_tools_again(self) -> None:
+        self.assertEqual(slow_release_bound_runs(self.text), [])
+
+    def test_the_image_reports_the_version_of_the_release(self) -> None:
+        bound = release_bound_runs(self.text)
+        for installer in (PACKAGE_REFRESH, PYTHON_INSTALL):
+            with self.subTest(installer=installer):
+                self.assertTrue(any(installer in args for args in bound))
+
+    def test_negative_control_an_early_copy_of_a_release_file_is_flagged(self) -> None:
+        planted = self.text.replace("--from=neutral /neutral/", "")
+        self.assertNotEqual(planted, self.text)
+        self.assertNotEqual(slow_release_bound_runs(planted), [])
 
     def test_negative_control_an_uncopied_read_and_a_whole_tree_copy_are_flagged(
         self,
