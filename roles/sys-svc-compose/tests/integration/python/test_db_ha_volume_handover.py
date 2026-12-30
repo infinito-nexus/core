@@ -26,7 +26,7 @@ def _run(
     slow: int = 0,
     **facts,
 ) -> dict[str, Any]:
-    """Run one shared step for one engine against a stand-in swarm.
+    """Run one shared step for one engine against a stand-in swarm, the handover as a handler.
 
     Args:
         tasks: task file to run.
@@ -39,17 +39,25 @@ def _run(
     Returns:
         The run, with every change and every answer about tasks in ``calls``.
     """
+    as_handler = tasks == HANDOVER
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         (base / "slow").write_text(str(slow), encoding="utf-8")
+        (base / "roles").symlink_to(PROJECT_ROOT / "roles")
         (base / "services").mkdir()
         for name, replicas in services.items():
             (base / "services" / name).write_text(str(replicas), encoding="utf-8")
+        step = {"name": "step", "ansible.builtin.include_tasks": str(tasks)}
+        change = {
+            "ansible.builtin.debug": {"msg": "changed"},
+            "changed_when": True,
+            "notify": step["name"],
+        }
         nodes = {host: {"ansible_connection": "local"} for host in HOSTS}
         return play_with_fake_container(
             base,
             SWARM,
-            [{"ansible.builtin.include_tasks": str(tasks)}],
+            [change if as_handler else step],
             {
                 "application_id": engine,
                 "DEPLOYMENT_MODE": "swarm",
@@ -66,6 +74,7 @@ def _run(
                     }
                 }
             },
+            handlers=[step] if as_handler else [],
         )
 
 
