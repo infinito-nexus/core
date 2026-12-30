@@ -29,8 +29,8 @@
         hard: {{ WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE }}
     command: ["openresty", "-g", "daemon off;"]
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
-
   {% if ANUBIS_ENABLED | bool %}
+
   {% set service_name = 'anubis' %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}

@@ -19,6 +19,7 @@ import unittest
 import unittest.mock as mock
 
 from ansible.parsing.dataloader import DataLoader
+from ansible.plugins.filter.core import FilterModule as CoreFilters
 from ansible.plugins.loader import lookup_loader
 from ansible.template import Templar
 from jinja2 import BaseLoader, Environment, StrictUndefined, select_autoescape
@@ -185,6 +186,7 @@ def _compose(applications: dict, mode: str) -> str:
         lstrip_blocks=True,
         keep_trailing_newline=True,
     )
+    env.filters["bool"] = CoreFilters().filters()["bool"]
 
     def lookup(name: str, *terms, **kwargs):
         if name in REAL_LOOKUPS:
@@ -200,6 +202,7 @@ def _compose(applications: dict, mode: str) -> str:
         IS_SWARM_MODE=mode == "swarm",
         OPENRESTY_IMAGE="openresty/openresty",
         OPENRESTY_VERSION="pinned",
+        ANUBIS_ENABLED="false",
         OPENRESTY_PROMETHEUS_ENABLED="false",
         OPENRESTY_LUA_PROMETHEUS_URL_MAIN="main",
         OPENRESTY_LUA_PROMETHEUS_URL_COUNTER="counter",
