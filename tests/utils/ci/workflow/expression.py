@@ -70,6 +70,10 @@ def _contains(haystack: Any, needle: Any) -> bool:
     return str(needle).casefold() in str(haystack or "").casefold()
 
 
+def _starts_with(text: Any, start: Any) -> bool:
+    return str(text or "").casefold().startswith(str(start).casefold())
+
+
 def truthy(value: Any) -> bool:
     """
     Args:
@@ -78,7 +82,9 @@ def truthy(value: Any) -> bool:
     Returns:
         Whether it lets its job or step run.
     """
-    return not (value is None or value in (False, "", 0) or value != value)
+    if isinstance(value, float) and math.isnan(value):
+        return False
+    return value is not None and value not in (False, "", 0)
 
 
 class _Parser:
@@ -211,7 +217,12 @@ def evaluate(
             that is no JSON.
     """
     wrapped = _WRAPPED.fullmatch(text.strip())
-    functions = {"contains": _contains, "fromJSON": json.loads, **(status or {})}
+    functions = {
+        "contains": _contains,
+        "fromJSON": json.loads,
+        "startsWith": _starts_with,
+        **(status or {}),
+    }
     return _Parser(wrapped[1] if wrapped else text, context, functions).whole()
 
 

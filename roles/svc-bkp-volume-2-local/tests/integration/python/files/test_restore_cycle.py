@@ -40,7 +40,9 @@ STUBS = (
 )
 
 
-def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProcess[str]:
+def _drill(
+    code_derived: str | None, registry: str, **stub: str
+) -> subprocess.CompletedProcess[str]:
     """
     Args:
         code_derived: the value of BKP_TEST_VOLUMES_CODE_DERIVED, or None to
@@ -48,6 +50,7 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
         registry: LOCAL when the scratch image is already on the host,
             REACHABLE when it must be pulled, DOWN when every pull fails,
             RECOVERING when the first OUTAGE_PULLS pulls fail.
+        stub: further settings of the container stub.
 
     Returns:
         The finished drill.
@@ -78,6 +81,7 @@ def _drill(code_derived: str | None, registry: str) -> subprocess.CompletedProce
                 "REPO_DIR": str(root / "repo"),
                 "NEWEST_GENERATION": "gen",
                 **REGISTRY[registry],
+                **stub,
             }
         )
         if code_derived is not None:
@@ -141,6 +145,44 @@ class TestCodeDerivedVolumes(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0, result.stdout)
         self.assertEqual(_emptied(result), [])
         self.assertNotIn("Stopping every subject", result.stdout)
+
+
+class TestContainersWithoutHealthcheck(unittest.TestCase):
+    ONE_OFF = "APP_RUNNER_ONE_OFF=true"
+
+    def _restarted(
+        self, times: int, last_exit: str, env: str
+    ) -> subprocess.CompletedProcess[str]:
+        return _drill(
+            DOCS,
+            LOCAL,
+            STUB_CONTAINERS=f"loki|loki|{LOKI}",
+            STUB_HEALTH="none",
+            STUB_RESTARTS=str(times),
+            STUB_LAST_EXIT=last_exit,
+            STUB_ENV=env,
+        )
+
+    def test_a_container_that_stays_up_or_ends_after_its_task_passes(self) -> None:
+        for times, env in ((0, ""), (0, self.ONE_OFF), (1, self.ONE_OFF)):
+            with self.subTest(times=times, env=env):
+                result = self._restarted(times, "0", env)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_every_other_restart_fails_the_drill(self) -> None:
+        for times, last_exit, env in (
+            (1, "0", ""),
+            (1, "0", "APP_RUNNER_ONE_OFF=false"),
+            (1, "0", "NOT_ONE_OFFS=true"),
+            (1, "1", self.ONE_OFF),
+            (1, "137", self.ONE_OFF),
+            (1, "", self.ONE_OFF),
+            (2, "0", self.ONE_OFF),
+        ):
+            with self.subTest(times=times, last_exit=last_exit, env=env):
+                result = self._restarted(times, last_exit, env)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("loki is crash-looping", result.stdout)
 
 
 class TestScratchImage(unittest.TestCase):

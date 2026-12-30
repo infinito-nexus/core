@@ -3,6 +3,7 @@ import itertools
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -329,6 +330,18 @@ class TestConfigureAuthAdoptsTheFormerAdmin(unittest.TestCase):
         (change,) = run.posted(f"{API}/Users/a1b2c3d4/Password")
         self.assertEqual(change["CurrentPw"], PIN)
         self.assertRegex(change["NewPw"], "^[0-9a-f]{64}$")
+
+    def test_without_a_random_password_the_former_account_is_unchanged(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            od = Path(tmp) / "bin" / "od"
+            od.parent.mkdir()
+            od.symlink_to(shutil.which("false"))
+            run = _run(
+                Path(tmp),
+                _Scenario("install", ("wizard-closed", "admin-unknown"), [], []),
+            )
+        self.assertEqual(run.returncode, 1, run.output)
+        self.assertEqual(_requested(run, "/Users/ForgotPassword"), 1)
 
     def test_a_known_administrator_never_touches_the_former_account(self) -> None:
         run = self._run_state("wizard-closed")

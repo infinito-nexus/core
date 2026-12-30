@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import functools
+import itertools
 import json
 import unittest
 from typing import TYPE_CHECKING, Any
@@ -277,6 +278,28 @@ class TestTheProxyIsTheAuthentication(unittest.TestCase):
         condition = environment(gated=False).compile_expression(when)
         self.assertTrue(condition(WORKSPACE_SSO_PROXY_GATED=False))
         self.assertFalse(condition(WORKSPACE_SSO_PROXY_GATED=True))
+
+    def test_swarm_refuses_the_editor_the_proxy_alone_guards(self):
+        removal, refusal = [
+            task
+            for task in load_yaml_any(str(CORE_TASKS))
+            if "Swarm" in task.get("name", "")
+        ]
+        env = environment(gated=False)
+        (that,) = refusal["ansible.builtin.assert"]["that"]
+        accepted = env.compile_expression(that)
+        removed = env.compile_expression(
+            " and ".join(f"({when})" for when in removal["when"])
+        )
+        for compose, gated in itertools.product((True, False), repeat=2):
+            names = {
+                "IS_STACK_HOST": True,
+                "IS_COMPOSE_MODE": compose,
+                "WORKSPACE_SSO_PROXY_GATED": gated,
+            }
+            with self.subTest(compose=compose, gated=gated):
+                self.assertEqual(accepted(**names), compose or not gated)
+                self.assertEqual(removed(**names), not accepted(**names))
 
     def test_the_token_reaches_the_env_only_without_the_proxy(self):
         extra = {

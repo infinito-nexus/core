@@ -735,7 +735,7 @@ const server = http.createServer(async (req, res) => {
     console.log(`[broker:${reqId}] PDS session ready did=${logSafe(session.did)} handle=${logSafe(session.handle)} hasAccessJwt=${!!session.accessJwt} (${Date.now() - reqStart}ms)`);
     const profileChanged = await syncProfileDisplayName(session, displayNameFromRequest(req));
     console.log(`[broker:${reqId}] profile displayName ${profileChanged ? "updated" : "unchanged"} (${Date.now() - reqStart}ms)`);
-    const html = renderHandoff(session, requestUrl.pathname + (requestUrl.search || ""));
+    const html = renderHandoff(session, requestUrl.pathname.replace(/^\/+/, "/") + (requestUrl.search || ""));
     endHtml(res, 200, html);
     console.log(`[broker:${reqId}] handoff HTML sent (${Date.now() - reqStart}ms)`);
   } catch (err) {
