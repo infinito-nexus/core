@@ -31,7 +31,7 @@
     tor:
       enabled: true
     webui:
-      enabled: true # nocheck: variants-static-override the web UI is off by default and this variant is the one round that exercises it
+      enabled: true # nocheck: variants-static-override the web UI is off by default and this variant exercises it behind the gate
 - services:
     container_backup:
       enabled: false
@@ -71,7 +71,7 @@
       enabled: false
       shared: false # nocheck: variants-static-override variant pins a literal off-switch
     litellm:
-      enabled: false
+      enabled: true
     dashboard:
       enabled: false
       shared: false # nocheck: variants-static-override variant pins a literal off-switch
@@ -90,4 +90,4 @@
     tor:
       enabled: true
     webui:
-      enabled: false # nocheck: variants-static-override variant pins a literal off-switch
+      enabled: true # nocheck: variants-static-override the web UI is off by default and this variant exercises its own sign-in without the gate

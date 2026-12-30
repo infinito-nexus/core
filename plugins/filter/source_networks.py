@@ -5,19 +5,19 @@ from typing import Any
 
 from ansible.errors import AnsibleFilterError
 
-CONFIG_PATH = "services.keycloak.admin.allowed_networks"
 
-
-def kc_admin_networks(networks: Any) -> list[str]:
-    """Return the declared admin networks as nginx ``allow`` operands.
+def source_networks(networks: Any, config_path: str, reported_as: str) -> list[str]:
+    """Return declared client networks as nginx ``allow`` or ``geo`` operands.
 
     Args:
-        networks: the value of ``services.keycloak.admin.allowed_networks``, a
-            list of IPv4 or IPv6 addresses and CIDR blocks.
+        networks: the value at ``config_path``, a list of IPv4 or IPv6
+            addresses and CIDR blocks.
+        config_path: the dotted config path an error names.
+        reported_as: the name an error starts with.
 
     Returns:
         Each entry in CIDR notation, in declared order and without duplicates.
-        An empty list leaves the admin paths unrestricted.
+        An empty list stands for no restriction.
 
     Raises:
         AnsibleFilterError: the value is not a list, or an entry is not an
@@ -25,7 +25,7 @@ def kc_admin_networks(networks: Any) -> list[str]:
     """
     if not isinstance(networks, (list, tuple)):
         raise AnsibleFilterError(
-            f"kc_admin_networks: {CONFIG_PATH} must be a list of addresses or "
+            f"{reported_as}: {config_path} must be a list of addresses or "
             f"CIDR blocks, got {type(networks).__name__}: {networks!r}"
         )
 
@@ -33,19 +33,19 @@ def kc_admin_networks(networks: Any) -> list[str]:
     for entry in networks:
         if not isinstance(entry, str) or not entry.strip():
             raise AnsibleFilterError(
-                f"kc_admin_networks: {CONFIG_PATH} entry {entry!r} is not an "
+                f"{reported_as}: {config_path} entry {entry!r} is not an "
                 "address or a CIDR block"
             )
         try:
             parsed = ipaddress.ip_network(entry.strip(), strict=True)
         except ValueError as exc:
             raise AnsibleFilterError(
-                f"kc_admin_networks: {CONFIG_PATH} entry {entry!r} is not an "
+                f"{reported_as}: {config_path} entry {entry!r} is not an "
                 f"address or a CIDR block without host bits: {exc}"
             ) from exc
         if getattr(parsed.network_address, "scope_id", None):
             raise AnsibleFilterError(
-                f"kc_admin_networks: {CONFIG_PATH} entry {entry!r} carries an "
+                f"{reported_as}: {config_path} entry {entry!r} carries an "
                 "IPv6 scope ID, which nginx allow/deny does not accept"
             )
         network = str(parsed)
@@ -56,4 +56,4 @@ def kc_admin_networks(networks: Any) -> list[str]:
 
 class FilterModule:
     def filters(self) -> dict[str, Any]:
-        return {"kc_admin_networks": kc_admin_networks}
+        return {"source_networks": source_networks}

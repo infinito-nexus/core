@@ -45,7 +45,7 @@ exports.register = function () {
       await gotoOnion(page, `${baseUrl}/`);
       await expect(
         page.locator("form.provider-form, a.provider-btn").first(),
-        "Expected the dashboard's own sign-in surface behind the proxy, not a gateway error page",
+        "Expected the Webapp's own sign-in page behind the proxy, not a gateway error page",
       ).toBeVisible({ timeout: resolveTimeout(60_000) });
       return;
     }

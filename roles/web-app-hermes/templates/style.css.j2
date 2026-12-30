@@ -45,13 +45,24 @@
 :root:has(.provider-list) .brand .dot {
   display: none;
 }
-:root:not([data-design-theme]) #app-sidebar > div:first-child > div:first-child > span:last-child,
-:root:not([data-design-theme]) #root header[class~="lg:hidden"] > span:last-child {
-  display: block;
-  width: 10rem;
-  height: 2rem;
-  font-size: 0;
-  background: url("{{ design.urls.brand.svg }}") left center / contain no-repeat;
-}
 {% endif %}
+:root[data-shell="portal"]:not([data-custom-skin]) {
+  --ui-base: var(--design-text);
+  --ui-bg-chrome: var(--design-surface-1);
+  --ui-bg-elevated: var(--design-surface-2);
+  --portal-skin-window: var(--design-surface-1);
+  --portal-surface-tint: transparent;
+  --portal-raw-elevated-dark: var(--design-surface-2);
+  --portal-raw-elevated-light: var(--design-surface-2);
+  --portal-raw-floating-dark: var(--design-surface-2);
+  --portal-raw-danger: var(--design-danger);
+  --portal-font-body: var(--dt-font-chosen, var(--design-font));
+  --portal-font-display: var(--dt-font-chosen, var(--design-font));
+}
+:root[data-shell="portal"]:not([data-custom-skin]):not([data-portal-accent]) {
+  --portal-raw-accent: var(--design-primary);
+  --portal-raw-accent-on: var(--design-on-primary);
+  --portal-raw-accent-ink-dark: var(--design-link);
+  --portal-raw-accent-ink-light: var(--design-link);
+}
 {% endif %}

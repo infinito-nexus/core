@@ -22,10 +22,24 @@ model:
 {% endif %}
 bot_desktop:
   placement: {{ HERMES_BOT_DESKTOP_LOCATION | to_json }}
+stt:
+  language: {{ HERMES_SPEECH_LANGUAGE | to_json }}
+  local:
+    model: {{ HERMES_SPEECH_MODEL | to_json }}
 {% if HERMES_WEBUI_ENABLED | bool %}
+webapp:
+  enabled: true
+{# Exception: 127.0.0.1 here makes the published port unreachable, because Docker hands it to the bridge address of the container. #}
+  host: "0.0.0.0"
+  port: {{ HERMES_WEBUI_PORT_INTERNAL }}
 dashboard:
-{% if 'theme' in HERMES_DASHBOARD_CONFIG %}
-  theme: {{ HERMES_DASHBOARD_CONFIG.theme | to_json }}
-{% endif %}
   trusted_proxies: {{ HERMES_DASHBOARD_CONFIG.trusted_proxies | to_json }}
+  session_token_auth:
+    enabled: false
+nous:
+  guest: false
+model_catalog:
+  enabled: false
+plugins:
+  auto_update_check_hours: 0
 {% endif %}

@@ -6,14 +6,30 @@
 #   MCP_TEST_ENABLED      whether this round configures MCP for Hermes at all
 #   MCP_CLIENT_CONTAINER  addressable Hermes container
 #   MCP_SERVER_IDS        JSON array of the discovered server ids
+#   WEBAPP_TEST_ENABLED   whether this round serves the Webapp
 set -euo pipefail
 
 : "${MCP_TEST_ENABLED:?}"
 : "${MCP_CLIENT_CONTAINER:?}"
 : "${MCP_SERVER_IDS:?}"
+: "${WEBAPP_TEST_ENABLED:?}"
 
 RETRIES=20
 SLEEP_SECONDS=6
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [[ "${MCP_TEST_ENABLED}" == "true" ]]; then
+    started="$(container inspect --type container --format '{{.State.StartedAt}}' "${MCP_CLIENT_CONTAINER}")"
+    log="$(container logs --since "${started}" "${MCP_CLIENT_CONTAINER}" 2>&1)"
+    if grep -qE "parking until (they|its credentials) change" <<<"${log}"; then
+        echo "[FAIL] the running agent gave up on an MCP server that refused its credentials" >&2
+        exit 1
+    fi
+fi
+
+if [[ "${WEBAPP_TEST_ENABLED}" == "true" ]]; then
+    bash "${here}/webapp.sh"
+fi
 
 if [[ "${MCP_TEST_ENABLED}" != "true" ]]; then
     echo "SKIP: MCP is switched off in this round"
@@ -34,8 +50,13 @@ failed=0
 for id in "${servers[@]}"; do
     attempt=0
     while :; do
-        out="$(container exec -i "${MCP_CLIENT_CONTAINER}" hermes mcp test "${id//-/_}" 2>&1 || true)"
-        if [[ "${out}" == *"Tools discovered:"* && "${out}" != *"Connection failed"* ]]; then
+        command_rc=0
+        if out="$(container exec -i "${MCP_CLIENT_CONTAINER}" hermes mcp test "${id//-/_}" 2>&1)"; then
+            :
+        else
+            command_rc=$?
+        fi
+        if [[ ${command_rc} -eq 0 && "${out}" == *"Tools discovered:"* && "${out}" != *"Connection failed"* ]]; then
             echo "[OK] ${id}"
             break
         fi
@@ -51,7 +72,6 @@ done
 
 [[ ${failed} -eq 0 ]] || exit 1
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bash "${here}/shared/mcp/client_routing.sh"
 
 echo "ALL CHECKS PASSED"

@@ -154,7 +154,7 @@ KEYCLOAK_LOGOUT_EVERYWHERE_URL: >-
   {{ (lookup('landing_url', 'web-app-dashboard') ~ lookup('config', 'web-app-dashboard', 'services.sso.oidc.logout_everywhere'))
      if (KEYCLOAK_LOGOUT_EVERYWHERE_ENABLED | bool) else '' }}
 KEYCLOAK_BACKCHANNEL_LOGOUT_URLS: "{{ KEYCLOAK_DICTIONARY_REALM.clients | kc_backchannel_logout_urls }}"
-KEYCLOAK_ADMIN_NETWORKS: "{{ lookup('config', application_id, 'services.keycloak.admin.allowed_networks') | kc_admin_networks }}"
+KEYCLOAK_ADMIN_NETWORKS: "{{ lookup('config', application_id, 'services.keycloak.admin.allowed_networks') | source_networks('services.keycloak.admin.allowed_networks', 'kc_admin_networks') }}"
 KEYCLOAK_CLIENT: "{{ lookup('form_values', application_id, 'client') }}"
 KEYCLOAK_REDIRECT_URIS: "{{ KEYCLOAK_CLIENT.redirect_uris }}"
 KEYCLOAK_SAML_APPS: >-

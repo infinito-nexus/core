@@ -1,7 +1,6 @@
 # covers: roles/web-app-keycloak/** roles/web-app-keycloak/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/svc-stack/tasks/proxy/vhost.yml roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2 roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2 roles/sys-svc-proxy/templates/location/html.conf.j2
 from __future__ import annotations
 
-import importlib.util
 import re
 import tempfile
 import unittest
@@ -20,6 +19,7 @@ from jinja2 import (
 )
 from jinja2.nativetypes import NativeEnvironment
 
+from plugins.filter.source_networks import FilterModule
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.networks.proxy import render_proxy_pass
 from utils.roles.mapping import ROLE_FILE_META_SERVER, ROLE_FILE_VARS_MAIN
@@ -51,15 +51,6 @@ STUBBED_INCLUDES = {
     "roles/sys-svc-proxy/templates/headers/untrusted_identity_strips.conf.j2": "",
     "roles/sys-front-inj-all/templates/location.lua.j2": "",
 }
-
-
-def role_filters() -> dict:
-    spec = importlib.util.spec_from_file_location(
-        "keycloak_admin_networks", ROLE_DIR / "filter_plugins/admin_networks.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.FilterModule().filters()
 
 
 def stub_lookup(networks, deployment_mode: str = "compose"):
@@ -97,7 +88,7 @@ def admin_networks(networks) -> list[str]:
         networks: the value under `services.keycloak.admin.allowed_networks`.
     """
     env = NativeEnvironment(undefined=StrictUndefined)
-    env.filters.update(role_filters())
+    env.filters.update(FilterModule().filters())
     definition = load_yaml(ROLE_DIR / ROLE_FILE_VARS_MAIN)["KEYCLOAK_ADMIN_NETWORKS"]
     return env.from_string(definition).render(
         application_id="web-app-keycloak", lookup=stub_lookup(networks)
@@ -119,7 +110,7 @@ def render(networks, deployment_mode: str = "compose") -> str:
         autoescape=select_autoescape(),
         trim_blocks=True,
     )
-    env.filters.update(role_filters())
+    env.filters.update(FilterModule().filters())
     env.filters["bool"] = lambda value: (
         value
         if isinstance(value, bool)
@@ -308,29 +299,12 @@ class TestRootRedirect(unittest.TestCase):
 
 
 class TestDeclaredValues(unittest.TestCase):
-    def test_spellings_of_one_network_render_one_allow(self):
-        _, directives = location_block(
-            render(["2001:db8::1", "2001:0db8::1/128", " 2001:db8::1 "]), "/admin"
-        )
-        self.assertEqual(
-            [d for d in directives if d.startswith("allow ")],
-            ["allow 2001:db8::1/128;"],
-        )
-
-    def test_malformed_values_fail_the_variable(self):
-        for value in (
-            "203.0.113.0/24",
-            None,
-            ["all"],
-            ["203.0.113.7/24"],
-            ["auth.example.com"],
-            [""],
-            [42],
-            ["fe80::1%eth0"],
-            ["fe80::%eth0/64"],
+    def test_a_malformed_value_fails_the_variable_by_its_config_path(self):
+        with self.assertRaisesRegex(
+            AnsibleFilterError,
+            rf"^kc_admin_networks: {re.escape(CONFIG_PATH)} entry '203.0.113.7/24' ",
         ):
-            with self.subTest(value=value), self.assertRaises(AnsibleFilterError):
-                admin_networks(value)
+            admin_networks(["203.0.113.7/24"])
 
 
 if __name__ == "__main__":

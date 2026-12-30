@@ -12,17 +12,12 @@ from plugins.filter.mcp.credentials import mcp_with_credentials
 from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import dump_yaml_str, load_yaml_any, load_yaml_str
 from utils.roles.applications.converge import values
-from utils.roles.mapping import (
-    ROLE_FILE_META_FORMS,
-    ROLE_FILE_META_SERVICES,
-    ROLE_FILE_TASKS_MCP,
-    ROLE_FILE_VARS_MAIN,
-)
+from utils.roles.mapping import ROLE_FILE_META_FORMS, ROLE_FILE_TASKS_MCP
 
 ROLE = PROJECT_ROOT / "roles/web-app-hermes"
 TEMPLATE = ROLE / "templates/config.yaml.j2"
 TASKS = ROLE / ROLE_FILE_TASKS_MCP
-SAMPLE = {"theme": "sample-theme", "trusted_proxies": ["198.51.100.0/24"]}
+SAMPLE = {"trusted_proxies": ["198.51.100.0/24"]}
 UNMANAGED = ["203.0.113.0/24"]
 TOKEN = "hermes-sample-token"
 SERVER = {
@@ -40,12 +35,12 @@ def _forms() -> dict:
     return load_yaml_any(str(ROLE / ROLE_FILE_META_FORMS), default_if_missing={})
 
 
-def _application(webui: bool, theme: object, mcp: bool) -> dict:
+def _application(webui: bool, mcp: bool) -> dict:
     return {
         "mcp": {"enabled": mcp},
         "services": {
             "hermes": {
-                "dashboard": {**SAMPLE, "theme": theme},
+                "dashboard": SAMPLE,
                 "mcp_servers": {"selected": [SERVER]},
             },
             "webui": {"enabled": webui},
@@ -53,12 +48,12 @@ def _application(webui: bool, theme: object, mcp: bool) -> dict:
     }
 
 
-def _sink(webui: bool, theme: object = SAMPLE["theme"]) -> dict:
-    return values("dashboard", _forms(), _application(webui, theme, False), {})
+def _sink(webui: bool) -> dict:
+    return values("dashboard", _forms(), _application(webui, False), {})
 
 
 def _mcp_sink(mcp: bool) -> dict:
-    return values("mcp", _forms(), _application(False, False, mcp), {})
+    return values("mcp", _forms(), _application(False, mcp), {})
 
 
 def _rendered(
@@ -74,12 +69,13 @@ def _rendered(
         HERMES_MCP_SERVERS=servers,
         HERMES_WEBUI_ENABLED=webui,
         HERMES_DASHBOARD_CONFIG=sink,
-        HERMES_DESIGN_THEME_ENABLED=webui,
-        HERMES_DESIGN_THEME="corporate",
+        HERMES_WEBUI_PORT_INTERNAL=9120,
         NETWORK_TRUSTED_PROXY_CIDRS=UNMANAGED,
         HERMES_LITELLM_ENABLED=litellm,
         HERMES_MODEL=model,
         HERMES_BOT_DESKTOP_LOCATION="auto",
+        HERMES_SPEECH_LANGUAGE="",
+        HERMES_SPEECH_MODEL="small",
     )
     return {"document": document, "parsed": load_yaml_str(document)}
 
@@ -107,20 +103,16 @@ class TestManagedDashboard(unittest.TestCase):
     def test_the_render_writes_every_managed_field_where_the_drift_reads_it(
         self,
     ) -> None:
-        for theme in (SAMPLE["theme"], False):
-            with self.subTest(theme=theme):
-                sink = _sink(True, theme)
-                rendered = _rendered(True, sink, [])
-                self.assertEqual(sink, rendered["parsed"]["dashboard"])
-                self.assertEqual(
-                    {"dashboard": sink, "mcp": {}},
-                    _drift_read(rendered["document"], sink, {}),
-                )
-
-    def test_a_switched_off_title_theme_leaves_the_theme_to_the_dashboard(
-        self,
-    ) -> None:
-        self.assertEqual(["trusted_proxies"], list(_sink(True, False)))
+        sink = _sink(True)
+        rendered = _rendered(True, sink, [])
+        self.assertEqual(SAMPLE, sink)
+        self.assertEqual(
+            sink["trusted_proxies"], rendered["parsed"]["dashboard"]["trusted_proxies"]
+        )
+        self.assertEqual(
+            {"dashboard": sink, "mcp": {}},
+            _drift_read(rendered["document"], sink, {}),
+        )
 
     def test_without_the_dashboard_nothing_is_managed_or_rendered(self) -> None:
         self.assertEqual({}, _sink(False))
@@ -128,38 +120,16 @@ class TestManagedDashboard(unittest.TestCase):
 
     def test_the_drift_read_keeps_only_the_managed_keys(self) -> None:
         held = dump_yaml_str(
-            {"dashboard": {"theme": "edited", "port": 1}, "model": {"default": "x"}},
+            {
+                "dashboard": {"trusted_proxies": UNMANAGED, "port": 1},
+                "model": {"default": "x"},
+            },
             sort_keys=True,
         )
         self.assertEqual(
-            {"dashboard": {"theme": "edited"}, "mcp": {}},
+            {"dashboard": {"trusted_proxies": UNMANAGED}, "mcp": {}},
             _drift_read(held, _sink(True), {}),
         )
-
-    def test_the_computed_theme_is_the_theme_the_role_ships(self) -> None:
-        expression = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["hermes"][
-            "dashboard"
-        ]["theme"]
-        shipped = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))["HERMES_DESIGN_THEME"]
-        environment = Environment(
-            undefined=StrictUndefined,
-            autoescape=select_autoescape(default_for_string=False),
-        )
-        environment.filters["bool"] = bool
-        compiled = environment.compile_expression(
-            expression.strip().removeprefix("{{").removesuffix("}}")
-        )
-        for design, expected in ((True, shipped), (False, False)):
-            with self.subTest(design=design):
-
-                def lookup(*terms: str, design: bool = design) -> bool:
-                    self.assertEqual(
-                        ("config", "web-app-hermes", "services.design.enabled"),
-                        terms,
-                    )
-                    return design
-
-                self.assertEqual(expected, compiled(lookup=lookup))
 
 
 class TestManagedMcpServers(unittest.TestCase):
