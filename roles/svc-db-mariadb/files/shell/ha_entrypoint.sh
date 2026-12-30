@@ -116,21 +116,20 @@ until gosu "$os_user" python3 -m infinito_elector.mariadb_seed withdraw; do slee
 docker-entrypoint.sh "$@" &
 db=$!
 
-# Param: $@ - how mariadb-admin reaches the local server
-wait_for_server() {
-  until mariadb-admin "$@" ping --silent >/dev/null 2>&1; do
+wait_for_networked_server() {
+  until mariadb-admin --no-defaults --host=127.0.0.1 --protocol=tcp --skip-ssl ping --silent >/dev/null 2>&1; do
     kill -0 "$db" 2>/dev/null || shutdown 1
     sleep 1
   done
 }
 
 if [ -n "$donor" ]; then
-  wait_for_server --socket="${ELECTOR_MARIADB_SOCKET:?}"
+  wait_for_networked_server
   gosu "$os_user" python3 -m infinito_elector.mariadb_seed attach "$donor"
   touch "$ready"
   echo "infinito-ha: seeded from ${donor} and attached" >&2
 elif [ -e "$partial" ]; then
-  wait_for_server --no-defaults --host=127.0.0.1 --protocol=tcp --skip-ssl
+  wait_for_networked_server
 fi
 rm -f "$partial"
 
@@ -139,7 +138,7 @@ while [ ! -e "$ready" ]; do
   sleep 2
 done
 
-wait_for_server --socket="${ELECTOR_MARIADB_SOCKET:?}"
+wait_for_networked_server
 
 gosu "$os_user" python3 -m infinito_elector &
 elector=$!

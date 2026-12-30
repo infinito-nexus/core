@@ -15,11 +15,11 @@ REQUEST_TIMEOUT_S = 5
 
 
 def make_handler(
-    is_writer: Callable[[], bool], seed: Callable[[bytes, str], int] | None = None
+    is_writer: Callable[[], bool], seed: Callable[[bytes], int] | None = None
 ) -> type[BaseHTTPRequestHandler]:
     """A request handler answering 200 on ``/writer`` while *is_writer*
     holds, 503 otherwise, *seed*'s status on ``POST /seed`` (called with the
-    body and the requester's address), and 404 on any other path."""
+    body), and 404 on any other path."""
 
     class Handler(BaseHTTPRequestHandler):
         timeout = REQUEST_TIMEOUT_S
@@ -43,8 +43,7 @@ def make_handler(
             if not 0 <= length <= MAX_SEED_BODY:
                 self._reply(413, b"too large\n")
                 return
-            status = seed(self.rfile.read(length), self.client_address[0])
-            self._reply(status, b"seed\n")
+            self._reply(seed(self.rfile.read(length)), b"seed\n")
 
         def _reply(self, status: int, body: bytes) -> None:
             self.send_response(status)
@@ -72,7 +71,7 @@ def serve(
     is_writer: Callable[[], bool],
     host: str,
     port: int,
-    seed: Callable[[bytes, str], int] | None = None,
+    seed: Callable[[bytes], int] | None = None,
 ) -> ThreadingHTTPServer:
     """Start the status server on a daemon thread and return it."""
     server = QuietServer((host, port), make_handler(is_writer, seed))

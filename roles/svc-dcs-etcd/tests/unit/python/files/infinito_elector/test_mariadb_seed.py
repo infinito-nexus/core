@@ -3,8 +3,10 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import socket
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 from infinito_elector_src.lock import LockError
@@ -13,6 +15,7 @@ from infinito_elector_src.mariadb_seed import (
     EVERY_PEER_EMPTY_EXIT_CODE,
     Donor,
     backup_argv,
+    own_address,
     request_seed,
     seed_position,
     token,
@@ -30,8 +33,9 @@ def _request(host: str = "m3", stamp: int = 1000, donor: str = DONOR, **extra) -
     return json.dumps(
         {
             "host": host,
+            "address": PEER,
             "stamp": stamp,
-            "token": token(SECRET, host, donor, stamp),
+            "token": token(SECRET, host, donor, PEER, stamp),
             **extra,
         }
     ).encode()
@@ -60,8 +64,8 @@ class FakeRole:
 
 
 class TestToken(unittest.TestCase):
-    def test_a_fresh_signed_request_names_its_host(self) -> None:
-        self.assertEqual(verify(SECRET, json.loads(_request()), 1030, DONOR), "m3")
+    def test_a_fresh_signed_request_names_its_address(self) -> None:
+        self.assertEqual(verify(SECRET, json.loads(_request()), 1030, DONOR), PEER)
 
     def test_a_stale_request_is_refused(self) -> None:
         self.assertIsNone(verify(SECRET, json.loads(_request()), 1061, DONOR))
@@ -71,6 +75,13 @@ class TestToken(unittest.TestCase):
 
     def test_a_malformed_request_is_refused(self) -> None:
         self.assertIsNone(verify(SECRET, ["m3"], 1000, DONOR))
+        request = json.loads(_request())
+        del request["address"]
+        self.assertIsNone(verify(SECRET, request, 1000, DONOR))
+
+    def test_a_changed_address_breaks_the_signature(self) -> None:
+        request = {**json.loads(_request()), "address": "10.0.9.66"}
+        self.assertIsNone(verify(SECRET, request, 1000, DONOR))
 
     def test_a_token_outside_ascii_is_refused(self) -> None:
         request = {**json.loads(_request()), "token": "é"}
@@ -78,7 +89,7 @@ class TestToken(unittest.TestCase):
 
     def test_a_token_for_donor_a_is_refused_by_donor_b(self) -> None:
         request = json.loads(_request(donor="m1"))
-        self.assertEqual(verify(SECRET, request, 1000, "m1"), "m3")
+        self.assertEqual(verify(SECRET, request, 1000, "m1"), PEER)
         self.assertIsNone(verify(SECRET, request, 1000, "m2"))
 
 
@@ -110,8 +121,8 @@ class TestDonor(unittest.TestCase):
             clock=lambda: 1000.0,
         )
 
-    def test_a_replica_streams_its_backup_to_the_requesters_address(self) -> None:
-        self.assertEqual(self._donor("replica").handle(_request(), PEER), 202)
+    def test_a_replica_streams_its_backup_to_the_signed_address(self) -> None:
+        self.assertEqual(self._donor("replica").handle(_request()), 202)
         backup, relay = self.started
         self.assertIn("--slave-info", backup.argv)
         self.assertEqual(relay.argv[2:5], ["send", PEER, "4444"])
@@ -119,40 +130,57 @@ class TestDonor(unittest.TestCase):
 
     def test_a_second_request_waits_for_the_running_stream(self) -> None:
         donor = self._donor("replica")
-        donor.handle(_request(stamp=1000), PEER)
-        self.assertEqual(donor.handle(_request(stamp=1001), PEER), 409)
+        donor.handle(_request(stamp=1000))
+        self.assertEqual(donor.handle(_request(stamp=1001)), 409)
         for process in self.started:
             process.done = True
-        self.assertEqual(donor.handle(_request(stamp=1001), PEER), 202)
+        self.assertEqual(donor.handle(_request(stamp=1001)), 202)
 
     def test_a_request_that_started_a_stream_cannot_be_replayed(self) -> None:
         donor = self._donor("replica")
-        self.assertEqual(donor.handle(_request(), PEER), 202)
+        self.assertEqual(donor.handle(_request()), 202)
         for process in self.started:
             process.done = True
-        self.assertEqual(donor.handle(_request(), "10.0.9.66"), 403)
+        self.assertEqual(donor.handle(_request()), 403)
         self.assertEqual(len(self.started), 2)
 
     def test_the_writer_declines_a_replica_only_request(self) -> None:
-        self.assertEqual(
-            self._donor("writer").handle(_request(replica_only=True), PEER), 409
-        )
-        self.assertEqual(self._donor("writer").handle(_request(), PEER), 202)
+        self.assertEqual(self._donor("writer").handle(_request(replica_only=True)), 409)
+        self.assertEqual(self._donor("writer").handle(_request()), 202)
 
     def test_an_unhealthy_instance_never_donates(self) -> None:
-        self.assertEqual(self._donor(None).handle(_request(), PEER), 409)
+        self.assertEqual(self._donor(None).handle(_request()), 409)
         self.assertEqual(self.started, [])
 
     def test_a_token_minted_for_another_donor_is_forbidden(self) -> None:
-        self.assertEqual(self._donor("replica").handle(_request(donor="m2"), PEER), 403)
+        self.assertEqual(self._donor("replica").handle(_request(donor="m2")), 403)
         self.assertEqual(self.started, [])
 
     def test_an_unsigned_request_is_forbidden(self) -> None:
-        self.assertEqual(self._donor("replica").handle(b'{"host": "m3"}', PEER), 403)
-        self.assertEqual(self._donor("replica").handle(b"{", PEER), 400)
+        self.assertEqual(self._donor("replica").handle(b'{"host": "m3"}'), 403)
+        self.assertEqual(self._donor("replica").handle(b"{"), 400)
+
+
+class TestOwnAddress(unittest.TestCase):
+    def test_the_own_address_is_the_one_the_peer_sees_without_a_balancer(self) -> None:
+        with socket.create_server(("127.0.0.1", 0)) as peer:
+            port = peer.getsockname()[1]
+            with socket.create_connection(("127.0.0.1", port)):
+                connection, seen = peer.accept()
+                connection.close()
+            self.assertEqual(own_address("127.0.0.1", port), seen[0])
+
+    def test_a_name_without_an_address_has_no_own_address(self) -> None:
+        self.assertIsNone(own_address("peer.invalid", 8008))
 
 
 class TestRequest(unittest.TestCase):
+    def setUp(self) -> None:
+        patcher = unittest.mock.patch(f"{request_seed.__module__}.own_address")
+        self.own_address = patcher.start()
+        self.own_address.return_value = PEER
+        self.addCleanup(patcher.stop)
+
     def test_replicas_are_asked_before_the_writer(self) -> None:
         asked: list[tuple[str, bool]] = []
 
@@ -199,9 +227,30 @@ class TestRequest(unittest.TestCase):
             clock=lambda: 1000.0,
         )
         self.assertNotEqual(bodies["m1"]["token"], bodies["m2"]["token"])
-        self.assertEqual(verify(SECRET, bodies["m1"], 1000, "m1"), "m3")
+        self.assertEqual(verify(SECRET, bodies["m1"], 1000, "m1"), PEER)
         self.assertIsNone(verify(SECRET, bodies["m1"], 1000, "m2"))
-        self.assertEqual(verify(SECRET, bodies["m2"], 1000, "m2"), "m3")
+        self.assertEqual(verify(SECRET, bodies["m2"], 1000, "m2"), PEER)
+
+    def test_a_peer_without_an_address_is_not_asked(self) -> None:
+        self.own_address.side_effect = lambda host, _port: (
+            None if host == "m1" else PEER
+        )
+        asked: list[str] = []
+
+        def post(url: str, _body: bytes) -> int:
+            asked.append(url)
+            return 202
+
+        donor = request_seed(
+            host_id="m3",
+            peers=["m1", "m2", "m3"],
+            address=str,
+            port=8008,
+            secret=SECRET,
+            post=post,
+        )
+        self.assertEqual(donor, "m2")
+        self.assertEqual(asked, ["http://m2:8008/seed"])
 
     def test_no_donor_returns_none(self) -> None:
         self.assertIsNone(

@@ -77,6 +77,7 @@ class PlayCase(real.ClusterCase):
                 "DEPLOYMENT_MODE": "swarm",
             },
             "tasks": [
+                {"name": "Render the applications once", "applications_carrier": {}},
                 {
                     "name": "Name the instances and the master of this cluster",
                     "ansible.builtin.set_fact": {

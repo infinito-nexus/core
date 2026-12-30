@@ -23,6 +23,7 @@ import hmac
 import http.client
 import json
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -50,21 +51,22 @@ ASK_AGAIN_EXIT_CODE = 75
 USAGE_EXIT_CODE = 64
 
 
-def token(secret: bytes, host: str, donor: str, stamp: int) -> str:
+def token(secret: bytes, host: str, donor: str, address: str, stamp: int) -> str:
     """Sign a seed request.
 
     Args:
         secret: the shared seed secret.
         host: host id of the instance asking for a seed.
         donor: host id of the instance the token is valid for.
+        address: where the asking instance receives the stream.
         stamp: request time in epoch seconds.
     """
-    message = json.dumps(["seed", host, donor, stamp]).encode()
+    message = json.dumps(["seed", host, donor, address, stamp]).encode()
     return hmac.new(secret, message, hashlib.sha256).hexdigest()
 
 
 def verify(secret: bytes, request: object, now: float, donor: str) -> str | None:
-    """Return the requesting host id when *request* is signed and fresh.
+    """Return the address to stream to when *request* is signed and fresh.
 
     Args:
         secret: the shared seed secret.
@@ -74,13 +76,17 @@ def verify(secret: bytes, request: object, now: float, donor: str) -> str | None
     """
     if not isinstance(request, dict):
         return None
-    host, stamp, mac = request.get("host"), request.get("stamp"), request.get("token")
-    if not (isinstance(host, str) and isinstance(stamp, int) and isinstance(mac, str)):
+    host, address, mac = (request.get(key) for key in ("host", "address", "token"))
+    stamp = request.get("stamp")
+    if not (
+        isinstance(stamp, int)
+        and all(isinstance(text, str) for text in (host, address, mac))
+    ):
         return None
     if abs(now - stamp) > TOKEN_WINDOW_SECONDS:
         return None
-    expected = token(secret, host, donor, stamp)
-    return host if hmac.compare_digest(mac.encode(), expected.encode()) else None
+    expected = token(secret, host, donor, address, stamp)
+    return address if hmac.compare_digest(mac.encode(), expected.encode()) else None
 
 
 def backup_argv(user: str, socket: str, *, replica: bool) -> list[str]:
@@ -107,9 +113,10 @@ def backup_argv(user: str, socket: str, *, replica: bool) -> list[str]:
 class Donor:
     """Answer ``POST /seed``: stream one backup at a time to the requesting peer.
 
-    The stream goes to the request's source address, not the requester's
-    service name: Swarm routes a service's virtual IP only to healthy tasks,
-    and an instance waiting for its seed is not healthy yet.
+    The stream goes to the address the requester signed. Its service name does
+    not work: Swarm routes a virtual IP only to healthy tasks, and an instance
+    waiting for its seed is not healthy yet. The source address of the request
+    does not work either: behind a virtual IP it is Swarm's load balancer.
 
     Args:
         host_id: this instance's host id.
@@ -149,12 +156,11 @@ class Donor:
         self._used: dict[str, int] = {}
         self._lock = threading.Lock()
 
-    def handle(self, body: bytes, peer: str) -> int:
+    def handle(self, body: bytes) -> int:
         """Start a stream for a valid request.
 
         Args:
             body: the request body.
-            peer: the requester's source address, where the stream goes.
 
         Returns:
             202 when the stream started, 403 for an unsigned or stale request,
@@ -166,13 +172,13 @@ class Donor:
         except ValueError:
             return 400
         with self._lock:
-            return self._start(request, peer)
+            return self._start(request)
 
-    def _start(self, request: object, peer: str) -> int:
+    def _start(self, request: object) -> int:
         secret = Path(self._secret_file).read_bytes().strip()
         now = self._clock()
-        host = verify(secret, request, now, self._host_id)
-        if host is None:
+        address = verify(secret, request, now, self._host_id)
+        if address is None:
             return 403
         self._used = {
             mac: stamp
@@ -196,7 +202,7 @@ class Donor:
                 "python3",
                 self._relay,
                 "send",
-                peer,
+                address,
                 str(self._port),
                 self._secret_file,
             ],
@@ -221,6 +227,21 @@ def _post(url: str, body: bytes) -> int:
         return error.code
     except (OSError, http.client.HTTPException):
         return 0
+
+
+def own_address(host: str, port: int) -> str | None:
+    """The address this instance reaches *host* from, or ``None`` while *host* has none.
+
+    Args:
+        host: name of the peer.
+        port: any port of the peer; nothing is sent.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect((host, port))
+        except OSError:
+            return None
+        return probe.getsockname()[0]
 
 
 def request_seed(
@@ -248,14 +269,19 @@ def request_seed(
         for peer in peers:
             if peer == host_id:
                 continue
+            target = address(peer)
+            receiver = own_address(target, port)
+            if receiver is None:
+                continue
             stamp = int(clock())
             body: Mapping[str, object] = {
                 "host": host_id,
+                "address": receiver,
                 "stamp": stamp,
-                "token": token(secret, host_id, peer, stamp),
+                "token": token(secret, host_id, peer, receiver, stamp),
                 "replica_only": replica_only,
             }
-            url = f"http://{address(peer)}:{port}/seed"
+            url = f"http://{target}:{port}/seed"
             if post(url, json.dumps(body).encode()) == 202:
                 return peer
     return None

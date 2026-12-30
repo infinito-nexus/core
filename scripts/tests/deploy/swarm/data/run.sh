@@ -49,7 +49,21 @@ save_inventory() {
 	tar -C "$(dirname "${file}")" -cf - . | docker exec -i "${stack_node}" sh -c "cat > ${kept_inventory}"
 }
 
+service_logs() {
+	local service
+	docker exec "${stack_node}" docker service ls
+	while read -r service; do
+		echo "=== last lines of ${service} ==="
+		docker exec "${stack_node}" docker service ps --no-trunc "${service}" </dev/null
+		timeout 30 docker exec "${stack_node}" docker service logs --timestamps --tail 400 "${service}" </dev/null 2>&1
+	done < <(docker exec "${stack_node}" docker service ls --format '{{.Name}}')
+}
+
 teardown() {
+	local rc=$?
+	if [ "${rc}" -ne 0 ] && ! service_logs; then
+		echo "==> the service logs above are not complete" >&2
+	fi
 	save_inventory || true                                                         # nocheck: shell-or-true -- best-effort save in the EXIT trap
 	bash "${REPO_ROOT}/scripts/tests/deploy/swarm/utils/clean/teardown.sh" || true # nocheck: shell-or-true -- best-effort teardown in the EXIT trap
 }
