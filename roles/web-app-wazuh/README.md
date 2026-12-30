@@ -16,6 +16,8 @@ Credential values longer than 48 characters are rejected by the secret schema, b
 The agents of the hosts come from [sys-svc-wazuh-agent](../sys-svc-wazuh-agent/README.md), see [Agent port](#agent-port).
 The manager's detection content (`/var/wazuh-manager/data`, volume `wazuh5_manager_data`) is deliberately not backed up.
 The manager downloads it again from the indexer after a restore, which takes a few minutes.
+The vulnerability feed and its download position (`/var/wazuh-manager/queue/vd`, volume `wazuh5_manager_vd`) stay out of backups for the same reason: they take more than 10 GB, and the manager loads the feed again when both are missing.
+The feed a 4.x manager left behind (volume `wazuh_manager_vd`) is not backed up either.
 
 ## Features
 
@@ -100,6 +102,17 @@ Break-glass access while `sso` is on runs over HTTP basic auth against the index
 - Only Administrators reach the OpenSearch Dashboards Security app.
 - Read-only Auditors stay read-only through their index and tenant permissions, not through the Security plugin's read-only mode: that mode makes every app outside its allowlist inaccessible, including `/app/wz-home`.
 - Every role lands on the Wazuh overview, `/app/wz-home`, after login. Wazuh 5.0 has no `/app/home`.
+
+## Removing the hidden feed of an earlier 5.0 deploy
+
+A host that ran Wazuh 5.0 before the volume `wazuh5_manager_vd` existed keeps its old vulnerability feed inside `wazuh5_manager_queue`, hidden below the new mount and still part of every backup.
+After the deploy that adds the volume, delete that copy once on the host that runs the manager:
+
+```bash
+docker run --rm --entrypoint find -v wazuh5_manager_queue:/queue wazuh/wazuh-manager:5.0.0 /queue/vd -mindepth 1 -delete
+```
+
+The running manager does not use this copy.
 
 ## Upgrading from Wazuh 4.x
 
