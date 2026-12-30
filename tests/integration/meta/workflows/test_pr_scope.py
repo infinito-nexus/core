@@ -73,7 +73,7 @@ class TestPullRequestScope(unittest.TestCase):
     def test_static_test_change_runs_ci_without_deploy(self):
         files_json = """\
 [
-  {"filename":"tests/unit/python/roles/test-e2e-playwright/test_spec_secrets_masking.py"},
+  {"filename":"roles/test-e2e-playwright/tests/unit/python/test_spec_secrets_masking.py"},
   {"filename":"tests/lint/README.md"}
 ]
 """
@@ -81,6 +81,25 @@ class TestPullRequestScope(unittest.TestCase):
         self.assertEqual(outputs["scope"], "full")
         self.assertEqual(outputs["run_ci_orchestrator"], "true")
         self.assertEqual(outputs["deploy"], "false")
+
+    def test_a_role_end_to_end_test_change_keeps_the_deploy(self):
+        files_json = """\
+[
+  {"filename":"roles/web-app-foo/tests/e2e/playwright/playwright.spec.js"}
+]
+"""
+        _, outputs = self._run_script(files_json=files_json)
+        self.assertEqual(outputs["deploy"], "true")
+
+    def test_a_role_file_under_a_nested_tests_folder_keeps_the_deploy(self):
+        for path in (
+            "roles/web-app-foo/templates/tests/unit/app.conf.j2",
+            "roles/web-app-foo/files/tests/integration/hook.sh",
+            "roles/web-app-foo/tests/e2e/tests/unit/spec.js",
+        ):
+            with self.subTest(path=path):
+                _, outputs = self._run_script(files_json=f'[{{"filename":"{path}"}}]')
+                self.assertEqual(outputs["deploy"], "true")
 
     def test_a_role_change_beside_a_test_change_keeps_the_deploy(self):
         files_json = """\

@@ -97,6 +97,27 @@ class TestCspOnionMirror(unittest.TestCase):
         self.assertIn("http://*." + NODE, ancestors)
         self.assertIn("https://cdn." + PRIMARY, self._tokens(header, "connect-src"))
 
+    def test_issuer_page_over_https_admits_the_plaintext_onion_dashboard(self):
+        apps = copy.deepcopy(self.apps)
+        apps["web-app-keycloak"] = {"services": {"dashboard": {"enabled": True}}}
+        domains = {
+            **self.domains,
+            "web-app-dashboard": ["dashboard." + PRIMARY, "dashboard." + NODE],
+            "web-app-keycloak": ["auth." + PRIMARY, "auth." + NODE],
+        }
+        header = self.filter.build_csp_header(
+            apps,
+            "web-app-keycloak",
+            domains,
+            "https",
+            domain_primary=PRIMARY,
+            vhost_domain="auth." + PRIMARY,
+        )
+        ancestors = self._tokens(header, "frame-ancestors")
+        self.assertIn("dashboard." + PRIMARY, ancestors)
+        self.assertIn("http://dashboard." + NODE, ancestors)
+        self.assertNotIn("dashboard." + NODE, ancestors)
+
     def test_onion_vhost_keeps_the_issuer_source_on_its_one_url(self):
         apps = copy.deepcopy(self.apps)
         apps["app1"]["csp"]["whitelist"]["connect-src"] = ["auth." + PRIMARY]

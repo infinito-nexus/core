@@ -11,6 +11,7 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from cli.contributing.update.label import UPDATE
+from utils.tests.layout import is_static_test_path
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -55,6 +56,64 @@ def pull_request_refusals(pr: Mapping[str, Any], repo: str, base: str) -> list[s
     if UPDATE.name not in {label["name"] for label in pr["labels"]}:
         refusals.append(f"label {UPDATE.name} is missing")
     return refusals
+
+
+def push_refusals(
+    pushes: Iterable[Mapping[str, Any]], author: str, sha: str
+) -> list[str]:
+    """Why the head branch does not hold the work of *author* alone.
+
+    Args:
+        pushes: every recorded push to the head branch, each with
+            ``activity_type``, ``actor`` and ``after``.
+        author: the update bot that opened the pull request.
+        sha: the head commit the merge would take.
+
+    Returns:
+        one line per other account that pushed to the branch, one when the
+        record does not reach back to the creation of the branch, and one when
+        no recorded push put *sha* there.
+    """
+    recorded = list(pushes)
+    refusals = sorted(
+        {
+            f"{push['actor']} pushed to the branch of {author}"
+            for push in recorded
+            if push["actor"] != author
+        }
+    )
+    if "branch_creation" not in {push["activity_type"] for push in recorded}:
+        refusals.append("the creation of the branch is not recorded")
+    if sha not in {push["after"] for push in recorded}:
+        refusals.append(f"no recorded push put {sha} on the branch")
+    return refusals
+
+
+def ancestry_refusals(
+    commits: Iterable[Mapping[str, Any]], sha: str, base: str
+) -> list[str]:
+    """Why the merge commits of the head branch bring in more than *base*.
+
+    Args:
+        commits: every commit *sha* has and *base* lacks, each with ``sha``,
+            ``parents`` in order and ``total``, the number of such commits.
+        sha: the head commit the merge would take.
+        base: the branch the pull request must target.
+
+    Returns:
+        one line when the commits are not listed completely, otherwise one
+        line per parent after the first of a merge commit that *base* does
+        not hold.
+    """
+    listed = {commit["sha"]: commit for commit in commits}
+    if sha not in listed or len(listed) != listed[sha]["total"]:
+        return [f"the commits {sha} adds to {base} are not listed completely"]
+    return [
+        f"merge commit {commit['sha']} brings in {parent}, no commit of {base}"
+        for commit in listed.values()
+        for parent in commit["parents"][1:]
+        if parent in listed
+    ]
 
 
 def check_refusals(
@@ -105,9 +164,13 @@ def changed_roles(paths: Iterable[str]) -> set[str]:
         paths: repository-relative paths, old names of renamed files included.
 
     Returns:
-        ``<name>`` of every ``roles/<name>/...`` path.
+        ``<name>`` of every ``roles/<name>/...`` path a deploy reads.
     """
-    return {match["role"] for path in paths if (match := _ROLE_PATH.match(path))}
+    return {
+        match["role"]
+        for path in paths
+        if (match := _ROLE_PATH.match(path)) and not is_static_test_path(path)
+    }
 
 
 def deployed_roles(csv_texts: Iterable[str]) -> set[str]:

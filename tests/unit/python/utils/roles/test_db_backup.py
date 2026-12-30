@@ -1,3 +1,4 @@
+# covers: roles/**
 import unittest
 
 from utils.roles.db.backup import ha_instance_hosts, local_backup_instances

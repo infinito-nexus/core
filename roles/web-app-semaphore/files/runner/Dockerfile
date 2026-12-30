@@ -1,6 +1,10 @@
 ARG SEMAPHORE_BUILDER_IMAGE
 ARG SEMAPHORE_RUNNER_BASE_IMAGE
 
+FROM scratch AS sources
+
+ADD sources.tar /
+
 FROM ${SEMAPHORE_RUNNER_BASE_IMAGE} AS semaphore-source
 
 ARG SEMAPHORE_SOURCE_URL
@@ -8,8 +12,9 @@ ARG SEMAPHORE_SOURCE_SHA256
 
 ADD --checksum=sha256:${SEMAPHORE_SOURCE_SHA256} ${SEMAPHORE_SOURCE_URL} /tmp/semaphore-src.tar.gz
 # nocheck: upstream-patch  TODO(semaphoreui/semaphore#4494): files/runner/patch/ makes the runner honour HTTPS_PROXY and lets a one-off runner exit after its job; drop this stage and the semaphore build stage at the release that contains both and copy the binary from the server image again
-RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/runner/build.sh" \
-        semaphore /tmp/semaphore-src.tar.gz /usr/local/src/semaphore \
+RUN --mount=type=bind,from=sources,source=files/shell/runner,target=/tmp/sources/files/shell/runner \
+    --mount=type=bind,from=sources,source=files/runner/patch,target=/tmp/sources/files/runner/patch \
+    bash /tmp/sources/files/shell/runner/build.sh semaphore /tmp/semaphore-src.tar.gz /usr/local/src/semaphore \
     && rm /tmp/semaphore-src.tar.gz
 
 FROM ${SEMAPHORE_BUILDER_IMAGE} AS semaphore
@@ -37,16 +42,18 @@ ARG SEMAPHORE_OPENTOFU_SHA256
 ARG SEMAPHORE_OPENTOFU_PLATFORM
 
 ADD ${SEMAPHORE_OPENTOFU_URL} /tmp/opentofu.tar.gz
-RUN bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/opentofu/build.sh" \
-        install /tmp/opentofu.tar.gz "${SEMAPHORE_OPENTOFU_SHA256}" /usr/local/bin/tofu \
+RUN --mount=type=bind,from=sources,source=files/shell/opentofu,target=/tmp/sources/files/shell/opentofu \
+    --mount=type=bind,from=sources,source=files/opentofu,target=/tmp/sources/files/opentofu \
+    bash /tmp/sources/files/shell/opentofu/build.sh install /tmp/opentofu.tar.gz "${SEMAPHORE_OPENTOFU_SHA256}" /usr/local/bin/tofu \
     && rm /tmp/opentofu.tar.gz \
-    && bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/opentofu/build.sh" \
-        mirror "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/opentofu" "${SEMAPHORE_OPENTOFU_PLATFORM}"
+    && bash /tmp/sources/files/shell/opentofu/build.sh mirror /tmp/sources/files/opentofu "${SEMAPHORE_OPENTOFU_PLATFORM}"
 
 FROM opentofu AS opentofu-check
 
-RUN --network=none bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/opentofu/build.sh" \
-        validate "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/opentofu" \
+RUN --network=none \
+    --mount=type=bind,from=sources,source=files/shell/opentofu,target=/tmp/sources/files/shell/opentofu \
+    --mount=type=bind,from=sources,source=files/opentofu,target=/tmp/sources/files/opentofu \
+    bash /tmp/sources/files/shell/opentofu/build.sh validate /tmp/sources/files/opentofu \
         > /usr/local/share/opentofu/validated
 
 FROM ${SEMAPHORE_RUNNER_BASE_IMAGE}
@@ -67,6 +74,9 @@ COPY --from=semaphore /usr/local/bin/semaphore /usr/local/bin/semaphore
 COPY --from=opentofu /usr/local/bin/tofu /usr/local/bin/tofu
 COPY --from=opentofu /usr/local/share/opentofu/providers /usr/local/share/opentofu/providers
 COPY --from=opentofu-check /usr/local/share/opentofu/validated /usr/local/share/opentofu/validated
+
+RUN rm -rf "${INFINITO_SRC_DIR}/roles/web-app-semaphore"
+COPY --from=sources / ${INFINITO_SRC_DIR}/roles/web-app-semaphore/
 
 RUN --mount=type=bind,from=export-tools,target=/tmp/export-tools \
     bash "${INFINITO_SRC_DIR}/roles/web-app-semaphore/files/shell/opentofu/build.sh" runtime \

@@ -1,3 +1,4 @@
+# covers: roles/svc-db-postgres/vars/main.yml
 from __future__ import annotations
 
 import json

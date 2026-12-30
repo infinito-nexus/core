@@ -9,7 +9,7 @@ The filer page runs its own inline script (it defines `reportProgress` for the u
 SeaweedFS is the shared S3 object store. A role becomes a consumer by declaring a
 `seaweedfs` service in `meta/services.yml`, wiring its app config from
 `lookup('objstore', application_id, ...)` (bucket / access_key / secret_key / url /
-region), and shipping a gated `files/playwright/test-seaweedfs.js`. See
+region), and shipping a gated `tests/e2e/playwright/test-seaweedfs.js`. See
 `web-app-mastodon`, `web-app-pixelfed`, and `web-app-nextcloud` for the reference
 pattern. SeaweedFS S3 requires **path-style addressing** and the internal `http://`
 endpoint.

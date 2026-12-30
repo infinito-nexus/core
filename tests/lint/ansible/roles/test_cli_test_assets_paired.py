@@ -3,7 +3,7 @@
 ``test-e2e-cli`` needs both halves and reads them from fixed paths::
 
     roles/<role>/templates/test.env.j2   # discovery + env for the script
-    roles/<role>/files/test/test.sh      # the script itself
+    roles/<role>/tests/e2e/cli/test.sh      # the script itself
 
 ``discover_cli_roles`` enumerates roles by globbing ``templates/test.env.j2``
 alone, then ``run_one.yml`` asserts both assets exist and fails the play when
@@ -24,7 +24,7 @@ from utils.roles.mapping import ROLE_FILE_DEFAULTS_MAIN, ROLE_FILE_VARS_MAIN
 from . import PROJECT_ROOT
 
 _ENV_TEMPLATE = "templates/test.env.j2"
-_SCRIPT = "files/test/test.sh"
+_SCRIPT = "tests/e2e/cli/test.sh"
 _STRAY_SCRIPT = "files/test.sh"
 _HARNESS = "roles/test-e2e-cli/tasks/run_one.yml"
 _INCLUDE_VARS = "ansible.builtin.include_vars"

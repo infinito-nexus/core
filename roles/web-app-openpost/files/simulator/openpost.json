@@ -896,6 +896,117 @@
       }
     },
     {
+      "name": "mastodon-app",
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/apps"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "4244",
+          "name": "OpenPost",
+          "client_id": "simulator-mastodon",
+          "client_secret": "simulator-mastodon-secret"
+        }
+      }
+    },
+    {
+      "name": "mastodon-token",
+      "request": {
+        "method": "POST",
+        "urlPath": "/oauth/token"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "access_token": "simulator-mastodon-token",
+          "token_type": "Bearer",
+          "scope": "read write",
+          "created_at": 1700000000
+        }
+      }
+    },
+    {
+      "name": "mastodon-instance",
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/v2/instance"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "domain": "mastodon.invalid",
+          "title": "Mastodon Simulator",
+          "version": "4.6.2",
+          "configuration": {
+            "statuses": {
+              "max_characters": 500,
+              "max_media_attachments": 4
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "mastodon-credentials",
+      "request": {
+        "method": "GET",
+        "urlPath": "/api/v1/accounts/verify_credentials",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer simulator-mastodon-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "4244",
+          "username": "openpost_simulator",
+          "acct": "openpost_simulator",
+          "display_name": "OpenPost Simulator",
+          "avatar": "",
+          "avatar_static": ""
+        }
+      }
+    },
+    {
+      "name": "mastodon-status-created",
+      "request": {
+        "method": "POST",
+        "urlPath": "/api/v1/statuses",
+        "headers": {
+          "Authorization": {
+            "equalTo": "Bearer simulator-mastodon-token"
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "id": "110000000000000001",
+          "url": "https://mastodon.invalid/@openpost_simulator/110000000000000001",
+          "visibility": "public"
+        }
+      }
+    },
+    {
       "name": "unmatched",
       "priority": 10,
       "request": {

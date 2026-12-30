@@ -11,8 +11,8 @@ entry, and the pin then silently selects a round that does not enable the
 pairing at all. Nothing at deploy time notices, because the pin resolves fine
 and the inventory is written without complaint.
 
-This guard checks the index still means what it was written to mean, by
-comparing it against the variant ``#reciprocal`` would have found. A pin
+This guard checks the index still means what it was written to mean: the
+variant it names has to switch the pinning role back on. A pin
 written as ``#reciprocal`` or ``#without-<key>`` carries no index, so for
 those the guard only confirms the symbolic form resolves to exactly one
 variant; ``#without-<key>`` needs no reciprocity.

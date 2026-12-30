@@ -20,11 +20,11 @@ fi
 source "${SCRIPT_DIR}/diff/files.sh"
 
 if ! lint_diff_active javascript; then
-	npx --no-install eslint 'roles/**/files/**/*.js'
+	npx --no-install eslint 'roles/**/files/**/*.js' 'roles/*/tests/e2e/**/*.js'
 	exit
 fi
 
-mapfile -t js_files < <(lint_diff_files '^roles/[^/]+/files/.*\.js$')
+mapfile -t js_files < <(lint_diff_files '^roles/[^/]+/(files|tests/e2e)/.*\.js$')
 if [[ "${#js_files[@]}" -eq 0 ]]; then
 	echo "No changed JavaScript files."
 	exit 0

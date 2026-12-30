@@ -14,7 +14,7 @@ In this deployment Weblate is the memory behind the translation gateway. [`web-s
 - **Glossaries:** terms that must survive a translation; the gateway rejects a machine answer that drops one.
 - **Review workflow:** a translation becomes authoritative when a reviewer approves it.
 - **API access:** the deploy reads the API token Weblate issued for its administrator and persists it in the token store, where the gateway reads it.
-- **Role groups:** members of the `administrator` role group are superusers, members of `reviewer` join the built-in Reviewers team and members of `manager` the built-in Managers team; every other account loses the flag and both teams. [files/python/rbac_reconcile.py](./files/python/rbac_reconcile.py) runs as an RBAC hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer; the platform administrator, bots and the anonymous account are never changed, and an account the OIDC sign-in creates is converged on the next run.
+- **Role groups:** members of the `administrator` role group are superusers, members of `reviewer` join the built-in Reviewers team and members of `manager` the built-in Managers team; every other account loses the flag and both teams. An account counts as a member by the address its SSO sign-in brought, because its holder can change the username. [files/python/rbac_reconcile.py](./files/python/rbac_reconcile.py) runs as an RBAC hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer; the platform administrator, bots and the anonymous account are never changed, and an account the OIDC sign-in creates is converged on the next run.
 
 ## Login methods
 
@@ -29,7 +29,7 @@ In this deployment Weblate is the memory behind the translation gateway. [`web-s
 
 The container's entrypoint provisions the administrator as the Weblate user `admin`; `WEBLATE_ADMIN_NAME` is its display name only. The role reads that account's API token out of Weblate's own database after the deploy and writes it to `sys-token-store` under `administrator` / `web-app-weblate`. With SSO on, [`files/python/adopt_admin.py`](files/python/adopt_admin.py) binds that account to the administrator's Keycloak user id, the `sub` claim, because Weblate 2026.11 refuses to link a signed-out OIDC sign-in to an existing account by e-mail unless `REGISTRATION_REBIND` is on.
 
-Break-glass access while SSO is on: the administrator's API token (`Authorization: Token <token>` against `/api/`), which `files/playwright/playwright.spec.js` proves on every run, and `weblate` management commands (`createadmin`, `changepassword`) inside the container.
+Break-glass access while SSO is on: the administrator's API token (`Authorization: Token <token>` against `/api/`), which `tests/e2e/playwright/playwright.spec.js` proves on every run, and `weblate` management commands (`createadmin`, `changepassword`) inside the container.
 
 ## Networks
 

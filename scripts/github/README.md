@@ -14,6 +14,7 @@ This directory holds the shell helpers that GitHub Actions workflows under [`.gi
 | [i18n/](i18n/) | Catalog extraction and machine translation for the per-language runners of `🌐 Translate catalogs`. |
 | [release/](release/) | Release-time gates that decide whether a tagged commit may be released. |
 | [custom_roles/](custom_roles/pull.sh) | Roles from outside core: pulling them, in [verify/](custom_roles/verify/place.sh) the verify run a role repository calls, and in [submission/](custom_roles/submission/) for the official `i8-role-*` repositories the submission check, the core release dispatch and the core installs both need. |
+| [lifecycle/](lifecycle/) | The weekly `🌱 Propose lifecycle wave` wave: evidence collection, the per-role commits and the wave pull request. |
 | [sync/](sync/) | Mirroring the source repository's `main` into a fork on every push. |
 
 A new helper MUST live in the subfolder that matches its responsibility. New responsibilities MAY motivate a new subfolder, but MUST NOT flatten back into the top level.

@@ -1,0 +1,13 @@
+---
+- name: "🌱 MariaDB HA | Fill the empty instances from the stack host"
+  include_tasks: "{{ lookup('path_absolute', 'roles/svc-db-mariadb/tasks/utils/refill_on_stack_host.yml') }}"
+  when: IS_STACK_HOST | bool
+
+- name: "🛡️ MariaDB HA | Stop every host when the stack host was dropped"
+  ansible.builtin.assert:
+    that: STACK_HOST in ansible_play_hosts
+    fail_msg: >-
+      The connection to an instance host broke while an empty MariaDB instance was being filled.
+      Check that every host of 'svc-db-mariadb' answers and re-run.
+    quiet: true
+  when: STACK_HOST in ansible_play_hosts_all

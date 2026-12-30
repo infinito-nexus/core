@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/drifted_members.py utils/roles/swarm/drift.py
 import json
 import unittest
 

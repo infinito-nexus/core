@@ -34,6 +34,11 @@ if [[ "$(findmnt -no FSTYPE --target "${ROOT}")" != "btrfs" ]]; then
 	exit 0
 fi
 
+if mountpoint -q "${ROOT}"; then
+	report "${ROOT} is a mount of its own, so no subvolume can take its place"
+	exit 0
+fi
+
 command -v btrfs >/dev/null || {
 	report "the btrfs command is missing"
 	exit 0

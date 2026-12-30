@@ -97,11 +97,6 @@ opentalk:
   run_after:
     - web-app-keycloak
   lifecycle: beta
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v2.9.2"
-        until: 2026-12-31
 controller:
   name: opentalk-controller
   image: registry.opencode.de/opentalk/controller
@@ -122,11 +117,6 @@ controller:
       http: 8072
     internal:
       http: 11311
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v0.34.5"
-        until: 2026-12-31
 livekit:
   name: opentalk-livekit
   image: livekit/livekit-server
@@ -145,15 +135,6 @@ livekit:
       relay:
         start: 60000
         end: 60999
-# nocheck: playwright-service-flag — object store, no Playwright surface; the live S3 backend is the seaweedfs block below, web-app-minio is end of life and stays off
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
-  min_storage: 20GB
-  cpus: "0.5"
-  mem_reservation: 256m
-  mem_limit: 1g
-  pids_limit: 512
 # nocheck: playwright-service-flag — object store holds only recordings/whiteboard exports; no single-user UI write surface
 seaweedfs:
   bond: 1
@@ -192,11 +173,6 @@ recorder:
   mem_reservation: 512m
   mem_limit: 2g
   pids_limit: 1024
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v0.17.5"
-        until: 2026-12-31
 # nocheck: playwright-service-flag — verified by web-svc-design provider spec
 design:
   bond: 1
@@ -206,6 +182,11 @@ design:
     logo:
       width: 294
       height: 64
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: shared-provider a custom role pulled from its own repository registers the key; without it the key resolves to no role and nothing changes
 cosmos:
   flavor: colors

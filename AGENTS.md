@@ -71,8 +71,18 @@ Changes to the policy MUST edit [`.claude/settings.json`](.claude/settings.json)
 
 ## Pushing 🚢
 
-- You MUST NOT push, directly or through wrappers that push implicitly.
-- When commits are ready to ship, you MUST instruct the operator to run `git-sign-push` outside the sandbox. The CLI is provided by [git-maintainer-tools](https://github.com/kevinveenbirkenbach/git-maintainer-tools), declared as a dev dependency in [pyproject.toml](pyproject.toml); install it via `make install-python-dev`.
+- An agent MUST NOT push `main` or `master`, force a push, delete a remote branch or push a tag.
+- On the operator's machine you MUST ask the operator before every `git commit`, and you MUST NOT push at all, directly or through wrappers that push implicitly. When commits are ready to ship, you MUST instruct the operator to run `git-sign-push` outside the sandbox. The CLI is provided by [git-maintainer-tools](https://github.com/kevinveenbirkenbach/git-maintainer-tools), declared as a dev dependency in [pyproject.toml](pyproject.toml); install it via `make install-python-dev`.
+- In a cloud session the next section applies instead.
+
+## Cloud Sessions ☁️
+
+A session with `CLAUDE_CODE_REMOTE=true` runs in the cloud, where nobody answers a question. The rules of this file apply there too, with these differences:
+
+- **Branch and commits**: You MUST work on one branch of your own and MAY commit on it without asking and without a signature. Its name follows [branch.md](docs/contributing/artefact/git/branch.md) like every other branch: the prefix fits the files you change, for example `feature/web-app-matomo/ldap-integration`. The prefixes `update` and `dependabot` belong to the update bots, and the settings refuse a push to them. You MAY push that branch, and no other. Every push is the command `git push -u origin <branch>` on its own, without a pipe or quotes.
+- **Hand-over**: You SHOULD open one draft pull request for the branch. When your rights do not allow that, the pushed branch and the text of the pull request in your last message are the hand-over. You MUST NOT merge, approve, set or remove a label, mark the draft as ready, delete, release or publish anything. An agent on the operator's machine reads the draft, and the operator merges.
+- **Workflows**: You MUST NOT push a change below [`.github/workflows/`](.github/workflows/), because GitHub would run it with the secrets of the repository. Put such a change as a patch into your last message.
+- **Open questions**: Where a rule tells you to ask the operator, you MUST take the most careful option, continue, and write the question and your choice into the draft.
 
 ## Comments 💬⛔
 

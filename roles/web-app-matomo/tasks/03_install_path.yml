@@ -63,17 +63,17 @@
     matomo_health.rc == 0 and (matomo_health.stdout | trim) == 'healthy'
   delegate_to: "{{ MATOMO_HOST_NODE }}"
 
-- name: "🔐 Matomo install | Make config writable by web user (entrypoint re-owns it root)"
+- name: "🔐 Matomo install | Give the installation to the web user"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     container exec --user root {{ MATOMO_LOCAL_CID | quote }}
-    chown {{ MATOMO_RUNTIME_OWNER }} {{ MATOMO_CONFIG }}
+    chown -hR {{ MATOMO_RUNTIME_OWNER | quote }} {{ MATOMO_HTML_DIR | quote }}
   changed_when: true
   delegate_to: "{{ MATOMO_HOST_NODE }}"
 
 - name: "⏫ Matomo upgrade | Install the image's release into the data volume"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
-      container exec -i --user root {{ MATOMO_LOCAL_CID | quote }}
+      container exec -i --user {{ MATOMO_RUNTIME_OWNER | quote }} {{ MATOMO_LOCAL_CID | quote }}
       sh -s -- {{ MATOMO_RELEASE_DIR | quote }} {{ MATOMO_HTML_DIR | quote }} {{ MATOMO_RUNTIME_OWNER | quote }}
     stdin: "{{ lookup('file', 'shell/upgrade_code.sh') }}"
   register: matomo_code_upgrade
@@ -153,3 +153,15 @@
   register: matomo_two_factor_required
   changed_when: matomo_two_factor_required.stdout is search('\[CHANGED\]')
   delegate_to: "{{ MATOMO_HOST_NODE }}"
+
+- name: "🧹 Clear the caches of every replica after a code or plugin change"
+  include_tasks: utils/clear_replica_caches.yml
+  when:
+    - IS_SWARM_MODE
+    - >-
+      matomo_code_upgrade is changed
+      or matomo_core_update is changed
+      or matomo_design_sync is changed
+      or matomo_oidc_plugin_sync is changed
+      or matomo_rbac_login_sync is changed
+      or matomo_two_factor_plugin is changed

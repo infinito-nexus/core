@@ -15,6 +15,12 @@
 
 - include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/prepare.yml') }}"
 
+- name: "🌱 MariaDB HA | Refill empty instances before the stack changes"
+  include_tasks: utils/refill.yml
+  when:
+    - MARIADB_HA | bool
+    - not (DB_HA_MIGRATING[application_id] | bool)
+
 - name: "📄 Render the HAProxy write endpoint config"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/endpoint.yml') }}"
   vars:
@@ -100,7 +106,7 @@
       include_tasks: 02_reset_root_password.yml
       when:
         - mariadb_login_desired.rc != 0
-        - "'No such container' not in (mariadb_login_desired.stderr | default(''))"
+        - "'Access denied' in (mariadb_login_desired.stderr | default(''))"
 
   when: MARIADB_ALLOW_RESET_WITHOUT_PREVIOUS | bool and not (MARIADB_HA | bool)
 

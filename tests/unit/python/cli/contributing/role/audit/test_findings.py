@@ -18,9 +18,9 @@ from cli.contributing.role.audit.findings import (
 )
 from cli.contributing.role.repository import render as repository
 from cli.contributing.role.repository.manifest import TYPES
+from cli.contributing.role.repository.pin import PIN_FILE
 from cli.contributing.role.repository.render import (
     LICENSE_FILE,
-    PIN_FILE,
     ROLES_DIR,
     repository_name,
 )

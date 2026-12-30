@@ -17,7 +17,8 @@
 {% if db_instance %}
     environment: # nocheck: compose-environment-from-env-file  values vary per HA instance of the db_instance loop
       OPENLDAP_HA: "true"
-      OPENLDAP_HA_SEED: "{{ db_instance.legacy | bool | lower }}"
+      LDAP_PORT: "{{ OPENLDAP_CONTAINER_PORT }}"
+      OPENLDAP_HA_SEED: "{{ (db_instance.service == lookup('db_instances', founder=true).service) | lower }}"
       ELECTOR_HOST_ID: "{{ db_instance.host_id }}"
       ELECTOR_PEERS: "{{ OPENLDAP_HA_HOST_IDS | join(',') }}"
       ELECTOR_PEER_TEMPLATE: "{{ OPENLDAP_HA_PEER_TEMPLATE }}"

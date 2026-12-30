@@ -60,6 +60,10 @@ swarm_stack_fatal_grace: 180
 db_instance:
 # Param: DB_HA_MIGRATING - application_id -> true while a standalone engine migrates to its HA form; filled by sys-svc-compose tasks/utils/db/ha/prepare.yml
 DB_HA_MIGRATING: {}
+# Param: DB_HA_ROLL_LEAD - application_id -> HA instance the next roll has to move before every other one; filled by svc-db-postgres tasks/utils/dcs/rebuilt.yml, emptied by the roll
+DB_HA_ROLL_LEAD: {}
+# Param: DB_HA_VOLUMES_WITH_DATA - inventory host -> its database volumes that hold data; filled by sys-svc-compose tasks/utils/db/ha/volumes.yml, a host that did not answer is missing
+DB_HA_VOLUMES_WITH_DATA: {}
 
 SWARM_NODE_LABEL_STACK_HOST: infinito.stack_host
 SWARM_NODE_LABEL_HOST_ID: infinito.host_id

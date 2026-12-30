@@ -6,9 +6,9 @@ while a changed docstring or interpreter still counts. YAML and JSON compare
 the loaded data with mapping order kept and every scalar tagged with its
 type: a template that iterates a mapping renders its keys in file order, and
 ``1``, ``1.0`` and ``true`` load equal in Python but render differently. YAML
-and JSON under a role's ``files/`` or ``templates/`` ship to a program whose
-parser may read ``on``, ``1.10`` or a duplicate key otherwise, so only an
-identical text is format-only there. The same holds for a text carrying a
+and JSON under a role's ``files/``, ``templates/`` or ``tests/e2e/`` ship to a
+program whose parser may read ``on``, ``1.10`` or a duplicate key otherwise, so
+only an identical text is format-only there. The same holds for a text carrying a
 comment a deploy or a deployed program reads (:data:`READ_COMMENTS`): dropping
 comments would hide an edit of it. Those comments are a Python coding cookie
 and the ``WANT_JSON`` marker Ansible reads in a module, the
@@ -46,7 +46,7 @@ PYTHON = (".py",)
 YAML = (".yml", ".yaml")
 JSON = (".json",)
 SUFFIXES = PYTHON + YAML + JSON
-SHIPPED = re.compile(r"^roles/[^/]+/(?:files|templates)/")
+SHIPPED = re.compile(r"^roles/[^/]+/(?:files|templates|tests/e2e)/")
 DEPLOY_READ_RULES = (
     "inventory-open-subtree",
     "inventory-variable",

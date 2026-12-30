@@ -7,7 +7,7 @@
     command:
       - "-config.file={{ LOKI_CONFIG_DOCKER }}"
       - "-config.expand-env=true"
-    {# nocheck: swarm-loopback-port overlay  Grafana (GRAFANA_LOKI_URL) and the role test (files/test/test.sh, from a container on the loki network) query Loki by service name and internal port, and shippers push through the gateway vhost #}
+    {# nocheck: swarm-loopback-port overlay  Grafana (GRAFANA_LOKI_URL) and the role test (tests/e2e/cli/test.sh, from a container on the loki network) query Loki by service name and internal port, and shippers push through the gateway vhost #}
     {{ lookup('container_ports', ['loki', 'loki', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}

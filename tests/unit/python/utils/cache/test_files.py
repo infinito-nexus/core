@@ -193,6 +193,12 @@ class TestIterProjectFiles(_ProjectRootFixture, unittest.TestCase):
         self.assertEqual(len(without_tests), 1)
         self.assertTrue(without_tests[0].endswith("cli/build/docs/readme/overview.py"))
 
+    def test_exclude_tests_still_reads_the_end_to_end_tests_of_a_role(self) -> None:
+        shipped = _touch(self.root / "roles/web-app-foo/tests/e2e/cli/a.sh")
+        _touch(self.root / "roles/web-app-foo/tests/unit/shell/a.sh")
+        kept = iter_project_files(extensions=(".sh",), exclude_tests=True)
+        self.assertEqual(list(kept), [str(shipped)])
+
     def test_exclude_dirs_path_segment_match(self) -> None:
         kept = list(iter_project_files(exclude_dirs=("docs",)))
         self.assertFalse(any(p.endswith("readme.md") for p in kept))

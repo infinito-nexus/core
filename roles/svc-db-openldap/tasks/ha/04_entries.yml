@@ -1,0 +1,97 @@
+---
+- name: "🔎 List LDAP users that exist before this run"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  OPENLDAP_PRIMARY_CID is the elected writer resolved at runtime
+    container exec {{ OPENLDAP_PRIMARY_CID }}
+    ldapsearch -Q -LLL -o ldif-wrap=no -Y EXTERNAL -H ldapi:///
+    -s one -b {{ LDAP.DN.OU.USERS | quote }} dn
+  register: openldap_ha_users_before
+  changed_when: false
+  failed_when: openldap_ha_users_before.rc not in [0, 32]
+  delegate_to: "{{ OPENLDAP_PRIMARY_NODE }}"
+
+- name: "🧾 Remember which users this run creates"
+  ansible.builtin.set_fact:
+    openldap_ha_created_dns: >-
+      {{ OPENLDAP_USERS.values()
+         | map('ldap_user_dn', LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS)
+         | reject('in', openldap_ha_users_before.stdout_lines | map('regex_replace', '^dn: ', '') | list)
+         | list }}
+
+- name: "📥 Import base tree, users and groups into the writer"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  OPENLDAP_PRIMARY_CID is the elected writer resolved at runtime
+    container exec -i {{ OPENLDAP_PRIMARY_CID }}
+    ldapadd -c -Q -Y EXTERNAL -H ldapi:///
+  args:
+    stdin: "{{ lookup('template', 'ldif/ha/data.ldif.j2') }}"
+  register: openldap_ha_data
+  changed_when: >-
+    (openldap_ha_data.stdout | regex_findall('adding new entry') | length)
+    > (openldap_ha_data.stderr | openldap_batch_result_codes | select('equalto', 68) | list | length)
+  failed_when: >-
+    openldap_ha_data.rc not in [0, 68]
+    or (openldap_ha_data.stderr | openldap_batch_result_codes | reject('equalto', 68) | list | length > 0)
+  delegate_to: "{{ OPENLDAP_PRIMARY_NODE }}"
+  when: OPENLDAP_PROVISION_USERS | bool or OPENLDAP_PROVISION_GROUPS | bool
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "👥 Complete the user entries this run created"
+  when: OPENLDAP_PROVISION_USERS | bool
+  block:
+    - name: "👥 Put every user entry this run created into the role groups that existed before"
+      ansible.builtin.shell: >- # nocheck: container-exec-resolver  OPENLDAP_PRIMARY_CID is the elected writer resolved at runtime
+        container exec -i {{ OPENLDAP_PRIMARY_CID }}
+        ldapmodify -c -Q -Y EXTERNAL -H ldapi:///
+      args:
+        stdin: "{{ lookup('template', 'ldif/ha/members.ldif.j2') }}"
+      register: openldap_ha_members
+      changed_when: >-
+        (openldap_ha_members.stdout | regex_findall('modifying entry') | length)
+        > (openldap_ha_members.stderr | openldap_batch_result_codes | length)
+      failed_when: >-
+        openldap_ha_members.rc not in [0, 20]
+        or (openldap_ha_members.stderr | openldap_batch_result_codes | reject('equalto', 20) | list | length > 0)
+      delegate_to: "{{ OPENLDAP_PRIMARY_NODE | default(STACK_HOST) }}"
+      when:
+        - OPENLDAP_PROVISION_GROUPS | bool
+        - openldap_ha_created_dns | length > 0
+
+    - name: "🔧 Set LDAP user passwords (per-user update policy)"
+      ansible.builtin.shell: >- # nocheck: container-exec-resolver  OPENLDAP_PRIMARY_CID is the elected writer resolved at runtime
+        container exec -i {{ OPENLDAP_PRIMARY_CID }}
+        ldappasswd -Q -Y EXTERNAL -H ldapi:/// -T /dev/stdin
+        {{ item.dn | quote }}
+      args:
+        stdin: "{{ item.passwd }}"
+        stdin_add_newline: false
+      changed_when: true
+      delegate_to: "{{ OPENLDAP_PRIMARY_NODE | default(STACK_HOST) }}"
+      loop: >-
+        {{ OPENLDAP_USERS | openldap_user_passwords(LDAP.USER.ATTRIBUTES.ID, LDAP.DN.OU.USERS,
+                                                    openldap_ha_created_dns) }}
+      loop_control:
+        label: "{{ item.dn }}"
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔎 List LDAP users that hold a mail address"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  OPENLDAP_PRIMARY_CID is the elected writer resolved at runtime
+    container exec {{ OPENLDAP_PRIMARY_CID }}
+    ldapsearch -Q -LLL -o ldif-wrap=no -Y EXTERNAL -H ldapi:///
+    -s one -b {{ LDAP.DN.OU.USERS | quote }} '(mail=*)' dn
+  register: openldap_ha_mail_holders
+  changed_when: false
+  failed_when: openldap_ha_mail_holders.rc not in [0, 32]
+  delegate_to: "{{ OPENLDAP_PRIMARY_NODE }}"
+
+- name: "➕ Seed missing mail addresses and keep objectClass values of LDAP users current"
+  ansible.builtin.shell: >- # nocheck: container-exec-resolver  OPENLDAP_PRIMARY_CID is the elected writer resolved at runtime
+    container exec -i {{ OPENLDAP_PRIMARY_CID }}
+    ldapmodify -c -Q -Y EXTERNAL -H ldapi:///
+  args:
+    stdin: "{{ lookup('template', 'ldif/ha/update.ldif.j2') }}"
+  register: openldap_ha_update
+  changed_when: false
+  failed_when: >-
+    openldap_ha_update.rc not in [0, 20]
+    or (openldap_ha_update.stderr | openldap_batch_result_codes | reject('equalto', 20) | list | length > 0)
+  delegate_to: "{{ OPENLDAP_PRIMARY_NODE }}"
+  when: OPENLDAP_PROVISION_UPDATE | bool or OPENLDAP_PROVISION_USERS | bool

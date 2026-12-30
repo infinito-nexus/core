@@ -13,6 +13,11 @@ ssl_session_timeout 1d;
 ssl_session_cache shared:SSL:50m;
 ssl_session_tickets on;
 
+set $tls_sni_host "$ssl_server_name $host";
+if ($tls_sni_host !~* "^(\S+?)\.? \1$") {
+    return 421;
+}
+
 add_header Strict-Transport-Security "{{ (lookup('applications') | security_headers(application_id, WEBSERVER_SECURITY_HEADERS)).hsts }}" always;
 
 {% include 'roles/sys-front-tls/templates/ssl_credentials.j2' %}

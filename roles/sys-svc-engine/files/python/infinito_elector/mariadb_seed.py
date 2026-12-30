@@ -1,9 +1,26 @@
-"""Runtime re-seed of a diverged MariaDB instance from a healthy peer."""
+"""Seed an empty or diverged MariaDB instance from a healthy peer.
+
+Args:
+    request: ask the peers for a seed and print the donor; without one, tell
+        etcd that this instance is empty.
+    request diverged: the same for an instance that still keeps its old copy,
+        so it never says that it is empty.
+    request founder [REVISION]: the same for the one instance that may create
+        a new database. Exit code 5 allows it. While a peer is silent, the
+        etcd revision of the question is printed for the next round.
+    withdraw: take the word "empty" back; exit code 1 while it may still stand.
+    attach DONOR: replicate the restored copy from its donor.
+
+Returns:
+    A request without a donor ends with exit code 75: ask again. Every other
+    code but 0 and 5 is an error that asking again does not repair.
+"""
 
 from __future__ import annotations
 
 import hashlib
 import hmac
+import http.client
 import json
 import shutil
 import subprocess
@@ -15,15 +32,22 @@ import urllib.request
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from .lock import LockError
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
+    from .lock import EtcdLeaseLock
     from .mariadb import MariaDBRole
 
 BACKUP_DIR = "/tmp/infinito-reseed"  # noqa: S108 - mariadb-backup's scratch dir inside the container
 BINLOG_INFO = "/var/lib/mysql/mariadb_backup_binlog_info"
 TOKEN_WINDOW_SECONDS = 60
 REQUEST_TIMEOUT_SECONDS = 5
+EMPTY_NOTE_SECONDS = 120
+EVERY_PEER_EMPTY_EXIT_CODE = 5
+ASK_AGAIN_EXIT_CODE = 75
+USAGE_EXIT_CODE = 64
 
 
 def token(secret: bytes, host: str, donor: str, stamp: int) -> str:
@@ -195,7 +219,7 @@ def _post(url: str, body: bytes) -> int:
             return response.status
     except urllib.error.HTTPError as error:
         return error.code
-    except OSError:
+    except (OSError, http.client.HTTPException):
         return 0
 
 
@@ -237,6 +261,93 @@ def request_seed(
     return None
 
 
+def silent_peers(
+    peers: Sequence[str],
+    note: Callable[[str], EtcdLeaseLock],
+    asked_at: int | None,
+) -> tuple[int, list[str]]:
+    """Name the peers that gave no word "empty" since the founder's question.
+
+    Args:
+        peers: every other instance's host id.
+        note: maps a host id to its "I am empty" key.
+        asked_at: etcd revision of the question; ``None`` asks now.
+
+    Returns:
+        The revision of the question and the silent peers. A word older than
+        the question is silence, for its peer may have got data since. A
+        store behind the given revision was rebuilt, so the question is new.
+    """
+    words = {peer: note(peer).revisions() for peer in peers}
+    now = min((store for store, _ in words.values()), default=0)
+    asked = now if asked_at is None else min(asked_at, now)
+    return asked, [peer for peer, (_, given_at) in words.items() if given_at <= asked]
+
+
+def without_donor(
+    *,
+    host_id: str,
+    peers: Sequence[str],
+    note: Callable[[str], EtcdLeaseLock],
+    founder: bool,
+    asked_at: int | None = None,
+) -> int:
+    """Settle a round in which no peer donated, and return the exit code.
+
+    The word "empty" goes through etcd, not through the peers' HTTP port:
+    Swarm resolves a service only to healthy tasks, and on a first install no
+    instance is healthy yet, so all of them would wait for each other.
+
+    Args:
+        host_id: this instance's host id.
+        peers: every instance's host id.
+        note: maps a host id to its "I am empty" key.
+        founder: whether this instance may create a new database.
+        asked_at: etcd revision of the founder's question; ``None`` asks now.
+
+    Returns:
+        ``EVERY_PEER_EMPTY_EXIT_CODE`` when the founder may create a new
+        database, else ``ASK_AGAIN_EXIT_CODE``. A founder that waits prints the
+        revision of its question for the next round.
+    """
+    try:
+        if not founder:
+            note(host_id).publish()
+            return ASK_AGAIN_EXIT_CODE
+        asked, silent = silent_peers(
+            [peer for peer in peers if peer != host_id], note, asked_at
+        )
+    except LockError as error:
+        sys.stderr.write(f"infinito-ha: waiting for etcd: {error}\n")
+        return ASK_AGAIN_EXIT_CODE
+    if not silent:
+        return EVERY_PEER_EMPTY_EXIT_CODE
+    sys.stdout.write(f"{asked}\n")
+    sys.stderr.write(
+        f"infinito-ha: waiting for {', '.join(silent)}:"
+        " no copy and no word that it is empty\n"
+    )
+    return ASK_AGAIN_EXIT_CODE
+
+
+def withdraw_note(note: Callable[[str], EtcdLeaseLock], host_id: str) -> int:
+    """Take the word "empty" back, and return the exit code: 1 while it may still stand.
+
+    Args:
+        note: maps a host id to its "I am empty" key.
+        host_id: this instance's host id.
+    """
+    try:
+        note(host_id).withdraw()
+    except LockError as error:
+        sys.stderr.write(
+            f"infinito-ha: an older note 'empty' may stand for"
+            f" {EMPTY_NOTE_SECONDS} seconds: {error}\n"
+        )
+        return 1
+    return 0
+
+
 def seed_position(binlog_info: str = BINLOG_INFO) -> str:
     """The GTID position the restored copy ends at, from ``mariadb-backup``'s binlog info.
 
@@ -248,29 +359,50 @@ def seed_position(binlog_info: str = BINLOG_INFO) -> str:
 
 
 def main(argv: Sequence[str]) -> int:
-    from .config import build_role, parse_args
+    from .config import build_lock, build_role, parse_args
 
     args = parse_args([])
     role = build_role(args)
-    if len(argv) == 1 and argv[0] == "request":
-        donor = request_seed(
-            host_id=args.host_id,
-            peers=role.peers,
-            address=lambda host: args.peer_template.format(
-                engine=args.engine, host=host
-            ),
-            port=args.port,
-            secret=Path(args.replication_password_file).read_bytes().strip(),
-        )
-        if donor is None:
-            return 1
-        sys.stdout.write(f"{donor}\n")
-        return 0
-    if len(argv) == 2 and argv[0] == "attach":
-        role.attach_seed(argv[1], seed_position())
-        return 0
+
+    def note(host: str) -> EtcdLeaseLock:
+        prefix = args.key.rsplit("/", 1)[0]
+        return build_lock(args, f"{prefix}/empty/{host}", host, EMPTY_NOTE_SECONDS)
+
+    words = list(argv)[1:]
+    match list(argv):
+        case (
+            ["request"]
+            | ["request", "diverged" | "founder"]
+            | ["request", "founder", _]
+        ):
+            donor = request_seed(
+                host_id=args.host_id,
+                peers=role.peers,
+                address=lambda host: args.peer_template.format(
+                    engine=args.engine, host=host
+                ),
+                port=args.port,
+                secret=Path(args.replication_password_file).read_bytes().strip(),
+            )
+            if donor is not None:
+                sys.stdout.write(f"{donor}\n")
+                return 0
+            if words == ["diverged"]:
+                return ASK_AGAIN_EXIT_CODE
+            return without_donor(
+                host_id=args.host_id,
+                peers=role.peers,
+                note=note,
+                founder=words[:1] == ["founder"],
+                asked_at=int(words[1]) if len(words) == 2 else None,
+            )
+        case ["withdraw"]:
+            return withdraw_note(note, args.host_id)
+        case ["attach", donor]:
+            role.attach_seed(donor, seed_position())
+            return 0
     sys.stderr.write(__doc__ or "")
-    return 64
+    return USAGE_EXIT_CODE
 
 
 if __name__ == "__main__":

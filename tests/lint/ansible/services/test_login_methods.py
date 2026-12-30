@@ -69,11 +69,6 @@ NATIVE_BESIDE_SSO = {
 }
 UNSWITCHED = {
     (
-        "web-app-minio",
-        "native",
-    ): "the Console form of the root account has no MinIO switch, also serves "
-    "LDAP accounts and is the break-glass path",
-    (
         "web-app-litellm",
         "native",
     ): "LiteLLM has no switch that removes the UI_USERNAME and UI_PASSWORD form, "
@@ -362,7 +357,7 @@ def role_artefacts() -> dict[str, dict[str, str]]:
     """The text of every switch artefact, by role and path below the role."""
     prefix = f"{ROLES_DIR}{os.sep}"
     index: dict[str, dict[str, str]] = {}
-    for path in iter_project_files():
+    for path in iter_project_files(exclude_tests=True):
         if not path.startswith(prefix):
             continue
         role, _, relative = path[len(prefix) :].partition(os.sep)

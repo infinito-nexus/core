@@ -7,6 +7,7 @@ their own.
     {{ lookup('container_deploy') | indent(4) }}                # topology default
     {{ lookup('container_deploy', replicas=1) | indent(4) }}    # single-writer sidecar
     {{ lookup('container_deploy', replicas=n) | indent(4) }}    # explicit; '' = default
+    {{ lookup('container_deploy', node=id) | indent(4) }}       # node-local data, in place of the role placement; '' = none
 
 Callers that also need ``update_config``, ``restart_policy`` or ``resources``
 append them under the same key.
@@ -73,7 +74,10 @@ class LookupModule(LookupBase):
         if mode == KUBERNETES:
             return ["\n".join(lines)]
         placement = get_role_placement(str(application_id))
-        if placement:
+        constraints = []
+        if kwargs.get("node"):
+            constraints = [f"node.id == {kwargs['node']}"]
+        elif placement:
             label = vars_.get("SWARM_NODE_LABEL_STACK_HOST", "")
             if templar is not None and label:
                 label = templar.template(label)
@@ -82,6 +86,7 @@ class LookupModule(LookupBase):
                 (vars_.get("groups") or {}).get("svc-swarm-manager") or [],
                 label,
             )
+        if constraints:
             lines += ["  placement:", "    constraints:"]
             lines += [f"      - {constraint}" for constraint in constraints]
         return ["\n".join(lines)]

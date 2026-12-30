@@ -42,7 +42,7 @@ The `Bash(*)` allow grants broad access to the `docker` CLI (alongside every oth
 
 Every rule in `permissions.ask` assumes the operator reads the prompt and confirms the action matches intent. Rules in `ask` are NOT a hard barrier. They are a speed-bump that converts automatic execution into a deliberate decision.
 
-**Protected by this:** `git commit*`, `docker run*`, `docker build*`, `docker push*`, `docker login*`, every mutating `gh` verb, and every non-GET `gh api` call. Each would be destructive or externally visible if executed without review.
+**Protected by this:** `docker run*`, `docker build*`, `docker push*`, `docker login*`, every mutating `gh` verb, and a `gh api` call with a method or body flag after the path. Each would be destructive or externally visible if executed without review.
 
 **If violated:** Blind-approving `ask` prompts defeats the policy layer entirely. Operators MUST treat every `ask` prompt as a code-review checkpoint.
 
@@ -86,11 +86,19 @@ The sandbox's `denyRead` list (`~/.aws`, `~/.config/gcloud`, `~/.docker/config.j
 
 ## Assumption 10: `~/.ssh` stays readable except for the default private keys 🔑
 
-`git fetch` and `git ls-remote` over SSH need `ssh(1)` to read `~/.ssh/known_hosts` and `~/.ssh/config`. With the whole directory in `denyRead`, `ssh` fails with `Host key verification failed`. `denyRead` therefore lists only the default private key files, and `ssh` authenticates through the agent socket named in `SSH_AUTH_SOCK`, which `allowAllUnixSockets: true` keeps reachable. `Bash(git push*)` is in `deny`, so pushes stay with the operator.
+`git fetch` and `git ls-remote` over SSH need `ssh(1)` to read `~/.ssh/known_hosts` and `~/.ssh/config`. With the whole directory in `denyRead`, `ssh` fails with `Host key verification failed`. `denyRead` therefore lists only the default private key files, and `ssh` authenticates through the agent socket named in `SSH_AUTH_SOCK`, which `allowAllUnixSockets: true` keeps reachable. [AGENTS.md](../../../../../AGENTS.md) forbids every push from a local session, so pushes stay with the operator; Assumption 11 names what enforces it.
 
 **Cost:** The agent can authenticate with every key loaded into the SSH agent, although it cannot read the key itself. A private key stored under a non-default file name stays readable.
 
 **If violated:** Without a running SSH agent, SSH fetches inside the sandbox fail with `Permission denied (publickey)`; load the key into an agent or fetch over HTTPS. A contributor whose key uses a non-default file name MUST add that path to `denyRead` in `.claude/settings.local.json`.
+
+## Assumption 11: GitHub protects `main`, not the push rules 🚢
+
+A cloud session commits on a branch of its own and hands it over with a push. Nobody answers a prompt there, and a rule cannot carry an exception for one kind of session. [`.claude/settings.json`](../../../../../.claude/settings.json) therefore has no `ask` rule on `git commit` and denies only pushes that name `main`, `master` or a version tag such as `v1.2.3`, force, delete a branch, name no branch, write to a branch of an update bot, quote an argument, spell out a ref or go through a wrapper such as `pkgmgr push`. The branch protection of `main` on GitHub is what refuses every other way to the default branch. It does so only for an account that is not on its [bypass list](../../github/branch/security.md#bypass-).
+
+**Cost:** The patterns read the text of a command. They let a commit without a question and a push of any other branch from a local session pass, they cannot tell a tag without the leading `v` from a branch in `git push origin <name>`, and they do not see that a pushed branch changes a workflow, which GitHub runs with the secrets of the repository. For all of these the rules in [AGENTS.md](../../../../../AGENTS.md) are what binds the agent. An operator who wants the locks on their own machine adds `Bash(git push*)` to `permissions.deny` and `Bash(git commit*)` to `permissions.ask` in `~/.claude/settings.json`.
+
+**If violated:** In a repository without branch protection, or with the login of an admin who may bypass it, an agent with push credentials can change the default branch. A fork MUST protect its default branch before it lets cloud sessions push.
 
 ## Updating Assumptions 🧹
 

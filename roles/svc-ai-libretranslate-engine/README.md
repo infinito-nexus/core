@@ -88,7 +88,7 @@ Argos data directory, where argostranslate points MiniSBD instead of its own
 
 The CI variants keep `model_store: false` for `build` and `task`, so those
 paths stay deployed; `lazy` with the store off is covered only by the unit
-render of `tests/unit/python/roles/svc-ai-libretranslate-engine/test_store_gate.py`,
+render of `roles/svc-ai-libretranslate-engine/tests/unit/python/test_store_gate.py`,
 since the lazy variant now runs the store. The same file proves that the
 lazy path serves every selection the pins do not cover.
 

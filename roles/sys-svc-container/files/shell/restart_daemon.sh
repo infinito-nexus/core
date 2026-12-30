@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# nocheck: mirrored-unit-test - restarts the container daemon of the host; every deploy that changes the daemon configuration runs it
 # Param: SWARM_NODE     - "true" in swarm mode; a node that was active in the swarm before the restart is waited for
 # Param: SETTLE_TIMEOUT - seconds the node may take to rejoin the swarm and bring its containers past health "starting"
 set -euo pipefail

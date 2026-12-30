@@ -24,6 +24,7 @@ from cli.meta.ci.iterate.surface import (
     WORKFLOW,
     WORKFLOWS,
 )
+from utils.tests.layout import below_tests
 
 if TYPE_CHECKING:
     from cli.meta.ci.iterate.catalog import Catalog
@@ -63,7 +64,6 @@ UNCHECKED_CUT = (
     "no test, make target, role or deploy names these paths; "
     "nothing in the plan exercises them"
 )
-EXTERNAL = "tests/external/"
 EXTERNAL_CUT = (
     "tests/external reaches live third-party systems and is opt-in; "
     "make test-external runs it"
@@ -85,23 +85,6 @@ def baseline_widens(paths: list[str]) -> bool:
         and not p.startswith("tests/")
         for p in paths
     )
-
-
-def seeded_role(path: str, roles: frozenset[str]) -> str:
-    """Return the role a test path seeds in ``affected_roles.sh``, else empty.
-
-    A path under ``tests/`` seeds the role named by the segment after its
-    first ``/roles/``, when that role exists.
-
-    Args:
-        path: repository-relative POSIX path.
-        roles: every role of the checkout.
-    """
-    if not path.startswith("tests/"):
-        return ""
-    _, marker, rest = path.partition("/roles/")
-    role, slash, _ = rest.partition("/")
-    return role if marker and slash and role in roles else ""
 
 
 def token_roles(tokens: list[str]) -> set[str]:
@@ -130,10 +113,7 @@ def accounted(result: dict) -> set[str]:
 def _baseline(paths: list[str], catalog: Catalog) -> tuple[set[str], str]:
     if baseline_widens(paths):
         return set(catalog.roles), "affected_roles.sh widens this diff to __ALL__"
-    known = frozenset(catalog.roles)
-    seeds = {p.split("/", 2)[1] for p in paths if p.startswith("roles/")} | {
-        role for p in paths if (role := seeded_role(p, known))
-    }
+    seeds = {p.split("/", 2)[1] for p in paths if p.startswith("roles/")}
     if not seeds:
         return set(
             catalog.roles
@@ -227,9 +207,9 @@ def lint_key(path: str) -> str:
     return next((s for s in LINTERS if s.startswith(".") and name.endswith(s)), "")
 
 
-def _is_python_test(path: str) -> bool:
-    parts = path.split("/")
-    return len(parts) < 3 or parts[2] not in NON_PYTHON_TESTS
+def _unit_language(path: str) -> str:
+    below = below_tests(path)
+    return below[1] if below[:1] == ["unit"] and len(below) > 1 else ""
 
 
 def unit_tier(changes: list[Change], seeds: list[str], catalog: Catalog) -> dict:
@@ -249,14 +229,17 @@ def unit_tier(changes: list[Change], seeds: list[str], catalog: Catalog) -> dict
     }
     present = {t if catalog.exists(t) else t.rpartition("/")[0] for t in wanted}
     tests = sorted(t for t in present if t and catalog.exists(t))
-    external = [t for t in tests if t.startswith(EXTERNAL)]
-    python = [t for t in tests if _is_python_test(t) and t not in external]
+    external = [t for t in tests if below_tests(t)[:1] == ["external"]]
+    languages = {t: _unit_language(t) for t in tests if t not in external}
+    python = [
+        t for t, language in languages.items() if language not in NON_PYTHON_TESTS
+    ]
     python = [t for t in python if not any(t.startswith(f"{d}/") for d in python)]
     lines = [PYTEST + " ".join(python)] if python else []
     lines += [
         f"make test-unit-{language}"
         for language in NON_PYTHON_TESTS
-        if any(t.startswith(f"tests/unit/{language}/") for t in tests)
+        if language in languages.values()
     ]
     lint: dict[str, list[str]] = {}
     for change in changes:

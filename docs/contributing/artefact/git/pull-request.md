@@ -78,10 +78,10 @@ A push to a fork branch runs the pipeline only when the fork sets the repository
 
 ## Drafts 📝
 
-You SHOULD open a Pull Request as a **draft** while your change is still in progress. CI will not run and no reviewer time is spent until you mark it ready.
+You SHOULD open a Pull Request as a **draft** while your change is still in progress. Every push to a draft runs the fast tests only (security scan, lint, tests and install test), and no reviewer time is spent until you mark it ready.
 
-- You MUST mark the PR **ready for review** before requesting a review. CI starts automatically at that point.
-- If you continue working on the PR after marking it ready, you MUST convert it back to a **draft** before pushing new commits. Otherwise CI triggers on every push to the main repository.
+- You MUST mark the PR **ready for review** before requesting a review. The images and deploys start automatically at that point, and fast tests that are green on the same commit do not run again; see [pipeline.md](pipeline.md#draft-pull-requests-).
+- If you continue working on the PR after marking it ready, you MUST convert it back to a **draft** before pushing new commits. Otherwise every push starts the full pipeline.
 - You MAY convert it back to a **draft** at any time. Any running CI jobs will be cancelled immediately.
 
 ## Checklist ✅

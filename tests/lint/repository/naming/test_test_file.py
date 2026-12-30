@@ -1,8 +1,8 @@
-import os
 import unittest
 from pathlib import Path
 
 from utils.cache.files import iter_project_files
+from utils.tests.layout import below_tests, is_static_test_path
 
 from . import PROJECT_ROOT
 
@@ -10,7 +10,8 @@ from . import PROJECT_ROOT
 class TestTestFileNaming(unittest.TestCase):
     """
     Test-linter that enforces all Python files in the tests/
-    directory to start with the 'test_' prefix or with a leading
+    directory and in the unit, integration, lint and external tests
+    of a role to start with the 'test_' prefix or with a leading
     underscore (``_*.py``).
 
     The leading-underscore form is reserved for shared test
@@ -30,22 +31,17 @@ class TestTestFileNaming(unittest.TestCase):
     """
 
     def test_all_python_files_use_test_prefix(self):
-        tests_root = PROJECT_ROOT / "tests"
-        tests_prefix = str(tests_root) + os.sep
-        utils_prefix = str(tests_root / "utils") + os.sep
-
         invalid_files = []
 
         for path_str in iter_project_files(extensions=(".py",)):
-            if not path_str.startswith(tests_prefix):
-                continue
-            path = Path(path_str)
-            if path.name.startswith("_"):
-                continue
-            if path_str.startswith(utils_prefix):
-                continue
-            if not path.name.startswith("test_"):
-                invalid_files.append(path.relative_to(tests_root))
+            path = Path(path_str).relative_to(PROJECT_ROOT)
+            rel = path.as_posix()
+            if (
+                is_static_test_path(rel)
+                and below_tests(rel)[0] != "utils"
+                and not path.name.startswith(("_", "test_"))
+            ):
+                invalid_files.append(rel)
 
         if invalid_files:
             self.fail(

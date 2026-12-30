@@ -37,6 +37,14 @@ into native Baserow JWT refresh/access tokens for the frontend.
 Staff flags follow `PROXY_HEADER_SSO_ADMIN_GROUP` on every login, except for the
 account whose email is `PROXY_HEADER_SSO_BOOTSTRAP_ADMIN_EMAIL`.
 
+While the gate is on, Baserow's own sign-up is closed, for invited people too.
+A deploy links an older account to the person with the same verified address only
+when the account holds no password; it names every account it left alone.
+An administrator deletes such an account or gives it another address in Baserow
+before its person can sign in through the gate.
+A later deploy without the gate does not open the sign-up again; an administrator
+does that in Baserow's settings.
+
 Directory-backed identities are handled before they reach this role: Keycloak
 can federate external user stores and then expose the result to Baserow via OIDC.
 
@@ -52,7 +60,7 @@ Baserow's native `openid_connect` auth provider belongs to the bundled enterpris
 plugin and refuses to register without a paid Baserow Enterprise licence, so the
 addon ships declared and off and the oauth2-proxy front door above stays the
 supported SSO path. An operator holding that licence switches the addon on;
-[files/playwright/addons/openid_connect.spec.js](./files/playwright/addons/openid_connect.spec.js)
+[tests/e2e/playwright/addons/openid_connect.spec.js](./tests/e2e/playwright/addons/openid_connect.spec.js)
 then asserts the provider is registered and offered on the login page.
 
 ## Bootstrap Admin (Django Superuser)
@@ -167,6 +175,6 @@ This role reads it from `credentials.secret_key` and writes it into the containe
 
 ## Persona contract opt-outs
 
-The Playwright `biber` persona is blocked permanently. `meta/services.yml` restricts `sso.oauth2.allowed_groups` to the `web-app-baserow` administrator and user RBAC groups, and the persona holds neither, so it is rejected by the oauth2-proxy before Baserow renders. [files/playwright/test-rbac.js](./files/playwright/test-rbac.js) asserts that denial and drives biber through Baserow after adding it to the user group.
+The Playwright `biber` persona is blocked permanently. `meta/services.yml` restricts `sso.oauth2.allowed_groups` to the `web-app-baserow` administrator and user RBAC groups, and the persona holds neither, so it is rejected by the oauth2-proxy before Baserow renders. [tests/e2e/playwright/test-rbac.js](./tests/e2e/playwright/test-rbac.js) asserts that denial and drives biber through Baserow after adding it to the user group.
 
 The `administrator` persona is blocked only while SSO is off. In that configuration `PROXY_HEADER_SSO` is false, so the trusted-header bridge is inactive and the sole account is the Django superuser bootstrapped by `tasks/01_manager_ops.yml` via `files/bootstrap_admin.py`, whose identifier is the ORM `username` rather than the e-mail Baserow's own sign-in form asks for. With SSO enabled the header bridge supplies the session and the persona runs.

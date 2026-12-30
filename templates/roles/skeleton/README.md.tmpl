@@ -28,8 +28,9 @@ The skeleton is a starting point. Before the role goes live, review these parts:
 - **Content:** `templates/index.html.j2` holds the title and the description only. Add the site's content inside `main`, and its styles to `files/site/style.css`.
 - **Motif:** The logo shows `motif-[[ name ]]` of the brand kit's `motifs.svg`. Add that motif to `[[ brand ]]`, or point the logo at an existing one.
 - **Translations:** Every string the content adds belongs in `locale/[[ entity ]].yml` and is read in `templates/index.html.j2` as `t.<key>`. After a change, run `make i18n-extract root=<role directory> domain=[[ entity ]]`, then `make i18n-translate root=<role directory> domain=[[ entity ]]` to fill the catalogs through the shared translation gateway.
+- **Legal facts:** `meta/legal.yml` holds defaults. State which personal data the role processes, every cookie and storage key, every foreign host and any use of AI, each with its evidence.
 - **CSP:** `meta/csp.yml` starts without any allowance. Add the sources the content really needs, each with its reason.
-- **Playwright coverage beyond the baseline:** `files/playwright/playwright.spec.js` checks reachability, TLS, the brand kit links and the cosmos gate only.
+- **Playwright coverage beyond the baseline:** `tests/e2e/playwright/playwright.spec.js` checks reachability, TLS, the brand kit links and the cosmos gate only.
 
 ## Licence
 
@@ -76,10 +77,11 @@ It was rendered by `python -m cli.contributing.role.skeleton` and is deployed th
 
 The skeleton is a starting point. Before the role goes live, review these parts:
 
+- **Legal facts:** `meta/legal.yml` holds defaults. State which personal data the role processes, every cookie and storage key, every foreign host and any use of AI, each with its evidence.
 - **CSP:** `meta/csp.yml` starts without any allowance. Add the sources and flags the application really needs, each with its reason.
 - **RBAC:** The role declares no `meta/rbac.yml`. Add the application roles users can be granted once the application maps groups to permissions.
 - **Application settings:** `templates/env.j2` exports generic variable names. Rename them to the variables the image reads and add the settings the application needs; `environment` entries of the manifest come last there.
-- **Playwright coverage beyond the baseline:** `files/playwright/playwright.spec.js` checks reachability, TLS and the corporate design only. The persona journeys stay blocked in `templates/playwright.env.j2` until the spec drives the application's own sign-in.
+- **Playwright coverage beyond the baseline:** `tests/e2e/playwright/playwright.spec.js` checks reachability, TLS and the corporate design only. The persona journeys stay blocked in `templates/playwright.env.j2` until the spec drives the application's own sign-in.
 - **Health and resources:** The `http` healthcheck and the resource limits in `meta/services.yml` are defaults; adapt them to the image.
 [% if login != "none" %]
 - **Profile fields:** `services.sso.profile.none_needed` in `meta/services.yml` states that the login overwrites no profile field; replace it once the application's profile handling is known.

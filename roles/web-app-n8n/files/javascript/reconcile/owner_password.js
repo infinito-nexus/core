@@ -13,7 +13,8 @@
 // own node_modules and writes the hash straight into the live user row; outside that
 // container the requires do not resolve
 
-const bcrypt = require('bcryptjs')
+const { createRequire } = require('module')
+const bcrypt = createRequire(require.resolve('@n8n/backend-services'))('bcryptjs')
 const { Client } = require('pg')
 
 const email = process.env.N8N_OWNER_EMAIL

@@ -68,6 +68,20 @@ def _role_lifecycle(role_dir: Path) -> str:
     return value or ""
 
 
+def _stage_outside(role_dir: Path, lifecycles: set[str]) -> str | None:
+    """
+    Args:
+        role_dir: the role to check.
+        lifecycles: the stages a caller keeps.
+
+    Returns:
+        the role's stage when *lifecycles* leaves the role out, ``""`` when it
+        declares none, ``None`` when the role is kept.
+    """
+    stage = _role_lifecycle(role_dir)
+    return None if stage in lifecycles else stage
+
+
 def _role_skip_modes(role_dir: Path) -> list[str]:
     """Deploy modes (compose/swarm) the role opts out of in test-deploy
     discovery. A malformed meta file degrades to "skips nothing" rather
@@ -163,10 +177,8 @@ def list_invokables_by_type(
         if not _is_role_invokable(role_dir.name, invokable_paths):
             continue
 
-        if lifecycles is not None:
-            lc = _role_lifecycle(role_dir)
-            if not lc or lc not in lifecycles:
-                continue
+        if lifecycles is not None and _stage_outside(role_dir, lifecycles) is not None:
+            continue
 
         if skip_mode is not None and skip_mode in _role_skip_modes(role_dir):
             continue
@@ -195,6 +207,25 @@ def list_invokables_by_type(
         by_type[k] = sorted(set(v))
 
     return by_type
+
+
+def dropped_by_lifecycle(names: Iterable[str], lifecycles: set[str]) -> dict[str, str]:
+    """
+    Args:
+        names: role names a caller asks for.
+        lifecycles: the stages it keeps.
+
+    Returns:
+        role name -> stage of every invokable role among *names* that
+        :func:`list_invokables_by_type` drops for its stage, in the order given.
+    """
+    invokable_paths = _get_invokable_paths()
+    stages = {
+        name: _stage_outside(_roles_dir() / name, lifecycles)
+        for name in names
+        if _is_role_invokable(name, invokable_paths)
+    }
+    return {name: stage for name, stage in stages.items() if stage}
 
 
 def types_from_group_names(

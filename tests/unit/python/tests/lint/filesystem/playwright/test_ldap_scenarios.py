@@ -7,7 +7,7 @@ import unittest
 
 from tests.lint.filesystem.playwright import test_persona_specs as lint
 
-REL = "roles/web-app-x/files/playwright/test-ldap.js"
+REL = "roles/web-app-x/tests/e2e/playwright/test-ldap.js"
 HEADER = (
     'const { test, expect } = require("@playwright/test");\n'
     'const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");\n'

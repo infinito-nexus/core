@@ -41,6 +41,7 @@ The run, its stamps and the idle grace are described in the [web-svc-translate R
 | Checking a branch out into a parallel worktree | `i8-worktree-create` |
 | Releasing a parallel worktree, its own deploy stack, its held pool jobs and its slot, while the infra runner and the shared test runners keep running | `i8-worktree-down` |
 | Freeing disk space and `/tmp` that agents filled: toolchain images through `make build-cleanup`, cache space through `make cache-evict`, and the list of stale test runners and of held and orphaned pool job stacks | `i8-cleanup` |
+| Closing superseded updater pull requests (CI failed entirely, a newer one of the same update stream covers the files): dry run first, then for real bound to its list | `i8-update-gc` |
 | A GitHub Actions / CI run failed and needs triage | `kvb-ci-triage` |
 | A local deploy is failing on the host | `i8-debug-local` |
 | Inspecting a `*.log` or `*job-logs.txt` file dropped in the workdir | `i8-debug-log` |

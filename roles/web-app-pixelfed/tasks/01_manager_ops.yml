@@ -19,6 +19,9 @@
 - name: "🥾 Bootstrap the Pixelfed application"
   ansible.builtin.import_tasks: 02_bootstrap.yml
 
+- name: "🖼️ Bring the default pictures into the public storage"
+  ansible.builtin.import_tasks: utils/default_pictures.yml
+
 - name: "🥾 Bootstrap the Pixelfed administrator"
   ansible.builtin.import_tasks: 03_administrator.yml
 

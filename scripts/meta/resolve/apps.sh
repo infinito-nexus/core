@@ -14,8 +14,10 @@ set -euo pipefail
 #   INFINITO_CI_OFFSET             regular rows to skip before filling the chunks
 #   INFINITO_MODES                 'auto' or a subset of 'host compose swarm kubernetes'
 #   INFINITO_WHITELIST             optional space-separated app ids to keep
+#   INPUT_WHITELIST                whitelist as a person typed it into a workflow, empty when the diff supplied it; unset outside of one
 #   INFINITO_PRIORITY              optional space-separated app ids to lead
 #   INFINITO_NETWORK               auto|clearnet|tor|multi
+#   INFINITO_MIGRATION             auto|enabled|latest|disabled
 #   INFINITO_DISTROS               distro pool the rows are spread over; empty: all
 #   INFINITO_DOCKER_FILESYSTEM_ALLOWED  filesystem pool; empty: all
 #   INFINITO_ARCHITECTURES         architecture pool; empty: amd64 and arm64
@@ -60,8 +62,13 @@ run_meta_cli() {
 	esac
 }
 
+named=()
+if [[ -v INPUT_WHITELIST ]]; then
+	named=(--named "${INPUT_WHITELIST}")
+fi
+
 matrix_json="$(
-	run_meta_cli -m cli.meta.ci.matrix \
+	run_meta_cli -m cli.meta.ci.matrix "${named[@]}" \
 		--index "${INFINITO_CI_CHUNK:?INFINITO_CI_CHUNK must be set to the chunk index to emit}" \
 		--sweep "${INFINITO_CI_SWEEP}" \
 		--offset "${INFINITO_CI_OFFSET}" \
@@ -70,6 +77,7 @@ matrix_json="$(
 		--priority "${INFINITO_PRIORITY}" \
 		--lifecycles "${INFINITO_LIFECYCLES}" \
 		--network "${INFINITO_NETWORK}" \
+		--migration "${INFINITO_MIGRATION}" \
 		--distros "${INFINITO_DISTROS}" \
 		--filesystem "${INFINITO_DOCKER_FILESYSTEM_ALLOWED}" \
 		--architectures "${INFINITO_ARCHITECTURES}"

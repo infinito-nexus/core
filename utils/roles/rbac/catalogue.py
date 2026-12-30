@@ -31,6 +31,34 @@ def is_administrator_role(name: str, spec: dict[str, Any] | None = None) -> bool
     return name == IMPLICIT_ADMINISTRATOR or name.endswith(ADMINISTRATOR_SUFFIX)
 
 
+def role_group_cn(application_id: str, tenant: str, role: str) -> str:
+    """Return the LDAP ``cn`` of a role group, flat below the roles OU.
+
+    Args:
+        application_id: the application's role name.
+        tenant: the tenant id; empty for a global role.
+        role: the role name.
+    """
+    return "-".join(part for part in (application_id, tenant, role) if part)
+
+
+def administrator_group_cns(catalogue: dict[str, dict[str, Any]]) -> list[str]:
+    """Return the LDAP ``cn`` of every role group that administers its
+    application or the realm.
+
+    Args:
+        catalogue: what ``access_catalogue`` returns.
+    """
+    return sorted(
+        {
+            role_group_cn(application_id, role["tenant"], role["role"])
+            for application_id, entry in catalogue.items()
+            for role in entry["roles"]
+            if role["administrator"]
+        }
+    )
+
+
 def _tenants(application_id: str, application: dict[str, Any]) -> list[str]:
     tenants: list[str] = []
     for domain in (application.get("domains") or {}).get("canonical") or []:

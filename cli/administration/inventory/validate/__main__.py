@@ -20,6 +20,7 @@ from cli.administration.inventory.validate.applications import (  # noqa: E402
 )
 from cli.administration.inventory.validate.hosts import validate_host_keys  # noqa: E402
 from cli.administration.inventory.validate.loaders import (  # noqa: E402
+    inventory_files,
     load_inventory_files,
     load_yaml_file,
 )
@@ -28,6 +29,9 @@ from cli.administration.inventory.validate.mail import (  # noqa: E402
 )
 from cli.administration.inventory.validate.pinned_passwords import (  # noqa: E402
     validate_pinned_passwords,
+)
+from cli.administration.inventory.validate.removed_roles import (  # noqa: E402
+    validate_removed_roles,
 )
 from cli.administration.inventory.validate.swarm_storage import (  # noqa: E402
     validate_swarm_storage,
@@ -58,6 +62,20 @@ def _arguments() -> argparse.Namespace:
         default=None,
         help="The inventory file of inventory_dir a deploy reads; host checks count it alone.",
     )
+    p.add_argument(
+        "--limit",
+        default=None,
+        help="The hosts a deploy is limited to; the legal pages of others are not checked.",
+    )
+    p.add_argument(
+        "--id",
+        nargs="+",
+        default=[],
+        help=(
+            "The applications a deploy is limited to; what stops only the deploy "
+            "of the whole server is a warning then."
+        ),
+    )
     return p.parse_args()
 
 
@@ -78,6 +96,23 @@ def _user_errors(inventory_dir: str, user_defaults: dict) -> list[str]:
     return user_errs
 
 
+def _legal_errors(args: argparse.Namespace) -> list[str]:
+    try:
+        from cli.administration.inventory.validate.legal import validate_legal_pages
+    except ModuleNotFoundError as error:
+        if str(error.name).partition(".")[0] != "ansible":
+            raise
+        print(
+            "Warning: Ansible is not installed, so the legal pages were not "
+            "checked; the deploy checks them",
+            file=sys.stderr,
+        )
+        return []
+    return validate_legal_pages(
+        args.inventory_dir, args.roles_dir, args.inventory_file, args.id, args.limit
+    )
+
+
 def _inventory_errors(args: argparse.Namespace, defaults: dict) -> list[str]:
     known = read_variables()
     return [
@@ -94,11 +129,17 @@ def _inventory_errors(args: argparse.Namespace, defaults: dict) -> list[str]:
         ),
         *validate_swarm_storage(args.inventory_dir),
         *validate_mail_wrapper_for_roles(args.inventory_dir, args.roles_dir),
+        *_legal_errors(args),
     ]
 
 
 def main() -> None:
     args = _arguments()
+    removed = validate_removed_roles(
+        inventory_files(args.inventory_dir), args.roles_dir
+    )
+    if removed:
+        _fail("\n\n".join(removed))
     contract = read_contract(args.roles_dir)
     user_defaults = get_user_defaults(roles_dir=args.roles_dir)
     if not contract.defaults:

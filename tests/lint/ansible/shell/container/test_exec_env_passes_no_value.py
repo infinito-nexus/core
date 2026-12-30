@@ -581,7 +581,7 @@ class TestContainerExecEnvPassesNoValue(unittest.TestCase):
     def test_container_exec_env_flags_carry_no_value(self) -> None:
         findings: list[tuple[str, int, str]] = []
         for path_str, content in iter_project_files_with_content(
-            extensions=_EXTENSIONS
+            extensions=_EXTENSIONS, exclude_tests=True
         ):
             rel = Path(path_str).relative_to(PROJECT_ROOT).as_posix()
             if not _is_scan_target(rel):

@@ -18,7 +18,7 @@ hermes:
   backup:
     stop_required: false
   image: nousresearch/hermes-agent
-  version: "v1.0.8"
+  version: "v1.1.0"
   follow: stable
   name: hermes
   agent_runtime:
@@ -113,6 +113,11 @@ design:
     brand:
       width: 320
       height: 64
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

@@ -1,6 +1,3 @@
-"""Labels an update pull request carries: ``update`` plus its semver level, or
-``rolling`` instead of a level when it moves rolling pins only."""
-
 from __future__ import annotations
 
 from typing import NamedTuple

@@ -11,13 +11,10 @@
 #                                        `is_markdown_or_rst`) nor under
 #                                        tests/, OR
 #                                      * the diff contains only such
-#                                        skipped paths and no role seeds
-#                                        could be derived (a path under
-#                                        tests/ seeds the role of its first
-#                                        roles/<role>/ segment when
-#                                        roles/<role> exists), OR
-#                                      * any seed role is non-modellable
-#                                        in the reverse resolver
+#                                        skipped paths, OR
+#                                      * a seed role without
+#                                        application_id cannot be narrowed
+#                                        to the applications that run it
 #                                        (resolver exit 2), OR
 #                                      * the resolver itself errors out
 #                                        (any other non-zero exit).
@@ -56,8 +53,7 @@ emit_all() {
 }
 
 baseline_remote="$(./scripts/meta/resolve/baseline_remote.sh)"
-git fetch --quiet --no-tags --depth=50 "${baseline_remote}" main:refs/remotes/origin/main --force >/dev/null 2>&1 ||
-	git fetch --quiet --no-tags "${baseline_remote}" main:refs/remotes/origin/main --force
+git fetch --quiet --no-tags "${baseline_remote}" main:refs/remotes/origin/main --force
 
 if base="$(git merge-base origin/main HEAD 2>/dev/null)"; then
 	mapfile -t changed_paths < <(git diff --name-only "${base}" HEAD --)
@@ -73,17 +69,9 @@ declare -A seed_roles=()
 
 for path in "${changed_paths[@]}"; do
 	[[ -z "${path}" ]] && continue
-	if [[ "${path}" == tests/* ]]; then
-		rest="${path#*/roles/}"
-		role="${rest%%/*}"
-		if [[ "${rest}" != "${path}" && "${rest}" == */* && -n "${role}" && -d "roles/${role}" ]]; then
-			seed_roles["${role}"]=1
-		fi
-		continue
-	fi
 	if [[ "${path}" != roles/*/* ]]; then
 		case "${path}" in
-		*.md | *.rst)
+		tests/* | *.md | *.rst)
 			continue
 			;;
 		esac

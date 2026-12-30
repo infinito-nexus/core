@@ -60,44 +60,44 @@ flowchart TD
 
 ### passledger library
 
-- [ ] `https://github.com/kevinveenbirkenbach/passledger` exists with an MIT `LICENSE`, and `pyproject.toml` declares no runtime dependency and `requires-python = ">=3.11"`.
-- [ ] `passledger select` prints the repository-relative paths of the test files to run, one per line, and nothing else on stdout.
-- [ ] `passledger record <junit.xml>...` writes one row per test file whose test cases all passed and none for a file with a failed, errored or skipped case.
-- [ ] `passledger lint` exits non-zero for an executable file without a mapped test and for a `covers:` value that matches no file, naming each offender.
-- [ ] `passledger prune --older-than 30d` deletes pass rows older than 30 days.
-- [ ] The `covers:` parser recognises the prefixes `#`, `//`, `--`, `;`, `*`, `{#` and `<!--`, a glob value and a `re:` value.
-- [ ] The fingerprint changes when the test file, a mirrored source, a `covers:` match, a file in the Python import closure or a global input changes, and stays equal after `git checkout` of another branch and back.
-- [ ] The configuration is read from `[tool.passledger]` in the consuming repository's `pyproject.toml`: mirror rules per language, global inputs, ledger path, base ref and the base-proof command.
-- [ ] The CI of `passledger` runs the checks of `infinito-nexus/quality` from a pinned dev dependency and is green on the released tag.
-- [ ] Version `0.1.1`, the first release, is installable with `pip install passledger==0.1.1`.
+- [x] `https://github.com/kevinveenbirkenbach/passledger` exists with an MIT `LICENSE`, and `pyproject.toml` declares no runtime dependency and `requires-python = ">=3.11"`.
+- [x] `passledger select` prints the repository-relative paths of the test files to run, one per line, and nothing else on stdout.
+- [x] `passledger record <junit.xml>...` writes one row per test file whose test cases all passed and none for a file with a failed, errored or skipped case.
+- [x] `passledger lint` exits non-zero for an executable file without a mapped test and for a `covers:` value that matches no file, naming each offender.
+- [x] `passledger prune --older-than 30d` deletes pass rows older than 30 days.
+- [x] The `covers:` parser recognises the prefixes `#`, `//`, `--`, `;`, `*`, `{#` and `<!--`, a glob value and a `re:` value.
+- [x] The fingerprint changes when the test file, a mirrored source, a `covers:` match, a file in the Python import closure or a global input changes, and stays equal after `git checkout` of another branch and back.
+- [x] The configuration is read from `[tool.passledger]` in the consuming repository's `pyproject.toml`: mirror rules per language, global inputs, ledger path, base ref and the base-proof command.
+- [x] The CI of `passledger` runs the checks of `infinito-nexus/quality` through its reusable workflow pinned by commit and is green on the released tag (`v0.5.0`, run 50615968294).
+- [x] Version `0.1.1`, the first release, is installable with `pip install passledger==0.1.1`; core pins the current release.
 
 ### core integration
 
-- [ ] `pyproject.toml` pins `passledger` as a dev dependency and holds a `[tool.passledger]` table.
-- [ ] `scripts/tests/code/run.sh` passes only the selected files to pytest when `INFINITO_TEST_LEDGER` is on and records the JUnit report afterwards; with it off it collects as before.
-- [ ] `scripts/tests/unit/php.sh`, `scripts/tests/unit/javascript.sh` and `scripts/tests/unit/ruby.sh` do the same for their runner.
-- [ ] The CI workflows set `INFINITO_TEST_LEDGER=off`, and the log of a CI test job shows the full collected count.
+- [x] `pyproject.toml` pins `passledger` as a dev dependency and holds a `[tool.passledger]` table.
+- [x] `scripts/tests/code/run.sh` passes only the selected files to pytest when `INFINITO_TEST_LEDGER` is on and records the JUnit report afterwards; with it off it collects as before.
+- [x] `scripts/tests/unit/php.sh`, `scripts/tests/unit/javascript.sh` and `scripts/tests/unit/ruby.sh` do the same for their runner.
+- [x] The CI test job runs `make test` with `ledger=off`, which exports `INFINITO_TEST_LEDGER=false`, and its report holds every test: all 21944 unit tests in run 51056664697.
 - [ ] `/var/cache/infinito/core/cache/tests/` is mounted into the test runner at the same path, and two worktrees on the host read each other's pass rows.
 - [ ] A run with no change since the last green run selects only the always-run test files (an `always-` fingerprint: an import closure `passledger` cannot resolve statically), and its wall-clock is logged next to the full run's in `/tmp/` for comparison.
-- [ ] After a change to one role file, the selected files are that role's tests (the role default makes `roles/<role>/**` an input of each), every test outside `tests/unit/*/roles/` (the repository-wide default), the tests mapping or covering it, those whose Python import closure contains it, and the always-run files; no test of another role is selected.
-- [ ] A test that failed is selected on the next run although nothing changed.
-- [ ] A test unchanged against `origin/main` is skipped when the CI run of that main commit is green, and selected when that run is red or missing.
-- [ ] `utils/tests/pytest/longest_first.py` still has a duration for every test file after a selected run.
-- [ ] `AGENTS.md` category 3 reads "Directive" and lists `# covers:`; the comment lint accepts a `covers:` line and still rejects a plain narrating comment.
+- [ ] After a change to one role file, the selected files are that role's tests (the role default makes `roles/<role>/**` an input of each), the tests whose `covers:` line, default rule, mirror rule or Python import closure reach the file, and the always-run files; no test of another role is selected. Since [148](148-faster-and-more-specific-test-selection-with-passledger.md) the unit suite requires `covers:`, so a test outside the roles is no longer selected for every role change.
+- [x] A test that failed is selected on the next run although nothing changed.
+- [x] A test unchanged against `origin/main` is skipped when the CI run of that main commit is green, and selected when that run is red or missing.
+- [x] `utils/tests/pytest/longest_first.py` still has a duration for every test file after a selected run.
+- [x] `AGENTS.md` category 3 reads "Directive" and lists `# covers:`; the comment lint accepts a `covers:` line and still rejects a plain narrating comment.
 
 ### Hand-over
 
-- [ ] `make quality-high` is green on the exact sidetree head, run through `queue.py hold`.
-- [ ] Stage 2.0 confirmed by radio that the patch bundle is on `feature/iam-profile-rbac`.
+- [ ] `make quality-high` is green on the exact branch head, run through `queue.py hold`.
+- [x] Stage 2.0 confirmed by radio that the patch bundle is on `feature/iam-profile-rbac`; that line reached `main` through pull request 2006 (merge `508fc5ab`).
 
 ### Tests
 
 - **Unit**
-  - [ ] `passledger` has a test per command: `select` against a fixture git repository with one changed and one unchanged test, `record` against a JUnit file with one passing and one failing test file, `lint` against a fixture with one untested file and one dangling `covers:`, `prune` against rows of two ages.
-  - [ ] `passledger` has a test that the fingerprint is equal across a checkout round trip and differs after a one-byte change of a covered file.
-  - [ ] core has a test that `run.sh` builds the pytest target list from `passledger select` output when the ledger is on and from the suite directory when it is off.
+  - [x] `passledger` has a test per command: `select` against a fixture git repository with one changed and one unchanged test, `record` against a JUnit file with one passing and one failing test file, `lint` against a fixture with one untested file and one dangling `covers:`, `prune` against rows of two ages.
+  - [x] `passledger` has a test that the fingerprint is equal across a checkout round trip and differs after a one-byte change of a covered file.
+  - [x] core has a test that `run.sh` builds the pytest target list from `passledger select` output when the ledger is on and from the suite directory when it is off.
 - **Integration**
-  - [ ] Two consecutive `make test-unit` runs on an unchanged sidetree: the second selects only the always-run files and is green.
-  - [ ] A one-line change in one role file followed by `make test-unit` selects that role's tests, the tests outside role directories and the always-run files, and no test of another role.
+  - [ ] Two consecutive `make test-unit` runs on an unchanged branch: the second selects only the always-run files and is green.
+  - [ ] A one-line change in one role file followed by `make test-unit` selects that role's tests, the tests whose `covers:`, default rule or import closure reach the file and the always-run files, and no test of another role.
 - **E2E**
   - n/a: selection changes which unit, integration and lint tests run locally; e2e tests are deploy-based and stay outside the ledger.

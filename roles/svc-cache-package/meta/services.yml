@@ -97,11 +97,6 @@ frontend:
   certs_path: "{{ [lookup('container', 'svc-cache-package', 'directories.config'), 'certs'] | path_join }}"
   map_path: "{{ [lookup('container', 'svc-cache-package', 'directories.config'), 'upstreams.conf'] | path_join }}"
   lifecycle: beta
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "1.31-alpine"
-        until: 2026-12-31
 # nocheck: dynamic-flag - proxied package content is re-fetchable, the backup consumer stays permanently off
 container_backup:
   enabled: false

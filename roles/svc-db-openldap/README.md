@@ -18,6 +18,7 @@ Deploy OpenLDAP in a Docker environment with support for TLS-secured communicati
 - **High Performance and Scalability:** Designed to handle large-scale deployments with rapid lookup and authentication response times.
 - **Profile Attributes:** The auxiliary class `infinitoUser` allows the country, phonetic name and time zone attributes that `inetOrgPerson` lacks, so Keycloak can write the full profile back to the directory.
 - **Login-Named Entries:** Every user entry is `uid=<username>`, so it holds one `uid`. On an existing host the next deploy moves the entry of a user whose inventory key differs from its username (the platform administrator) to that DN and repoints its group values; XWiki keeps the profile page it created under the old name.
+- **Full Names:** A user entry's `cn` is the user's full name. A deploy replaces a `cn` that equals the inventory key and leaves every other `cn` as it is. An application that copies the name only when it creates an account, such as Friendica, keeps the name of an existing account.
 - **Socket Node Label:** In swarm every host of this role labels its node `LDAP.SERVER.NODE_LABEL=true` (`ldap-socket`), because only these hosts hold the bind-mount source of the `ldapi` socket that host-side clients such as the RBAC sync timer read. A service declares `node_label: "{{ LDAP.SERVER.NODE_LABEL }}"` in its `meta/services.yml` to run next to the directory, as the `cron` service of [web-app-nextcloud](../web-app-nextcloud/README.md) does. With more than one host of this role, OpenLDAP and such a service can still land on different labelled hosts, and a label stays on a node that leaves the role.
 - **Directory Editor ACL:** Members of the `web-app-lam` and `web-app-phpldapadmin` administrator groups get write access to the data tree, `userPassword` included, so LAM and phpLDAPadmin can set and reset passwords; a changed ACL is applied to an existing directory as well.
 
@@ -57,7 +58,7 @@ Listing three or more Swarm nodes in the `svc-db-openldap` inventory group rende
 
 | Tier | On one node loss | Writes during the gap | Stale writer fence |
 |---|---|---|---|
-| best-effort | at most 10 s of writes, merged last-writer-wins by `entryCSN` | stop until a new writer is elected | read-only at the renew deadline, 10 s |
+| best-effort | target: at most 10 s of writes, merged last-writer-wins by `entryCSN` (not guaranteed) | stop until a new writer is elected | read-only at the renew deadline, 10 s |
 
 How it works:
 
@@ -92,7 +93,6 @@ Constraints:
 Limits of the HA form today:
 
 - An existing user entry still named by its inventory key is not moved to its username, and group members are not repointed; migrate only directories whose entries are already named by username.
-- Every deploy writes the inventory address into `mail`, overwriting an address that was changed in Keycloak, LAM or phpLDAPadmin.
 - The mailbox layout of the `mailbox` email policy (mailbox class, secondary address, `<uid>@DOMAIN_PRIMARY` as `mail`) is not applied.
 - This role loads neither the RBAC sync timer nor the mailbox watch and turns neither seed on or off, so under the `mailbox` policy accounts created at runtime get no mailbox address.
 
@@ -101,7 +101,14 @@ Limits of the HA form today:
 - **Migrate from standalone:** add the hosts to the group and re-run. The instance hosts must also be in the `svc-bkp-volume-2-local` group: the deploy backs the engine up before it changes anything, aborts when the backup fails, and refuses to start the migration when no backup host is configured. The deploy checks the live schemas, stops the standalone slapd, starts the original host's instance on the legacy volume as the first provider, puts HAProxy under the old name and lets the new instances clone themselves through a syncrepl refresh. This is a short planned write outage, not zero-downtime.
 - **Rolling change:** a change to an instance's image, command, environment, resources, placement, secrets, configs or bind mounts is rolled by the deploy, a `cn=config` change included, because it ships as a new versioned Swarm config: before the stack deploy, `sys-svc-compose` compares each instance's rendered spec with the running one and moves the other changed instances to their rendered spec one at a time, each converged and healthy before the next, then the writer last; its SIGTERM turns it read-only and releases the lease, and a peer takes over.
 - **Replace a node:** forget the dead node, list the replacement host in the group and re-run; its empty instance clones itself before its elector competes.
-- **Back to standalone:** not supported in place; go through backup and restore.
+- **Replacing hosts:** change one host per deploy, and deploy again only when every running instance is healthy and holds the directory. The deploy stops before its first change to OpenLDAP when more than one running instance would leave, or when no majority of the running instances would stay with a directory; of two instances, one has to stay. Unlike the other engines, one instance alone acknowledges a write, so look at the replication before you take a host off the list. When hosts are gone for good, remove their services with `docker service rm` on the first manager and re-run.
+- **The health gate fails during a migration:** while none of the added instances was ever healthy, they hold no write that the original host lacks. Remove their services with `docker service rm` on the first manager, take all added hosts off the group and go on with **Back to standalone** from its step 4, without a backup to restore: `openldap_data` on the first manager holds every write, and a backup only holds the older ones. Before you list them again, remove `openldap_data_<host-id>` and `openldap_config_<host-id>` on the added hosts. No test covers this way back yet.
+- **Back to standalone:** several instances never become one in place; go through backup and restore. An instance leaves a read-only `cn=config` in `openldap_config`, and a file copy that was made in the HA form holds it too, so the deploy refuses to start the standalone form on it. Run the `docker service` commands on the first manager. No test covers this way back yet.
+  1. Stop the write endpoint with `docker service scale --detach=false openldap_openldap=0`. From now on nobody writes, so the backup of the next step misses nothing.
+  2. On each instance host run `resolve-db-primary openldap openldap`. Only the host of the writer prints a container id. Start the backup unit there; `systemctl list-unit-files 'svc-bkp-volume-2-local*'` prints its name. Go on only when it succeeds.
+  3. Remove the services of all instances with `docker service rm`, and restore this backup into `openldap_data` on the first manager.
+  4. Remove the services of all instances that are left, the volume `openldap_config` and the file `.instance.lock` in `openldap_data` on the first manager.
+  5. List only the first manager and re-run. The standalone form then writes a new `cn=config` and keeps the entries.
 
 ## Developer Notes
 

@@ -1,4 +1,14 @@
 ---
+- name: "📄 Deploy '{{ MATOMO_FIRST_START_HOST }}'"
+  stack_host_copy:
+    src: "shell/{{ MATOMO_FIRST_START_FILE }}"
+    dest: "{{ MATOMO_FIRST_START_HOST }}"
+    mode: "0755"
+  notify:
+    - compose-pending
+    - compose-build
+    - compose-up
+
 - name: "🚀 Deploy '{{ MATOMO_BOOTSTRAP_ENV_FILE }}'"
   stack_host_template:
     src: "templates/bootstrap.env.j2"

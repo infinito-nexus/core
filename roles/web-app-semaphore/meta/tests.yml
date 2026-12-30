@@ -1,8 +1,11 @@
 ---
 playwright:
   timeout: 9000
-  parallel: [2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 2, 2]
+  parallel: [2, 1, 1, 1, 2, 2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 1, 1, 2, 2, 2]
   run_after:
     - web-app-gitea
     - web-app-openbao
     - web-svc-logout
+swarm:
+  spans_deploys: true
+  two_jobs: [3, 4, 5, 7, 8, 10, 11, 12, 16, 17]

@@ -1,6 +1,26 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛑 Remove a token-less editor an earlier Swarm deploy left running"
+  ansible.builtin.command:
+    argv: [container, stack, rm, "{{ application_id | entity_name }}"]
+  register: workspace_stack_removal
+  changed_when: "'Removing' in workspace_stack_removal.stdout"
+  when:
+    - IS_STACK_HOST | bool
+    - not (IS_COMPOSE_MODE | bool)
+    - WORKSPACE_SSO_PROXY_GATED | bool
+
+- name: "🛡️ Refuse the token-less editor on the shared Swarm web network"
+  ansible.builtin.assert:
+    that:
+      - IS_COMPOSE_MODE | bool or not (WORKSPACE_SSO_PROXY_GATED | bool)
+    fail_msg: >-
+      In Swarm mode every web application reaches the editor on the shared web
+      network, past the sign-in proxy that is its only lock. Deploy
+      web-app-workspace in compose mode.
+    quiet: true
+
 - name: "🧩 Load docker and proxy for {{ application_id }}"
   include_role:
     name: svc-stack

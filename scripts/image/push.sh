@@ -35,9 +35,10 @@ attempt=1
 nix_arg=()
 if [[ "${USE_NIX_TOKEN}" == "true" ]]; then
 	: "${NIX_GITHUB_TOKEN:?Missing NIX_GITHUB_TOKEN}"
-	nix_arg=(--build-arg "NIX_CONFIG=access-tokens = github.com=${NIX_GITHUB_TOKEN}")
+	export NIX_CONFIG="access-tokens = github.com=${NIX_GITHUB_TOKEN}"
+	nix_arg=(--secret "id=nix_config,env=NIX_CONFIG")
 else
-	echo "pull_request_target on fork detected: skipping NIX_CONFIG token build-arg."
+	echo "pull_request_target on fork detected: building without the NIX_CONFIG token."
 fi
 
 cache_to_arg=()
@@ -62,6 +63,8 @@ while true; do
 		--build-arg "INFINITO_PACKAGE_INSTALL_SCRIPT=${INFINITO_PACKAGE_INSTALL_SCRIPT:?source scripts/meta/env/load.sh}" \
 		--build-arg "INFINITO_PYTHON_INSTALL_SCRIPT=${INFINITO_PYTHON_INSTALL_SCRIPT:?source scripts/meta/env/load.sh}" \
 		--build-arg "INFINITO_DOCKER_CLI_INSTALL_SCRIPT=${INFINITO_DOCKER_CLI_INSTALL_SCRIPT:?source scripts/meta/env/load.sh}" \
+		--build-arg "INFINITO_APT_UBUNTU_MIRRORS=${INFINITO_APT_UBUNTU_MIRRORS:?source scripts/meta/env/load.sh}" \
+		--build-arg "INFINITO_APT_UBUNTU_PORTS_MIRRORS=${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?source scripts/meta/env/load.sh}" \
 		"${nix_arg[@]}" \
 		--cache-from "type=registry,ref=${cache_ref}" \
 		"${cache_to_arg[@]}" \

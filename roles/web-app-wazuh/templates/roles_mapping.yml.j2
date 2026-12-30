@@ -1,8 +1,4 @@
 ---
-_meta:
-  type: "rolesmapping"
-  config_version: 2
-
 all_access:
   reserved: true
   backend_roles:
@@ -21,14 +17,3 @@ readonly_auditor:
   backend_roles:
     - "{{ WAZUH_SECURITY.readonly_group }}"
     - "{{ WAZUH_RBAC_READONLY_LDAP_CN }}"
-
-kibana_read_only:
-  reserved: true
-  backend_roles:
-    - "{{ WAZUH_SECURITY.readonly_group }}"
-    - "{{ WAZUH_RBAC_READONLY_LDAP_CN }}"
-
-kibana_server:
-  reserved: true
-  users:
-    - "{{ WAZUH_DASHBOARD_SERVICE_USERNAME }}"

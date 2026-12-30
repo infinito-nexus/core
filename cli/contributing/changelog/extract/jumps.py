@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 PATHSPECS = ("roles/*/meta/*", "roles/*/files/*", "requirements/", "pyproject.toml")
 SERVICES_FILE = "services.yml"
+LINE_LENGTH = 80
 _VARIANT = re.compile(r"^(v?\d[\w.]*?)(-.+)$")
 
 
@@ -101,17 +102,37 @@ def extract(repo: Path, base: str, head: str) -> list[Jump]:
     return sorted(jumps, key=lambda jump: (jump.source, jump.name, jump.new))
 
 
+def core(version: str) -> str:
+    """Return a version without its variant suffix.
+
+    Args:
+        version: A pinned value, such as ``3.14.11-slim``.
+    """
+    match = _VARIANT.match(version)
+    return match.group(1) if match else version
+
+
+def shown(old: str | None, new: str) -> tuple[str | None, str]:
+    """Return both versions the way a changelog line shows them.
+
+    Args:
+        old: The value at the base ref, ``None`` for an added pin.
+        new: The value at the target ref.
+    """
+    if old is not None:
+        old_variant, new_variant = _VARIANT.match(old), _VARIANT.match(new)
+        if old_variant and new_variant and old_variant.group(2) == new_variant.group(2):
+            old, new = old_variant.group(1), new_variant.group(1)
+    was, now = (
+        f"commit {version[:7]}" if version and COMMIT.fullmatch(version) else version
+        for version in (old, new)
+    )
+    return was, now
+
+
 def _span(old: str | None, new: str) -> str:
-    if COMMIT.fullmatch(new):
-        new = f"commit {new[:7]}"
-    if old is None:
-        return f"new at {new}"
-    old_variant, new_variant = _VARIANT.match(old), _VARIANT.match(new)
-    if old_variant and new_variant and old_variant.group(2) == new_variant.group(2):
-        old, new = old_variant.group(1), new_variant.group(1)
-    if COMMIT.fullmatch(old):
-        old = f"commit {old[:7]}"
-    return f"{old} to {new}"
+    was, now = shown(old, new)
+    return f"new at {now}" if was is None else f"{was} to {now}"
 
 
 def _is_main(source: str, names: list[str], total: int) -> bool:
@@ -120,8 +141,24 @@ def _is_main(source: str, names: list[str], total: int) -> bool:
     return len(names) > 1 and 2 * len(names) > total
 
 
+def wrapped(label: str, parts: list[str]) -> list[str]:
+    """Join parts into list lines of ``LINE_LENGTH``, each opening with the label.
+
+    Args:
+        label: The start of every line.
+        parts: The parts, joined with a comma.
+    """
+    out: list[str] = []
+    for part in parts:
+        if out and len(out[-1]) + len(part) + 2 <= LINE_LENGTH:
+            out[-1] += f", {part}"
+        else:
+            out.append(label + part)
+    return out
+
+
 def lines(jumps: list[Jump]) -> list[str]:
-    """Collapse the jumps into one Markdown list line per source.
+    """Collapse the jumps into Markdown list lines, one source per line.
 
     Pins of a source that share one jump form a group. A changed group that
     holds the source's own application, or more than half of its pins, reads
@@ -145,7 +182,7 @@ def lines(jumps: list[Jump]) -> list[str]:
             named = old is None or not _is_main(source, names, len(rows))
             parts.append(f"{', '.join(sorted(names))} {span}" if named else span)
         label = source if source in {"Ansible", "Python"} else f"*{source}*"
-        out.append(f"- {label}: {', '.join(parts)}")
+        out += wrapped(f"- {label}: ", parts)
     return out
 
 

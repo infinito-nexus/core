@@ -20,11 +20,11 @@ from utils.roles.custom import (
 )
 from utils.roles.entity.name import get_entity_name
 
+from .collisions import entity_collisions
 from .declaration import (
     SOURCE_FIELDS,
     Source,
     embeds_credentials,
-    entity_collisions,
     parse_source,
     read_declarations,
     unrendered,
@@ -71,6 +71,10 @@ class Registry:
     unbundled: dict[str, Source]
     listed: frozenset[str]
     fields: dict[str, dict]
+
+    @property
+    def sources(self) -> dict[str, Source]:
+        return {**self.pinned, **self.unbundled}
 
 
 def read_manifest(manifest: Path, roles_dir: Path) -> tuple[Registry, list[str]]:
@@ -138,7 +142,7 @@ def read_registered_declarations(
     """
     registry, errors = read_manifest(roles_dir.parent / MANIFEST_FILE, roles_dir)
     declared, inventory_errors = read_declarations(
-        inventory, roles_dir, registry.pinned, registry.listed, registry.unbundled
+        inventory, roles_dir, registry.pinned, registry.sources, registry.unbundled
     )
     return declared, [*errors, *inventory_errors]
 
@@ -171,7 +175,7 @@ def _entry(group: str, raw: object, errors: list[str]) -> tuple[Source, bool] | 
         for name, value in raw.items()
         if name not in (MANIFEST_COMMIT_KEY, *REGISTRY_FIELDS)
     }
-    source = parse_source(group, fields, prefix, errors)
+    source = parse_source(group, fields, prefix, errors, None)
     errors.extend(_public_url_errors(prefix, fields.get("url")))
     errors.extend(_version_errors(prefix, source))
     commit = raw.get(MANIFEST_COMMIT_KEY)

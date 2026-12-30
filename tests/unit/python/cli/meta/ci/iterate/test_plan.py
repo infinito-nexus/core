@@ -64,7 +64,7 @@ class TestRoleSeed(unittest.TestCase):
     def test_role_unit_tests_run_in_t0(self) -> None:
         self.assertEqual(
             self.result["tiers"]["T0"]["tests"],
-            ["tests/unit/python/roles/web-app-light"],
+            ["roles/web-app-light/tests/unit/python"],
         )
 
     def test_footprint_fits(self) -> None:
@@ -97,6 +97,15 @@ class TestUnitTier(unittest.TestCase):
         self.assertEqual(
             self.result["tiers"]["T0"]["commands"][0],
             f"PYTHONPATH=. python3 -m pytest --import-mode=importlib -q {self.UNIT}",
+        )
+
+    def test_role_local_tests_run_with_the_runner_of_their_language(self) -> None:
+        own = "roles/web-app-b/tests/unit"
+        changed = (f"{own}/python/test_x.py", f"{own}/javascript/files/a.test.js")
+        change = Change("utils/x.py", "module", TESTS, (), changed, "module")
+        self.assertEqual(
+            _build([change])["tiers"]["T0"]["commands"][:2],
+            [plan.PYTEST + changed[0], "make test-unit-javascript"],
         )
 
     def test_external_test_is_cut_to_the_opt_in_suite(self) -> None:
@@ -331,7 +340,7 @@ class TestBaselineRule(unittest.TestCase):
         )
 
     def test_a_role_test_seeds_the_baseline_like_the_script(self) -> None:
-        path = "tests/unit/python/roles/web-app-light/files/test_y.py"
+        path = "roles/web-app-light/tests/unit/python/files/test_y.py"
         change = Change(path, "test", TESTS, tests=(path,))
         result = _build([change])
         self.assertEqual(
@@ -339,34 +348,12 @@ class TestBaselineRule(unittest.TestCase):
             (["web-app-light"], False),
         )
 
-    def test_seeded_role_reads_the_first_roles_segment_of_a_test(self) -> None:
-        roles = frozenset(ROLES)
-        cases = {
-            "tests/unit/python/roles/web-app-light/test_x.py": "web-app-light",
-            "tests/lint/ansible/roles/meta/test_x.py": "",
-            "tests/unit/python/utils/roles/test_mapping.py": "",
-            f"roles/web-app-light/{ROLE_FILE_TASKS_MAIN}": "",
-        }
-        for path, role in cases.items():
-            with self.subTest(path=path):
-                self.assertEqual(plan.seeded_role(path, roles), role)
-
     def test_negative_control_a_role_seed_keeps_the_baseline_narrow(self) -> None:
         result = _build([_task("web-app-light")])
         self.assertEqual(
             (result["baseline"]["roles"], result["tiers"]["T3"]["push_widens"]),
             (["web-app-light"], False),
         )
-
-    def test_a_test_under_a_role_seeds_that_role(self) -> None:
-        path = "tests/unit/python/roles/web-app-light/test_y.py"
-        change = Change(path, "test", TESTS, tests=(path,))
-        self.assertEqual(_build([change])["baseline"]["roles"], ["web-app-light"])
-
-    def test_negative_control_a_roles_dir_naming_no_role_widens(self) -> None:
-        path = "tests/integration/roles/meta/test_y.py"
-        change = Change(path, "test", TESTS, tests=(path,))
-        self.assertEqual(_build([change])["baseline"]["roles"], list(ROLES))
 
 
 if __name__ == "__main__":

@@ -46,6 +46,7 @@ bigbluebutton:
   bond: 1
   enabled: true
   shared: true
+  former_subdomain: bbb.talk
   repository: https://github.com/bigbluebutton/docker.git
   ref: v3.0.39
   ref_kind: branch
@@ -134,6 +135,11 @@ design:
     logo:
       width: 330
       height: 71
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: shared-provider a custom role pulled from its own repository registers the key; without it the key resolves to no role and nothing changes
 cosmos:
   flavor: colors
@@ -153,11 +159,6 @@ bbb-web:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 freeswitch:
@@ -171,11 +172,6 @@ freeswitch:
     pattern: "repos/bigbluebutton (?P<bbb>v[0-9.]+)\\nrepos/freeswitch (?P<freeswitch>v[0-9.]+)"
     template: "{freeswitch}-{bbb}"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v1.11.3-v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 nginx:
@@ -191,11 +187,6 @@ nginx:
     pattern: "repos/bbb-playback (?P<playback>v[0-9.]+)\\n(?:.*\\n)*?repos/bigbluebutton (?P<bbb>v[0-9.]+)\\n(?:.*\\n)*?.*bbb-docker-nginx:.*-(?P<base>[0-9.]+)\\n"
     template: "{bbb}-{playback}-{base}"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39-v5.4.8-1.29"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 bbb-shared-notes-server:
@@ -206,11 +197,6 @@ bbb-shared-notes-server:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 bbb-export-annotations:
@@ -223,11 +209,6 @@ bbb-export-annotations:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 webrtc-sfu:
@@ -240,11 +221,6 @@ webrtc-sfu:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bbb-webrtc-sfu (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v2.24.0"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 fsesl-akka:
@@ -255,16 +231,13 @@ fsesl-akka:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 apps-akka:
   backup:
     stop_required: true
+  healthcheck:
+    test: ["CMD", "curl", "-f", "http://localhost:8901/healthz"]
   image: alangecker/bbb-docker-apps-akka
   version: "v3.0.39"
   update:
@@ -272,11 +245,6 @@ apps-akka:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 bbb-graphql-server:
@@ -292,11 +260,6 @@ bbb-graphql-server:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 bbb-graphql-actions:
@@ -307,11 +270,6 @@ bbb-graphql-actions:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 bbb-graphql-middleware:
@@ -322,11 +280,6 @@ bbb-graphql-middleware:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 periodic:
@@ -339,11 +292,18 @@ periodic:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/docker-compose.tmpl.yml
     pattern: "bbb-docker-periodic:(v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.0"
-        until: 2026-12-31
+# nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
+# nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
+bbb-redis:
+  backup:
+    stop_required: false
+  image: redis
+  version: "8.4-alpine"
+  update:
+    type: http_regex
+    url: https://raw.githubusercontent.com/bigbluebutton/docker/main/docker-compose.tmpl.yml
+    pattern: "image: redis:([0-9.]+-alpine)"
+  enabled: false
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 recordings:
@@ -356,11 +316,6 @@ recordings:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bigbluebutton (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v3.0.39"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: prebuilt upstream-compose image, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose sub-service, not group-gated
 bbb-webrtc-recorder:
@@ -371,11 +326,6 @@ bbb-webrtc-recorder:
     url: https://raw.githubusercontent.com/bigbluebutton/docker/main/repos/tags
     pattern: "repos/bbb-webrtc-recorder (v[0-9.]+)"
   enabled: false
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v0.14.0"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: script-time helper of upstream generate-compose, mirror pre-pull only
 # nocheck: dynamic-flag: fixed upstream-compose helper, not group-gated
 dockerize:

@@ -207,9 +207,9 @@ class Catalog:
     def unit_tests(self, role: str) -> list[str]:
         """Return the unit test directories of a role, one per language."""
         return [
-            f"tests/unit/{language}/roles/{role}"
+            folder
             for language in UNIT_LANGUAGES
-            if (PROJECT_ROOT / "tests" / "unit" / language / "roles" / role).is_dir()
+            if self.exists(folder := f"roles/{role}/tests/unit/{language}")
         ]
 
     def exists(self, path: str) -> bool:

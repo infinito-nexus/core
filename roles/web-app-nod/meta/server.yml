@@ -1,0 +1,7 @@
+---
+status_codes:
+  default: [200, 302]
+vhosts:
+  default:
+    extra_template: nginx/api.conf.j2
+    location_extra_template: nginx/owner.conf.j2

@@ -26,7 +26,7 @@
           - DB_HA_HEALTH_PRIMARY_CID | length > 0
         fail_msg: >-
           {{ application_id }} has no single reachable primary after the deploy.
-          Before the new instances joined, remove the added hosts from the engine group and re-run to return
-          to standalone on the untouched legacy volume; damaged data is restored from the pre-change backup.
+          When this deploy migrated the engine, follow 'The health gate fails during a migration' in
+          roles/{{ application_id }}/README.md; damaged data is restored from the pre-change backup.
         quiet: true
       run_once: true

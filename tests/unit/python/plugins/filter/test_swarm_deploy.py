@@ -1,3 +1,4 @@
+# covers: plugins/filter/swarm/deploy.py
 """``swarm_deploy`` and ``swarm_deploy_replicas`` decide the swarm ``deploy:`` block of one service."""
 
 from __future__ import annotations

@@ -1,0 +1,17 @@
+---
+# Param: forget_step       - task file below `tasks/utils` of an engine; an engine without it is left out
+# Param: _forget_node_plan - plan of the forgotten node
+- name: "🗑️ Forget node | Run {{ forget_step }} of every HA engine"
+  ansible.builtin.include_role:
+    name: "{{ forget_engine }}"
+    tasks_from: "utils/{{ forget_step }}.yml"
+  vars:
+    application_id: "{{ forget_engine }}"
+    forget_node_plan: "{{ _forget_node_plan }}"
+  loop: "{{ lookup('db_instances', ha_engines=true) }}"
+  loop_control:
+    loop_var: forget_engine
+  when:
+    - lookup('path_absolute', 'roles/' ~ forget_engine ~ '/tasks/utils/' ~ forget_step ~ '.yml') is file
+    - lookup('db_instances', forget_engine).form == 'ha'
+    - not lookup('db_instances', forget_engine).ha.coordination_store or lookup('db_instances', coordination_store_needed=true)

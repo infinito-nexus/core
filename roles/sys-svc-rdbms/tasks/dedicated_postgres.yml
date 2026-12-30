@@ -1,4 +1,8 @@
 ---
+- name: "📌 For '{{ _database_consumer_id }}': Keep or move the major of its data"
+  ansible.builtin.include_tasks: dedicated_postgres_major.yml
+  when: (compose_mode_force | default('', true) or DEPLOYMENT_MODE) != 'kubernetes'
+
 - block:
     - name: "✅ Ensure initdb.d dir exists: {{ _database_initdb_dir }}"
       ansible.builtin.file:

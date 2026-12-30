@@ -10,6 +10,7 @@ from utils.docker.image.ref import split_registry_and_name
 from utils.env.handlers.infinito.cache.registries import image_registries
 from utils.modes import CLUSTER_MODES
 from utils.networks.address import subnet_gateway
+from utils.roles.deploy import role_is_swarm_only
 from utils.templating.vars import resolve_var
 
 if TYPE_CHECKING:
@@ -112,7 +113,9 @@ class LookupModule(LookupBase):
             "registries": [...]}]`` without terms. A host outside the
             ``svc-registry-cache`` group, a swarm or kubernetes deploy, a cache whose
             ``services.cache.flavor`` is not ``registry``, or a repository
-            whose role images name no vendor registry routes nothing.
+            whose role images name no vendor registry routes nothing. A
+            registry that only roles name which run in a swarm alone is left
+            out, because the front serves compose deploys.
         """
         vars_ = variables or getattr(self._templar, "available_variables", {}) or {}
         vendors = self._vendors(vars_)
@@ -129,7 +132,9 @@ class LookupModule(LookupBase):
         }
         if CACHE_ROLE not in group_names or modes.intersection(CLUSTER_MODES):
             return unrouted()
-        registries = [r for r in image_registries() if cacheable(r)]
+        registries = [
+            r for r in image_registries(skip=role_is_swarm_only) if cacheable(r)
+        ]
         if not registries:
             return unrouted()
         config = lookup_loader.get("config", loader=self._loader, templar=templar)

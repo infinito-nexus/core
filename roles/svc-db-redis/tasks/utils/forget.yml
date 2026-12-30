@@ -1,12 +1,10 @@
 ---
-- name: "🔄 Redis | SENTINEL RESET on every remaining Sentinel"
-  ansible.builtin.shell: |
-    set -eu
-    if ! container inspect --type container {{ lookup('container_address', application_id, 'sentinel', instance=item) }} >/dev/null 2>&1; then echo absent; exit 0; fi
-    container exec {{ lookup('container_address', application_id, 'sentinel', instance=item) }} {{ REDIS_SENTINEL_CLI }} RESET '*'
-  register: redis_sentinel_reset
-  delegate_to: "{{ item.host }}"
-  loop: "{{ REDIS_HA.instances }}"
+- name: "🛡️ Redis | Check that the Sentinels may forget"
+  ansible.builtin.include_tasks: utils/forget_check.yml
+
+- name: "🔄 Redis | Reset one Sentinel after the other"
+  ansible.builtin.include_tasks: utils/forget_sentinel.yml
+  loop: "{{ redis_forget_sentinels }}"
   loop_control:
-    label: "{{ item | swarm_instance_service(application_id, 'sentinel') }}"
-  changed_when: redis_sentinel_reset.stdout | trim != 'absent'
+    loop_var: redis_forget_instance
+    label: "{{ redis_forget_instance | swarm_instance_service(application_id, 'sentinel') }}"

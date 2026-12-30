@@ -276,7 +276,7 @@ def relevant_delta_step(
     reads = (
         "every path counts, since the rerun runs the test suite"
         if runs_tests
-        else "tests/ and docs left out; a path outside roles/ counts; another role counts when python -m cli.meta.roles.applications.resolution.affected --changed-roles <roles> lists one under test, its exit 2 as __ALL__"
+        else "unit, integration, lint and external tests and docs left out; a path outside roles/ counts; another role counts when python -m cli.meta.roles.applications.resolution.affected --changed-roles <roles> lists one under test, its exit 2 as __ALL__"
     )
     return Step(
         "relevant_delta",

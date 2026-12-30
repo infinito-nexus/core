@@ -9,10 +9,9 @@ import threading
 from typing import TYPE_CHECKING
 
 from . import LEASE_SECONDS, RENEW_DEADLINE_SECONDS, RETRY_SECONDS
-from .config import build_role, parse_args, read_secret
+from .config import build_lock, build_role, parse_args
 from .elector import Elector, FatalError
 from .kubernetes import KubernetesLeaseLock, WriterLabel, api_transport
-from .lock import EtcdLeaseLock, http_transport
 from .roles import RESEED_EXIT_CODE, RESTART_EXIT_CODE, ReseedRequired, RestartRequired
 from .server import serve
 
@@ -56,18 +55,7 @@ def build_coordination(args: argparse.Namespace) -> tuple[Lock, Endpoint | None]
             ),
             WriterLabel(transport, args.namespace, args.pod_selector, args.pod),
         )
-    lock = EtcdLeaseLock(
-        http_transport(
-            [url.strip() for url in args.etcd_endpoints.split(",") if url.strip()],
-            ca_file=args.etcd_ca_file or None,
-        ),
-        args.key,
-        args.host_id,
-        ttl=LEASE_SECONDS,
-        user=args.etcd_user,
-        password=read_secret(args.etcd_password_file),
-    )
-    return lock, None
+    return build_lock(args, args.key, args.host_id, LEASE_SECONDS), None
 
 
 def main(argv: Sequence[str] | None = None) -> int:

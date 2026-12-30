@@ -12,9 +12,10 @@ consumer that compares it against what a page actually renders would
 otherwise never match on an onion host.
 
 For the ``dashboard`` service a role MAY name ``services.dashboard.card:
-<key>``; its entry then carries ``domains.canonical.<key>`` and
-``lookup('canonical_url', <role>, <key>)`` instead of the primary domain, so
-the tile target matches the card ``docker_cards`` renders.
+<key>``; its entry then carries ``domains.canonical.<key>`` in the network of
+the vhost being rendered instead of the primary domain, so the tile target
+matches the card ``docker_cards`` renders. Roles other than
+``web-app-*`` have no card, so the ``dashboard`` list leaves them out.
 
 A role keeps declaring the service for inventory completeness but can
 opt out of this consumer-target list by setting
@@ -65,7 +66,13 @@ from ansible.plugins.lookup import LookupBase
 
 from utils.domains.primary_domain import get_primary_domain
 from utils.networks.reachability import network, network_of
-from utils.roles.applications.dashboard import DASHBOARD_SERVICE, card_target_key
+from utils.roles.applications.dashboard import (
+    CARD_ROLE_PREFIX,
+    DASHBOARD_SERVICE,
+    card_fits_frame,
+    card_target_key,
+    card_target_url,
+)
 from utils.roles.applications.mcp import (
     DEFAULT_MCP_TRANSPORT,
     derive_allowed_consumers,
@@ -250,6 +257,8 @@ class LookupModule(LookupBase):
                 continue
             if entity_name(str(role_id)) == service_name:
                 continue
+            if lists_dashboard_cards and not str(role_id).startswith(CARD_ROLE_PREFIX):
+                continue
             canonical = _resolve_canonical_domain(str(role_id), app_config)
             if not canonical and direction is None and not include_headless:
                 continue
@@ -261,10 +270,13 @@ class LookupModule(LookupBase):
                 canonical = _resolve_named_canonical_domain(
                     str(role_id), app_config, card_key
                 )
-                resolved = lookup_loader.get(
-                    "canonical_url", loader=self._loader, templar=self._templar
-                ).run([str(role_id), card_key], variables=variables)
-                canonical_url = str(resolved[0]).rstrip("/")
+                canonical_url = card_target_url(
+                    str(role_id),
+                    card_key,
+                    vars_,
+                    loader=self._loader,
+                    templar=self._templar,
+                )
             elif canonical:
                 resolved = tls_lookup.run(
                     [str(role_id), "url.base"], variables=variables
@@ -281,6 +293,14 @@ class LookupModule(LookupBase):
                 if "iframe" in block
                 else bool(block.get("enabled"))
             )
+            if lists_dashboard_cards and iframe:
+                iframe = card_fits_frame(
+                    str(role_id),
+                    canonical_url,
+                    vars_,
+                    loader=self._loader,
+                    templar=self._templar,
+                )
             entry: dict[str, Any] = {
                 "id": str(role_id),
                 "canonical_domain": canonical,

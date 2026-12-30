@@ -1,0 +1,44 @@
+{% set _keys = ['forbidden_title', 'forbidden_text', 'forbidden_action', 'forbidden_back', 'dir'] %}
+{% set _texts = {} %}
+{% for _code, _strings in ROMM_REFUSED_TEXTS.items() %}
+{% set _entry = {'lang': _code} %}
+{% for _key in _keys %}
+{% set _ = _entry.update({_key: _strings[_key] | e}) %}
+{% endfor %}
+{% set _ = _texts.update({_code: _entry}) %}
+{% endfor %}
+{% set _back = lookup('landing_url', 'web-app-dashboard') if 'web-app-dashboard' in group_names else '/login?bypass_autologin=true' %}
+location @romm_refused {
+  content_by_lua_block {
+    local texts = require("cjson").decode([==[{{ _texts | to_json }}]==])
+    local tag = (ngx.var.http_accept_language or ""):lower():match("^%s*([%a-]+)") or "en"
+    local entry = texts[tag] or texts[tag:match("^%a+")] or texts["en"]
+    local page = [==[<!DOCTYPE html>
+<html lang="@lang@" dir="@dir@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>@forbidden_title@</title>
+<style>{{ ROMM_REFUSED_STYLE }}</style>
+</head>
+<body>
+<main>
+<h1>@forbidden_title@</h1>
+<p>@forbidden_text@</p>
+<nav>
+{% if 'web-svc-access-request' in group_names %}
+<a class="primary" href="{{ lookup('tls', 'web-svc-access-request', 'url.base') }}?{{ {'application': application_id, 'role': 'player'} | urlencode | e }}">@forbidden_action@</a>
+{% endif %}
+<a href="{{ _back }}">@forbidden_back@</a>
+</nav>
+</main>
+</body>
+</html>]==]
+    ngx.status = ngx.HTTP_FORBIDDEN
+    ngx.header["Content-Type"] = "text/html; charset=utf-8"
+    ngx.header["Content-Security-Policy"] = "default-src 'none'; style-src {{ ROMM_REFUSED_STYLE | csp_hash }}; base-uri 'none'; form-action 'none'"
+    ngx.header["Cache-Control"] = "no-store"
+    ngx.print((page:gsub("@([%l_]+)@", entry)))
+  }
+}

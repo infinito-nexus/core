@@ -25,6 +25,7 @@ _NOT_DEPLOYED = (
     "docs/contributing/actions/deploy.md",
     ROLE_FILE_README,
     "tests/unit/x.py",
+    f"roles/{_ROLE}/tests/unit/python/test_x.py",
 )
 
 
@@ -48,12 +49,15 @@ class TestRoleIds(unittest.TestCase):
 
 
 class TestDeployedPaths(unittest.TestCase):
-    def test_tests_and_docs_outside_roles_are_left_out(self) -> None:
+    def test_static_tests_and_docs_outside_roles_are_left_out(self) -> None:
         self.assertEqual(deployed_paths([*_NOT_DEPLOYED, _SHARED]), [_SHARED])
 
-    def test_a_role_readme_stays(self) -> None:
-        readme = f"roles/{_ROLE}/{ROLE_FILE_README}"
-        self.assertEqual(deployed_paths([readme]), [readme])
+    def test_a_role_readme_and_an_end_to_end_test_stay(self) -> None:
+        kept = [
+            f"roles/{_ROLE}/{ROLE_FILE_README}",
+            f"roles/{_ROLE}/tests/e2e/cli/test.sh",
+        ]
+        self.assertEqual(deployed_paths(kept), kept)
 
 
 class TestRelevant(unittest.TestCase):

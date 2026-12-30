@@ -1,0 +1,38 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+  - purpose: communication
+    data:
+      - communication
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-friendica/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: "body > footer"
+  page: /friendica
+  reason: "Footer of every page, rendered by the server, read in https://github.com/friendica/friendica/blob/2026.05/view/theme/frio/php/default.php; with single sign-on the start page sends a guest to the identity provider, while the information page /friendica is public"

@@ -91,6 +91,7 @@ Rules:
 
 - `enabled:` MUST render to a boolean; any other value fails the card lookup.
 - A `web-app-*` role without a `dashboard` binding still gets a card.
+- Any other `web-*` role MAY enable the binding to let the dashboard embed its pages, as `web-svc-html` does for the imprint. It gets no card, no Apps menu entry and no tile-reachability target.
 
 ## Service Discovery 🔍
 

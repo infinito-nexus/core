@@ -62,6 +62,8 @@ flowchart TB
 ```
 
 Redis is the exception to the etcd lease: its Sentinels, one per instance host, elect the master by their own quorum.
+A Redis instance without data waits at every start for a running master, unless it founds a new cluster, because replicas copy whatever their master holds.
+The rule and its limits are in the [svc-db-redis README](../../../roles/svc-db-redis/README.md#high-availability-alpha).
 Which instance is primary changes at runtime; the diagram shows manager 1 in that role only as an example.
 
 ## Instance model
@@ -72,6 +74,22 @@ Which instance is primary changes at runtime; the diagram shows manager 1 in tha
   The `node.role == manager` pin is dropped in HA form, because a replacement task on another manager would start on an empty volume.
 - Each instance owns the volume `<engine>_data_<host-id>`.
   The host that already holds the standalone `<engine>_data` volume adopts it, which is how a standalone install migrates.
+- Every deploy asks each host of an engine group, and the first manager, which of the two volumes holds data, and stops before its first change when the answers do not fit.
+  The deploy stops when two hosts hold data in the standalone volume of one engine, when one host holds data in both volumes, and before it renders an engine with a host that did not answer.
+- A standalone engine migrates only when the host it runs on, the first manager, is in the group with its volume, and no other instance holds data. The volumes an earlier HA form or a failed migration left on the other hosts have to be removed first, because an old copy could win over the standalone data.
+- The two forms never have one data volume open together. Right before the stack deploy starts a form, the deploy stops every service of the other form and waits until its containers are gone. A deploy that broke off in between starts the standalone service again on its next run, unless an instance already runs on that volume.
+- One listed host never starts the standalone form beside the data of an HA instance on that host or on the first manager, never while another instance of MariaDB, Postgres or OpenLDAP is still a service, and never on a volume that Patroni or an OpenLDAP instance configured for itself. The way back is a backup that is restored into the standalone form.
+- Only one instance, the founder, may create a new database: the one with the standalone volume, else the first that holds data, else the first host.
+  The order of the hosts in the inventory therefore never puts an empty database next to an existing one.
+- A MariaDB founder that lost its disk still asks first. It creates a database only when no peer can donate a copy and every other instance said after its question that it is empty.
+- A Postgres founder that lost its disk waits until the coordination store answers and leaves the others `POSTGRES_PATRONI_BOOTSTRAP_GRACE_S` seconds to claim the cluster. When one of them runs a database, it clones that one.
+- An OpenLDAP founder that lost its disk creates a directory only when a majority of the instances, itself included, answers that it holds none.
+- When the coordination store of Postgres was rebuilt empty, the deploy restarts the instance with the newest data first and the others when it leads, before a changed spec restarts any of them. It stops before any restart when two instances do not say how far their data goes, because every acknowledged write is on two instances only.
+- A copy or a creation that broke off is marked with `.infinito-ha-partial` in its volume. Such a volume does not count as data.
+- A Redis volume that a failover passed by is marked with `.infinito-ha-behind`. It counts as data, but its instance does not lead before it has copied from the current master.
+- A MariaDB deploy fills empty instances before it restarts any, and then asks for the volumes a second time. The copy lies in the volume the instance runs on, so the stack has to keep that volume.
+- One host leaves the group of MariaDB, Postgres or OpenLDAP per deploy. The deploy stops before its first change to the engine when more running instances would leave, or when the ones that stay with a healthy copy are no majority of the running ones; of two, one has to stay, because it holds every acknowledged write. For OpenLDAP this promises less: its health check passes before the first replication, and one instance alone acknowledges a write. Redis has no such check, because it promises no write.
+- A host that does not answer must not fail these questions for every host. Under `run_once` that takes `ignore_errors` beside `ignore_unreachable`.
 - Swarm's `update_config` orders tasks inside one service only, so Ansible rolls instances itself: replicas first, then a planned handover, then the old primary, with a pre-change backup before any restart.
 - The engine instance names keep the engine word, because baudolo matches containers by it.
 

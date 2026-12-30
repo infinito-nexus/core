@@ -102,6 +102,7 @@ def _templates_declare(role: str) -> bool:
     prefix = f"roles/{role}/"
     for path_str, text in iter_project_files_with_content(
         extensions=(".j2", ".yml", ".sh", "Dockerfile", "Dockerfile.j2"),
+        exclude_tests=True,
     ):
         rel = Path(path_str).relative_to(PROJECT_ROOT).as_posix()
         if not rel.startswith(prefix):

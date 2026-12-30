@@ -97,7 +97,7 @@ class ObjstoreConsumersLookupTests(unittest.TestCase):
     def test_other_engine_is_excluded(self):
         result = self._run(
             ["web-app-a"],
-            {"web-app-a": _binding(engine="minio")},
+            {"web-app-a": _binding(engine="ceph")},
         )
         self.assertEqual(result, [[]])
 

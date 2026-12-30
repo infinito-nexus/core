@@ -22,8 +22,10 @@ def build_parser() -> argparse.ArgumentParser:
             f"Pull the custom roles (web-app-cst-*) {MANIFEST_FILE} pins and an "
             "inventory declares into roles/, replace the ones an earlier pull "
             "placed and remove the ones neither declares any more, without "
-            "deploying. Without an inventory only the pinned roles that are "
-            "missing or pinned differently are placed and nothing is removed."
+            "deploying. An official role whose applications.<role>.fork the "
+            "inventory sets comes from that fork instead of its pin. Without an "
+            "inventory only the pinned roles that are missing or pinned "
+            "differently are placed and nothing is removed, a fork included."
         ),
     )
     parser.add_argument(

@@ -1,3 +1,4 @@
+# covers: roles/**
 import unittest
 from typing import ClassVar
 

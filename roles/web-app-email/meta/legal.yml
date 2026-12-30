@@ -1,0 +1,12 @@
+---
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: a wrapper without containers or pages of its own; the mail provider role it dispatches to declares its own surface

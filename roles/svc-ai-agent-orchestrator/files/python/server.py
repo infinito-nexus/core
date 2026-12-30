@@ -1,4 +1,4 @@
-# nocheck: mirrored-unit-test - wires the committed utils.orchestrator libraries to HTTP and to the cron and polling loops from the environment at import, and is exercised end to end by files/test/test.sh
+# nocheck: mirrored-unit-test - wires the committed utils.orchestrator libraries to HTTP and to the cron and polling loops from the environment at import, and is exercised end to end by tests/e2e/cli/test.sh
 """Deployable control-plane server for svc-ai-agent-orchestrator.
 
 The server is a thin transport: every decision lives in the committed,

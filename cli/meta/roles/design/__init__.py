@@ -24,7 +24,7 @@ import subprocess
 from collections import defaultdict
 from dataclasses import dataclass
 from operator import attrgetter
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from utils.cache.yaml import load_yaml_str
@@ -81,8 +81,8 @@ class RoleFacts:
             The whole directory is read instead of the commit that added one
             file, so a file that was removed and added again cannot reset it.
         changed: Commit time of the newest such commit, ``None`` when none.
-        designed: Last commit that touched the design spec, ``None`` when HEAD
-            carries no design spec.
+        designed: Last commit that added or changed the design spec, ``None``
+            when HEAD carries no design spec.
         in_review: Whether the design spec exists in the working tree and is
             untracked or has uncommitted changes.
         base_changed: Whether a commit that ``designed`` does not contain
@@ -412,8 +412,11 @@ def _commit_times(root: Path) -> dict[str, list[int]]:
     return dict(times)
 
 
-def _designed(root: Path, spec: str) -> DesignCommit | None:
-    last = _git(root, "rev-list", "--timestamp", "-1", "HEAD", "--", spec).split()
+def _designed(root: Path, role: str) -> DesignCommit | None:
+    """Find the newest commit that wrote, not only moved, the role's design spec."""
+    anywhere = f":(glob)roles/{role}/**/{PurePosixPath(SPEC_FILE).name}"
+    commits = ("log", "-1", "-M100%", "--diff-filter=AM", "--format=%ct %H", "HEAD")
+    last = _git(root, *commits, "--", anywhere).split()
     if not last:
         return None
     timestamp, sha = last
@@ -449,7 +452,7 @@ def _role_facts(
     root: Path, role: str, times: list[int] | None, committed_specs: set[str]
 ) -> RoleFacts:
     spec = _spec(role)
-    designed = _designed(root, spec) if spec in committed_specs else None
+    designed = _designed(root, role) if spec in committed_specs else None
     services = read_yaml_file(root / "roles" / role / ROLE_FILE_META_SERVICES)
     return RoleFacts(
         role=role,

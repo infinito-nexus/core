@@ -1,8 +1,16 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛡️ POSTGRES | Stop before a new major reaches an HA cluster"
+  include_tasks:
+    file: upgrade/refuse_ha.yml
+    apply:
+      run_once: true
+  when: POSTGRES_HA | bool
+
 - name: "⬆️ POSTGRES | Bring an older cluster in the data volume to the pinned major"
   include_tasks: upgrade/prepare.yml
+  when: not (POSTGRES_HA | bool)
 
 - include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/prepare.yml') }}"
 
@@ -99,7 +107,7 @@
 
 - name: "🧹 POSTGRES | Finish an upgrade once the pinned major runs"
   include_tasks: upgrade/finalize.yml
-  when: IS_COMPOSE_MODE
+  when: not (POSTGRES_HA | bool)
 
 - name: "🐘 POSTGRES | Patroni cluster roles and configuration"
   include_tasks:

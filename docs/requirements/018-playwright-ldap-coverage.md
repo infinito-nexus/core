@@ -24,7 +24,7 @@ Today most role specs gate their authenticated scenarios on `sso` (the unified s
 `web-app-opencloud` is the trigger role for this requirement: its
 `services.yml` was migrated to the dynamic-flag form for
 `ldap.enabled`, both variants pin the LDAP branch on, but
-[files/playwright/playwright.spec.js](../../roles/web-app-opencloud/files/playwright/playwright.spec.js)
+[files/playwright/playwright.spec.js](../../roles/web-app-opencloud/tests/e2e/playwright/playwright.spec.js)
 has only `test.skip(!oidcEnabled, …)` gates. Closing the gap
 consistently across the role tree is what this requirement tracks.
 
@@ -85,7 +85,7 @@ reachable login UI).
 
 #### In-scope: LDAP scenario MUST be added
 
-- [x] [web-app-opencloud](../../roles/web-app-opencloud/): trigger role for this requirement; variant 2 is LDAP-only by design. [test-ldap-login.js](../../roles/web-app-opencloud/files/playwright/test-ldap-login.js) signs `administrator` and `biber` in through the built-in identity provider's LDAP bind, gated on `ldap` on and `sso` off, and asserts the session belongs to the directory account.
+- [x] [web-app-opencloud](../../roles/web-app-opencloud/): trigger role for this requirement; variant 2 is LDAP-only by design. [test-ldap-login.js](../../roles/web-app-opencloud/tests/e2e/playwright/test-ldap-login.js) signs `administrator` and `biber` in through the built-in identity provider's LDAP bind, gated on `ldap` on and `sso` off, and asserts the session belongs to the directory account.
 - [x] [web-app-joomla](../../roles/web-app-joomla/): Joomla's core LDAP authentication plugin is the LDAP-variant surface per [006 audit row](README.md#archive). Pairs with the missing biber scenario from [017](017-playwright-biber-rbac-coverage.md).
 - [x] [web-app-jenkins](../../roles/web-app-jenkins/): Jenkins LDAP security realm is a separate auth provider from the OIDC plugin.
 - [web-app-bookwyrm](../../roles/web-app-bookwyrm/): no longer in scope. Its [meta/services.yml](../../roles/web-app-bookwyrm/meta/services.yml) declares no `ldap` service and its spec gates only on `sso`, so there is no LDAP path to cover.
@@ -94,9 +94,9 @@ reachable login UI).
 - [x] [web-app-bigbluebutton](../../roles/web-app-bigbluebutton/): confirm whether the LDAP path has a Playwright-drivable surface; document the outcome.
 - [web-app-akaunting](../../roles/web-app-akaunting/): no longer in scope. The role is end of life (`lifecycle: eol`, see its [README](../../roles/web-app-akaunting/README.md)) and its [meta/services.yml](../../roles/web-app-akaunting/meta/services.yml) pins `ldap.enabled` to a literal `false`.
 - [x] [web-app-discourse](../../roles/web-app-discourse/): LDAP plugin.
-- [x] [web-app-minio](../../roles/web-app-minio/): MinIO LDAP IDP.
+- [x] `web-app-minio` (the role was removed later): MinIO LDAP IDP.
 - [x] [web-app-flowise](../../roles/web-app-flowise/): confirm scope.
-- [x] [web-app-espocrm](../../roles/web-app-espocrm/): built-in LDAP authentication. [test-ldap-login.js](../../roles/web-app-espocrm/files/playwright/test-ldap-login.js) signs `administrator` (administration panel) and `biber` (user role group, Users team without administration) in at the EspoCRM form against the directory, gated on `ldap` on and `sso` off.
+- [x] [web-app-espocrm](../../roles/web-app-espocrm/): built-in LDAP authentication. [test-ldap-login.js](../../roles/web-app-espocrm/tests/e2e/playwright/test-ldap-login.js) signs `administrator` (administration panel) and `biber` (user role group, Users team without administration) in at the EspoCRM form against the directory, gated on `ldap` on and `sso` off.
 - [x] [web-app-shopware](../../roles/web-app-shopware/): documented exemption. Shopware has no LDAP sign-in and the role installs no admin-LDAP extension, so there is no LDAP-bind surface; see the "LDAP coverage" section of its [README](../../roles/web-app-shopware/README.md).
 - [x] [web-app-wazuh](../../roles/web-app-wazuh/): documented exemption. The indexer uses LDAP only as `ldap_authz_domain` for backend roles, so there is no LDAP-bind login; see the "LDAP coverage" section of its [README](../../roles/web-app-wazuh/README.md).
 - [x] [web-app-odoo](../../roles/web-app-odoo/): `auth_ldap` module.

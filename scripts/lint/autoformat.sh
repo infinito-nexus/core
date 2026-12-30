@@ -186,9 +186,9 @@ run_eslint() {
 		return 0
 	fi
 	local rc=0
-	local -a targets=('roles/**/files/**/*.js')
+	local -a targets=('roles/**/files/**/*.js' 'roles/*/tests/e2e/**/*.js')
 	if lint_diff_active javascript; then
-		mapfile -t targets < <(lint_diff_files '^roles/[^/]+/files/.*\.js$')
+		mapfile -t targets < <(lint_diff_files '^roles/[^/]+/(files|tests/e2e)/.*\.js$')
 		if [[ "${#targets[@]}" -eq 0 ]]; then
 			write_status eslint OK
 			return 0

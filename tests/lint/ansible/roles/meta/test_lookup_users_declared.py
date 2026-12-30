@@ -4,7 +4,7 @@ import re
 import unittest
 
 from tests.utils.personas import TEST_PERSONA_USERS
-from tests.utils.role_users import declared_users
+from tests.utils.role.users import declared_users
 from utils.cache.files import iter_project_files, read_text
 from utils.roles.mapping import ROLE_FILE_META_USERS
 
@@ -40,7 +40,7 @@ class TestLookupUsersDeclared(unittest.TestCase):
         keeps them out of production code instead.
         """
         used: dict[str, dict[str, str]] = {}
-        for path in iter_project_files(extensions=SCANNED_SUFFIXES):
+        for path in iter_project_files(extensions=SCANNED_SUFFIXES, exclude_tests=True):
             rel = str(path).replace(f"{PROJECT_ROOT}/", "")
             parts = rel.split("/")
             if len(parts) < 2 or parts[0] != "roles":

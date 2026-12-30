@@ -35,7 +35,7 @@ Zammad's cross-role integrations are declared in `meta/addons/`, one file per ad
 | `openid_connect` | `module` | enabled whenever the `sso` service is present (`web-app-keycloak` co-deployed) | `sso` → `web-app-keycloak` |
 | `email_channel` | `bridge` | enabled whenever the `email` service is present (`web-app-email` co-deployed) | `email` → `web-app-email` |
 
-Both units ship with the Zammad image. [`tasks/01_manager_ops.yml`](./tasks/01_manager_ops.yml) applies [`files/ruby/apply/oidc_settings.rb`](./files/ruby/apply/oidc_settings.rb) and [`files/ruby/apply/email_channel.rb`](./files/ruby/apply/email_channel.rb) under the same service flags the addons declare, so each addon's `enabled` is a declaration of what that provisioning already gates on. Coupling is asserted by [files/playwright/addons/openid_connect.spec.js](./files/playwright/addons/openid_connect.spec.js) and [files/playwright/addons/email_channel.spec.js](./files/playwright/addons/email_channel.spec.js).
+Both units ship with the Zammad image. [`tasks/01_manager_ops.yml`](./tasks/01_manager_ops.yml) applies [`files/ruby/apply/oidc_settings.rb`](./files/ruby/apply/oidc_settings.rb) and [`files/ruby/apply/email_channel.rb`](./files/ruby/apply/email_channel.rb) under the same service flags the addons declare, so each addon's `enabled` is a declaration of what that provisioning already gates on. Coupling is asserted by [tests/e2e/playwright/addons/openid_connect.spec.js](./tests/e2e/playwright/addons/openid_connect.spec.js) and [tests/e2e/playwright/addons/email_channel.spec.js](./tests/e2e/playwright/addons/email_channel.spec.js).
 
 ## Developer Notes
 

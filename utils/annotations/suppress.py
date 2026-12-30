@@ -59,8 +59,14 @@ _COMMENT_LINE = re.compile(r"^\s*#")
 _REASON = re.compile(r"#.*\breason\b\s*:\s*\S", re.IGNORECASE)
 
 
-def _rules_on_line(line: str) -> set[str]:
-    """Return the set of rule keys present in suppression markers on *line*."""
+def rules_on_line(line: str) -> set[str]:
+    """
+    Args:
+        line: one source line or a piece of one.
+
+    Returns:
+        the lowercased rule keys of every suppression marker on *line*.
+    """
     found: set[str] = set()
     for match in _KEYWORD_RE.finditer(line):
         for raw_rule in match.group(1).split(","):
@@ -72,7 +78,7 @@ def _rules_on_line(line: str) -> set[str]:
 
 def line_has_rule(line: str, rule: str) -> bool:
     """Return True iff *line* carries a marker for *rule*."""
-    return rule.lower() in _rules_on_line(line)
+    return rule.lower() in rules_on_line(line)
 
 
 def marker_reason(line: str, rule: str) -> str | None:

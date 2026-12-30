@@ -8,7 +8,7 @@
     swarm_node_label_names: >-
       {%- set names = [] -%}
       {%- for host in groups['svc-swarm-node'] -%}
-      {%-   set _ = names.append(hostvars[host].ansible_facts.hostname | default(host)) -%}
+      {%-   set _ = names.append(hostvars[host].ansible_facts.nodename | default(host)) -%}
       {%- endfor -%}
       {{ names }}
   register: swarm_node_labels_current
@@ -22,7 +22,7 @@
     {% endfor %}
     {{ swarm_node_labels_name }}
   vars:
-    swarm_node_labels_name: "{{ hostvars[item].ansible_facts.hostname | default(item) }}"
+    swarm_node_labels_name: "{{ hostvars[item].ansible_facts.nodename | default(item) }}"
     swarm_node_labels_wanted: >-
       {{ {SWARM_NODE_LABEL_HOST_ID: item,
           SWARM_NODE_LABEL_STACK_HOST: ('true' if item == STACK_HOST else 'false')}

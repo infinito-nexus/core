@@ -15,9 +15,10 @@ different paths per service exposes ``targets[service]`` instead.
 Scope: role files Ansible renders -- ``vars/``, ``tasks/``, ``templates/`` and
 the rest of ``meta/``. Two areas are out by construction:
 
-* ``roles/*/files/`` is copied verbatim into an image and executed there, with
-  no Ansible in sight, so a Dockerfile or an entrypoint cannot evaluate a
-  lookup. Those sites carry a per-line opt-out instead.
+* ``roles/*/files/`` and the end-to-end tests below ``roles/*/tests/`` are
+  copied verbatim and executed with no Ansible in sight, so a Dockerfile, an
+  entrypoint or a spec cannot evaluate a lookup. Those sites carry a per-line
+  opt-out instead.
 * ``.md`` documentation names paths in prose.
 
 A path is only flagged where it stands alone; ``/srv/app`` inside ``/srv/app/data``
@@ -42,7 +43,7 @@ from . import PROJECT_ROOT
 
 _RULE = "volumes-path-single-spot"
 _MIN_PATH_LEN = 7
-_SKIP_AREAS = ("files",)
+_SKIP_AREAS = ("files", "tests")
 _BOUNDARY = re.compile(r"[\w./-]")
 
 

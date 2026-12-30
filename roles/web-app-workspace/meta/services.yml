@@ -6,7 +6,7 @@ workspace:
     compose:
       enabled: true
     swarm:
-      enabled: true
+      enabled: false
     kubernetes:
       enabled: false
   replicas: 1 # nocheck: single-replica  per-instance IDE state is single-writer; concurrent swarm replicas corrupt the workspace directory
@@ -73,7 +73,6 @@ sso:
       port: 3000
     allowed_groups:
       - "{{ lookup('rbac_group_path', application_id='web-app-workspace', role='administrator') }}"
-      - "{{ lookup('rbac_group_path', application_id='web-app-workspace', role='agent-user') }}"
 
 logout:
   bond: 1
@@ -101,6 +100,11 @@ design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"
   shared: "{{ 'web-svc-design' in group_names }}"
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 
 # nocheck: playwright-service-flag, dynamic-flag
 container_backup: # nocheck: bond-baseline

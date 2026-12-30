@@ -50,6 +50,7 @@ from cli.meta.ci.iterate.names import (
 )
 from utils.cache.files import read_text, repository_files
 from utils.cache.yaml import load_yaml_all_str
+from utils.tests.layout import below_tests
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -86,7 +87,6 @@ MODULE_UTILS = "ansible.module_utils."
 
 FULL_CONSUMERS = (surface.GLOBAL, surface.WORKFLOW, surface.UNKNOWN)
 MAKEFILE = "Makefile"
-UNIT_TESTS = "tests/unit/"
 TOOLING_TARGETS = (
     "autoformat",
     "bond",
@@ -328,7 +328,7 @@ class Index:
         return {
             rel
             for rel in self.corpus
-            if rel.startswith(UNIT_TESTS)
+            if below_tests(rel)[:1] == ["unit"]
             and is_test_file(rel)
             and pattern.search(self.text(rel))
         }

@@ -74,11 +74,6 @@ decidim:
     users_registration_mode: >-
       {{ ('enabled' if lookup('config', 'web-app-decidim', 'services.decidim.login.method.registration.enabled') | bool else 'existing')
          if lookup('config', 'web-app-decidim', 'services.decidim.login.method.native.enabled') | bool else 'disabled' }}
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "0.31.6"
-        until: 2026-12-31
 # nocheck: shared
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — DB engine, covered by role-local integration tests
@@ -101,6 +96,11 @@ design:
     logo:
       width: 288
       height: 90
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag
 javascript:

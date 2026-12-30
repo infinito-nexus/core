@@ -36,6 +36,16 @@ class TestInitFiles(unittest.TestCase):
                         init_file.exists(), f"Missing __init__.py in directory: {path}"
                     )
 
+    def test_role_python_test_dirs_have_init(self):
+        for root in (PROJECT_ROOT / "roles").glob("*/tests/*/python"):
+            for path in (root, *root.rglob("*")):  # nocheck: project-walk
+                if path.is_dir() and "__pycache__" not in path.parts:
+                    with self.subTest(directory=str(path.relative_to(PROJECT_ROOT))):
+                        self.assertTrue(
+                            (path / "__init__.py").exists(),
+                            f"Missing __init__.py in directory: {path}",
+                        )
+
 
 if __name__ == "__main__":
     unittest.main()

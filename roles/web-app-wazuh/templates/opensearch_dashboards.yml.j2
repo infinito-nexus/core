@@ -3,15 +3,21 @@ server.port: {{ WAZUH_DASHBOARD_INTERNAL_PORT }}
 server.ssl.enabled: false
 csp.warnLegacyBrowsers: false
 opensearch.hosts: {{ WAZUH_INDEXER_URL }}
-opensearch.ssl.verificationMode: certificate
-opensearch.ssl.certificateAuthorities: ["/usr/share/wazuh-dashboard/certs/root-ca.pem"]
-opensearch.requestHeadersWhitelist: ["securitytenant", "Authorization"]
+opensearch.ssl.verificationMode: full
+opensearch.ssl.certificateAuthorities: ["{{ WAZUH_DASHBOARD_ROOT_CA }}"]
+opensearch.requestHeadersAllowlist: ["securitytenant", "Authorization"]
 opensearch_security.multitenancy.enabled: false
-opensearch_security.readonly_mode.roles: ["kibana_read_only"]
 uiSettings.overrides.defaultRoute: {{ WAZUH_DASHBOARD.default_route }}
 opensearch_security.cookie.ttl: 900000
 opensearch_security.session.ttl: 900000
 opensearch_security.session.keepalive: true
+wazuh_core.hosts:
+  {{ WAZUH_API_HOST_ID }}:
+    url: {{ WAZUH_DASHBOARD.api_url }}
+    port: {{ WAZUH_DASHBOARD.api_port }}
+    username: {{ WAZUH_DASHBOARD.api_username }}
+    run_as: true
+    ca: '{{ WAZUH_DASHBOARD_ROOT_CA }}'
 {% if WAZUH_DESIGN_ENABLED %}
 {% set design = lookup('design', application_id) %}
 {% if design.logo is string %}

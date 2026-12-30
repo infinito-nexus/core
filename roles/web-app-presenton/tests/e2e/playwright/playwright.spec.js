@@ -1,0 +1,12 @@
+require("./test-guest-persona");
+require("./test-biber-persona");
+require("./test-administrator-persona");
+require("./test-forged-identity");
+require("./test-rbac");
+require("./test-sign-out");
+require("./test-draft");
+require("./test-export");
+require("./test-scan");
+require("./test-foreign-hosts");
+require("./test-litellm-gateway");
+require("./test-no-model");

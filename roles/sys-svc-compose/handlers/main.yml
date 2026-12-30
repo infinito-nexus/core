@@ -14,6 +14,25 @@
     - compose-up
     - compose-build
 
+- name: 🧹 Prune Docker data on the other nodes of the swarm as well
+  become: true
+  ansible.builtin.script:
+    cmd: "shell/prune.sh {{ CONTAINER_PRUNE_KEEP_LABEL | quote }}"
+  environment:
+    PRUNE_FREE_FLOOR_MIB: "{{ COMPOSE_PRUNE_FREE_FLOOR_MIB }}"
+    PRUNE_REPEAT_BELOW_PERCENT: "{{ COMPOSE_PRUNE_REPEAT_BELOW_PERCENT }}"
+    PRUNE_LAST_FREE_MIB: ""
+  register: compose_prune_nodes
+  changed_when: "'prune skipped' not in compose_prune_nodes.stdout"
+  loop: "{{ query('node_hosts') | difference([inventory_hostname]) }}"
+  delegate_to: "{{ item }}"
+  when:
+    - STORAGE_CONSTRAINED | bool
+    - compose_prune_result is changed
+  listen:
+    - compose-up
+    - compose-build
+
 - name: 📝 Record the free space the last prune kept below the floor
   ansible.builtin.set_fact:
     compose_prune_last_free_mib: "{{ compose_prune_result.stdout | regex_findall('kept ([0-9]+) MiB free after the prune') | last | default('') }}"

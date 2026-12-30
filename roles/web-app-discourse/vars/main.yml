@@ -81,6 +81,16 @@ DISCOURSE_LOCAL_LOGIN_ENABLED: "{{ DISCOURSE_LOGIN_NATIVE | bool or DISCOURSE_LO
 DISCOURSE_SITE_SETTINGS: "{{ lookup('config', application_id, 'services.discourse.site_settings') | combine(DISCOURSE_PLUGINS['discourse-ldap-auth'].config.site_settings
   if DISCOURSE_LDAP_ENABLED | bool else {}) }}"
 
+DISCOURSE_LEGAL_ENTRY: "{{ lookup('config', application_id, 'legal.native_entry') }}"
+DISCOURSE_LEGAL_SERVED: "{{ DISCOURSE_LEGAL_ENTRY | legal_redirects(service_provider.legal, lookup('domain', application_id)) | map(attribute='path') | list }}"
+DISCOURSE_LEGAL_SETTINGS:
+  tos_url:
+    path: "{{ DISCOURSE_LEGAL_ENTRY.paths.imprint }}"
+    served: "{{ DISCOURSE_LEGAL_ENTRY.paths.imprint in DISCOURSE_LEGAL_SERVED }}"
+  privacy_policy_url:
+    path: "{{ DISCOURSE_LEGAL_ENTRY.paths.privacy }}"
+    served: "{{ DISCOURSE_LEGAL_ENTRY.paths.privacy in DISCOURSE_LEGAL_SERVED }}"
+
 DISCOURSE_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"
 DISCOURSE_DESIGN_LOGO_ENABLED: "{{ DISCOURSE_DESIGN_ENABLED | bool and lookup('design', application_id).logo is string }}"
 DISCOURSE_DESIGN_DIR: "{{ [lookup('container', application_id, 'directories.config'), 'design'] | path_join }}"

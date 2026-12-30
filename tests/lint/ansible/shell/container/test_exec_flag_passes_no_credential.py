@@ -75,14 +75,14 @@ _FLAG_WITH_CREDENTIAL = re.compile(
 def _is_scan_target(rel_path: str) -> bool:
     if not rel_path.startswith("roles/") or not rel_path.endswith(_EXTENSIONS):
         return False
-    return "/tasks/" in rel_path or "/files/" in rel_path
+    return any(part in rel_path for part in ("/tasks/", "/files/", "/tests/e2e/"))
 
 
 class TestContainerFlagPassesNoCredential(unittest.TestCase):
     def test_no_credential_is_handed_over_as_a_flag_argument(self) -> None:
         findings: list[tuple[str, int, str]] = []
         for path_str, content in iter_project_files_with_content(
-            extensions=_EXTENSIONS
+            extensions=_EXTENSIONS, exclude_tests=True
         ):
             rel = Path(path_str).relative_to(PROJECT_ROOT).as_posix()
             if not _is_scan_target(rel):

@@ -1,0 +1,17 @@
+---
+# Param: _handover_leaving - names of the services of the old form that still run
+- name: "🛑 db_ha_handover | stop {{ _handover_leaving | join(', ') }}"
+  ansible.builtin.command:
+    argv: "{{ ['container', 'service', 'scale', '--detach=false'] + (_handover_leaving | product(['=0']) | map('join') | list) }}"
+  changed_when: true
+
+- name: "⏳ db_ha_handover | wait until no process of the old form is left"
+  ansible.builtin.command:
+    argv: "{{ ['container', 'service', 'ps', '--format', '{{.CurrentState}}'] + _handover_leaving }}"
+  register: _handover_tasks
+  changed_when: false
+  retries: 90
+  delay: 2
+  until:
+    - _handover_tasks.rc == 0
+    - _handover_tasks.stdout_lines | reject('match', '(Complete|Failed|Orphaned|Rejected|Remove|Shutdown)( |$)') | list | length == 0

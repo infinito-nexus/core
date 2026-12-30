@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# nocheck: mirrored-unit-test - saves a post in a running cluster; scripts/tests/deploy/swarm/utils/_context.sh hands it to the failover step
 # Param:
 #   $1  swarm node container that runs the WordPress task
 #   $2  WordPress container id on that node

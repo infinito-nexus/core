@@ -167,6 +167,27 @@
     - swarm-deploy
   when: lookup('db_instances', application_id).ha.capable
 
+- name: "♻️ swarm: remove services whose deploy mode changed"
+  ansible.builtin.script:
+    cmd: >-
+      python/swarm/mode_reset.py
+      --chdir {{ lookup('container', application_id, 'directories.instance') }}
+      --stack {{ application_id | entity_name | quote }}
+  register: _swarm_mode_reset
+  changed_when: "'>>> mode reset' in _swarm_mode_reset.stderr"
+  listen:
+    - compose-up
+    - swarm-deploy
+  run_once: true
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🛑 swarm: stop the other form of an HA database engine before the stack deploy"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/volume_handover.yml') }}"
+  listen:
+    - compose-up
+    - swarm-deploy
+  when: lookup('db_instances', application_id).ha.capable
+
 - name: "🚀 swarm: docker stack deploy"
   ansible.builtin.shell: |
     set -euo pipefail

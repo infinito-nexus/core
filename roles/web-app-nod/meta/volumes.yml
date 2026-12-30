@@ -1,0 +1,63 @@
+---
+nod_data:
+  type: volume
+  mounts:
+    - service: nod
+      target: /var/lib/nod
+
+workspace_data:
+  type: volume
+  name: nod_workspace_data
+  mounts:
+    - service: nod
+      target: /var/lib/nod/workspaces
+    - service: workspace
+      target: /workspace
+
+workspace_tools:
+  type: volume
+  name: nod_workspace_tools
+  mounts:
+    - service: workspace
+      target: /home/node
+
+browser_data:
+  type: volume
+  name: nod_browser_data
+  mounts:
+    - service: browser
+      target: /data
+
+docker_sock:
+  type: bind
+  source: /var/run/docker.sock
+  read_only: true
+  mounts:
+    - service: runtime
+      target: /var/run/docker.sock
+
+runtime_proxy:
+  type: config
+  source: "{{ [lookup('container', 'web-app-nod', 'directories.services'), 'repository/deployment/self-host/docker-proxy.mjs'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: runtime
+      target: /app/docker-proxy.mjs
+
+gateway_waiter:
+  type: config
+  source: "{{ [lookup('container', 'web-app-nod', 'directories.config'), 'await_gateway.mjs'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: nod
+      target: /usr/local/lib/await_gateway.mjs
+
+firewall:
+  type: config
+  source: "{{ [lookup('container', 'web-app-nod', 'directories.config'), 'firewall.sh'] | path_join }}"
+  mode: "0555"
+  mounts:
+    - service: browser-network
+      target: &firewall_target /usr/local/bin/firewall.sh
+    - service: workspace-network
+      target: *firewall_target

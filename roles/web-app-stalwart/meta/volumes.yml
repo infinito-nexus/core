@@ -17,6 +17,13 @@ webmail_data:
   mounts:
     - service: webmail
       target: /var/www/html
+webmail_db:
+  type: volume
+  name: stalwart_webmail_db
+  nfs: false
+  mounts:
+    - service: webmail
+      target: /var/roundcube/db
 clamav_data:
   type: volume
   name: stalwart_clamav_data
@@ -31,6 +38,13 @@ config_file:
   mounts:
     - service: stalwart
       target: /etc/stalwart/config.json
+healthcheck:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-stalwart', 'directories.volumes'), 'etc/healthcheck.sh' ] | path_join }}"
+  mode: "0555"
+  mounts:
+    - service: stalwart
+      target: /usr/local/bin/healthcheck.sh
 # nocheck: meta-volume-file-bind-should-be-config — multi-MB zip exceeds the docker config size limit; the role is manager-pinned so the bind source is always node-local
 webui_bundle:
   type: bind

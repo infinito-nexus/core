@@ -1,8 +1,10 @@
+# covers: utils/failover/checker.py utils/failover/targets.py
 from __future__ import annotations
 
 import unittest
 
 from utils.failover.checker import (
+    CheckerRun,
     acks_between,
     audit,
     lost_window_s,
@@ -68,6 +70,24 @@ class TestWriteGap(unittest.TestCase):
         self.assertEqual(max_write_gap_s(run), float("inf"))
 
 
+def _run_with(outages: list[tuple[int, int]], lost: list[int]) -> CheckerRun:
+    """Return a run of 150 s with one write per second.
+
+    Args:
+        outages: pairs of seconds between which every write failed.
+        lost: seconds whose acknowledged write is missing afterwards.
+    """
+    lines = ["start r 0"]
+    for second in range(151):
+        if any(start < second < end for start, end in outages):
+            lines.append(f"fail {second} {second * 1000}")
+            continue
+        lines.append(f"ack {second} {second * 1000}")
+        if second not in lost:
+            lines.append(f"present {second}")
+    return parse_checker_output("\n".join([*lines, "done"]))
+
+
 class TestLostWindow(unittest.TestCase):
     def test_slow_acks_widen_the_window_beyond_count_times_interval(self):
         log = "".join(f"ack {seq} {seq * 400}\n" for seq in range(1, 31)) + "done\n"
@@ -81,6 +101,22 @@ class TestLostWindow(unittest.TestCase):
             "ack 1 1000\nack 2 60000\nack 3 60200\npresent 2\ndone\n"
         )
         self.assertAlmostEqual(lost_window_s(run, audit(run)), 59.2)
+
+    def test_each_lost_write_is_measured_to_the_outage_that_follows_it(self):
+        for name, outages, lost, expected in (
+            ("one old write", [(61, 92)], [1], 60.0),
+            ("the last write before the outage", [(61, 92)], [61], 0.0),
+            ("a longer outage before the loss", [(10, 40), (100, 108)], [50], 50.0),
+            ("a longer outage after the loss", [(100, 103), (130, 140)], [99], 1.0),
+            ("losses around one outage", [(20, 23), (100, 103)], [19, 24], 76.0),
+            ("a slow start", [(0, 25), (90, 99)], [30], 60.0),
+            ("an outage that never ends", [(16, 151)], [1], 15.0),
+            ("no outage after the loss", [(10, 19)], [60], 90.0),
+        ):
+            with self.subTest(name):
+                run = _run_with(outages, lost)
+                self.assertEqual(audit(run), lost)
+                self.assertAlmostEqual(lost_window_s(run, lost), expected)
 
     def test_nothing_lost_is_an_empty_window(self):
         self.assertEqual(lost_window_s(parse_checker_output(_LOG), []), 0.0)

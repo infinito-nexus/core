@@ -11,10 +11,12 @@ from pathlib import Path
 from cli.administration.roles.marker import (
     MARKER_FILE,
     custom_entries,
+    describe_origin,
     is_placed,
     marker_text,
     placed_roles,
     provenance,
+    replaced_pin,
     write_marker,
 )
 from utils.roles.custom import marker_fields
@@ -22,6 +24,7 @@ from utils.roles.custom import marker_fields
 from ._fixtures import write
 
 ORIGIN = "https://example.invalid/w.git ansible/roles/web-app-cst-a @ v1 (commit abc)"
+PIN = "https://example.invalid/o.git roles/web-app-cst-a @ v0 (commit def)"
 PLACED = "web-app-cst-a"
 VERSION = "1.4.2"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -34,7 +37,7 @@ class TestMarker(unittest.TestCase):
         self.roles = Path(tmp.name) / "roles"
         write(
             self.roles / PLACED / MARKER_FILE,
-            marker_text(PLACED, PLACED, ORIGIN, VERSION, COMMIT),
+            marker_text(PLACED, PLACED, ORIGIN, VERSION, COMMIT, ""),
         )
         write(self.roles / "web-app-cst-hand" / "mine.yml", "mine: true\n")
         write(self.roles / "web-app-cst-forged" / MARKER_FILE, "something else\n")
@@ -45,7 +48,7 @@ class TestMarker(unittest.TestCase):
         )
         write(
             self.roles / "web-app-nextcloud" / MARKER_FILE,
-            marker_text("web-app-nextcloud", "web-app-nextcloud", ORIGIN, "", ""),
+            marker_text("web-app-nextcloud", "web-app-nextcloud", ORIGIN, "", "", ""),
         )
         (self.roles / "web-app-cst-link").symlink_to(self.roles / PLACED)
 
@@ -118,15 +121,33 @@ class TestWriteMarker(unittest.TestCase):
         self.role.mkdir()
 
     def test_marker_names_the_directory_and_the_group(self):
-        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT)
+        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT, "")
         self.assertTrue(is_placed(self.role))
         self.assertEqual(ORIGIN, provenance(self.role))
         self.assertEqual(VERSION, marker_fields(self.role)["version"])
 
+    def test_the_marker_of_a_fork_names_the_pin_it_replaces(self):
+        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT, PIN)
+        self.assertEqual(PIN, replaced_pin(self.role))
+        self.assertEqual(ORIGIN, provenance(self.role))
+        self.assertEqual(COMMIT, marker_fields(self.role)["commit"])
+        self.assertEqual(f"fork {ORIGIN} instead of {PIN}", describe_origin(self.role))
+
+    def test_an_oversized_version_hides_neither_the_commit_nor_the_replaced_pin(self):
+        write_marker(self.role, PLACED, ORIGIN, f"1.0.0-{'a' * 9000}", COMMIT, PIN)
+        self.assertEqual(COMMIT, marker_fields(self.role)["commit"])
+        self.assertEqual(PIN, replaced_pin(self.role))
+
+    def test_the_marker_of_any_other_role_names_no_replaced_pin(self):
+        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT, "")
+        self.assertNotIn("replaces", marker_fields(self.role))
+        self.assertEqual("", replaced_pin(self.role))
+        self.assertEqual(ORIGIN, describe_origin(self.role))
+
     def test_a_symbolic_link_under_the_marker_name_is_replaced_not_followed(self):
         victim = write(self.root / "victim.yml", "victim: true\n")
         (self.role / MARKER_FILE).symlink_to(victim)
-        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT)
+        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT, "")
         text = victim.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
         self.assertEqual("victim: true\n", text)
         self.assertFalse((self.role / MARKER_FILE).is_symlink())
@@ -134,13 +155,13 @@ class TestWriteMarker(unittest.TestCase):
 
     def test_a_directory_under_the_marker_name_is_replaced(self):
         write(self.role / MARKER_FILE / "nested.yml", "nested: true\n")
-        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT)
+        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT, "")
         self.assertTrue((self.role / MARKER_FILE).is_file())
         self.assertTrue(is_placed(self.role))
 
     def test_the_marker_is_readable_by_its_owner_only_whatever_the_umask(self):
         self.addCleanup(os.umask, os.umask(0))
-        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT)
+        write_marker(self.role, PLACED, ORIGIN, VERSION, COMMIT, "")
         mode = (self.role / MARKER_FILE).stat().st_mode
         self.assertEqual(0o600, stat.S_IMODE(mode))
         self.assertTrue(is_placed(self.role))

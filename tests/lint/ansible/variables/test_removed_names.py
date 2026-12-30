@@ -277,7 +277,7 @@ class ContainerHardRepair:
     )
     RETIREMENT_VARS = f"roles/sys-svc-compose/{ROLE_FILE_VARS_MAIN}"
     RETIREMENT_KEY = "COMPOSE_RETIRED_SERVICE_ID:"
-    RETIREMENT_TEST = "tests/unit/python/roles/sys-svc-compose/test_retire.py"
+    RETIREMENT_TEST = "roles/sys-svc-compose/tests/unit/python/test_retire.py"
     _NAME_RE = re.compile("|".join(re.escape(name) for name in NAMES))
 
     @classmethod

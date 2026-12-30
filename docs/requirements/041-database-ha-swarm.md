@@ -54,7 +54,7 @@ This requirement covers:
 | **Coordination store** | The shared etcd that Patroni and the writer elector use for leader election. |
 | **Writer election** | How MariaDB and OpenLDAP keep exactly one writable instance: instances compete for a lease, and an instance that loses or cannot renew it makes itself read-only. |
 | **Durable tier** | Postgres and MariaDB: no acknowledged write lost on one node loss; writes stall rather than continue unprotected. |
-| **Best-effort tier** | Redis and OpenLDAP: on one node loss, the target is that the acknowledged writes lost (Redis) or merged last-writer-wins by `entryCSN` (OpenLDAP) span at most 10 s. It is a measured target, not a guarantee. |
+| **Best-effort tier** | Redis and OpenLDAP: on one node loss, the target is that the acknowledged writes lost (Redis) or merged last-writer-wins by `entryCSN` (OpenLDAP) reach back at most 10 s before the outage. It is a measured target, not a guarantee. |
 | **Failover budget** | The documented worst-case write gap per engine and fault, built from the configured timings. Each line is a failover suite assertion. |
 | **Forgetting a node** | Declaring a lost node permanently gone. The administrator makes that one decision, because a partition looks the same as a dead node; everything after it is automatic. |
 
@@ -67,9 +67,9 @@ This requirement covers:
   | Engine | Tier | One node lost | Two nodes lost | Isolated old primary or writer |
   |---|---|---|---|---|
   | Postgres | durable | 0 acknowledged writes lost | writes stop, nothing lost | cannot commit: no synchronous standby acknowledges |
-  | MariaDB | durable | 0 acknowledged writes lost | writes stop, nothing lost | cannot commit: semi-sync waits for a replica forever; set read-only on losing the lease |
-  | Redis | best-effort | target: lost acknowledged writes span ≤ 10 s (not guaranteed) | writes stop | stops writing after `min-replicas-max-lag` 10 s |
-  | OpenLDAP | best-effort | ≤ 10 s of writes merged last-writer-wins by `entryCSN` | writes stop | read-only at the renew deadline, 10 s |
+  | MariaDB | durable | 0 acknowledged writes lost | writes stop, nothing lost when the disks come back | cannot commit: semi-sync waits for a replica forever; set read-only on losing the lease |
+  | Redis | best-effort | target: lost acknowledged writes reach back ≤ 10 s (not guaranteed) | writes stop | stops writing after `min-replicas-max-lag` 10 s |
+  | OpenLDAP | best-effort | target: ≤ 10 s of writes merged last-writer-wins by `entryCSN` (not guaranteed) | writes stop | read-only at the renew deadline, 10 s |
 
 - [x] Two node losses stop writes on purpose: etcd, Swarm Raft and the synchronous fences all need a majority of three, and that majority is what prevents split-brain. A 5-manager profile that survives two losses is a [Future Extension](#future-extensions).
 - [x] The failover budget below is part of the design. Every value is derived from the configured timings and documented sources, is a failover suite assertion, and is updated in this document when a measured value differs:
@@ -195,6 +195,11 @@ This requirement covers:
 - [x] Provisioning in HA form renders `01_init.yml` (database, user, grant, character set and collation from `MARIADB_ENCODING` / `MARIADB_COLLATION`) as idempotent SQL, applied by exec into the primary over the local socket. Credentials come from a mounted defaults file, never argv.
 - [x] `02_reset_root_password.yml` (which scales the service to 0 and back) is not supported in HA form. A root password change is an `ALTER USER` on the primary, which replicates.
 - [x] An instance with an empty volume seeds itself through the same path as a diverged one: it asks a healthy replica's elector (or the primary's if no replica is healthy) for a `mariadb-backup` stream, then sets `gtid_slave_pos` and runs `CHANGE MASTER TO … MASTER_USE_GTID=slave_pos`. Ansible streams nothing; it waits until the instance is ready and has caught up, and reports its replication errors when it does not.
+- [ ] An instance deletes nothing before a donor has accepted it. A data directory without `mysql/` that holds anything besides `.instance.lock`, `lost+found` and the marks of the role stops the start, and the message names what lies there.
+- [ ] Only the founder creates a database, and only after every other instance said that it is empty. A word given before the founder's own question does not count, and an instance with data takes an older word back until etcd accepts that.
+- [ ] A creation or a seed that broke off is recognised at the next start and does not count as data, neither for the instance nor for the deploy.
+- [ ] A deploy that finds empty instances beside a full one gets one writer first and waits for the copies before it restarts any member, with two and with three instances. The only full instance may write alone for that time. Several full ones without a majority may only when the cluster has no writer and all of them answer. An instance whose copy is complete keeps the volume it runs on. A first install that broke off before its first writer is finished the same way.
+- [ ] A deploy that would remove more than one running instance, or leave no majority of healthy copies, stops before its first change to the engine and says what to do; of two instances, one has to stay. The README tells the operator how to go on when a host is gone for good.
 - [ ] New credentials for the replication user and the elector's SQL user are declared in `roles/svc-db-mariadb/meta/secrets.yml` `credentials:` and read once in `vars/main.yml`. The elector's etcd password is read from `svc-dcs-etcd`.
 
 #### Alternatives considered
@@ -210,6 +215,16 @@ This requirement covers:
 - [x] Sentinel settings: quorum 2, `down-after-milliseconds 5000`, `failover-timeout 10000`, `parallel-syncs 1`, `resolve-hostnames yes`, `announce-hostnames yes`. Each instance and Sentinel announces itself by its own service name.
 - [x] HAProxy keeps the `redis-central` alias; the ~80 `lookup('engine', 'redis', …)` uses are unchanged.
 - [x] A start-up wrapper asks the Sentinels for the current master. If another instance is master, this instance starts as its replica. Replication stays async, with `min-replicas-to-write 1` and `min-replicas-max-lag 10`: a partitioned old master stops taking writes within 10 s, and writes stop while no replica is connected.
+- [ ] An instance without data starts Redis as replica of a running master that the Sentinels name. Proof: `make test-integration INFINITO_TEST_PATTERN=test_ha_start.py`.
+- [ ] An instance without data starts Redis as an empty master only when every Sentinel names it and remembers no replica, no other instance answers and its volume has no `dump.rdb`. Proof: the same file.
+- [ ] The primary probe confirms an instance only when its Redis answers. Proof: `make test-integration INFINITO_TEST_PATTERN=test_primary_probe.py`.
+- [ ] The planned handover of a deploy does not promote a replica whose first copy is not complete. Proof: `make test-integration INFINITO_TEST_PATTERN=test_handover.py` on a machine with `redis-server` and `redis-cli`, with no test skipped.
+- [ ] Three empty instances end with one master. Proof: `TestFirstInstall` in `make test-integration INFINITO_TEST_PATTERN=test_ha_lost_disk.py` on a machine with `redis-server` and `redis-cli`, with no test skipped. The next boxes name test classes of the same run.
+- [ ] The Sentinels do not promote a replica whose first copy is not complete, and after a restart it counts as an instance without data. Proof: `TestFirstCopy`.
+- [ ] A master or a replica that lost its disk gets every key back. Proof: `TestLostDisk`.
+- [ ] While no Sentinel answers, a master that lost its disk waits with a silent port and writes nothing to its volume. Proof: `TestSilentSentinels`.
+- [ ] That master gets every key back once the Sentinels answer. After a long silence, or when the Sentinels lost their memory, this takes the steps by hand of the role README. Proof: `TestSilentSentinels`.
+- [ ] With one host gone, the last replica takes the lead from a master that lost its disk, and two lost disks wait for the host that holds the data. Proof: `TestLostHost`.
 - [x] Configuration has two owners in two files:
   - an Ansible-owned include (password, `maxmemory`, ACL users, persistence), re-rendered on every run;
   - a writable main `/data/redis.conf` that includes it, seeded only when absent, so Sentinel's `replicaof` rewrites persist across redeploys.
@@ -265,7 +280,7 @@ This requirement covers:
 - [ ] Migration runs in this order:
   1. a pre-deploy backup, aborting on failure, and refusing to start when the engine declares a backup but no host is in the backup group (Redis declares none and migrates without one);
   2. etcd brought up if this is the first HA engine;
-  3. the old service stopped;
+  3. the old service stopped and its container gone, right before the stack deploy;
   4. the original host's instance started in HA form on the legacy volume;
   5. HAProxy started under the old service name;
   6. the new instances cloned;
@@ -397,7 +412,7 @@ This requirement covers:
 - [ ] Targets, at the timings in this document:
   - **Durable tier:** 0 acknowledged writes lost on every single-node fault.
   - **Every engine:** each value of the [failover budget](#guarantees) is asserted; the ceilings are ≤ 90 s on a node crash, hang or partition, ≤ 30 s on an instance kill and ≤ 10 s on a rolling change. 5 s on a rolling change is a goal that is reported but does not fail the run.
-  - **Best-effort tier:** losses are reported, and the run fails only when the lost writes were acknowledged across more than 10 s, measured from their recorded acknowledgement timestamps rather than from their count.
+  - **Best-effort tier:** losses are reported, and the run fails only when the loss reaches back more than 10 s, measured from the recorded acknowledgement timestamps rather than from the count. Each lost write counts from its acknowledgement to the start of the next outage, a write gap above 2 s, or to the end of the run when no outage follows; the result is the longest of these times and never less than the time from the oldest to the newest lost write.
   - **Re-clone:** full strength within 60 minutes at lab sizes (measured 1902–3120 s), counted from the node loss and including the redeploy that places the replacement instance.
 - [x] The workflow reports `failure` when any assertion fails.
 - [ ] An image bump of an engine or HA component, and any HA-form lifecycle promotion, merges only with a linked green run of that engine's failover suite. This covers bump pull requests opened by the image-update workflow.

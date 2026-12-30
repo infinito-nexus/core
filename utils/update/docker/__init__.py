@@ -59,7 +59,7 @@ from utils.update.docker.compose import (
     suppressed_compose_services,
     update_compose_images,
 )
-from utils.update.docker.selection import KEY_RE, selected_entries
+from utils.update.docker.selection import KEY_RE, release_group, selected_entries
 from utils.update.docker.tags import (
     fetch_dockerhub_tags,
     fetch_ghcr_tags,
@@ -324,8 +324,8 @@ def outdated(entries: list[DockerImageVersionEntry]) -> list[DockerImageVersionU
                 f"of {entry.version} yet; withholding the bump of its release group",
                 file=sys.stderr,
             )
-            withheld.add(_release_group(entry))
-    return [update for update in held if _release_group(update.entry) not in withheld]
+            withheld.add(release_group(entry))
+    return [update for update in held if release_group(update.entry) not in withheld]
 
 
 def publishes_every_platform(image: str, current: str, latest: str) -> bool:
@@ -344,10 +344,6 @@ def publishes_every_platform(image: str, current: str, latest: str) -> bool:
     if offered is None:
         return False
     return (upstream_platforms(image, current) or set()) <= offered
-
-
-def _release_group(entry: DockerImageVersionEntry) -> tuple[str, Path, str]:
-    return entry.role, entry.config_path, entry.version
 
 
 def _held_to_release_groups(
@@ -381,7 +377,7 @@ def _held_to_release_groups(
         list
     )
     for entry in entries:
-        groups[_release_group(entry)].append(entry)
+        groups[release_group(entry)].append(entry)
 
     held: list[DockerImageVersionUpdate] = []
     for group in groups.values():

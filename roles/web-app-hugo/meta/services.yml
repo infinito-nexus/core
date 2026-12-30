@@ -40,6 +40,11 @@ design:
       width: 160
       height: 53
       frame: true
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 hugo:
   healthcheck:
     flavor: wget
@@ -86,11 +91,6 @@ hugo:
     writable:
       - /run
       - /var/cache/nginx
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "1.31-alpine"
-        until: 2026-12-31
 # nocheck: email
 # nocheck: dynamic-flag
 email:

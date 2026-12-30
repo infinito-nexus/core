@@ -3,8 +3,10 @@
 Usage:
   python -m cli.meta.ci.slots [--matrix] [--format json] [--field <name>]
 
-A *chunk* is one serial block of deploy jobs in the orchestrator. Two
-independent ceilings bound it, and the smaller one wins:
+A *chunk* is one block of deploy jobs in the orchestrator. The blocks run one
+after the other, or side by side when the run keeps every chunk going and
+:func:`parallel_rows` holds the whole sweep. Two independent ceilings bound a
+chunk, and the smaller one wins:
 
 * **Queue clock.** GitHub cancels a job that sat queued for
   ``INFINITO_CI_QUEUE_HOURS``. With ``INFINITO_CI_CONCURRENCY`` runners free
@@ -29,7 +31,8 @@ independent ceilings bound it, and the smaller one wins:
     (``fromJson``) matrices estimated at ``_DYNAMIC_MATRIX_ESTIMATE``;
   - the chunk blocks themselves reserve only their static jobs (the discover
     step); their dynamic per-row matrices are exactly the slots being
-    budgeted.
+    budgeted. The job that starts blocks beside chunk 0 reserves nothing,
+    because it runs in the place of the serial blocks counted already.
 
   The worst entry point (``entry-*.yml``) adds its own jobs to the same run
   before calling the orchestrator; that overhead is subtracted too.
@@ -62,6 +65,7 @@ _ORCHESTRATOR = ".github/workflows/call-orchestrator.yml"
 _DEPLOY_WORKFLOW = ".github/workflows/call-test-deploy.yml"
 _DEPLOY_JOB = "deploy"
 _CHUNK_JOB_PREFIX = "test-deploy-chunk-"
+_BESIDE_JOB = f"{_CHUNK_JOB_PREFIX}beside"
 _DYNAMIC_MATRIX_ESTIMATE = 5
 MATRIX_JOB_CAP = 256
 
@@ -161,19 +165,23 @@ def chunk_size(repo_root: Path | None = None) -> int:
     return min(derived, MATRIX_JOB_CAP)
 
 
+def _reserved(repo_root: Path, name: str, job: dict) -> int:
+    if name == _BESIDE_JOB:
+        return 0
+    return _job_slots(
+        repo_root, job, count_dynamic=not name.startswith(_CHUNK_JOB_PREFIX)
+    )
+
+
 def reserved_breakdown(repo_root: Path | None = None) -> list[tuple[str, int]]:
     """Per orchestrator job: the job count it reserves in the run budget.
     Chunk blocks contribute only their static jobs (the discover step); their
-    dynamic per-row matrices are the budgeted slots themselves."""
+    dynamic per-row matrices are the budgeted slots themselves. The job that
+    starts blocks beside chunk 0 contributes none: it replaces the serial
+    blocks."""
     root = repo_root or PROJECT_ROOT
     jobs = _jobs(_load_workflow(root / _ORCHESTRATOR))
-    return [
-        (
-            name,
-            _job_slots(root, job, count_dynamic=not name.startswith(_CHUNK_JOB_PREFIX)),
-        )
-        for name, job in jobs.items()
-    ]
+    return [(name, _reserved(root, name, job)) for name, job in jobs.items()]
 
 
 def reserved_slots(repo_root: Path | None = None) -> int:
@@ -198,6 +206,20 @@ def entry_overhead(repo_root: Path | None = None) -> int:
             )
         )
     return max(totals)
+
+
+def parallel_rows(repo_root: Path | None = None) -> int:
+    """
+    Returns:
+        The deploy rows that hold a runner at the same time while every other
+        job of the run holds one too, zero or less when those jobs alone fill
+        the runner slots.
+    """
+    return (
+        setting("INFINITO_CI_CONCURRENCY")
+        - reserved_slots(repo_root)
+        - entry_overhead(repo_root)
+    )
 
 
 def deploy_rows(repo_root: Path | None = None) -> int:
@@ -275,6 +297,7 @@ def render_matrix() -> str:
         ("job limit (INFINITO_CI_JOB_LIMIT)", setting("INFINITO_CI_JOB_LIMIT")),
         ("available", available()),
         ("concurrency (INFINITO_CI_CONCURRENCY)", setting("INFINITO_CI_CONCURRENCY")),
+        ("rows side by side", max(parallel_rows(), 0)),
         ("queue window (INFINITO_CI_QUEUE_HOURS)", setting("INFINITO_CI_QUEUE_HOURS")),
         ("job timeout (minutes)", job_timeout_minutes()),
         ("waves", waves()),

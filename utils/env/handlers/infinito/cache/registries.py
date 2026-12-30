@@ -31,6 +31,8 @@ from utils.docker.image.ref import DOCKER_HUB_REGISTRIES, split_registry_and_nam
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from utils.env.context import BuildContext, EnvBuilder
 
 KEY = "INFINITO_CACHE_REGISTRIES"
@@ -41,9 +43,9 @@ BASE = frozenset({"gcr.io", "registry.k8s.io"})
 _IMAGE_LINE = re.compile(r"^\s*image:\s*(?P<value>\S+)")
 
 
-def _image_values() -> set[str]:
-    """Return every literal ``image:`` value declared under ``roles/``."""
-    values: set[str] = set()
+def _image_roles() -> dict[str, set[str]]:
+    """Return every literal ``image:`` value below ``roles/`` with the roles naming it."""
+    values: dict[str, set[str]] = {}
     for path in sorted((PROJECT_ROOT / "roles").glob(f"*/{ROLE_FILE_META_SERVICES}")):
         try:
             text = read_text(str(path))
@@ -55,25 +57,32 @@ def _image_values() -> set[str]:
                 continue
             value = match.group("value").strip("\"'")
             if value and "{" not in value:
-                values.add(value)
+                values.setdefault(value, set()).add(path.parent.parent.name)
     return values
 
 
-def image_registries() -> list[str]:
+def image_registries(skip: Callable[[str], bool] | None = None) -> list[str]:
     """Return every registry other than Docker Hub that a role image names.
+
+    Args:
+        skip: tells by its name whether the images of a role are left out.
 
     Returns:
         The registry hosts, sorted; Docker Hub aliases are left out.
     """
-    found: set[str] = set()
-    for value in _image_values():
+    found: dict[str, set[str]] = {}
+    for value, roles in _image_roles().items():
         parts = split_registry_and_name(value)
         if parts is None:
             continue
         registry = parts[0]
         if registry and registry not in DOCKER_HUB_REGISTRIES:
-            found.add(registry)
-    return sorted(found)
+            found.setdefault(registry, set()).update(roles)
+    return sorted(
+        registry
+        for registry, roles in found.items()
+        if skip is None or not all(skip(role) for role in sorted(roles))
+    )
 
 
 def declared_registries() -> list[str]:

@@ -13,6 +13,10 @@ on:
       - "locale/**"
       - "meta/languages.yml"
       - "roles/**"
+      - "!roles/*/tests/external/**"
+      - "!roles/*/tests/integration/**"
+      - "!roles/*/tests/lint/**"
+      - "!roles/*/tests/unit/**"
       - "utils/i18n/**"
 
 concurrency:

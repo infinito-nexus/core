@@ -1,0 +1,43 @@
+---
+# Param: application_id         - engine whose standalone service may be about to migrate to the HA form
+# Param: DB_HA_MIGRATING        - application_id -> true while a standalone service still owns the engine's name
+# Param: _db_ha_prepare_service - swarm service of the standalone form
+- name: "▶️ db_ha_resume | have the standalone engine run until its hand-over"
+  when: DB_HA_MIGRATING[application_id] | bool
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+  block:
+    - name: "🔍 db_ha_resume | list the services of the swarm"
+      ansible.builtin.command:
+        argv:
+          - container
+          - service
+          - ls
+          - --format
+          - "{{ '{{.Name}} {{.Replicas}}' }}"
+      register: _db_ha_resume_live
+      changed_when: false
+
+    - name: "🛡️ db_ha_resume | refuse two servers on the volume of '{{ application_id }}'"
+      ansible.builtin.assert:
+        that: _db_ha_resume_instances | length == 0
+        fail_msg: >-
+          {{ application_id }} still runs standalone, but an earlier deploy already started
+          {{ _db_ha_resume_instances | join(', ') }}, and one of them opens the same volume.
+          Remove these services with 'docker service rm' on {{ STACK_HOST }}, which keeps every volume, and deploy again.
+        quiet: true
+      vars:
+        _db_ha_resume_instances: >-
+          {{ _db_ha_resume_live.stdout_lines | map('split') | map('first')
+             | swarm_departed_instances(application_id, application_id | entity_name, [application_id | entity_name]) }}
+
+    - name: "▶️ db_ha_resume | start '{{ application_id }}' after a broken attempt"
+      ansible.builtin.command:
+        argv:
+          - container
+          - service
+          - scale
+          - --detach=false
+          - "{{ _db_ha_prepare_service }}=1"
+      changed_when: true
+      when: (_db_ha_prepare_service ~ ' 0/0') in _db_ha_resume_live.stdout_lines

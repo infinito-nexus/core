@@ -21,7 +21,7 @@ security:
       mode: enforced
       selector: "[data-test-subj='role-mapping-list']"
       type: text
-      label: Backend role mapped onto readonly_auditor and kibana_read_only
+      label: Backend role mapped onto readonly_auditor
 dashboard:
   path: /app/
   native: true

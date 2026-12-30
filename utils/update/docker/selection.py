@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import sys
+from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from utils.cache.files import read_text
@@ -10,6 +12,7 @@ from utils.update.docker.compose import _compose_image_lines
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from pathlib import Path
 
     from utils.update.docker import DockerImageVersionEntry
 
@@ -59,6 +62,17 @@ def pin_line(entry: DockerImageVersionEntry) -> int | None:
     return version_lines(raw.splitlines()).get(entry.service)
 
 
+def release_group(entry: DockerImageVersionEntry) -> tuple[str, Path, str]:
+    """Args:
+        entry: a role or compose pin.
+
+    Returns:
+        The key its release group shares: the images of one role or compose
+        file that sit on the same version.
+    """
+    return entry.role, entry.config_path, entry.version
+
+
 def selected_entries(
     entries: list[DockerImageVersionEntry], pins: str
 ) -> list[DockerImageVersionEntry]:
@@ -67,13 +81,24 @@ def selected_entries(
         pins: the run's mode from :data:`utils.update.rolling.MODES`.
 
     Returns:
-        The entries :func:`utils.update.rolling.selected` keeps for *pins*.
+        The entries :func:`utils.update.rolling.selected` keeps for *pins*,
+        a release group whose members span both modes left out of every run.
     """
     rolling.require(pins)
+    modes: dict[tuple[str, Path, str], set[bool]] = defaultdict(set)
     kept: list[DockerImageVersionEntry] = []
     for entry in entries:
         line = pin_line(entry)
         declared = line is not None and rolling.declared_at(entry.config_path, line)
+        modes[release_group(entry)].add(declared)
         if rolling.selected(pins, declared):
             kept.append(entry)
-    return kept
+    mixed = {group for group, declared in modes.items() if len(declared) > 1}
+    for role, config_path, version in sorted(mixed):
+        print(
+            f"[docker] WARN {role} ({config_path}): images on {version} are "
+            f"declared both {rolling.ROLLING} and {rolling.FIXED}; withholding "
+            "their release group from both runs",
+            file=sys.stderr,
+        )
+    return [entry for entry in kept if release_group(entry) not in mixed]

@@ -94,6 +94,8 @@ proxmox:
     cpus: 2
     memory: 4g
     disk: 64G
+    address: 10.0.2.15
+    dhcp_start: 10.0.2.100
     ssh_port: 2222
   workspaces:
     storage: local-lvm
@@ -144,6 +146,11 @@ design:
   enabled: "{{ 'web-svc-design' in group_names }}"
   shared: "{{ 'web-svc-design' in group_names }}"
   title: "Proxmox VE"
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 
 prometheus:
   bond: 1

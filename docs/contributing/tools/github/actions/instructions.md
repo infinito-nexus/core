@@ -26,7 +26,7 @@ Reading the block off the page rather than out of the tree is the point: a reade
 
 ## The target 🎯
 
-The replay deploys onto the stack's shared `target` service, documented in [compose/target](../../../../../compose/target/README.md): a bare systemd and sshd machine that `make compose-up` resets and every round of a development deploy resets again, compose and swarm rounds alike. Only the stack host replays, the `infinito` container of the compose round. [replay.sh](../../../../../roles/web-app-docs/files/test/replay.sh) reads the root key's path from the `.env` of that host's checkout and the target's address from the `.address` file the last reset wrote beside the key; a missing `.env` fails the test with a pointer to `make dotenv`.
+The replay deploys onto the stack's shared `target` service, documented in [compose/target](../../../../../compose/target/README.md): a bare systemd and sshd machine that `make compose-up` resets and every round of a development deploy resets again, compose and swarm rounds alike. Only the stack host replays, the `infinito` container of the compose round. [replay.sh](../../../../../roles/web-app-docs/tests/e2e/cli/replay.sh) reads the root key's path from the `.env` of that host's checkout and the target's address from the `.address` file the last reset wrote beside the key; a missing `.env` fails the test with a pointer to `make dotenv`.
 
 Placeholders (`<your-domain>`, `<your-clearnet-resolver>`, `<your-country>`) are filled from the deployment's own values, and `<your-ssh-public-key>` / `<your-ssh-private-key-file>` from the two halves of the root key the last reset generated at `INFINITO_TARGET_KEY`.
 

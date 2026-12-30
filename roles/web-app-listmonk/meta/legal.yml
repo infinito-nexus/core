@@ -1,0 +1,45 @@
+---
+processing:
+  - purpose: newsletter
+    data:
+      - identity
+      - contact
+    basis: consent
+    retention: withdrawal
+    recipients: []
+    evidence: roles/web-app-listmonk/README.md
+  - purpose: statistics
+    data:
+      - usage
+      - device
+      - technical
+    basis: consent
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-listmonk/README.md
+  - purpose: account
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-listmonk/README.md
+storage:
+  - name: session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://raw.githubusercontent.com/knadh/listmonk/master/internal/auth/auth.go
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer.container"
+  reason: "Selector of the public pages read in https://raw.githubusercontent.com/knadh/listmonk/master/static/public/templates/index.html; the admin UI has no footer slot"

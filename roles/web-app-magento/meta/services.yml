@@ -66,11 +66,6 @@ mariadb:
   enabled: true
   image: mariadb
   version: "11.4" # nocheck: docker-version — deliberate pin, predates this change; the bot must not move a database major under Magento without a compatibility check
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "11.4"
-        until: 2026-12-31
 # nocheck: shared
 # nocheck: dynamic-flag
 redis:
@@ -119,6 +114,11 @@ design:
     admin-login-logo:
       width: 288
       height: 80
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -127,12 +127,13 @@ magento:
   # nocheck: default-placement-manager  01_setup.yml bootstraps through `container exec` from IS_STACK_HOST, which can only reach a container the manager itself runs
   placement: manager
   backend_frontname: admin
+  former_administrator: administrator
   composer:
     repository: https://mirror.mage-os.org/
     package: magento/project-community-edition
     version: 2.4.9
   composer_version: "2.11.4"
-  predis_version: "3.8.2"
+  predis_version: "3.9.0"
   predis_alias_version: "v2.4.1"
   laminas_filter_version: "2.43.1"
   update:

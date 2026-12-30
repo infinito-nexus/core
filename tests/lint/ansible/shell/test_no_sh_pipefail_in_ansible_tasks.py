@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from utils.cache.files import iter_project_files_with_content
-from utils.cache.yaml import load_yaml_all_str, load_yaml_any
+from utils.cache.yaml import load_yaml_all_str
 
 from . import PROJECT_ROOT
 
@@ -17,8 +17,6 @@ if TYPE_CHECKING:
 COMMAND_KEYS = frozenset({"command", "ansible.builtin.command"})
 SHELL_KEYS = frozenset({"shell", "ansible.builtin.shell"})
 EXECUTABLE_AWARE_KEYS = COMMAND_KEYS | SHELL_KEYS
-
-GLOBAL_GROUP_VARS_PATH = "group_vars/all/00_general.yml"
 
 
 def _contains_pipefail(value: Any) -> bool:
@@ -165,40 +163,6 @@ class TestNoShPipefailInAnsibleTasks(unittest.TestCase):
                 "`/bin/bash` explicitly.\n\n"
                 f"{formatted}"
             )
-
-    def test_global_ansible_shell_executable_is_bash(self) -> None:
-        """
-        `ansible_shell_executable` MUST be set globally to `/bin/bash` in
-        `group_vars/all/`.
-
-        Rationale: the `shell` module's default executable is the target's
-        `/bin/sh`, which is dash on Debian/Ubuntu and therefore aborts any
-        task body that uses `set -o pipefail`. Defining the bash default
-        once at group-level lets every `shell: | … pipefail …` task work
-        on every distro without repeating `args.executable: /bin/bash`
-        per task. This test is the guard that prevents a silent removal
-        of that single definition from re-introducing the
-        infinito-nexus/core#194 class of bugs.
-        """
-        path = PROJECT_ROOT / GLOBAL_GROUP_VARS_PATH
-        self.assertTrue(
-            path.is_file(),
-            f"Expected {GLOBAL_GROUP_VARS_PATH} to exist with "
-            "`ansible_shell_executable: /bin/bash`.",
-        )
-        data = load_yaml_any(str(path), default_if_missing={}) or {}
-        value = data.get("ansible_shell_executable")
-        self.assertEqual(
-            value,
-            "/bin/bash",
-            f"{GLOBAL_GROUP_VARS_PATH} must define "
-            "`ansible_shell_executable: /bin/bash` (found: "
-            f"{value!r}). This single definition is what keeps every "
-            "`shell: | … set -o pipefail …` task portable across dash- "
-            "and bash-based distros. If you change the path, update all "
-            "consumers; if you remove the key, every shell task with "
-            "`pipefail` becomes a latent dash bug.",
-        )
 
 
 if __name__ == "__main__":

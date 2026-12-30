@@ -1,9 +1,12 @@
 """Build the CI deploy matrix of one sweep, chunk by chunk.
 
 Usage:
-  python -m cli.meta.ci.matrix (--index N | --priority-chunks) [--sweep S] [--modes auto]
-      [--whitelist "..."] [--priority "..."] [--lifecycles "..."] [--network auto]
-      [--distros "..."] [--filesystem "..."] [--architectures "..."]
+  python -m cli.meta.ci.matrix (--index N | --priority-chunks
+      | --beside FIRST --queue-rows false)
+      [--sweep S] [--modes auto]
+      [--whitelist "..."] [--named "..."] [--priority "..."] [--lifecycles "..."]
+      [--network auto] [--distros "..."] [--filesystem "..."] [--architectures "..."]
+      [--migration auto]
 
 This is the pipeline the deploy jobs discover through, and the single place
 the run's shape is decided:
@@ -17,7 +20,7 @@ the run's shape is decided:
    narrows the row, what it leaves open the line decides as it always did.
 2. Every row is assigned its deploy mode, network mode, distro, filesystem and
    CPU architecture by its position in that list (:mod:`utils.github.variant.axes`).
-3. The list is cut into serial chunks with a hard boundary at the
+3. The list is cut into chunks with a hard boundary at the
    priority/regular seam (:mod:`cli.meta.ci.chunks`), sized by the run's job
    and queue budget (:mod:`cli.meta.ci.slots`).
 
@@ -27,6 +30,11 @@ passing state between them.
 
 ``--priority-chunks`` prints how many leading chunks hold priority rows
 instead.
+
+``--beside FIRST`` prints the batches from FIRST on that start together with
+batch 0 (:mod:`cli.meta.ci.beside`), ``[]`` when the runner slots do not hold
+the whole sweep and the run's other jobs at once. ``--queue-rows true`` lets rows
+wait for a runner as long as the last one starts inside the queue window.
 """
 
 from __future__ import annotations
@@ -40,13 +48,15 @@ import sys
 from cli.administration.deploy.development.inventory.planner import (
     plan_dev_inventory_matrix,
 )
-from cli.meta.ci import chunks, query, slots
+from cli.meta.ci import beside, chunks, query, slots, stages
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT
 from utils.github.variant import (
     axes,
     instructions,
+    migration,
     network,
+    parts,
     pools,
     selection,
     topology,
@@ -54,7 +64,7 @@ from utils.github.variant import (
 )
 from utils.roles.display import display_names
 
-DROPPED = ("priority", "id", "covered", "clone", "pinned")
+DROPPED = ("priority", "id", "covered", "clone", "pinned", "dependencies", "row")
 """Entry keys the plan table reads but the matrix JSON withholds, so a deploy
 job cannot reference one: they describe the row's rank, not its deployment."""
 
@@ -149,6 +159,7 @@ def entries_of(
     distros: tuple[str, ...],
     filesystems: tuple[str, ...],
     architectures: tuple[str, ...] = pools.ARCHITECTURES,
+    migration_mode: str = "disabled",
 ) -> list[dict[str, str]]:
     """Every candidate row of the sweep, axes assigned, in global order."""
     return assigned(
@@ -164,6 +175,7 @@ def entries_of(
         distros=distros,
         filesystems=filesystems,
         architectures=architectures,
+        migration_mode=migration_mode,
     )
 
 
@@ -176,6 +188,7 @@ def assigned(
     distros: tuple[str, ...],
     filesystems: tuple[str, ...],
     architectures: tuple[str, ...],
+    migration_mode: str = "disabled",
 ) -> list[dict[str, str]]:
     """*rows* narrowed to the services their variant deploys and assigned their
     axes, in the order given."""
@@ -189,6 +202,7 @@ def assigned(
         architectures=architectures,
         variants_per_app=get_variants(),
         db_topology=topology.resolve_db_topology(),
+        migration_mode=migration_mode,
     )
 
 
@@ -243,7 +257,9 @@ def chunks_of(
     Chunk 0 holds the head of the ranking unless *offset* moves it; the order
     *inside* a chunk is then sorted
     (:func:`utils.github.variant.axes.sort_key`), so the job list reads by role
-    rather than by rank.
+    rather than by rank. A swarm row that runs as several jobs is planned
+    with all of them or, where the cut falls between them, with none
+    (:func:`utils.github.variant.parts.without_lone_parts`).
 
     Args:
         entries: the sweep's entries, axes assigned.
@@ -260,13 +276,15 @@ def chunks_of(
     ]
     return [
         sorted(chunk, key=axes.sort_key)
-        for chunk in chunks.plan(
-            [entry for entry in entries if entry["priority"] == "true"],
-            regular,
-            size=slots.chunk_size(),
-            blocks=slots.chunk_blocks(),
-            budget=rows,
-            offset=offset_index(offset, regular),
+        for chunk in parts.without_lone_parts(
+            chunks.plan(
+                [entry for entry in entries if entry["priority"] == "true"],
+                regular,
+                size=slots.chunk_size(),
+                blocks=slots.chunk_blocks(),
+                budget=rows,
+                offset=offset_index(offset, regular),
+            )
         )
     ]
 
@@ -291,6 +309,32 @@ def priority_chunks(entries: list[dict[str, str]]) -> int:
     )
 
 
+def batches_beside(
+    entries: list[dict[str, str]], first: int, *, queue_rows: bool
+) -> list[dict[str, str]]:
+    """
+    Args:
+        entries: the sweep's entries, axes assigned (:func:`assigned`).
+        first: lowest batch index the run deploys.
+        queue_rows: whether rows may wait for a runner, up to the waves the
+            queue window affords (:func:`cli.meta.ci.slots.waves`).
+
+    Returns:
+        The batches that start together with batch 0
+        (:func:`cli.meta.ci.beside.batches`), counted within the deploy rows
+        the run job cap leaves and from the head of the ranking, so a run
+        with an offset needs at most the places this assumes.
+    """
+    plan = chunks_of(entries, budget=max(slots.deploy_rows(), 0))
+    return beside.batches(
+        sum(len(chunk) for chunk in plan),
+        places=slots.parallel_rows() * (slots.waves() if queue_rows else 1),
+        blocks=slots.chunk_blocks(),
+        first=first,
+        starred=priority_chunks(entries),
+    )
+
+
 def build_sweep(
     *,
     modes: tuple[str, ...],
@@ -304,6 +348,7 @@ def build_sweep(
     filesystems: tuple[str, ...],
     architectures: tuple[str, ...] = pools.ARCHITECTURES,
     offset: int = 0,
+    migration_mode: str = "disabled",
 ) -> list[list[dict[str, str]]]:
     """Every chunk of the sweep, priority blocks first."""
     return chunks_of(
@@ -318,70 +363,87 @@ def build_sweep(
             distros=distros,
             filesystems=filesystems,
             architectures=architectures,
+            migration_mode=migration_mode,
         ),
         offset,
     )
 
 
-def main(argv: list[str] | None = None) -> int:
+def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Build the CI deploy matrix of one sweep chunk."
     )
     target = parser.add_mutually_exclusive_group(required=True)
     target.add_argument("--index", type=int)
     target.add_argument("--priority-chunks", action="store_true")
+    target.add_argument("--beside", type=int, metavar="FIRST")
+    parser.add_argument("--queue-rows", choices=("true", "false"))
     parser.add_argument("--sweep", type=int, default=None)
     parser.add_argument("--modes", default=query.ALL_MODES)
     parser.add_argument("--whitelist", default="")
+    parser.add_argument(
+        "--named",
+        default="",
+        help=(
+            "The whitelist as a person typed it, empty when the diff supplied "
+            "it. A manual run aborts on a role that is named here or on the "
+            "priority line and that --lifecycles leaves out."
+        ),
+    )
     parser.add_argument("--priority", default="")
     parser.add_argument("--lifecycles", default="")
     parser.add_argument("--network", default=None)
     parser.add_argument("--vpn", default=None)
+    parser.add_argument("--migration", default=None)
     parser.add_argument("--distros", default="")
     parser.add_argument("--filesystem", default="")
     parser.add_argument("--architectures", default="")
     parser.add_argument("--offset", default=None)
     args = parser.parse_args(argv)
+    if args.beside is not None and args.queue_rows is None:
+        parser.error("--beside needs --queue-rows true or false")
+    return args
 
+
+def main(argv: list[str] | None = None) -> int:
+    args = _arguments(argv)
     codec = display_names()
     if args.lifecycles.strip():
         os.environ["INFINITO_LIFECYCLES"] = args.lifecycles
 
     modes = query.resolve_modes(args.modes)
     priority = codec.decode_list(args.priority)
-    sweep = axes.resolve_sweep() if args.sweep is None else args.sweep
-    network_input = network.resolve_network_input(args.network)
-    vpn_mode = vpn.resolve_vpn_mode(args.vpn)
-    distros = pools.resolve_distros(args.distros)
-    filesystems = pools.resolve_filesystems(args.filesystem)
-    architectures = pools.resolve_architectures(args.architectures)
+    if stages.manual_run():
+        stages.refuse(f"{priority} {args.named}", args.lifecycles)
+    chosen = {
+        "sweep": axes.resolve_sweep() if args.sweep is None else args.sweep,
+        "network_input": network.resolve_network_input(args.network),
+        "vpn_mode": vpn.resolve_vpn_mode(args.vpn),
+        "migration_mode": migration.resolve_migration_mode(args.migration),
+        "distros": pools.resolve_distros(args.distros),
+        "filesystems": pools.resolve_filesystems(args.filesystem),
+        "architectures": pools.resolve_architectures(args.architectures),
+    }
     if args.priority_chunks:
-        leading = assigned(
-            priority_candidates(
-                modes=modes, priority=priority, lifecycles=args.lifecycles
-            ),
-            sweep=sweep,
-            network_input=network_input,
-            vpn_mode=vpn_mode,
-            distros=distros,
-            filesystems=filesystems,
-            architectures=architectures,
+        candidates = priority_candidates(
+            modes=modes, priority=priority, lifecycles=args.lifecycles
         )
-        print(priority_chunks(leading))
+        print(priority_chunks(assigned(candidates, **chosen)))
         return 0
-    plan = build_sweep(
-        modes=modes,
-        whitelist=codec.decode_list(args.whitelist),
-        priority=priority,
-        lifecycles=args.lifecycles,
-        sweep=sweep,
-        network_input=network_input,
-        vpn_mode=vpn_mode,
-        distros=distros,
-        filesystems=filesystems,
-        architectures=architectures,
-        offset=resolve_offset(args.offset),
-    )
+    run = {
+        "modes": modes,
+        "whitelist": codec.decode_list(args.whitelist),
+        "priority": priority,
+        "lifecycles": args.lifecycles,
+        **chosen,
+    }
+    if args.beside is not None:
+        named = batches_beside(
+            entries_of(**run), args.beside, queue_rows=args.queue_rows == "true"
+        )
+        print(json.dumps(named))
+        return 0
+    plan = build_sweep(**run, offset=resolve_offset(args.offset))
     chunk = plan[args.index] if 0 <= args.index < len(plan) else []
     print(json.dumps([{k: v for k, v in e.items() if k not in DROPPED} for e in chunk]))
     return 0

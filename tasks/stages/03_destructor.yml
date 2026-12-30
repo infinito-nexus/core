@@ -52,7 +52,7 @@
     - name: 🧪 Run CLI tests for deployed roles
       include_role:
         name: test-e2e-cli
-      when: lookup('e2e_cli').runs
+      when: lookup('e2e_cli').runs and DEPLOY_RUNS_CLI_TESTS | bool
   always:
     - name: "⏳ Await the services started in the background, then unlock the timers"
       block:

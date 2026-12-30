@@ -1,3 +1,4 @@
+# covers: roles/svc-db-openldap/templates/ldif/configuration/**
 import hashlib
 import re
 import unittest
@@ -201,7 +202,9 @@ class TestRenderCnConfig(unittest.TestCase):
         ]
         password, tree = access[1], access[2]
         self.assertIn(f"by self write{EDITOR_CLAUSES} by anonymous auth", password)
-        self.assertIn(f"manage{EDITOR_CLAUSES} by * read", tree)
+        standalone = read_text(str(STANDALONE_CONFIGURATION / "07_access.ldif.j2"))
+        readers = standalone.rstrip().rsplit("{% endfor %}", 1)[1]
+        self.assertTrue(tree.endswith(f"manage{EDITOR_CLAUSES}{readers}"), tree)
 
     def test_no_editor_group_grants_no_write(self):
         ldif = _render(editor_group_dns=[])

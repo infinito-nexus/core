@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import re
+import subprocess
 import unittest
 
 from tests.integration.scripts.tests.code._wrapper_runner import (
@@ -46,6 +49,39 @@ class TestWrapperSharedRunner(WrapperRunner, unittest.TestCase):
         for name, value in sizing.items():
             self.assertIn(f"-e {name}={value} ", call)
         self.assertRegex(call, r" infinito-test-[0-9a-f]{16} taskset -c 0 bash ")
+
+    def _git_exit_as_another_owner(self, config: dict[str, str]) -> int:
+        """
+        Args:
+            config: the ``GIT_CONFIG_*`` entries git runs with.
+
+        Returns:
+            The exit status of a git call in a checkout git takes for foreign.
+        """
+        return subprocess.run(
+            ["git", "ls-files"],
+            cwd=self.primary,
+            env={
+                "PATH": os.environ["PATH"],
+                "HOME": str(self.home),
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_TEST_ASSUME_DIFFERENT_OWNER": "1",
+                **config,
+            },
+            capture_output=True,
+            check=False,
+        ).returncode
+
+    def test_git_in_the_runner_trusts_a_checkout_of_another_owner(self) -> None:
+        _, calls = self._test_run(self.primary)
+        config = dict(
+            re.findall(
+                r"-e (GIT_CONFIG_\w+)=(.+?)(?= -e | infinito-test-)",
+                self._runner_exec(calls),
+            )
+        )
+        self.assertNotEqual(self._git_exit_as_another_owner({}), 0)
+        self.assertEqual(self._git_exit_as_another_owner(config), 0)
 
     def test_the_test_run_never_starts_a_deploy_stack(self) -> None:
         _, calls = self._test_run(self.primary)

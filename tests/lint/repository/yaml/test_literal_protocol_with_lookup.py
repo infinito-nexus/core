@@ -131,7 +131,7 @@ def _scan_paths() -> Iterable[Path]:
             rel = p.relative_to(ROLES_DIR)
         except ValueError:
             continue
-        if any(seg in {"docs", "files"} for seg in rel.parts[:-1]):
+        if any(seg in {"docs", "files", "tests"} for seg in rel.parts[:-1]):
             continue
         yield p
 

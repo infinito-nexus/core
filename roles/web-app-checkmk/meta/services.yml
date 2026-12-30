@@ -49,6 +49,11 @@ design:
     brand:
       width: 240
       height: 72
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag - gated on services.sso.enabled, not on group_names
 # nocheck: playwright-service-flag - runtime DOM patch (injected logout), no probe-able surface flag
 javascript:
@@ -80,6 +85,7 @@ checkmk:
       enabled: false
   # nocheck: default-placement-manager  stateful OMD site is node-local (OMD fcntl locks return EBADF on NFS); pin so the task never leaves the node holding its data
   placement: manager
+  update_order: stop-first
   # nocheck: single-replica
   replicas: 1
   cpus: 2.0

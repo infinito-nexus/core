@@ -33,11 +33,16 @@
         mode: "0644"
         directory_mode: "0755"
 
-    - name: 📋 Copy the cn=config renderer into the image build context
+    - name: 📋 Copy the cn=config renderer and the founder check there too
       stack_host_copy:
-        src: python/render_cn_config.py
-        dest: "{{ [lookup('container', application_id, 'directories.instance'), 'render_cn_config.py'] | path_join }}"
-        mode: "0644"
+        src: "{{ item.src }}"
+        dest: "{{ [lookup('container', application_id, 'directories.instance'), item.src | basename] | path_join }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - { src: "python/render_cn_config.py", mode: "0644" }
+        - { src: "shell/may_found.sh", mode: "0755" }
+      loop_control:
+        label: "{{ item.src }}"
 
     - name: "📄 Render the HA per-instance cn=config and elector credentials"
       include_tasks: ha/01_config.yml

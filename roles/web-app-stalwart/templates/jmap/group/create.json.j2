@@ -1,0 +1,8 @@
+{%- set create = {} -%}
+{%- for group in STALWART_ROLE_GROUPS -%}
+{%-   set _ = create.update({'g' ~ loop.index0: {'@type': 'Group', 'name': group, 'domainId': stalwart_domain_id}}) -%}
+{%- endfor -%}
+{
+  "using": ["urn:ietf:params:jmap:core", "urn:stalwart:jmap"],
+  "methodCalls": [["x:Account/set", {"create": {{ create | to_json }} }, "c0"]]
+}

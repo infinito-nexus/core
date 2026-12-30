@@ -130,6 +130,10 @@
     loop_var: role_group
     label: "{{ role_group }}"
 
+- name: "🔍 Ask which hosts hold database volumes with data"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/volumes.yml') }}"
+  when: IS_SWARM_MODE | bool
+
 - name: 📂 Include Token Store
   ansible.builtin.include_role:
     name: sys-token-store

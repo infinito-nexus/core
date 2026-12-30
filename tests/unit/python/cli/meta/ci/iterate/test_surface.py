@@ -52,6 +52,16 @@ class TestPlace(unittest.TestCase):
     def test_tests_win_over_suffix(self) -> None:
         self.assertEqual(place("tests/unit/python/a/README.md").kind, surface.TEST)
 
+    def test_a_role_local_unit_test_is_a_test(self) -> None:
+        self.assertEqual(
+            place("roles/web-app-a/tests/unit/python/test_x.py").kind, surface.TEST
+        )
+
+    def test_an_end_to_end_test_is_a_role_file(self) -> None:
+        self.assertEqual(
+            place("roles/web-app-a/tests/e2e/cli/test.sh").kind, surface.ROLE
+        )
+
     def test_group_vars_yaml(self) -> None:
         self.assertEqual(place("group_vars/all/16_ai.yml").kind, surface.GROUP_VARS)
 

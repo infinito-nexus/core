@@ -4,7 +4,7 @@
 {% set _extensions = lookup('service_extensions', 'postgres').get(application_id, []) %}
 {% set _libraries = lookup('postgres_libraries', _extensions) %}
   {{ lookup('database', application_id, 'host') }}:
-    {{ lookup('container_deploy', replicas=1) | indent(4) }}
+    {{ lookup('container_deploy', replicas=1, node=lookup('database', application_id, 'node')) | indent(4) }}
 {% if compose_mode == 'kubernetes' %}
 {% set _applications = lookup('applications') %}
       resources:
@@ -13,6 +13,8 @@
           memory: {{ _applications | resource_filter(application_id, 'mem_limit', 'postgres', RESOURCE_MEM_LIMIT) }}
         reservations:
           memory: {{ _applications | resource_filter(application_id, 'mem_reservation', 'postgres', RESOURCE_MEM_RESERVATION) }}
+{% elif compose_mode == 'swarm' %}
+    stop_grace_period: {{ lookup('config', 'svc-db-postgres', 'services.postgres.upgrade.stop_seconds') }}s
 {% endif %}
     {{ lookup('compose_only', 'container_name', ((application_id | entity_name) ~ '-database')) }}
 {% if _libraries | length > 0 %}

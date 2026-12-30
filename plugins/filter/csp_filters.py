@@ -436,6 +436,10 @@ class FilterModule:
                     token.replace(domain_primary, node),
                 )
 
+            def to_node_page(token):
+                source = to_node(token)
+                return source if _URL_SCHEME.match(source) else f"http://{source}"
+
             if node and domain_primary and served_on == TOR:
                 for directive in list(tokens_by_dir.keys()):
                     tokens_by_dir[directive] = dedup_preserve(
@@ -447,7 +451,7 @@ class FilterModule:
             elif node and domain_primary and application_id in issuer_applications():
                 ancestors = tokens_by_dir["frame-ancestors"]
                 tokens_by_dir["frame-ancestors"] = dedup_preserve(
-                    ancestors + [to_node(t) for t in ancestors if translatable(t)]
+                    ancestors + [to_node_page(t) for t in ancestors if translatable(t)]
                 )
 
             for directive, toks in list(tokens_by_dir.items()):

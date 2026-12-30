@@ -45,7 +45,6 @@ COMMON_TYPE_DIR = TYPES_DIR / "common"
 CALLER = PurePosixPath(".github", "workflows", "verify.yml")
 CALLER_TEMPLATE = TEMPLATE_PATH / f"{CALLER}{SUFFIX}"
 VERIFY_WORKFLOW = "call-role-verify.yml"
-PIN_FILE = "infinito.yml"
 LICENSE_FILE = "LICENSE"
 ROLES_DIR = "roles"
 

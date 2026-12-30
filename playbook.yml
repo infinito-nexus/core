@@ -27,6 +27,12 @@
           tags: [always]
       tags: [always]
 
+    - name: "🪦 Stop before the first change when the inventory names a removed role"
+      ansible.builtin.fail:
+        msg: "{{ lookup('removed_roles') }}"
+      when: lookup('removed_roles') | length > 0
+      tags: [always]
+
     - name: "🐍 Link the managed Python interpreter before any module needs it"
       ansible.builtin.script: scripts/system/python/managed_interpreter.sh
       register: managed_interpreter

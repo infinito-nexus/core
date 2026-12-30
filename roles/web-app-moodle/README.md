@@ -104,9 +104,24 @@ This role builds its own Moodle image from upstream Moodle source on top of the 
 
 The NGINX sidecar is built from the same `files/Dockerfile`: its `nginx` stage copies `public/` out of the `moodle` stage, so it serves the static files of the very release the PHP workers run and never sees `config.php`. Every path it has no file for goes to Moodle's router.
 
+### Plugins in the image
+
+The build adds these plugins to the ones that come with the Moodle release, and no others:
+
+| Plugin | Folder in the source tree | Added with |
+| --- | --- | --- |
+| `auth_oidc` | `public/auth/oidc` | `services.sso.enabled` |
+| `webservice_mcp` | `public/webservice/mcp` | `mcp.enabled` |
+| `tool_objectfs` | `public/admin/tool/objectfs` | `services.seaweedfs.enabled` |
+| `local_mfaenforce` | `public/local/mfaenforce` | always |
+
+A file under `meta/addons/` does not put a plugin into the image. It declares one for the deploy: `source: bundled` means that the plugin comes with Moodle, and a plugin with `source: upstream` that is missing in the table, such as `mod_jitsi`, is not installed.
+
+To ship another plugin, write its installer under `files/build/install/`, copy it into the build context in `tasks/02_build_context.yml`, run it in `files/Dockerfile` and hand its version and folder over in `MOODLE_BUILD_ARGS` of `vars/main.yml`.
+
 ## Updates
 
-The image carries the Moodle release pinned as `services.moodle.app_version` in `meta/services.yml`, together with every plugin under `meta/addons/`. A new release therefore arrives with a new image, and `tasks/01_manager_ops.yml` runs `admin/cli/upgrade.php`, which migrates the database once per deploy. The container start copies nothing and takes no lock, so any number of replicas start in parallel.
+The image carries the Moodle release pinned as `services.moodle.app_version` in `meta/services.yml`, together with the [plugins the build adds](#plugins-in-the-image). A new release therefore arrives with a new image, and `tasks/01_manager_ops.yml` runs `admin/cli/upgrade.php`, which migrates the database once per deploy. The container start copies nothing and takes no lock, so any number of replicas start in parallel.
 
 ### Intermediate releases
 
@@ -118,7 +133,7 @@ Before the install and the upgrade, `tasks/01_manager_ops.yml` runs `files/build
 
 Infinito.Nexus up to v0.10.0 ran the Bitnami image with `moodle_code` at `/bitnami/moodle` and `moodle_data` at `/bitnami/moodledata`; later releases copied the image's tree into `moodle_code` at `/var/www/html` on every start. The role no longer mounts `moodle_code`: the site's release comes from its database, and `moodle_data` keeps its name and its place at the volume root, so nothing moves and the entrypoint hands it to `www-data` (uid 33). The old `moodle_code` volume stays on the host untouched; remove it once the upgraded site works.
 
-Moodle cannot install plugins through the web interface (`$CFG->disableupdateautodeploy`). Declare a plugin under `meta/addons/` so the image ships it. A plugin an administrator once installed through the web interface lived only in `moodle_code`; Moodle lists it as missing from disk until it is declared there.
+Moodle cannot install plugins through the web interface (`$CFG->disableupdateautodeploy`). It runs the [plugins in the image](#plugins-in-the-image) only. A plugin an administrator once installed through the web interface lived only in `moodle_code`; Moodle lists it as missing from disk until the build adds it to the image.
 
 ## Further Resources
 
@@ -131,4 +146,4 @@ Moodle cannot install plugins through the web interface (`$CFG->disableupdateaut
 
 This role declares `PERSONA_ADMINISTRATOR_BLOCKED` in `templates/playwright.env.j2`. Moodle's site administrator is created by `install_database.php` in `tasks/01_manager_ops.yml` and realigned on every pass, both from the `platform_administrator` user, so the native form and the identity provider carry one secret. In the SSO variant `tasks/05_login_methods.yml` sets `alternateloginurl` so `/login/index.php` bounces to the OIDC plugin and `tasks/01_manager_ops.yml` rewrites every `mdl_user` row to `auth='oidc'` after the LDAP sync, so no form accepts either secret; the SSO-off variants in `meta/variants.yml` have no OIDC chain to substitute. One env file is rendered per role, not per variant, so the flag has to hold for the worst case.
 
-Biber keeps a runnable journey: `files/playwright/test-ldap-variant.js` drives the native LDAP-bind login and `files/playwright/test-profile-readonly.js` asserts the locked profile fields. The path back to the administrator persona is a deploy step that hands the site administrator a credential the persona env already carries.
+Biber keeps a runnable journey: `tests/e2e/playwright/test-ldap-variant.js` drives the native LDAP-bind login and `tests/e2e/playwright/test-profile-readonly.js` asserts the locked profile fields. The path back to the administrator persona is a deploy step that hands the site administrator a credential the persona env already carries.

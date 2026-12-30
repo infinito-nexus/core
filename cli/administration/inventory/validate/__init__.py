@@ -9,6 +9,7 @@ Split by concern (DRY/SPOT/KISS):
 - ``topology``: Swarm manager quorum size and engine-group eligibility
 - ``api``: API credential validation
 - ``variables``: top-level inventory variables core never reads
+- ``legal``: what the deploy of the legal pages asserts
 - ``__main__``: argparse + orchestration
 """
 

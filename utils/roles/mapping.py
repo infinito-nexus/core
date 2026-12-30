@@ -175,6 +175,7 @@ def role_is_stack(role_dir) -> bool:
 ROLE_FILE_META_MAIN = "meta/main.yml"
 ROLE_FILE_META_SERVICES = "meta/services.yml"
 ROLE_FILE_META_VARIANTS = "meta/variants.yml"
+ROLE_FILE_META_MIGRATION = "meta/migration.yml"
 ROLE_FILE_META_SERVER = "meta/server.yml"
 ROLE_FILE_META_CSP = "meta/csp.yml"
 ROLE_FILE_META_DOMAINS = "meta/domains.yml"
@@ -185,6 +186,7 @@ ROLE_FILE_META_VOLUMES = "meta/volumes.yml"
 ROLE_FILE_META_SECRETS = "meta/secrets.yml"
 ROLE_FILE_META_INFO = "meta/info.yml"
 ROLE_FILE_META_LICENSE = "meta/license.yml"
+ROLE_FILE_META_LEGAL = "meta/legal.yml"
 ROLE_FILE_META_USERS = "meta/users.yml"
 ROLE_FILE_META_ACCOUNT = "meta/account.yml"
 ROLE_FILE_META_FORMS = "meta/forms.yml"
@@ -192,7 +194,7 @@ ROLE_FILE_META_TESTS = "meta/tests.yml"
 
 ROLE_DIR_META_ADDONS = "meta/addons"
 
-ROLE_FILE_PLAYWRIGHT_SPEC = "files/playwright/playwright.spec.js"
+ROLE_FILE_PLAYWRIGHT_SPEC = "tests/e2e/playwright/playwright.spec.js"
 
 
 ROLE_FILES: dict[str, dict[str, object]] = {
@@ -287,6 +289,17 @@ ROLE_FILES: dict[str, dict[str, object]] = {
             *_all(allowed=False),
         ],
     },
+    ROLE_FILE_META_MIGRATION: {
+        "description": (
+            "Release tags whose own deploy of the application fails in "
+            "migration pass 1, so the baseline resolution skips them. Merged "
+            "with the root ``meta/migration.yml``."
+        ),
+        "types": [
+            {"type": ROLE_TYPE_APPLICATION, "mandatory": False, "entries": []},
+            *_all(allowed=False),
+        ],
+    },
     ROLE_FILE_META_SERVER: {
         "description": (
             "Server-side proxy attributes (status codes, locations, body "
@@ -367,6 +380,15 @@ ROLE_FILES: dict[str, dict[str, object]] = {
         ),
         "types": _all(mandatory=False),
     },
+    ROLE_FILE_META_LEGAL: {
+        "description": (
+            "Personal-data facts of the role in the vocabularies of web-svc-legal: "
+            "processing, cookies and browser storage, external hosts, AI use, "
+            "published user content and the native legal entry. The legal pages "
+            "are generated from it."
+        ),
+        "types": _all(mandatory=False),
+    },
     ROLE_FILE_META_MCP: {
         "description": (
             "Model Context Protocol capability of the role: direction, transport, "
@@ -411,7 +433,7 @@ ROLE_FILES: dict[str, dict[str, object]] = {
         "description": (
             "E2E Playwright spec staged by the test-e2e-playwright role. "
             "Companion `.js` helpers MAY live alongside under "
-            "``files/playwright/`` and are staged into the same tests "
+            "``tests/e2e/playwright/`` and are staged into the same tests "
             "directory automatically."
         ),
         "types": [

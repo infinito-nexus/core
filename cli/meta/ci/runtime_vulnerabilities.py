@@ -42,7 +42,7 @@ UNMANAGED = "unmanaged container "
 FINDING = re.compile(
     r"(?:❌|⚠️?|ℹ️?) (?P<engine>\S+) (?P<kind>container|host) (?P<scope>.+?): "
     r"(?P<id>\S+) (?P<severity>[A-Z]+) (?P<package>.+) (?P<installed>\S+) "
-    r"\((?:fixed in (?P<fixed>.+)|no fix)\)"
+    r"\((?:fixed in (?P<fixed>[^)]+)|no fix)\)(?: at .+?)?"
     r"(?: suppressed until (?P<until>\d{4}-\d{2}-\d{2}))?$"
 )
 EVENT_MARK = '{"event": "hlth_runtime.'

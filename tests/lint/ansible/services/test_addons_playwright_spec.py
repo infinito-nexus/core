@@ -1,7 +1,7 @@
 """Lint: every web-facing addon ships a per-addon Playwright spec.
 
 For each ``roles/<role>/meta/addons/<id>.yml`` of a web-facing role a spec
-MUST exist at ``roles/<role>/files/playwright/addons/<id>.spec.js``. There is
+MUST exist at ``roles/<role>/tests/e2e/playwright/addons/<id>.spec.js``. There is
 no per-addon exemption: no mechanism auto-exempt and no ``# nocheck`` escape;
 every such addon carries its own spec (gated with ``skipUnlessAddonEnabled``
 so it skips cleanly when the addon is not enabled in the current variant).
@@ -35,7 +35,8 @@ class TestAddonsPlaywrightSpec(unittest.TestCase):
             spec_path = (
                 roles_root
                 / role
-                / "files"
+                / "tests"
+                / "e2e"
                 / "playwright"
                 / "addons"
                 / f"{addon_id}.spec.js"

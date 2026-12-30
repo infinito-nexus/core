@@ -132,7 +132,8 @@ def compose_volumes(
     ``instances`` (the HA instance list from ``db_instances``) replaces
     every ``type: volume`` entry with one node-local volume per instance,
     keyed ``<semantic>_<host_id>``; ``container_volumes(instance=...)``
-    mounts the matching key.
+    mounts the matching key. An empty list marks an engine in standalone
+    form, which leaves out every volume only its HA form mounts.
     """
 
     if applications is None:
@@ -177,27 +178,26 @@ def compose_volumes(
             )
         }
 
-    for engine in ("seaweedfs", "minio"):
-        engine_enabled = bool(
-            get(
-                applications=applications,
-                application_id=application_id,
-                config_path=f"services.{engine}.enabled",
-                strict=False,
-                default=False,
-            )
+    seaweedfs_enabled = bool(
+        get(
+            applications=applications,
+            application_id=application_id,
+            config_path="services.seaweedfs.enabled",
+            strict=False,
+            default=False,
         )
-        engine_shared = bool(
-            get(
-                applications=applications,
-                application_id=application_id,
-                config_path=f"services.{engine}.shared",
-                strict=False,
-                default=False,
-            )
+    )
+    seaweedfs_shared = bool(
+        get(
+            applications=applications,
+            application_id=application_id,
+            config_path="services.seaweedfs.shared",
+            strict=False,
+            default=False,
         )
-        if engine_enabled and not engine_shared:
-            volumes[engine] = {"name": f"{entity_name(application_id)}_{engine}"}
+    )
+    if seaweedfs_enabled and not seaweedfs_shared:
+        volumes["seaweedfs"] = {"name": f"{role_entity}_seaweedfs"}
 
     sso = get_sso_config(applications, application_id)
 
@@ -229,6 +229,12 @@ def compose_volumes(
 
     for semantic_name, entry in canonical_entries.items():
         vtype = entry.get("type", "volume")
+        mounts = [m for m in entry.get("mounts") or [] if isinstance(m, dict)]
+        gated = vtype in ("config", "secret") or (
+            vtype == "volume" and instances == [] and mounts
+        )
+        if gated and not any(mount_when_passes(m, render_jinja) for m in mounts):
+            continue
         if vtype == "volume" and instances:
             for instance in instances:
                 volumes[f"{semantic_name}_{instance['host_id']}"] = {
@@ -252,13 +258,6 @@ def compose_volumes(
             if "nfs" in entry:
                 spec["nfs"] = entry["nfs"]
             volumes[semantic_name] = spec
-            continue
-
-        if vtype in ("config", "secret") and not any(
-            mount_when_passes(mount, render_jinja)
-            for mount in entry.get("mounts") or []
-            if isinstance(mount, dict)
-        ):
             continue
 
         if vtype in ("config", "secret") and entry.get("per_instance"):
@@ -443,8 +442,7 @@ class LookupModule(LookupBase):
             db = lookup_loader.get(
                 "db_instances", loader=self._loader, templar=templar
             ).run([application_id], variables=vars_)[0]
-            if db["form"] == FORM_HA:
-                instances = db["instances"]
+            instances = db["instances"] if db["form"] == FORM_HA else []
 
         rendered = compose_volumes(
             applications,

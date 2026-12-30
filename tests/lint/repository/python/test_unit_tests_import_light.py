@@ -6,12 +6,11 @@ import unittest
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
-from . import modules_under, python_modules, write_fixture_tree
+from . import is_unit, modules_under, python_modules, write_fixture_tree
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-UNIT = "tests/unit/"
 HEAVY = frozenset(
     {
         "keyed_catalogue",
@@ -125,13 +124,10 @@ def unit_offenders(modules: Iterable[tuple[str, str, ast.Module]]) -> list[str]:
             returns them.
 
     Returns:
-        Every heavy import-time call in a module under ``tests/unit/``.
+        Every heavy import-time call in a unit test module.
     """
     return [
-        hit
-        for rel, _, tree in modules
-        if rel.startswith(UNIT)
-        for hit in offenders(rel, tree)
+        hit for rel, _, tree in modules if is_unit(rel) for hit in offenders(rel, tree)
     ]
 
 
@@ -160,7 +156,7 @@ class TestImportTimeDetection(unittest.TestCase):
         "tests/unit/python/test_decorator.py": (
             "@skipUnless(any(ROOT.rglob('*.php')), 'x')\nclass T:\n    pass\n"
         ),
-        "tests/unit/python/test_template.py": (
+        "roles/x/tests/unit/python/test_template.py": (
             "TEXT = ENV.get_template('a.j2').render(name='x')\n"
         ),
         "tests/unit/python/test_os_walk.py": "import os\nFILES = list(os.walk('.'))\n",
@@ -193,12 +189,12 @@ class TestImportTimeDetection(unittest.TestCase):
             found = unit_offenders(modules_under(Path(tmp)))
         self.assertEqual(
             [
+                "roles/x/tests/unit/python/test_template.py:1 get_template",
+                "roles/x/tests/unit/python/test_template.py:1 render",
                 "tests/unit/python/test_class_body.py:2 keyed_catalogue",
                 "tests/unit/python/test_decorator.py:1 rglob",
                 "tests/unit/python/test_module_render.py:2 get_merged_applications",
                 "tests/unit/python/test_os_walk.py:2 os.walk",
-                "tests/unit/python/test_template.py:1 get_template",
-                "tests/unit/python/test_template.py:1 render",
             ],
             found,
         )

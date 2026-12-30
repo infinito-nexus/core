@@ -8,6 +8,7 @@
 # Param: jellyfin_request_delay   - seconds between attempts
 # Param: jellyfin_request_changed - statuses that report a change; [] or unset reports none
 # Param: jellyfin_request_skip    - true sends nothing and sets a skipped result; unset sends
+# Param: jellyfin_request_no_log  - true keeps the request out of the log whatever MASK_CREDENTIALS_IN_LOGS says; unset follows it
 # Param: jellyfin_request_result  - name of the fact that receives the answer's status and content
 - name: "🌐 request | through the network namespace of {{ application_id }}"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
@@ -23,7 +24,7 @@
     netns_request_delay: "{{ jellyfin_request_delay }}"
     netns_request_changed: "{{ jellyfin_request_changed | default([]) }}"
     netns_request_skip: "{{ IS_KUBERNETES_MODE or jellyfin_request_skip | default(false) | bool }}"
-    netns_request_no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+    netns_request_no_log: "{{ jellyfin_request_no_log | default(MASK_CREDENTIALS_IN_LOGS) | bool }}"
     netns_request_result: "{{ jellyfin_request_result }}"
 
 - name: "☸️ request | through the pod of {{ application_id }}"
@@ -41,11 +42,11 @@
       failed_when: jellyfin_pod_answer.rc != 0 or (jellyfin_pod_answer.stdout[-3:] | int) not in jellyfin_request_status
       delegate_to: "{{ JELLYFIN_HOST_NODE }}"
       become: true
-      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+      no_log: "{{ jellyfin_request_no_log | default(MASK_CREDENTIALS_IN_LOGS) | bool }}"
 
     - name: "🔧 request | keep the answer as {{ jellyfin_request_result }}"
       ansible.builtin.set_fact:
         "{{ jellyfin_request_result }}":
           status: "{{ jellyfin_pod_answer.stdout[-3:] | int }}"
           content: "{{ jellyfin_pod_answer.stdout[:-4] }}"
-      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+      no_log: "{{ jellyfin_request_no_log | default(MASK_CREDENTIALS_IN_LOGS) | bool }}"

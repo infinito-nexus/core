@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any
 
 from ansible.parsing.dataloader import DataLoader
-from ansible.plugins.loader import filter_loader, lookup_loader, test_loader
+from ansible.plugins.loader import (
+    filter_loader,
+    init_plugin_loader,
+    lookup_loader,
+    test_loader,
+)
 from ansible.template import Templar, trust_as_template
 
 from utils import PROJECT_ROOT
@@ -38,6 +43,7 @@ LEFT_OUT = (
 RUNTIME = load_yaml(str(Path(__file__).with_name("runtime.yml")))
 SERVICES = "{{ lookup('config', application_id, 'services') }}"
 
+init_plugin_loader()
 lookup_loader.add_directory(str(PROJECT_ROOT / "plugins/lookup"))
 filter_loader.add_directory(str(PROJECT_ROOT / "plugins/filter"))
 test_loader.add_directory(str(PROJECT_ROOT / "plugins/test"))

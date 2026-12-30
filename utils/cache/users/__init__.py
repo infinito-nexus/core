@@ -45,6 +45,9 @@ from utils.cache.users.scope import is_container_scoped as _is_container_scoped
 from utils.cache.users.scope import (
     validate_container_keys as _validate_container_keys,
 )
+from utils.cache.users.scope import (
+    validate_container_overrides as _validate_container_overrides,
+)
 from utils.cache.users.scope import validate_redeclaration as _validate_redeclaration
 from utils.cache.users.scope import validate_role_scopes as _validate_role_scopes
 from utils.cache.yaml import load_yaml as _load_yaml_cached
@@ -317,13 +320,19 @@ def get_user_defaults(
     return copy.deepcopy(cached)
 
 
-def get_merged_users(
-    *,
-    variables: dict[str, Any] | None = None,
-    roles_dir: str | os.PathLike[str] | None = None,
-    templar: Any = None,
+def _with_domain_variables(
+    variables: dict[str, Any] | None, templar: Any
 ) -> dict[str, Any]:
-    source_variables = variables
+    """
+    Args:
+        variables: the caller's variables, left unchanged.
+        templar: the Ansible templar whose available variables fill a
+            missing ``DOMAIN_PRIMARY`` or ``SYSTEM_EMAIL_DOMAIN``, or None.
+
+    Returns:
+        A copy of ``variables`` with both domain keys filled where a source
+        holds them; ``DOMAIN_PRIMARY`` falls back to ``SYSTEM_EMAIL_DOMAIN``.
+    """
     variables = dict(variables or {})
     if templar is not None:
         templar_avail = getattr(templar, "available_variables", None) or {}
@@ -332,6 +341,17 @@ def get_merged_users(
                 variables[key] = templar_avail[key]
     if not variables.get("DOMAIN_PRIMARY") and variables.get("SYSTEM_EMAIL_DOMAIN"):
         variables["DOMAIN_PRIMARY"] = variables["SYSTEM_EMAIL_DOMAIN"]
+    return variables
+
+
+def get_merged_users(
+    *,
+    variables: dict[str, Any] | None = None,
+    roles_dir: str | os.PathLike[str] | None = None,
+    templar: Any = None,
+) -> dict[str, Any]:
+    source_variables = variables
+    variables = _with_domain_variables(variables, templar)
 
     resolved_roles_dir = _resolve_roles_dir(roles_dir=roles_dir)
     tokens_file = _tokens.resolve_tokens_file(variables)
@@ -361,6 +381,7 @@ def get_merged_users(
             return carried
 
     defaults = get_user_defaults(roles_dir=roles_dir)
+    _validate_container_overrides(defaults, overrides)
 
     merged = _apply_email_policy(
         _apply_account_defaults(_merge_users(defaults, overrides)),

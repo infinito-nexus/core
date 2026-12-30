@@ -37,6 +37,11 @@ design:
     logo:
       width: 240
       height: 240
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -111,6 +116,7 @@ semaphore:
         enabled: "{{ lookup('login_method', 'web-app-semaphore', '2fa') }}"
         enforced: true
   workspaces:
+    core_floor: "18.0.0"
     private_targets: []
     invite_client_id: ""
     suites:
@@ -120,6 +126,15 @@ semaphore:
       - workspace-runners-4
       - workspace-runners-5
       - workspace-runners-6
+      - workspace-runners-7
+      - workspace-runners-8
+      - workspace-runners-9
+      - workspace-runners-10
+      - workspace-runners-11
+      - workspace-runners-12
+      - workspace-runners-13
+      - workspace-runners-14
+      - workspace-runners-15
       - provision
       - provision-1
       - provision-2
@@ -134,11 +149,14 @@ semaphore:
       - task-token
       - foreign-deploy
       - partners-keycloak
+      - partners-keycloak-1
+      - partners-keycloak-2
       - partners-seaweedfs
       - partners-gitea
       - partners-openbao
     export:
       owner_min_age_days: 7
+      prune_age_minutes: 60
     dns:
       flavor: knot
       zone: "ws.{{ DOMAIN_PRIMARY }}" # nocheck: domain-spot  delegated subzone with no vhost
@@ -392,8 +410,10 @@ export-runner:
   pids_limit: 512
 
 egress:
-  image: ubuntu/squid
-  version: "6.6-24.04_beta"
+  image: ubuntu
+  version: "24.04"
+  follow: latest
+  custom: semaphore_egress
   stack_host: true
   name: semaphore-egress
   ports:

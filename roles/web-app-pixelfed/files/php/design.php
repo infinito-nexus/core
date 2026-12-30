@@ -1,5 +1,5 @@
 <?php
-// nocheck: mirrored-unit-test - boots the Pixelfed Laravel runtime (vendor/autoload.php, bootstrap/app.php, ConfigCacheService) that exists only inside the app container; files/playwright/test-design.js asserts its effects on the live app
+// nocheck: mirrored-unit-test - boots the Pixelfed Laravel runtime (vendor/autoload.php, bootstrap/app.php, ConfigCacheService) that exists only inside the app container; tests/e2e/playwright/test-design.js asserts its effects on the live app
 
 /**
  * Converge the role's block inside Pixelfed's custom CSS setting, keeping an administrator's own CSS around it, and the site name. Fed to `php` on stdin behind one line that defines $DESIGN_PAYLOAD (Base64 of JSON).

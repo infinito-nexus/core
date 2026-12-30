@@ -31,6 +31,7 @@ PLATFORM_MOUNT = "platform"
 KEYCLOAK_LOGIN_PATH = "export/keycloak"
 MAIL_LOGIN_PATH = "export/mail"
 S3_LOGIN_PATH = "export/s3"
+LINK_SECONDS = 900
 OWNERS_PATH = "export/owners/"
 BUCKET = "exports"
 DAY_MS = 86_400_000

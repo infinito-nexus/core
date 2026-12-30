@@ -23,6 +23,19 @@
       host for the engine.
     quiet: true
 
+- name: "🛡️ db_ha_prepare | refuse '{{ application_id }}' with a silent host"
+  ansible.builtin.assert:
+    that:
+      - _db_ha_prepare_unknown | length == 0
+    fail_msg: >-
+      {{ application_id }}: {{ _db_ha_prepare_unknown | join('; ') }}.
+      An HA form rendered now could name the wrong instance the founder and put an empty
+      database beside the existing one. Bring the host back, or take it out of the
+      inventory group, and deploy again. The engine was not changed.
+    quiet: true
+  vars:
+    _db_ha_prepare_unknown: "{{ lookup('db_instances', application_id, render_conflicts=true) }}"
+
 - name: "🗳️ db_ha_prepare | bring the coordination store up before the first HA engine"
   ansible.builtin.include_role:
     name: "{{ lookup('db_instances', coordination_store=true) }}"
@@ -49,7 +62,9 @@
       - "{{ '{{index .Spec.Labels `' ~ SWARM_SERVICE_LABEL_DB_ENDPOINT ~ '`}}' }}"
   register: _db_ha_prepare_legacy
   changed_when: false
-  failed_when: false
+  failed_when:
+    - _db_ha_prepare_legacy.rc != 0
+    - "'no such service' not in (_db_ha_prepare_legacy.stderr | lower)"
   delegate_to: "{{ STACK_HOST }}"
   run_once: true
 
@@ -58,6 +73,19 @@
     DB_HA_MIGRATING: >-
       {{ DB_HA_MIGRATING | combine({application_id: (_db_ha_prepare_legacy.rc == 0
          and (_db_ha_prepare_legacy.stdout | trim) != 'true')}) }}
+
+- name: "🛡️ db_ha_prepare | migrate '{{ application_id }}' from its own volume"
+  ansible.builtin.assert:
+    that:
+      - _db_ha_prepare_migration | length == 0
+    fail_msg: >-
+      {{ application_id }} still runs standalone and cannot become an HA cluster:
+      {{ _db_ha_prepare_migration | join('; ') }}.
+      Then deploy again. The standalone service and its data are unchanged.
+    quiet: true
+  vars:
+    _db_ha_prepare_migration: "{{ lookup('db_instances', application_id, migration_conflicts=true) }}"
+  when: DB_HA_MIGRATING[application_id] | bool
 
 - name: "🛡️ db_ha_prepare | no HA migration of '{{ application_id }}' without a backup"
   ansible.builtin.assert:
@@ -72,6 +100,9 @@
       {{ _db_ha_prepare_backup_role }} group of the inventory and re-run.
       The standalone service and its data are unchanged.
     quiet: true
+
+- name: "▶️ db_ha_prepare | resume a standalone engine an earlier attempt stopped"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/ha/resume_standalone.yml') }}"
 
 - name: "💾 db_ha_prepare | back up before migrating to the HA form"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/db/pre_change_backup.yml') }}"

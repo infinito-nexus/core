@@ -81,7 +81,8 @@ class TestLineOneAndShippedFiles(unittest.TestCase):
         self.assertTrue(equivalent("x.py", old, old + "# trailing\n"))
 
     def test_yaml_a_role_ships_needs_identical_text(self) -> None:
-        for path in ("roles/r/files/c.yml", "roles/r/templates/c.yml"):
+        for area in ("files", "templates", "tests/e2e/cli"):
+            path = f"roles/r/{area}/c.yml"
             with self.subTest(path=path):
                 self.assertFalse(equivalent(path, "x: on\n", "x: true\n"))
 

@@ -34,6 +34,11 @@ design:
     splash:
       width: 192
       height: 64
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -68,6 +73,7 @@ jellyfin:
   server_name: "{{ lookup('design', 'web-app-jellyfin').title }}"
   image: jellyfin/jellyfin
   version: "10.11.11"
+  former_admin_username: administrator
   backup:
     stop_required: false
   # nocheck: single-replica Jellyfin persists all state in embedded SQLite under the shared {{ lookup('volume', 'web-app-jellyfin', 'jellyfin_config').target }} volume; concurrent replicas corrupt the database (SQLite disk I/O error, malformed image in CI) and upstream has no multi-instance support
@@ -93,12 +99,8 @@ jellyfin:
         enabled: "{{ lookup('login_method', 'web-app-jellyfin', 'ldap') }}"
       native:
         enabled: "{{ lookup('login_method', 'web-app-jellyfin', 'native') }}"
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "10.11.11"
-        until: 2026-12-31
-
+  native_apps:
+    enabled: false
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:

@@ -132,6 +132,7 @@ flowchart TD
     FS -->|btrfs| WHERE{"how is the data root carried?"}
     WHERE -->|"a directory on a btrfs filesystem<br>e.g. / is btrfs, /var/lib/docker is a dir"| CARVE["the deploy carves it into a subvolume<br>snapshots work"]
     WHERE -->|"already its own subvolume,<br>including a partition mounted at the data root"| READY["nothing to do<br>snapshots work"]
+    WHERE -->|"a plain directory mounted at the data root,<br>e.g. a docker volume"| LIVE
     FS -->|zfs| DATASET{"is it a dataset mountpoint?"}
     DATASET -->|yes| READY
     DATASET -->|"a directory inside a dataset"| LIVE
@@ -221,9 +222,11 @@ When a database engine lists more than one host in its inventory group, every ho
 
 Before migrating an engine from standalone to HA, the deploy starts this unit on `STACK_HOST`, waits for it and aborts when it fails. A restart-requiring change in the HA form does the same on the primary's host through `roles/sys-svc-compose/tasks/utils/db/pre_change_backup.yml`.
 
-After a migration, a health gate requires exactly one reachable primary or writer behind the write endpoint. If it fails before the new instances have joined, remove the added hosts from the engine group and re-run: the engine returns to standalone on the untouched legacy volume. Restore damaged data from the pre-migration backup. Going back from HA to standalone in place is not supported; restore a backup into the standalone form instead.
+After a migration, a health gate requires exactly one reachable primary or writer behind the write endpoint. If it fails before the new instances have joined, follow the runbook `The health gate fails during a migration` in the README of the engine. Restore damaged data from the pre-migration backup. Going back from HA to standalone in place is not supported; restore a backup into the standalone form instead.
 
 ## Recover
+
+A whole server, after a broken update or a total loss: [Restore.md](Restore.md) is one page to follow step by step. `files/python/check_generation.py` says yes or no whether a generation is complete.
 
 ### A stack host with workspaces
 
@@ -234,7 +237,7 @@ The order follows the [backup set](#backup-set):
 3. Start the stack: OpenBao unseals with the inventory's seal key and Semaphore reads its stored keys with the access key encryption key.
 4. Run `workspace apply` for every workspace project in Semaphore. Some files live on the host outside the volumes: the runner compose projects and token files, `identities.d` of SeaweedFS and the egress lists. `apply` rebuilds them from Semaphore's database and OpenBao and keeps every token and key those hold, as a second `apply` always does.
 
-The deploy drill proves this order in its workspace pass (`files/test/README.md`).
+The deploy drill proves this order in its workspace pass (`tests/e2e/cli/README.md`).
 
 ### The databases of a generation
 

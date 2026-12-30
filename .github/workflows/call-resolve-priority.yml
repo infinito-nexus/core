@@ -2,9 +2,20 @@ name: "⭐ Resolve: Role priority"
 
 on:
   workflow_call:
+    inputs:
+      listed:
+        description: "Space-separated roles the run may deploy; empty when it may deploy every role."
+        required: false
+        type: string
+        default: ""
+      since_release:
+        description: "Compare with the latest earlier release tag instead of main, for a release push, whose commit is main already."
+        required: false
+        type: boolean
+        default: false
     outputs:
       priority:
-        description: "Space-separated application ids this branch changes or adds, for the orchestrator's priority line; empty when none or above the cap."
+        description: "Space-separated application ids this branch changes or adds, with since_release those since that tag, for the orchestrator's priority line; empty when none or above the cap."
         value: ${{ jobs.resolve.outputs.priority }}
 
 permissions:
@@ -25,6 +36,10 @@ jobs:
 
       - id: resolve
         shell: bash
+        env:
+          LISTED: ${{ inputs.listed }}
+          SINCE_RELEASE: ${{ inputs.since_release }}
         run: |
           set -euo pipefail
-          echo "priority=$(bash scripts/meta/resolve/diff/priority_roles.sh)" >> "$GITHUB_OUTPUT"
+          priority="$(bash scripts/meta/resolve/diff/priority_roles.sh "$LISTED")"
+          echo "priority=$priority" >> "$GITHUB_OUTPUT"

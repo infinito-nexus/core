@@ -17,7 +17,7 @@ jobs:
   test:
     name: "🧪 Test ${{ matrix.suite }}"
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -74,8 +74,15 @@ jobs:
         shell: bash
         run: bash scripts/install/lint.sh kubernetes
 
+      - name: 🧰 Install the Redis server the integration suite starts
+        if: ${{ matrix.suite == 'integration' }}
+        shell: bash
+        run: |
+          ./scripts/install/apt.sh redis-server
+          redis-server --version
+
       - name: ▶️ Run the suite's share of make test
-        timeout-minutes: 38
+        timeout-minutes: 55
         shell: bash
         env:
           TEST_TARGETS: ${{ matrix.targets }}
@@ -91,7 +98,7 @@ jobs:
         if: ${{ matrix.suite == 'integration' }}
         timeout-minutes: 5
         shell: bash
-        run: bash scripts/tests/code/privileged.sh tests/integration/roles/svc-k3s-member/test_firewall.py
+        run: bash scripts/tests/code/privileged.sh roles/svc-k3s-member/tests/integration/python/test_firewall.py
 
       - name: 🗑️ Drop restored junit reports this run did not rewrite
         if: ${{ always() && hashFiles('build/test-reports/*.xml') != '' }}

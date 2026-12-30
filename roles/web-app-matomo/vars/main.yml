@@ -10,6 +10,8 @@ MATOMO_VERSION: "{{ lookup('config', application_id, 'services.' ~ MATOMO_SERVIC
 MATOMO_PLUGIN_REQUIRE: ">={{ MATOMO_VERSION.split('.')[0] }}.0.0-b1,<{{ MATOMO_VERSION.split('.')[0] | int + 1 }}.0.0-b1"
 MATOMO_HTML_DIR: "{{ lookup('volume', application_id, 'data').target }}"
 MATOMO_RELEASE_DIR: "/usr/src/matomo"
+MATOMO_FIRST_START_FILE: "first_start.sh"
+MATOMO_FIRST_START_HOST: "{{ [lookup('container', application_id, 'directories.instance'), MATOMO_FIRST_START_FILE] | path_join }}"
 MATOMO_RUNTIME_USER: "{{ lookup('users', 'www-data').username }}"
 MATOMO_RUNTIME_OWNER: "{{ lookup('users', 'www-data').uid }}:{{ lookup('users', 'www-data').gid }}"
 MATOMO_CONFIG: "{{ [MATOMO_HTML_DIR, 'config/config.ini.php'] | path_join }}"
@@ -38,6 +40,11 @@ MATOMO_ADMIN_EMAIL: "{{ lookup('users', IAM_PLATFORM_ADMIN_USER_KEY).email }}"
 MATOMO_SITE_NAME: "{{ lookup('design', application_id).label }}"
 MATOMO_SITE_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 MATOMO_EXCLUDED_IPS: "{{ lookup('config', application_id, 'services.matomo.excluded_ips') }}"
+MATOMO_TRACKING_LEVELS:
+  - "{{ lookup('config', application_id, 'services.matomo.tracking.before_consent') }}"
+  - "{{ lookup('config', application_id, 'services.matomo.tracking.after_consent') }}"
+MATOMO_IP_ANONYMIZE: "{{ 'anonymous' in MATOMO_TRACKING_LEVELS }}"
+MATOMO_IP_MASK_BYTES: 2
 
 MATOMO_TOKEN_DESCRIPTION: "{{ lookup('config', application_id, 'services.matomo.token.description') }}"
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from utils.tests.layout import below_tests
+
 TEST_PERSONA_USERS = ("biber", "mapache")
 
 TEST_SURFACE_BASENAMES = ("playwright.env.j2", "test.env.j2")
@@ -14,11 +16,10 @@ def is_test_surface(rel_path: str) -> bool:
         rel_path: repository-relative POSIX path.
 
     Returns:
-        True for the Playwright and CLI test surfaces.
+        True for every test and for the Playwright and CLI test surfaces.
     """
-    if rel_path.startswith(("tests/", "roles/test-")):
-        return True
-    parts = rel_path.split("/")
-    if "files" in parts and "playwright" in parts:
-        return True
-    return parts[-1] in TEST_SURFACE_BASENAMES
+    return (
+        bool(below_tests(rel_path))
+        or rel_path.startswith("roles/test-")
+        or rel_path.rsplit("/", 1)[-1] in TEST_SURFACE_BASENAMES
+    )

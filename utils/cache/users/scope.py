@@ -96,6 +96,31 @@ def validate_redeclaration(
         )
 
 
+def validate_container_overrides(
+    defaults: Mapping[str, Any], overrides: Mapping[str, Any] | None
+) -> None:
+    """
+    Args:
+        defaults: every declared user, as ``get_user_defaults`` builds them.
+        overrides: the inventory's ``users`` mapping.
+
+    Raises:
+        ValueError: an inventory user keyed like a container user that does
+            not state ``accounts``; it would inherit the container user's
+            ``accounts: []`` and stay out of the directory and the realm.
+    """
+    for key, override in (overrides or {}).items():
+        if not is_container_scoped(defaults.get(key)):
+            continue
+        if isinstance(override, Mapping) and "accounts" in override:
+            continue
+        raise ValueError(
+            f"Inventory user '{key}' overrides the container user '{key}', "
+            "which holds accounts: []; state accounts explicitly or pick "
+            "another key"
+        )
+
+
 def validate_container_keys(definitions: Mapping[str, Any]) -> None:
     """
     Args:

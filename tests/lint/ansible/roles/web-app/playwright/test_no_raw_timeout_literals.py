@@ -19,7 +19,7 @@ A poll interval is the opposite — scaling one makes a slow target notice its
 element LATER, not sooner — so ``waitForTimeout``/``setTimeout`` accept a named
 unscaled interval, which is why they are matched on a leading digit only.
 
-Scope: role specs + companions under ``roles/*/files/playwright/`` and the
+Scope: role specs + companions under ``roles/*/tests/e2e/playwright/`` and the
 shared persona flows/utilities under ``roles/test-e2e-playwright/files/``. The
 scaling primitive itself (``timeouts.js``) is exempt. Per-line opt-out for a
 duration that intentionally must NOT scale: ``// nocheck: raw-timeout`` plus a
@@ -63,7 +63,7 @@ def _strip_strings(text: str) -> str:
 
 
 def _target_files() -> list:
-    files = sorted(PROJECT_ROOT.glob("roles/*/files/playwright/**/*.js"))
+    files = sorted(PROJECT_ROOT.glob("roles/*/tests/e2e/playwright/**/*.js"))
     files += sorted(_SHARED_DIR.glob("**/*.js"))
     return [f for f in dict.fromkeys(files) if f.name != "timeouts.js"]
 

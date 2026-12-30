@@ -54,7 +54,7 @@ jobs:
     needs: prepare
 
     concurrency:
-      group: infinito-workspace-${{ matrix.image }}-${{ matrix.track }}
+      group: infinito-workspace-${{ matrix.image }}-${{ matrix.track }}@${{ vars.CI_CONCURRENCY_SCOPE == 'repo' && 'repo' || github.event.pull_request.number || github.ref }}
       cancel-in-progress: false
       queue: max
 
@@ -94,6 +94,9 @@ jobs:
 
       - name: ⬇️ Checkout repository
         uses: actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: 🔑 Login to Docker Hub (optional)
         if: ${{ env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != '' && !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}

@@ -1,0 +1,316 @@
+{
+  "roles": {
+    "𓏴𓏛openwebui": "web-app-openwebui",
+    "𓏴𓏛Checkmk": "web-app-checkmk",
+    "𓏴𓏛WordPress": "web-app-wordpress",
+    "𓏴𓏛XWiki": "web-app-xwiki",
+    "𓏛Pretix": "web-app-pretix",
+    "𓏛XWiki": "web-app-xwiki",
+    "𓏛WordPress": "web-app-wordpress",
+    "𓏛Nextcloud": "web-app-nextcloud",
+    "𓏛Checkmk": "web-app-checkmk",
+    "𓏛openwebui": "web-app-openwebui"
+  },
+  "variants": {
+    "web-app-checkmk": 3,
+    "web-app-nextcloud": 16,
+    "web-app-openwebui": 3,
+    "web-app-pretix": 3,
+    "web-app-wordpress": 5,
+    "web-app-xwiki": 3
+  },
+  "issues": [
+    {
+      "number": 3606,
+      "title": "CI failure: web-app-openwebui",
+      "comments": 0,
+      "state_reason": null,
+      "author": "github-actions[bot]",
+      "body": "Role **web-app-openwebui** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/47840544071\n\nFailed deploys:\n- `swarm` variant `2` on a `multi` node on `fedora`/`ext4` [`arm64`] — artifact `rescue-diagnostics-swarm-web-app-openwebui-2-multi-vpn-fedora-ext4-arm64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-openwebui\ncontext: nested in web-app-openwebui-nfs-server; post-deploy failure\ncaptured_utc: 20261207202634Z\nhost: \n```\n"
+    },
+    {
+      "number": 4249,
+      "title": "CI failure: web-app-checkmk",
+      "comments": 0,
+      "state_reason": null,
+      "author": "github-actions[bot]",
+      "body": "Role **web-app-checkmk** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/50265191949\n\nFailed deploys:\n- `compose` variant `2` on a `multi` node on `fedora`/`zfs` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-checkmk-2-multi-fedora-zfs-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-checkmk\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261218143122Z\nhost: runnervmee2he\n```\n"
+    },
+    {
+      "number": 4251,
+      "title": "CI failure: web-app-wordpress",
+      "comments": 1,
+      "state_reason": null,
+      "author": "github-actions[bot]",
+      "body": "Role **web-app-wordpress** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/50265191949\n\nFailed deploys:\n- `swarm` variant `3` on `fedora`/`ext4` [`arm64`] — artifact `rescue-diagnostics-swarm-web-app-wordpress-3-vpn-fedora-ext4-arm64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-wordpress\ncontext: nested in web-app-wordpress-nfs-server; post-deploy failure\ncaptured_utc: 20261218143302Z\nhost: \n```\n"
+    },
+    {
+      "number": 4304,
+      "title": "CI failure: web-app-xwiki",
+      "comments": 0,
+      "state_reason": null,
+      "author": "github-actions[bot]",
+      "body": "Role **web-app-xwiki** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/50484781463\n\nFailed deploys:\n- `compose` variant `1` on `debian`/`zfs` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-xwiki-1-debian-zfs-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-xwiki\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261219144243Z\nhost: runnervmee2he\n```\n"
+    },
+    {
+      "number": 4430,
+      "title": "CI failure: web-app-pretix",
+      "comments": 0,
+      "state_reason": null,
+      "author": "github-actions[bot]",
+      "body": "Role **web-app-pretix** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/50580039201\n\nFailed deploys:\n- `compose` variant `1` on `fedora`/`zfs` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-pretix-1-fedora-zfs-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-pretix\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261220143009Z\nhost: runnervmee2he\n```\n"
+    },
+    {
+      "number": 4486,
+      "title": "CI failure: web-app-nextcloud",
+      "comments": 4,
+      "state_reason": null,
+      "author": "github-actions[bot]",
+      "body": "Role **web-app-nextcloud** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/50664345788\n\nFailed deploys:\n- `compose` variant `9` on a `multi` node on `arch`/`btrfs` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-nextcloud-9-multi-arch-btrfs-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-nextcloud\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261220225950Z\nhost: runnervmee2he\n```\n"
+    }
+  ],
+  "comments": {
+    "4486": [
+      {
+        "author": "github-actions[bot]",
+        "body": "Role **web-app-nextcloud** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/51121659535\n\nFailed deploys:\n- `compose` variant `11` on `ubuntu`/`ext4` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-nextcloud-11-ubuntu-ext4-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-nextcloud\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261222192103Z\nhost: runnervmee2he\n```\n"
+      },
+      {
+        "author": "github-actions[bot]",
+        "body": "Role **web-app-nextcloud** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/51199854470\n\nFailed deploys:\n- `compose` variant `11` on `debian`/`ext4` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-nextcloud-11-debian-ext4-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-nextcloud\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261223015355Z\nhost: runnervmee2he\n```\n"
+      },
+      {
+        "author": "github-actions[bot]",
+        "body": "Role **web-app-nextcloud** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/51260966246\n\nFailed deploys:\n- `compose` variant `11` on `centos`/`btrfs` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-nextcloud-11-centos-btrfs-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-nextcloud\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261223075016Z\nhost: runnervmee2he\n```\n"
+      },
+      {
+        "author": "github-actions[bot]",
+        "body": "Role **web-app-nextcloud** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/51315719216\n\nFailed deploys:\n- `compose` variant `11` on `ubuntu`/`zfs` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-nextcloud-11-ubuntu-zfs-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-nextcloud\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261223130857Z\nhost: runnervmee2he\n```\n"
+      }
+    ],
+    "4251": [
+      {
+        "author": "github-actions[bot]",
+        "body": "Role **web-app-wordpress** failed on `main`.\n\nRun: https://github.com/infinito-nexus/core/actions/runs/51260966246\n\nFailed deploys:\n- `swarm` variant `0` on a `multi` node on `ubuntu`/`btrfs` [`arm64`] — artifact `rescue-diagnostics-swarm-web-app-wordpress-0-multi-vpn-ubuntu-btrfs-arm64`\n- `compose` variant `1` on a `tor` node on `centos`/`btrfs` [`amd64`] — artifact `rescue-diagnostics-compose-web-app-wordpress-1-tor-centos-btrfs-amd64`\n\nDownload the artifacts from the run page above.\n\n`meta.txt`:\n```\napplication_id: web-app-wordpress\ncontext: ci host at compose post-deploy failure\ncaptured_utc: 20261223072417Z\nhost: runnervmee2he\n```\n"
+      }
+    ]
+  },
+  "jobs": {
+    "47840544071": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌈🚇🎩🐘🦾🐙𓏴𓏛openwebui#2",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/47840544071/job/146871211640"
+      }
+    ],
+    "50373627740": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌈🛣️🏹🦓🖥️🍇𓏴𓏛Checkmk#2",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50373627740/job/155509623434"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🧅🛣️🏹🦋🦾🐙𓏴𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50373627740/job/155509648906"
+      }
+    ],
+    "50413068747": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🧅🛣️🏹🐘🖥️🍇𓏴𓏛Checkmk#2",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50413068747/job/155669521219"
+      }
+    ],
+    "50484781463": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🌀🦓🖥️🐙𓏴𓏛XWiki#1",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50484781463/job/155790220597"
+      }
+    ],
+    "50496428955": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌈🛣️🎩🦓🦾🍇𓏴𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50496428955/job/155884485471"
+      }
+    ],
+    "50580039201": [
+      {
+        "name": "🎶 Orchestrate CI / 1️⃣ Batch / 🐳🌐🛣️🎩🦓🖥️🔺𓏛Pretix#1",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50580039201/job/156242819139"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 1️⃣ Batch / 🐳🌐🛣️🟠🐘🖥️🐙𓏛XWiki#1",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50580039201/job/156242820337"
+      }
+    ],
+    "50664345788": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌐🚇🟠🦓🦾🍇𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50664345788/job/156350955356"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌈🛣️🏹🦋🖥️🐙𓏛Nextcloud#9",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50664345788/job/156350955768"
+      }
+    ],
+    "50946114833": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🧅🚇🏹🐘🦾🔺𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50946114833/job/157287424405"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🎩🦓🖥️🍇𓏛Nextcloud#9",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/50946114833/job/157287425400"
+      }
+    ],
+    "51121659535": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🟠🐘🖥️🐙𓏛Nextcloud#11",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51121659535/job/157911882757"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌈🚇🏹🦋🦾🐙𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51121659535/job/157911887114"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🧅🛣️🎩🐘🖥️🔺𓏛Nextcloud#9",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51121659535/job/157911888789"
+      }
+    ],
+    "51199854470": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌈🛣️🟣🦋🦾🐙𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51199854470/job/158183446818"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🧅🛣️🟠🐘🖥️🔺𓏛Nextcloud#9",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51199854470/job/158183446961"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🌀🐘🖥️🐙𓏛Nextcloud#11",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51199854470/job/158183448603"
+      }
+    ],
+    "51260966246": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌈🛣️🏹🦋🖥️🐙𓏛Nextcloud#9",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51260966246/job/158357591511"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌈🚇🟠🦋🦾🔺𓏛WordPress#0",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51260966246/job/158357592867"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌐🛣️🟠🦓🦾🍇𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51260966246/job/158357592928"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🟣🦋🖥️🍇𓏛Nextcloud#11",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51260966246/job/158357593506"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🧅🛣️🟣🦋🖥️🔺𓏛WordPress#1",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51260966246/job/158357594556"
+      }
+    ],
+    "51315719216": [
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🎩🦓🖥️🍇𓏛Nextcloud#9",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51315719216/job/158567904450"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🧅🛣️🏹🐘🦾🔺𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51315719216/job/158567905549"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🟠🦓🖥️🔺𓏛Nextcloud#11",
+        "conclusion": "failure",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51315719216/job/158567905637"
+      }
+    ],
+    "51390855281": [
+      {
+        "name": "🎶 Orchestrate CI / lint / 🧹 Lint",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158817060534"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🔍 Batch 0",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158832533400"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / vulnerability-db",
+        "conclusion": "skipped",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158832536245"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🟠🦋🖥️🔺𓏛Checkmk#2",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834240249"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🎩🦓🖥️🔺𓏛Nextcloud#11",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834249517"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🟣🦓🖥️🍇𓏛Nextcloud#9",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834251901"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌐🛣️🌀🦓🦾🐙𓏛WordPress#0",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834271008"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🧅🚇🌀🐘🦾🔺𓏛WordPress#3",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834271102"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌐🛣️🎩🐘🖥️🐙𓏛XWiki#1",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834272527"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🌈🛣️🎩🦓🖥️🐙𓏛WordPress#1",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834273876"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐳🧅🛣️🟠🦓🖥️🐙𓏛Pretix#1",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834274372"
+      },
+      {
+        "name": "🎶 Orchestrate CI / 0️⃣ Batch / 🐝🌐🛣️🟠🦋🦾🍇𓏛openwebui#2",
+        "conclusion": "success",
+        "html_url": "https://github.com/infinito-nexus/core/actions/runs/51390855281/job/158834289797"
+      }
+    ]
+  }
+}

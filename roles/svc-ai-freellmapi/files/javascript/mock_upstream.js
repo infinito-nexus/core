@@ -18,18 +18,22 @@ function argumentsFor(schema) {
   return Object.fromEntries(names.map((name) => [name, valueFor(properties[name] || {})]));
 }
 
+function needsNoArguments(tool) {
+  const required = tool.function.parameters && tool.function.parameters.required;
+  return !Array.isArray(required) || required.length === 0;
+}
+
 function toolCall(body) {
   const tools = Array.isArray(body.tools) ? body.tools.filter((tool) => tool && tool.function) : [];
   const messages = Array.isArray(body.messages) ? body.messages : [];
   const last = messages[messages.length - 1];
   if (tools.length === 0 || body.tool_choice === "none" || (last && last.role === "tool")) return null;
   const pinned = body.tool_choice && body.tool_choice.function && body.tool_choice.function.name;
-  const tool = tools.find((candidate) => candidate.function.name === pinned) || tools[0];
-  return {
-    id: CALL_ID,
-    type: "function",
-    function: { name: tool.function.name, arguments: JSON.stringify(argumentsFor(tool.function.parameters)) },
-  };
+  const named = tools.find((candidate) => candidate.function.name === pinned);
+  const free = named ? undefined : tools.find(needsNoArguments);
+  const tool = named || free || tools[0];
+  const args = free ? {} : argumentsFor(tool.function.parameters);
+  return { id: CALL_ID, type: "function", function: { name: tool.function.name, arguments: JSON.stringify(args) } };
 }
 
 function envelope(body, object) {

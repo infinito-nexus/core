@@ -4,6 +4,30 @@
 # and disables password login — see the role README for the full rationale.
 # JMAP request bodies live in templates/jmap/*.json.j2.
 
+- name: "📁 Create the role groups a first sign-in would create"
+  include_tasks: jmap_call.yml
+  vars:
+    stalwart_jmap_tolerate_rejected: true
+    stalwart_jmap_body: "{{ lookup('template', 'jmap/group/create.json.j2') }}"
+
+- name: "✅ Ensure Stalwart created or already holds every role group"
+  ansible.builtin.assert:
+    that: stalwart_group_refused | length == 0
+    fail_msg: "Stalwart refused the role groups {{ stalwart_group_refused }}"
+    quiet: true
+  vars:
+    stalwart_group_refused: >-
+      {%- set rejected = stalwart_jmap.methodResponses[0][1].notCreated | default({}, true) -%}
+      {%- set refused = {} -%}
+      {%- for group in STALWART_ROLE_GROUPS -%}
+      {%-   set refusal = rejected.get('g' ~ loop.index0) or {} -%}
+      {%-   set conflict = refusal.get('objectId') or {} -%}
+      {%-   if refusal and not (refusal.get('type') == 'primaryKeyViolation' and conflict.get('object') == 'Account') -%}
+      {%-     set _ = refused.update({group: refusal}) -%}
+      {%-   endif -%}
+      {%- endfor -%}
+      {{ refused }}
+
 - name: "📖 List existing Stalwart directories and built-in roles"
   include_tasks: jmap_call.yml
   vars:
@@ -48,6 +72,11 @@
       include_tasks: jmap_call.yml
       vars:
         stalwart_jmap_body: "{{ lookup('template', 'jmap/directory/set_claim_groups.json.j2') }}"
+
+- name: "⏱️ Keep a first sign-in from locking its account out"
+  include_tasks: jmap_call.yml
+  vars:
+    stalwart_jmap_body: "{{ lookup('template', 'jmap/cache/update.json.j2') }}"
 
 - name: "✅ Ensure the built-in Stalwart 'User' role exists (grants mailbox permissions)"
   ansible.builtin.assert:

@@ -40,6 +40,13 @@
     wazuh_certs_recorded: "{{ recorded }}"
     wazuh_certs_present: "{{ present | int }}"
     wazuh_certs_current: "{{ present | int == WAZUH_CERTS_REQUIRED_FILES | length and recorded == expected }}"
+    wazuh_certs_major_upgrade: >-
+      {{ recorded is match('[0-9a-f]+ [0-9]+([.][0-9]+)*$')
+      and (recorded.split() | last).split('.') | first | int < (WAZUH_CERTS_TOOL_VERSION | string).split('.') | first | int }}
+
+- name: "⏫ Replace the running Wazuh of a previous major version"
+  ansible.builtin.include_tasks: major_upgrade.yml
+  when: wazuh_certs_major_upgrade | bool
 
 - name: "🔐 Renew the Wazuh certs while the recorded marker is stale"
   when: not (wazuh_certs_current | bool)
@@ -57,7 +64,9 @@
           To regenerate: run 'docker stack rm {{ application_id | entity_name }}', then redeploy.
           To keep certs you know are good (a host deployed before this marker existed): write
           '{{ wazuh_certs_expected }}' to {{ WAZUH_CERTS_MARKER_HOST }}, then redeploy.
-      when: wazuh_certs_stack.stdout | trim | length > 0
+      when:
+        - not (wazuh_certs_major_upgrade | bool)
+        - wazuh_certs_stack.stdout | trim | length > 0
 
     - name: "⬇️ Pull the Wazuh certs generator image on the stack host"
       ansible.builtin.command:
@@ -78,12 +87,8 @@
         timeout -k 30 {{ lookup('timeout', 600) | int }} container run --rm \
           --name {{ WAZUH_CERTS_GENERATOR_CONTAINER | quote }} \
           --entrypoint {{ WAZUH_CERTS_ENTRYPOINT_TARGET | quote }} \
-          --env CERT_TOOL_VERSION={{ WAZUH_CERTS_TOOL_VERSION | quote }} \
-          --env WAZUH_MANAGER_NODE={{ WAZUH_MANAGER_CONTAINER | quote }} \
-          --env WAZUH_INDEXER_UID={{ WAZUH_INDEXER_UID | quote }} \
-          --env WAZUH_INDEXER_GID={{ WAZUH_INDEXER_GID | quote }} \
-          --env WAZUH_MANAGER_UID={{ WAZUH_MANAGER_UID | quote }} \
-          --env WAZUH_MANAGER_GID={{ WAZUH_MANAGER_GID | quote }} \
+          --env WAZUH_CERTS_TOOL_URL={{ WAZUH_CERTS_TOOL_URL | quote }} \
+          --env WAZUH_SERVICE_GID={{ WAZUH_SERVICE_GID | quote }} \
           {% for mount in WAZUH_CERTS_GENERATOR_MOUNTS %}--mount {{ mount | quote }} {% endfor %}\
           {{ WAZUH_CERTS_GENERATOR_IMAGE | quote }}
       args:

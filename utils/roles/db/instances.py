@@ -156,6 +156,26 @@ def instance_volume_name(name: str, instance: dict | None) -> str:
     return f"{name}_{instance['host_id']}"
 
 
+def _standalone_volume_host(
+    volume: str, hosts: Sequence[str], held: Mapping[str, Sequence[str]]
+) -> str | None:
+    """Return the host whose HA instance keeps the standalone volume.
+
+    Args:
+        volume: name of the standalone volume.
+        hosts: inventory hosts of the engine group, in inventory order.
+        held: inventory host to its volumes that hold data.
+    """
+    for host in hosts:
+        if volume in held.get(host, []):
+            return host
+    if any(
+        f"{volume}_{sanitize_host_id(host)}" in held.get(host, []) for host in hosts
+    ):
+        return None
+    return hosts[0]
+
+
 def build_instances(
     application_id: str,
     hosts: Sequence[str],
@@ -163,6 +183,7 @@ def build_instances(
     deployment_mode: str,
     swarm_nodes: Iterable[str] = (),
     legacy_volume_host: str | None = None,
+    held: Mapping[str, Sequence[str]] | None = None,
 ) -> dict:
     """Return the instance list of one engine.
 
@@ -173,14 +194,18 @@ def build_instances(
         swarm_nodes: hosts in ``svc-swarm-node``; every HA host must be one.
         legacy_volume_host: host already holding ``<engine>_data``; it keeps
             that volume instead of ``<engine>_data_<host-id>``. Defaults to
-            the first host, the original standalone host on a migration.
+            the host ``held`` names for it, else to the first host while no
+            host is known to hold data, else to none.
+        held: inventory host to its volumes that hold data; a host that did
+            not answer is missing, ``None`` when nobody asked.
 
     Returns:
         ``{"form": "standalone"|"ha"|"cluster", "instances": [...],
         "warnings": [...], "ha": ha_spec(application_id)}`` where each instance
-        has ``host``, ``host_id``, ``service``, ``volume``. The form is
-        ``cluster`` on kubernetes, where the cluster places the instances and
-        the list is empty.
+        has ``host``, ``host_id``, ``service``, ``volume``, ``legacy``, and
+        ``has_data`` when ``held`` knows its host. The form is ``cluster`` on
+        kubernetes, where the cluster places the instances and the list is
+        empty.
 
     Raises:
         ValueError: the engine has no form for the mode. On kubernetes that is
@@ -213,8 +238,9 @@ def build_instances(
             "ha": spec,
         }
 
+    held = held or {}
     if legacy_volume_host is None:
-        legacy_volume_host = hosts[0]
+        legacy_volume_host = _standalone_volume_host(legacy_volume, hosts, held)
     eligible = set(swarm_nodes)
     outside = [h for h in hosts if h not in eligible]
     if outside:
@@ -240,6 +266,8 @@ def build_instances(
             "legacy": host == legacy_volume_host,
         }
         instance["volume"] = instance_volume_name(legacy_volume, instance)
+        if host in held:
+            instance["has_data"] = instance["volume"] in held[host]
         instances.append(instance)
 
     warnings = []
@@ -334,6 +362,7 @@ def engine_model(
     deployment_mode: str,
     *,
     legacy_volume_host: str | None = None,
+    held: Mapping[str, Sequence[str]] | None = None,
 ) -> dict:
     """Return :func:`build_instances` of one engine for the inventory groups.
 
@@ -342,6 +371,7 @@ def engine_model(
         groups: Ansible ``groups``.
         deployment_mode: ``DEPLOYMENT_MODE``.
         legacy_volume_host: see :func:`build_instances`.
+        held: see :func:`build_instances`.
     """
     groups = groups or {}
     return build_instances(
@@ -350,6 +380,7 @@ def engine_model(
         deployment_mode=deployment_mode,
         swarm_nodes=list(groups.get(SWARM_NODE_GROUP) or []),
         legacy_volume_host=legacy_volume_host,
+        held=held,
     )
 
 

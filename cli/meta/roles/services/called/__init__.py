@@ -44,11 +44,15 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils.ansible_log import LOG_PREFIX_RE
 from utils.cache.yaml import load_yaml_any
 from utils.modes import COMPOSE, MARKER_GROUPS, STACK_MODES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+
+if TYPE_CHECKING:
+    from collections.abc import Collection
 
 _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 _NON_SKIP_RE = re.compile(
@@ -91,6 +95,7 @@ def required_role_ids(
     roles_dir: Path,
     deployed_role_ids: list[str],
     runtime: str = "",
+    switched_off: Collection[str] = (),
 ) -> set[str]:
     """Return role ids whose `required_by` matches the current deploy.
 
@@ -101,6 +106,8 @@ def required_role_ids(
             list waives the requirement for a runtime it does not name;
             an empty runtime waives nothing, so an unknown one still
             demands the role.
+        switched_off: the switches this deploy turned off. A role whose
+            `required_by.switch` is among them did not run on purpose.
     """
     deployed_categories: set[str] = set()
     for d in deployed_role_ids:
@@ -134,6 +141,8 @@ def required_role_ids(
                 continue
             rb_runtimes = set(rb.get("runtimes") or [])
             if rb_runtimes and runtime and runtime not in rb_runtimes:
+                continue
+            if rb.get("switch") in switched_off:
                 continue
             if set(STACK_MODES) & set(rb):
                 rb = rb.get(deploy_mode) or {}
@@ -237,6 +246,7 @@ def verify(
     container: str | None = None,
     log_byte_offset: int = 0,
     runtime: str = "",
+    switched_off: Collection[str] = (),
 ) -> tuple[bool, list[str]]:
     """Returns (ok, missing_role_ids).
 
@@ -255,6 +265,7 @@ def verify(
         roles_dir=roles_dir,
         deployed_role_ids=deployed_role_ids,
         runtime=runtime,
+        switched_off=switched_off,
     )
     if not required:
         return True, []

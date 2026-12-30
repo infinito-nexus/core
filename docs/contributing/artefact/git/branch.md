@@ -19,7 +19,12 @@ The branch prefix MUST match the type of change. The [PR workflow](pull-request.
 
 The [PR workflow](pull-request.md) fails its validation run when the branch prefix does not match the PR scope. The ruleset on `main` does not require that run to pass, see [branch.md](../../tools/github/branch/security.md) for the rules it enforces.
 
-The naming conventions below are additionally checked locally by the lint test [test_branch_name.py](../../../../tests/lint/repository/naming/test_branch_name.py), which fails `make test-lint` when the checked-out branch uses an unknown prefix (e.g. `feat/` instead of `feature/`) or a non-kebab-case description.
+[branch_name.py](../../../../utils/github/branch_name.py) holds the patterns of the naming conventions below, and a test compares the tables of this page with it. Four checks read it:
+
+- The [push routine](../../../../agents/routines/push_trigger_pull.py) of the agents refuses a name that matches no pattern before the first push.
+- The lint test [test_branch_name.py](../../../../tests/lint/repository/naming/test_branch_name.py) fails `make test-lint` when the checked-out branch uses an unknown prefix (e.g. `feat/` instead of `feature/`) or a non-kebab-case description.
+- The validation run of the PR workflow fails for every name that matches no pattern.
+- [entry-pr-open-branch-name.yml](../../../../.github/workflows/entry-pr-open-branch-name.yml) closes a pull request with such a name when it is opened, reopened or leaves the draft state. Its comment names the broken rule, suggests a correct name and lists the commands for a new pull request. A pull request stays open with the comment when a bot or an alert autofix made its branch in this repository.
 
 ## Naming Conventions 🏷️
 

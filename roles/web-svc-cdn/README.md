@@ -17,6 +17,7 @@ It also publishes the `css` and `javascript` aliases as canonical references bac
 - **TLS-aware delivery:** Runs behind the project's reverse proxy and inherits its certificate management.
 - **Same-origin path:** Every front-proxy vhost also serves the CDN tree under `/_infinito/cdn/`; `lookup('cdn', ...)` and `lookup('design', ...)` return those host-relative URLs as `relative_urls`, so a page served on any network loads its assets from its own host.
 - **Container-managed:** Deploys via Docker Compose with project-standard healthchecks, restart policy, and resource limits.
+- **Two flavors:** `services.cdn.flavor: internal` builds the npm mirror with a one-shot stack; any other value serves the files through the front proxy only. A deploy that finds the build stack of a former `internal` flavor takes it down and removes its folder; the files it served stay.
 - **Matomo and Prometheus aware:** Toggles tracker and metrics integration based on the presence of the corresponding application roles.
 
 ## Further Resources

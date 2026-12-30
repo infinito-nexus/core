@@ -7,7 +7,7 @@ IFS= read -r JELLYFIN_ADMIN_PASSWORD
 IFS= read -r JELLYFIN_LDAP_BIND_PASSWORD
 IFS= read -r JELLYFIN_OIDC_CLIENT_SECRET
 : "${JELLYFIN_ADMIN_PASSWORD:?the admin password arrives on stdin}"
-if [ "${JELLYFIN_LDAP_ENABLED}" = "true" ]; then : "${JELLYFIN_LDAP_BIND_PASSWORD:?the LDAP bind password arrives on stdin}"; fi
+if [ "${JELLYFIN_LDAP_PLUGIN_ENABLED}" = "true" ]; then : "${JELLYFIN_LDAP_BIND_PASSWORD:?the LDAP bind password arrives on stdin}"; fi
 if [ "${JELLYFIN_SSO_ENABLED}" = "true" ]; then : "${JELLYFIN_OIDC_CLIENT_SECRET:?the OIDC client secret arrives on stdin}"; fi
 
 API="${JELLYFIN_API}"
@@ -42,7 +42,7 @@ trap '[ -z "${AUTH_HEADER_FILE}" ] || container exec "${CT}" rm -f "${AUTH_HEADE
 
 wait_up() {
   for _ in $(seq 1 60); do
-    ${CURL} -fsS -o /dev/null "${API}/System/Info/Public" && return 0
+    ${CURL} -fsS -o /dev/null "${API}/Branding/Configuration" && return 0
     sleep 5
   done
   log "Jellyfin did not become ready at ${API}"; return 1
@@ -50,19 +50,23 @@ wait_up() {
 
 complete_wizard() {
   ${CURL} -fsS -X POST "${API}/Startup/Configuration" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
-    -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  ${CURL} -fsS "${API}/Startup/User" -H "${CLIENT_HDR}" >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  post_json "${API}/Startup/User" \
+    -d '{"UICulture":"en-US","MetadataCountryCode":"US","PreferredMetadataLanguage":"en"}' >/dev/null \
+    && ${CURL} -fsS "${API}/Startup/User" -H "${CLIENT_HDR}" >/dev/null \
+    && post_json "${API}/Startup/User" \
     "{\"Name\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\",\"Password\":\"$(json_escape "${JELLYFIN_ADMIN_PASSWORD}")\"}" \
-    -H "${CLIENT_HDR}" >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  ${CURL} -fsS -X POST "${API}/Startup/RemoteAccess" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
-    -d '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}' >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-  ${CURL} -fsS -X POST "${API}/Startup/Complete" -H "${CLIENT_HDR}" >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
+    -H "${CLIENT_HDR}" >/dev/null \
+    && ${CURL} -fsS -X POST "${API}/Startup/RemoteAccess" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
+    -d '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}' >/dev/null \
+    && ${CURL} -fsS -X POST "${API}/Startup/Complete" -H "${CLIENT_HDR}" >/dev/null
+}
+
+wizard_completed() {
+  [[ "$(${CURL} -fsS "${API}/System/Info/Public")" == *'"StartupWizardCompleted":true'* ]]
 }
 
 authenticate() {
   post_json "${API}/Users/AuthenticateByName" \
-    "{\"Username\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\",\"Pw\":\"$(json_escape "${1-${JELLYFIN_ADMIN_PASSWORD}}")\"}" \
+    "{\"Username\":\"$(json_escape "${2-${JELLYFIN_ADMIN_USERNAME}}")\",\"Pw\":\"$(json_escape "${1-${JELLYFIN_ADMIN_PASSWORD}}")\"}" \
     -H "${CLIENT_HDR}"
 }
 
@@ -73,57 +77,122 @@ get_token() {
   authenticate | token_of
 }
 
-realign_admin_password() {
-  local pin pin_token user_id auth
-  ${CURL} -fsS -X POST "${API}/Users/ForgotPassword" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
-    -d "{\"EnteredUsername\":\"${JELLYFIN_ADMIN_USERNAME}\"}" >/dev/null || {
+# Param: $1 name of the account; sets RESET_PIN and RESET_USER_ID and stages the session
+# Returns: 2 when Jellyfin wrote no pin, which is its answer for a name it does not know
+redeem_reset_pin() {
+  local answer auth pin_file pin_token
+  answer="$(${CURL} -fsS -X POST "${API}/Users/ForgotPassword" -H "Content-Type: application/json" -H "${CLIENT_HDR}" \
+    -d "{\"EnteredUsername\":\"$(json_escape "$1")\"}")" || {
     log "ERROR: Jellyfin refused the password reset request"
     return 1
   }
-  pin="$(container exec "${CT}" sh -c 'cat /config/passwordreset*.json 2>/dev/null' \
-    | sed -n 's/.*"Pin":"\([^"]*\)".*/\1/p' | head -n1)" || pin=""
-  if [ -z "${pin}" ]; then
-    log "ERROR: Jellyfin accepted the reset request but wrote no pin file"
-    return 1
+  pin_file="$(printf '%s' "${answer}" | sed -n 's/.*"PinFile":"\([^"]*\)".*/\1/p')"
+  RESET_PIN="$(container exec "${CT}" cat "${pin_file}" 2>/dev/null | sed -n 's/.*"Pin":"\([^"]*\)".*/\1/p')" || RESET_PIN=""
+  if [ -z "${RESET_PIN}" ]; then
+    log "Jellyfin accepted the reset request for '$1' but wrote no pin file"
+    return 2
   fi
-  post_json "${API}/Users/ForgotPassword/Pin" "{\"Pin\":\"$(json_escape "${pin}")\"}" -H "${CLIENT_HDR}" >/dev/null || {
+  post_json "${API}/Users/ForgotPassword/Pin" "{\"Pin\":\"$(json_escape "${RESET_PIN}")\"}" -H "${CLIENT_HDR}" >/dev/null || {
     log "ERROR: Jellyfin rejected the reset pin"
     return 1
   }
-  auth="$(authenticate "${pin}")" || auth=""
+  auth="$(authenticate "${RESET_PIN}" "$1")" || auth=""
   pin_token="$(printf '%s' "${auth}" | token_of)"
-  user_id="$(printf '%s' "${auth}" | user_id_of)"
-  if [ -z "${pin_token}" ] || [ -z "${user_id}" ]; then
-    log "ERROR: redeeming the reset pin cleared the stored password and the administrator still does not authenticate; the account is now WITHOUT a password"
+  RESET_USER_ID="$(printf '%s' "${auth}" | user_id_of)"
+  if [ -z "${pin_token}" ] || [ -z "${RESET_USER_ID}" ]; then
+    log "ERROR: redeeming the reset pin cleared the stored password and '$1' still does not authenticate; the account is now WITHOUT a password"
     return 1
   fi
   use_token "${pin_token}" || {
-    log "ERROR: could not stage the reset session token inside the container; the administrator is now WITHOUT a password"
+    log "ERROR: could not stage the reset session token inside the container; '$1' is now WITHOUT a password"
     return 1
   }
-  post_json "${API}/Users/${user_id}/Password" \
-    "{\"CurrentPw\":\"$(json_escape "${pin}")\",\"NewPw\":\"$(json_escape "${JELLYFIN_ADMIN_PASSWORD}")\"}" \
+}
+
+# Param: $1 the new password of the account redeem_reset_pin signed in
+replace_reset_password() {
+  post_json "${API}/Users/${RESET_USER_ID}/Password" \
+    "{\"CurrentPw\":\"$(json_escape "${RESET_PIN}")\",\"NewPw\":\"$(json_escape "$1")\"}" \
     -H "@${AUTH_HEADER_FILE}" >/dev/null || {
-    log "ERROR: the password change was rejected; the reset already cleared the old one, so the administrator is now WITHOUT a password"
+    log "ERROR: the password change was rejected; the reset already cleared the old one, so the account is now WITHOUT a password"
     return 1
   }
+}
+
+close_reset_session() {
+  ${CURL} -fsS -X POST "${API}/Sessions/Logout" -H "@${AUTH_HEADER_FILE}" >/dev/null \
+    || log "WARN: Jellyfin did not close the session of the reset pin"
+}
+
+realign_admin_password() {
+  redeem_reset_pin "${JELLYFIN_ADMIN_USERNAME}" || return
+  replace_reset_password "${JELLYFIN_ADMIN_PASSWORD}" || return
+  close_reset_session
   log "realigned the administrator password with the one this deployment declares"
 }
 
+adopt_former_admin() {
+  local account id policy random
+  random="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  if [ "${#random}" -ne 64 ]; then
+    log "ERROR: this host gave no random password for '${JELLYFIN_FORMER_ADMIN_USERNAME}'; that account is unchanged"
+    return 1
+  fi
+  redeem_reset_pin "${JELLYFIN_FORMER_ADMIN_USERNAME}" || return
+  replace_reset_password "${random}" || return
+  account="$(post_json "${API}/Users/New" \
+    "{\"Name\":\"$(json_escape "${JELLYFIN_ADMIN_USERNAME}")\",\"Password\":\"$(json_escape "${JELLYFIN_ADMIN_PASSWORD}")\"}" \
+    -H "@${AUTH_HEADER_FILE}")" || {
+    log "ERROR: '${JELLYFIN_FORMER_ADMIN_USERNAME}' may not create the administrator this deployment declares; its own password was replaced, so give it a new one if a person uses it"
+    return 1
+  }
+  id="$(printf '%s' "${account}" | sed -n 's/^{[^{]*"Id":"\([^"]*\)".*/\1/p')"
+  policy="$(printf '%s' "${account}" | sed -n -e 's/"IsAdministrator":false/"IsAdministrator":true/' -e 's/.*"Policy":\({[^}]*}\).*/\1/p')"
+  if [ -z "${id}" ]; then
+    log "ERROR: Jellyfin answered the new administrator without its id"
+    return 1
+  fi
+  if [[ "${policy}" != *'"IsAdministrator":true'* ]] \
+    || ! post_json "${API}/Users/${id}/Policy" "${policy}" -H "@${AUTH_HEADER_FILE}" >/dev/null; then
+    log "ERROR: Jellyfin did not make the new account an administrator"
+    ${CURL} -fsS -X DELETE "${API}/Users/${id}" -H "@${AUTH_HEADER_FILE}" >/dev/null \
+      || log "ERROR: '${JELLYFIN_ADMIN_USERNAME}' stays behind without the administrator right; delete it before the next deploy"
+    return 1
+  fi
+  close_reset_session
+  log "created the declared administrator and closed the local password of '${JELLYFIN_FORMER_ADMIN_USERNAME}'"
+}
+
+use_admin_token() {
+  use_token "${TOKEN}" || return 1
+  ${CURL} -fsS -o /dev/null "${API}/Auth/Keys" -H "@${AUTH_HEADER_FILE}" || {
+    log "ERROR: '${JELLYFIN_ADMIN_USERNAME}' signs in but is no administrator; delete that account and deploy again"
+    return 1
+  }
+}
+
 seed_admin_and_get_token() {
+  local realigned=0
   for _ in $(seq 1 40); do
-    complete_wizard
+    if complete_wizard; then log "completed the setup wizard"; fi
     TOKEN="$(get_token || true)"
-    if [ -n "${TOKEN:-}" ]; then
-      use_token "${TOKEN}" || return 1
-      return 0
+    if [ -n "${TOKEN:-}" ] && wizard_completed; then
+      use_admin_token
+      return
     fi
     sleep 3
   done
-  realign_admin_password || return 1
+  if [ -n "${TOKEN:-}" ]; then
+    log "ERROR: the administrator authenticates but the setup wizard is still open"
+    return 1
+  fi
+  realign_admin_password || realigned=$?
+  [ "${realigned}" -ne 2 ] || { adopt_former_admin && realigned=0; }
+  [ "${realigned}" -eq 0 ] || return 1
   TOKEN="$(get_token)" || TOKEN=""
   [ -n "${TOKEN:-}" ] || return 1
-  use_token "${TOKEN}"
+  wizard_completed || return 1
+  use_admin_token
 }
 
 install_plugin() {
@@ -159,41 +228,19 @@ write_config() {
   container exec -i "${CT}" sh -c "mkdir -p /config/plugins/configurations && cat > /config/plugins/configurations/$1"
 }
 
-if [ "${PHASE}" = "install" ]; then
-
-wait_up
-seed_admin_and_get_token || {
-  log "ERROR: the administrator cannot authenticate after wizard retries; the deployed password does not match the running server"
-  exit 1
+escape_for_xml() {
+  local name value
+  for name in "$@"; do
+    value="$(printf '%s' "${!name}" \
+      | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
+    printf -v "${name}" '%s' "${value}"
+  done
 }
 
-if [ -n "${TOKEN:-}" ] && [ "${JELLYFIN_SSO_ENABLED}" = "true" ]; then
-  ${CURL} -fsS -X POST "${API}/Repositories" -H "Content-Type: application/json" \
-    -H "@${AUTH_HEADER_FILE}" \
-    -d "[{\"Name\":\"jellyfin-plugin-sso\",\"Url\":\"${JELLYFIN_SSO_PLUGIN_MANIFEST}\",\"Enabled\":true}]" >/dev/null 2>&1 || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
-fi
-
-[ "${JELLYFIN_LDAP_ENABLED}" = "true" ] && install_ldap_plugin
-[ -n "${TOKEN:-}" ] && [ "${JELLYFIN_SSO_ENABLED}" = "true" ] && install_plugin "SSO%20Authentication"
-
-sleep 10
-log "plugin install phase complete (restart is driven by the calling task)"
-exit 0
-
-fi
-
-if [ "${PHASE}" != "configure" ]; then
-  log "ERROR: unknown JELLYFIN_PHASE '${PHASE}' (expected install|configure)"
-  exit 1
-fi
-
-wait_up
-seed_admin_and_get_token || {
-  log "ERROR: the administrator cannot authenticate after wizard retries; the deployed password does not match the running server"
-  exit 1
-}
-
-if [ "${JELLYFIN_LDAP_ENABLED}" = "true" ]; then
+write_ldap_config() {
+  escape_for_xml JELLYFIN_LDAP_SERVER JELLYFIN_LDAP_PORT JELLYFIN_LDAP_BIND_DN JELLYFIN_LDAP_BIND_PASSWORD \
+    JELLYFIN_LDAP_BASE_DN JELLYFIN_LDAP_SEARCH_FILTER JELLYFIN_LDAP_SEARCH_ATTRIBUTES JELLYFIN_LDAP_ADMIN_FILTER \
+    JELLYFIN_LDAP_UID_ATTR JELLYFIN_LDAP_PASSWORD_ATTR JELLYFIN_LDAP_PHOTO_ATTR
   write_config "LDAP-Auth.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <PluginConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
@@ -221,67 +268,111 @@ if [ "${JELLYFIN_LDAP_ENABLED}" = "true" ]; then
 XML
   container exec -i "${CT}" sh -c "python3 -c \"import xml.dom.minidom,sys; xml.dom.minidom.parse('/config/plugins/configurations/LDAP-Auth.xml')\"" 2>/dev/null \
     || log "WARN: LDAP-Auth.xml not parseable by python (still written); confirm on live deploy"
-fi
+}
 
-if [ -n "${TOKEN:-}" ] && [ "${JELLYFIN_SSO_ENABLED}" = "true" ]; then
-  SSO_PLUGIN_GUID="505ce9d1-d916-42fa-86ca-673ef241d7df"
-  if ${CURL} -fsS -X POST "${API}/Plugins/${SSO_PLUGIN_GUID}/Configuration" \
-      -H "Content-Type: application/json" \
-      -H "@${AUTH_HEADER_FILE}" --data @- >/dev/null 2>&1 <<JSON
+sso_setup_failed() {
+  if [ "${JELLYFIN_SSO_ENABLED}" != "true" ] || [ "${JELLYFIN_LDAP_PLUGIN_ENABLED}" = "true" ]; then
+    log "WARN: $1"
+    return 0
+  fi
+  log "ERROR: $1; the directory password is switched off, so without SSO only the local administrator can sign in"
+  exit 1
+}
+
+sso_config() {
+  cat <<JSON
 {
   "SamlConfigs": {},
   "OidConfigs": {
     "Keycloak": {
-      "OidEndpoint": "${JELLYFIN_OIDC_ISSUER}",
-      "OidClientId": "${JELLYFIN_OIDC_CLIENT_ID}",
-      "OidSecret": "${JELLYFIN_OIDC_CLIENT_SECRET}",
+      "OidEndpoint": "$(json_escape "${JELLYFIN_OIDC_ISSUER}")",
+      "OidClientId": "$(json_escape "${JELLYFIN_OIDC_CLIENT_ID}")",
+      "OidSecret": "$(json_escape "${JELLYFIN_OIDC_CLIENT_SECRET}")",
       "Enabled": true,
       "EnableAuthorization": true,
       "EnableAllFolders": true,
       "EnabledFolders": [],
       "Roles": [],
-      "AdminRoles": ["${JELLYFIN_OIDC_ADMIN_ROLE}"],
+      "AdminRoles": ["$(json_escape "${JELLYFIN_OIDC_ADMIN_ROLE}")"],
       "EnableFolderRoles": false,
       "EnableLiveTv": false,
       "EnableLiveTvManagement": false,
       "LiveTvRoles": [],
       "LiveTvManagementRoles": [],
       "FolderRoleMapping": [],
-      "RoleClaim": "${JELLYFIN_OIDC_ROLE_CLAIM}",
+      "RoleClaim": "$(json_escape "${JELLYFIN_OIDC_ROLE_CLAIM}")",
       "OidScopes": ["openid", "profile", "email"],
-      "DefaultUsernameClaim": "${JELLYFIN_OIDC_USERNAME_CLAIM}",
+      "DefaultUsernameClaim": "$(json_escape "${JELLYFIN_OIDC_USERNAME_CLAIM}")",
       "DisablePushedAuthorization": true,
       "DisableHttps": ${JELLYFIN_OIDC_DISABLE_HTTPS}
     }
   }
 }
 JSON
-  then
+}
+
+[ "${JELLYFIN_LDAP_PLUGIN_ENABLED}" != "true" ] || write_ldap_config
+
+if [ "${PHASE}" = "install" ]; then
+
+wait_up
+seed_admin_and_get_token || {
+  log "ERROR: the administrator cannot authenticate after wizard retries; the deployed password does not match the running server"
+  exit 1
+}
+
+if [ "${JELLYFIN_SSO_ENABLED}" = "true" ]; then
+  post_json "${API}/Repositories" \
+    "[{\"Name\":\"jellyfin-plugin-sso\",\"Url\":\"$(json_escape "${JELLYFIN_SSO_PLUGIN_MANIFEST}")\",\"Enabled\":true}]" \
+    -H "@${AUTH_HEADER_FILE}" >/dev/null || log "WARN: Jellyfin did not take the repository of the SSO plugin"
+fi
+
+[ "${JELLYFIN_LDAP_PLUGIN_ENABLED}" = "true" ] && install_ldap_plugin
+[ -n "${TOKEN:-}" ] && [ "${JELLYFIN_SSO_ENABLED}" = "true" ] && install_plugin "SSO%20Authentication"
+
+sleep 10
+log "plugin install phase complete (restart is driven by the calling task)"
+exit 0
+
+fi
+
+if [ "${PHASE}" != "configure" ]; then
+  log "ERROR: unknown JELLYFIN_PHASE '${PHASE}' (expected install|configure)"
+  exit 1
+fi
+
+wait_up
+seed_admin_and_get_token || {
+  log "ERROR: the administrator cannot authenticate after wizard retries; the deployed password does not match the running server"
+  exit 1
+}
+
+if [ "${JELLYFIN_SSO_ENABLED}" = "true" ]; then
+  SSO_PLUGIN_GUID="505ce9d1-d916-42fa-86ca-673ef241d7df"
+  if post_json "${API}/Plugins/${SSO_PLUGIN_GUID}/Configuration" "$(sso_config)" -H "@${AUTH_HEADER_FILE}" >/dev/null; then
     log "configured SSO OIDC provider (Keycloak)"
   else
-    log "WARN: failed to configure SSO OIDC provider"
+    sso_setup_failed "Jellyfin did not take the SSO provider; the SSO plugin may be missing"
   fi
 fi
 
 LOGIN_DISCLAIMER=""
 LOGIN_CSS=""
 if [ "${JELLYFIN_SSO_ENABLED}" = "true" ] && [ "${JELLYFIN_LOGIN_SSO_ENABLED}" = "true" ]; then
-  LOGIN_DISCLAIMER='<form action=\"/sso/OID/start/Keycloak\"><button class=\"raised block emby-button button-submit\">Sign in with Keycloak</button></form>'
+  LOGIN_DISCLAIMER='<form action="/sso/OID/start/Keycloak"><button class="raised block emby-button button-submit">Sign in with Keycloak</button></form>'
   LOGIN_CSS='a.raised.emby-button { padding: 0.9em 1em; color: inherit !important; } .disclaimerContainer { display: block; }'
 fi
 if [ "${JELLYFIN_LOGIN_FORM_ENABLED}" != "true" ]; then
   LOGIN_CSS="${LOGIN_CSS} #loginPage .manualLoginForm, #loginPage .visualLoginForm, #loginPage .btnManual, #loginPage .btnQuick, #loginPage .btnForgotPassword { display: none !important; }"
 fi
 
-if [ -n "${TOKEN:-}" ] && { [ "${JELLYFIN_SSO_ENABLED}" = "true" ] || [ "${JELLYFIN_LOGIN_FORM_ENABLED}" != "true" ]; }; then
-  if ${CURL} -fsS -X POST "${API}/System/Configuration/branding" -H "Content-Type: application/json" \
-      -H "@${AUTH_HEADER_FILE}" --data @- >/dev/null 2>&1 <<JSON
-{"LoginDisclaimer":"${LOGIN_DISCLAIMER}","CustomCss":"${LOGIN_CSS}","SplashscreenEnabled":false}
-JSON
-  then
+if [ "${JELLYFIN_SSO_ENABLED}" = "true" ] || [ "${JELLYFIN_LOGIN_FORM_ENABLED}" != "true" ]; then
+  if post_json "${API}/System/Configuration/branding" \
+      "{\"LoginDisclaimer\":\"$(json_escape "${LOGIN_DISCLAIMER}")\",\"CustomCss\":\"$(json_escape "${LOGIN_CSS}")\",\"SplashscreenEnabled\":false}" \
+      -H "@${AUTH_HEADER_FILE}" >/dev/null; then
     log "configured the login methods of the sign-in page via branding"
   else
-    log "WARN: failed to set the login branding"
+    sso_setup_failed "Jellyfin did not take the sign-in page"
   fi
 fi
 

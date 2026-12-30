@@ -72,6 +72,11 @@ TREE = {
     ".github/workflows/up.yml": 'run: bash "scripts/github/zip/${kind}_up.sh"\n',
     "tests/unit/python/cli/test_roles.py": 'ROLE = "web-app-a"\n',
     "tests/unit/python/cli/test_longer_role.py": 'ROLE = "web-app-ab"\n',
+    "roles/web-app-a/tests/unit/python/test_own.py": (
+        'ROLE = "web-app-a"\nfrom utils.lone import X\n'
+    ),
+    "roles/web-app-a/tests/lint/python/test_rule.py": 'ROLE = "web-app-a"\n',
+    "utils/lone.py": "X = 1\n",
     "scripts/github/step.sh": "x\n",
     "scripts/github/split.sh": "x\n",
     "tests/unit/python/cli/test_split.py": 'P = ROOT / "scripts" / "github" / "split.sh"\n',
@@ -253,7 +258,17 @@ class TestMakefileAndDispatchers(_Tree):
     def test_tests_naming_a_role_skip_a_longer_name(self) -> None:
         self.assertEqual(
             self.index.tests_naming("web-app-a"),
-            {"tests/unit/python/cli/test_roles.py"},
+            {
+                "tests/unit/python/cli/test_roles.py",
+                "roles/web-app-a/tests/unit/python/test_own.py",
+            },
+        )
+
+    def test_a_role_local_test_importing_a_module_redeploys_no_role(self) -> None:
+        reach = self.index.reach(start_symbols("utils/lone.py"))
+        self.assertEqual(
+            (reach.tests, reach.roles),
+            ({"roles/web-app-a/tests/unit/python/test_own.py"}, {}),
         )
 
 

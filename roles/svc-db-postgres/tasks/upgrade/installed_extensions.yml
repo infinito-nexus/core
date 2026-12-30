@@ -1,0 +1,88 @@
+---
+- name: "🔍 POSTGRES | List the databases of the old cluster"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - --user
+      - "{{ lookup('users', 'postgres').username }}"
+      - "{{ postgres_old_server.stdout_lines | first }}" # nocheck: container-exec-resolver  running container id, read from the volume it holds
+      - psql
+      - -XAt
+      - -v
+      - ON_ERROR_STOP=1
+      - -U
+      - "{{ POSTGRES_OLD_SUPERUSER }}"
+      - -d
+      - postgres
+    stdin: "{{ lookup('file', [POSTGRES_OLD_SQL_DIR, 'databases.sql'] | path_join) }}"
+  register: postgres_old_databases
+  changed_when: false
+  retries: 5
+  delay: 5
+  until: postgres_old_databases.rc == 0
+  delegate_to: "{{ POSTGRES_OLD_NODE }}"
+
+- name: "🔍 POSTGRES | List the extensions of every database in the old cluster"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - --user
+      - "{{ lookup('users', 'postgres').username }}"
+      - --env
+      - "PGDATABASE={{ postgres_old_database }}"
+      - "{{ postgres_old_server.stdout_lines | first }}" # nocheck: container-exec-resolver  running container id, read from the volume it holds
+      - psql
+      - -XAt
+      - -v
+      - ON_ERROR_STOP=1
+      - -U
+      - "{{ POSTGRES_OLD_SUPERUSER }}"
+    stdin: "{{ lookup('file', [POSTGRES_OLD_SQL_DIR, 'extensions.sql'] | path_join) }}"
+  register: postgres_old_extensions
+  changed_when: false
+  retries: 5
+  delay: 5
+  until: postgres_old_extensions.rc == 0
+  loop: "{{ postgres_old_databases.stdout_lines }}"
+  loop_control:
+    loop_var: postgres_old_database
+  delegate_to: "{{ POSTGRES_OLD_NODE }}"
+
+- name: "🔍 POSTGRES | List the extensions the upgrade image holds"
+  ansible.builtin.command:
+    argv:
+      - container
+      - run
+      - --rm
+      - --network
+      - none
+      - --entrypoint
+      - find
+      - "{{ POSTGRES_NEW_IMAGE }}"
+      - "{{ ['/usr/share/postgresql', POSTGRES_NEW_MAJOR | string, 'extension'] | path_join }}"
+      - -name
+      - "*.control"
+  register: postgres_new_extensions
+  changed_when: false
+  delegate_to: "{{ POSTGRES_OLD_NODE }}"
+
+- name: "🛑 POSTGRES | Stop: a database uses an extension the image does not hold"
+  ansible.builtin.fail:
+    msg: >-
+      Database {{ postgres_old_installed.postgres_old_database }} uses {{ postgres_old_missing | join(', ') }},
+      {{ POSTGRES_EXTENSION_ADVICE }}
+  when: postgres_old_missing | length > 0
+  vars:
+    postgres_old_missing: >-
+      {{
+        postgres_old_installed.stdout_lines
+        | difference(postgres_new_extensions.stdout_lines | map('basename') | map('splitext') | map('first') | list)
+      }}
+  loop: "{{ postgres_old_extensions.results }}"
+  loop_control:
+    loop_var: postgres_old_installed
+    label: "{{ postgres_old_installed.postgres_old_database }}"

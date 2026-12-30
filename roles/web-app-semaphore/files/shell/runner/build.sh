@@ -11,7 +11,8 @@
 set -euo pipefail
 
 readonly SRC="${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set by the base image}"
-readonly ROLE="${SRC}/roles/web-app-semaphore/files"
+ROLE="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+readonly ROLE
 readonly COLLECTIONS="/usr/share/ansible/collections"
 
 account() {

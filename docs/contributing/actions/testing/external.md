@@ -14,7 +14,8 @@ GHCR, or other external services. Run them with `make test-external`.
 
 ## Location 📁
 
-- External tests MUST live under `tests/external/`.
+- External tests MUST live under `tests/external/`, those of one role under
+  `roles/<role>/tests/external/<language>/`.
 - You SHOULD group them by dependency family such as `tests/external/update/`
   or `tests/external/github/` when more than one test exists.
 - Every external test directory MUST contain `__init__.py` so repository-wide

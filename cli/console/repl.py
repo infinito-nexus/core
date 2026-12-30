@@ -26,10 +26,10 @@ from .constants import (
     HELP_ALIASES,
     LICENSE_NAME,
     LICENSE_URL,
+    LS_COMMAND,
     LS_DESC_LIMIT,
-    LS_TOKEN,
     PROMPT_PREFIX,
-    ROOT_NAV_TOKEN,
+    ROOT_NAV_COMMAND,
     STRIPPABLE_PREFIXES,
     WEB_URL,
 )
@@ -68,10 +68,10 @@ __all__ = [
     "HELP_ALIASES",
     "LICENSE_NAME",
     "LICENSE_URL",
+    "LS_COMMAND",
     "LS_DESC_LIMIT",
-    "LS_TOKEN",
     "PROMPT_PREFIX",
-    "ROOT_NAV_TOKEN",
+    "ROOT_NAV_COMMAND",
     "STRIPPABLE_PREFIXES",
     "WEB_URL",
     "main",
@@ -104,10 +104,10 @@ def main() -> int:
             continue
 
         head = argv[0]
-        if head == LS_TOKEN and len(argv) == 1:
+        if head == LS_COMMAND and len(argv) == 1:
             _do_ls(current)
             continue
-        if head == ROOT_NAV_TOKEN:
+        if head == ROOT_NAV_COMMAND:
             target = "/" + "/".join(argv[1:]) if len(argv) > 1 else "/"
             resolved = _resolve_cd(current, target)
             if resolved is not None:

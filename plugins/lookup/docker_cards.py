@@ -10,9 +10,12 @@ from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.applications.config import get
 from utils.roles.applications.dashboard import (
+    CARD_ROLE_PREFIX,
     DASHBOARD_SERVICE,
+    card_fits_frame,
     card_is_displayed,
     card_target_key,
+    card_target_url,
 )
 from utils.roles.applications.services.sso import get_sso_config
 from utils.roles.mapping import (
@@ -52,12 +55,12 @@ class LookupModule(LookupBase):
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
         ).run([], variables=variables, roles_dir=roles_dir)[0]
 
-        pattern = str(Path(roles_dir) / "web-app-*")
+        pattern = str(Path(roles_dir) / f"{CARD_ROLE_PREFIX}*")
         for role_path in glob.glob(pattern):
             role_dir = role_path.rstrip("/")
             role_basename = Path(role_dir).name
 
-            if not role_basename.startswith("web-app-"):
+            if not role_basename.startswith(CARD_ROLE_PREFIX):
                 continue
 
             vars_path = str(Path(role_dir) / ROLE_FILE_VARS_MAIN)
@@ -152,9 +155,13 @@ class LookupModule(LookupBase):
                 card_key = card_target_key(application_id, dashboard_cfg)
                 try:
                     if card_key:
-                        target_url = lookup_loader.get(
-                            "canonical_url", loader=self._loader, templar=self._templar
-                        ).run([application_id, card_key], variables=variables)[0]
+                        target_url = card_target_url(
+                            application_id,
+                            card_key,
+                            variables,
+                            loader=self._loader,
+                            templar=self._templar,
+                        )
                     else:
                         target_url = lookup_loader.get(
                             "tls", loader=self._loader, templar=self._templar
@@ -175,6 +182,13 @@ class LookupModule(LookupBase):
                     strict=False,
                     default=False,
                 )
+            iframe = iframe and card_fits_frame(
+                application_id,
+                url,
+                variables,
+                loader=self._loader,
+                templar=self._templar,
+            )
 
             card = {
                 "id": application_id,

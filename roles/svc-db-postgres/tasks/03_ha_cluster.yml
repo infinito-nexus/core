@@ -30,8 +30,20 @@
     quiet: true
 
 - name: "🔄 POSTGRES | Restart members that lost the rebuilt coordination store"
-  ansible.builtin.include_tasks: utils/dcs_rejoin.yml
   when: postgres_dcs_answers | map('from_json') | select | list | length == 0
+  block:
+    - name: "🔄 POSTGRES | Rejoin the members, the newest data first"
+      ansible.builtin.include_tasks: utils/dcs/rejoin.yml
+      vars:
+        dcs_instances: "{{ lookup('db_instances', application_id).instances }}"
+
+    - name: "🛡️ POSTGRES | Stop when the newest data cannot lead"
+      ansible.builtin.assert:
+        that: postgres_dcs_shut_out | length == 0
+        fail_msg: >-
+          The coordination store is empty, and {{ postgres_dcs_shut_out }}, which holds the newest data, cannot log in to it.
+          No instance was restarted. Look for the reason in the log of {{ entity_name }}_{{ postgres_dcs_shut_out }} and deploy again.
+        quiet: true
 
 - name: "🔍 POSTGRES | Resolve the Patroni primary"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/primary.yml') }}"

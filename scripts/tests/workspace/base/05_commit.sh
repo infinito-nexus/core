@@ -25,7 +25,7 @@ else
 	ORIGINAL_REF="$(git rev-parse --verify HEAD)"
 fi
 
-TEST_BRANCH="test/pre-commit-hook-$(date +%s)"
+TEST_BRANCH="chore/pre-commit-hook-$(date +%s)"
 WORKTREE_STASH=""
 
 if [[ -n "$(git status --short)" ]]; then
@@ -76,6 +76,7 @@ git checkout -b "${TEST_BRANCH}"
 
 echo "Creating a unit test that fails intentionally."
 cat >tests/unit/test_pre_commit_hook_failure.py <<'EOF'
+# covers: scripts/tests/workspace/base/05_commit.sh
 import unittest
 
 
@@ -86,7 +87,7 @@ EOF
 git add tests/unit/test_pre_commit_hook_failure.py
 
 echo "Attempting to commit the failing unit test — pre-commit hook must block it."
-if git commit -m "test: failing unit test (should be blocked)"; then
+if targets=test-unit git commit -m "test: failing unit test (should be blocked)"; then
 	echo "[FAIL] Commit should have been blocked by pre-commit hook." >&2
 	exit 1
 fi
@@ -102,6 +103,7 @@ echo "[OK] Revert succeeded."
 
 echo "Creating a clean unit test that passes."
 cat >tests/unit/test_pre_commit_hook_success.py <<'EOF'
+# covers: scripts/tests/workspace/base/05_commit.sh
 import unittest
 
 
