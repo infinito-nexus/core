@@ -11,7 +11,7 @@ from utils.distros import distro_names
 from ._registry import IMAGES, run_image_script
 
 TAG = "ci-0123"
-RUN = "https://github.com/acme/core/actions/runs/77"
+RUN = "https://github.example/acme/core/actions/runs/77"
 DIGESTS = {distro: f"sha256:{distro}" for distro in distro_names()}
 FOUND = {
     "TESTED_RUN": RUN,
