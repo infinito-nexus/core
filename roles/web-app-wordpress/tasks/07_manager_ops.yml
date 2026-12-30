@@ -10,6 +10,8 @@
 
 - name: "🩹 Repair the core in the volume before the health gate"
   include_tasks: utils/core/sync.yml
+  vars:
+    wordpress_core_copied_when_image_is: ">"
 
 - name: "⏳ Wait until the WordPress entrypoint has copied core and is healthy"
   shell: >

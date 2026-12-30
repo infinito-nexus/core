@@ -26,6 +26,7 @@ const MODES = ["light", "dark"];
 const DESKTOP = { width: 1440, height: 900 };
 const SIGN_IN_BUTTON = `${SIGN_IN_FORM} button.action.login`;
 const HEADER_PANEL = ".page-header .panel.wrapper";
+const STORE_LOGO = ".page-header a.logo img";
 const INJECTED_SHEET = /\/_shared\/css\/|\/roles\/web-app-magento\//;
 const ROLE_SHEET = "link[href*='/roles/web-app-magento/'][href*='style.css']";
 const COLOR_PROPERTY =
@@ -163,7 +164,7 @@ test("design: the storefront shows the configured logo, favicon, title and welco
     });
   }
   test.skip(!designLogoUrl, "the logo replacement is disabled");
-  const logo = page.locator("a.logo img");
+  const logo = page.locator(STORE_LOGO);
   const src = await logo.evaluate((image) => image.src);
   expect(src, "the logo is the file the design task stored in the media directory").toMatch(
     /\/media\/logo\/infinito\/logo-[0-9a-f]{12}\.svg$/,
@@ -315,7 +316,7 @@ test("design: gallery of storefront and admin", async ({ page }) => {
   test.skip(!galleryEnabled(), "INFINITO_PLAYWRIGHT_KEEP is not true");
   test.skip(twoFactorEnabled(), TWO_FACTOR_SKIP);
   test.setTimeout(resolveTimeout(5_400_000));
-  await openShop(page, "/", "a.logo img");
+  await openShop(page, "/", STORE_LOGO);
   await seedShowcase(page);
   const failures = [];
   await captureDesignGallery(page, guestViews()).catch((error) => failures.push(error.message));

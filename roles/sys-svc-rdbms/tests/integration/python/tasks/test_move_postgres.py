@@ -103,6 +103,9 @@ class TestMoveInCompose(MoveCase, unittest.TestCase):
         self.assertEqual(["18/docker"], self.content(self.data))
         self.assert_starts(self.deploy(move=True), "19")
 
+
+@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
+class TestMoveBesideAnotherServer(MoveCase, unittest.TestCase):
     def test_a_container_of_the_new_major_never_starts_on_the_old_data(self) -> None:
         self.assert_starts(self.deploy(move=True), "19")
         self.answer("image", "postgres:19")
@@ -123,6 +126,9 @@ class TestMoveInCompose(MoveCase, unittest.TestCase):
         self.assertTrue(self.runs())
         self.assertEqual(["18/docker"], self.content(self.data))
 
+
+@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
+class TestMoveStopsBeforeAnythingChanges(MoveCase, unittest.TestCase):
     def test_a_missing_extension_stops_before_anything_changes(self) -> None:
         self.answer("extensions/taiga", "plpgsql\nvector\n")
         run = self.deploy(move=True)
@@ -145,6 +151,9 @@ class TestMoveInCompose(MoveCase, unittest.TestCase):
         self.assertLessEqual(set(_verbs(run)), READING)
         self.assertEqual([], self.content(self.data))
 
+
+@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
+class TestMoveBreaksInAStep(MoveCase, unittest.TestCase):
     def test_a_break_in_any_step_brings_the_old_server_back(self) -> None:
         for step in ("stop --time", "run --detach", "move_major.sh"):
             with self.subTest(step=step):
@@ -157,6 +166,9 @@ class TestMoveInCompose(MoveCase, unittest.TestCase):
                 self.assertEqual(["18/docker"], self.content(self.data))
                 self.assert_unchanged(self.old, self.before)
 
+
+@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
+class TestDataTouchedDuringTheMove(MoveCase, unittest.TestCase):
     def test_old_data_opened_at_the_end_of_the_move_stops_the_deploy(self) -> None:
         self.answer("opened", str(self.old / "global" / "pg_control"))
         run = self.deploy(move=True)
@@ -195,13 +207,15 @@ class TestMoveInCompose(MoveCase, unittest.TestCase):
         self.assert_unchanged(self.old, self.before)
 
 
-@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
-class TestDeployAfterAKilledMove(MoveCase, unittest.TestCase):
+class KilledMoveCase(MoveCase):
     def setUp(self) -> None:
         super().setUp()
         write_cluster(self.data, "18", "19/docker.moving/old")
         (self.base / "running").unlink()
 
+
+@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
+class TestDeployAfterAKilledMove(KilledMoveCase, unittest.TestCase):
     def test_with_the_setting_off_it_goes_back(self) -> None:
         run = self.deploy(move=False)
         self.assert_starts(run, "18")
@@ -232,6 +246,9 @@ class TestDeployAfterAKilledMove(MoveCase, unittest.TestCase):
         self.assertTrue(self.runs())
         self.assertEqual(["18/docker"], self.content(self.data))
 
+
+@unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
+class TestPinnedDeployAfterAKilledMove(KilledMoveCase, unittest.TestCase):
     def test_a_major_that_cannot_stay_runs_again_before_the_deploy_stops(self) -> None:
         shutil.rmtree(self.data / "18")
         write_cluster(self.data, "17", ".")
