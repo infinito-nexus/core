@@ -12,6 +12,7 @@
   var preferred = ((navigator.languages && navigator.languages[0]) || navigator.language || "en").toLowerCase();
   var text = LABELS[preferred.indexOf("de") === 0 ? "de" : "en"];
   var DIALOG_ID = "infinito-consent";
+  var ROOM_ID = "infinito-consent-room";
   var LOG_WAIT_MS = 2000;
   var AI_NOTICE_ID = "infinito-ai-notice";
   var MARKS = ["seen", "ai"];
@@ -162,9 +163,45 @@
     return element;
   }
 
+  var giveRoomBack = function () {};
+
   function close() {
     var dialog = document.getElementById(DIALOG_ID);
     if (dialog) { dialog.remove(); }
+    giveRoomBack();
+  }
+
+  function makeRoom(dialog) {
+    var page = document.documentElement;
+    var room = document.createElement("div");
+    room.id = ROOM_ID;
+    room.setAttribute("aria-hidden", "true");
+    room.style.position = "absolute";
+    room.style.left = "0";
+    room.style.width = "1px";
+    room.style.visibility = "hidden";
+    document.body.appendChild(room);
+    var fit = function () {
+      var position = window.scrollY;
+      var covered = dialog.offsetHeight ? window.innerHeight - dialog.getBoundingClientRect().top : 0;
+      room.style.top = "0";
+      room.style.height = "0";
+      room.style.top = page.scrollHeight + "px";
+      room.style.height = covered + "px";
+      page.style.scrollPaddingBottom = covered ? covered + "px" : "";
+      // Exception: measuring without the room shortens the page, and the browser scrolls a visitor at its end up.
+      if (window.scrollY !== position) { window.scrollTo({ top: position, behavior: "instant" }); }
+    };
+    var observer = new ResizeObserver(fit);
+    giveRoomBack = function () {
+      observer.disconnect();
+      room.remove();
+      page.style.scrollPaddingBottom = "";
+      giveRoomBack = function () {};
+    };
+    fit();
+    observer.observe(dialog);
+    observer.observe(document.body);
   }
 
   function paragraph(content) {
@@ -227,7 +264,7 @@
     style.bottom = "56px";
     style.boxSizing = "border-box";
     style.maxWidth = "24em";
-    style.maxHeight = "calc(100dvh - 72px)";
+    style.maxHeight = "min(75dvh, calc(100dvh - 72px))";
     style.overflowY = "auto";
     style.margin = "0";
     style.padding = "1em";
@@ -273,6 +310,7 @@
     dialog.appendChild(actions);
     if (several) { dialog.appendChild(pick(categories)); }
     document.body.appendChild(dialog);
+    makeRoom(dialog);
     actions.querySelector("button").focus();
   }
 
