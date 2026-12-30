@@ -2,7 +2,7 @@
 galaxy_info:
   author: Kevin Veen-Birkenbach
   description: Cluster-local pull-through cache for shared Docker Hub base-image pulls, cutting duplicate transfers and rate limits
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

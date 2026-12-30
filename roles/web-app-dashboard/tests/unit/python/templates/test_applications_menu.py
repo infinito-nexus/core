@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-import sys
 import unittest
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
+from plugins.lookup.docker_cards_grouped import group
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml_str, load_yaml_any, load_yaml_str
 
 ROLE = PROJECT_ROOT / "roles" / "web-app-dashboard"
-sys.path.insert(0, str(ROLE / "lookup_plugins"))
-
-from docker_cards_grouped import group  # noqa: E402
 
 
 def _card(card_id, *tags):

@@ -45,6 +45,12 @@ LAB = {
     "ssh_authorized_keys": [],
 }
 
+NIC_FILTERS = {
+    "security.mac_filtering": "true",
+    "security.ipv4_filtering": "true",
+    "security.ipv6_filtering": "true",
+}
+
 
 class TestBudget(unittest.TestCase):
     def test_a_list_within_the_budget_passes(self):
@@ -126,9 +132,24 @@ class TestInstances(unittest.TestCase):
                 "type": "nic",
                 "network": "showroombr0",
                 "ipv4.address": "192.168.245.10",
+                **NIC_FILTERS,
             },
             devices["eth0"],
         )
+
+    def test_new_and_existing_servers_get_the_address_filters(self):
+        for name, instance in self.instances.items():
+            with self.subTest(server=name):
+                created = load_yaml_str(showroom.creation_yaml(instance))
+                nic = created["devices"]["eth0"]
+                reconciled = {
+                    row["key"]: row["value"]
+                    for row in showroom.settings([instance])
+                    if row["device"] == "eth0"
+                }
+                for key, value in NIC_FILTERS.items():
+                    self.assertEqual(value, nic.get(key), key)
+                    self.assertEqual(value, reconciled.get(key), key)
 
     def test_the_creation_document_installs_the_keys_for_root(self):
         document = load_yaml_str(showroom.creation_yaml(self.instances["karakalpak"]))
@@ -189,6 +210,7 @@ class TestInstances(unittest.TestCase):
                 ("", "limits.memory"): "12GiB",
                 ("root", "size"): "80GiB",
                 ("eth0", "ipv4.address"): "192.168.245.10",
+                **{("eth0", key): value for key, value in NIC_FILTERS.items()},
             },
             rows,
         )

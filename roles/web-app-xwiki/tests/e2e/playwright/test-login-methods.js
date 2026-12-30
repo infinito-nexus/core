@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout, isSplitRealmOidc } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -20,7 +21,7 @@ test("login methods: with sso on, XWiki hands the sign-in to Keycloak and offers
   test.skip(isSplitRealmOidc(), "clearnet app with an onion OIDC issuer: unreachable from one browser");
   const base = appBase();
   const issuer = new URL(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await gotoOnion(page, `${base}/bin/view/Main/`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#xwikicontent")).toBeVisible({ timeout: resolveTimeout(60_000) });
@@ -50,7 +51,7 @@ test("break-glass: superadmin signs in through the local form behind oidc.skippe
   const base = appBase();
   const username = requireDotenvValue(process.env.XWIKI_SUPERADMIN_USERNAME, "XWIKI_SUPERADMIN_USERNAME");
   const password = requireDotenvValue(process.env.XWIKI_SUPERADMIN_PASSWORD, "XWIKI_SUPERADMIN_PASSWORD");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await gotoOnion(page, `${base}/bin/login/XWiki/XWikiLogin?oidc.skipped=true`, { waitUntil: "domcontentloaded" });
   await expect(

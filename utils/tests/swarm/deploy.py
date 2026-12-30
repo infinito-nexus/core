@@ -3,8 +3,10 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from utils import PROJECT_ROOT
+from utils.github.variant.parts import SECOND, THIRD, parts_of, spanning_roles
 from utils.tests.swarm.extend_inventory import (
     PROXMOX_HOST,
     drop_backup_network_mode,
@@ -12,6 +14,9 @@ from utils.tests.swarm.extend_inventory import (
 )
 from utils.tests.swarm.proxmox_host import INVENTORY as PROXMOX_INVENTORY
 from utils.tests.swarm.run import run_step
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 _SWARM_EXTRAS_VARS = "inventories/development/swarm.yml"
 _SKIPPED_MODES = ("--skip-cleanup", "--skip-backup")
@@ -36,6 +41,57 @@ def reset_target() -> int:
     )
 
 
+def untested(apps: Iterable[str]) -> tuple[str, ...]:
+    """
+    Args:
+        apps: the roles the round deploys.
+
+    Returns:
+        The extra vars of a first deploy whose tests another job runs: no CLI
+        test, no detached service and no browser test, except the suites that read after the second
+        deploy what they planted after the first
+        (:func:`utils.github.variant.parts.spanning_roles`), without the
+        workspace suites, which run in one deploy only.
+    """
+    spanning = spanning_roles(apps)
+    browser = (
+        (
+            f"test_e2e_playwright_only_roles={','.join(spanning)}",
+            "DEPLOY_RUNS_WORKSPACE_SPECS=false",
+        )
+        if spanning
+        else ("DEPLOY_RUNS_BROWSER_TESTS=false",)
+    )
+    return (
+        "DEPLOY_RUNS_CLI_TESTS=false",
+        "DEPLOY_RUNS_DETACHED_SERVICES=false",
+        *browser,
+    )
+
+
+def tested_by(app: str, variant: int, part: str) -> tuple[str, ...]:
+    """
+    Args:
+        app: the role of the row.
+        variant: its variant index.
+        part: the job of the row, empty for a whole row.
+
+    Returns:
+        The extra vars of the second deploy of *part*. Only a row with a third
+        job narrows it: ``second`` runs the browser tests, ``third`` the CLI
+        tests and the detached services.
+    """
+    if THIRD not in parts_of(app, str(variant), "swarm"):
+        return ()
+    return {
+        SECOND: (
+            "DEPLOY_RUNS_CLI_TESTS=false",
+            "DEPLOY_RUNS_DETACHED_SERVICES=false",
+        ),
+        THIRD: ("DEPLOY_RUNS_BROWSER_TESTS=false",),
+    }.get(part, ())
+
+
 def deploy_round(
     *,
     app_id: str,
@@ -44,11 +100,18 @@ def deploy_round(
     round_index: int,
     total: int,
     update_pass: bool = False,
+    migration_upgrade: bool = False,
+    tests: tuple[str, ...] = (),
 ) -> int:
     """Reset the shared target, then run one deploy of the round.
 
     Args:
         update_pass: run it as the update pass.
+        migration_upgrade: the stack is one an older release deployed, so drop
+            the vhosts of the domains it no longer serves, as an update of a
+            server does.
+        tests: extra vars that narrow the tests after the deploy
+            (:func:`untested`, :func:`tested_by`); empty runs all of them.
     """
     from cli.administration.deploy.development.deploy.run import pin_deploy_image
 
@@ -77,6 +140,10 @@ def deploy_round(
         "-e",
         f"PRIMARY_APPS={json.dumps([app_id], separators=(',', ':'))}",
     ]
+    if migration_upgrade:
+        cmd += ["-e", "CLN_DOMAINS_ENABLED=true"]
+    for extra in tests:
+        cmd += ["-e", extra]
     pass_label = (
         f"matrix-deploy: round {round_index + 1}/{total} "
         f"variants=[{round_index}] apps=['{app_id}']"

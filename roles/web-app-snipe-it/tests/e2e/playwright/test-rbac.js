@@ -135,9 +135,16 @@ async function snipeItApi(page, method, path, body) {
 }
 
 async function snipeItUsers(page) {
-  const result = await snipeItApi(page, "GET", "/api/v1/users?limit=500");
-  expect(result.status, "the administrator session must read the Snipe-IT users API").toBe(200);
-  return result.json.rows;
+  const users = [];
+  let total;
+  do {
+    const result = await snipeItApi(page, "GET", `/api/v1/users?sort=id&order=asc&limit=500&offset=${users.length}`);
+    expect(result.status, "the administrator session must read the Snipe-IT users API").toBe(200);
+    expect(result.json.rows.length, "every page of the Snipe-IT users API must hold accounts").toBeGreaterThan(0);
+    users.push(...result.json.rows);
+    total = result.json.total;
+  } while (users.length < total);
+  return users;
 }
 
 async function ldapTestLogin(page, username, password) {

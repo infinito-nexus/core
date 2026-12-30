@@ -1,0 +1,11 @@
+access_by_lua_block {
+  local arguments, cut = ngx.req.get_uri_args(1000)
+  if cut then
+    return ngx.exit(ngx.HTTP_FORBIDDEN)
+  end
+  for name in pairs(arguments) do
+    if name:match("^[%s/]*([^%[%z]*)") == "pagename" then
+      return ngx.exit(ngx.HTTP_FORBIDDEN)
+    end
+  end
+}

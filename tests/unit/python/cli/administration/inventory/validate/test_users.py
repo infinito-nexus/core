@@ -52,6 +52,13 @@ class TestCompareUserKeys(unittest.TestCase):
         self.assertIn("inventory provision", result[0])
         self.assertNotIn("secret", result[0])
 
+    def test_a_retired_user_key_is_an_error_that_names_the_command(self):
+        users = {"web-app-wazuh-api": {"password": "secret"}}
+        result = compare_user_keys(users, {"wazuh": {}}, "src")
+        self.assertEqual(len(result), 1)
+        self.assertIn("inventory provision", result[0])
+        self.assertNotIn("secret", result[0])
+
     def test_an_unrelated_unknown_key_stays_a_warning(self):
         buf = io.StringIO()
         with redirect_stderr(buf):

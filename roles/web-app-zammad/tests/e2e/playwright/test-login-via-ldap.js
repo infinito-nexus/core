@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 exports.register = function (shared) {
   test("biber: the regular sign-in form authenticates against svc-db-openldap", async ({ page }) => {
@@ -9,7 +10,7 @@ exports.register = function (shared) {
     expect(shared.env.biberUsername, "BIBER_USERNAME must be set").toBeTruthy();
     expect(shared.env.biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
 
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${shared.env.zammadBaseUrl}/#login`, { waitUntil: "domcontentloaded" });
 
     const usernameInput = page.locator('input[name="username"]');

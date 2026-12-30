@@ -1,0 +1,19 @@
+---
+- name: "🗄️ PEERTUBE | Give every stored video file the access its privacy asks for"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - -u
+      - peertube
+      - "{{ PEERTUBE_LOCAL_CID }}" # nocheck: container-exec-resolver  PEERTUBE_LOCAL_CID resolved at delegate_to runtime
+      - node
+      - "-"
+    stdin: "{{ lookup('file', 'javascript/align_object_access.js') }}"
+  register: peertube_object_access
+  changed_when: peertube_object_access.rc == 0 and peertube_object_access.stdout_lines | last is match('CHANGED ')
+  retries: 3
+  delay: 15
+  until: peertube_object_access.rc == 0
+  delegate_to: "{{ PEERTUBE_HOST_NODE }}"

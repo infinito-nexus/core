@@ -16,6 +16,7 @@ const {
   performKeycloakLogin,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { assertSky } = require("./cosmos-sky");
 const { isServiceEnabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
@@ -449,7 +450,7 @@ test("design: gallery of sign-in, project, issues, merge requests, settings, adm
   await signIn(page);
   await seedShowcase(page);
   const signedIn = session;
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   const failures = [];
   await captureDesignGallery(page, [
     { name: "sign-in", url: `${base}/users/sign_in`, prepare: shown(SIGN_IN_TITLE) },

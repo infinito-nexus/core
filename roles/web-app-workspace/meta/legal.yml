@@ -1,0 +1,32 @@
+---
+processing:
+  - purpose: ai
+    data:
+      - content
+      - account
+      - technical
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Anthropic, the provider of the Claude model used by the Claude Code extension"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-workspace/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-workspace/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "The openvscode-server editor renders its own workbench and offers no option or fixed address for legal links; the role's injected script inserts the entry."

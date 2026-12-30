@@ -1,0 +1,12 @@
+---
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: The Tor daemon serves no page of its own; the applications behind the onion service carry their own legal entries.

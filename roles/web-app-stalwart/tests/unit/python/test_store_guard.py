@@ -35,6 +35,7 @@ PASS = "pass"
 ENGINE_DOWN = "Ensure the dedicated store database runs"
 PRE_1_0 = "Ensure Stalwart opens no store from before 1.0"
 MIGRATION = "store_guard/migrate.yml"
+KEEP_MAJOR = "roles/sys-svc-rdbms/tasks/utils/keep_postgres_major.yml"
 
 SKIPPED = {"skipped": True, "changed": False}
 NO_MARKER = {
@@ -89,7 +90,33 @@ def _written_marker() -> str:
     return _render(copy["content"], STALWART_STORE_LAYOUT_VERSION=_layout_version())
 
 
-def _guard(results: dict[str, dict], *, shared: bool) -> str:
+def _stop(task: dict, facts: dict) -> str | None:
+    failure = _module(task, "fail")
+    if failure is not None:
+        return f"{task['name']}: {_render(failure['msg'], **facts)}"
+    assertion = _module(task, "assert")
+    if assertion is None:
+        return None
+    message = _render(assertion["fail_msg"], **facts)
+    if all(_holds(condition, facts) for condition in assertion["that"]):
+        return None
+    return f"{task['name']}: {message}"
+
+
+def _facts(*, shared: bool) -> dict:
+    return {
+        "application_id": ROLE.name,
+        "inventory_hostname": "host",
+        "lookup": lambda *words: "/".join(words),
+        "STALWART_MIGRATE_DIR": "/migrate",
+        "STALWART_MIGRATE_SCRIPT": "/migrate/run",
+        "STALWART_STORE_MARKER_FILE": "/marker",
+        "STALWART_DATABASE_SHARED": shared,
+        "STALWART_STORE_LAYOUT_VERSION": _layout_version(),
+    }
+
+
+def _guard(results: dict[str, dict], *, shared: bool, major_fits: bool = True) -> str:
     """Walk store_guard.yml in task order, the way Ansible runs it.
 
     Args:
@@ -97,30 +124,31 @@ def _guard(results: dict[str, dict], *, shared: bool) -> str:
         and the layout the migration leaves, keyed by MIGRATION; a task that
         runs without an entry fails the test with a KeyError.
       shared: whether the store lives on the shared PostgreSQL.
+      major_fits: whether the deploy can go on with the PostgreSQL major of a
+        dedicated store.
 
     Returns:
-      the name of the first assert that fails, or PASS.
+      the name and the message of the first task that stops, or PASS.
     """
-    facts = {
-        "STALWART_DATABASE_SHARED": shared,
-        "STALWART_STORE_LAYOUT_VERSION": _layout_version(),
-    }
+    facts = _facts(shared=shared)
     for task, conditions in _walk(load_yaml_any(str(GUARD), default_if_missing=[]), []):
         if not all(_holds(c, facts) for c in conditions):
             if "register" in task:
                 facts[task["register"]] = SKIPPED
             continue
+        stop = _stop(task, facts)
+        if stop is not None:
+            return stop
         set_fact = _module(task, "set_fact")
-        assertion = _module(task, "assert")
         include = _module(task, "include_tasks")
         if set_fact is not None:
             facts.update({k: _render(v, **facts) for k, v in set_fact.items()})
+        elif include is not None and _render(include, **facts).endswith(KEEP_MAJOR):
+            if not major_fits:
+                return KEEP_MAJOR
         elif include is not None:
             facts["stalwart_store_layout"] = results[include]
-        elif assertion is not None:
-            if not all(_holds(c, facts) for c in assertion["that"]):
-                return task["name"]
-        else:
+        elif _module(task, "assert") is None:
             facts[task["register"]] = results[task["register"]]
     return PASS
 
@@ -180,7 +208,10 @@ class TestAHostWithoutAStoreIsAFreshInstall(unittest.TestCase):
         self.assertEqual(_guard(results, shared=True), PASS)
 
     def test_no_dedicated_volume_passes(self):
-        results = {**NO_MARKER, "stalwart_store_volume": _stdout("")}
+        results = {
+            **NO_MARKER,
+            "stalwart_store_volume": _stdout(""),
+        }
         self.assertEqual(_guard(results, shared=False), PASS)
 
 
@@ -198,6 +229,15 @@ class TestASharedStoreIsRead(unittest.TestCase):
 
     def test_a_database_without_a_store_passes(self):
         self.assertEqual(_guard(_shared("absent"), shared=True), PASS)
+
+
+class TestThePostgresMajorOfAStoreIsCheckedFirst(unittest.TestCase):
+    def test_a_major_the_deploy_cannot_keep_stops_before_the_store_is_touched(self):
+        self.assertEqual(_guard({}, shared=False, major_fits=False), KEEP_MAJOR)
+
+    def test_the_shared_postgres_is_not_checked_here(self):
+        results = _shared("bytea")
+        self.assertEqual(_guard(results, shared=True, major_fits=False), PASS)
 
 
 class TestADedicatedStoreIsReadInItsRunningDatabase(unittest.TestCase):

@@ -1,0 +1,81 @@
+---
+- name: "⏹️ POSTGRES | Stop the container that runs on the old cluster"
+  when: IS_COMPOSE_MODE | bool
+  block:
+    - name: "⏹️ POSTGRES | Stop the server that runs on the old cluster"
+      ansible.builtin.command:
+        argv: [container, stop, --time, "600", "{{ POSTGRES_CONTAINER }}"]
+      register: postgres_old_stop
+      changed_when: postgres_old_stop.rc == 0
+      failed_when:
+        - postgres_old_stop.rc != 0
+        - "'no such container' not in (postgres_old_stop.stderr | lower)"
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: "🗑️ POSTGRES | Remove the stopped container before the upgrade"
+      ansible.builtin.command:
+        argv: [container, rm, "{{ POSTGRES_CONTAINER }}"]
+      register: postgres_old_rm
+      changed_when: postgres_old_rm.rc == 0
+      failed_when:
+        - postgres_old_rm.rc != 0
+        - "'no such container' not in (postgres_old_rm.stderr | lower)"
+      delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔍 POSTGRES | Make sure the swarm service runs next to its volume"
+  when: IS_SWARM_MODE | bool
+  block:
+    - name: "🔍 POSTGRES | Find the nodes that run {{ POSTGRES_SERVICE }}"
+      ansible.builtin.command:
+        argv:
+          - container
+          - service
+          - ps
+          - "{{ POSTGRES_SERVICE }}"
+          - --filter
+          - desired-state=running
+          - --format
+          - "{{ '{{' }} .Node {{ '}}' }}"
+      register: postgres_old_nodes
+      changed_when: false
+      failed_when:
+        - postgres_old_nodes.rc != 0
+        - "'no such service' not in (postgres_old_nodes.stderr | lower)"
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: "🛑 POSTGRES | Stop: the service runs away from the volume to upgrade"
+      ansible.builtin.fail:
+        msg: >-
+          {{ POSTGRES_SERVICE }} runs on {{ postgres_old_foreign_nodes | join(', ') }}, not on the stack host
+          {{ STACK_HOST_NODE }}, whose node-local volume {{ POSTGRES_VOLUME }} holds the PostgreSQL
+          {{ postgres_cluster.major }} cluster in {{ postgres_cluster.source_path }}. The upgrade only reaches
+          the volume on the stack host; pin {{ POSTGRES_SERVICE }} to {{ STACK_HOST_NODE }} with placement: manager
+          and deploy again, or restore a dump into PostgreSQL {{ POSTGRES_VERSION_MAJOR }}.
+      when: postgres_old_foreign_nodes | length > 0
+      vars:
+        postgres_old_foreign_nodes: "{{ postgres_old_nodes.stdout_lines | reject('equalto', STACK_HOST_NODE) | unique | list }}"
+
+- name: "⏹️ POSTGRES | Scale the swarm service on the old cluster to zero"
+  when: IS_SWARM_MODE | bool
+  block:
+    - name: "⏹️ POSTGRES | Scale {{ POSTGRES_SERVICE }} to zero"
+      ansible.builtin.command:
+        argv: [container, service, scale, "{{ POSTGRES_SERVICE }}=0"]
+      changed_when: postgres_old_nodes.stdout_lines | length > 0
+      when: postgres_old_nodes.rc == 0
+      delegate_to: "{{ STACK_HOST }}"
+
+    - name: "⏳ POSTGRES | Wait until no {{ POSTGRES_SERVICE }} container runs"
+      ansible.builtin.command:
+        argv:
+          - container
+          - ps
+          - --quiet
+          - --filter
+          - "label=com.docker.swarm.service.name={{ POSTGRES_SERVICE }}"
+      register: postgres_old_containers
+      changed_when: false
+      retries: 60
+      delay: 10
+      until: postgres_old_containers.stdout | trim | length == 0
+      delegate_to: "{{ STACK_HOST }}"

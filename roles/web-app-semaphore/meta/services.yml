@@ -37,6 +37,11 @@ design:
     logo:
       width: 240
       height: 240
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"
@@ -109,6 +114,7 @@ semaphore:
         enabled: "{{ lookup('login_method', 'web-app-semaphore', '2fa') }}"
         enforced: true
   workspaces:
+    core_floor: "18.0.0"
     private_targets: []
     invite_client_id: ""
     suites:
@@ -148,6 +154,7 @@ semaphore:
       - partners-openbao
     export:
       owner_min_age_days: 7
+      prune_age_minutes: 60
     dns:
       flavor: knot
       zone: "ws.{{ DOMAIN_PRIMARY }}" # nocheck: domain-spot  delegated subzone with no vhost

@@ -1,6 +1,16 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "⚠️ Matomo | Warn that no visit is counted while nobody can allow statistics"
+  debug:
+    msg: >-
+      Matomo counts no visits: services.matomo.tracking.before_consent of {{ application_id }} is none
+      and web-svc-legal, which asks the visitors, is not deployed. Deploy web-svc-legal
+      or set before_consent to anonymous.
+  when:
+    - "'web-svc-legal' not in group_names"
+    - MATOMO_TRACKING_LEVELS | first == 'none'
+
 - name: "🔍 Matomo | Resolve token from store/config"
   include_tasks: 01_token_store.yml
 

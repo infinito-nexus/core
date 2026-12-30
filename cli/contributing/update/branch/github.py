@@ -34,6 +34,10 @@ def pull_request(gh: Gh, repo: str, number: int) -> dict[str, Any]:
     return json.loads(gh(["api", f"repos/{repo}/pulls/{number}"]))
 
 
+def targets_default_branch(pr: dict[str, Any]) -> bool:
+    return pr["base"]["ref"] == pr["base"]["repo"]["default_branch"]
+
+
 def behind(gh: Gh, repo: str, base_ref: str, head_sha: str) -> tuple[int, str]:
     """
     Args:

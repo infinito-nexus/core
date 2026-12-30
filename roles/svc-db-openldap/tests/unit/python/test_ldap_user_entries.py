@@ -416,6 +416,52 @@ class TestLdapUserEntries(unittest.TestCase):
             ],
         )
 
+    def _name_entries(self, users, results):
+        return self.m.openldap_user_name_entries(users, results, "uid", USERS_DN, "cn")
+
+    def test_an_entry_still_named_by_its_key_gets_the_full_name(self):
+        users = {
+            "alice": USERS["alice"],
+            "platform_administrator": {
+                "username": "platformadmin",
+                "firstname": "Platform",
+                "lastname": "Administrator",
+            },
+        }
+        results = [
+            {"dn": "UID=alice, ou=users,dc=x", "cn": "alice"},
+            {"dn": NEW_DN, "cn": ["platform_administrator"]},
+        ]
+        self.assertEqual(
+            self._name_entries(users, results),
+            [
+                {
+                    "dn": "uid=alice,ou=users,dc=x",
+                    "attributes": {"cn": "Alice Liddell"},
+                },
+                {"dn": NEW_DN, "attributes": {"cn": "Platform Administrator"}},
+            ],
+        )
+
+    def test_a_name_that_is_not_the_seeded_key_stays(self):
+        for cn in ("Alice L.", "Alice Liddell", ["alice", "Alice L."]):
+            with self.subTest(cn=cn):
+                results = [{"dn": "uid=alice,ou=users,dc=x", "cn": cn}]
+                self.assertEqual(
+                    self._name_entries({"alice": USERS["alice"]}, results), []
+                )
+
+    def test_a_user_without_a_full_name_or_an_entry_gets_no_name(self):
+        users = {
+            "bot": {"username": "bot", "firstname": "", "lastname": ""},
+            "alice": USERS["alice"],
+        }
+        results = [
+            {"dn": "uid=bot,ou=users,dc=x", "cn": "bot"},
+            {"dn": "uid=manual,ou=users,dc=x", "cn": "manual"},
+        ]
+        self.assertEqual(self._name_entries(users, results), [])
+
     def test_the_entry_named_by_its_key_moves_and_its_group_values_follow(self):
         self.assertEqual(
             self._renames(LEGACY_ENTRIES, LEGACY_GROUPS),

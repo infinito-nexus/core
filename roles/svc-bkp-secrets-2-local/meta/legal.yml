@@ -1,0 +1,16 @@
+processing:
+  - purpose: backup
+    data:
+      - account
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/svc-bkp-secrets-2-local/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false

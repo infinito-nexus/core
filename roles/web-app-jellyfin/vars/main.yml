@@ -8,6 +8,7 @@ JELLYFIN_API: "http://127.0.0.1:{{ lookup('config', application_id, 'services.je
 
 JELLYFIN_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 JELLYFIN_ADMIN_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
+JELLYFIN_FORMER_ADMIN_USERNAME: "{{ lookup('config', application_id, 'services.jellyfin.former_admin_username') }}"
 
 JELLYFIN_API_CLIENT: 'MediaBrowser Client="infinito", Device="ansible", DeviceId="infinito-deploy", Version="1.0.0"'
 

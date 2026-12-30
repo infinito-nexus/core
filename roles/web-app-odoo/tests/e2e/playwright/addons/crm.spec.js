@@ -22,6 +22,14 @@ test("addon crm: CRM module is installed and its pipeline feature renders", asyn
     ).toHaveCount(0);
 
     const breadcrumb = page.locator(".o_breadcrumb, .o_control_panel, .breadcrumb");
+    const confirmAction = page.getByRole("dialog").getByRole("button", { name: "Confirm", exact: true });
+    await expect(
+      confirmAction.or(breadcrumb).first(),
+      "/odoo/crm must show the CRM action or ask to confirm it, as Odoo does for a server action opened by its address"
+    ).toBeVisible({ timeout: resolveTimeout(120_000) });
+    if (await confirmAction.isVisible()) {
+      await confirmAction.click();
+    }
     await expect(
       breadcrumb.first(),
       "the CRM action must render its own control panel — a bare web client navbar is not proof the crm module loaded"

@@ -12,3 +12,59 @@
         dest: "{{ [FLOWISE_BUILD_DIR, 'Dockerfile'] | path_join }}"
         mode: "0644"
         notify: []
+
+- name: "🛟 Carry the files inside the old container over into the volume"
+  ansible.builtin.script:
+    cmd: >-
+      {{ [role_path, 'files/shell/rescue_home.sh'] | path_join | quote }}
+      {{ DEPLOYMENT_MODE | quote }}
+      {{ FLOWISE_SERVICE | quote }}
+      {{ FLOWISE_DATA_DIR | quote }}
+      {{ FLOWISE_DATA_VOLUME | quote }}
+      node:node
+    executable: /bin/bash
+  environment:
+    CA_CONTAINER_ENABLED: "0"
+  register: flowise_home_rescue
+  changed_when: "'RESCUED' in flowise_home_rescue.stdout"
+  until: flowise_home_rescue is succeeded
+  retries: "{{ 30 if IS_SWARM_MODE | bool else 0 }}"
+  delay: 10
+  when: IS_STACK_HOST | bool
+
+- name: "🚚 Empty a swarm service that keeps its files outside the volume"
+  when: flowise_home_rescue is not skipped and 'OUTDATED' in flowise_home_rescue.stdout
+  block:
+    - name: "🛟 Carry the files inside every old swarm container over into the volume"
+      ansible.builtin.script:
+        cmd: >-
+          {{ [role_path, 'files/shell/rescue_home.sh'] | path_join | quote }}
+          node
+          {{ FLOWISE_SERVICE | quote }}
+          {{ FLOWISE_DATA_DIR | quote }}
+          {{ FLOWISE_DATA_VOLUME | quote }}
+          node:node
+        executable: /bin/bash
+      environment:
+        CA_CONTAINER_ENABLED: "0"
+      register: flowise_node_rescue
+      changed_when: "'RESCUED' in flowise_node_rescue.stdout"
+      loop: "{{ query('node_hosts') }}"
+      delegate_to: "{{ item }}"
+      throttle: 1
+
+    - name: "✅ Require one node that carried the files over"
+      ansible.builtin.assert:
+        that: flowise_node_rescue.results | map(attribute='stdout') | select('search', 'RESCUED') | length > 0
+        fail_msg: >-
+          No node runs a container of {{ FLOWISE_SERVICE }}, so its {{ FLOWISE_DATA_DIR }} is not in the volume yet.
+          The service is untouched; deploy again once it runs.
+
+    - name: "🛑 Stop the old swarm service before its containers write again"
+      ansible.builtin.command:
+        argv:
+          - container
+          - service
+          - scale
+          - "{{ FLOWISE_SERVICE }}=0"
+      changed_when: true

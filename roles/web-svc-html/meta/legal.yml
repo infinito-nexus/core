@@ -1,0 +1,11 @@
+processing: []
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "A static homepage without a menu; the platform bar of the legal role carries the legal links."
