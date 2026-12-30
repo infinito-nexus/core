@@ -1,0 +1,7 @@
+---
+flags:
+  script-src-elem:
+    unsafe-inline: true # nocheck: csp-unsafe  Reason: the server writes the start data of each conversation into an inline script of the voting page, so the content differs per request, no hash can be computed ahead and the page stays blank without it
+whitelist:
+  connect-src:
+    - "{{ lookup('tls', 'web-app-keycloak', 'url.base') }}"

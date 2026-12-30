@@ -21,6 +21,7 @@ STUBBED_INCLUDES = {
     "roles/sys-svc-app-control/templates/nginx/paused.conf.j2": "",
     "roles/web-svc-logout/templates/logout-proxy.conf.j2": "",
     "roles/web-svc-logout/templates/backchannel-seal.conf.j2": "",
+    "roles/web-svc-logout/templates/session/watch.conf.j2": "",
 }
 RULE = re.compile(
     r'^if \(\$request_uri ~\* "([^"]+)"\) \{\s*return 400;\s*\}$', re.MULTILINE

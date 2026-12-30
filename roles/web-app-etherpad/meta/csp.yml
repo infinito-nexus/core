@@ -1,0 +1,16 @@
+---
+flags:
+  script-src-elem:
+    unsafe-inline: false
+  script-src-attr:
+    unsafe-inline: false
+    unsafe-hashes: true # nocheck: csp-unsafe  Reason: the share dialog of a pad selects its links with the inline handler hashed below
+whitelist:
+  script-src-elem:
+    - "'sha256-ZQQM2gWsbFaXb1+DqivUfwvBoOortzIgRl6aLrh5wTY='"
+    - "'sha256-ibNaIvmfNwDgwoWLRuzNqZ70N73f+h1vy5W+CIb0mYs='"
+    - "'sha256-fd5Mdfknuv9Np20lW1qNc8z+FFtExVTaYLZQCe8Pdhw='"
+    - "'sha256-chuTEYNhiWUfIk7nqPFvRVA7vX5VX8d8k3fgRY9bbtU='"
+    - "'sha256-ngtC3mukgIWPclev2YSPyaOuZIP3B1sKt1MdldelY/k='"
+  script-src-attr:
+    - "'sha256-biFQTroSCI3Z5BmsMGyEE2jFZdwjjG1Oe7JLytgH6jM='"

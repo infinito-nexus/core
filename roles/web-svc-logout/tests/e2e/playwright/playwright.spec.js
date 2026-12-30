@@ -18,6 +18,7 @@ require("./test-design").register();
 require("./test-logout-choices").register();
 require("./test-logout-device").register();
 require("./test-logout-backchannel").register();
+require("./test-logout-session-watch").register();
 
 const appBaseUrl = decodeDotenvQuotedValue(process.env.APP_BASE_URL);
 const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN);

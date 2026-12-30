@@ -1,0 +1,8 @@
+{# nocheck: vhost-cross-cutting-include  delegates to roles/sys-svc-proxy/templates/vhost/basic.conf.j2, which carries the oauth2-proxy endpoint, the header buffers and the ACL locations #}
+{% set sso_gated_location_extra_configuration %}
+proxy_set_header {{ UPTIME_KUMA_GATE_HEADER }} "{{ UPTIME_KUMA_GATE_SECRET }}";
+{% endset %}
+{% set sso_open_location_extra_configuration %}
+proxy_set_header {{ UPTIME_KUMA_GATE_HEADER }} "";
+{% endset %}
+{% include 'roles/sys-svc-proxy/templates/vhost/basic.conf.j2' %}

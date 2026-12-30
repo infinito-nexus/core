@@ -1,0 +1,18 @@
+---
+# Param: matterbridge_room - localpart of the address of the new room
+- name: "📁 Create {{ matterbridge_room }} on this homeserver only"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: POST
+    matterbridge_request_path: /_matrix/client/v3/createRoom
+    matterbridge_request_body:
+      preset: public_chat
+      visibility: private
+      room_alias_name: "{{ matterbridge_room }}"
+      name: "{{ matterbridge_room }}"
+      creation_content:
+        m.federate: false
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_ADMIN_TOKEN }}"
+    matterbridge_request_status: [200]
+    matterbridge_request_changed: true
+    matterbridge_request_result: matterbridge_matrix_created

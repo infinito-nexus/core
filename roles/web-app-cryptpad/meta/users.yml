@@ -1,0 +1,9 @@
+---
+platform_administrator: {}
+cryptpad:
+  username: cryptpad
+  uid: 4001
+  gid: 4001
+  scope: container
+  accounts: []
+  description: User of the CryptPad image, groupadd/useradd 4001 in cryptpad/cryptpad Dockerfile

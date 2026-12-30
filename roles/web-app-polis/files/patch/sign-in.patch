@@ -1,0 +1,213 @@
+--- a/client-participation/js/util/polisStorage.js
++++ b/client-participation/js/util/polisStorage.js
+@@ -37,6 +37,10 @@
+   return null;
+ }
+ 
++function _decodeJwtPayload(part) {
++  return JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")));
++}
++
+ // New helper to get conversation ID from a token
+ function _getConversationIdFromDecodedJwt(token) {
+   if (!token) return null;
+@@ -45,7 +49,7 @@
+     if (parts.length !== 3) {
+       return null;
+     }
+-    var payload = JSON.parse(atob(parts[1]));
++    var payload = _decodeJwtPayload(parts[1]);
+     return payload.conversation_id || null;
+   } catch (e) {
+     console.error("[PolisStorage] Error decoding JWT for conversation_id:", e);
+@@ -67,12 +71,11 @@
+           // Check for expiry and access_token
+           if (
+             parsed &&
+-            parsed.body &&
+-            parsed.body.access_token &&
+-            parsed.expiresAt &&
+-            parsed.expiresAt > Math.floor(Date.now() / 1000)
++            parsed.access_token &&
++            parsed.expires_at &&
++            parsed.expires_at > Math.floor(Date.now() / 1000)
+           ) {
+-            return parsed.body.access_token;
++            return parsed.access_token;
+           }
+         }
+       } catch (e) {
+@@ -206,7 +209,7 @@
+     }
+ 
+     // Decode the payload (base64)
+-    var payload = JSON.parse(atob(parts[1]));
++    var payload = _decodeJwtPayload(parts[1]);
+ 
+     // Check expiration
+     if (payload.exp) {
+@@ -235,7 +238,7 @@
+       return null;
+     }
+ 
+-    var payload = JSON.parse(atob(parts[1]));
++    var payload = _decodeJwtPayload(parts[1]);
+     var uid = payload.uid || null;
+     return uid;
+   } catch (e) {
+--- a/client-participation/js/util/net.js
++++ b/client-participation/js/util/net.js
+@@ -129,6 +129,9 @@
+       // JWT token might be expired or invalid
+       PolisStorage.clearJwtToken();
+       eb.trigger(eb.authNeeded);
++      if (jqXHR.responseJSON && jqXHR.responseJSON.error === "polis_err_sign_in_required") {
++        window.location.assign("/signin?conversation=" + window.location.pathname.split("/")[1]);
++      }
+     }
+   });
+   return promise;
+--- a/client-participation/js/views/vote-view.js
++++ b/client-participation/js/views/vote-view.js
+@@ -321,7 +321,11 @@
+         errorCode = err.responseText;
+       }
+ 
+-      if (errorCode === "polis_err_conversation_is_closed") {
++      if (errorCode === "polis_err_sign_in_required") {
++        return;
++      } else if (errorCode === "polis_err_account_not_a_member") {
++        alert(err.responseJSON.message);
++      } else if (errorCode === "polis_err_conversation_is_closed") {
+         alert(Strings.convIsClosed);
+       } else if (errorCode === "polis_err_post_votes_social_needed") {
+         that.model.set({
+--- a/client-participation/js/stores/polis.js
++++ b/client-participation/js/stores/polis.js
+@@ -212,8 +212,7 @@
+       return $.Deferred().reject("Invalid comment text.").promise();
+     }
+ 
+-    // Fire the POST request, but do not return its promise chain to the caller.
+-    polisPost(commentsPath, model)
++    return polisPost(commentsPath, model)
+       .done(function (response) {
+         // This code runs when the background POST successfully completes.
+         setTimeout(PostMessageUtils.postCommentEvent);
+@@ -224,12 +223,8 @@
+         }
+       })
+       .fail(function (jqXHR, textStatus, errorThrown) {
+-        logger.error("Background comment submission failed:", textStatus, errorThrown);
++        logger.error("Comment submission failed:", textStatus, errorThrown);
+       });
+-
+-    // Immediately return a new, resolved promise to the caller
+-    // to signal that the action was "successful" from the user's perspective.
+-    return $.Deferred().resolve().promise();
+   }
+ 
+   function clearComment(tid) {
+--- a/client-participation/js/views/comment-form.js
++++ b/client-participation/js/views/comment-form.js
+@@ -21,6 +21,10 @@
+ //   modelView: CommentView
+ // });
+ 
++function keptStatementKey(conversationId) {
++  return "polisStatement:" + conversationId;
++}
++
+ function reject() {
+   return $.Deferred().reject();
+ }
+@@ -222,6 +226,7 @@
+             .then(
+               function () {
+                 that.$("#comment_form_textarea").val("");
++                sessionStorage.removeItem(keptStatementKey(that.conversation_id));
+                 that.hideFormControls();
+                 that.showMessage("#comment_sent_message");
+               },
+@@ -291,6 +296,10 @@
+ 
+           if (err.status === 409) {
+             that.showMessage("#comment_send_failed_duplicate_message");
++          } else if (errorCode === "polis_err_sign_in_required") {
++            sessionStorage.setItem(keptStatementKey(that.conversation_id), attrs.txt);
++          } else if (errorCode === "polis_err_account_not_a_member") {
++            alert(err.responseJSON.message);
+           } else if (errorCode === "polis_err_conversation_is_closed") {
+             that.showMessage("#comment_send_failed_conversation_closed_message");
+           } else if (errorCode === "polis_err_xid_required") {
+@@ -331,6 +340,11 @@
+           that.submitComment();
+         }
+         autosize($("#comment_form_textarea"));
++        var keptStatement = sessionStorage.getItem(keptStatementKey(that.conversation_id));
++        if (keptStatement) {
++          $("#comment_form_textarea").val(keptStatement);
++          autosize.update($("#comment_form_textarea"));
++        }
+       }, 100);
+     });
+   }
+--- a/client-admin/src/components/landers/lander-header.js
++++ b/client-admin/src/components/landers/lander-header.js
+@@ -27,9 +27,11 @@
+             </Link>
+           </Box>
+           <Box>
+-            <Link sx={{ variant: 'links.nav' }} to="/signin">
+-              Sign in
+-            </Link>
++            {window.location.pathname !== '/signin' && (
++              <Link sx={{ variant: 'links.nav' }} to="/signin">
++                Sign in
++              </Link>
++            )}
+           </Box>
+         </Flex>
+       </Box>
+--- a/client-admin/src/components/landers/SignIn.js
++++ b/client-admin/src/components/landers/SignIn.js
+@@ -1,5 +1,6 @@
+ // Copyright (C) 2012-present, The Authors. This program is free software: you can redistribute it and/or  modify it under the terms of the GNU Affero General Public License, version 3, as published by the Free Software Foundation. This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more details. You should have received a copy of the GNU Affero General Public License along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
++import { useEffect } from 'react'
+ import PropTypes from 'prop-types'
+ import { Navigate } from 'react-router'
+ import { Heading, Box, Button } from 'theme-ui'
+@@ -7,8 +8,23 @@
+ 
+ import { useAuth } from 'react-oidc-context'
+ 
++const conversationFromUrl = () => {
++  const id = new URLSearchParams(window.location.search).get('conversation') ?? ''
++  return /^[0-9][0-9A-Za-z]+$/.test(id) ? id : null
++}
++
+ const SignIn = ({ authed }) => {
+   const auth = useAuth()
++  const conversation = conversationFromUrl()
++
++  useEffect(() => {
++    if (!conversation || auth.isLoading || auth.activeNavigator || auth.error) return
++    if (authed) {
++      window.location.replace(`/${conversation}`)
++    } else {
++      auth.signinRedirect({ state: { returnTo: `/signin?conversation=${conversation}` } })
++    }
++  }, [auth, authed, conversation])
+ 
+   const drawLoginForm = () => {
+     return (
+@@ -28,7 +44,7 @@
+   }
+ 
+   if (authed) {
+-    return <Navigate to={'/'} />
++    return conversation ? null : <Navigate to={'/'} />
+   }
+ 
+   return (

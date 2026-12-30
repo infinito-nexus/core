@@ -213,6 +213,10 @@ msgctxt "rbac:web-app-stalwart:bot:description"
 msgid "Bot/service account with an API token (e.g. email send/receive)"
 msgstr ""
 
+msgctxt "role:svc-net-matterbridge:description"
+msgid "Bridge that carries the messages of chosen channels between Matrix and Mattermost"
+msgstr ""
+
 msgctxt "menu_bar:applications_description"
 msgid "Browse, configure and launch all available applications"
 msgstr ""
@@ -360,6 +364,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-discourse:moderator:description"
 msgid "Can moderate topics, posts and users without access to the site settings"
+msgstr ""
+
+msgctxt "rbac:web-app-etherpad:user:description"
+msgid "Can open the start page, create pads and write in every pad of this Etherpad"
 msgstr ""
 
 msgctxt "rbac:web-app-semaphore:operator:description"
@@ -1591,6 +1599,10 @@ msgctxt "rbac:web-app-flowise:mcp:description"
 msgid "May drive this application's MCP clients, which reach every admitted provider with the credentials the deployment issued rather than the caller's own"
 msgstr ""
 
+msgctxt "rbac:web-app-cryptpad:user:description"
+msgid "May open CryptPad, keep own encrypted documents and work on shared ones"
+msgstr ""
+
 msgctxt "rbac:web-app-hermes:agent-user:description"
 msgid "May start a personal Hermes agent from Open WebUI through svc-ai-agent-broker"
 msgstr ""
@@ -1738,6 +1750,10 @@ msgctxt "rbac:web-app-odoo:portal:description"
 msgid "Odoo portal user (customer portal only, no backend access)"
 msgstr ""
 
+msgctxt "role:web-app-cryptpad:description"
+msgid "Office suite for writing texts, tables and slides together, encrypted in the browser so that the server cannot read them"
+msgstr ""
+
 # ahpokaani taulikarjaliga ari script
 msgctxt "role:svc-opt-swapfile:description"
 msgid "On-target automation for creating and activating swap space via a cloned swapfile script"
@@ -1881,6 +1897,10 @@ msgstr ""
 msgctxt "role:sys-svc-ssh:description"
 msgid "OpenSSH client package for secure remote shell access and key-based authentication"
 msgstr "Paq SSHK okeu bi idai ko ake ko ake kasa ne ko ake ko ake ya ku fe ko ake ya"
+
+msgctxt "role:web-app-polis:description"
+msgid "Opinion collection platform where many people vote on short statements and see which groups agree on what"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:svc.opt:description"
@@ -2565,6 +2585,10 @@ msgctxt "role:svc-db-mariadb:description"
 msgid "Shared relational database server for applications needing central SQL storage, run in Docker"
 msgstr "Server relashonalee ayt arkeet ee amaarkaasaha soo ku sameessay Qalbaha-SQL waxay ka badan"
 
+msgctxt "role:web-app-etherpad:description"
+msgid "Shared text pages that several people write at the same time in the browser"
+msgstr ""
+
 msgctxt "rbac:web-app-shopware:editor:description"
 msgid "Shopware catalogue and content editor (products, categories, media and shopping experiences through the Editor ACL role)"
 msgstr ""
@@ -2628,6 +2652,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-opencloud:guest:description"
 msgid "Signs in to OpenCloud as a guest without a personal space, working only in the spaces and shares opened to them"
+msgstr ""
+
+msgctxt "rbac:web-app-polis:user:description"
+msgid "Signs in to Polis through Keycloak, takes part in conversations with a verified account and follows the results; creates no conversation"
 msgstr ""
 
 msgctxt "rbac:web-app-pgadmin:user:description"
@@ -2933,6 +2961,10 @@ msgstr "Unified systemd notification service dispatching service-failure alerts 
 msgctxt "category:update:title"
 msgid "Updates & Package Management"
 msgstr "Updates&Ay Pakakamzam"
+
+msgctxt "role:web-app-uptime-kuma:description"
+msgid "Uptime monitor that watches every deployed app and shows the result on one simple status page"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "logout:partial_hint"

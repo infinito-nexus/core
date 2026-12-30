@@ -1,0 +1,70 @@
+---
+# Param: matterbridge_room - localpart of a room address on the homeserver of the platform
+- name: "🔎 Look for {{ matterbridge_room }}"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: GET
+    matterbridge_request_path: "/_matrix/client/v3/directory/room/{{ matterbridge_room_address | urlencode }}"
+    matterbridge_request_body: {}
+    matterbridge_request_token: ''
+    matterbridge_request_status: [200, 404]
+    matterbridge_request_changed: false
+    matterbridge_request_result: matterbridge_matrix_room
+
+- name: "📁 Create {{ matterbridge_room }}, which does not exist yet"
+  ansible.builtin.include_tasks: as_admin.yml
+  vars:
+    matterbridge_admin_tasks: create_room.yml
+  when: matterbridge_matrix_room.status == 404
+
+- name: "🚪 Let the bridge join {{ matterbridge_room }}"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: POST
+    matterbridge_request_path: "/_matrix/client/v3/join/{{ matterbridge_room_address | urlencode }}"
+    matterbridge_request_body: {}
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_TOKEN }}"
+    matterbridge_request_status: [200, 403]
+    matterbridge_request_changed: false
+    matterbridge_request_result: matterbridge_matrix_joined
+
+- name: "🛑 Refuse a room the bridge may not enter"
+  ansible.builtin.assert:
+    that:
+      - matterbridge_matrix_joined.status == 200
+    fail_msg: >-
+      The bridge may not enter {{ matterbridge_room_address }}. Invite {{ MATTERBRIDGE_MATRIX_ID }} into the room, or take
+      the pair out of services.matterbridge.channels.
+    quiet: true
+
+- name: "🔎 Read whether {{ matterbridge_room }} is encrypted"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: GET
+    matterbridge_request_path: "{{ matterbridge_room_path }}/state/m.room.encryption/"
+    matterbridge_request_body: {}
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_TOKEN }}"
+    matterbridge_request_status: [200, 404]
+    matterbridge_request_changed: false
+    matterbridge_request_result: matterbridge_matrix_encryption
+
+- name: "🚪 Leave {{ matterbridge_room }}, which is encrypted"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_method: POST
+    matterbridge_request_path: "{{ matterbridge_room_path }}/leave"
+    matterbridge_request_body: {}
+    matterbridge_request_token: "{{ MATTERBRIDGE_MATRIX_TOKEN }}"
+    matterbridge_request_status: [200]
+    matterbridge_request_changed: true
+    matterbridge_request_result: matterbridge_matrix_left
+  when: matterbridge_matrix_encryption.status == 200
+
+- name: "🛑 Refuse an encrypted room"
+  ansible.builtin.assert:
+    that:
+      - matterbridge_matrix_encryption.status == 404
+    fail_msg: >-
+      {{ matterbridge_room_address }} is encrypted end to end. The bridge cannot read it and would answer in plain text.
+      Take the pair out of services.matterbridge.channels.
+    quiet: true

@@ -1,0 +1,114 @@
+---
+processing:
+  - purpose: collaboration
+    data:
+      - identity
+      - content
+      - communication
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-etherpad/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: days_14
+    recipients: []
+    evidence: roles/web-app-etherpad/README.md
+  - purpose: operation
+    data:
+      - identity
+      - technical
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-etherpad/README.md
+storage:
+  - name: express_sid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_14
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/node/hooks/express.ts
+  - name: token
+    kind: cookie
+    purpose: collaboration
+    category: essential
+    lifetime: days_90
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/node/utils/ensureAuthorTokenCookie.ts
+  - name: prefs
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/static/js/pad_cookie.ts
+  - name: prefsHttp
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/static/js/pad_cookie.ts
+  - name: language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/static/js/pad.ts
+  - name: timesliderPlaybackSpeed
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/static/js/timeslider.ts
+  - name: recentPads
+    kind: local_storage
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/static/js/pad.ts
+  - name: padDeletionToken:*
+    kind: local_storage
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/static/js/pad.ts
+  - name: ep_darkMode
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/src/static/js/skin_variants.ts
+  - name: i18nextLng
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/admin/src/localization/i18n.ts
+  - name: etherpad.admin.updatesOffNoticeDismissed
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/ether/etherpad/v3.3.30/admin/src/components/UpdateBanner.tsx
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "Neither the start page nor the editor of Etherpad has a footer or a setting for legal links, and the gate of the single sign-on answers before both; the platform bar carries the legal entries."

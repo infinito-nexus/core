@@ -1,0 +1,4 @@
+---
+roles:
+  user:
+    description: Can open the start page, create pads and write in every pad of this Etherpad

@@ -1,0 +1,46 @@
+{
+  "title": "Etherpad",
+  "skinName": "colibris",
+  "skinVariants": "super-light-toolbar super-light-editor light-background",
+  "ip": "0.0.0.0",
+  "port": {{ ETHERPAD_PORT }},
+  "dbType": "postgres",
+  "dbSettings": {
+    "host": "${DB_HOST}",
+    "port": "${DB_PORT}",
+    "database": "${DB_NAME}",
+    "user": "${DB_USER}",
+    "password": "${DB_PASSWORD}"
+  },
+  "trustProxy": true,
+  "cookie": {
+    "sessionRefreshInterval": 300000
+  },
+  "gdprAuthorErasure": {
+    "enabled": true
+  },
+  "requireAuthentication": true,
+  "requireAuthorization": true,
+  "suppressPadDeletionTokenModal": true,
+  "showSettingsInAdminPage": false,
+  "enableMetrics": false,
+  "updates": {
+    "tier": "off"
+  },
+  "privacy": {
+    "updateCheck": false,
+    "pluginCatalog": false
+  },
+  "users": {
+    {{ ETHERPAD_ADMINISTRATOR_USERNAME | to_json }}: {
+      "password": "${ADMINISTRATOR_PASSWORD}",
+      "is_admin": true
+    }
+  },
+  "ep_infinito_sso": {
+    "proxySecret": {{ ('${SSO_PROXY_SECRET}' if (ETHERPAD_SSO_GATED | bool) else none) | to_json }},
+    "administratorGroup": {{ ETHERPAD_ADMINISTRATOR_GROUP | to_json }},
+    "logoutUrl": {{ lookup('sso', application_id, 'logout_url') | to_json }},
+    "guestPaths": {{ ETHERPAD_GUEST_PATHS | to_json }}
+  }
+}

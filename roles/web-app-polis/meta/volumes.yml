@@ -1,0 +1,28 @@
+---
+data:
+  type: volume
+  name: polis_database
+  mounts:
+    - service: database
+      target: /var/lib/postgresql/data
+database_start:
+  type: config
+  source: "{{ [lookup('container', 'web-app-polis', 'directories.config'), 'database.sh'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: database
+      target: /usr/local/share/polis/database.sh
+database_password:
+  type: config
+  source: "{{ [lookup('container', 'web-app-polis', 'directories.config'), 'password.sql'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: database
+      target: /usr/local/share/polis/password.sql
+worker_health:
+  type: config
+  source: "{{ [lookup('container', 'web-app-polis', 'directories.config'), 'worker_health.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: math
+      target: /usr/local/share/polis/worker_health.py

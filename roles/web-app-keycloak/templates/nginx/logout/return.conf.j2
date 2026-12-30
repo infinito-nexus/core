@@ -1,0 +1,12 @@
+{% for conductor in lookup('network_urls', KEYCLOAK_FRONTCHANNEL_LOGOUT_URL) if (conductor | urlsplit('hostname') | network_of) in lookup('logout_networks', 'web-svc-logout') %}
+location = {{ OIDC.CLIENT.LOGOUT_RETURN_URL | urlsplit('path') }}{{ conductor | urlsplit('hostname') | network_of }} {
+  return 302 {{ conductor }};
+}
+{% endfor %}
+{% if 'web-app-dashboard' in KEYCLOAK_DECLARED_CLIENT_APPS %}
+{% for dashboard in lookup('network_urls', lookup('tls', 'web-app-dashboard', 'url.base')) if (dashboard | urlsplit('hostname') | network_of) in lookup('logout_networks', 'web-app-dashboard') %}
+location = {{ OIDC.CLIENT.LOGOUT_RETURN_DASHBOARD_URL | urlsplit('path') }}{{ dashboard | urlsplit('hostname') | network_of }} {
+  return 302 {{ dashboard }}$is_args$args;
+}
+{% endfor %}
+{% endif %}

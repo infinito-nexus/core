@@ -238,6 +238,10 @@ msgctxt "rbac:web-app-stalwart:bot:description"
 msgid "Bot/service account with an API token (e.g. email send/receive)"
 msgstr "Bot- oder Dienstkonto mit einem API-Token (z. B. für E-Mail-Versand und -Empfang)"
 
+msgctxt "role:svc-net-matterbridge:description"
+msgid "Bridge that carries the messages of chosen channels between Matrix and Mattermost"
+msgstr ""
+
 # translated-by: claude
 msgctxt "menu_bar:applications_description"
 msgid "Browse, configure and launch all available applications"
@@ -417,6 +421,10 @@ msgstr "Kann die Einstellungen und den Zugriff anderer Benutzer auf jeder erfass
 msgctxt "rbac:web-app-discourse:moderator:description"
 msgid "Can moderate topics, posts and users without access to the site settings"
 msgstr "Kann Themen, Beiträge und Benutzer moderieren, ohne Zugriff auf die Seiteneinstellungen"
+
+msgctxt "rbac:web-app-etherpad:user:description"
+msgid "Can open the start page, create pads and write in every pad of this Etherpad"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-semaphore:operator:description"
@@ -1767,6 +1775,10 @@ msgctxt "rbac:web-app-flowise:mcp:description"
 msgid "May drive this application's MCP clients, which reach every admitted provider with the credentials the deployment issued rather than the caller's own"
 msgstr "Darf die MCP-Clients dieser Anwendung steuern, die jeden zugelassenen Anbieter mit den vom Deployment ausgestellten Zugangsdaten statt mit denen des Aufrufers erreichen"
 
+msgctxt "rbac:web-app-cryptpad:user:description"
+msgid "May open CryptPad, keep own encrypted documents and work on shared ones"
+msgstr ""
+
 # translated-by: claude
 msgctxt "rbac:web-app-hermes:agent-user:description"
 msgid "May start a personal Hermes agent from Open WebUI through svc-ai-agent-broker"
@@ -1925,6 +1937,10 @@ msgctxt "rbac:web-app-odoo:portal:description"
 msgid "Odoo portal user (customer portal only, no backend access)"
 msgstr "Odoo-Portalbenutzer (nur Kundenportal, kein Backend-Zugang)"
 
+msgctxt "role:web-app-cryptpad:description"
+msgid "Office suite for writing texts, tables and slides together, encrypted in the browser so that the server cannot read them"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:svc-opt-swapfile:description"
 msgid "On-target automation for creating and activating swap space via a cloned swapfile script"
@@ -2072,6 +2088,10 @@ msgstr "OpenJDK 11 Runtime und Development Kit für Java-Anwendungen auf Pacman-
 msgctxt "role:sys-svc-ssh:description"
 msgid "OpenSSH client package for secure remote shell access and key-based authentication"
 msgstr "OpenSSH-Clientpaket für sicheren Remote-Shell-Zugriff und schlüsselbasierte Authentifizierung"
+
+msgctxt "role:web-app-polis:description"
+msgid "Opinion collection platform where many people vote on short statements and see which groups agree on what"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "category:svc.opt:description"
@@ -2801,6 +2821,10 @@ msgctxt "role:svc-db-mariadb:description"
 msgid "Shared relational database server for applications needing central SQL storage, run in Docker"
 msgstr "Freigegebener relationaler Datenbankserver für Anwendungen, die einen zentralen SQL-Speicher benötigen, ausgeführt in Docker"
 
+msgctxt "role:web-app-etherpad:description"
+msgid "Shared text pages that several people write at the same time in the browser"
+msgstr ""
+
 # translated-by: claude
 msgctxt "rbac:web-app-shopware:editor:description"
 msgid "Shopware catalogue and content editor (products, categories, media and shopping experiences through the Editor ACL role)"
@@ -2871,6 +2895,10 @@ msgstr "Meldet sich bei Grafana mit der Rolle Viewer an, liest Logs, Metriken un
 msgctxt "rbac:web-app-opencloud:guest:description"
 msgid "Signs in to OpenCloud as a guest without a personal space, working only in the spaces and shares opened to them"
 msgstr "Meldet sich bei OpenCloud als Gast ohne persönlichen Bereich an und arbeitet nur in den für ihn geöffneten Bereichen und Freigaben"
+
+msgctxt "rbac:web-app-polis:user:description"
+msgid "Signs in to Polis through Keycloak, takes part in conversations with a verified account and follows the results; creates no conversation"
+msgstr ""
 
 # translated-by: claude
 msgctxt "rbac:web-app-pgadmin:user:description"
@@ -3198,6 +3226,10 @@ msgstr "Unified systemd notification service dispatching service-failure alerts 
 msgctxt "category:update:title"
 msgid "Updates & Package Management"
 msgstr "Updates & Paketmanagement"
+
+msgctxt "role:web-app-uptime-kuma:description"
+msgid "Uptime monitor that watches every deployed app and shows the result on one simple status page"
+msgstr ""
 
 msgctxt "logout:partial_hint"
 msgid "Use the links below to sign out of the rest yourself."

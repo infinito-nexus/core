@@ -1,0 +1,44 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "💾 Seed the whole database server of {{ application_id }} into the backup"
+  include_tasks: "{{ lookup('path_absolute', 'roles/svc-bkp-volume-2-local/tasks/03_seed-database-to-backup.yml') }}"
+  vars:
+    database_consumer_id: "{{ application_id }}"
+    database_type: "postgres"
+    database_instance: "{{ entity_name }}"
+    database_host: "127.0.0.1"
+    database_port: "{{ POLIS_DATABASE_PORT }}"
+    database_username: "{{ POLIS_DATABASE_USER }}"
+    database_password: "{{ POLIS_DATABASE_PASSWORD }}"
+    database_name: ""
+  when:
+    - IS_STACK_HOST | bool
+    - "'svc-bkp-volume-2-local' in group_names"
+
+- name: "📄 Stage the scripts of the database and the worker of {{ application_id }}"
+  stack_host_copy:
+    src: "{{ item }}"
+    dest: "{{ POLIS_CONFIG_DIR_HOST }}/"
+    mode: "0444"
+  loop:
+    - shell/database.sh
+    - sql/password.sql
+    - python/worker_health.py
+  notify:
+    - compose-pending
+    - compose-up
+
+- name: "🩹 Stage the Polis source patches into the build context of {{ application_id }}"
+  stack_host_copy:
+    src: "patch/{{ item }}"
+    dest: "{{ POLIS_PATCH_DIR_HOST }}/"
+    mode: "0644"
+  loop: "{{ POLIS_PATCH_FILES }}"
+  notify:
+    - compose-pending
+    - compose-build
+    - compose-up
+
+- name: "🚿 Flush handlers to build and start {{ application_id }}"
+  meta: flush_handlers

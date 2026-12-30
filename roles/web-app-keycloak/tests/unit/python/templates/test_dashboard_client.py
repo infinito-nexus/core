@@ -97,7 +97,10 @@ class TestDashboardClient(unittest.TestCase):
         self.assertEqual(self.client["redirectUris"], redirects)
         self.assertEqual(
             self.client["attributes"]["post.logout.redirect.uris"].split("##"),
-            redirects,
+            [
+                *redirects,
+                CONTEXT["OIDC"]["CLIENT"]["LOGOUT_RETURN_DASHBOARD_URL"] + "*",
+            ],
         )
 
     def test_it_reads_the_claims_the_dashboard_relies_on(self) -> None:

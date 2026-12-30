@@ -1,0 +1,111 @@
+---
+processing:
+  - purpose: monitoring
+    data:
+      - technical
+    basis: legitimate_interests
+    retention: years_1
+    recipients: []
+    evidence: roles/web-app-uptime-kuma/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: legitimate_interests
+    retention: account
+    recipients: []
+    evidence: roles/web-app-uptime-kuma/README.md
+  - purpose: notification
+    data:
+      - contact
+    basis: legitimate_interests
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-uptime-kuma/README.md
+storage:
+  - name: token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/mixins/socket.js
+  - name: token
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/mixins/socket.js
+  - name: remember
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/mixins/socket.js
+  - name: theme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/mixins/theme.js
+  - name: heartbeatBarTheme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/mixins/theme.js
+  - name: styleElapsedTime
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/mixins/theme.js
+  - name: locale
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/mixins/lang.js
+  - name: timezone
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/components/settings/General.vue
+  - name: monitorCollapsed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/components/MonitorList.vue
+  - name: toastSuccessTimeout
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/components/settings/Notifications.vue
+  - name: toastErrorTimeout
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/louislam/uptime-kuma/2.5.13/src/components/settings/Notifications.vue
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The gate of the single sign-on answers before the dashboard, and the dashboard has no footer for legal links; the platform bar carries the legal entries."

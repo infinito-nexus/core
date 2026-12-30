@@ -1,0 +1,6 @@
+---
+meshes: []
+local:
+  subnet: 192.168.105.128/28
+reachability:
+  single_mode: true # nocheck: network-reachability  the server has one main and one sandbox origin, and its policy, its websocket and its share links all name them, so an onion sibling would load the clearnet origin

@@ -1,0 +1,42 @@
+---
+- name: "🔍 Resolve the node and the container of Mattermost"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: mattermost
+    resolve_service_name: "{{ lookup('container_service', 'web-app-mattermost', 'mattermost') }}"
+    resolve_output_prefix: MATTERBRIDGE_MATTERMOST
+    resolve_compose_cid: "{{ lookup('container_address', 'web-app-mattermost', 'mattermost') }}"
+    resolve_converge_retries: 120
+    resolve_converge_delay: 5
+
+- name: "🔍 Resolve the network namespace of Mattermost"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
+  vars:
+    netns_output_prefix: MATTERBRIDGE_MATTERMOST
+
+- name: "🩺 Ask Mattermost whether the stored token works"
+  ansible.builtin.include_tasks: request.yml
+  vars:
+    matterbridge_request_path: users/me
+    matterbridge_request_status: [200, 401]
+    matterbridge_request_result: matterbridge_mattermost_session
+
+- name: "🔎 Look for the account of the bridge"
+  ansible.builtin.command:
+    argv: "{{ MATTERBRIDGE_MATTERMOST_MMCTL + ['user', 'search', MATTERBRIDGE_USER] }}"
+  register: matterbridge_mattermost_account
+  changed_when: false
+  failed_when: matterbridge_mattermost_account.rc != 0 and 'not found' not in matterbridge_mattermost_account.stderr
+  delegate_to: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+  run_once: true
+
+- name: "🛑 Refuse to take over the account of a person"
+  ansible.builtin.assert:
+    that:
+      - (matterbridge_mattermost_account.stdout | from_json).is_bot | default(false)
+    fail_msg: >-
+      The Mattermost account {{ MATTERBRIDGE_USER }} is not the bot of this role. Rename it in Mattermost, or give the
+      user matterbridge-bot another username in the inventory. If nobody knows the account, an interrupted deploy left
+      it: turn it into a bot with mmctl user convert {{ MATTERBRIDGE_USER }} --bot.
+    quiet: true
+  when: matterbridge_mattermost_account.rc == 0

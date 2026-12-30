@@ -42,14 +42,18 @@ test("the dashboard's Log out on this device stays on the Keycloak confirmation 
   assert.doesNotMatch(sandbox.window.location.href, /id_token_hint/);
 });
 
-test("on another network the item reaches the confirmation page through that network's conductor", () => {
-  const aligned = `${KEYCLOAK_LOGOUT_URL}?client_id=example.org&post_logout_redirect_uri=http%3A%2F%2Flogout.onion%2F`;
+test("on another network the item reaches the confirmation page with the return path of that network", () => {
+  const aligned = `${KEYCLOAK_LOGOUT_URL}?client_id=example.org&post_logout_redirect_uri=https%3A%2F%2Fauth.example.org%2Finfinito%2Flogout-return%2Ftor`;
   const item = element("A", { href: KEYCLOAK_LOGOUT_URL, target: "_top" }, "Log out on this device");
   const sandbox = patch([item], aligned);
 
   item.listeners[0].handler({ preventDefault() {} });
   const landed = new URL(sandbox.window.location.href);
   assert.equal(`${landed.origin}${landed.pathname}`, KEYCLOAK_LOGOUT_URL);
+  assert.equal(
+    landed.searchParams.get("post_logout_redirect_uri"),
+    "https://auth.example.org/infinito/logout-return/tor",
+  );
   assert.equal(landed.searchParams.has("id_token_hint"), false, "without a hint Keycloak asks for confirmation");
 });
 

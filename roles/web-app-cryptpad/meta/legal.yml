@@ -1,0 +1,245 @@
+---
+processing:
+  - purpose: collaboration
+    data:
+      - content
+      - communication
+      - usage
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-cryptpad/README.md
+  - purpose: account
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-cryptpad/README.md
+storage:
+  - name: ssotoken
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/ssoauth/main.js
+  - name: CP_sso_auth
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/ssoauth/main.js
+  - name: User_hash
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: User_name
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: Block_hash
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: Session_JWT
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: SSO_seed
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: loginToken
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: login_user
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/login/main.js
+  - name: FS_hash
+    kind: local_storage
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: filesData
+    kind: local_storage
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: CP_admin
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/cryptpad-common.js
+  - name: "CP_form*"
+    kind: local_storage
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/form/command-handler.js
+  - name: isPremiumUser
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: prefersDriveRedirect
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/common-constants.js
+  - name: CRYPTPAD_LANG
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/common-language.js
+  - name: "CRYPTPAD_STORE|*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/boot2.js
+  - name: lastVisit
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/cryptpad-common.js
+  - name: "cp_crowdfunding_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/sframe-common-outer.js
+  - name: "CRYPTPAD_CACHE|*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/sframe-common-outer.js
+  - name: CRYPTPAD_URLARGS
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/sframe-common-outer.js
+  - name: "LESS_CACHE*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/LessLoader.js
+  - name: cryptpad-version
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/cryptpad-common.js
+  - name: localStorage_test
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/boot2.js
+  - name: cryptpad_link
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-cryptpad/files/javascript/keep_link.js
+  - name: "newPad*"
+    kind: session_storage
+    purpose: collaboration
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/cryptpad-common.js
+  - name: migrateAnonDrive
+    kind: session_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/cryptpad-common.js
+  - name: CP_formExportSheet
+    kind: session_storage
+    purpose: collaboration
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/form/command-handler.js
+  - name: cp_cache
+    kind: indexed_db
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/cache-store.js
+  - name: localforage
+    kind: indexed_db
+    purpose: collaboration
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/www/common/outer/local-store.js
+  - name: test_db
+    kind: indexed_db
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://raw.githubusercontent.com/cryptpad/cryptpad/2026.10.2/src/common/cache-store.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: setting

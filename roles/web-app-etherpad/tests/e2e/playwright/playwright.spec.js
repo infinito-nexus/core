@@ -1,0 +1,12 @@
+require("./test-baseline");
+require("./test-oidc-login");
+require("./test-forged-identity");
+require("./test-rbac");
+require("./test-collaboration");
+require("./test-profile-lock");
+require("./test-guests");
+require("./test-local-administrator");
+require("./test-design");
+require("./test-guest-persona");
+require("./test-biber-persona");
+require("./test-administrator-persona");

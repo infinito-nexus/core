@@ -1,0 +1,18 @@
+---
+# Param: matterbridge_request_path   - path below /api/v4/ that is read as the bot
+# Param: matterbridge_request_status - accepted statuses
+# Param: matterbridge_request_result - name of the fact that receives the answer
+- name: "🌐 Read {{ matterbridge_request_path }} as the bot"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
+  vars:
+    netns_request_argv: "{{ MATTERBRIDGE_MATTERMOST_NETNS_PYTHON }}"
+    netns_request_host: "{{ MATTERBRIDGE_MATTERMOST_HOST_NODE }}"
+    netns_request_method: GET
+    netns_request_url: "{{ MATTERBRIDGE_MATTERMOST_LOCAL_URL }}/api/v4/{{ matterbridge_request_path }}"
+    netns_request_headers:
+      Authorization: "Bearer {{ MATTERBRIDGE_MATTERMOST_TOKEN }}"
+    netns_request_status: "{{ matterbridge_request_status }}"
+    netns_request_retries: 30
+    netns_request_delay: 5
+    netns_request_no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+    netns_request_result: "{{ matterbridge_request_result }}"

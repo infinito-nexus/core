@@ -1,0 +1,4 @@
+---
+canonical:
+  - polis.{{ DOMAIN_PRIMARY }}
+aliases: []

@@ -15,6 +15,11 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [148 - Faster and More Specific Test Selection with passledger](148-faster-and-more-specific-test-selection-with-passledger.md)
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
 - [167 - Games Page: web-app-romm](167-web-app-romm.md)
+- [177 - Polis Role for Opinion Mapping at Scale](177-web-app-polis.md)
+- [178 - CryptPad Role with Platform Sign-In and End-to-End Encrypted Documents](178-web-app-cryptpad.md)
+- [180 - Etherpad Role](180-web-app-etherpad.md)
+- [181 - Uptime Kuma as a Status Page for Every Deployed App](181-web-app-uptime-kuma.md)
+- [182 - svc-net-matterbridge: Channel Bridge between Matrix and Mattermost](182-svc-net-matterbridge.md)
 
 ## Archive
 

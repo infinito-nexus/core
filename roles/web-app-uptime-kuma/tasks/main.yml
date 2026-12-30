@@ -1,0 +1,7 @@
+---
+- name: "🚿 Flush compose handlers for {{ application_id }}"
+  ansible.builtin.meta: flush_handlers
+
+- name: "📡 Watch every deployed app with {{ application_id }}"
+  ansible.builtin.include_tasks: monitors.yml
+  when: IS_STACK_HOST | bool

@@ -1,0 +1,5 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "👤 Create the local CryptPad administrator and close registration"
+  ansible.builtin.include_tasks: utils/administrator.yml
