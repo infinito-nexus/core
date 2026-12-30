@@ -160,7 +160,7 @@ async function findAccountLogoutItem(accountMenu) {
 async function confirmLogoutIfNeeded(page) {
   const logoutConfirmCandidates = [
     page.getByRole("button", { name: /logout|sign out|continue/i }),
-    page.locator("button[type='submit'], input[type='submit'], #kc-logout, #kc-logout-confirm"),
+    page.locator("button[type='submit'], input[type='submit'], #kc-logout"),
   ];
 
   const logoutConfirmButton = await waitForFirstVisible(

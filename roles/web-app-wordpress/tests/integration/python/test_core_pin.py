@@ -118,6 +118,44 @@ class TestTheVolumeCoreFollowsTheImagePin(unittest.TestCase):
         )
 
 
+class TestTheUpdateLockInTheConfig(unittest.TestCase):
+    LOCK = "define( 'WP_AUTO_UPDATE_CORE', false );\n"
+    READS_THE_ENVIRONMENT = "if ($configExtra = getenv_docker('WORDPRESS_CONFIG_EXTRA', '')) {\n\teval($configExtra);\n}\n"
+    OTHER = "define( 'WP_DEFAULT_THEME', 'twentytwentyfive' );\n"
+
+    def _stripped(self, config: str) -> str:
+        path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "wp-config.php"
+        path.write_text(config, encoding="utf-8")
+        command = Templar(
+            loader=DataLoader(),
+            variables={
+                "WORDPRESS_CONTAINER_ADDRESS": "wordpress",
+                "WORDPRESS_DOCKER_CONF_PATH": str(path),
+            },
+        ).template(trust_as_template(_tasks("01_patch_config.yml")[0]["shell"]))
+        stub = 'container() { shift 4; "$@"; }\n'
+        subprocess.run(["sh", "-c", stub + command], check=True)
+        return _read(path)
+
+    def test_a_config_that_reads_the_environment_loses_the_written_lock(self):
+        self.assertEqual(
+            self._stripped(self.READS_THE_ENVIRONMENT + self.LOCK + self.OTHER),
+            self.READS_THE_ENVIRONMENT + self.OTHER,
+        )
+
+    def test_a_config_of_its_own_keeps_the_written_lock(self):
+        config = self.LOCK + self.OTHER
+        self.assertEqual(self._stripped(config), config)
+
+    def test_stale_multisite_barewords_go(self):
+        self.assertEqual(
+            self._stripped(
+                "define( 'DOMAIN_CURRENT_SITE', blog.test );\n" + self.OTHER
+            ),
+            self.OTHER,
+        )
+
+
 class TestTheCoreWait(unittest.TestCase):
     def setUp(self):
         self.task = _tasks("utils/core/wait.yml")[0]
