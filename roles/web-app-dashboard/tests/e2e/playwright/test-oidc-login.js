@@ -14,6 +14,7 @@ const oidcIssuerUrl = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUE
 const loginUsername = decodeDotenvQuotedValue(process.env.LOGIN_USERNAME);
 const loginPassword = decodeDotenvQuotedValue(process.env.LOGIN_PASSWORD);
 const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
+const torSuffix = requireDotenvValue(process.env.TOR_SUFFIX, "TOR_SUFFIX");
 const KEYCLOAK_LOGOUT_PATH = "/protocol/openid-connect/logout";
 const ONION_RETURN_PATH = "/infinito/logout-return/";
 const POLL_INTERVAL_MS = 250;
@@ -177,7 +178,7 @@ async function confirmLogoutIfNeeded(page) {
     if (returnUrl) {
       const redirectsToOnion = new URL(returnUrl).pathname.startsWith(ONION_RETURN_PATH);
       const hasReturned = (url) =>
-        redirectsToOnion ? url.hostname.endsWith(".onion") : url.href.startsWith(returnUrl);
+        redirectsToOnion ? url.hostname.endsWith(torSuffix) : url.href.startsWith(returnUrl);
       await page.waitForURL(hasReturned, {
         waitUntil: "commit",
         timeout: resolveTimeout(60_000),

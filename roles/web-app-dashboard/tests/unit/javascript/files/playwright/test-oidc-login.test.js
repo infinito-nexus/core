@@ -10,7 +10,8 @@ const LOGOUT = `https://auth.${DOMAIN}/realms/main/protocol/openid-connect/logou
 const SIGNED_OUT = `https://logout.${DOMAIN}`;
 const NAMED_RETURN = `?${new URLSearchParams({ client_id: "main", post_logout_redirect_uri: SIGNED_OUT })}`;
 
-const ONION_SIGNED_OUT = `http://logout.${"a".repeat(56)}.onion/`;
+const TOR_SUFFIX = ".onion";
+const ONION_SIGNED_OUT = `http://logout.${"a".repeat(56)}${TOR_SUFFIX}/`;
 const ONION_RETURN = `?${new URLSearchParams({ client_id: "main", post_logout_redirect_uri: `https://auth.${DOMAIN}/infinito/logout-return/tor` })}`;
 
 const { confirmLogoutIfNeeded } = loadInternals(
@@ -22,7 +23,7 @@ const { confirmLogoutIfNeeded } = loadInternals(
     "./personas": {
       decodeDotenvQuotedValue: (value) => value,
       normalizeBaseUrl: (value) => value,
-      requireDotenvValue: (value, name) => `https://${name.toLowerCase()}.${DOMAIN}`,
+      requireDotenvValue: (value, name) => (name === "TOR_SUFFIX" ? TOR_SUFFIX : `https://${name.toLowerCase()}.${DOMAIN}`),
     },
   },
   { setTimeout, URL },
