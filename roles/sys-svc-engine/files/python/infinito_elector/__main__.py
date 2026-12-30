@@ -24,9 +24,7 @@ if TYPE_CHECKING:
     from .roles import Role
 
 
-def build_donor(
-    args: argparse.Namespace, role: Role
-) -> Callable[[bytes, str], int] | None:
+def build_donor(args: argparse.Namespace, role: Role) -> Callable[[bytes], int] | None:
     """The ``POST /seed`` handler of a MariaDB instance that has a seed port, else ``None``."""
     if args.engine != "mariadb" or not args.seed_port:
         return None

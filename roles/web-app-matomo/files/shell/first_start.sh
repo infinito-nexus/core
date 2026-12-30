@@ -29,6 +29,21 @@ refuse_older_release() {
 	fi
 }
 
+copy_release_without_version() {
+	test ! -L "$2/core"
+	chmod --reference="$1" "$2"
+	mkdir -p "$2/core"
+	find "$1" -mindepth 1 -maxdepth 1 ! -name core -exec cp -a --remove-destination -t "$2" {} +
+	find "$1/core" -mindepth 1 -maxdepth 1 ! -name Version.php -exec cp -a --remove-destination -t "$2/core" {} +
+}
+
+publish_version_after_its_updates() {
+	cp -a --remove-destination "$1/core/Version.php" "$2/core/Version.php.new"
+	chown "${owner}" "$2/core/Version.php.new"
+	mv -fT "$2/core/Version.php.new" "$2/core/Version.php"
+	sync -f "$2"
+}
+
 if ! is_whole; then
 	if [ -L "${record}" ] || { [ -e "${record}" ] && [ ! -f "${record}" ]; }; then
 		rm -f "${record}"
@@ -40,9 +55,10 @@ if ! is_whole; then
 		echo "Copying the whole Matomo release into $(pwd)." >&2
 		echo copying >&9
 		sync "${record}"
-		cp -a --remove-destination "${release_dir}/." .
+		copy_release_without_version "${release_dir}" .
 		chown -R "${owner}" .
 		sync -f .
+		publish_version_after_its_updates "${release_dir}" .
 		echo complete >&9
 	fi
 	exec 9>&-

@@ -44,10 +44,10 @@ class TestWriterEndpoint(unittest.TestCase):
 
 class TestSeedEndpoint(unittest.TestCase):
     def test_post_seed_answers_the_donor_status(self) -> None:
-        bodies: list[tuple[bytes, str]] = []
+        bodies: list[bytes] = []
 
-        def seed(body: bytes, peer: str) -> int:
-            bodies.append((body, peer))
+        def seed(body: bytes) -> int:
+            bodies.append(body)
             return 202
 
         server = serve(lambda: False, "127.0.0.1", 0, seed)
@@ -59,12 +59,12 @@ class TestSeedEndpoint(unittest.TestCase):
         finally:
             server.shutdown()
             server.server_close()
-        self.assertEqual(bodies, [(b'{"host": "m3"}', "127.0.0.1")])
+        self.assertEqual(bodies, [b'{"host": "m3"}'])
 
     def _raw_post(self, length: str) -> bytes:
         calls: list[bytes] = []
         server = serve(
-            lambda: False, "127.0.0.1", 0, lambda body, _: calls.append(body) or 202
+            lambda: False, "127.0.0.1", 0, lambda body: calls.append(body) or 202
         )
         try:
             with socket.create_connection(

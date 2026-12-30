@@ -24,6 +24,7 @@ DRILL = (
 )
 GATE = PROJECT_ROOT / "scripts" / "tests" / "deploy" / "roundtrip.sh"
 MARKER = "==> swarm drill complete: app="
+AFTER_DEPLOY = 'if [ "${INFINITO_DEPLOY_MODE}" = "swarm" ]; then'
 APP = "svc-db-postgres"
 VARIANT_APP = "web-app-nextcloud"
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -222,13 +223,13 @@ def drill_tail(assert_rc: int, mode: str = SWARM) -> subprocess.CompletedProcess
     Returns:
         The run of the drill from the end of its deploy to its end.
     """
-    deploy = read_text(str(DRILL)).splitlines().index('"${matrix_cmd[@]}"') + 1
+    after_deploy = read_text(str(DRILL)).splitlines().index(AFTER_DEPLOY) + 1
     with tempfile.TemporaryDirectory() as tmp:
         for step in ("05_seed_content", "06_drain_worker", "08_kill_primary"):
             (Path(tmp) / f"{step}.sh").symlink_to(PASSING_STEP_STUB)
         (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
         return subprocess.run(
-            ["bash", str(DRILL_TAIL), str(DRILL), str(deploy + 1)],
+            ["bash", str(DRILL_TAIL), str(DRILL), str(after_deploy)],
             env={
                 "PATH": os.environ["PATH"],
                 "SCRIPT_DIR": tmp,

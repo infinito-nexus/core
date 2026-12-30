@@ -14,6 +14,7 @@ DONOR = "mgr-02"
 REQUEST = "python3 -m infinito_elector.mariadb_seed request"
 ATTACH = f"python3 -m infinito_elector.mariadb_seed attach {DONOR}"
 ELECTOR = "python3 -m infinito_elector"
+FINAL = "final server"
 
 FIXTURES = Path(__file__).with_name("fixtures")
 STUBS = {
@@ -22,7 +23,7 @@ STUBS = {
     "mbstream": FIXTURES / "mbstream_stub.sh",
     "mariadb-backup": FIXTURES / "logging_stub.sh",
     "docker-entrypoint.sh": FIXTURES / "docker_entrypoint/stub.sh",
-    "mariadb-admin": FIXTURES / "succeeding_stub.sh",
+    "mariadb-admin": FIXTURES / "mariadb/admin_stub.sh",
     "mariadb": FIXTURES / "mariadb/stub.sh",
     "chown": FIXTURES / "succeeding_stub.sh",
     "flock": FIXTURES / "succeeding_stub.sh",
@@ -53,6 +54,7 @@ class TestHaEntrypointSeeding(unittest.TestCase):
             "REAL_SLEEP": shutil.which("sleep"),
             "STUB_LOG": str(self.log),
             "STUB_DONOR": DONOR,
+            "STUB_DATADIR": str(self.datadir),
             "ELECTOR_HOST_ID": "mgr-01",
             "ELECTOR_MARIADB_LOCAL_USER": "mysql",
             "ELECTOR_MARIADB_SOCKET": str(root / "mysqld.sock"),
@@ -88,7 +90,7 @@ class TestHaEntrypointSeeding(unittest.TestCase):
         prepare = f"mariadb-backup --prepare --target-dir={self.datadir}"
         order = [
             self.index(calls, wanted)
-            for wanted in (request, receive, prepare, ATTACH, ELECTOR)
+            for wanted in (request, receive, prepare, FINAL, ATTACH, ELECTOR)
         ]
         self.assertEqual(order, sorted(order), calls)
         self.assertTrue((self.datadir / ".infinito-ha-ready").exists())
@@ -120,7 +122,7 @@ class TestHaEntrypointSeeding(unittest.TestCase):
         self.start("0")
         calls = self.calls()
         self.assertNotIn(REQUEST, calls)
-        self.assertIn(ELECTOR, calls)
+        self.assertLess(self.index(calls, FINAL), self.index(calls, ELECTOR))
 
 
 if __name__ == "__main__":

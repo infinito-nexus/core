@@ -411,7 +411,7 @@ class TestStart(BackupCase, unittest.TestCase):
         self.change(FILES, refused=1000, refusal="Unable to connect to the server")
         code, said = self.back_up()
         self.assertEqual(code, 1)
-        self.assertRegex(said, f"LATE {FILES}: .* stay stopped: kubectl")
+        self.assertRegex(said, f"LATE {FILES}: .* stays? stopped: kubectl")
         self.assertTrue((self.saved()[0] / FILES / "data/files/deep/marker").exists())
 
     def test_a_start_the_account_has_no_right_to_is_tried_once(self) -> None:
