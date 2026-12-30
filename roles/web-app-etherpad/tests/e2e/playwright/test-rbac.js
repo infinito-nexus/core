@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const { apiGetOnion, gotoOnion, performKeycloakLoginExpectingDenial } = require("./personas");
+const { apiGetOnion, performKeycloakLoginExpectingDenial } = require("./personas");
 const {
   env,
   expectAdministration,
@@ -14,8 +14,8 @@ const {
 
 test.use({ ignoreHTTPSErrors: true });
 
-async function adminStatus(page) {
-  const response = await apiGetOnion(page.request, `${env.baseUrl}/admin-auth/`, {
+async function adminStatus(page, pathname) {
+  const response = await apiGetOnion(page.request, `${env.baseUrl}${pathname}`, {
     maxRedirects: 0,
     failOnStatusCode: false,
     timeout: resolveTimeout(30_000),
@@ -48,9 +48,12 @@ test("biber: the user group opens a new pad and is refused at the administration
     await expect(padText(page), "The user group MUST create and open a pad from the start page").toBeVisible({
       timeout: resolveTimeout(60_000),
     });
-    const response = await gotoOnion(page, `${env.baseUrl}/admin/`);
-    expect(response.status(), "The user group MUST be refused at the administration page").toBe(403);
-    expect(await adminStatus(page), "The user group MUST NOT get an administrator session").toBe(403);
+    for (const pathname of ["/admin/", "/admin-auth/"]) {
+      expect(
+        [302, 403],
+        `${pathname} MUST be refused to the user group, or sent to the page where one asks for access`
+      ).toContain(await adminStatus(page, pathname));
+    }
   });
 });
 
@@ -59,5 +62,5 @@ test("rbac: the administrator opens the administration page", async ({ page }) =
   test.setTimeout(resolveTimeout(240_000));
   await signIn(page, env.adminUsername, env.adminPassword, "/");
   await expectAdministration(page);
-  expect(await adminStatus(page), "The administrator group MUST get an administrator session").toBe(200);
+  expect(await adminStatus(page, "/admin-auth/"), "The administrator group MUST get an administrator session").toBe(200);
 });

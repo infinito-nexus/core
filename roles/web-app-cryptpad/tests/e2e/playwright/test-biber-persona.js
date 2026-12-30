@@ -87,7 +87,7 @@ test("biber: an ended CryptPad session asks for the CryptPad password only and l
   });
 });
 
-test("biber: after a sign-out elsewhere the next person gets no drive, and the own document opens again for its writer", async ({
+test("biber: after a sign-out that skips the menu of CryptPad the next person gets no drive, and the own document opens again for its writer", async ({
   browser,
   page,
 }) => {

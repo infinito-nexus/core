@@ -1,12 +1,14 @@
 # covers: roles/svc-net-matterbridge/** utils/**
 from __future__ import annotations
 
+import json
 import unittest
 
 from ._refusal import first_refusal
 
 ADDRESS = "#board:example.org"
 BRIDGE = "@bridge:example.org"
+ROOM = "!board:example.org"
 
 
 def account_refusal(status: int, account: dict) -> str:
@@ -26,19 +28,24 @@ def account_refusal(status: int, account: dict) -> str:
     )
 
 
-def room_refusal(joined: int, encryption: int) -> str:
+def room_refusal(joined: int, encryption: int, rooms: tuple[str, ...] = ()) -> str:
     """Return why the deploy does not use the room, or an empty string.
 
     Args:
         joined: HTTP status of the attempt to join.
         encryption: HTTP status of the question for the encryption of the room.
+        rooms: the rooms the pairs before this one use.
     """
     return first_refusal(
         "utils/matrix/room.yml",
         {
             "MATTERBRIDGE_MATRIX_ID": BRIDGE,
             "matterbridge_room_address": ADDRESS,
-            "matterbridge_matrix_joined": {"status": joined},
+            "matterbridge_matrix_joined": {
+                "status": joined,
+                "content": json.dumps({"room_id": ROOM}),
+            },
+            "matterbridge_matrix_rooms": list(rooms),
             "matterbridge_matrix_encryption": {"status": encryption},
         },
     )
@@ -62,6 +69,11 @@ class TestMatrixRefusals(unittest.TestCase):
 
     def test_an_encrypted_room_is_refused(self) -> None:
         self.assertIn(f"{ADDRESS} is encrypted", room_refusal(200, 200))
+
+    def test_a_second_address_of_one_room_is_refused(self) -> None:
+        self.assertIn(
+            f"{ADDRESS} is another address", room_refusal(200, 404, (ROOM,))
+        )
 
     def test_an_open_room_is_used(self) -> None:
         self.assertEqual(room_refusal(200, 404), "")

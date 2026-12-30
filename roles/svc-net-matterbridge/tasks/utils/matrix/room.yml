@@ -37,6 +37,19 @@
       the pair out of services.matterbridge.channels.
     quiet: true
 
+- name: "🛑 Refuse a second address of one room"
+  ansible.builtin.assert:
+    that:
+      - (matterbridge_matrix_joined.content | from_json).room_id not in matterbridge_matrix_rooms
+    fail_msg: >-
+      {{ matterbridge_room_address }} is another address of a room that services.matterbridge.channels names already.
+      Two pairs with one room would join three channels. Take one of the pairs out.
+    quiet: true
+
+- name: "🧮 Remember {{ matterbridge_room }}"
+  ansible.builtin.set_fact:
+    matterbridge_matrix_rooms: "{{ matterbridge_matrix_rooms + [(matterbridge_matrix_joined.content | from_json).room_id] }}"
+
 - name: "🔎 Read whether {{ matterbridge_room }} is encrypted"
   ansible.builtin.include_tasks: request.yml
   vars:

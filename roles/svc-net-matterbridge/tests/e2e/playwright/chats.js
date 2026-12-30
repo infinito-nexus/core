@@ -66,7 +66,10 @@ async function openMattermost() {
   const team = decodeDotenvQuotedValue(process.env.MATTERMOST_TEAM);
   return {
     signature: `${session.me.username}: `,
-    close: session.close,
+    close: async () => {
+      await session.call("POST", "/api/v4/users/logout", {});
+      await session.close();
+    },
     open: async (name) => {
       const found = await session.call("GET", `/api/v4/teams/name/${team}/channels/name/${name}`);
       const { id } = await found.json();

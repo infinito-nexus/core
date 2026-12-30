@@ -5,6 +5,10 @@
     matterbridge_admin_tasks: account.yml
   when: not MATTERBRIDGE_MATRIX_SIGNED_IN | bool
 
+- name: "🧮 Start with no joined room"
+  ansible.builtin.set_fact:
+    matterbridge_matrix_rooms: []
+
 - name: "📁 Open every listed room to the bridge"
   ansible.builtin.include_tasks: utils/matrix/room.yml
   vars:
