@@ -1,0 +1,39 @@
+---
+- name: "🔍 Look for a running container of the previous deploy"
+  ansible.builtin.shell: >
+    container exec {{ WORDPRESS_CONTAINER_ADDRESS }}
+    test -f {{ (WORDPRESS_DOCKER_HTML_PATH ~ '/wp-includes/version.php') | quote }}
+  register: wordpress_previous_container
+  changed_when: false
+  failed_when: false
+
+- name: "⏸️ Hand an intact core without a running update to the new containers"
+  when: wordpress_previous_container.rc == 0
+  vars:
+    wordpress_updater_absent: "{{ wordpress_updater_hold.stderr is search('database connection|not installed') }}"
+  block:
+    - name: "🩹 Finish a core copy that an earlier deploy left behind"
+      include_tasks: sync.yml
+      vars:
+        wordpress_core_copied_when_image_is: ">"
+
+    - name: "⏸️ Wait for a running background update and lock the updater"
+      ansible.builtin.shell:
+        cmd: >-
+          container exec -i -u {{ WORDPRESS_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }}
+          wp eval-file - --skip-plugins --skip-themes --path={{ WORDPRESS_DOCKER_HTML_PATH | quote }}
+        stdin: "{{ lookup('file', 'php/hold_updater.php') }}"
+      register: wordpress_updater_hold
+      retries: 20
+      delay: 30
+      until: wordpress_updater_hold.rc == 0 or wordpress_updater_absent
+      changed_when: "'[CHANGED]' in wordpress_updater_hold.stdout"
+      ignore_errors: true
+
+    - name: "🩹 Restore the core that a killed background update left half copied"
+      include_tasks: sync.yml
+      vars:
+        wordpress_core_copied_when_image_is: ">="
+      when:
+        - wordpress_updater_hold.rc != 0
+        - not wordpress_updater_absent
