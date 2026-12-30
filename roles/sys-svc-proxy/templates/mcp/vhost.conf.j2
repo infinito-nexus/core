@@ -11,6 +11,7 @@
 {% set mcp_zone = 'mcp_' ~ (application_id | replace('-', '_')) %}
 {% set sso_proxy_enabled = lookup('sso', application_id, 'is_proxy_gated') %}
 {% set location = mcp_served %}
+{% set crawlers_open = true %}
 {% set webserver_client_max_body_size = mcp_limits.request_bytes %}
 {% set webserver_proxy_send_timeout = mcp_limits.timeout_seconds ~ 's' %}
 {% set webserver_proxy_read_timeout = mcp_limits.stream_seconds ~ 's' %}

@@ -1,0 +1,12 @@
+---
+- include_tasks: 00_core.yml
+  when: run_once_sys_front_crawlers is not defined
+
+- name: "🕷️ Deploy the crawler rules of '{{ application_id }}'"
+  stack_host_contents:
+    files:
+      - path: "{{ [lookup('nginx', 'directories.configuration.crawlers.rules'), application_id ~ '.json'] | path_join }}"
+        content: "{{ lookup('crawlers', application_id) | to_json }}"
+    mode: "0644"
+    diff_paths: []
+  notify: reload-openresty

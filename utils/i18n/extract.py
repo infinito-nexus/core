@@ -32,6 +32,7 @@ ACCESS_REQUEST_FILE = (
     Path("roles") / "web-svc-access-request" / "files" / "access_request_i18n.yml"
 )
 MENU_BAR_FILE = Path("roles") / "web-svc-menu" / "files" / "menu_i18n.yml"
+CRAWLERS_FILE = Path("roles") / "sys-front-crawlers" / "files" / "crawlers_i18n.yml"
 DOCS_TOOLING = Path("roles") / "web-app-docs" / "files" / "python"
 CATEGORY_FIELDS = ("title", "description")
 CONTEXT_FILES = {
@@ -42,6 +43,7 @@ CONTEXT_FILES = {
     "profile_lock": PROFILE_LOCK_FILE,
     "access_request": ACCESS_REQUEST_FILE,
     "menu_bar": MENU_BAR_FILE,
+    "crawlers": CRAWLERS_FILE,
 }
 ROLE_CONTEXT_FILES = {"role": ROLE_FILE_META_MAIN, "rbac": ROLE_FILE_META_RBAC}
 _NON_WORD = re.compile(r"\W+")
@@ -140,6 +142,17 @@ def menu_bar_context(key: str) -> str:
         The ``msgctxt`` of the menu label ``key``.
     """
     return f"menu_bar:{key}"
+
+
+def crawlers_context(key: str) -> str:
+    """
+    Args:
+        key: key in ``crawlers_i18n.yml``.
+
+    Returns:
+        The ``msgctxt`` of a text for visitors without a sign-in.
+    """
+    return f"crawlers:{key}"
 
 
 def rbac_context(application_id: str, role: str) -> str:
@@ -262,6 +275,13 @@ def menu_bar_messages(root: Path) -> list[tuple[str, str]]:
     ]
 
 
+def crawlers_messages(root: Path) -> list[tuple[str, str]]:
+    return [
+        (crawlers_context(key), _text(text))
+        for key, text in _load(root / CRAWLERS_FILE).items()
+    ]
+
+
 def rbac_messages(root: Path) -> list[tuple[str, str]]:
     messages = []
     roles = root / "roles"
@@ -294,6 +314,7 @@ def core_messages(root: Path) -> list[tuple[str, str]]:
         *profile_lock_messages(root),
         *access_request_messages(root),
         *menu_bar_messages(root),
+        *crawlers_messages(root),
         *rbac_messages(root),
     ]
 

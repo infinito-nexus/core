@@ -1,0 +1,7 @@
+---
+busy_heading: "Too many visitors right now"
+busy_notice: "Visitors without a sign-in share this site, and at the moment there are too many of them. Please try again in a few seconds."
+busy_signed_in: "People who are signed in do not have to wait."
+check_notice: "This short check keeps crawlers away. It runs by itself and needs JavaScript."
+check_signed_in: "Without JavaScript you can sign in instead. People who are signed in do not see this check."
+sign_in: "Sign in"

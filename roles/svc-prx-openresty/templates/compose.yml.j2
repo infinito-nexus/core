@@ -30,5 +30,29 @@
     command: ["openresty", "-g", "daemon off;"]
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
 
+  {% if ANUBIS_ENABLED | bool %}
+  {% set service_name = 'anubis' %}
+  {{ service_name }}:
+    {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
+    {{ lookup('container_image', application_id, service_name) }}
+    {{ lookup('compose_only', 'pull_policy', 'never') }}
+    build:
+      context: {{ ANUBIS_BUILD_DIR }}
+      dockerfile: Dockerfile
+      args:
+        {% for build_arg, build_value in ANUBIS_BUILD_ARGS | dictsort %}
+        {{ build_arg }}: "{{ build_value }}"
+        {% endfor %}
+    {{ lookup('compose_only', 'container_name', ANUBIS_CONTAINER) }}
+    {{ lookup('compose_only', 'network_mode', 'none') }}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    {{ lookup('container_volumes', service_name) | indent(4) }}
+    {{ lookup('container_healthcheck', service_name) | indent(4) }}
+  {% endif %}
+
 {{ lookup('compose_volumes') }}
 {{ lookup('compose_networks') }}

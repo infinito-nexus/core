@@ -1,0 +1,12 @@
+{% include 'roles/sys-svc-container/templates/env.j2' %}
+
+BIND_NETWORK=unix
+BIND={{ ANUBIS_SOCKET }}
+SOCKET_MODE=0666
+METRICS_BIND_NETWORK=unix
+METRICS_BIND={{ [ANUBIS_SOCKET | dirname, 'metrics.sock'] | path_join }}
+POLICY_FNAME={{ ANUBIS_POLICY_FILE }}
+REDIRECT_DOMAINS={{ lookup('crawlers').check_domains | join(',') }}
+COOKIE_PARTITIONED=false
+COOKIE_SAME_SITE=Lax
+SLOG_LEVEL=WARN

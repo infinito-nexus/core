@@ -19,6 +19,7 @@ SERVER_HOOK = "roles/sys-front-inj-all/templates/server.conf.j2"
 NAMELESS_SEGMENT = "roles/sys-svc-proxy/templates/paths/nameless_segment.conf.j2"
 STUBBED_INCLUDES = {
     "roles/sys-svc-app-control/templates/nginx/paused.conf.j2": "",
+    "roles/sys-front-crawlers/templates/nginx/server.conf.j2": "",
     "roles/web-svc-logout/templates/logout-proxy.conf.j2": "",
     "roles/web-svc-logout/templates/backchannel-seal.conf.j2": "",
 }

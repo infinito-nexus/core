@@ -1,0 +1,2 @@
+lua_package_path "{{ lookup('nginx', 'directories.configuration.lua') }}?.lua;;";
+lua_shared_dict crawlers {{ lookup('config', 'sys-front-crawlers', 'services.crawlers.memory.size') }};

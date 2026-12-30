@@ -788,6 +788,10 @@ msgctxt "logout:stalled"
 msgid "Could not confirm every sign-out."
 msgstr "Es konnte nicht jede Abmeldung bestätigt werden."
 
+msgctxt "role:sys-front-crawlers:description"
+msgid "Crawler protection at the front proxy: one common limit for visitors without a sign-in and a check page"
+msgstr ""
+
 # translated-by: claude
 msgctxt "rbac:web-app-fusiondirectory:user-manager:description"
 msgid "Creates, edits, moves and deletes user accounts and their POSIX settings (FusionDirectory user-manager ACL role)"
@@ -2112,6 +2116,10 @@ msgctxt "rbac:web-app-peertube:moderator:description"
 msgid "PeerTube moderator (manages abuse reports, blocklists, comments and video blacklisting, but not the instance configuration)"
 msgstr "PeerTube-Moderator (verwaltet Missbrauchsmeldungen, Sperrlisten, Kommentare und das Sperren von Videos, aber nicht die Instanzkonfiguration)"
 
+msgctxt "crawlers:busy_signed_in"
+msgid "People who are signed in do not have to wait."
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:svc-ai-agent-broker:description"
 msgid "Per-user Hermes and OpenClaw agents started on demand behind an OpenAI-compatible endpoint"
@@ -2816,6 +2824,10 @@ msgctxt "access_request:signin_action"
 msgid "Sign in"
 msgstr "Anmelden"
 
+msgctxt "crawlers:sign_in"
+msgid "Sign in"
+msgstr ""
+
 # translated-by: claude
 msgctxt "access_request:signin_title"
 msgid "Sign in again"
@@ -3120,6 +3132,10 @@ msgctxt "paused:heading"
 msgid "This service is taking a break"
 msgstr "Dieser Dienst macht gerade eine Pause"
 
+msgctxt "crawlers:check_notice"
+msgid "This short check keeps crawlers away. It runs by itself and needs JavaScript."
+msgstr ""
+
 msgctxt "logout:pace"
 msgid "This usually takes a few seconds."
 msgstr "Das dauert meist nur wenige Sekunden."
@@ -3128,6 +3144,10 @@ msgstr "Das dauert meist nur wenige Sekunden."
 msgctxt "role:svc-opt-ssd-hdd:description"
 msgid "Tiering role placing Docker volumes on SSD or HDD by workload type, with symlinks keeping paths consistent"
 msgstr "Tiering-Rolle Platzieren von Docker-Volumes auf SSD oder HDD nach Workload-Typ, wobei Symlinks Pfade konsistent halten"
+
+msgctxt "crawlers:busy_heading"
+msgid "Too many visitors right now"
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dev-python:description"
@@ -3252,6 +3272,10 @@ msgctxt "menu_bar:follow_friendica"
 msgid "Visit the Friendica profile"
 msgstr "Das Friendica-Profil besuchen"
 
+msgctxt "crawlers:busy_notice"
+msgid "Visitors without a sign-in share this site, and at the moment there are too many of them. Please try again in a few seconds."
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:dsk-code:description"
 msgid "Visual Studio Code workstation editor in a selectable flavor, carrying the extensions of the agents the host deploys"
@@ -3301,6 +3325,10 @@ msgstr "Webserveroptimierung"
 msgctxt "menu:Knowledge & Content:description"
 msgid "Websites, documentation and learning."
 msgstr "Websites, Dokumentation und Lernen."
+
+msgctxt "crawlers:check_signed_in"
+msgid "Without JavaScript you can sign in instead. People who are signed in do not see this check."
+msgstr ""
 
 # translated-by: libretranslate
 msgctxt "role:dsk-docker:description"

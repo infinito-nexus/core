@@ -114,6 +114,9 @@
           2fa:
             # nocheck: login-methods  Reason: test-2fa-enrollment.js proves here that an account without a second factor reaches no repository until it enrolls one; no MCP consumer deploys in this round, so no MCP account loses its repositories
             enforced: true
+      crawlers:
+        check:
+          enabled: true
     docs:
       enabled: true
       shared: true

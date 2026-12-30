@@ -39,6 +39,39 @@ openresty:
   pids_limit: 256
   worker_connections: 4096
 
+# nocheck: dynamic-flag, variants-coverage  the service follows the check switch of the applications the proxy serves; no variant of this role carries one
+anubis:
+  image: ghcr.io/techarohq/anubis
+  version: v1.29.1
+  custom: anubis
+  name: anubis
+  lifecycle: alpha
+  stack_host: true
+  update_order: stop-first
+  bond: 1
+  enabled: "{{ lookup('crawlers').check }}"
+  shared: true
+  healthcheck:
+    test: ["CMD", "anubis", "--healthcheck"]
+  min_storage: 40MB
+  backup:
+    disabled: true
+  cpus: 0.5
+  mem_reservation: 64m
+  mem_limit: 256m
+  pids_limit: 128
+  check:
+    socket: /run/anubis/anubis.sock
+    page: /.within.website/
+    question: /.within.website/x/cmd/anubis/api/check
+    cookie: techaro.lol-anubis
+    timeout: 2000 # Milliseconds the proxy waits for the verdict
+    assets: ["^/\\.within\\.website/x/(xess|cmd/anubis/static)/"]
+    agent_length: 512 # Characters of the browser name the service gets to see and to keep
+    limit:
+      rate: 20 # Checks per second of all visitors of an application together
+      burst: 100
+
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5

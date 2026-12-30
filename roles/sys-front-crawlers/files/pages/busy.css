@@ -1,0 +1,10 @@
+:root{color-scheme:light dark;--bg:#f6f1e7;--fg:#2b2118;--muted:#6b5a4a;--card:#fffdf8;--line:#e3d6c3;--accent:#8a4b0c;--on-accent:#fffdf8}
+@media (prefers-color-scheme:dark){:root{--bg:#1d1813;--fg:#f3ebe0;--muted:#c2b19c;--card:#2a221b;--line:#3d3228;--accent:#e8a33d;--on-accent:#1d1813}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:1.5rem;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{width:100%;max-width:36rem;padding:2rem;border:1px solid var(--line);border-radius:1.25rem;background:var(--card);text-align:center}
+h1{margin:0 0 .75rem;font-size:1.6rem;overflow-wrap:anywhere}
+p{margin:0 0 1rem;color:var(--muted)}
+p:last-child{margin:1.5rem 0 0}
+a{display:inline-block;padding:.75rem 1.5rem;border-radius:.75rem;background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none}
+a:focus-visible{outline:3px solid var(--fg);outline-offset:3px}

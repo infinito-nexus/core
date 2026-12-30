@@ -1,0 +1,22 @@
+---
+# nocheck: required-by-coverage  svc-stack includes the role per vhost of an application that declares services.<entity>.crawlers, so no category requires it on its own
+crawlers:
+  lifecycle: alpha
+  addresses:
+    visitor: /.infinito/crawlers/visitor
+    busy: /.infinito/crawlers/busy
+  memory:
+    size: 10m
+    signed: 60 # Seconds the proxy trusts the app's answer that a credential is signed in
+    known: 3600 # Seconds a credential the app once accepted is asked about without waiting
+    visitor: 5 # Seconds the proxy trusts the app's answer that a credential is not signed in
+    asking: 5 # Seconds one request asks again while the others keep the last answer
+  share_percent: 25 # Percent of every limit and budget that one network address may use up
+  questions:
+    timeout: 2s
+    cookie:
+      rate: 50 # Questions per second about cookies the proxy does not know yet
+      burst: 100
+    authorization:
+      rate: 20 # Questions per second about unknown passwords and tokens, each a slow sum for the app
+      burst: 50

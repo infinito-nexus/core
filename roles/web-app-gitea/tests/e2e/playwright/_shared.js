@@ -20,6 +20,7 @@ const { resolveTimeout } = require("./timeouts");
 // so normalize these values before building URLs or typing credentials.
 const gitEaBaseUrl = decodeDotenvQuotedValue(process.env.GITEA_BASE_URL);
 const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN);
+const checkPage = decodeDotenvQuotedValue(process.env.GITEA_CHECK_PAGE);
 
 const loginMethods = {
   ldap: process.env.LOGIN_METHOD_LDAP_ENABLED === "true",
@@ -68,6 +69,7 @@ function beforeEach() {
 }
 
 module.exports = {
+  checkPage,
   env: { gitEaBaseUrl },
   healthzReadyUrl,
   loginMethods,
