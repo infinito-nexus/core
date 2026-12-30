@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { generatedTopic } = require("./legal-check");
 const { gotoOnion, readEnv } = require("./personas");
+const { isServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
 exports.register = function (shared) {
@@ -9,14 +10,21 @@ exports.register = function (shared) {
     await page.locator(".skinHeader .mainDrawerButton").click({ timeout: resolveTimeout(30_000) });
   }
 
+  async function signOutInTheApp(page) {
+    await openDrawer(page);
+    await page.locator(".mainDrawer .btnLogout").click({ timeout: resolveTimeout(30_000) });
+  }
+
+  async function signOutCentrallyAndReturn(page) {
+    await shared.signInAsLocalAdministrator(page, "legal");
+    await shared.logout(page, "legal");
+  }
+
   const PLACES = {
     "the drawer of the signed-in app": { place: ".mainDrawer", open: openDrawer },
     "the sign-in page after a sign-out": {
       place: "#loginPage",
-      open: async (page) => {
-        await openDrawer(page);
-        await page.locator(".mainDrawer .btnLogout").click({ timeout: resolveTimeout(30_000) });
-      },
+      open: isServiceEnabled("logout") ? signOutCentrallyAndReturn : signOutInTheApp,
     },
   };
 
