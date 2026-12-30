@@ -50,6 +50,8 @@ def _lookup(kind: str, *args: object, **_kwargs: object) -> object:
         return "proxy_pass http://jenkins;"
     if kind == "config" and args[1] in CONFIG:
         return CONFIG[args[1]]
+    if kind == "crawlers":
+        return {"active": False}
     raise AssertionError(f"unexpected lookup({kind!r}, {args!r})")
 
 

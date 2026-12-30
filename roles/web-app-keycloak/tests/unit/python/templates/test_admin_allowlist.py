@@ -85,6 +85,8 @@ def stub_lookup(networks, deployment_mode: str = "compose"):
                 deployment_mode,
                 tail=kwargs["tail"],
             )
+        if kind == "crawlers":
+            return {"active": False}
         raise AssertionError(f"unexpected lookup({kind!r}, ...)")
 
     return lookup

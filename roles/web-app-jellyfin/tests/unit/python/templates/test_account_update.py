@@ -78,6 +78,8 @@ def _lookup(kind: str, *args: object, **kwargs: object) -> object:
         return f"proxy_pass http://up{'$request_uri' if tail == 'request' else tail};"
     if kind == "config":
         return args[2]
+    if kind == "crawlers":
+        return {"active": False}
     raise AssertionError(f"unexpected lookup({kind!r}, ...)")
 
 
