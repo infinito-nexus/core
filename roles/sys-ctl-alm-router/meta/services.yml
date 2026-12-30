@@ -1,0 +1,41 @@
+---
+# nocheck: required-by-coverage — sys-ctl-alm-compose includes the role while its switch is on
+router:
+  lifecycle: alpha
+  answer_seconds: 35
+  telegram:
+    url: https://api.telegram.org
+  levels:
+    critical:
+      units:
+        - "svc-bkp-*"
+        - "hlth-disc-space.*"
+        - "mtn-cert-*"
+      ways:
+        - mail
+    warning:
+      units:
+        - "cln-*"
+        - "hlth-csp.*"
+      ways:
+        - mail
+    info:
+      units:
+        - "[[]Info[]] *"
+      ways:
+        - mail
+    error:
+      ways:
+        - mail
+nodered:
+  bond: 0.5
+  enabled: "{{ 'web-app-nodered' in group_names }}"
+  shared: "{{ 'web-app-nodered' in group_names }}"
+  syncs:
+    alarms:
+      enabled: false
+      partner: web-app-nodered
+      interval_seconds: 300
+      stale_seconds: 1800
+      dry_run: false
+      keep_days: 7

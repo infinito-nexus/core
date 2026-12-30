@@ -1,12 +1,17 @@
 ---
-- name: "🎬 Stage the cron and bridge scripts for {{ application_id }}"
+- name: "🎬 Stage the cron script for {{ application_id }}"
   stack_host_copy:
-    src: "python/"
-    dest: "{{ lookup('container', application_id, 'directories.instance') }}/"
+    src: "python/cron.py"
+    dest: "{{ [lookup('container', application_id, 'directories.instance'), 'cron.py'] | path_join }}"
     mode: "0644"
-    directory_mode: "0755"
   notify:
     - compose-build
     - compose-up
+
+- name: "🔗 Connect atmo with the engine for syncs"
+  include_tasks: 01_syncs.yml
+  when:
+    - IS_STACK_HOST | bool
+    - lookup('config', application_id, 'services.nodered.enabled') | bool
 
 - include_tasks: utils/once/flag.yml

@@ -58,3 +58,7 @@
 - name: "🧩 Provision the OpenProject addons"
   include_tasks: 05_addons.yml
   when: OPENPROJECT_ADDONS_ENABLED | length > 0
+
+- name: "🔗 Connect OpenProject with other applications"
+  include_tasks: 07_syncs.yml
+  when: lookup('config', application_id, 'services.nodered.enabled') | bool

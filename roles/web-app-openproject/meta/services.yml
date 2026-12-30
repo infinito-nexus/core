@@ -197,6 +197,9 @@ openproject:
           - http://localhost:8737/api/connect/openproject/callback
   run_after:
     - web-app-keycloak
+    - web-app-nodered
+    - web-app-taiga
+    - web-app-zammad
   lifecycle: beta
   min_storage: 10GB
   cpus: "1.0"
@@ -213,6 +216,190 @@ nextcloud:
   bond: 0.5
   enabled: "{{ 'web-app-nextcloud' in group_names }}"
   shared: "{{ 'web-app-nextcloud' in group_names }}"
+taiga:
+  bond: 0.5
+  enabled: "{{ 'web-app-taiga' in group_names }}"
+  shared: "{{ 'web-app-taiga' in group_names }}"
+zammad:
+  bond: 0.5
+  enabled: "{{ 'web-app-zammad' in group_names }}"
+  shared: "{{ 'web-app-zammad' in group_names }}"
+nodered:
+  bond: 0.5
+  enabled: "{{ 'web-app-nodered' in group_names }}"
+  shared: "{{ 'web-app-nodered' in group_names }}"
+  syncs:
+    openproject-taiga:
+      enabled: false
+      partner: web-app-taiga
+      interval_seconds: 300
+      stale_seconds: 3600
+      dry_run: false
+      projects: []
+      file_megabytes: 50
+      recheck_seconds: 3600
+      types:
+        epic: Epic
+        story: User story
+        task: Task
+        issue: Bug
+      statuses:
+        epic:
+          - { openproject: New, taiga: New }
+          - { openproject: Specified, taiga: Ready }
+          - { openproject: In progress, taiga: In progress }
+          - { openproject: In testing, taiga: Ready for test }
+          - { openproject: Closed, taiga: Done }
+          - { openproject: In specification, taiga: New }
+          - { openproject: Developed, taiga: Ready for test }
+          - { openproject: Tested, taiga: Ready for test }
+          - { openproject: Test failed, taiga: In progress }
+          - { openproject: On hold, taiga: Ready }
+          - { openproject: Rejected, taiga: Done }
+        task:
+          - { openproject: New, taiga: New }
+          - { openproject: In progress, taiga: In progress }
+          - { openproject: In progress, taiga: Ready for test }
+          - { openproject: On hold, taiga: Needs Info }
+          - { openproject: Closed, taiga: Closed }
+          - { openproject: Rejected, taiga: Closed }
+        issue:
+          - { openproject: New, taiga: New }
+          - { openproject: In progress, taiga: In progress }
+          - { openproject: In testing, taiga: Ready for test }
+          - { openproject: Closed, taiga: Closed }
+          - { openproject: Rejected, taiga: Rejected }
+          - { openproject: On hold, taiga: Postponed }
+          - { openproject: On hold, taiga: Needs Info }
+          - { openproject: Confirmed, taiga: New }
+          - { openproject: Developed, taiga: Ready for test }
+          - { openproject: Tested, taiga: Ready for test }
+          - { openproject: Test failed, taiga: In progress }
+        story:
+          - { openproject: New, taiga: New }
+          - { openproject: Specified, taiga: Ready }
+          - { openproject: In progress, taiga: In progress }
+          - { openproject: In testing, taiga: Ready for test }
+          - { openproject: Closed, taiga: Done }
+          - { openproject: Closed, taiga: Archived }
+          - { openproject: In specification, taiga: New }
+          - { openproject: Confirmed, taiga: Ready }
+          - { openproject: To be scheduled, taiga: New }
+          - { openproject: Scheduled, taiga: Ready }
+          - { openproject: Developed, taiga: Ready for test }
+          - { openproject: Tested, taiga: Ready for test }
+          - { openproject: Test failed, taiga: In progress }
+          - { openproject: On hold, taiga: Ready }
+          - { openproject: Rejected, taiga: Archived }
+      role:
+        name: Sync with Taiga
+        permissions:
+          - view_project
+          - view_members
+          - view_work_packages
+          - add_work_packages
+          - edit_work_packages
+          - change_work_package_status
+          - add_work_package_comments
+          - edit_own_work_package_comments
+          - add_work_package_attachments
+          - manage_subtasks
+          - manage_versions
+          - assign_versions
+      events:
+        - work_package:created
+        - work_package:updated
+        - work_package_comment:comment
+        - attachment:created
+      partner_role:
+        slug: sync-with-openproject
+        name: Sync with OpenProject
+        permissions:
+          - view_project
+          - view_milestones
+          - add_milestone
+          - modify_milestone
+          - view_epics
+          - add_epic
+          - modify_epic
+          - comment_epic
+          - view_us
+          - add_us
+          - modify_us
+          - comment_us
+          - view_tasks
+          - add_task
+          - modify_task
+          - comment_task
+          - view_issues
+          - add_issue
+          - modify_issue
+          - comment_issue
+    zammad-openproject:
+      enabled: false
+      partner: web-app-zammad
+      interval_seconds: 300
+      stale_seconds: 3600
+      dry_run: true
+      rules: []
+      type: Task
+      priorities:
+        - { zammad: 1 low, openproject: Low }
+        - { zammad: 2 normal, openproject: Normal }
+        - { zammad: 3 high, openproject: High }
+      role:
+        name: Sync with Zammad
+        permissions:
+          - view_project
+          - view_work_packages
+          - add_work_packages
+      partner_role:
+        name: Sync with OpenProject
+        permissions:
+          - ticket.agent
+      partner_access:
+        - read
+        - change
+    keycloak-openproject:
+      enabled: false
+      partner: web-app-keycloak
+      interval_seconds: 300
+      stale_seconds: 3600
+      dry_run: true
+      project:
+        identifier: coming-and-going
+        name: Coming and going
+      group: ""
+      type: Task
+      limit_per_day: 20
+      ignore: []
+      lists:
+        start:
+          title: Start of {account}
+          tasks:
+            - Agree on the first day of {account}
+            - Prepare the workplace and the devices of {account}
+            - Put {account} into the groups of the applications they need
+            - Name a person {account} can ask
+            - Talk with {account} after the first week
+        end:
+          title: Hand-over of {account}
+          tasks:
+            - Name who takes over the open work of {account}
+            - Pass on the files and the mailbox of {account}
+            - Take back the keys and the devices of {account}
+            - Move what {account} owns in the applications to somebody else
+            - Decide when the account {account} is deleted
+      role:
+        name: Sync with Keycloak
+        permissions:
+          - view_project
+          - view_members
+          - view_work_packages
+          - add_work_packages
+          - manage_subtasks
+      partner_role:
+        - view-users
 
 # nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
 container_backup: # nocheck: bond-baseline backup host joins outside the variant topology

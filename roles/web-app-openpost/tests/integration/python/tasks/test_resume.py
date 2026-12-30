@@ -178,49 +178,42 @@ class TestRegisteredApps(PlayFixture, unittest.TestCase):
 @unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
 class TestStagedBuild(PlayFixture, unittest.TestCase):
     def test_a_failed_build_leaves_the_mark_that_repeats_it(self) -> None:
-        for name, prefix in (
-            ("crossposter", "OPENPOST_CROSSPOSTER"),
-            ("provider", "OPENPOST_PROVIDER"),
-        ):
-            with self.subTest(image=name):
-                context = self.root / name / "context"
-                context.mkdir(parents=True)
-                pending = self.root / name / "pending"
-                stage = [
-                    task
-                    for task in load_yaml_any(
-                        str(ROLE_DIR / "tasks" / name / "render.yml")
-                    )
-                    if "notify" in task
-                ]
-                failed = self.play(
-                    stage,
-                    {
-                        "role_path": str(ROLE_DIR),
-                        f"{prefix}_BUILD_CONTEXT": str(context),
+        context = self.root / "context"
+        context.mkdir()
+        pending = self.root / "pending"
+        stage = [
+            task
+            for task in load_yaml_any(str(ROLE_DIR / "tasks/provider/render.yml"))
+            if "notify" in task
+        ]
+        failed = self.play(
+            stage,
+            {
+                "role_path": str(ROLE_DIR),
+                "OPENPOST_PROVIDER_BUILD_CONTEXT": str(context),
+            },
+            [
+                {
+                    "name": "Mark the build as pending",
+                    "listen": "compose-pending",
+                    "ansible.builtin.copy": {
+                        "content": "",
+                        "dest": str(pending),
+                        "mode": "0644",
                     },
-                    [
-                        {
-                            "name": "Mark the build as pending",
-                            "listen": "compose-pending",
-                            "ansible.builtin.copy": {
-                                "content": "",
-                                "dest": str(pending),
-                                "mode": "0644",
-                            },
-                        },
-                        {
-                            "name": "Stand in for a build that fails",
-                            "listen": "compose-build",
-                            "ansible.builtin.assert": {"that": False},
-                        },
-                        {
-                            "name": "Stand in for the start",
-                            "listen": "compose-up",
-                            "ansible.builtin.assert": {"that": True},
-                        },
-                    ],
-                )
-                self.assertNotEqual(failed, 0)
-                self.assertTrue((context / "Dockerfile").is_file())
-                self.assertTrue(pending.is_file())
+                },
+                {
+                    "name": "Stand in for a build that fails",
+                    "listen": "compose-build",
+                    "ansible.builtin.assert": {"that": False},
+                },
+                {
+                    "name": "Stand in for the start",
+                    "listen": "compose-up",
+                    "ansible.builtin.assert": {"that": True},
+                },
+            ],
+        )
+        self.assertNotEqual(failed, 0)
+        self.assertTrue((context / "Dockerfile").is_file())
+        self.assertTrue(pending.is_file())

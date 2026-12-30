@@ -103,6 +103,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -250,6 +256,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: true
       shared: true
@@ -350,6 +362,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: true
       shared: true
@@ -450,6 +468,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -550,6 +574,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -573,7 +603,7 @@
       enabled: false
       shared: false
   addons: *addons_static_off
-# Variant 5: zammad
+# Variant 5: zammad, and the syncs that carry answers of a form there and to espocrm
 - services:
     container_backup:
       enabled: false
@@ -650,6 +680,41 @@
     zammad:
       enabled: true
       shared: true
+    espocrm:
+      enabled: true
+      shared: true
+    nodered:
+      enabled: true
+      shared: true
+      syncs:
+        nextcloud-zammad:
+          enabled: true
+          interval_seconds: 30
+          dry_run: false
+          forms:
+            - owner: administrator
+              title: Ask our service desk
+              notice: Your answer becomes a ticket at our service desk.
+              limit_per_day: 50
+              group: Users
+              fields:
+                title: What is it about?
+                mail: Your mail address
+                text:
+                  - Tell us more
+        nextcloud-espocrm:
+          enabled: true
+          interval_seconds: 30
+          dry_run: false
+          forms:
+            - owner: administrator
+              title: Stay in touch
+              notice: Your answer becomes a contact in our address book.
+              limit_per_day: 50
+              fields:
+                firstName: First name
+                lastName: Last name
+                emailAddress: Your mail address
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -672,7 +737,51 @@
     openclaw:
       enabled: false
       shared: false
-  addons: *addons_static_off
+  addons:
+    appointments:
+      enabled: false
+    calendar:
+      enabled: false
+    collectives:
+      enabled: false
+    contacts:
+      enabled: false
+    cospend:
+      enabled: false
+    drawio:
+      enabled: false
+    epubviewer:
+      enabled: false
+    event_update_notification:
+      enabled: false
+    external:
+      enabled: false
+    files_bpm:
+      enabled: false
+    forms:
+      enabled: true
+    gpxpod:
+      enabled: false
+    groupfolders:
+      enabled: false
+    mail:
+      enabled: false
+    metadata:
+      enabled: false
+    news:
+      enabled: false
+    phonetrack:
+      enabled: false
+    polls:
+      enabled: false
+    quota_warning:
+      enabled: false
+    recognize:
+      enabled: false
+    tables:
+      enabled: false
+    tasks:
+      enabled: false
 # Variant 6: gitlab
 - services:
     container_backup:
@@ -750,6 +859,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -850,6 +965,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -955,6 +1076,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1055,6 +1182,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1155,6 +1288,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1260,6 +1399,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1360,6 +1505,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1462,6 +1613,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1570,6 +1727,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1676,6 +1839,12 @@
     zammad:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    espocrm:
+      enabled: false
+      shared: false
+    nodered:
+      enabled: false
+      shared: false
     openwebui:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true

@@ -1,0 +1,13 @@
+{
+    "fields": {
+        "erpnextNumber": "Nummer in ERPNext",
+        "vatNumber": "USt-IdNr."
+    },
+    "labels": {
+        "ERPNext": "ERPNext"
+    },
+    "tooltips": {
+        "erpnextNumber": "ID des Kunden in ERPNext. Der Abgleich trägt sie ein. Tragen Sie sie selbst ein, um diese Firma mit einem Kunden zu verbinden, den es dort schon gibt, oder tragen Sie **new** ein, wenn keiner der Kunden dort gemeint ist und einer angelegt werden soll.",
+        "vatNumber": "Dieselbe USt-IdNr. in ERPNext verbindet diese Firma mit dem Kunden dort."
+    }
+}

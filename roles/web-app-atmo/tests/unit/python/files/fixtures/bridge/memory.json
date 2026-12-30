@@ -1,0 +1,30 @@
+{
+  "at": 1000.5,
+  "pairs": [
+    {
+      "kind": "event",
+      "left": "at://did:plc:alice/community.lexicon.calendar.event/one",
+      "right": "101",
+      "known": { "cid": "c1" }
+    },
+    {
+      "kind": "event",
+      "left": "at://did:plc:alice/community.lexicon.calendar.event/two",
+      "right": "102",
+      "known": { "cid": "c2" }
+    },
+    {
+      "kind": "event",
+      "left": "at://did:plc:berta/community.lexicon.calendar.event/one",
+      "right": "103",
+      "known": { "cid": "c3" }
+    },
+    {
+      "kind": "repository",
+      "left": "did:plc:alice",
+      "right": "did:plc:alice",
+      "known": { "rev": "r2" }
+    }
+  ],
+  "values": []
+}

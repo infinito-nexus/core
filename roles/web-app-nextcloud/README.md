@@ -46,6 +46,15 @@ The enable-only appstore apps stay under `nextcloud.plugins` in [`meta/services.
 
 The SSO (`sociallogin`) and LDAP (`user_ldap`) login surfaces are covered by the OIDC/LDAP Playwright specs (requirements 017/018).
 
+## Answers of a form in other applications
+
+With [web-app-nodered](../web-app-nodered/) on the same server, an answer to a chosen form becomes a ticket in [web-app-zammad](../web-app-zammad/) or a contact in [web-app-espocrm](../web-app-espocrm/).
+Both syncs are off until the inventory switches them on; [Forms.md](./Forms.md) shows how that is done and what protects against a flood of answers.
+
+Their rules lie in [files/javascript/sync/nextcloud-forms/](./files/javascript/sync/nextcloud-forms/index.js), in this role and not in the ones of Zammad or EspoCRM, because the answer begins here and both goals share the reading of the form.
+
+[ensure_account.php](./files/php/sync/ensure_account.php) gives each sync an account with an app password from the inventory. The command of Nextcloud makes a new random one each time, which would have to be stored a second time.
+
 ## Networks
 
 On a node that serves Nextcloud on several networks, Nextcloud builds every absolute URL from the request: the host comes from the forwarded `Host`, the scheme from `X-Forwarded-Proto`, which the internal nginx passes to PHP as `HTTPS`. `trusted_domains` lists every network sibling, and `overwrite.cli.url` stays on the canonical clearnet URL for CLI jobs and mail links.

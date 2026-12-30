@@ -8,7 +8,6 @@ container_hostname: "{{ lookup('container_hostname', application_id) }}"
 
 ATMO_CONTAINER: "{{ lookup('config', application_id, 'services.atmo.name') }}"
 ATMO_CRON_CONTAINER: "{{ lookup('config', application_id, 'services.cron.name') }}"
-ATMO_BRIDGE_CONTAINER: "{{ lookup('config', application_id, 'services.bridge.name') }}"
 
 ATMO_NODE_BASE: "{{ lookup('config', application_id, 'services.atmo.image') }}:{{ lookup('config', application_id, 'services.atmo.version') }}"
 ATMO_REPO_URL: "{{ lookup('config', application_id, 'services.atmo.repository') }}"
@@ -34,9 +33,8 @@ ATMO_CRON_URL: "http://atmo:{{ container_port }}/api/cron"
 ATMO_CRON_INTERVAL_SECONDS: "{{ lookup('config', application_id, 'services.cron.interval_seconds') }}"
 ATMO_CRON_TIMEOUT_SECONDS: "{{ lookup('config', application_id, 'services.cron.timeout_seconds') }}"
 ATMO_CRON_BEAT_PATH: "/tmp/atmo-cron.beat"
+ATMO_TIMER_IN_NODERED: "{{ (lookup('config', application_id, 'services.nodered.enabled') | bool) and (lookup('config', application_id, 'services.nodered.syncs.atmo-timer.enabled')
+  | bool) and not (lookup('config', application_id, 'services.nodered.syncs.atmo-timer.dry_run') | bool) }}"
 
-ATMO_BRIDGE_ENABLED: "{{ lookup('config', application_id, 'services.bridge.enabled') | bool }}"
-ATMO_BRIDGE_INTERVAL_SECONDS: "{{ lookup('config', application_id, 'services.bridge.interval_seconds') }}"
-ATMO_BRIDGE_STATE_DIR: "{{ lookup('volume', application_id, 'bridge_state').target }}"
-ATMO_MOBILIZON_URL: "{{ lookup('tls', 'web-app-mobilizon', 'url.base') }}"
 ATMO_BRIDGE_ACCOUNT: "{{ lookup('users', 'atmo-bridge') }}"
+ATMO_FORMER_BRIDGE_STATE: "{{ lookup('config', application_id, 'services.atmo.former_bridge_state') }}"

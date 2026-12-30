@@ -1,0 +1,15 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "👔 EspoCRM manager-side operations (file deploys + container exec)"
+  include_tasks: 02_manager_ops.yml
+  when: IS_STACK_HOST | bool
+
+- name: "🛂 Reconcile the RBAC roles of {{ application_id }}"
+  include_tasks: 03_rbac.yml
+
+- name: "🔗 Connect EspoCRM with other applications"
+  include_tasks: 05_syncs.yml
+  when:
+    - IS_STACK_HOST | bool
+    - lookup('config', application_id, 'services.nodered.enabled') | bool

@@ -1,0 +1,38 @@
+---
+# Param: pretix_team_order - the order for files/python/team_token.py
+# Param: pretix_team_token - the value of the token
+- name: "🔍 Resolve {{ application_id }} hosting node + container id"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+  vars:
+    resolve_service_key: "pretix"
+    resolve_output_prefix: PRETIX_IDENTITY
+    resolve_compose_cid: "{{ PRETIX_CONTAINER }}"
+
+- name: "🔑 Converge the Pretix team {{ pretix_team_order.team }} and its token"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, run_once delegated to the hosting node
+      IFS= read -r TEAM_TOKEN && : "${TEAM_TOKEN:?arrived empty on stdin}" && export TEAM_TOKEN && container exec -i
+      -e TEAM_ORDER
+      -e TEAM_TOKEN
+      {{ PRETIX_IDENTITY_LOCAL_CID | quote }}
+      pretix shell_scoped --override
+    stdin: |-
+      {{ pretix_team_token }}
+      {{ lookup('file', 'python/team_token.py') }}
+  environment:
+    TEAM_ORDER: "{{ pretix_team_order | to_json }}"
+  register: pretix_team_result
+  retries: 30
+  delay: 10
+  until: "pretix_team_result.rc == 0 and (pretix_team_result.stdout is search('(?m)PRETIX_RESULT=(CHANGED|UNCHANGED|MISSING)$'))"
+  changed_when: "pretix_team_result.stdout is search('(?m)PRETIX_RESULT=CHANGED$')"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ PRETIX_IDENTITY_HOST_NODE }}"
+  run_once: true
+
+- name: "🚧 Refuse a token for an organizer Pretix does not have"
+  ansible.builtin.assert:
+    that: "pretix_team_result.stdout is not search('(?m)PRETIX_RESULT=MISSING$')"
+    fail_msg: "Pretix has no organizer {{ pretix_team_order.organizer }}. Create it there, or name another one in the settings."
+    quiet: true
+  run_once: true

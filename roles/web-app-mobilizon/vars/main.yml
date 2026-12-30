@@ -14,7 +14,8 @@ MOBILIZON_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.mob
 MOBILIZON_OIDC_ENABLED: "{{ (lookup('config', application_id, 'services.sso.enabled') | bool) and (lookup('config', application_id, 'services.mobilizon.login.method.sso.enabled')
   | bool) }}"
 MOBILIZON_OIDC_PROVIDER: "keycloak"
-MOBILIZON_ATMO_BRIDGE_ENABLED: "{{ 'web-app-atmo' in group_names and (lookup('config', 'web-app-atmo', 'services.bridge.enabled') | bool) }}"
+MOBILIZON_ATMO_BRIDGE_ENABLED: "{{ 'web-app-atmo' in group_names and (lookup('config', 'web-app-atmo', 'services.nodered.enabled') | bool) and (lookup('config', 'web-app-atmo',
+  'services.nodered.syncs.atmo-mobilizon.enabled') | bool) }}"
 MOBILIZON_ACCOUNTS: "{{ [{'user': lookup('users', 'platform_administrator'), 'role': 'administrator'}] + ([{'user': lookup('users', 'atmo-bridge'), 'role': 'user'}]
   if MOBILIZON_ATMO_BRIDGE_ENABLED | bool else []) }}"
 MOBILIZON_REGISTRATION_OPEN: "{{ ((lookup('config', application_id, 'services.mobilizon.registration_open') | bool) and (MOBILIZON_LOGIN_REGISTRATION | bool)) | lower }}"

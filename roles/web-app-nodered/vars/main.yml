@@ -1,0 +1,18 @@
+---
+application_id: "web-app-nodered"
+entity_name: "{{ application_id | entity_name }}"
+
+NODERED_CONTAINER: "{{ lookup('config', application_id, 'services.nodered.name') }}"
+NODERED_BASE: "{{ lookup('config', application_id, 'services.nodered.image') }}:{{ lookup('config', application_id, 'services.nodered.version') }}"
+NODERED_USER: "{{ lookup('users', 'node').uid }}"
+NODERED_PORT: "{{ lookup('config', application_id, 'services.nodered.ports.internal.http') }}"
+NODERED_PROGRAM_DIRECTORY: "/opt/infinito"
+NODERED_REFUSED: 2
+
+NODERED_LOCK_OPEN: "{{ lookup('config', application_id, 'services.nodered.lock.open') | bool }}"
+NODERED_SSO_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') | bool }}"
+NODERED_SSO_PROXY_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.sso_proxy_secret') }}"
+NODERED_GROUP_PREFIX: "/"
+
+NODERED_ACTIVE_SYNCS: "{{ lookup('applications') | active_syncs(group_names) }}"
+NODERED_SYNC_HOSTS: "{{ NODERED_ACTIVE_SYNCS | sync_hosts(lookup('domains')) }}"

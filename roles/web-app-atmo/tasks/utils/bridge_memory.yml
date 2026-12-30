@@ -1,0 +1,22 @@
+---
+# Output: atmo_bridge_memory - what the former bridge sidecar knew, empty when there was none
+- name: "🚿 Start the services of atmo, which no longer hold a bridge"
+  ansible.builtin.meta: flush_handlers
+
+- name: "📤 Read what the former bridge knew, once it is gone"
+  ansible.builtin.script:
+    cmd: >-
+      {{ role_path }}/files/python/bridge_memory.py
+      {{ ATMO_FORMER_BRIDGE_STATE | quote }}
+      {{ lookup('file', 'sql/bridge_memory.sql') | quote }}
+  register: atmo_bridge_states
+  until: atmo_bridge_states.rc == 0
+  retries: 30
+  delay: 5
+  changed_when: false
+  loop: "{{ query('node_hosts') }}"
+  delegate_to: "{{ item }}"
+
+- name: "🗂️ Keep the state of the bridge that ran last"
+  ansible.builtin.set_fact:
+    atmo_bridge_memory: "{{ atmo_bridge_states.results | map(attribute='stdout') | map('from_json') | select | sort(attribute='at') | last | default({}) }}"

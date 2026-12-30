@@ -5,4 +5,23 @@ gitlab-web-app-openproject:
   lastname: GitLab
   accounts: []
   description: Account the GitLab webhook API token belongs to; every work-package event GitLab posts is attributed to it
+taiga-sync-web-app-openproject:
+  username: sync-openproject-taiga
+  firstname: Sync
+  lastname: OpenProject and Taiga
+  accounts: []
+  description: Account the sync between OpenProject and Taiga signs in with, in both applications a plain member of the projects that are switched on
+zammad-sync-web-app-openproject:
+  username: sync-zammad-openproject
+  firstname: Sync
+  lastname: Zammad and OpenProject
+  accounts: []
+  description: Account the sync from Zammad to OpenProject signs in with, an agent of the chosen groups there and a plain member of the chosen projects here
+keycloak-sync-web-app-openproject:
+  username: sync-keycloak-openproject
+  firstname: Sync
+  lastname: Keycloak and OpenProject
+  accounts: []
+  description: Account the lists for coming and going are made with, a member of their project alone
+zammad-api-bot: {}
 platform_administrator: {}

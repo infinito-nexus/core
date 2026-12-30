@@ -1,0 +1,16 @@
+---
+- name: "🗂️ Collect what the engine needs for the alarms"
+  ansible.builtin.set_fact:
+    alarm_router_directory: "{{ lookup('path_absolute', 'roles/sys-ctl-alm-router/files/javascript/sync/alarms') }}"
+    alarm_router_settings: "{{ ALARM_ROUTER_WAYS | combine({'key': ALARM_ROUTER_KEY}) }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔗 Hand the alarms to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: alarms
+    nodered_sync_directory: "{{ alarm_router_directory }}"
+    nodered_sync_settings: "{{ alarm_router_settings }}"

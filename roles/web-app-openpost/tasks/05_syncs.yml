@@ -1,0 +1,41 @@
+---
+- name: "🔍 Ask the engine for the active syncs of openpost"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/active.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_owner: web-app-openpost
+
+- name: "🔗 Hand every active sync of openpost over"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/crossposter.yml"
+  loop: "{{ nodered_sync_ids }}"
+  loop_control:
+    loop_var: openpost_sync_id
+
+- name: "⏹️ Take the crossposter from the engine once no route is left"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: utils/deploy.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_install: {}
+  when: nodered_sync_ids | length == 0
+
+- name: "🚮 Give up what still waits for a route that is gone"
+  when: OPENPOST_CROSSPOSTER_ENABLED | bool
+  block:
+    - name: "🚮 Close the waiting posts of every platform no sync reads"
+      database_query:
+        config: "{{ lookup('database', application_id) }}"
+        query_file: "{{ [role_path, 'files/sql/crossposter/abandon.sql'] | path_join }}"
+        named_args:
+          platforms: "{{ nodered_sync_ids | map('regex_replace', '-openpost$', '') | join(',') }}"
+        expect_rows: true
+      register: openpost_abandoned
+      changed_when: openpost_abandoned.rows | length > 0
+
+    - name: "📣 Name the posts that are not delivered any more"
+      ansible.builtin.debug:
+        msg: "{{ openpost_abandoned.rows | map('first') | list }}"
+      when: openpost_abandoned.rows | length > 0

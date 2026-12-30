@@ -30,7 +30,11 @@ mariadb:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-mariadb' in group_names }}"
+# nocheck: playwright-service-flag: shared provider entity; the app itself is covered by this role's own Playwright spec
 espocrm:
+  bond: 1
+  enabled: true # nocheck: dynamic-flag
+  shared: true
   backup:
     stop_required: false
   modes:
@@ -85,6 +89,8 @@ espocrm:
   run_after:
     - web-app-keycloak
     - web-app-email
+    - web-app-nodered
+    - web-app-erpnext
   lifecycle: beta
 daemon:
   healthcheck:
@@ -149,6 +155,76 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+erpnext:
+  bond: 0.5
+  enabled: "{{ 'web-app-erpnext' in group_names }}"
+  shared: "{{ 'web-app-erpnext' in group_names }}"
+nodered:
+  bond: 0.5
+  enabled: "{{ 'web-app-nodered' in group_names }}"
+  shared: "{{ 'web-app-nodered' in group_names }}"
+  syncs:
+    erpnext-espocrm:
+      enabled: false
+      partner: web-app-erpnext
+      interval_seconds: 300
+      stale_seconds: 3600
+      dry_run: true
+      types: []
+      role:
+        name: Sync with ERPNext
+        records:
+          Account:
+            access: { create: "yes", read: all, edit: all, delete: "no", stream: "no" }
+            fields:
+              - name
+              - type
+              - billingAddress
+              - billingAddressStreet
+              - billingAddressCity
+              - billingAddressState
+              - billingAddressCountry
+              - billingAddressPostalCode
+              - phoneNumber
+              - emailAddress
+              - erpnextNumber
+              - vatNumber
+              - createdAt
+              - modifiedAt
+          Contact:
+            access: { create: "yes", read: all, edit: all, delete: "no", stream: "no" }
+            fields:
+              - name
+              - firstName
+              - lastName
+              - account
+              - accounts
+              - phoneNumber
+              - emailAddress
+              - erpnextNumber
+              - createdAt
+              - modifiedAt
+      partner_role:
+        name: Sync with EspoCRM
+        rights:
+          Customer: [read, write, create]
+          Address: [read, write, create]
+          Contact: [read, write, create]
+      partner_fields:
+        Customer:
+          - fieldname: espocrm_number
+            label: Number in EspoCRM
+            fieldtype: Data
+            insert_after: tax_id
+            no_copy: 1
+            description: Filled in by the sync with EspoCRM. "new" orders an entry of its own there.
+        Contact:
+          - fieldname: espocrm_number
+            label: Number in EspoCRM
+            fieldtype: Data
+            insert_after: company_name
+            no_copy: 1
+            description: Filled in by the sync with EspoCRM. "new" orders an entry of its own there.
 
 # nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
 semaphore:

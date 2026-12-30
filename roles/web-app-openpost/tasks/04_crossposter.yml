@@ -1,0 +1,20 @@
+---
+- name: "📮 Prepare what the crossposter signs in with and where it keeps its queue"
+  when: OPENPOST_CROSSPOSTER_ENABLED | bool
+  block:
+    - name: "🔑 Provision the crossposter API token"
+      include_tasks: crossposter/provision.yml
+
+    - name: "🗄️ Prepare the queue of the crossposter"
+      include_tasks: crossposter/queue.yml
+
+- name: "🧹 Remove the files of the former crossposter container"
+  ansible.builtin.file:
+    path: "{{ item.0 }}"
+    state: absent
+  loop: "{{ OPENPOST_CROSSPOSTER_LEFTOVERS | product(query('node_hosts')) | list }}"
+  delegate_to: "{{ item.1 }}"
+
+- name: "🔗 Connect openpost with the engine for syncs"
+  include_tasks: 05_syncs.yml
+  when: lookup('config', application_id, 'services.nodered.enabled') | bool

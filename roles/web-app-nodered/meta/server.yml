@@ -1,0 +1,6 @@
+---
+vhosts:
+  default:
+    client_max_body_size: 1m
+status_codes:
+  default: [200, 302]

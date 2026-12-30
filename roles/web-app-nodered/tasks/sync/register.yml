@@ -1,0 +1,23 @@
+---
+# Param: nodered_sync_id         - key of the sync below services.nodered.syncs of the role that owns it
+# Param: nodered_sync_directory  - absolute path of the folder with its rules, index.js among them
+# Param: nodered_sync_statements - optional, absolute path of a folder with SQL statements, which lie below sql/ beside the rules
+# Param: nodered_sync_settings   - addresses and credentials the rules need, merged over the declared settings
+# Param: nodered_sync_memory     - optional, what an older program knew as {pairs, values}; kept once, before the first run
+- name: "🔗 Hand the sync '{{ nodered_sync_id }}' over"
+  when: nodered_sync_id in (NODERED_ACTIVE_SYNCS | map(attribute='id'))
+  block:
+    - name: "🔍 Find the files of the sync '{{ nodered_sync_id }}'"
+      ansible.builtin.set_fact:
+        nodered_sync_files: "{{ query('ansible.builtin.fileglob', [nodered_sync_directory, '*.js'] | path_join) | sort }}"
+        nodered_sync_sql: "{{ (query('ansible.builtin.fileglob', [nodered_sync_statements, '*.sql'] | path_join) | sort) if nodered_sync_statements is defined else [] }}"
+
+    - name: "🔐 Install the sync '{{ nodered_sync_id }}'"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/web-app-nodered/tasks/utils/deploy.yml') }}"
+      vars:
+        nodered_sync_install:
+          id: "{{ nodered_sync_id }}"
+          files: "{{ dict((nodered_sync_files | map('basename') | list + nodered_sync_sql | map('basename') | map('regex_replace', '^', 'sql/') | list)
+            | zip(query('ansible.builtin.file', *(nodered_sync_files + nodered_sync_sql)))) }}"
+          settings: "{{ (NODERED_ACTIVE_SYNCS | selectattr('id', 'equalto', nodered_sync_id) | first).settings | combine(nodered_sync_settings) }}"
+          memory: "{{ nodered_sync_memory | default(none) or none }}"

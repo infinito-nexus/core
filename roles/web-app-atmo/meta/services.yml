@@ -68,8 +68,10 @@ atmo:
   replicas: 1
   moderator_dids: []
   client_assertion_kid: main-key
+  former_bridge_state: atmo_bridge_state
   run_after:
     - web-app-matomo
+    - web-app-nodered
   lifecycle: pre-alpha
   # nocheck: min-storage-headroom  Reason: the declared image is only the Dockerfile base; the built image adds the whole atmo-events pnpm workspace with its node_modules (wrangler with its workerd binary, the SvelteKit toolchain), the web build and python3, its build stage stays in the build cache, and the data volume holds the Miniflare D1, KV and R2 stores the aggregator persists
   min_storage: 2GB
@@ -93,26 +95,23 @@ cron:
   mem_reservation: 32m
   mem_limit: 64m
   pids_limit: 32
-# nocheck: shared
-# nocheck: dynamic-flag
-# nocheck: playwright-service-flag - internal sub-component (multi-entity role)
-# nocheck: bond-baseline  the flag follows web-app-mobilizon and web-app-bluesky in group_names, and neither is a registered service a variant could pull into the round
-bridge:
-  enabled: "{{ 'web-app-mobilizon' in group_names and 'web-app-bluesky' in group_names }}"
-  name: atmo-bridge
-  interval_seconds: 60
-  healthcheck:
-    test:
-      - CMD
-      - python3
-      - /opt/atmo/bridge.py
-      - health
-  # nocheck: single-replica  the at_uri to Mobilizon event mapping is one SQLite file; two writers would mirror every event twice
-  replicas: 1
-  cpus: "0.2"
-  mem_reservation: 32m
-  mem_limit: 128m
-  pids_limit: 32
+nodered:
+  bond: 0.5
+  enabled: "{{ 'web-app-nodered' in group_names }}"
+  shared: "{{ 'web-app-nodered' in group_names }}"
+  syncs:
+    atmo-timer:
+      enabled: false
+      partner: web-app-nodered
+      stale_seconds: 900
+      dry_run: false
+    atmo-mobilizon:
+      enabled: "{{ 'web-app-mobilizon' in group_names and 'web-app-bluesky' in group_names }}"
+      partner: web-app-mobilizon
+      peers: [web-app-bluesky]
+      interval_seconds: 60
+      stale_seconds: 900
+      dry_run: false
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

@@ -1,0 +1,73 @@
+---
+- name: "🗂️ Collect the settings of the sync"
+  ansible.builtin.set_fact:
+    pretix_erpnext_sync: "{{ lookup('config', application_id, 'services.nodered.syncs')['pretix-erpnext'] }}"
+    pretix_erpnext_keys:
+      erpnext_sync_token: "{{ lookup('config', application_id, 'secrets.credentials.erpnext_sync_token') }}"
+      erpnext_sync_partner_token: "{{ lookup('config', application_id, 'secrets.credentials.erpnext_sync_partner_token') }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🚧 Refuse a sync without a first day or a customer"
+  ansible.builtin.assert:
+    that:
+      - "pretix_erpnext_sync.since | string is match('\\d{4}-\\d{2}-\\d{2}$')"
+      - "pretix_erpnext_sync.customer | length > 0"
+    fail_msg: "Set since and customer of the sync pretix-erpnext. ERPNext.md of this role explains both."
+    quiet: true
+
+- name: "🔑 Ensure the team in Pretix that reads the orders"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/team_token.yml"
+  vars:
+    pretix_team_token: "{{ pretix_erpnext_keys.erpnext_sync_token }}"
+    pretix_team_order:
+      organizer: "{{ pretix_erpnext_sync.organizer }}"
+      team: "{{ pretix_erpnext_sync.team.name }}"
+      seeded: {}
+      enforced: "{{ pretix_erpnext_sync.team.rights }}"
+      label: "{{ pretix_erpnext_sync.team.name }}"
+
+- name: "🗂️ Collect the order for ERPNext"
+  ansible.builtin.set_fact:
+    erpnext_integration:
+      account:
+        username: "{{ PRETIX_ERPNEXT_BOT.username }}"
+        email: "{{ PRETIX_ERPNEXT_BOT.email }}"
+        firstname: "{{ PRETIX_ERPNEXT_BOT.firstname }}"
+        lastname: "{{ PRETIX_ERPNEXT_BOT.lastname }}"
+        password: "{{ PRETIX_ERPNEXT_BOT.password }}"
+      token: "{{ pretix_erpnext_keys.erpnext_sync_partner_token }}"
+      role: "{{ pretix_erpnext_sync.partner_role }}"
+      only:
+        Customer:
+          - "{{ pretix_erpnext_sync.customer }}"
+      fields: "{{ pretix_erpnext_sync.partner_fields }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤝 Ensure the account and the field in ERPNext"
+  ansible.builtin.include_role:
+    name: web-app-erpnext
+    tasks_from: utils/integration.yml
+  vars:
+    application_id: web-app-erpnext
+
+- name: "🔗 Hand the sync to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: pretix-erpnext
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-pretix/files/javascript/sync/pretix-erpnext') }}"
+    nodered_sync_settings:
+      pretix:
+        url: "{{ lookup('tls', 'web-app-pretix', 'url.origin') }}"
+        token: "{{ pretix_erpnext_keys.erpnext_sync_token }}"
+        organizer: "{{ pretix_erpnext_sync.organizer }}"
+        language: "{{ HOST_LL }}"
+      erpnext:
+        url: "{{ lookup('tls', 'web-app-erpnext', 'url.origin') }}"
+        token: "{{ pretix_erpnext_keys.erpnext_sync_partner_token }}"
+        company: "{{ service_provider.company.titel }}"
+        customer: "{{ pretix_erpnext_sync.customer }}"
+        unit: "{{ pretix_erpnext_sync.unit }}"
+        taxes: "{{ pretix_erpnext_sync.taxes }}"

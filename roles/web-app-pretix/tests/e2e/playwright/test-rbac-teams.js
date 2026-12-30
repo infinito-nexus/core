@@ -159,3 +159,5 @@ test("rbac: membership in the checkin group grants check-in without the organize
     });
   });
 });
+
+module.exports = { env, withBiberControlSession, withBiberInGroup };

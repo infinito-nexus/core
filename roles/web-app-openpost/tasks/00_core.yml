@@ -1,6 +1,9 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛡️ Check that the routes of the crossposter can run"
+  include_tasks: crossposter/guard.yml
+
 - name: "🧭 Remember the public view of this deploy for the CLI probe"
   ansible.builtin.set_fact:
     openpost_public_view:
@@ -56,10 +59,6 @@
         dest: "{{ OPENPOST_RELAY_CONF_HOST }}"
         mode: "0644"
 
-- name: "📮 Stage and render the crossposter"
-  include_tasks: crossposter/render.yml
-  when: OPENPOST_CROSSPOSTER_ENABLED | bool
-
 - name: "🎭 Stage and render the fake provider"
   include_tasks: provider/render.yml
   when: OPENPOST_PROVIDER_ENABLED | bool
@@ -70,18 +69,11 @@
 - name: "🔑 Reach OpenPost from the stack host and bootstrap the break-glass admin"
   when: IS_STACK_HOST | bool
   block:
-    - name: "🔍 Resolve the OpenPost namespace for the break-glass and crossposter calls"
+    - name: "🔍 Resolve the OpenPost namespace for the calls of the deploy"
       include_tasks: netns.yml
 
     - name: "🔑 Bootstrap the break-glass instance admin"
       include_tasks: 03_breakglass.yml
 
-- name: "📮 Provision, apply and validate the crossposter"
-  when: OPENPOST_CROSSPOSTER_ENABLED | bool
-  block:
-    - name: "🔑 Provision the crossposter API token"
-      include_tasks: crossposter/provision.yml
-      when: IS_STACK_HOST | bool
-
-    - name: "✅ Apply and validate the crossposter"
-      include_tasks: crossposter/apply.yml
+    - name: "📮 Go on with the crossposter in the engine for syncs"
+      include_tasks: 04_crossposter.yml

@@ -1,0 +1,26 @@
+---
+# Param: zammad_integration - the order for files/ruby/apply/ensure_integration.rb, a fact because application_id means web-app-zammad in here
+# Output: zammad_integration_groups - id of every group the account sees, by name
+# Output: zammad_integration_states - id of every state of a ticket nobody closed
+- name: "🔗 Give another application its account in Zammad"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🤖 Ensure the account, its token and its groups"
+      ansible.builtin.shell:
+        cmd: >
+          IFS= read -r ZAMMAD_INTEGRATION && : "${ZAMMAD_INTEGRATION:?arrived empty on stdin}" && export ZAMMAD_INTEGRATION &&
+          container exec -i
+          -e ZAMMAD_INTEGRATION
+          {{ ZAMMAD_RAILS_CONTAINER_ADDRESS }}
+          bundle exec rails r -
+        stdin: |-
+          {{ zammad_integration | to_json }}
+          {{ lookup('file', 'ruby/apply/ensure_integration.rb') }}
+      register: zammad_integration_run
+      changed_when: (zammad_integration_run.stdout_lines | last | from_json).changed
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+    - name: "👥 Keep what the account sees"
+      ansible.builtin.set_fact:
+        zammad_integration_groups: "{{ (zammad_integration_run.stdout_lines | last | from_json).groups }}"
+        zammad_integration_states: "{{ (zammad_integration_run.stdout_lines | last | from_json).states }}"

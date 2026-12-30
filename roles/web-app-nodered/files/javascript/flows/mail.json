@@ -1,0 +1,68 @@
+[
+  {
+    "id": "mail-tab",
+    "type": "tab",
+    "label": "Mail to the operator",
+    "disabled": false,
+    "info": "Every sync sends the items that failed for good here.",
+    "env": []
+  },
+  {
+    "id": "mail-in",
+    "type": "link in",
+    "z": "mail-tab",
+    "name": "failed items",
+    "links": "{{sources}}",
+    "x": 125,
+    "y": 80,
+    "wires": [["mail-send"]]
+  },
+  {
+    "id": "mail-send",
+    "type": "e-mail",
+    "z": "mail-tab",
+    "server": "{{host}}",
+    "port": "{{port}}",
+    "authtype": "{{authtype}}",
+    "saslformat": true,
+    "token": "",
+    "secure": "{{secure}}",
+    "tls": true,
+    "name": "",
+    "dname": "to the operator",
+    "x": 330,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "mail-sent",
+    "type": "complete",
+    "z": "mail-tab",
+    "name": "sent",
+    "scope": ["mail-send"],
+    "uncaught": false,
+    "x": 110,
+    "y": 160,
+    "wires": [["mail-mark"]]
+  },
+  {
+    "id": "mail-failed",
+    "type": "catch",
+    "z": "mail-tab",
+    "name": "not sent",
+    "scope": ["mail-send"],
+    "uncaught": false,
+    "x": 120,
+    "y": 220,
+    "wires": [["mail-mark"]]
+  },
+  {
+    "id": "mail-mark",
+    "type": "sync mailed",
+    "z": "mail-tab",
+    "name": "mark as mailed",
+    "x": 340,
+    "y": 160,
+    "wires": []
+  }
+]

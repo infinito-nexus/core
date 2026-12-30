@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Node-RED: syncs</title>
+    <link rel="stylesheet" href="/page.css">
+    <script src="/runs.js" type="module"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Syncs</h1>
+      <p id="lock"></p>
+      <p id="state" role="status">Loading</p>
+      <div id="syncs"></div>
+      <footer></footer>
+    </main>
+    <template id="sync">
+      <section>
+        <h2></h2>
+        <p class="note"></p>
+        <ul class="report"></ul>
+        <table class="runs">
+          <caption>Runs</caption>
+          <thead>
+            <tr><th scope="col">Start</th><th scope="col">End</th><th scope="col">Cause</th><th scope="col">Changes</th><th scope="col">Errors</th><th scope="col">Message</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <table class="items">
+          <caption>Items that are tried again or failed</caption>
+          <thead>
+            <tr><th scope="col">Item</th><th scope="col">State</th><th scope="col">Tries</th><th scope="col">Next try</th><th scope="col">Error</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </template>
+  </body>
+</html>

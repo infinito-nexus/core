@@ -1,0 +1,23 @@
+---
+- name: "🔍 Ask the engine for the active syncs of atmo"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/active.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_owner: web-app-atmo
+
+- name: "⏹️ Take the timer from the engine while its switch is off"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: utils/deploy.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_install: {}
+  when: "'atmo-timer' not in nodered_sync_ids"
+
+- name: "🔗 Hand every active sync of atmo over"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/{{ atmo_sync_id | replace('-', '/', 1) }}.yml"
+  loop: "{{ nodered_sync_ids }}"
+  loop_control:
+    loop_var: atmo_sync_id

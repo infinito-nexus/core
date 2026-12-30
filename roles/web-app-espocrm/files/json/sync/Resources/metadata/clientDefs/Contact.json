@@ -1,0 +1,28 @@
+{
+    "sidePanels": {
+        "detail": [
+            "__APPEND__",
+            {
+                "name": "erpnext",
+                "label": "ERPNext",
+                "view": "views/record/panels/side",
+                "isForm": true,
+                "options": {
+                    "fieldList": ["erpnextNumber"]
+                }
+            }
+        ],
+        "edit": [
+            "__APPEND__",
+            {
+                "name": "erpnext",
+                "label": "ERPNext",
+                "view": "views/record/panels/side",
+                "isForm": true,
+                "options": {
+                    "fieldList": ["erpnextNumber"]
+                }
+            }
+        ]
+    }
+}

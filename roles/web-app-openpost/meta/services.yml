@@ -110,6 +110,7 @@ openpost:
     - web-app-mastodon
     - web-app-pixelfed
     - web-app-peertube
+    - web-app-nodered
   lifecycle: beta
   login:
     method:
@@ -216,19 +217,8 @@ provider:
 # nocheck: dynamic-flag
 crossposter:
   enabled: "{{ (lookup('config', 'web-app-openpost', 'services.crossposter.routes') | length) > 0 }}"
-  custom: true
-  modes:
-    compose:
-      enabled: true
-    swarm:
-      enabled: true
-  image: python
-  version: 3.15.3-slim
-  name: openpost-crossposter
-  cpus: "0.25"
-  mem_reservation: 64m
-  mem_limit: 256m
-  pids_limit: 64
+  database:
+    username: openpost_crossposter
   poll_interval_seconds: 60
   opt_out_tag: nocrosspost
   retry:
@@ -238,6 +228,36 @@ crossposter:
   notify:
     recipients: []
   routes: []
+# nocheck: playwright-service-flag
+nodered:
+  bond: 0.5
+  enabled: "{{ 'web-app-nodered' in group_names }}"
+  shared: "{{ 'web-app-nodered' in group_names }}"
+  syncs:
+    mastodon-openpost:
+      enabled: >-
+        {{ (lookup('config', 'web-app-openpost', 'services.mastodon.enabled') | bool)
+           and 'mastodon' in (lookup('config', 'web-app-openpost', 'services.crossposter.routes') | map(attribute='source.platform')) }}
+      partner: web-app-mastodon
+      peers: [web-svc-seaweedfs]
+      stale_seconds: 7200
+      dry_run: false
+    pixelfed-openpost:
+      enabled: >-
+        {{ (lookup('config', 'web-app-openpost', 'services.pixelfed.enabled') | bool)
+           and 'pixelfed' in (lookup('config', 'web-app-openpost', 'services.crossposter.routes') | map(attribute='source.platform')) }}
+      partner: web-app-pixelfed
+      peers: [web-svc-seaweedfs]
+      stale_seconds: 7200
+      dry_run: false
+    peertube-openpost:
+      enabled: >-
+        {{ (lookup('config', 'web-app-openpost', 'services.peertube.enabled') | bool)
+           and 'peertube' in (lookup('config', 'web-app-openpost', 'services.crossposter.routes') | map(attribute='source.platform')) }}
+      partner: web-app-peertube
+      peers: [web-svc-seaweedfs]
+      stale_seconds: 7200
+      dry_run: false
 
 # nocheck: playwright-service-flag
 tor:

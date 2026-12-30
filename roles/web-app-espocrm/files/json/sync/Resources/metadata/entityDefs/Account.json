@@ -1,0 +1,16 @@
+{
+    "fields": {
+        "erpnextNumber": {
+            "type": "varchar",
+            "maxLength": 140,
+            "tooltip": true,
+            "audited": true,
+            "duplicateIgnore": true
+        },
+        "vatNumber": {
+            "type": "varchar",
+            "maxLength": 40,
+            "tooltip": true
+        }
+    }
+}

@@ -1,0 +1,44 @@
+---
+# Param: openpost_sync_id - one of the syncs mastodon-openpost, pixelfed-openpost and peertube-openpost, which share their rules
+- name: "🗂️ Collect what the engine needs for {{ openpost_sync_id }}"
+  ansible.builtin.set_fact:
+    openpost_sync_settings:
+      platform: "{{ openpost_sync_platform }}"
+      openpost:
+        url: "{{ OPENPOST_URL }}"
+        token: "{{ openpost_crossposter_token }}"
+        workspace: "{{ openpost_crossposter_workspace }}"
+      database:
+        host: "{{ openpost_sync_database.host }}"
+        port: "{{ openpost_sync_database.port | int }}"
+        database: "{{ openpost_sync_database.name }}"
+        user: "{{ OPENPOST_CROSSPOSTER_DATABASE_USER }}"
+        password: "{{ OPENPOST_CROSSPOSTER_DATABASE_PASSWORD }}"
+      routes: >-
+        {%- set _routes = [] -%}
+        {%- for _route in OPENPOST_CROSSPOSTER_ROUTES if _route.source.platform == openpost_sync_platform -%}
+        {%- set _ = _routes.append(_route | combine({'source': {'token': OPENPOST_CROSSPOSTER_TOKENS[_route.name]}}, recursive=true)) -%}
+        {%- endfor -%}
+        {{ _routes }}
+      route_names: "{{ OPENPOST_CROSSPOSTER_ROUTES | map(attribute='name') | list }}"
+      interval_seconds: "{{ OPENPOST_CROSSPOSTER.poll_interval_seconds | int }}"
+      opt_out_tag: "{{ OPENPOST_CROSSPOSTER.opt_out_tag }}"
+      retry: "{{ OPENPOST_CROSSPOSTER.retry }}"
+      recipients: "{{ OPENPOST_CROSSPOSTER.notify.recipients }}"
+      tor_suffix: "{{ 'tor' | network_suffix }}"
+      trusted: "{{ OPENPOST_CROSSPOSTER_TRUSTED }}"
+  vars:
+    openpost_sync_platform: "{{ openpost_sync_id | regex_replace('-openpost$', '') }}"
+    openpost_sync_database: "{{ lookup('database', application_id) }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔗 Hand {{ openpost_sync_id }} to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: "{{ openpost_sync_id }}"
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-openpost/files/javascript/sync/crossposter') }}"
+    nodered_sync_statements: "{{ lookup('path_absolute', 'roles/web-app-openpost/files/sql/sync/crossposter') }}"
+    nodered_sync_settings: "{{ openpost_sync_settings }}"

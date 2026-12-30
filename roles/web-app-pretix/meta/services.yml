@@ -82,6 +82,8 @@ pretix:
     - web-app-matomo
     - web-app-keycloak
     - web-app-email
+    - web-app-erpnext
+    - web-app-nodered
   lifecycle: beta
   login:
     method:
@@ -203,6 +205,55 @@ docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"
   shared: "{{ 'web-app-docs' in group_names }}"
+erpnext:
+  bond: 0.5
+  enabled: "{{ 'web-app-erpnext' in group_names }}"
+  shared: "{{ 'web-app-erpnext' in group_names }}"
+nodered:
+  bond: 0.5
+  enabled: "{{ 'web-app-nodered' in group_names }}"
+  shared: "{{ 'web-app-nodered' in group_names }}"
+  syncs:
+    pretix-erpnext:
+      enabled: false
+      partner: web-app-erpnext
+      interval_seconds: 900
+      stale_seconds: 7200
+      dry_run: true
+      organizer: pretix
+      since: ""
+      customer: ""
+      unit: Unit
+      taxes:
+        - rate: 19
+          account: VAT 19%
+        - rate: 7
+          account: VAT 7%
+      team:
+        name: sync-erpnext
+        rights:
+          all_events: true
+          all_event_permissions: false
+          limit_event_permissions:
+            "event.orders:read": true
+          all_organizer_permissions: false
+          limit_organizer_permissions: {}
+      partner_role:
+        name: Sync with Pretix
+        rights:
+          Sales Invoice: [read, create]
+          Company: [read]
+          Account: [select]
+          Customer: [select]
+      partner_fields:
+        Sales Invoice:
+          - fieldname: pretix_order
+            label: Order in Pretix
+            fieldtype: Data
+            insert_after: customer
+            read_only: 1
+            no_copy: 1
+            description: Filled in by the sync with Pretix. A number after the slash counts the changes of the order.
 
 # nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
 semaphore:

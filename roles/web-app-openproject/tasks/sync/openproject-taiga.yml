@@ -1,0 +1,97 @@
+---
+- name: "👥 Read who is who from the realm"
+  ansible.builtin.include_role:
+    name: web-app-keycloak
+    tasks_from: utils/directory_users.yml
+  vars:
+    keycloak_directory_usernames: []
+  when: OPENPROJECT_HEADER_SSO_ENABLED | bool
+
+- name: "🗂️ Collect the settings of the sync"
+  ansible.builtin.set_fact:
+    openproject_taiga_sync: "{{ lookup('config', application_id, 'services.nodered.syncs')['openproject-taiga'] }}"
+    openproject_taiga_people: "{{ keycloak_directory_users if (OPENPROJECT_HEADER_SSO_ENABLED | bool) else [] }}"
+    openproject_taiga_notices: "{{ [lookup('tls', 'web-app-nodered', 'url.base'), 'hooks/openproject-taiga'] | path_join }}"
+    openproject_taiga_keys:
+      taiga_sync_token: "{{ lookup('config', application_id, 'secrets.credentials.taiga_sync_token') }}"
+      taiga_sync_webhook_secret: "{{ lookup('config', application_id, 'secrets.credentials.taiga_sync_webhook_secret') }}"
+      taiga_sync_partner_token: "{{ lookup('config', application_id, 'secrets.credentials.taiga_sync_partner_token') }}"
+      taiga_sync_partner_webhook_key: "{{ lookup('config', application_id, 'secrets.credentials.taiga_sync_partner_webhook_key') }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤖 Ensure the account in OpenProject, its projects and their notices"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/integration.yml"
+  vars:
+    openproject_integration:
+      account:
+        login: "{{ OPENPROJECT_TAIGA_BOT.username }}"
+        firstname: "{{ OPENPROJECT_TAIGA_BOT.firstname }}"
+        lastname: "{{ OPENPROJECT_TAIGA_BOT.lastname }}"
+        mail: "{{ OPENPROJECT_TAIGA_BOT.email }}"
+        password: "{{ OPENPROJECT_TAIGA_BOT.password }}"
+      token:
+        name: "{{ openproject_taiga_sync.role.name }}"
+        value: "{{ openproject_taiga_keys.taiga_sync_token }}"
+      role: "{{ openproject_taiga_sync.role }}"
+      projects: "{{ dict(openproject_taiga_sync.projects | map(attribute='openproject') | zip(openproject_taiga_sync.projects)) }}"
+      webhook:
+        name: "{{ openproject_taiga_sync.role.name }}"
+        url: "{{ openproject_taiga_notices }}"
+        secret: "{{ openproject_taiga_keys.taiga_sync_webhook_secret }}"
+        events: "{{ openproject_taiga_sync.events }}"
+      people: "{{ openproject_taiga_people }}"
+
+- name: "🗂️ Collect the order for Taiga"
+  ansible.builtin.set_fact:
+    taiga_integration:
+      account:
+        username: "{{ OPENPROJECT_TAIGA_BOT.username }}"
+        email: "{{ OPENPROJECT_TAIGA_BOT.email }}"
+        full_name: "{{ OPENPROJECT_TAIGA_BOT.firstname }} {{ OPENPROJECT_TAIGA_BOT.lastname }}"
+      application:
+        id: "{{ openproject_taiga_sync.partner_role.slug }}"
+        name: "{{ openproject_taiga_sync.partner_role.name }}"
+        next_url: "{{ lookup('tls', 'web-app-nodered', 'url.base') }}"
+      token: "{{ openproject_taiga_keys.taiga_sync_partner_token }}"
+      role: "{{ openproject_taiga_sync.partner_role }}"
+      projects: "{{ dict(openproject_taiga_sync.projects | map(attribute='taiga') | zip(openproject_taiga_sync.projects)) }}"
+      webhook:
+        name: "{{ openproject_taiga_sync.partner_role.name }}"
+        url: "{{ openproject_taiga_notices }}"
+        key: "{{ openproject_taiga_keys.taiga_sync_partner_webhook_key }}"
+      people: "{{ openproject_taiga_people }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🤝 Ensure the account in Taiga, its projects and their notices"
+  ansible.builtin.include_role:
+    name: web-app-taiga
+    tasks_from: utils/integration.yml
+  vars:
+    application_id: web-app-taiga
+
+- name: "🗂️ Collect what the engine needs"
+  ansible.builtin.set_fact:
+    openproject_taiga_settings:
+      openproject:
+        url: "{{ lookup('tls', 'web-app-openproject', 'url.origin') }}"
+        token: "{{ openproject_taiga_keys.taiga_sync_token }}"
+        webhook_secret: "{{ openproject_taiga_keys.taiga_sync_webhook_secret }}"
+        types: "{{ openproject_taiga_sync.types }}"
+      taiga:
+        url: "{{ lookup('tls', 'web-app-taiga', 'url.origin') }}"
+        token: "{{ openproject_taiga_keys.taiga_sync_partner_token }}"
+        webhook_key: "{{ openproject_taiga_keys.taiga_sync_partner_webhook_key }}"
+      people:
+        openproject: "{{ openproject_integration_people }}"
+        taiga: "{{ taiga_integration_people }}"
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔗 Hand the sync to the engine"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/register.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: openproject-taiga
+    nodered_sync_directory: "{{ lookup('path_absolute', 'roles/web-app-openproject/files/javascript/sync/openproject-taiga') }}"
+    nodered_sync_settings: "{{ openproject_taiga_settings }}"

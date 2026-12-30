@@ -45,6 +45,16 @@ Both name surfaces EspoCRM ships itself, so their payload stays with [`templates
 - **Network Siblings:** [`templates/config-override.php.j2`](./templates/config-override.php.j2) becomes `data/config-override.php`, which answers `siteUrl` with the onion sibling's base URL when a request arrives on that host, so the OIDC `redirect_uri` EspoCRM derives from `siteUrl` returns the login to the host it started on. `data/config.php` keeps the canonical URL, so the CLI and the clearnet host read it unchanged.
 - **Modular Role Composition:** Leverages central roles for database and NGINX, ensuring consistency across deployments 🔄  
 
+## Customers of ERPNext
+
+A company and its contacts can stand in EspoCRM and in [ERPNext](../web-app-erpnext/) at once, with the same name, address, phone number and mail address.
+The sync is off until the inventory switches it on; [ERPNext.md](./ERPNext.md) shows how that is done and what it does with two entries that only look alike.
+
+Its rules lie in [files/javascript/sync/erpnext-espocrm/](./files/javascript/sync/erpnext-espocrm/index.js), in this role and not in the one of ERPNext, because a customer begins here: sales meets a company first, and the office needs it once there is something to bill.
+[web-app-nodered](../web-app-nodered/) runs them.
+[ensure_account.php](./files/php/sync/ensure_account.php) gives the sync an account that is no administrator, and [web-app-erpnext](../web-app-erpnext/) does the same on its side.
+The module `InfinitoSync` adds the fields the numbers of ERPNext stand in.
+
 ## AI Assistance
 
 This role deploys no AI surface and declares no `litellm` service, because EspoCRM's open-source distribution does not ship one. At the pinned version `10.0.4`, `application/Espo/Modules` contains only `Crm`, `application/Espo/Resources/metadata/app/config.json` declares no AI key, and the release ZIP the image is built from leaves `custom/Espo/Modules` empty. The AI features (Summary, Intelligent Paste, AI Email Composer, AI formula functions) live exclusively in the commercial [Intelligence extension](https://www.espocrm.com/extensions/intelligence/), which is closed source, requires a purchased license, and is published in no `espocrm` GitHub repository. Bumping the version does not change this: the extension is documented as requiring EspoCRM 10.0.3 or greater, so newer cores stay hosts for it rather than absorbing it.

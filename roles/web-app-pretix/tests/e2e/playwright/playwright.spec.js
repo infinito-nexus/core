@@ -17,6 +17,7 @@ test.use({ ignoreHTTPSErrors: true });
 require("./test-mcp-guest").register();
 require("./test-design");
 require("./test-rbac-teams");
+require("./test-erpnext-books");
 require("./test-login-methods");
 require("./test-2fa-enrollment");
 

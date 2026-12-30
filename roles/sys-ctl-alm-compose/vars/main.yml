@@ -3,6 +3,7 @@ system_service_id: sys-ctl-alm-compose@
 
 SYSTEMCTL_ALARM_COMPOSER_SUBSERVICES: >-
   {{
+    ['sys-ctl-alm-router'] if SYS_CTL_ALM_ROUTER_ACTIVE | bool else
     ['sys-ctl-alm-email']
     +
     (

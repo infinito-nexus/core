@@ -4,6 +4,12 @@ contact:
   username: contact
   roles:
     - bot
+erpnext-sync-web-app-espocrm:
+  username: sync-erpnext-espocrm
+  firstname: Sync
+  lastname: ERPNext and EspoCRM
+  accounts: []
+  description: Account the sync between ERPNext and EspoCRM signs in with, on both sides with a role that reaches customers and their contacts only
 platform_administrator: {}
 www-data:
   username: www-data

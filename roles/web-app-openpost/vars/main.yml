@@ -128,22 +128,30 @@ OPENPOST_CROSSPOSTER_ROUTES: >-
   {%- endfor -%}
   {{ _routes }}
 OPENPOST_CROSSPOSTER_ENABLED: "{{ lookup('config', application_id, 'services.crossposter.enabled') | bool }}"
-OPENPOST_CROSSPOSTER_NAME: "{{ OPENPOST_CROSSPOSTER.name }}"
-OPENPOST_CROSSPOSTER_USER: "{{ lookup('users', 'crossposter').username }}"
-OPENPOST_CROSSPOSTER_UID: "{{ lookup('users', 'crossposter').uid }}"
-OPENPOST_CROSSPOSTER_GID: "{{ lookup('users', 'crossposter').gid }}"
+OPENPOST_CROSSPOSTER_TOKENS: >-
+  {%- set _tokens = {} -%}
+  {%- for _route in OPENPOST_CROSSPOSTER_ROUTES -%}
+  {%- set _ = _tokens.update({_route.name: _route.source.token | default('', true) or hostvars[STACK_HOST].openpost_crossposter_sources.get(_route.name, '')}) -%}
+  {%- endfor -%}
+  {{ _tokens }}
 OPENPOST_CROSSPOSTER_TOKEN_NAME: "crossposter"
 OPENPOST_CROSSPOSTER_DIR: "{{ [lookup('container', application_id, 'directories.config'), 'crossposter'] | path_join }}"
 OPENPOST_CROSSPOSTER_STATE_FILE: "{{ [OPENPOST_CROSSPOSTER_DIR, 'state.json'] | path_join }}"
-OPENPOST_CROSSPOSTER_CONFIG_HOST: "{{ [OPENPOST_CROSSPOSTER_DIR, 'crossposter.json'] | path_join }}"
-OPENPOST_CROSSPOSTER_SECRETS_HOST: "{{ [OPENPOST_CROSSPOSTER_DIR, 'crossposter-secrets.json'] | path_join }}"
-OPENPOST_CROSSPOSTER_CONFIG_TARGET: "{{ lookup('volume', application_id, 'crossposter_config').target }}"
-OPENPOST_CROSSPOSTER_SECRETS_TARGET: "{{ lookup('volume', application_id, 'crossposter_secrets').target }}"
-OPENPOST_CROSSPOSTER_BUILD_CONTEXT: "{{ [lookup('container', application_id, 'directories.services'), 'crossposter'] | path_join }}"
-OPENPOST_CROSSPOSTER_IMAGE: "openpost_crossposter_custom"
-OPENPOST_CROSSPOSTER_BASE_IMAGE: "{{ OPENPOST_CROSSPOSTER.image }}"
-OPENPOST_CROSSPOSTER_BASE_VERSION: "{{ OPENPOST_CROSSPOSTER.version }}"
-OPENPOST_CROSSPOSTER_ADDRESS: "{{ lookup('container_address', application_id, 'crossposter') }}"
+OPENPOST_CROSSPOSTER_LEFTOVERS:
+  - "{{ [OPENPOST_CROSSPOSTER_DIR, 'crossposter.json'] | path_join }}"
+  - "{{ [OPENPOST_CROSSPOSTER_DIR, 'crossposter-secrets.json'] | path_join }}"
+  - "{{ [lookup('container', application_id, 'directories.services'), 'crossposter'] | path_join }}"
+OPENPOST_CROSSPOSTER_DATABASE_USER: "{{ OPENPOST_CROSSPOSTER.database.username }}"
+OPENPOST_CROSSPOSTER_DATABASE_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.crossposter_database_password') }}"
+OPENPOST_CROSSPOSTER_TRUSTED: >-
+  {%- set _origins = [] -%}
+  {%- for _key, _role in OPENPOST_RELAY_SIBLINGS.items() if lookup('config', application_id, 'services.' ~ _key ~ '.enabled') | bool -%}
+  {%- set _ = _origins.append(lookup('tls', _role, 'url.origin')) -%}
+  {%- if lookup('objstore', _role, 'enabled') | bool -%}
+  {%- set _ = _origins.append(lookup('objstore', _role, 'public_url') | regex_replace('^(https?://[^/]+).*$', '\\1')) -%}
+  {%- endif -%}
+  {%- endfor -%}
+  {{ _origins | select | unique | list }}
 OPENPOST_CROSSPOSTER_SEED_PROBES:
   mastodon: /api/v1/accounts/verify_credentials
   pixelfed: /api/v1/accounts/verify_credentials

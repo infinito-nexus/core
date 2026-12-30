@@ -74,6 +74,9 @@
     matomo:
       enabled: true
       shared: true
+    nodered:
+      enabled: true
+      shared: true
     peertube:
       enabled: false
       shared: false
@@ -177,6 +180,9 @@
     matomo:
       enabled: false
       shared: false
+    nodered:
+      enabled: true
+      shared: true
     peertube:
       enabled: true
       shared: true
@@ -227,6 +233,9 @@
       enabled: false
       shared: false
     matomo:
+      enabled: false
+      shared: false
+    nodered:
       enabled: false
       shared: false
     peertube:

@@ -264,6 +264,10 @@ msgctxt "menu_bar:phone_description"
 msgid "Call"
 msgstr ""
 
+msgctxt "rbac:web-app-nodered:editor:description"
+msgid "Can change and deploy the flows of Node-RED while the lock is open, and thereby reach every credential the flows use"
+msgstr ""
+
 msgctxt "rbac:web-app-jenkins:developer:description"
 msgid "Can create, configure, build and delete jobs, without access to the Jenkins management pages"
 msgstr ""
@@ -390,6 +394,10 @@ msgstr ""
 
 msgctxt "rbac:web-app-matomo:view:description"
 msgid "Can read the reports of every tracked website"
+msgstr ""
+
+msgctxt "rbac:web-app-nodered:viewer:description"
+msgid "Can read the runs of the syncs, and the flows while the lock is open, without changing anything"
 msgstr ""
 
 msgctxt "rbac:web-app-baserow:user:description"
@@ -1066,6 +1074,10 @@ msgstr "Finances et comptabilité"
 msgctxt "menu:Finance & Accounting:description"
 msgid "Financial and accounting software"
 msgstr "Logiciels financiers et comptables"
+
+msgctxt "role:web-app-nodered:description"
+msgid "Flow-based tool that connects applications, and the one engine for the syncs the platform ships"
+msgstr ""
 
 msgctxt "menu_bar:follow_us"
 msgid "Follow Us"
@@ -1939,6 +1951,10 @@ msgstr "Installation de paquets pour l'outil d'automatisation de construction GN
 msgctxt "role:sys-pip:description"
 msgid "Package manager for installing and managing Python packages on the target host"
 msgstr "Gestionnaire de paquets pour installer et gérer les paquets Python sur l'hôte cible"
+
+msgctxt "role:sys-ctl-alm-router:description"
+msgid "Passes the alarms of the servers on by mail, Telegram or Matrix, chosen per level"
+msgstr ""
 
 msgctxt "rbac:web-app-peertube:moderator:description"
 msgid "PeerTube moderator (manages abuse reports, blocklists, comments and video blacklisting, but not the instance configuration)"

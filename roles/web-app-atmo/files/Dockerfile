@@ -39,15 +39,13 @@ RUN rm -rf /var/lib/apt/lists/* && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app /app
-COPY cron.py bridge.py /opt/atmo/
-COPY atmo_bridge/ /opt/atmo/atmo_bridge/
+COPY cron.py /opt/atmo/
 
 ARG ATMO_DATA_DIR
-ARG ATMO_BRIDGE_STATE_DIR
 ARG ATMO_UID
 ARG ATMO_GID
-RUN mkdir -p "${ATMO_DATA_DIR}" "${ATMO_BRIDGE_STATE_DIR}" && \
-    chown -R "${ATMO_UID}:${ATMO_GID}" /app/apps/web "${ATMO_DATA_DIR}" "${ATMO_BRIDGE_STATE_DIR}"
+RUN mkdir -p "${ATMO_DATA_DIR}" && \
+    chown -R "${ATMO_UID}:${ATMO_GID}" /app/apps/web "${ATMO_DATA_DIR}"
 
 ENV WRANGLER_SEND_METRICS=false
 USER ${ATMO_UID}:${ATMO_GID}

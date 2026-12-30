@@ -167,6 +167,18 @@
   delegate_to: "{{ ESPOCRM_HOST_NODE }}"
   when: (ESPOCRM_OIDC_ENABLED | bool) or (ESPOCRM_LDAP_ENABLED | bool)
 
+- name: "🧩 Install the fields the sync with ERPNext keeps its numbers in"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+      container exec -i --user {{ ESPOCRM_USER }} {{ ESPOCRM_LOCAL_CID | quote }}
+      sh -c {{ lookup('file', 'shell/module_sync.sh') | quote }} module_sync
+      {{ ESPOCRM_SYNC_MODULE_PATH | quote }}
+    stdin: "{{ lookup('template', 'sync_module_payload.j2') }}"
+  register: espocrm_sync_module
+  changed_when: "'CHANGED' in espocrm_sync_module.stdout"
+  delegate_to: "{{ ESPOCRM_HOST_NODE }}"
+  when: lookup('config', application_id, 'services.nodered.syncs.erpnext-espocrm.enabled') | bool
+
 - name: "📮 Provision the group email account EspoCRM sends system mail through"
   ansible.builtin.shell:
     cmd: |

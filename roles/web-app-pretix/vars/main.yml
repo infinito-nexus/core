@@ -7,6 +7,8 @@ PRETIX_HOSTNAME: "{{ container_hostname }}"
 
 PRETIX_NATIVE_ADMIN: "{{ lookup('users', 'pretix-breakglass' if PRETIX_OIDC_ENABLED | bool else 'platform_administrator') }}"
 
+PRETIX_ERPNEXT_BOT: "{{ lookup('users', 'erpnext-sync-web-app-pretix') }}"
+
 PRETIX_LOGIN_SSO: "{{ lookup('config', application_id, 'services.pretix.login.method.sso.enabled') | bool }}"
 PRETIX_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.pretix.login.method.native.enabled') | bool }}"
 PRETIX_LOGIN_2FA: "{{ lookup('config', application_id, 'services.pretix.login.method.2fa.enabled') | bool }}"

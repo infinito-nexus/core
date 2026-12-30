@@ -1,0 +1,11 @@
+{
+    "fields": {
+        "erpnextNumber": "Nummer in ERPNext"
+    },
+    "labels": {
+        "ERPNext": "ERPNext"
+    },
+    "tooltips": {
+        "erpnextNumber": "ID des Kontakts in ERPNext. Der Abgleich trägt sie ein. Tragen Sie sie selbst ein, um diesen Kontakt mit einem zu verbinden, den es dort schon gibt, oder tragen Sie **new** ein, wenn keiner der Kontakte dort gemeint ist und einer angelegt werden soll."
+    }
+}

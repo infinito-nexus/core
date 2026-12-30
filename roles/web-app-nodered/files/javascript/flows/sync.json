@@ -1,0 +1,81 @@
+[
+  {
+    "id": "{{id}}-tab",
+    "type": "tab",
+    "label": "Sync {{id}}",
+    "disabled": false,
+    "info": "Rules: /data/syncs/{{id}}",
+    "env": []
+  },
+  {
+    "id": "{{id}}-timer",
+    "type": "inject",
+    "z": "{{id}}-tab",
+    "name": "every {{interval}} seconds",
+    "props": [{ "p": "cause", "v": "interval", "vt": "str" }],
+    "repeat": "{{interval}}",
+    "crontab": "",
+    "once": true,
+    "onceDelay": "5",
+    "topic": "",
+    "x": 170,
+    "y": 80,
+    "wires": [["{{id}}-run"]]
+  },
+  {
+    "id": "{{id}}-hook",
+    "type": "http in",
+    "z": "{{id}}-tab",
+    "name": "notice",
+    "url": "/hooks/{{id}}",
+    "method": "post",
+    "upload": false,
+    "skipBodyParsing": true,
+    "swaggerDoc": "",
+    "x": 120,
+    "y": 160,
+    "wires": [["{{id}}-notice"]]
+  },
+  {
+    "id": "{{id}}-notice",
+    "type": "sync notice",
+    "z": "{{id}}-tab",
+    "name": "check the signature",
+    "sync": "{{id}}",
+    "x": 330,
+    "y": 160,
+    "wires": [["{{id}}-answer"], ["{{id}}-run"]]
+  },
+  {
+    "id": "{{id}}-answer",
+    "type": "http response",
+    "z": "{{id}}-tab",
+    "name": "",
+    "statusCode": "",
+    "headers": {},
+    "x": 550,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "{{id}}-run",
+    "type": "sync run",
+    "z": "{{id}}-tab",
+    "name": "",
+    "sync": "{{id}}",
+    "x": 550,
+    "y": 80,
+    "wires": [[], ["{{id}}-mail"]]
+  },
+  {
+    "id": "{{id}}-mail",
+    "type": "link out",
+    "z": "{{id}}-tab",
+    "name": "mail to the operator",
+    "mode": "link",
+    "links": ["mail-in"],
+    "x": 725,
+    "y": 100,
+    "wires": []
+  }
+]

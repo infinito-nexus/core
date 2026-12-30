@@ -1,0 +1,6 @@
+---
+- name: "🔀 Change the timer of atmo so that never two of them run"
+  ansible.builtin.include_tasks: "utils/timer/{{ atmo_timer_side }}.yml"
+  loop: "{{ ['sidecar', 'engine'] if ATMO_TIMER_IN_NODERED | bool else ['engine', 'sidecar'] }}"
+  loop_control:
+    loop_var: atmo_timer_side

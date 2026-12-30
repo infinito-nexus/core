@@ -13,6 +13,18 @@ mcp-web-app-nextcloud:
   lastname: MCP
   accounts: []
   description: Account the Nextcloud MCP app password is issued for; an app password carries the full rights of its account
+zammad-sync-web-app-nextcloud:
+  username: sync-nextcloud-zammad
+  firstname: Sync
+  lastname: Nextcloud and Zammad
+  accounts: []
+  description: Account the sync from forms to Zammad signs in with, here without any right but the answers of the forms shared with it, there an agent of the chosen groups
+espocrm-sync-web-app-nextcloud:
+  username: sync-nextcloud-espocrm
+  firstname: Sync
+  lastname: Nextcloud and EspoCRM
+  accounts: []
+  description: Account the sync from forms to EspoCRM signs in with, here without any right but the answers of the forms shared with it, there with a role that adds contacts only
 nobody: {}
 platform_administrator: {}
 www-data-alpine:

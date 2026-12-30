@@ -58,6 +58,7 @@ mobilizon:
     - web-app-matomo
     - web-app-keycloak
     - web-app-email
+    - web-app-nextcloud
   lifecycle: beta
   cpus: "0.2"
   mem_reservation: 128m
@@ -71,6 +72,14 @@ mobilizon:
         enabled: "{{ lookup('login_method', 'web-app-mobilizon', 'native') }}"
       registration:
         enabled: "{{ lookup('login_method', 'web-app-mobilizon', 'registration') }}"
+nextcloud:
+  bond: 0.5
+  enabled: "{{ 'web-app-nextcloud' in group_names }}"
+  shared: "{{ 'web-app-nextcloud' in group_names }}"
+  calendar:
+    enabled: false
+    refresh_rate: PT1H
+    groups: []
 # nocheck: dynamic-flag — seaweedfs intentionally disabled; Mobilizon has no S3 upload backend
 seaweedfs:
   enabled: false

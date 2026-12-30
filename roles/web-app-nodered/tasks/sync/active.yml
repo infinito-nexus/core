@@ -1,0 +1,6 @@
+---
+# Param: nodered_sync_owner - id of the role whose syncs are asked for
+# Output: nodered_sync_ids - ids of the syncs it owns that are switched on and have both applications deployed
+- name: "🔍 Find the active syncs of {{ nodered_sync_owner }}"
+  ansible.builtin.set_fact:
+    nodered_sync_ids: "{{ NODERED_ACTIVE_SYNCS | selectattr('owner', 'equalto', nodered_sync_owner) | map(attribute='id') | list }}"

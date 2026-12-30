@@ -1,0 +1,11 @@
+{
+  "name": "infinito-nodered",
+  "version": "1.0.0",
+  "private": true,
+  "description": "What the Node-RED of Infinito.Nexus loads besides its own nodes",
+  "dependencies": {
+    "node-red-node-email": "5.5.4",
+    "pg": "8.23.1",
+    "sharp": "0.35.6"
+  }
+}

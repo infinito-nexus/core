@@ -1,0 +1,28 @@
+{% set application_id = front_proxy_application_id | default(application_id) %}
+{% set domain = front_proxy_domain | default(domain) %}
+server
+{
+  server_name {{ domain }};
+  {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
+  {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
+
+  {% if lookup('sso', application_id, 'is_proxy_gated') %}
+    {% include 'roles/web-app-keycloak/templates/sso_proxy/endpoint.conf.j2' %}
+  {% endif %}
+
+  {% include 'roles/sys-front-inj-all/templates/server.conf.j2' %}
+
+  {% include 'roles/sys-front-tls/templates/nginx_ssl_header.j2' %}
+
+  {% set sso_gated_location_extra_configuration %}
+  proxy_set_header X-Remote-User "{{ lookup('config', application_id, 'secrets.credentials.sso_proxy_secret') }}|${authrequest_groups}|${authrequest_username}";
+  {% endset %}
+  {% set sso_open_location_extra_configuration %}
+  proxy_set_header X-Remote-User "";
+  {% endset %}
+  {% include 'roles/sys-svc-proxy/templates/location/sso_acl.conf.j2' %}
+
+  {% include 'roles/web-app-prometheus/templates/nginx/locations.conf.j2' %}
+
+  {% include 'roles/sys-svc-proxy/templates/mcp/vhost.conf.j2' %}
+}

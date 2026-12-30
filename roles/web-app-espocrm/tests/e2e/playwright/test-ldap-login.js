@@ -1,14 +1,13 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
-const { gotoOnion, inAppLogout, normalizeBaseUrl, requireDotenvValue, withLdapGroupMember } = require("./personas");
-const { forgetSessions } = require("./personas/consent");
+const { gotoOnion, inAppLogout, requireDotenvValue, withLdapGroupMember } = require("./personas");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
-const { awaitSession, espoApi } = require("./_shared");
+const { appBaseUrl, signInThroughForm } = require("./_form");
+const { espoApi } = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
 
-const appBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.APP_BASE_URL, "APP_BASE_URL"));
 const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const adminPassword = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
 const biberUsername = requireDotenvValue(process.env.BIBER_USERNAME, "BIBER_USERNAME");
@@ -16,30 +15,6 @@ const biberPassword = requireDotenvValue(process.env.BIBER_PASSWORD, "BIBER_PASS
 const biberDn = requireDotenvValue(process.env.BIBER_LDAP_DN, "BIBER_LDAP_DN");
 const userGroupDn = requireDotenvValue(process.env.LDAP_USER_GROUP_DN, "LDAP_USER_GROUP_DN");
 const userTeam = requireDotenvValue(process.env.ESPOCRM_TEAM_USER, "ESPOCRM_TEAM_USER");
-
-/**
- * Args:
- *   page: a page without an EspoCRM session.
- *   username: the directory account to submit at EspoCRM's own form.
- *   password: the directory password of that account.
- *   admission: why ldapUserLoginFilter admits the account, shown when no session appears.
- */
-async function signInThroughForm(page, username, password, admission) {
-  await forgetSessions(page.context());
-  await gotoOnion(page, `${appBaseUrl}/`);
-
-  const passwordField = page.locator("#field-password");
-  await expect(
-    passwordField,
-    "with LDAP as authenticationMethod EspoCRM must render its own sign-in form",
-  ).toBeEditable({ timeout: resolveTimeout(60_000) });
-  await page.locator("#field-userName").fill(username);
-  await passwordField.fill(password);
-  await page.locator("#btn-login").click({ timeout: resolveTimeout(30_000) });
-
-  await awaitSession(page, resolveTimeout(60_000), admission);
-  await expect(page.locator("#navbar .navbar")).toBeVisible({ timeout: resolveTimeout(60_000) });
-}
 
 /**
  * Args:

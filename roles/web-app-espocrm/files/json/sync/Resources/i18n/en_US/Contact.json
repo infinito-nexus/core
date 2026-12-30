@@ -1,0 +1,11 @@
+{
+    "fields": {
+        "erpnextNumber": "Number in ERPNext"
+    },
+    "labels": {
+        "ERPNext": "ERPNext"
+    },
+    "tooltips": {
+        "erpnextNumber": "ID of the contact in ERPNext. The sync fills it in. Enter it yourself to join this contact with one that exists there, or enter **new** when no contact there is meant and one shall be created."
+    }
+}

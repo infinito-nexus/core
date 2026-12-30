@@ -18,3 +18,4 @@ The primary purpose of this role is to provide a centralized mechanism for servi
 - **Dependency Integration:** Works seamlessly with the [sys-ctl-alm-telegram](../sys-ctl-alm-telegram/README.md) and [sys-ctl-alm-email](../sys-ctl-alm-email/README.md) roles.
 - **Automated Service Management:** Automatically restarts the notifier service upon configuration changes.
 - **Centralized Alerting:** Provides a unified approach to monitor and notify about service failures.
+- **Ways by Level:** Hands every alarm to [sys-ctl-alm-router](../sys-ctl-alm-router/README.md) instead, when the switch of that role is on.

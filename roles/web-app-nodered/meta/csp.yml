@@ -1,0 +1,9 @@
+---
+flags:
+  script-src-elem:
+    unsafe-inline: true # nocheck: csp-unsafe  Reason: the editor receives the definition of every node as an inline script from /editor/nodes, 43 of them measured with 5.0.12 in Chromium
+  style-src-attr:
+    unsafe-inline: true # nocheck: csp-unsafe  Reason: the editor lays its panels, tabs and nodes out by style attributes, measured with 5.0.12 in Chromium
+whitelist:
+  worker-src:
+    - "blob:"

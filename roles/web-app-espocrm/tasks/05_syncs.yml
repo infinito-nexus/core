@@ -1,0 +1,14 @@
+---
+- name: "🔍 Ask the engine for the active syncs of EspoCRM"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/active.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_owner: web-app-espocrm
+
+- name: "🔗 Hand every active sync of EspoCRM over"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/{{ espocrm_sync_id }}.yml"
+  loop: "{{ nodered_sync_ids }}"
+  loop_control:
+    loop_var: espocrm_sync_id

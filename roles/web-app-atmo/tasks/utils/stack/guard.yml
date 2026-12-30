@@ -1,0 +1,12 @@
+---
+- name: "🛑 Refuse to end the mirror of atmo's events in silence"
+  ansible.builtin.assert:
+    that:
+      - >-
+        'web-app-nodered' in group_names
+        or not (lookup('config', application_id, 'services.nodered.syncs.atmo-mobilizon.enabled') | bool)
+    fail_msg: >-
+      The events of atmo reach Mobilizon through web-app-nodered now, and this host is not in its group.
+      Add the host to the group web-app-nodered, or set
+      services.nodered.syncs.atmo-mobilizon.enabled of web-app-atmo to false to go on without the mirror.
+    quiet: true

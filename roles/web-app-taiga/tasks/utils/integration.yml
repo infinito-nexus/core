@@ -1,0 +1,32 @@
+---
+# Param: taiga_integration - the order for files/python/ensure_integration.py, a fact because application_id means web-app-taiga in here
+# Output: taiga_integration_people - id of every account that signs in through the realm, by its username there
+- name: "🔗 Give another application its account in Taiga"
+  when: IS_STACK_HOST | bool
+  block:
+    - name: "🔍 Resolve the node and the container of the manager"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve_host_cid.yml') }}"
+      vars:
+        resolve_service_key: "{{ TAIGA_MANAGER_SERVICE }}"
+        resolve_output_prefix: TAIGA_MANAGER
+        resolve_compose_cid: "{{ TAIGA_MANAGER_CONTAINER }}"
+
+    - name: "🤖 Ensure the account, its token, its projects and their notices"
+      ansible.builtin.shell: # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
+        cmd: >
+          IFS= read -r TAIGA_INTEGRATION && : "${TAIGA_INTEGRATION:?arrived empty on stdin}" && export TAIGA_INTEGRATION &&
+          container exec -i
+          -e TAIGA_INTEGRATION
+          {{ TAIGA_MANAGER_LOCAL_CID | quote }}
+          python manage.py shell
+        stdin: |-
+          {{ taiga_integration | combine({'owner': TAIGA_SUPERUSER_NAME}) | to_json }}
+          {{ lookup('file', 'python/ensure_integration.py') }}
+      register: taiga_integration_run
+      delegate_to: "{{ TAIGA_MANAGER_HOST_NODE }}"
+      changed_when: (taiga_integration_run.stdout_lines | last | from_json).changed
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+    - name: "👥 Keep who is who"
+      ansible.builtin.set_fact:
+        taiga_integration_people: "{{ (taiga_integration_run.stdout_lines | last | from_json).people }}"
