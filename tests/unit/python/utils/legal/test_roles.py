@@ -14,6 +14,8 @@ from utils.roles.mapping import (
     ROLE_FILE_META_SERVICES,
 )
 
+_REPO = "acme/app"
+
 _SILENT = """\
 processing: []
 storage: []
@@ -183,12 +185,12 @@ class TestMovingLinks(unittest.TestCase):
 
     def test_a_link_that_follows_a_branch_is_refused(self):
         for link in (
-            "https://github.com/acme/app/blob/main/session.py",
-            "https://github.com/acme/app/tree/develop/src",
-            "https://gitlab.com/acme/app/-/blob/master/session.rb",
-            "https://raw.githubusercontent.com/acme/app/master/session.py",
-            "https://raw.githubusercontent.com/acme/app/refs/heads/dev/a.py",
-            "https://github.com/acme/app",
+            f"https://github.com/{_REPO}/blob/main/session.py",
+            f"https://github.com/{_REPO}/tree/develop/src",
+            f"https://gitlab.com/{_REPO}/-/blob/master/session.rb",
+            f"https://raw.githubusercontent.com/{_REPO}/master/session.py",
+            f"https://raw.githubusercontent.com/{_REPO}/refs/heads/dev/a.py",
+            f"https://github.com/{_REPO}",
             "https://docs.example.org/server/latest/config.html",
             "https://docs.example.org/en/stable/ref/",
         ):
@@ -197,9 +199,9 @@ class TestMovingLinks(unittest.TestCase):
 
     def test_a_link_that_holds_a_version_is_accepted(self):
         for link in (
-            "https://github.com/acme/app/blob/v1.4.0/src/main/session.py",
-            "https://raw.githubusercontent.com/acme/app/refs/tags/1.4.0/a.py",
-            "https://github.com/acme/app/blob/0123abc/a.py",
+            f"https://github.com/{_REPO}/blob/v1.4.0/src/main/session.py",
+            f"https://raw.githubusercontent.com/{_REPO}/refs/tags/1.4.0/a.py",
+            f"https://github.com/{_REPO}/blob/0123abc/a.py",
             "https://docs.example.org/1.4/config.html",
             "https://provider.example.org/privacy/",
         ):
@@ -211,10 +213,10 @@ class TestMovingLinks(unittest.TestCase):
             "app: {ref: main}\n", encoding="utf-8"
         )
         self.assertFalse(
-            self._refused("https://github.com/acme/app/blob/main/session.py")
+            self._refused(f"https://github.com/{_REPO}/blob/main/session.py")
         )
         self.assertTrue(
-            self._refused("https://github.com/acme/app/blob/master/session.py")
+            self._refused(f"https://github.com/{_REPO}/blob/master/session.py")
         )
 
 
