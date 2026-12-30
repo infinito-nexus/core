@@ -509,8 +509,6 @@ class TestCliDeadline(unittest.TestCase):
 
 
 class TestRefusalVerdict(unittest.TestCase):
-    """Only a refusal that names the window proves that the check ran."""
-
     def test_the_window_refusal_passes(self) -> None:
         body = '{"error": {"message": "litellm.ContextWindowExceededError: ..."}}'
         self.assertEqual(probe.refusal_verdict(ALIAS, 400, body), "")

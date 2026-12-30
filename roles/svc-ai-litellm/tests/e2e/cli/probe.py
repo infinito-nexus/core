@@ -382,7 +382,6 @@ def refusal_verdict(alias: str, status: int, body: str) -> str:
 
 
 def _probe_refusal(base: str, key: str, windows: dict) -> list[str]:
-    """Whether a model named directly refuses a prompt its window cannot hold."""
     alias = min(windows, key=windows.get)
     wait = request_timeout(time.time())
     if not wait:
