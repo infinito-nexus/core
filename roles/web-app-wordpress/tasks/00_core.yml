@@ -54,6 +54,10 @@
     sys_svc_mail_msmtp_in_container: true
   notify: compose-up
 
+- name: "⏸️ Keep a background update out of the container swap"
+  include_tasks: utils/core/hold.yml
+  when: IS_STACK_HOST | bool
+
 - name: 🚿 Flush handlers to make {{ WORDPRESS_CONFIG_FILE }} available before patch
   meta: flush_handlers
 

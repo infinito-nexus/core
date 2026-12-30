@@ -44,6 +44,46 @@ test("a style sheet that fails still leaves the legal links reachable", () => {
   assert.equal(display(), undefined);
 });
 
+test("the bar returns when the app replaces the content or the whole body of its page", () => {
+  const hidden = [];
+  const host = { isConnected: false, style: { setProperty: (name, value) => hidden.push(`${name}:${value}`) } };
+  const makeBody = () => ({
+    appended: 0,
+    appendChild(node) {
+      this.appended += 1;
+      node.isConnected = true;
+    },
+  });
+  const doc = { body: makeBody() };
+  const frames = [];
+  let mutate;
+  class MutationObserver {
+    constructor(run) {
+      mutate = run;
+    }
+    observe() {}
+  }
+  const change = () => {
+    mutate();
+    frames.splice(0).forEach((run) => run());
+  };
+  bar.keepOnPage(doc, host, { MutationObserver, requestAnimationFrame: (run) => frames.push(run) });
+  change();
+  assert.equal(doc.body.appended, 1);
+  host.isConnected = false;
+  mutate();
+  assert.equal(doc.body.appended, 1);
+  change();
+  assert.equal(doc.body.appended, 2);
+  assert.deepEqual(hidden, ["display:none", "display:none"]);
+  host.isConnected = false;
+  doc.body = null;
+  change();
+  doc.body = makeBody();
+  change();
+  assert.equal(doc.body.appended, 1);
+});
+
 test("the tab leaves the lower edge only where the role asks for it", () => {
   const raised = (offset) => {
     const values = new Map();
