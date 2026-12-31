@@ -18,11 +18,16 @@ _OFF = frozenset({"false", "no", "off", "0"})
 _UNSET = ""
 
 
-def _setting(applications: Mapping[str, Any], application_id: str, key: str) -> Any:
+def _setting(
+    applications: Mapping[str, Any],
+    application_id: str,
+    key: str,
+    service_key: str,
+) -> Any:
     return get(
         applications=applications,
         application_id=application_id,
-        config_path=f"services.{SERVICE_KEY}.{key}",
+        config_path=f"services.{service_key}.{key}",
         strict=False,
         default=_UNSET,
         skip_missing_app=True,
@@ -34,7 +39,7 @@ def _is_off(value: Any) -> bool:
 
 
 def _flavor(applications: Mapping[str, Any], application_id: str) -> str:
-    value = _setting(applications, application_id, FLAVOR_KEY)
+    value = _setting(applications, application_id, FLAVOR_KEY, SERVICE_KEY)
     flavor = value.strip() if isinstance(value, str) else value
     if flavor == _UNSET:
         return _UNSET
@@ -44,6 +49,33 @@ def _flavor(applications: Mapping[str, Any], application_id: str) -> str:
             f"expected one of {', '.join(FLAVORS)}"
         )
     return flavor
+
+
+def switched_provider(
+    applications: Mapping[str, Any],
+    application_id: str,
+    registry: Mapping[str, Any],
+    service_key: str,
+) -> str:
+    """
+    Args:
+        applications: the applications map of the play.
+        application_id: the designed role being rendered.
+        registry: the service registry of the roles directory.
+        service_key: the service the design role switches for every role.
+
+    Returns:
+        The role that provides ``service_key`` while the design role enables
+        it and ``application_id`` leaves ``services.<service_key>.enabled``
+        unset or true; ``""`` otherwise.
+    """
+    role = provider_of(service_key, registry)
+    design_flag = _setting(applications, DESIGN_PROVIDER, "enabled", service_key)
+    if not role or design_flag == _UNSET or _is_off(design_flag):
+        return ""
+    if _is_off(_setting(applications, application_id, "enabled", service_key)):
+        return ""
+    return role
 
 
 def cosmos_provider(
@@ -58,17 +90,9 @@ def cosmos_provider(
         registry: the service registry of the roles directory.
 
     Returns:
-        The role that provides the ``cosmos`` service while the design role
-        enables it and ``application_id`` leaves ``services.cosmos.enabled``
-        unset or true; ``""`` otherwise.
+        :func:`switched_provider` of the ``cosmos`` service.
     """
-    role = provider_of(SERVICE_KEY, registry)
-    design_flag = _setting(applications, DESIGN_PROVIDER, "enabled")
-    if not role or design_flag == _UNSET or _is_off(design_flag):
-        return ""
-    if _is_off(_setting(applications, application_id, "enabled")):
-        return ""
-    return role
+    return switched_provider(applications, application_id, registry, SERVICE_KEY)
 
 
 def cosmos_flavor(

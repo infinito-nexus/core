@@ -8,10 +8,13 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.design.branding import asset_urls, resolve_branding
+from utils.design.companions import companion_roles, companions
 from utils.design.cosmos import FLAVOR_FULL, cosmos_flavor, cosmos_provider
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
 )
+from utils.tls.aligned import RenderedPage
+from utils.tls.common import as_str, require, vhost_domain
 
 ASSET_DIR = "design"
 
@@ -34,6 +37,9 @@ class LookupModule(LookupBase):
       cosmos_flavor  the sky's flavor (full or colors), or "" without a provider
       cosmos_sheet   whether the role's templates/cosmos.css.j2 applies: the
                      flavor is full
+      companions     {key: {role, origin}} of the libraries that stand behind
+                     this role together with the sky (horizon, weather) and
+                     answer the vhost being rendered, or {}
     """
 
     def _sub(self, name: str, terms: list, variables: dict[str, Any]) -> Any:
@@ -43,6 +49,32 @@ class LookupModule(LookupBase):
             templar=getattr(self, "_templar", None),
         )
         return plugin.run(terms, variables=variables)[0]
+
+    def _companions(
+        self,
+        applications: dict[str, Any],
+        application_id: str,
+        registry: dict[str, Any],
+        variables: dict[str, Any],
+    ) -> dict[str, dict[str, str]]:
+        if not companion_roles(applications, application_id, registry):
+            return {}
+        templar = getattr(self, "_templar", None)
+        primary = require(variables, "DOMAIN_PRIMARY", str)
+        page = RenderedPage(
+            applications=applications,
+            domains=self._sub("domains", [], variables),
+            application_id=application_id,
+            protocol="https"
+            if require(variables, "TLS_ENABLED", (bool, int))
+            else "http",
+            vhost=vhost_domain(variables, templar),
+        )
+        return companions(
+            page,
+            registry,
+            as_str(templar.template(primary) if templar else primary),
+        )
 
     def run(self, terms, variables: dict[str, Any] | None = None, **kwargs):
         variables = variables or {}
@@ -77,5 +109,8 @@ class LookupModule(LookupBase):
                 "cosmos": cosmos_provider(applications, application_id, registry),
                 "cosmos_flavor": flavor,
                 "cosmos_sheet": flavor == FLAVOR_FULL,
+                "companions": self._companions(
+                    applications, application_id, registry, variables
+                ),
             }
         ]

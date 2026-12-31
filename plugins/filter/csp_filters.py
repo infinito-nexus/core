@@ -4,52 +4,26 @@ import re
 
 from ansible.errors import AnsibleFilterError
 
+from utils import PROJECT_ROOT
 from utils.csp.tokens import dedup_preserve, sort_tokens
 from utils.csp.vhost_hashes import register_snippet, vhost_snippets
+from utils.design.companions import companions
 from utils.domains.primary_domain import get_domain
 from utils.networks.reachability import TOR, network, network_of
 from utils.roles.applications.config import get
+from utils.roles.applications.services.registry import (
+    build_service_registry_from_roles_dir,
+)
+from utils.tls.aligned import RenderedPage
 from utils.tls.common import (
     align_domain_to_consumer,
     issuer_applications,
     iter_domains,
-    resolve_enabled,
 )
 
 _PLAINTEXT = {"https": "http", "wss": "ws"}
 _TLS_SCHEME = re.compile(r"^(https|wss)(?=://)")
 _URL_SCHEME = re.compile(r"^[a-z][a-z0-9+.-]*://")
-
-
-def _aligned_url(applications, domains, application_id, target_id, protocol, vhost):
-    """Provider URL for CSP tokens, aligned to the vhost the header belongs to.
-
-    Args:
-        applications: merged applications tree.
-        domains: the host's merged domain map.
-        application_id: the consuming application.
-        target_id: the provider application.
-        protocol: scheme a provider on a TLS network answers on.
-        vhost: the vhost the header is rendered for; empty aligns to the
-            consumer's primary domain.
-
-    Returns:
-        ``<scheme>://<host>`` with the host in the vhost's network and the
-        scheme of that host, so the token matches what the page loads.
-    """
-    domain = align_domain_to_consumer(
-        domains,
-        target_id,
-        get_domain(domains, target_id),
-        consumer=application_id,
-        variables={"domain": vhost} if vhost else None,
-    )
-    enabled = resolve_enabled(
-        (applications or {}).get(target_id) or {},
-        protocol == "https",
-        primary_domain=domain,
-    )
-    return f"{'https' if enabled else 'http'}://{domain}"
 
 
 class FilterModule:
@@ -174,6 +148,24 @@ class FilterModule:
             return [values]
         return []
 
+    def _sky_sources(self, page, domain_primary):
+        """
+        Args:
+            page: the page the header protects.
+            domain_primary: the node's ``DOMAIN_PRIMARY``.
+
+        Returns:
+            ``{directive: [origin, ...]}`` of the services that stand behind
+            the page together with the Cosmos sky.
+        """
+        if not self.is_feature_enabled(
+            page.applications, "design", page.application_id
+        ):
+            return {}
+        registry = build_service_registry_from_roles_dir(PROJECT_ROOT / "roles")
+        found = companions(page, registry, domain_primary)
+        return {"connect-src": [entry["origin"] for entry in found.values()]}
+
     # -------------------------------
     # Main builder
     # -------------------------------
@@ -227,6 +219,7 @@ class FilterModule:
               * Matomo endpoints (if services.matomo.enabled) for script-elem/connect
               * Simpleicons service (if services.simpleicons.enabled) for connect
               * API service (if services.api.enabled) for connect
+              * Companions of the Cosmos sky (if services.design.enabled) for connect
               * reCAPTCHA (if services.recaptcha.enabled) for script-elem/frame-src
               * hCaptcha (if services.hcaptcha.enabled) for script-elem/frame-src
               * frame-ancestors extended for dashboard/logout/keycloak if enabled
@@ -254,15 +247,11 @@ class FilterModule:
             tokens_by_dir = {}
             explicit_flags_by_dir = {}
 
-            def provider(target_id):
-                return _aligned_url(
-                    applications,
-                    domains,
-                    application_id,
-                    target_id,
-                    web_protocol,
-                    vhost_domain,
-                )
+            page = RenderedPage(
+                applications, domains, application_id, web_protocol, vhost_domain
+            )
+            provider = page.url_of
+            sky_sources = self._sky_sources(page, domain_primary)
 
             for directive in directives:
                 explicit_flags = get(
@@ -311,16 +300,9 @@ class FilterModule:
                 if directive == "connect-src" and self.is_feature_enabled(
                     applications, "api", application_id
                 ):
-                    tokens.append(
-                        _aligned_url(
-                            applications,
-                            domains,
-                            application_id,
-                            "web-svc-api",
-                            web_protocol,
-                            vhost_domain,
-                        )
-                    )
+                    tokens.append(provider("web-svc-api"))
+
+                tokens += self.get_extra_values(sky_sources, directive)
 
                 if self.is_feature_enabled(
                     applications, "recaptcha", application_id

@@ -29,6 +29,7 @@ const MENU = "header button.md\\:hidden";
 const SEARCH = "#search-input";
 const BREADCRUMBS = "nav[aria-label='breadcrumbs']";
 const CONTENT_LINK = "#content a.reference.external";
+const CONTENTS_LINK = "#content .toctree-wrapper a";
 const CODE = `${MAIN} div.highlight pre`;
 const INLINE_CODE = `${MAIN} code:not(pre code)`;
 const COPY = `${MAIN} div.highlight button.copy`;
@@ -288,6 +289,19 @@ test("design: pages take surface, text, link and dividers from the palette", asy
     sky ? [CODE] : [`${MAIN} h1`, `${MAIN} p`, CONTENT_LINK, CODE, { selector: SIDEBAR_LINK, optional: true }, "footer p"],
     "sphinx page",
   );
+});
+
+test("design: the table of contents takes the readable text colour over the sky", async ({ page }) => {
+  skipUnlessServiceEnabled("design");
+  skipUnlessServiceEnabled("cosmos");
+  test.setTimeout(resolveTimeout(BUILD_TIMEOUT));
+  await followScheme(page);
+  for (const mode of MODES) {
+    await page.emulateMedia({ colorScheme: mode });
+    await open(page, HOME);
+    await assertSky(page, ["html", "body"], [MAIN], `table of contents ${mode}`);
+    await assertToken(page, CONTENTS_LINK, "color", "--cosmos-text", `table of contents ${mode}`);
+  }
 });
 
 test("design: the native switch drives the palette and the design theme attribute", async ({ page }) => {

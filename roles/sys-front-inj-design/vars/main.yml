@@ -1,10 +1,11 @@
 ---
 # Constants
-CSS_FILES: ["layer.css", "default.css", "bootstrap.css"]
+CSS_FILES: ["layer.css", "default.css", "bootstrap.css", "sky.css"]
 CSS_BASE_COLOR: "{{ lookup('config', 'web-svc-design', 'services.design.colors.base') }}"
 CSS_FONT: "{{ lookup('config', 'web-svc-design', 'services.design.font') }}"
 COSMOS_SKY_SELECTOR: 'html[data-cosmos-mode="full"]'
 COSMOS_LEGIBLE_TOP_SELECTOR: '{{ COSMOS_SKY_SELECTOR }}[data-cosmos-legible="top"]'
+COSMOS_DARK_TEXT_SELECTOR: '{{ COSMOS_SKY_SELECTOR }}[data-cosmos-legible="all"][data-cosmos-scheme="light"]'
 
 # Variables
 css_app_label: "{{ lookup('domains', application_id) | vhost_label(domain) }}"

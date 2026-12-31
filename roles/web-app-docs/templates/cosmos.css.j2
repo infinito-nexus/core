@@ -19,6 +19,9 @@
   color: var(--docs-surface-link, currentcolor);
   text-decoration: underline;
 }
+{{ COSMOS_SKY_SELECTOR }} #content :is(.toctree-wrapper, .contents) {
+  --color-muted-foreground: currentcolor;
+}
 {{ COSMOS_SKY_SELECTOR }} nav[aria-label="breadcrumbs"] :is(a, li, span) {
   color: inherit;
 }

@@ -39,7 +39,7 @@ const BOARD = "p.chessboard img";
 const FEN = "p.small.align-center code";
 const PAGER = "div.pagination";
 const PREVIOUS = "div.pagination p.align-left a";
-const CONTENT_BLOCK = "body > :not(cosmos-sky, script, style, template)";
+const CONTENT_BLOCK = "body > :not(cosmos-sky, weather-layer, script, style, template)";
 
 function skyLinkToken() {
   return isServiceEnabled("cosmos") ? "--cosmos-text" : "--design-link";

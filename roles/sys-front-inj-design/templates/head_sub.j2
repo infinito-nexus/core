@@ -16,8 +16,22 @@
      'zone': HOST_TIMEZONE,
      'hotkey': lookup('config', __cosmos, 'services.cosmos.hotkey', none),
      'mode': __design.cosmos_flavor,
+     'tiles': __design.companions.horizon.origin if 'horizon' in __design.companions else none,
    } %}
 {% set __cosmos_config = __cosmos_settings | dict2items | rejectattr('value', 'none') | items2dict
    | combine({'cookieDomain': DOMAIN_PRIMARY} if domain == DOMAIN_PRIMARY or domain.endswith('.' ~ DOMAIN_PRIMARY) else {}) %}
+{% if __design.companions %}
+{% set __shared = lookup('cdn', 'web-svc-cdn').relative_urls.shared %}
+{% set __weather = __design.companions.weather | default(none) %}
+{% set __sky_config = {
+     'stylesheet': __shared.css ~ '/sky.css' ~ lookup('local_mtime_qs', [__css_tpl_dir, 'sky.css.j2'] | path_join),
+     'horizon': 'horizon' in __design.companions,
+     'weather': {
+       'src': lookup('cdn', __weather.role).relative_urls.role.release.js ~ '/weather.js' ~ lookup('local_mtime_qs', lookup('path_absolute', 'roles', __weather.role, 'files', 'javascript', 'weather.mjs'), param='v'),
+       'config': {'source': __weather.origin, 'menu': false},
+     } if __weather else none,
+   } %}
+<script defer src="{{ __shared.js }}/sky.js{{ lookup('local_mtime_qs', lookup('path_absolute', 'roles', 'sys-front-inj-design', 'files', 'javascript', 'sky.js')) }}" data-sky="{{ __sky_config | to_json | e }}"></script>
+{% endif %}
 <script type="module" src="{{ lookup('cdn', __cosmos).relative_urls.role.release.js }}/cosmos.js{{ lookup('local_mtime_qs', lookup('path_absolute', 'roles', __cosmos, 'files', 'javascript', 'cosmos.mjs'), param='v') }}" data-cosmos="{{ __cosmos_config | to_json | e }}"></script>
 {% endif %}

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
+from utils.design.companions import COMPANIONS
 from utils.design.cosmos import DESIGN_PROVIDER, FLAVORS, SERVICE_KEY
 from utils.design.cosmos import cosmos_flavor as _cosmos_flavor
 from utils.roles.applications.services.registry import (
@@ -22,6 +23,7 @@ from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 _unit = importlib.import_module("tests.unit.python.utils.design.test_cosmos")
 PROVIDER = _unit.PROVIDER
+PROVIDERS = {SERVICE_KEY: PROVIDER} | {key: f"web-app-{key}" for key in COMPANIONS}
 
 
 def designed_roles() -> list[str]:
@@ -49,19 +51,20 @@ def checkout(roles: Path, pulled: bool) -> None:
     """
     Args:
         roles: the empty roles directory to fill with every in-tree role.
-        pulled: whether the cosmos provider role is placed beside them.
+        pulled: whether the provider roles of the sky and of its companions
+            are placed beside them.
     """
     for path in sorted((PROJECT_ROOT / "roles").iterdir()):
         if path.is_dir() and not is_pulled(path.parent, path.name):
             (roles / path.name).symlink_to(path, target_is_directory=True)
-    if pulled:
-        (roles / PROVIDER / "meta").mkdir(parents=True)
-        (roles / PROVIDER / "vars").mkdir()
-        (roles / PROVIDER / ROLE_FILE_VARS_MAIN).write_text(
-            f"application_id: {PROVIDER}\n", encoding="utf-8"
+    for key, provider in PROVIDERS.items() if pulled else ():
+        (roles / provider / "meta").mkdir(parents=True)
+        (roles / provider / "vars").mkdir()
+        (roles / provider / ROLE_FILE_VARS_MAIN).write_text(
+            f"application_id: {provider}\n", encoding="utf-8"
         )
-        (roles / PROVIDER / ROLE_FILE_META_SERVICES).write_text(
-            f"{SERVICE_KEY}:\n  enabled: true\n  shared: true\n", encoding="utf-8"
+        (roles / provider / ROLE_FILE_META_SERVICES).write_text(
+            f"{key}:\n  enabled: true\n  shared: true\n", encoding="utf-8"
         )
 
 
@@ -86,19 +89,22 @@ class TestTheServiceResolverDeploysThePulledProviderWithEveryDesignedRole(
         self,
     ) -> None:
         checkout(self.roles, pulled=True)
-        self.assertEqual(self._ordered().get(SERVICE_KEY), PROVIDER)
+        ordered = self._ordered()
+        self.assertEqual({key: ordered.get(key) for key in PROVIDERS}, PROVIDERS)
         resolver = ServicesResolver(self.roles)
         roles = designed_roles()
         self.assertGreater(len(roles), 80)
         for role in roles:
             with self.subTest(role=role):
-                self.assertIn(PROVIDER, resolver.resolve_transitively(role))
+                self.assertLessEqual(
+                    set(PROVIDERS.values()), set(resolver.resolve_transitively(role))
+                )
 
     def test_a_checkout_without_the_pulled_role_loads_nothing_for_the_key(
         self,
     ) -> None:
         checkout(self.roles, pulled=False)
-        self.assertNotIn(SERVICE_KEY, self._ordered())
+        self.assertFalse(PROVIDERS.keys() & self._ordered().keys())
         resolver = ServicesResolver(self.roles)
         for role in designed_roles():
             with self.subTest(role=role):

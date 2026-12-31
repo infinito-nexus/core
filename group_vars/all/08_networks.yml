@@ -73,6 +73,9 @@ PORT_BANDS: # nocheck: unused-var  # consumed by the port-allocation plugin outs
     rabbitmq:
       start: 5672
       end: 5672
+    weather:
+      start: 8601
+      end: 8601
     typesense:
       start: 8600
       end: 8600

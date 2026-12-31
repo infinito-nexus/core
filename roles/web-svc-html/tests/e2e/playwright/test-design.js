@@ -12,7 +12,7 @@ const {
 const { COSMOS_SKY, TRANSPARENT, pinLegible } = require("./cosmos-sky");
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl } = require("./personas");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
-const { resolveTimeout } = require("./timeouts");
+const { isOnionTarget, resolveTimeout } = require("./timeouts");
 
 const MODES = ["light", "dark"];
 const DESKTOP = { width: 1440, height: 900 };
@@ -25,16 +25,22 @@ const MISSING_PAGE = "/design-missing-page";
 const ICON = "link[rel~='icon']";
 const HEADING = "h1";
 const TEXT = [HEADING, "h2", "p", "strong"];
-const PAGE_TEXT = ":is(h1, h2, p, a):not(#infinito-consent *, #infinito-ai-notice *)";
+const WEATHER_CREDIT = "[data-weather-credit]";
+const PAGE_TEXT = `:is(h1, h2, p, a):not(#infinito-consent *, #infinito-ai-notice *, ${WEATHER_CREDIT} *)`;
 const MAIL_LINK = "a[href^='mailto:']";
-const WEB_LINK = "a[href^='http']";
+const WEB_LINK = `a[href^='http']:not(${WEATHER_CREDIT} *)`;
 const SERVER_LINE = "center:last-of-type";
 const INJECTION_MARK = "infinito-inj";
 const SHEETS = ["/_shared/css/layer.css", "/_shared/css/default.css", "/roles/web-svc-html/"];
 const COSMOS_MODULE = /^\/_infinito\/cdn\/roles\/[a-z0-9-]+\/latest\/js\/cosmos\.js$/;
 const COSMOS_CACHE_BUSTER = /^[0-9]+$/;
 const COSMOS_TAG = "script[type='module'][data-cosmos]";
-const CONTENT_BLOCK = "body > :not(cosmos-sky, script, style, template)";
+const SKY_TAG = "script[data-sky]";
+const SKYLINE = "cosmos-sky[skyline='on']";
+const WEATHER_LAYER = "weather-layer";
+const LANDSCAPE = /^\/elevation\/\d+\/\d+\/\d+\.png$/;
+const WEATHER = /^\/current\/-?\d+\.\d\/-?\d+\.\d\.json$/;
+const CONTENT_BLOCK = "body > :not(cosmos-sky, weather-layer, script, style, template)";
 
 function base() {
   return normalizeBaseUrl(process.env.APP_BASE_URL || "");
@@ -87,6 +93,12 @@ async function open(page, url) {
   await page.waitForLoadState("load", { timeout: resolveTimeout(30_000) });
   await page.locator("body").waitFor({ state: "visible", timeout: resolveTimeout(20_000) });
   return response;
+}
+
+async function openUntilAnswered(page, path) {
+  const answer = page.waitForResponse((response) => path.test(new URL(response.url()).pathname), { timeout: resolveTimeout(60_000) });
+  await open(page, `${base()}/`);
+  return answer;
 }
 
 async function assertInjected(page, request, label) {
@@ -220,10 +232,49 @@ exports.register = function () {
       await page.emulateMedia({ colorScheme: null });
     });
 
+    test.describe("with a visitor whose browser names a place", () => {
+      test.use({ timezoneId: "Europe/Berlin" });
+
+      test("design: the landscape of the place stands behind a page with the sky", async ({ page }) => {
+        skipUnlessServiceEnabled("design");
+        skipUnlessServiceEnabled("cosmos");
+        skipUnlessServiceEnabled("horizon");
+        test.skip(isOnionTarget(), "the landscape answers only pages served over HTTPS below the primary domain");
+        const landscape = await openUntilAnswered(page, LANDSCAPE);
+        const { tiles } = JSON.parse(await page.locator(COSMOS_TAG).getAttribute("data-cosmos"));
+        expect(new URL(landscape.url()).origin, "html sky: the ground comes from the landscape service of this node").toBe(tiles);
+        expect(landscape.status(), "html sky: the landscape service answers this page").toBe(200);
+        await expect(page.locator(SKYLINE), "html sky: the sky is told to draw the skyline of the place").toBeAttached();
+      });
+
+      test("design: the weather stands behind a page with the sky, without a menu, its credit beside the open panel", async ({ page }) => {
+        skipUnlessServiceEnabled("design");
+        skipUnlessServiceEnabled("cosmos");
+        skipUnlessServiceEnabled("weather");
+        test.skip(isOnionTarget(), "the weather answers only pages served over HTTPS below the primary domain");
+        const weather = await openUntilAnswered(page, WEATHER);
+        const { weather: wired } = JSON.parse(await page.locator(SKY_TAG).getAttribute("data-sky"));
+        expect(new URL(weather.url()).origin, "html sky: the weather comes from the weather service of this node").toBe(wired.config.source);
+        expect(weather.status(), "html sky: the weather service answers this page").toBe(200);
+        await expect(page.locator(WEATHER_LAYER), "html sky: one weather layer stands behind the page").toHaveCount(1);
+        await expect(page.locator(WEATHER_LAYER).locator("button, [popover]"), "html sky: the weather brings no menu").toHaveCount(0);
+        const credit = page.locator(WEATHER_CREDIT);
+        await expect(credit, "html sky: the credit stays away from the page").toBeHidden();
+        await page.evaluate(() => window.cosmos.open());
+        await expect(credit, "html sky: the credit stands beside the open panel").toBeVisible();
+        await page.evaluate(() => window.cosmos.close());
+        await expect(credit, "html sky: the credit goes with the panel").toBeHidden();
+        await page.evaluate(() => window.cosmos.explore());
+        await page.evaluate(() => window.cosmos.open());
+        await expect(credit, "html sky: the credit stands beside the panel of an explored sky too").toBeVisible();
+      });
+    });
+
     test("design: without cosmos no module loads and the page keeps its surface", async ({ page }) => {
       skipUnlessServiceEnabled("design");
       skipUnlessServiceDisabled("cosmos");
       await open(page, `${base()}/`);
+      await expect(page.locator(`${SKY_TAG}, ${WEATHER_LAYER}, ${WEATHER_CREDIT}`), "html: neither landscape nor weather without the sky").toHaveCount(0);
       await expect(page.locator("script[data-cosmos]"), "html: no cosmos module without the cosmos role").toHaveCount(0);
       await expect(page.locator("html[data-cosmos-mode]"), "html: no cosmos mode without the cosmos role").toHaveCount(0);
       for (const mode of MODES) {
