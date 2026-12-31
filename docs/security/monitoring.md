@@ -54,6 +54,7 @@ Run `make monitoring-table` after you change a role.
 | `svc-dns-knot` | open | open | shell in the container, known vulnerability |
 | `svc-dns-unbound` | open | open | shell in the container, known vulnerability |
 | `svc-net-firewall` | open | open | none |
+| `svc-net-keepalived` | `0` | `unit:keepalived.service` | none |
 | `svc-net-tor` | open | open | shell in the container, known vulnerability |
 | `svc-net-tor-smtp` | open | open | shell in the container, known vulnerability |
 | `svc-net-wireguard` | open | open | none |

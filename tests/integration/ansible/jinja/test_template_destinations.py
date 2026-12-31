@@ -266,10 +266,28 @@ class Renderer:
         given = given if isinstance(given, dict) else {}
         name, items = _loop(task)
         if items is not None and not isinstance(items, list):
-            items = self._marked(items, {**self.scope, **given})[0]
-        if not isinstance(items, list) or not items:
+            items = self._items(items, given)
+        if not items:
             return [given]
         return [{**given, name: item} for item in items]
+
+    def _items(self, raw: Any, given: dict[str, Any]) -> list[Any]:
+        """
+        Args:
+            raw: the items of a loop as the task spells them.
+            given: the variables of the task.
+
+        Returns:
+            The items, a list another task hands over included.
+        """
+        result, _, unknown = self._marked(raw, {**self.scope, **given})
+        if isinstance(result, list):
+            return result
+        return [
+            item
+            for each in self._handed(unknown, given)
+            for item in self._items(raw, each)
+        ]
 
 
 @cache
@@ -382,6 +400,19 @@ class TestTheCheckCatchesWhatItGuards(unittest.TestCase):
             "loop": [{"dest": "/etc/a.conf"}, {"dest": "b.conf"}],
         }
         (finding,) = self._findings(task)
+        self.assertIn("'b.conf'", finding)
+
+    def test_a_loop_over_what_another_task_hands_over_is_judged(self) -> None:
+        fact = {"ansible.builtin.set_fact": {"demo_files": {"/etc/a": 1, "b": 2}}}
+        task = {
+            "ansible.builtin.template": {
+                "src": "a.j2",
+                "dest": _trust_as_template("{{ demo_file.key ~ '.conf' }}"),
+            },
+            "loop": _trust_as_template("{{ demo_files | dict2items }}"),
+            "loop_control": {"loop_var": "demo_file"},
+        }
+        (finding,) = self._findings(fact, task)
         self.assertIn("'b.conf'", finding)
 
     def test_a_directory_handed_over_by_another_task_is_judged(self) -> None:

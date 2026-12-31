@@ -24,7 +24,7 @@ def vhost_applications(
     domains: dict[str, Any],
     names: Iterable[str],
     *,
-    applications: dict[str, Any],
+    applications: Mapping[str, Any],
     redirects: Mapping[str, str],
     served: Mapping[str, str],
 ) -> dict[str, str]:
@@ -82,16 +82,16 @@ class LookupModule(LookupBase):
         templar = getattr(self, "_templar", None)
         variables = variables or getattr(templar, "available_variables", {}) or {}
 
-        def _run(name: str) -> dict[str, Any]:
+        def _run(name: str, **options: Any) -> Mapping[str, Any]:
             return lookup_loader.get(name, loader=self._loader, templar=templar).run(
-                [], variables=variables
+                [], variables=variables, **options
             )[0]
 
         return [
             vhost_applications(
                 _run("domains"),
                 variables.get("CURRENT_PLAY_DOMAINS_ALL") or [],
-                applications=_run("applications"),
+                applications=_run("applications", lazy=True),
                 redirects=redirect_targets(variables),
                 served=served_owners(variables),
             )
