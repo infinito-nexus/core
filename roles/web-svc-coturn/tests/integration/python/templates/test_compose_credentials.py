@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import os
 import shlex
 import string
@@ -11,7 +12,9 @@ from collections import defaultdict
 
 from utils.cache.yaml import load_yaml_str
 
-from .test_compose_addresses import render
+render = importlib.import_module(
+    "roles.web-svc-coturn.tests.unit.python.templates.test_compose_addresses"
+).render
 
 ENV_FILE = {
     "COTURN_STATIC_AUTH_SECRET": "5ec4e7",
