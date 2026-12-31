@@ -7,6 +7,7 @@ This directory holds the shell helpers that GitHub Actions workflows under [`.gi
 | Subfolder | Responsibility |
 |---|---|
 | [runner/](runner/) | Host-runner hygiene around image builds and deploys (disk, swap, Docker daemon, diagnostics). |
+| [mirrors/](mirrors/rank_apt.sh) | Measuring the package mirrors at the start of a job, so that it asks the fastest first and keeps the others as fallback. |
 | [cancel/](cancel/) | Cancellation of in-progress workflow runs on PR-close and branch-delete events. |
 | [cleanup/](cleanup/) | Scheduled repository maintenance that prunes stale GitHub resources. |
 | [resolve/](resolve/) | Derivation of structured workflow inputs and outputs from repository state. |

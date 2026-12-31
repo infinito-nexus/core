@@ -16,6 +16,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
 - [167 - Games Page: web-app-romm](167-web-app-romm.md)
 - [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
+- [202 - Skills by Phase, a Checked Deploy and One Command Line](202-skills-by-phase-and-deploy.md)
 - [212 - Crawler Protection for Public Apps](212-crawler-protection.md)
 
 ## Archive

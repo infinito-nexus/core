@@ -12,17 +12,18 @@ import os
 import unittest
 from unittest.mock import patch
 
-from utils.cache.records import MIRRORS_KEY, PLACEHOLDER, records
+from utils.cache.records import PLACEHOLDER, records
+from utils.mirrors import UBUNTU
 
 
 class TestRecords(unittest.TestCase):
     def test_resolves_without_the_mirror_key_in_the_environment(self) -> None:
         with patch.dict(os.environ):
-            os.environ.pop(MIRRORS_KEY, None)
+            os.environ.pop(UBUNTU, None)
             rendered = records()
         self.assertTrue(
             rendered,
-            f"{MIRRORS_KEY} did not resolve from default.env, so every "
+            f"{UBUNTU} did not resolve from meta/mirrors/, so every "
             "repository record is dropped and the Nexus bootstrap has nothing "
             "to create",
         )
@@ -31,7 +32,7 @@ class TestRecords(unittest.TestCase):
     def test_the_process_environment_wins(self) -> None:
         with patch.dict(
             os.environ,
-            {MIRRORS_KEY: "http://primary.test/ubuntu/ http://fallback.test/ubuntu/"},
+            {UBUNTU: "http://primary.test/ubuntu/ http://fallback.test/ubuntu/"},
         ):
             rendered = records()
         self.assertIn("|http://primary.test/ubuntu|", rendered)
