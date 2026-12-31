@@ -1,5 +1,3 @@
-"""Read the Ubuntu mirrors of ``meta/mirrors/`` with the standard library alone."""
-
 from __future__ import annotations
 
 import os

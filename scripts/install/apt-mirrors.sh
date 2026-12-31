@@ -22,7 +22,7 @@ order() {
 }
 
 write_list() {
-	awk '{ printf "%s\tpriority:%d\n", $1, NR }' >"$1.new"
+	awk '{ for (i = 1; i <= NF; i++) printf "%s\tpriority:%d\n", $i, ++rank }' >"$1.new"
 	mv "$1.new" "$1"
 }
 
@@ -45,8 +45,8 @@ setup() {
 
 	: "${INFINITO_APT_UBUNTU_MIRRORS:?INFINITO_APT_UBUNTU_MIRRORS must be set}"
 	: "${INFINITO_APT_UBUNTU_PORTS_MIRRORS:?INFINITO_APT_UBUNTU_PORTS_MIRRORS must be set}"
-	tr ' ' '\n' <<<"${INFINITO_APT_UBUNTU_MIRRORS}" | write_list "${mirrorlist}"
-	tr ' ' '\n' <<<"${INFINITO_APT_UBUNTU_PORTS_MIRRORS}" | write_list "${ports_mirrorlist}"
+	write_list "${mirrorlist}" <<<"${INFINITO_APT_UBUNTU_MIRRORS}"
+	write_list "${ports_mirrorlist}" <<<"${INFINITO_APT_UBUNTU_PORTS_MIRRORS}"
 	sed -i -E \
 		-e "s#^URIs: http://(archive|security)\.ubuntu\.com/ubuntu/?\$#URIs: mirror+file:${mirrorlist}#" \
 		-e "s#^URIs: http://ports\.ubuntu\.com/ubuntu-ports/?\$#URIs: mirror+file:${ports_mirrorlist}#" \

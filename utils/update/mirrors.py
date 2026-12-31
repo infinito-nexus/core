@@ -1,5 +1,3 @@
-"""Keep the mirrors of ``meta/mirrors/`` official, fresh and fast."""
-
 from __future__ import annotations
 
 import concurrent.futures

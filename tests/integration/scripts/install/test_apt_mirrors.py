@@ -1,6 +1,4 @@
-# covers: scripts/install/apt-mirrors.sh, scripts/github/mirrors/rank_apt.sh
-"""A mirror that only crawls is not asked first, and stays as the fallback."""
-
+# covers: scripts/install/apt-mirrors.sh scripts/github/mirrors/rank_apt.sh
 from __future__ import annotations
 
 import re
@@ -86,7 +84,7 @@ class TestAptMirrors(unittest.TestCase):
             slow, fast = f"{at}/slow/", f"{at}/fast/"
             _run(
                 ["bash", self.script],
-                INFINITO_APT_UBUNTU_MIRRORS=f"{slow} {fast}",
+                INFINITO_APT_UBUNTU_MIRRORS=f" {slow}\t{fast}  ",
                 INFINITO_APT_UBUNTU_PORTS_MIRRORS=f"{slow} {fast}",
             )
             self.assertEqual(_order(listed), [slow, fast])

@@ -1,6 +1,4 @@
 # covers: utils/update/mirrors.py cli/contributing/update/mirrors/__main__.py
-"""A mirror line moves only when its mirror is stale, slow or not official."""
-
 from __future__ import annotations
 
 import contextlib

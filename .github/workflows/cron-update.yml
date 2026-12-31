@@ -362,6 +362,7 @@ jobs:
     name: 🪞 Update the Ubuntu mirror lists
     if: vars.CI_ENABLE_AUTO_UPDATES == 'true' && github.event.schedule != '0 0 * * *'
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     environment: updater
     steps:
       - name: ⬇️ Checkout

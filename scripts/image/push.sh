@@ -52,7 +52,7 @@ fi
 while true; do
 	echo "=== Build & push attempt ${attempt}/${max_attempts} ==="
 
-	if timeout --kill-after=30 "${attempt_timeout}" docker buildx build \
+	if timeout --foreground --kill-after=30 "${attempt_timeout}" docker buildx build \
 		--file "${BUILD_CONTEXT_DIR}/Dockerfile" \
 		--platform "linux/${IMAGE_ARCH}" \
 		--output "type=image,name=${image},push-by-digest=true,name-canonical=true,push=true" \

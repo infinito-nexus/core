@@ -1,6 +1,4 @@
 # covers: utils/mirrors.py
-"""A measured order wins over the list of mirrors."""
-
 from __future__ import annotations
 
 import unittest
