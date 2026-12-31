@@ -32,9 +32,9 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: days_7
     party: instance
-    evidence: https://www.odoo.com/documentation/
+    evidence: https://github.com/odoo/odoo/blob/8cbf39884b28b9f362c815fbfba4ff26229cde2f/odoo/http.py
 external_hosts:
   - host: fonts.googleapis.com
     purpose: operation

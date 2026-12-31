@@ -45,18 +45,27 @@ def _storage_rows(
     ]
 
 
-def cookies(facts: dict[str, Any], statistics: dict[str, str] | None) -> dict[str, Any]:
+def cookies(
+    facts: dict[str, Any], statistics: dict[str, str] | None, *, popup: bool
+) -> dict[str, Any]:
     """
     Args:
         facts: the mapping ``utils.legal.facts.collect`` returns.
         statistics: the Matomo levels in force, ``None`` without Matomo.
+        popup: whether the consent window asks the visitor.
 
     Returns:
         The cookie list with the consent settings, one table of the whole
         instance and one per site that sets anything.
     """
     roles = facts["roles"]
-    intro = [para("cookies_intro")]
+    intro = [
+        para("cookies_intro"),
+        para("cookies_preferences"),
+        para("cookies_statistics"),
+    ]
+    if not popup:
+        intro.append(para("cookies_unasked"))
     if statistics is not None:
         intro.append(
             para(
@@ -166,6 +175,8 @@ def build_pages(
     instance: dict[str, Any],
     statistics: dict[str, str] | None,
     eea: frozenset[str],
+    *,
+    popup: bool,
 ) -> dict[str, dict[str, Any]]:
     """
     Args:
@@ -173,6 +184,7 @@ def build_pages(
         instance: the merged ``service_provider`` mapping.
         statistics: ``services.matomo.tracking`` levels, ``None`` without Matomo.
         eea: ISO codes of the EU and EEA states.
+        popup: whether the consent window asks the visitor.
 
     Returns:
         Page name mapped to its language-neutral model, in the order of
@@ -182,7 +194,7 @@ def build_pages(
     built: dict[str, dict[str, Any] | None] = {
         "imprint": imprint(instance, publishes),
         "privacy": privacy(instance, facts, statistics, eea),
-        "cookies": cookies(facts, statistics),
+        "cookies": cookies(facts, statistics, popup=popup),
         "ai": ai(facts),
         "licences": licences(facts),
     }

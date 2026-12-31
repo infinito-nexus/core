@@ -25,7 +25,199 @@ storage:
     category: essential
     lifetime: session
     party: instance
-    evidence: roles/web-app-taiga/README.md
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/auth.coffee#L137
+    cleared: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/auth.coffee#L143
+  - name: refresh
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/auth.coffee#L131
+    cleared: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/auth.coffee#L144
+  - name: userInfo
+    kind: local_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/auth.coffee#L117
+    cleared: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/auth.coffee#L128
+  - name: sessionid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/taigaio/taiga-back/blob/6.10.2/settings/common.py#L197
+  - name: csrftoken
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/taigaio/taiga-back/blob/6.10.2/settings/common.py#L199
+  - name: django.admin.navSidebarIsOpen
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/django/django/blob/3.2.25/django/contrib/admin/static/admin/js/nav_sidebar.js#L35
+  - name: editor-mode
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/wysiwyg/wysiwyg.directive.coffee#L116
+  - name: "comment-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/wysiwyg/comment-wysiwyg.directive.coffee#L50
+  - name: "*-*-epic"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/wysiwyg/item-wysiwyg.directive.coffee#L50
+  - name: "*-*-us"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/wysiwyg/item-wysiwyg.directive.coffee#L50
+  - name: "*-*-task"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/wysiwyg/item-wysiwyg.directive.coffee#L50
+  - name: "*-*-issue"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/wysiwyg/item-wysiwyg.directive.coffee#L50
+  - name: "*-*-wiki"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/wiki/main.coffee#L257
+  - name: attachment-mode
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/attachments-full/attachments-full.controller.coffee#L45
+  - name: taskboard_zoom
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/taskboard-zoom/taskboard-zoom.directive.coffee#L26
+  - name: kanban_zoom
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/components/kanban-board-zoom/kanban-board-zoom.directive.coffee#L29
+  - name: orderComments
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/history/history.controller.coffee#L110
+  - name: projectnav-collapsed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/elements.js
+  - name: projectnav-scrum
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/elements.js
+  - name: da379bca293409edd91ebfee9cf883121eb828d0
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/backlog/main.coffee#L1182
+  - name: 1a1e4c20065d23dcf36ddd2e64f2a799db04fa3c
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/common/custom-field-values.coffee#L114
+  - name: c60bcde8b205f4d1beab0576a12016382bcc2e5f
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/common/custom-field-values.coffee#L114
+  - name: 521c82ccd36b577c75f23bd7029148b6a3cb6f12
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/common/custom-field-values.coffee#L114
+  - name: 0195ae2121684fe354dbd1d25b4a36ab97c07656
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/coffee/modules/common/custom-field-values.coffee#L114
+  - name: fc788e5fe34fc5e6384b90ec8bc4121d5a97d369
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/home/working-on/working-on.directive.coffee#L17
+  - name: e6b89a9c37ba69faa2e08fb428f774ff070ce021
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/home/working-on/working-on.directive.coffee#L17
+  - name: 5add1bbbf06cfe3ad3be7ab61a85b727f96a092b
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/home/working-on/working-on.directive.coffee#L25
+  - name: d3b7e9ca3d65dba681cf1085ddf6422b39f14c17
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/taigaio/taiga-front/blob/6.10.3/app/modules/home/working-on/working-on.directive.coffee#L25
 external_hosts: []
 ai:
   interaction: false
@@ -33,5 +225,6 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: "The Taiga front end renders its own layout; the role's injected script inserts the entry, since the configuration offers no fixed legal address for every view."
+  route: selector
+  selector: "section.discover"
+  reason: "Content of the discover page, to which the start page sends a visitor without a login, read in https://raw.githubusercontent.com/taigaio/taiga-front/6.10.1/app/modules/discover/discover-home/discover-home.jade; the front end has no footer, and its option privacyPolicyUrl shows only on the registration form"

@@ -31,21 +31,56 @@ storage:
     category: essential
     lifetime: session
     party: instance
-    evidence: https://docs.gitea.com/administration/config-cheat-sheet
-  - name: _csrf
-    kind: cookie
-    purpose: security
-    category: essential
-    lifetime: session
-    party: instance
-    evidence: roles/web-app-gitea/README.md
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/modules/setting/session.go#L62
   - name: gitea_incredible
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: days_90
+    lifetime: days_31
     party: instance
-    evidence: https://docs.gitea.com/administration/config-cheat-sheet
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/modules/setting/security.go#L154
+  - name: redirect_to
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/modules/web/middleware/cookie.go#L20
+  - name: lang
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/modules/web/middleware/locale.go#L62
+  - name: gitea_theme
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/routers/web/misc/webtheme.go#L40
+  - name: gitea_flash
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/services/context/context_cookie.go#L14
+  - name: gitea_disbnr
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_2
+    party: instance
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/routers/web/misc/misc.go#L89
+  - name: gitea:setting:*
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/go-gitea/gitea/blob/v28.5.0/web_src/js/modules/user-settings.ts#L5
 external_hosts: []
 ai:
   interaction: false
@@ -54,5 +89,5 @@ ai:
 publishes_user_content: true
 native_entry:
   route: selector
-  selector: "footer.page-footer"
-  reason: "Selector read in https://raw.githubusercontent.com/go-gitea/gitea/main/templates/base/footer_content.tmpl"
+  selector: "footer.page-footer .right-links"
+  reason: "Server-rendered footer of every page, read in https://github.com/go-gitea/gitea/blob/v28.5.0/templates/base/footer_content.tmpl#L24"

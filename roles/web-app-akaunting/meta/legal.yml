@@ -23,14 +23,14 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
     evidence: https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/config/session.php
   - name: XSRF-TOKEN
     kind: cookie
     purpose: security
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
     evidence: https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/config/session.php
 external_hosts:
@@ -47,4 +47,4 @@ publishes_user_content: false
 native_entry:
   route: selector
   selector: "footer.footer"
-  reason: "Selector of the admin layout read in https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/resources/views/components/layouts/admin/footer.blade.php"
+  reason: "The sign-in page and the admin pages draw the same footer, read in https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/resources/views/components/layouts/auth/footer.blade.php and https://raw.githubusercontent.com/akaunting/akaunting/3.1.21/resources/views/components/layouts/admin/footer.blade.php"

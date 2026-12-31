@@ -41,6 +41,8 @@ menu:
       description: account_description
       icon: fa-solid fa-user
       requires: [web-app-keycloak]
+      sign_in:
+        dashboard: "{{ lookup('config', 'web-app-dashboard', 'services.sso.enabled') }}"
       children:
         profile:
           order: 10

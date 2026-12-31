@@ -9,8 +9,12 @@ VOCABULARY: dict[str, Any] = {
     ),
     "data": frozenset({"identity", "contact", "content", "usage", "technical"}),
     "bases": frozenset({"consent", "contract", "legitimate_interests"}),
-    "retention": frozenset({"session", "months_13", "account", "operator", "years_1"}),
-    "storage_kinds": frozenset({"cookie", "local_storage"}),
+    "retention": frozenset(
+        {"session", "months_13", "account", "operator", "years_1", "deletion"}
+    ),
+    "storage_kinds": frozenset(
+        {"cookie", "local_storage", "session_storage", "indexed_db", "cache"}
+    ),
     "parties": frozenset({"instance", "external"}),
     "ai_models": frozenset({"none", "instance", "provider"}),
     "routes": frozenset({"setting", "redirect", "selector", "script", "none"}),

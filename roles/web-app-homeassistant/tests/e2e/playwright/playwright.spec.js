@@ -12,3 +12,4 @@ require("./test-guest").register(shared);
 require("./test-design").register(shared);
 require("./test-mcp-guest").register(shared);
 require("./test-ldap-login").register(shared);
+require("./test-legal-entry").register();

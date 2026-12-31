@@ -68,6 +68,7 @@ require("./test-mcp-guest");
 require("./test-partner-plugins");
 require("./test-rbac-roles");
 require("./test-design");
+require("./test-legal-entry");
 
 // Persona scenarios.
 // Bodies live in the shared helper roles/test-e2e-playwright/files/personas.js

@@ -1,0 +1,3 @@
+http://archive.ubuntu.com/ubuntu/
+http://mirror.united-gameserver.de/ubuntu/ DE
+http://ubuntu.osuosl.org/ubuntu/ US

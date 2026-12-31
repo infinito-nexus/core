@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def term(key: str) -> dict[str, str]:
@@ -25,11 +28,23 @@ def terms(keys: list[str]) -> dict[str, list[str]]:
     return {"terms": list(keys)}
 
 
+def country(code: str) -> dict[str, str]:
+    """
+    Args:
+        code: ISO 3166-1 alpha-2 code.
+
+    Returns:
+        A cell or argument the renderer replaces by the name of the country.
+    """
+    return {"country": code}
+
+
 def para(key: str, **args: Any) -> dict[str, Any]:
     """
     Args:
         key: text block key; its English text carries ``{name}`` placeholders.
-        **args: placeholder values, literal strings or :func:`term` cells.
+        **args: placeholder values, literal strings, :func:`term` or
+            :func:`country` cells.
 
     Returns:
         A paragraph block.
@@ -95,16 +110,28 @@ def statement(text: str) -> dict[str, list[str]]:
 
 
 def section(
-    anchor: str, heading: str, blocks: list[dict[str, Any]], **args: Any
+    anchor: str,
+    heading: str,
+    blocks: list[dict[str, Any]],
+    *,
+    further: Sequence[str] = (),
+    **args: Any,
 ) -> dict[str, Any]:
     """
     Args:
         anchor: ``id`` of the section on the page.
         heading: text block key of the heading.
         blocks: the section's blocks.
+        further: other ids that lead to the same section.
         **args: placeholder values of the heading.
 
     Returns:
         A section.
     """
-    return {"id": anchor, "heading": heading, "args": args, "blocks": blocks}
+    return {
+        "id": anchor,
+        "further": list(further),
+        "heading": heading,
+        "args": args,
+        "blocks": blocks,
+    }

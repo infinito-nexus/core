@@ -31,6 +31,8 @@ DRIFTED_SETTINGS = (
     UPSTREAM_SETTINGS.replace("ALLOW_SIGNUP = true", "ALLOW_SIGNUP = !dev"),
     UPSTREAM_SETTINGS.replace(UPSTREAM_SIGNUP, "https://bsky.social/"),
 )
+FOOTER = "apps/web/src/lib/components/AppFooter.svelte"
+UPSTREAM_FOOTER = '<LegalFooter\n\t{links}\n\tclass="mx-auto"\n/>\n'
 
 
 def _read(path: Path) -> str:
@@ -157,6 +159,22 @@ class TestDockerfile(unittest.TestCase):
             after[SETTINGS],
             UPSTREAM_SETTINGS.replace("ALLOW_SIGNUP = true", "ALLOW_SIGNUP = false"),
         )
+
+    def test_the_footer_links_load_their_pages_from_the_proxy(self):
+        done, _calls, after = _build(FOOTER, {}, {FOOTER: UPSTREAM_FOOTER})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            after[FOOTER],
+            UPSTREAM_FOOTER.replace(
+                "<LegalFooter\n", "<LegalFooter data-sveltekit-reload\n"
+            ),
+        )
+
+    def test_the_footer_patch_fails_the_build_when_upstream_drifts(self):
+        drifted = UPSTREAM_FOOTER.replace("<LegalFooter\n", "<LegalFooter {links}\n")
+        done, _calls, after = _build(FOOTER, {}, {FOOTER: drifted})
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(after[FOOTER], drifted)
 
 
 if __name__ == "__main__":

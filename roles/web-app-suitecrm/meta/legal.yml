@@ -36,7 +36,7 @@ storage:
     kind: cookie
     purpose: operation
     category: essential
-    lifetime: session
+    lifetime: seconds
     party: instance
     evidence: https://github.com/SuiteCRM/SuiteCRM-Core/blob/v8.10.4/public/legacy/include/MVC/SugarApplication.php
   - name: ck_login_id_20

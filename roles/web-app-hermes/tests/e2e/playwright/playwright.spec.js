@@ -14,3 +14,4 @@ require("./test-mcp").register(shared);
 require("./test-administrator-persona").register(shared);
 require("./test-oidc-login").register(shared);
 require("./test-design").register(shared);
+require("./test-legal-entry").register(shared);
