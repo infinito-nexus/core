@@ -17,7 +17,182 @@ processing:
     retention: operator
     recipients: []
     evidence: roles/web-app-bigbluebutton/README.md
-storage: []
+storage:
+  - name: _greenlight-3_0_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/greenlight/blob/release-3.9.0.1/config/initializers/session_store.rb#L27
+  - name: _extended_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/bigbluebutton/greenlight/blob/release-3.9.0.1/app/controllers/api/v1/sessions_controller.rb#L101
+  - name: guest_id
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/bigbluebutton/greenlight/blob/release-3.9.0.1/app/controllers/api/v1/meetings_controller.rb#L158
+  - name: inviteToken
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/greenlight/blob/release-3.9.0.1/app/javascript/components/home/AuthButtons.jsx#L36
+  - name: location
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/bigbluebutton/greenlight/blob/release-3.9.0.1/app/javascript/components/rooms/room/join/JoinCard.jsx#L79
+  - name: maintenanceBannerId
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/bigbluebutton/greenlight/blob/release-3.9.0.1/app/javascript/App.jsx#L58
+  - name: JSESSIONID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-web/grails-app/conf/bigbluebutton.properties#L413
+  - name: "ld-*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bbb-learning-dashboard/src/App.js#L145-L149
+  - name: "BBB_*"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/services/storage/session.ts#L3
+  - name: meetingId
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/join-handler/presenceManager/service.ts#L28
+  - name: userId
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/join-handler/presenceManager/service.ts#L29
+  - name: logoutUrl
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/join-handler/presenceManager/service.ts#L30
+  - name: sessionToken
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/join-handler/presenceManager/service.ts#L31
+  - name: userName
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/join-handler/presenceManager/service.ts#L32
+  - name: extId
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/join-handler/presenceManager/service.ts#L33
+  - name: meetingName
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/join-handler/presenceManager/service.ts#L34
+  - name: clientSessionUUID
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/settings-loader/component.tsx#L52
+  - name: AudioSessionNumber
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/api/audio/client/bridge/service.js#L5
+  - name: breakoutUnsentMessage
+    kind: session_storage
+    purpose: communication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/breakout-room/breakout-room/components/messageForm.tsx#L80
+  - name: TLDRAW_TAB_ID_v2
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://www.npmjs.com/package/@bigbluebutton/editor/v/2.0.0-alpha.36
+  - name: TLDRAW_USER_DATA_v3
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/whiteboard/component.jsx#L82
+  - name: pageZoomMap
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/whiteboard/component.jsx#L425
+  - name: "initialViewBox*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/whiteboard/component.jsx#L1096
+  - name: "emoji-mart.*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/missive/emoji-mart/blob/v5.6.0/packages/emoji-mart/src/helpers/store.ts#L3
+  - name: BBB
+    kind: indexed_db
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/bigbluebutton/bigbluebutton/blob/v3.0.39/bigbluebutton-html5/imports/ui/components/video-preview/virtual-background/service.js#L10
 external_hosts: []
 ai:
   interaction: false
@@ -25,5 +200,6 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: the BigBlueButton and Greenlight pages are served from the upstream Docker setup, which offers no option for legal links
+  route: selector
+  selector: "#footer-container"
+  reason: "Greenlight has options for terms and privacy policy but none for an imprint. Its footer ends every page, read in https://github.com/bigbluebutton/greenlight/blob/release-3.9.0.1/app/javascript/components/shared_components/Footer.jsx"

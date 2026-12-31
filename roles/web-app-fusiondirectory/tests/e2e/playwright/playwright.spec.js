@@ -28,6 +28,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 require("./test-design").register();
+require("./test-legal-entry").register();
 
 test("baseline: FusionDirectory responds on the canonical domain", async ({ page }) => {
   const r = await gotoOnion(page, `${baseUrl}/`);

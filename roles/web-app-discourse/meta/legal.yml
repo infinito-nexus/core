@@ -16,6 +16,16 @@ processing:
     retention: account
     recipients: []
     evidence: roles/web-app-discourse/README.md
+  - purpose: account
+    data:
+      - contact
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Gravatar (Automattic)"
+        country: US
+        safeguard: standard_clauses
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/app/models/user_avatar.rb#L142
   - purpose: authentication
     data:
       - identity
@@ -40,20 +50,224 @@ storage:
     category: essential
     lifetime: session
     party: instance
-    evidence: https://raw.githubusercontent.com/discourse/discourse/main/config/initializers/100-session_store.rb
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/config/initializers/100-session_store.rb#L7
   - name: _t
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: days_90
+    lifetime: days_60
     party: instance
-    evidence: https://raw.githubusercontent.com/discourse/discourse/main/config/site_settings.yml
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/config/site_settings.yml#L1035
+  - name: destination_url
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/routes/login.js#L76
+  - name: authentication_data
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/app/controllers/users/omniauth_callbacks_controller.rb#L526
+  - name: _bypass_cache
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/app/controllers/users/omniauth_callbacks_controller.rb#L525
+  - name: email
+    kind: cookie
+    purpose: account
+    category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/app/controllers/static_controller.rb#L142
+  - name: _pending_anonymous_action
+    kind: cookie
+    purpose: communication
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/lib/anonymous_action.rb#L21
+  - name: cn
+    kind: cookie
+    purpose: notification
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/user-menu/notification-item.js#L115
+  - name: dosp
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/lib/middleware/anonymous_cache.rb#L466
+  - name: theme_ids
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/theme-selector.js#L10
+  - name: color_scheme_id
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/color-scheme-picker.js#L96
+  - name: dark_scheme_id
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/color-scheme-picker.js#L97
+  - name: forced_color_mode
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/services/interface-color.js#L5
+  - name: text_size
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/models/user.ts#L569
+  - name: "discourse_*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/services/key-value-store.js#L16
+  - name: "discourse_embed-reply-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/components/embed-mode-composer.gjs#L100
+  - name: "discourse_ai-bot-docked-draft-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/plugins/discourse-ai/assets/javascripts/discourse/components/ai-bot-docked-composer.gjs#L24
+  - name: discourse_desktop_notifications_notifications-disabled
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/desktop-notifications.js#L231
+  - name: "discourse_push_notifications_*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/push-notifications.js#L5
+  - name: discourse_design_wizard_panel_state
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/services/design-wizard.js#L25
+  - name: "discourse-solved-hide-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/plugins/discourse-solved/assets/javascripts/discourse/pre-initializers/solved-move-confirmation.js#L5
+  - name: "discourse-ai-logs*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/plugins/discourse-ai/admin/assets/javascripts/discourse/components/ai-logs.gjs#L68
+  - name: safeLocalStorage
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/key-value-store.js#L14
+  - name: __mbLastAjax
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/message_bus/blob/v4.6.0/assets/message-bus.js#L82
+  - name: "logster*"
+    kind: local_storage
+    purpose: monitoring
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/logster/blob/v3.0.1/client-app/app/lib/utilities.js#L205
+  - name: "sidekiq*"
+    kind: local_storage
+    purpose: monitoring
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/sidekiq/sidekiq/blob/v7.3.10/web/assets/javascripts/application.js#L61
+  - name: "*routeHistory"
+    kind: session_storage
+    purpose: operation
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/services/route-history.js#L39
+  - name: "*ai-bot-conversations-draft"
+    kind: session_storage
+    purpose: ai
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/plugins/discourse-ai/assets/javascripts/discourse/lib/ai-bot-conversation-draft.js#L1
+  - name: "*-*-http*"
+    kind: session_storage
+    purpose: content
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/click-track.js#L135
+  - name: "*-*-/*"
+    kind: session_storage
+    purpose: content
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/frontend/discourse/app/lib/click-track.js#L135
+  - name: discourse-share-target
+    kind: cache
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/discourse/discourse/blob/v2026.12.0/app/views/static/service-worker.js.erb#L135
 external_hosts: []
 ai:
   interaction: true
   synthetic: true
   models: provider
   service: litellm
+  pinned: true
 publishes_user_content: true
 native_entry:
   route: redirect

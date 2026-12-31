@@ -43,21 +43,21 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: months_6
+    lifetime: days_180
     party: instance
     evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Session/CookieSessionProvider.php
   - name: "*UserName"
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: months_6
+    lifetime: days_180
     party: instance
     evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Session/CookieSessionProvider.php
   - name: "*Token"
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: months_6
+    lifetime: days_180
     party: instance
     evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Session/CookieSessionProvider.php
   - name: "*mwuser-sessionId"
@@ -99,21 +99,21 @@ storage:
     kind: cookie
     purpose: operation
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
     evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/EditPage/EditPage.php
   - name: "*BlockID"
     kind: cookie
     purpose: security
     category: essential
-    lifetime: session
+    lifetime: hours
     party: instance
     evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/Block/BlockManager.php
   - name: UseDC
     kind: cookie
     purpose: operation
     category: essential
-    lifetime: session
+    lifetime: seconds
     party: instance
     evidence: https://github.com/wikimedia/mediawiki/blob/1.47.0/includes/MediaWikiEntryPoint.php
   - name: VEE
@@ -122,7 +122,7 @@ storage:
     category: essential
     lifetime: days_30
     party: instance
-    evidence: https://github.com/wikimedia/mediawiki-extensions-VisualEditor/blob/REL1_47/includes/Hooks.php
+    evidence: https://github.com/wikimedia/mediawiki-extensions-VisualEditor/blob/e9df4994eb72fe64f8c499f36845ff127039ccd9/modules/ve-mw/preinit/ve.init.mw.DesktopArticleTarget.init.js
   - name: "MediaWikiModuleStore:*"
     kind: local_storage
     purpose: operation
@@ -164,7 +164,7 @@ storage:
     category: essential
     lifetime: session
     party: instance
-    evidence: https://github.com/wikimedia/mediawiki-extensions-VisualEditor/blob/REL1_47/modules/ve-mw/init/targets/ve.init.mw.DesktopArticleTarget.js
+    evidence: https://github.com/wikimedia/mediawiki-extensions-VisualEditor/blob/e9df4994eb72fe64f8c499f36845ff127039ccd9/modules/ve-mw/init/targets/ve.init.mw.DesktopArticleTarget.js
 external_hosts: []
 ai:
   interaction: true

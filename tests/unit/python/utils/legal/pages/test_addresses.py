@@ -12,7 +12,7 @@ DEPLOYED = ["web-svc-legal", "web-app-gitea"]
 
 
 def _address(topic, deployed, statements):
-    roles = declarations(applications(), deployed)
+    roles = declarations(applications(), deployed, [])
     return address(topic, BASE, deployed, roles, statements)
 
 

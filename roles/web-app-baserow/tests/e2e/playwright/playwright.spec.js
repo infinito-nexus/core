@@ -9,3 +9,4 @@ require("./test-administrator-persona");
 require("./test-seaweedfs");
 require("./test-mcp");
 require("./test-design");
+require("./test-legal-entry");

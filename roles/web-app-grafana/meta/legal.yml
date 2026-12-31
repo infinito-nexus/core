@@ -24,7 +24,14 @@ storage:
     category: essential
     lifetime: days_30
     party: instance
-    evidence: https://raw.githubusercontent.com/grafana/grafana/main/conf/defaults.ini
+    evidence: https://raw.githubusercontent.com/grafana/grafana/v13.4.1/conf/defaults.ini
+  - name: grafana_session_expiry
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/grafana/grafana/blob/v13.4.1/pkg/services/authn/authn.go
 external_hosts: []
 ai:
   interaction: false
@@ -35,4 +42,4 @@ native_entry:
   route: selector
   selector: "footer"
   page: /user/password/send-reset-email
-  reason: "Footer element read in https://raw.githubusercontent.com/grafana/grafana/main/public/app/core/components/Footer/Footer.tsx; its class is a hashed CSS-module name, so only the element is stable; with single sign-on the start page sends a guest to the identity provider, while the password page asks for no login and carries the same footer"
+  reason: "Footer element read in https://raw.githubusercontent.com/grafana/grafana/v13.4.1/public/app/core/components/Footer/Footer.tsx; its class is a hashed CSS-module name, so only the element is stable; with single sign-on the start page sends a guest to the identity provider, while the password page asks for no login and carries the same footer"

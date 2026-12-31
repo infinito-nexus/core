@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from utils.legal.pages.blocks import (
+    country,
     items,
     lines,
     link,
@@ -189,6 +190,28 @@ def _recipient_rows(
     return rows
 
 
+def _onward_rows(roles: dict[str, dict[str, Any]]) -> list[list[Any]]:
+    return [
+        [
+            recipient["name"],
+            term(f"purpose_{entry['purpose']}"),
+            recipient["onward"]["country"],
+            term(f"safeguard_{recipient['onward']['safeguard']}"),
+            app,
+        ]
+        for app, declaration in sorted(roles.items())
+        for entry in declaration["processing"]
+        for recipient in entry["recipients"]
+        if "onward" in recipient
+    ]
+
+
+def _listed(
+    head: list[str], rows: list[list[Any]], some: str, none: str
+) -> list[dict[str, Any]]:
+    return [para(some), table(head, rows)] if rows else [para(none)]
+
+
 def _summary(
     instance: dict[str, Any],
     roles: dict[str, dict[str, Any]],
@@ -202,28 +225,53 @@ def _summary(
         "column_source",
     ]
     rows = _recipient_rows(instance, roles)
-    transfers = [row for row in rows if row[2] not in eea]
-    blocks: list[dict[str, Any]] = [para("privacy_recipients")]
-    blocks.append(table(head, rows) if rows else para("privacy_no_recipients"))
-    blocks.append(para("privacy_transfers"))
-    blocks.append(table(head, transfers) if transfers else para("privacy_no_transfers"))
-    return blocks
+    transfers = [row for row in rows if row[2] not in eea] + _onward_rows(roles)
+    return [
+        *_listed(head, rows, "privacy_recipients", "privacy_no_recipients"),
+        *_listed(head, transfers, "privacy_transfers", "privacy_no_transfers"),
+    ]
+
+
+def _recipient_cell(entry: dict[str, Any], models: str) -> Any:
+    local = entry.get("models", models) == "instance"
+    if entry["purpose"] == "ai" and local and not entry["recipients"]:
+        return term("recipient_models_instance")
+    return "; ".join(r["name"] for r in entry["recipients"])
+
+
+def _onward(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    said = [
+        para(
+            "privacy_site_onward",
+            name=recipient["name"],
+            country=country(recipient["onward"]["country"]),
+            safeguard=term(f"safeguard_{recipient['onward']['safeguard']}"),
+        )
+        for entry in entries
+        for recipient in entry["recipients"]
+        if "onward" in recipient
+    ]
+    return [block for i, block in enumerate(said) if block not in said[:i]]
 
 
 def _site(
     app: str, providers: list[str], roles: dict[str, dict[str, Any]]
 ) -> list[dict[str, Any]]:
+    entries = [
+        (source, entry)
+        for source in [app, *providers]
+        for entry in roles[source]["processing"]
+    ]
     rows = [
         [
             term(f"purpose_{entry['purpose']}"),
             terms([f"data_{item}" for item in entry["data"]]),
             term(f"basis_{entry['basis']}"),
             term(f"retention_{entry['retention']}"),
-            ", ".join(r["name"] for r in entry["recipients"]),
+            _recipient_cell(entry, roles[source]["ai"]["models"]),
             source,
         ]
-        for source in [app, *providers]
-        for entry in roles[source]["processing"]
+        for source, entry in entries
     ]
     if not rows:
         return [para("privacy_site_none")]
@@ -235,7 +283,8 @@ def _site(
         "column_recipient",
         "column_source",
     ]
-    return [para("privacy_site_intro"), table(head, rows)]
+    onward = _onward([entry for _, entry in entries])
+    return [para("privacy_site_intro"), table(head, rows), *onward]
 
 
 def _officer(instance: dict[str, Any]) -> list[dict[str, Any]]:
@@ -277,8 +326,13 @@ def _sites(facts: dict[str, Any]) -> list[dict[str, Any]]:
         section(
             domain,
             "privacy_site",
-            _site(app, facts["shared"][app], facts["roles"]),
-            domain=domain,
+            _site(
+                app,
+                facts["shared"][app],
+                {**facts["roles"], **facts["reached"].get(app, {})},
+            ),
+            further=facts["further"][app],
+            domain=", ".join([domain, *facts["further"][app]]),
         )
         for app, domain in sorted(facts["sites"].items(), key=lambda pair: pair[1])
     ]

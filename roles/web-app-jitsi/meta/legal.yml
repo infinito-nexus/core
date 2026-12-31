@@ -17,7 +17,155 @@ processing:
     retention: session
     recipients: []
     evidence: roles/web-app-jitsi/README.md
-storage: []
+storage:
+  - name: features/recent-list
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/recent-list/reducer.ts#L37
+  - name: features/base/settings
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/base/settings/reducer.ts#L123
+  - name: features/base/jwt
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/base/jwt/reducer.ts#L26
+  - name: features/base/known-domains
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/base/known-domains/reducer.ts#L25
+  - name: features/calendar-sync
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/calendar-sync/reducer.tsx#L62
+  - name: features/custom-panel
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/custom-panel/reducer.ts#L66
+  - name: features/dropbox
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/dropbox/reducer.ts#L20
+  - name: features/keyboard-shortcuts
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/keyboard-shortcuts/reducer.ts#L23
+  - name: features/noise-suppression
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/noise-suppression/reducer.ts#L18
+  - name: features/polls-history
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/polls-history/reducer.ts#L21
+  - name: features/prejoin
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/prejoin/reducer.ts#L56
+  - name: features/video-quality-persistent-storage
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/video-quality/reducer.ts#L54
+  - name: features/virtual-background
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/virtual-background/reducer.ts#L34
+  - name: virtualBackgrounds
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/virtual-background/components/VirtualBackgrounds.tsx#L219
+  - name: language
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/base/i18n/languageDetector.web.ts#L62
+  - name: jitsiMeetId
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/lib-jitsi-meet/blob/v2162.0.0+341009ce/modules/settings/Settings.ts#L70
+  - name: sessionId
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/jitsi/lib-jitsi-meet/blob/v2162.0.0+341009ce/modules/settings/Settings.ts#L93
+    cleared: https://github.com/jitsi/lib-jitsi-meet/blob/v2162.0.0+341009ce/modules/xmpp/moderator.js#L629
+  - name: callStatsUserName
+    kind: local_storage
+    purpose: statistics
+    category: statistics
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/lib-jitsi-meet/blob/v2162.0.0+341009ce/modules/settings/Settings.ts#L39
+  - name: code_verifier
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/authentication/functions.web.ts#L111
+  - name: oauth_nonce
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/authentication/actions.web.ts#L99
+  - name: offline
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/pwa-worker.js#L14
 external_hosts: []
 ai:
   interaction: false
@@ -25,5 +173,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: none
-  reason: "The sign-in proxy stands in front of every page, and the start page of the web client shows no link of the option legalUrls; the platform bar carries the legal entries."
+  route: selector
+  selector: ".welcome-footer-padded"
+  reason: "The start page shows no link of the option legalUrls. It ends with a footer whose only row names the mobile apps, and the entries stand below that row, read in https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/react/features/welcome/components/WelcomePage.web.tsx; the footer is on by default, read in https://github.com/jitsi/jitsi-meet/blob/jitsi-meet_11031/interface_config.js"
