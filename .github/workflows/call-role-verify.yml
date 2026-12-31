@@ -90,6 +90,7 @@ jobs:
       INFINITO_DOCKER_FILESYSTEM_ENFORCED: ${{ matrix.enforce_filesystem }}
       INFINITO_ARCHITECTURE: ${{ matrix.architecture }}
       INFINITO_IMAGE_TAG: ci-${{ needs.plan.outputs.commit }}
+      RESCHED_TIMEOUT: "120"
       SCRIPTS: scripts/tests/deploy/swarm/routine
     steps:
       - name: "⬇️ Checkout the role repository"

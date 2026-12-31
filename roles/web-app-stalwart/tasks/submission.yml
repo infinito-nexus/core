@@ -56,5 +56,5 @@
         - stalwart_submission_tls | length == 0
 
 - name: "🔄 Restart Stalwart so it binds the submission listener"
-  ansible.builtin.include_tasks: submission_restart.yml
+  ansible.builtin.include_tasks: restart.yml
   when: (stalwart_submission_listener_missing | bool) or (stalwart_submission_tls | length > 0)

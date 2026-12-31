@@ -24,6 +24,12 @@
       - "tcp_keepalives_interval={{ POSTGRES_TCP_KEEPALIVES_INTERVAL }}"
       - "-c"
       - "tcp_keepalives_count={{ POSTGRES_TCP_KEEPALIVES_COUNT }}"
+      - "-c"
+      - "log_connections={{ POSTGRES_LOG_CONNECTIONS }}"
+      - "-c"
+      - "log_line_prefix={{ POSTGRES_LOG_LINE_PREFIX }}"
+      - "-c"
+      - "log_min_error_statement={{ POSTGRES_LOG_MIN_ERROR_STATEMENT }}"
 
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

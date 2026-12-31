@@ -229,10 +229,21 @@ account (or the Keycloak SSO token when SSO is enabled).
   `Forwarded: for=$remote_addr` on every location and replaces any
   client-supplied value, and Stalwart reads it (`STALWART_HTTP_SETTINGS`:
   `clientIpSource: forwarded` with one trusted hop, `forwardedHops: 1`).
-- **Bans and failed logins also go to the container output**
-  (`STALWART_BAN_TRACER`, `tasks/tracing.yml`), next to the daily log file in
+- **The log level of Stalwart stays at `info`.** At `debug` it prints request
+  URLs with their query string, so `STALWART_REFUSED_SIGN_IN_LEVEL` raises the
+  refused sign-ins to `info` instead. No new log file is written to
   the data volume.
 - **Roundcube's database lives on the volume `stalwart_webmail_db`**: address books, identities, signatures and settings. [Upgrade.md](./Upgrade.md) says how the data of 17.0.0 gets there.
+
+## Logs
+
+Read them with `docker logs stalwart`, `docker logs stalwart_webmail` and `docker logs stalwart_clamav`.
+
+- **Stalwart** logs refused sign-ins, bans and errors, the sender and the recipients of each mail and the account of each sign-in. It has no access log, its web requests are in the log of the front proxy.
+- **Roundcube** logs requests, refused sign-ins and errors. Its access lines hold no query string.
+- **ClamAV** logs its scan results.
+
+The files `stalwart.log.*` of an earlier version are deleted 90 days after their last line (`services.stalwart.garbage_collector.days`).
 
 ## Features
 

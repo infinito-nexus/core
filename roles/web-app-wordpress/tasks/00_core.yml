@@ -39,6 +39,13 @@
     - compose-up
     - compose-build
 
+- name: "📜 Transferring the Apache log format to {{ WORDPRESS_APACHE_LOGGING_ABS }}"
+  stack_host_copy:
+    src: apache/logging.conf
+    dest: "{{ WORDPRESS_APACHE_LOGGING_ABS }}"
+    mode: "0444"
+  notify: compose-up
+
 - name: "📧 Transfering msmtprc to {{ WORDPRESS_MSMTP_ABS }}"
   stack_host_template:
     src: "{{ WORDPRESS_MSMTP_SRC }}"

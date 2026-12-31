@@ -1,0 +1,9 @@
+---
+- name: "🔍 Look for a shared address this role left behind"
+  ansible.builtin.stat:
+    path: "{{ KEEPALIVED_DROPIN }}"
+  register: keepalived_left_behind
+
+- name: "🧹 Give the shared address back"
+  ansible.builtin.include_tasks: utils/release.yml
+  when: keepalived_left_behind.stat.exists
