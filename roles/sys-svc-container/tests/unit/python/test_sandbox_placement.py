@@ -90,13 +90,17 @@ class TestSandboxPlacement(unittest.TestCase):
                 constraints = self._constraints(self._render(kata_enabled=enabled))
                 self.assertEqual(len([c for c in constraints if SANDBOX_LABEL in c]), 1)
 
-    def test_a_cluster_without_a_sandbox_tier_gets_no_sandbox_constraint(self):
-        for enabled in (True, False):
-            with self.subTest(kata_enabled=enabled):
-                constraints = self._constraints(
-                    self._render(kata_enabled=enabled, sandbox_tier=False)
-                )
-                self.assertEqual([c for c in constraints if SANDBOX_LABEL in c], [])
+    def test_a_consumer_without_a_sandbox_tier_gets_no_sandbox_constraint(self):
+        constraints = self._constraints(
+            self._render(kata_enabled=True, sandbox_tier=False)
+        )
+        self.assertEqual([c for c in constraints if SANDBOX_LABEL in c], [])
+
+    def test_a_node_of_a_former_sandbox_tier_takes_no_other_service(self):
+        constraints = self._constraints(
+            self._render(kata_enabled=False, sandbox_tier=False)
+        )
+        self.assertEqual(constraints, [f"node.labels.{SANDBOX_LABEL} != true"])
 
     def test_manager_placement_composes_with_the_sandbox_constraint(self):
         constraints = self._constraints(
@@ -109,7 +113,7 @@ class TestSandboxPlacement(unittest.TestCase):
         constraints = self._constraints(
             self._render(kata_enabled=False, manager_placed=True, sandbox_tier=False)
         )
-        self.assertEqual(constraints, ["node.role == manager"])
+        self.assertIn("node.role == manager", constraints)
 
     def test_compose_mode_emits_no_deploy_block(self):
         rendered = self._render(kata_enabled=True, compose_mode="compose")

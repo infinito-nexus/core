@@ -44,6 +44,8 @@ def _lookup(name: str, *terms, **_kwargs):
         return "restart: unless-stopped"
     if name == "roles_with_placement":
         return []
+    if name == "config":
+        return False
     return ""
 
 
