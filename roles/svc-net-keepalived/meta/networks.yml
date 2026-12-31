@@ -1,0 +1,6 @@
+---
+shared:
+  address: ""
+  router_id: ""
+  members: []
+  trusted_proxies: []

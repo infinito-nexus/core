@@ -111,6 +111,7 @@ def oidc_provider(flavor: str) -> dict:
             MATRIX_OIDC_HOST_IS_ONION=False,
             MATRIX_OIDC_CLIENT_ID=role_var("MATRIX_OIDC_CLIENT_ID"),
             MATRIX_BRIDGES=[],
+            MATRIX_MDAD_SYNAPSE_LOG_ARGS=[],
         )
     )
     with tempfile.TemporaryDirectory() as scratch:

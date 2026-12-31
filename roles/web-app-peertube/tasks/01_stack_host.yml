@@ -11,14 +11,25 @@
   register: _peertube_migrated
   changed_when: false
 
-- name: "🛑 PEERTUBE | Fail unless the server reached the schema of the pinned release"
+- name: "🏷️ PEERTUBE | Record migrations of a fork that nobody declared"
+  ansible.builtin.copy:
+    content: "{{ PEERTUBE_PIN | peertube_reached_record(_peertube_upgrade.data, _peertube_migrated.rows[0][0]) }}\n"
+    dest: "{{ PEERTUBE_RELEASE_MARKER }}"
+    mode: "0644"
+  when:
+    - PEERTUBE_PIN.image | length > 0
+    - (_peertube_migrated.rows[0][0] | int) > (PEERTUBE_PIN.migration | int)
+
+- name: "🛑 PEERTUBE | Fail unless the server reached the schema of the pinned image"
   ansible.builtin.assert:
     that:
-      - (_peertube_migrated.rows[0][0] | int) == (PEERTUBE_RELEASE | peertube_migration_version)
+      - (_peertube_migrated.rows[0][0] | int) == (PEERTUBE_PIN.migration | int)
     fail_msg: >-
-      PeerTube {{ PEERTUBE_RELEASE }} left its database at migration
-      {{ _peertube_migrated.rows[0][0] }}, expected
-      {{ PEERTUBE_RELEASE | peertube_migration_version }}.
+      PeerTube {{ PEERTUBE_PIN.release }} left its database at migration
+      {{ _peertube_migrated.rows[0][0] }}, expected {{ PEERTUBE_PIN.migration }}.
+      When the image is a fork with migrations of its own, set
+      applications.web-app-peertube.services.peertube.fork.migration_version to
+      the last one.
     quiet: true
 
 - name: "⬆️ PEERTUBE | Run the migration scripts above the release of the data"
@@ -34,7 +45,7 @@
 
 - name: "🏷️ PEERTUBE | Record the release the data reached"
   ansible.builtin.copy:
-    content: "{{ PEERTUBE_RELEASE }}\n"
+    content: "{{ PEERTUBE_PIN.marker }}\n"
     dest: "{{ PEERTUBE_RELEASE_MARKER }}"
     mode: "0644"
 
@@ -58,3 +69,6 @@
     - lookup('objstore', application_id, 'enabled') | bool
     - lookup('objstore', application_id, 'public') | bool
     - lookup('objstore', application_id, 'object_acl') | bool
+
+- name: "🎬 PEERTUBE | Converge the upload accounts"
+  include_tasks: 07_upload_accounts.yml

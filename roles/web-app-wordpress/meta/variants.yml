@@ -206,6 +206,7 @@
     listmonk:
       enabled: false
       shared: false
+    # variant-pin: web-app-peertube#without-docs
     peertube:
       enabled: true
       shared: true

@@ -1,0 +1,9 @@
+---
+keepalived:
+  Archlinux:
+    - keepalived
+  Debian:
+    - keepalived
+  RedHat:
+    - keepalived
+  batch: false
