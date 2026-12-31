@@ -22,6 +22,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -41,6 +42,7 @@ SEARCH_ENGINE = (
     "+http://www.google.com/bot.html)"
 )
 QUESTIONS = ("/.well-known/webfinger?resource=acct:{owner}@{host}", "/api/healthz")
+CIRCUIT = threading.local()
 
 
 class Answer(NamedTuple):
@@ -63,11 +65,20 @@ class Site:
         self.onion = self.host.endswith(os.environ["ONION_SUFFIX"])
         self.ca_file = "" if self.onion else os.environ["GITEA_TEST_CA_FILE"]
 
-    def proxy(self) -> str:
+    def proxy(self, *, renew: bool) -> str:
+        """
+        Args:
+            renew: whether to leave the circuit this thread used before.
+
+        Returns:
+            The proxy of an onion address, one Tor circuit per thread; empty for
+            any other address.
+        """
         if not self.onion:
             return ""
-        isolation = secrets.token_hex(8)
-        return f"socks5h://{isolation}:{isolation}@{os.environ['TOR_SOCKS']}"
+        if renew or not hasattr(CIRCUIT, "key"):
+            CIRCUIT.key = secrets.token_hex(8)
+        return f"socks5h://{CIRCUIT.key}:{CIRCUIT.key}@{os.environ['TOR_SOCKS']}"
 
     def is_on_this_host(self) -> bool:
         """
@@ -83,6 +94,38 @@ class Site:
         except OSError:
             return False
         return True
+
+    def _send(self, lines: list[str]) -> subprocess.CompletedProcess:
+        """
+        Args:
+            lines: the curl config without the proxy.
+
+        Returns:
+            What curl did; a request that never left its onion circuit went out
+            once more over a new one.
+        """
+        for renew in (False, True):
+            proxy = self.proxy(renew=renew)
+            route = [f"proxy = {json.dumps(proxy)}"] if proxy else []
+            done = subprocess.run(
+                [
+                    "curl",
+                    "--config",
+                    "-",
+                    "--silent",
+                    "--show-error",
+                    "--max-time",
+                    "60",
+                    "--write-out",
+                    "\n%{http_code} %{time_total} %{redirect_url}",
+                ],
+                input="\n".join(lines + route).encode(),
+                capture_output=True,
+                check=False,
+            )
+            if not self.onion or b"Connection timed out" not in done.stderr:
+                break
+        return done
 
     def fetch(
         self,
@@ -107,7 +150,6 @@ class Site:
         options = {
             "url": f"{self.url}{path}",
             "request": method,
-            "proxy": self.proxy(),
             "cacert": self.ca_file,
             "data": "" if data is None else json.dumps(data),
             "interface": sender,
@@ -120,22 +162,7 @@ class Site:
             lines.append('header = "Content-Type: application/json"')
         if sender:
             lines.append("ipv4")
-        done = subprocess.run(
-            [
-                "curl",
-                "--config",
-                "-",
-                "--silent",
-                "--show-error",
-                "--max-time",
-                "60",
-                "--write-out",
-                "\n%{http_code} %{time_total} %{redirect_url}",
-            ],
-            input="\n".join(lines).encode(),
-            capture_output=True,
-            check=False,
-        )
+        done = self._send(lines)
         if done.returncode:
             raise SystemExit(f"FAIL: {self.host}{path}: {done.stderr.decode().strip()}")
         body, _, tail = done.stdout.decode(errors="replace").rpartition("\n")
@@ -161,7 +188,7 @@ def git(site: Site, command: str, *arguments: str, store: str = "") -> str:
         Why git failed, empty when it did not.
     """
     options = {
-        "http.proxy": site.proxy(),
+        "http.proxy": site.proxy(renew=False),
         "http.sslCAInfo": site.ca_file,
         "credential.helper": f"store --file={store}" if store else "",
     }
