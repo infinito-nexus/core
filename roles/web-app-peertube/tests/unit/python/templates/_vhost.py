@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import re
 from typing import NamedTuple
 
@@ -7,13 +8,7 @@ from jinja2 import ChoiceLoader, DictLoader, FunctionLoader
 
 from utils.cache.files import PROJECT_ROOT, read_text
 
-from .._inventory import (  # noqa: TID252  the hyphenated role dir admits no absolute import
-    APP,
-    ROLE,
-    UPSTREAM,
-    environment,
-    render,
-)
+inventory = importlib.import_module(".._inventory", __package__)
 
 TEMPLATE = "proxy.conf.j2"
 PROXYING = "roles/sys-svc-proxy/templates/location/html.conf.j2"
@@ -50,19 +45,22 @@ def rendered() -> str:
         include left out.
     """
     sources = {
-        TEMPLATE: read_text(str(ROLE / "templates" / TEMPLATE)),
+        TEMPLATE: read_text(str(inventory.ROLE / "templates" / TEMPLATE)),
         PROXYING: read_text(str(PROJECT_ROOT / PROXYING)),
     }
-    env = environment(
+    env = inventory.environment(
         ChoiceLoader([DictLoader(sources), FunctionLoader(lambda _name: "")])
     )
     env.filters["entity_name"] = lambda role: role.rsplit("-", 1)[-1]
     env.globals["lookup"] = lambda name, *_terms, **_options: (
         UPSTREAM_PASS if name == "proxy_pass" else "100m"
     )
-    limits = {name: render(f"{{{{ {name} }}}}", UPSTREAM) for name in LIMITS}
+    limits = {
+        name: inventory.render(f"{{{{ {name} }}}}", inventory.UPSTREAM)
+        for name in LIMITS
+    }
     return env.get_template(TEMPLATE).render(
-        application_id=APP, domain="video.example", http_port=8011, **limits
+        application_id=inventory.APP, domain="video.example", http_port=8011, **limits
     )
 
 

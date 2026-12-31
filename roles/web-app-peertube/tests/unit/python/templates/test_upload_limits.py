@@ -6,12 +6,11 @@ import unittest
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
-from .._inventory import (  # noqa: TID252  the hyphenated role dir admits no absolute import
-    ROLE,
-)
-from ._vhost import upload
+from ._vhost import inventory, upload
 
-UPLOAD = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["peertube"]["upload"]
+UPLOAD = load_yaml_any(str(inventory.ROLE / ROLE_FILE_META_SERVICES))["peertube"][
+    "upload"
+]
 
 
 class TestUploadLimits(unittest.TestCase):

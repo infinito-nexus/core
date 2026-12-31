@@ -3,11 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from .._inventory import (  # noqa: TID252  the hyphenated role dir admits no absolute import
-    UPSTREAM,
-    render,
-)
-from ._vhost import picked, upload
+from ._vhost import inventory, picked, upload
 
 VIDEO = "/api/v1/videos/9c9de5e8-0a1e-484a-b099-e80766180a6d"
 
@@ -82,7 +78,11 @@ class TestOtherVideoPaths(unittest.TestCase):
     def test_the_video_uploads_keep_their_locations(self) -> None:
         self.assertEqual(
             upload("/api/v1/videos/upload-resumable").limit,
-            str(render("{{ PEERTUBE_UPLOAD_RESUMABLE_MAX_SIZE }}", UPSTREAM)),
+            str(
+                inventory.render(
+                    "{{ PEERTUBE_UPLOAD_RESUMABLE_MAX_SIZE }}", inventory.UPSTREAM
+                )
+            ),
         )
         self.assertEqual(
             picked("/api/v1/videos/upload"), picked(f"{VIDEO}/studio/edit")
