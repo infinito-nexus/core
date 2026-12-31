@@ -55,7 +55,8 @@
       ansible.builtin.assert:
         that: compose_repository_head.stdout | trim == COMPOSE_REPOSITORY_REF_COMMIT
         fail_msg: "{{ application_id }} binds ref {{ compose_repository_ref }} to commit {{ COMPOSE_REPOSITORY_REF_COMMIT }}, but the clone checked out {{ compose_repository_head.stdout
-          | trim }}. The upstream moved the ref; review the new commit before you declare it as ref_commit."
+          | trim }}. {{ 'The repository serves a branch with the name of the pinned commit; once it is gone, delete ' ~ compose_repository_path ~ ' and deploy again.'
+          if COMPOSE_REPOSITORY_REF_KIND == 'commit' else 'The upstream moved the ref; review the new commit before you declare it as ref_commit.' }}"
         quiet: true
 
 - name: "🧱 Read the Dockerfiles the '{{ application_id }}' build takes from the clone"

@@ -115,6 +115,7 @@ def run_phase(
             "TARGET_VERSION": TARGET_VERSION,
             "NETWORK": "stalwart_net",
             "PG_ADMIN": "postgres",
+            "PG_OS_USER": "engine-user",
             "PG_ADDRESS": "postgres",
             "DB": "stalwart",
             "DB_OWNER": "stalwart",
@@ -175,6 +176,19 @@ def run_role_test(
 
 def position(calls: list[str], fragment: str) -> int:
     return next(index for index, call in enumerate(calls) if fragment in call)
+
+
+class TestTheDatabaseIsEnteredAsTheUserItsSocketAdmits(unittest.TestCase):
+    def test_every_query_and_the_backup_run_as_that_user(self) -> None:
+        for phase in ("check", "backup", "target", "final"):
+            with self.subTest(phase=phase):
+                done, calls = run_phase(phase, BANNER, final_rc=0, report_rc=0)
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                entered = [call for call in calls if call.startswith("exec ")]
+                self.assertTrue(entered)
+                self.assertEqual(
+                    [call for call in entered if "--user engine-user " not in call], []
+                )
 
 
 class TestTheUpgradePullsTheDeclaredServerImage(unittest.TestCase):

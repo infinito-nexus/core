@@ -109,6 +109,31 @@ def _label_image_id(svc: dict, image_id: str) -> bool:
     return True
 
 
+def seed(*, images: list[str], prefix: str) -> int:
+    """
+    Args:
+        images: references carrying the registry prefix, e.g. the image of a
+            node-local compose project that ``docker stack deploy`` never sees.
+        prefix: registry host with trailing slash, e.g. ``"host:5000/"``.
+
+    Returns:
+        0 once every image has a manifest in the registry.
+    """
+    for image in dict.fromkeys(images):
+        if not image.startswith(prefix):
+            raise RuntimeError(f"{image} lacks the registry prefix {prefix}")
+        if manifest_exists(image):
+            print(f">>> skip seed (already in registry): {image}", file=sys.stderr)
+            continue
+        upstream = image[len(prefix) :]
+        pull_and_tag(upstream, image)
+        rc = run(["docker", "push", image])
+        if rc != 0:
+            raise RuntimeError(f"docker push {image} failed (rc={rc})")
+        run(["docker", "rmi", image, upstream])
+    return 0
+
+
 def sync(*, compose_file: Path, prefix: str) -> int:
     with compose_file.open() as f:
         doc = yaml.safe_load(f)  # nocheck: direct-yaml
@@ -212,7 +237,16 @@ def main() -> int:
             "--resolve-image never` references the registry-qualified names."
         )
     )
-    ap.add_argument("--chdir", required=True, help="Compose instance directory")
+    target = ap.add_mutually_exclusive_group(required=True)
+    target.add_argument("--chdir", help="Compose instance directory")
+    target.add_argument(
+        "--image",
+        action="append",
+        help=(
+            "Registry-prefixed image to mirror without a compose file, "
+            "e.g. for a node-local project no stack deploy pushes; repeatable"
+        ),
+    )
     ap.add_argument(
         "--registry-prefix",
         required=True,
@@ -223,6 +257,9 @@ def main() -> int:
     prefix = args.registry_prefix
     if not prefix:
         return 0
+
+    if args.image:
+        return seed(images=args.image, prefix=prefix)
 
     compose_file = Path(args.chdir) / "compose.yml"
     if not compose_file.is_file():

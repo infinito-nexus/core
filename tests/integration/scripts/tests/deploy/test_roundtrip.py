@@ -31,7 +31,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 PYTHON_STUB = FIXTURES / "roundtrip" / "python.sh"
 MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
 PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
-ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert_state.sh"
+ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert" / "state.sh"
+ASSERT_PROXY_PAGE_STUB = FIXTURES / "roundtrip" / "assert" / "proxy_page.sh"
 PASSING_STEP_STUB = FIXTURES / "roundtrip" / "passing_step.sh"
 PROOF_APP_STUB = FIXTURES / "roundtrip" / "proof_app.sh"
 DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
@@ -216,11 +217,12 @@ def pinned_variant(call: str) -> str:
 
 
 def drill_tail(
-    assert_rc: int, mode: str = SWARM, proof_app: str = ""
+    assert_rc: int, page_rc: int = 0, mode: str = SWARM, proof_app: str = ""
 ) -> subprocess.CompletedProcess:
     """
     Args:
         assert_rc: the exit status of the stubbed state assertion.
+        page_rc: the exit status of the stubbed proxy page assertion.
         mode: the cluster the lab runs.
         proof_app: the app the lab names for its proof; empty fails the question.
 
@@ -229,9 +231,10 @@ def drill_tail(
     """
     after_deploy = read_text(str(DRILL)).splitlines().index(AFTER_DEPLOY) + 1
     with tempfile.TemporaryDirectory() as tmp:
-        for step in ("05_seed_content", "06_drain_worker", "08_kill_primary"):
+        for step in ("05_seed_content", "06_drain_worker", "09_kill_primary"):
             (Path(tmp) / f"{step}.sh").symlink_to(PASSING_STEP_STUB)
         (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
+        (Path(tmp) / "08_assert_proxy_page.sh").symlink_to(ASSERT_PROXY_PAGE_STUB)
         (Path(tmp) / "python3").symlink_to(PROOF_APP_STUB)
         return subprocess.run(
             ["bash", str(DRILL_TAIL), str(DRILL), str(after_deploy)],
@@ -243,6 +246,7 @@ def drill_tail(
                 "INFINITO_DEPLOY_MODE": mode,
                 "INFINITO_DISTRO": "arch",
                 "STUB_ASSERT_RC": str(assert_rc),
+                "STUB_PAGE_RC": str(page_rc),
             },
             capture_output=True,
             text=True,
@@ -251,17 +255,18 @@ def drill_tail(
 
 
 class TestRoundtripMarker(unittest.TestCase):
-    def test_the_drill_completes_with_the_marker_after_the_state_assertion(
+    def test_the_drill_completes_with_the_marker_after_both_assertions(
         self,
     ) -> None:
-        done = drill_tail(0)
+        done = drill_tail(0, 0)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(
-            done.stdout.splitlines(), ["asserted", f"{MARKER}{APP} distro=arch"]
+            done.stdout.splitlines(),
+            ["asserted", "page asserted", f"{MARKER}{APP} distro=arch"],
         )
 
     def test_a_kubernetes_drill_skips_the_steps_of_swarm(self) -> None:
-        done = drill_tail(1, KUBERNETES, VARIANT_APP)
+        done = drill_tail(1, mode=KUBERNETES, proof_app=VARIANT_APP)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(
             done.stdout.splitlines(),
@@ -269,24 +274,26 @@ class TestRoundtripMarker(unittest.TestCase):
         )
 
     def test_the_app_the_lab_names_takes_a_certificate_to_three_servers(self) -> None:
-        done = drill_tail(1, KUBERNETES, APP)
+        done = drill_tail(1, mode=KUBERNETES, proof_app=APP)
         self.assertEqual(done.returncode, 0, done.stderr)
         tried, end = done.stdout.splitlines()
         self.assertRegex(tried, "^ran .*test_three_servers$")
         self.assertIn(f"app={APP}", end)
 
     def test_a_lab_that_names_no_app_fails_the_drill(self) -> None:
-        done = drill_tail(1, KUBERNETES)
+        done = drill_tail(1, mode=KUBERNETES)
         self.assertNotEqual(done.returncode, 0)
         self.assertEqual("", done.stdout)
 
-    def test_a_failed_state_assertion_emits_no_marker(self) -> None:
-        done = drill_tail(1)
-        self.assertEqual(done.returncode, 1)
-        self.assertNotIn(MARKER, done.stdout)
+    def test_a_failed_assertion_emits_no_marker(self) -> None:
+        for state, page in ((1, 0), (0, 1)):
+            with self.subTest(state=state, page=page):
+                done = drill_tail(state, page)
+                self.assertEqual(done.returncode, 1)
+                self.assertNotIn(MARKER, done.stdout)
 
     def test_the_gate_passes_only_on_what_the_drill_emits(self) -> None:
-        for printed, code in ((drill_tail(0).stdout, 0), ("asserted\n", 1)):
+        for printed, code in ((drill_tail(0, 0).stdout, 0), ("asserted\n", 1)):
             with (
                 self.subTest(printed=printed),
                 unittest.mock.patch.object(

@@ -26,6 +26,8 @@ HERMES_POD_START:
   - "{{ lookup('config', application_id, 'services.hermes.pod_start.prepare') }}"
   - "{{ lookup('config', application_id, 'services.hermes.pod_start.webui') }}"
   - "{{ lookup('config', application_id, 'services.hermes.pod_start.main') }}"
+HERMES_ACCESS_LOG_MANIFEST_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'access-log.yaml' ] | path_join }}"
+HERMES_ACCESS_LOG_MODULE_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'access_log.py' ] | path_join }}"
 HERMES_DESIGN_THEME_ENABLED: "{{ HERMES_WEBUI_ENABLED | bool and lookup('config', application_id, 'services.design.enabled') | bool }}"
 HERMES_DESIGN_THEME: "corporate"
 HERMES_DESIGN_THEME_PATH_HOST: "{{ [ lookup('container', application_id, 'directories.config'), 'dashboard-theme.yaml' ] | path_join }}"

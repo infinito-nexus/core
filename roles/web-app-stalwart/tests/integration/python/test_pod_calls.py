@@ -10,7 +10,7 @@ from tests.integration.infrastructure.kubernetes._enter import EnterCase
 RESTARTS = {
     "tasks/05_tls/activate.yml",
     "tasks/11_oidc_restart.yml",
-    "tasks/submission_restart.yml",
+    "tasks/restart.yml",
 }
 BUNDLE = "/etc/stalwart/webui.zip"
 
@@ -38,7 +38,7 @@ class TestPodCalls(EnterCase, unittest.TestCase):
         "tasks/12_import_mailu.yml": 2,
         "tasks/manager_ops.yml": 3,
         "tasks/store_guard.yml": 2,
-        "tasks/submission_restart.yml": 1,
+        "tasks/restart.yml": 1,
     }
 
     def test_every_call_reaches_a_pod_as_its_own_user(self) -> None:

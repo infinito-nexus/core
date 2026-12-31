@@ -16,15 +16,21 @@ TEMPLATE = read_text(
 PROXY = load_yaml_any(
     str(PROJECT_ROOT / "roles/svc-prx-openresty" / ROLE_FILE_META_SERVICES)
 )["openresty"]
-RESTARTED = """[Unit]
+RELOADED = """[Unit]
 Description=Let's Encrypt renewal
 OnFailure=alarm@%n.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/certbot renew --quiet --agree-tos
-ExecStartPost=container restart openresty
+ExecStartPost=/bin/sh -c 'container exec openresty openresty -s reload'
 """
+
+
+def lookup(name: str, _role: str, path: str) -> object:
+    if name == "container_address":
+        return path
+    return PROXY[path.rpartition(".")[2]]
 
 
 def unit(is_kubernetes: bool) -> str:
@@ -42,7 +48,7 @@ def unit(is_kubernetes: bool) -> str:
         LETSENCRYPT_ARCHIVE_PATH="/etc/letsencrypt/archive/",
         CERT_RENEW_STATE="/var/lib/node/state.json",
         system_service_script_exec="/usr/bin/python3 /scripts/script.py",
-        lookup=lambda _name, _role, path: PROXY[path.rpartition(".")[2]],
+        lookup=lookup,
     )
 
 
@@ -61,11 +67,11 @@ def limits() -> tuple[int, int]:
 
 class TestUnitText(unittest.TestCase):
     def test_compose_and_swarm_keep_their_unit(self) -> None:
-        self.assertEqual(RESTARTED, unit(is_kubernetes=False))
+        self.assertEqual(RELOADED, unit(is_kubernetes=False))
 
-    def test_kubernetes_restarts_no_container_and_keeps_the_alarm(self) -> None:
+    def test_kubernetes_enters_no_container_and_keeps_the_alarm(self) -> None:
         text = unit(is_kubernetes=True)
-        self.assertNotIn("container restart", text)
+        self.assertNotIn("container exec", text)
         self.assertIn("OnFailure=alarm@%n.service\n", text)
         self.assertIn(
             "ExecStopPost=/usr/bin/python3 /scripts/script.py "

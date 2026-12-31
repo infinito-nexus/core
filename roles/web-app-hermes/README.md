@@ -21,6 +21,14 @@ This role deploys Hermes Agent in gateway mode as a Docker service, published be
 - **Persistent agent data:** Agent state is stored in a named volume mounted at `/opt/data`, which the Backup Docker Volumes service captures without stopping the container.
 - **Health endpoint:** A `/health` endpoint reports the runtime status and backs the container healthcheck.
 
+## Logs
+
+Read them with `docker logs hermes`. They hold the access log, the errors and one line for each request with a wrong API key. Neither the key nor a query string is printed. The address in an access line is the one of the reverse proxy, whose own access line names the visitor. The access log comes from a small plugin of this role, [access_log.py](./files/python/access_log.py), because the image has no setting for it.
+
+The web dashboard has no access log. The refused sign-ins at its password form are only in `/opt/data/logs/dashboard-auth.log`, because the image fixes that path.
+
+Hermes also keeps files of limited size below `/opt/data/logs`. `agent.log`, `errors.log` and `gateway.log` repeat its messages, and `gateways/default` repeats the access lines. The image has no switch for them.
+
 ## Further Resources
 
 - [Corporate design review: before/after screenshots in light, dark, desktop and mobile](https://claude.ai/artifact/PUxq9QvoaTxiHSvdkRsR71)

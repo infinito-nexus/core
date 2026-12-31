@@ -32,7 +32,7 @@ def _subnet(replication_subnet: str) -> str:
 
 
 def pg_hba(
-    replication_subnet: str, replication_user: str, rewind_user: str
+    replication_subnet: str, replication_user: str, rewind_user: str, superuser: str
 ) -> list[str]:
     """Return the ``pg_hba`` lines Patroni writes on every member.
 
@@ -43,10 +43,14 @@ def pg_hba(
             member's timeline to decide on ``pg_rewind``.
         replication_user: role standbys stream with.
         rewind_user: role ``pg_rewind`` connects with.
+        superuser: the only role the local socket admits by its system user;
+            every other one, such as an app restored through
+            ``baudolo-restore``, gives its password there.
     """
     subnet = _subnet(replication_subnet)
     return [
-        "local all all peer",
+        f"local all {superuser} peer",
+        "local all all scram-sha-256",
         f"local replication {replication_user} scram-sha-256",
         f"host replication {replication_user} {subnet} scram-sha-256",
         "host replication all all reject",
@@ -61,12 +65,14 @@ def dynamic_config(
     replication_subnet: str,
     replication_user: str,
     rewind_user: str,
+    superuser: str,
 ) -> dict[str, Any]:
     """Return Patroni's cluster-wide (DCS) configuration.
 
     Args:
         parameters: Postgres tuning that the standalone form passes as ``-c``.
-        replication_subnet / replication_user / rewind_user: see ``pg_hba``.
+        replication_subnet / replication_user / rewind_user / superuser: see
+            ``pg_hba``.
     """
     if LOOP_WAIT + 2 * RETRY_TIMEOUT > TTL:
         raise PatroniConfigError("patroni_config: loop_wait + 2*retry_timeout > ttl")
@@ -83,7 +89,9 @@ def dynamic_config(
             "use_pg_rewind": True,
             "use_slots": True,
             "parameters": {**dict(parameters), "wal_log_hints": "on"},
-            "pg_hba": pg_hba(replication_subnet, replication_user, rewind_user),
+            "pg_hba": pg_hba(
+                replication_subnet, replication_user, rewind_user, superuser
+            ),
         },
     }
 
@@ -152,7 +160,11 @@ def render_patroni_yml(
         },
         "bootstrap": {
             "dcs": dynamic_config(
-                parameters, replication_subnet, replication_user, rewind_user
+                parameters,
+                replication_subnet,
+                replication_user,
+                rewind_user,
+                superuser,
             ),
             "initdb": [{"encoding": "UTF8"}, {"locale": "C"}],
         },

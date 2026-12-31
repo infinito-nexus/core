@@ -10,5 +10,5 @@ ExecStart=/usr/bin/certbot renew --quiet --agree-tos
 ExecStopPost={{ system_service_script_exec }} --role svc-prx-openresty --workload {{ 'svc-prx-openresty' | entity_name }} --folder {{ LETSENCRYPT_LIVE_PATH }} --archive {{ LETSENCRYPT_ARCHIVE_PATH }} --timeout {{ renew.rollout_seconds }} --state {{ CERT_RENEW_STATE }} --kubectl {{ renew.kubectl }} --kubeconfig={{ renew.kubeconfig }} --account={{ renew.account }}
 TimeoutStopSec={{ renew.rollout_seconds | int + 660 }}
 {% else %}
-ExecStartPost=container restart {{ lookup('config','svc-prx-openresty', 'services.openresty.name') }}
+ExecStartPost=/bin/sh -c 'container exec {{ lookup('container_address', 'svc-prx-openresty', 'openresty') }} openresty -s reload'
 {% endif %}

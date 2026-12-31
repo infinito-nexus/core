@@ -16,9 +16,21 @@ http {
         application/wasm         wasm;
         application/octet-stream tflite;
     }
-    log_format  main  '$remote_addr - $remote_user [$time_local] "$request" '
-                      '$status $body_bytes_sent "$http_referer" '
-                      '"$http_user_agent" "$http_x_forwarded_for"';
+    map $request_method $nextcloud_log_method {
+        "~^(?P<nextcloud_method>.{0,{{ NEXTCLOUD_SIGNIN_LOG_FIELD_LIMIT }}})" $nextcloud_method;
+    }
+    map $request_uri $nextcloud_log_path {
+        "~^(?P<nextcloud_path>(?:/index\.php)?(?:/ocs/v[12]\.php)?(?:/apps)?/[^/?]{0,{{ NEXTCLOUD_SIGNIN_LOG_FIELD_LIMIT }}})" $nextcloud_path;
+    }
+    map $http_user_agent $nextcloud_log_agent {
+        "~^(?P<nextcloud_agent>.{0,{{ NEXTCLOUD_SIGNIN_LOG_FIELD_LIMIT }}})" $nextcloud_agent;
+    }
+    map $http_x_forwarded_for $nextcloud_log_forwarded {
+        "~(?P<nextcloud_forwarded>[0-9A-Fa-f.:]{1,{{ NEXTCLOUD_SIGNIN_LOG_FIELD_LIMIT }}})$" $nextcloud_forwarded;
+    }
+    log_format  main  '$remote_addr - - [$time_local] "$nextcloud_log_method $nextcloud_log_path $server_protocol" '
+                      '$status $body_bytes_sent "-" '
+                      '"$nextcloud_log_agent" "$nextcloud_log_forwarded"';
     access_log /proc/self/fd/1 main;
     sendfile        on;
     keepalive_timeout     {{ NEXTCLOUD_KEEPALIVE_TIMEOUT }};

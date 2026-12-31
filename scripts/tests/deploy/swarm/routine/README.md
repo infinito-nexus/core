@@ -42,7 +42,8 @@ flowchart TB
         seed["Seed a marker file on the app's NFS volume"]
         drain["Drain the worker running the app,<br/>forcing a reschedule to another node"]
         assertion["Assert the marker and reachability<br/>survived the reschedule"]
-        seed --> drain --> assertion
+        page["Ask the proxy for a wiki page and assert the Matomo<br/>script inside its head element<br/>(MediaWiki with Matomo only, a skip line otherwise)"]
+        seed --> drain --> assertion --> page
     end
 
     teardown["Tear down: collect diagnostics + Playwright<br/>reports on failure, kill nodes, remove the lab network"]
@@ -65,6 +66,7 @@ drill [backup/base.sh](backup/base.sh) -
 marker [05_seed_content.sh](05_seed_content.sh) -
 drain [06_drain_worker.sh](06_drain_worker.sh) -
 assert [07_assert_state.sh](07_assert_state.sh) -
+proxy page [08_assert_proxy_page.sh](08_assert_proxy_page.sh) -
 kill the primary node of every central HA engine the app uses, then write through its endpoint, save through the app when it ships `files/shell/failover_save.sh`, and require an HTTP status below 500 from it (HA rows with `INFINITO_CI_KILL_PRIMARY=true`)
-[08_kill_primary.sh](08_kill_primary.sh) -
+[09_kill_primary.sh](09_kill_primary.sh) -
 purge [../utils/clean/purge_stacks.sh](../utils/clean/purge_stacks.sh).

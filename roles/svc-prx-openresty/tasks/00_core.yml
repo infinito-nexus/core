@@ -51,5 +51,6 @@
     - lookup('validate') | bool
     - IS_STACK_HOST | bool
     - not IS_KUBERNETES_MODE
+    - not (RESET | bool and IS_SWARM_MODE | bool)
 
 - include_tasks: utils/once/flag.yml

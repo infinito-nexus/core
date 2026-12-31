@@ -38,6 +38,7 @@ const MOBILE_WIDTH = 768;
 
 const base = decodeDotenvQuotedValue(process.env.APP_BASE_URL).replace(/\/$/, "");
 const db = decodeDotenvQuotedValue(process.env.PHPMYADMIN_DB_NAME);
+const autologin = process.env.PHPMYADMIN_AUTOLOGIN === "true";
 const ssoUsername = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const ssoPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 
@@ -52,6 +53,7 @@ function route(path) {
  *   ready: CSS selector that is visible once the view rendered.
  */
 async function open(page, path, ready) {
+  test.skip(!autologin, "services.phpmyadmin.autologin is off, so phpMyAdmin asks for a MariaDB login first");
   await gotoOnion(page, route(path));
   if (page.url().includes("openid-connect/auth")) {
     await expect(page.locator("input#password, input[name='password']").first()).toBeEditable({ timeout: resolveTimeout(60_000) });

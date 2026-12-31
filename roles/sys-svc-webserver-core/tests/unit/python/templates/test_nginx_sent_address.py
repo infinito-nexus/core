@@ -14,7 +14,9 @@ from .test_nginx_stream_resolver import render
 
 
 def _dropped(rendered: str) -> list[str]:
-    before_any_vhost = rendered[rendered.index("http\n{") : rendered.index("include ")]
+    before_any_vhost = rendered[
+        rendered.index("http\n{") : rendered.index("include mime.types")
+    ]
     blocks = re.findall(r"server_rewrite_by_lua_block \{(.*)\}", before_any_vhost)
     return re.findall(r'clear_header\("([^"]+)"\)', "".join(blocks))
 

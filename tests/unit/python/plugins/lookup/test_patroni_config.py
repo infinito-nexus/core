@@ -43,6 +43,7 @@ class TestPatroniConfigLookup(unittest.TestCase):
             replication_subnet=SUBNET,
             replication_user="replicator",
             rewind_user="rewinder",
+            superuser="postgres",
         )[0]
         self.assertEqual(dcs["postgresql"]["parameters"]["max_connections"], 10)
 

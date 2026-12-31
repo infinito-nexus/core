@@ -10,13 +10,13 @@ the primary can run on any node, so the query goes through the
 `db-client` helper beside `resolve-db-primary`, which runs the client in
 a short-lived container of the engine's image on the engine's attachable
 network and reaches the primary through the HAProxy write endpoint
-named by `host`. On Kubernetes the engine has no container, and `client`
-of the lookup is the call that runs the client in the pod of the writer. It
-uses the local socket there, so it needs no password.
+named by `host`. The central engine on Kubernetes has no container, and
+`client` of the lookup is the call that runs the client in the pod of the
+writer. It uses the local socket there, so it needs no password.
 Queries are piped via stdin, never via the shell, so
-SQL content doesn't need shell-escaping. psql connects over TCP to 127.0.0.1 with the role's
-password: the HA engine authenticates its local socket by peer, which
-admits only the container's own OS user.
+SQL content doesn't need shell-escaping. In every other form psql signs in over TCP
+with the role's password: to 127.0.0.1 inside the container, or in the HA
+form to `host`, which checks it.
 
 A new database backend is added by extending `_ENGINES` — the rest of
 the module is engine-agnostic.

@@ -8,6 +8,7 @@ from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
+from utils.tests.swarm.extend_inventory import SWARM_NODES
 from utils.tests.swarm.run import run_step
 
 _GENERAL = PROJECT_ROOT / "group_vars/all/00_general.yml"
@@ -74,8 +75,7 @@ def make_room() -> int:
         The exit code of the first node whose prune failed, else 0.
     """
     floor_mib, percent = _prune_settings()
-    for name in ("MGR", "WRK1", "WRK2"):
-        node = os.environ[name]
+    for node in SWARM_NODES:
         rc = run_step(
             _prune_command(node, floor_mib=floor_mib, percent=percent),
             env=os.environ.copy(),

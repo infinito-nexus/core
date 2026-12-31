@@ -68,8 +68,9 @@
     fail_msg: >-
       Stalwart dropped the Keycloak OIDC directory '{{ stalwart_oidc_dir_id }}'
       and is serving internal auth, so WebAdmin SSO and IMAP OAUTHBEARER refuse
-      every Keycloak token. Its log names the reason
-      ({{ STALWART_LOG_DIR }}/stalwart.log*, event registry.build-error).
+      every Keycloak token. Run docker logs {{ STALWART_CONTAINER_ADDRESS }}: the
+      line with registry.build-warning or registry.build-error and
+      objectType = "Directory" names the reason.
     quiet: true
 
 - name: "🧹 Clear the deferred OIDC restart flag"

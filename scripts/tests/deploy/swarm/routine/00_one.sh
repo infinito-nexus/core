@@ -6,7 +6,7 @@ set -euo pipefail
 # cluster down.
 #
 # The whole drill is one CI step, so $GITHUB_ENV writes never come back into the
-# environment: the topology is sourced here, and the 05 -> 06 -> 07 handover goes
+# environment: the topology is sourced here, and the 05 -> 06 -> 07 -> 08 handover goes
 # through SWARM_DRILL_ENV, freshly created per distro so the previous distro's
 # node names cannot leak into this one.
 #
@@ -225,7 +225,8 @@ if [ "${INFINITO_DEPLOY_MODE}" = "swarm" ]; then
 	bash "${SCRIPT_DIR}/05_seed_content.sh"
 	bash "${SCRIPT_DIR}/06_drain_worker.sh"
 	bash "${SCRIPT_DIR}/07_assert_state.sh"
-	bash "${SCRIPT_DIR}/08_kill_primary.sh"
+	bash "${SCRIPT_DIR}/08_assert_proxy_page.sh"
+	bash "${SCRIPT_DIR}/09_kill_primary.sh"
 else
 	proof_app="$(python3 -m utils.tests.kubernetes.matrix --proof-app)"
 	if [ "${APP_ID}" = "${proof_app}" ]; then

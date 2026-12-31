@@ -55,6 +55,9 @@
   notify: restart-openresty
   when: not OPENLDAP_NETWORK_SWITCH_PUBLIC | bool
 
+- name: "📦 Give the server the library that reads the directory"
+  include_tasks: _python_ldap.yml
+
 - name: "📂 Provision the HA form through the writer"
   include_tasks: ha/03_provision.yml
   when: OPENLDAP_HA | bool

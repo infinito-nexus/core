@@ -213,7 +213,7 @@ class TestSilentSentinels(ClusterCase, unittest.TestCase):
         self.assertTrue(
             wait_for(lambda: self.cluster.masters() != ["a"] and self.cluster.settled())
         )
-        master = self.cluster.masters()[0]
+        master = self.only_master()
         self.lose_the_master_disk_in_silence(master)
         self.end_the_silence()
         self.assert_recovers(*HOSTS, without=[master])
@@ -262,7 +262,7 @@ class TestAllHostsAreBack(ClusterCase, unittest.TestCase):
         others = [host for host in HOSTS if host != self.old]
         self.lose_host(self.old)
         self.assertTrue(wait_for(lambda: self.cluster.settled(*others)))
-        self.new = self.cluster.masters()[0]
+        self.new = self.only_master()
         self.third = next(host for host in others if host != self.new)
         self.cluster.redis(self.new, "SET", "late", "yes")
         self.assertTrue(wait_for(lambda: self.late(self.third)))
@@ -362,7 +362,7 @@ class TestSentinelsMadeToForget(ClusterCase, unittest.TestCase):
         self.cluster.start_redis(first)
         self.assert_recovers(*HOSTS)
         self.assertTrue(wait_for(self.agreed_on_the_master))
-        self.away = self.cluster.masters()[0]
+        self.away = self.only_master()
         self.lose_host(self.away)
         self.rest = [host for host in HOSTS if host != self.away]
         self.assert_recovers(*self.rest)
@@ -392,7 +392,7 @@ class TestSentinelsMadeToForget(ClusterCase, unittest.TestCase):
             self.assertTrue(self.cluster.start_sentinel(host))
 
     def test_the_host_that_was_away_does_not_bring_its_old_data_back(self):
-        chosen = self.cluster.masters()[0]
+        chosen = self.only_master()
         self.monitor_anew(chosen)
         other = next(host for host in self.rest if host != chosen)
         self.restart(other)

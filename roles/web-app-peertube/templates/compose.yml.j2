@@ -3,6 +3,14 @@
   {% set service_name = 'peertube' %}
   {{ service_name }}:
     {{ lookup('container_image', application_id, 'peertube') }}
+    {% if PEERTUBE_CUSTOM | bool %}
+    {{ lookup('compose_only', 'pull_policy', 'never') }}
+    build:
+      context: "{{ compose_repository_path }}"
+      dockerfile: "{{ PEERTUBE_DOCKERFILE }}"
+      labels:
+        org.opencontainers.image.revision: "{{ PEERTUBE_PIN.image }}"
+    {% endif %}
     {{ lookup('compose_only', 'container_name', PEERTUBE_CONTAINER) }}
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_extra_hosts') | indent(4) }}
@@ -17,13 +25,6 @@
     shm_size: "512m"
     tmpfs:
       - /tmp:size=1g,exec
-    {% if not IS_KUBERNETES_MODE %}
-    ulimits:
-      nofile:
-        soft: 131072
-        hard: 131072
-      nproc:  8192
-    {% endif %}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

@@ -17,6 +17,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [165 - Kubernetes as the Third Deployment Mode](165-kubernetes-deployment-mode.md)
 - [167 - Games Page: web-app-romm](167-web-app-romm.md)
 - [168 - Database Clusters on Kubernetes](168-database-clusters-on-kubernetes.md)
+- [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 
 ## Archive
 

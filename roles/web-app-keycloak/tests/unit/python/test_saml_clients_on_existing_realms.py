@@ -44,6 +44,7 @@ REALM = {
     "duplicateEmailsAllowed": False,
     **USER_EVENTS,
     "adminEventsEnabled": True,
+    "eventsListeners": ["jboss-logging"],
     "adminPermissionsEnabled": True,
     "organizationsEnabled": False,
     "accessTokenLifespan": 600,
@@ -145,6 +146,8 @@ class TestSettingsSpec(unittest.TestCase):
 
     def test_both_realms_get_the_mail_settings_of_the_realm_dictionary(self):
         realms = render("KEYCLOAK_SETTINGS_SPEC", [])["realms"]
+        master = realms[1]["desired"]
+        self.assertEqual(["jboss-logging"], master.pop("eventsListeners"))
         self.assertEqual(
             realms,
             [
@@ -158,6 +161,7 @@ class TestSettingsSpec(unittest.TestCase):
                         "duplicateEmailsAllowed": False,
                         **USER_EVENTS,
                         "adminEventsEnabled": True,
+                        "eventsListeners": ["jboss-logging"],
                         "adminPermissionsEnabled": True,
                         "organizationsEnabled": False,
                         "accessTokenLifespan": 600,

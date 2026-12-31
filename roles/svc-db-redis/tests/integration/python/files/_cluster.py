@@ -326,8 +326,19 @@ class ClusterCase:
     def install(self):
         self.assertTrue(self.cluster.install(), "the first install did not settle")
 
+    def only_master(self):
+        """Returns: the master, read until exactly one host answers as one."""
+        found = []
+
+        def single():
+            found[:] = self.cluster.masters()
+            return len(found) == 1
+
+        self.assertTrue(wait_for(single), found)
+        return found[0]
+
     def fill(self):
-        master = self.cluster.masters()[0]
+        master = self.only_master()
         self.cluster.fill(master, KEYS)
         self.assertTrue(wait_for(lambda: self.all_hold_the_keys(*HOSTS)))
         return master

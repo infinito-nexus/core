@@ -19,3 +19,15 @@ The development compose stack renders its runner's cache files from [cache-consu
 - **Persistent store:** Proxied artefacts live in a named volume, so a redeploy reuses what earlier runs already pulled.
 - **Backup free:** The volume is backup-disabled and its backup consumer stays off; every artefact in it is re-fetchable from its upstream.
 - **Self-provisioning:** A `bootstrap` sidecar runs [bootstrap.sh](./files/shell/bootstrap.sh) from inside the stack whenever the cache starts, gated on the repository manager's healthcheck. It re-creates every declared repository on a `/nexus-data` that came back empty. The deploy runs the same script from the host, over `docker exec`, so a deployment converges before its tasks finish. It first waits for the sidecar to exit (`container wait`), so the two runs do not repeat each other's work; a run that still overlaps another writer, such as a stack restart mid-deploy or `make cache-apply`, accepts Nexus's refusal of the `blobstore.compact` task only when it names exactly that task and a fresh listing then shows it. A sidecar that no longer exists is not waited for, and the sidecar's exit code is left to the deploy's own run, which follows at once and fails on any error that persists. An inventory whose repositories another tool writes sets `services.bootstrap.enabled: false`, which drops both: the infra runner's inventory does, since `make cache-apply` writes its repositories from the pinned commit.
+
+## Logs
+
+Read them with `docker logs package-cache` for Nexus and `docker logs package-cache-frontend` for nginx. The access lines of both hold no query string.
+
+Nexus also prints its errors and its audit records there. A refused sign-in with a known user name leaves an audit record, one with an unknown user name only an access line with the status 401.
+
+The task, outbound request, replication and JVM logs of Nexus are files below `/nexus-data/log`. The file `stdout.log` in that folder is always empty, Nexus needs it for its support ZIP. So the log page of the web interface shows no main log, and Nexus does not mark the tasks that a crash interrupted.
+
+The request, audit and main log files of an earlier version are deleted 90 days after their last line (`services.package.garbage_collector.days`).
+
+[logback.xml](./files/logback.xml) replaces the log configuration of the image and is adapted from the file of the same name in `sonatype/nexus3`. After a change of `services.package.version`, download a support ZIP and look for content in it. The deploy test checks the rest.
