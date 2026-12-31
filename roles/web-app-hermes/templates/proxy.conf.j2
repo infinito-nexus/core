@@ -1,11 +1,28 @@
-{% if not (HERMES_WEBUI_ENABLED | bool) %}
-{% include 'roles/sys-svc-proxy/templates/vhost/basic.conf.j2' %}
-{% else %}
 {% set application_id = front_proxy_application_id | default(application_id) %}
 {% set domain = front_proxy_domain | default(domain) %}
+{% set source_gate = '' %}
+{% if HERMES_ALLOWED_NETWORKS %}
+{% if (domain | network_of) == 'tor' %}
+{% set source_gate = 'return 403;' %}
+{% else %}
+{# Exception: a server-level allow/deny would miss every location that answers with `return` or carries an allow/deny of its own; this check runs before any location is chosen. #}
+geo $hermes_source_refused {
+  default 1;
+  {% for network in HERMES_ALLOWED_NETWORKS %}
+  {{ network }} 0;
+  {% endfor %}
+}
+{% set source_gate = 'if ($hermes_source_refused) { return 403; }' %}
+{% endif %}
+{% endif %}
+{% if not (HERMES_WEBUI_ENABLED | bool) %}
+{% set webserver_extra_configuration = (webserver_extra_configuration | default('')) ~ source_gate %}
+{% include 'roles/sys-svc-proxy/templates/vhost/basic.conf.j2' %}
+{% else %}
 server
 {
   server_name {{ domain }};
+  {{ source_gate }}
   {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
   {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
 
@@ -21,8 +38,19 @@ server
   {% set sso_open_location_http_port = http_port %}
   {% set sso_open_location_internal_port = HERMES_PORT_INTERNAL %}
   {% with http_port = HERMES_WEBUI_PORT_LOCAL, proxy_internal_port = HERMES_WEBUI_PORT_INTERNAL %}
+    {% set webserver_location_extra_configuration %}
+  sub_filter 'href="https://fonts.' 'data-href="https://fonts.';
+  sub_filter_once off;
+  if ($request_uri ~* "^[^?]*(\.|%2e){2}(/|%2f|%5c)") {
+    return 400;
+  }
+    {% endset %}
     {% include 'roles/sys-svc-proxy/templates/location/sso_acl.conf.j2' %}
   {% endwith %}
+
+  {% for sandboxed_location in ['/assets/webapp-preview.html', '/assets/webapp-guest.html', '/api/relay/'] %}
+    {% include 'roles/web-app-hermes/templates/proxy/sandboxed.conf.j2' %}
+  {% endfor %}
 
   {% if not lookup('sso', application_id, 'is_proxy_gated') %}
     {% for api_location in lookup('sso', application_id, 'oauth2_acl').whitelist %}

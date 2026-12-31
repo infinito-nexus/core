@@ -11,28 +11,15 @@
   icon.type = "image/x-icon";
   icon.href = INFINITO_DESIGN.urls.favicon_ico;
 {% endif %}
-  function chosenTheme() {
-    try {
-      return window.localStorage.getItem("hermes-dashboard-theme");
-    } catch (error) {
-      return null;
-    }
-  }
-  function mirrorTheme() {
-    var name = chosenTheme();
-    var hex = root.style.getPropertyValue("--background-base").trim().replace("#", "");
-    if (hex.length === 3) {
-      hex = hex.charAt(0) + hex.charAt(0) + hex.charAt(1) + hex.charAt(1) + hex.charAt(2) + hex.charAt(2);
-    }
-    var luminance =
-      (0.2126 * parseInt(hex.slice(0, 2), 16) + 0.7152 * parseInt(hex.slice(2, 4), 16) + 0.0722 * parseInt(hex.slice(4, 6), 16)) / 255;
-    if (!name || name === {{ HERMES_DESIGN_THEME | to_json }} || !(luminance >= 0)) {
+  function mirrorMode() {
+    var mode = root.getAttribute("data-hermes-mode");
+    if (mode === "light" || mode === "dark") {
+      root.setAttribute("data-design-theme", mode);
+    } else {
       root.removeAttribute("data-design-theme");
-      return;
     }
-    root.setAttribute("data-design-theme", luminance < 0.5 ? "dark" : "light");
   }
-  new MutationObserver(mirrorTheme).observe(root, { attributes: true, attributeFilter: ["style"] });
-  mirrorTheme();
+  new MutationObserver(mirrorMode).observe(root, { attributes: true, attributeFilter: ["data-hermes-mode"] });
+  mirrorMode();
 })();
 {% endif %}

@@ -17,6 +17,7 @@ BASE = {
     "application_id": APPLICATION_ID,
     "service_name": "openbao",
     "RUNTIME": "local",
+    "SANDBOX_NODE_LABEL": "kata-capable",
     "DOCKER_RESTART_POLICY": "unless-stopped",
     "RESOURCE_CPUS": "1",
     "RESOURCE_HOST_CPUS": "8",
@@ -48,6 +49,8 @@ class TestUpdateOrder(unittest.TestCase):
                 return f"replicas: {args[0]}" if args else "replicas: 2"
             if name == "roles_with_placement":
                 return []
+            if name == "config":
+                return False
             raise AssertionError(f"unexpected lookup: {name}")
 
         env.globals["lookup"] = _lookup

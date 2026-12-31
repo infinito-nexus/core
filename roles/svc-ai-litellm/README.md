@@ -16,7 +16,9 @@ This role deploys LiteLLM as a shared gateway container in Compose and Swarm dep
 - **Speech synthesis:** while [svc-ai-speech](../svc-ai-speech/README.md) runs on the host, `/v1/audio/speech` answers for its `services.piper.model_alias` (`tts-1`) from that role's piper server at `PIPER_BASE_LOCAL_URL`, with the server's own `request_timeout`; without it the gateway publishes no synthesis route. The route declares `model_info.mode: audio_speech`, so the router never picks it for a chat request, and it is left out of the speed measurement like the transcription route.
 - **Remote providers:** OpenAI, Anthropic and OpenRouter each add their models when a key is configured. The keys are declared in `meta/secrets.yml` with the `type` and `regex` their value must satisfy, and default to the central `API.<provider>.api_key` entry; an unset key leaves that provider's routes unpublished.
 - **Configurable remote models:** The published remote models are the `litellm.remote_models` list in `meta/services.yml`, each entry an `alias`, the LiteLLM `model` string and its `provider`, plus an optional `context` in tokens and an optional `max_output_tokens` that becomes the route's `max_tokens` and aborts the deploy unless it is a positive integer. A remote route without it sets no bound, so the client's own limit applies; the shared `services.litellm.max_output_tokens` bounds only the local Ollama and LM Studio routes. An inventory replaces the list through `applications.svc-ai-litellm.services.litellm.remote_models`, and a provider without a key slot aborts the deploy.
-- **Declared context windows:** A model entry carrying `context` publishes it as `model_info.max_input_tokens`, and an Ollama entry also runs with that window as `num_ctx` instead of the server's default, so a caller's prompt is not silently truncated.
+- **Declared context windows:** A model entry carrying `context` publishes it as `model_info.max_input_tokens`, and an Ollama entry also runs with that window as `num_ctx` instead of the server's default, so a caller's prompt is not silently truncated. An Ollama entry without `context` gets `services.litellm.ollama_context` both ways; `0` leaves it without a window.
+- **Refusal instead of truncation:** `router_settings.enable_pre_call_checks` counts the prompt before a deployment is chosen and drops every one whose published window is too small, also when it is only the fallback of another model. A caller that named such a model gets HTTP 400 `ContextWindowExceededError`; a caller whose fallbacks are all too small gets the error of the model it named. Neither gets an answer to a cut prompt. The count covers the prompt, not the room for the answer. The `auto` alias is stricter: its hook adds the requested `max_tokens` to the estimated prompt, so it can pass over a model, or refuse the request, although the prompt alone fits. A remote route without `context` is checked against the window in LiteLLM's own model catalog. A route known to neither, such as `openrouter/auto` or an LM Studio entry without `context`, is not checked.
+- **One try per local model:** Ollama and LM Studio routes carry `num_retries: 0`, because a timed-out prompt costs the same CPU time again on every retry. A caller that sends `num_retries` still decides for its own request.
 - **Per-consumer virtual keys:** Each consuming application receives its own virtual key, created through the gateway admin API under an alias naming that application.
 - **Consumer contract:** [tasks/utils/consumer_contract.yml](tasks/utils/consumer_contract.yml) refuses a consumer with an empty virtual key or a gateway URL that leaves the deployment. The svc-stack back unit [tasks/batch/back.yml](../svc-stack/tasks/batch/back.yml) runs it right before the backend of every stack consumer that enables `services.litellm`; a consumer without a stack backend includes it itself.
 - **File-based model list:** The model list is mounted as a read-only config file, with database-stored model entries turned off.
@@ -151,12 +153,13 @@ Remote declarations may set an explicit `api_base`. Such entries must also set
 `traits.local` to a boolean: a remote URL must not be inferred to be a local
 backend just because it has an explicit endpoint.
 
-For OpenRouter's own router IDs, use the OpenAI-compatible transport:
+For OpenRouter's own router IDs, use the OpenAI-compatible transport, as the shipped entry does:
 
 ```yaml
 - alias: openrouter/free
   model: openai/openrouter/free
   provider: openrouter
+  context: 200000
   api_base: https://openrouter.ai/api/v1 # nocheck: url
   traits:
     local: false
@@ -169,6 +172,14 @@ model ID. Using the OpenAI transport preserves `openrouter/free` across both
 passes. `provider: openrouter` still selects `OPENROUTER_API_KEY`, and the
 explicit endpoint sends the request to OpenRouter. The provider validation uses
 the same endpoint as the rendered route. The client-facing alias is unchanged.
+
+`openrouter/free` picks a random free model per request and, on its own, [falls back only to other free models](https://openrouter.ai/docs/cookbook/get-started/free-models-router-playground), so it also answers for a key whose credit limit is 0.
+`openrouter/auto` can pick paid models and fails with such a key.
+To use it with a paid key, declare it in the inventory's `remote_models`, which replaces the shipped list.
+
+Providers behind free models may store prompts and train on them.
+OpenRouter has a [separate account setting](https://openrouter.ai/docs/guides/privacy/provider-logging) for free models that stops routing to providers that train.
+Turn training off there before private content can reach this route; fewer free models may then answer.
 
 `tasks/utils/validate/providers.yml` validates every declared remote model whose provider
 has a configured key, after the gateway container starts and before consumers

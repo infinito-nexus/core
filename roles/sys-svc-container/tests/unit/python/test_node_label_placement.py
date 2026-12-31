@@ -19,6 +19,7 @@ DEPLOY = "deploy.yml.j2"
 APPLICATION_ID = "web-app-example"
 LABEL = "ldap-socket"
 CONSTRAINT = f"node.labels.{LABEL} == true"
+KEEP_OFF_SANDBOX = "node.labels.kata-capable != true"
 NODE_LABEL_BLOCK = (
     "{% set _node_label = lookup('applications') | resource_filter(application_id, "
     "'node_label', service_name | default(''), '') %}\n"
@@ -98,18 +99,20 @@ def constraints(rendered):
 
 class TestNodeLabelPlacement(unittest.TestCase):
     def test_a_service_with_a_node_label_runs_only_on_the_labelled_nodes(self):
-        self.assertEqual(constraints(render("cron", "swarm")), [CONSTRAINT])
+        self.assertEqual(
+            constraints(render("cron", "swarm")), [CONSTRAINT, KEEP_OFF_SANDBOX]
+        )
 
-    def test_an_empty_node_label_adds_no_constraint(self):
-        self.assertEqual(constraints(render("worker", "swarm")), [])
+    def test_an_empty_node_label_gets_no_label_constraint(self):
+        self.assertEqual(constraints(render("worker", "swarm")), [KEEP_OFF_SANDBOX])
 
-    def test_a_sibling_without_a_node_label_stays_unconstrained(self):
-        self.assertEqual(constraints(render("example", "swarm")), [])
+    def test_a_sibling_without_a_node_label_gets_no_label_constraint(self):
+        self.assertEqual(constraints(render("example", "swarm")), [KEEP_OFF_SANDBOX])
 
     def test_the_node_label_composes_with_the_node_role(self):
         self.assertEqual(
             constraints(render("manager_cron", "swarm")),
-            ["node.role == manager", CONSTRAINT],
+            ["node.role == manager", CONSTRAINT, KEEP_OFF_SANDBOX],
         )
 
     def test_compose_mode_renders_no_constraint(self):

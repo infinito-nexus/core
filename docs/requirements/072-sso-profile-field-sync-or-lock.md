@@ -126,7 +126,7 @@ members:
 | web-app-grafana | name, email, login | UI disabled; `PUT /api/user` and `PUT /api/users/:id` answer 403 "Cannot update external User" for OAuth accounts (13.3.0) | yes (every login) | no | upstream (UI + API) | keep lock; add warning | read: roles/web-app-grafana/templates/env.j2; upstream: <https://github.com/grafana/grafana/blob/main/pkg/api/user.go> (user.go:243-247, utils.go:30-53) |
 | web-app-grafana | org role | admin-only | yes (`role_attribute_path`, strict) | no | upstream server refusal | keep lock | read: roles/web-app-grafana/templates/env.j2 |
 | web-app-grafana | preferences (theme, time zone, language) | yes | no | no | none | none needed | read: roles/web-app-grafana/templates/env.j2 |
-| web-app-hermes | (one shared dashboard account) | n/a | n/a | n/a | n/a | none needed | read: roles/web-app-hermes/README.md |
+| web-app-hermes | (one shared Webapp account) | n/a | n/a | n/a | n/a | none needed | read: roles/web-app-hermes/README.md |
 | web-app-homeassistant (LDAP only) | display name | admin-only | first login only | no | none | none needed | read: roles/web-app-homeassistant/files/python/ldap_login.py |
 | web-app-homeassistant | group, active flag | admin-only | yes (timer, align_ldap_users.py) | no | none | lock | read: roles/web-app-homeassistant/files/python/align_ldap_users.py |
 | web-app-homeassistant | language, time zone, theme | yes | no | no | none | none needed | read: roles/web-app-homeassistant/templates/configuration.yaml.j2 |
