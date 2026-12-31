@@ -3,6 +3,7 @@
 server
 {
   server_name {{ domain }};
+  more_clear_input_headers "X-Forwarded-For" "Client-IP" "Forwarded";
   {% include 'roles/sys-svc-proxy/templates/cdn.conf.j2' %}
   {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
 

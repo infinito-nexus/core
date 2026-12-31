@@ -32,7 +32,42 @@ storage:
     category: essential
     lifetime: days_7
     party: instance
-    evidence: https://raw.githubusercontent.com/knadh/listmonk/master/internal/auth/auth.go
+    evidence: https://github.com/knadh/listmonk/blob/v6.2.0/internal/auth/auth.go#L95
+  - name: nonce
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/knadh/listmonk/blob/v6.2.0/cmd/auth.go#L382
+  - name: listmonk_pref
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/knadh/listmonk/blob/v6.2.0/frontend/src/utils.js#L250
+  - name: trackLink
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/knadh/listmonk/blob/v6.2.0/frontend/src/components/RichtextEditor.vue#L287
+  - name: tinymce-url-history
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/tinymce/tinymce/blob/5.10.9/modules/tinymce/src/themes/silver/main/ts/backstage/UrlInputHistory.ts#L52
+  - name: tinymce-custom-colors
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/tinymce/tinymce/blob/5.10.9/modules/tinymce/src/themes/silver/main/ts/ui/core/color/ColorCache.ts#L38
 external_hosts: []
 ai:
   interaction: false
@@ -42,4 +77,4 @@ publishes_user_content: false
 native_entry:
   route: selector
   selector: "footer.container"
-  reason: "Selector of the public pages read in https://raw.githubusercontent.com/knadh/listmonk/master/static/public/templates/index.html; the admin UI has no footer slot"
+  reason: "The start page is the public home page of listmonk, which the server renders with this footer (https://github.com/knadh/listmonk/blob/v6.2.0/static/public/templates/index.html#L43). The admin console has no such footer."

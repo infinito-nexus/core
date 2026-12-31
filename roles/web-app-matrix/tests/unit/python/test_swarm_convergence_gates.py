@@ -60,6 +60,7 @@ def services(*, chatgpt: bool = False, token: str = "") -> dict:
         MATRIX_SYNAPSE_DOMAIN="matrix.example.org",
         MATRIX_SYNAPSE_GID=991,
         MATRIX_SYNAPSE_LOCAL_URL="http://synapse:8008",
+        MATRIX_SYNAPSE_LOG_FORMAT_DIR="/opt/infinito",
         MATRIX_SYNAPSE_NAME="matrix-synapse",
         MATRIX_SYNAPSE_REPORT_STATS="no",
         MATRIX_SYNAPSE_UID=991,

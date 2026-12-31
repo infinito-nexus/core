@@ -1,0 +1,22 @@
+---
+application_id: "svc-net-keepalived"
+
+KEEPALIVED_SHARED: "{{ lookup('config', application_id, 'networks.shared') }}"
+KEEPALIVED_CARRIERS: "{{ groups[application_id] }}"
+KEEPALIVED_MEMBER_HOSTS: "{{ KEEPALIVED_SHARED.members | map(attribute='host') | list }}"
+KEEPALIVED_MEMBER: "{{ KEEPALIVED_SHARED.members | selectattr('host', 'equalto', inventory_hostname) | first }}"
+KEEPALIVED_PEERS: "{{ KEEPALIVED_SHARED.members | rejectattr('host', 'equalto', inventory_hostname) | map(attribute='address') | list }}"
+KEEPALIVED_PRIORITY: "{{ 200 - KEEPALIVED_MEMBER_HOSTS.index(inventory_hostname) }}"
+
+KEEPALIVED_CONF: "/etc/keepalived/keepalived.conf"
+KEEPALIVED_DROPIN: "/etc/systemd/system/keepalived.service.d/infinito.conf"
+KEEPALIVED_PROXY_CONF: "{{ [lookup('nginx', 'directories.configuration.global'), 'keepalived.conf'] | path_join }}"
+KEEPALIVED_PROXY_LOADED: "/etc/keepalived/infinito-proxy.conf"
+KEEPALIVED_HEALTH_NAME: "keepalived.invalid"
+KEEPALIVED_HEALTH_URL: "http://127.0.0.1/"
+KEEPALIVED_HEALTH_PROGRAM: "/usr/bin/curl"
+
+KEEPALIVED_SYSCTL_OWNER: "{{ application_id | entity_name }}"
+KEEPALIVED_SYSCTL_PARAMETERS:
+  net.ipv4.ip_nonlocal_bind: "1"
+KEEPALIVED_SYSCTL_FILE: "/etc/sysctl.d/99-{{ KEEPALIVED_SYSCTL_OWNER }}.conf"

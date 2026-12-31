@@ -184,6 +184,7 @@ jobs:
           USE_NIX_TOKEN: ${{ env.FORK_TARGET_BUILD != 'true' }}
           EXPORT_BUILD_CACHE: ${{ env.FORK_TARGET_BUILD != 'true' }}
           NIX_GITHUB_TOKEN: ${{ github.token }}
+          ATTEMPT_TIMEOUT: 40m
           MAX_ATTEMPTS: "7"
           RETRY_DELAY_SECONDS: "20"
         run: ./scripts/github/runner/disk/guard.sh / 6 10 -- ./scripts/image/push_all.sh

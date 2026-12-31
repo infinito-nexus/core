@@ -42,6 +42,8 @@ The purpose of this role is to reduce the complexity of setting up OpenProject w
 
 - **Administrator reconcile:** [reconcile_admins.rb](./files/ruby/reconcile_admins.rb) grants OpenProject administrator rights to the members of the `administrator` role group, provisions those that have no account yet from LDAP, and revokes the rights from every other account except the platform administrator and the GitLab bot. It runs as a container hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer, so a group change in Keycloak or LDAP reaches `User.admin` within one timer interval.
 
+- **Sign-in log:** The `web` container writes every sign-in it checks and refuses, at the form and in the `Authorization` header of the API, to its log as one line `Failed login for "<account>" from <address>`, which reaches the journal under the tag `web-app-openproject`. [signin_log.rb](./files/ruby/signin_log.rb) adds the API line and the address on every line of a request, and keeps passwords, tokens and overlong names out of the log. When an OpenProject version no longer has a method it wraps, `web` does not start: it names that method once its wait for the migrations is over.
+
 ## Addons
 
 OpenProject's cross-role integrations are declared in `meta/addons/`, one file per addon:

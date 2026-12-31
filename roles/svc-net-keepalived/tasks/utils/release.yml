@@ -1,0 +1,35 @@
+---
+- name: "🔍 Ask systemd for keepalived"
+  ansible.builtin.systemd_service:
+    name: keepalived
+  register: keepalived_unit
+
+- name: "🛑 Stop keepalived, which removes the shared address"
+  ansible.builtin.systemd_service:
+    name: keepalived
+    enabled: false
+    state: stopped
+  when: keepalived_unit.status.LoadState != 'not-found'
+
+- name: "🗑️ Take the health answer and the header rules out of the reverse proxy"
+  ansible.builtin.file:
+    path: "{{ KEEPALIVED_PROXY_CONF }}"
+    state: absent
+
+- name: "♻️ Reload the reverse proxy, also after a removal that was cut off"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-prx-openresty/handlers/reload.yml') }}"
+  when: IS_STACK_HOST | bool
+
+- name: "🗑️ Remove the files of the shared address"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ KEEPALIVED_CONF }}"
+    - "{{ KEEPALIVED_PROXY_LOADED }}"
+    - "{{ KEEPALIVED_SYSCTL_FILE }}"
+    - "{{ KEEPALIVED_DROPIN }}"
+
+- name: "🔄 Let systemd forget the drop-in"
+  ansible.builtin.systemd_service:
+    daemon_reload: true

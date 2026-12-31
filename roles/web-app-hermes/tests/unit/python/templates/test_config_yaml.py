@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import unittest
+from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
 from utils.cache.files import PROJECT_ROOT
-from utils.cache.yaml import load_yaml_str
+from utils.cache.yaml import load_yaml, load_yaml_str
+from utils.roles.mapping import ROLE_FILE_META_VOLUMES
 
 TEMPLATES = PROJECT_ROOT / "roles/web-app-hermes/templates"
 
@@ -44,6 +46,27 @@ class TestBotDesktopLocation(unittest.TestCase):
                 self.assertEqual(
                     {"placement": location}, render(location)["bot_desktop"]
                 )
+
+
+class TestAccessLogPlugin(unittest.TestCase):
+    def test_both_files_of_the_enabled_plugin_are_mounted_where_hermes_looks(
+        self,
+    ) -> None:
+        volumes = load_yaml(TEMPLATES.parent / ROLE_FILE_META_VOLUMES)
+        mounted = {
+            mount["target"]
+            for volume in volumes.values()
+            for mount in volume["mounts"]
+            if Path(mount["target"]).is_relative_to("/opt/hermes/plugins")
+        }
+        self.assertEqual(
+            mounted,
+            {
+                f"/opt/hermes/plugins/{name}/{file}"
+                for name in render("auto")["plugins"]["enabled"]
+                for file in ("plugin.yaml", "__init__.py")
+            },
+        )
 
 
 if __name__ == "__main__":

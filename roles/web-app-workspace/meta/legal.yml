@@ -28,5 +28,6 @@ ai:
   models: provider
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The openvscode-server editor renders its own workbench and offers no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: ".part.statusbar > .left-items"
+  reason: "The status bar of the editor is a row at the lower edge whose left part grows, so the entries stand behind the items on the left, read in https://github.com/gitpod-io/openvscode-server/blob/openvscode-server-v1.99.3/src/vs/workbench/browser/parts/statusbar/statusbarPart.ts and https://github.com/gitpod-io/openvscode-server/blob/openvscode-server-v1.99.3/src/vs/workbench/browser/parts/statusbar/media/statusbarpart.css; the folded platform bar covers the right part only"

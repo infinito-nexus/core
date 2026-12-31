@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from utils.cache.yaml import load_yaml as _load_yaml_cached
+from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_DOMAINS, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
@@ -11,6 +12,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 ROLES_DIR = PROJECT_ROOT / "roles"
+DEFAULT_DOMAIN_PREFIXES = ("web-", "svc-db-")
 
 
 def _render_ansible_strict(
@@ -64,6 +66,35 @@ def render_domain_value(value: Any, variables: dict[str, Any], field_name: str) 
     return value
 
 
+def default_domain(application_id: str, domain_primary: str) -> str:
+    """
+    Args:
+        application_id: a role that starts with one of
+            :data:`DEFAULT_DOMAIN_PREFIXES` and declares no canonical domain.
+        domain_primary: the primary domain of the instance.
+
+    Returns:
+        The domain the role answers on.
+    """
+    return f"{entity_name(application_id)}.{domain_primary}"
+
+
+def _declared_domains(
+    domains_meta: Path, application_id: str, domain_primary: str
+) -> dict[str, Any] | None:
+    domains = load_yaml_mapping(domains_meta)
+    if not isinstance(domains, dict):
+        return None
+    if "canonical" not in domains and application_id.startswith(
+        DEFAULT_DOMAIN_PREFIXES
+    ):
+        return {
+            **domains,
+            "canonical": [default_domain(application_id, domain_primary)],
+        }
+    return domains if domains_meta.exists() else None
+
+
 def build_applications_from_roles(
     roles_dir: Path, domain_primary: str
 ) -> dict[str, dict[str, Any]]:
@@ -72,8 +103,7 @@ def build_applications_from_roles(
 
     for role_dir in sorted(roles_dir.iterdir()):
         vars_main = role_dir / ROLE_FILE_VARS_MAIN
-        domains_meta = role_dir / ROLE_FILE_META_DOMAINS
-        if not vars_main.exists() or not domains_meta.exists():
+        if not vars_main.exists():
             continue
 
         vars_data = load_yaml_mapping(vars_main)
@@ -81,8 +111,10 @@ def build_applications_from_roles(
         if not isinstance(application_id, str) or not application_id.strip():
             continue
 
-        domains = load_yaml_mapping(domains_meta)
-        if not isinstance(domains, dict):
+        domains = _declared_domains(
+            role_dir / ROLE_FILE_META_DOMAINS, application_id, domain_primary
+        )
+        if domains is None:
             continue
 
         applications[application_id] = {

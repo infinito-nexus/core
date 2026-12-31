@@ -2,21 +2,18 @@ from __future__ import annotations
 
 from typing import Any
 
+from utils.legal.facts import roles_at_site
 from utils.legal.native import NO_ROUTE, entry_links, route_of
-from utils.legal.vocabulary import LEGAL_ROLE, consent_categories
+from utils.legal.vocabulary import consent_categories
 
 STORAGE_FIELDS = ("name", "kind", "category")
 
 
 def _storage(facts: dict[str, Any], application_id: str) -> list[dict[str, Any]]:
-    roles = facts["roles"]
-    sources = [application_id, *facts["shared"].get(application_id, [])]
-    if LEGAL_ROLE in roles and LEGAL_ROLE not in sources:
-        sources.append(LEGAL_ROLE)
     return [
         {**{field: entry[field] for field in STORAGE_FIELDS}, "role": role}
-        for role in sources
-        for entry in roles[role]["storage"]
+        for role in roles_at_site(facts, application_id)
+        for entry in facts["roles"][role]["storage"]
     ]
 
 

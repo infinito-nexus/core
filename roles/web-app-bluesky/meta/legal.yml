@@ -28,7 +28,7 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
     evidence: roles/web-app-bluesky/files/login-broker/server.js
   - name: ALF_THEME
@@ -83,7 +83,7 @@ storage:
   - name: "emoji-mart.*"
     kind: local_storage
     purpose: preferences
-    category: essential
+    category: preferences
     lifetime: deletion
     party: instance
     evidence: https://github.com/missive/emoji-mart/blob/v5.6.0/packages/emoji-mart/src/helpers/store.ts

@@ -1,18 +1,23 @@
-# covers: ansible.cfg meta/distros.yml
+# covers: ansible.cfg inventories/development/legal.yml meta/distros.yml
 """Unit tests for `cli.administration.deploy.development.inventory.builder`."""
 
 from __future__ import annotations
 
 import json
 import unittest
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from cli.administration.deploy.development.common import DEV_INVENTORY_VARS_FILE
+from cli.administration.deploy.development.common import (
+    DEV_INVENTORY_LEGAL_FILE,
+    DEV_INVENTORY_VARS_FILE,
+)
 from cli.administration.deploy.development.inventory import (
     build_dev_inventory,
     build_dev_inventory_matrix,
 )
+from utils.cache.files import PROJECT_ROOT
 
 from ._fixtures import make_spec
 
@@ -48,8 +53,11 @@ class TestBuildDevInventory(unittest.TestCase):
             first_cmd[0:4],
             ["infinito", "administration", "inventory", "provision"],
         )
-        vars_file_index = first_cmd.index("--vars-file") + 1
-        self.assertEqual(first_cmd[vars_file_index], DEV_INVENTORY_VARS_FILE)
+        self.assertEqual(
+            [value for option, value in pairwise(first_cmd) if option == "--vars-file"],
+            [DEV_INVENTORY_VARS_FILE, DEV_INVENTORY_LEGAL_FILE],
+        )
+        self.assertTrue((PROJECT_ROOT / DEV_INVENTORY_LEGAL_FILE).is_file())
 
         include_index = first_cmd.index("--include") + 1
         self.assertEqual(first_cmd[include_index], "web-app-keycloak,web-app-nextcloud")

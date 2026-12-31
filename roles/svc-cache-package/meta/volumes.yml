@@ -30,6 +30,13 @@ bootstrap_script:
   mounts:
     - service: bootstrap
       target: /etc/infinito/bootstrap.sh
+logback_conf:
+  type: config
+  source: "{{ [lookup('container', 'svc-cache-package', 'directories.config'), 'logback.xml'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: package
+      target: /opt/sonatype/nexus/etc/logback/logback.xml
 frontend_ca:
   type: bind
   source: "{{ lookup('config', 'svc-cache-package', 'services.frontend.ca_path') }}"

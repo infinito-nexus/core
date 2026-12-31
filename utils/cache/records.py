@@ -5,10 +5,9 @@ One format, two readers: the ``.env`` generator writes it to
 lookup hands the same string to the role's bootstrap task. Both resolve the
 Ubuntu mirror placeholders from ``INFINITO_APT_UBUNTU_MIRRORS``, which the
 image build reads too, so the mirror order has a single home. That key is read
-through :func:`utils.env.parser.env_setting`, never off the process
-environment alone: the ansible lookup runs in a container that was handed a
-curated env and never sourced ``.env``, so ``default.env`` has to stay
-reachable behind it.
+through :func:`utils.mirrors.mirrors_of`, never off the process environment
+alone: the ansible lookup runs in a container that was handed a curated env and
+never sourced ``.env``, so ``meta/mirrors/`` has to stay reachable behind it.
 
 Stdlib only: the ``.env`` generator reaches this before PyYAML exists.
 """
@@ -16,9 +15,8 @@ Stdlib only: the ``.env`` generator reaches this before PyYAML exists.
 from __future__ import annotations
 
 from utils.cache.hosts import declarations
-from utils.env.parser import env_setting
+from utils.mirrors import UBUNTU, mirrors_of
 
-MIRRORS_KEY = "INFINITO_APT_UBUNTU_MIRRORS"
 PRIMARY = "${UBUNTU_PRIMARY}"
 FALLBACK = "${UBUNTU_FALLBACK}"
 PLACEHOLDER = "${"
@@ -31,7 +29,7 @@ def mirrors(raw: str = "") -> tuple[str, str] | None:
 
     Args:
         raw: the mirror list, or empty to read it from the process
-            environment with ``default.env`` behind it.
+            environment with ``meta/mirrors/`` behind it.
 
     Returns:
         None where the list does not carry both, in which case the
@@ -39,7 +37,7 @@ def mirrors(raw: str = "") -> tuple[str, str] | None:
     """
     found = [
         entry.rstrip("/")
-        for entry in (raw or env_setting(MIRRORS_KEY)).strip('"').split()
+        for entry in raw.strip('"').split() or mirrors_of(UBUNTU)
         if entry
     ]
     if len(found) < 2:
@@ -59,7 +57,7 @@ def records(raw_mirrors: str = "") -> str:
 
     Args:
         raw_mirrors: the mirror list, or empty to read it from the process
-            environment with ``default.env`` behind it.
+            environment with ``meta/mirrors/`` behind it.
 
     Returns:
         The comma-separated records, or the empty string where a placeholder
