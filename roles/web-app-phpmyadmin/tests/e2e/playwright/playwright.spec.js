@@ -24,6 +24,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 require("./test-design").register();
+require("./test-legal-entry").register();
 
 test("phpMyAdmin front page is served under canonical domain with TLS", async ({ page }) => {
   const response = await gotoOnion(page, `${appBaseUrl}/`);

@@ -33,6 +33,7 @@ An entry of `services.menu.entries` is keyed by its id and holds:
 | `url`, `application`, `path` | The target; `application` alone links to that application and leaves the entry out while it is not deployed. |
 | `iframe`, `frame` | `iframe: false` opens the entry of the dashboard outside its frame. `frame` names the application that serves `url`: the address follows the network of the page, and the entry opens in the frame only when that page may show it there. |
 | `requires` | Applications of which at least one must be deployed. |
+| `sign_in` | A surface mapped to whether its page signs the visitor in; the entry stays away from a surface that does not. |
 | `children`, `source` | Nested entries, or the computed `applications`, `followus` or `contact` list. |
 | `enabled` | `false` switches an entry off. |
 

@@ -7,6 +7,7 @@ from ``default.env``; the pairing is drift-guarded.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from utils.cache import PROJECT_ROOT
@@ -20,6 +21,9 @@ if TYPE_CHECKING:
 DEV_INVENTORY_VARS_FILE: str = (
     os.environ.get("INFINITO_INVENTORY_VARS_FILE")
     or "inventories/development/default.yml"
+)
+DEV_INVENTORY_LEGAL_FILE: str = str(
+    Path(DEV_INVENTORY_VARS_FILE).with_name("legal.yml")
 )
 
 

@@ -35,4 +35,4 @@ native_entry:
   route: selector
   selector: ".page-footer"
   page: /whoAmI/
-  reason: "Class read in https://raw.githubusercontent.com/jenkinsci/jenkins/master/src/main/scss/components/_page-footer.scss; the start page sends a guest to the sign-in, which has no such footer, while /whoAmI/ is an UnprotectedRootAction, asks for no login and carries the layout's footer"
+  reason: "Class read in https://raw.githubusercontent.com/jenkinsci/jenkins/jenkins-2.580.3/src/main/scss/components/_page-footer.scss; the start page sends a guest to the sign-in, which has no such footer, while /whoAmI/ is an UnprotectedRootAction, asks for no login and carries the layout's footer"

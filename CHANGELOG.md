@@ -1,5 +1,46 @@
 # Changelog
 
+## [18.1.0] - 2026-12-31
+
+PeerTube takes a new file for a published video, logs of apps are in one place.
+
+✨ Added:
+
+- PeerTube: replace the file of a video, its address stays the same
+- PeerTube: accounts for tools that upload films, with a storage limit
+- PeerTube: run a fork, for example one with several audio tracks per video
+- Servers: *svc-net-keepalived* moves one address to a healthy server (alpha)
+- Sign-in: 19 roles write a line for each refused sign-in to the journal
+- Logs: nine more apps send their logs to the journal
+- Logs: each line of the front proxy names the app it belongs to
+
+🔧 Changed:
+
+- Certificates: a renewal reloads the proxy instead of restarting it
+- Collabora: runs with fewer rights, on Compose without any extra ones
+- Ollama, PeerTube: set no limits of their own for open files any more
+
+🐛 Fixed:
+
+- Swarm: the log collector starts, its image reaches the own registry
+- Alerts: a visit to an address such as */panic* raises no alert
+
+📦 Version jumps (net since 18.0.0):
+
+- *web-app-semaphore*: OpenTofu 1.13.12 to 1.13.13
+- *web-app-peertube*: the fork of the test variant is new at v9.0.1
+
+⬆️ Upgrade notes:
+
+- Privacy: logs now hold account names and addresses of refused sign-ins
+- PeerTube: turn off file replacement with *video_file.update.enabled: false*
+- Shared address: it moves the address only, copy the data yourself
+
+👥 Contributors:
+
+- [Kevin Veen-Birkenbach](https://veen.world): PeerTube, logs, shared address
+- [Walle](https://github.com/kevinveenbirkenbach/walle): PeerTube file swap
+
 ## [18.0.0] - 2026-12-28
 
 Most apps move to a newer version, a shared menu and legal pages are new, and the licence changes.

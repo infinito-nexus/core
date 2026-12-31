@@ -29,9 +29,9 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: days_90
+    lifetime: days_60
     party: instance
-    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/plugins/authentication/cookie/src/Extension/Cookie.php
+    evidence: https://github.com/joomla/joomla-cms/blob/6.2.2/libraries/src/Authentication/RememberMe.php
   - name: joomla_user_state
     kind: cookie
     purpose: operation

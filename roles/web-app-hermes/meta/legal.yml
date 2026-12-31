@@ -85,7 +85,11 @@ ai:
   interaction: true
   synthetic: true
   models: provider
+  service:
+    - litellm
+    - webui
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The Webapp has no option for legal links and no fixed legal URLs; the role's injected script inserts the entry."
+  route: selector
+  selector: "main:has(.provider-list) > footer"
+  reason: "The sign-in page has a footer of its own, read in https://github.com/NousResearch/hermes-agent/blob/v1.1.0/hermes_cli/dashboard_auth/login_page.py. Behind the sign-in the Webapp draws one of several sidebars and none has a footer, so the platform bar carries the entries there. Without services.webui.enabled the site serves only the API and no page that could show an entry or the platform bar"

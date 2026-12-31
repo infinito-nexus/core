@@ -4,7 +4,7 @@ processing:
       - content
     basis: contract
     retention: session
-    recipients: []
+    recipients: instance
     evidence: roles/svc-ai-agent-broker/README.md
   - purpose: authentication
     data:

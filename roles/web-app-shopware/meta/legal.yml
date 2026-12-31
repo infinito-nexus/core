@@ -198,7 +198,7 @@ storage:
   - name: "recently-search.*"
     kind: local_storage
     purpose: search
-    category: essential
+    category: preferences
     lifetime: deletion
     party: instance
     evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/app/service/recently-search.service.js

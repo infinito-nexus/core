@@ -50,6 +50,7 @@ infinito administration inventory provision "${inv_dir}" \
 	--host "${INFINITO_LIMIT_HOST}" \
 	--vars "${RUNTIME_VARS_JSON}" \
 	--vars-file "${INFINITO_INVENTORY_VARS_FILE}" \
+	--vars-file "$(dirname "${INFINITO_INVENTORY_VARS_FILE}")/legal.yml" \
 	--include "${APPS_CSV}"
 
 echo ">>> Deploying against ${INFINITO_INVENTORY_FILE}"
