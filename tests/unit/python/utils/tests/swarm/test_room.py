@@ -1,17 +1,16 @@
 # covers: utils/tests/swarm/room.py utils/tests/swarm/matrix.py
 from __future__ import annotations
 
-import os
 import unittest
 import unittest.mock
 
 from utils.tests.swarm import matrix, room
 
-NODES = {"MGR": "lab-mgr-01", "WRK1": "lab-wrk-01", "WRK2": "lab-wrk-02"}
+NODES = ("lab-mgr-01", "lab-mgr-02", "lab-mgr-03", "lab-wrk-01")
 
 
 class TestMakeRoom(unittest.TestCase):
-    @unittest.mock.patch.dict(os.environ, NODES)
+    @unittest.mock.patch.object(room, "SWARM_NODES", NODES)
     @unittest.mock.patch.object(room, "_wait_for_late_blocks")
     @unittest.mock.patch.object(room, "run_step", side_effect=(0, 7))
     def test_a_node_that_cannot_be_pruned_ends_the_step(self, run, wait) -> None:

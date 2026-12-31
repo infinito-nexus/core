@@ -10,6 +10,7 @@ from utils.roles.patroni_config import (
 )
 
 SUBNET = "192.168.200.0/24"
+ROLES = ("replicator", "rewinder", "postgres")
 PARAMETERS = {"max_connections": 1000, "shared_buffers": "1536MB"}
 
 
@@ -42,7 +43,7 @@ def _render(**overrides):
 
 class TestDynamicConfig(unittest.TestCase):
     def setUp(self):
-        self.dcs = dynamic_config(PARAMETERS, SUBNET, "replicator", "rewinder")
+        self.dcs = dynamic_config(PARAMETERS, SUBNET, *ROLES)
 
     def test_durability_settings(self):
         self.assertEqual(self.dcs["synchronous_mode"], "quorum")
@@ -70,19 +71,30 @@ class TestDynamicConfig(unittest.TestCase):
         self.assertEqual(pg["parameters"]["wal_log_hints"], "on")
         self.assertEqual(pg["parameters"]["max_connections"], 1000)
         self.assertEqual(pg["parameters"]["shared_buffers"], "1536MB")
-        self.assertEqual(pg["pg_hba"], pg_hba(SUBNET, "replicator", "rewinder"))
+        self.assertEqual(pg["pg_hba"], pg_hba(SUBNET, *ROLES))
 
     def test_tuning_cannot_disable_wal_log_hints(self):
-        dcs = dynamic_config({"wal_log_hints": "off"}, SUBNET, "replicator", "rewinder")
+        dcs = dynamic_config({"wal_log_hints": "off"}, SUBNET, *ROLES)
         self.assertEqual(dcs["postgresql"]["parameters"]["wal_log_hints"], "on")
 
 
 class TestPgHba(unittest.TestCase):
     def setUp(self):
-        self.lines = pg_hba(SUBNET, "replicator", "rewinder")
+        self.lines = pg_hba(SUBNET, *ROLES)
 
-    def test_local_peer_first(self):
-        self.assertEqual(self.lines[0], "local all all peer")
+    def _socket_method(self, role):
+        rules = [line.split() for line in self.lines]
+        return next(
+            method
+            for kind, database, user, *_, method in rules
+            if kind == "local" and database == "all" and user in ("all", role)
+        )
+
+    def test_an_app_gives_its_password_on_the_local_socket(self):
+        self.assertEqual(self._socket_method("keycloak"), "scram-sha-256")
+
+    def test_the_superuser_needs_no_password_on_the_local_socket(self):
+        self.assertEqual(self._socket_method("postgres"), "peer")
 
     def test_replication_and_rewind_only_from_subnet(self):
         self.assertIn(f"host replication replicator {SUBNET} scram-sha-256", self.lines)
@@ -111,7 +123,7 @@ class TestPgHba(unittest.TestCase):
 
     def test_rejects_bad_subnet(self):
         with self.assertRaises(PatroniConfigError):
-            pg_hba("not-a-subnet", "replicator", "rewinder")
+            pg_hba("not-a-subnet", *ROLES)
 
 
 class TestRenderPatroniYml(unittest.TestCase):
@@ -166,7 +178,7 @@ class TestRenderPatroniYml(unittest.TestCase):
     def test_bootstrap_dcs_matches_dynamic_config(self):
         self.assertEqual(
             self.cfg["bootstrap"]["dcs"],
-            dynamic_config(PARAMETERS, SUBNET, "replicator", "rewinder"),
+            dynamic_config(PARAMETERS, SUBNET, *ROLES),
         )
 
     def test_postgresql_section(self):

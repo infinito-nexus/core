@@ -16,10 +16,12 @@ from ansible.template import Templar
 from utils import PROJECT_ROOT
 from utils.cache.files import iter_project_files, read_text
 from utils.cache.yaml import load_yaml_any, load_yaml_str
+from utils.roles.applications.config import get
 from utils.roles.applications.converge import values
 from utils.roles.mapping import (
     ROLE_FILE_META_FORMS,
     ROLE_FILE_META_SERVICES,
+    ROLE_FILE_META_VOLUMES,
     ROLE_FILE_VARS_MAIN,
 )
 from utils.templating.ansible import _trust_as_template
@@ -51,6 +53,8 @@ OLD_CLIENT = {
     "clientId": "shopware",
 }
 LOCK = "App\\InfinitoRbac\\StaticSystemConfigLock"
+SIGNIN_LOG = "App\\InfinitoRbac\\SignInLog"
+GO_PATTERN_REPEATS = 1000
 
 
 class _Stub(LookupBase):
@@ -110,9 +114,20 @@ def _sink(name: str, sso: bool = True, native: bool = False, sso_login: bool = T
     return dict(_templated(variables[name], variables, stubs))
 
 
-def _rendered(template: str, settings: dict) -> dict:
+def _signin_log_cap(services: dict) -> int:
+    applications = {"web-app-shopware": {"services": services}}
+    return _templated(
+        _vars()["SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES"],
+        {"application_id": "web-app-shopware", "entity_name": "shopware"},
+        {"config": lambda role, path: get(applications, role, path)},
+    )
+
+
+def _rendered(template: str, settings: dict, services: dict | None = None) -> dict:
     text = read_text(str(ROLE / "templates" / template))
+    services = services or load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))
     variables = {
+        "SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES": _signin_log_cap(services),
         "SHOPWARE_OIDC_INTERNAL_BASE": ORIGIN,
         "SHOPWARE_OIDC_PLUGIN": _vars()["SHOPWARE_OIDC_PLUGIN"],
         "SHOPWARE_OIDC_PLUGIN_SETTINGS": settings,
@@ -124,8 +139,8 @@ def _static(settings: dict) -> dict:
     return _rendered("static_system_config.yaml.j2", settings)
 
 
-def _packages(settings: dict) -> dict:
-    return _rendered("adminopenauth.yaml.j2", settings)
+def _packages(settings: dict, services: dict | None = None) -> dict:
+    return _rendered("adminopenauth.yaml.j2", settings, services)
 
 
 def _tasks() -> list[dict]:
@@ -211,35 +226,150 @@ def _excluded(script: str, name: str) -> bool:
     )
 
 
+def _app_services() -> list[str]:
+    return [
+        service for service in _packages({})["services"] if service.startswith("App\\")
+    ]
+
+
+def _php_classes() -> dict[str, str]:
+    """
+    Returns:
+        the text of every PHP file that declares a class below App, by that class
+    """
+    classes = {}
+    for folder in ("oidc", "signin"):
+        for path in (ROLE / "files/php" / folder).glob("*.php"):
+            script = read_text(str(path))
+            declared = re.search(
+                r"(?ms)^namespace (App\\\w+);.*^final class (\w+)", script
+            )
+            if declared:
+                classes["\\".join(declared.groups())] = script
+    return classes
+
+
+def _parameters(script: str, method: str) -> dict[str, str]:
+    """
+    Args:
+        script: the text of a PHP file.
+        method: the name of a method it declares.
+
+    Returns:
+        the type of every parameter of the method, by name
+    """
+    declared = re.search(rf"function {method}\((.*)\)", script).group(1)
+    return {name: kind for kind, name in re.findall(r"(\w+) \$(\w+)", declared)}
+
+
+def _copied_php() -> dict[str, str]:
+    """
+    Returns:
+        the path below files/ of every PHP file the role copies, by its path on the host
+    """
+    copied = {}
+    for task in load_yaml_any(str(ROLE / "tasks/02_manager_ops.yml")):
+        for item in task.get("loop", [None]) if "copy" in task else []:
+            variables = {**_vars(), "application_id": "web-app-shopware", "item": item}
+            if item is not None:
+                variables["item"] = {
+                    key: _trust_as_template(value) for key, value in item.items()
+                }
+            source, dest = (
+                _templated(
+                    _trust_as_template(task["copy"][key]),
+                    variables,
+                    {"container": lambda _role, path: f"/host/{path}"},
+                )
+                for key in ("src", "dest")
+            )
+            if source.startswith("php/"):
+                copied[dest] = source
+    return copied
+
+
+class TestSignInLog(unittest.TestCase):
+    def test_the_log_is_called_with_the_event_its_method_takes(self):
+        (tag,) = _packages({})["services"][SIGNIN_LOG]["tags"]
+        takes = _parameters(_php_classes()[SIGNIN_LOG], tag["method"])
+        event = tag["event"].removeprefix("kernel.").capitalize()
+        self.assertEqual([f"{event}Event"], list(takes.values()))
+
+    def test_the_cap_of_the_inventory_reaches_the_parameter_of_the_log(self):
+        names = list(_parameters(_php_classes()[SIGNIN_LOG], "__construct"))
+        for cap in (24, 48):
+            services = {"shopware": {"signin_log": {"field_max_bytes": cap}}}
+            with self.subTest(cap=cap):
+                service = _packages({}, services)["services"][SIGNIN_LOG]
+                arguments = dict(zip(names, service["arguments"], strict=True))
+                self.assertEqual(cap, arguments["fieldMaxBytes"])
+
+    def test_the_shipped_cap_is_a_count_the_patterns_of_the_web_server_accept(self):
+        shipped = _signin_log_cap(load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES)))
+        self.assertIn(shipped, range(1, GO_PATTERN_REPEATS + 1))
+
+    def test_every_decorator_is_a_kind_of_the_route_it_wraps_and_gets_the_log(self):
+        services = _packages({})["services"]
+        routes = {
+            name: imported.groups()
+            for name, script in _php_classes().items()
+            if (imported := re.search(r"(?m)^use (.+)\\Abstract(\w+Route);$", script))
+        }
+        self.assertTrue(routes)
+        for name, (namespace, route) in routes.items():
+            script = _php_classes()[name]
+            wanted = {
+                f"Abstract{route}": "@.inner",
+                SIGNIN_LOG.rsplit("\\", 1)[1]: f"@{SIGNIN_LOG}",
+            }
+            with self.subTest(name=name):
+                self.assertEqual(f"{namespace}\\{route}", services[name]["decorates"])
+                self.assertEqual(
+                    [
+                        wanted[kind]
+                        for kind in _parameters(script, "__construct").values()
+                    ],
+                    services[name]["arguments"],
+                )
+
+    def test_every_registered_class_is_mounted_from_the_file_that_declares_it(self):
+        volumes = load_yaml_any(str(ROLE / ROLE_FILE_META_VOLUMES))
+        copied = _copied_php()
+        readers = {
+            mount["service"] for mount in volumes["adminopenauth_yaml"]["mounts"]
+        }
+        for service in _app_services():
+            name = service.rsplit("\\", 1)[1]
+            target = f"/var/www/html/src/InfinitoRbac/{name}.php"
+            with self.subTest(service=service):
+                volume = next(
+                    volume
+                    for volume in volumes.values()
+                    if target in {mount["target"] for mount in volume.get("mounts", [])}
+                )
+                self.assertEqual(
+                    readers, {mount["service"] for mount in volume["mounts"]}
+                )
+                source = _templated(
+                    _trust_as_template(volume["source"]),
+                    {},
+                    {"container": lambda _role, path: f"/host/{path}"},
+                )
+                self.assertRegex(
+                    read_text(str(ROLE / "files" / copied[source])),
+                    rf"(?m)^final class {name}\b",
+                )
+
+
 class TestAppResourceExclusion(unittest.TestCase):
     def test_every_app_service_of_the_package_config_is_excluded_from_the_app_resource(
         self,
     ):
-        sources = [
-            read_text(str(path))
-            for path in sorted((ROLE / "files/php/oidc").glob("*.php"))
-        ]
-        services = [
-            service
-            for service in _packages({})["services"]
-            if service.startswith("App\\")
-        ]
-        self.assertEqual(
-            {"App\\InfinitoRbac\\AdminOpenAuthRoleGate", LOCK}, set(services)
-        )
-        for service in services:
-            namespace, name = service.rsplit("\\", 1)
-            declaring = [
-                script
-                for script in sources
-                if f"namespace {namespace};" in script
-                and re.search(
-                    rf"^(#\[Exclude\]\n)?final class {name}\b", script, re.MULTILINE
-                )
-            ]
+        classes = _php_classes()
+        self.assertEqual(set(classes), set(_app_services()))
+        for service, script in classes.items():
             with self.subTest(service=service):
-                self.assertEqual(1, len(declaring))
-                self.assertTrue(_excluded(declaring[0], name))
+                self.assertTrue(_excluded(script, service.rsplit("\\", 1)[1]))
 
     def test_negative_control_a_class_without_the_attribute_is_not_excluded(self):
         gate = read_text(str(ROLE / "files/php/oidc/role_gate.php"))

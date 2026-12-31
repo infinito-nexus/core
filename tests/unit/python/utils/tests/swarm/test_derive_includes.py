@@ -227,13 +227,13 @@ class TestLightestConsumer(unittest.TestCase):
             "web-app-big": {
                 "services": {
                     "postgres": {"enabled": True},
-                    "big": {"mem_reservation": "2g"},
+                    "big": {"lifecycle": "beta", "mem_reservation": "2g"},
                 }
             },
             "web-app-small": {
                 "services": {
                     "postgres": {"enabled": True},
-                    "small": {"mem_reservation": "128m"},
+                    "small": {"lifecycle": "beta", "mem_reservation": "128m"},
                 }
             },
         }
@@ -244,13 +244,13 @@ class TestLightestConsumer(unittest.TestCase):
             "web-app-a": {
                 "services": {
                     "postgres": {"enabled": True, "mem_reservation": "8g"},
-                    "a": {"mem_reservation": "128m"},
+                    "a": {"lifecycle": "beta", "mem_reservation": "128m"},
                 }
             },
             "web-app-b": {
                 "services": {
                     "postgres": {"enabled": True},
-                    "b": {"mem_reservation": "512m"},
+                    "b": {"lifecycle": "beta", "mem_reservation": "512m"},
                 }
             },
         }
@@ -259,13 +259,36 @@ class TestLightestConsumer(unittest.TestCase):
     def test_gated_or_untested_consumers_are_skipped(self):
         apps = {
             "web-app-gated": {
-                "services": {"postgres": {"enabled": "{{ 'x' in group_names }}"}}
+                "services": {
+                    "postgres": {"enabled": "{{ 'x' in group_names }}"},
+                    "gated": {"lifecycle": "beta"},
+                }
             },
-            "web-app-untested": {"services": {"postgres": {"enabled": True}}},
+            "web-app-untested": {
+                "services": {
+                    "postgres": {"enabled": True},
+                    "untested": {"lifecycle": "beta"},
+                }
+            },
         }
         self.assertIsNone(
             self._pick(apps, has_suite=lambda role: role != "web-app-untested")
         )
+
+    def test_a_role_ci_never_deploys_is_skipped(self):
+        apps = {
+            f"web-app-{name}": {
+                "services": {
+                    "postgres": {"enabled": True},
+                    name: {"lifecycle": lifecycle, "mem_reservation": memory},
+                }
+            }
+            for name, lifecycle, memory in (
+                ("retired", "eol", "64m"),
+                ("current", "beta", "512m"),
+            )
+        }
+        self.assertEqual(self._pick(apps), "web-app-current")
 
 
 if __name__ == "__main__":

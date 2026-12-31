@@ -40,7 +40,7 @@ start_stalwart() {
 }
 
 psql_admin() {
-  container exec -i -e PGOPTIONS='-c search_path=pg_catalog' "$PG_ADDRESS" psql -X -q -v ON_ERROR_STOP=1 -U "$PG_ADMIN" -d "$1" -At -c "$2"
+  container exec -i --user "$PG_OS_USER" -e PGOPTIONS='-c search_path=pg_catalog' "$PG_ADDRESS" psql -X -q -v ON_ERROR_STOP=1 -U "$PG_ADMIN" -d "$1" -At -c "$2"
 }
 
 database_exists() {
@@ -140,7 +140,7 @@ phase_check() {
 
 phase_backup() {
   mkdir -p "$(dirname "$BACKUP_FILE")"
-  container exec "$PG_ADDRESS" pg_dump -Fc -U "$PG_ADMIN" -d "$DB" > "${BACKUP_FILE}.part"
+  container exec --user "$PG_OS_USER" "$PG_ADDRESS" pg_dump -Fc -U "$PG_ADMIN" -d "$DB" > "${BACKUP_FILE}.part"
   mv "${BACKUP_FILE}.part" "$BACKUP_FILE"
   echo "backup: ${BACKUP_FILE} ($(du -h "$BACKUP_FILE" | cut -f1))"
 }

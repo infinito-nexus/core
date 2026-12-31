@@ -66,9 +66,16 @@
       - src: "flavor/compose/synapse/homeserver.yaml.j2"
         dest: "{{ MATRIX_SYNAPSE_CONFIG_PATH_HOST }}"
         mode: "{{ MATRIX_SYNAPSE_BIND_MOUNT_MODE }}"
-      - src: "flavor/compose/synapse/log.config.j2"
+      - src: "synapse.log.config.j2"
         dest: "{{ MATRIX_SYNAPSE_LOG_PATH_HOST }}"
         mode: "{{ MATRIX_SYNAPSE_BIND_MOUNT_MODE }}"
+
+- name: "📜 transfer the log format of Synapse"
+  stack_host_copy:
+    src: "python/synapse_log_format.py"
+    dest: "{{ MATRIX_SYNAPSE_LOG_FORMAT_PATH_HOST }}"
+    mode: "{{ MATRIX_SYNAPSE_BIND_MOUNT_MODE }}"
+  notify: compose-up
 
 - name: 🔧 set correct folder permissions
   command:

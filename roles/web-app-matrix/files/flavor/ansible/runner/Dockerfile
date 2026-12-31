@@ -67,7 +67,7 @@ COPY collections.yml /tmp/collections.yml
 RUN ansible-galaxy collection install -r /tmp/collections.yml
 
 COPY daemon.json /etc/docker/daemon.json
-COPY journald-forward.conf /etc/systemd/journald.conf.d/forward-console.conf
+COPY synapse-console.conf /etc/systemd/system/matrix-synapse.service.d/console.conf
 COPY bootstrap.sh /usr/local/bin/matrix-mdad-bootstrap
 COPY bootstrap.service /etc/systemd/system/matrix-mdad-bootstrap.service
 COPY hostpin.sh /usr/local/bin/matrix-mdad-hostpin
@@ -77,4 +77,4 @@ RUN chmod 0755 /usr/local/bin/matrix-mdad-bootstrap /usr/local/bin/matrix-mdad-h
 
 WORKDIR /mdad
 STOPSIGNAL SIGRTMIN+3
-CMD ["/sbin/init"]
+CMD ["/sbin/init", "--show-status=no"]

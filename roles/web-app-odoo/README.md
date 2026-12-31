@@ -151,6 +151,10 @@ odoo shell -d <database_name>
 docker logs odoo -f
 ```
 
+The Odoo container logs every password sign-in and every refused API key, passkey and master password and every wrong second factor it still checks, which the journal keeps under the tag `web-app-odoo`; the addon [signin_log](./files/addons/signin_log/__manifest__.py) adds the missing lines, ends every line of a request with the visitor's address and keeps a visitor from forging one.
+A wrong password keeps the line of Odoo itself, `Login failed for login:<account> from <ip>`, and what Odoo refuses without a line gets one that starts with `signin`. Odoo creates the account of a directory user after the first check, so the first sign-in of such a user leaves the line of a failed one.
+Keycloak logs the sign-ins that run through it under the tag `web-app-keycloak`.
+
 ## Further Resources
 
 - [Corporate design review: before/after screenshots in light, dark, desktop and mobile](https://claude.ai/artifact/GwSV4V4SaWCZzhdkpCVmya)

@@ -54,6 +54,8 @@ from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
 from utils.roles.applications.variants import primary_only
+from utils.roles.lifecycle import tested_lifecycles
+from utils.roles.meta_lookup import services_lifecycle
 from utils.sizes import to_bytes
 from utils.tests.swarm.force_shared_db import db_provider_service_keys, pinned_local_db
 
@@ -303,6 +305,28 @@ def _without_optional_codeploys(applications: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def _is_tested_consumer(role: str, services: dict[str, Any], keys: set[str]) -> bool:
+    """
+    Args:
+        role: the role id.
+        services: the role's service entries.
+        keys: service keys of the provider.
+
+    Returns:
+        Whether CI deploys the role, it has a Playwright suite and it enables
+        one of *keys* with a literal ``true``.
+    """
+    return (
+        services_lifecycle(services) in tested_lifecycles()
+        and (_ROLES_DIR / role / "templates" / "playwright.env.j2").is_file()
+        and any(
+            isinstance(entry, dict) and entry.get("enabled") is True
+            for key, entry in services.items()
+            if key in keys
+        )
+    )
+
+
 def lightest_consumer(
     provider: str,
     applications: dict[str, Any],
@@ -314,7 +338,8 @@ def lightest_consumer(
 
     A consumer is a role with a Playwright suite whose own config enables one
     of *provider*'s service keys with a literal ``true``; group-gated flags
-    do not count, because they only describe an optional co-deploy.
+    do not count, because they only describe an optional co-deploy. Roles
+    whose lifecycle CI never deploys do not count either.
 
     Args:
         provider: role offering the service (e.g. ``svc-db-postgres``).
@@ -336,13 +361,8 @@ def lightest_consumer(
         for role, config in applications.items()
         if role != provider
         and role not in blocked
-        and (_ROLES_DIR / role / "templates" / "playwright.env.j2").is_file()
         and isinstance(config, dict)
-        and any(
-            isinstance(entry, dict) and entry.get("enabled") is True
-            for key, entry in (config.get("services") or {}).items()
-            if key in keys
-        )
+        and _is_tested_consumer(role, config.get("services") or {}, keys)
     )
     best: tuple[int, int, str] | None = None
     for role in candidates:

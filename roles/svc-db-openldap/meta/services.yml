@@ -18,6 +18,7 @@ openldap:
   version: 13.8-slim
   custom: true
   name: openldap
+  log_level: stats
   min_storage: 229MB
   cpus: 1.25
   mem_reservation: 1g

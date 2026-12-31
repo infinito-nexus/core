@@ -13,7 +13,7 @@ from utils.cache.files import read_text
 from utils.tests.swarm import room
 
 PROGRAMS = Path(__file__).parent / "fixtures/room"
-NODES = {"MGR": "lab-mgr-01", "WRK1": "lab-wrk-01", "WRK2": "lab-wrk-02"}
+NODES = ("lab-mgr-01", "lab-mgr-02", "lab-mgr-03", "lab-wrk-01")
 
 
 class TestARoomyNodeKeepsItsImages(unittest.TestCase):
@@ -24,7 +24,7 @@ class TestARoomyNodeKeepsItsImages(unittest.TestCase):
 
     def _commands(self) -> list[list[str]]:
         with (
-            unittest.mock.patch.dict(os.environ, NODES),
+            unittest.mock.patch.object(room, "SWARM_NODES", NODES),
             unittest.mock.patch.object(room, "_wait_for_late_blocks"),
             unittest.mock.patch.object(room, "run_step", return_value=0) as run,
         ):
@@ -32,7 +32,7 @@ class TestARoomyNodeKeepsItsImages(unittest.TestCase):
         return [call.args[0] for call in run.call_args_list]
 
     def _pruned(self, argv: list[str], *, runner: int, docker: int) -> bool:
-        node = next(index for index, arg in enumerate(argv) if arg in NODES.values())
+        node = next(index for index, arg in enumerate(argv) if arg in NODES)
         calls = self.work / f"calls-{argv[node]}-{runner}-{docker}"
         subprocess.run(
             argv[node + 1 :],
@@ -51,7 +51,7 @@ class TestARoomyNodeKeepsItsImages(unittest.TestCase):
     def test_every_node_is_pruned_when_the_runner_runs_short(self) -> None:
         commands = self._commands()
         self.assertEqual(len(commands), len(NODES))
-        for argv, node in zip(commands, NODES.values(), strict=True):
+        for argv, node in zip(commands, NODES, strict=True):
             with self.subTest(node=node):
                 self.assertIn(node, argv)
                 self.assertTrue(self._pruned(argv, runner=13785, docker=24000))

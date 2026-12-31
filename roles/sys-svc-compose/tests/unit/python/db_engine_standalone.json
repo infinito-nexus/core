@@ -128,7 +128,13 @@
           "-c",
           "tcp_keepalives_interval=",
           "-c",
-          "tcp_keepalives_count="
+          "tcp_keepalives_count=",
+          "-c",
+          "log_connections=",
+          "-c",
+          "log_line_prefix=",
+          "-c",
+          "log_min_error_statement="
         ],
         "deploy": {
           "placement": {

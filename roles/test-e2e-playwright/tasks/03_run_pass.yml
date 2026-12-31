@@ -167,6 +167,8 @@
             argv: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_START }}"
           changed_when: true
           become: true
+          delegate_to: "{{ item }}"
+          loop: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_NODES }}"
           when: _playwright_rbac_hook.stat.exists
 
         - name: 🎬 Time and run the Playwright container as root
@@ -258,6 +260,8 @@
             argv: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_STOP }}"
           changed_when: true
           become: true
+          delegate_to: "{{ item }}"
+          loop: "{{ TEST_E2E_PLAYWRIGHT_RBAC_SYNC_NODES }}"
           when: _playwright_rbac_hook.stat.exists
   always:
     - name: 🫥 Mask and remove this run's spec secrets

@@ -53,17 +53,17 @@
 
 - name: "🧭 PEERTUBE | Plan the way from the existing data to the pinned release"
   ansible.builtin.set_fact:
-    _peertube_upgrade: "{{ PEERTUBE_RELEASE | peertube_upgrade_plan(_peertube_marker_release, _peertube_data_migration_version) }}"
+    _peertube_upgrade: "{{ PEERTUBE_PIN | peertube_upgrade_plan(_peertube_marker_text, _peertube_data_migration_version) }}"
   vars:
-    _peertube_marker_release: "{{ (_peertube_marker.content | b64decode | trim) if _peertube_marker_stat.stat.exists else '' }}"
+    _peertube_marker_text: "{{ (_peertube_marker.content | b64decode | trim) if _peertube_marker_stat.stat.exists else '' }}"
     _peertube_data_migration_version: >-
       {{ none if _peertube_app_table is skipped
          else ('' if (_peertube_data_migration is skipped or (_peertube_data_migration.rows | length) == 0)
          else _peertube_data_migration.rows[0][0]) }}
 
-- name: "🏷️ PEERTUBE | Record the release the data is on until the upgrade completes"
+- name: "🏷️ PEERTUBE | Record the data and the image until the deploy completes"
   ansible.builtin.copy:
-    content: "{{ _peertube_upgrade.data }}\n"
+    content: "{{ _peertube_upgrade.marker }}\n"
     dest: "{{ PEERTUBE_RELEASE_MARKER }}"
     mode: "0644"
-  when: _peertube_upgrade.upgrade | bool
+  when: _peertube_upgrade.marker | length > 0

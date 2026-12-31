@@ -1,0 +1,9 @@
+SetEnvIf Request_Method "^(.{0,{{ SUITECRM_SIGNIN_LOG_FIELD_MAX_BYTES }}})" log_method=$1
+SetEnvIf Request_URI "^((?:(?!=|%3[Dd]).){0,{{ SUITECRM_SIGNIN_LOG_FIELD_MAX_BYTES }}})" log_path=$1
+SetEnvIf User-Agent "^(.{0,{{ SUITECRM_SIGNIN_LOG_FIELD_MAX_BYTES }}})" log_agent=$1
+LogFormat "%h - - %t \"%<{log_method}e %<{log_path}e %H\" %>s %O \"-\" \"%<{log_agent}e\"" combined
+ErrorLogFormat "[%{u}t] [%-m:%l] [pid\ %P:tid\ %T] %E: [client\ %a] %M"
+LogLevel core:crit
+<If "%{THE_REQUEST} =~ m|/access_token[ ?]|">
+LimitRequestBody {{ SUITECRM_SIGNIN_LOG_TOKEN_REQUEST_MAX_BYTES }}
+</If>

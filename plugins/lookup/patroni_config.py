@@ -2,7 +2,7 @@
 
     lookup('patroni_config', 'file', scope=..., etcd_hosts=..., ...)
     lookup('patroni_config', 'dynamic', parameters=..., replication_subnet=...,
-           replication_user=..., rewind_user=...)
+           replication_user=..., rewind_user=..., superuser=...)
 
 ``file`` returns the shared ``patroni.yml`` text, ``dynamic`` the cluster-wide
 configuration dict Ansible re-applies on every run. Arguments are those of
@@ -43,6 +43,7 @@ class LookupModule(LookupBase):
                         str(kwargs["replication_subnet"]),
                         str(kwargs["replication_user"]),
                         str(kwargs["rewind_user"]),
+                        str(kwargs["superuser"]),
                     )
                 ]
             return [render_patroni_yml(**kwargs)]

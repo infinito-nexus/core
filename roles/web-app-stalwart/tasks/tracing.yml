@@ -1,38 +1,30 @@
 ---
-- name: "📖 List Stalwart tracers"
+- name: "📖 List Stalwart's tracers and event levels"
   include_tasks: jmap_call.yml
   vars:
     stalwart_jmap_body: >-
       {{ {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
-          'methodCalls': [['x:Tracer/get', {'ids': none}, 'c0']]} | to_json }}
+          'methodCalls': [['x:Tracer/get', {'ids': none}, 'Tracer'],
+                          ['x:EventTracingLevel/get', {'ids': none}, 'EventTracingLevel']]} | to_json }}
 
-- name: "🔍 Resolve the file tracer and the ban tracer"
+- name: "🔍 Work out which tracers and event levels to change"
   ansible.builtin.set_fact:
-    stalwart_log_tracers: >-
+    stalwart_tracing_calls: >-
       {{ stalwart_jmap.methodResponses[0][1].list
-         | selectattr('@type', 'equalto', 'Log')
-         | list }}
-    stalwart_ban_tracers: >-
-      {{ stalwart_jmap.methodResponses[0][1].list
-         | selectattr('@type', 'equalto', 'Stdout')
-         | selectattr('eventsPolicy', 'equalto', 'include')
-         | selectattr('events', 'superset', STALWART_BAN_TRACER.events | list)
-         | list }}
+         | stalwart_tracing_plan(stalwart_jmap.methodResponses[1][1].list,
+                                 STALWART_CONSOLE_TRACER,
+                                 STALWART_REFUSED_SIGN_IN_LEVEL) }}
 
-- name: "🔧 Point the file tracer at a directory that exists"
-  include_tasks: jmap_call.yml
-  vars:
-    stalwart_jmap_body: >-
-      {{ {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
-          'methodCalls': [['x:Tracer/set',
-            {'update': {stalwart_log_tracers[0].id: {'path': STALWART_LOG_DIR}}},
-            'c0']]} | to_json }}
-  when: stalwart_log_tracers | length > 0
+- name: "📣 Write Stalwart's log to the container output"
+  when: stalwart_tracing_calls | length > 0
+  block:
+    - name: "🔧 Apply Stalwart's tracers and event levels"
+      include_tasks: jmap_call.yml
+      vars:
+        stalwart_jmap_body: >-
+          {{ {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
+              'methodCalls': stalwart_tracing_calls} | to_json }}
 
-- name: "📣 Print bans and failed logins on the container output"
-  include_tasks: jmap_call.yml
-  vars:
-    stalwart_jmap_body: >-
-      {{ {'using': ['urn:ietf:params:jmap:core', 'urn:stalwart:jmap'],
-          'methodCalls': [['x:Tracer/set', {'create': {'t': STALWART_BAN_TRACER}}, 'c0']]} | to_json }}
-  when: stalwart_ban_tracers | length == 0
+    - name: "🔄 Restart Stalwart so it reads its tracers"
+      ansible.builtin.include_tasks: restart.yml
+      when: not (STALWART_SSO_ENABLED | bool)

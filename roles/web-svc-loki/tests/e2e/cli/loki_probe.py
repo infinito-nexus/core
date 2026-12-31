@@ -12,6 +12,8 @@ Commands:
         answer holds an active NAME alert for APPLICATION, else 1.
     alert-line RUN_ID: print the synthetic critical line of run RUN_ID; it reads
         no answer.
+    access-line RUN_ID: print the access line of a visit to /panic in run RUN_ID;
+        it reads no answer.
     url BASE [KEY=VALUE ...]: print BASE with the pairs percent-encoded as its
         query string; it reads no answer.
 
@@ -26,6 +28,11 @@ import sys
 from urllib.parse import quote
 
 ALERT_LINE = "INFINITO-ALERT-CANARY {run_id} critical synthetic error line"
+ACCESS_LINE = (
+    "203.0.113.7 - - [24/Dec/2026:12:00:00 +0000] "
+    '"GET /panic?canary={run_id} HTTP/1.1" 404 153 "-" "infinito-canary"'
+)
+_LINE_COMMANDS = {"alert-line": ALERT_LINE, "access-line": ACCESS_LINE}
 
 
 def query_url(base: str, pairs: list[str]) -> str:
@@ -141,8 +148,8 @@ def main(argv: list[str]) -> int:
     Returns:
         The exit status described in the module docstring.
     """
-    if len(argv) == 2 and argv[0] == "alert-line":
-        print(ALERT_LINE.format(run_id=argv[1]))
+    if len(argv) == 2 and argv[0] in _LINE_COMMANDS:
+        print(_LINE_COMMANDS[argv[0]].format(run_id=argv[1]))
         return 0
     if len(argv) >= 2 and argv[0] == "url":
         try:

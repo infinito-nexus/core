@@ -32,6 +32,9 @@ POSTGRES_MAINTENANCE_WORK_MEM: "{{ [ lookup('service_memory_mb', application_id,
 POSTGRES_TCP_KEEPALIVES_IDLE: 60
 POSTGRES_TCP_KEEPALIVES_INTERVAL: 10
 POSTGRES_TCP_KEEPALIVES_COUNT: 6
+POSTGRES_LOG_CONNECTIONS: "{{ lookup('config', application_id, 'services.postgres.log.connections') if (POSTGRES_VERSION_MAJOR | int) >= 18 else 'on' }}"
+POSTGRES_LOG_LINE_PREFIX: "{{ lookup('config', application_id, 'services.postgres.log.line_prefix') }}"
+POSTGRES_LOG_MIN_ERROR_STATEMENT: "{{ lookup('config', application_id, 'services.postgres.log.min_error_statement') }}"
 POSTGRES_TUNING:
   max_connections: "{{ POSTGRES_MAX_CONNECTIONS }}"
   superuser_reserved_connections: "{{ POSTGRES_SUPERUSER_RESERVED_CONNECTIONS }}"
@@ -42,6 +45,9 @@ POSTGRES_TUNING:
   tcp_keepalives_idle: "{{ POSTGRES_TCP_KEEPALIVES_IDLE }}"
   tcp_keepalives_interval: "{{ POSTGRES_TCP_KEEPALIVES_INTERVAL }}"
   tcp_keepalives_count: "{{ POSTGRES_TCP_KEEPALIVES_COUNT }}"
+  log_connections: "{{ POSTGRES_LOG_CONNECTIONS }}"
+  log_line_prefix: "{{ POSTGRES_LOG_LINE_PREFIX }}"
+  log_min_error_statement: "{{ POSTGRES_LOG_MIN_ERROR_STATEMENT }}"
 
 POSTGRES_INSTANCES: "{{ lookup('db_instances', application_id) }}"
 POSTGRES_HA: "{{ POSTGRES_INSTANCES.form == 'ha' }}"
@@ -74,7 +80,8 @@ POSTGRES_PATRONI_DYNAMIC: >-
             parameters=POSTGRES_TUNING,
             replication_subnet=POSTGRES_REPLICATION_SUBNET,
             replication_user=POSTGRES_REPLICATION_USER,
-            rewind_user=POSTGRES_REWIND_USER) }}
+            rewind_user=POSTGRES_REWIND_USER,
+            superuser=POSTGRES_SUPERUSER) }}
 POSTGRES_PATRONI_YML: >-
   {{ lookup('patroni_config', 'file',
             scope=entity_name,
