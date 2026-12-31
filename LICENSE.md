@@ -26,13 +26,13 @@ Additional Use Grant: You may make production use of the Licensed Work if all of
    Operation by a third party on your behalf is not covered by this grant. For the operation of the Licensed Work, everyone else is a third party, and so is anyone who does it as part of a business other than yours or is paid for it by someone other than you or that public body. Freelancers, external service providers and workers hired out by an agency are therefore third parties, even if they are also your member or volunteer.
 4. You do not offer the Licensed Work, or a service based on it, to third parties. The following is no such offer and counts as use for your own purposes:
    1. you meet condition 1.1 and let your relatives and friends use the Licensed Work, or a service based on it, free of charge, for private, non-commercial purposes;
-   2. visitors read or watch, free of charge and without an account, the public pages with your own content that you run for your own purposes, such as your website or your published films and events; if you are a natural person, running such pages counts as a private purpose under condition 1.1 as long as they are non-commercial.
+   2. visitors read or watch, free of charge and without an account, the public pages with your own content that you run for your own purposes, such as your website or your published films and events. This covers reading and watching only, not placing orders, making bookings or paying. If you are a natural person, running such pages counts as a private purpose under condition 1.1 as long as they are non-commercial; if you meet condition 1.4, it counts as part of your own administration.
 
 For all other purposes of these conditions, a third party is any natural or legal person other than you and your members, employees, pupils, students and beneficiaries and, as far as they use the Licensed Work in their work for you, the members of your management or board, persons employed by the public body that maintains or staffs you, including civil servants and trainees, and, if you meet condition 1.3 or 1.4, your volunteers. To operate the Licensed Work means to install, configure, update and run it. Renting servers, virtual machines, storage or network capacity from a provider is not operation by a third party, as long as only you and your own staff operate the Licensed Work on them.
 
 In addition, some parts of the Licensed Work extend or change a deployed application: they install files into it, such as plugins, add-ons, hooks or initializers that the application loads into its own process, or scripts that run beside it and load its code, or they change its code by a patch. Where the licence of that application requires such an extension or change to be licensed under it or under a compatible licence, those files are additionally licensed under the licence of that application, for that combination only. This grant does not extend to any other part of the Licensed Work.
 
-Change Date: 2030-12-26
+Change Date: 2030-12-31
 
 Change License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
