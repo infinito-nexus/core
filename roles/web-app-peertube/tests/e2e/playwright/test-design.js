@@ -89,10 +89,12 @@ async function rootHeaders(request) {
 
 async function signInRoot(page) {
   await rootHeaders(page.request);
-  await openOutsideRateLimit(page, `${baseUrl()}/login?fallback=local`);
+  const answer = await openOutsideRateLimit(page, `${baseUrl()}/login?fallback=local`);
   const username = page.locator("#username");
   const password = page.locator("#password");
-  await expect(username).toBeEditable({ timeout: resolveTimeout(10_000) });
+  await expect(username, `${answer.url()} answered ${answer.status()}`).toBeEditable({
+    timeout: resolveTimeout(10_000),
+  });
   await username.fill(ROOT_USERNAME);
   await expect(password).toBeEditable({ timeout: resolveTimeout(10_000) });
   await password.fill(ROOT_PASSWORD);
