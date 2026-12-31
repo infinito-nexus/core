@@ -1,0 +1,29 @@
+{{ COSMOS_DARK_TEXT_SELECTOR }} cosmos-sky:not([data-explore]) > .sky-haze {
+  background: linear-gradient(
+    transparent calc(var(--cosmos-horizon, 86%) - 46%),
+    color-mix(in srgb, var(--cosmos-sky-bottom) 60%, transparent) calc(var(--cosmos-horizon, 86%) - 27%)
+  );
+}
+.sky-credit {
+  position: fixed;
+  inset: auto auto env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  margin: 0;
+  padding: 0 0.5em;
+  border: 0;
+  color-scheme: var(--cosmos-scheme, light dark);
+  background: Canvas;
+  color: CanvasText;
+  font: small/1.25 system-ui, sans-serif;
+}
+@media (max-width: 520px) {
+  .sky-credit {
+    inset: env(safe-area-inset-top, 0px) auto auto env(safe-area-inset-left, 0px);
+  }
+}
+.sky-credit:not(:popover-open),
+.sky-credit:not(:has(a)) {
+  display: none;
+}
+.sky-credit a {
+  color: inherit;
+}

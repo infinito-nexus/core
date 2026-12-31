@@ -82,7 +82,10 @@ module.exports = [
     },
   },
   {
-    files: ["roles/web-app-cst-cosmos/files/javascript/**/*.js"],
+    files: [
+      "roles/web-app-cst-cosmos/files/javascript/**/*.js",
+      "roles/web-app-weather/files/javascript/**/*.js",
+    ],
     languageOptions: {
       sourceType: "module",
     },

@@ -19,6 +19,7 @@ from utils.roles.applications.services.registry import (
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 PROVIDER = "web-app-cst-cosmos"
+WEATHER = "web-app-weather"
 DESIGN = "web-svc-design"
 SILENT = "web-svc-html"
 FORBIDDING = "web-app-forbids-the-sky"
@@ -73,11 +74,18 @@ def checkout(root: Path, pulled: bool, design_services: str | None = None) -> No
         _role(roles, PROVIDER, "cosmos:\n  enabled: true\n  shared: true\n")
 
 
-def lookup(root: Path, application_id: str) -> dict:
+def lookup(
+    root: Path,
+    application_id: str,
+    domains: dict | None = None,
+    variables: dict | None = None,
+) -> dict:
     """
     Args:
         root: the playbook directory :func:`checkout` filled.
         application_id: the designed role to resolve.
+        domains: the domain map of the host, for a role with companions.
+        variables: play variables beside ``playbook_dir``.
 
     Returns:
         The one entry ``lookup('design', application_id)`` returns.
@@ -92,6 +100,7 @@ def lookup(root: Path, application_id: str) -> dict:
             "relative_urls": {"role": {"release": tree}},
         },
         "domain": f"{application_id}.example",
+        **({"domains": domains} if domains else {}),
     }
 
     def sub(_self, name, _terms, _variables):
@@ -102,7 +111,8 @@ def lookup(root: Path, application_id: str) -> dict:
         mock.patch.object(design, "resolve_branding", return_value=dict(BRANDING)),
     ):
         return design.LookupModule().run(
-            [application_id], variables={"playbook_dir": str(root)}
+            [application_id],
+            variables={"playbook_dir": str(root), **(variables or {})},
         )[0]
 
 
@@ -151,6 +161,59 @@ class TestTheDesignLookupResolvesTheProviderFromTheRolesDirectory(unittest.TestC
             design_services="cosmos:\n  enabled: false\n  shared: true\n",
         )
         self.assertEqual(lookup(self.root, SILENT)["cosmos"], "")
+
+
+class TestTheDesignLookupNamesTheCompanionsOfTheVhost(unittest.TestCase):
+    ONION = f"{'a' * 56}.onion"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        checkout(self.root, pulled=True)
+        for role, key in (("web-app-cst-horizon", "horizon"), (WEATHER, "weather")):
+            _role(
+                self.root / "roles", role, f"{key}:\n  enabled: true\n  shared: true\n"
+            )
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _companions(self, vhost: str, tls: bool) -> dict:
+        return lookup(
+            self.root,
+            SILENT,
+            domains={
+                role: [f"{label}.example.org", f"{label}.{self.ONION}"]
+                for role, label in (
+                    (SILENT, "html"),
+                    ("web-app-cst-horizon", "horizon"),
+                    (WEATHER, "weather"),
+                )
+            },
+            variables={
+                "DOMAIN_PRIMARY": "example.org",
+                "TLS_ENABLED": tls,
+                "domain": vhost,
+            },
+        )["companions"]
+
+    def test_a_page_of_the_node_gets_role_and_origin_of_each(self) -> None:
+        self.assertEqual(
+            self._companions("html.example.org", tls=True),
+            {
+                "horizon": {
+                    "role": "web-app-cst-horizon",
+                    "origin": "https://horizon.example.org",
+                },
+                "weather": {"role": WEATHER, "origin": "https://weather.example.org"},
+            },
+        )
+
+    def test_the_onion_of_the_same_role_gets_none(self) -> None:
+        self.assertEqual(self._companions(f"html.{self.ONION}", tls=True), {})
+
+    def test_a_node_without_https_gets_none(self) -> None:
+        self.assertEqual(self._companions("html.example.org", tls=False), {})
 
 
 class TestTheDesignLookupExposesTheFlavorBesideTheProvider(unittest.TestCase):

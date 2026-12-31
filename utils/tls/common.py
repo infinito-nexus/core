@@ -378,7 +378,13 @@ def issuer_applications() -> tuple[str, ...]:
 _VHOST_GUARD = threading.local()
 
 
-def _vhost_domain(variables: dict | None, templar: Any) -> str:
+def vhost_domain(variables: dict | None, templar: Any) -> str:
+    """Return the normalised vhost a lookup is rendered for, else ``""``.
+
+    Args:
+        variables: lookup scope; its ``domain`` names the vhost.
+        templar: renders a templated ``domain``.
+    """
     raw = (variables or {}).get("domain")
     if not isinstance(raw, str) or not raw.strip():
         return ""
@@ -413,7 +419,7 @@ def _consumer_network(
     consumer_domains = [norm_domain(d) for d in iter_domains(domains.get(consumer_id))]
     if not consumer_domains:
         return None
-    return serving_network(consumer_domains, _vhost_domain(variables, templar))
+    return serving_network(consumer_domains, vhost_domain(variables, templar))
 
 
 def align_domain_to_consumer(

@@ -12,6 +12,12 @@
   loop_control:
     loop_var: css_file
 
+- name: 🌄 Deploy the script that adds the landscape and the weather to the sky
+  stack_host_copy:
+    src: javascript/sky.js
+    dest: "{{ [lookup('cdn', 'web-svc-cdn').shared.js, 'sky.js'] | path_join }}"
+    mode: "0644"
+
 - name: 🧾 Start the run with no branding or role stylesheet published
   set_fact:
     design_assets_published: []

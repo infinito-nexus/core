@@ -29,6 +29,12 @@ MTIME = "7"
 MODULE = f"{SAME_ORIGIN_PATH}/roles/{COSMOS}/latest/js/cosmos.js?v={MTIME}"
 LIBRARY = f"roles/{COSMOS}/files/javascript/cosmos.mjs"
 HOSTILE_HOTKEY = "alt+'\"></script><img src=x onerror=alert(1)>"
+HORIZON = {
+    "horizon": {"role": "web-app-cst-horizon", "origin": f"https://horizon.{DOMAIN}"}
+}
+WEATHER = {
+    "weather": {"role": "web-app-weather", "origin": f"https://weather.{DOMAIN}"}
+}
 
 
 class _Stub(LookupBase):
@@ -43,15 +49,14 @@ class _Stub(LookupBase):
         return [self._answer(*terms, **kwargs)]
 
 
-class _Modules(HTMLParser):
+class _Scripts(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.found: list[dict] = []
 
     def handle_starttag(self, tag, attrs):
-        attributes = dict(attrs)
-        if tag == "script" and attributes.get("type") == "module":
-            self.found.append(attributes)
+        if tag == "script":
+            self.found.append(dict(attrs))
 
 
 def _cdn(application_id):
@@ -83,7 +88,7 @@ def _unexpected(name):
     return answer
 
 
-def render(provider, vhost, services=None, flavor=FLAVOR_FULL):
+def render(provider, vhost, services=None, flavor=FLAVOR_FULL, companions=None):
     """
     Args:
         provider: the role ``lookup('design', app).cosmos`` returns, or "".
@@ -92,6 +97,7 @@ def render(provider, vhost, services=None, flavor=FLAVOR_FULL):
         flavor: the ``cosmos_flavor`` the lookup returns while ``provider`` is
             set; ``full`` by default because that is the design role's own
             default, so a test about another key sees what a silent role sees.
+        companions: the ``companions`` map the lookup returns, none by default.
 
     Returns:
         ``(html, calls)``: the rendered head and every ``(lookup, terms)`` call.
@@ -102,6 +108,7 @@ def render(provider, vhost, services=None, flavor=FLAVOR_FULL):
             "bootstrap": False,
             "cosmos": provider,
             "cosmos_flavor": flavor if provider else "",
+            "companions": companions or {},
         },
         "cdn": _cdn,
         "path_absolute": lambda *parts: "/".join(parts),
@@ -134,10 +141,14 @@ def render(provider, vhost, services=None, flavor=FLAVOR_FULL):
     return html, calls
 
 
-def modules(html):
-    parser = _Modules()
+def scripts(html):
+    parser = _Scripts()
     parser.feed(html)
     return parser.found
+
+
+def modules(html):
+    return [tag for tag in scripts(html) if tag.get("type") == "module"]
 
 
 def cosmos_config(html):
@@ -199,6 +210,64 @@ class TestACosmosHostLoadsTheModule(unittest.TestCase):
         self.assertEqual(len(modules(html)), 1)
         self.assertEqual(cosmos_config(html)["hotkey"], HOSTILE_HOTKEY)
         self.assertNotIn("<img", html)
+
+
+class TestTheCompanionsOfTheSkyLoadBesideIt(unittest.TestCase):
+    def _sky(self, companions):
+        html, _calls = render(COSMOS, f"html.{DOMAIN}", companions=companions)
+        tags = [tag for tag in scripts(html) if "data-sky" in tag]
+        return html, tags
+
+    def test_the_script_loads_same_origin_and_never_blocks_the_page(self) -> None:
+        _html, tags = self._sky({**HORIZON, **WEATHER})
+        self.assertEqual(
+            [(tag["src"], "defer" in tag) for tag in tags],
+            [(f"{SAME_ORIGIN_PATH}/_shared/js/sky.js?version={MTIME}", True)],
+        )
+
+    def test_the_script_runs_before_the_sky_draws_its_first_picture(self) -> None:
+        html, tags = self._sky({**HORIZON, **WEATHER})
+        self.assertEqual(
+            [tag["src"] for tag in scripts(html)], [tags[0]["src"], MODULE]
+        )
+
+    def test_the_landscape_reaches_the_sky_and_the_script(self) -> None:
+        html, tags = self._sky(HORIZON)
+        self.assertEqual(cosmos_config(html)["tiles"], f"https://horizon.{DOMAIN}")
+        config = json.loads(tags[0]["data-sky"])
+        self.assertIs(config["horizon"], True)
+        self.assertIsNone(config["weather"])
+
+    def test_the_weather_loads_same_origin_without_a_menu(self) -> None:
+        html, tags = self._sky(WEATHER)
+        config = json.loads(tags[0]["data-sky"])
+        self.assertIs(config["horizon"], False)
+        self.assertEqual(
+            config["weather"],
+            {
+                "src": f"{SAME_ORIGIN_PATH}/roles/web-app-weather/latest/js/"
+                f"weather.js?v={MTIME}",
+                "config": {"source": f"https://weather.{DOMAIN}", "menu": False},
+            },
+        )
+        self.assertNotIn("tiles", cosmos_config(html))
+
+    def test_the_script_knows_the_same_origin_stylesheet_of_the_credit(self) -> None:
+        _html, tags = self._sky(WEATHER)
+        self.assertEqual(
+            json.loads(tags[0]["data-sky"])["stylesheet"],
+            f"{SAME_ORIGIN_PATH}/_shared/css/sky.css?version={MTIME}",
+        )
+
+    def test_a_sky_without_companions_loads_nothing_more(self) -> None:
+        html, tags = self._sky({})
+        self.assertEqual(tags, [])
+        self.assertEqual([tag["src"] for tag in scripts(html)], [MODULE])
+
+    def test_a_page_without_the_sky_loads_neither(self) -> None:
+        both = {**HORIZON, **WEATHER}
+        html, _calls = render("", f"html.{DOMAIN}", companions=both)
+        self.assertEqual(scripts(html), [])
 
 
 class TestARoleWithoutAnActiveProviderStaysAsItWas(unittest.TestCase):
