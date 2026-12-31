@@ -30,7 +30,9 @@ class TestCliServiceNames(unittest.TestCase):
             if not key:
                 continue
             entered += 1
-            services = load_yaml_any(str(path.parents[1] / ROLE_FILE_META_SERVICES))
+            services = load_yaml_any(
+                str(Path(PROJECT_ROOT, "roles", role, ROLE_FILE_META_SERVICES))
+            )
             with self.subTest(role=role, service=key):
                 self.assertTrue(
                     _resolve_bare_name({role: {"services": services}}, role, key)

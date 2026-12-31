@@ -4,6 +4,7 @@ entity_name: "{{ application_id | entity_name }}"
 domain: "{{ lookup('domain',application_id) }}"
 
 COTURN_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.name') }}"
+COTURN_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 COTURN_REALM: "{{ domain }}"
 COTURN_NETWORK_MODE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.network_mode') }}"
 COTURN_LOOPBACK_IP: "127.0.0.1"
@@ -14,6 +15,14 @@ COTURN_IP6_UNSET: "{{ networks.internet.ip6 in ['', defaults_networks.internet.i
 COTURN_ADDRESSES_PINNED: "{{ COTURN_NETWORK_MODE == 'host' and (IS_COMPOSE_MODE | bool) and COTURN_RELAY_IP in COTURN_HOST_ADDRESSES and (COTURN_IP6_UNSET or networks.internet.ip6
   in COTURN_HOST_ADDRESSES) }}"
 COTURN_LISTENING_IPS: "{{ [COTURN_RELAY_IP, COTURN_LOOPBACK_IP] + ([] if COTURN_IP6_UNSET else [networks.internet.ip6]) }}"
+COTURN_DENIED_PEER_RANGES: "{{ NETWORK_NON_PUBLIC_CIDRS | cidr_ranges }}"
+COTURN_ALLOWED_PEER_IPS: "{{ [lookup('config', application_id, 'networks.overlay.media_net.subnet') | container_range] if IS_SWARM_MODE | bool else lookup('applications') | turn_peers(group_names) }}"
+COTURN_DENIED_PEER_PROBES:
+  - "192.168.0.10"
+  - "{{ lookup('subnet_gateway') }}"
+  - "::ffff:127.0.0.1"
+  - "169.254.169.254"
+COTURN_DENIED_PEER_REFUSAL: "(create permission|channel bind):? error 4(03|43)|INFO error 440 [(]"
 
 COTURN_PROBE_ADDRESS: "{{ COTURN_RELAY_IP if COTURN_ADDRESSES_PINNED | bool else hostvars[STACK_HOST]['ansible_facts']['default_ipv4']['address'] }}"
 
