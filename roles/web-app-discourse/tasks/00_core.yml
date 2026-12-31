@@ -6,6 +6,12 @@
   include_tasks: 01_reset.yml
   when: RESET | bool
 
+- name: "🧹 Register the garbage collector of {{ application_id }} for a plain container"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  vars:
+    garbage_collector_service_key: discourse
+    compose_mode_force: compose
+
 - name: "🔧 Setup '{{ application_id }}' docker"
   include_tasks: 02_docker.yml
 

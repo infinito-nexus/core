@@ -33,6 +33,15 @@ The volume also holds the site's runtime files (`tmp/`), pid files included. Eve
 - **Agent receiver:**
   Container port 8000 is mapped to a host port (`local.agent`); external proxying for remote-host TLS agent registration is a follow-up.
 
+- **Logs on stdout:**
+  The access log and error log of the site Apache, `web.log` and `security.log` with the failed sign-ins go to the stdout of the `checkmk` container.
+  All other logs stay below `var/log` of the site on the data volume.
+  The files of these four logs from an earlier version are kept as `*.old` and deleted 90 days after their last line (`services.checkmk.garbage_collector.days`).
+  The start hook [logs-to-stdout.sh](./files/shell/logs-to-stdout.sh) forwards the four logs, because the site user cannot open the stdout of the container.
+  The sign-in lines name the address of the front proxy; the address of the visitor stands at the start of the access lines.
+  The access lines name no user, because Apache would write any name a visitor claims.
+  The support diagnostics of Checkmk cannot collect the four logs any more, because they are pipes and no files.
+
 - **Break-glass `cmkadmin`:**
   Seeded on first run via `CMK_PASSWORD` and re-converged onto the running site on every deploy; reachable via the local login form only when the SSO gate is absent.
 
