@@ -5,6 +5,7 @@ import unittest
 import unittest.mock as mock
 
 from plugins.lookup.prometheus_integration_active import LookupModule
+from tests.utils.recording_applications import RecordingApplications
 
 
 def _make_applications(
@@ -134,6 +135,28 @@ class TestPrometheusIntegrationActiveExplicitTerm(unittest.TestCase):
         apps = _make_applications("web-app-prometheus")
         result = _run_explicit(apps, "web-app-prometheus", ["web-app-prometheus"])
         self.assertTrue(result)
+
+
+class TestPrometheusIntegrationActiveReads(unittest.TestCase):
+    DEPLOYED = ("web-app-prometheus", "web-app-gitea")
+
+    def test_only_the_asked_application_is_read(self):
+        apps = RecordingApplications(
+            _make_applications(*self.DEPLOYED, prometheus_deps=("web-app-gitea",))
+        )
+        self.assertTrue(_run_explicit(apps, "web-app-gitea", list(self.DEPLOYED)))
+        self.assertEqual(["web-app-gitea"], apps.read)
+
+    def test_an_unknown_application_has_no_integration(self):
+        apps = RecordingApplications(_make_applications(*self.DEPLOYED))
+        self.assertFalse(_run_explicit(apps, "web-app-absent", list(self.DEPLOYED)))
+
+    def test_a_failing_render_is_no_missing_integration(self):
+        failure = AttributeError("a variable of the render")
+        apps = RecordingApplications({"web-app-gitea": failure})
+        with self.assertRaises(AttributeError) as raised:
+            _run_explicit(apps, "web-app-gitea", list(self.DEPLOYED))
+        self.assertIs(failure, raised.exception)
 
 
 if __name__ == "__main__":

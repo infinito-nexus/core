@@ -21,6 +21,22 @@ def _write_config(base_dir: Path, application_id: str, config: dict) -> None:
     config_path.write_text(dump_yaml_str(config), encoding="utf-8")
 
 
+class _RecordingTemplar:
+    """
+    Args:
+        answers: what each template source renders to.
+    """
+
+    def __init__(self, answers: dict[str, str]) -> None:
+        self.answers = answers
+        self.asked: list[str] = []
+        self.available_variables: dict = {}
+
+    def template(self, text: str, **_kwargs: object) -> str:
+        self.asked.append(str(text))
+        return self.answers.get(str(text), text)
+
+
 class TestApplicationsLookup(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -121,6 +137,59 @@ class TestApplicationsLookup(unittest.TestCase):
             result["applications"]["web-app-foo"]["services"]["smtp"]["host"],
             "override.example.org",
         )
+
+    def test_lazy_form_renders_only_the_application_that_is_read(self) -> None:
+        _write_config(self._tmp, "web-app-foo", {"foo": {"name": "{{ name }}"}})
+        _write_config(self._tmp, "web-app-bar", {"bar": {"name": "{{ other }}"}})
+        templar = _RecordingTemplar({"{{ name }}": "foo", "{{ other }}": "bar"})
+        lookup = LookupModule(templar=templar)
+        variables = {"DOMAIN_PRIMARY": "lazy.example"}
+        roles_dir = str(self._tmp / "roles")
+
+        applications = lookup.run(
+            [], variables=variables, roles_dir=roles_dir, lazy=True
+        )[0]
+        self.assertEqual([], templar.asked)
+        services = applications.get("web-app-foo")["services"]
+        self.assertEqual("foo", services["foo"]["name"])
+        self.assertIn("{{ name }}", templar.asked)
+        self.assertNotIn("{{ other }}", templar.asked)
+        self.assertIsNone(applications.get("web-app-absent"))
+
+        full = lookup.run([], variables=variables, roles_dir=roles_dir)[0]
+        self.assertEqual(full["web-app-foo"], applications["web-app-foo"])
+        self.assertEqual("bar", full["web-app-bar"]["services"]["bar"]["name"])
+
+    def test_lazy_form_rejects_terms_and_the_carrier(self) -> None:
+        for terms, carrier in ((["web-app-foo"], False), ([], True)):
+            with self.subTest(terms=terms), self.assertRaises(AnsibleError):
+                self.lookup.run(terms, variables={}, lazy=True, carrier=carrier)
+
+    def test_paths_form_renders_only_the_named_keys_of_every_application(self) -> None:
+        _write_config(self._tmp, "web-app-foo", {"foo": {"name": "{{ name }}"}})
+        _write_config(self._tmp, "web-app-bar", {"bar": {"name": "{{ other }}"}})
+        templar = _RecordingTemplar({"{{ name }}": "foo", "{{ other }}": "bar"})
+        parts = LookupModule(templar=templar).run(
+            [],
+            variables={"DOMAIN_PRIMARY": "paths.example"},
+            roles_dir=str(self._tmp / "roles"),
+            paths=[["services", "foo"]],
+        )[0]
+        self.assertEqual({"services": {"foo": {"name": "foo"}}}, parts["web-app-foo"])
+        self.assertEqual({"services": {}}, parts["web-app-bar"])
+        self.assertNotIn("{{ other }}", templar.asked)
+
+    def test_paths_form_rejects_terms_the_carrier_and_lazy(self) -> None:
+        for terms, option in (
+            (["web-app-foo"], {}),
+            ([], {"carrier": True}),
+            ([], {"lazy": True}),
+        ):
+            with (
+                self.subTest(terms=terms, option=option),
+                self.assertRaisesRegex(AnsibleError, "paths="),
+            ):
+                self.lookup.run(terms, variables={}, paths=(("services",),), **option)
 
     def test_carrier_form_rejects_terms(self) -> None:
         with self.assertRaises(AnsibleError):

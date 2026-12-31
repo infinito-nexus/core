@@ -41,7 +41,7 @@ class LookupModule(LookupBase):
         application_id = str(self._templar.template(vars_["application_id"])).strip()
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=self._templar
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
         if application_id not in applications:
             raise AnsibleError(
                 f"nfs_tmpfs_mountpoints: unknown application_id '{application_id}'"
@@ -52,10 +52,9 @@ class LookupModule(LookupBase):
             for name, spec in volumes.items()
             if isinstance(spec, Mapping) and "driver_opts" in spec
         }
+        declared = applications[application_id].get("volumes")
         try:
-            mountpoints = nested_tmpfs_mountpoints(
-                applications[application_id].get("volumes"), nfs_dirs
-            )
+            mountpoints = nested_tmpfs_mountpoints(declared, nfs_dirs)
         except (TypeError, ValueError) as exc:
             raise AnsibleError(
                 f"nfs_tmpfs_mountpoints: {application_id}: {exc}"

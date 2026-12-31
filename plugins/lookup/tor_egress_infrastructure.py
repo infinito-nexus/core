@@ -151,5 +151,5 @@ class LookupModule(LookupBase):
             "applications",
             loader=getattr(self, "_loader", None),
             templar=getattr(self, "_templar", None),
-        ).run([], variables=variables)[0]
+        ).run([], variables=variables, lazy=True)[0]
         return [infrastructure(applications, group_names)]

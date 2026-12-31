@@ -1,0 +1,15 @@
+---
+- name: "🔍 Resolve every host of the inventory"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/agents/addresses.yml"
+  vars:
+    wazuh_agents_hosts: "{{ groups['all'] }}"
+
+- name: "🛡️ Drop everybody else at the agent port of {{ application_id }}"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-net-firewall/tasks/02_fragment.yml') }}"
+  vars:
+    FIREWALL_FRAGMENT_ROLE: web-app-wazuh
+    FIREWALL_FRAGMENT_DIR: "{{ wazuh_agents_firewall.FIREWALL_FRAGMENT_DIR }}"
+    FIREWALL_FRAGMENT_SRC: "{{ wazuh_agents_firewall.FIREWALL_FRAGMENT_SRC }}"
+    FIREWALL_FRAGMENT_FILE: "{{ wazuh_agents_firewall.FIREWALL_FRAGMENT_FILE }}"
+    FIREWALL_TABLE: "{{ wazuh_agents_firewall.FIREWALL_TABLE }}"
+    wazuh_agent_addresses: "{{ wazuh_agent_hosts.results | wazuh_agent_sources }}"

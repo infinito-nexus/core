@@ -5,3 +5,5 @@ TEST_E2E_CLI_TIMEOUT: "{{ lookup('timeout', 3600) | int }}"
 allowed_applications: []
 TEST_E2E_CLI_ONLY_ROLES: "{{ allowed_applications }}"
 TEST_E2E_CLI_SKIP_ROLES: []
+TEST_E2E_CLI_UNDECLARED_LATE: "{{ lookup('config', 'test-e2e-cli', 'services.test-e2e-cli.late') }}"
+TEST_E2E_CLI_LATE: "{{ TEST_E2E_CLI_UNDECLARED_LATE }}"

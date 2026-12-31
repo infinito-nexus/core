@@ -122,14 +122,14 @@ _compat_rewrite() {
 }
 
 # Param: $1 stage file
-# Param: $2 test role whose include, with its when: on the next line, turns off
+# Param: $2 test role whose every include, with its when: on the next line, turns off
 _compat_gate_off() {
 	_compat_rewrite "$1" "no when: gate under the $2 include in $1" -v role="$2" '
 		armed && /^[[:space:]]*when: / { sub(/when: .*/, "when: false"); done++ }
 		{ armed = 0 }
-		$0 ~ "^[[:space:]]*name: \"?" role "\"?$" { armed = 1 }
+		$0 ~ "^[[:space:]]*name: \"?" role "\"?$" { armed = 1; found++ }
 		{ print }
-		END { exit done == 1 ? 0 : 1 }
+		END { exit found && done == found ? 0 : 1 }
 	'
 }
 

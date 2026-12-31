@@ -11,6 +11,7 @@ from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar
 
 from plugins.lookup.served_domains import LookupModule
+from tests.utils.recording_applications import RecordingApplications
 
 APP = "web-app-wordpress"
 APPLICATIONS = {
@@ -99,6 +100,11 @@ class TestServedDomainsLookup(unittest.TestCase):
             {"entries": [], "problems": [], "parents": []},
             self._run({}, ["web-app-plain"]),
         )
+
+    def test_a_play_without_a_declaring_application_reads_no_other_one(self):
+        applications = RecordingApplications({**APPLICATIONS, "web-app-plain": {}})
+        self._run({}, ["web-app-plain"], applications=applications)
+        self.assertEqual(["web-app-plain"], applications.read)
 
     def test_a_tor_only_node_serves_the_wildcard_below_the_onion_parent(self):
         result = self._run(TOR_NODE, [APP], domains={APP: [f"blog.{ONION}"]})

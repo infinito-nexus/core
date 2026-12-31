@@ -4,3 +4,24 @@
 [% if required_by %]
   required_by: [[ required_by | yaml ]]
 [% endif %]
+[% if monitored %]
+  monitoring:
+[% if type == "system-service" %]
+    tier: 0
+    log: unit:[[ role ]]
+    profile: full
+    login_probe: false
+    reasons:
+      tier: the role has no container and no virtual host to probe
+      login_probe: nobody signs in to the service
+[% else %]
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: the role runs nothing of its own
+      log: the role runs nothing that logs
+      login_probe: nobody signs in to the role
+[% endif %]
+[% endif %]

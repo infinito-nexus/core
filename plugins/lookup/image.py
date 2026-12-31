@@ -159,7 +159,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=getattr(self, "_templar", None)
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
 
         entry = _resolve_service_entry(applications, application_id, service_key)
 

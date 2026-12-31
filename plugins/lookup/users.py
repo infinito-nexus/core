@@ -10,7 +10,7 @@ from utils.cache.carrier import merged_users_cache_key
 from utils.cache.reset import _reset_cache_for_tests as _reset_runtime_lookup_cache
 
 # nocheck: lookup-cache-import (this lookup IS the users SPOT provider)
-from utils.cache.users import get_merged_users, openbao
+from utils.cache.users import get_lazy_users, get_merged_users, openbao
 from utils.openbao_client import OpenBaoError
 
 
@@ -55,7 +55,8 @@ class LookupModule(LookupBase):
 
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         roles_dir = kwargs.get("roles_dir")
-        users = get_merged_users(
+        read = get_lazy_users if terms else get_merged_users
+        users = read(
             variables=variables,
             roles_dir=roles_dir,
             templar=getattr(self, "_templar", None),

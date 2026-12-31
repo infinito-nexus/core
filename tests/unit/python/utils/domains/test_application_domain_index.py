@@ -4,6 +4,7 @@ import unittest
 from ansible.errors import AnsibleError
 
 import utils.domains.application_domain_index as _application_domain_index
+from tests.utils.recording_applications import RecordingApplications
 
 
 class TestApplicationDomainIndex(unittest.TestCase):
@@ -202,6 +203,15 @@ class TestApplicationDomainIndex(unittest.TestCase):
         }
         with self.assertRaises(AnsibleError):
             _application_domain_index.resolve_app_id_for_domain(apps, "x.example")
+
+    def test_a_lazy_payload_is_asked_for_the_domains_only(self):
+        applications = RecordingApplications(self.applications)
+        self.assertEqual(
+            _application_domain_index.build_domain_index(self.applications),
+            _application_domain_index.build_domain_index(applications),
+        )
+        self.assertEqual([(("domains",),)], applications.viewed)
+        self.assertEqual([], applications.read)
 
 
 if __name__ == "__main__":

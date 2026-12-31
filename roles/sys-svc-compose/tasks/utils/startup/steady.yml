@@ -1,0 +1,35 @@
+---
+# Param: steady_node        - inventory host the compose project runs on
+# Param: steady_up_failed   - whether the `compose up` before this look failed
+# Param: steady_in_handler  - whether the compose handlers take this look; realign_dedicated_db.yml of sys-svc-rdbms may still follow then
+- name: "⏳ Look for failing containers of '{{ application_id }}'"
+  ansible.builtin.script: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/compose/containers_ready.sh') }}"
+  environment:
+    PROJECT: "{{ application_id | entity_name }}"
+    STEADY_SECONDS: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.steady.seconds') }}"
+    CALL_TIMEOUT: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.diagnose.call_timeout') }}"
+    UP_FAILED: "{{ steady_up_failed }}"
+  register: _compose_steady
+  changed_when: false
+  retries: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.steady.retries') }}"
+  delay: "{{ lookup('config', 'sys-svc-compose', 'services.svc-compose.steady.delay') }}"
+  until: _compose_steady.rc in [0, 2]
+  failed_when: _compose_steady.rc != 0
+  ignore_errors: true
+  delegate_to: "{{ steady_node }}"
+  when: >-
+    steady_up_failed or not (
+    application_id in lookup('config', 'sys-svc-compose', 'services.svc-compose.steady.repaired_later')
+    or (steady_in_handler
+    and (STACK_FLUSH or not lookup('config', application_id, 'services.stack.enabled', false))
+    and lookup('database', application_id, 'local')
+    and lookup('database', application_id, 'type') == 'postgres'))
+
+- name: "🩺 Diagnose the failing containers of '{{ application_id }}'"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/diagnose.yml') }}"
+  vars:
+    diagnose_subject: "the compose project '{{ application_id | entity_name }}' of {{ application_id }}"
+    diagnose_gate: "{{ _compose_steady }}"
+    diagnose_targets: "{{ _compose_steady | diagnose_targets }}"
+    diagnose_nodes: "{{ [steady_node] }}"
+  when: _compose_steady is failed

@@ -3,7 +3,8 @@
 Owns what a package entry may say and how one distro entry becomes a
 concrete :class:`PackageSpec`. Finding and indexing the declarations is
 :mod:`utils.packages.registry`; turning a spec into module calls is
-:mod:`utils.packages.plan`.
+:mod:`utils.packages.plan`. The contributor page
+``docs/contributing/artefact/files/role/packages.yml.md`` states the rules.
 
 The same shape serves the repository-root file, which holds the shared
 collection any role and any inventory bundle may install from, and a
@@ -26,9 +27,9 @@ family when that one distribution differs::
         names: [nfs-ganesha]
 
 ``repo`` carries the repository the names come from, defined inline on the
-entry that needs it: a full definition (``name``/``description``/
-``baseurl``/``gpgkey``) rendered as a yum repo, ``bootstrap_package`` for a
-repo shipped as a package such as ``epel-release``, ``enable_existing`` to
+entry that needs it: a full definition with the fingerprint of its signing
+key (:mod:`utils.packages.signed_source`), ``bootstrap_package`` for a repo
+shipped as a package such as ``epel-release``, ``enable_existing`` to
 switch on a repo the distro already ships, ``pacman_section`` to uncomment
 a section of ``pacman.conf`` such as ``multilib``, ``copr``/``ppa`` for a
 community repository, or ``managed_externally`` when the role sets it up
@@ -93,6 +94,15 @@ A bare list is shorthand for ``{names: [...], source: repo}``. An empty
 list states that the package is deliberately not installed on that family,
 which counts as covered; a *missing* key is a coverage gap.
 
+``version`` brings the names of a ``repo`` entry to exactly that version, in
+one step, and holds them there (:mod:`utils.packages.pin`)::
+
+    example-agent:
+      Debian:
+        names: [example-agent]
+        version: "{{ lookup('config', 'web-app-example', 'services.server.version') }}-1"
+        allow_downgrade: false
+
 ``virtual: true`` records that the package manager satisfies the name
 through an RPM ``Provides`` rather than a package of that name, so an index
 lookup by name legitimately finds nothing while the install works.
@@ -126,6 +136,12 @@ from typing import TYPE_CHECKING, Any
 
 from utils.distros import distro_family
 from utils.github.variant.pools import ARCHITECTURES
+from utils.packages.pin import PIN_KEYS, entry_fault
+from utils.packages.signed_source import (
+    APT_SOURCE_DIR,
+    YUM_SOURCE_DIR,
+    source_fault,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -168,7 +184,7 @@ DOWNLOAD_CHECKSUM_PREFIXES: tuple[str, ...] = ("sha256:", "sha512:")
 """Digest algorithms strong enough to pin a vendor artefact. ``get_url``
 also accepts md5 and sha1, which a prefix check must keep out."""
 
-VENDOR_REPO_DIRS: tuple[str, ...] = ("/etc/apt/sources.list.d", "/etc/yum.repos.d")
+VENDOR_REPO_DIRS: tuple[str, ...] = (APT_SOURCE_DIR, YUM_SOURCE_DIR)
 
 REPO_KEYS: frozenset[str] = frozenset(
     {
@@ -182,19 +198,23 @@ REPO_KEYS: frozenset[str] = frozenset(
     }
 )
 """A repository definition must declare at least one of these; the rest
-(``name``, ``description``, ``gpgkey``, ``gpgcheck``, ``state``) qualify it."""
+(such as ``chroot`` or ``state``) qualify it. ``baseurl`` starts a full
+definition, whose keys :mod:`utils.packages.signed_source` lists."""
 
-ENTRY_KEYS: frozenset[str] = frozenset(
-    {
-        "names",
-        "source",
-        "repo",
-        "virtual",
-        "build",
-        "download",
-        "flatpak",
-        "architectures",
-    }
+ENTRY_KEYS: frozenset[str] = (
+    frozenset(
+        {
+            "names",
+            "source",
+            "repo",
+            "virtual",
+            "build",
+            "download",
+            "flatpak",
+            "architectures",
+        }
+    )
+    | PIN_KEYS
 )
 """Every key a distro entry may carry. Anything else is refused rather than
 ignored: a misspelt ``architecture`` would otherwise drop the narrowing and
@@ -222,6 +242,8 @@ class PackageSpec:
     flatpak: dict[str, Any] | None = None
     download: dict[str, Any] | None = None
     architectures: tuple[str, ...] = ARCHITECTURES
+    version: str | None = None
+    allow_downgrade: bool | str = False
 
 
 def _validate_architectures(
@@ -250,6 +272,22 @@ def _validate_repo(package_id: str, key: str, repo: Any, path: Path) -> None:
         raise PackagesShapeError(
             f"{path}: {package_id}.{key}.repo declares none of {sorted(REPO_KEYS)}."
         )
+    fault = source_fault(DISTRO_FAMILY.get(key, key), repo)
+    if fault:
+        raise PackagesShapeError(f"{path}: {package_id}.{key}.repo: {fault}")
+
+
+def _validate_pin(
+    package_id: str,
+    key: str,
+    entry: dict[str, Any],
+    names: list[str],
+    source_is_repo: bool,
+    path: Path,
+) -> None:
+    fault = entry_fault(DISTRO_FAMILY.get(key, key), entry, names, source_is_repo)
+    if fault:
+        raise PackagesShapeError(f"{path}: {package_id}.{key}: {fault}")
 
 
 def _validate_build(
@@ -389,6 +427,8 @@ def normalize_entry(package_id: str, key: str, value: Any, path: Path) -> Packag
     architectures = value.get("architectures", list(ARCHITECTURES))
     _validate_architectures(package_id, key, architectures, path)
 
+    _validate_pin(package_id, key, value, names, source == SOURCE_REPO, path)
+
     return PackageSpec(
         tuple(names),
         str(source),
@@ -398,4 +438,6 @@ def normalize_entry(package_id: str, key: str, value: Any, path: Path) -> Packag
         flatpak,
         download,
         tuple(architectures),
+        value.get("version"),
+        value.get("allow_downgrade", False),
     )

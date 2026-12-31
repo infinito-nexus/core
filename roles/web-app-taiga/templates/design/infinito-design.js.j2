@@ -1,4 +1,5 @@
 {% set design = lookup('design', application_id) %}
+"use strict";
 {% if design.title is string %}
 window.addDecorator("tgAppMetaService", ["$delegate", function ($delegate) {
   var setTitle = $delegate.setTitle;

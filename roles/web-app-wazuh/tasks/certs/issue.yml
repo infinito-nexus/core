@@ -1,0 +1,53 @@
+---
+- name: "🐝 Settle what becomes of a running Wazuh stack before its certs change"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/certs/swarm.yml"
+  when: IS_SWARM_MODE | bool
+
+- name: "⬇️ Pull the image that issues the Wazuh certs"
+  ansible.builtin.command:
+    argv:
+      - container
+      - pull
+      - --quiet
+      - "{{ WAZUH_CERTS_GENERATOR_IMAGE }}"
+  register: wazuh_certs_pull
+  retries: 10
+  delay: 6
+  until: wazuh_certs_pull.rc == 0
+  changed_when: false
+
+- name: "🔐 Issue every Wazuh cert that is missing, due or named differently"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    container ps -aq --filter {{ ('name=^' ~ run_name ~ '$') | quote }} | xargs -r container rm -f >&2
+    timeout -k 30 {{ lookup('timeout', 600) | int }} container run --rm --network none \
+      --name {{ run_name | quote }} \
+      --entrypoint {{ WAZUH_CERTS_ENTRYPOINT_TARGET | quote }} \
+      --env WAZUH_SERVICE_GID={{ WAZUH_SERVICE_GID | quote }} \
+      {% for mount in WAZUH_CERTS_GENERATOR_MOUNTS %}--mount {{ mount | quote }} {% endfor %}\
+      {{ WAZUH_CERTS_GENERATOR_IMAGE | quote }} {{ WAZUH_CERTS_ENTRYPOINT_ARGS | map('string') | map('quote') | join(' ') }}
+  args:
+    executable: /bin/bash
+  vars:
+    run_name: "{{ WAZUH_CERTS_GENERATOR_CONTAINER }}-issue"
+  register: wazuh_certs_issue
+  retries: 3
+  delay: 10
+  until: wazuh_certs_issue.rc == 0
+  changed_when: "'PENDING' in wazuh_certs_issue.stdout"
+  notify: "{{ 'container-recreate' if (IS_SWARM_MODE | bool and wazuh_certs_running | bool and not (wazuh_certs_major_upgrade | bool)) else 'compose-up' }}"
+
+- name: "✅ Refuse to start Wazuh with a missing cert"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ WAZUH_CERTS_REQUIRED_FILES }}"
+  register: wazuh_certs_files
+  when: wazuh_certs_issue is not skipped
+  failed_when: not wazuh_certs_files.stat.exists or wazuh_certs_files.stat.size == 0
+
+- name: "📝 Record the Wazuh certs completion marker"
+  ansible.builtin.copy:
+    content: "{{ wazuh_certs_expected }}\n"
+    dest: "{{ WAZUH_CERTS_MARKER_HOST }}"
+    mode: "0644"
+  when: IS_SWARM_MODE | bool

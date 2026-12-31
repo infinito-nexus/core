@@ -32,8 +32,32 @@ class TestPreflightFilters(unittest.TestCase):
                 "preflight_network_strangers",
                 "preflight_port_cgroups",
                 "preflight_port_conflicts",
+                "preflight_service_strangers",
             },
         )
+
+    def test_a_task_of_the_stack_that_goes_passes_and_another_one_fails(self):
+        probe = {
+            "item": {"stack": "wazuh", "name": "wazuh", "id": "wazuh-id"},
+            "stdout": "wazuh_manager.1\t\twazuh\nweb_app.1\t\tweb\n",
+        }
+        errors = PLUGIN.preflight_network_strangers([probe])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("web_app.1", errors[0])
+
+    def test_a_service_of_another_stack_on_the_network_is_named(self):
+        probe = {
+            "stdout": "wazuh_manager\twazuh\twazuh-id \nweb_app\tweb\tweb-id wazuh-id \nplain\t\t"
+        }
+        stacks = [{"stack": "wazuh", "name": "wazuh", "id": "wazuh-id"}]
+        errors = PLUGIN.preflight_service_strangers(probe, stacks)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("web_app", errors[0])
+        self.assertEqual(
+            PLUGIN.preflight_service_strangers({"skipped": True}, stacks), []
+        )
+        with self.assertRaises(AnsibleFilterError):
+            PLUGIN.preflight_service_strangers({"stdout": "garbage"}, stacks)
 
     def test_own_containers_on_a_drifted_network_pass(self):
         probes = [

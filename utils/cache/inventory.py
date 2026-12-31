@@ -41,12 +41,11 @@ def configured(loader: Any, templar: Any, variables: Any, section: str) -> dict:
     from ansible.plugins.loader import lookup_loader
 
     try:
-        applications = lookup_loader.get(
-            "applications", loader=loader, templar=templar
-        ).run([], variables=variables or {})[0]
+        role = lookup_loader.get("applications", loader=loader, templar=templar).run(
+            [ROLE, None], variables=variables or {}
+        )[0]
     except (AnsibleError, KeyError, TypeError):
         return {}
-    role = applications.get(ROLE) if isinstance(applications, dict) else None
     found = (role or {}).get(section) if isinstance(role, dict) else None
     return found if isinstance(found, dict) else {}
 

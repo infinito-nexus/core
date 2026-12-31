@@ -95,8 +95,8 @@ roles/web-app-openpost/files/sql/crossposter/
 ├── create/<table>.sql     schema statements crossposter/store.py runs on start
 ├── select/<query>.sql     the reads it runs
 └── <statement>.sql        the writes, one file each; the tree is staged into the image as crossposter/sql/
-tests/unit/python/roles/web-app-openpost/files/crossposter/
-tests/unit/python/roles/web-app-openpost/files/provider/
+roles/web-app-openpost/tests/unit/python/files/crossposter/
+roles/web-app-openpost/tests/unit/python/files/provider/
 ```
 
 ### Route shape (proposed)
@@ -160,7 +160,7 @@ crossposter:
 
 ### Routing and approval
 
-- [ ] Each route maps one source account to OpenPost target accounts or a social set and filters by visibility, hashtag and media.
+- [x] Each route maps one source account to OpenPost target accounts or a social set and filters by visibility, hashtag and media.
 - [ ] A post carrying the opt-out hashtag is never forwarded.
 - [ ] In `review` mode the crossposter creates an unscheduled OpenPost draft that an editor can adjust and schedule in the desk, and in `auto` mode it publishes immediately.
 - [ ] A post with a content warning, or with mentions that cannot be mapped to a target network, becomes a draft even on an `auto` route.
@@ -173,8 +173,8 @@ crossposter:
 
 ### Adaptation and attribution
 
-- [ ] Text is shortened to each target's limit with that network's counting rules without breaking words, links or hashtags.
-- [ ] Fediverse mentions are rewritten to plain names or profile links for commercial targets.
+- [x] Text is shortened to each target's limit with that network's counting rules without breaking words, links or hashtags.
+- [x] Fediverse mentions are rewritten to plain names or profile links for commercial targets.
 - [ ] Alt text travels with images to every target that supports it.
 - [ ] Images for Instagram are converted to JPEG, Pixelfed targets receive only posts with media, PeerTube videos reach YouTube as one MP4 fetched over the internal network, and PeerTube videos above 99 MB reach Mastodon targets as links.
 - [ ] Each route renders an attribution template per target network with the source post URL, and the default X template omits the link.
@@ -183,12 +183,12 @@ crossposter:
 
 - [ ] Transient failures (network errors, HTTP 429 and 5xx) from sources and from OpenPost are retried with capped exponential backoff and jitter that honours `Retry-After` and rate-limit reset headers.
 - [ ] After the configured maximum attempts, an item enters a dead-letter state and an email naming the source post, the target and the last error reaches the configured recipients through `lookup('email', application_id)`.
-- [ ] Delivery failures that OpenPost reports for a crossposted publication are stored in the mapping row and included in the notification.
+- [x] Delivery failures that OpenPost reports for a crossposted publication are stored in the mapping row and included in the notification.
 - [ ] A documented command inside the container lists every crossposted item with its state (pending, drafted, published, failed, dead-lettered).
 
 ### Tests
 
-- [x] Unit tests under `tests/unit/python/roles/web-app-openpost/files/crossposter/` cover length counting, adaptation, routing filters, the idempotency key, backoff timing and the state machine with fixtures recorded from Mastodon, Pixelfed and PeerTube responses.
+- [x] Unit tests under `roles/web-app-openpost/tests/unit/python/files/crossposter/` cover length counting, adaptation, routing filters, the idempotency key, backoff timing and the state machine with fixtures recorded from Mastodon, Pixelfed and PeerTube responses.
 - [ ] The CLI test posts as a test user on the local Mastodon, Pixelfed and PeerTube instances and asserts within a bounded time exactly one OpenPost publication per route, one delivered post on the local Fediverse target, and the expected simulator requests for X, Facebook, Instagram and YouTube.
 - [ ] The CLI test asserts review mode (draft without delivery), the opt-out hashtag, loop prevention, restart without duplicates, and no forwarding of existing posts on route activation.
 - [ ] The CLI test lets the simulator answer 503 before succeeding and asserts one delivery, then forces a permanent failure and asserts the dead-letter state and that the platform mail server accepted the notification for the configured recipients.
@@ -199,13 +199,13 @@ crossposter:
 
 - [ ] The `provider` entity is built from `files/provider/Dockerfile` on the Python base image pinned in `meta/services.yml`, runs as a non-root user, has a healthcheck that works on the slim image, and is enabled exactly when the simulator is.
 - [ ] It answers for `www.linkedin.com` and `api.linkedin.com` on the role network with a certificate OpenPost trusts, and the simulator no longer serves LinkedIn.
-- [ ] A person can create an account on the fake's sign-up page, and the account exists only in the fake's state.
-- [ ] `GET /oauth/v2/authorization` shows sign-in and consent for OpenPost's client and redirects to the registered callback with a single-use code bound to the client id and redirect URI; `POST /oauth/v2/accessToken` exchanges codes and refresh tokens; `GET /v2/userinfo` describes the signed-in account.
+- [x] A person can create an account on the fake's sign-up page, and the account exists only in the fake's state.
+- [x] `GET /oauth/v2/authorization` shows sign-in and consent for OpenPost's client and redirects to the registered callback with a single-use code bound to the client id and redirect URI; `POST /oauth/v2/accessToken` exchanges codes and refresh tokens; `GET /v2/userinfo` describes the signed-in account.
 - [ ] `POST /rest/images?action=initializeUpload` and its upload URL store images, `POST /rest/posts` stores a post authored by the token's member and answers its id in `x-restli-id`, and `GET /rest/posts/{id}` returns that post; requests with an unknown token are refused.
 - [ ] The Playwright browser reaches the fake's pages under the real LinkedIn host names by routing them to the fake's published plain-HTTP port; tor rounds skip the journey.
 - [ ] The Playwright spec walks the journey as the administrator: it signs up a new account on the fake, connects it to OpenPost through the fake's consent page, adds it to the review social set, posts on the local Mastodon, finds the crossposter's draft in the desk, edits it and publishes it, then opens the post through the URL OpenPost recorded, finds the edited text, and finds that post exactly once in the fake's delivery list.
 - [ ] The CLI test connects LinkedIn through the fake's code flow instead of calling OpenPost's callback with a fixed code.
-- [x] Unit tests under `tests/unit/python/roles/web-app-openpost/files/provider/` cover sign-up, the code and refresh flows, token checks, and storing and reading posts and images.
+- [x] Unit tests under `roles/web-app-openpost/tests/unit/python/files/provider/` cover sign-up, the code and refresh flows, token checks, and storing and reading posts and images.
 
 ### Documentation
 

@@ -35,9 +35,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
+
+from .parsed import forget_docs, shared_docs
+
+if TYPE_CHECKING:
+    import os
 
 
 def _construct_compose_merge_tag(loader, node):
@@ -102,6 +107,7 @@ _TaggedLoader.add_multi_constructor("!", _construct_tagged)
 _MISSING = object()
 _CACHE: dict[tuple[str, int, int], list[Any]] = {}
 _TAGGED_CACHE: dict[tuple[str, int, int], list[Any]] = {}
+_RESOLVED: dict[tuple[int, str, int, int, int], str] = {}
 
 
 def _path_key(path) -> str:
@@ -112,34 +118,81 @@ def _key(path) -> str:
     return _path_key(path)
 
 
-def _signature(p: Path) -> tuple[str, int, int]:
-    st = p.stat()
-    return (_path_key(p), st.st_mtime_ns, st.st_size)
+def _signature(p: Path, st: os.stat_result, cache: dict) -> tuple[str, int, int]:
+    """
+    Args:
+        p: the path as the caller spells it.
+        st: the ``stat`` result of ``p``.
+        cache: the cache the key is for; each one resolves for itself.
+
+    Returns:
+        The cache key of the file. The path resolves once per spelling, inode
+        and change time, so a spelling that starts to name another file
+        resolves again, also when that file got the inode of the first.
+    """
+    spelling = (id(cache), str(p), st.st_dev, st.st_ino, st.st_ctime_ns)
+    resolved = _RESOLVED.get(spelling)
+    if resolved is None:
+        resolved = _RESOLVED[spelling] = _path_key(p)
+    return (resolved, st.st_mtime_ns, st.st_size)
 
 
-def _load_docs(path) -> list[Any]:
-    """Return the cached list of YAML documents for *path*, parsing on
+def _forget_name(name: str) -> None:
+    """
+    Args:
+        name: a resolved name whose cached content went away. Every spelling
+            that resolved to it resolves again, because a renamed directory
+            can have put another file there.
+    """
+    for spelling, resolved in list(_RESOLVED.items()):
+        if resolved == name:
+            _RESOLVED.pop(spelling, None)
+
+
+def _stat_if_present(p: Path) -> os.stat_result | None:
+    """
+    Args:
+        p: the path to look at.
+
+    Returns:
+        Its ``stat`` result, ``None`` when ``Path.exists`` answers ``False``.
+    """
+    try:
+        return p.stat()
+    except (OSError, ValueError):
+        return p.stat() if p.exists() else None
+
+
+def _load_docs(p: Path, st: os.stat_result) -> list[Any]:
+    """Return the cached list of YAML documents for *p*, parsing on
     cache miss. The caller must already have verified that the file
     exists; missing-file handling is the public helper's job (so the
     synthetic ``default_if_missing`` value never enters the cache and a
     later ``dump_yaml`` is picked up cleanly).
     """
-    return _cached_docs(Path(path), _Loader, _CACHE)
+    return _cached_docs(p, st, _Loader, _CACHE)
 
 
-def _cached_docs(p: Path, loader, cache: dict) -> list[Any]:
-    sig = _signature(p)
+def _cached_docs(p: Path, st: os.stat_result, loader, cache: dict) -> list[Any]:
+    sig = _signature(p, st, cache)
     if sig in cache:
         return cache[sig]
 
     path_str = sig[0]
-    for stale_key in [k for k in cache if k[0] == path_str and k != sig]:
+    stale = [k for k in cache if k[0] == path_str and k != sig]
+    for stale_key in stale:
         cache.pop(stale_key, None)
+    if stale:
+        _forget_name(path_str)
 
-    with p.open("r", encoding="utf-8") as f:
-        docs = list(yaml.load_all(f, Loader=loader))  # nocheck: direct-yaml
+    docs = shared_docs(sig, loader.__name__, lambda: _parse(p, loader))
     cache[sig] = docs
     return docs
+
+
+def _parse(p: Path, loader) -> list[Any]:
+    with p.open("r", encoding="utf-8") as f:
+        return list(yaml.load_all(f, Loader=loader))  # nocheck: direct-yaml
 
 
 def _load_raw(path, *, default_if_missing: Any) -> Any:
@@ -151,12 +204,13 @@ def _load_raw(path, *, default_if_missing: Any) -> Any:
     ``yaml.safe_load(...)`` behaviour.
     """
     p = Path(path)
-    if not p.exists():
+    st = _stat_if_present(p)
+    if st is None:
         if default_if_missing is _MISSING:
             raise FileNotFoundError(p)
         return default_if_missing
 
-    return _single_doc(path, _load_docs(p))
+    return _single_doc(path, _load_docs(p, st))
 
 
 def load_yaml_tagged(path) -> Any:
@@ -170,7 +224,8 @@ def load_yaml_tagged(path) -> Any:
     Args:
         path: the YAML file; a missing one raises ``FileNotFoundError``.
     """
-    return _single_doc(path, _cached_docs(Path(path), _TaggedLoader, _TAGGED_CACHE))
+    p = Path(path)
+    return _single_doc(path, _cached_docs(p, p.stat(), _TaggedLoader, _TAGGED_CACHE))
 
 
 def _single_doc(path, docs: list[Any]) -> Any:
@@ -291,11 +346,12 @@ def load_yaml_all(path, *, default_if_missing: Any = _MISSING) -> list:
     once.
     """
     p = Path(path)
-    if not p.exists():
+    st = _stat_if_present(p)
+    if st is None:
         if default_if_missing is _MISSING:
             raise FileNotFoundError(p)
         return default_if_missing
-    return _load_docs(p)
+    return _load_docs(p, st)
 
 
 def load_yaml_all_str(text: str) -> list:
@@ -310,10 +366,11 @@ def load_yaml_all_str(text: str) -> list:
 
 
 def _drop_path(path) -> None:
-    """Drop every cache entry for `path`."""
-    path_str = _path_key(path)
+    """Drop every cache entry for `path` and every spelling that resolved to it."""
+    name = _path_key(path)
+    _forget_name(name)
     for cache in (_CACHE, _TAGGED_CACHE):
-        for stale_key in [k for k in cache if k[0] == path_str]:
+        for stale_key in [k for k in cache if k[0] == name]:
             cache.pop(stale_key, None)
 
 
@@ -324,9 +381,17 @@ def invalidate(path) -> None:
     `dump_yaml` (e.g. an external subprocess, a manual file rewrite,
     a fixture in tests). With the mtime+size cache key, normal
     out-of-band writes invalidate automatically; this helper is the
-    explicit escape hatch when the timestamps must not be trusted.
+    explicit escape hatch when the timestamps must not be trusted, also
+    for the documents another process of a test run parsed. The role
+    defaults such a process built from them stay.
     """
     _drop_path(path)
+    st = _stat_if_present(Path(path))
+    if st is None:
+        return
+    signature = (_path_key(path), st.st_mtime_ns, st.st_size)
+    for loader in (_Loader, _TaggedLoader):
+        forget_docs(signature, loader.__name__)
 
 
 def _reset() -> None:
@@ -339,6 +404,7 @@ def _reset() -> None:
     """
     _CACHE.clear()
     _TAGGED_CACHE.clear()
+    _RESOLVED.clear()
 
 
 _reset_cache_for_tests = _reset

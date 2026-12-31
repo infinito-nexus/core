@@ -1,4 +1,4 @@
-# covers: cli/meta/ci/dev_runtime.py utils/symbol_glossary.py
+# covers: cli/meta/ci/dev_runtime.py utils/security/engine.py utils/symbol_glossary.py
 """Contract of the workspace track split."""
 
 from __future__ import annotations
@@ -6,6 +6,7 @@ from __future__ import annotations
 import unittest
 
 from cli.meta.ci.dev_runtime import image_label, workspace_matrix
+from utils.security.engine import SCANNERS, databases_for
 from utils.symbol_glossary import to_emoji
 
 IMAGES = ["debian:13", "fedora:latest", "ubuntu:latest", "quay.io/centos:latest"]
@@ -47,6 +48,27 @@ class TestWorkspaceMatrix(unittest.TestCase):
     def test_an_odd_image_count_still_uses_both_tracks(self) -> None:
         tracks = [e["track"] for e in workspace_matrix(IMAGES[:3], "rotate", 0)]
         self.assertEqual(tracks, ["compose", "swarm", "compose"])
+
+    def test_three_consecutive_runs_cover_every_engine_per_image(self) -> None:
+        seen: dict[str, set[str]] = {image: set() for image in IMAGES}
+        for run in (11, 12, 13):
+            for entry in workspace_matrix(IMAGES, "swarm", run):
+                seen[entry["image"]].add(entry["engine"])
+        for image, engines in seen.items():
+            with self.subTest(image=image):
+                self.assertEqual(engines, set(SCANNERS))
+
+    def test_the_same_run_draws_the_same_engines_again(self) -> None:
+        self.assertEqual(
+            workspace_matrix(IMAGES, "rotate", 8), workspace_matrix(IMAGES, "rotate", 8)
+        )
+
+    def test_an_entry_names_the_databases_its_engine_reads(self) -> None:
+        for entry in workspace_matrix(IMAGES, "rotate", 3):
+            with self.subTest(image=entry["image"]):
+                self.assertEqual(
+                    entry["databases"].split(), databases_for(entry["engine"])
+                )
 
     def test_the_icon_comes_from_the_symbol_glossary(self) -> None:
         for entry in workspace_matrix(IMAGES, "rotate", 3):

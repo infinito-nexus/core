@@ -1,0 +1,17 @@
+---
+- name: "📦 Install the agent"
+  package_install: # nocheck: package-install only an inventory with Wazuh watches its hosts, and the version has to follow its manager
+    id: wazuh-agent
+  register: wazuh_agent_package
+
+- name: "🛡️ Open the agent port of the manager for {{ inventory_hostname }}"
+  ansible.builtin.include_tasks: utils/manager.yml
+  vars:
+    wazuh_agent_manager_file: admit.yml
+
+- name: "🔍 Find out whether a preview has an agent to go on with"
+  ansible.builtin.include_tasks: utils/unit.yml
+
+- name: "🛰️ Join {{ inventory_hostname }} to its manager"
+  ansible.builtin.include_tasks: utils/join.yml
+  when: not ansible_check_mode or wazuh_agent_unit.stdout | trim | length > 0

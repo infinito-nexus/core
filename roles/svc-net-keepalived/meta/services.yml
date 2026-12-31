@@ -10,6 +10,14 @@ keepalived:
     swarm:
       enabled: false
   lifecycle: alpha
+  monitoring:
+    tier: 0
+    log: unit:keepalived.service
+    profile: full
+    login_probe: false
+    reasons:
+      tier: none of the staged attacks fits, because the role has no web address, no sign-in and no container
+      login_probe: the servers of a shared address know each other by address, there are no accounts
   min_storage: "10MB"
   cpus: "0.05"
   mem_reservation: "16m"

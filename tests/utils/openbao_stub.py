@@ -56,9 +56,22 @@ def make_ca(common_name: str) -> tuple[ec.EllipticCurvePrivateKey, x509.Certific
     return key, cert
 
 
+def _general_name(host: str) -> x509.GeneralName:
+    try:
+        return x509.IPAddress(ipaddress.ip_address(host))
+    except ValueError:
+        return x509.DNSName(host)
+
+
 def make_leaf(
     ca_key: ec.EllipticCurvePrivateKey, ca_cert: x509.Certificate, host: str
 ) -> tuple[ec.EllipticCurvePrivateKey, x509.Certificate]:
+    """
+    Args:
+        ca_key: key of the authority that signs the certificate.
+        ca_cert: certificate of that authority.
+        host: address or DNS name the certificate is valid for.
+    """
     key = ec.generate_private_key(ec.SECP256R1())
     now = dt.datetime.now(dt.UTC)
     cert = (
@@ -70,7 +83,7 @@ def make_leaf(
         .not_valid_before(now - dt.timedelta(minutes=5))
         .not_valid_after(now + dt.timedelta(days=1))
         .add_extension(
-            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(host))]),
+            x509.SubjectAlternativeName([_general_name(host)]),
             critical=False,
         )
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)

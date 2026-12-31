@@ -13,6 +13,7 @@ Only literal `https://<host>` tokens count as external assets:
   - hosts on the deployment's primary domain or outside clearnet are already local.
 """
 
+from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 from utils.networks.reachability import CLEARNET, network_of
@@ -53,7 +54,7 @@ def external_asset_origins(applications, application_id=None, primary_domain="")
     application_id: restrict to one application; None aggregates across all.
     primary_domain: the deployment's primary domain (its hosts are not external).
     """
-    if not isinstance(applications, dict):
+    if not isinstance(applications, Mapping):
         return []
     if application_id is not None:
         selected = {application_id: applications.get(application_id) or {}}

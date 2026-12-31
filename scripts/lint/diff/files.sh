@@ -30,7 +30,7 @@ lint_diff_write() {
 lint_diff_active() {
 	local list="${LINT_DIFF_FILES:-}" trigger
 	case "$1" in
-	ansible) trigger='^(\.ansible-lint|\.ansible-lint-ignore|ansible\.cfg|requirements/[^/]+\.ya?ml|scripts/lint/ansible\.sh|scripts/lint/ansible/.*)$' ;;
+	ansible) trigger='^(\.ansible-lint|\.ansible-lint-ignore|ansible\.cfg|requirements/[^/]+\.ya?ml|scripts/lint/ansible\.sh|scripts/lint/ansible/.*|utils/lint/ansible_lint\.py)$' ;;
 	javascript) trigger='^(eslint\.config\.js|package\.json|package-lock\.json|scripts/lint/javascript\.sh)$' ;;
 	markdown) trigger='(^|/)\.markdownlint[^/]*$|^scripts/lint/markdown\.sh$' ;;
 	mermaid) trigger='^scripts/lint/mermaid\.sh$' ;;

@@ -10,6 +10,7 @@ import unittest.mock as mock
 from urllib.parse import urlsplit
 
 from tests.unit.python.plugins.lookup import PROJECT_ROOT
+from utils.cache.applications import applications_at
 from utils.networks.reachability import network_of
 
 ONION = "abcdefghijklmnopqrstuvwxyz234567abcdefghijklmnopqrstuvw.onion"
@@ -120,8 +121,10 @@ class RolesWithServiceHarness:
                 return [f"http://{urlsplit(terms_[0]).hostname.split('.')[0]}.{ONION}"]
 
         class _StubApplications:
-            def run(self, terms_, variables=None, **kwargs):
-                return [applications]
+            def run(self, terms_, variables=None, paths=None, **kwargs):
+                if paths is None:
+                    return [applications]
+                return [applications_at(applications, paths)]
 
         stubs = {
             "applications": _StubApplications(),

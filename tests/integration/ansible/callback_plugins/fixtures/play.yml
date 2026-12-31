@@ -1,0 +1,21 @@
+---
+- name: Read role defaults in one worker after the other
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Read the first roles directory
+      ansible.builtin.debug:
+        msg: "first={{ lookup('inherited_defaults', first_roles) | bool }}"
+
+    - name: Read both roles directories
+      ansible.builtin.debug:
+        msg: "first={{ lookup('inherited_defaults', first_roles) | bool }} second={{ lookup('inherited_defaults', second_roles) }}"
+      changed_when: true
+      notify: read-second-roles
+
+  handlers:
+    - name: Read the second roles directory
+      listen: read-second-roles
+      ansible.builtin.debug:
+        msg: "second={{ lookup('inherited_defaults', second_roles) | bool }}"

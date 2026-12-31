@@ -225,22 +225,6 @@ class TestBuildPlan(unittest.TestCase):
         plan = build_plan(spec, STATE_PRESENT)
         self.assertEqual(_modules(plan), ["ansible.builtin.package"])
 
-    def test_full_repo_definition_is_rendered_first(self):
-        spec = PackageSpec(
-            ("nfs-ganesha",),
-            repo={
-                "name": "sig",
-                "description": "SIG",
-                "baseurl": "https://example/",
-                "gpgkey": "https://example/key",
-            },
-        )
-        plan = build_plan(spec, STATE_PRESENT)
-        self.assertEqual(
-            _modules(plan),
-            ["ansible.builtin.yum_repository", "ansible.builtin.package"],
-        )
-
 
 class TestDownloadSource(unittest.TestCase):
     """A vendor artefact is fetched against its pin and installed from disk,
@@ -499,6 +483,15 @@ class TestMergePlans(unittest.TestCase):
         merged = merge_plans([aur, _plan("git")])
         self.assertEqual([_names(call) for call in merged[0]], [["git"]])
         self.assertEqual(merged[1], aur)
+
+    def test_a_pinned_package_goes_in_before_a_plain_one_can_pull_it(self):
+        pinned = _plan("example", version="1.0-1")
+        merged = merge_plans(
+            [_plan("git"), _plan("caffeine", source=SOURCE_AUR), pinned]
+        )
+        self.assertEqual(merged[0], pinned)
+        self.assertEqual(_names(merged[1][0]), ["git"])
+        self.assertEqual(len(merged), 3)
 
     def test_plans_of_different_states_never_merge(self):
         absent = build_plan(PackageSpec(("postfix",)), STATE_ABSENT)

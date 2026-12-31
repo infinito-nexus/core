@@ -32,7 +32,9 @@ class LookupModule(LookupBase):
         templar = getattr(self, "_templar", None)
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=vars_)[0]
+        ).run(
+            [], variables=vars_, every_role="every role may be a client of the adapter"
+        )[0]
         services_by_role = {
             role_id: config.get("services")
             for role_id, config in applications.items()

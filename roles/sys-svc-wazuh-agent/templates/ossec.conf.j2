@@ -1,0 +1,30 @@
+<ossec_config>
+  <agent>
+    <manager>
+      <endpoint>{{ WAZUH_AGENT_ENDPOINT }}</endpoint>
+    </manager>
+    <ssl>
+      <verification_mode>full</verification_mode>
+    </ssl>
+    <enrollment>
+      <enabled>yes</enabled>
+      <agent_name>{{ inventory_hostname }}</agent_name>
+    </enrollment>
+  </agent>
+
+  <active-response>
+    <disabled>yes</disabled>
+  </active-response>
+
+  <agent-upgrade>
+    <enabled>no</enabled>
+  </agent-upgrade>
+
+  <syscheck>
+    <disabled>yes</disabled>
+  </syscheck>
+
+  <rootcheck>
+    <disabled>yes</disabled>
+  </rootcheck>
+</ossec_config>

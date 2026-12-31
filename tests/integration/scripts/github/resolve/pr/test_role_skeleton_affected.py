@@ -94,6 +94,17 @@ class TestRoleSkeletonAffected(unittest.TestCase):
             "affected=true\n", self._affected("tests/lint/ansible/roles/test_x.py")
         )
 
+    def test_a_lint_outside_the_ansible_folder_is_affected(self):
+        for lint in (
+            "tests/lint/repository/structure/test_folder_item_limit.py",
+            "tests/lint/filesystem/playwright/test_persona_specs.py",
+            "roles/test-e2e-playwright/tests/lint/python/test_z.py",
+        ):
+            with self.subTest(lint=lint):
+                self.output.unlink(missing_ok=True)
+                self.base = self._git("rev-parse", "HEAD").strip()
+                self.assertEqual("affected=true\n", self._affected(lint))
+
     def test_a_role_integration_test_is_affected(self):
         self.assertEqual(
             "affected=true\n", self._affected("tests/integration/roles/test_y.py")
@@ -104,6 +115,12 @@ class TestRoleSkeletonAffected(unittest.TestCase):
 
     def test_a_role_change_is_not(self):
         self.assertEqual("affected=false\n", self._affected(ROLE_TASKS))
+
+    def test_a_test_of_one_role_is_not(self):
+        self.assertEqual(
+            "affected=false\n",
+            self._affected("roles/web-app-nextcloud/tests/unit/python/test_x.py"),
+        )
 
     def test_a_change_elsewhere_is_not(self):
         self.assertEqual("affected=false\n", self._affected("README.md"))

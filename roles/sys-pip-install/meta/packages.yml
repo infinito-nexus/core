@@ -1,0 +1,7 @@
+---
+python-venv:
+  Archlinux: [] # nocheck: the python package brings ensurepip along
+  Debian:
+    - python3-venv
+  RedHat: [] # nocheck: the python3 package brings ensurepip along
+  batch: false

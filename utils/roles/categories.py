@@ -34,13 +34,16 @@ contexts where Ansible is not installed (see
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from utils.cache import PROJECT_ROOT
 from utils.cache.yaml import load_yaml
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
+
+_LONGEST_FIRST: list[tuple[Mapping[str, Any] | None, tuple[str, ...]]] = [(None, ())]
 
 FILE_META_CATEGORIES: str = "meta/categories.yml"
 ROLE_NAME_PATTERN: re.Pattern[str] = re.compile(r"^[a-z0-9-]+(?:_[a-z0-9-]+)?$")
@@ -99,6 +102,28 @@ def flatten_categories(tree, prefix=""):
                 if isinstance(sv, dict):
                     result.extend(flatten_categories({sk: sv}, current))
     return result
+
+
+def category_paths_longest_first(tree: Mapping[str, Any]) -> tuple[str, ...]:
+    """
+    Args:
+        tree: the mapping :func:`load_categories_tree` returned, read-only.
+
+    Returns:
+        The lower-cased category paths, longest first, computed once per tree
+        object: ``load_yaml`` hands out one object until the file changes.
+    """
+    held, paths = _LONGEST_FIRST[0]
+    if held is not tree:
+        paths = tuple(
+            sorted(
+                (path.lower() for path in flatten_categories(tree)),
+                key=len,
+                reverse=True,
+            )
+        )
+        _LONGEST_FIRST[0] = (tree, paths)
+    return paths
 
 
 def role_category(role_name: str, root: Path | None = None) -> str:

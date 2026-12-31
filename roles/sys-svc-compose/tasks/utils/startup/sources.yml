@@ -1,0 +1,11 @@
+---
+# Param: sources_node  - inventory host that holds the compose files and their sources
+- name: "🛑 Stop while a mounted config or secret of '{{ application_id }}' is empty"
+  ansible.builtin.script:
+    cmd: >-
+      {{ lookup('path_absolute', 'roles/sys-svc-compose/files/python/check_sources.py') }}
+      --role {{ application_id | quote }}
+      --chdir {{ lookup('container', application_id, 'directories.instance') | quote }}
+      {{ lookup('compose_file_args', application_id, include_ca=False) }}
+  changed_when: false
+  delegate_to: "{{ sources_node }}"

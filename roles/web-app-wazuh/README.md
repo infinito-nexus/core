@@ -7,16 +7,17 @@
 ## Overview
 
 This role deploys the single-node Wazuh stack (`wazuh.manager`, `wazuh.indexer`, `wazuh.dashboard`) with Docker Compose or Docker Swarm.
-A one-shot `wazuh-certs-generator` job runs the release's `wazuh-certs-tool.sh` and creates the internal TLS material before the manager and the indexer start.
+The role issues the internal TLS material itself, see [Certificates](#certificates).
 The indexer is the stack's own datastore and holds the OpenSearch security configuration, so the role needs no shared database.
 Each image resolves its own accounts on its first start from the passwords in its env file; the role then loads the authentication config with `securityadmin.sh` and writes its RBAC roles and role mappings through the indexer's security API.
 The images keep those first passwords afterwards. After a credentials reset the role applies the new indexer passwords of `admin`, `kibanaserver` and `wazuh-manager` with the image's `password-tool.sh`, and the dashboard and manager entrypoints write them into their keystores on every start.
 The Wazuh API passwords (`manager_api_password`, `wazuh_wui_password`) live in the manager's Wazuh API user database; the role checks both against the inventory on every deploy and, where login fails, writes the inventory password into that database and revokes the account's tokens.
 Credential values longer than 48 characters are rejected by the secret schema, because the role uses only the first 48 characters plus a fixed policy suffix.
-Agent enrollment is not part of this role: the agent ports are declared in [services.yml](./meta/services.yml) but not published.
+The agents of the hosts come from [sys-svc-wazuh-agent](../sys-svc-wazuh-agent/README.md), see [Agent port](#agent-port).
 The manager's detection content (`/var/wazuh-manager/data`, volume `wazuh5_manager_data`) is deliberately not backed up.
 The manager downloads it again from the indexer after a restore, which takes a few minutes.
-This matters once agents are enrolled.
+The vulnerability feed and its download position (`/var/wazuh-manager/queue/vd`, volume `wazuh5_manager_vd`) stay out of backups for the same reason: they take more than 10 GB, and the manager loads the feed again when both are missing.
+The feed a 4.x manager left behind (volume `wazuh_manager_vd`) is not backed up either.
 
 ## Features
 
@@ -26,6 +27,24 @@ This matters once agents are enrolled.
 - **Three-tier RBAC:** Administrator, Security Analyst, and Read-only Auditor, declared in [rbac.yml](./meta/rbac.yml) and mapped onto OpenSearch security roles.
 - **Wazuh API roles:** Security rules map the Administrator groups onto the Wazuh API `administrator` role and the Security Analyst and Read-only Auditor groups onto the API `readonly` role, so the dashboard's run_as requests carry the matching API permissions.
 - **Generated credentials:** Every service account password and the manager cluster key come from [secrets.yml](./meta/secrets.yml).
+
+## Certificates
+
+[certs-entrypoint.sh](./files/shell/certs-entrypoint.sh) runs in the `wazuh-certs-generator` image before the stack starts, on every deploy, in compose and in swarm. It uses only the image's `openssl` and downloads nothing.
+
+- The certificate authority and its key stay in `<instance dir>/certs` on the stack host. Only root reads the key.
+- A certificate is replaced when it is missing, when its names changed, when its key or the authority does not match, or when it ends within `certs_generator.renewal_days`. Its authority stays the same, so the agents keep their trust.
+- The authority is renewed under its old key before it could end earlier than a certificate it signs.
+- The deploy restarts the stack after a replacement, also a running swarm stack. It does so on the next run when a deploy stopped in between.
+- The timer `web-app-wazuh` checks every certificate once a day and raises the alarm of a failed service when one ends within `certs_generator.report.days`.
+
+The first deploy with this script replaces certificates of an older deploy, because no key of their authority was kept.
+
+## Agent port
+
+The manager answers agents and enrolments on one HTTPS port, `services.wazuh.ports.public.api`. [nftables.conf.j2](./templates/nftables.conf.j2) drops every packet to it that does not come from the stack host itself or from an address of a host of the inventory. The addresses are the ones the stack host resolves for each inventory host, plus their mesh addresses. A deploy of this role writes the list anew. So does a deploy that joins an agent of a host which is not on it yet, such as one with `--limit`, but not a deploy whose list of applications leaves Wazuh out. A host that leaves through another address needs the mesh.
+
+The rules come with [svc-net-firewall](../svc-net-firewall/README.md), which replaces the main ruleset of the host (`/etc/nftables.conf`, on RedHat `/etc/sysconfig/nftables.conf`) and keeps a copy beside it. The host loads the new file at its next boot. Move rules of your own out of that file into a file `/etc/nftables.d/<name>.conf` before you deploy, or the host starts without them.
 
 ## Auth flow
 
@@ -68,7 +87,7 @@ Each mode offers exactly one sign-in entry, so [services.yml](./meta/services.ym
 - With `sso` off, the dashboard keeps its default basic-auth form for the internal accounts and the platform administrator.
 - The `ldap` service only adds `backend_roles` (`ldap_authz_domain`) and never verifies a password, so the stack has no LDAP sign-in.
 
-Break-glass access while `sso` is on runs over HTTP basic auth against the indexer's `basic_internal_auth_domain` (order 0, `challenge: false`) with the internal `admin` account, for example `curl -k -u admin:<indexer_admin_password> https://<host>:<services.indexer.ports.local.http>/_plugins/_security/authinfo`; the indexer port is published on `DOCKER_BIND_HOST` only, so this path runs from the host, not from a browser.
+Break-glass access while `sso` is on runs over HTTP basic auth against the indexer's `basic_internal_auth_domain` (order 0, `challenge: false`) with the internal `admin` account, for example `curl --cacert <instance dir>/certs/root-ca.pem --connect-to ::<DOCKER_BIND_HOST>: -u admin https://<services.indexer.name>:<services.indexer.ports.local.http>/_plugins/_security/authinfo`, which checks the certificate and asks for the password. The password is the first 48 characters of `indexer_admin_password` with the suffix of [secrets.yml](./meta/secrets.yml) behind them, see `WAZUH_PASSWORD_POLICY_SUFFIX`. The indexer port is published on `DOCKER_BIND_HOST` only, so this path runs from the host, not from a browser.
 
 ## RBAC
 
@@ -84,6 +103,17 @@ Break-glass access while `sso` is on runs over HTTP basic auth against the index
 - Read-only Auditors stay read-only through their index and tenant permissions, not through the Security plugin's read-only mode: that mode makes every app outside its allowlist inaccessible, including `/app/wz-home`.
 - Every role lands on the Wazuh overview, `/app/wz-home`, after login. Wazuh 5.0 has no `/app/home`.
 
+## Removing the hidden feed of an earlier 5.0 deploy
+
+A host that ran Wazuh 5.0 before the volume `wazuh5_manager_vd` existed keeps its old vulnerability feed inside `wazuh5_manager_queue`, hidden below the new mount and still part of every backup.
+After the deploy that adds the volume, delete that copy once on the host that runs the manager:
+
+```bash
+docker run --rm --entrypoint find -v wazuh5_manager_queue:/queue wazuh/wazuh-manager:5.0.0 /queue/vd -mindepth 1 -delete
+```
+
+The running manager does not use this copy.
+
 ## Upgrading from Wazuh 4.x
 
 Wazuh 5 cannot be upgraded in place: the manager moved from `/var/ossec` to `/var/wazuh-manager` and `/etc/wazuh-manager`, reads a new configuration format and speaks a new agent protocol, and the 5.0 indexer does not read the 4.x indices.
@@ -91,7 +121,7 @@ The role therefore deploys 5.0 on new volumes (`wazuh5_*`) and leaves the 4.x vo
 On a host that runs the 4.x stack:
 
 1. To keep the 4.x alerts, take a snapshot of `wazuh-alerts-4.x-*` from the 4.x indexer before the upgrade, as the upstream [migration guide](https://github.com/wazuh/wazuh-docker/blob/v5.0.0/docs/ref/migration.md#historical-data) describes.
-2. Agents enrolled by hand against a 4.x manager keep their identity only through `wazuh-migrate-identity.py export`, which reads the stopped 4.x manager's volumes. Run it now, as the upstream guide describes; agents not carried over have to be enrolled again with a 5.0 enrollment token. This role enrolls no agents.
+2. Agents enrolled by hand against a 4.x manager keep their identity only through `wazuh-migrate-identity.py export`, which reads the stopped 4.x manager's volumes. Run it now, as the upstream guide describes; agents not carried over have to be enrolled again with a 5.0 enrollment token. Hosts of the inventory get theirs from [sys-svc-wazuh-agent](../sys-svc-wazuh-agent/README.md).
 3. The 5.0 certificate generator replaces the files in the instance's `certs` directory, which the 4.x stack mounts too. If you may have to roll back to 4.x, copy that directory (`<instance dir>/certs`) somewhere safe now and put it back before restarting the 4.x stack. In swarm mode, the deploy does both itself: it copies the directory to `<instance dir>/certs-<4.x version>` and takes the running 4.x stack down before it issues the 5.0 certificates; the 4.x volumes stay. A stack without the marker `<instance dir>/certs.complete` is refused instead: remove it first (`docker stack rm <stack>`).
 4. Deploy. The 5.0 stack starts empty, and every account is created again from the inventory's credentials.
 5. Import the exported identities with `wazuh-migrate-identity.py import` and restore the alert snapshot (see below).

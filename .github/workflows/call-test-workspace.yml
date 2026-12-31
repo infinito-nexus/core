@@ -47,6 +47,11 @@ jobs:
             --mode "${WORKSPACE_TRACK:-rotate}" --run "${RUN_NUMBER:-0}")"
           echo "matrix=${matrix}" | tee -a "$GITHUB_OUTPUT"
 
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-workspace.yml
+
   test-workspace:
     name: ${{ matrix.icon }} Workspace (${{ matrix.label }})
     runs-on: ubuntu-26.04
@@ -124,6 +129,32 @@ jobs:
           } >> "$GITHUB_ENV"
           rm -f .env
 
+      - name: 🔧 Set up Python
+        if: ${{ !env.ACT }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: 📦 Install the database downloader
+        if: ${{ !env.ACT }}
+        shell: bash
+        run: PYTHON=python bash scripts/install/python.sh
+
+      - name: 🔬 Pin the engine of this row to freshly downloaded databases
+        if: ${{ !env.ACT }}
+        shell: bash
+        env:
+          ENGINE: ${{ matrix.engine }}
+          DATABASES: ${{ matrix.databases }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          python -m cli.contributing.security.database \
+            --dir "${RUNNER_TEMP:?GitHub sets RUNNER_TEMP for every job}/vulnerability-db" --engines ${DATABASES}
+          echo "INFINITO_VULNERABILITY_ENGINE=${ENGINE}" >> "${GITHUB_ENV}"
+
       - name: "📁 Prepare the cache base for the root job container"
         shell: bash
         run: |
@@ -164,6 +195,7 @@ jobs:
             -e INFINITO_GHCR_MIRROR \
             -e INFINITO_GHCR_MIRROR_PREFIX \
             -e INFINITO_GHCR_MIRROR_REPOSITORY \
+            -e INFINITO_VULNERABILITY_ENGINE \
             -e INFINITO_VULNERABILITY_DB_HOST_PATH="${db_host_path}" \
             --network host \
             -v "${HOST_WORKDIR}:${HOST_WORKDIR}" \
@@ -197,3 +229,8 @@ jobs:
           name: rescue-diagnostics-workspace-${{ env.INFINITO_WORKSPACE_SLUG }}
           path: ${{ env.INFINITO_RESCUE_DIAGNOSTICS_BASE }}/
           if-no-files-found: ignore
+
+      - name: ⏱️ Warn when the job nears its time limit
+        if: always()
+        continue-on-error: true
+        run: python3 -m utils.github.time_limit call-test-workspace.yml

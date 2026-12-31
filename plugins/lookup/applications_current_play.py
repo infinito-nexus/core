@@ -62,6 +62,7 @@ class LookupModule(LookupBase):
             variables=vars_,
             roles_dir=roles_dir_arg,
             templar=getattr(self, "_templar", None),
+            every_role="the closure follows the services of every role",
         )
         service_registry = build_service_registry_from_applications(applications)
 

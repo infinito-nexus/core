@@ -7,6 +7,7 @@ stack_matomo_unsited: {}
 dedicated_postgres_majors: {}
 dedicated_postgres_nodes: {}
 
+STACK_FLUSH: "{{ lookup('config', application_id, 'services.stack.flush', false) | bool }}" # Whether svc-stack starts the compose project of application_id itself, before it realigns a dedicated postgres
 STACK_ENTRY_PENDING: >-
   {{
     (lookup('path_absolute', 'roles', entry_role, 'tasks/utils/stack.yml') is file)

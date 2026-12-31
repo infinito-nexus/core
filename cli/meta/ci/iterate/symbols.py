@@ -26,17 +26,19 @@ reason.
 
 from __future__ import annotations
 
-import ast
 import json
 import re
+from collections import defaultdict
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unicodedata import normalize
 
 import yaml
 
 from cli.meta.ci.iterate import surface
+from cli.meta.ci.iterate.imports import MODULE_UTILS, RELATIVE_IMPORT, imported
 from cli.meta.ci.iterate.names import (
     MODULE,
     NAME,
@@ -83,7 +85,7 @@ CORPUS_FILES = frozenset(
     }
 )
 CORPUS_SUFFIXES = (".yml", ".yaml", ".j2", ".py", ".sh", ".json", ".cfg", ".ini")
-MODULE_UTILS = "ansible.module_utils."
+TOKEN = re.compile(r"\w+")
 
 FULL_CONSUMERS = (surface.GLOBAL, surface.WORKFLOW, surface.UNKNOWN)
 MAKEFILE = "Makefile"
@@ -127,27 +129,6 @@ class Reach:
     tooling: set[str] = field(default_factory=set)
     targets: set[str] = field(default_factory=set)
     bound: dict[str, set[str]] = field(default_factory=dict)
-
-
-def _imported(tree: ast.AST, package: str) -> set[str]:
-    targets: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            targets.update(alias.name for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if node.level:
-                anchor = package.split(".")[: len(package.split(".")) - node.level + 1]
-                base = ".".join([*anchor, base] if base else anchor)
-            targets.add(base)
-            targets.update(f"{base}.{alias.name}" for alias in node.names)
-    return {
-        "utils." + target[len(MODULE_UTILS) :]
-        if target.startswith(MODULE_UTILS)
-        else target
-        for target in targets
-        if target
-    }
 
 
 def _word(names: Iterable[str]) -> re.Pattern[str]:
@@ -233,16 +214,59 @@ class Index:
             stem = Path(rel).stem
             package = name if stem in PACKAGE_FILES else name.rpartition(".")[0]
             try:
-                self._imports[rel] = _imported(ast.parse(self.text(rel)), package)
+                self._imports[rel] = imported(self.text(rel), package)
             except SyntaxError:
                 self._imports[rel] = None
         return self._imports[rel]
+
+    @cached_property
+    def _tokens(self) -> tuple[dict[str, list[int]], set[str]]:
+        """
+        Returns:
+            every run of word characters in the corpus, mapped to the
+            positions of the files that hold it, in Python files also as
+            Python normalises a name, and the files with a relative import.
+        """
+        postings: dict[str, list[int]] = defaultdict(list)
+        relative: set[str] = set()
+        for position, rel in enumerate(self.corpus):
+            text = self.text(rel)
+            tokens = set(TOKEN.findall(text))
+            if rel.endswith(".py"):
+                if RELATIVE_IMPORT.search(text):
+                    relative.add(rel)
+                if not text.isascii():
+                    tokens.update(TOKEN.findall(normalize("NFKC", text)))
+            for token in tokens:
+                postings[token].append(position)
+        return dict(postings), relative
+
+    def holding(self, names: Iterable[str]) -> list[str]:
+        """
+        Args:
+            names: what a pattern searches for, literally, with no word
+                character directly before or after it.
+
+        Returns:
+            The only files the pattern can match in, in corpus order: those
+            that hold every run of word characters of at least one name.
+        """
+        postings, _relative = self._tokens
+        positions: set[int] = set()
+        for name in names:
+            runs = set(TOKEN.findall(name))
+            if not runs:
+                return list(self.corpus)
+            rarest, *others = sorted((postings.get(run, []) for run in runs), key=len)
+            positions.update(set(rarest).intersection(*others))
+        return [self.corpus[position] for position in sorted(positions)]
 
     def importers(self, module: str) -> set[str]:
         """Return the Python files that import *module* or one of its submodules."""
         leaf = module.rpartition(".")[2]
         found: set[str] = set()
-        for rel in self.corpus:
+        spelled = self.holding((module, MODULE_UTILS.split(".")[1]))
+        for rel in {*spelled, *self._tokens[1]}:
             if not rel.endswith(".py") or leaf not in self.text(rel):
                 continue
             targets = self.imports(rel) or set()
@@ -257,7 +281,7 @@ class Index:
             return {}
         pattern = _word(wanted)
         hits: dict[str, set[str]] = {}
-        for rel in self.corpus:
+        for rel in self.holding(wanted):
             found = {match.group(0) for match in pattern.finditer(self.text(rel))}
             if found:
                 hits[rel] = found
@@ -285,11 +309,11 @@ class Index:
         quoted = [
             re.compile(rf"[\"']{re.escape(part)}[\"']") for part in (name, parent)
         ]
+        naming_both = set(self.holding([name])) & set(self.holding([parent]))
         return {
             other
-            for other in self.corpus
+            for other in naming_both
             if other != rel
-            and name in self.text(other)
             and all(pattern.search(self.text(other)) for pattern in quoted)
         }
 
@@ -306,7 +330,7 @@ class Index:
             return {}
         pattern = re.compile(rf"(?<![\w.-]){re.escape(folder)}{INTERPOLATED}")
         found: dict[str, str] = {}
-        for other in self.corpus:
+        for other in self.holding([folder]):
             if other == rel or f"{folder}/$" not in self.text(other):
                 continue
             for match in pattern.finditer(self.text(other)):
@@ -324,10 +348,11 @@ class Index:
         Args:
             role: the role name.
         """
-        pattern = _word({f"roles/{role}", *((role,) if "-" in role else ())})
+        names = {f"roles/{role}", *((role,) if "-" in role else ())}
+        pattern = _word(names)
         return {
             rel
-            for rel in self.corpus
+            for rel in self.holding(names)
             if below_tests(rel)[:1] == ["unit"]
             and is_test_file(rel)
             and pattern.search(self.text(rel))

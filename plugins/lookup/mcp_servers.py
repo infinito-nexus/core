@@ -426,7 +426,7 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=vars_)[0]
+        ).run([], variables=vars_, lazy=True)[0]
 
         consumer = (applications.get(consumer_id) or {}).get("mcp") or {}
 

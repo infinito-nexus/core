@@ -8,7 +8,12 @@ from ansible.plugins.loader import lookup_loader
 from ansible.plugins.lookup import LookupBase
 
 from utils.design.branding import asset_urls, resolve_branding
-from utils.design.cosmos import FLAVOR_FULL, cosmos_flavor, cosmos_provider
+from utils.design.cosmos import (
+    DESIGN_PROVIDER,
+    FLAVOR_FULL,
+    cosmos_flavor,
+    cosmos_provider,
+)
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
 )
@@ -36,13 +41,15 @@ class LookupModule(LookupBase):
                      flavor is full
     """
 
-    def _sub(self, name: str, terms: list, variables: dict[str, Any]) -> Any:
+    def _sub(
+        self, name: str, terms: list, variables: dict[str, Any], **kwargs: Any
+    ) -> Any:
         plugin = lookup_loader.get(
             name,
             loader=getattr(self, "_loader", None),
             templar=getattr(self, "_templar", None),
         )
-        return plugin.run(terms, variables=variables)[0]
+        return plugin.run(terms, variables=variables, **kwargs)[0]
 
     def run(self, terms, variables: dict[str, Any] | None = None, **kwargs):
         variables = variables or {}
@@ -53,7 +60,12 @@ class LookupModule(LookupBase):
         if not root:
             raise AnsibleError("design: 'playbook_dir' is unavailable")
 
-        applications = self._sub("applications", [], variables)
+        payload = self._sub("applications", [], variables, lazy=True)
+        applications = {
+            role: payload[role]
+            for role in (DESIGN_PROVIDER, application_id)
+            if role in payload
+        }
         registry = build_service_registry_from_roles_dir(Path(str(root)) / "roles")
         try:
             branding = resolve_branding(applications, application_id, Path(str(root)))

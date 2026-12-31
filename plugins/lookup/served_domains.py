@@ -51,15 +51,17 @@ class LookupModule(LookupBase):
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         templar = getattr(self, "_templar", None)
 
-        def _run(name: str, *args: Any) -> Any:
+        def _run(name: str, *args: Any, **options: Any) -> Any:
             return lookup_loader.get(name, loader=self._loader, templar=templar).run(
-                list(args), variables=variables
+                list(args), variables=variables, **options
             )[0]
 
         ids = [str(application_id) for application_id in application_ids]
-        applications = _run("applications")
-        if not declares_served(applications, ids):
+        if not declares_served(_run("applications", lazy=True), ids):
             return [{"entries": [], "problems": [], "parents": []}]
+        applications = _run(
+            "applications", every_role="a served name may read any application"
+        )
         domain_map, primary, node = sibling_scope(variables, _run, templar)
         domains = [d for value in domain_map.values() for d in iter_domains(value)]
         known = [*domains, *redirect_targets(variables)]

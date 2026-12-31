@@ -30,6 +30,7 @@
 /utils/cache/__init__.py
 /utils/cache/files.py
 /utils/cache/gitignore.py
+/utils/cache/parsed.py
 /utils/cache/yaml.py
 /utils/distros.py
 /utils/i18n/__init__.py

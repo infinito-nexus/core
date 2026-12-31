@@ -25,6 +25,15 @@
     - container-recreate
     - compose-service-up
 
+- name: "🛑 Stop while a config or secret has a missing or empty source file"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/sources.yml') }}"
+  vars:
+    sources_node: "{{ inventory_hostname }}"
+  listen:
+    - compose-up
+    - container-recreate
+    - compose-service-up
+
 - name: 📥 compose pull
   ansible.builtin.script:
     cmd: >-
@@ -133,6 +142,17 @@
   args:
     chdir: "{{ lookup('container', application_id, 'directories.instance') }}"
     executable: /bin/bash
+  ignore_errors: true
+  listen:
+    - compose-up
+    - container-recreate
+
+- name: "⏳ Fail with a diagnosis when compose up or a container of it fails"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/steady.yml') }}"
+  vars:
+    steady_node: "{{ inventory_hostname }}"
+    steady_up_failed: "{{ dc_up is failed }}"
+    steady_in_handler: true
   listen:
     - compose-up
     - container-recreate
@@ -188,5 +208,15 @@
   register: compose_service_up_result
   changed_when: "(compose_service_up_result.stdout ~ compose_service_up_result.stderr) is search('(Recreated|Created|Started)')"
   timeout: "{{ lookup('timeout', 600) | int }}"
+  ignore_errors: true
+  listen:
+    - compose-service-up
+
+- name: "⏳ Fail with a diagnosis when a queued service does not come up"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/startup/steady.yml') }}"
+  vars:
+    steady_node: "{{ inventory_hostname }}"
+    steady_up_failed: "{{ compose_service_up_result is failed }}"
+    steady_in_handler: true
   listen:
     - compose-service-up

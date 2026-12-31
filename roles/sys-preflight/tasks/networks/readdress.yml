@@ -1,5 +1,5 @@
 ---
-# include-gated: when: preflight_network_ownership.recreatable
+# include-gated: when: (preflight_network_ownership.recreatable or preflight_network_ownership.stacks) | length > 0
 - name: "🔍 List every container of the projects whose network is re-addressed"
   ansible.builtin.command:
     argv:
@@ -28,4 +28,12 @@
 - name: "♻️ Remove each of these own networks; the deploy recreates it"
   ansible.builtin.command:
     argv: "{{ ['container', 'network', 'rm'] + (preflight_network_ownership.recreatable | map(attribute='name') | list) }}"
+  when: preflight_network_ownership.recreatable | length > 0
   changed_when: true
+
+- name: "♻️ Remove each own stack with a drifted swarm network"
+  ansible.builtin.include_tasks: networks/remove_stack.yml
+  loop: "{{ preflight_network_ownership.stacks | map(attribute='stack') | unique }}"
+  loop_control:
+    loop_var: swarm_stack_name
+  when: inventory_hostname == STACK_HOST

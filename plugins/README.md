@@ -13,6 +13,7 @@ This document is the central reference for plugin types and plugin placement in 
 ```text
 plugins/
 ├── action/       # custom action plugins
+├── callback/     # custom callback plugins
 ├── connection/   # custom connection plugins
 ├── filter/       # custom Jinja2 filters
 └── lookup/       # custom lookup plugins
@@ -21,6 +22,7 @@ plugins/
 Configured plugin paths in this repository are defined in `ansible.cfg`:
 
 - `action_plugins = ./plugins/action`
+- `callback_plugins = ./plugins/callback`
 - `connection_plugins = ./plugins/connection`
 - `filter_plugins = ./plugins/filter`
 - `lookup_plugins = ./plugins/lookup`
@@ -82,6 +84,10 @@ Examples:
 ### `callback` 📣
 
 Use to hook into execution events and shape output/reporting.
+
+Examples:
+
+- loading in the parent of a play what each forked worker would load again ([warm_workers.py](callback/warm_workers.py)).
 
 ### `inventory` 🧭
 

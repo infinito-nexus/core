@@ -29,7 +29,7 @@ header_filter_by_lua_block {
 {% endif %}
     else
         ngx.ctx.is_html = false
-{% if _network == 'tor' and (lookup('config', application_id, 'services.tor.enabled', False) | bool) and (lookup('applications') | external_asset_origins(application_id, DOMAIN_PRIMARY)) %}
+{% if _network == 'tor' and (lookup('config', application_id, 'services.tor.enabled', False) | bool) and (lookup('applications', lazy=True) | external_asset_origins(application_id, DOMAIN_PRIMARY)) %}
         if lct:find("^text/css") then
             ngx.ctx.is_css = true
             ngx.header.content_length = nil

@@ -1,0 +1,28 @@
+---
+WAZUH_AGENT_ROLE: "sys-svc-wazuh-agent"
+WAZUH_AGENT_APPLICATION: "web-app-wazuh"
+WAZUH_AGENT_SETTINGS: "{{ lookup('config', WAZUH_AGENT_ROLE, 'services.svc-wazuh-agent') }}"
+WAZUH_AGENT_MANAGER_HOSTS: "{{ groups.get(WAZUH_AGENT_APPLICATION) or [] }}"
+WAZUH_AGENT_PACKAGED: "{{ ansible_facts.os_family != 'Archlinux' }}"
+
+WAZUH_AGENT_HOME: "/var/ossec"
+WAZUH_AGENT_CONFIG: "{{ WAZUH_AGENT_HOME }}/etc/ossec.conf"
+WAZUH_AGENT_CONFIG_ASIDE: "{{ WAZUH_AGENT_HOME }}/etc/infinito-ossec.conf"
+WAZUH_AGENT_OPTIONS: "{{ WAZUH_AGENT_HOME }}/etc/local_internal_options.conf"
+WAZUH_AGENT_KEYS: "{{ WAZUH_AGENT_HOME }}/etc/client.keys"
+WAZUH_AGENT_STAMP: "{{ WAZUH_AGENT_HOME }}/etc/infinito-enrolment.json"
+WAZUH_AGENT_STARTED: "{{ WAZUH_AGENT_HOME }}/etc/infinito-started"
+WAZUH_AGENT_WRITTEN: "{{ wazuh_agent_files.results | map(attribute='checksum') | join(' ') }}"
+WAZUH_AGENT_INCOMING: "{{ WAZUH_AGENT_HOME }}/var/incoming"
+WAZUH_AGENT_STATE_FILE: "{{ WAZUH_AGENT_HOME }}/var/run/wazuh-agentd.state"
+WAZUH_AGENT_ACCOUNT: "wazuh"
+WAZUH_AGENT_SOURCE_FILES: "{{ 'wazuh-agent' | wazuh_source_files(ansible_facts) }}"
+
+WAZUH_AGENT_MANAGER_HOST: >-
+  {{ STACK_HOST if IS_SWARM_MODE | bool
+     else (inventory_hostname if inventory_hostname in WAZUH_AGENT_MANAGER_HOSTS else WAZUH_AGENT_MANAGER_HOSTS | first) }}
+WAZUH_AGENT_PAUSED: "{{ wazuh_agents_pause.stdout | trim == 'stopped' }}"
+WAZUH_AGENT_MANAGER_NAME: >-
+  {{ lookup('mesh_address', inventory_hostname, peer=WAZUH_AGENT_MANAGER_HOST) or WAZUH_AGENT_MANAGER_HOST }}
+WAZUH_AGENT_MANAGER_PORT: "{{ hostvars[WAZUH_AGENT_MANAGER_HOST].get('applications') | wazuh_agent_port }}"
+WAZUH_AGENT_ENDPOINT: "{{ WAZUH_AGENT_MANAGER_NAME | wazuh_endpoint_host }}:{{ WAZUH_AGENT_MANAGER_PORT }}/wazuh-manager/"

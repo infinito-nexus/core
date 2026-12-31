@@ -18,16 +18,17 @@ service's image while it runs that tag.
 
 from __future__ import annotations
 
-import datetime as dt
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from utils.cache.yaml import load_yaml_any
+from utils.dates import iso_day
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 if TYPE_CHECKING:
+    import datetime as dt
     from pathlib import Path
 
 RULE = "cve"
@@ -67,18 +68,10 @@ class Suppression:
 
 
 def _until(value: Any, where: str) -> dt.date:
-    if isinstance(value, dt.datetime):
-        raise SuppressionError(f"{where}: until must be a date, not a timestamp")
-    if isinstance(value, dt.date):
-        return value
-    if isinstance(value, str):
-        try:
-            return dt.date.fromisoformat(value)
-        except ValueError as exc:
-            raise SuppressionError(
-                f"{where}: until {value!r} is no YYYY-MM-DD date"
-            ) from exc
-    raise SuppressionError(f"{where}: until is required and must be a YYYY-MM-DD date")
+    try:
+        return iso_day(value)
+    except ValueError as exc:
+        raise SuppressionError(f"{where}: until {exc}") from exc
 
 
 def parse_entries(entries: Any, where: str) -> list[Suppression]:

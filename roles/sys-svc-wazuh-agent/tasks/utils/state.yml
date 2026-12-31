@@ -1,0 +1,8 @@
+---
+- name: "🛑 Refuse a state of the agent of {{ inventory_hostname }} the role does not know"
+  ansible.builtin.assert:
+    that: WAZUH_AGENT_SETTINGS.state in ['present', 'absent']
+    fail_msg: >-
+      {{ inventory_hostname }} asks for the state '{{ WAZUH_AGENT_SETTINGS.state }}' of its Wazuh agent.
+      services.svc-wazuh-agent.state of {{ WAZUH_AGENT_ROLE }} takes present or absent.
+    quiet: true

@@ -5,6 +5,8 @@ from utils.preflight.networks import (
     attached_strangers,
     ownership_errors,
     recreatable_networks,
+    removable_stacks,
+    service_strangers,
 )
 
 DECLARED = {
@@ -292,6 +294,70 @@ class TestAttachedStrangers(unittest.TestCase):
                 ),
             ],
         )
+
+    def test_on_a_swarm_network_only_the_tasks_of_its_stack_pass(self):
+        members = [("wazuh_manager.1", "", "wazuh"), ("web_app.1", "", "web")]
+        errors = attached_strangers("wazuh", (), members, stack="wazuh")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("web_app.1", errors[0])
+
+
+class TestRemovableStacks(unittest.TestCase):
+    @staticmethod
+    def _overlay(name, subnet, namespace, scope):
+        network = _network(name, subnet, project=name, scope=scope)
+        network["Id"] = f"{name}-id"
+        if namespace:
+            network["Labels"]["com.docker.stack.namespace"] = namespace
+        return network
+
+    def test_a_drifted_swarm_network_goes_with_its_own_stack(self):
+        networks = [
+            self._overlay("wazuh-relay", "10.9.0.0/24", "wazuh", "swarm"),
+            self._overlay("wazuh", "192.168.81.0/24", "wazuh", "swarm"),
+            self._overlay("web", "10.8.0.0/24", "web", "swarm"),
+        ]
+        self.assertEqual(
+            removable_stacks(networks, UPGRADED),
+            [
+                {"stack": "wazuh", "name": "wazuh-relay", "id": "wazuh-relay-id"},
+                {"stack": "wazuh", "name": "wazuh", "id": "wazuh-id"},
+            ],
+        )
+
+    def test_every_other_network_stays(self):
+        for name, network in (
+            ("in place", self._overlay("wazuh", "192.168.82.0/24", "wazuh", "swarm")),
+            ("no stack", self._overlay("wazuh", "192.168.81.0/24", "", "swarm")),
+            ("other stack", self._overlay("wazuh", "192.168.81.0/24", "web", "swarm")),
+            ("undeclared", self._overlay("web", "192.168.81.0/24", "web", "swarm")),
+            (
+                "local",
+                self._overlay("wazuh", "192.168.81.0/24", "wazuh", "local"),
+            ),
+        ):
+            with self.subTest(name):
+                self.assertEqual(removable_stacks([network], UPGRADED), [])
+
+
+class TestServiceStrangers(unittest.TestCase):
+    def test_only_services_of_other_stacks_on_the_network_are_named(self):
+        services = [
+            ("wazuh_manager", "wazuh", ["wazuh-id"]),
+            ("web_app", "web", ["web-id"]),
+            ("by_id", "web", ["web-id", "wazuh-id"]),
+            ("by_name", "", ["wazuh"]),
+            ("proxy", "openresty", ["relay-id"]),
+        ]
+        removed = [
+            {"stack": "wazuh", "name": "wazuh", "id": "wazuh-id"},
+            {"stack": "wazuh", "name": "wazuh-relay", "id": "relay-id"},
+        ]
+        errors = service_strangers(removed, services)
+        self.assertEqual(len(errors), 3)
+        self.assertIn("network 'wazuh-relay'", errors[2])
+        self.assertIn("service 'by_id' of stack 'web'", errors[0])
+        self.assertIn("service 'by_name' of no compose project or stack", errors[1])
 
 
 if __name__ == "__main__":

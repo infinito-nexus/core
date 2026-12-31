@@ -25,7 +25,7 @@ from utils.cache import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
 from utils.roles.categories import (
     categories_file,
-    flatten_categories,
+    category_paths_longest_first,
     load_categories_tree,
 )
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
@@ -66,13 +66,11 @@ def entity_name(role_name):
     if declared:
         return declared
 
-    categories_tree = load_categories_tree(str(categories_file()))
-    all_category_paths = flatten_categories(categories_tree)
-
     role_name_lc = role_name.lower()
-    all_category_paths = [cat.lower() for cat in all_category_paths]
     empty_match = False
-    for cat in sorted(all_category_paths, key=len, reverse=True):
+    for cat in category_paths_longest_first(
+        load_categories_tree(str(categories_file()))
+    ):
         if role_name_lc.startswith(cat + "-"):
             return role_name[len(cat) + 1 :]
         if role_name_lc == cat:

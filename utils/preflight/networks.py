@@ -3,6 +3,8 @@ from __future__ import annotations
 import ipaddress
 from typing import TYPE_CHECKING, Any
 
+from utils.preflight.ownership import STACK_LABEL
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
@@ -63,7 +65,7 @@ def recreatable_networks(
         former project, or holds no declared subnet and is labelled with no
         other compose project. A swarm-scoped network is left out: its
         attachments are services of a stack, which a container removal does
-        not take off it.
+        not take off it; :func:`removable_stacks` lists those.
     """
     owners = _owners(declared)
     recreatable: dict[str, list[str]] = {}
@@ -82,42 +84,112 @@ def recreatable_networks(
     return recreatable
 
 
-def attached_strangers(
-    name: str, owners: Iterable[str], members: Iterable[tuple[str, str, str]]
-) -> list[str]:
-    """Every container on a recreatable network the pre-flight must not remove.
+def removable_stacks(
+    networks: Iterable[Mapping[str, Any]],
+    declared: Mapping[str, Iterable[tuple[str, str]]],
+) -> list[dict[str, str]]:
+    """The own stacks the pre-flight removes so the deploy recreates them.
 
     Args:
-        name: the network, a key of :func:`recreatable_networks`.
-        owners: the compose projects that own it, its value there.
+        networks: ``docker network inspect`` objects of every network on the host.
+        declared: entity name -> every (role id, declared subnet), as
+            :func:`ownership_errors` takes it.
+
+    Returns:
+        ``stack``, ``name`` and ``id`` of every network that goes with such
+        a stack: one whose network of ``Scope`` ``swarm`` is named after its
+        entity, carries that name as stack namespace and holds no declared
+        subnet.
+    """
+    owners = _owners(declared)
+    held = [
+        ((network.get("Labels") or {}).get(STACK_LABEL), network)
+        for network in networks
+        if network.get("Scope") == SWARM_SCOPE
+    ]
+    stacks = {
+        stack
+        for stack, network in held
+        if stack in owners
+        and stack == network["Name"]
+        and _drifted(_subnets(network), owners[stack])
+    }
+    return [
+        {"stack": stack, "name": network["Name"], "id": network["Id"]}
+        for stack, network in held
+        if stack in stacks
+    ]
+
+
+def _stranger(name: str, kind: str, member: str, project: str, namespace: str) -> str:
+    held = " and ".join(
+        label
+        for label in (
+            f"compose project '{project}'" if project else "",
+            f"stack '{namespace}'" if namespace else "",
+        )
+        if label
+    )
+    return (
+        f"network '{name}' has to be recreated, but {kind} "
+        f"'{member}' of {held or 'no compose project or stack'} is attached "
+        f"to it, so the pre-flight does not recreate the network"
+    )
+
+
+def attached_strangers(
+    name: str,
+    owners: Iterable[str],
+    members: Iterable[tuple[str, str, str]],
+    stack: str = "",
+) -> list[str]:
+    """Every container on a network the pre-flight must not remove.
+
+    Args:
+        name: the network, a key of :func:`recreatable_networks` or of
+            :func:`removable_stacks`.
+        owners: the compose projects that own a local network.
         members: ``(name, compose project, stack namespace)`` of every
             container attached to it, as
             :func:`utils.preflight.ownership.parse_labelled` returns them.
+        stack: the stack removed with a swarm network, empty for a local one.
 
     Returns:
         One message per container whose compose project is none of
-        ``owners``: a container of another project, one without labels, or a
-        swarm task, which its service would restart on the old network.
+        ``owners`` and that is no task of ``stack``: a container of another
+        project or stack, one without labels, or a swarm task on a local
+        network, which its service would restart on the old network.
     """
     owned = set(owners)
-    errors: list[str] = []
-    for container, project, namespace in members:
-        if project in owned:
-            continue
-        held = " and ".join(
-            label
-            for label in (
-                f"compose project '{project}'" if project else "",
-                f"stack '{namespace}'" if namespace else "",
-            )
-            if label
-        )
-        errors.append(
-            f"network '{name}' has to be recreated, but container "
-            f"'{container}' of {held or 'no compose project or stack'} is attached "
-            f"to it, so the pre-flight does not recreate the network"
-        )
-    return errors
+    return [
+        _stranger(name, "container", container, project, namespace)
+        for container, project, namespace in members
+        if project not in owned and not (stack and namespace == stack)
+    ]
+
+
+def service_strangers(
+    removed: Iterable[Mapping[str, str]],
+    services: Iterable[tuple[str, str, Iterable[str]]],
+) -> list[str]:
+    """Every swarm service that keeps the network of a removed stack in use.
+
+    Args:
+        removed: the networks that go, as :func:`removable_stacks` returns them.
+        services: ``(name, stack namespace, networks)`` of every service of
+            the swarm; a network is named by its id or its name.
+
+    Returns:
+        One message per service of another stack, or of none, on one of the
+        networks.
+    """
+    return [
+        _stranger(network["name"], "service", service, "", namespace)
+        for service, namespace, networks in services
+        for network in removed
+        if namespace != network["stack"]
+        and {network["name"], network["id"]} & set(networks)
+    ]
 
 
 def ownership_errors(
@@ -140,8 +212,8 @@ def ownership_errors(
         A network named after its entity without any compose project label,
         or labelled with a declaring role id as older deploys did, passes on
         its subnet alone; a label naming another project fails. A drifted
-        swarm-scoped network names the stack to remove, since the pre-flight
-        recreates only :func:`recreatable_networks`.
+        swarm-scoped network names the stack to remove, for a deploy that
+        does not run every role of :func:`removable_stacks` on it.
     """
     owners = _owners(declared)
     errors: list[str] = []

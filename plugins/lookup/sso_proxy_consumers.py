@@ -36,7 +36,9 @@ class LookupModule(LookupBase):
 
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=variables)[0]
+        ).run(
+            [], variables=variables, every_role="every role may stand behind the proxy"
+        )[0]
 
         consumers: list[str] = [
             app_id

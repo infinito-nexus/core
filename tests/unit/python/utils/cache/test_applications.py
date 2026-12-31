@@ -990,6 +990,26 @@ class TestLazyApplications(unittest.TestCase):
         )
         self.assertEqual({app for app, _ in templar.rendered}, {"web-app-a"})
 
+    def test_get_renders_one_application_and_answers_unknown_ids(self):
+        lazy = self._lazy(self._templar())
+        with self._spy() as spy:
+            self.assertIsNone(lazy.get("web-app-unknown"))
+            self.assertEqual(lazy.get("web-app-unknown", "none"), "none")
+            self.assertEqual(spy.call_count, 0)
+            services = lazy.get("web-app-a")["services"]
+        self.assertEqual(services, _CROSS_APP_SERVICES["web-app-a"])
+        self.assertEqual(spy.call_count, 1)
+
+    def test_get_does_not_hide_a_key_error_of_the_render(self):
+        lazy = self._lazy(self._templar())
+        with (
+            mock.patch.object(
+                cache_apps, "_render_with_templar", side_effect=KeyError("host")
+            ),
+            self.assertRaises(KeyError),
+        ):
+            lazy.get("web-app-a", {})
+
     def test_a_cross_application_read_renders_only_the_reading_application(self):
         templar = self._templar()
         with self._spy() as spy:
@@ -1076,6 +1096,28 @@ class TestLazyApplications(unittest.TestCase):
         self.assertNotIn(
             "{{ ref web-app-a services.api.host }}",
             [text for _, text in templar.rendered],
+        )
+
+    def test_applications_at_renders_only_the_named_parts_of_a_lazy_payload(self):
+        templar = self._templar()
+        parts = cache_apps.applications_at(
+            self._lazy(templar), (("services", "api", "owner"),)
+        )
+        self.assertEqual(
+            parts,
+            {
+                "web-app-a": {"services": {"api": {"owner": "web-app-a"}}},
+                "web-app-b": {"services": {}},
+            },
+        )
+        self.assertEqual(
+            {text for _, text in templar.rendered}, {"{{ application_id }}"}
+        )
+
+    def test_applications_at_hands_a_rendered_mapping_back(self):
+        applications = {"web-app-a": {"services": {}, "domains": {}}}
+        self.assertIs(
+            applications, cache_apps.applications_at(applications, (("services",),))
         )
 
 

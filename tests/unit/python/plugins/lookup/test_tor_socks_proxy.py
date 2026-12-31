@@ -28,7 +28,7 @@ class TestResolveProxyUrl(unittest.TestCase):
 
 
 class _StubApplications:
-    def run(self, terms, variables=None, roles_dir=None):
+    def run(self, terms, variables=None, roles_dir=None, lazy=False):
         return [APPS]
 
 

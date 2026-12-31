@@ -1,0 +1,46 @@
+---
+- name: "📣 Say why {{ inventory_hostname }} gets a new key"
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }} is enrolled at {{ WAZUH_AGENT_MANAGER_HOST }}: {{ wazuh_agent_enrol_reason }}."
+
+- name: "🧹 Drop the key the manager held for the host"
+  ansible.builtin.include_tasks: utils/manager.yml
+  vars:
+    wazuh_agent_manager_file: ask.yml
+    wazuh_agents_action: remove
+
+- name: "🗄️ Set the settings aside, the enrolment writes into them"
+  ansible.builtin.copy:
+    src: "{{ WAZUH_AGENT_CONFIG }}"
+    dest: "{{ WAZUH_AGENT_CONFIG_ASIDE }}"
+    remote_src: true
+    group: "{{ WAZUH_AGENT_ACCOUNT }}"
+    mode: "0640"
+
+- name: "🔑 Enrol {{ inventory_hostname }}"
+  block:
+    - name: "🔑 Spend the token on a key only {{ inventory_hostname }} knows"
+      ansible.builtin.command:
+        argv: ["{{ WAZUH_AGENT_HOME }}/bin/wazuh-agent-auth", --token-file, "-", --force-enroll]
+        stdin: "{{ wazuh_agents_token.stdout }}"
+      register: wazuh_agent_auth
+      changed_when: true
+      retries: "{{ WAZUH_AGENT_SETTINGS.wait.retries }}"
+      delay: "{{ WAZUH_AGENT_SETTINGS.wait.delay }}"
+      until: wazuh_agent_auth.rc == 0
+      no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  rescue:
+    - name: "❌ Say why {{ inventory_hostname }} cannot enrol" # nocheck: rescue-masked-answer the enrolment runs under no_log when credentials are masked, so its last answer is lost unless this re-raise names it
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }} has no active Wazuh agent, its enrolment at {{ WAZUH_AGENT_ENDPOINT }} ended with {{ wazuh_agent_auth.rc }}: {{ wazuh_agent_auth.stderr }}"
+
+- name: "🔧 Put the settings back"
+  ansible.builtin.command:
+    argv: [mv, "{{ WAZUH_AGENT_CONFIG_ASIDE }}", "{{ WAZUH_AGENT_CONFIG }}"]
+  changed_when: true
+
+- name: "📝 Record how {{ inventory_hostname }} was enrolled"
+  ansible.builtin.copy:
+    content: "{{ wazuh_agent_wanted | to_json(sort_keys=True) }}\n"
+    dest: "{{ WAZUH_AGENT_STAMP }}"
+    mode: "0600"

@@ -114,7 +114,7 @@ def query_argv(call: ModuleCall, pkg_mgr: str) -> list[str] | None:
     if (
         call.module != GENERIC_PACKAGE
         or call.become_user is not None
-        or set(call.args) != {"name", "state"}
+        or set(call.args) - {"update_cache"} != {"name", "state"}
         or call.args["state"] not in STATES
         or pkg_mgr not in QUERIES
         or not isinstance(names, list)
@@ -289,3 +289,27 @@ def minimum_reached(result: dict[str, Any]) -> bool:
         True only when dpkg ran and exited 0.
     """
     return not result.get("skipped") and result.get("rc") == 0
+
+
+def deb_reached(
+    call: ModuleCall, query: Callable[[list[str]], dict[str, Any]]
+) -> str | None:
+    """
+    Args:
+        call: one module call of a package plan.
+        query: runs an argv on the host and returns its
+            ``ansible.builtin.command`` result.
+
+    Returns:
+        what makes *call* needless, or None unless the host holds the package
+        of the deb *call* installs at its version or above.
+    """
+    argv = deb_pin_argv(call)
+    pin = deb_pin(query(argv)) if argv else None
+    if pin is None:
+        return None
+    package, pinned = pin
+    installed = installed_version(query(installed_version_argv(package)))
+    if installed is None or not minimum_reached(query(minimum_argv(installed, pinned))):
+        return None
+    return f"{package} {installed} already installed, at or above the pinned {pinned}"

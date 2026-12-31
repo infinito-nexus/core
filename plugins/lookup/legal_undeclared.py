@@ -33,7 +33,11 @@ class LookupModule(LookupBase):
         variables = variables or getattr(self._templar, "available_variables", {}) or {}
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=self._templar
-        ).run([], variables=variables)[0]
+        ).run(
+            [],
+            variables=variables,
+            every_role="the check covers what every role declares",
+        )[0]
         instance = kwargs["instance"] if isinstance(kwargs["instance"], dict) else {}
         roles = declarations(
             applications, list(variables["group_names"]), named_by_hand(instance)

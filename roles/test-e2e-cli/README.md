@@ -22,6 +22,7 @@ A tested role declares its CLI-test settings under `cli:` in its own `meta/tests
 | `container_service_key` | Service key whose container the test runs against |
 | `once` | `true` runs the test in the first pass only, so the update pass of `full_cycle` does not run it a second time |
 | `skip` | Outer deploy modes (`DEPLOYMENT_MODE`) the test does not run in, for a test whose result does not depend on the mode it rides on; the role itself still deploys and runs its other tests there |
+| `late` | `true` runs the test in the last step of the deploy, for a test that needs what the steps after the other CLI tests bring. The pause state is applied by then, so a paused application is left out |
 
 ```yaml
 cli:

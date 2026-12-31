@@ -34,15 +34,14 @@ class LookupModule(LookupBase):
             runtime = templar.template(runtime)
         applications = lookup_loader.get(
             "applications", loader=self._loader, templar=templar
-        ).run([], variables=vars_)[0]
-        services_by_role = {
-            role_id: config.get("services")
-            for role_id, config in applications.items()
-            if isinstance(config, dict)
-        }
+        ).run([], variables=vars_, lazy=True)[0]
+        services = None
+        if E2E_CLI_ROLE in applications:
+            config = applications[E2E_CLI_ROLE]
+            services = config.get("services") if isinstance(config, dict) else None
         return [
             {
                 "role": E2E_CLI_ROLE,
-                "runs": e2e_cli_runs(services_by_role, runtime),
+                "runs": e2e_cli_runs({E2E_CLI_ROLE: services}, runtime),
             }
         ]

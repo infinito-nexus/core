@@ -21,8 +21,8 @@ As an operator who presents Infinito.Nexus to a prospective customer, I want one
 - [ ] The role creates one Incus bridge with IPv4 NAT on the subnet the role's network allocation assigns, and one storage pool.
 - [ ] On a host running Docker, a server reaches the internet through the bridge before its first boot and after every restart of Docker, because the role inserts `DOCKER-USER` accept rules for the bridge in both directions.
 - [ ] For every entry of `services.showroom.projects` the role creates one Incus project and one instance named after the entry, with the entry's CPU, memory and disk limits and a fixed IPv4 address on the bridge.
-- [ ] A project with flavor `vm` on a host without `/dev/kvm` fails the deploy with a message that names the project and the `container` flavor as the way out.
-- [ ] A project list whose memory sum exceeds `services.showroom.budget.memory` fails the deploy before any instance is created, naming every project and its memory.
+- [x] A project with flavor `vm` on a host without `/dev/kvm` fails the deploy with a message that names the project and the `container` flavor as the way out.
+- [x] A project list whose memory sum exceeds `services.showroom.budget.memory` fails the deploy before any instance is created, naming every project and its memory.
 - [ ] The instance accepts SSH logins for the keys of its project entry, so `ssh -J <host> root@<address>` reaches it.
 - [ ] The host's reverse proxy serves every domain of a project with a certificate of the host and proxies each request, Host header and WebSocket upgrade included, to port 443 of that project's server.
 - [ ] `ssh -J incus-bastion@<host> root@<address>` reaches a server, while `incus-bastion` gets no shell, no TTY, no remote forward and no forward to any other address or port.
@@ -30,5 +30,5 @@ As an operator who presents Infinito.Nexus to a prospective customer, I want one
 - [ ] After the deploy the group `incus-admin` has no members.
 - [ ] A host inventory without a key for `incus-bastion` or `incus-operator`, or without a password for `incus-operator`, fails the deploy with a message naming the user.
 - [ ] A second deploy with an unchanged project list reports no change.
-- [ ] Unit tests cover the budget check, the KVM check, the rendered proxy configuration, the instance limits, the bastion `Match` block and the operator's sudo rule; each fails without the code it covers.
-- [ ] The role README documents the project entry, the ProxyJump inventory lines for a project's server and the routing.
+- [x] Unit tests cover the budget check, the KVM check, the rendered proxy configuration, the instance limits, the bastion `Match` block and the operator's sudo rule; each fails without the code it covers.
+- [x] The role README documents the project entry, the ProxyJump inventory lines for a project's server and the routing.

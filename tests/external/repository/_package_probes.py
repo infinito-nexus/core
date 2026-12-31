@@ -326,16 +326,12 @@ def _probe_copr(repo: dict, distro: str, name: str) -> tuple[bool | None, str]:
 def _centos_repo_baseurl(repo: dict | None) -> str | None:
     if not isinstance(repo, dict):
         return None
-    baseurl = repo.get("baseurl") or BOOTSTRAP_BASEURL.get(
-        str(repo.get("bootstrap_package"))
-    )
+    baseurl = BOOTSTRAP_BASEURL.get(str(repo.get("bootstrap_package")))
     if not baseurl:
         return None
-    return (
-        str(baseurl)
-        .replace("$releasever", CENTOS_STREAM.split("-", maxsplit=1)[0])
-        .replace("$basearch", "x86_64")
-    )
+    return baseurl.replace(
+        "$releasever", CENTOS_STREAM.split("-", maxsplit=1)[0]
+    ).replace("$basearch", "x86_64")
 
 
 def _centos_listings(name: str, repo: dict | None) -> list[str] | None:
@@ -352,16 +348,12 @@ def _centos_listings(name: str, repo: dict | None) -> list[str] | None:
 
 
 def _probe_centos(name: str, repo: dict | None) -> tuple[bool | None, str]:
-    if (
-        isinstance(repo, dict)
-        and not repo.get("baseurl")
-        and repo.get("bootstrap_package") == EPEL_BOOTSTRAP
-    ):
+    if isinstance(repo, dict) and repo.get("bootstrap_package") == EPEL_BOOTSTRAP:
         return _probe_mdapi(EPEL_BRANCH, name)
 
     listings = _centos_listings(name, repo)
     if listings is None:
-        return None, "the inline repository definition declares no baseurl"
+        return None, "BOOTSTRAP_BASEURL names no index for the declared repository"
 
     pattern = re.compile(rf'href="{re.escape(name)}-[0-9][^"]*\.rpm"')
     unreachable: list[str] = []
@@ -377,10 +369,18 @@ def _probe_centos(name: str, repo: dict | None) -> tuple[bool | None, str]:
     return False, " and ".join(listings)
 
 
-def _externally_managed(repo: dict | None) -> str | None:
-    if isinstance(repo, dict) and repo.get("managed_externally"):
-        return str(repo["managed_externally"])
-    return None
+def _third_party(repo: dict | None) -> str | None:
+    """Name the repository when the distribution's own index cannot hold it.
+
+    Args:
+        repo: the declaration's repository.
+
+    Returns:
+        Why the role manages it, or the address of the vendor's own source.
+    """
+    if not isinstance(repo, dict):
+        return None
+    return repo.get("managed_externally") or repo.get("baseurl")
 
 
 def _probe_download(url: str) -> tuple[bool | None, str]:
@@ -411,9 +411,9 @@ def _probe_download(url: str) -> tuple[bool | None, str]:
 
 
 def _probe(probe: Probe) -> Outcome:
-    external = _externally_managed(probe.repo)
-    if external:
-        return Outcome(probe, None, f"third-party repository: {external}", True)
+    third_party = _third_party(probe.repo)
+    if third_party:
+        return Outcome(probe, None, f"third-party repository: {third_party}", True)
     try:
         if probe.source == SOURCE_DOWNLOAD:
             available, detail = _probe_download(probe.url)

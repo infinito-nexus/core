@@ -23,9 +23,19 @@ WAZUH_CERTS_GENERATOR_MOUNTS:
   - "type=bind,source={{ WAZUH_CERTS_CONFIG_HOST }},target={{ lookup('volume', application_id, 'certs_generator_config').target }},readonly"
   - "type=bind,source={{ WAZUH_CERTS_ENTRYPOINT_HOST }},target={{ WAZUH_CERTS_ENTRYPOINT_TARGET }},readonly"
   - "type=bind,source={{ WAZUH_CERTS_DIR_HOST }},target={{ lookup('volume', application_id, 'wazuh_certs_dir').target }}"
-WAZUH_CERTS_TOOL_VERSION: "{{ lookup('config', application_id, 'services.manager.version') }}"
-WAZUH_CERTS_TOOL_URL: >-
-  https://packages.wazuh.com/production/{{ WAZUH_CERTS_TOOL_VERSION | regex_replace('^(\d+)\..*$', '\1') }}.x/installation-assistant/wazuh-certs-tool-{{ WAZUH_CERTS_TOOL_VERSION }}.sh
+WAZUH_CERTS_ENTRYPOINT_ARGS:
+  - "{{ lookup('volume', application_id, 'certs_generator_config').target }}"
+  - "{{ lookup('volume', application_id, 'wazuh_certs_dir').target | regex_replace('/$', '') }}"
+  - "{{ lookup('config', application_id, 'services.certs_generator.valid_days') }}"
+  - "{{ lookup('config', application_id, 'services.certs_generator.renewal_days') }}"
+  - "{{ lookup('config', application_id, 'services.certs_generator.authority_days') }}"
+WAZUH_LISTENER_NAMES:
+  - "{{ WAZUH_MANAGER_CONTAINER }}"
+  - localhost
+  - 127.0.0.1
+  - "::1"
+WAZUH_AGENT_LISTENER_NAMES: "{{ WAZUH_LISTENER_NAMES + [STACK_HOST] + (hostvars[STACK_HOST].get('applications') | wazuh_mesh_addresses(STACK_HOST)) }}"
+WAZUH_AGENT_PORT: "{{ lookup('config', application_id, 'services.wazuh.ports.public.api') }}"
 
 WAZUH_INSTANCE_DIR: "{{ lookup('container', application_id, 'directories.instance') }}"
 WAZUH_MANAGER_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'manager.env'] | path_join }}"
@@ -34,13 +44,14 @@ WAZUH_INDEXER_ENV_FILE: "{{ [lookup('container', application_id, 'directories.en
 WAZUH_CERTS_GENERATOR_ENV_FILE: "{{ [lookup('container', application_id, 'directories.env'), 'certs_generator.env'] | path_join }}"
 WAZUH_SERVICE_GID: "{{ lookup('users', 'wazuh-indexer').gid }}"
 WAZUH_CERTS_DIR_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs' ] | path_join }}"
-WAZUH_CERTS_CONFIG_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs.yml' ] | path_join }}"
+WAZUH_CERTS_CONFIG_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs.list' ] | path_join }}"
 WAZUH_CERTS_ENTRYPOINT_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs-entrypoint.sh' ] | path_join }}"
 WAZUH_CERTS_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'certs_generator_entrypoint').target }}"
 WAZUH_INDEXER_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'indexer_entrypoint').target }}"
 WAZUH_DASHBOARD_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'dashboard_entrypoint').target }}"
 WAZUH_MANAGER_ENTRYPOINT_TARGET: "{{ lookup('volume', application_id, 'manager_entrypoint').target }}"
 WAZUH_CERTS_MARKER_HOST: "{{ [ WAZUH_INSTANCE_DIR, 'certs.complete' ] | path_join }}"
+WAZUH_CERTS_VERSION: "{{ lookup('config', application_id, 'services.manager.version') }}"
 WAZUH_CERTS_REQUIRED_FILES:
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'root-ca.pem' ] | path_join }}"
   - "{{ [ WAZUH_CERTS_DIR_HOST, 'admin.pem' ] | path_join }}"
@@ -59,6 +70,7 @@ WAZUH_INDEXER_SECURITYADMIN: "/securityadmin.sh"
 WAZUH_INDEXER_PASSWORD_TOOL_PATH: "/password-tool.sh"
 WAZUH_INDEXER_SECURITY_CONFIG: "{{ lookup('volume', application_id, 'indexer_security_config_yml').target }}"
 WAZUH_MANAGER_API_CA: "{{ lookup('volume', application_id, 'manager_root_ca_pem').target }}"
+WAZUH_MANAGER_API_PORT: "{{ lookup('config', application_id, 'services.manager.ports.internal.api') }}"
 WAZUH_MANAGER_PYTHON: "/var/wazuh-manager/framework/python/bin/python3" # nocheck: container-var-name-lookup  in-container path, not a container name
 
 # nocheck: users-from-meta sys-sysctl drop-in name 99-wazuh-indexer.conf, no system or container user
@@ -66,13 +78,16 @@ WAZUH_SYSCTL_OWNER: "wazuh-indexer"
 WAZUH_SYSCTL_PARAMETERS:
   vm.max_map_count: "262144"
 
-WAZUH_INDEXER_INTERNAL_API_URL: "https://127.0.0.1:{{ WAZUH_INDEXER_INTERNAL_PORT }}"
-WAZUH_INDEXER_SECURITY_API_URL: "{{ WAZUH_INDEXER_INTERNAL_API_URL }}/_plugins/_security/api"
+WAZUH_INDEXER_ROOT_CA: "{{ lookup('volume', application_id, 'root_ca_pem').targets.indexer }}"
+WAZUH_INDEXER_VERIFY: >-
+  --cacert {{ WAZUH_INDEXER_ROOT_CA | quote }}
+  --resolve {{ (WAZUH_INDEXER_CONTAINER ~ ':' ~ WAZUH_INDEXER_INTERNAL_PORT ~ ':127.0.0.1') | quote }}
+WAZUH_INDEXER_SECURITY_API_URL: "{{ WAZUH_INDEXER_URL }}/_plugins/_security/api"
 WAZUH_INDEXER_ADMIN_CERT: "{{ lookup('volume', application_id, 'admin_cert_pem').target }}"
 WAZUH_INDEXER_ADMIN_KEY: "{{ lookup('volume', application_id, 'admin_key_pem').target }}"
 WAZUH_INDEXER_SECURITY_CURL: >-
   container exec -i {{ WAZUH_INDEXER_CONTAINER_ADDRESS }}
-  {{ lookup('timeout', 30) | curl }} -S -k -w '%{http_code}'
+  {{ lookup('timeout', 30) | curl }} -S {{ WAZUH_INDEXER_VERIFY }} -w '%{http_code}'
   --cert {{ WAZUH_INDEXER_ADMIN_CERT | quote }} --key {{ WAZUH_INDEXER_ADMIN_KEY | quote }}
   -H 'Content-Type: application/json'
 

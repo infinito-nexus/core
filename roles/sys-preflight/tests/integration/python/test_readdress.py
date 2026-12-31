@@ -1,20 +1,26 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from utils.cache.files import read_text
-from utils.cache.yaml import dump_yaml
 
-from . import PROJECT_ROOT
+from ._playbook import PLAYBOOK, plant_command, run_tasks
 
-READDRESS = PROJECT_ROOT / "roles" / "sys-preflight" / "tasks" / "readdress.yml"
-PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
+DRIFTED = {
+    "recreatable": [{"name": "wazuh", "owners": ["wazuh", "web-app-wazuh"]}],
+    "stacks": [],
+}
+DRIFTED_STACK = {
+    "recreatable": [],
+    "stacks": [
+        {"stack": "wazuh", "name": "wazuh"},
+        {"stack": "wazuh", "name": "wazuh-relay"},
+    ],
+}
 FAKE = """\
 #!{python}
 import json
@@ -33,66 +39,34 @@ else:
 """
 
 
-def _calls(projects: dict[str, list[str]]) -> list[list[str]]:
+def _calls(
+    projects: dict[str, list[str]],
+    ownership: dict[str, Any],
+    stack_host: str,
+) -> list[list[str]]:
     """Args:
         projects: compose project -> its containers on the host.
+        ownership: what the check found on the host.
+        stack_host: the host that may remove a stack.
 
     Returns:
         Every changing call the fake container CLI answered, as argv lists.
     """
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
-        (base / "bin").mkdir()
         (base / "projects").write_text(json.dumps(projects), encoding="utf-8")
-        fake = base / "bin" / "container"
-        fake.write_text(FAKE.replace("{python}", sys.executable), encoding="utf-8")
-        fake.chmod(0o755)
-        dump_yaml(
-            base / "play.yml",
-            [
-                {
-                    "hosts": "localhost",
-                    "connection": "local",
-                    "gather_facts": False,
-                    "tasks": [{"ansible.builtin.include_tasks": str(READDRESS)}],
-                }
-            ],
-        )
-        extra = {
-            "preflight_network_ownership": {
-                "recreatable": [{"name": "wazuh", "owners": ["wazuh", "web-app-wazuh"]}]
-            },
-            "ansible_become": False,
-            "ansible_python_interpreter": sys.executable,
-        }
-        env = {
-            **os.environ,
-            "PATH": f"{base / 'bin'}{os.pathsep}{os.environ['PATH']}",
-            "ANSIBLE_CONFIG": str(PROJECT_ROOT / "ansible.cfg"),
-            "ANSIBLE_HOME": str(base / "ansible-home"),
-            "ANSIBLE_LOCAL_TEMP": str(base / "ansible-local"),
-            "ANSIBLE_REMOTE_TEMP": str(base / "ansible-remote"),
-        }
-        result = subprocess.run(
-            [
-                str(PLAYBOOK),
-                "-i",
-                "localhost,",
-                str(base / "play.yml"),
-                "-e",
-                json.dumps(extra),
-            ],
-            cwd=str(PROJECT_ROOT),
-            env=env,
-            capture_output=True,
-            text=True,
-            check=False,
+        plant_command(base, "container", FAKE)
+        result = run_tasks(
+            base,
+            "networks/readdress.yml",
+            {"preflight_network_ownership": ownership, "STACK_HOST": stack_host},
         )
         if result.returncode != 0:
             raise AssertionError(result.stdout + result.stderr)
-        return [
-            json.loads(line) for line in read_text(str(base / "calls")).splitlines()
-        ]
+        calls = base / "calls"
+        if not calls.is_file():
+            return []
+        return [json.loads(line) for line in read_text(str(calls)).splitlines()]
 
 
 @unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
@@ -104,7 +78,7 @@ class TestReaddress(unittest.TestCase):
             "gitea": ["gitea"],
         }
         self.assertEqual(
-            _calls(projects),
+            _calls(projects, DRIFTED, "localhost"),
             [
                 ["stop", "--time", "600", "manager", "exporter", "indexer"],
                 ["rm", "manager", "exporter", "indexer"],
@@ -113,7 +87,25 @@ class TestReaddress(unittest.TestCase):
         )
 
     def test_a_network_without_containers_is_only_removed(self) -> None:
-        self.assertEqual(_calls({}), [["network", "rm", "wazuh"]])
+        self.assertEqual(_calls({}, DRIFTED, "localhost"), [["network", "rm", "wazuh"]])
+
+    def test_a_stack_is_removed_and_awaited(self) -> None:
+        self.assertEqual(
+            _calls({}, DRIFTED_STACK, "localhost"),
+            [
+                ["stack", "rm", "wazuh"],
+                [
+                    "network",
+                    "ls",
+                    "--quiet",
+                    "--filter",
+                    "label=com.docker.stack.namespace=wazuh",
+                ],
+            ],
+        )
+
+    def test_only_the_stack_host_removes_a_stack(self) -> None:
+        self.assertEqual(_calls({}, DRIFTED_STACK, "manager"), [])
 
 
 if __name__ == "__main__":

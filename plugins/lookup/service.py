@@ -240,7 +240,11 @@ class LookupModule(LookupBase):
             "applications",
             loader=self._loader,
             templar=getattr(self, "_templar", None),
-        ).run([], variables=vars_)[0]
+        ).run(
+            [],
+            variables=vars_,
+            every_role="the service registry holds the services of every role",
+        )[0]
 
         group_names = vars_.get("group_names", [])
         if not isinstance(group_names, list):

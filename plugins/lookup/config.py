@@ -11,7 +11,7 @@ from utils.cache.applications import get_lazy_applications
 from utils.cache.base import _fingerprint_scope, _render_with_templar
 
 # nocheck: lookup-cache-import (config resolves user values via the users SPOT)
-from utils.cache.users import get_merged_users, openbao
+from utils.cache.users import get_lazy_users, openbao
 from utils.openbao_client import OpenBaoError
 from utils.roles.applications.config import config_value, get
 
@@ -87,7 +87,7 @@ class LookupModule(LookupBase):
                     f"lookup('config', ...): application '{application_id}' does not define user "
                     f"'{canonical_user_key}'."
                 )
-            users = get_merged_users(
+            users = get_lazy_users(
                 variables=variables,
                 roles_dir=roles_dir,
                 templar=templar,

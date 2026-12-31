@@ -19,6 +19,13 @@
   mem_reservation: 16m
   mem_limit: 32m
   pids_limit: 32
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: the public site signs nobody in
 # nocheck: dynamic-flag, playwright-service-flag  the site links the brand kit's own tokens.css; the injected default.css would declare the same tokens twice
 # nocheck: design-off  Reason: the site styles itself through the brand kit, so the shared design queue has nothing to style
 design:
@@ -73,6 +80,18 @@ email:
   mem_reservation: 256m
   mem_limit: 512m
   pids_limit: 512
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+[% if login == "none" %]
+    login_probe: false
+    reasons:
+      login_probe: the manifest declares no sign-in
+[% else %]
+    login_probe: true
+    reasons: {}
+[% endif %]
 [% if volumes %]
   backup:
     stop_required: true

@@ -54,6 +54,7 @@ class LookupModule(LookupBase):
             variables=variables
             or getattr(self._templar, "available_variables", {})
             or {},
+            every_role="the health check probes the domains of every role",
         )[0]
 
         if not isinstance(applications, Mapping):

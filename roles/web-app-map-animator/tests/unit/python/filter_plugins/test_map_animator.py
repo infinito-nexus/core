@@ -83,8 +83,21 @@ class TestMapAnimatorUsersFile(unittest.TestCase):
         text = self.users_file(directory, "key")
         self.assertEqual([line.split(":")[0] for line in text.splitlines()], ["biber"])
 
-    def test_no_users_renders_an_empty_file(self):
-        self.assertEqual(self.users_file({}, "key"), "")
+    def test_without_a_user_the_file_has_content_but_no_account(self):
+        only_host_login = {
+            "administrator": {
+                "username": "administrator",
+                "password": "become",
+                "accounts": ["host"],
+            }
+        }
+        for directory in ({}, only_host_login):
+            with self.subTest(directory=sorted(directory)):
+                lines = self.users_file(directory, "key").splitlines()
+                self.assertTrue(lines)
+                self.assertEqual(
+                    [line for line in lines if not line.startswith("#")], []
+                )
 
 
 if __name__ == "__main__":

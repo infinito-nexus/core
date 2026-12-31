@@ -1,0 +1,15 @@
+---
+- name: "📂 Load the alarm of a failed service"
+  ansible.builtin.include_role:
+    name: sys-ctl-alm-compose
+  when: run_once_sys_ctl_alm_compose is not defined
+
+- name: "⏰ Check the Wazuh certs once a day"
+  ansible.builtin.include_role:
+    name: sys-service
+  vars:
+    system_service_id: "{{ application_id }}"
+    system_service_on_calendar: "{{ lookup('config', application_id, 'services.certs_generator.report.on_calendar') }}"
+    system_service_timer_enabled: true
+    system_service_tpl_exec_start: >-
+      {{ system_service_script_exec }} {{ WAZUH_CERTS_DIR_HOST }} {{ lookup('config', application_id, 'services.certs_generator.report.days') }}

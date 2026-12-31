@@ -72,6 +72,21 @@ wazuh:
     - web-app-keycloak
     - svc-db-openldap
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: true
+    reasons:
+      tier: Wazuh is the collector and does not collect itself
+      log: its own lines would come back to it as new events
+  ports:
+    internal:
+      api: 1517
+    public:
+      api: 8607
+    onion:
+      api: false # nocheck: onion-flag  the agent port answers the hosts of the inventory only
   backend_roles:
     admin_group: "/{{ lookup('rbac_group_path', application_id='web-app-wazuh', role='administrator') }}"
     analyst_group: "/{{ lookup('rbac_group_path', application_id='web-app-wazuh', role='security-analyst') }}"
@@ -86,6 +101,12 @@ certs_generator:
   image: wazuh/wazuh-certs-generator
   version: "0.0.5"
   name: wazuh-certs-generator
+  valid_days: 825
+  renewal_days: 60
+  authority_days: 3650
+  report:
+    days: 30
+    on_calendar: "*-*-* 05:00:00"
   cpus: "0.2"
   mem_reservation: 64m
   mem_limit: 256m
@@ -105,9 +126,6 @@ manager:
     stop_required: true
   ports:
     internal:
-      agent_events: 1514
-      agent_registration: 1515
-      agent_https: 1517
       api: 55000
 indexer:
   healthcheck:
