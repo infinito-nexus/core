@@ -98,7 +98,8 @@ PERSONAS_STUB = textwrap.dedent(
     """
     module.exports = {
       gotoOnion: async (page, url) => page.goto(url),
-      assertInjectedAssetLoadsWithoutCspBlock: async () => {
+      assertInjectedAssetLoadsWithoutCspBlock: async (page, { url }) => {
+        await page.goto(url);
         process.stdout.write("ASSERTED\\n");
       },
     };
@@ -114,6 +115,7 @@ DRIVER = textwrap.dedent(
     const scenario = JSON.parse(process.env.SCENARIO);
     const entry = registered.find((t) => t.title.startsWith(`matomo tracker injected in ${scenario.target.id} `));
     let current = "about:blank";
+    let replaced = false;
     const watchers = [];
     const routes = [];
     const mainFrame = {};
@@ -123,7 +125,10 @@ DRIVER = textwrap.dedent(
       const request = { url: () => new URL(url).href, isNavigationRequest: () => true, frame: () => mainFrame };
       const route = {
         request: () => request,
-        fulfill: async () => { blocked = true; },
+        fulfill: async ({ status }) => {
+          blocked = true;
+          replaced = replaced || status !== 204;
+        },
         fallback: async () => {},
       };
       for (const handler of routes) {
@@ -158,7 +163,7 @@ DRIVER = textwrap.dedent(
           jumps -= 1;
           throw new Error("Unable to retrieve content because the page is navigating");
         }
-        return current === scenario.onward ? "<html></html>" : scenario.html;
+        return replaced || current === scenario.onward ? "<html></html>" : scenario.html;
       },
     };
     entry.fn({ page }).then(
