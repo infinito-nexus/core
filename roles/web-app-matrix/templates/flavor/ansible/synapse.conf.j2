@@ -1,6 +1,7 @@
 {% set webserver_extra_configuration %}
   listen {{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
   listen [::]:{{ MATRIX_SYNAPSE_LISTEN_FLAGS }};
+  more_clear_input_headers "X-Forwarded-For";
 {% if MATRIX_CONFERENCING_ELEMENT_CALL %}
 
   location ^~ {{ MATRIX_LIVEKIT_PATH }}/ {

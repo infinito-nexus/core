@@ -5,3 +5,4 @@ require("./test-oidc-login");
 require("./test-oidc-security");
 require("./test-forged-identity");
 require("./test-rbac-roles");
+require("./test-legal-entry");

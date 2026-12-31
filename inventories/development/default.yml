@@ -71,34 +71,6 @@ service_provider:
   company:
     address:
       country: "Germany"
-  legal:
-    providers:
-      svc-ai-litellm: &ai_providers
-        - name: "OpenAI"
-          country: US
-          safeguard: standard_clauses
-        - name: "Anthropic"
-          country: US
-          safeguard: standard_clauses
-        - name: "OpenRouter"
-          country: US
-          safeguard: standard_clauses
-      svc-ai-freellmapi: *ai_providers
-      web-app-discourse: *ai_providers
-      web-app-hermes: *ai_providers
-      web-app-matrix: *ai_providers
-      web-app-mattermost: *ai_providers
-      web-app-mediawiki: *ai_providers
-      web-app-moodle: *ai_providers
-      web-app-n8n: *ai_providers
-      web-app-nextcloud: *ai_providers
-      web-app-nod: *ai_providers
-      web-app-openclaw: *ai_providers
-      web-app-presenton: *ai_providers
-      web-app-wordpress: *ai_providers
-      web-app-worldmonitor: *ai_providers
-      web-app-xwiki: *ai_providers
-      web-app-zammad: *ai_providers
 
 API:
   openai:
@@ -131,6 +103,10 @@ users:
     roles: []
     tokens: {}
     authorized_keys: []
+  films:
+    username: "films"
+    password: "VeryUnsecureFilms!1"
+    accounts: []
 SIZE_PERCENT_CLEANUP_DISC_SPACE: 99
 
 WORKSTATION_USER: biber

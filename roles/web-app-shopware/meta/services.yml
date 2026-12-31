@@ -65,6 +65,8 @@ shopware:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  signin_log:
+    field_max_bytes: 256
   admin_auto_redirect: false
   oidc_client:
     display_name: Keycloak

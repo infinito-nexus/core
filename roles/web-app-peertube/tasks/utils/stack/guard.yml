@@ -1,0 +1,16 @@
+---
+- name: "🛑 PEERTUBE | Refuse an image configuration that names no deployable source"
+  ansible.builtin.assert:
+    that:
+      - PEERTUBE_FORK_PROBLEMS | length == 0
+    fail_msg: >-
+      The image of web-app-peertube is not deployable on {{ inventory_hostname }}:
+      {{ PEERTUBE_FORK_PROBLEMS | join('. ') }}.
+      The keys are set below applications.web-app-peertube in the inventory.
+    quiet: true
+
+- name: "🛑 PEERTUBE | Refuse an upload account the inventory declares wrongly"
+  ansible.builtin.assert:
+    that: PEERTUBE_UPLOAD_ACCOUNTS.problems | length == 0
+    fail_msg: "{{ PEERTUBE_UPLOAD_ACCOUNTS.problems | join('; ') }}"
+    quiet: true

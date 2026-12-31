@@ -30,9 +30,9 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: days_7
     party: instance
-    evidence: https://help.penpot.app/
+    evidence: https://github.com/penpot/penpot/blob/2.20.0/backend/src/app/http/session.clj
 external_hosts: []
 ai:
   interaction: false
@@ -40,4 +40,6 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: setting
+  route: selector
+  selector: ".main_ui_auth__auth-content, [data-testid='dashboard-sidebar'], header > div:has(> [data-testid='penpot-logo-link'])"
+  reason: "Form column of the sign-in page, sidebar of the signed-in app and head of the viewer a shared link opens without an account, read in https://github.com/penpot/penpot/blob/2.20.0/frontend/src/app/main/ui/auth.cljs, https://github.com/penpot/penpot/blob/2.20.0/frontend/src/app/main/ui/dashboard/sidebar.cljs and https://github.com/penpot/penpot/blob/2.20.0/frontend/src/app/main/ui/viewer/header.cljs; the frontend knows penpotTermsOfServiceURI and penpotPrivacyPolicyURI, but https://github.com/penpot/penpot/blob/2.20.0/docker/images/files/nginx-entrypoint.sh passes no environment variable to them"

@@ -17,7 +17,126 @@ processing:
     retention: session
     recipients: []
     evidence: roles/web-app-stalwart/README.md
-storage: []
+storage:
+  - name: stalwart-auth
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/stores/authStore.ts#L173
+  - name: "stalwart-oauth-*"
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/services/auth/oauth.ts#L15
+  - name: "stalwart.*"
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/stalwartlabs/stalwart/blob/v1.3.2/resources/html-templates/visitor.js#L402
+  - name: stalwart-form-sections
+    kind: session_storage
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/stores/formSectionStore.ts#L22
+  - name: stalwart-ui
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/stores/uiStore.ts#L154
+  - name: dashboard.period
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/features/dashboard/stores/dashboardStore.ts#L32
+  - name: stalwart-sievepad-warning-dismissed
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/lib/sievepad.ts#L13
+  - name: stalwart-brand
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/services/branding.ts#L84
+  - name: stalwart-last-visited
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/stalwartlabs/webui/blob/v2.3.1/src/lib/lastVisited.ts#L17
+  - name: roundcube_sessid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/roundcube/roundcubemail/blob/1.7.7/program/lib/Roundcube/rcube.php#L485
+  - name: roundcube_sessauth
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/roundcube/roundcubemail/blob/1.7.7/program/lib/Roundcube/rcube_session.php#L42
+  - name: colorMode
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/roundcube/roundcubemail/blob/1.7.7/skins/elastic/ui.js#L838
+  - name: language
+    kind: cookie
+    purpose: preferences
+    category: preferences
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/roundcube/roundcubemail/blob/1.7.7/program/js/googiespell.js#L167
+  - name: "roundcube.*.compose.*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/roundcube/roundcubemail/blob/1.7.7/program/js/app.js#L5547
+  - name: "roundcube.*.prefs.elastic"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/roundcube/roundcubemail/blob/1.7.7/skins/elastic/ui.js#L4420
+  - name: tinymce-custom-colors
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/tinymce/tinymce/blob/5.10.9/modules/tinymce/src/themes/silver/main/ts/ui/core/color/ColorCache.ts#L38
+  - name: tinymce-url-history
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/tinymce/tinymce/blob/5.10.9/modules/tinymce/src/themes/silver/main/ts/backstage/UrlInputHistory.ts#L52
 external_hosts: []
 ai:
   interaction: false
@@ -25,5 +144,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The Stalwart WebAdmin and webmail templates offer no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: "form:has(#username)"
+  reason: "Sign-in form of the web interface, the start page of a visitor without a login, read in https://raw.githubusercontent.com/stalwartlabs/webui/v2.3.1/src/pages/LoginPage.tsx; the page has no footer"

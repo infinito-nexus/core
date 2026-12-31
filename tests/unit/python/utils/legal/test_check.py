@@ -38,7 +38,7 @@ def _apps_with_legal_role():
 
 
 def _facts(application_id, deployed):
-    host = collect(_apps_with_legal_role(), deployed, DOMAINS)
+    host = collect(_apps_with_legal_role(), deployed, DOMAINS, [])
     return spec_facts(host, application_id, LEGAL, VOCABULARY)
 
 

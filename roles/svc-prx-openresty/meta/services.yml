@@ -38,6 +38,71 @@ openresty:
   lifecycle: beta
   pids_limit: 256
   worker_connections: 4096
+  map_hash_bucket_size: 256 # bytes one map row may take; nginx refuses to start when a longer onion host name does not fit
+  map_hash_max_size: 4096 # most buckets of one map table; nginx warns on every start when the host names of all roles do not fit
+  log_field_max_length: 1024 # most characters of the method, the path, the Referer and the User-Agent in an access line; Docker cuts a line at 16 KiB, and nginx writes up to four bytes for a character
+  token_routes: # routes whose next path segment is a secret, as regular expressions without a slash inside brackets; the access line redacts what follows them
+    - password/reset
+    - password-reset
+    - reset-password
+    - reset_password
+    - change-password
+    - lostpassword/reset/form
+    - confirm-email
+    - confirm-email-token
+    - confirm-old-email
+    - confirm-new-email
+    - confirm-admin
+    - confirm-bot-admin
+    - change-email
+    - verify-email
+    - email-login
+    - email/unsubscribe
+    - session/otp
+    - activate-account
+    - activate_account
+    - cancel-account
+    - associate
+    - auth/invite/a
+    - auth/pci
+    - invites
+    - invitation
+    - invitations
+    - invite
+    - unlock
+    - order/\w+
+    - ticket/\w+/\w+
+    - checkinlists/\w+/positions
+    - paypal2/(?:pay/)?\w+
+    - stripe/sca/\w+
+    - notifications/off/\w+
+    - s
+    - public\.php/dav/files
+    - files_sharing/publicpreview
+  request_classes: # name logged for a suspicious request and its regular expressions, the first match wins; each reads "<path>?<query>" without regard to case, URL-decoded twice, or as sent when nginx refuses the path; write a quote as \x22 or \x27 and a backslash as \x5c
+    sqli:
+      - '(?:\b|\d)union[\s/*!()\d]+(?:(?:all|distinct)[\s/*!()]+)?select[\s/*!()]+(?:null\b|@@|\*|\d+\s*(?:[,#)&-]|from\b|$)|[\x22\x27][^\x22\x27]{0,64}[\x22\x27]\s*,|[\w.]+\s*(?:[,(]|from\b))'
+      - '[\x22\x27)\s\d/](?:or|and|\|\||&&)[\s(/*]*(?:\d+[\s/*]*=[\s/*]*\d|([\x22\x27])([^\x22\x27]{0,64})\1[\s/*]*(?:=|like\b)[\s(/*]*\1\2)|\b(?:or|and)[\s(/*]+(?:true|false|\d+)[\s)]*(?:--|#(?:$|&))'
+      - '[\x22\x27][)\s]*(?:--[\s-]*|#\s*)(?:$|&)'
+      - ';\s*(?:(?:drop|alter|create|truncate)\s+(?:table|database|schema|user|view)\b|insert\s+into\b|delete\s+from\b|exec(?:ute)?\s+\w|declare\s+@|shutdown\b)'
+      - '(?:\b(?:and|or|xor|rlike|select|if|when)|\|\||[;,]|\d[-+*])[\s(/*]*(?:pg_sleep|sleep|benchmark)\s*\(\s*\d'
+      - 'waitfor\s+delay\s*[\x22\x27]|into\s+(?:out|dump)file\s*[\x22\x27]|\b(?:extractvalue|updatexml|load_file|xp_cmdshell|dbms_pipe\.receive_message)\s*\('
+      - '\b(?:and|or)\s*(?:exists\s*)?\(\s*select[\s(*]|\bfrom[\s/*]+(?:information_schema|performance_schema|pg_catalog|mysql)\s*\.\s*\w|\border\s+by\s+\d+\s*(?:--|#)|\bhaving\s+\d+\s*=\s*\d|\b(?:ascii|ord|mid|substr(?:ing)?)\s*\([\s(]*select\b'
+    xss:
+      - '<[\s/]*(?:script|iframe|embed|object)(?:[\s/>]|$)'
+      - '<\w[^<>]*[\s/\x22\x27]on[a-z]{3,24}\s*='
+      - '[\x22\x27](?:[^<>\x22\x27&]{0,64}[\s/])?on(?:error|load|click|focus|blur|toggle|begin|input|submit|mouse\w{2,8}|key\w{2,5}|pointer\w{2,8}|animation\w{3,9})\s*='
+      - 'javascript\s*:\s*(?:(?:alert|confirm|prompt|eval|fetch|atob)\s*[(\x60]|(?:document|window|location|self|top|parent)\s*[.\[=])'
+      - '[\x22\x27;][\s+-]*(?:alert|confirm|prompt)\s*[(\x60]|\bsrcdoc\s*=|data:text/html[;,]'
+    traversal:
+      - '(?:^|[=/\x5c]|%(?:25)*+(?:2f|5c|3d))(?:\.|%(?:25)*+2e){2}(?:(?:\.|%(?:25)*+2e){2})?;?(?:[/\x5c?&]|%(?:25)*+(?:2f|5c)|$)'
+      - '(?:^|=)/+(?:etc/(?:passwd|shadow|group|hosts)|proc/(?:self|\d+)/)|=\s*(?:file:///|phar://|expect://|php://(?:filter|input|fd))|\bboot\.ini\b|win(?:dows|nt)[/\x5c]+(?:win\.ini|system32)'
+    probe:
+      - '^/*(?:/[^/?]{1,64}){0,2}/\.(?:env(?:[._-]|$|[/?])|(?:git(?:config|-credentials)?|svn|hg|aws|ssh|kube|docker|vscode|idea)(?:/|$|\?)|ds_store|ht(?:passwd|access)|npmrc|bash_history)'
+      - '^/+(?:cgi-bin/|boaform/|gponform/|hnap1|actuator(?:/|$|\?)|_ignition/|manager/html|solr/admin|server-(?:status|info)|phpmyadmin|pma/|myadmin|jmx-console|vendor/phpunit|shell\?)|\x5cthink\x5capp/invokefunction'
+      - '^/+(?:phpinfo|shell|cmd|c99|r57|wso|alfa|adminer)\.php|/eval-stdin\.php'
+      - '^/+(?:backup|dump|database|db|site|www|wwwroot)\.(?:sql|zip|rar|7z|tgz|tar|bak)|^/*(?:/[^/?]{1,64}){1,2}\.php(?:\.(?:bak|old|save|orig|sw[op])|~)(?:$|\?)'
+      - '\$\x7b(?:jndi|lower|upper|env|sys):'
 
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:

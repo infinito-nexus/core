@@ -31,5 +31,5 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The Proxmox VE web UI is a client-side application with no footer link and no option for legal links; the role's injected script inserts the entry."
+  route: none
+  reason: "The web UI is an Ext JS viewport whose border and hbox layouts place and size every part by script, so no element takes an appended link in the page flow, and its header has no option for a link, read in https://raw.githubusercontent.com/proxmox/pve-manager/ca3bcb0f76d464d365294baa4e571388a6f21912/www/manager6/Workspace.js (pve-manager 9.3.1, because the public mirror tags no release)"

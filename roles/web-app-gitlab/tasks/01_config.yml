@@ -90,11 +90,14 @@
         group: "{{ GITLAB_GID }}"
         mode: "0440"
 
-- name: "📄 Copy the GitLab network origins initializer"
+- name: "📄 Copy the GitLab initializers"
   stack_host_copy:
-    src: "ruby/network_origins.rb"
-    dest: "{{ [GITLAB_CONFIG_DIR, 'network_origins.rb'] | path_join }}"
+    src: "ruby/{{ item }}"
+    dest: "{{ [GITLAB_CONFIG_DIR, item] | path_join }}"
     mode: "0444"
+  loop:
+    - log_limits.rb
+    - network_origins.rb
   notify: compose-up
 
 - name: "🔑 Generate GitLab SSH host keys (on stack host)"

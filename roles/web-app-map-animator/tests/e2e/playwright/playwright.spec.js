@@ -15,3 +15,4 @@ require("./test-editor-front-page").register(shared);
 require("./test-renders-require-login").register(shared);
 require("./test-guest-persona").register(shared);
 require("./test-biber-persona").register(shared);
+require("./test-legal-entry").register(shared);

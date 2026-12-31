@@ -24,7 +24,77 @@ storage:
     category: essential
     lifetime: session
     party: instance
-    evidence: roles/web-app-lam/README.md
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/lib/security.inc#L45
+  - name: Key
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/login.php#L233
+  - name: IV
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/login.php#L234
+  - name: lam_last_language
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/login.php#L123
+  - name: lam_login_name
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/login.php#L512
+  - name: lam_default_profile
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/login.php#L112
+  - name: ListOptions_*
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/lib/lists.inc#L876
+  - name: defaultProfile_*
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/lib/500_lam.js#L1312
+  - name: lam_selectionStore_*
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/lib/500_lam.js#L1343
+  - name: LAM_COPY_PASTE_*
+    kind: session_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/lib/500_lam.js#L3255
+  - name: LAM_COMPARE_DNS
+    kind: session_storage
+    purpose: account
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/LDAPAccountManager/lam/blob/9.8/lam/templates/lib/500_lam.js#L3421
 external_hosts: []
 ai:
   interaction: false
@@ -32,5 +102,7 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "LAM is an administration tool with no option for legal links and fixed footer templates; the role's injected script inserts the entry."
+  route: selector
+  selector: "#lam-topnav .lam-header-left"
+  page: /lam/templates/login.php
+  reason: "Left part of the header that the sign-in page and every page after it draw, read in https://raw.githubusercontent.com/LDAPAccountManager/lam/9.8/lam/templates/login.php and https://raw.githubusercontent.com/LDAPAccountManager/lam/9.8/lam/lib/adminHeader.inc; the start page only forwards to the sign-in page"

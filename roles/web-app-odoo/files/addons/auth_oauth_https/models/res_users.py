@@ -1,4 +1,3 @@
-# nocheck: mirrored-unit-test - an Odoo ORM model inheriting res.users; its methods run against a live cursor and recordset
 # Part of Infinito.Nexus. See LICENSE file for full copyright and licensing details.
 
 import logging
@@ -116,6 +115,29 @@ class ResUsersOAuthConfigurableUid(models.Model):
             granted.mapped("name"),
         )
         return new_user.login
+
+    def _login(self, credential, user_agent_env):
+        """Sign in and keep the time zone _auth_oauth_signin stored.
+
+        Args:
+            credential: mapping with ``login``, ``type`` and the secret.
+            user_agent_env: environment attributes of the request.
+
+        Returns:
+            the auth_info of upstream.
+        """
+        if credential["type"] != "oauth_token":
+            return super()._login(credential, user_agent_env=user_agent_env)
+        user = self.sudo().search(
+            self._get_login_domain(credential["login"]),
+            order=self._get_login_order(),
+            limit=1,
+        )
+        claimed = user.tz
+        auth_info = super()._login(credential, user_agent_env=user_agent_env)
+        if claimed and user.tz != claimed:
+            user.with_user(user).sudo().tz = claimed
+        return auth_info
 
     @api.model
     def _auth_oauth_validate(self, provider, access_token):

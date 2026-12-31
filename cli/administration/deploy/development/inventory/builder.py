@@ -12,7 +12,10 @@ import json
 import os
 from typing import TYPE_CHECKING, Any
 
-from cli.administration.deploy.development.common import DEV_INVENTORY_VARS_FILE
+from cli.administration.deploy.development.common import (
+    DEV_INVENTORY_LEGAL_FILE,
+    DEV_INVENTORY_VARS_FILE,
+)
 from cli.administration.deploy.development.mirrors import (
     generate_ci_mirrors_file,
     should_use_mirrors,
@@ -56,6 +59,8 @@ def build_dev_inventory(compose: Compose, spec: DevInventorySpec) -> None:
         "localhost",
         "--vars-file",
         DEV_INVENTORY_VARS_FILE,
+        "--vars-file",
+        DEV_INVENTORY_LEGAL_FILE,
         "--vars",
         json.dumps(vars_payload),
         "--include",

@@ -2,8 +2,9 @@
 
 ``INFINITO_APT_UBUNTU_MIRRORS`` orders the mirrors Ubuntu images fall back
 through and the package cache proxies; ``INFINITO_APT_UBUNTU_PORTS_MIRRORS``
-does the same for arm64 images, which the archive mirrors do not carry. Each
-order is kept by hand; this test says when one has to change:
+does the same for arm64 images, which the archive mirrors do not carry. The
+lists of ``meta/mirrors/`` are kept by ``cli.contributing.update.mirrors``;
+this test says when one has to change:
 
 * the first mirror answers ``InRelease`` within ``FIRST_MIRROR_MAX_SECONDS``
   (median of ``PROBES``), or the test names a later mirror that does;
@@ -20,33 +21,33 @@ fails outright only when no mirror answers at all.
 from __future__ import annotations
 
 import concurrent.futures
-import email.utils
-import http.client
-import json
 import statistics
 import time
 import unittest
 import urllib.parse
 import urllib.request
 import warnings
-from datetime import timedelta
 from typing import NamedTuple
 
 from utils.cache.files import read_text
-from utils.env.parser import env_setting
-
-from ._package_probes import UBUNTU_SUITE
+from utils.mirrors import UBUNTU, UBUNTU_PORTS, mirrors_of
+from utils.update.mirrors import (
+    STALE_AFTER,
+    UBUNTU_SUITE,
+    UNREADABLE,
+    official,
+    release_url,
+    released,
+)
 
 MIRROR_LISTS = (
-    ("INFINITO_APT_UBUNTU_MIRRORS", "archive.ubuntu.com"),
-    ("INFINITO_APT_UBUNTU_PORTS_MIRRORS", "ports.ubuntu.com"),
+    (UBUNTU, "archive.ubuntu.com"),
+    (UBUNTU_PORTS, "ports.ubuntu.com"),
 )
 FIRST_MIRROR_MAX_SECONDS = 5.0
 REMEASURE_AFTER_SECONDS = 30
 PROBES = 3
-STALE_AFTER = timedelta(hours=24)
 TIMEOUT_SECONDS = 20
-REGISTRY = "https://api.launchpad.net/devel/ubuntu/archive_mirrors?ws.size=75"
 USER_AGENT = "infinito-nexus mirror check"
 
 
@@ -79,49 +80,35 @@ def _get(url: str) -> tuple[float, bytes]:
         return time.monotonic() - start, response.read()
 
 
-def _released(body: bytes) -> float | None:
-    for line in body.decode("utf-8", "replace").splitlines():
-        if line.startswith("Date: "):
-            return email.utils.parsedate_to_datetime(line[6:].strip()).timestamp()
-    return None
-
-
 def _measure(mirror: str) -> Measurement:
-    url = f"{mirror.rstrip('/')}/dists/{UBUNTU_SUITE}-updates/InRelease"
+    url = release_url(mirror)
     timings: list[float] = []
-    released = None
+    published = None
     try:
         for _ in range(PROBES):
             seconds, body = _get(url)
             timings.append(seconds)
-            released = released or _released(body)
-    except (OSError, http.client.HTTPException) as exc:
-        return Measurement(mirror, None, released, f"{type(exc).__name__}: {exc}")
-    return Measurement(mirror, statistics.median(timings), released, url)
+            published = published or released(body)
+    except UNREADABLE as exc:
+        return Measurement(mirror, None, published, f"{type(exc).__name__}: {exc}")
+    return Measurement(mirror, statistics.median(timings), published, url)
 
 
 def _official_hosts() -> set[str] | None:
-    hosts: set[str] = set()
-    url: str | None = REGISTRY
     try:
-        while url:
-            page = json.loads(_get(url)[1])
-            for entry in page.get("entries", []):
-                if entry.get("enabled") and entry.get("status") == "Official":
-                    hosts.update(
-                        _host(entry[key])
-                        for key in ("http_base_url", "https_base_url")
-                        if entry.get(key)
-                    )
-            url = page.get("next_collection_link")
-    except (OSError, ValueError, http.client.HTTPException) as exc:
+        return {
+            _host(entry[key])
+            for entry in official(lambda url: _get(url)[1])
+            for key in ("http_base_url", "https_base_url")
+            if entry.get(key)
+        }
+    except UNREADABLE as exc:
         warnings.warn(
             f"Launchpad mirror registry unreadable, officiality unverified: {exc}",
             MirrorCheckWarning,
             stacklevel=1,
         )
         return None
-    return hosts
 
 
 def _settled(first: Measurement) -> Measurement:
@@ -194,7 +181,7 @@ class TestAptUbuntuMirrors(unittest.TestCase):
                 self._check(key, primary)
 
     def _check(self, key: str, primary: str) -> None:
-        mirrors = env_setting(key).split()
+        mirrors = mirrors_of(key)
         self.assertGreaterEqual(
             len(mirrors), 2, f"{key} needs a primary and a fallback mirror"
         )

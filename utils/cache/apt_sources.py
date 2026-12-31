@@ -75,7 +75,7 @@ def apt_targets(nexus: str, ubuntu_mirrors: str, declared: Declarations) -> Targ
         nexus: base URL the host reaches the package cache's Nexus at.
         ubuntu_mirrors: ``INFINITO_APT_UBUNTU_MIRRORS``, which the Ubuntu
             upstream placeholders resolve from; empty reads it from the
-            environment with ``default.env`` behind it.
+            environment with ``meta/mirrors/`` behind it.
         declared: the ``cache:`` declarations.
 
     Returns:

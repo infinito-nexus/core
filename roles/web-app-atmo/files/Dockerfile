@@ -34,6 +34,10 @@ RUN hosts=apps/web/node_modules/@atcute/oauth-node-client/../oauth-types/dist/sc
     grep -qF "return tld === 'test' || tld === 'local' || tld === 'localhost' || tld === 'invalid' || tld === 'example';" "${hosts}" && \
     sed -i "s/tld === '${ATMO_TLD}'/false/" "${hosts}"
 
+RUN footer=apps/web/src/lib/components/AppFooter.svelte && \
+    grep -qx "<LegalFooter" "${footer}" && \
+    sed -i "s|^<LegalFooter$|<LegalFooter data-sveltekit-reload|" "${footer}"
+
 RUN pnpm --filter web build
 
 FROM ${NODE_BASE}

@@ -45,9 +45,12 @@ nexus_repo_requests() {
 	else
 		pattern="\"(GET|HEAD|POST|PUT) /repository/[^/ ]+/"
 	fi
-	infra_docker exec "$(infra_cache package)" sh -c \
-		"grep -cE '${pattern}' /nexus-data/log/request.log 2>/dev/null || echo 0" \
-		2>/dev/null | awk '{print $1+0}'
+	{
+		infra_docker logs "$(infra_cache package)" 2>&1
+		infra_docker exec "$(infra_cache package)" cat /nexus-data/log/request.log 2>/dev/null ||
+			true
+	} | grep -cE "${pattern}" ||
+		true
 }
 
 # Count registry-cache flow entries (HIT, MISS, REVALIDATED, UPDATING,

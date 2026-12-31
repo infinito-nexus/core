@@ -16,10 +16,7 @@ processing:
       - technical
     basis: contract
     retention: operator
-    recipients:
-      - name: "AI model provider behind the gateway, chosen by the operator"
-        country: US
-        safeguard: standard_clauses
+    recipients: instance
     evidence: roles/web-app-litellm/README.md
 storage: []
 external_hosts: []
@@ -29,5 +26,7 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The admin UI has no option for legal links and no fixed legal URLs; the role's injected script inserts the entry."
+  route: selector
+  selector: "form[action$='/login']"
+  page: /fallback/login
+  reason: "Form of the sign-in page that the server renders without a session, read in https://raw.githubusercontent.com/BerriAI/litellm/v1.106.6/litellm/proxy/common_utils/html_forms/ui_login.py; with single sign-on the admin UI sends a guest to the identity provider, and it has no option for legal links"

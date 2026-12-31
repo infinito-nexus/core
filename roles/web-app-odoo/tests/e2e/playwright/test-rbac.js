@@ -161,6 +161,8 @@ function skipUnlessLdapLogin() {
 }
 
 test.describe.serial("odoo RBAC and profile mapping", () => {
+  test.use({ timezoneId: "Pacific/Auckland" });
+
   test("biber: Keycloak sign-in without an Odoo role is refused", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
     test.setTimeout(resolveTimeout(180_000)); // OAuth round-trip plus the refused callback

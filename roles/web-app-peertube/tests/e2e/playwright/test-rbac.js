@@ -1,9 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const { rootAccessToken, peertubeAccountOf } = require("./peertube-api");
-
-const PEERTUBE_ROLE_ADMINISTRATOR = 0;
-const PEERTUBE_ROLE_USER = 2;
+const { PEERTUBE_ROLE_ADMINISTRATOR, PEERTUBE_ROLE_USER, passwordAccessToken, peertubeAccountOf } = require("./peertube-api");
 
 exports.register = function (shared) {
   const scenarios = [
@@ -29,7 +26,7 @@ exports.register = function (shared) {
       await shared.signIn(page, scenario.username(), scenario.password(), scenario.persona);
       await shared.logout(page);
 
-      const accessToken = await rootAccessToken(
+      const accessToken = await passwordAccessToken(
         request,
         shared.env.peertubeBaseUrl,
         shared.env.rootUsername,

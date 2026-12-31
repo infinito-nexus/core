@@ -15,18 +15,26 @@ from . import PROJECT_ROOT
 ENV_TEMPLATE = "roles/web-app-keycloak/templates/env.j2"
 COMPOSE_TEMPLATE = PROJECT_ROOT / "roles/web-app-keycloak" / ROLE_FILE_TEMPL_COMPOSE
 CA_TRUST = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/02_tls.yml"))["CA_TRUST"]
+EVENT_LOG_DEFAULTS = {
+    "KEYCLOAK_REALM_ID": "",
+    "KEYCLOAK_EVENT_LOG_LEVEL": "info",
+    "KEYCLOAK_EVENT_LOG_FILTER": "inherit",
+}
 VERIFICATION_OFF = re.compile(
     r"HOSTNAME[_-]VERIFIER|DISABLE[_-]TRUST[_-]MANAGER|TRUST[_-]ALL|INSECURE",
     re.IGNORECASE,
 )
 
 
-def render_env(ca_injected: bool, debug: bool) -> dict[str, str]:
+def render_env(
+    ca_injected: bool, debug: bool, event_log: dict[str, str] | None = None
+) -> dict[str, str]:
     """Render Keycloak's env file and return its keys and values.
 
     Args:
         ca_injected: answer of lookup('ca_injected', 'web-app-keycloak').
         debug: value of KEYCLOAK_DEBUG_ENABLED.
+        event_log: values replacing those of EVENT_LOG_DEFAULTS.
     """
 
     def lookup(name, *args, **_kwargs):
@@ -61,6 +69,7 @@ def render_env(ca_injected: bool, debug: bool) -> dict[str, str]:
         KEYCLOAK_DEBUG_ENABLED=debug,
         KEYCLOAK_LOG_LEVEL="info",
         KEYCLOAK_LOG_LEVEL_LDAP="debug" if debug else "info",
+        **{**EVENT_LOG_DEFAULTS, **(event_log or {})},
     )
     return dict(line.split("=", 1) for line in rendered.splitlines() if "=" in line)
 

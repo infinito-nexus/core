@@ -27,14 +27,14 @@ storage:
     category: essential
     lifetime: years_1
     party: instance
-    evidence: https://raw.githubusercontent.com/getfider/fider/main/app/middlewares/session.go
+    evidence: https://raw.githubusercontent.com/getfider/fider/v0.42.0/app/middlewares/session.go
   - name: auth
     kind: cookie
     purpose: authentication
     category: essential
     lifetime: years_1
     party: instance
-    evidence: https://raw.githubusercontent.com/getfider/fider/main/app/pkg/web/context.go
+    evidence: https://raw.githubusercontent.com/getfider/fider/v0.42.0/app/pkg/web/context.go
 external_hosts: []
 ai:
   interaction: false

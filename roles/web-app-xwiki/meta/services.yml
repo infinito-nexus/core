@@ -1,5 +1,4 @@
 ---
-# nocheck: garbage-collector-required  no app-specific leftovers known; not yet audited for native housekeeping
 # nocheck: dynamic-flag - the gateway is a single shared instance, never deployed per consumer
 litellm:
   bond: 0.5
@@ -86,6 +85,11 @@ xwiki:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  garbage_collector:
+    type: files
+    days: 90
+    paths:
+      - /usr/local/xwiki/data/logs/xwiki*.log*
   login:
     method:
       sso:
