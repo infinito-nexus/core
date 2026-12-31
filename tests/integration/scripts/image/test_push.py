@@ -45,6 +45,7 @@ class TestPush(unittest.TestCase):
                 EXPORT_BUILD_CACHE="false",
                 NIX_GITHUB_TOKEN=TOKEN,
                 MAX_ATTEMPTS="1",
+                ATTEMPT_TIMEOUT="60s",
             )
             done = subprocess.run(
                 ["bash", str(checkout / "scripts/image/push.sh")],
