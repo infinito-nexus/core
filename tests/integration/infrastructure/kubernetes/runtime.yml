@@ -19,7 +19,11 @@ variables:
   matrix_mdad_registry_proxy_probe:
     stdout: '{"proxy":"","no_proxy":"","host":"","ip":"","mitm_ca":false}'
   KEYCLOAK_DICTIONARY_REALM:
-    clients: []
+    clients:
+      - clientId: security-admin-console
+        protocol: openid-connect
+      - clientId: admin-cli
+        protocol: openid-connect
     clientScopes: []
     components: {}
   PROXMOX_KVM_GID: "104"

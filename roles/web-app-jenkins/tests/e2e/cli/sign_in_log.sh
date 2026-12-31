@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Param: $1                    the start of the test as Unix time
-# Param: JENKINS_JOURNAL_TAG   the journald tag of the Jenkins container
-# Param: JENKINS_LOG_SERVICE   the Swarm service whose log the manager reads, empty for Compose
-# Param: JENKINS_ORIGIN        the public address of Jenkins
-# Param: JENKINS_CA_FILE       the CA that signed its certificate, empty for a public one
-# Param: JENKINS_MCP_USERNAME  the account that signs in with a valid API token during the test
+# Param: $1 - the start of the test as Unix time
+# Param: JENKINS_JOURNAL_TAG - the journald tag of the Jenkins container
+# Param: JENKINS_LOG_POD - the workload whose log Kubernetes keeps, empty for Compose and Swarm
+# Param: JENKINS_LOG_SERVICE - the Swarm service whose log the manager reads, empty without Swarm
+# Param: JENKINS_ORIGIN - the public address of Jenkins
+# Param: JENKINS_CA_FILE - the CA that signed its certificate, empty for a public one
+# Param: JENKINS_MCP_USERNAME - the account that signs in with a valid API token during the test
 set -euo pipefail
 
 started="${1:?}"
 : "${JENKINS_JOURNAL_TAG:?}"
+: "${JENKINS_LOG_POD?}"
 : "${JENKINS_LOG_SERVICE?}"
 : "${JENKINS_ORIGIN:?}"
 : "${JENKINS_CA_FILE?}"
@@ -26,6 +28,8 @@ fi
 jenkins_log() {
 	if [[ -n "${JENKINS_LOG_SERVICE}" ]]; then
 		container service logs --raw --since "${started}" "${JENKINS_LOG_SERVICE}" 2>&1
+	elif [[ -n "${JENKINS_LOG_POD}" ]]; then
+		container logs --since "${started}" "${JENKINS_LOG_POD}" 2>&1
 	else
 		journalctl --since "@${started}" --no-pager --output=cat --identifier="${JENKINS_JOURNAL_TAG}"
 	fi

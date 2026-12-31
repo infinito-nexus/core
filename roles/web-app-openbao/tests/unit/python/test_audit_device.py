@@ -86,7 +86,7 @@ def audit_stanzas() -> list[re.Match[str]]:
 def trusted_proxies(compose: bool) -> list[str]:
     """
     Args:
-        compose: True for a compose deployment, False for a swarm.
+        compose: True for a compose deployment, False for a cluster.
 
     Returns:
         The value of ``OPENBAO_TRUSTED_PROXIES``.
@@ -103,7 +103,7 @@ def trusted_proxies(compose: bool) -> list[str]:
     return environment.from_string(values["OPENBAO_TRUSTED_PROXIES"]).render(
         lookup=lookup,
         application_id=values["application_id"],
-        IS_COMPOSE_MODE=compose,
+        IS_CLUSTER_MODE=not compose,
         NETWORK_LOOPBACK_IPV4=LOOPBACK,
     )
 
@@ -111,7 +111,7 @@ def trusted_proxies(compose: bool) -> list[str]:
 def logged_address(compose: bool, peer: str, forwarded_for: str | None) -> str | None:
     """
     Args:
-        compose: True for a compose deployment, False for a swarm.
+        compose: True for a compose deployment, False for a cluster.
         peer: address of the other end of the connection.
         forwarded_for: the ``X-Forwarded-For`` header, None without one.
 

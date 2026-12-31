@@ -28,10 +28,10 @@
       until: (_peertube_db_running.stdout | trim) != 'false'
       retries: 60
       delay: 5
-      failed_when:
-        - _peertube_db_running.rc != 0
-        - "'no such service' not in (_peertube_db_running.stderr | lower)"
-        - "'no such container' not in (_peertube_db_running.stderr | lower)"
+      failed_when: >-
+        (_peertube_db_running.stdout | trim) == 'false'
+        or (_peertube_db_running.rc != 0
+            and _peertube_db_running.stderr is not search('no such (service|container)', ignorecase=True))
       when: not (lookup('database', application_id, 'shared') | bool)
   rescue:
     - name: "🛑 PEERTUBE | Stop when the look at the database itself failed" # nocheck: rescue-recovery an unready pod ends the retries as a failure, and a recorded release lets the deploy that repairs the pod go on; every other failure is raised again here

@@ -13,6 +13,8 @@
     HOST_TIMEZONE: Etc/UTC
     IS_COMPOSE_MODE: true
     IS_SWARM_MODE: false
+    IS_KUBERNETES_MODE: false
+    IS_CLUSTER_MODE: false
     IS_STACK_HOST: true
     STACK_HOST: localhost
     MASK_CREDENTIALS_IN_LOGS: false
