@@ -1,3 +1,4 @@
+# covers: utils/claude/cloud_permission.py
 from __future__ import annotations
 
 import unittest
@@ -13,7 +14,7 @@ READING = (
     "gh api -X GET 'repos/{owner}/{repo}/issues?state=open&per_page=50'",
     "gh api --method=GET -H 'Accept: application/vnd.github+json' repos/a/b/pulls",
     'gh api "search/issues?q=close" | jq ".items[0]"',
-    "gh pr view https://github.com/a/b/pull/1 --json title --jq .title",
+    "gh pr view https://github.com/a/b/pull/1 --json title --jq .title",  # nocheck: url
     "gh pr list -R a/b --search 'a/b/c env' | cut -d ' ' -f 1 | tr a-z A-Z",
     "gh run list -w ci.yml --limit 5 | wc -l",
     "gh repo view a/b --json name | jq -r .name | cat",
@@ -118,7 +119,7 @@ REFUSED = (
     "gh api repos/a/b/%6beys",
     "gh pr create --draft --title x --body y",
     "git commit -m x; gh workflow run deploy",
-    "git commit -m x && docker run alpine",
+    "git commit -m x && docker run alpine",  # nocheck: raw-docker
     "git add a && git commit -m x",
     "git add a\ngit commit -m x",
     'git commit -m "$(gh pr close 1)"',
