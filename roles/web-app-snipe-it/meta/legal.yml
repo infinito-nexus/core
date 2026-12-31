@@ -1,0 +1,43 @@
+---
+processing:
+  - purpose: operation
+    data:
+      - identity
+      - contact
+      - account
+    basis: legitimate_interests
+    retention: account
+    recipients: []
+    evidence: roles/web-app-snipe-it/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-snipe-it/README.md
+storage:
+  - name: snipeit_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-snipe-it/README.md
+  - name: XSRF-TOKEN
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-snipe-it/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: script
+  reason: "Snipe-IT renders its own layout and offers no option or fixed address for legal links; the role's injected script inserts the entry."

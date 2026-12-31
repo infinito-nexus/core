@@ -1,0 +1,23 @@
+processing:
+  - purpose: ai
+    data: [content, communication]
+    basis: legitimate_interests
+    retention: request
+    recipients: []
+    evidence: roles/web-svc-assistant/files/python/assistant/retrieval.py
+  - purpose: security
+    data: [technical]
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-svc-assistant/files/python/assistant/ratelimit.py
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: instance
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The role serves only the POST <path>/ask API (files/python/assistant/service.py) and no page; the chat panel belongs to the embedding application."

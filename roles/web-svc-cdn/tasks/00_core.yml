@@ -14,7 +14,13 @@
         tasks_from: consumer.yml
 
 - name: "🧩 Front proxy only (external CDN flavor)"
-  include_role:
-    name: svc-stack
-    tasks_from: consumer/front.yml
   when: CDN_FLAVOR != 'internal'
+  block:
+    - name: "🌐 Serve the vhosts of the CDN"
+      include_role:
+        name: svc-stack
+        tasks_from: consumer/front.yml
+
+    - name: "🧹 Retire the build stack of a former internal flavor"
+      include_tasks: 02_retire.yml
+      when: IS_STACK_HOST | bool

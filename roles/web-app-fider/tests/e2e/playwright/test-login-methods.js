@@ -1,29 +1,13 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
-const { apiFetchOnion, decodeDotenvQuotedValue, gotoOnion, requireDotenvValue } = require("./personas");
+const { apiFetchOnion, decodeDotenvQuotedValue } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
+const { SIGN_IN_CONTROL, fiderBaseUrl, openSignIn } = require("./_shared");
 
-const fiderBaseUrl = requireDotenvValue(process.env.FIDER_BASE_URL, "FIDER_BASE_URL").replace(/\/$/, "");
 const adminEmail = decodeDotenvQuotedValue(process.env.ADMIN_EMAIL || "");
 const biberEmail = decodeDotenvQuotedValue(process.env.BIBER_EMAIL || "");
 const loginMethodNative = process.env.LOGIN_METHOD_NATIVE_ENABLED === "true";
 const loginMethodSso = process.env.LOGIN_METHOD_SSO_ENABLED === "true";
-
-const SIGN_IN_CONTROL = ".c-modal-window .c-signin-control";
-
-/**
- * Args:
- *   page: Playwright page that ends on the open sign-in modal of the Fider board.
- */
-async function openSignIn(page) {
-  await gotoOnion(page, `${fiderBaseUrl}/`);
-  const signIn = page.getByRole("button", { name: /sign in/i }).or(page.getByRole("link", { name: /sign in/i }));
-  await signIn.first().waitFor({ state: "visible", timeout: resolveTimeout(30_000) });
-  await signIn.first().click();
-  await expect(page.locator(SIGN_IN_CONTROL), "the header sign-in must open the sign-in modal").toBeVisible({
-    timeout: resolveTimeout(15_000),
-  });
-}
 
 /**
  * Args:

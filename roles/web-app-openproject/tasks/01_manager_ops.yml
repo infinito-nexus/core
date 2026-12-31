@@ -20,6 +20,13 @@
     mode: "0555"
   notify: compose-up
 
+- name: "📜 Transferring signin_log.rb to {{ OPENPROJECT_SIGNIN_LOG_ABS }}"
+  stack_host_copy:
+    src: ruby/signin_log.rb
+    dest: "{{ OPENPROJECT_SIGNIN_LOG_ABS }}"
+    mode: "0444"
+  notify: compose-up
+
 - name: "📁 create {{ OPENPROJECT_DUMMY_DIR }}"
   file:
     path: "{{ OPENPROJECT_DUMMY_DIR }}"

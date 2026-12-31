@@ -11,6 +11,7 @@ const {
   normalizeBaseUrl,
   performKeycloakLoginForm,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const env = {
   appBaseUrl: normalizeBaseUrl(process.env.APP_BASE_URL || ""),
@@ -28,7 +29,7 @@ const env = {
 };
 
 async function submitKeycloakSignIn(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${env.appBaseUrl}/`, { waitUntil: "domcontentloaded" });
   const loginResponse = page.context().waitForEvent("response", {
     predicate: isOidcCodeExchange,
@@ -80,7 +81,7 @@ async function signOut(page) {
     .click({ timeout: resolveTimeout(15_000) })
     .then(() => page.locator('[data-action="logout"]').first().click({ timeout: resolveTimeout(15_000) }))
     .catch(() => {});
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 async function withBiberIn(browser, groupPath, body) {
@@ -124,7 +125,7 @@ test.describe.serial("espocrm RBAC", () => {
       (await page.context().cookies()).some((cookie) => cookie.name === "auth-token"),
       "a refused sign-in must not leave an EspoCRM session",
     ).toBe(false);
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
   });
 
   test("biber: the administrator group promotes at sign-in and leaving it demotes", async ({ page, browser }) => {

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="{{ legal_document.lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ legal_document.title | e }}</title>
+</head>
+<body>
+  <header>
+    <nav aria-label="{{ legal_document.nav_label | e }}">
+      <ul>
+{% for entry in legal_document.nav %}
+        <li><a href="{{ entry.href | e }}?lang={{ legal_document.lang }}"{% if entry.current %} aria-current="page"{% endif %}>{{ entry.label | e }}</a></li>
+{% endfor %}
+      </ul>
+    </nav>
+    <nav aria-label="{{ legal_document.language_label | e }}">
+      <ul>
+{% for language in legal_document.languages %}
+        <li><a href="{{ language.href | e }}" hreflang="{{ language.code }}" lang="{{ language.code }}"{% if language.current %} aria-current="true"{% endif %}>{{ language.label | e }}</a></li>
+{% endfor %}
+      </ul>
+    </nav>
+  </header>
+  <main>
+    <h1>{{ legal_document.title | e }}</h1>
+{% if legal_document.draft %}
+    <p role="note" data-legal-draft="true"><strong>{{ legal_document.draft | e }}</strong></p>
+{% endif %}
+{% for part in legal_document.sections %}
+    <section id="{{ part.id | e }}">
+      <h2>{{ part.heading | e }}</h2>
+{% for block in part.blocks %}
+{% if block.kind == 'p' %}
+      <p>{{ block.text | e }}</p>
+{% elif block.kind == 'lines' %}
+      <p>{% for line in block.lines %}{{ line | e }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+{% elif block.kind == 'link' %}
+      <p><a href="{{ block.href | e }}">{{ block.label | e }}</a></p>
+{% elif block.kind == 'list' %}
+      <ul>
+{% for item in block.entries %}
+        <li>{{ item | e }}</li>
+{% endfor %}
+      </ul>
+{% elif block.kind == 'table' %}
+      <table>
+        <thead>
+          <tr>{% for cell in block.head %}<th scope="col">{{ cell | e }}</th>{% endfor %}</tr>
+        </thead>
+        <tbody>
+{% for row in block.rows %}
+          <tr>{% for cell in row %}<td>{{ cell | e }}</td>{% endfor %}</tr>
+{% endfor %}
+        </tbody>
+      </table>
+{% elif block.kind == 'text' %}
+{% for paragraph in block.paragraphs %}
+      <p>{{ paragraph | e }}</p>
+{% endfor %}
+{% elif block.kind == 'settings' %}
+      <div id="infinito-consent-settings"></div>
+{% endif %}
+{% endfor %}
+    </section>
+{% endfor %}
+  </main>
+</body>
+</html>

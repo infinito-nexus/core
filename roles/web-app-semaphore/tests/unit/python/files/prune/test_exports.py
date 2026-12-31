@@ -124,6 +124,7 @@ class PruneCase(unittest.TestCase):
             "BAO_CACERT": self.stub.cafile,
             "EXPORT_S3_ENDPOINT": "https://s3.example.org",
             "EXPORT_S3_REGION": "us-east-1",
+            prune.AGE_ENV: "60",
         }
 
     def remaining(self) -> list[str]:
@@ -142,6 +143,37 @@ class TestThePrune(PruneCase):
             [None, "4"],
         )
         self.assertTrue(all(q["list-type"] == "2" for q in self.bucket.listings))
+
+    def test_a_shorter_age_deletes_younger_objects_too(self) -> None:
+        self.env[prune.AGE_ENV] = "20"
+        deleted, failures = prune.run(self.env, self.bucket, NOW)
+        self.assertEqual(failures, [])
+        self.assertEqual(sorted(deleted), sorted(set(AGES) - {"ws-0c/7.tar"}))
+        self.assertEqual(self.remaining(), ["ws-0c/7.tar"])
+
+    def test_the_age_lies_above_the_link_and_within_the_hour(self) -> None:
+        for minutes in (16, 60):
+            with self.subTest(minutes=minutes):
+                self.assertEqual(
+                    prune.prune_age(str(minutes)), dt.timedelta(minutes=minutes)
+                )
+        for raw in ("0", "15", "61", "9999", "", " 20", "20\n", "20.5", "-20", "x"):
+            with (
+                self.subTest(raw=raw),
+                self.assertRaisesRegex(task.ExportRefusedError, prune.AGE_ENV),
+            ):
+                prune.prune_age(raw)
+
+    def test_a_refused_age_deletes_nothing_and_sends_no_request(self) -> None:
+        for raw in (None, "", "15", "61"):
+            with self.subTest(raw=raw):
+                self.env.pop(prune.AGE_ENV, None)
+                if raw is not None:
+                    self.env[prune.AGE_ENV] = raw
+                with self.assertRaisesRegex(task.ExportRefusedError, prune.AGE_ENV):
+                    prune.run(self.env, self.bucket, NOW)
+                self.assertEqual(self.remaining(), sorted(AGES))
+                self.assertEqual(self.stub.login_count, 0)
 
     def test_control_a_prune_that_reads_the_first_page_only_keeps_an_old_object(
         self,

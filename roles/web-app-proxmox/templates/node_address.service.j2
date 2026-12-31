@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep {{ PROXMOX_GUEST.address }} on {{ PROXMOX_WORKSPACES.bridge }} for the node
+Before=pvedaemon.service pve-guests.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/ebtables -t nat -A PREROUTING -p ARP --logical-in {{ PROXMOX_WORKSPACES.bridge }} --arp-ip-src {{ PROXMOX_GUEST.address }} -j DROP
+ExecStart=/usr/sbin/ebtables -t nat -A PREROUTING -p IPv4 --logical-in {{ PROXMOX_WORKSPACES.bridge }} --ip-src {{ PROXMOX_GUEST.address }} -j DROP
+ExecStop=-/usr/sbin/ebtables -t nat -D PREROUTING -p ARP --logical-in {{ PROXMOX_WORKSPACES.bridge }} --arp-ip-src {{ PROXMOX_GUEST.address }} -j DROP
+ExecStop=-/usr/sbin/ebtables -t nat -D PREROUTING -p IPv4 --logical-in {{ PROXMOX_WORKSPACES.bridge }} --ip-src {{ PROXMOX_GUEST.address }} -j DROP
+
+[Install]
+WantedBy=multi-user.target

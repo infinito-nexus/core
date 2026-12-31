@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { clickOidcLoginLink, gotoOnion, normalizeBaseUrl } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -16,7 +17,7 @@ test("addon oidc: EspoCRM's sign-in hands over to the deployed Keycloak as its O
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
 
   const expectedBase = appBaseUrl.replace(/\/$/, "");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${expectedBase}/`, { waitUntil: "domcontentloaded" });
 
   let authPage = page;

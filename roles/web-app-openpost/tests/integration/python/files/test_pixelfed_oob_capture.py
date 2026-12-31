@@ -62,6 +62,7 @@ STUBS = {
           isOnionUrl: () => false,
         };
     """,
+    "personas/consent.js": "module.exports = { forgetSessions: async () => {} };",
     "service-gating.js": "module.exports = { isServiceEnabled: () => true, skipUnlessServiceEnabled: () => {} };",
     "timeouts.js": "module.exports = { resolveTimeout: (ms) => ms };",
 }

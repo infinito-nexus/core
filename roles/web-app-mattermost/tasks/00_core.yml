@@ -37,11 +37,15 @@
     mode: "0755"
   when: IS_STACK_HOST | bool
 
-- name: "📦 Stage the Mattermost installer into the build context"
+- name: "📦 Stage the Mattermost installer and the sign-in log into the build context"
   stack_host_copy:
-    src: shell/install.sh
-    dest: "{{ [MATTERMOST_BUILD_DIR, 'install.sh'] | path_join }}"
+    src: "{{ item }}"
+    dest: "{{ [MATTERMOST_BUILD_DIR, item | basename] | path_join }}"
     mode: "0755"
+  loop:
+    - shell/install.sh
+    - shell/signin_log.sh
+    - jq/signin_log.jq
   notify:
     - compose-build
     - compose-up

@@ -110,6 +110,9 @@ nextcloud:
         request_terminate_timeout: 900s
   plugins_enabled: true
   log_level: warn
+  signin_log:
+    field_limit: 128
+    text_limit: 1024
   timeouts:
     keepalive: 65
     fastcgi: 900s
@@ -134,11 +137,6 @@ nextcloud:
     type: script
     setting: "the cron service in templates/compose.yml.j2 runs the background jobs that auto-expire trash and versions and drop orphaned previews; vars/system.yml
       sets their maintenance_window_start"
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "34-fpm-alpine"
-        until: 2026-12-31
 proxy:
   upload:
     max_size: 10G
@@ -323,11 +321,6 @@ whiteboard:
     flavor: nc
     # nocheck: healthcheck-timing-override  a sidecar of a stack whose main service alone takes minutes; the value predates this default and has not been measured against it
     start_period: 20m
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "v1.5.9"
-        until: 2026-12-31
 # nocheck: playwright-service-flag: infrastructural sub-component (collaborative editing)
 onlyoffice:
   bond: 0.5
@@ -396,6 +389,11 @@ design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"
   shared: "{{ 'web-svc-design' in group_names }}"
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag: captcha backend, infrastructural
 hcaptcha:

@@ -157,6 +157,7 @@
 - name: 🌈 Run Playwright on the picked network
   ansible.builtin.include_tasks: 03_run_pass.yml
   vars:
+    domain: "{{ _playwright_pass_domain }}"
     _playwright_passes: "{{ lookup('network_siblings', lookup('domain', application_id)) if application_id in lookup('domains') else [''] }}"
     _playwright_pass_domain: "{{ _playwright_network_picks[application_id] if application_id in lookup('domains') else '' }}"
     _playwright_pass_reports_dir: >-

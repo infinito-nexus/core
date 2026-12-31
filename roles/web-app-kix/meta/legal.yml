@@ -1,0 +1,37 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-kix/README.md
+  - purpose: support
+    data:
+      - identity
+      - contact
+      - communication
+      - content
+    basis: contract
+    retention: operator
+    recipients: []
+    evidence: roles/web-app-kix/README.md
+storage:
+  - name: KIXSessionID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-kix/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The interface has no element with the id Footer, its own footer .footer-wrapper appears only after the login, and the sign-in proxy stands in front of every page; the platform bar carries the legal entries."

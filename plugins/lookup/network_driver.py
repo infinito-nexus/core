@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.roles.entity.name import entity_name
+from utils.networks.probe import probed_network
 
 
 class LookupModule(LookupBase):
@@ -30,15 +29,10 @@ class LookupModule(LookupBase):
             )
 
         probe, network_role_id = terms
-        name = entity_name(str(network_role_id))
-        lines = probe.get("stdout_lines") if isinstance(probe, dict) else None
-        for line in lines or []:
-            try:
-                network = json.loads(line)
-            except json.JSONDecodeError as exc:
-                raise AnsibleError(
-                    f"lookup('network_driver'): unparsable probe line {line!r}"
-                ) from exc
-            if network.get("Name") == name:
-                return [str(network.get("Driver", ""))]
-        return [""]
+        try:
+            network = probed_network(probe, network_role_id)
+        except ValueError as exc:
+            raise AnsibleError(f"lookup('network_driver'): {exc}") from exc
+        if network is None:
+            return [""]
+        return [str(network.get("Driver", ""))]

@@ -42,10 +42,11 @@ def _lookup(kind: str, *terms: str) -> object:
     return "-".join((kind, *terms))
 
 
-def _render(sso: bool) -> dict[str, str]:
+def _render(sso: bool, **overrides: object) -> dict[str, str]:
     """
     Args:
       sso: value of LITELLM_UI_SSO.
+      overrides: further variables of the template.
 
     Returns:
       the rendered gateway dotenv as a key to value mapping.
@@ -72,6 +73,11 @@ def _render(sso: bool) -> dict[str, str]:
         LITELLM_UI_ADMIN="administrator",
         LITELLM_UI_EMAIL_TLD="test",
         OIDC=_OIDC,
+        **{
+            "LITELLM_TRUSTED_PROXIES": ["192.0.2.1"],
+            "LITELLM_LOG_REQUEST_LENGTH": 512,
+            **overrides,
+        },
     )
     return dict(line.split("=", 1) for line in text.splitlines() if "=" in line)
 

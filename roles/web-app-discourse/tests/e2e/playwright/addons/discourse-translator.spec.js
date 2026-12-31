@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, requireDotenvValue } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 const { signInAsAdmin } = require("../sign-in");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -83,7 +84,7 @@ test("discourse-translator: posts are translated through the in-cluster gateway"
     "the gateway must be a distinct in-cluster service, not Discourse itself",
   ).not.toBe(new URL(discourseBaseUrl).host.toLowerCase());
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await signInAsAdmin(page);
 
   const settings = await callJson(page, {

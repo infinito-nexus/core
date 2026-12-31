@@ -83,6 +83,33 @@ class TestBrief(unittest.TestCase):
         self.assertEqual(brief["upgrade_notes"], ["Odoo: 20.0 cannot move back"])
         self.assertEqual(brief["links"]["article"], LINK)
 
+    def test_an_emoji_before_a_label_changes_nothing(self) -> None:
+        plain = (
+            "Breaking:\n\n- MinIO: gone\n\n"
+            "Version jumps (net since 17.0.0):\n\n- Odoo: 19 to 20\n\n"
+            "Upgrade notes:\n\n- Data: back up first\n\n"
+            "Contributors:\n\n- [Ada](https://github.com/ada)\n"
+        )
+        labelled = (
+            plain.replace("Breaking:", "⚠️ Breaking:")
+            .replace("Version jumps", "📦 Version jumps")
+            .replace("Upgrade notes:", "⬆️ Upgrade notes:")
+            .replace("Contributors:", "👥 Contributors:")
+        )
+        briefs = [
+            skeleton([("18.0.0", "2026-12-28", body)], "v17.0.0")
+            for body in (plain, labelled)
+        ]
+        self.assertEqual(briefs[0], briefs[1])
+        self.assertEqual(briefs[0]["changelog"], {"Breaking": ["MinIO: gone"]})
+
+    def test_a_sentence_that_ends_with_a_colon_is_no_label(self) -> None:
+        body = "Fixed:\n\n- Mail: a fix\n\n- Also this:\n\n* Not a label:\n\n- Tor: b\n"
+        brief = skeleton([("18.0.0", "2026-12-28", body)], None)
+        self.assertEqual(
+            brief["changelog"], {"Fixed": ["Mail: a fix", "Also this:", "Tor: b"]}
+        )
+
     def test_a_brief_the_model_left_open_is_named(self) -> None:
         self.assertEqual(brief_problems(_brief()), [])
         open_brief = _brief(headline="", benefits=[{"changelog": ["invented"]}])

@@ -14,5 +14,8 @@
     apply:
       delegate_to: "{{ KEYCLOAK_HOST_NODE }}"
 
+- name: "🪵 Load event log routines for '{{ application_id }}'"
+  include_tasks: 03_manager_ops/event_log.yml
+
 - name: "🚿 Flush handlers before leaving Keycloak scope"
   meta: flush_handlers

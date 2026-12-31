@@ -8,6 +8,7 @@ const {
   performKeycloakLoginForm,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(requireDotenvValue(process.env.BOOKWYRM_BASE_URL, "BOOKWYRM_BASE_URL"));
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -21,7 +22,7 @@ test("OIDC: oauth2-proxy + trusted-header SSO sign the visitor into BookWyrm (va
   expect(adminUsername).toBeTruthy();
   expect(adminPassword).toBeTruthy();
   expect(oidcIssuerUrl).toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const expectedAuth = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
   const expectedBase = baseUrl.replace(/\/$/, "");

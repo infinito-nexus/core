@@ -257,6 +257,15 @@ class TestLibrary(LibraryFixture):
         self.library.build("latest")
         self.assertEqual(self._site("latest", "version.txt"), "four")
 
+    def test_a_failure_of_another_image_does_not_keep_a_site_unbuilt(self) -> None:
+        head = self.library.refs()[0]
+        self.library._dequeue("latest")
+        self.library._save_state("latest", state="failed", ref=head, log=["gone"])
+
+        self.assertFalse(self.library.failed("latest"))
+        self.library.request("latest", background=True)
+        self.assertTrue(self.library.is_queued("latest"))
+
     def test_unknown_version_is_dropped_from_the_queue(self) -> None:
         self.library.request("v9.9.9")
         self.library.build("v9.9.9")

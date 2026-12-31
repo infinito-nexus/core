@@ -1,0 +1,35 @@
+global_defs {
+    enable_script_security
+    script_user nobody
+}
+
+vrrp_script proxy {
+    script "{{ KEEPALIVED_HEALTH_PROGRAM }} --silent --fail --max-time 2 --output /dev/null --header Host:{{ KEEPALIVED_HEALTH_NAME }} {{ KEEPALIVED_HEALTH_URL }}"
+    interval 2
+    fall 2
+    rise 2
+}
+
+vrrp_instance shared {
+    state BACKUP
+    nopreempt
+    interface {{ KEEPALIVED_MEMBER.interface }}
+    virtual_router_id {{ KEEPALIVED_SHARED.router_id }}
+    priority {{ KEEPALIVED_PRIORITY }}
+    advert_int 1
+    lower_prio_no_advert
+{% if KEEPALIVED_PEERS %}
+    unicast_src_ip {{ KEEPALIVED_MEMBER.address }}
+    unicast_peer {
+{% for peer in KEEPALIVED_PEERS %}
+        {{ peer }} min_ttl 255
+{% endfor %}
+    }
+{% endif %}
+    virtual_ipaddress {
+        {{ KEEPALIVED_SHARED.address }}/32
+    }
+    track_script {
+        proxy
+    }
+}

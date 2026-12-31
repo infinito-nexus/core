@@ -58,7 +58,9 @@ COHOST = assert_task(
 )
 HOST_GRANTS = ("/dev/net/tun", "/dev/vhost-net", "/dev/fuse")
 HOST_CAPABILITIES = ("NET_ADMIN", "SYS_ADMIN")
-GUEST_HOSTFWD = re.compile(r"hostfwd=tcp:([^:]+):\$PROXMOX_GUEST_(\w+)_PORT-:(\d+)")
+GUEST_HOSTFWD = re.compile(
+    r"hostfwd=tcp:([^:]+):\$PROXMOX_GUEST_(\w+)_PORT-\$PROXMOX_GUEST_ADDRESS:(\d+)"
+)
 FIRST_BOOT = read_text(str(ROLE / "files" / "shell" / "first-boot.sh"))
 POOLS_SPEC = read_text(
     str(ROLE / "tests" / "e2e" / "playwright" / "test-workspace-pools.js")
@@ -261,8 +263,8 @@ class TestGuestChannel(unittest.TestCase):
 
     def test_negative_control_a_forward_on_every_address_is_caught(self):
         mutant = LAUNCHER.replace(
-            "hostfwd=tcp:127.0.0.1:$PROXMOX_GUEST_SSH_PORT-:22",
-            "hostfwd=tcp:0.0.0.0:$PROXMOX_GUEST_SSH_PORT-:22",
+            "hostfwd=tcp:127.0.0.1:$PROXMOX_GUEST_SSH_PORT-",
+            "hostfwd=tcp:0.0.0.0:$PROXMOX_GUEST_SSH_PORT-",
         )
         self.assertNotEqual(mutant, LAUNCHER)
         forwards = {port: address for address, port, _ in GUEST_HOSTFWD.findall(mutant)}

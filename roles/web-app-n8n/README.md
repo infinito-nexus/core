@@ -37,6 +37,10 @@ The deployment bootstrap (`tasks/01_bootstrap.yml`) automatically creates the ow
 ansible-vault view group_vars/web-app-n8n.yml
 ```
 
+## Sign-in Log
+
+n8n prints one JSON line per sign-in attempt and per account change to stdout, with the visitor's address and the account, through the hook `files/javascript/signin_log.js`. An account with a second factor leaves the line `second-factor-asked` after the right password, which is no refusal. The container's log driver hands these lines to journald under the tag of the role, next to the plain text lines `files/javascript/hooks.js` prints for a sign-in through Keycloak.
+
 ## Developer Notes
 
 Variant matrix: [variants.yml](./meta/variants.yml). Service flags and image pin: [services.yml](./meta/services.yml). Credentials declared in [secrets.yml](./meta/secrets.yml).

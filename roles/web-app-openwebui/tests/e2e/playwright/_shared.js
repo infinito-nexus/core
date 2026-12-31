@@ -8,6 +8,7 @@ const {
   normalizeBaseUrl,
   performKeycloakLoginForm,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 
 const env = {
@@ -321,7 +322,7 @@ async function expectSignInRequiredAfterLogout(page) {
   // Contract-permitted final cleanup when the click chain stalls on Keycloak's front-channel iframe wait.
   const settledUrl = page.url();
   if (!(settledUrl.startsWith(env.openwebuiBaseUrl) && /\/auth(\b|\?|\/|$)/.test(settledUrl))) {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
     await gotoOnion(page, `${env.openwebuiBaseUrl}/auth`, { waitUntil: "domcontentloaded" }).catch(() => {});
   }
   // Anchor on openwebuiBaseUrl so the intermediate `auth.<domain>` Keycloak hop is not misread as /auth.
@@ -364,7 +365,7 @@ async function beforeEach({ page }) {
   expect(env.biberUsername, "BIBER_USERNAME must be set").toBeTruthy();
   expect(env.biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(env.canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 }
 

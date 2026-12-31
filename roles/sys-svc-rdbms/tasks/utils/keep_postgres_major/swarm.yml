@@ -1,0 +1,63 @@
+---
+- name: "🔍 For '{{ _database_consumer_id }}': Read the swarm id of every node"
+  ansible.builtin.command:
+    argv:
+      - container
+      - info
+      - --format
+      - "{{ '{{' }} .Swarm.NodeID {{ '}}' }}"
+  register: _dedicated_node_ids
+  changed_when: false
+  loop: "{{ query('node_hosts') }}"
+  loop_control:
+    loop_var: _dedicated_node
+  delegate_to: "{{ _dedicated_node }}"
+
+- name: "🔍 For '{{ _database_consumer_id }}': List the nodes of the swarm"
+  ansible.builtin.command:
+    argv:
+      - container
+      - node
+      - ls
+      - --format
+      - "{{ '{{' }} .ID {{ '}}' }} {{ '{{' }} .Hostname {{ '}}' }}"
+  register: _dedicated_nodes
+  changed_when: false
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔍 For '{{ _database_consumer_id }}': Read its database service"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - inspect
+      - --format
+      - >-
+        {"Spec": {"TaskTemplate": {"ContainerSpec": {"Image":
+        {{ '{{' }} json .Spec.TaskTemplate.ContainerSpec.Image {{ '}}' }} },
+        "Placement": {{ '{{' }} json .Spec.TaskTemplate.Placement {{ '}}' }} }}}
+      - "{{ _dedicated_database.service }}"
+  register: _dedicated_service
+  changed_when: false
+  failed_when:
+    - _dedicated_service.rc != 0
+    - "'no such service' not in (_dedicated_service.stderr | lower)"
+  delegate_to: "{{ STACK_HOST }}"
+
+- name: "🔍 For '{{ _database_consumer_id }}': Find the node that runs it"
+  ansible.builtin.command:
+    argv:
+      - container
+      - service
+      - ps
+      - --no-resolve
+      - --no-trunc
+      - --filter
+      - desired-state=running
+      - --format
+      - "{{ '{{' }} .Node {{ '}}' }} {{ '{{' }} .Image {{ '}}' }} {{ '{{' }} .CurrentState {{ '}}' }}"
+      - "{{ _dedicated_database.service }}"
+  register: _dedicated_tasks
+  changed_when: false
+  when: _dedicated_service.rc == 0
+  delegate_to: "{{ STACK_HOST }}"

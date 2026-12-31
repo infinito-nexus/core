@@ -103,6 +103,7 @@ gitea:
       gc_args: "--prune=1.day.ago"
       timeout:
         gc: 1800
+        migrate: 3600
         mirror: 3600
     cron:
       git_gc_repos:
@@ -260,6 +261,11 @@ design:
     favicon:
       width: 180
       height: 180
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

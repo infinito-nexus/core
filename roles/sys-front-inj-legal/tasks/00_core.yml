@@ -1,0 +1,14 @@
+---
+- name: 🧾 Deploy the log format of the pseudonymous consent log
+  stack_host_template:
+    src: log_format.conf.j2
+    dest: "{{ INJ_LEGAL_LOG_FORMAT_DESTINATION }}"
+  notify: reload-openresty
+
+- name: 🚀 Deploy {{ INJ_LEGAL_JS_FILE_NAME }}
+  stack_host_template:
+    src: "{{ INJ_LEGAL_JS_FILE_NAME }}.j2"
+    dest: "{{ INJ_LEGAL_JS_FILE_DESTINATION }}"
+    mode: "0644"
+
+- include_tasks: utils/once/flag.yml

@@ -2441,6 +2441,12 @@ footer.bg-violet-2 .text-yellow-1 {
   text-decoration-color: var(--design-on-frame);
 }
 
+@media (max-width: 767px) {
+  body:has(#infinito-menu) footer.bg-violet-2 ul {
+    padding-right: 96px;
+  }
+}
+
 #navbar svg[viewBox="0 0 248.16 46.78"] {
   background-color: transparent;
   fill: var(--design-text);

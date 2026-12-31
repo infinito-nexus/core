@@ -6,6 +6,7 @@ database_type: "{{ entity_name }}"
 
 POSTGRES_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.name') }}"
 POSTGRES_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
+POSTGRES_SERVICE: "{{ lookup('container_service', application_id, entity_name) }}"
 POSTGRES_IMAGE: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.image') }}"
 POSTGRES_VERSION: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.version') }}"
 POSTGRES_VERSION_MAJOR: "{{ POSTGRES_VERSION | regex_replace('^([0-9]+).*', '\\1') }}"
@@ -16,6 +17,7 @@ POSTGRES_OS_USER: "{{ lookup('users', 'postgres').username }}"
 POSTGRES_OS_UID: "{{ lookup('users', 'postgres').uid }}"
 POSTGRES_OS_GID: "{{ lookup('users', 'postgres').gid }}"
 POSTGRES_UPGRADE_BACKUP_CONFIRMED: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.upgrade.backup_confirmed') }}"
+POSTGRES_UPGRADE_STOP_SECONDS: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.upgrade.stop_seconds') }}"
 POSTGRES_PASSWORD: "{{ lookup('config', application_id, 'secrets.credentials.POSTGRES_PASSWORD') }}"
 POSTGRES_PORT: "{{ database_port | default(lookup('config', application_id, 'services.postgres.ports.local.postgres')) }}"
 POSTGRES_EXPOSED: "{{ lookup('config', application_id, 'services.postgres.exposed') | bool }}"
@@ -29,3 +31,6 @@ POSTGRES_MAINTENANCE_WORK_MEM: "{{ [ lookup('service_memory_mb', application_id,
 POSTGRES_TCP_KEEPALIVES_IDLE: 60
 POSTGRES_TCP_KEEPALIVES_INTERVAL: 10
 POSTGRES_TCP_KEEPALIVES_COUNT: 6
+POSTGRES_LOG_CONNECTIONS: "{{ lookup('config', application_id, 'services.postgres.log.connections') if (POSTGRES_VERSION_MAJOR | int) >= 18 else 'on' }}"
+POSTGRES_LOG_LINE_PREFIX: "{{ lookup('config', application_id, 'services.postgres.log.line_prefix') }}"
+POSTGRES_LOG_MIN_ERROR_STATEMENT: "{{ lookup('config', application_id, 'services.postgres.log.min_error_statement') }}"

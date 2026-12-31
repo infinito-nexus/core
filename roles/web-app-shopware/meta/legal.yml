@@ -1,0 +1,312 @@
+---
+processing:
+  - purpose: commerce
+    data:
+      - identity
+      - contact
+      - account
+      - payment
+      - financial
+    basis: contract
+    retention: statutory
+    recipients: []
+    evidence: roles/web-app-shopware/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-shopware/README.md
+storage:
+  - name: session-
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Framework/Resources/config/packages/framework.yaml
+  - name: cookie-preference
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Content/Cookie/Service/CookieProvider.php
+  - name: cookie-config-hash
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Content/Cookie/Service/CookieProvider.php
+  - name: youtube-video
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Content/Cookie/Service/CookieProvider.php
+  - name: vimeo-video
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Content/Cookie/Service/CookieProvider.php
+  - name: wishlist-enabled
+    kind: cookie
+    purpose: consent
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Checkout/Customer/Cookie/WishlistCookieCollectListener.php
+  - name: timezone
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: days_30
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/utility/timezone/timezone.util.js
+  - name: sw-cache-hash
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Framework/Adapter/Cache/Http/HttpCacheKeyGenerator.php
+  - name: sw-states
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Framework/Adapter/Cache/Http/HttpCacheKeyGenerator.php
+  - name: sw-currency
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Core/Framework/Adapter/Cache/Http/HttpCacheKeyGenerator.php
+  - name: bearerAuth
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: days_7
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+  - name: "wishlist-*"
+    kind: local_storage
+    purpose: commerce
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/wishlist/local-wishlist.plugin.js
+  - name: cart-widget-template
+    kind: local_storage
+    purpose: commerce
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/header/cart-widget.plugin.js
+  - name: empty-cart-widget
+    kind: local_storage
+    purpose: commerce
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/header/cart-widget.plugin.js
+  - name: checkoutCustomerStorage
+    kind: local_storage
+    purpose: commerce
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/checkout/checkout-customer-storage.plugin.js
+  - name: "confirmOrderForm.*"
+    kind: local_storage
+    purpose: commerce
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/forms/form-preserver.plugin.js
+  - name: "cms-form-*"
+    kind: local_storage
+    purpose: communication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/forms/form-preserver.plugin.js
+  - name: sw-product-analytics-device-id
+    kind: local_storage
+    purpose: statistics
+    category: statistics
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/telemetry/product-analytics/gateway-client.ts
+  - name: sw-product-analytics-session-id
+    kind: session_storage
+    purpose: statistics
+    category: statistics
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/telemetry/product-analytics/gateway-client.ts
+  - name: lastQuantityChange
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/quantity-selector/quantity-selector.plugin.js
+  - name: sw-cms-video-volume
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/plugin/cms-video/cms-video.plugin.js
+  - name: "sw-last-focus-*"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/app/storefront/src/helper/focus-handler.helper.js
+  - name: rememberMe
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+  - name: lastActivity
+    kind: local_storage
+    purpose: security
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/app/service/user-activity.service.ts
+  - name: "notifications#*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/app/store/notification.store.ts
+  - name: "recently-search.*"
+    kind: local_storage
+    purpose: search
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/app/service/recently-search.service.js
+  - name: ignorePluginWarning
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/app/service/license-violations.service.js
+  - name: licenseViolationCache
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/app/service/license-violations.service.js
+  - name: lastPluginUpdateCheck
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/plugin-updates-listener.service.ts
+  - name: "sw-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/app/composables/use-context.ts
+  - name: cmsMissingElementDontRemind
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/module/sw-cms/page/sw-cms-detail/index.js
+  - name: cmsNavigatorDontRemind
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/module/sw-cms/component/sw-cms-sidebar/index.ts
+  - name: companySettingsMovedBannerHidden
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/module/sw-settings-document/page/sw-settings-document-detail/index.js
+  - name: lastKnownUser
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+  - name: redirectFromLogin
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+  - name: refresh-after-logout
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+  - name: sw-sso-session
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+  - name: sw-login-should-reload
+    kind: session_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/application.ts
+  - name: "inactivityBackground_*"
+    kind: session_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+  - name: "sw-admin-previous-route*"
+    kind: session_storage
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/shopware/shopware/blob/v6.7.13.0/src/Administration/Resources/app/administration/src/core/service/login.service.ts
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: ".footer-main"
+  reason: "Footer of every shop page, rendered by the server, read in https://github.com/shopware/shopware/blob/v6.7.13.0/src/Storefront/Resources/views/storefront/layout/footer.html.twig"

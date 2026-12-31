@@ -70,10 +70,12 @@ class FakeGh:
         statuses: commit statuses on ``SHA``.
         files: ``filename`` paths the pull request touches.
         artifacts: ``{name: zip bytes}`` of the CI run's artifacts.
+        ahead: the commits ``SHA`` has and ``main`` lacks.
     """
 
-    def __init__(self, prs, pushes, checks, statuses, files, artifacts):
+    def __init__(self, prs, pushes, checks, statuses, files, artifacts, ahead):
         self.routes = {
+            f"repos/{REPO}/compare/main...{SHA}": ahead,
             f"repos/{REPO}/commits/{SHA}/pulls": prs,
             f"repos/{REPO}/activity": pushes,
             f"repos/{REPO}/commits/{SHA}/check-runs": checks,
@@ -116,6 +118,7 @@ def green_gh(**overrides):
                 "web-app-nextcloud", "svc-db-postgres"
             )
         },
+        "ahead": [{"sha": SHA, "parents": ["f" * 40], "total": 1}],
     }
     fields.update(overrides)
     return FakeGh(**fields)
@@ -154,6 +157,19 @@ class TestEvaluate(unittest.TestCase):
     def test_a_person_deleting_an_older_branch_of_that_name_does_not_count(self):
         deletion = push("octocat", activity_type="branch_deletion", after="0" * 40)
         self.assertEqual(evaluate(green_gh(pushes=[push(), deletion]))[1], [])
+
+    def test_a_bot_merge_of_another_branch_stops_the_merge(self):
+        update, other = "b" * 40, "c" * 40
+        ahead = [
+            {"sha": update, "parents": ["f" * 40], "total": 3},
+            {"sha": other, "parents": ["f" * 40], "total": 3},
+            {"sha": SHA, "parents": [update, other], "total": 3},
+        ]
+        gh = green_gh(ahead=ahead)
+        self.assertEqual(
+            evaluate(gh)[1],
+            [f"merge commit {SHA} brings in {other}, no commit of main"],
+        )
 
     def test_a_non_bot_author_is_refused(self):
         human = pull_request(user={"login": "octocat"})

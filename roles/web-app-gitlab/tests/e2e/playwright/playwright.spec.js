@@ -15,6 +15,7 @@ const {
   waitForEmailInMailbox,
   webmailSsoLogin,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 test.use({ ignoreHTTPSErrors: true });
 
@@ -28,7 +29,7 @@ const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD || "");
 test.beforeEach(async ({ page }) => {
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await page.addLocatorHandler(page.getByTestId("alert-modal-remind-button"), (remind) => remind.click());
 });
 

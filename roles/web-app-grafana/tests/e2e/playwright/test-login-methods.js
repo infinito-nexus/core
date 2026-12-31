@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { decodeDotenvQuotedValue, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const shared = require("./_shared");
@@ -14,7 +15,7 @@ const breakglassPassword = decodeDotenvQuotedValue(process.env.ADMIN_NATIVE_PASS
 test("login methods: with sso on the sign-in page offers Keycloak and no disabled entry", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
   test.setTimeout(resolveTimeout(120_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${shared.env.appBaseUrl}/login?disableAutoLogin=true`, { waitUntil: "domcontentloaded" });
   await expect(
     page.locator("a[href*='login/generic_oauth']").first(),

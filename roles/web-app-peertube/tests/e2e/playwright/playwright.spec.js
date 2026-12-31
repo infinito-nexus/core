@@ -2,6 +2,8 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { decodeDotenvQuotedValue, normalizeBaseUrl, performKeycloakLoginForm, runGuestFlow, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
+const { openOutsideRateLimit } = require("./peertube-api");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 require("./test-seaweedfs");
 require("./test-design").register();
@@ -13,7 +15,7 @@ async function peertubeLogout(page, peertubeBaseUrl) {
   await page
     .goto(`${peertubeBaseUrl}/logout`, { waitUntil: "commit" })
     .catch(() => {});
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -40,7 +42,7 @@ test.beforeEach(async ({ page }) => {
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("peertube landing exposes canonical domain from applications lookup", async ({ page }) => {
@@ -53,11 +55,10 @@ test("peertube landing exposes canonical domain from applications lookup", async
   ).toBe(true);
 });
 
-async function signInViaDashboardOidc(page, username, password, personaLabel) {
+async function openKeycloakLogin(page, personaLabel) {
   const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
 
-  await gotoOnion(page, `${peertubeBaseUrl}/login`);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  await openOutsideRateLimit(page, `${peertubeBaseUrl}/login`);
 
   const oidcButtonPatterns = [
     oidcButtonText ? new RegExp(oidcButtonText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null,
@@ -89,7 +90,10 @@ async function signInViaDashboardOidc(page, username, password, personaLabel) {
       }
     )
     .toContain(expectedOidcAuthUrl);
+}
 
+async function signInViaDashboardOidc(page, username, password, personaLabel) {
+  await openKeycloakLogin(page, personaLabel);
   await performKeycloakLoginForm(page, username, password);
 
   await expect
@@ -203,6 +207,7 @@ const peertubeShared = {
     rootUsername,
     rootPassword,
   },
+  openKeycloakLogin,
   signIn: signInViaDashboardOidc,
   logout: (page) => peertubeLogout(page, peertubeBaseUrl),
 };
@@ -210,3 +215,11 @@ const peertubeShared = {
 require("./test-rbac").register(peertubeShared);
 require("./test-profile").register(peertubeShared);
 require("./test-login-methods").register(peertubeShared);
+require("./test-replace-file").register({ ...peertubeShared.env, canonicalDomain });
+require("./test-upload-accounts").register(peertubeShared);
+require("./test-audio-tracks").register({
+  peertubeBaseUrl,
+  rootUsername,
+  rootPassword,
+  fork: process.env.PEERTUBE_FORK === "true",
+});

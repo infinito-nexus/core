@@ -7,6 +7,7 @@ const {
   decodeDotenvQuotedValue,
   normalizeBaseUrl,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const PNG_1x1 = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -39,7 +40,7 @@ test("seaweedfs: an uploaded Akaunting company logo is stored in the SeaweedFS b
   await runSeaweedfsStorageCheck(page, browser, {
     label: "an Akaunting company logo upload",
     action: async (appPage) => {
-      await appPage.context().clearCookies();
+      await forgetSessions(appPage.context());
       await appPage.goto(`${expectedBase}/`, { waitUntil: "domcontentloaded" });
       if (appPage.url().includes("openid-connect/auth")) {
         await performKeycloakLoginForm(appPage, adminUsername, adminPassword);

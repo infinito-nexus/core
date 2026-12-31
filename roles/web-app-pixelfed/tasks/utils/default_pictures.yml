@@ -1,0 +1,34 @@
+---
+- name: "📁 Create the staging directories of the default pictures"
+  ansible.builtin.file:
+    path: "{{ [PIXELFED_DEFAULT_PICTURES_STAGE, item] | path_join }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ PIXELFED_DEFAULT_PICTURES.files | map('dirname') | unique | list }}"
+  delegate_to: "{{ PIXELFED_HOST_NODE }}"
+
+- name: "⬇️ Stage the default pictures the image leaves out"
+  get_url_retry:
+    url: "https://raw.githubusercontent.com/{{ PIXELFED_DEFAULT_PICTURES.repository }}/{{ PIXELFED_DEFAULT_PICTURES.commit }}/storage/app/public/{{ item.key }}"
+    dest: "{{ [PIXELFED_DEFAULT_PICTURES_STAGE, item.key] | path_join }}"
+    checksum: "sha256:{{ item.value }}"
+    mode: "0644"
+  loop: "{{ PIXELFED_DEFAULT_PICTURES.files | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  delegate_to: "{{ PIXELFED_HOST_NODE }}"
+
+- name: "🖼️ Add the default pictures the public storage does not hold yet"
+  ansible.builtin.script: >-
+    {{ role_path }}/files/shell/add_default_pictures.sh
+    {{ PIXELFED_DEFAULT_PICTURES_STAGE | quote }}
+    {{ PIXELFED_LOCAL_CID | quote }}
+    {{ PIXELFED_APP_USER | quote }}
+    {{ PIXELFED_PUBLIC_STORAGE_SOURCE | quote }}
+    {{ PIXELFED_DEFAULT_PICTURES.files | map('quote') | join(' ') }}
+  register: pixelfed_default_pictures
+  changed_when: false
+  retries: 20
+  delay: 5
+  until: pixelfed_default_pictures.rc == 0
+  delegate_to: "{{ PIXELFED_HOST_NODE }}"

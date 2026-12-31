@@ -1,4 +1,5 @@
 const { test, expect } = require("@playwright/test");
+const { forgetSessions } = require("../personas/consent");
 const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
@@ -15,7 +16,7 @@ test("addon openid_connect: Zammad's third-party auth route hands off to the par
   expect(zammadBaseUrl, "ZAMMAD_BASE_URL must be set").toBeTruthy();
   expect(oidcIssuerUrl, "OIDC_ISSUER_URL must be set to address the partner Keycloak realm").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const response = await page.request.get(`${zammadBaseUrl}/auth/openid_connect`, {
     maxRedirects: 0,

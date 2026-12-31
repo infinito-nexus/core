@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: legitimate_interests
+    retention: operator
+    recipients:
+      - name: "Bluesky"
+        country: US
+        safeguard: standard_clauses
+      - name: "PLC Directory (register of Bluesky identities)"
+        country: US
+        safeguard: standard_clauses
+      - name: "Other Fediverse servers and websites that receive the bridged posts"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-bridgy-fed/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: a federation bridge whose pages are its own console, with no footer slot for a legal entry in the upstream templates

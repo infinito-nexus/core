@@ -1,0 +1,80 @@
+---
+- name: "🔧 For '{{ _database_consumer_id }}': Name what the move works with"
+  ansible.builtin.import_tasks: facts.yml
+
+- name: "🛑 For '{{ _database_consumer_id }}': Stop on a major without its own directory"
+  ansible.builtin.fail:
+    msg: >-
+      {{ _move.setting }} is true, but {{ _dedicated_database.setting }}.version pins PostgreSQL {{ _move.major }}.
+      Images before {{ _dedicated_database.versioned_since }} keep their data in another directory of the volume, so that
+      server would start empty beside the moved data. Nothing is changed yet. Pin PostgreSQL
+      {{ _dedicated_database.versioned_since }} or newer, then deploy again.
+  when: _move.major | int < _dedicated_database.versioned_since | int
+
+- name: "🛑 For '{{ _database_consumer_id }}': Stop when no known node can move it"
+  ansible.builtin.fail:
+    msg: >-
+      {{ _move.setting }} is true, but this deploy cannot move the PostgreSQL {{ _dedicated_data.major }}
+      of {{ _database_consumer_id }}:
+      {% if _dedicated_data.outside %}
+      its server runs on {{ _dedicated_data.live.name }}, which is not in the group svc-swarm-node. Add that node to
+      the group{{ _move.stay }},
+      {% else %}
+      {{ _dedicated_data.places | join('; ') }}, and {{ _dedicated_database.service }} runs on none of them. Start the service on the
+      node with the right data{{ _move.stay }},
+      {% endif %}
+      then deploy again. Nothing is changed yet.
+  when: _dedicated_data.outside or _dedicated_data.host | length == 0
+
+- name: "🔍 For '{{ _database_consumer_id }}': Read what has to move"
+  ansible.builtin.script:
+    cmd: "{{ _move_detect_command }}"
+  register: _move_detect
+  changed_when: false
+  delegate_to: "{{ _dedicated_data.host }}"
+
+- name: "📌 For '{{ _database_consumer_id }}': Remember what has to move"
+  ansible.builtin.set_fact:
+    _move_plan: "{{ _move_detect.stdout | from_json }}"
+  changed_when: false
+
+- name: "🔍 For '{{ _database_consumer_id }}': Look for another server on its data"
+  ansible.builtin.import_tasks: alone.yml
+
+- name: "🖼️ For '{{ _database_consumer_id }}': Bring both images to the node"
+  ansible.builtin.import_tasks: images.yml
+
+- name: "🧩 For '{{ _database_consumer_id }}': Look for its extensions in the image"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/svc-db-postgres/tasks/upgrade/extensions.yml') }}"
+    apply:
+      run_once: "{{ _dedicated_database.swarm | bool }}"
+  vars:
+    POSTGRES_OLD_NODE: "{{ _dedicated_data.host }}"
+    POSTGRES_OLD_RUN_ONCE: "{{ _dedicated_database.swarm }}"
+    POSTGRES_OLD_SQL_DIR: "{{ lookup('path_absolute', 'roles/svc-db-postgres/files/sql') }}"
+    POSTGRES_OLD_SUPERUSER: "{{ _move.superuser }}"
+    POSTGRES_OLD_CONTAINER: "{{ _move.container }}"
+    POSTGRES_OLD_SERVICE: "{{ _dedicated_database.service }}"
+    POSTGRES_OLD_VOLUME: "{{ _dedicated_database.volume }}"
+    POSTGRES_OLD_ON_SWARM: "{{ _dedicated_database.swarm }}"
+    POSTGRES_NEW_IMAGE: "{{ _move_images[1] }}"
+    POSTGRES_NEW_MAJOR: "{{ _move.major }}"
+    POSTGRES_EXTENSION_ADVICE: >-
+      which {{ _move_images[1] }} does not hold. Nothing is changed yet and PostgreSQL {{ _move_plan.major }} still
+      runs. Name an image with it in {{ _dedicated_database.setting }}.image or drop the
+      extension{{ _move.stay }}, then deploy again.
+
+- name: "⬆️ For '{{ _database_consumer_id }}': Move the data"
+  ansible.builtin.import_tasks: run.yml
+
+- name: "🛑 For '{{ _database_consumer_id }}': Stop when its old data was opened"
+  ansible.builtin.fail:
+    msg: >-
+      {{ _move_plan.source_path }} was opened by a server while its move ended, so the new cluster may lack its last
+      changes and is removed. The application stays on PostgreSQL {{ _move_plan.major }}. Find out what started that
+      server, then deploy again{{ _move.stay }}.
+  when: not (_move_ready | bool)
+
+- name: "🧹 For '{{ _database_consumer_id }}': Clean up after the move"
+  ansible.builtin.import_tasks: finish.yml
