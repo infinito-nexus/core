@@ -53,11 +53,13 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     command: >
       {% if COTURN_USER_AUTH_ENABLED | bool %}
+      '$${COTURN_REALM:+$${COTURN_USER_NAME:+$${COTURN_USER_PASSWORD:+turnserver}}}'
       --lt-cred-mech
-      --user="${COTURN_USER_NAME}:${COTURN_USER_PASSWORD}"
+      '--user="$${COTURN_USER_NAME}:$${COTURN_USER_PASSWORD}"'
       {% else %}
+      '$${COTURN_REALM:+$${COTURN_STATIC_AUTH_SECRET:+turnserver}}'
       --use-auth-secret
-      --static-auth-secret="${COTURN_STATIC_AUTH_SECRET}"
+      '--static-auth-secret="$${COTURN_STATIC_AUTH_SECRET}"'
       {% endif %}
       --log-file=stdout
       --external-ip={{ networks.internet.ip4 }}
@@ -70,7 +72,7 @@
       {% endfor %}
       --relay-ip={{ COTURN_RELAY_IP }}
       {% endif %}
-      --realm="${COTURN_REALM}"
+      '--realm="$${COTURN_REALM}"'
       --fingerprint
       --total-quota={{ COTURN_TOTAL_QUOTA }}
       --stale-nonce
