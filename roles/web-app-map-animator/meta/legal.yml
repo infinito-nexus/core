@@ -32,5 +32,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The editor has no option for legal links and no fixed legal URLs; the role's injected script inserts the entry."
+  route: selector
+  selector: "footer.sidebar-footer, form[action='/renders/login']"
+  reason: "Footer of the editor sidebar, read in https://raw.githubusercontent.com/versatiles-org/versatiles-map-animator/v0.3.3/src/lib/components/sidebar/Sidebar.svelte, and the form of the login page a visitor without a session gets instead, read in https://raw.githubusercontent.com/versatiles-org/versatiles-map-animator/v0.3.3/server/page/login.html"

@@ -21,9 +21,100 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: years_10
+    lifetime: days_1000
     party: instance
-    evidence: https://raw.githubusercontent.com/espocrm/espocrm/10.1.9/client/src/app.js
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/app.js#L1090
+  - name: auth-token-secret
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: days_1000
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/application/Espo/Core/Authentication/Authentication.php#L75
+  - name: PHPSESSID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/application/Espo/Core/Session/DefaultSession.php#L54
+  - name: "espo-user-*"
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/app.js#L931
+  - name: "espo-state-*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/views/dashboard.js#L143
+  - name: "espo-list*"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/helpers/list/settings.js#L114
+  - name: "espo-textSearches-*"
+    kind: local_storage
+    purpose: search
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/helpers/misc/stored-text-search.js#L143
+  - name: espo-calendar-timelineType
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/modules/crm/src/views/calendar/timeline.js#L345
+  - name: "cache-*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/cache.js#L184
+  - name: "message*Notification*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/views/notification/badge.js#L339
+  - name: "stream-post-*"
+    kind: session_storage
+    purpose: communication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/views/stream/panel.js#L218
+  - name: "tab_*"
+    kind: session_storage
+    purpose: preferences
+    category: preferences
+    lifetime: session
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/views/record/panels-container.js#L1026
+  - name: formulaSandbox
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/views/admin/formula-sandbox/index.js#L37
+  - name: espo
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/espocrm/espocrm/blob/10.1.9/client/src/app.js#L379
 external_hosts: []
 ai:
   interaction: false

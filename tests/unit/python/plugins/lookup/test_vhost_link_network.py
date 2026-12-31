@@ -133,6 +133,29 @@ def _consent_links(domain: str) -> dict[str, str]:
     return _render(links, "web-app-gitea", domain, INJ_LEGAL_AI_INTERACTION=True)
 
 
+def _ai_shown(providers: dict[str, Any]) -> tuple[bool, str]:
+    apps = applications()
+    apps["web-app-chat"]["legal"]["ai"]["service"] = "litellm"
+    apps["web-app-chat"]["services"]["litellm"] = {"enabled": False}
+    entry = _load("sys-front-inj-legal", "vars", "main.yml")
+    shown = {
+        "notice": entry["INJ_LEGAL_AI_INTERACTION"],
+        "page": trust_as_template(
+            "{{ lookup('legal_page', 'ai', base='https://html.example.org/') }}"
+        ),
+    }
+    with mock.patch.dict(globals(), {"applications": lambda: apps}):
+        found = _render(
+            shown,
+            "web-app-chat",
+            f"chat.{PRIMARY}",
+            group_names=["web-svc-legal", "web-app-chat"],
+            service_provider={"legal": {"providers": providers}},
+            INJ_LEGAL_DECLARATION=entry["INJ_LEGAL_DECLARATION"],
+        )
+    return found["notice"], found["page"]
+
+
 def _redirects(domain: str) -> str:
     template = ROOT / "roles/sys-front-inj-legal/templates/redirect.conf.j2"
     return _render(trust_as_template(read_text(str(template))), "web-app-gitea", domain)
@@ -166,6 +189,12 @@ class TestVhostLinkNetwork(unittest.TestCase):
                     f'return 302 "{base % "html"}/legal/imprint.html"',
                     _redirects(f"git.{host}"),
                 )
+
+    def test_a_list_by_hand_keeps_the_ai_notice_without_the_gateway(self) -> None:
+        page = "https://html.example.org/legal/ai.html"
+        by_hand = {"web-app-chat": [{"name": "Chosen by hand", "country": "DE"}]}
+        self.assertEqual(_ai_shown(by_hand), (True, page))
+        self.assertEqual(_ai_shown({}), (False, ""))
 
     def test_the_legal_check_expects_what_the_route_can_deliver(self) -> None:
         for application_id, sub, expected in (

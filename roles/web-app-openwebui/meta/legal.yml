@@ -6,7 +6,7 @@ processing:
       - communication
     basis: contract
     retention: account
-    recipients: []
+    recipients: instance
     evidence: roles/web-app-openwebui/README.md
   - purpose: account
     data:
@@ -22,21 +22,21 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: hours
     party: instance
     evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/backend/open_webui/utils/oauth.py
   - name: oauth_id_token
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: hours
     party: instance
     evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/backend/open_webui/utils/oauth.py
   - name: oauth_session_id
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: hours
     party: instance
     evidence: https://github.com/open-webui/open-webui/blob/v0.11.1/backend/open_webui/utils/oauth.py
   - name: owui-session
@@ -296,6 +296,9 @@ ai:
   interaction: true
   synthetic: true
   models: instance
+  service:
+    - litellm
+    - agent-broker
 publishes_user_content: false
 native_entry:
   route: none

@@ -212,7 +212,7 @@ storage:
   - name: frequently_used_emojis
     kind: local_storage
     purpose: preferences
-    category: essential
+    category: preferences
     lifetime: deletion
     party: instance
     evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts
@@ -296,7 +296,7 @@ storage:
   - name: "recent-searches*"
     kind: local_storage
     purpose: search
-    category: essential
+    category: preferences
     lifetime: deletion
     party: instance
     evidence: https://gitlab.com/gitlab-org/gitlab/-/tree/v19.7.0-ee/app/assets/javascripts

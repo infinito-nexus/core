@@ -22,9 +22,9 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: days_7
+    lifetime: days_10
     party: instance
-    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/auth.py
+    evidence: https://github.com/frappe/frappe/blob/v16.68.0/frappe/sessions.py
   - name: system_user
     kind: cookie
     purpose: account
@@ -353,7 +353,7 @@ storage:
     category: essential
     lifetime: deletion
     party: instance
-    evidence: https://github.com/frappe/erpnext/blob/v16.64.0/erpnext/public/js/party_overview.js
+    evidence: https://github.com/frappe/erpnext/blob/v16.64.1/erpnext/public/js/party_overview.js
   - name: email_oauth_sign_in_started
     kind: session_storage
     purpose: authentication
@@ -367,7 +367,7 @@ storage:
     category: essential
     lifetime: session
     party: instance
-    evidence: https://github.com/frappe/erpnext/blob/v16.64.0/erpnext/public/js/print.js
+    evidence: https://github.com/frappe/erpnext/blob/v16.64.1/erpnext/public/js/print.js
 external_hosts: []
 ai:
   interaction: false

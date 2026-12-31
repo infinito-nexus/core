@@ -5,6 +5,7 @@ const { resolveTimeout } = require("./timeouts");
 
 const DIALOG = "#infinito-consent[role='dialog']";
 const SETTINGS = "#infinito-consent-settings";
+const CHOICES = "div > button";
 const CONSENT_COOKIE = "infinito_consent";
 const STATISTICS_COOKIE = /^_pk_/;
 
@@ -47,13 +48,39 @@ async function settle(page) {
   await page.waitForLoadState("networkidle", { timeout: resolveTimeout(30_000) }).catch(() => {});
 }
 
-async function choose(page, cookiesUrl, allowed) {
+async function choose(page, cookiesUrl, category, allowed) {
   await gotoOnion(page, `${cookiesUrl}#settings`);
-  await page.locator(`${SETTINGS} input[name=statistics][value='${allowed ? "1" : "0"}']`).check();
+  await page.locator(`${SETTINGS} input[name=${category}][value='${allowed ? "1" : "0"}']`).check();
   const reload = page.waitForEvent("load", { timeout: resolveTimeout(10_000) }).catch(() => null);
   await page.locator(`${SETTINGS} button`).click();
   await reload;
   await settle(page);
+}
+
+async function question(page) {
+  const raw = await page.locator("script[data-config]").first().getAttribute("data-config");
+  return JSON.parse(raw).consent;
+}
+
+async function comfortSettings(page) {
+  const { remove } = await question(page);
+  return Object.fromEntries(
+    Object.entries(remove).map(([kind, patterns]) => [kind, patterns.map((name) => name.replaceAll("*", "x"))]),
+  );
+}
+
+async function remember(page, base, names) {
+  await page.context().addCookies(names.cookie.map((name) => ({ name, value: "1", url: base })));
+  await page.evaluate(({ local_storage, session_storage }) => {
+    local_storage.forEach((name) => window.localStorage.setItem(name, "1"));
+    session_storage.forEach((name) => window.sessionStorage.setItem(name, "1"));
+  }, names);
+}
+
+async function remembered(page, names) {
+  const keys = await page.evaluate(() => [...Object.keys(window.localStorage), ...Object.keys(window.sessionStorage)]);
+  const held = [...(await cookieNames(page)), ...keys];
+  return Object.values(names).flat().filter((name) => held.includes(name));
 }
 
 exports.register = function () {
@@ -71,10 +98,16 @@ exports.register = function () {
       const dialog = page.locator(DIALOG);
       await expect(dialog, "the popup must show on the first visit").toBeVisible();
       await expect(dialog.locator("button").first(), "the popup must focus its first button").toBeFocused();
-      const buttons = await dialog.locator("button").all();
-      const asks = s.measured && s.before !== s.after;
-      expect(buttons.length, "the popup asks with two buttons or informs with one").toBe(asks ? 2 : 1);
-      if (asks) {
+      const { ask } = await question(page);
+      if (s.before !== s.after) {
+        expect(ask, "a level that consent changes is asked about").toContain("statistics");
+      }
+      const buttons = await dialog.locator(CHOICES).all();
+      expect(buttons.length, "the popup asks with two buttons or informs with one").toBe(ask.length > 0 ? 2 : 1);
+      const single = dialog.locator("details input[type=checkbox]");
+      expect(await single.count(), "several categories can be picked one by one").toBe(ask.length > 1 ? ask.length : 0);
+      expect(await single.evaluateAll((inputs) => inputs.filter((input) => input.checked).length), "nothing is picked in advance").toBe(0);
+      if (ask.length > 0) {
         const [decline, allow] = await Promise.all(buttons.map((button) => button.boundingBox()));
         expect(Math.round(decline.width), "allow and decline must look the same").toBe(Math.round(allow.width));
         expect(Math.round(decline.height), "allow and decline must look the same").toBe(Math.round(allow.height));
@@ -109,7 +142,7 @@ exports.register = function () {
       await settle(page);
       expect(requests, "a declined visitor sends nothing to Matomo").toEqual([]);
 
-      await choose(page, s.cookies, true);
+      await choose(page, s.cookies, "statistics", true);
       expect(await consentValue(page), "allowing records statistics=1").toContain("~statistics=1");
       requests.length = 0;
       await gotoOnion(page, `${s.base}/`);
@@ -121,7 +154,7 @@ exports.register = function () {
         await expect.poll(async () => (await cookieNames(page)).some((name) => STATISTICS_COOKIE.test(name))).toBe(true);
       }
 
-      await choose(page, s.cookies, false);
+      await choose(page, s.cookies, "statistics", false);
       expect((await cookieNames(page)).filter((name) => STATISTICS_COOKIE.test(name)), "a withdrawal removes the statistics cookies").toEqual([]);
       requests.length = 0;
       await gotoOnion(page, `${s.base}/`);
@@ -129,6 +162,29 @@ exports.register = function () {
       expect(requests, "after a withdrawal nothing reaches Matomo").toEqual([]);
       expect(logged.length, "every choice is logged").toBeGreaterThanOrEqual(3);
       expect(logged.every((status) => status === 204), "the consent log answers 204").toBe(true);
+    });
+
+    test("consent: comfort settings stay on a page only while the visitor allows them", async ({ page }) => {
+      const s = settings();
+      test.skip(!s.cookies, "LEGAL_COOKIES_URL is empty");
+      test.setTimeout(resolveTimeout(120_000));
+      await gotoOnion(page, `${s.base}/`);
+      const names = await comfortSettings(page);
+      const all = Object.values(names).flat();
+      test.skip(all.length === 0, "no role of this site declares comfort settings");
+
+      await remember(page, s.base, names);
+      await gotoOnion(page, `${s.base}/`);
+      expect(await remembered(page, names), "nothing is kept before the answer").toEqual([]);
+
+      await choose(page, s.cookies, "preferences", true);
+      expect(await consentValue(page), "allowing records preferences=1").toContain("~preferences=1");
+      await remember(page, s.base, names);
+      await gotoOnion(page, `${s.base}/`);
+      expect(await remembered(page, names), "allowed comfort settings stay").toEqual(all);
+
+      await choose(page, s.cookies, "preferences", false);
+      expect(await remembered(page, names), "a withdrawal deletes them").toEqual([]);
     });
   });
 };

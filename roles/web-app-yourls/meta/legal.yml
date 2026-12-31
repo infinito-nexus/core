@@ -24,13 +24,13 @@ processing:
     recipients: []
     evidence: roles/web-app-yourls/README.md
 storage:
-  - name: "yourls_*"
+  - name: "*yourls_*"
     kind: cookie
     purpose: authentication
     category: essential
     lifetime: days_7
     party: instance
-    evidence: https://github.com/YOURLS/YOURLS/blob/master/includes/functions-auth.php
+    evidence: https://github.com/YOURLS/YOURLS/blob/1.10.6/includes/functions-auth.php#L678
 external_hosts: []
 ai:
   interaction: false
@@ -38,5 +38,7 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The YOURLS admin pages have no footer and no option for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: "#footer"
+  page: /admin/
+  reason: "Footer of every admin page and of the sign-in page, rendered by the server, read in https://raw.githubusercontent.com/YOURLS/YOURLS/1.10.6/includes/functions-html.php; the start page redirects to /admin/"

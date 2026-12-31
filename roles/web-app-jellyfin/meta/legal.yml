@@ -24,5 +24,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: script
-  reason: "The Jellyfin web client has no option for legal links; the login disclaimer shows only on the login page, so the role's injected script inserts the entry on the start page."
+  route: selector
+  selector: "body:not(.hideMainDrawer) .mainDrawer .userMenuOptions:not(.hide), #loginPage .loginDisclaimerContainer"
+  reason: "The web client has no option for legal links. The sign-in page has the container of the login disclaimer, read in https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/controllers/session/login/index.html. The drawer has a user section, which stays in the page after a sign-out while the body hides the drawer, read in https://github.com/jellyfin/jellyfin-web/blob/v10.11.11/src/scripts/libraryMenu.js"

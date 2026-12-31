@@ -26,13 +26,14 @@ import urllib.parse
 import urllib.request
 from typing import NamedTuple
 
-from utils.env.parser import env_setting
+from utils.mirrors import UBUNTU, mirrors_of
 from utils.packages.schema import (
     SOURCE_AUR,
     SOURCE_COPR,
     SOURCE_DOWNLOAD,
     SOURCE_FLATPAK,
 )
+from utils.update.mirrors import UBUNTU_SUITE
 
 from ._host_gate import host_gate
 from ._mirror_index import ARCH_MIRRORS, first_serving, read_arch_mirror
@@ -50,7 +51,6 @@ CDN behind downloads.cursor.com answers 403, not 404, for an object that is
 not there, so treating only 404 as absent would miss a rotated release."""
 
 DEBIAN_SUITE = "stable"
-UBUNTU_SUITE = "noble"
 FEDORA_RELEASE = "f44"
 CENTOS_STREAM = "10-stream"
 EPEL_BRANCH = f"epel{CENTOS_STREAM.split('-', maxsplit=1)[0]}"
@@ -160,9 +160,6 @@ def _probe_flathub(name: str) -> tuple[bool | None, str]:
     return None, f"Flathub returned HTTP {status}"
 
 
-UBUNTU_MIRRORS_KEY = "INFINITO_APT_UBUNTU_MIRRORS"
-
-
 class AptIndex(NamedTuple):
     mirrors: tuple[str, ...]
     suites: tuple[str, ...]
@@ -176,7 +173,7 @@ APT_INDEX: dict[str, AptIndex] = {
         ("main", "contrib", "non-free", "non-free-firmware"),
     ),
     "ubuntu": AptIndex(
-        tuple(env_setting(UBUNTU_MIRRORS_KEY).split()),
+        tuple(mirrors_of(UBUNTU)),
         (UBUNTU_SUITE, f"{UBUNTU_SUITE}-updates", f"{UBUNTU_SUITE}-security"),
         ("main", "universe", "restricted", "multiverse"),
     ),

@@ -33,5 +33,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: none
-  reason: "The interface has no element with the id Footer, its own footer .footer-wrapper appears only after the login, and the sign-in proxy stands in front of every page; the platform bar carries the legal entries."
+  route: selector
+  selector: ".footer-wrapper footer, .login-dialog"
+  reason: "KIX can link an imprint on its sign-in page but no privacy page. After the sign-in it draws .footer-wrapper, whose own children each take a whole line below the content, so the entry goes into the footer inside it; before the sign-in it draws .login-dialog, read in https://github.com/kix-service-software/kix-frontend/blob/0d446b0cd206/src/frontend-applications/agent-portal/modules/agent-portal/webapp/application/_base-template/agent-portal-template/index.marko and https://github.com/kix-service-software/kix-frontend/blob/0d446b0cd206/src/frontend-applications/agent-portal/modules/authentication-login/webapp/login/login-component/index.marko"

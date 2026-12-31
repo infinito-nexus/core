@@ -84,6 +84,22 @@ class TestGatesPath(unittest.TestCase):
                 sso = get_sso_config({APP: {"services": {"sso": _sso(**oauth2)}}}, APP)
                 self.assertIs(gates_path(sso, path), expected)
 
+    def test_the_longest_prefix_decides_between_whitelist_and_restricted(self) -> None:
+        for whitelisted, restricted, path, expected in (
+            ("/admin/public", "/admin", "/admin/public/logo", False),
+            ("/admin/public", "/admin", "/admin/users", True),
+            ("/shop", "/shop/admin", "/shop/admin/users", True),
+            ("/shop", "/shop/admin", "/shop/cart", False),
+            ("/shop", "/shop/admin", "/", True),
+        ):
+            with self.subTest(open=whitelisted, restricted=restricted, path=path):
+                service = _sso(
+                    acl={"whitelist": [whitelisted]},
+                    restricted_locations=[{"location": restricted, "groups": ["g"]}],
+                )
+                sso = get_sso_config({APP: {"services": {"sso": service}}}, APP)
+                self.assertIs(gates_path(sso, path), expected)
+
 
 if __name__ == "__main__":
     unittest.main()

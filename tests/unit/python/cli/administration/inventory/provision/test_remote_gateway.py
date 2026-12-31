@@ -31,36 +31,41 @@ class TestNamedGatewayHost(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_a_fresh_host_names_none(self):
-        self.assertEqual(named_gateway_host(self.host_vars, None, None), "")
+        self.assertEqual(named_gateway_host(self.host_vars, None, []), "")
 
     def test_the_existing_host_vars_name_it(self):
         dump_document(self.host_vars, _naming("echoserver"))
-        self.assertEqual(named_gateway_host(self.host_vars, None, None), "echoserver")
+        self.assertEqual(named_gateway_host(self.host_vars, None, []), "echoserver")
 
     def test_a_vars_file_names_it_for_a_fresh_inventory(self):
-        vars_file = self.root / "vars.yml"
-        dump_document(vars_file, _naming("echoserver"))
+        first, second = self.root / "vars.yml", self.root / "legal.yml"
+        dump_document(first, _naming("echoserver"))
+        dump_document(second, {"service_provider": {"legal": {}}})
         self.assertEqual(
-            named_gateway_host(self.host_vars, None, vars_file), "echoserver"
+            named_gateway_host(self.host_vars, None, [first, second]), "echoserver"
+        )
+        dump_document(second, _naming("foxtrot"))
+        self.assertEqual(
+            named_gateway_host(self.host_vars, None, [first, second]), "foxtrot"
         )
 
     def test_the_vars_json_wins_over_the_file(self):
         dump_document(self.host_vars, _naming("echoserver"))
         self.assertEqual(
-            named_gateway_host(self.host_vars, json.dumps(_naming("foxtrot")), None),
+            named_gateway_host(self.host_vars, json.dumps(_naming("foxtrot")), []),
             "foxtrot",
         )
 
     def test_invalid_vars_json_exits_with_the_vars_message(self):
         with self.assertRaises(SystemExit) as raised:
-            named_gateway_host(self.host_vars, "{not json", None)
+            named_gateway_host(self.host_vars, "{not json", [])
         self.assertIn("Invalid JSON passed to --vars", str(raised.exception.code))
         self.assertIsInstance(raised.exception.__cause__, json.JSONDecodeError)
 
     def test_valid_vars_json_without_a_gateway_keeps_the_held_one(self):
         dump_document(self.host_vars, _naming("echoserver"))
         self.assertEqual(
-            named_gateway_host(self.host_vars, json.dumps({"applications": {}}), None),
+            named_gateway_host(self.host_vars, json.dumps({"applications": {}}), []),
             "echoserver",
         )
 

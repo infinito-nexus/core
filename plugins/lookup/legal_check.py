@@ -56,7 +56,9 @@ class LookupModule(LookupBase):
         ).run([], variables=variables)[0]
         legal = kwargs["legal"] if isinstance(kwargs["legal"], dict) else {}
         root = Path(str(variables["playbook_dir"]))
-        facts = collect(applications, list(variables["group_names"]), domains)
+        facts = collect(
+            applications, list(variables["group_names"]), domains, listed=()
+        )
         application_id = str(terms[0])
         spec = spec_facts(facts, application_id, legal, load_vocabulary(root))
         native = facts["roles"].get(application_id, {}).get("native_entry") or {}

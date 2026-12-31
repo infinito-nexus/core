@@ -71,6 +71,11 @@ final class ConfigTest extends TestCase
         $this->assertSame('\core\session\database', $this->boot('echo $CFG->session_handler_class ?? "";', []));
     }
 
+    public function testMoodleStoresNoUserNameInTheBrowser(): void
+    {
+        $this->assertSame('off', $this->boot('echo empty($CFG->rememberusername ?? 2) ? "off" : "on";', []));
+    }
+
     public function testThePluginSettingsAreForcedBeforeMoodleBootsAndKeepObjectfs(): void
     {
         $forced = ['auth_oidc' => ['clientid' => 'moodle', 'forceredirect' => true, 'loginflow' => 1, 'icon' => false]];

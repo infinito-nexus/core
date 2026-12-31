@@ -118,7 +118,7 @@ def unlinked_sites(
         through that bar (``services.menu.enabled``) nor through a native
         entry (``legal.native_entry.route`` other than ``none``), sorted.
     """
-    facts = collect(applications, deployed, domains)
+    facts = collect(applications, deployed, domains, listed=())
     return sorted(
         f"{app} ({site})"
         for app, site in facts["sites"].items()

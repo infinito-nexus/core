@@ -38,7 +38,147 @@ storage:
     category: essential
     lifetime: session
     party: instance
-    evidence: https://docs.moodle.org/en/Cookies
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/classes/session/manager.php#L453
+  - name: auth_oidc_csrf
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: minutes
+    party: instance
+    evidence: https://github.com/microsoft/moodle-auth_oidc/blob/v5.3.2/classes/loginflow/authcode.php#L515
+  - name: theme_boost_colourmode
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/theme/boost/amd/src/colourmode.js#L76
+  - name: "moodledownload_*"
+    kind: cookie
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/form/classes/util.php#L62
+  - name: captblflt
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/admin/roles/module.js#L89
+  - name: "*/jsrev"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/js/esm/src/Storage.ts#L57
+  - name: "*/currentlogin"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/js/esm/src/Storage.ts#L58
+  - name: "*/core_str/*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/js/esm/src/stringUtils.ts#L73
+  - name: "*/core_template/*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/amd/src/local/templates/loader.js#L381
+  - name: "*/core_iconsystem/*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/amd/src/icon_system_fontawesome.js#L58
+  - name: "*/media_videojs/*"
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/media/player/videojs/amd/src/loader.js#L124
+  - name: "*/moodle-recent-emojis"
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/amd/src/emoji/picker.js#L31
+  - name: "*/core_grade_collapsedgradecategories_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/grade/amd/src/edittree_index.js#L143
+  - name: "*/gradereport_grader_collapseditems_*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/grade/report/grader/amd/src/collapse.js#L163
+  - name: h5pClipboard
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/h5p/h5plib/v128/joubel/core/js/h5p.js#L2694
+  - name: "*/jsrev"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/js/esm/src/Storage.ts#L57
+  - name: "*/currentlogin"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/js/esm/src/Storage.ts#L58
+  - name: "*/course/*"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/course/format/amd/src/local/courseeditor/courseeditor.js#L135
+  - name: "*/core_user_date/*"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/lib/amd/src/user_date.js#L39
+  - name: "tourstate_*"
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/admin/tool/usertours/amd/src/tour.js#L97
+  - name: lastBankCmid
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/moodle/moodle/blob/v5.3.2/public/mod/quiz/amd/src/modal_quiz_question_bank.js#L200
 external_hosts: []
 ai:
   interaction: true
