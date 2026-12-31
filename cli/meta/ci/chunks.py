@@ -1,15 +1,18 @@
-"""Split the ordered discovery rows into the serial chunks of one sweep.
+"""Split the ordered discovery rows into the chunks of one sweep.
 
-A *sweep* is one orchestrator run. It deploys its rows in serial chunk
-blocks, each small enough that its last runner wave still starts inside the
-queue window (:mod:`cli.meta.ci.slots` sizes them). Two rules shape the split:
+A *sweep* is one orchestrator run. It deploys its rows in chunk blocks, each
+small enough that its last runner wave still starts inside the queue window
+(:mod:`cli.meta.ci.slots` sizes them). Two rules shape the split:
 
 * **Priority first, never mixed.** Priority rows sort to the head of the list
   and the split forces a chunk boundary at the priority/regular seam, so a
   chunk is either all priority or all regular. The seam chunk stays short
   rather than being topped up with regular rows -- that is what guarantees
-  every priority row is done before the first regular one starts. Priority is
-  never subject to the sweep offset: it leads every sweep.
+  every priority row is done before the first regular one starts while the
+  chunks run one after the other. Chunks start side by side only when every
+  row has a runner at once (:mod:`cli.meta.ci.beside`), so no priority row
+  waits behind a regular one there either. Priority is never subject to the
+  sweep offset: it leads every sweep.
 
 * **The head leads unless an operator says otherwise.** Chunk 0 starts at the
   top of the ranking. The list is ordered coverage-first, so its head is what a

@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { gotoOnion, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const shared = require("./_shared");
@@ -62,7 +63,7 @@ test("biber: the Grafana profile locks name, email and username with the transla
   test.setTimeout(resolveTimeout(180_000)); // one Keycloak group grant, one OIDC round-trip and the profile render
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   try {
     await shared.withBiberInGroup(browser, shared.env.auditorGroupPath, async () => {
       await shared.loginViaOidc(page, shared.env.biberUsername, shared.env.biberPassword);
@@ -90,7 +91,7 @@ test("biber: the Grafana profile locks name, email and username with the transla
       expect(errors, "the injected lock renderer must not throw").toEqual([]);
     });
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });
 

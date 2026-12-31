@@ -2,7 +2,7 @@
 galaxy_info:
   author: Alejandro Roman Ibanez
   description: Open-source monitoring and alerting toolkit for storing metrics as time-series data and querying them with PromQL
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   company: |
     Kevin Veen-Birkenbach
     https://www.veen.world

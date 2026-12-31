@@ -25,3 +25,10 @@ access-request-zammad:
   accounts: []
   description: Zammad agent the access-request service files its tickets as; holds the token of web-svc-access-request (NOT an OIDC user)
 platform_administrator: {}
+zammad:
+  username: zammad
+  uid: 1000
+  gid: 1000
+  scope: container
+  accounts: []
+  description: "Runtime user of the ghcr.io/zammad/zammad image: zammad/zammad Dockerfile groupadd --gid 1000, useradd --uid 1000, USER 1000:1000"

@@ -8,6 +8,8 @@
 
 Checkmk Raw bundles its own monitoring core (Nagios), RRD storage, and an Apache-served web GUI, so it needs no external database. All state lives on one persistent volume mounted at `/omd/sites`, and the GUI is served under the OMD site path (`/cmk/check_mk/`). The image `checkmk/check-mk-raw` is pinned in `meta/services.yml`; Checkmk renamed the Raw image to `check-mk-community` from 2.5, so bump the tag only after reviewing the upstream [version notes](https://docs.checkmk.com/latest/en/cmk_versions.html).
 
+The volume also holds the site's runtime files (`tmp/`), pid files included. Every container start removes those pid files through [clear-runtime.sh](files/shell/clear-runtime.sh), a `pre-entrypoint` hook of the image: after a killed container or a restored backup, Checkmk could otherwise take another process for its own Apache and never start the GUI.
+
 ## Features
 
 - **Open-source monitoring:**
@@ -30,6 +32,15 @@ Checkmk Raw bundles its own monitoring core (Nagios), RRD storage, and an Apache
 
 - **Agent receiver:**
   Container port 8000 is mapped to a host port (`local.agent`); external proxying for remote-host TLS agent registration is a follow-up.
+
+- **Logs on stdout:**
+  The access log and error log of the site Apache, `web.log` and `security.log` with the failed sign-ins go to the stdout of the `checkmk` container.
+  All other logs stay below `var/log` of the site on the data volume.
+  The files of these four logs from an earlier version are kept as `*.old` and deleted 90 days after their last line (`services.checkmk.garbage_collector.days`).
+  The start hook [logs-to-stdout.sh](./files/shell/logs-to-stdout.sh) forwards the four logs, because the site user cannot open the stdout of the container.
+  The sign-in lines name the address of the front proxy; the address of the visitor stands at the start of the access lines.
+  The access lines name no user, because Apache would write any name a visitor claims.
+  The support diagnostics of Checkmk cannot collect the four logs any more, because they are pipes and no files.
 
 - **Break-glass `cmkadmin`:**
   Seeded on first run via `CMK_PASSWORD` and re-converged onto the running site on every deploy; reachable via the local login form only when the SSO gate is absent.

@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -16,7 +17,7 @@ test.use({ ignoreHTTPSErrors: true });
 
 test("guest: with SSO on the sign-in page offers the SSO entry and no disabled method", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${CONTROL}/login`);
 
   await expect(
@@ -48,7 +49,7 @@ test("administrator: the break-glass account signs in through ?backend=native wh
   skipUnlessServiceEnabled("sso");
   expect(breakglassEmail, "BREAKGLASS_EMAIL must be set").toBeTruthy();
   expect(breakglassPassword, "BREAKGLASS_PASSWORD must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${CONTROL}/login?backend=native`);
 
   const email = page.locator(`${SIGN_IN_FORM} input[name='email']`);

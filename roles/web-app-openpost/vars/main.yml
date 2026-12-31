@@ -83,9 +83,16 @@ OPENPOST_PROVIDER_URL: "{{ lookup('canonical_url', application_id, 'provider') }
 OPENPOST_LINKEDIN_CALLBACK: "{{ OPENPOST_URL }}/api/v1/accounts/linkedin/callback"
 OPENPOST_SIMULATOR_KEYSTORE_PASSWORD: "password"
 
+OPENPOST_KEYED_PROVIDERS:
+  - x
+  - meta
+  - threads
+  - linkedin
+  - youtube
+  - tiktok
 OPENPOST_PROVIDER_CREDENTIALS: >-
   {%- set _credentials = {} -%}
-  {%- for _provider in ['x', 'meta', 'threads', 'linkedin', 'youtube', 'tiktok'] -%}
+  {%- for _provider in OPENPOST_KEYED_PROVIDERS -%}
   {%- if OPENPOST_SIMULATOR_ENABLED | bool and _provider in lookup('config', application_id, 'services.simulator.providers') -%}
   {%- set _ = _credentials.update({_provider: {'client_id': 'simulator-' ~ _provider, 'client_secret': 'simulator-' ~ _provider ~ '-secret'}}) -%}
   {%- elif lookup('api_enabled', _provider) -%}
@@ -94,6 +101,7 @@ OPENPOST_PROVIDER_CREDENTIALS: >-
   {%- endif -%}
   {%- endfor -%}
   {{ _credentials }}
+OPENPOST_PROVIDERS_WITHOUT_KEYS: "{{ OPENPOST_KEYED_PROVIDERS | reject('in', OPENPOST_PROVIDER_CREDENTIALS) | list }}"
 OPENPOST_PROVIDER_APP_KEYS:
   meta:
     - facebook

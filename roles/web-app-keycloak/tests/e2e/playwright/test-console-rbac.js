@@ -200,6 +200,14 @@ exports.register = function () {
         expect(body.redirect, "impersonation must hand back the account console of the impersonated user").toContain(
           `/realms/${realmName}/account`,
         );
+        const masterToken = await keycloakAdminToken(request, issuerBaseUrl, superAdminUsername, superAdminPassword);
+        const records = await apiGetOnion(request, `${adminApi}/events?type=IMPERSONATE&user=${targetId}&max=1`, {
+          headers: { Authorization: `Bearer ${masterToken}` },
+          timeout: resolveTimeout(30_000),
+        });
+        expect((await records.json())[0]?.details?.impersonator, "the realm must record who impersonated the administrator").toBe(
+          biberUsername,
+        );
       });
     });
 

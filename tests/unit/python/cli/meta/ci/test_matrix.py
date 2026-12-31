@@ -11,28 +11,7 @@ from typing import ClassVar
 from cli.meta.ci import matrix
 from tests.utils.ci.staged_roles import DEPLOYED, OUTSIDE, stage_roles
 
-
-def _entry(
-    app: str,
-    variant: str,
-    mode: str,
-    *,
-    network: str = "clearnet",
-    priority: bool = False,
-    covered: str = "0",
-    clone: bool = False,
-) -> dict:
-    return {
-        "id": "",
-        "pinned": "false",
-        "apps": app,
-        "variant": variant,
-        "mode": mode,
-        "network": network,
-        "priority": "true" if priority else "false",
-        "covered": covered,
-        "clone": "true" if clone else "false",
-    }
+from ._matrix_entry import entry as _entry
 
 
 class TestChunksOf(unittest.TestCase):

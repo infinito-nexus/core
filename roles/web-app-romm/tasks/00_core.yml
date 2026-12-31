@@ -1,0 +1,12 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🐳 Finalize compose deploy for '{{ application_id }}'"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/finalize.yml') }}"
+
+- name: "⏳ Wait for RomM before its accounts change"
+  ansible.builtin.include_tasks: utils/wait_healthy.yml
+  when: ROMM_OIDC_ENABLED | bool
+
+- name: "👥 Converge the RomM accounts on the role groups"
+  ansible.builtin.include_tasks: utils/rbac.yml

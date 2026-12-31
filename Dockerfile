@@ -75,6 +75,9 @@ RUN set -euo pipefail; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_PACKAGE_INSTALL_SCRIPT:?}"; \
   /bin/bash "${INFINITO_SRC_DIR}/${INFINITO_INTERPRETERS_INSTALL_SCRIPT:?}"
 
+COPY scripts/tests/deploy/utils/compat.sh ${INFINITO_SRC_DIR}/scripts/tests/deploy/utils/compat.sh
+RUN /bin/bash "${INFINITO_SRC_DIR}/scripts/tests/deploy/utils/compat.sh" apply /
+
 COPY roles/sys-lint/meta/services.yml ${INFINITO_SRC_DIR}/roles/sys-lint/meta/services.yml
 COPY utils/cache/__init__.py ${INFINITO_SRC_DIR}/utils/cache/__init__.py
 COPY utils/cache/files.py ${INFINITO_SRC_DIR}/utils/cache/files.py
@@ -136,11 +139,12 @@ CMD ["/sbin/init"]
 
 FROM toolchain AS full
 
-ARG NIX_CONFIG
-
 COPY . ${INFINITO_SRC_DIR}
 
 # hadolint ignore=SC3040
-RUN set -euo pipefail; \
-  export NIX_CONFIG="${NIX_CONFIG:-}"; \
+RUN --mount=type=secret,id=nix_config set -euo pipefail; \
+  if [ -f /run/secrets/nix_config ]; then \
+    NIX_CONFIG="$(cat /run/secrets/nix_config)"; \
+    export NIX_CONFIG; \
+  fi; \
   "${INFINITO_SRC_DIR}/scripts/docker/entry.sh" --compile -- true

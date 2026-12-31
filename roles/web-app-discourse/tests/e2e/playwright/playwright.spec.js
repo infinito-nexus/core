@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { assertCspMetaParity, assertCspResponseHeader, decodeDotenvQuotedValue, expectNoCspViolations, installCspViolationObserver, normalizeBaseUrl, performKeycloakLoginForm, runGuestFlow, gotoOnion } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 test.use({ ignoreHTTPSErrors: true });
 
@@ -39,7 +40,7 @@ async function discourseLogout(page, discourseBaseUrl) {
   await page
     .goto(`${oidcIssuerUrl}/protocol/openid-connect/logout`, { waitUntil: "commit" })
     .catch(() => {});
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -61,7 +62,7 @@ test.beforeEach(async ({ page }) => {
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 });
 
@@ -188,4 +189,5 @@ test("guest: public-landing → auth chain → never authenticated", async ({ pa
 
 require("./test-design").register();
 require("./test-login-methods").register();
+require("./test-legal-entry").register();
 require("./test-rbac").register();

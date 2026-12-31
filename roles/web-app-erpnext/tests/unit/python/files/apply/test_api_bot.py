@@ -76,6 +76,24 @@ class TestApiBot(unittest.TestCase):
         )
         self.assertEqual(self.frappe.defaults["desktop:home_page"], "")
 
+    def test_only_a_new_site_gets_its_scheduler_switched_on(self) -> None:
+        for name, done, before, after in (
+            ("new", 0, 0, 1),
+            ("set up, scheduler off", 1, 0, 0),
+            ("set up, scheduler on", 1, 1, 1),
+        ):
+            with self.subTest(name):
+                self.frappe.singles["System Settings"] = {
+                    "setup_complete": done,
+                    "enable_scheduler": before,
+                }
+
+                said = self._run().splitlines()
+
+                settings = self.frappe.singles["System Settings"]
+                self.assertEqual(settings["enable_scheduler"], after)
+                self.assertEqual("scheduler: off" in said, not after)
+
     def test_creates_the_bot_as_system_manager_with_split_api_credentials(
         self,
     ) -> None:

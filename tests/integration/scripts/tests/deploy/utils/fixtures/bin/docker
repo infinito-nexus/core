@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Param: NODE_LOG   file every docker call is appended to
+# Param: DOCKER_RC  exit status of every docker call
+printf 'docker %s\n' "$*" >>"${NODE_LOG}"
+exit "${DOCKER_RC:-0}"

@@ -11,9 +11,11 @@ const {
   runBiberFlow,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { hideUsageNotice, twoFactorEnabled } = require("./admin");
 require("./test-admin-sign-in");
 require("./test-design");
+require("./test-legal-entry");
 require("./test-rbac");
 require("./test-email");
 require("./test-seaweedfs");
@@ -26,7 +28,7 @@ const canonicalDomain = requireDotenvValue(process.env.CANONICAL_DOMAIN, "CANONI
 test.beforeEach(async ({ page }) => {
   expect(appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("Magento front page is served under canonical domain with TLS", async ({ page }) => {

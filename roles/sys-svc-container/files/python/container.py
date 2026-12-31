@@ -13,6 +13,7 @@ import struct
 import subprocess
 import sys
 import termios
+import time
 from pathlib import Path
 
 
@@ -177,20 +178,34 @@ def extract_pull_policy(run_opts: list[str]) -> str:
     return policy
 
 
-def docker_pull(image: str) -> None:
-    try:
-        p = subprocess.run(
-            ["docker", "pull", image],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-    except FileNotFoundError:
-        die("docker not found. Please install Docker.", code=127)
+PULL_RETRY_DELAYS = (10, 20, 40)
+PULL_NETWORK_FAULTS = (
+    "Client.Timeout exceeded",
+    "TLS handshake timeout",
+    "i/o timeout",
+    "connection reset by peer",
+)
 
-    if p.returncode != 0:
+
+def docker_pull(image: str) -> None:
+    for delay in (*PULL_RETRY_DELAYS, None):
+        try:
+            p = subprocess.run(
+                ["docker", "pull", image],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        except FileNotFoundError:
+            die("docker not found. Please install Docker.", code=127)
+
+        if p.returncode == 0:
+            return
         msg = (p.stderr or p.stdout or "").strip()
-        die(f"docker pull failed for {image}: {msg}", code=2)
+        if delay is None or not any(fault in msg for fault in PULL_NETWORK_FAULTS):
+            die(f"docker pull failed for {image}: {msg}", code=2)
+        warn(f"docker pull of {image} hit a network fault, next try in {delay}s: {msg}")
+        time.sleep(delay)
 
 
 def inspect_image_entrypoint(image: str) -> list[str]:

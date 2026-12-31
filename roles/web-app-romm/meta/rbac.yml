@@ -1,0 +1,6 @@
+---
+roles:
+  player:
+    description: Sees the game library, plays in the browser and keeps own saves
+  editor:
+    description: Plays, and also edits, matches and deletes games, platforms and pictures; uploads when the operator allows it

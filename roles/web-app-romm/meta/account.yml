@@ -1,0 +1,6 @@
+---
+account_policy:
+  username_max_length: 255
+  username_pattern: "[a-zA-Z0-9_-]{3,}"
+  source: https://github.com/rommapp/romm/blob/5.5.2/backend/utils/validation.py
+  agent_reachable: true

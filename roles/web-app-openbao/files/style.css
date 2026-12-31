@@ -2435,6 +2435,13 @@ input.has-error:hover {
 }
 .console-ui-panel {
   background: var(--design-surface-3);
+  transform: translateY(100vh);
+  visibility: hidden;
+}
+.panel-open .console-ui-panel {
+  padding-bottom: 40px;
+  transform: none;
+  visibility: visible;
 }
 .hds-side-nav .namespace-picker,
 .hds-side-nav__menu-toggle-button {

@@ -487,12 +487,13 @@ class TestLoginMethodSwitch(unittest.TestCase):
         self.assertIsNone(lint.switch_finding(ROLE, "fixture", "native", reached=True))
 
     def test_an_unswitched_method_is_exempt(self) -> None:
-        self.assertIsNone(
-            lint.switch_finding("web-app-minio", "minio", "native", reached=False)
-        )
+        with mock.patch.dict(lint.UNSWITCHED, {(ROLE, "native"): "no switch"}):
+            finding = lint.switch_finding(ROLE, "fixture", "native", reached=False)
+        self.assertIsNone(finding)
 
     def test_a_read_unswitched_method_is_a_stale_exemption(self) -> None:
-        finding = lint.switch_finding("web-app-minio", "minio", "native", reached=True)
+        with mock.patch.dict(lint.UNSWITCHED, {(ROLE, "native"): "no switch"}):
+            finding = lint.switch_finding(ROLE, "fixture", "native", reached=True)
         self.assertIn("drop it from UNSWITCHED", finding)
 
 

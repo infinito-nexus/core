@@ -1,5 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { gotoOnion, performKeycloakLoginForm } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 const shared = require("./_shared");
@@ -9,7 +10,7 @@ test.use({ ignoreHTTPSErrors: true });
 test("rbac: biber without a Grafana role group is refused", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
   test.setTimeout(resolveTimeout(120_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${shared.env.appBaseUrl}/`, { waitUntil: "domcontentloaded" });
   await expect
     .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected Grafana to redirect to Keycloak" })

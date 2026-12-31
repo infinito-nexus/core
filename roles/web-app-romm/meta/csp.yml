@@ -1,0 +1,13 @@
+---
+flags:
+  script-src:
+    unsafe-eval: true # nocheck: csp-unsafe  Reason: the cwrap function of every EmulatorJS core builds its wrappers from strings; with wasm-unsafe-eval alone the core stops with an EvalError and no game starts, measured with the Game Boy core of 4.2.3
+whitelist:
+  script-src-elem:
+    - "blob:"
+  font-src:
+    - "data:"
+  connect-src:
+    - "blob:"
+  worker-src:
+    - "blob:"

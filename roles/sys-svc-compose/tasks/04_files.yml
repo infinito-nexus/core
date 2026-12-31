@@ -70,6 +70,7 @@
         - "{{ application_id | abs_role_path_by_application_id }}/files/compose.override.yml"
       skip: true
   register: compose_override_template
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "📁 Create (optional) '{{ lookup('container', application_id, 'files.compose') }}'"
   stack_host_template:
@@ -83,6 +84,7 @@
       skip: true
   register: docker_compose_template
   notify: compose-up
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
 
 - name: "🔨 Refresh the build inputs of '{{ application_id }}'"
   when: docker_compose_template is changed

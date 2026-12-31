@@ -11,6 +11,7 @@ const {
   performKeycloakLogin,
   safeIsEnabled,
 } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -39,7 +40,7 @@ test("addon outbound-emails: EspoCRM sends through the deployed Mailu SMTP host"
   const expectedBase = appBaseUrl.replace(/\/$/, "");
   const oidcEnabled = safeIsEnabled("sso");
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${expectedBase}/`, { waitUntil: "domcontentloaded" });
 
   if (oidcEnabled) {

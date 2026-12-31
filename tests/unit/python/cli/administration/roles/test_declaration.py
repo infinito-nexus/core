@@ -82,6 +82,17 @@ class TestReadDeclarations(unittest.TestCase):
         }
         self.assert_refused(applications, ROLE, "source.path is missing")
 
+    def test_an_empty_field_is_as_missing_as_an_absent_one(self):
+        complete = {"url": GIT_URL, "version": "v1", "path": ROLE_PATH}
+        for name in complete:
+            with self.subTest(name=name):
+                source = {**complete, name: None}
+                declared = self.assert_refused(
+                    {ROLE: {"custom": True, "source": source}},
+                    f"applications.{ROLE}.source.{name} is missing",
+                )
+                self.assertEqual({}, declared)
+
     def test_missing_source_names_the_field(self):
         self.assert_refused(
             {ROLE: {"custom": True}}, ROLE, f"applications.{ROLE}.source is missing"
@@ -184,7 +195,7 @@ class TestReadDeclarations(unittest.TestCase):
     def test_placed_role_does_not_count_as_in_tree(self):
         write(
             self.roles / "web-app-demo" / MARKER_FILE,
-            marker_text("web-app-demo", "web-app-demo", "x", "", ""),
+            marker_text("web-app-demo", "web-app-demo", "x", "", "", ""),
         )
         path = "ansible/roles/web-app-demo"
         _declared, errors = self.read(

@@ -1,0 +1,6 @@
+---
+account_policy:
+  username_max_length: 128
+  username_pattern: .+
+  source: https://github.com/presenton/presenton/blob/v0.9.13-beta/servers/fastapi/models/sql/user.py#L24-L26
+  agent_reachable: true

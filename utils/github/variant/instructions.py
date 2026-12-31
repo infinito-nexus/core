@@ -81,3 +81,27 @@ def mark(
         entry["instructions"] = mode
         marked.add(app)
     return entries
+
+
+def one_per_deploy(entries: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Collapse entries that describe the same deployment, keeping the first.
+
+    Two selection tokens can pin different axes of one row -- ``role#0%debian``
+    and ``role#0/zfs`` -- and each leaves the other's axis to the rotation. When
+    the rotation lands on exactly that value, both tokens resolve to the same
+    deploy. That is one job, not two: they would carry one artifact name, and
+    ``actions/upload-artifact`` rejects the second upload rather than merging
+    it. The artifact slug is the identity because it is precisely what
+    distinguishes one deploy job's output from another's.
+
+    ``enforce_filesystem`` is OR-ed rather than taken from the survivor: the
+    token that pinned the kind may be the one collapsing into a token that did
+    not, and dropping its demand would let the deploy fall back to a filesystem
+    the operator explicitly named against.
+    """
+    kept: dict[str, dict[str, str]] = {}
+    for entry in entries:
+        first = kept.setdefault(entry["artifact"], entry)
+        if entry["enforce_filesystem"] == "true":
+            first["enforce_filesystem"] = "true"
+    return list(kept.values())

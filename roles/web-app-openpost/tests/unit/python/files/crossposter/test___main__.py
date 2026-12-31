@@ -7,8 +7,10 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from crossposter import __main__ as cli
+from crossposter import service, store, web
 
 
 class CliFixture:
@@ -80,22 +82,104 @@ class TestHealth(CliFixture, unittest.TestCase):
         self.assertEqual(cli.command_health(str(self.config)), 0)
 
 
-class TestValidate(CliFixture, unittest.TestCase):
-    def test_an_invalid_route_names_route_and_field(self) -> None:
-        self.raw["routes"] = [
+def route(platform: str, targets: dict) -> dict:
+    return {
+        "name": "press",
+        "source": {
+            "platform": platform,
+            "base_url": "https://microblog.example",
+            "account": "press",
+        },
+        "filters": {"visibility": ["public"], "media": "any"},
+        "targets": targets,
+        "mode": "review",
+        "attribution": {"default": "{text}"},
+    }
+
+
+def nothing_connected(*_request: object) -> web.Response:
+    return web.Response(200, {}, b"[]")
+
+
+class SocialSets:
+    def __init__(self, platforms: list[str]) -> None:
+        self.accounts = [
             {
-                "name": "press",
-                "source": {
-                    "platform": "myspace",
-                    "base_url": "https://microblog.example",
-                    "account": "press",
-                },
-                "filters": {"visibility": ["public"], "media": "any"},
-                "targets": {"accounts": ["x-press"]},
-                "mode": "review",
-                "attribution": {"default": "{text}"},
+                "id": f"acc-{platform}",
+                "slug": f"{platform}-press",
+                "social_account_id": f"acc-{platform}",
+                "platform": platform,
             }
+            for platform in platforms
         ]
+
+    def __call__(self, _method: str, url: str, *_request: object) -> web.Response:
+        sets = [{"name": "Commercial", "accounts": self.accounts}]
+        body = sets if "/social-sets" in url else self.accounts
+        return web.Response(200, {}, json.dumps(body).encode())
+
+
+class TestRun(CliFixture, unittest.TestCase):
+    def test_a_route_without_its_target_does_not_stop_the_service(self) -> None:
+        self.raw["routes"] = [route("mastodon", {"social_set": "Commercial"})]
+        self.write()
+        started: list[list[str]] = []
+        with (
+            patch.object(store, "Store", lambda _dsn: None),
+            patch.object(
+                service.Service,
+                "run_forever",
+                lambda running: started.append(list(running.routes)),
+            ),
+            patch.object(web, "request", nothing_connected),
+            patch.object(
+                cli.time, "sleep", side_effect=AssertionError("the service waits")
+            ),
+        ):
+            self.assertEqual(cli.command_run(str(self.config)), 0)
+        self.assertEqual(started, [["press"]])
+
+
+class TestValidate(CliFixture, unittest.TestCase):
+    def test_a_missing_target_fails_the_deploy_and_names_the_route(self) -> None:
+        self.raw["routes"] = [route("mastodon", {"social_set": "Commercial"})]
+        self.write()
+        errors = io.StringIO()
+        with (
+            patch.object(web, "request", nothing_connected),
+            contextlib.redirect_stderr(errors),
+        ):
+            self.assertEqual(cli.command_validate(str(self.config)), 2)
+        self.assertIn("route 'press': targets", errors.getvalue())
+
+    def test_a_social_set_editors_changed_does_not_stop_the_deploy(self) -> None:
+        self.raw["routes"] = [route("mastodon", {"social_set": "Commercial"})]
+        self.write()
+        for platforms, named in (([], "Commercial"), (["x", "discord"], "discord")):
+            answer = SocialSets(platforms)
+            with (
+                self.subTest(platforms=platforms),
+                patch.object(web, "request", answer),
+                contextlib.redirect_stdout(io.StringIO()),
+                self.assertLogs("crossposter", "WARNING") as logged,
+            ):
+                self.assertEqual(cli.command_validate(str(self.config)), 0)
+                self.assertIn("route press", logged.output[0])
+                self.assertIn(named, logged.output[0])
+
+    def test_an_account_without_text_rules_fails_the_deploy(self) -> None:
+        self.raw["routes"] = [route("mastodon", {"accounts": ["discord-press"]})]
+        self.write()
+        errors = io.StringIO()
+        with (
+            patch.object(web, "request", SocialSets(["discord"])),
+            contextlib.redirect_stderr(errors),
+        ):
+            self.assertEqual(cli.command_validate(str(self.config)), 2)
+        self.assertIn("discord", errors.getvalue())
+
+    def test_an_invalid_route_names_route_and_field(self) -> None:
+        self.raw["routes"] = [route("myspace", {"accounts": ["x-press"]})]
         self.write()
         errors = io.StringIO()
         with contextlib.redirect_stderr(errors):

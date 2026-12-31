@@ -7,6 +7,7 @@ const {
   performKeycloakLoginForm,
   gotoOnion,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(process.env.LITELLM_UI_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -36,7 +37,7 @@ test("OIDC: the LiteLLM admin UI signs the administrator in through Keycloak", a
   expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
   expect(adminEmail, "ADMIN_EMAIL must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const expectedBase = baseUrl.replace(/\/$/, "");
   const expectedAuth = `${oidcIssuerUrl}/protocol/openid-connect/auth`;

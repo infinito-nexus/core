@@ -78,7 +78,7 @@ async function uploadWebVideo(page) {
 
   const fileInput = page.locator("input[type='file']").first();
   await fileInput.waitFor({ state: "attached", timeout: resolveTimeout(60_000) });
-  await fileInput.setInputFiles(path.join(__dirname, "fixtures", "video_short.mp4"));
+  await fileInput.setInputFiles(path.join(__dirname, "fixtures", "video", "short.mp4"));
 
   const nameField = page
     .getByLabel(/name/i)

@@ -12,6 +12,8 @@ const {
   requireDotenvValue,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
+const { confirmationHeading, confirmDevice, ensureRecoveryKey } = require("./_verification");
 
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
 const elementBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.ELEMENT_BASE_URL, "ELEMENT_BASE_URL"));
@@ -25,6 +27,7 @@ const biberDirectoryFullName = decodeDotenvQuotedValue(process.env.BIBER_DIRECTO
 const biberPassword = decodeDotenvQuotedValue(process.env.BIBER_PASSWORD);
 const canonicalDomain = decodeDotenvQuotedValue(process.env.CANONICAL_DOMAIN);
 const oidcServiceEnabled = isServiceEnabled("sso");
+const forceVerification = requireDotenvValue(process.env.ELEMENT_FORCE_VERIFICATION, "ELEMENT_FORCE_VERIFICATION") === "true";
 const loginMethods = {
   ldap: process.env.LOGIN_METHOD_LDAP_ENABLED === "true",
   native: process.env.LOGIN_METHOD_NATIVE_ENABLED === "true",
@@ -418,6 +421,7 @@ async function signInViaElementPassword(page, username, password, personaLabel) 
     }).catch(() => null);
   }
 
+  let confirmedWith = null;
   const deadline = Date.now() + 180_000;
   while (Date.now() < deadline) {
     if (await authenticatedSignalPresent()) break;
@@ -425,7 +429,11 @@ async function signInViaElementPassword(page, username, password, personaLabel) 
     if (rejection) {
       throw new Error(`${personaLabel}: Element rejected credentials: "${rejection}"`);
     }
-    if (await skipBtn.isVisible().catch(() => false)) {
+    if (forceVerification && (await confirmationHeading(page).isVisible())) {
+      confirmedWith = await confirmDevice(page, username, password, personaLabel);
+      continue;
+    }
+    if (!forceVerification && (await skipBtn.isVisible().catch(() => false))) {
       await skipBtn.click({ timeout: resolveTimeout(5_000) }).catch(() => {});
       const confirmSkip = page
         .getByRole("button", { name: /^\s*(skip(\s+anyway)?|i'?ll\s+verify\s+later|continue)\s*$/i })
@@ -446,6 +454,8 @@ async function signInViaElementPassword(page, username, password, personaLabel) 
       message: `${personaLabel}: authenticated Element UI (user menu / room list / welcome) must render after password auth`
     })
     .toBe(true);
+  if (forceVerification) await ensureRecoveryKey(page, elementBaseUrl, username);
+  return confirmedWith;
 }
 
 // Auth-mode dispatcher: pick OIDC when Keycloak is wired up for this
@@ -479,7 +489,7 @@ async function beforeEach({ page }) {
   expect(biberUsername, "BIBER_USERNAME must be set").toBeTruthy();
   expect(biberPassword, "BIBER_PASSWORD must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 }
 
@@ -499,6 +509,7 @@ module.exports = {
   },
   elementPages,
   loginMethods,
+  forceVerification,
   skipUnlessServiceDisabled,
   skipUnlessServiceEnabled,
   attachDiagnostics,

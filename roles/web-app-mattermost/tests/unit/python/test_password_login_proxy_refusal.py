@@ -19,7 +19,9 @@ from utils.roles.mapping import ROLE_FILE_META_SERVER
 
 ROLE = "web-app-mattermost"
 ROLE_DIR = PROJECT_ROOT / "roles" / ROLE
-REFUSED = ("= /api/v4/users/login", "= /api/v4/users/login/switch")
+REFUSED = tuple(
+    f"= /api/v4/users/login{rest}" for rest in ("", "/", "/switch", "/switch/")
+)
 STUBBED_INCLUDES = {
     "roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2": "IDENTITY_STRIPS;\n",
     "roles/sys-svc-proxy/templates/headers/content_security_policy.conf.j2": "SECURITY_HEADERS;\n",

@@ -235,6 +235,9 @@ class TestSpecSecretsContainer(unittest.TestCase):
 
     def test_the_env_file_takes_only_fixed_and_declared_keys(self) -> None:
         self.assertFalse(env_refused("PLAYWRIGHT_NETWORK_LEAK=false", keys=STAGE_KEYS))
+        self.assertFalse(env_refused("LEGAL_STORAGE_CHECK=false", keys=STAGE_KEYS))
+        self.assertTrue(env_refused("LEGAL_STORAGE_CHECK=yes", keys=STAGE_KEYS))
+        self.assertFalse(env_refused('LEGAL_CHECK_JSON="{}"', keys=STAGE_KEYS))
         self.assertFalse(
             env_refused("ADMIN_USERNAME=x", keys="APP_BASE_URL\nADMIN_USERNAME\n")
         )

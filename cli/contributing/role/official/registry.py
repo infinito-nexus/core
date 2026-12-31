@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from cli.administration.roles.manifest import STATUSES
-from cli.contributing.role.repository.render import CALLER, PIN_FILE, ROLES_DIR
+from cli.contributing.role.repository.pin import PIN_FILE
+from cli.contributing.role.repository.render import CALLER, ROLES_DIR
 from cli.contributing.role.submit.entry import (
     VERIFIED,
     Tagged,

@@ -1,0 +1,37 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other ActivityPub servers that receive federated bookmarks of the owner"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-postmarks/README.md
+  - purpose: authentication
+    data:
+      - account
+    basis: legitimate_interests
+    retention: session
+    recipients: []
+    evidence: roles/web-app-postmarks/README.md
+storage:
+  - name: connect.sid
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-postmarks/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: "Postmarks renders its own single-owner templates and offers no option or fixed address for legal links; the role's injected script inserts the entry."

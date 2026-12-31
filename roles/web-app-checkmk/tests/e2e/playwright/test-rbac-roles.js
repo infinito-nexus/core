@@ -11,6 +11,7 @@ const {
   withLdapAttributes,
   withLdapGroupMember,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { withBiberInGroup } = require("./_rbac");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -220,7 +221,7 @@ test("administrator: the LDAP login form admits the administrator group member",
 test("rbac: biber without a Checkmk role group is refused by the oauth2-proxy gate", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
   test.setTimeout(resolveTimeout(120_000)); // oauth2-proxy + Keycloak round-trip
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${env.baseUrl}/`, { waitUntil: "domcontentloaded" });
   await expect
     .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected the gate to redirect to Keycloak" })

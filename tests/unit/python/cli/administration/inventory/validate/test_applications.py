@@ -6,6 +6,7 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 from cli.administration.inventory.validate.applications import (
     RoleContract,
@@ -51,7 +52,8 @@ class TestOptedInOfficialRole(unittest.TestCase):
             "demo:\n  enabled: true\n", encoding="utf-8"
         )
         (role / MARKER_FILE).write_text(
-            marker_text("web-app-demo", "web-app-demo", "x", "", ""), encoding="utf-8"
+            marker_text("web-app-demo", "web-app-demo", "x", "", "", ""),
+            encoding="utf-8",
         )
         self.assertEqual([], self.errors())
 
@@ -165,6 +167,19 @@ class TestCompareApplicationKeys(unittest.TestCase):
         self.assertEqual([], _compare(apps, defaults, pulled={"web-app-demo"}))
         self.assertEqual(5, len(_compare(apps, defaults)))
 
+    def test_a_fork_is_legal_on_a_pulled_role_only(self):
+        fork = {"fork": {"url": "https://x/y.git", "version": "v1.0.0"}}
+        defaults = {"web-app-demo": {"services": {}}}
+        apps = {"web-app-demo": fork}
+        self.assertEqual([], _compare(apps, defaults, pulled={"web-app-demo"}))
+        self.assertEqual(
+            [
+                f"src: Missing default for web-app-demo: {key}"
+                for key in ("fork", "fork.url", "fork.version")
+            ],
+            sorted(_compare(apps, defaults)),
+        )
+
     def test_declaration_keys_on_an_in_tree_role_are_flagged(self):
         apps = {"app1": {"custom": True, "source": {"url": "https://x/y.git"}}}
         defaults = {"app1": {"services": {}}}
@@ -197,6 +212,53 @@ class TestModeSwitchOverrides(unittest.TestCase):
         self.assertEqual(3, len(result))
         self.assertIn(
             "src: Missing default for sys-svc-sshd: services.sshd.debug.enabled", result
+        )
+
+
+class TestOwnPostgresOverrides(unittest.TestCase):
+    PROVIDER: ClassVar[dict] = {
+        "services": {
+            "postgres": {
+                "image": "postgres",
+                "version": "19",
+                "upgrade": {"move_major": False, "backup_confirmed": False},
+            }
+        }
+    }
+
+    def _errors(self, postgres: dict, *, consumer: dict) -> list[str]:
+        apps = {"app1": {"services": {"postgres": postgres}}}
+        defaults = {"app1": {"services": consumer}, "svc-db-postgres": self.PROVIDER}
+        return _compare(apps, defaults)
+
+    def test_a_consumer_may_override_the_image_the_major_and_its_move(self):
+        self.assertEqual(
+            [],
+            self._errors(
+                {
+                    "version": "20",
+                    "image": "registry.example.org/postgres",
+                    "upgrade": {"move_major": True},
+                },
+                consumer={"postgres": {"enabled": True}},
+            ),
+        )
+
+    def test_settings_of_the_central_upgrade_stay_with_the_provider(self):
+        self.assertEqual(
+            [
+                "src: Missing default for app1: services.postgres.upgrade.backup_confirmed"
+            ],
+            self._errors(
+                {"upgrade": {"backup_confirmed": True}},
+                consumer={"postgres": {"enabled": True}},
+            ),
+        )
+
+    def test_an_application_without_postgres_has_no_major_to_override(self):
+        self.assertIn(
+            "src: Missing default for app1: services.postgres.version",
+            self._errors({"version": "20"}, consumer={"mariadb": {"enabled": True}}),
         )
 
 

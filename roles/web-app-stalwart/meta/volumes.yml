@@ -17,6 +17,13 @@ webmail_data:
   mounts:
     - service: webmail
       target: /var/www/html
+webmail_db:
+  type: volume
+  name: stalwart_webmail_db
+  nfs: false
+  mounts:
+    - service: webmail
+      target: /var/roundcube/db
 clamav_data:
   type: volume
   name: stalwart_clamav_data
@@ -74,6 +81,13 @@ webmail_oauth:
   mounts:
     - service: webmail
       target: /var/roundcube/config/oauth.inc.php
+webmail_log:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-stalwart', 'directories.volumes'), 'webmail/log.conf' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: webmail
+      target: /etc/apache2/conf-enabled/zz-infinito-log.conf
 php_hardening:
   type: config
   source: "{{ FILE_PHP_HARDENING_INI }}"

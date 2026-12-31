@@ -6,6 +6,7 @@ from ansible.errors import AnsibleFilterError
 
 from utils.docker.paths_utils import get_docker_paths
 from utils.roles.entity.name import get_entity_name
+from utils.roles.removed import REMOVED_ROLES
 
 
 def _require(name: str, value, kind) -> None:
@@ -40,8 +41,9 @@ def compose_decommission_plan(
         known_roles: every role id that can own an instance.
 
     Returns:
-        ``stale``: the sorted unowned directories named after a known role
-        that carry the full compose instance layout of ``get_docker_paths``.
+        ``stale``: the sorted unowned directories named after a known role or
+        one of ``REMOVED_ROLES`` that carry the full compose instance layout
+        of ``get_docker_paths``.
         ``unmanaged``: the sorted unowned directories that miss either; the
         decommission leaves them alone.
     """
@@ -61,7 +63,7 @@ def compose_decommission_plan(
         elif path.parent.parent == base and (entry["isdir"] or entry["isreg"]):
             present.add((path.parent, path.name, entry["isdir"]))
     owned = {get_entity_name(role) for role in active_roles}
-    known = {get_entity_name(role) for role in known_roles}
+    known = {get_entity_name(role) for role in (*known_roles, *REMOVED_ROLES)}
     plan: dict[str, list[str]] = {"stale": [], "unmanaged": []}
     for instance in sorted(instances):
         if instance.name in owned:

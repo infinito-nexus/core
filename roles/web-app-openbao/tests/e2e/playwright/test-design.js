@@ -43,6 +43,7 @@ const USER_MENU = "button[aria-label='User menu']";
 const USER_MENU_PANEL = ".sidebar-user-menu .popup-menu-content";
 const CONSOLE_TOGGLE = "button[aria-label='Console toggle']";
 const CONSOLE = ".panel-open .console-ui-panel";
+const CONSOLE_INPUT = ".console-ui-panel input";
 const HEADING = "h1.title";
 const ROW = ".list-item-row";
 const EDITOR = ".CodeMirror";
@@ -572,6 +573,8 @@ test("design: the browser console and the code editor keep surface and text from
       "--design-surface-active",
       `selected code ${mode}`,
     );
+    await expect(page.locator(CONSOLE_INPUT)).toBeAttached();
+    await expect(page.locator(CONSOLE_INPUT), `console ${mode}: a closed console keeps its input out of reach`).toBeHidden();
     await page.locator(CONSOLE_TOGGLE).click();
     await shown(CONSOLE)(page);
     await assertToken(page, CONSOLE, "background-color", "--design-surface-3", `console ${mode}`);

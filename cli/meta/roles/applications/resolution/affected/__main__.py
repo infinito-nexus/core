@@ -7,7 +7,9 @@ Usage:
 
 Output:
   Whitespace-separated, sorted list of selection tokens (single line),
-  including the seed roles themselves and every role that runs one of them
+  including the seed roles themselves, where a seed without
+  ``application_id`` stands for the applications that run or read it
+  (:mod:`.users`), and every role that runs one of them
   through an ungated ``include_role``/``import_role``, transitively, each
   with all its variants. Every other role is kept only with
   the variants whose round really deploys a seed (``role#0,2``,
@@ -21,8 +23,9 @@ Output:
 Exit codes:
   0  Success. The closure was computed and printed.
   1  Resolver error or unknown seed.
-  2  At least one seed role is non-modellable in the resolver
-     (no application_id, so no round closure can contain it).
+  2  At least one seed role has no application_id and cannot be narrowed
+     to the applications that run it: shared code may run it in any deploy,
+     or no application reaches it.
      Callers MUST treat this as "fall back to a full deploy" because
      the resolver cannot guarantee that downstream consumers are
      enumerated for that seed.
@@ -35,6 +38,7 @@ import sys
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from cli.meta.roles.applications.resolution.affected.users import application_users
 from cli.meta.roles.applications.resolution.combined.errors import (
     CombinedResolutionError,
 )
@@ -71,18 +75,38 @@ def _list_role_names() -> list[str]:
     return sorted(p.name for p in rdir.iterdir() if p.is_dir())
 
 
-def _non_modellable_seeds(seeds: set[str]) -> list[str]:
+def _application_seeds(changed: Iterable[str]) -> set[str]:
     """
     Args:
-        seeds: the changed roles.
+        changed: the changed roles.
 
     Returns:
-        Every seed without ``application_id``, sorted. A round pulls a role
-        in only over app-only ``dependencies`` and ``services`` edges, never
-        over ``run_after``, so the resolver cannot enumerate who deploys
-        such a seed and the caller MUST fall back to a full deploy.
+        The changed applications, and for every changed role without
+        ``application_id`` the applications that run or read it.
+
+    Raises:
+        SystemExit: a role does not exist, or, with
+            ``EXIT_NON_MODELLABLE_SEED``, any deploy may run a changed role
+            without ``application_id`` or no application reaches it.
     """
-    return sorted(role for role in seeds if not has_application_id(role))
+    seeds = {role.strip() for role in changed if role and role.strip()}
+    unknown = seeds - set(_list_role_names())
+    if unknown:
+        raise SystemExit(
+            f"Unknown role(s) passed via --changed-roles: {sorted(unknown)}"
+        )
+    helpers = {role for role in seeds if not has_application_id(role)}
+    if not helpers:
+        return seeds
+    users = application_users(roles_dir(), helpers)
+    if users is None:
+        print(
+            "non-modellable seed(s) for resolver: "
+            f"{sorted(helpers)}; caller must fall back to full deploy",
+            file=sys.stderr,
+        )
+        raise SystemExit(EXIT_NON_MODELLABLE_SEED)
+    return (seeds - helpers) | users
 
 
 def _switched_on(blocks: list[Mapping]) -> dict[str, dict]:
@@ -198,26 +222,11 @@ def _with_includers(seeds: set[str], names: list[str]) -> set[str]:
 
 
 def affected_roles(changed: Iterable[str]) -> list[str]:
-    seeds: set[str] = {r.strip() for r in changed if r and r.strip()}
+    seeds = _application_seeds(changed)
     if not seeds:
         return []
 
     all_roles = _list_role_names()
-    unknown = seeds - set(all_roles)
-    if unknown:
-        raise SystemExit(
-            f"Unknown role(s) passed via --changed-roles: {sorted(unknown)}"
-        )
-
-    non_modellable = _non_modellable_seeds(seeds)
-    if non_modellable:
-        print(
-            "non-modellable seed(s) for resolver: "
-            f"{non_modellable}; caller must fall back to full deploy",
-            file=sys.stderr,
-        )
-        raise SystemExit(EXIT_NON_MODELLABLE_SEED)
-
     resolver = CombinedResolver(
         services_overrides=_union_services(
             all_roles, get_variants(roles_dir=str(roles_dir()), readonly=True)
@@ -314,8 +323,8 @@ def affected_selection(changed: Iterable[str]) -> list[str]:
         affected role with only the variants whose round deploys one of
         them; a role none of whose rounds does is left out.
     """
-    seeds: set[str] = {r.strip() for r in changed if r and r.strip()}
-    affected = affected_roles(changed)
+    seeds = _application_seeds(changed)
+    affected = affected_roles(seeds)
     changed_roles = _with_includers(seeds, _list_role_names())
     variants = get_variants(roles_dir=str(roles_dir()), readonly=True)
     tokens = (

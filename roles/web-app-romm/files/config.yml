@@ -1,0 +1,4 @@
+---
+emulatorjs:
+  netplay:
+    enabled: false

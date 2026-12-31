@@ -65,6 +65,27 @@
   timeout: "{{ lookup('timeout', 3600) | int }}"
   delegate_to: "{{ STACK_HOST }}"
 
+- name: "🧩 POSTGRES | Check the extensions while the old server still runs"
+  ansible.builtin.include_tasks:
+    file: extensions.yml
+    apply:
+      run_once: true
+  vars:
+    POSTGRES_OLD_NODE: "{{ STACK_HOST }}"
+    POSTGRES_OLD_RUN_ONCE: true
+    POSTGRES_OLD_SUPERUSER: postgres
+    POSTGRES_OLD_SQL_DIR: sql
+    POSTGRES_OLD_CONTAINER: "{{ POSTGRES_CONTAINER }}"
+    POSTGRES_OLD_SERVICE: "{{ lookup('container_service', application_id, entity_name) }}"
+    POSTGRES_OLD_VOLUME: "{{ POSTGRES_VOLUME }}"
+    POSTGRES_OLD_ON_SWARM: "{{ IS_SWARM_MODE }}"
+    POSTGRES_NEW_IMAGE: "{{ POSTGRES_UPGRADE_IMAGE }}:{{ postgres_cluster.majors | join('-') }}"
+    POSTGRES_NEW_MAJOR: "{{ POSTGRES_VERSION_MAJOR }}"
+    POSTGRES_EXTENSION_ADVICE: >-
+      which no deployed role brings to PostgreSQL {{ POSTGRES_VERSION_MAJOR }}. pg_upgrade would refuse the
+      whole cluster. Nothing is changed yet and PostgreSQL {{ postgres_cluster.major }} still runs. Add the role
+      this database belongs to back to the inventory, or save the database with pg_dump and drop it, then deploy again.
+
 - name: "🗑️ POSTGRES | Remove the upgrade build context"
   ansible.builtin.file:
     path: "{{ postgres_upgrade_context.path }}"
@@ -72,24 +93,10 @@
   delegate_to: "{{ STACK_HOST }}"
 
 - name: "⏹️ POSTGRES | Stop the server that runs on the old cluster"
-  ansible.builtin.command:
-    argv: [container, stop, --time, "600", "{{ POSTGRES_CONTAINER }}"]
-  register: postgres_old_stop
-  changed_when: postgres_old_stop.rc == 0
-  failed_when:
-    - postgres_old_stop.rc != 0
-    - "'no such container' not in (postgres_old_stop.stderr | lower)"
-  delegate_to: "{{ STACK_HOST }}"
-
-- name: "🗑️ POSTGRES | Remove the stopped container before the upgrade"
-  ansible.builtin.command:
-    argv: [container, rm, "{{ POSTGRES_CONTAINER }}"]
-  register: postgres_old_rm
-  changed_when: postgres_old_rm.rc == 0
-  failed_when:
-    - postgres_old_rm.rc != 0
-    - "'no such container' not in (postgres_old_rm.stderr | lower)"
-  delegate_to: "{{ STACK_HOST }}"
+  ansible.builtin.include_tasks:
+    file: stop.yml
+    apply:
+      run_once: true
 
 - name: "💾 POSTGRES | Keep a reflink copy of the cluster where the filesystem allows it"
   when: postgres_reflink.supported

@@ -2,6 +2,8 @@ import importlib.util
 import unittest
 from pathlib import Path
 
+from utils.roles.rbac.catalogue import application_roles, role_group_cn
+
 current_dir = str(Path(__file__).parent)
 filter_plugin_path = str(
     Path(
@@ -32,6 +34,39 @@ LDAP_FIXTURE = {
         "EMPTY_MEMBER_DN": "cn=__placeholder__,ou=system,dc=example,dc=org",
     },
 }
+
+
+class TestLdapCreatedMemberEntries(unittest.TestCase):
+    def setUp(self):
+        self.applications = {
+            "app1": {"group_id": 10000, "rbac": {"roles": {"editor": {}}}}
+        }
+        self.users = {
+            "platform": {"username": "platformadmin", "roles": ["administrator"]},
+            "alice": {"username": "alice", "roles": ["administrator", "editor"]},
+        }
+        self.ldap = {**LDAP_FIXTURE, "RBAC": {**LDAP_FIXTURE["RBAC"]}}
+        self.ldap["RBAC"]["FLAVORS"] = ["groupOfNames", "posixGroup"]
+
+    def entries(self, created):
+        return ble_module.ldap_created_member_entries(
+            self.applications, self.users, self.ldap, ["app1"], created
+        )
+
+    def test_only_the_new_user_joins_only_its_declared_groups(self):
+        new = "uid=platformadmin,ou=users,dc=example,dc=org"
+        self.assertEqual(
+            self.entries([new]),
+            [
+                {
+                    "dn": "cn=app1-administrator,ou=roles,dc=example,dc=org",
+                    "attributes": {"member": [new], "memberUid": ["platformadmin"]},
+                }
+            ],
+        )
+
+    def test_a_run_that_creates_no_user_changes_no_group(self):
+        self.assertEqual(self.entries([]), [])
 
 
 class TestBuildLdapRoleEntriesNonTenant(unittest.TestCase):
@@ -200,6 +235,29 @@ class TestBuildLdapRoleEntriesTenantAware(unittest.TestCase):
                 f"ou=roles,dc=example,dc=org",
                 dns,
             )
+
+    def test_declared_global_administrator_matches_the_catalogue(self):
+        app = self.applications["web-app-wordpress"]
+        app["rbac"]["roles"]["administrator"] = {
+            "description": "Administrator",
+            "scope": "global",
+        }
+        entries = build_ldap_role_entries(self.applications, self.users, LDAP_FIXTURE)
+        emitted = {
+            dn
+            for dn in entries
+            if dn.split(",", 1)[0].endswith("-administrator")
+        }
+        expected = {
+            f"cn={role_group_cn('web-app-wordpress', r['tenant'], r['role'])},"
+            "ou=roles,dc=example,dc=org"
+            for r in application_roles("web-app-wordpress", app, "roles")
+            if r["administrator"]
+        }
+        self.assertEqual(emitted, expected)
+        self.assertIn(
+            "cn=web-app-wordpress-administrator,ou=roles,dc=example,dc=org", emitted
+        )
 
     def test_canonical_domain_case_normalised(self):
         self.applications["web-app-wordpress"]["domains"]["canonical"] = [

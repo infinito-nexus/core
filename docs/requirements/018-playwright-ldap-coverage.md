@@ -94,7 +94,7 @@ reachable login UI).
 - [x] [web-app-bigbluebutton](../../roles/web-app-bigbluebutton/): confirm whether the LDAP path has a Playwright-drivable surface; document the outcome.
 - [web-app-akaunting](../../roles/web-app-akaunting/): no longer in scope. The role is end of life (`lifecycle: eol`, see its [README](../../roles/web-app-akaunting/README.md)) and its [meta/services.yml](../../roles/web-app-akaunting/meta/services.yml) pins `ldap.enabled` to a literal `false`.
 - [x] [web-app-discourse](../../roles/web-app-discourse/): LDAP plugin.
-- [x] [web-app-minio](../../roles/web-app-minio/): MinIO LDAP IDP.
+- [x] `web-app-minio` (the role was removed later): MinIO LDAP IDP.
 - [x] [web-app-flowise](../../roles/web-app-flowise/): confirm scope.
 - [x] [web-app-espocrm](../../roles/web-app-espocrm/): built-in LDAP authentication. [test-ldap-login.js](../../roles/web-app-espocrm/tests/e2e/playwright/test-ldap-login.js) signs `administrator` (administration panel) and `biber` (user role group, Users team without administration) in at the EspoCRM form against the directory, gated on `ldap` on and `sso` off.
 - [x] [web-app-shopware](../../roles/web-app-shopware/): documented exemption. Shopware has no LDAP sign-in and the role installs no admin-LDAP extension, so there is no LDAP-bind surface; see the "LDAP coverage" section of its [README](../../roles/web-app-shopware/README.md).

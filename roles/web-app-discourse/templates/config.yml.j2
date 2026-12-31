@@ -159,6 +159,48 @@ run:
 {% if DISCOURSE_TLS_SELFSIGNED_ENABLED | bool %}
   - exec: {{ BIN_CA_TRUST }}
 {% endif %}
+  - file:
+      path: /etc/nginx/conf.d/outlets/before-server/40-access-log.conf
+      contents: |
+        map $request_method $infinito_access_log_method {
+          default "-";
+          "~^(?P<infinito_method>.{1,16})" "${infinito_method}";
+        }
+        map $request_uri $infinito_access_log_path {
+          "~*^(?P<infinito_token_path>[^?]{0,640}?{{ DISCOURSE_TOKEN_ROUTES }})" "${infinito_token_path}[redacted]";
+          "~^(?P<infinito_plain_path>[^?]{0,640})" "${infinito_plain_path}";
+        }
+        map $server_protocol $infinito_access_log_protocol {
+          default "-";
+          "~^(?P<infinito_protocol>HTTP/[0-9][.][0-9])$" "${infinito_protocol}";
+        }
+        map $http_referer $infinito_access_log_referer {
+          default "-";
+          "~*^(?P<infinito_token_referer>[^?#]{0,256}?{{ DISCOURSE_TOKEN_ROUTES }})" "${infinito_token_referer}[redacted]";
+          "~^(?P<infinito_plain_referer>[^?#]{1,256})" "${infinito_plain_referer}";
+        }
+        map $http_user_agent $infinito_access_log_agent {
+          default "-";
+          "~^(?P<infinito_agent>.{1,256})" "${infinito_agent}";
+        }
+        map $http_x_real_ip $infinito_access_log_client {
+          default "-";
+          "~^(?P<infinito_client>[0-9A-Fa-f:.]{1,45})$" "${infinito_client}";
+        }
+        log_format infinito_access '$remote_addr - - [$time_local] '
+                                   '"$infinito_access_log_method $infinito_access_log_path $infinito_access_log_protocol" $status $body_bytes_sent '
+                                   '"$infinito_access_log_referer" "$infinito_access_log_agent" "$infinito_access_log_client" '
+                                   '"$sent_http_x_discourse_route" "$upstream_http_x_discourse_username"';
+  - replace:
+      filename: /etc/nginx/conf.d/discourse.conf
+      from: access_log /var/log/nginx/access.log log_discourse;
+      to: access_log /dev/stdout infinito_access;
+  - exec: grep -q 'access_log /dev/stdout infinito_access;' /etc/nginx/conf.d/discourse.conf
+  - file:
+      path: /var/www/discourse/config/initializers/102-log-to-stderr.rb
+      chown: discourse:discourse
+      contents: |
+        {{ lookup('file', 'ruby/initializers/log_to_stderr.rb') | indent(8) }}
   - exec: echo "End of custom commands"
 
 docker_args:

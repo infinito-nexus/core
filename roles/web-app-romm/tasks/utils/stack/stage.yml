@@ -1,0 +1,51 @@
+---
+- name: "🗂️ Check the game folder of the operator"
+  when:
+    - ROMM_LIBRARY_ROOT | length > 0
+    - IS_STACK_HOST | bool
+  block:
+    - name: "🔍 Look for the game folder of the operator"
+      ansible.builtin.stat:
+        path: "{{ [ROMM_LIBRARY_ROOT, 'roms'] | path_join }}"
+      register: romm_library_folder
+
+    - name: "🛑 Refuse a game folder that is not there, such as an unmounted drive"
+      ansible.builtin.assert:
+        that:
+          - romm_library_folder.stat.exists and romm_library_folder.stat.isdir
+        fail_msg: >-
+          services.romm.library.root is '{{ ROMM_LIBRARY_ROOT }}', but it holds no
+          folder named roms. Mount the drive or create the folder.
+        quiet: true
+
+- name: "⚠️ Say that nobody can ever fill this library"
+  ansible.builtin.debug:
+    msg: >-
+      services.romm.library.root is empty and services.romm.library.uploads is
+      false, so RomM starts with an empty library that nobody can fill. Name the
+      folder of the games or allow uploads.
+  when:
+    - ROMM_LIBRARY_ROOT | length == 0
+    - not (lookup('config', application_id, 'services.romm.library.uploads') | bool)
+
+- name: "📋 Stage the RomM configuration and the start scripts"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-romm/files/config.yml') }}"
+        dest: "{{ [ROMM_CONFIG_DIR, 'config.yml'] | path_join }}"
+        mode: "0644"
+        notify: ["compose-up"]
+      - src: "{{ lookup('path_absolute', 'roles/web-app-romm/files/shell/start.sh') }}"
+        dest: "{{ [ROMM_CONFIG_DIR, 'start.sh'] | path_join }}"
+        mode: "0644"
+        notify: ["compose-up"]
+      - src: "{{ lookup('path_absolute', 'roles/web-app-romm/files/python/admin_account.py') }}"
+        dest: "{{ [ROMM_CONFIG_DIR, 'admin_account.py'] | path_join }}"
+        mode: "0644"
+        notify: ["compose-up"]
+      - src: "{{ lookup('path_absolute', 'roles/web-app-romm/files/python/sitecustomize.py') }}"
+        dest: "{{ [ROMM_CONFIG_DIR, 'sitecustomize.py'] | path_join }}"
+        mode: "0644"
+        notify: ["compose-up"]

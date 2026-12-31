@@ -27,7 +27,7 @@ class TestMirrorWait(unittest.TestCase):
         stderr = io.StringIO()
         with (
             patch(
-                "cli.contributing.mirror.wait.__main__.iter_role_images",
+                "cli.contributing.mirror.wait.__main__.iter_mirrored_images",
                 return_value=[NODE],
             ),
             patch(
@@ -68,7 +68,7 @@ class TestMirrorWait(unittest.TestCase):
 
         with (
             patch(
-                "cli.contributing.mirror.wait.__main__.iter_role_images",
+                "cli.contributing.mirror.wait.__main__.iter_mirrored_images",
                 return_value=[],
             ),
             patch(

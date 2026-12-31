@@ -20,15 +20,6 @@
       on the controller, then re-run the deploy. Probe said:
       {{ _ctrl_premount_state.stdout | trim }}
 
-- name: "✅ Ensure controller mount point exists"
-  ansible.builtin.file:
-    path: "{{ DIR_VAR_LIB }}"
-    state: directory
-
-- name: "📦 Install the NFS client"
-  package_install: # nocheck: package-install runs on the controller by delegation, outside any host's batch
-    id: nfs-client
-
 - name: "🔎 Read current mount source at controller {{ DIR_VAR_LIB }}"
   ansible.builtin.command:
     cmd: "findmnt -n -o SOURCE {{ DIR_VAR_LIB }}"
@@ -44,6 +35,15 @@
     - "'STATE=mounted' in _ctrl_premount_state.stdout"
     - (_ctrl_mount_src.stdout | trim) | length > 0
     - (_ctrl_mount_src.stdout | trim) != STORAGE_NFS_CONTROLLER_SRC
+
+- name: "✅ Ensure controller mount point exists"
+  ansible.builtin.file:
+    path: "{{ DIR_VAR_LIB }}"
+    state: directory
+
+- name: "📦 Install the NFS client"
+  package_install: # nocheck: package-install runs on the controller by delegation, outside any host's batch
+    id: nfs-client
 
 - name: "🔗 Mount cluster-shared infinito state on controller"
   ansible.posix.mount:

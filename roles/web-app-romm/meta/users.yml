@@ -1,0 +1,7 @@
+---
+platform_administrator: {}
+romm-breakglass:
+  username: romm-breakglass
+  accounts: []
+  description: Local RomM administrator for break-glass access through /login?bypass_autologin=true while Keycloak signs everyone else in; never provisioned in
+    LDAP or Keycloak

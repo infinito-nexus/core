@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { runAdminFlow, runBiberFlow, runGuestFlow } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const shared = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
@@ -8,7 +9,7 @@ test.use({ ignoreHTTPSErrors: true });
 test.beforeEach(async ({ page }) => {
   expect(shared.appBaseUrl, "APP_BASE_URL must be set").toBeTruthy();
   expect(shared.canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 require("./test-front-page").register(shared);

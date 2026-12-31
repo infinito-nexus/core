@@ -7,7 +7,8 @@ import unittest
 import unittest.mock as mock
 from pathlib import Path
 
-from cli.contributing.role.repository.render import CALLER, PIN_FILE, ROLES_DIR
+from cli.contributing.role.repository.pin import PIN_FILE
+from cli.contributing.role.repository.render import CALLER, ROLES_DIR
 from cli.contributing.role.verify import __main__ as cli
 from cli.contributing.role.verify import jobs
 from cli.contributing.role.verify.hashes import sha256

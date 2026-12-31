@@ -28,7 +28,8 @@ class TestRoleCommit(unittest.TestCase):
         role = self.root / "roles" / directory
         role.mkdir(parents=True)
         (role / MARKER_FILE).write_text(
-            marker_text(directory, directory, ORIGIN, "0.4.3", commit), encoding="utf-8"
+            marker_text(directory, directory, ORIGIN, "0.4.3", commit, ""),
+            encoding="utf-8",
         )
 
     def _lookup(self, application_id: str) -> list[str]:

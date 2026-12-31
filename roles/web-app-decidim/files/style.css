@@ -2030,6 +2030,9 @@ footer .mini-footer {
   box-shadow: 0 0 transparent, 0 0 transparent, var(--design-shadow-2);
   box-shadow: var(--tw-ring-offset-shadow, 0 0 transparent), var(--tw-ring-shadow, 0 0 transparent), var(--tw-shadow);
 }
+body:has(#infinito-menu) .cookies__container {
+  padding-bottom: 28px;
+}
 .cookies__category-trigger-title {
   color: rgb(var(--secondary-rgb) / 1);
   color: rgb(var(--secondary-rgb) / var(--tw-text-opacity, 1));

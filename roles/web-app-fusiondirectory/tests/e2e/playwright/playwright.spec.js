@@ -12,6 +12,7 @@ const {
   runBiberFlow,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 test.use({ ignoreHTTPSErrors: true });
 
 const baseUrl = normalizeBaseUrl(process.env.FUSIONDIRECTORY_BASE_URL || "");
@@ -23,7 +24,7 @@ const adminPassword = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 test.beforeEach(async ({ page }) => {
   expect(baseUrl, "FUSIONDIRECTORY_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 require("./test-design").register();

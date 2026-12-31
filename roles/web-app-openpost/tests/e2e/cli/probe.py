@@ -30,6 +30,7 @@ from openpost.api import (
     anonymous_jpeg,
     call,
     check,
+    discard,
     draft,
     failures,
     in_container,
@@ -42,6 +43,7 @@ from openpost.api import (
     upload,
 )
 from openpost.crossposter import ROUTES, check_crossposter
+from openpost.lifecycle import arrive_and_delete, plan
 from openpost.simulator import check_simulator
 
 PRIVATE_TARGETS = ("https://postgres", "https://10.0.0.1")
@@ -177,12 +179,13 @@ def check_data_minimisation() -> None:
         value = flag(path, key)
         check(label, value is False, f"{path} {key}={value!r}")
     if SSO_ENABLED:
-        status = public_status("POST", "/api/v1/auth/register")
-        check(
-            "the proxy refuses password self-registration",
-            status == 403,
-            f"HTTP {status}",
-        )
+        for path in ("/api/v1/auth/register", "/api/v1/auth/register/"):
+            status = public_status("POST", path)
+            check(
+                f"the proxy refuses password self-registration at {path}",
+                status == 403,
+                f"HTTP {status}",
+            )
     else:
         value = flag("/auth/config", "registration_enabled")
         check(
@@ -285,7 +288,8 @@ def check_media(token: str, workspace: str) -> None:
             str(attached.get("url")).startswith("/media/"),
             attached.get("url"),
         )
-    call("DELETE", f"/publications/{publication['id']}", token=token)
+    status = discard(token, str(publication["id"]))
+    check("the media draft can be deleted", status == 200, f"HTTP {status}")
 
 
 def check_mail(token: str, workspace: str) -> None:
@@ -408,7 +412,10 @@ def main() -> int:
     if MAIL_RECIPIENT and SMTP_ENABLED:
         check_mail(token, workspace)
     if SIMULATOR_PLATFORMS:
+        planned = plan(token, workspace)
         check_simulator(token, workspace)
+        if planned:
+            arrive_and_delete(token, planned)
     if is_onion(RELAY_TARGETS.get("peertube")):
         print("[SKIP] PeerTube connect: OpenPost cannot resolve an onion PeerTube")
     elif "peertube" in RELAY_TARGETS:

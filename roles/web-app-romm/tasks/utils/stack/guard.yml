@@ -1,0 +1,9 @@
+---
+- name: "🛑 Refuse a game folder that is no absolute path"
+  ansible.builtin.assert:
+    that:
+      - ROMM_LIBRARY_ROOT | length == 0 or ROMM_LIBRARY_ROOT is abs
+    fail_msg: >-
+      services.romm.library.root must be empty or an absolute host path,
+      got '{{ ROMM_LIBRARY_ROOT }}'
+    quiet: true

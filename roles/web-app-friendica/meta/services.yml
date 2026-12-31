@@ -40,11 +40,6 @@ friendica:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "2026.05"
-        until: 2026-12-31
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"
@@ -122,6 +117,11 @@ design:
       width: 160
       height: 32
       frame: true
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

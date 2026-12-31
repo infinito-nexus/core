@@ -1,0 +1,13 @@
+---
+- name: "🔧 For '{{ _database_consumer_id }}': Name what the move worked with"
+  ansible.builtin.import_tasks: facts.yml
+
+- name: "🔍 For '{{ _database_consumer_id }}': Look for another server on its data"
+  ansible.builtin.import_tasks: alone.yml
+
+- name: "↩️ For '{{ _database_consumer_id }}': Go back unless the new major is ready"
+  ansible.builtin.import_tasks: revert.yml
+
+- name: "🧹 For '{{ _database_consumer_id }}': Clean up after a finished move"
+  ansible.builtin.import_tasks: finish.yml
+  when: _move_ready | bool

@@ -6,10 +6,12 @@ through :class:`Library`, on the fixture its sibling module owns.
 
 from __future__ import annotations
 
+import fcntl
 import importlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -166,7 +168,7 @@ class TestDrain(QueueFixture, unittest.TestCase):
 
 
 class TestBuilderLock(QueueFixture, unittest.TestCase):
-    def test_a_replica_in_another_process_is_locked_out(self) -> None:
+    def _hold_elsewhere(self) -> None:
         self.library.lock_file.parent.mkdir(parents=True, exist_ok=True)
         holder = subprocess.Popen(
             [sys.executable, "-c", HOLDER, str(self.library.lock_file)],
@@ -174,14 +176,55 @@ class TestBuilderLock(QueueFixture, unittest.TestCase):
             stdout=subprocess.PIPE,
             text=True,
         )
+        self.addCleanup(holder.wait)
         self.addCleanup(holder.kill)
         self.assertEqual(holder.stdout.readline().strip(), "locked")
+
+    def _replace(self) -> None:
+        """Drop the lock as a restarted NFS server does, and let another process take it."""
+        self.assertTrue(self.library.acquire_builder())
+        fcntl.lockf(self.library._lock_handle, fcntl.LOCK_UN)
+        self._hold_elsewhere()
+
+    def test_a_replica_in_another_process_is_locked_out(self) -> None:
+        self._hold_elsewhere()
 
         self.assertFalse(self.library.acquire_builder())
 
     def test_the_holder_keeps_it_across_calls(self) -> None:
         self.assertTrue(self.library.acquire_builder())
         self.assertTrue(self.library.acquire_builder())
+        self.assertFalse(self.library.lost_builder())
+
+    def test_a_replaced_builder_stops_and_waits_for_the_lock(self) -> None:
+        self._replace()
+        waited = []
+
+        def sleep(_seconds):
+            waited.append(self.library._lock_handle)
+            raise StopBuilderError
+
+        clock = SimpleNamespace(monotonic=time.monotonic, sleep=sleep)
+        with (
+            patch.object(build_queue, "time", clock),
+            self.assertRaises(StopBuilderError),
+        ):
+            self.library.run_builder(3600)
+
+        self.assertEqual(waited, [None])
+        self.assertTrue(self.library.is_queued("latest"))
+
+    def test_a_replaced_builder_keeps_its_failure_to_itself(self) -> None:
+        (self.repo / "BROKEN").write_text("", encoding="utf-8")
+        _commit(self.repo, "broken")
+        self.library.fetch()
+        self._replace()
+        with redirect_stderr(io.StringIO()) as stderr:
+            self.library.build("latest")
+
+        self.assertIn("build latest failed", stderr.getvalue())
+        self.assertFalse(self.library.failed("latest"))
+        self.assertTrue(self.library.is_queued("latest"))
 
 
 class StopBuilderError(Exception):
@@ -288,25 +331,55 @@ class TestBuilderLoop(QueueFixture, unittest.TestCase):
         self.assertIn(f"fetch of {missing} failed", stderr.getvalue())
         self.assertIn(str(missing), stderr.getvalue().partition("status 128.")[2])
 
-    def test_a_new_builder_clears_the_scratch_a_killed_one_left(self) -> None:
-        leftover = self.library.scratch / ".pruned.1.1" / "sites.v1.0.0" / "html"
-        leftover.mkdir(parents=True)
-
-        class StoppedError(Exception):
-            pass
+    def _run_until_idle(self) -> None:
+        """Run the builder loop until it first waits; the pool ends its builds."""
 
         def sleep(_seconds):
-            raise StoppedError
+            raise StopBuilderError
 
         clock = SimpleNamespace(monotonic=time.monotonic, sleep=sleep)
         with (
             patch.object(build_queue, "time", clock),
-            self.assertRaises(StoppedError),
+            self.assertRaises(StopBuilderError),
         ):
             self.library.run_builder(3600)
 
+    def test_a_new_builder_tries_a_failed_build_once_more(self) -> None:
+        head = self.library.refs()[0]
+        self.library._failed("latest", {"log": []}, OSError("gone"), head)
+        self.library._dequeue("latest")
+        self.assertTrue(self.library.failed("latest"))
+
+        self._run_until_idle()
+
+        self.assertFalse(self.library.failed("latest"))
+        self.assertTrue(
+            self.library.servable("latest"),
+            "a failure the replaced builder left would answer 500 until a new commit",
+        )
+
+    def test_a_replaced_builder_leaves_the_tree_of_the_new_one_alone(self) -> None:
+        replaced = self._replica()
+        generate = self.library._generate
+
+        def generated(*args):
+            generate(*args)
+            for scratch in (replaced.scratch, self.data / "work"):
+                shutil.rmtree(scratch / "latest", ignore_errors=True)
+
+        with patch.object(self.library, "_generate", generated):
+            self.library.build("latest")
+
+        self.assertTrue(self.library.servable("latest"))
+
+    def test_a_new_builder_clears_the_scratch_a_killed_one_left(self) -> None:
+        killed = self._replica().scratch
+        (killed / ".pruned.1.1" / "sites.v1.0.0" / "html").mkdir(parents=True)
+
+        self._run_until_idle()
+
         self.assertFalse(
-            (self.library.scratch / ".pruned.1.1").exists(),
+            killed.exists(),
             "a tag pruned halfway by a killed builder would hold its disk forever",
         )
 

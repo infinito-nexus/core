@@ -1,5 +1,4 @@
 ---
-# nocheck: garbage-collector-required  Nexus blobstore carries only a soft quota (blobstore_max) that alerts; no cleanup task is configured yet
 # nocheck: dynamic-flag
 node:
   enabled: true
@@ -42,6 +41,13 @@ package:
   metadata_max_age_min: 0
   data_path: ""
   lifecycle: beta
+  garbage_collector:
+    type: files
+    days: 90
+    paths:
+      - /nexus-data/log/request*.log*
+      - /nexus-data/log/nexus*.log*
+      - /nexus-data/log/audit/audit*.log*
 # nocheck: dynamic-flag  the bootstrap has no group of its own; it runs when the cache it provisions comes up, unless an inventory whose repositories another tool writes turns it off
 bootstrap:
   modes:
@@ -95,11 +101,6 @@ frontend:
   certs_path: "{{ [lookup('container', 'svc-cache-package', 'directories.config'), 'certs'] | path_join }}"
   map_path: "{{ [lookup('container', 'svc-cache-package', 'directories.config'), 'upstreams.conf'] | path_join }}"
   lifecycle: beta
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "1.31-alpine"
-        until: 2026-12-31
 # nocheck: dynamic-flag - proxied package content is re-fetchable, the backup consumer stays permanently off
 container_backup:
   enabled: false

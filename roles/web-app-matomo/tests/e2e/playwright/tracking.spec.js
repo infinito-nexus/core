@@ -5,6 +5,7 @@ const {
   oidcIssuerUrl,
   matomoApiToken,
   matomoTrackingScope,
+  matomoTracked,
   matomoCanonicalDomain,
   matomoTargetRoles,
   hostOf,
@@ -20,6 +21,23 @@ const AUTH_CHALLENGE_STATUSES = [401, 403];
 
 function countTrackers(html) {
   return (String(html).match(SET_SITE_ID_CALL) || []).length;
+}
+
+/**
+ * Args:
+ *   page: the Playwright page.
+ * Returns:
+ *   A list that collects every request of page for Matomo's tracker or its tracking endpoint.
+ */
+function watchTracking(page) {
+  const seen = [];
+  page.on("request", (request) => {
+    const { hostname, pathname } = new URL(request.url());
+    if (hostname === matomoCanonicalDomain && /\/matomo\.(js|php)$/.test(pathname)) {
+      seen.push(request.url());
+    }
+  });
+  return seen;
 }
 
 /**
@@ -132,7 +150,14 @@ for (const target of matomoTargetRoles) {
     const targetUrl = `${target.canonical_url.replace(/\/$/, "")}/`;
     await skipWhenLandingOnIdp(page, target, targetUrl);
 
-    if (matomoCanonicalDomain) {
+    if (!matomoTracked) {
+      const requests = watchTracking(page);
+      await gotoOnion(page, targetUrl, { waitUntil: "domcontentloaded" });
+      expect(
+        requests,
+        `${target.id}: this visitor's statistics level is none, so nothing may reach Matomo`
+      ).toEqual([]);
+    } else if (matomoCanonicalDomain) {
       await assertInjectedAssetLoadsWithoutCspBlock(page, {
         url: targetUrl,
         hostCandidates: [matomoCanonicalDomain],
@@ -143,11 +168,14 @@ for (const target of matomoTargetRoles) {
       await gotoOnion(page, targetUrl, { waitUntil: "domcontentloaded" });
     }
 
-    const html = await page.content();
-    expect(
-      html,
-      `Expected matomo tracker '_paq' marker in ${target.id} HTML body`
-    ).toContain("_paq");
+    let html;
+    await expect(async () => {
+      html = await page.content();
+      expect(
+        html,
+        `Expected matomo tracker '_paq' marker in ${target.id} HTML body`
+      ).toContain("_paq");
+    }).toPass({ timeout: resolveTimeout(30_000) });
 
     expect(
       html,

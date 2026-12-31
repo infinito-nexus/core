@@ -1,4 +1,9 @@
 ---
+- name: "🗑️ Retire the former address of '{{ application_id }}'"
+  include_tasks: utils/vhost/retire.yml
+  vars:
+    former_domain: "{{ lookup('config', application_id, 'services.jitsi.former_subdomain') }}.{{ DOMAIN_PRIMARY }}"
+
 - name: "✅ ensure jitsi bind-mount source dirs exist (swarm needs bind source)"
   ansible.builtin.file:
     path: "{{ item }}"

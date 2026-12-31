@@ -13,6 +13,30 @@
   server_name names, and nginx would hand that request to the image's
   default.conf instead.
 #}
+map $request_method $cache_package_log_method {
+	default "-";
+	"~^(?<cache_package_method>.{1,16})" $cache_package_method;
+}
+map $request_uri $cache_package_log_path {
+	"~^(?<cache_package_path>[^?]{0,640})" $cache_package_path;
+}
+map $server_protocol $cache_package_log_protocol {
+	default "-";
+	"~^(?<cache_package_protocol>HTTP/[0-9][.][0-9]$)" $cache_package_protocol;
+}
+map $http_referer $cache_package_log_referer {
+	default "-";
+	"~^(?<cache_package_referer>[^?#]{1,256})" $cache_package_referer;
+}
+map $http_user_agent $cache_package_log_agent {
+	default "-";
+	"~^(?<cache_package_agent>.{1,256})" $cache_package_agent;
+}
+log_format cache_package '$remote_addr - - [$time_local] '
+	'"$cache_package_log_method $cache_package_log_path $cache_package_log_protocol" $status $body_bytes_sent '
+	'"$cache_package_log_referer" "$cache_package_log_agent"';
+access_log off;
+
 proxy_http_version 1.1;
 proxy_set_header Host              $host;
 proxy_set_header X-Real-IP         $remote_addr;
@@ -32,6 +56,7 @@ resolver {{ CACHE_PACKAGE_RESOLVER }} ipv6=off valid=30s;
 server {
 	listen {{ listener.port }}{{ ' ssl' if listener.tls else '' }};
 	server_name {{ host.host }};
+	access_log /dev/stdout cache_package;
 {% if listener.tls %}
 {% if WEBSERVER_HTTP2_ENABLED | string | lower in ['true', 'yes', 'on', '1'] %}
 	http2 on;
@@ -82,6 +107,7 @@ server {
 
 server {
 	listen 80 default_server;
+	access_log /dev/stdout cache_package;
 	location = / {
 		return 200;
 	}

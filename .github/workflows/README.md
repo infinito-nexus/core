@@ -30,13 +30,14 @@ flowchart TB
         mirror["call-images-mirror-missing.yml"]
         vulndb["call-vulnerability-db.yml"]
 
-        subgraph chain["serial chunk chain"]
+        subgraph chain["chunk chain"]
             chunk0["test-deploy-chunk-0"]
             chunk0 --> chunk1["test-deploy-chunk-1"]
             chunk1 --> chunk2["test-deploy-chunk-2"]
             chunk2 --> chunk3["test-deploy-chunk-3"]
             chunk3 --> chunk4["test-deploy-chunk-4"]
             chunk4 --> chunk5["test-deploy-chunk-5"]
+            beside["test-deploy-chunk-beside: chunks 1 to 5 without the chunk gate"]
         end
 
         lintwf --> chain
@@ -61,6 +62,7 @@ flowchart TB
     chunk0 --> deploy["call-test-deploy.yml"]
     chunk1 --> deploy
     chunk2 --> deploy
+    beside --> deploy
 ```
 
 ### Test and lint jobs
@@ -73,7 +75,8 @@ flowchart TB
 
 A **sweep** is one orchestrator run. It builds a single ordered list of
 `role#variant` rows, assigns each row a deploy mode and a network mode, and
-deploys the list in serial **chunk** blocks.
+deploys the list in **chunk** blocks, one after the other or
+[side by side](#when-chunks-run-side-by-side).
 
 ### Why chunks exist
 
@@ -115,8 +118,8 @@ admit or stop other jobs, so lint, test and image jobs run regardless, and a run
 that never reaches deploy planning (the pull request fast lane with deploy
 disabled) never reads it. A positive value must exceed the reserved jobs plus
 the worst entry-workflow overhead, else deploy planning aborts naming that
-minimum; the selection validation only counts the priority batches under it
-and never aborts. The breakdown prints with
+minimum; the selection validation only counts the priority batches and the
+rows that could run side by side under it and never aborts. The breakdown prints with
 `INFINITO_CI_JOB_LIMIT=0 python -m cli.meta.ci.slots --matrix`, which works
 even while the configured limit is too low. The same planner serves a
 standalone dispatch of `call-test-deploy.yml`, which therefore needs the same
@@ -144,13 +147,41 @@ themselves and cost nothing.
 
 Run `python -m cli.meta.ci.slots --matrix` to see the whole budget.
 
+### When chunks run side by side
+
+A run with `chunk_gate: false` never stops at a red chunk, so its chunks wait
+for each other only to share the runners. The selection job of such a run counts
+the deploy rows of the whole sweep (`cli.meta.ci.matrix --beside`):
+
+```text
+rows side by side = INFINITO_CI_CONCURRENCY - every other job of the run
+```
+
+- When the sweep fits, the job writes chunks 1 to 5 into its `beside` output and
+  `test-deploy-chunk-beside` starts them together with chunk 0. An empty chunk
+  is written too, so no row depends on the count. A resumed run leaves out every
+  chunk below its start. The run then lasts as long as its longest chunk instead
+  of the sum of all chunks.
+- With `queue_rows: true`, which a release push and the `🏃 Marathon` label of a
+  pull request set, the rows may also wait for a runner. The sweep fits when its
+  last row still starts inside the queue window, `rows side by side * waves`.
+- When it does not fit, `beside` is `[]` and the chain runs one chunk after the
+  other, so the 24 hours of the queue and the priority line keep their meaning.
+
+With 500 jobs at once 434 rows fit; with the 20 of `default.env` none do. A run
+with the chunk gate never asks and always keeps the chain. The count assumes the
+runners are free, like the chunk size does: rows of another run take their
+places from the same account.
+
 ### Priority
 
 `priority` names the roles that lead. They sort to the head of the list and the
 split forces a chunk boundary at the priority/regular seam, so a chunk is
 either all priority or all regular — the seam chunk stays short rather than
 being topped up. That is what guarantees every priority row is deployed before
-the first regular one starts. Priority rows never move with the sweep offset.
+the first regular one starts while the chunks run in line. Side by side the
+priority chunks start in the same minute as the regular ones, because every row
+has a runner. Priority rows never move with the sweep offset.
 
 Each chunk block shows up as `<keycap> Batch`, from `0️⃣ Batch` to `5️⃣ Batch`,
 and its discover job as `🔍 Batch <index>`. A batch that holds priority rows
@@ -258,6 +289,91 @@ deploys, empty meaning `INFINITO_SWARM_MESHES` from `default.env`; pointing it a
 an `inventories/examples/*/wireguard.yml` with `vpn: enforced` and `mode: swarm`
 is how an example is deployed in CI.
 
+The `migration` input drives the migration axis: 🪜 upgrade, 🆕 fresh. A migration row deploys its
+role twice on one runner: pass 1 from the role's baseline release with that
+release's own tooling (a self-contained clone of the tag: its `dedicated.sh` for
+host and compose rows, its swarm matrix for swarm rows), pass 2 from the tree
+under test on the same stack, keeping the Docker root, the stack volumes and
+the credentials of the inventory pass 1 generated (`cli.meta.ci.carry` drops
+every other key, init rebuilds them). A host or compose row then removes the
+apps only the baseline's dependencies took in (`cli.meta.ci.carry.dropped`): a
+server would keep them in its inventory, here they would run on with the
+credentials pass 2 rotates away. Before pass 1,
+`compat.sh checkout` turns the `when:` of the baseline's `test-e2e-playwright`
+and `test-e2e-cli` includes to `false` in its checkout, in every mode, and
+fails the row when it cannot find either gate, and drops the `-v` of its
+`compose down` teardown; pass 2 and every row without
+migration run the tests. The baseline is, per versioned
+dependency of `meta/services.yml` (an `image` with a `version`, a `repository`
+with a `ref`), the newest release tag whose major is lower than at `HEAD`, and
+the oldest of those across the dependencies. A dependency without a lower
+major in any release falls back to the oldest release tag carrying a lower
+minor or patch version of the same major (`15.6` before `15.8`, `15.6-alpine`
+before `15.8-alpine`, `v2.3.0` before `v2.4.1`); an equal version or one that
+cannot be ordered is no candidate. The candidates are only the release tags
+from `BASELINE_FLOOR` (`utils/github/variant/baseline.py`) on, in which the
+role declares the row's variant indices (pass 1 deploys the row's variant
+index unchanged, so a variant is the one at the same position of the
+baseline's `meta/variants.yml`), whose own tooling can run the row's deploy
+mode in pass 1 (`dedicated.sh` for
+host and compose, `utils/tests/swarm/matrix.py` for swarm) and whose own CI
+deployed on the row's architecture (`cli/meta/ci/architectures.py` for
+arm64), because pass 1 pulls the baseline's images on the row's runner and an
+older release may pin an image never published for that architecture. One
+role can therefore have a different baseline per mode, architecture and
+variant, or none in one of them, and a migrating row draws only from the
+architectures that have one.
+
+A release whose own deploy is known to fail in pass 1 is marked broken and is
+no candidate. The root `meta/migration.yml` marks tags broken across roles,
+each entry carrying `scope` (`all` or a list of role ids); a role's own
+`roles/<role>/meta/migration.yml` marks tags broken for that role alone and
+carries no `scope`. Both list entries under `broken:` with `tag` (a release
+tag), `task` (the failing task, as the deploy log names it) and `reason`, and
+the resolution merges them. The mark belongs to the role whose row deployed
+the baseline, even when the failing task is in a role that row pulls in. A
+skipped tag hands over to the next eligible one; a role with no eligible tag
+left has no baseline, so its rows install fresh instead of failing, and
+`cli.meta.ci.baseline` names the skipped tags with their reasons.
+`tests/lint/ansible/roles/meta/test_migration_markers.py` refuses an entry
+missing a key, naming no release tag or one older than `BASELINE_FLOOR`
+(stale), or scoping an unknown role.
+`python -m cli.meta.ci.baseline [--mode <mode>] [--architecture <arch>] [--variant <i>] [--latest] <role>` prints, per mode and architecture, the baseline (with `--latest` the one a `latest` run takes) and, per dependency, its version there and at `HEAD` and which rule chose it.
+Versions without a leading numeric major are ignored.
+The baseline is deterministic; only whether a row upgrades or installs fresh rotates.
+Only a row whose role has a baseline in the row's mode can migrate:
+
+| Value | Effect |
+|---|---|
+| `auto` | rotates the axis over the rows with a baseline; a priority row runs both a fresh and a migration deploy |
+| `enabled` | every row with a baseline migrates |
+| `latest` | every row migrates from the newest release that can deploy it, whether or not a dependency version changed since; a tag marked broken for the role is skipped |
+| `disabled` | no row migrates and no baseline is resolved |
+
+Every row's title carries one migration glyph after the engine glyph, 🪜 for
+an upgrade and 🆕 for a fresh install, for example
+`🐳🌐🛣️🌀🦓🖥️🔺🪜Nextcloud#0`. The plan table shows that glyph in its 🪜
+column, and on an upgrade row names the baseline tag and each migrated
+dependency's version there in 🛫 Origin and `HEAD` with the same dependencies'
+versions in 🛬 Destination. A selection token pins the axis with `^on` or
+`^off` (`web-app-nextcloud#0@compose^on`); a pasted title pins it through its
+glyph. A failed pass 1 fails the job with
+`Baseline deploy failed (<tag>)`, a failed pass 2 with
+`Upgrade deploy failed (from <tag>)`, and both passes append their outcome to
+the job summary.
+
+A swarm row deploys the tree under test twice and tests after each deploy.
+A role lists the variants whose swarm row is too long for one job under `swarm.two_jobs` in its `meta/tests.yml`; such a row runs as two jobs on the same axes.
+🥇 behind the migration glyph marks the first job: the first deploy with all its tests.
+🥈 marks the second job: the first deploy without those tests, then the second deploy with all of them.
+A split row whose 🥈 is still too long is listed under `swarm.third_job` too: 🥉 deploys what 🥈 deploys, and after the second deploy 🥈 runs the browser tests, 🥉 the CLI tests and the detached services.
+Browser suites that still do not fit move to 🏅, 🏆 and 🎀, listed per variant under `swarm.browser_jobs`: `suites` names the services whose suites the job runs, `after` the deploy, `first` or `second`, after which it runs them.
+The job that held these suites skips exactly them, and each of the new jobs also runs the suite of the identity provider, which creates the users.
+`swarm.prune_floor_mib` gives a variant with enough free disk a lower limit below which the first deploy of its untested jobs cleans Docker up.
+On an upgrade row every job deploys the baseline release first.
+A role whose Playwright suite reads after the second deploy what it planted after the first sets `swarm.spans_deploys`, and its suite runs after both deploys of 🥈.
+The plan holds all jobs of a row or none, and a selection token or a pasted title always brings all.
+
 `distros`, `filesystem` and `architectures` narrow the pools the other axes
 draw from. All three default to empty, which means the whole declared set. That
 is what a sweep wants, because the rows are spread over the pool rather than all
@@ -327,6 +443,7 @@ reproduces by re-running the same sweep:
 | mode | `(position + sweep) % len(modes the role offers)` |
 | network | `(position + sweep // 2) % len(network modes the row can take)` |
 | vpn (swarm rows) | `(position // 2 + sweep // 4) % 2` |
+| 🪜/🆕 migration (rows with a baseline) | `(position // 4 + sweep // 8) % 2` |
 | distro | `(position + sweep) % len(distro pool)` |
 | filesystem | `(position // len(distro pool) + sweep) % len(filesystem pool)` |
 | architecture | `(position + sweep) % len(architecture pool)` |
@@ -372,6 +489,7 @@ The deploy-time scan of `sys-ctl-hlth-runtime` then runs Syft and that engine on
 [call-test-agents-local.yml](call-test-agents-local.yml) has no engine axis and runs beside the orchestrator, so it does not reuse the run's artifacts: it pins Grype, whose database every pinned deploy reads anyway, and downloads only that database into `build/vulnerability-db` before its deploy.
 For the same reason it does not deploy the run's `ci-<sha>` image: it and [call-test-agents-saas.yml](call-test-agents-saas.yml) build the image of their checkout on the runner with [build_deploy_image.sh](../../scripts/github/runner/build_deploy_image.sh) before the deploy, since a lightweight PR scope, a fork's `pull_request` run and the nightly cron build no `ci-<sha>` image, and the orchestrator's build is not ordered before them.
 Under act these steps are skipped: the deploy draws its engine and refreshes the shared host directory `INFINITO_VULNERABILITY_DB_HOST_PATH`, which [workflow.sh](../../scripts/tests/deploy/act/workflow.sh) binds into the job container at the same path.
+`call-test-agents-local.yml` splits the agents bundle into two rows that run side by side, because one deploy of the whole bundle does not fit into its 240 minute limit on a slow runner. [test_agents_local_parts.py](../../tests/integration/meta/workflows/test_agents_local_parts.py) fails when a role, a CLI test or two roles that need each other are in none of the rows. Two roles that do not need each other may never meet in one deploy.
 `cron-images-mirror-all.yml` writes the findings of its `scan` job per image and per CVE into the job summary and the `vulnerability-findings` artifact; dispatched with `issues: false` it is a dry run that leaves the issues untouched.
 
 ### Stopping on failure
@@ -382,13 +500,16 @@ failed chunk:
 | Value | Behaviour |
 |---|---|
 | `true` | the `1️⃣ Gate` job waits for chunk 0 and a running `test-workspace`; when either failed it turns red and the remaining chunks are skipped |
-| `false` | every chunk deploys and reports; the run still ends red |
+| `false` | every chunk deploys and reports, [side by side](#when-chunks-run-side-by-side) when the runners hold the whole sweep; the run still ends red |
 
-`skipped` counts as passed, so an empty chunk or a workspace test the run does not select never blocks the chain. With `chunk_gate: false` the gate is skipped, but chunk 1 still starts only after chunk 0 and `test-workspace` have finished. After
+`skipped` counts as passed, so an empty chunk or a workspace test the run does not select never blocks the chain. With `chunk_gate: false` the gate is skipped; side by side no chunk waits for another one or for `test-workspace`, in line chunk 1 still starts only after chunk 0 and `test-workspace` have finished. After
 fixing what broke a sweep, `resume_from_chunk` re-enters at that index instead
 of re-running the green chunks. Both are inputs on `entry-manual-steer.yml`;
 the other entry points take the defaults, except that a release push on `main`
-(a `vX.Y.Z` tag on the pushed commit) runs with `chunk_gate: false`. A retrigger carries the source run's
+(a `vX.Y.Z` tag on the pushed commit or a subject that starts with
+`Release version `) runs with `chunk_gate: false`, unless the repository
+variable `CI_RELEASE_SIDE_BY_SIDE` is `false`. Its batch 0 is a normal batch that
+holds the priority line against the last release tag. A retrigger carries the source run's
 `chunk_gate` over unless `infinito administration deploy ci trigger
 --chunk-gate false` overrides it; the `i8ciallon` alias is `i8ciall` with that
 override, for sweeps that should report every chunk before anyone looks.
@@ -410,6 +531,46 @@ than [call-orchestrator.yml](call-orchestrator.yml) declares, which the planner
 refuses. Green roles stay off the priority line. `--any-axes` refuses
 `--strict` and `--roles-only`: the first would leave the unfinished roles out,
 the second is already covered.
+
+### Failure reports
+
+`report-main-failures` ends every run on `main`, green or red, unless the run deploys `custom_roles`. It calls `cli.meta.ci.report_failures`, which works in two steps:
+
+1. It opens an issue `CI failure: <role>` with the label `💥 ci-failure` for every role whose deploy failed, or comments on the open one. Every failed deploy is one row.
+2. It reads the rows of all open reports back and closes a report as completed once every row is proven repaired. The closing comment links the job that proves each row. While one row lacks its proof the issue stays untouched and the job log names the open rows.
+
+A row is proven by a deploy job on `main` that meets all of these:
+
+- It succeeded in a newer run than the last failure of its combination. A cancelled or skipped job proves nothing.
+- It ran the same role, variant, mode, network, mesh state and architecture.
+- It ran on the same distro when that combination failed at least twice and always on that distro. The report and the runs the job reads count for this. The same goes for the filesystem.
+
+The last rule misses a fault of one distro or filesystem that was seen only once, or on two different ones: a pass elsewhere closes the report, and the next failure opens a new one. The closing comment therefore names the distro and filesystem each row passed on.
+The vulnerability engine is not compared, because a report does not record it.
+The filesystem is the kind the matrix assigned, not the one a fallback used.
+A run is newer when its id is higher. A re-run keeps its id, so a pass of a newer run counts even if the re-run failed after it.
+A variant is gone when its number is past the last one. A new variant that took over the number of a removed one is not told apart.
+
+These reports stay open, and the job log says why:
+
+- The role or the variant no longer exists.
+- Somebody else opened the issue, or somebody reopened it.
+- The body or a comment of the reporting account does not read back as this program wrote it. A note above the first line is enough for that.
+- GitHub does not serve the comments or does not close the issue. The job goes on with the next report.
+
+Among the earlier runs only pushes to `main` count, because GitHub lists a pull request from the branch `main` of a fork under the same branch name.
+Only the body and the comments of the account named by `--author` count.
+`--history` says how many earlier runs may hold a proof. The job reads them again on every run.
+The current run costs one request per 30 jobs, an earlier one per 100. With 30 earlier runs of 124 to 247 jobs, one call costs about 75 to 110 requests.
+GitHub answers a full page of a large run with 502 now and then. That run is read again in pages of 30.
+No earlier run is read while no report is open.
+`GITHUB_TOKEN` allows 1,000 requests per hour and repository.
+
+To see what a run on `main` would do, without writing anything:
+
+```sh
+python3 -m cli.meta.ci.report_failures --run-id <id> --repo infinito-nexus/core --author "github-actions[bot]" --history 30 --dry-run
+```
 
 ## Cancellation
 
@@ -463,6 +624,8 @@ flowchart TB
     daily["schedule: daily 00:00 UTC"] --> mirrorall["cron-images-mirror-all.yml"]
     daily --> stale["cron-cleanup-stale.yml"]
     daily --> relhighest["cron-release-highest.yml"]
+    daily --> licensedate["cron-license-change-date.yml"]
+    licensedate -.->|"opens update/license-change-date-*"| greenmerge
     daily -- "rolling pins" --> updatewf
     weekly["schedule: weekly Sat 00:00 UTC"] --> updatewf["cron-update.yml"]
     weekly --> cleanupci["cron-images-cleanup-ci.yml"]
@@ -470,6 +633,11 @@ flowchart TB
     branchprot["branch_protection_rule"] --> scorecard
     pushmain["push: main"] --> updatewf
     prtarget["pull_request_target: opened, reopened"] --> depclose["entry-pr-open-dependabot-close.yml"]
+    prtarget --> branchname["entry-pr-open-branch-name.yml"]
+    prready["pull_request_target: ready_for_review"] --> branchname
+    prtarget --> conflict["entry-pr-change-conflict-notice.yml"]
+    prsync["pull_request_target: synchronize"] --> conflict
+    pushmain --> conflict
     prdone["workflow_run: 🔀 Pull Request completed"] -->|"success on update/*, dependabot/*"| greenmerge["entry-pr-green-update-merge.yml"]
     prdone -->|"failure on the base-merged assertion"| basemerge["entry-pr-red-base-merge.yml"]
     basemerge -.->|"update-branch fires synchronize"| eprcagain["entry-pr-change-orchestrate.yml"]
@@ -480,6 +648,6 @@ flowchart TB
 ```
 
 Also manually dispatchable: `cron-images-mirror-all.yml`, `cron-images-cleanup-ci.yml`,
-`cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `call-release-version.yml`,
+`cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `cron-license-change-date.yml`, `call-release-version.yml`,
 `call-lint.yml`, `call-test.yml`, `call-test-dns.yml`,
 `call-test-workspace.yml`, `call-test-runner-smoke.yml`.

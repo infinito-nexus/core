@@ -101,3 +101,6 @@ LDAP:
     MEMBER_ATTRIBUTE: "member"
     NAME_ATTRIBUTE: "cn"
     EMPTY_MEMBER_DN: "cn=__empty__,{{ LDAP.DN.ROOT }}"
+    DIRECTORY_EDITOR_GROUP_DNS:
+      - "cn=web-app-lam-administrator,{{ LDAP.DN.OU.ROLES }}"
+      - "cn=web-app-phpldapadmin-administrator,{{ LDAP.DN.OU.ROLES }}"

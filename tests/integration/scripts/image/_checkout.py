@@ -50,9 +50,14 @@ def git(cwd: Path, *args: str) -> str:
         "GIT_COMMITTER_NAME": "probe",
         "GIT_COMMITTER_EMAIL": "probe@example.invalid",
     }
-    return subprocess.run(
-        ["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True
-    ).stdout
+    done = subprocess.run(
+        ["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode:
+        raise AssertionError(
+            f"git {' '.join(args)} ended with {done.returncode}: {done.stderr}"
+        )
+    return done.stdout
 
 
 def toolchain_checkout(base: Path, extra: tuple[str, ...] = ()) -> Path:

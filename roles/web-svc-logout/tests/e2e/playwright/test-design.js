@@ -280,10 +280,11 @@ exports.register = function () {
       (await apiGetOnion(page.request, designFaviconUrl())).status(),
       "logout: the configured favicon must be served",
     ).toBe(200);
-    await expect(
-      page.locator("body img, body svg"),
-      "logout: upstream renders no logo; a new image needs a slot in the design entry",
-    ).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => document.querySelectorAll("body img, body svg").length), {
+        message: "logout: upstream renders no logo; a new image needs a slot in the design entry",
+      })
+      .toBe(0);
   });
 
   test("design: the conductor loads without a blocked style or script", async ({ page }) => {

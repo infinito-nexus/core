@@ -1,0 +1,33 @@
+---
+# Param PEERTUBE_HOST_NODE, PEERTUBE_LOCAL_CID: resolved by 03_admin.yml on the stack host.
+# Param peertube_design_headers: signed-in API headers of root, kept by 04_design.yml.
+
+- name: "🎬 PEERTUBE | Converge the upload accounts of the inventory"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - -u
+      - peertube
+      - "{{ PEERTUBE_LOCAL_CID }}" # nocheck: container-exec-resolver  PEERTUBE_LOCAL_CID resolved at delegate_to runtime
+      - node
+      - --input-type=commonjs
+      - -e
+      - "{{ PEERTUBE_UPLOAD_PROGRAM }}"
+    stdin: "{{ PEERTUBE_UPLOAD_SETTINGS | combine({'headers': peertube_design_headers, 'accounts': PEERTUBE_UPLOAD_ACCOUNTS.accounts}) | to_json }}"
+  register: peertube_upload_accounts
+  changed_when: >-
+    peertube_upload_accounts.stdout | length > 0
+    and (peertube_upload_accounts.stdout | from_json).changed | length > 0
+  failed_when: false
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ PEERTUBE_HOST_NODE }}"
+
+- name: "❌ PEERTUBE | Name the upload accounts the deploy refused"
+  ansible.builtin.fail:
+    msg: >-
+      {{ (peertube_upload_accounts.stdout | from_json).problems | join('; ')
+         if peertube_upload_accounts.stdout | length > 0
+         else 'The program for the upload accounts printed nothing and ended with exit code ' ~ peertube_upload_accounts.rc }}
+  when: peertube_upload_accounts.rc != 0

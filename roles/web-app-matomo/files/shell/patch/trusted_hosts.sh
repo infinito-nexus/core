@@ -1,5 +1,5 @@
 #!/bin/sh
-# Env: CFG     Path to config.ini.php on the matomo_data volume (host bind path).
+# Env: CFG     Path to config.ini.php inside the container.
 # Env: DOMAIN  Public canonical domain to land in the first trusted_hosts slot.
 # Env: SIBLINGS Space-separated network siblings of DOMAIN (each added as a trusted host).
 # Env: SERVICE Stack-internal service name (added as a trusted host).

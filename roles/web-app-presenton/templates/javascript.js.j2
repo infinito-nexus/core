@@ -1,0 +1,16 @@
+{% set _network_base = DOMAIN_PRIMARY | network_sibling(domain | network_of, DOMAIN_PRIMARY, lookup('config', 'svc-net-tor', 'services.tor.node', '')) %}
+(function () {
+  const policy = document.createElement("meta");
+  policy.httpEquiv = "Content-Security-Policy";
+  policy.content = {{ ("img-src 'self' data: blob: *." ~ (_network_base or DOMAIN_PRIMARY)) | to_inline_js }};
+  document.head.append(policy);
+{% if PRESENTON_SSO_ENABLED | bool %}
+  const ask = window.fetch;
+  window.fetch = function (input) {
+    const asked = new URL(input.url || input, window.location.href);
+    if (asked.pathname !== "/api/v1/auth/logout") return ask.apply(window, arguments);
+    window.location.href = {{ lookup('sso', application_id, 'logout_url') | to_inline_js }};
+    return new Promise(function () {});
+  };
+{% endif %}
+})();

@@ -31,7 +31,7 @@ class TestThrottle(unittest.TestCase):
         ]
         with (
             patch(
-                "cli.contributing.mirror.sync.__main__.iter_role_images",
+                "cli.contributing.mirror.sync.__main__.iter_mirrored_images",
                 return_value=images,
             ),
             patch(
@@ -75,7 +75,7 @@ class TestMirrorSync(unittest.TestCase):
     def _run_only_missing(self, *, stale: bool, mirror_error=None):
         with (
             patch(
-                "cli.contributing.mirror.sync.__main__.iter_role_images",
+                "cli.contributing.mirror.sync.__main__.iter_mirrored_images",
                 return_value=[self.IMAGE],
             ),
             patch(
@@ -146,7 +146,7 @@ class TestMirrorSync(unittest.TestCase):
 
         with (
             patch(
-                "cli.contributing.mirror.sync.__main__.iter_role_images",
+                "cli.contributing.mirror.sync.__main__.iter_mirrored_images",
                 return_value=[],
             ),
             patch(
@@ -173,7 +173,7 @@ class TestMirrorSync(unittest.TestCase):
     def test_a_digest_pin_reaches_skopeo_as_a_valid_reference(self) -> None:
         with (
             patch(
-                "cli.contributing.mirror.sync.__main__.iter_role_images",
+                "cli.contributing.mirror.sync.__main__.iter_mirrored_images",
                 return_value=[NODE],
             ),
             patch(

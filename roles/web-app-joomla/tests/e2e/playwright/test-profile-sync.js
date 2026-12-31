@@ -9,6 +9,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { signInViaKeycloak } = require("./joomla-session");
 
 const base = normalizeBaseUrl(process.env.JOOMLA_BASE_URL);
@@ -124,7 +125,7 @@ test("profile: Keycloak locale, zoneinfo, phone, address and website reach biber
         superAdminPassword,
       ).catch((error) => console.warn(`Restoring the profile attributes of ${biberUsername} failed: ${error}`));
     }
-    await context.clearCookies().catch(() => {});
+    await forgetSessions(context).catch(() => {});
     await context.close().catch(() => {});
   }
 });

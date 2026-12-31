@@ -30,11 +30,17 @@
     loop_var: playwright_owned
     label: "{{ playwright_owned.playwright_owned_dir }}"
 
-- name: ✅ Ensure reports base dir exists
+- name: ✅ Ensure the parent of the reports base dir exists
+  ansible.builtin.file:
+    path: "{{ TEST_E2E_PLAYWRIGHT_REPORTS_BASE_DIR | dirname }}"
+    state: directory
+    mode: "0755"
+
+- name: 🔒 Ensure the reports base dir exists and only its owner opens it
   ansible.builtin.file:
     path: "{{ TEST_E2E_PLAYWRIGHT_REPORTS_BASE_DIR }}"
     state: directory
-    mode: "0755"
+    mode: "0700"
 
 - name: 🧰 Prepare shared @playwright/test install
   ansible.builtin.include_tasks: 01_setup.yml

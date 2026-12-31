@@ -81,6 +81,19 @@ browser then sends the page's own origin as `Origin` with the `POST`.
 
 User-facing texts live in `messages.js`, keyed, with `{placeholder}` tokens.
 
+## Handle held by another account
+
+When the handle that belongs to a username is taken on the PDS, the broker
+adopts the account only if the admin password opens it, as it does for an
+account the deploy made. Every other holder keeps the account, and the person
+gets a **409 text**. An administrator then renames the holder's account, or,
+when it is the person's own older account, sets its password to the PDS admin
+password; the next sign-in adopts it.
+
+The broker never adopts an account under a handle the person chose in the
+form. When the broker store is lost, restore it from the backup: without it
+the form answers such a person with the **409 form** for their own handle.
+
 ## Forwarded identity
 
 The upstream `oauth2-proxy` MUST set `X-Forwarded-Preferred-Username`

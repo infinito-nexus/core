@@ -6,7 +6,7 @@ from pathlib import Path
 
 from cli.contributing.mirror.providers import GHCRProvider
 from utils.cache.yaml import dump_yaml_str
-from utils.docker.image.discovery import iter_role_images
+from utils.docker.image.discovery import iter_mirrored_images
 
 
 def main() -> int:
@@ -27,7 +27,7 @@ def main() -> int:
 
     applications: dict = {}
 
-    for img in iter_role_images(repo_root):
+    for img in iter_mirrored_images(repo_root):
         if img.derived:
             continue
         app = applications.setdefault(img.role, {})

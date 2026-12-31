@@ -66,6 +66,16 @@
       delegate_to: "{{ NEXTCLOUD_HOST_NODE }}"
   when: NEXTCLOUD_DESIGN_ENABLED | bool
 
+- name: "⚖️ Point the imprint and privacy links of Nextcloud at the legal pages"
+  ansible.builtin.command: >-
+    {{ NEXTCLOUD_DOCKER_EXEC_OCC }} theming:config {{ item.key }} {{ item.value | quote }}
+  loop: "{{ NEXTCLOUD_LEGAL_THEMING | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  delegate_to: "{{ NEXTCLOUD_HOST_NODE }}"
+  changed_when: false
+  when: item.value | length > 0
+
 - name: "🔐 Converge the second-factor enforcement to Nextcloud's own 2fa"
   include_tasks:
     file: 02_manager_ops/09_twofactor.yml

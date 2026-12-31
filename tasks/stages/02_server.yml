@@ -82,10 +82,19 @@
     name: sys-svc-container
     tasks_from: utils/prepull/reap.yml
 
+- name: "🧹 Drop what the deploy left unused on every swarm node before the tests"
+  ansible.builtin.include_role:
+    name: sys-preflight
+    tasks_from: room.yml
+  when:
+    - IS_SWARM_MODE | bool
+    - RUNTIME in ['dev', 'act', 'github']
+    - (DEPLOY_RUNS_BROWSER_TESTS | bool) or (DEPLOY_RUNS_CLI_TESTS | bool)
+
 - name: ▶️ Run E2E Playwright tests
   include_role:
     name: "test-e2e-playwright"
-  when: RUNTIME in ['dev', 'act', 'github']
+  when: RUNTIME in ['dev', 'act', 'github'] and DEPLOY_RUNS_BROWSER_TESTS | bool
 
 - name: "✅ Fail on every Redis consumer that still presents a retired password"
   ansible.builtin.include_role:

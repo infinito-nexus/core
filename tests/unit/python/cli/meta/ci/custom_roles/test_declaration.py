@@ -77,6 +77,20 @@ class TestPrepare(unittest.TestCase):
         prepared = prepare(text, self.base / "inv", self.roles, OWN_OWNER)
         self.assertEqual(("web-app-landing",), prepared.roles)
 
+    def test_a_fork_of_an_official_role_is_refused_without_naming_its_address(self):
+        fork = {"url": URL, "version": TAG}
+        for block in ({"fork": fork}, {"custom": True, "fork": fork}):
+            with self.subTest(keys=sorted(block)):
+                text = dump_yaml_str({"applications": {"web-app-landing": block}})
+                with self.assertRaises(DeclarationError) as caught:
+                    prepare(text, self.base / "inv", self.roles, OWN_OWNER)
+                self.assertEqual(
+                    "web-app-landing: CUSTOM_ROLES_DECLARATION declares private "
+                    "roles only; CI runs an official role from its pin, never from "
+                    "a fork",
+                    str(caught.exception),
+                )
+
     def test_a_private_role_named_like_an_official_role_is_refused(self):
         official = {
             "url": "https://github.com/acme/i8-role-landing.git",

@@ -16,7 +16,7 @@ SOFTWARE_AUTHOR = "Kevin Veen-Birkenbach"
 SOFTWARE_EMAIL = "kevinveenbirkenbach@infinito.nexus"
 SOFTWARE_URL = "https://infinito.nexus"
 SOFTWARE_CONTACT = "contact@infinito.nexus"
-SOFTWARE_LICENSE = "Infinito.Nexus Community License (Non-Commercial)"
+SOFTWARE_LICENSE = "Business Source License 1.1"
 DEPLOY_IMAGE_ENV = "INFINITO_IMAGE"
 
 

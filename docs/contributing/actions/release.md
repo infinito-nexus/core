@@ -27,6 +27,7 @@ A higher count is fine for short bursts of releases, but the active changelog SH
 ## Cutting a Release ✂️
 
 1. Update [CHANGELOG.md](../../../CHANGELOG.md): prepend a new `## [<version>] - <YYYY-MM-DD>` section with the change set, written in the same style as the existing entries.
+   Its list `Version jumps` names every pin that changed since the last release tag, with the role and the new version. [test_changelog_version_jumps.py](../../../tests/lint/repository/documentation/test_changelog_version_jumps.py) compares every entry with the pins and prints the lines that are missing.
    When the release ships package metadata, also update [packaging/debian/changelog](../../../packaging/debian/changelog) and the `%changelog` section of [packaging/fedora/infinito-nexus.spec](../../../packaging/fedora/infinito-nexus.spec) with the corresponding entries.
 2. Trim [CHANGELOG.md](../../../CHANGELOG.md) and mirror its kept entries into the package changelogs:
 
@@ -41,18 +42,22 @@ A higher count is fine for short bursts of releases, but the active changelog SH
 
    Pass `--dry-run` to preview without writing.
 3. Run `make test` locally and confirm everything is green.
-4. Commit the changelog and any archive additions in a single commit with subject `Release version <MAJOR>.<MINOR>.<PATCH>` (matching the historical convention). A push to `main` whose head commit carries that subject cancels the running `main` pipeline, and [test_release_tag_commit_subject.py](../../../tests/integration/meta/workflows/test_release_tag_commit_subject.py) fails for every tag from `v13.0.0` on that sits on another subject.
-5. Tag the commit: `git tag -a v<MAJOR>.<MINOR>.<PATCH> -m "Release version <MAJOR>.<MINOR>.<PATCH>"`.
-6. Push the branch and the tag with [git-sign-push](https://github.com/kevinveenbirkenbach/git-maintainer-tools), running it outside the sandbox.
+4. Open a pull request with the changelog and any archive additions, because `main` takes changes only through pull requests.
+5. Merge it with a merge commit whose subject is `Release version <MAJOR>.<MINOR>.<PATCH>`, for example with `gh pr merge --merge --subject`. A push to `main` whose head commit carries that subject cancels the running `main` pipeline and starts every batch at once, as long as the last row still gets a runner inside the queue window, see `CI_RELEASE_SIDE_BY_SIDE` in [configuration.md](../tools/github/actions/configuration.md). [test_release_tag_commit_subject.py](../../../tests/integration/meta/workflows/test_release_tag_commit_subject.py) fails for every tag from `v13.0.0` on that sits on another subject.
+6. Wait until the job `🏁 Finish pipeline` of that commit is green. A job that failed for a reason outside the code is repeated. A repair comes as a further pull request, merged with the same subject, and this step starts again for its merge commit: a public version tag cannot move.
+7. Tag that green merge commit with a signed tag `v<MAJOR>.<MINOR>.<PATCH>` and the message `Release version <MAJOR>.<MINOR>.<PATCH>`, and push the tag outside the sandbox.
+8. Start [cron-release-highest.yml](../../../.github/workflows/cron-release-highest.yml) by hand, or wait for its nightly run.
 
 ## CI on Tag Push 🤖
 
-A `v*` tag push fans out into two CI workflows:
+Two CI workflows publish the images of a `v*` tag:
 
 | Workflow | Purpose |
 |---|---|
-| [call-release-version.yml](../../../.github/workflows/call-release-version.yml) | Backfills CI images for the version tag if missing, retags them to release tags, and publishes the version-specific image set. |
-| [cron-release-highest.yml](../../../.github/workflows/cron-release-highest.yml) | Decides whether the new version is the highest published version and, if so, advances the `latest` floating tag. |
+| [call-release-version.yml](../../../.github/workflows/call-release-version.yml) | Runs after the green pipeline of a release push that carries its tag already, else when the workflow below starts it: backfills CI images for the version tag if missing, retags them to release tags, publishes the version-specific image set, and advances the `latest` floating tag when the version is the highest one. |
+| [cron-release-highest.yml](../../../.github/workflows/cron-release-highest.yml) | Runs every night: starts the first workflow for the highest tag whose images are missing, but only when the whole pipeline of the tagged commit was green. |
+
+Both leave out a tag that stands in the repository variable `WITHDRAWN_RELEASE_TAGS`, see [configuration.md](../tools/github/actions/configuration.md).
 
 Both run from the trusted workflow ref and check out the version tag for the actual build payload, so the release artefacts match the tagged commit byte-for-byte.
 

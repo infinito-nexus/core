@@ -1,0 +1,104 @@
+---
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: true
+    sso:
+      enabled: true
+      shared: true
+    litellm:
+      enabled: true
+    postgres:
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: true
+      shared: true
+    matomo:
+      enabled: true
+      shared: true
+    design:
+      enabled: true
+      shared: true
+    menu:
+      enabled: true
+      shared: true
+    prometheus:
+      enabled: true
+      shared: true
+    tor:
+      enabled: true
+- services:
+    docs:
+      enabled: true
+      shared: true
+    container_backup:
+      enabled: false
+      shared: false # nocheck: variants-static-override backup shared stays literally true
+    sso:
+      enabled: true
+      shared: true
+    litellm:
+      enabled: false
+    mock:
+      enabled: true # nocheck: variants-static-override  the test model must stay literally off in production, so only a matrix round switches it on
+    postgres:
+      shared: true
+    logout:
+      enabled: true
+      shared: true
+    dashboard:
+      enabled: false
+      shared: false
+    matomo:
+      enabled: false
+      shared: false
+    design:
+      enabled: false
+      shared: false
+    menu:
+      enabled: false
+      shared: false
+    prometheus:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true
+- services:
+    docs:
+      enabled: false
+      shared: false
+    container_backup:
+      enabled: false
+      shared: false # nocheck: variants-static-override backup shared stays literally true
+    sso:
+      enabled: false
+      shared: false
+    litellm:
+      enabled: false
+    postgres:
+      shared: false
+    logout:
+      enabled: false
+      shared: false
+    dashboard:
+      enabled: false
+      shared: false
+    matomo:
+      enabled: false
+      shared: false
+    design:
+      enabled: false
+      shared: false
+    menu:
+      enabled: false
+      shared: false
+    prometheus:
+      enabled: false
+      shared: false
+    tor:
+      enabled: true
