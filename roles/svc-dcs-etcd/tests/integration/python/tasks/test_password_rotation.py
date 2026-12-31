@@ -9,6 +9,7 @@ from tests.utils.role.play import PLAYBOOK, play_with_fake_container
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE = PROJECT_ROOT / "roles" / "svc-dcs-etcd"
 STORE = ROLE / "tests/integration/python/tasks/fixtures/etcd_users_stub.sh"
@@ -34,7 +35,7 @@ class TestPasswordRotation(unittest.TestCase):
             (self.users / user).write_text(password, encoding="utf-8")
         if held:
             (self.base / "auth-on").touch()
-        declared_vars = load_yaml_any(str(ROLE / "vars" / "main.yml"))
+        declared_vars = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
         run = play_with_fake_container(
             self.base,
             STORE,
