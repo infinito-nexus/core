@@ -17,6 +17,12 @@ override_doctype_class = {
     "LDAP Settings": "infinito_rbac.login.DirectoryLDAPSettings",
 }
 
+auth_hooks = "infinito_rbac.signin.on_auth"
+
+on_session_creation = "infinito_rbac.signin.on_session_creation"
+
+after_request = "infinito_rbac.signin.after_request"
+
 doc_events = {
     "User": {
         "after_rename": "infinito_rbac.roles.carry_records",

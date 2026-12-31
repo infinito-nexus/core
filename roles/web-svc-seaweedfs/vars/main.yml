@@ -41,5 +41,7 @@ SEAWEEDFS_S3_CONFIG_TARGET: "{{ [ lookup('volume', application_id, 's3_config').
 
 SEAWEEDFS_IDENTITIES_DIR: "{{ [ lookup('container', application_id, 'directories.volumes'), 'identities.d' ] | path_join }}"
 SEAWEEDFS_WORKSPACES_MAX: "{{ lookup('config', application_id, 'services.seaweedfs.workspaces.max') }}"
+SEAWEEDFS_LOG_OPTIONS: ["-logtostderr=true", "-log_json=true"]
+SEAWEEDFS_COMMAND: "{{ SEAWEEDFS_LOG_OPTIONS + (SEAWEEDFS_S3_CONFIG_TARGET | seaweedfs_command(collections=SEAWEEDFS_COLLECTION_COUNT, workspaces=SEAWEEDFS_WORKSPACES_MAX)) }}"
 SEAWEEDFS_WORKSPACE_OPENBAO_MOUNT: "tenant"
 SEAWEEDFS_OPENBAO_ID: "web-app-openbao"

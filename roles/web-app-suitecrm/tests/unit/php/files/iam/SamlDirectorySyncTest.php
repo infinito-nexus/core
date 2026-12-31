@@ -18,35 +18,10 @@ namespace Doctrine\DBAL {
     }
 }
 
-namespace Symfony\Component\EventDispatcher {
-    if (!interface_exists(EventSubscriberInterface::class)) {
-        interface EventSubscriberInterface
-        {
-            public static function getSubscribedEvents(): array;
-        }
-    }
-}
-
 namespace Symfony\Component\Security\Core\Exception {
     if (!class_exists(CustomUserMessageAuthenticationException::class)) {
         class CustomUserMessageAuthenticationException extends \RuntimeException
         {
-        }
-    }
-}
-
-namespace Symfony\Component\Security\Http\Authenticator\Passport\Badge {
-    if (!class_exists(UserBadge::class)) {
-        class UserBadge
-        {
-            public function __construct(private string $identifier)
-            {
-            }
-
-            public function getUserIdentifier(): string
-            {
-                return $this->identifier;
-            }
         }
     }
 }
@@ -67,47 +42,11 @@ namespace Nbgrp\OneloginSamlBundle\Security\Http\Authenticator\Passport\Badge {
     }
 }
 
-namespace Symfony\Component\Security\Http\Authenticator\Passport {
-    if (!class_exists(Passport::class)) {
-        class Passport
-        {
-            public function __construct(private array $badges)
-            {
-            }
-
-            public function getBadge(string $badgeFqcn): ?object
-            {
-                foreach ($this->badges as $badge) {
-                    if ($badge instanceof $badgeFqcn) {
-                        return $badge;
-                    }
-                }
-
-                return null;
-            }
-        }
-    }
-}
-
 namespace Symfony\Component\Security\Http\Event {
     use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 
     if (!class_exists(CheckPassportEvent::class)) {
         class CheckPassportEvent
-        {
-            public function __construct(private Passport $passport)
-            {
-            }
-
-            public function getPassport(): Passport
-            {
-                return $this->passport;
-            }
-        }
-    }
-
-    if (!class_exists(LoginSuccessEvent::class)) {
-        class LoginSuccessEvent
         {
             public function __construct(private Passport $passport)
             {
@@ -133,6 +72,7 @@ namespace {
     use Symfony\Component\Security\Http\Event\CheckPassportEvent;
     use Symfony\Component\Security\Http\Event\LoginSuccessEvent;
 
+    require_once __DIR__ . '/framework.php';
     require_once dirname(__DIR__, 7) . '/roles/web-app-suitecrm/files/php/iam/saml_directory_sync.php';
 
     final class SamlDirectorySyncTest extends TestCase
