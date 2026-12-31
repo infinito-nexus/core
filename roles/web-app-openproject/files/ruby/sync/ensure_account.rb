@@ -15,9 +15,10 @@ user = User.find_by(login: account.fetch("login"))
 held = Token::API.find_by_plaintext_value(token.fetch("value"))
 opened = false
 if user
-  opened = held&.user_id == user.id || user.check_password?(account.fetch("password"))
+  local = !of_the_realm.call(user)
+  opened = local && (held&.user_id == user.id || user.check_password?(account.fetch("password")))
   roles = Member.where(user_id: user.id).to_a.flat_map { |member| member.roles.to_a }.map(&:name).uniq
-  own = !of_the_realm.call(user) && (opened || roles == [order.fetch("role").fetch("name")])
+  own = opened || (local && roles == [order.fetch("role").fetch("name")])
   abort "the account #{user.login} belongs to a person: neither the token nor the password of the sync opens it, and it holds not only the role of the sync" unless own
 end
 

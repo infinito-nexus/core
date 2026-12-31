@@ -81,7 +81,11 @@ class EnsureAccountTest < Minitest::Test
     space::User.define_singleton_method(:active) { where(status: :active) }
     space::User.define_method(:activate) { self.status = :active }
     space::User.define_method(:uses_external_authentication?) { external == true }
-    space::User.define_method(:check_password?) { |plain| !password.nil? && password == plain }
+    space::User.define_method(:check_password?) do |plain|
+      raise "the directory was asked for the password of #{login}" if ldap_auth_source_id
+
+      !password.nil? && password == plain
+    end
     space::Member.define_method(:project_id) { project&.id }
     space::Member.define_method(:user_id) { principal.id }
     space.const_set(:Workflow, Struct.new(:all).new([Flow.new(Transitions.new([]))]))

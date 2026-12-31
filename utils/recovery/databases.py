@@ -471,7 +471,7 @@ def replay(
                     restore_argv(dump, generation, engine, container, user), password
                 ).strip()
             )
-        grants.give(container, dump.database, login, rights)
+            grants.give(container, dump.database, login, rights)
         print(f"OK: replayed {engine} dump '{dump.database}' into {container}")
     if unheld:
         raise RecoveryError(

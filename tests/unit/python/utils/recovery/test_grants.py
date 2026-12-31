@@ -21,6 +21,7 @@ class Host:
         self.argvs: list[list[str]] = []
         self.sessions = 0
         self.broken = ""
+        self.refuses = False
 
     def run(self, argv, secret="", stdin=None):
         if argv[0] == databases.RESTORE_BIN:
@@ -37,6 +38,8 @@ class Host:
         assert docker_env == {"PGPASSWORD": PASSWORD}
         if stdin == read_text(str(grants.HELD_SQL)).encode():
             return mock.Mock(stdout=self.rights.get(database, b""))
+        if self.refuses:
+            raise subprocess.CalledProcessError(3, argv)
         self.rights[database] = stdin
         return mock.Mock(stdout=b"")
 
@@ -97,6 +100,15 @@ class TestGrants(TestCase):
             ):
                 self._replay(host)
             self.assertEqual(RIGHT.decode() in str(error.exception), named)
+
+    def test_rights_the_engine_does_not_take_back_are_named(self) -> None:
+        host = Host({"shop": RIGHT})
+        host.refuses = True
+
+        with self.assertRaises(databases.RecoveryError) as error:
+            self._replay(host)
+
+        self.assertIn(RIGHT.decode(), str(error.exception))
 
     def test_an_engine_that_refuses_the_question_stops_before_the_replay(self) -> None:
         host = Host({"shop": RIGHT})
