@@ -46,6 +46,7 @@ from infinito_rbac.roles import (
     record_id,
     recorded_ids,
 )
+from infinito_rbac.signin import attempt
 
 
 def directory_entry(ldap, username, email):
@@ -237,6 +238,7 @@ def guarded_login(code, state):
             frappe.PermissionError,
         )
     info = get_info_via_oauth(PROVIDER, code, decoder=oauth2_logins.decoder_compat)
+    attempt("sso", info.get(userid_claim))
     reason, uuid = refusal(info, userid_claim, settings)
     logger = frappe.logger(SETTINGS_KEY)
     if reason is not None:
@@ -354,6 +356,17 @@ def ldap_refusal(info, settings, uuid):
 
 
 class DirectoryLDAPSettings(LDAPSettings):
+    def authenticate(self, username, password):
+        """Args:
+            username: the username of the sign-in.
+            password: the password of the sign-in.
+
+        Returns:
+            The account of the LDAP sign-in.
+        """
+        attempt("ldap", username)
+        return super().authenticate(username, password)
+
     def create_or_update_user(self, user_data, groups=None):
         """Args:
             user_data: ``convert_ldap_entry_to_dict`` of the directory entry.

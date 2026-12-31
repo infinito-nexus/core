@@ -1,5 +1,10 @@
+set $infinito_cdn_cache "";
+if ($uri ~ "^{{ lookup('cdn', 'web-svc-menu').relative_urls.role.release.js }}/menu-") {
+  set $infinito_cdn_cache "no-cache";
+}
 location ^~ {{ lookup('cdn', 'web-svc-cdn').relative_urls.root }} {
   alias {{ lookup('nginx', 'directories.data.cdn') | regex_replace('/+$', '') }}/;
+  add_header Cache-Control $infinito_cdn_cache always;
   add_header X-Content-Type-Options "nosniff" always;
   add_header Content-Security-Policy "sandbox; default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'" always;
 }

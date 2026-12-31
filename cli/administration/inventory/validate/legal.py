@@ -17,7 +17,7 @@ from plugins.lookup.menu_entries import MENU_APPLICATION
 from utils import PROJECT_ROOT
 from utils.env.runtime import mem_total_mb
 from utils.legal.facts import declarations
-from utils.legal.providers import refused
+from utils.legal.providers import named_by_hand, refused
 from utils.legal.vocabulary import LEGAL_ROLE, load_vocabulary
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
@@ -89,19 +89,13 @@ def _runs_the_role(templar: Templar) -> bool:
     return not closure or LEGAL_ROLE in closure
 
 
-def _verdict(templar: Templar) -> tuple[list[str], list[str]]:
+def _named(templar: Templar, variable: str) -> list[str]:
     """
     Args:
         templar: the templar of one host.
-
-    Returns:
-        ``LEGAL_UNLINKED_SITES`` and ``LEGAL_UNDECLARED_PROVIDERS``.
+        variable: a variable of the legal role that lists what stops a deploy.
     """
-    unlinked, undeclared = (
-        templar.template(trust_as_template(f"{{{{ {name} }}}}"))
-        for name in ("LEGAL_UNLINKED_SITES", "LEGAL_UNDECLARED_PROVIDERS")
-    )
-    return unlinked, undeclared
+    return templar.template(trust_as_template(f"{{{{ {variable} }}}}"))
 
 
 def _refused(templar: Templar, groups: list[str]) -> list[str]:
@@ -118,7 +112,7 @@ def _refused(templar: Templar, groups: list[str]) -> list[str]:
         templar.template(trust_as_template(f"{{{{ {name} }}}}"))
         for name in ("lookup('applications')", "service_provider")
     )
-    roles = declarations(applications, groups)
+    roles = declarations(applications, groups, named_by_hand(instance))
     problems = refused(roles, instance, load_vocabulary(PROJECT_ROOT))
     return [problem for problem in problems if f"`{VAULTED}`" not in problem]
 
@@ -139,7 +133,8 @@ def _messages(
         )
     errs.extend(
         f"{host}: {key} is missing; list the AI or upstream providers of the role "
-        "as name, country and, outside the EEA, safeguard, [] when it uses none"
+        "as name, country and, outside the EEA, safeguard, [] when it uses none, "
+        "which svc-ai-freellmapi never does"
         for key in undeclared
     )
     return errs
@@ -187,8 +182,9 @@ def validate_legal_pages(
         try:
             variables = manager.get_vars(host=host)
             templar = _templar(loader, variables, role_vars, list(applications))
-            unlinked, undeclared = _verdict(templar)
+            unlinked = _named(templar, "LEGAL_UNLINKED_SITES")
             wrong = _refused(templar, variables["group_names"])
+            undeclared = [] if wrong else _named(templar, "LEGAL_UNDECLARED_PROVIDERS")
             stops = _runs_the_role(templar)
         except (AnsibleError, AttributeError) as error:
             print(

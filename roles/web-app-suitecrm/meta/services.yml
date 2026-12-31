@@ -105,6 +105,9 @@ suitecrm:
   lifecycle: beta
   upload:
     max_size: 100M
+  signin_log:
+    field_max_bytes: 256
+    token_request_max_bytes: 65536
 design:
   bond: 1
   enabled: "{{ 'web-svc-design' in group_names }}"

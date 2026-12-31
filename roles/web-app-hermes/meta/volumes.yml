@@ -21,6 +21,22 @@ hermes_config_seed_hook:
     - service: hermes
       target: /etc/cont-init.d/00-seed-config
 
+hermes_access_log_manifest:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'access-log.yaml' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: hermes
+      target: /opt/hermes/plugins/access-log/plugin.yaml
+
+hermes_access_log_module:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'access_log.py' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: hermes
+      target: /opt/hermes/plugins/access-log/__init__.py
+
 hermes_design_theme:
   type: config
   source: "{{ [ lookup('container', 'web-app-hermes', 'directories.config'), 'dashboard-theme.yaml' ] | path_join }}"

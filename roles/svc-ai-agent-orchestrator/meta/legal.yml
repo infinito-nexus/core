@@ -5,7 +5,7 @@ processing:
       - communication
     basis: contract
     retention: operator
-    recipients: []
+    recipients: instance
     evidence: roles/svc-ai-agent-orchestrator/README.md
   - purpose: security
     data:

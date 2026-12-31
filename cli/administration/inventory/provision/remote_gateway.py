@@ -17,6 +17,7 @@ from cli.administration.inventory.ruamel_io import load_document
 from utils.cache.yaml import load_yaml_any
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
 
@@ -25,17 +26,18 @@ def _applications(document: Any) -> Any:
 
 
 def named_gateway_host(
-    host_vars_file: Path, vars_json: str | None, vars_file: Path | None
+    host_vars_file: Path, vars_json: str | None, vars_files: Sequence[Path]
 ) -> str:
     """The gateway host this provisioning run leaves the host pointing at.
 
     Args:
         host_vars_file: the host's existing host_vars, if any.
-        vars_json: the ``--vars`` override, applied after the file.
-        vars_file: the ``--vars-file`` override, applied before ``--vars``.
+        vars_json: the ``--vars`` override, applied after the files.
+        vars_files: the ``--vars-file`` overrides in their order, applied
+            before ``--vars``.
     """
     named = gateway_of(_applications(load_document(host_vars_file)))
-    if vars_file is not None and vars_file.exists():
+    for vars_file in vars_files:
         override = gateway_of(
             _applications(load_yaml_any(str(vars_file), default_if_missing={}))
         )

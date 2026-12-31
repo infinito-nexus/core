@@ -61,9 +61,10 @@ class TestRepositoryRefCommit(unittest.TestCase):
         rendered = message.render(
             application_id="web-app-worldmonitor",
             compose_repository_ref="v2.11.11",
+            COMPOSE_REPOSITORY_REF_KIND="tag",
             **{HEAD: {"stdout": f"{MOVED}\n"}, DECLARED: BOUND},
         )
-        for part in ("web-app-worldmonitor", "v2.11.11", BOUND, MOVED):
+        for part in ("web-app-worldmonitor", "v2.11.11", BOUND, MOVED, "ref_commit"):
             with self.subTest(part=part):
                 self.assertIn(part, rendered)
 

@@ -26,3 +26,4 @@ require("./test-websocket-realtime").register(shared);
 require("./test-seaweedfs").register(shared);
 require("./test-ai-gateway").register(shared);
 require("./test-design").register(shared);
+require("./test-legal-entry").register(shared);

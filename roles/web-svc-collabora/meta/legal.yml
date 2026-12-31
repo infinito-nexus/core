@@ -5,7 +5,140 @@ processing:
     retention: session
     recipients: []
     evidence: roles/web-svc-collabora/README.md
-storage: []
+storage:
+  - name: "text.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "spreadsheet.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "presentation.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "drawing.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: compactMode
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: darkTheme
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "darkBackgroundForTheme.*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: accessibilityState
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: ColumnRowHighlightEnabled
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: customColor
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: recentColor
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: emojiPickerRecents
+    kind: local_storage
+    purpose: preferences
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: Zotero_LastUsedStyle
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "eSignatureDefault*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "UIShowAgain_*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: warnedAboutLargeCopy
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: InfoBarLaterDate
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "WSDWelcome*"
+    kind: local_storage
+    purpose: notification
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
+  - name: "WSDFeedback*"
+    kind: local_storage
+    purpose: notification
+    category: preferences
+    lifetime: deletion
+    party: instance
+    evidence: https://hub.docker.com/layers/collabora/code/26.04.6.2.1/images/sha256-c9ef38c5661befded0433bfecb60adc6fb727ebc3a6922e386d1402edc9c6b93
 external_hosts: []
 ai:
   interaction: false
