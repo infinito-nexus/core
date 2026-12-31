@@ -20,7 +20,9 @@ This role builds atmo from a pinned upstream commit and runs it behind the front
 
 Upstream targets Cloudflare Workers only: the code reads its bindings from `cloudflare:workers`, persists to two D1 databases, two KV namespaces and an R2 bucket, and fires its ingest cycle from a cron trigger. A Node adapter build is therefore not available without porting the code.
 
-The role runs the upstream build unchanged under `wrangler dev --local`, which is `workerd` plus Miniflare's local implementations of D1, KV, R2 and the rate limiter. Wrangler reads the bindings from upstream's own `wrangler.jsonc`, so a version bump needs no binding shim. The relevant flags:
+The AT Protocol OAuth library of upstream refuses a client on a reserved top-level domain such as `test`, and atmo then answers its OAuth client metadata with 500. The image build therefore lets the library accept the top-level domain of the deploy; every other reserved one stays refused.
+
+The role runs the upstream worker under `wrangler dev --local`, which is `workerd` plus Miniflare's local implementations of D1, KV, R2 and the rate limiter. Wrangler reads the bindings from upstream's own `wrangler.jsonc`, so a version bump needs no binding shim. The relevant flags:
 
 - `--persist-to /data` keeps every binding in the `data` volume, so the aggregator cache, the OAuth sessions and the OG image cache survive a restart.
 - `--local-upstream` and `--upstream-protocol https` make the worker see its public origin, which SvelteKit's origin checks and the OAuth client both compare against.

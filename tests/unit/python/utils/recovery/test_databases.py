@@ -13,7 +13,7 @@ from baudolo.restore import __main__ as restore_cli
 from baudolo.restore.dumpfile import locate
 from baudolo.restore.paths import BackupPaths
 
-from utils.recovery import databases
+from utils.recovery import databases, grants
 from utils.recovery import docker as recovery_docker
 from utils.recovery.layout import MANIFEST_FILE, MANIFEST_SCHEMA
 from utils.roles.applications.services.database import RDBMS_SERVICE_KEYS
@@ -465,6 +465,9 @@ class TestCredentials(TestCase):
 
 class TestReplay(TestCase):
     def setUp(self):
+        engine = mock.patch.object(grants, "docker_exec")
+        engine.start().return_value.stdout = b""
+        self.addCleanup(engine.stop)
         self.root = Path(tempfile.mkdtemp())
         self.generation = generation(self.root)
         (self.generation / "postgres/sql").mkdir(parents=True)

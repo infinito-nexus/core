@@ -12,11 +12,13 @@ groups = groups.select { |group| wanted.include?(group.name) } unless order.fetc
 
 account = order.fetch("account")
 user = User.find_or_initialize_by(login: account.fetch("login"))
+opened = false
 unless user.new_record?
   held = Token.find_by(action: "api", token: order.fetch("token").fetch("value"))
   stored = user.password.to_s
-  own = held&.user_id == user.id || (!stored.empty? && PasswordHash.verified?(stored, account.fetch("password")))
-  abort "the account #{user.login} belongs to a person: neither the token nor the password of the sync opens it" unless own
+  opened = held&.user_id == user.id || (!stored.empty? && PasswordHash.verified?(stored, account.fetch("password")))
+  made_here = user.roles.map(&:name) == [order.fetch("role").fetch("name")]
+  abort "the account #{user.login} belongs to a person: neither the token nor the password of the sync opens it, and it holds not only the role of the sync" unless opened || made_here
 end
 
 unless Setting.get("api_token_access")
@@ -33,7 +35,7 @@ if role.new_record? || role.permissions.map(&:name).sort != permissions.map(&:na
 end
 
 silent = { "matrix" => {} }
-user.password = account.fetch("password") if user.new_record?
+user.password = account.fetch("password") unless opened
 user.assign_attributes(
   firstname: account.fetch("firstname"),
   lastname: account.fetch("lastname"),

@@ -42,9 +42,10 @@ function formsOf(page, base) {
     }
   }
 
-  async function make({ title, notice, fields }, account) {
+  async function make({ owner, title, notice, fields }, account) {
     await clear(title);
-    const { id } = await send("POST", "");
+    const { id, ownerId } = await send("POST", "");
+    expect(ownerId, "the account that owns the form is the one the settings of the sync name").toBe(owner);
     await send("PATCH", `/${id}`, { keyValuePairs: { title, description: `We read every answer. ${notice}` } });
     const questions = [...new Set(Object.values(fields).flat())];
     for (const text of questions) {

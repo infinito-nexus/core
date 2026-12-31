@@ -13,9 +13,12 @@ account = order.fetch("account")
 token = order.fetch("token")
 user = User.find_by(login: account.fetch("login"))
 held = Token::API.find_by_plaintext_value(token.fetch("value"))
+opened = false
 if user
-  own = !of_the_realm.call(user) && (held&.user_id == user.id || user.check_password?(account.fetch("password")))
-  abort "the account #{user.login} belongs to a person: neither the token nor the password of the sync opens it" unless own
+  opened = held&.user_id == user.id || user.check_password?(account.fetch("password"))
+  roles = Member.where(user_id: user.id).to_a.flat_map { |member| member.roles.to_a }.map(&:name).uniq
+  own = !of_the_realm.call(user) && (opened || roles == [order.fetch("role").fetch("name")])
+  abort "the account #{user.login} belongs to a person: neither the token nor the password of the sync opens it, and it holds not only the role of the sync" unless own
 end
 
 missing.each do |identifier, project|
@@ -38,12 +41,12 @@ user.assign_attributes(
   admin: false,
   language: "en"
 )
-if user.new_record?
+unless opened
   user.password = account.fetch("password")
   user.password_confirmation = account.fetch("password")
-  user.activate
 end
-if user.new_record? || user.changed?
+user.activate if user.new_record?
+if user.changed? || !opened
   user.save!
   changed = true
 end

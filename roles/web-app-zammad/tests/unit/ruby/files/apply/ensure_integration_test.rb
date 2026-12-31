@@ -155,6 +155,17 @@ class EnsureIntegrationTest < Minitest::Test
     assert_equal ["u" * 64], @rails::Token.table.map(&:token)
   end
 
+  def test_a_rotation_of_the_token_and_the_password_reaches_the_account
+    run_script
+    rotated = {
+      account: { login: "sync", firstname: "Sync", lastname: "Tickets", email: "sync@example.org", password: "q" * 20 },
+      token: { name: "Sync", value: "u" * 64 }
+    }
+    assert run_script(**rotated)["changed"]
+    assert_equal ["q" * 20, ["u" * 64]], [user.password, @rails::Token.table.map(&:token)]
+    refute run_script(**rotated)["changed"]
+  end
+
   def test_an_unknown_or_inactive_group_stops_the_run_before_it_writes
     refusal = assert_raises(SystemExit) { run_script(groups: %w[Users Cellar]) }
     assert_includes refusal.message, "Cellar"

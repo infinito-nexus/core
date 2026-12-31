@@ -30,7 +30,7 @@ from baudolo.restore.db.cluster import dump_inventory
 
 from utils.cache.applications import get_application_defaults, get_canonical_volumes
 from utils.recovery import docker as recovery_docker
-from utils.recovery import manifest
+from utils.recovery import grants, manifest
 from utils.recovery.docker import RecoveryError
 from utils.recovery.layout import COMPRESSED_SUFFIX
 from utils.roles.applications.services.database import (
@@ -459,12 +459,19 @@ def replay(
     for dump in dumps:
         engine = engine_of(dump, engine_map)
         container = recovery_docker.container_of_volume(dump.volume, docker_host)
-        user, password = credentials[dump.database]
-        print(
-            _restore(
-                restore_argv(dump, generation, engine, container, user), password
-            ).strip()
+        user, password = login = credentials[dump.database]
+        rights = (
+            grants.held(container, dump.database, login)
+            if engine == CLUSTER_ENGINE
+            else b""
         )
+        with grants.named_on_failure(dump.database, rights):
+            print(
+                _restore(
+                    restore_argv(dump, generation, engine, container, user), password
+                ).strip()
+            )
+        grants.give(container, dump.database, login, rights)
         print(f"OK: replayed {engine} dump '{dump.database}' into {container}")
     if unheld:
         raise RecoveryError(

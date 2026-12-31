@@ -195,6 +195,18 @@ class TestIntegration(unittest.TestCase):
 
         self.assertEqual(self._user()["new_password"], "account-password")
 
+    def test_a_rotation_of_the_token_and_the_password_reaches_the_account(self) -> None:
+        self._run()
+        account = {**ORDER["account"], "password": "rotated password"}
+        rotated = {"account": account, "token": "abcabcdefdef"}
+
+        self.assertTrue(self._run(**rotated))
+
+        user = self._user()
+        self.assertEqual((user["api_key"], user["api_secret"]), ("abcabc", "defdef"))
+        self.assertEqual(user["new_password"], "rotated password")
+        self.assertFalse(self._run(**rotated))
+
     def _reached(self) -> list[tuple]:
         return [
             (row["user"], row["allow"], row["applicable_for"], row["for_value"])

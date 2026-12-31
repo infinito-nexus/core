@@ -29,20 +29,6 @@ exports.register = function (shared) {
 
   test("login methods: the local administrator signs in through /login?noredir=1&direct=1 with SSO on", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
-    await gotoOnion(page, new URL("login?noredir=1&direct=1", shared.env.nextcloudBaseUrl).toString());
-    const usernameField = page.getByRole("textbox", { name: shared.env.nextcloudUsernameFieldPattern });
-    await expect(usernameField, "expected the break-glass form that ?direct=1 shows despite hide_login_form").toBeVisible({
-      timeout: resolveTimeout(60_000),
-    });
-    await usernameField.fill(shared.env.loginUsername);
-    await page.locator('input[name="password"], input[type="password"]').first().fill(shared.env.loginPassword);
-    await page.getByRole("button", { name: shared.env.nextcloudCredentialSubmitPattern }).click({ timeout: resolveTimeout(30_000) });
-    const shellState = await shared.waitForVisibleCandidate(
-      page,
-      shared.getNextcloudShellCandidates(page),
-      resolveTimeout(120_000),
-      "Timed out waiting for a signed-in Nextcloud shell after the break-glass login",
-    );
-    await expect(shellState.locator).toBeVisible();
+    await shared.loginAsLocalAdministrator(page);
   });
 };

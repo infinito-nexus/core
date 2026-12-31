@@ -50,7 +50,7 @@ exports.register = function (shared) {
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     const page = await context.newPage();
     try {
-      await shared.loginToStandaloneNextcloud(page);
+      await shared.loginAsLocalAdministrator(page);
       await gotoOnion(page, new URL("apps/forms/", nextcloudBaseUrl).toString());
       const forms = formsOf(page, nextcloudBaseUrl);
       const made = await forms.make(form, requireDotenvValue(account, "the account of the sync"));

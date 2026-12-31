@@ -267,6 +267,11 @@ Two rules make it safe rather than convenient:
    generation copied to another host carries its header along, a csv row does
    not.
 
+A PostgreSQL dump holds no privileges, and the pre-clean drops the schemas that
+carry them. The replay therefore reads the rights the owner gave other accounts
+on its schemas, tables, views and sequences beforehand, and gives them again
+afterwards (`utils/recovery/grants.py`).
+
 Cluster dumps (`database = '*'`) go through `baudolo-restore cluster` with the
 superuser of the instance's cluster row in `databases.csv`, before the
 single-database dumps. A cluster dump without that row, or with a consumer of

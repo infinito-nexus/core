@@ -31,6 +31,17 @@ DRIFTED_SETTINGS = (
     UPSTREAM_SETTINGS.replace("ALLOW_SIGNUP = true", "ALLOW_SIGNUP = !dev"),
     UPSTREAM_SETTINGS.replace(UPSTREAM_SIGNUP, "https://bsky.social/"),
 )
+HOSTS = "apps/web/node_modules/@atcute/oauth-node-client/../oauth-types/dist/schemas/utils.js"
+UPSTREAM_HOSTS = (
+    "export const isLocalHostname = (hostname) => {\n"
+    "    const parts = hostname.split('.');\n"
+    "    if (parts.length < 2) {\n"
+    "        return true;\n"
+    "    }\n"
+    "    const tld = parts.at(-1).toLowerCase();\n"
+    "    return tld === 'test' || tld === 'local' || tld === 'localhost' || tld === 'invalid' || tld === 'example';\n"
+    "};\n"
+)
 
 
 def _read(path: Path) -> str:
@@ -157,6 +168,25 @@ class TestDockerfile(unittest.TestCase):
             after[SETTINGS],
             UPSTREAM_SETTINGS.replace("ALLOW_SIGNUP = true", "ALLOW_SIGNUP = false"),
         )
+
+    def test_the_oauth_client_accepts_only_the_reserved_tld_of_the_deploy(self):
+        for tld, expected in (
+            ("test", UPSTREAM_HOSTS.replace("tld === 'test'", "false")),
+            ("local", UPSTREAM_HOSTS.replace("tld === 'local'", "false")),
+            ("org", UPSTREAM_HOSTS),
+        ):
+            with self.subTest(tld=tld):
+                done, _calls, after = _build(
+                    HOSTS, {"ATMO_TLD": tld}, {HOSTS: UPSTREAM_HOSTS}
+                )
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(after[HOSTS], expected)
+
+    def test_the_tld_patch_fails_the_build_when_upstream_drifts(self):
+        drifted = UPSTREAM_HOSTS.replace("tld === 'test'", "RESERVED.has(tld)")
+        done, _calls, after = _build(HOSTS, {"ATMO_TLD": "test"}, {HOSTS: drifted})
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(after[HOSTS], drifted)
 
 
 if __name__ == "__main__":

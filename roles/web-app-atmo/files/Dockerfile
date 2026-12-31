@@ -4,6 +4,7 @@ FROM ${NODE_BASE} AS build
 ARG ATMO_REPO_URL
 ARG ATMO_REF
 ARG ATMO_SIGNUP_PDS
+ARG ATMO_TLD
 
 RUN rm -rf /var/lib/apt/lists/* && \
     apt-get -o Acquire::Retries=3 update && apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
@@ -28,6 +29,10 @@ RUN settings=apps/web/src/lib/atproto/settings.ts && \
     else \
       sed -i "s|^export const ALLOW_SIGNUP = true;$|export const ALLOW_SIGNUP = false;|" "${settings}"; \
     fi
+
+RUN hosts=apps/web/node_modules/@atcute/oauth-node-client/../oauth-types/dist/schemas/utils.js && \
+    grep -qF "return tld === 'test' || tld === 'local' || tld === 'localhost' || tld === 'invalid' || tld === 'example';" "${hosts}" && \
+    sed -i "s/tld === '${ATMO_TLD}'/false/" "${hosts}"
 
 RUN pnpm --filter web build
 

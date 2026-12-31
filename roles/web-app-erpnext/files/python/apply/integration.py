@@ -111,10 +111,31 @@ def ensure_only(email, only):
     return changed
 
 
-def refuse_person(account, token):
+def opens(user, account, token):
+    """Args:
+        user: the ``User`` document of the account.
+        account: the address and the password of the account.
+        token: its API key and API secret in equal halves.
+
+    Returns:
+        Whether the token or the password opens the account.
+    """
+    secret = user.get_password("api_secret", raise_exception=False)
+    if secret and f"{user.get('api_key')}{secret}" == token:
+        return True
+    try:
+        check_password(account["email"], account["password"])
+    except frappe.AuthenticationError:
+        return False
+    return True
+
+
+def refuse_person(account, token, role):
     """Args:
         account: the address and the password of the account.
         token: its API key and API secret in equal halves.
+        role: the role only the sync gives. An account that holds it and no
+            other one is known after a rotation of the token and the password.
 
     Raises:
         SystemExit: somebody else holds the account.
@@ -123,16 +144,13 @@ def refuse_person(account, token):
     if not frappe.db.exists("User", email):
         return
     user = frappe.get_doc("User", email)
-    secret = user.get_password("api_secret", raise_exception=False)
-    if secret and f"{user.get('api_key')}{secret}" == token:
+    if [row.role for row in user.get("roles")] == [role]:
         return
-    try:
-        check_password(email, account["password"])
-    except frappe.AuthenticationError:
+    if not opens(user, account, token):
         raise SystemExit(
-            f"the account {email} belongs to a person: "
-            "neither the token nor the password of the sync opens it"
-        ) from None
+            f"the account {email} belongs to a person: neither the token nor the "
+            "password of the sync opens it, and it holds not only the role of the sync"
+        )
 
 
 def ensure_account(account, token, role):
@@ -164,6 +182,8 @@ def ensure_account(account, token, role):
             and [row.role for row in user.get("roles")] == [role]
         ):
             return False
+        if not opens(user, account, token):
+            user.new_password = account["password"]
     else:
         user = frappe.new_doc("User")
         user.email = email
@@ -185,7 +205,7 @@ role = order["role"]
 frappe.init(site=os.environ["SITE_NAME"], sites_path="/home/frappe/frappe-bench/sites")
 frappe.connect()
 try:
-    refuse_person(order["account"], order["token"])
+    refuse_person(order["account"], order["token"], role["name"])
     changed = [
         ensure_fields(order["fields"]),
         bool(ensure_roles([role["name"]])),

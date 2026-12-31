@@ -224,6 +224,17 @@ class EnsureAccountTest < Minitest::Test
     assert_equal ["hash of #{'u' * 64}"], @rails::Token::API.table.map(&:value)
   end
 
+  def test_a_rotation_of_the_token_and_the_password_reaches_the_account
+    run_script
+    rotated = {
+      account: { login: "sync", firstname: "Sync", lastname: "Taiga", mail: "sync@example.org", password: "q" * 20 },
+      token: { name: "sync", value: "u" * 64 }
+    }
+    assert run_script(**rotated)["changed"]
+    assert_equal ["q" * 20, ["hash of #{'u' * 64}"]], [user.password, @rails::Token::API.table.map(&:value)]
+    refute run_script(**rotated)["changed"]
+  end
+
   def test_an_unknown_project_stops_the_run_before_it_writes
     refusal = assert_raises(SystemExit) { run_script(projects: named("garden", "nowhere")) }
     assert_includes refusal.message, "nowhere"

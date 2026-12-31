@@ -46,6 +46,7 @@ exports.register = function () {
       .toBe(true);
     expect(await read("/editor/flows"), "the flow holds no secret header").not.toMatch(/x-cron-secret/i);
 
+    await page.locator("#infinito-menu").getByRole("button", { name: "Show the menu", exact: true }).click({ timeout: resolveTimeout(30_000) });
     await inAppLogout(page);
     await assertUnauthenticatedLanding(page, address);
   });

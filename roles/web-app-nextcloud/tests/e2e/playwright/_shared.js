@@ -4,6 +4,7 @@ const {
   confirmKeycloakLogoutIfPrompted,
   decodeDotenvQuotedValue,
   findFirstVisibleCandidate,
+  gotoOnion,
   runAdminFlow,
   runBiberFlow,
   runGuestFlow,
@@ -213,6 +214,28 @@ async function loginToStandaloneNextcloud(
   }
 }
 
+/**
+ * Args:
+ *   page: a page without a session.
+ */
+async function loginAsLocalAdministrator(page) {
+  await gotoOnion(page, new URL("login?noredir=1&direct=1", nextcloudBaseUrl).toString());
+  const usernameField = page.getByRole("textbox", { name: nextcloudUsernameFieldPattern });
+  await expect(usernameField, "expected the break-glass form that ?direct=1 shows despite hide_login_form").toBeVisible({
+    timeout: resolveTimeout(60_000),
+  });
+  await usernameField.fill(loginUsername);
+  await page.locator('input[name="password"], input[type="password"]').first().fill(nextcloudDirectLoginPassword);
+  await page.getByRole("button", { name: nextcloudCredentialSubmitPattern }).click({ timeout: resolveTimeout(30_000) });
+  const shellState = await waitForVisibleCandidate(
+    page,
+    getNextcloudShellCandidates(page),
+    resolveTimeout(120_000),
+    "Timed out waiting for a signed-in Nextcloud shell after the break-glass login",
+  );
+  await expect(shellState.locator).toBeVisible();
+}
+
 function beforeEach() {
   expect(oidcIssuerUrl, "OIDC_ISSUER_URL must be set in the Playwright env file").toBeTruthy();
   expect(nextcloudBaseUrl, "NEXTCLOUD_BASE_URL must be set in the Playwright env file").toBeTruthy();
@@ -243,6 +266,7 @@ module.exports = {
   waitForVisibleCandidate,
   dismissBlockingNextcloudModals,
   clickWithModalRetry,
+  loginAsLocalAdministrator,
   loginToStandaloneNextcloud,
   logoutStandaloneNextcloud,
   findFirstVisibleCandidate,

@@ -45,6 +45,7 @@ VARIABLES = {
     "ATMO_DATA_DIR": "/data",
     "ATMO_SCRIPTS": "/opt/atmo",
     "ATMO_DOMAIN": "rsvp.example.org",
+    "ATMO_TLD": "org",
     "ATMO_CONTAINER": "atmo",
     "ATMO_CRON_CONTAINER": "atmo-cron",
 }

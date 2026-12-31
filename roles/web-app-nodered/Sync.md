@@ -204,7 +204,7 @@ The next deploy of `web-app-nodered` removes the flow of a sync that is no longe
 ## Rules every sync keeps
 
 - **One right each:** The sync signs in to both applications with accounts of its own that may do only what the sync does.
-- **No account of a person:** A program that sets up such an account takes one that exists already only when it can tell that the account is its own, for example because the token or the password of the sync opens it. Every other one stops the deploy before anything is written. Replace the token and the password of a sync in two deploys, not in one, or remove its account first.
+- **No account of a person:** A program that sets up such an account takes one that exists already only when it can tell that the account is its own, for example because the token or the password of the sync opens it, or because it holds the role of the sync and no other one. Every other one stops the deploy before anything is written. The second sign is needed when a rotation replaces the token and the password at once.
 - **No loop:** The sync recognises its own changes and does not send them back.
 - **No duplicate after a crash:** A created record carries a mark or a predictable name, and `read` joins it again, because a run can end between the creation and the stored pair.
 - **Nothing is deleted in silence:** When a record vanishes on one side, the rules say what happens on the other, and a test covers it.

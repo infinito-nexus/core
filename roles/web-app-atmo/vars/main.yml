@@ -14,6 +14,7 @@ ATMO_REPO_URL: "{{ lookup('config', application_id, 'services.atmo.repository') 
 ATMO_REF: "{{ lookup('config', application_id, 'services.atmo.ref') }}"
 
 ATMO_DOMAIN: "{{ lookup('domain', application_id) }}"
+ATMO_TLD: "{{ ATMO_DOMAIN.split('.')[-1] }}"
 ATMO_PUBLIC_URL: "{{ lookup('tls', application_id, 'url.base') }}"
 ATMO_DATA_DIR: "/data"
 ATMO_SCRIPTS: "/opt/atmo"
