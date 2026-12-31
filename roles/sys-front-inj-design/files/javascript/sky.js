@@ -3,6 +3,7 @@
 
   const {stylesheet, horizon, weather} = JSON.parse(document.currentScript.dataset.sky);
   const credit = make("div", {class: "sky-credit", popover: "manual", "data-weather-credit": ""});
+  const haze = make("div", {class: "sky-haze", slot: "near"});
   const watch = new MutationObserver(update);
   let furnished = null;
 
@@ -17,7 +18,7 @@
     watch.disconnect();
     watch.observe(sky, {attributes: true, attributeFilter: ["data-mode", "data-covered"]});
     if (horizon) {
-      sky.append(make("div", {class: "sky-haze", slot: "near"}));
+      sky.append(haze);
       sky.setAttribute("skyline", "on");
     }
   }
@@ -39,11 +40,13 @@
     if (sky !== furnished) {
       furnish(sky);
     }
+    const chosen = window.cosmos.settings;
+    haze.hidden = chosen.skyline !== "on" || chosen.horizon !== "on";
     if (weather && sky.dataset.mode === "full" && !sky.hasAttribute("data-covered")) {
       loadWeather();
     }
     if (credit.isConnected) {
-      credit.togglePopover?.(window.cosmos.settings.open);
+      credit.togglePopover?.(chosen.open);
     }
   }
 

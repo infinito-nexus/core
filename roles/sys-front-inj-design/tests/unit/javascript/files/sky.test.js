@@ -1,10 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const path = require("node:path");
 const vm = require("node:vm");
 
-const SOURCE = path.join(__dirname, "..", "..", "..", "..", "files", "javascript", "sky.js");
+const SOURCE = require.resolve("../../../../files/javascript/sky.js");
 const STYLESHEET = "/_infinito/cdn/_shared/css/sky.css?version=1";
 const WEATHER = {src: "/_infinito/cdn/roles/weather/latest/js/weather.js?v=1", config: {source: "https://weather.example.org", menu: false}};
 
@@ -82,7 +81,7 @@ function page({config, sky, readyState}) {
     JSON,
     Object,
     document,
-    cosmos: {settings: {open: false}},
+    cosmos: {settings: {open: false, skyline: "on", horizon: "on"}},
     requestIdleCallback: (callback) => idle.push(callback),
     addEventListener: (name, handler) => windowListeners.set(name, handler),
     MutationObserver: class {
@@ -159,6 +158,21 @@ test("the landscape brings its haze into the slot nearest to the visitor", () =>
   running({config: {...both, weather: null}, sky});
 
   assert.deepEqual(sky.children.map((child) => [child.getAttribute("class"), child.getAttribute("slot")]), [["sky-haze", "near"]]);
+});
+
+test("the haze goes when the visitor switches the hills or the ground off and comes back with them", () => {
+  const sky = openSky();
+  const built = running({config: {...both, weather: null}, sky});
+  const hazeAfter = (choice) => {
+    Object.assign(built.cosmos.settings, choice);
+    built.emit("cosmos:change");
+    return sky.children[0].hidden;
+  };
+
+  assert.equal(sky.children[0].hidden, false);
+  assert.equal(hazeAfter({skyline: "off"}), true);
+  assert.equal(hazeAfter({skyline: "on"}), false);
+  assert.equal(hazeAfter({horizon: "off"}), true);
 });
 
 test("without the landscape the sky keeps its own skyline and gets no haze", () => {

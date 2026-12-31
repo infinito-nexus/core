@@ -379,12 +379,7 @@ _VHOST_GUARD = threading.local()
 
 
 def vhost_domain(variables: dict | None, templar: Any) -> str:
-    """Return the normalised vhost a lookup is rendered for, else ``""``.
-
-    Args:
-        variables: lookup scope; its ``domain`` names the vhost.
-        templar: renders a templated ``domain``.
-    """
+    """Return the vhost that ``domain`` in *variables* names, else ``""``."""
     raw = (variables or {}).get("domain")
     if not isinstance(raw, str) or not raw.strip():
         return ""

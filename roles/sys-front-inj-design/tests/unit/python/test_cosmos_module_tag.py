@@ -225,7 +225,7 @@ class TestTheCompanionsOfTheSkyLoadBesideIt(unittest.TestCase):
             [(f"{SAME_ORIGIN_PATH}/_shared/js/sky.js?version={MTIME}", True)],
         )
 
-    def test_the_script_runs_before_the_sky_draws_its_first_picture(self) -> None:
+    def test_the_script_stands_before_the_module_of_the_sky(self) -> None:
         html, tags = self._sky({**HORIZON, **WEATHER})
         self.assertEqual(
             [tag["src"] for tag in scripts(html)], [tags[0]["src"], MODULE]
