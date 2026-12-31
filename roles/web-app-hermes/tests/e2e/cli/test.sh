@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
-# CLI test for web-app-hermes: the agent reaches every MCP server it was
-# configured against, and each one answers with a tool list.
+# CLI test for web-app-hermes: its logs reach stdout, and the agent reaches
+# every MCP server it was configured against.
 #
 # Env (rendered into test.env from templates/test.env.j2):
+#   HERMES_API_PORT       port of the API server inside the container
 #   MCP_TEST_ENABLED      whether this round configures MCP for Hermes at all
 #   MCP_CLIENT_CONTAINER  addressable Hermes container
 #   MCP_SERVER_IDS        JSON array of the discovered server ids
 set -euo pipefail
 
+: "${HERMES_API_PORT:?}"
 : "${MCP_TEST_ENABLED:?}"
 : "${MCP_CLIENT_CONTAINER:?}"
 : "${MCP_SERVER_IDS:?}"
 
 RETRIES=20
 SLEEP_SECONDS=6
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+python3 "${here}/stdout_logs.py"
 
 if [[ "${MCP_TEST_ENABLED}" != "true" ]]; then
     echo "SKIP: MCP is switched off in this round"
@@ -51,7 +56,6 @@ done
 
 [[ ${failed} -eq 0 ]] || exit 1
 
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bash "${here}/shared/mcp/client_routing.sh"
 
 echo "ALL CHECKS PASSED"

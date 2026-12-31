@@ -20,6 +20,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [180 - Etherpad Role](180-web-app-etherpad.md)
 - [181 - Uptime Kuma as a Status Page for Every Deployed App](181-web-app-uptime-kuma.md)
 - [182 - svc-net-matterbridge: Channel Bridge between Matrix and Mattermost](182-svc-net-matterbridge.md)
+- [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 
 ## Archive
 

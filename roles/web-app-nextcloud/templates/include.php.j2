@@ -1,6 +1,6 @@
 <?php
 {% raw %}
-$CONFIG_EXTRA = [];
+$CONFIG_EXTRA = ['log_type' => 'errorlog', 'log_type_audit' => 'errorlog'];
 
 foreach (glob("{% endraw %}{{ NEXTCLOUD_DOCKER_CONF_ADD_PATH }}{% raw %}*.php") as $file) {
     $CONFIG_EXTRA = array_merge($CONFIG_EXTRA, include $file);

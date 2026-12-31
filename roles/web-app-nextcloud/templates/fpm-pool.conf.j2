@@ -1,5 +1,6 @@
 {% set fpm = lookup('config', application_id, 'services.nextcloud.performance.php.fpm') %}
 [www]
+access.format = "%R - - %t \"%m %r\" %s"
 pm = dynamic
 pm.max_children = {{ fpm.max_children }}
 pm.start_servers = {{ fpm.start_servers }}

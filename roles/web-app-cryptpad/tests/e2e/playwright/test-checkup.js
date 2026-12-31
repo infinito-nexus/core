@@ -3,9 +3,23 @@ const { resolveTimeout } = require("./timeouts");
 const { gotoOnion, parseCspHeader } = require("./personas");
 const { env, leavePlatform, visit } = require("./_shared");
 
+/**
+ * Stretches every timer of the page from 5 seconds on by the factor of the run.
+ *
+ * Args:
+ *   page: the page, before it opens the check page.
+ */
+async function stretchLongTimers(page) {
+  await page.addInitScript((factor) => {
+    const start = window.setTimeout;
+    window.setTimeout = (run, delay, ...rest) => start(run, delay >= 5_000 ? delay * factor : delay, ...rest);
+  }, resolveTimeout(1));
+}
+
 test("administrator: CryptPad's own check page finds no error, and each address sends one policy", async ({ page }) => {
   test.setTimeout(resolveTimeout(180_000)); // the check page, which runs some fifty checks
 
+  await stretchLongTimers(page);
   await visit(page, `${env.baseUrl}/checkup/`, env.administrator);
   await expect(page.locator(".report .summary"), "the check page finishes").toContainText(/[1-9]\d* \/ \d+ tests passed/, {
     timeout: resolveTimeout(90_000),

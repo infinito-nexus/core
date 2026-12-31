@@ -12,10 +12,8 @@
       - ALL
     security_opt:
       - no-new-privileges:true
-    entrypoint: ["/bin/sh", "-o", "pipefail", "-c"]
-    command:
-      - >-
-        matterbridge -nocolor -conf {{ MATTERBRIDGE_CONFIG_TARGET }} 2>&1 | awk -f {{ MATTERBRIDGE_LOG_FILTER_TARGET }}
+    entrypoint: ["/bin/sh", "{{ MATTERBRIDGE_START_TARGET }}"]
+    command: {{ ([MATTERBRIDGE_CONFIG_TARGET, MATTERBRIDGE_LOG_FILTER_TARGET] + MATTERBRIDGE_WAIT_URLS) | to_json }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts', proxy_peers=([MATTERBRIDGE_MATTERMOST_URL, MATTERBRIDGE_MATRIX_URL] if MATTERBRIDGE_CHANNELS | length > 0 else [])) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

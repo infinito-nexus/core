@@ -11,12 +11,15 @@ MATTERBRIDGE_CONFIG_HOST: "{{ [ lookup('container', application_id, 'directories
 MATTERBRIDGE_CONFIG_TARGET: "{{ lookup('volume', application_id, 'matterbridge_configuration').target }}"
 MATTERBRIDGE_LOG_FILTER_HOST: "{{ lookup('volume', application_id, 'matterbridge_log_filter').source }}"
 MATTERBRIDGE_LOG_FILTER_TARGET: "{{ lookup('volume', application_id, 'matterbridge_log_filter').target }}"
+MATTERBRIDGE_START_HOST: "{{ lookup('volume', application_id, 'matterbridge_start').source }}"
+MATTERBRIDGE_START_TARGET: "{{ lookup('volume', application_id, 'matterbridge_start').target }}"
 
 MATTERBRIDGE_CHANNELS: "{{ lookup('config', application_id, 'services.matterbridge.channels') }}"
 MATTERBRIDGE_CHATS_DEPLOYED: "{{ lookup('config', application_id, 'services.matrix.enabled') | bool and lookup('config', application_id, 'services.mattermost.enabled')
   | bool }}"
 
 MATTERBRIDGE_MATTERMOST_URL: "{{ lookup('tls', 'web-app-mattermost', 'url.origin') }}"
+MATTERBRIDGE_WAIT_URLS: "{{ [MATTERBRIDGE_MATTERMOST_URL ~ '/api/v4/system/ping', MATTERBRIDGE_MATRIX_URL ~ '/_matrix/client/versions'] if MATTERBRIDGE_CHANNELS | length > 0 else [] }}"
 MATTERBRIDGE_MATTERMOST_LOCAL_URL: "http://127.0.0.1:{{ lookup('config', 'web-app-mattermost', 'services.mattermost.ports.internal.http') }}"
 MATTERBRIDGE_MATTERMOST_TEAM: main
 MATTERBRIDGE_MATTERMOST_MMCTL:

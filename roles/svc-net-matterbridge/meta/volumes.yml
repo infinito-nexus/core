@@ -15,3 +15,10 @@ matterbridge_log_filter:
   mounts:
     - service: matterbridge
       target: /etc/matterbridge/hide_token.awk
+matterbridge_start:
+  type: config
+  source: "{{ [ lookup('container', 'svc-net-matterbridge', 'directories.instance'), 'start.sh' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: matterbridge
+      target: /etc/matterbridge/start.sh
