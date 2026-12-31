@@ -21,6 +21,7 @@ provision_args=(
 	--include "${includes[@]}"
 	--workers 2
 	--vars-file "${INFINITO_INVENTORY_VARS_FILE}"
+	--vars-file "$(dirname "${INFINITO_INVENTORY_VARS_FILE}")/legal.yml"
 )
 if [[ -n "${INFINITO_VARS_PAYLOAD:-}" ]]; then
 	provision_args+=(--vars "${INFINITO_VARS_PAYLOAD}")

@@ -12,10 +12,10 @@ import urllib.parse
 from collections.abc import Callable
 
 from tests.external.repository import _package_probes as probes
-from utils.env.parser import env_setting
+from utils.mirrors import UBUNTU, mirrors_of
 from utils.packages.schema import SOURCE_REPO
 
-MIRRORS = env_setting(probes.UBUNTU_MIRRORS_KEY).split()
+MIRRORS = mirrors_of(UBUNTU)
 
 Answer = Callable[[str], tuple[int, bytes] | BaseException | None]
 

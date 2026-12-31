@@ -29,6 +29,10 @@ RUN settings=apps/web/src/lib/atproto/settings.ts && \
       sed -i "s|^export const ALLOW_SIGNUP = true;$|export const ALLOW_SIGNUP = false;|" "${settings}"; \
     fi
 
+RUN footer=apps/web/src/lib/components/AppFooter.svelte && \
+    grep -qx "<LegalFooter" "${footer}" && \
+    sed -i "s|^<LegalFooter$|<LegalFooter data-sveltekit-reload|" "${footer}"
+
 RUN pnpm --filter web build
 
 FROM ${NODE_BASE}

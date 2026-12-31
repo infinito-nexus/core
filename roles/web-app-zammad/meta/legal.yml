@@ -29,7 +29,9 @@ ai:
   synthetic: true
   models: provider
   service: litellm
+  pinned: true
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: "Zammad offers no legal-link setting or fixed legal URL for its agent and customer interface; the role's own injected script inserts the entry."
+  route: selector
+  selector: "#navigation, .login .js-footer, #app main.m-auto, #app main > .p-4"
+  reason: "Zammad's public links show on the sign-in pages only. Its sidebar exists only with a session, read in https://github.com/zammad/zammad/blob/7.1.2/app/assets/javascripts/app/controllers/_plugin/navigation.coffee, and the sign-in page always draws its footer, read in https://github.com/zammad/zammad/blob/7.1.2/app/assets/javascripts/app/views/login.jst.eco. A phone gets another app, whose sign-in page and home page have the two last places, read in https://github.com/zammad/zammad/blob/7.1.2/app/frontend/apps/mobile/pages/authentication/views/Login.vue and https://github.com/zammad/zammad/blob/7.1.2/app/frontend/apps/mobile/pages/home/views/Home.vue"

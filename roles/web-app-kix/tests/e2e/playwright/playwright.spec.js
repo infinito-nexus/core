@@ -15,3 +15,4 @@ require("./test-rbac").register(shared);
 require("./test-guest-persona").register(shared);
 require("./test-biber-persona").register(shared);
 require("./test-design").register(shared);
+require("./test-legal-entry").register(shared);

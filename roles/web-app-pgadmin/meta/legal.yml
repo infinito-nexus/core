@@ -21,9 +21,44 @@ storage:
     kind: cookie
     purpose: authentication
     category: essential
+    lifetime: hours
+    party: instance
+    evidence: https://github.com/pgadmin-org/pgadmin4/blob/REL-9_20/web/config.py#L429
+  - name: PGADMIN_LANGUAGE
+    kind: cookie
+    purpose: preferences
+    category: essential
     lifetime: session
     party: instance
-    evidence: https://www.pgadmin.org/docs/
+    evidence: https://github.com/pgadmin-org/pgadmin4/blob/REL-9_20/web/pgadmin/browser/__init__.py#L458
+  - name: "erd*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pgadmin-org/pgadmin4/blob/REL-9_20/web/pgadmin/tools/erd/static/js/erd_tool/components/ERDTool.jsx#L853
+  - name: "schema*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/pgadmin-org/pgadmin4/blob/REL-9_20/web/pgadmin/tools/schema_diff/static/js/components/SchemaDiffCompare.jsx#L483
+  - name: sphinx_highlight_terms
+    kind: local_storage
+    purpose: search
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/sphinx-doc/sphinx/blob/v9.2.0/sphinx/themes/basic/static/searchtools.js#L329
+  - name: sidebar
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/sphinx-doc/sphinx/blob/v9.2.0/sphinx/themes/classic/static/sidebar.js.jinja#L43
 external_hosts: []
 ai:
   interaction: false
@@ -31,5 +66,6 @@ ai:
   models: none
 publishes_user_content: false
 native_entry:
-  route: none
-  reason: "Administrative UI for operators with no footer or menu for legal links; the platform bar carries the legal entries."
+  route: selector
+  selector: "[data-test='app-menu-bar'], .BasePage-pageContent"
+  reason: "Every page after the sign-in starts with the menu bar, a row that takes the entries behind the user menu, read in https://github.com/pgadmin-org/pgadmin4/blob/REL-9_20/web/pgadmin/static/js/AppMenuBar.jsx; the sign-in page puts its form into the second place, read in https://github.com/pgadmin-org/pgadmin4/blob/REL-9_20/web/pgadmin/static/js/SecurityPages/BasePage.jsx"

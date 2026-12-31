@@ -33,5 +33,6 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: "Postmarks renders its own single-owner templates and offers no option or fixed address for legal links; the role's injected script inserts the entry."
+  route: selector
+  selector: "footer.footer"
+  reason: "Footer of every page, rendered by the server, read in https://raw.githubusercontent.com/ckolderup/postmarks/main/src/pages/layouts/main.hbs"

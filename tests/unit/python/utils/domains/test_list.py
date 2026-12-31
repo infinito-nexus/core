@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from ansible.errors import AnsibleError
 
+from plugins.filter.canonical_domains_map import FilterModule
 from utils.cache.yaml import dump_yaml_str
 from utils.domains.default_primary import default_domain_primary
 from utils.roles.mapping import (
@@ -14,6 +15,7 @@ from utils.roles.mapping import (
     ROLE_FILE_META_SERVER,
     ROLE_FILE_VARS_MAIN,
 )
+from utils.tls.common import iter_domains
 
 domain_list = importlib.import_module("utils.domains.list")
 DOMAIN = default_domain_primary()
@@ -136,6 +138,38 @@ class TestDomainList(unittest.TestCase):
                 domains = domain_list.list_application_domains(DOMAIN)
 
             self.assertEqual(domains, [f"test.{DOMAIN}"])
+
+    def test_every_domain_the_deploy_gives_a_role_is_listed(self):
+        applications = {
+            role.name: {
+                "domains": domain_list.load_yaml_mapping(role / ROLE_FILE_META_DOMAINS)
+            }
+            for role in domain_list.ROLES_DIR.iterdir()
+            if (role / ROLE_FILE_VARS_MAIN).exists()
+            and domain_list.load_yaml_mapping(role / ROLE_FILE_VARS_MAIN).get(
+                "application_id"
+            )
+            == role.name
+        }
+        deployed = FilterModule().canonical_domains_map(applications, DOMAIN)
+        given = {
+            domain for value in deployed.values() for domain in iter_domains(value)
+        }
+        self.assertIn(f"menu.{DOMAIN}", given)
+        self.assertLessEqual(given, set(domain_list.list_application_domains(DOMAIN)))
+
+    def test_a_web_role_that_declares_only_an_alias_keeps_its_default(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            roles_dir = Path(tmp) / "roles"
+            self.write_role(
+                roles_dir,
+                "web-app-own",
+                "web-app-own",
+                {"server": {"domains": {"aliases": [f"old.{DOMAIN}"]}}},
+            )
+            with patch.object(domain_list, "ROLES_DIR", roles_dir):
+                domains = domain_list.list_application_domains(DOMAIN)
+        self.assertIn(f"own.{DOMAIN}", domains)
 
     def test_list_application_domains_raises_on_collisions(self):
         with tempfile.TemporaryDirectory() as tmp:

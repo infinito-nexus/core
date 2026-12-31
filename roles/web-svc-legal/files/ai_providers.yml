@@ -1,0 +1,25 @@
+---
+openai:
+  name: "OpenAI Ireland Ltd."
+  country: IE
+  onward:
+    country: US
+    safeguard: standard_clauses
+  host: api.openai.com
+  evidence: https://openai.com/policies/data-processing-addendum/
+anthropic:
+  name: "Anthropic Ireland, Limited"
+  country: IE
+  onward:
+    country: US
+    safeguard: standard_clauses
+  host: api.anthropic.com
+  evidence: https://www.anthropic.com/legal/commercial-terms
+openrouter:
+  name: "OpenRouter, Inc."
+  country: US
+  safeguard: standard_clauses
+  host: openrouter.ai
+  evidence: https://openrouter.ai/terms
+freellmapi:
+  role: svc-ai-freellmapi

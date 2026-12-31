@@ -40,5 +40,8 @@ ai:
   models: none
 publishes_user_content: true
 native_entry:
-  route: script
-  reason: SvelteKit renders the footer itself and upstream offers no option or fixed address for imprint or privacy links
+  route: redirect
+  reason: "The footer of the app links its own pages /imprint and /privacy, read in https://raw.githubusercontent.com/flo-bit/atmo-events/ff7741828a6d30c2f8295a8d52822208e6ae8678/apps/web/src/lib/legal/config.ts, and the build marks that footer for full page loads so the proxy answers them, see https://raw.githubusercontent.com/sveltejs/kit/@sveltejs/kit@3.1.0/documentation/docs/30-advanced/30-link-options.md"
+  paths:
+    imprint: /imprint
+    privacy: /privacy

@@ -37,14 +37,14 @@ storage:
     kind: cookie
     purpose: security
     category: essential
-    lifetime: years_10
+    lifetime: years_20
     party: instance
     evidence: https://github.com/opf/openproject/blob/v18.0.3/app/models/sessions/csrf_token_cookie_store.rb
   - name: "oauth_state_*"
     kind: cookie
     purpose: authentication
     category: essential
-    lifetime: session
+    lifetime: minutes
     party: instance
     evidence: https://github.com/opf/openproject/blob/v18.0.3/app/controllers/oauth_clients_controller.rb
   - name: op_main_menu_width
@@ -106,7 +106,7 @@ storage:
   - name: recent
     kind: local_storage
     purpose: operation
-    category: essential
+    category: preferences
     lifetime: deletion
     party: instance
     evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/app/core/recent-items.service.ts

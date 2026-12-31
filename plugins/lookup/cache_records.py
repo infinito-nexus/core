@@ -14,7 +14,8 @@ from typing import Any
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
 
-from utils.cache.records import MIRRORS_KEY, records
+from utils.cache.records import records
+from utils.mirrors import UBUNTU
 
 
 class LookupModule(LookupBase):
@@ -27,7 +28,7 @@ class LookupModule(LookupBase):
         rendered = records()
         if not rendered:
             raise AnsibleError(
-                f"{MIRRORS_KEY} needs a primary and a fallback mirror before the "
+                f"{UBUNTU} needs a primary and a fallback mirror before the "
                 "apt-ubuntu repositories can be proxied; Nexus would otherwise be "
                 "bootstrapped against an unresolved placeholder"
             )
