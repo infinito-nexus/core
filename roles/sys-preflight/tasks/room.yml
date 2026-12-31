@@ -1,12 +1,18 @@
 ---
-- name: "🧹 Make room on a host short of storage"
-  become: true
-  ansible.builtin.script:
-    cmd: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/prune.sh') }} {{ CONTAINER_PRUNE_KEEP_LABEL | quote }}"
-  environment:
-    PRUNE_FREE_FLOOR_MIB: "{{ SYS_PREFLIGHT_PRUNE.free_floor_mib }}"
-    PRUNE_REPEAT_BELOW_PERCENT: "{{ SYS_PREFLIGHT_PRUNE.repeat_below_percent }}"
-    PRUNE_LAST_FREE_MIB: ""
-  register: preflight_prune
-  changed_when: "'prune skipped' not in preflight_prune.stdout"
+- name: "🧹 Clean up a host short of storage and show the room"
   when: STORAGE_CONSTRAINED | bool
+  block:
+    - name: "🧹 Make room on a host short of storage"
+      become: true
+      ansible.builtin.script:
+        cmd: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/prune.sh') }} {{ CONTAINER_PRUNE_KEEP_LABEL | quote }}"
+      environment:
+        PRUNE_FREE_FLOOR_MIB: "{{ SYS_PREFLIGHT_PRUNE.free_floor_mib }}"
+        PRUNE_REPEAT_BELOW_PERCENT: "{{ SYS_PREFLIGHT_PRUNE.repeat_below_percent }}"
+        PRUNE_LAST_FREE_MIB: ""
+      register: preflight_prune
+      changed_when: "'prune skipped' not in preflight_prune.stdout"
+
+    - name: "📏 Show the free space before and after the clean-up"
+      ansible.builtin.debug:
+        msg: "{{ preflight_prune.stdout_lines | select('search', 'MiB') }}"

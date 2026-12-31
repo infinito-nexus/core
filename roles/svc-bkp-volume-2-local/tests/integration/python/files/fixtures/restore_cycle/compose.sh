@@ -1,2 +1,4 @@
 #!/usr/bin/env bash
-exit 0
+if [[ "$*" == *" up "* ]] && [[ -n "${STUB_UP_UNTIL:-}" ]]; then
+    echo "${STUB_UP_UNTIL}" >"${STUB_WORKDIR}/clock"
+fi

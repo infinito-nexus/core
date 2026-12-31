@@ -11,6 +11,7 @@ const {
   galleryEnabled,
   tokenValue,
 } = require("./design");
+const { gotoWithinRateLimit } = require("./peertube/api");
 const { apiFetchOnion, apiGetOnion, decodeDotenvQuotedValue, gotoOnion, requireDotenvValue } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
@@ -88,7 +89,7 @@ async function rootHeaders(request) {
 
 async function signInRoot(page) {
   await rootHeaders(page.request);
-  await gotoOnion(page, `${baseUrl()}/login?fallback=local`);
+  await gotoWithinRateLimit(page, baseUrl(), "/login?fallback=local");
   const username = page.locator("#username");
   const password = page.locator("#password");
   await expect(username).toBeEditable({ timeout: resolveTimeout(10_000) });
@@ -201,8 +202,7 @@ exports.register = function () {
 
   test("design: page, primary action, header and text follow the tokens", async ({ page }) => {
     skipUnlessServiceEnabled("design");
-    await api(page.request, `${baseUrl()}/api/v1/config`);
-    await gotoOnion(page, `${baseUrl()}/login?fallback=local`);
+    await gotoWithinRateLimit(page, baseUrl(), "/login?fallback=local");
     const submit = 'input[type="submit"].primary-button';
     await expect(page.locator(submit)).toBeVisible({ timeout: resolveTimeout(10_000) });
     for (const mode of ["light", "dark"]) {
@@ -318,7 +318,7 @@ exports.register = function () {
         "PeerTube must serve the generated lockup at its own size",
       ).toEqual(pngSize(await generated.body()));
       await page.setViewportSize({ width: 1440, height: 900 });
-      await gotoOnion(page, `${base}/videos/browse`);
+      await gotoWithinRateLimit(page, base, "/videos/browse");
       const logo = page.locator("my-header img.logo");
       await expect(logo).toBeVisible({ timeout: resolveTimeout(10_000) });
       await expect(logo).toHaveAttribute("src", wide.fileUrl);
@@ -328,7 +328,7 @@ exports.register = function () {
       await expect(page.locator("my-header .instance-name"), "the lockup carries the title").toHaveCount(0);
     }
     if (DESIGN_TITLE) {
-      await gotoOnion(page, `${base}/videos/browse`);
+      await gotoWithinRateLimit(page, base, "/videos/browse");
       await expect(page).toHaveTitle(new RegExp(DESIGN_TITLE), { timeout: resolveTimeout(10_000) });
     }
   });

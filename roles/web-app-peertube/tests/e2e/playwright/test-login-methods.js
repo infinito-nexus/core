@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
-const { apiGetOnion, gotoOnion } = require("./personas");
+const { gotoWithinRateLimit } = require("./peertube/api");
+const { apiGetOnion } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -21,7 +22,7 @@ function register(shared) {
       "the header login link must hand over to Keycloak exactly when the OIDC entry is the only one",
     ).toBe(!nativeLoginOffered);
 
-    await gotoOnion(page, `${base}/login`);
+    await gotoWithinRateLimit(page, base, "/login");
     await expect(page.locator("my-login a.external-login-block").first(), "expected the OIDC plugin entry").toBeVisible({
       timeout: resolveTimeout(30_000),
     });

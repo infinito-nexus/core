@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -303,6 +304,31 @@ class TestPruneScript(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(len(self.prunes(calls)), 5)
         self.assertNotIn("kept", proc.stdout)
+
+    def test_a_prune_names_the_free_space_before_and_after_it(self):
+        for free_after_mib in ("21500", "40000"):
+            with self.subTest(free_after_mib=free_after_mib):
+                proc, _ = self.run_script(
+                    free_mib="14000",
+                    free_after_mib=free_after_mib,
+                    STUB_HOST_FREE_MIB="9000",
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(
+                    [
+                        re.findall(r"(\S+) (\d+) MiB", line)
+                        for line in proc.stdout.splitlines()
+                        if line.startswith("Free ")
+                    ],
+                    [
+                        [("/", "9000"), ("/var/lib/docker", free_mib)]
+                        for free_mib in ("14000", free_after_mib)
+                    ],
+                )
+
+    def test_a_skipped_prune_reports_no_free_space_after_it(self):
+        proc, _ = self.run_script(free_mib="40000")
+        self.assertNotIn("Free after", proc.stdout)
 
     def test_manager_run_prunes_once_per_halving_of_the_space_it_kept(self):
         flushes = [

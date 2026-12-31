@@ -50,6 +50,12 @@
   include_tasks: 01_patch_config.yml
   when: wp_config_file_exists.rc == 0
 
+- name: "🧭 Keep an existing network reachable when its main address changes"
+  include_tasks: utils/move_network.yml
+  when:
+    - WORDPRESS_MULTISITE_ENABLED | bool
+    - wp_config_file_exists.rc == 0
+
 - name: "📦 Install wordpress"
   include_tasks: 02_install.yml
 

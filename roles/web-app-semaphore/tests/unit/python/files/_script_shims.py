@@ -126,6 +126,31 @@ def host_vars(reference, public, permit=PERMIT_KEYS):
     return json.dumps(variables)
 
 
+def openbao_login(case, secrets):
+    """Args:
+    case: the running test case; the OpenBao stub closes with it.
+    secrets: ``{<mount>/<path>: data}`` the stub holds.
+
+    Returns:
+        The workspace and its OpenBao login, the environment of a task that
+        may read the tenant secrets of its workspace.
+    """
+    bao = OpenBaoStub(
+        {BAO_TOKEN: [f"tenant/ws-{WORKSPACE_ID}/"]},
+        {(BAO_ROLE, TASK_JWT): BAO_TOKEN},
+    )
+    case.addCleanup(bao.close)
+    for path, data in secrets.items():
+        bao.put(path, data)
+    return {
+        "WORKSPACE": WORKSPACE_ID,
+        "BAO_ADDR": bao.addr,
+        "BAO_CACERT": bao.cafile,
+        "BAO_ROLE": BAO_ROLE,
+        "SEMAPHORE_JWT": TASK_JWT,
+    }
+
+
 def workspace_login(case):
     """Args:
     case: the running test case; the OpenBao stub closes with it.
@@ -136,21 +161,8 @@ def workspace_login(case):
         the key the stub holds at ``tenant/<KEY_PATH>``.
     """
     private, public = key_pair()
-    bao = OpenBaoStub(
-        {BAO_TOKEN: [f"tenant/ws-{WORKSPACE_ID}/"]},
-        {(BAO_ROLE, TASK_JWT): BAO_TOKEN},
-    )
-    case.addCleanup(bao.close)
-    bao.put(f"tenant/{KEY_PATH}", {"private_key": private})
-    env = {
-        "WORKSPACE": WORKSPACE_ID,
-        "BAO_ADDR": bao.addr,
-        "BAO_CACERT": bao.cafile,
-        "BAO_ROLE": BAO_ROLE,
-        "SEMAPHORE_JWT": TASK_JWT,
-        "SHIM_HOST_VARS": host_vars(REFERENCE, public),
-    }
-    return env, private, public
+    env = openbao_login(case, {f"tenant/{KEY_PATH}": {"private_key": private}})
+    return env | {"SHIM_HOST_VARS": host_vars(REFERENCE, public)}, private, public
 
 
 def _planted(tmp, line, replacement, script="lib.sh"):

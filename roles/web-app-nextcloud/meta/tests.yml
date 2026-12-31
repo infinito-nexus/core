@@ -4,8 +4,18 @@ cli:
 playwright:
   parallel: [2, 2, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]
 swarm:
-  two_jobs: [0, 1, 2, 3, 4, 5, 6, 9, 10, 12, 13]
-  third_job: [6]
+  jobs:
+    0: 2
+    1: 2
+    2: 2
+    3: 2
+    4: 2
+    5: 2
+    6: 6
+    9: 2
+    10: 2
+    12: 2
+    13: 2
   browser_jobs:
     6:
       - after: first

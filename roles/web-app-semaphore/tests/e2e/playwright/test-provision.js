@@ -43,7 +43,6 @@ const DESTROYED = /Destroy complete! Resources: ([0-9]+) destroyed\./;
 const DEPLOYING = /^deploy\.sh: deploying (\S+) of (\S+)\/(\S+) to (\S+) as (\S+)$/;
 const OPENTOFU_LINE = /^OpenTofu v/;
 const INSECURE = /INSECURE/i;
-const EMPTY_INVENTORY = "all:\n  hosts: {}\n";
 const NO_CA_FILE = "none";
 const PROVISION_SCRIPT = "roles/web-app-semaphore/files/shell/repository/provision.sh";
 const LOGIN_PROBE_SCRIPT = [
@@ -70,7 +69,8 @@ const ZONE_MS = 10 * 60_000;
 const ZONE_KEYS = ["name_servers", "status", "zone", "zone_id"];
 const ENVELOPE_KEYS = ["encrypted_data", "encryption_version"];
 const PLAINTEXT_KEYS = ["resources", "outputs", "check_results"];
-const STATE_LIST_FAILED = "tofu state list exited with";
+const INIT_FAILED = "tofu init exited with";
+const STATE_UNREADABLE = "decryption failed for all provided methods";
 const PROVISION_SECRET_ENV = /^(AWS_|HCLOUD_TOKEN$|IONOS_TOKEN$|OS_|PROXMOX_VE_|INCUS_|DNS_UPDATE_|CLOUDFLARE_API_TOKEN$|BAO_TOKEN$|VAULT_TOKEN$)/;
 const PROVISION_PATHS = (workspace) => [
   `${TENANT_MOUNT}/data/ws-${workspace}-provision/s3`,
@@ -1676,9 +1676,9 @@ exports.register = function (shared) {
       await commitValues(fixture, order, offer);
       cleanup(() => destroy(shared, fixture, order));
       const outputs = await provision(shared, fixture, order);
-      const commit = await workspaces.commitWorkspaceFile(fixture, "devices.yml", EMPTY_INVENTORY, LABEL);
       const deploy = templateOf(fixture, "deploy");
       const role = requireDotenvValue(process.env.SEMAPHORE_WORKSPACE_PROBE_ROLE, "SEMAPHORE_WORKSPACE_PROBE_ROLE");
+      const commit = await workspaces.commitUnreachableHost(fixture, host, [role], LABEL);
       const taskId = await workspaces.startTask(shared, fixture.page, deploy.project_id, deploy.template_id, {
         SALES_ORDER: order.salesOrder,
         LINE: order.line,
@@ -2068,7 +2068,8 @@ exports.register = function (shared) {
           PROVISION_MS,
           `${LABEL}: provision of ${order.name} in ws-${other.workspace} over the state of ws-${fixture.workspace}`,
         );
-        workspaces.expectRefused(run, STATE_LIST_FAILED, run.what);
+        workspaces.expectRefused(run, INIT_FAILED, run.what);
+        expectLine(run, STATE_UNREADABLE);
         expectNoLine(run, "Apply complete!");
         expect(await foreign.get(key), `${run.what}: the failed read must leave the state of ws-${fixture.workspace} as it was`).toBe(sealed);
       });

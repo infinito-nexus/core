@@ -1,2 +1,3 @@
 ---
 application_id: "svc-swarm-node"
+SWARM_NODE_HEARTBEAT_SECONDS: "{{ lookup('config', application_id, 'services.node.heartbeat_seconds') }}"

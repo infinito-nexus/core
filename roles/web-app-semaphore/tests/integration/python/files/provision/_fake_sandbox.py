@@ -98,7 +98,9 @@ if command == "show":
 if command == "destroy" and command != plan.get("fail") and not plan.get("survivors"):
     plan["state"] = []
     pathlib.Path(os.environ["FAKE_TOFU_PLAN"]).write_text(json.dumps(plan))
-sys.exit(1 if command == plan.get("fail") else 0)
+if command == plan.get("fail"):
+    print(plan.get("error", ""), file=sys.stderr)
+    sys.exit(1)
 """
 
 

@@ -1,9 +1,9 @@
-"""Which swarm rows run as two jobs, and what keeps the two together.
+"""Which swarm rows run as several jobs, and what keeps these together.
 
 A swarm row deploys the tree under test twice and tests after each deploy; an
-upgrade row deploys its baseline before that. A role lists the variants whose
-row is too long for one job under ``swarm.two_jobs`` in its ``meta/tests.yml``;
-such a row becomes two jobs on the same axes:
+upgrade row deploys its baseline before that. A role gives a variant whose row
+is too long for one job its number of jobs under ``swarm.jobs`` in its
+``meta/tests.yml``; the first two share the row on the same axes:
 
 * ``first`` runs the first deploy with all its tests, and ends;
 * ``second`` leaves those tests to ``first``, then runs the second deploy with
@@ -11,16 +11,17 @@ such a row becomes two jobs on the same axes:
   that it reads after the second says so with ``swarm.spans_deploys``, and
   its suite runs in both deploys of ``second``.
 
-A split row whose ``second`` is still too long is listed under
-``swarm.third_job`` too: ``third`` deploys what ``second`` deploys, and the two
-share the tests of the second deploy. ``second`` runs the browser tests,
-``third`` the CLI tests and the detached services.
+A row whose ``second`` is still too long gets one job more: ``third`` deploys
+what ``second`` deploys, and the two share the tests of the second deploy.
+``second`` runs the browser tests, ``third`` the CLI tests and the detached
+services.
 
 Browser suites that still do not fit move to jobs of their own, listed per
-variant under ``swarm.browser_jobs``: each entry names the services whose suites
-it runs under ``suites`` and the deploy it runs them ``after``, ``first`` or
-``second``. The job that held them skips exactly those, and every such job also runs the suite
-of the identity provider, which creates the users the others sign in with.
+variant under ``swarm.browser_jobs`` and counted in ``swarm.jobs``: each entry
+names the services whose suites it runs under ``suites`` and the deploy it runs
+them ``after``, ``first`` or ``second``. The job that held them skips exactly
+those, and every such job also runs the suite of the identity provider, which
+creates the users the others sign in with.
 """
 
 from __future__ import annotations
@@ -47,6 +48,7 @@ THIRD = "third"
 PARTS = (FIRST, SECOND)
 BROWSER_PARTS = ("fourth", "fifth", "sixth")
 ALL_PARTS = (*PARTS, THIRD, *BROWSER_PARTS)
+SHARES = {len(share): share for share in (PARTS, (*PARTS, THIRD))}
 WHOLE = ("",)
 PART_GLYPH_WORDS = {f"{part}_job": part for part in ALL_PARTS}
 SSO_SERVICE = "sso"
@@ -68,26 +70,15 @@ def _section(app: str, name: str, root: Path) -> Mapping[str, Any]:
     return (tests or {}).get(name) or {}
 
 
-def declared_variants(app: str, root: Path = PROJECT_ROOT) -> list[int]:
+def declared_jobs(app: str, root: Path = PROJECT_ROOT) -> Mapping[int, int]:
     """Args:
         app: the role id.
         root: the checkout whose roles are read.
 
     Returns:
-        the variants whose swarm row *app* runs as two jobs.
+        the number of jobs per variant whose swarm row *app* splits.
     """
-    return _section(app, "swarm", root).get("two_jobs") or []
-
-
-def third_job_variants(app: str, root: Path = PROJECT_ROOT) -> list[int]:
-    """Args:
-        app: the role id.
-        root: the checkout whose roles are read.
-
-    Returns:
-        the variants whose split row *app* runs as three jobs.
-    """
-    return _section(app, "swarm", root).get("third_job") or []
+    return _section(app, "swarm", root).get("jobs") or {}
 
 
 def browser_jobs(
@@ -202,16 +193,26 @@ def parts_of(app: str, variant: str, mode: str) -> tuple[str, ...]:
         mode: the deploy mode of the row.
 
     Returns:
-        :data:`PARTS` for a row its role declares, with :data:`THIRD` for one
-        with a third job and one of :data:`BROWSER_PARTS` per browser job;
-        :data:`WHOLE` for every other.
+        as many of :data:`ALL_PARTS` as the role declares for the row: one of
+        :data:`BROWSER_PARTS` per browser job and one of :data:`SHARES` for the
+        others; :data:`WHOLE` for every other row.
+
+    Raises:
+        ValueError: when no share has the number of jobs left beside the
+            browser jobs, since a test would run in no job.
     """
     if mode != "swarm" or not variant.isdigit():
         return WHOLE
-    if int(variant) not in declared_variants(app):
+    jobs = declared_jobs(app).get(int(variant))
+    if jobs is None:
         return WHOLE
-    third = (THIRD,) if int(variant) in third_job_variants(app) else ()
-    return (*PARTS, *third, *browser_jobs(app, variant))
+    moved = browser_jobs(app, variant)
+    if jobs - len(moved) not in SHARES:
+        raise ValueError(
+            f"{app} variant {variant}: swarm.jobs is {jobs} with {len(moved)} "
+            f"browser jobs; the others must be {' or '.join(map(str, SHARES))}"
+        )
+    return (*SHARES[jobs - len(moved)], *moved)
 
 
 def ends_after_first(app: str, variant: str, part: str) -> bool:

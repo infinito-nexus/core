@@ -1,3 +1,4 @@
 ---
 swarm:
-  two_jobs: [3]
+  jobs:
+    3: 2

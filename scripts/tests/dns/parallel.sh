@@ -20,6 +20,7 @@ run_one() {
 	local name="dns-dind-${d}"
 
 	docker rm -f "${name}" >/dev/null 2>&1 || true # nocheck: shell-or-true -- cleanup of a possibly already-removed container
+	bash scripts/github/runner/pull_with_retry.sh "${image}" || return 1
 	docker run -d --name "${name}" \
 		--privileged \
 		--cgroupns=host \

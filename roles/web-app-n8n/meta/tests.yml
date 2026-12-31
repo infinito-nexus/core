@@ -3,4 +3,5 @@ cli:
   timeout: 900
   container_service_key: n8n
 swarm:
-  two_jobs: [0]
+  jobs:
+    0: 2

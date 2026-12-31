@@ -231,6 +231,37 @@ is how zammad turned this drill red with `relation "ar_internal_metadata"
 already exists`. The chain refuses the replay while a consumer runs, so a drill
 that got the order wrong would fail loudly instead of flaking.
 
+**A container without a healthcheck may restart while it waits for a
+dependency.** `BKP_TEST_HEALTH_TIMEOUT` is its limit too. When the drill
+first sees the container up, it notes how often Docker has restarted it. It
+waits until every container with a healthcheck is healthy, waits 15 seconds more
+and then judges. A container that passes has its restarts noted anew.
+
+| The container | passes |
+|---|---|
+| has never restarted | at once |
+| has not restarted since the drill noted it | after 15 seconds more than its longest run before, 75 at most; without this wait when the timeout is over |
+| has restarted since | after 15 seconds more than its longest run before, 75 at least |
+| ends after each task (`*_ONE_OFF=true`) and ended with 0 | at once, with at most one restart between two looks |
+| has ended with 0 and stays down | at once |
+| has ended otherwise and stays down | never; the drill fails at once if it has seen the container up, else at the end of the timeout |
+
+All containers are judged again in every round. The drill ends when all of them
+pass in the same one, and fails when one does not at the end of the timeout.
+
+Some loops can still pass:
+
+- one that had never restarted at the first look
+- one that has not restarted since the drill noted it, when its current run is
+  long enough for the table or the timeout is over
+- one that has restarted since, but stays up for more than 75 seconds and longer
+  than every run Docker remembers
+- one with `*_ONE_OFF=true` that always ends with 0, because each end looks like
+  a finished task
+
+The runs come from the events of the Docker daemon, which keeps only its last
+256; after a long start older runs may be missing.
+
 Bringing the apps up **after** the replay also means their healthcheck now runs
 against the restored dump, rather than against the data the drill is about to
 overwrite.

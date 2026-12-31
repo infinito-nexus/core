@@ -236,7 +236,7 @@ final class RbacTest extends TestCase
                 'MOODLE_CONFIG' => $this->root . '/config.php',
                 'STUB_STATE' => $this->state,
                 'MOODLE_RBAC_ACCOUNT_AUTH' => 'oidc',
-                'MOODLE_RBAC_BOOTSTRAP' => 'administrator',
+                'MOODLE_RBAC_BOOTSTRAP' => json_encode(self::member('administrator')),
                 'MOODLE_RBAC_PROTECTED' => json_encode($protected),
                 'MOODLE_RBAC_SITEADMINS' => json_encode($siteadmins),
                 'MOODLE_RBAC_SYSTEM_ROLES' => json_encode($systemRoles),
@@ -327,15 +327,16 @@ final class RbacTest extends TestCase
         $this->assertSame("CHANGED siteadmins 2,3\n", $stdout);
     }
 
-    public function testAMissingBootstrapAccountFails(): void
+    public function testASiteFromBeforeTheBootstrapGetsItsAccountAsFirstSiteAdministrator(): void
     {
         $this->seed([self::user(3, 'biber')], [], '3');
 
-        [$stdout, $stderr, $code] = $this->runScript([], [self::member('biber')]);
+        [$stdout, $stderr, $code, $site] = $this->runScript([], [self::member('biber')]);
 
-        $this->assertSame(1, $code);
-        $this->assertSame('', $stdout);
-        $this->assertStringContainsString('[FAIL] the bootstrap administrator administrator has no account', $stderr);
+        $this->assertSame(0, $code, $stderr);
+        $this->assertSame('4,3', $site['siteadmins']);
+        $this->assertSame(['administrator', 'oidc'], [$site['user'][1]['username'], $site['user'][1]['auth']]);
+        $this->assertSame("CHANGED administrator created with auth oidc\nCHANGED siteadmins 4,3\n", $stdout);
     }
 
     public function testASystemRoleWithoutPassedMembersFailsAndKeepsItsAssignments(): void

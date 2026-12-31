@@ -1,6 +1,6 @@
 const { test, expect } = require("@playwright/test");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const { passwordAccessToken, peertubeAccountOf } = require("./peertube-api");
+const { passwordAccessToken, peertubeAccountOf } = require("./peertube/api");
 
 exports.register = function (shared) {
   test("biber: OIDC account takes display name and email from the identity provider", async ({ page, request }) => {

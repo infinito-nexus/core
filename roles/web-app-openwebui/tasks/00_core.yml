@@ -27,6 +27,22 @@
       issues tokens that never expire for 0s.
     quiet: true
 
+- name: "🛑 Refuse a limited sign-in that would still let other accounts in"
+  ansible.builtin.assert:
+    that:
+      - OPENWEBUI_SETTINGS.default_user_role == 'pending'
+      - OPENWEBUI_API_KEY_NEEDED | bool
+      - not (OPENWEBUI_LOGIN_REGISTRATION | bool)
+    fail_msg: >-
+      services.openwebui.restricted_sign_in limits the sign-in to the role groups of
+      web-app-openwebui. Open WebUI gives an account without any group the default role
+      and makes the very first account an administrator, so the limit also needs
+      services.openwebui.default_user_role: pending, the registration switched off, and
+      the LiteLLM gateway, the agent broker or an MCP server, whose grant step creates
+      the first administrator during the deploy.
+    quiet: true
+  when: OPENWEBUI_RESTRICTED | bool
+
 - name: "📣 Report the managed Open WebUI settings the env file render overwrites"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'tasks/utils/forms/env.yml') }}"
   vars:

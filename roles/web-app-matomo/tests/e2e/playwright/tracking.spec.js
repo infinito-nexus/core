@@ -43,9 +43,27 @@ function watchTracking(page) {
 /**
  * Args:
  *   page: the Playwright page.
+ *   url: the only document the main frame of page may load.
+ * Answers a script that leaves url for the IdP with an empty response, so page keeps showing the target.
+ */
+async function stayOn(page, url) {
+  const target = new URL(url).href;
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    const leaves =
+      request.isNavigationRequest() &&
+      request.frame() === page.mainFrame() &&
+      request.url() !== target;
+    return leaves ? route.fulfill({ status: 204 }) : route.fallback();
+  });
+}
+
+/**
+ * Args:
+ *   page: the Playwright page.
  *   target: the MATOMO_TARGET_ROLES_JSON entry under test.
  *   url: the target's canonical URL.
- * Skips the running test when the anonymous visitor of url lands on the IdP.
+ * Skips the running test when the anonymous visitor of url lands on the IdP before target shows a page of its own.
  */
 async function skipWhenLandingOnIdp(page, target, url) {
   const referenceResp = await page.request.get(url, { ignoreHTTPSErrors: true });
@@ -56,16 +74,20 @@ async function skipWhenLandingOnIdp(page, target, url) {
   const referenceHtml = await referenceResp.text();
   const challenged = AUTH_CHALLENGE_STATUSES.includes(referenceResp.status());
   const ownSurface = referenceHtml.includes(matomoCanonicalDomain) && !challenged;
+  if (ownSurface) {
+    await stayOn(page, url);
+    return;
+  }
   const ownHost = new URL(url).host;
   let landedHost = new URL(referenceResp.url()).host;
-  if (landedHost === ownHost && !ownSurface) {
+  if (landedHost === ownHost) {
     await gotoOnion(page, url, { waitUntil: "domcontentloaded" });
     await page
       .waitForURL((landed) => new URL(landed).host !== ownHost, { timeout: resolveTimeout(15_000) })
       .catch(() => {});
     landedHost = new URL(page.url()).host;
   }
-  if (landedHost !== ownHost && !ownSurface) {
+  if (landedHost !== ownHost) {
     const idpHost = new URL(oidcIssuerUrl).host;
     expect(
       landedHost,

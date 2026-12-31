@@ -53,7 +53,7 @@ The goal of this deployment is to provide a production-ready, scalable WordPress
 
 ## Multisite
 
-WordPress Multisite is opt-in. Set `services.wordpress.multisite.enabled: true` in the inventory to convert the deployed instance into a sub-domain Multisite network. Every entry in `domains.canonical` becomes the site of exactly that domain in the network; the first entry is the network primary, subsequent entries are child sites. [files/php/multisite/sites.php](files/php/multisite/sites.php) creates them and moves a site that an earlier deploy created at `<domain>.<network domain>` to `<domain>`.
+WordPress Multisite is opt-in. Set `services.wordpress.multisite.enabled: true` in the inventory to convert the deployed instance into a sub-domain Multisite network. Every entry in `domains.canonical` becomes the site of exactly that domain in the network; the first entry is the network primary, subsequent entries are child sites. [files/php/multisite/sites.php](files/php/multisite/sites.php) creates them and moves a site that an earlier deploy created at `<domain>.<network domain>` to `<domain>`. When the first address changes, for example because an older release had taken the onion address, the deploy moves the network in the database to the new one.
 
 RBAC under Multisite uses the hierarchical Keycloak group path:
 

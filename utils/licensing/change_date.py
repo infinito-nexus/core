@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 LICENSE_FILE = Path("LICENSE.md")
 YEARS = 4
+MARGIN = timedelta(hours=72)
 _LINE = re.compile(r"^Change Date: (\d{4}-\d{2}-\d{2})$", re.MULTILINE)
 
 
@@ -40,6 +41,19 @@ def read(text: str) -> date:
             f"expected one 'Change Date: YYYY-MM-DD' line, found {len(found)}"
         )
     return date.fromisoformat(found[0])
+
+
+def in_time(declared: date, changed: datetime) -> bool:
+    """
+    Args:
+        declared: the Change Date the licence names.
+        changed: the moment in UTC at which the licence last changed.
+
+    Returns:
+        Whether the date belongs to a stamp made at that moment or at most
+        ``MARGIN`` before it.
+    """
+    return due((changed - MARGIN).date()) <= declared <= due(changed.date())
 
 
 def stamp(path: Path, day: date) -> bool:

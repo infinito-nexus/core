@@ -1,21 +1,28 @@
-"""Every row a role runs as two jobs exists and keeps its tests.
+"""Every row a role runs as several jobs exists and keeps its tests.
 
-Failure modes covered, in ``swarm.two_jobs`` of every ``meta/tests.yml``:
+Failure modes covered, in ``swarm.jobs`` of every ``meta/tests.yml``:
 
 * an entry names no variant of the role, or names one twice;
-* ``swarm.third_job`` names a row that is not split, or one twice;
+* a number of jobs is not supported: beside the browser jobs of the row, two or
+  three jobs share its deploys;
 * ``swarm.browser_jobs`` or ``swarm.prune_floor_mib`` names a row that is not
   split, or a browser job moves a suite the row does not run, that another job
   of the same deploy holds, that spans both deploys, or that signs users in,
   or holds none of a role in this repository, so it could end up empty;
 * a Playwright suite of the row reads ``DEPLOY_IS_UPDATE``, so it may read after
   the second deploy what it planted after the first, and its role does not say
-  so with ``swarm.spans_deploys``.
+  so with ``swarm.spans_deploys``;
+* a setting of the ``swarm`` section has a name nothing reads, so its row would
+  run as one job.
 """
 
 from __future__ import annotations
 
 import unittest
+from collections import Counter
+from typing import TYPE_CHECKING, Any
+
+import yaml
 
 from cli.meta.ci.matrix import deployed_rounds
 from utils.cache.files import PROJECT_ROOT, read_text
@@ -23,10 +30,10 @@ from utils.cache.yaml import load_yaml_any
 from utils.github.variant.parts import (
     BROWSER_PARTS,
     PARTS,
-    declared_variants,
+    SHARES,
+    declared_jobs,
     sign_in_roles,
     spanning_roles,
-    third_job_variants,
 )
 from utils.roles.applications.services.registry import (
     build_service_registry_from_roles_dir,
@@ -36,44 +43,51 @@ from utils.roles.custom import MANIFEST_FILE
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_TESTS, ROLE_FILE_META_VARIANTS
 
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 ROLES = PROJECT_ROOT / "roles"
 FLAG = "DEPLOY_IS_UPDATE"
+SETTINGS = {"jobs", "browser_jobs", "prune_floor_mib", "spans_deploys"}
 
 
-def list_problems(declared: list[int], variants: int) -> list[str]:
+def job_problems(
+    declared: Mapping[Any, Any], variants: int, moved: Mapping[int, int]
+) -> list[str]:
     """Args:
-        declared: ``swarm.two_jobs`` of a role.
+        declared: ``swarm.jobs`` of a role.
         variants: how many variants the role declares.
+        moved: the number of browser jobs per variant of the same role.
 
     Returns:
-        one line per entry that names no variant or repeats one.
+        one line per entry that names no variant or no supported number of jobs.
     """
     return [
         f"variant {index!r} does not exist"
         for index in declared
         if type(index) is not int or not 0 <= index < variants
     ] + [
-        f"variant {index} is listed twice"
-        for index in sorted({i for i in declared if declared.count(i) > 1})
+        f"variant {index!r} can not run as {jobs!r} jobs"
+        for index, jobs in declared.items()
+        if type(jobs) is not int or jobs - moved.get(index, 0) not in SHARES
     ]
 
 
-def third_problems(third: list[int], declared: list[int]) -> list[str]:
+def repeated_variants(text: str) -> list[str]:
     """Args:
-        third: ``swarm.third_job`` of a role.
-        declared: ``swarm.two_jobs`` of the same role.
+        text: a ``meta/tests.yml``.
 
     Returns:
-        one line per entry that names no split variant or repeats one.
+        one line per variant its ``swarm.jobs`` names twice, of which a loaded
+        file shows the last alone.
     """
-    return [
-        f"variant {index!r} is not split"
-        for index in third
-        if type(index) is not int or index not in declared
-    ] + [
-        f"variant {index} is listed twice"
-        for index in sorted({i for i in third if third.count(i) > 1})
-    ]
+    node = yaml.compose(text, Loader=yaml.SafeLoader)
+    for key in ("swarm", "jobs"):
+        node = (
+            {name.value: held for name, held in node.value}.get(key) if node else None
+        )
+    names = Counter(name.value for name, _ in node.value) if node else {}
+    return [f"variant {name} is listed twice" for name, n in names.items() if n > 1]
 
 
 def browser_problems(
@@ -131,37 +145,39 @@ def two_deploy_suites() -> set[str]:
     }
 
 
-class TestTwoJobs(unittest.TestCase):
+class TestSwarmJobs(unittest.TestCase):
     def setUp(self) -> None:
         self.declared = {
             role.name: found
             for role in sorted(ROLES.iterdir())
-            if role.is_dir() and (found := declared_variants(role.name))
+            if role.is_dir() and (found := declared_jobs(role.name))
         }
 
-    def test_every_entry_names_one_variant_of_its_role(self) -> None:
+    def test_every_entry_gives_one_variant_a_supported_number(self) -> None:
+        self.assertTrue(self.declared)
         for role, declared in self.declared.items():
             with self.subTest(role=role):
                 variants = load_yaml_any(
                     str(ROLES / role / ROLE_FILE_META_VARIANTS),
                     default_if_missing=[{}],
                 )
-                self.assertEqual(list_problems(declared, len(variants)), [])
+                path = str(ROLES / role / ROLE_FILE_META_TESTS)
+                rows = load_yaml_any(path)["swarm"].get("browser_jobs") or {}
+                moved = {index: len(jobs) for index, jobs in rows.items()}
+                self.assertEqual(
+                    [
+                        *job_problems(declared, len(variants), moved),
+                        *repeated_variants(read_text(path)),
+                    ],
+                    [],
+                )
 
-    def test_every_third_job_belongs_to_a_split_row(self) -> None:
+    def test_every_setting_has_a_name_the_split_reads(self) -> None:
         for role in sorted(ROLES.iterdir()):
-            if role.is_dir() and (third := third_job_variants(role.name)):
-                with self.subTest(role=role.name):
-                    self.assertEqual(
-                        third_problems(third, self.declared.get(role.name, [])), []
-                    )
-
-    def test_a_third_job_without_a_split_or_repeated_is_reported(self) -> None:
-        self.assertEqual(third_problems([1], [0, 1]), [])
-        self.assertEqual(
-            third_problems([2, 1, 1], [0, 1]),
-            ["variant 2 is not split", "variant 1 is listed twice"],
-        )
+            path = str(role / ROLE_FILE_META_TESTS)
+            swarm = load_yaml_any(path, default_if_missing={}).get("swarm") or {}
+            with self.subTest(role=role.name):
+                self.assertEqual(set(swarm) - SETTINGS, set())
 
     def test_every_browser_job_moves_suites_of_its_row_once(self) -> None:
         movable = movable_suites()
@@ -176,7 +192,7 @@ class TestTwoJobs(unittest.TestCase):
             rows = swarm.get("browser_jobs") or {}
             named = {*rows, *(swarm.get("prune_floor_mib") or {})}
             with self.subTest(role=role.name):
-                self.assertLessEqual(named, set(self.declared.get(role.name, [])))
+                self.assertLessEqual(named, set(self.declared.get(role.name, {})))
             for index, jobs in rows.items():
                 with self.subTest(role=role.name, variant=index):
                     row = movable.intersection(deployed_rounds(role.name)[index])
@@ -234,16 +250,27 @@ class TestTwoJobs(unittest.TestCase):
                     reading = suites.intersection(deployed_rounds(role)[index])
                     self.assertEqual(reading - set(spanning_roles(reading)), set())
 
-    def test_an_unknown_and_a_repeated_entry_are_reported(self) -> None:
-        self.assertEqual(list_problems([0, 2], 3), [])
+    def test_an_unknown_variant_and_an_unsupported_number_are_reported(self) -> None:
+        self.assertEqual(job_problems({0: 2, 1: 3, 2: 6}, 3, {2: 3}), [])
         self.assertEqual(
-            list_problems([3, "1", 0, 0], 3),
-            [
-                "variant 3 does not exist",
-                "variant '1' does not exist",
-                "variant 0 is listed twice",
-            ],
+            job_problems({3: 2, "1": 2}, 3, {}),
+            ["variant 3 does not exist", "variant '1' does not exist"],
         )
+        for jobs, moved in ((1, 0), (4, 0), (4, 3), (7, 3), ("2", 0), (True, 0)):
+            with self.subTest(jobs=jobs, moved=moved):
+                self.assertEqual(
+                    job_problems({0: jobs}, 1, {0: moved}),
+                    [f"variant 0 can not run as {jobs!r} jobs"],
+                )
+
+    def test_a_variant_that_stands_twice_is_reported(self) -> None:
+        self.assertEqual(
+            repeated_variants("swarm:\n  jobs:\n    0: 2\n    1: 2\n    0: 3\n"),
+            ["variant 0 is listed twice"],
+        )
+        for text in ("", "swarm:\n", "cli: {}\n", "swarm: {jobs: {0: 2, 1: 2}}\n"):
+            with self.subTest(text=text):
+                self.assertEqual(repeated_variants(text), [])
 
 
 if __name__ == "__main__":

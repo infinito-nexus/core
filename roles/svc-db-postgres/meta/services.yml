@@ -35,7 +35,7 @@ postgres:
     move_major: false # Default for every application with its own PostgreSQL; set true under applications.<app>.services.postgres.upgrade to move its data to the pinned major
     stop_seconds: 600
     start_seconds: 300
-    switch_seconds: 3600 # Longest start and longest stop of the new server while an application's own database moves
+    switch_seconds: 3600 # Longest start of the server, and longest stop of the new one while an application's own database moves
     versioned_data_since: 18 # First major whose image keeps its data in a directory named after the major
     shm_size: 256m
   ports:

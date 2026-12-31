@@ -117,6 +117,7 @@ class Deployment:
                 "N8N_INSTANCE_MCP_ENABLED": False,
                 "N8N_INTERNAL_PORT": 5678,
                 "N8N_LITELLM_ENABLED": False,
+                "N8N_SSO_PROXY_SECRET": "secret",
                 "N8N_WEB_PROTOCOL": "https",
             }
         )

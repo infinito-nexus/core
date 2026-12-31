@@ -10,7 +10,7 @@ const {
   requestPasswordToken,
   signedInRequest,
   uploadFilm,
-} = require("./peertube-api");
+} = require("./peertube/api");
 const { performKeycloakLoginForm } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");

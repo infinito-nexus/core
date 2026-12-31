@@ -108,8 +108,13 @@ jobs:
       - name: "🧩 Place the role"
         run: ./scripts/github/custom_roles/verify/place.sh "${GITHUB_WORKSPACE}/role-repository" "${ROLE}"
 
-      - name: "🔍 Resolve the core image owner"
-        run: echo "GITHUB_REPOSITORY_OWNER=${CORE_REPOSITORY%%/*}" >> "$GITHUB_ENV"
+      - name: "🔍 Take the images of core, not of the role repository"
+        run: |
+          {
+            echo "OWNER=${CORE_REPOSITORY%%/*}"
+            echo "INFINITO_IMAGE_REPOSITORY=${CORE_REPOSITORY##*/}"
+            echo "INFINITO_GHCR_MIRROR_REPOSITORY=${CORE_REPOSITORY}"
+          } >> "$GITHUB_ENV"
 
       - name: "🏗️ Confirm the runner is the assigned architecture"
         run: ./scripts/github/runner/assert_architecture.sh

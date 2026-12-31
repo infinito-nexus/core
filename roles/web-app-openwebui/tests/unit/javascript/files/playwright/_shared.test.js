@@ -47,14 +47,17 @@ function excludesInertSubtrees(selector) {
  * Args:
  *   menuState: "closing" for a user menu that Escape just closed (Svelte keeps it in the DOM as `inert` until its
  *     exit transition ends), "open" for an open menu, null for no menu.
+ *   changelogOpensWithMenu: whether the changelog window of an administrator's first login opens right after the user
+ *     menu did.
  *
  * Returns:
  *   An Open WebUI stand-in whose menus each hold one Sign Out item. A closing menu leaves the DOM once its exit
- *   transition ends, which the first scroll into view of a Sign Out item stands for; a Sign Out locator whose element
- *   is gone by then fails the way `locator.evaluate` timed out in CI.
+ *   transition ends, which the first scroll into view of a Sign Out item stands for; the click that closes the
+ *   changelog lands outside the user menu and takes it off the DOM. A Sign Out locator whose element is gone fails the
+ *   way `locator.evaluate` timed out in CI.
  */
-function openwebuiApp(menuState) {
-  const app = { menus: [], triggerClicks: 0, signOutClicks: [] };
+function openwebuiApp(menuState, changelogOpensWithMenu = false) {
+  const app = { menus: [], triggerClicks: 0, signOutClicks: [], changelogOpen: false };
   if (menuState) app.menus.push({ text: "Sign Out", inert: menuState === "closing", attached: true });
 
   const finishExitTransitions = () => {
@@ -93,12 +96,26 @@ function openwebuiApp(menuState) {
     evaluate: async () => {
       app.triggerClicks += 1;
       app.menus.push({ text: "Sign Out", inert: false, attached: true });
+      app.changelogOpen = changelogOpensWithMenu;
     },
   };
-  const noModal = { first: () => noModal, isVisible: async () => false };
+  const closeChangelog = {
+    first: () => closeChangelog,
+    isVisible: async () => app.changelogOpen,
+    click: async () => {
+      app.changelogOpen = false;
+      for (const menu of app.menus) menu.attached = false;
+    },
+  };
+  const changelog = {
+    first: () => changelog,
+    isVisible: async () => app.changelogOpen,
+    getByRole: () => closeChangelog,
+    waitFor: async () => undefined,
+  };
 
   app.page = {
-    locator: (selector) => (selector.includes("[role='dialog']") ? noModal : signOutLocator(selector, null)),
+    locator: (selector) => (selector.includes("[role='dialog']") ? changelog : signOutLocator(selector, null)),
     getByRole: () => trigger,
     keyboard: { press: async () => undefined },
     waitForTimeout: async () => undefined,
@@ -135,6 +152,13 @@ test("a Sign Out in a user menu that is open is clicked without touching the men
 
 test("without a menu the helper opens the user menu and clicks its Sign Out", async () => {
   const app = openwebuiApp(null);
+  await loadLogout()(app.page, "https://chat.example.org");
+  assert.equal(app.triggerClicks, 1);
+  assert.equal(app.signOutClicks.length, 1);
+});
+
+test("a changelog window that opens after the user menu does not cost the menu its Sign Out", async () => {
+  const app = openwebuiApp(null, true);
   await loadLogout()(app.page, "https://chat.example.org");
   assert.equal(app.triggerClicks, 1);
   assert.equal(app.signOutClicks.length, 1);

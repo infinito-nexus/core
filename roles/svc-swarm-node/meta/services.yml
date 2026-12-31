@@ -9,6 +9,7 @@ node:
   bond: 1
   enabled: true
   shared: true
+  heartbeat_seconds: 15
   min_storage: "100MB"
   cpus: "0.1"
   mem_reservation: "32m"

@@ -88,6 +88,15 @@
   changed_when: "'Everything is already up to date' not in matomo_core_update.stdout"
   delegate_to: "{{ MATOMO_HOST_NODE }}"
 
+- name: "🔤 Matomo upgrade | Let new tables sort text like the user table"
+  ansible.builtin.shell:
+    cmd: >- # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
+      container exec -i --user {{ MATOMO_RUNTIME_OWNER | quote }} {{ MATOMO_LOCAL_CID | quote }} php
+    stdin: "{{ lookup('file', 'php/database_collation.php') }}"
+  register: matomo_database_collation
+  changed_when: "'CHANGED' in matomo_database_collation.stdout"
+  delegate_to: "{{ MATOMO_HOST_NODE }}"
+
 - name: "📋 Matomo upgrade | Report the code and the database release"
   ansible.builtin.debug:
     msg: >-
@@ -169,6 +178,7 @@
     - >-
       matomo_code_upgrade is changed
       or matomo_core_update is changed
+      or matomo_database_collation is changed
       or matomo_design_sync is changed
       or matomo_oidc_plugin_sync is changed
       or matomo_rbac_login_sync is changed

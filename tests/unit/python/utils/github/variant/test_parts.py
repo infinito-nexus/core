@@ -25,8 +25,8 @@ def _baseline(app: str, _mode: str, _architecture: str, _variant: str):
     return baseline.Baseline(app, "v9.1.0", ())
 
 
-def _declared(third: list[int]):
-    tests = {"two_jobs": [1], "third_job": third}
+def _declared(jobs: int):
+    tests = {"jobs": {1: jobs}}
     return mock.patch.object(
         parts,
         "_section",
@@ -35,9 +35,9 @@ def _declared(third: list[int]):
 
 
 def _entries(
-    *rows: dict, migration_mode: str = "enabled", third: list[int] | None = None
+    *rows: dict, migration_mode: str = "enabled", jobs: int = 2
 ) -> list[dict[str, str]]:
-    with _declared(third or []):
+    with _declared(jobs):
         return axes.assign(
             rows,
             sweep=0,
@@ -54,10 +54,10 @@ def _planned(
     budget: int,
     size: int,
     offset: int = 0,
-    third: list[int] | None = None,
+    jobs: int = 2,
 ):
     with (
-        _declared(third or []),
+        _declared(jobs),
         mock.patch.object(slots, "chunk_size", return_value=size),
         mock.patch.object(slots, "chunk_blocks", return_value=20),
     ):
@@ -81,7 +81,7 @@ class TestTheTwoJobsOfARow(unittest.TestCase):
                 )
 
     def test_a_row_with_a_third_job_becomes_three_on_the_same_axes(self) -> None:
-        jobs = _entries(_row(HEAVY, 1, "swarm"), third=[1])
+        jobs = _entries(_row(HEAVY, 1, "swarm"), jobs=3)
         self.assertEqual(tuple(job["part"] for job in jobs), THREE_PARTS)
         self.assertEqual(len({job["row"] for job in jobs}), 1)
         self.assertEqual(len({job["artifact"] for job in jobs}), 3)
@@ -90,6 +90,14 @@ class TestTheTwoJobsOfARow(unittest.TestCase):
             tuple(axes.parse_label(f"ci / {job['label']}").part for job in jobs),
             THREE_PARTS,
         )
+
+    def test_a_number_no_split_has_stops_the_plan(self) -> None:
+        for jobs in (0, 1, 4):
+            with (
+                self.subTest(jobs=jobs),
+                self.assertRaisesRegex(ValueError, f"swarm.jobs is {jobs} with 0"),
+            ):
+                _entries(_row(HEAVY, 1, "swarm"), jobs=jobs)
 
     def test_every_other_row_stays_whole(self) -> None:
         for row in (
@@ -133,11 +141,11 @@ class TestNoPartRunsAlone(unittest.TestCase):
     )
 
     def _parts_of_the_heavy_row(
-        self, *rows: dict, third: list[int] | None = None, **cut: int
+        self, *rows: dict, jobs: int = 2, **cut: int
     ) -> list[str]:
         return sorted(
             entry["part"]
-            for entry in _planned(_entries(*rows, third=third), third=third, **cut)
+            for entry in _planned(_entries(*rows, jobs=jobs), jobs=jobs, **cut)
             if entry["apps"] == HEAVY
         )
 
@@ -145,7 +153,7 @@ class TestNoPartRunsAlone(unittest.TestCase):
         seen = {
             tuple(
                 self._parts_of_the_heavy_row(
-                    *self.ROWS, third=[1], budget=budget, size=size, offset=offset
+                    *self.ROWS, jobs=3, budget=budget, size=size, offset=offset
                 )
             )
             for budget in range(1, 7)
@@ -199,7 +207,7 @@ class TestDeclarations(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         for app, tests in {
-            HEAVY: {"swarm": {"two_jobs": [1], "spans_deploys": True}},
+            HEAVY: {"swarm": {"jobs": {1: 2}, "spans_deploys": True}},
             LIGHT: {"cli": {"timeout": 900}},
         }.items():
             path = self.root / "roles" / app / ROLE_FILE_META_TESTS
@@ -209,10 +217,10 @@ class TestDeclarations(unittest.TestCase):
     def test_a_role_without_the_key_or_the_file_splits_nothing(self) -> None:
         self.assertEqual(
             [
-                parts.declared_variants(app, self.root)
+                parts.declared_jobs(app, self.root)
                 for app in (HEAVY, LIGHT, "web-app-none")
             ],
-            [[1], [], []],
+            [{1: 2}, {}, {}],
         )
 
     def test_only_a_declared_suite_spans_both_deploys(self) -> None:

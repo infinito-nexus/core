@@ -2,4 +2,5 @@
 cli:
   timeout: 900
 swarm:
-  two_jobs: [1]
+  jobs:
+    1: 2

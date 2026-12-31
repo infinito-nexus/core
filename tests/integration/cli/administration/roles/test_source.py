@@ -186,14 +186,49 @@ class TestStage(_SourceFixture, unittest.TestCase):
             )
 
     def test_failed_fetch_names_the_group(self):
-        with self.assertRaisesRegex(
-            CustomRoleError, f"{ROLE}: git fetch of v1.0.0 failed"
+        with (
+            unittest.mock.patch.object(source_module, "_RETRY_PAUSES", ()),
+            self.assertRaisesRegex(
+                CustomRoleError, f"{ROLE}: git fetch of v1.0.0 failed"
+            ),
         ):
             stage(
                 ROLE,
                 Source(str(self.root / "absent"), "v1.0.0", ROLE_PATH),
                 self.root / "staged",
             )
+
+
+class TestRemoteRetry(unittest.TestCase):
+    def setUp(self):
+        self.source = Source("https://example.invalid/widgets.git", "v1.0.0", ROLE_PATH)
+        self.failed = subprocess.CompletedProcess(
+            ["git"], 128, stdout=b"", stderr=b"Error in the HTTP2 framing layer"
+        )
+        self.found = subprocess.CompletedProcess(
+            ["git"], 0, stdout=b"0\trefs/tags/v1.0.0\n", stderr=b""
+        )
+
+    def _check(self, results):
+        with (
+            unittest.mock.patch.object(
+                source_module.subprocess, "run", side_effect=results
+            ) as run,
+            unittest.mock.patch.object(source_module.time, "sleep") as sleep,
+        ):
+            try:
+                check(ROLE, self.source, [], Path("roles"))
+            finally:
+                self.calls = (run.call_count, sleep.call_count)
+
+    def test_two_broken_answers_are_asked_again(self):
+        self._check([self.failed, self.failed, self.found])
+        self.assertEqual((3, 2), self.calls)
+
+    def test_the_third_broken_answer_is_reported(self):
+        with self.assertRaisesRegex(CustomRoleError, "HTTP2 framing layer"):
+            self._check([self.failed] * 3)
+        self.assertEqual((3, 2), self.calls)
 
 
 class TestGitNeverPrompts(unittest.TestCase):
@@ -215,6 +250,7 @@ class TestGitNeverPrompts(unittest.TestCase):
             unittest.mock.patch.object(
                 source_module.subprocess, "run", return_value=failed
             ) as run,
+            unittest.mock.patch.object(source_module, "_RETRY_PAUSES", ()),
             self.assertRaisesRegex(CustomRoleError, "could not read Username"),
         ):
             stage(ROLE, source, Path(tmp) / "staged")

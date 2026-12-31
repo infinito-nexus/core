@@ -12,10 +12,16 @@ free_mib() {
   df --output=avail -BM "$@" 2>/dev/null | sed 1d | tr -d ' M' | paste -sd ' ' -
 }
 
+# Param $1: before or after.
+report_free() {
+  echo "Free $1 the prune: / ${host} MiB, Docker data root ${root} ${free} MiB"
+}
+
 if root="$(container info --format '{{.DockerRootDir}}' 2>/dev/null)" &&
   both="$(free_mib "${root}" /)" && [ -n "${both}" ]; then
   free="${both%% *}"
   host="${both##* }"
+  report_free before
   if [ "${host}" -lt "${free}" ] &&
     [ $((host * 100)) -lt $((floor_mib * repeat_below_percent)) ]; then
     echo "/ has ${host} MiB free, below ${repeat_below_percent}% of the ${floor_mib} MiB floor and less than Docker data root ${root}"
@@ -37,6 +43,11 @@ container volume prune -f || true  # nocheck: shell-or-true -- grandfathered: wo
 container buildx prune -af || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 container builder prune -af || true  # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 
-if [ -n "${root}" ] && kept="$(free_mib "${root}")" && [ -n "${kept}" ] && [ "${kept}" -lt "${floor_mib}" ]; then
-  echo "Docker data root ${root} kept ${kept} MiB free after the prune, below the ${floor_mib} MiB floor"
+if [ -n "${root}" ] && both="$(free_mib "${root}" /)" && [ -n "${both}" ]; then
+  free="${both%% *}"
+  host="${both##* }"
+  report_free after
+  if [ "${free}" -lt "${floor_mib}" ]; then
+    echo "Docker data root ${root} kept ${free} MiB free after the prune, below the ${floor_mib} MiB floor"
+  fi
 fi

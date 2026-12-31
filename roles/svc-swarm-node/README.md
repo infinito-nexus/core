@@ -22,6 +22,9 @@ the cluster after the join phase.
   with the configured advertise address; idempotent on re-runs.
 - **Auto-derived workers:** `svc-swarm-node - svc-swarm-manager`
   yields the worker set; no separate `worker_nodes` list to drift.
+- **Patience with a busy node:** Nodes report to the manager every
+  `services.node.heartbeat_seconds` seconds. A node that misses about three
+  reports in a row counts as lost and its containers move elsewhere.
 - **Token publishing:** Manager-fetched worker/manager join tokens are
   published as facts to every cluster member.
 - **Node labels:** Per-host labels declared via `swarm_node_labels` in

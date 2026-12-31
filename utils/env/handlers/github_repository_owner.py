@@ -1,5 +1,5 @@
 """GITHUB_REPOSITORY_OWNER: lowercased GHA repository owner, derived
-from GITHUB_REPOSITORY_OWNER / OWNER / GITHUB_REPOSITORY. Fatal if
+from OWNER / GITHUB_REPOSITORY_OWNER / GITHUB_REPOSITORY. Fatal if
 unresolvable on GHA."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ COMMENT = "Lowercased GHA repository owner used to compose INFINITO_IMAGE."
 def apply(eb: EnvBuilder, ctx: BuildContext) -> None:
     if not ctx.on_gha:
         return
-    owner = os.environ.get("GITHUB_REPOSITORY_OWNER") or os.environ.get("OWNER") or ""
+    owner = os.environ.get("OWNER") or os.environ.get("GITHUB_REPOSITORY_OWNER") or ""
     if not owner:
         repo_full = os.environ.get("GITHUB_REPOSITORY", "")
         if "/" in repo_full:
@@ -26,7 +26,7 @@ def apply(eb: EnvBuilder, ctx: BuildContext) -> None:
     owner = owner.lower()
     if not owner:
         print(
-            "ERROR: GITHUB_REPOSITORY_OWNER (or GITHUB_REPOSITORY/OWNER) must "
+            "ERROR: OWNER (or GITHUB_REPOSITORY_OWNER/GITHUB_REPOSITORY) must "
             "be set when GITHUB_ACTIONS=true",
             file=sys.stderr,
         )

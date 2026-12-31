@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
-from utils.licensing.change_date import LICENSE_FILE, due, read
+from utils.licensing.change_date import LICENSE_FILE, MARGIN, in_time, read
 
 
 def _git(*args: str) -> subprocess.CompletedProcess[str]:
@@ -20,14 +20,15 @@ class TestLicenseChangeDate(unittest.TestCase):
         if _git("rev-parse", "--is-shallow-repository").stdout.strip() != "false":
             self.skipTest("needs the full git history of LICENSE.md")
         if _git("status", "--porcelain", "--", str(LICENSE_FILE)).stdout.strip():
-            day = datetime.now(UTC).date()
+            changed = datetime.now(UTC)
         else:
             stamped = _git("log", "-1", "--format=%aI", "--", str(LICENSE_FILE))
-            day = datetime.fromisoformat(stamped.stdout.strip()).astimezone(UTC).date()
-        self.assertEqual(
-            read(read_text(str(PROJECT_ROOT / LICENSE_FILE))),
-            due(day),
-            "LICENSE.md carries a false Change Date; "
+            changed = datetime.fromisoformat(stamped.stdout.strip()).astimezone(UTC)
+        declared = read(read_text(str(PROJECT_ROOT / LICENSE_FILE)))
+        self.assertTrue(
+            in_time(declared, changed),
+            f"LICENSE.md names {declared} but changed at {changed}: "
+            f"the date may be {MARGIN} behind, never ahead; "
             "run: python3 -m utils.licensing.change_date",
         )
 

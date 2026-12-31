@@ -61,7 +61,7 @@ class TestTheProxyFile(unittest.TestCase):
         emptied = {
             "proxy": "''",
             "proxyexclude": "[]",
-            "social_login_http_client": "[]",
+            "social_login_http_client": "['proxy'=>'',]",
         }
         self.assertEqual(emptied, _settings(CLEARNET_PROVIDER))
         self.assertEqual(emptied, _settings(ONION_PROVIDER, sso=False))

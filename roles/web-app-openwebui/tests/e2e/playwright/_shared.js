@@ -123,7 +123,6 @@ async function openwebuiLogout(page, _openwebuiBaseUrl) {
     signOut,
     "Sign Out item must be reachable inside the user-profile menu"
   ).toBeVisible({ timeout: resolveTimeout(10_000) });
-  await dismissAllOpenModals(page);
   await actionableClick(signOut);
 }
 

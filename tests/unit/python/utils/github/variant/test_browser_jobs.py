@@ -17,8 +17,7 @@ KINDS = {
     "detached": "DEPLOY_RUNS_DETACHED_SERVICES",
 }
 SWARM = {
-    "two_jobs": [1],
-    "third_job": [1],
+    "jobs": {1: 6},
     "browser_jobs": {
         1: [
             {"after": "first", "suites": ["a"]},
@@ -106,9 +105,19 @@ class TestBrowserJobs(unittest.TestCase):
         )
 
     def test_a_row_without_a_third_job_loses_nothing_either(self) -> None:
-        self.swarm["third_job"] = []
+        self.swarm["jobs"] = {1: 5}
+        self.assertNotIn(parts.THIRD, self._row())
         split = {pair for tests in self._row().values() for pair in tests}
         self.assertEqual(split, set(self._row(0)[""]))
+
+    def test_a_number_that_leaves_a_test_without_a_job_stops_the_plan(self) -> None:
+        for jobs in (3, 4, 7):
+            self.swarm["jobs"] = {1: jobs}
+            with (
+                self.subTest(jobs=jobs),
+                self.assertRaisesRegex(ValueError, f"swarm.jobs is {jobs} with 3"),
+            ):
+                parts.parts_of(APP, "1", "swarm")
 
     def test_every_job_runs_its_own_share(self) -> None:
         row = self._row()
@@ -120,6 +129,7 @@ class TestBrowserJobs(unittest.TestCase):
 
     def test_a_service_no_role_provides_stops_every_job_that_reads_it(self) -> None:
         self.swarm["browser_jobs"] = {1: [{"after": "second", "suites": ["a", "typo"]}]}
+        self.swarm["jobs"] = {1: 4}
         for part in ("second", "fourth"):
             with (
                 self.subTest(part=part),

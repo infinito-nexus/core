@@ -399,6 +399,10 @@ msgctxt "rbac:web-app-baserow:user:description"
 msgid "Can sign in to Baserow and work in their own and shared workspaces, without instance administration"
 msgstr ""
 
+msgctxt "rbac:web-app-openwebui:user:description"
+msgid "Can sign in to Open WebUI while its sign-in is limited to the role groups"
+msgstr ""
+
 msgctxt "rbac:web-app-openproject:user:description"
 msgid "Can sign in to OpenProject and work in the projects they are a member of"
 msgstr ""

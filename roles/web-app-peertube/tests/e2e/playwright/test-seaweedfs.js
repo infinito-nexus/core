@@ -2,74 +2,14 @@ const path = require("path");
 const { resolveTimeout, isOnionTarget } = require("./timeouts");
 const { test, expect } = require("@playwright/test");
 const { skipUnlessServiceEnabled } = require("./service-gating");
-const {
-  decodeDotenvQuotedValue,
-  gotoOnion,
-  normalizeBaseUrl,
-  performKeycloakLoginForm,
-  requireDotenvValue,
-  runSeaweedfsStorageCheck,
-} = require("./personas");
+const { gotoOnion, normalizeBaseUrl, requireDotenvValue, runSeaweedfsStorageCheck } = require("./personas");
+const { signInViaOidc } = require("./peertube/login");
 
 test.use({ ignoreHTTPSErrors: true });
 
 const peertubeBaseUrl = normalizeBaseUrl(requireDotenvValue(process.env.PEERTUBE_BASE_URL, "PEERTUBE_BASE_URL"));
-const oidcIssuerUrl = normalizeBaseUrl(requireDotenvValue(process.env.OIDC_ISSUER_URL, "OIDC_ISSUER_URL"));
-const oidcButtonText = decodeDotenvQuotedValue(process.env.OIDC_BUTTON_TEXT || "");
 const adminUsername = requireDotenvValue(process.env.ADMIN_USERNAME, "ADMIN_USERNAME");
 const adminPassword = requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD");
-
-async function loginAdminViaOidc(page) {
-  const expectedOidcAuthUrl = `${oidcIssuerUrl}/protocol/openid-connect/auth`;
-
-  await gotoOnion(page, `${peertubeBaseUrl}/login`, { waitUntil: "domcontentloaded" });
-  await page.waitForLoadState("networkidle").catch(() => {});
-
-  const oidcButtonPatterns = [
-    oidcButtonText ? new RegExp(oidcButtonText.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : null,
-    /open\s*id\s*connect/i,
-    /single\s+sign[-\s]*on/i,
-    /continue\s+with\s+oidc/i,
-    /sign\s*in\s+with\s+oidc/i,
-  ].filter(Boolean);
-
-  await expect
-    .poll(
-      async () => {
-        if (page.url().includes(expectedOidcAuthUrl)) return true;
-        for (const pattern of oidcButtonPatterns) {
-          const candidate = page.locator("a, button").filter({ hasText: pattern }).first();
-          if ((await candidate.count().catch(() => 0)) > 0) {
-            await candidate.waitFor({ state: "visible", timeout: resolveTimeout(30_000) }).catch(() => {});
-            await candidate.click({ timeout: resolveTimeout(30_000) }).catch(() => {});
-            break;
-          }
-        }
-        return page.url().includes(expectedOidcAuthUrl);
-      },
-      {
-        timeout: resolveTimeout(60_000),
-        message: `expected redirect to Keycloak OIDC auth (${expectedOidcAuthUrl})`,
-      }
-    )
-    .toBe(true);
-
-  await performKeycloakLoginForm(page, adminUsername, adminPassword);
-
-  await expect
-    .poll(() => page.url(), {
-      timeout: resolveTimeout(60_000),
-      message: `expected redirect back to PeerTube at ${peertubeBaseUrl}`,
-    })
-    .toContain(peertubeBaseUrl);
-
-  const authenticatedMarker = page
-    .locator("my-header .logged-in-container, my-header my-notification-dropdown")
-    .first();
-  await expect(authenticatedMarker, "expected an authenticated PeerTube UI marker after OIDC login").toBeVisible({
-    timeout: resolveTimeout(60_000),
-  });
-}
 
 async function uploadWebVideo(page) {
   await gotoOnion(page, `${peertubeBaseUrl}/videos/upload`, { waitUntil: "domcontentloaded" });
@@ -130,7 +70,7 @@ test("seaweedfs: an uploaded PeerTube video is stored in the SeaweedFS bucket", 
     label: "a PeerTube video upload",
     pollDeadlineMs: 300_000,
     action: async (appPage) => {
-      await loginAdminViaOidc(appPage);
+      await signInViaOidc(appPage, adminUsername, adminPassword, "administrator");
       await uploadWebVideo(appPage);
     },
   });

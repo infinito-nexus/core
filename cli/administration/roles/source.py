@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -43,6 +44,7 @@ class Staged(NamedTuple):
 
 
 _COPY_IGNORE = shutil.ignore_patterns(".git", ".claude", "__pycache__")
+_RETRY_PAUSES = (5, 15)
 _DROPPED_ENV = frozenset(
     {
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -76,7 +78,7 @@ def check(group: str, source: Source, placements: list[Path], roles_dir: Path) -
         return
     refs = {
         line.split("\t", 1)[1]
-        for line in _git(
+        for line in _git_remote(
             None, ["ls-remote", "--", source.url], f"{group}: git ls-remote failed"
         )
         .decode(errors="replace")
@@ -123,7 +125,7 @@ def stage(group: str, source: Source, target: Path) -> Staged:
         )
     with tempfile.TemporaryDirectory(prefix="infinito-custom-role-") as scratch:
         _git(scratch, ["init", "--quiet", "--bare"], f"{group}: git init failed")
-        _git(
+        _git_remote(
             scratch,
             [
                 "fetch",
@@ -223,6 +225,15 @@ def _check_local(
             raise CustomRoleError(
                 f"{group}: local source {role} lies in the placement directory {placement} under {roles_dir}; a pull never deletes its own source"
             )
+
+
+def _git_remote(cwd: str | None, arguments: list[str], failure: str) -> bytes:
+    for pause in _RETRY_PAUSES:
+        try:
+            return _git(cwd, arguments, failure)
+        except CustomRoleError:
+            time.sleep(pause)
+    return _git(cwd, arguments, failure)
 
 
 def _git(cwd: str | None, arguments: list[str], failure: str) -> bytes:

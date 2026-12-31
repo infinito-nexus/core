@@ -7,7 +7,7 @@ sso:
   shared: "{{ 'web-app-keycloak' in group_names }}"
   flavor: oauth2
   header_trust:
-    proxy_secret: false
+    proxy_secret: sso_proxy_secret
     switch: services.sso.enabled
     files: [files/javascript/hooks.js, templates/env.j2]
   oauth2:
