@@ -83,7 +83,23 @@ loki.source.journal "host" {
   max_age       = {{ LOG_COLLECTOR_JOURNAL_MAX_AGE | to_json }}
   relabel_rules = loki.relabel.journal.rules
   labels        = {source = "journal"}
-  forward_to    = [loki.process.redact.receiver]
+  forward_to    = [loki.process.classify.receiver]
+}
+
+loki.process "classify" {
+  stage.match {
+    selector = {{ LOG_COLLECTOR_ACCESS_LINE_SELECTOR | to_json }}
+
+    stage.structured_metadata {
+      values = {container = "", level = ""}
+    }
+
+    stage.static_labels {
+      values = {log_class = "access"}
+    }
+  }
+
+  forward_to = [loki.process.redact.receiver]
 }
 
 loki.process "redact" {

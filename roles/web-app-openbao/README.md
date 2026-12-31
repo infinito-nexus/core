@@ -20,6 +20,7 @@ This role deploys OpenBao as an Infinito.Nexus application at `openbao.<domain>`
 - **Machine identity:** AppRole is configured independently of human login, so services and automation use their own identities and short-lived tokens instead of a shared administrator token.
 - **Optional internal PKI:** A service flag mounts the `pki` engine with an internal root CA and an issuing role.
 - **Audit trail:** A `file` audit device at `stdout/`, declared in the server config, writes every request, with the accessing identity and a timestamp, to the server's stdout and so to the container log. Secret values appear only as salted HMACs. Every deploy reads a probe secret and fails unless the log shows that read with its identity and time.
+- **Sign-in Log:** Every sign-in, accepted or refused, is an entry of the audit device whose `request.path` starts with `auth/`, so it reaches the journal under the tag `web-app-openbao`. In compose, `request.remote_address` is the address of the visitor, which OpenBao takes from the reverse proxy. In swarm it is the address of the reverse proxy, whose access log names the visitor, because every container of the shared overlay network could send a false one.
 - **Monitoring:** Prometheus scrapes `/v1/sys/metrics` on the role-local network. A sealed node is detected from `/v1/sys/health`, which answers 503 while sealed and 200 once unsealed.
 - **Automated provisioning:** Configured by Ansible without manual steps; no Keycloak client or OpenBao path has to be created by hand.
 

@@ -6,6 +6,16 @@
     name: svc-stack
     tasks_from: consumer.yml
 
+- name: "🪝 Stage the n8n sign-in log hook on stack host and swarm peers"
+  ansible.builtin.include_tasks:
+    file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
+  vars:
+    role_templates:
+      - src: "{{ lookup('path_absolute', 'roles/web-app-n8n/files/javascript/signin_log.js') }}"
+        dest: "{{ N8N_SIGNIN_LOG_FILE_HOST }}"
+        mode: "0644"
+        notify: ["compose-up"]
+
 - name: "🪝 Stage n8n SSO auto-provisioning hook on stack host and swarm peers"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
@@ -17,7 +27,7 @@
         notify: ["compose-up"]
   when: N8N_SSO_ENABLED | bool
 
-- name: "🚿 Flush handlers so '{{ N8N_CONTAINER }}' restarts with the SSO hook mounted"
+- name: "🚿 Flush handlers so '{{ N8N_CONTAINER }}' restarts with its hooks mounted"
   meta: flush_handlers
 
 - name: "🔍 Resolve the n8n container and its network namespace"

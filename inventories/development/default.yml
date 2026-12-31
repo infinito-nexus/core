@@ -103,6 +103,10 @@ users:
     roles: []
     tokens: {}
     authorized_keys: []
+  films:
+    username: "films"
+    password: "VeryUnsecureFilms!1"
+    accounts: []
 SIZE_PERCENT_CLEANUP_DISC_SPACE: 99
 
 WORKSTATION_USER: biber

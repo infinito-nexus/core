@@ -38,19 +38,24 @@ class TestTheVolumeCoreFollowsTheImagePin(unittest.TestCase):
         )
         self.lock = _guarded_by(_tasks("02_install.yml"), "wordpress_auto_update_core")
 
-    def _copies(self, image: str, volume: str) -> bool:
+    def _copies(self, image: str, volume: str, operator: str) -> bool:
         return _holds(
             self.copy["when"],
+            wordpress_core_copied_when_image_is=operator,
             wordpress_core_versions={"stdout_lines": [image, volume]},
         )
 
     def test_a_newer_image_core_is_copied(self):
-        self.assertTrue(self._copies("7.2.1", "7.2"))
-        self.assertTrue(self._copies("7.10", "7.9.2"))
+        self.assertTrue(self._copies("7.2.1", "7.2", ">"))
+        self.assertTrue(self._copies("7.10", "7.9.2", ">"))
 
     def test_an_equal_or_newer_volume_core_stays(self):
-        self.assertFalse(self._copies("7.2", "7.2"))
-        self.assertFalse(self._copies("7.1.5", "7.2"))
+        self.assertFalse(self._copies("7.2", "7.2", ">"))
+        self.assertFalse(self._copies("7.1.5", "7.2", ">"))
+
+    def test_a_restore_copies_an_equal_core_and_never_goes_back(self):
+        self.assertTrue(self._copies("7.2", "7.2", ">="))
+        self.assertFalse(self._copies("7.1.5", "7.2", ">="))
 
     def test_background_core_updates_are_written_off_until_false(self):
         for stdout, writes in (

@@ -1,5 +1,4 @@
 ---
-# nocheck: garbage-collector-required  no app-specific leftovers known; not yet audited for native housekeeping
 # nocheck: seaweedfs-required — object storage not implemented for this role
 sso:
   bond: 1
@@ -114,6 +113,11 @@ stalwart:
   run_after:
     - web-app-matomo
   lifecycle: beta
+  garbage_collector:
+    type: files
+    days: 90
+    paths:
+      - /var/lib/stalwart/stalwart.log*
   login:
     method:
       sso:
@@ -146,6 +150,7 @@ webmail:
   enabled: true
   shared: true
   image: roundcube/roundcubemail
+  name: stalwart_webmail
   healthcheck:
     flavor: curl
   version: "1.7.7-apache"

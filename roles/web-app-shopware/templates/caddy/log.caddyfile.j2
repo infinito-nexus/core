@@ -1,0 +1,20 @@
+{
+	servers {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
+	log {
+		format filter {
+			request>headers delete
+			resp_headers delete
+			request>method regexp "(?s)^(.{0,{{ SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES }}}).*$" "${1}"
+			request>host regexp "(?s)^(.{0,{{ SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES }}}).*$" "${1}"
+			request>uri multi_regexp {
+				regexp "(/account/order/|/product-export/)[^?]*" "${1}REDACTED"
+				regexp "(/document/download/[^/?]*/|/_action/document/[^/?]*/)[^/?]*" "${1}REDACTED"
+				regexp "(/_action/order/[^/?]*/)[^/?]*(/document/)" "${1}REDACTED${2}"
+				regexp "(?s)^([^?]{0,{{ SHOPWARE_SIGNIN_LOG_FIELD_MAX_BYTES }}}).*$" "${1}"
+			}
+		}
+	}
+}

@@ -1,0 +1,25 @@
+---
+- name: "✅ Wait until a server answers on the shared address"
+  uri_retry:
+    url: "http://{{ KEEPALIVED_SHARED.address }}/"
+    headers:
+      Host: "{{ KEEPALIVED_HEALTH_NAME }}"
+    status_code: 204
+    timeout: "{{ lookup('timeout', 2) | int }}"
+
+- name: "📊 Read the addresses again, for this check and the roles that come after"
+  ansible.builtin.setup:
+    gather_subset:
+      - "!all"
+      - network
+
+- name: "🛑 Refuse to deploy behind another server"
+  ansible.builtin.assert:
+    that: KEEPALIVED_SHARED.address in ansible_facts['all_ipv4_addresses']
+    fail_msg: >-
+      Another server holds {{ KEEPALIVED_SHARED.address }}, so every call to a
+      public name reaches the apps of that server. Run "systemctl stop
+      keepalived" on every other member, deploy {{ inventory_hostname }} again,
+      and start keepalived on the others afterwards. When this message comes at
+      the end of a deploy, the address moved while it ran. Then deploy the
+      server that held it too, because its apps may have been changed.

@@ -20,6 +20,9 @@ model:
   provider: ollama-cloud
   default: {{ HERMES_MODEL | to_json }}
 {% endif %}
+plugins:
+  enabled:
+    - access-log
 bot_desktop:
   placement: {{ HERMES_BOT_DESKTOP_LOCATION | to_json }}
 {% if HERMES_WEBUI_ENABLED | bool %}
