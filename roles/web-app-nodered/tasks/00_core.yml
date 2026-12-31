@@ -11,6 +11,7 @@
     - javascript
     - sql
   notify:
+    - compose-pending
     - compose-build
     - compose-up
 

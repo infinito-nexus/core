@@ -8,6 +8,7 @@ const COMPANY = {
   cost_center: "Main - CL",
 };
 const DEFAULT_TAX = { charge_type: "On Net Total", account_head: "VAT 19% - CL", tax_amount: 1 };
+const PAGE = 20;
 const cents = (value) => Math.round(value * 100);
 
 class ErpNext {
@@ -63,14 +64,22 @@ class ErpNext {
     const routes = {
       "GET /api/resource/Company/Club": () => ({ status: 200, json: { data: COMPANY } }),
       "GET /api/resource/Sales%20Invoice": () => {
-        const [[, , number], [, , below]] = JSON.parse(query.get("filters"));
-        const rows = this.invoices.filter((row) => row.pretix_order === number && row.docstatus < below);
-        return { status: 200, json: { data: rows.map(({ name, docstatus }) => ({ name, docstatus })) } };
+        const tests = {
+          "=": (held, given) => held === given,
+          "<": (held, given) => held < given,
+          like: (held, given) => String(held).startsWith(given.replace(/%$/, "")),
+        };
+        const filters = JSON.parse(query.get("filters"));
+        const rows = this.invoices.filter((row) => filters.every(([field, test, given]) => tests[test](row[field], given)));
+        const asked = query.has("limit_page_length") ? Number(query.get("limit_page_length")) : PAGE;
+        const page = asked === 0 ? rows.length : asked;
+        const fields = JSON.parse(query.get("fields"));
+        return { status: 200, json: { data: rows.slice(0, page).map((row) => Object.fromEntries(fields.map((field) => [field, row[field]]))) } };
       },
       "POST /api/resource/Sales%20Invoice": () => this.#insert(json),
       "GET /api/method/frappe.desk.form.load.getdoc": () => {
         const comments = this.notes.filter(({ document }) => document === query.get("name")).map(({ content }) => ({ content: `<p>${content}</p>` }));
-        return { status: 200, json: { docs: [], docinfo: { comments } } };
+        return { status: 200, json: { docs: this.invoices.filter(({ name }) => name === query.get("name")), docinfo: { comments } } };
       },
       "POST /api/method/frappe.desk.form.utils.add_comment": () => {
         this.notes.push({ document: json.reference_name, content: json.content });

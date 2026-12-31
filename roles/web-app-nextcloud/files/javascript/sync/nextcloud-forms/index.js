@@ -59,6 +59,10 @@ module.exports = (helpers) => {
     const kept = await state.get(memoryOf(wanted));
     const form = await source.pick(offered, wanted, kept?.hash);
     if (!form) {
+      const renamed = offered.find(({ hash }) => hash === kept?.hash);
+      if (!renamed || !says((await source.read(renamed.id)).description, notice)) {
+        await state.set(memoryOf(wanted), null);
+      }
       return problem(`of ${wanted.owner} is not shared with the account of the sync`);
     }
     if (!says(form.description, notice)) {

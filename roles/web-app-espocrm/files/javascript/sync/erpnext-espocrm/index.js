@@ -33,11 +33,19 @@ const keptAs = (kind, id, { mark }) => (kind === "contact" ? mark("id", id) : id
 /**
  * Compares two entries that belong together.
  *
+ * @param {string} kind
+ * @param {{left: object, right: object, known?: Record<string, string>}} pair `known.address` is the mark of the main
+ *   address of the last run, which a pair of the former version does not have; while it is not the mark of the present
+ *   one, the address is dated from the entry of the customer too, where the choice of a main address is kept
+ * @param {{countries: Set<string>, mark: Function}} rules
  * @returns {{writes: {left: object, right: object}, numbers: {left?: string, right?: string},
  *   refused: {left: object, right: object}, known: Record<string, string>, settled: boolean}}
  */
 function compare(kind, { left, right, known = {} }, { countries, mark }) {
-  const wanted = merge(FIELDS[kind], left, right, known, mark);
+  const address = left.address && mark("address", left.address);
+  const chosen = address && known.name && address !== known.address;
+  const dated = chosen ? { ...left, changed: Math.max(left.changed, left.times.name) } : left;
+  const wanted = merge(FIELDS[kind], dated, right, known, mark);
   const refused = { left: refusesErpnext(kind, left, wanted.left, countries), right: refusesEspocrm(kind, wanted.right) };
   const writes = { left: without(wanted.left, refused.left), right: without(wanted.right, refused.right) };
   const numbers = {
@@ -46,8 +54,8 @@ function compare(kind, { left, right, known = {} }, { countries, mark }) {
   };
   const isOpen = (name) => name in refused.left || name in refused.right;
   const marks = FIELDS[kind].map((name) => [name, isOpen(name) ? known[name] : mark(name, wanted.left[name] ?? left.values[name])]);
-  const after = Object.fromEntries(marks.filter(([, value]) => value));
-  const same = FIELDS[kind].every((name) => after[name] === known[name]);
+  const after = Object.fromEntries([...marks, ["address", address]].filter(([, value]) => value));
+  const same = [...FIELDS[kind], "address"].every((name) => after[name] === known[name]);
   return { writes, numbers, refused, known: after, settled: same && [writes.left, writes.right, numbers].every(isEmpty) };
 }
 

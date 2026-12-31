@@ -85,7 +85,8 @@ A link leads back to the form.
 
 The sync begins when it first sees the sentence in the shared form.
 Older answers stay in Nextcloud, because the people who gave them did not know where they go.
-If the sentence disappears from the description, the sync stops reading the form, and answers given in the meantime stay in Nextcloud for good.
+If the sentence disappears from the description, or the form is no longer shared with the account, the sync stops reading the form.
+It begins again when it next sees the sentence, and every answer that had not gone over by then stays in Nextcloud for good.
 The same happens to answers that still wait when Node-RED loses its database.
 
 ## Protection against a flood
@@ -110,7 +111,8 @@ The page of the runs names the reason, and a mail goes out:
 | The other application refuses an answer | Mend what the message names. The sync tries this answer again once a day. |
 
 The answers wait in Nextcloud and go over as soon as the cause is mended.
-Only answers given without the sentence of `notice` stay there.
+Only answers given without the sentence of `notice` stay there, and those that had not gone over when the form was no longer shared.
+With another `owner` or `title` in the settings the sync begins anew, so the answers given before stay there too.
 
 ## Who can see what
 

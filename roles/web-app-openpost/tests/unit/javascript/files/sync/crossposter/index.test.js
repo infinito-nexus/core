@@ -153,6 +153,18 @@ test("a source that is down pauses its route only", async () => {
   assert.deepEqual([outcome["route other"], outcome["route press"]], ["answered 503", "done"]);
 });
 
+test("a waiting post loses no try while its source refuses the token", async () => {
+  const world = new World([toX()]).started().post(101);
+  await world.run();
+  world.failing = ({ origin }) => (origin === "https://microblog.example" ? answered(401) : null);
+  const outcomes = await world.runs(9);
+  assert.ok(outcomes.every((outcome) => outcome["post 1"] === "waiting"));
+  assert.deepEqual([world.states(), world.database.items[0].attempts], [["pending"], 0]);
+  world.failing = () => null;
+  await world.run();
+  assert.deepEqual([world.states(), world.desk.published()], [["submitted"], ["pub-1"]]);
+});
+
 test("a published post is done", async () => {
   const world = await submitted();
   world.desk.outcome({ status: "published" });

@@ -22,6 +22,9 @@ function forms({ request }, { url, account, token }) {
   /** @returns {Promise<{id: number, hash: string, title: string}[]>} the forms their owners share with the account */
   const shared = () => ask("?type=shared");
 
+  /** @returns {Promise<object>} the form with its description and its questions */
+  const read = (id) => ask(`/${id}`);
+
   /**
    * Everybody can share a form of any title with the account, so only the owner Nextcloud names decides.
    *
@@ -35,7 +38,7 @@ function forms({ request }, { url, account, token }) {
       .filter((form) => plain(form.title) === plain(title))
       .sort((one, two) => (two.hash === known) - (one.hash === known) || one.id - two.id);
     for (const { id } of named) {
-      const form = await ask(`/${id}`);
+      const form = await read(id);
       if (form.ownerId === owner) {
         return form;
       }
@@ -64,7 +67,7 @@ function forms({ request }, { url, account, token }) {
 
   const linkTo = ({ hash }) => `${url}/apps/forms/${hash}/results`;
 
-  return { answers, linkTo, pick, shared };
+  return { answers, linkTo, pick, read, shared };
 }
 
 module.exports = { forms };

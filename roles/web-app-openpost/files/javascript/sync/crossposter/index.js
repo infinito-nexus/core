@@ -28,7 +28,9 @@ module.exports = (helpers) => {
     };
   }
 
+  /** @returns {Promise<object>} what is new on the route; `silent` when its source gave no answer */
   async function detect(route, { desk, rows, sourceOf }) {
+    let source;
     try {
       const { connected, problem, ofSet } = destinations(route.targets, desk);
       const cursor = await rows.cursor(route.name, identity(route));
@@ -36,10 +38,10 @@ module.exports = (helpers) => {
       if (problem && !(connected.length && (ofSet || !starts))) {
         throw new PublicError(problem);
       }
-      const source = sourceOf(route);
+      source = sourceOf(route);
       return { route, problem, ...(starts ? { newest: await source.newestCursor() } : { cursor, connected, items: await source.fetch(cursor) }) };
     } catch (error) {
-      return { route, error };
+      return { route, error, silent: Boolean(source) };
     }
   }
 
@@ -66,12 +68,16 @@ module.exports = (helpers) => {
     return items.length ? [{ key, revision: next, text, advance: { route, cursor: next, entries } }] : [];
   }
 
-  function planPending(row, route, now) {
+  function planPending(row, { route, silent, error } = {}, now) {
     const [key, revision] = [`post ${row.id}`, `${row.state} ${row.attempts}`];
     if (!route) {
       return { key, revision, text: `Give post ${row.id} up: ${REMOVED}`, close: { row, reason: REMOVED } };
     }
-    const waiting = row.next_attempt_at > now && { tries: row.attempts, error: row.last_error, nextTryAt: row.next_attempt_at };
+    const waiting = (silent || row.next_attempt_at > now) && {
+      tries: row.attempts,
+      error: silent ? `the source gives no answer: ${error.message}` : row.last_error,
+      nextTryAt: row.next_attempt_at > now ? row.next_attempt_at : now,
+    };
     return { key, revision, text: `Hand post ${row.id} to OpenPost for ${row.network}`, deliver: { row, route }, waiting };
   }
 
@@ -137,7 +143,7 @@ module.exports = (helpers) => {
     },
 
     plan({ now, routes, open, publications }, settings) {
-      const known = new Map(routes.map(({ route }) => [route.name, route]));
+      const known = new Map(routes.map((found) => [found.route.name, found]));
       return [
         ...routes.flatMap((route) => [...planTargets(route), ...planRoute(route, settings)]),
         ...open.flatMap((row) => {

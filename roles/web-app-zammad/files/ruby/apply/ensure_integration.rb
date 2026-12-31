@@ -10,6 +10,15 @@ unknown = wanted - groups.map(&:name)
 abort "Zammad has no active group #{unknown.join(', ')}" unless unknown.empty?
 groups = groups.select { |group| wanted.include?(group.name) } unless order.fetch("every_group")
 
+account = order.fetch("account")
+user = User.find_or_initialize_by(login: account.fetch("login"))
+unless user.new_record?
+  held = Token.find_by(action: "api", token: order.fetch("token").fetch("value"))
+  stored = user.password.to_s
+  own = held&.user_id == user.id || (!stored.empty? && PasswordHash.verified?(stored, account.fetch("password")))
+  abort "the account #{user.login} belongs to a person: neither the token nor the password of the sync opens it" unless own
+end
+
 unless Setting.get("api_token_access")
   Setting.set("api_token_access", true)
   changed = true
@@ -23,9 +32,7 @@ if role.new_record? || role.permissions.map(&:name).sort != permissions.map(&:na
   changed = true
 end
 
-account = order.fetch("account")
 silent = { "matrix" => {} }
-user = User.find_or_initialize_by(login: account.fetch("login"))
 user.password = account.fetch("password") if user.new_record?
 user.assign_attributes(
   firstname: account.fetch("firstname"),

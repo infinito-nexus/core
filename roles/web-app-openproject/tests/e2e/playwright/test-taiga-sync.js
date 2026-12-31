@@ -22,7 +22,8 @@ test.use({ ignoreHTTPSErrors: true });
 async function openTaiga(context, address) {
   const page = await context.newPage();
   await gotoOnion(page, `${address}/login`);
-  await page.locator('[href*="/oidc"], [data-href*="/oidc"], [ng-click*="oidc"]').first().click({ timeout: resolveTimeout(60_000) });
+  const name = requireDotenvValue(process.env.OIDC_BUTTON_TEXT, "OIDC_BUTTON_TEXT");
+  await page.getByRole("link", { name }).or(page.getByRole("button", { name })).first().click({ timeout: resolveTimeout(60_000) });
   await performKeycloakLoginForm(page, adminUsername, requireDotenvValue(process.env.ADMIN_PASSWORD, "ADMIN_PASSWORD"));
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("token")), { timeout: resolveTimeout(60_000), message: "Taiga keeps a token after the sign-in" })
@@ -81,6 +82,8 @@ async function withBoth({ browser, page }, work) {
         await left.clear(own);
       }
     });
+    await gotoOnion(right, address);
+    await right.locator("nav.navbar [tg-dropdown-user]").first().hover({ timeout: resolveTimeout(60_000) });
     await inAppLogout(right);
     await assertUnauthenticatedLanding(right, address);
   } finally {

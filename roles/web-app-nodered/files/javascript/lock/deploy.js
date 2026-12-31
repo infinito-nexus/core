@@ -157,4 +157,4 @@ async function deploy({ expected, install }, { admin, data, secret, open, mail, 
   return { changed: push, active, restored, differing: open ? [...differing, ...names] : differing, saved };
 }
 
-module.exports = { deploy };
+module.exports = { CREDENTIALS, deploy, digestOf, memory };

@@ -34,7 +34,7 @@ def active_syncs(
         deployed: ids of the applications the host deploys.
 
     Returns:
-        One mapping per sync with its ``id``, its ``owner``, its ``partner``, the ``peers`` its rules
+        One mapping per sync with its ``id``, its ``owner``, its ``partner``, the deployed ``peers`` its rules
         call besides these two, and its ``settings``, sorted by id.
     """
     found: dict[str, dict[str, Any]] = {}
@@ -56,7 +56,9 @@ def active_syncs(
                 "id": sync_id,
                 "owner": owner,
                 "partner": declaration[PARTNER],
-                "peers": list(declaration.get(PEERS, [])),
+                "peers": [
+                    peer for peer in declaration.get(PEERS, []) if peer in deployed
+                ],
                 "settings": {
                     key: value
                     for key, value in declaration.items()

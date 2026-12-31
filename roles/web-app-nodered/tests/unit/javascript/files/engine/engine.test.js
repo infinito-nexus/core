@@ -144,7 +144,7 @@ test("an application that does not answer is asked again with growing pauses and
   later(100);
   const third = await engine.run("a-b", "interval");
   assert.equal(third.unmailed.length, 1);
-  await store.markMailed("a-b", ["read"]);
+  await store.markMailed("a-b", third.unmailed);
   later(100);
   const fourth = await engine.run("a-b", "interval");
   assert.deepEqual([calls, fourth.unmailed.length], [4, 0]);
@@ -324,7 +324,7 @@ test("what follows the last action hears that a mail named the failed one", asyn
   const { unmailed } = await engine.run("a-b", "interval");
   assert.equal(unmailed[0].tries, 8);
   await engine.run("a-b", "interval");
-  await store.markMailed("a-b", ["x"], new Date(START));
+  await store.markMailed("a-b", unmailed);
   await engine.run("a-b", "interval");
   assert.deepEqual(seen, ["error", "kept", "mailed"]);
 });

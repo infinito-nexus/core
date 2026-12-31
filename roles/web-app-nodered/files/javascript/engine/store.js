@@ -121,8 +121,12 @@ class Store {
     return this.#rows("item/clear", [sync, key]);
   }
 
-  markMailed(sync, keys) {
-    return this.#rows("item/mailed", [sync, keys]);
+  /**
+   * @param {string} sync
+   * @param {{key: string, revision: string}[]} items a mail named; one that failed anew since then waits for its own mail
+   */
+  markMailed(sync, items) {
+    return this.#rows("item/mailed", [sync, items.map(({ key }) => key), items.map(({ revision }) => revision)]);
   }
 
   async beginRun(sync, cause, startedAt) {

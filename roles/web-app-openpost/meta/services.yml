@@ -236,7 +236,8 @@ nodered:
   syncs:
     mastodon-openpost:
       enabled: >-
-        {{ (lookup('config', 'web-app-openpost', 'services.mastodon.enabled') | bool)
+        {{ (lookup('config', 'web-app-openpost', 'services.crossposter.enabled') | bool)
+           and (lookup('config', 'web-app-openpost', 'services.mastodon.enabled') | bool)
            and 'mastodon' in (lookup('config', 'web-app-openpost', 'services.crossposter.routes') | map(attribute='source.platform')) }}
       partner: web-app-mastodon
       peers: [web-svc-seaweedfs]
@@ -244,7 +245,8 @@ nodered:
       dry_run: false
     pixelfed-openpost:
       enabled: >-
-        {{ (lookup('config', 'web-app-openpost', 'services.pixelfed.enabled') | bool)
+        {{ (lookup('config', 'web-app-openpost', 'services.crossposter.enabled') | bool)
+           and (lookup('config', 'web-app-openpost', 'services.pixelfed.enabled') | bool)
            and 'pixelfed' in (lookup('config', 'web-app-openpost', 'services.crossposter.routes') | map(attribute='source.platform')) }}
       partner: web-app-pixelfed
       peers: [web-svc-seaweedfs]
@@ -252,7 +254,8 @@ nodered:
       dry_run: false
     peertube-openpost:
       enabled: >-
-        {{ (lookup('config', 'web-app-openpost', 'services.peertube.enabled') | bool)
+        {{ (lookup('config', 'web-app-openpost', 'services.crossposter.enabled') | bool)
+           and (lookup('config', 'web-app-openpost', 'services.peertube.enabled') | bool)
            and 'peertube' in (lookup('config', 'web-app-openpost', 'services.crossposter.routes') | map(attribute='source.platform')) }}
       partner: web-app-peertube
       peers: [web-svc-seaweedfs]

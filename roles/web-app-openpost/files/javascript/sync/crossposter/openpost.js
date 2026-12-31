@@ -10,6 +10,9 @@ const PUBLIC_MEDIA_POLLS = 24;
 const PUBLIC_MEDIA_POLL_SECONDS = 5;
 const ANALYSED = ["ready", "failed"];
 const SHOWN_CHARACTERS = 300;
+const PAGE_SIZE = 200;
+const INVALID = 400;
+const CONFLICT = 409;
 
 const destination = (id, slug, platform, settings) => ({ id: String(id), slug: slug || "", platform, settings: settings ?? {} });
 
@@ -72,6 +75,25 @@ function openpost({ url, token, workspace }, { PublicError, request, sleep, uplo
 
   const publication = (id) => call("GET", `/publications/${id}`);
 
+  /**
+   * @param {string} account id of the account in OpenPost
+   * @param {string} source address of the post
+   * @returns {Promise<object|undefined>} the newest publication of this post for this account that has not failed
+   */
+  async function earlier(account, source) {
+    const isOf = ({ status, metadata, renditions }) =>
+      status !== "failed" && metadata?.crossposter_source === source && (renditions ?? []).some((rendition) => String(rendition.social_account_id) === account);
+    let found;
+    let page;
+    let offset = 0;
+    do {
+      page = (await call("GET", `/publications?workspace_id=${workspace}&limit=${PAGE_SIZE}&offset=${offset}`)) ?? [];
+      found = page.find(isOf);
+      offset += PAGE_SIZE;
+    } while (!found && page.length === PAGE_SIZE);
+    return found;
+  }
+
   return {
     publication,
 
@@ -95,22 +117,60 @@ function openpost({ url, token, workspace }, { PublicError, request, sleep, uplo
       return String((await call("POST", complete, { workspace_id: workspace })).id);
     },
 
-    create: ({ id, settings }, { title, text, profile }, media, key, metadata) =>
-      call(
-        "POST",
-        "/publications",
-        {
-          workspace_id: workspace,
+    /** @returns {Promise<object>} the publication as it is now: a new one, or what an earlier attempt with this key left */
+    async create({ id, settings }, { title, text, profile }, media, key, metadata) {
+      try {
+        const made = await call(
+          "POST",
+          "/publications",
+          {
+            workspace_id: workspace,
+            metadata,
+            title,
+            content_profile: profile,
+            source_text: text,
+            social_account_ids: [id],
+            renditions: [{ social_account_id: id, settings }],
+            media,
+          },
+          { "Idempotency-Key": key },
+        );
+        return await publication(made.id);
+      } catch (error) {
+        if (error.status !== CONFLICT) {
+          throw error;
+        }
+        const found = await earlier(id, metadata.crossposter_source);
+        if (!found) {
+          throw Object.assign(error, { transient: true });
+        }
+        return found;
+      }
+    },
+
+    /** @returns {Promise<object>} the draft with this content in place of its own, or the publication as it is when it is a draft no longer */
+    async rewrite({ id, revision }, { id: account, settings }, { title, text, profile }, media, metadata) {
+      try {
+        return await call("PUT", `/publications/${id}`, {
+          expected_revision: revision,
           metadata,
           title,
           content_profile: profile,
           source_text: text,
-          social_account_ids: [id],
-          renditions: [{ social_account_id: id, settings }],
-          media,
-        },
-        { "Idempotency-Key": key },
-      ),
+          segments: [{ title, body: text, media }],
+          renditions: [{ social_account_id: account, settings }],
+        });
+      } catch (error) {
+        if (![INVALID, CONFLICT].includes(error.status)) {
+          throw error;
+        }
+        const now = await publication(id);
+        if (now.status !== "draft") {
+          return now;
+        }
+        throw error.status === CONFLICT ? Object.assign(error, { transient: true }) : error;
+      }
+    },
 
     async awaitMedia(id) {
       for (let poll = 0; poll < PUBLIC_MEDIA_POLLS; poll += 1) {

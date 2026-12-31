@@ -66,6 +66,7 @@ function taiga({ request }, { url, token }) {
 
   const item = (entry, project, kind) => ({
     ...(kind === "sprint" ? sprintItem(entry) : ticketItem(entry, project, kind)),
+    project: idOf(entry.project),
     mine: idOf(entry.owner) === project.me,
   });
 

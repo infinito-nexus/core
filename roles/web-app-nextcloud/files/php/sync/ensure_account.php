@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infinito\Nextcloud\Sync;
 
+use OCP\IConfig;
 use OCP\IUserManager;
 use OCP\Security\ISecureRandom;
 use OCP\Server;
@@ -11,6 +12,9 @@ use RuntimeException;
 use Throwable;
 
 const OWN_ACCOUNTS = 'Database';
+const MARK_APP = 'infinito';
+const MARK_KEY = 'sync_account';
+const MARKED = '1';
 const PERMANENT = 1;
 const NO_FILES = '0 B';
 
@@ -45,31 +49,53 @@ function ensure_token(object $tokens, string $uid, array $wanted): bool
 }
 
 /**
+ * @param object $tokens holds the app passwords of every account
+ * @param string $value one of them
+ * @return ?string the account it opens
+ */
+function opened_by(object $tokens, string $value): ?string
+{
+    try {
+        return $tokens->getToken($value)->getUID();
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+/**
  * The account gets a password nobody knows, so that only its app password opens it.
  *
  * @param object $users Nextcloud's user manager
  * @param object $tokens Nextcloud's store of app passwords
+ * @param object $settings Nextcloud's settings of its accounts, which keep the mark of one the sync made
  * @param callable(): string $random a new password
  * @param array{uid: string, displayName: string, token: array{name: string, value: string}} $order
  * @return bool whether anything changed
  */
-function converge(object $users, object $tokens, callable $random, array $order): bool
+function converge(object $users, object $tokens, object $settings, callable $random, array $order): bool
 {
     ['uid' => $uid, 'displayName' => $displayName, 'token' => $token] = $order;
     $changed = false;
     $user = $users->get($uid);
+    $marked = $user !== null && $settings->getUserValue($uid, MARK_APP, MARK_KEY, '') === MARKED;
 
-    if ($user === null) {
+    if ($user !== null) {
+        $own = $user->getBackendClassName() === OWN_ACCOUNTS && ($marked || opened_by($tokens, $token['value']) === $uid);
+
+        if (!$own) {
+            throw new RuntimeException("the account $uid belongs to a person: the app password of the sync does not open it. Delete it when a deploy that broke off made it");
+        }
+    } else {
         $user = $users->createUser($uid, $random());
-        $changed = true;
     }
 
     if (!$user) {
         throw new RuntimeException("Nextcloud did not create the account $uid");
     }
 
-    if ($user->getBackendClassName() !== OWN_ACCOUNTS) {
-        throw new RuntimeException("the account $uid belongs to a person");
+    if (!$marked) {
+        $settings->setUserValue($uid, MARK_APP, MARK_KEY, MARKED);
+        $changed = true;
     }
 
     if ($user->getDisplayName() !== $displayName) {
@@ -98,6 +124,7 @@ function main(): int
         $changed = converge(
             Server::get(IUserManager::class),
             Server::get('OC\Authentication\Token\IProvider'),
+            Server::get(IConfig::class),
             static fn (): string => Server::get(ISecureRandom::class)->generate(64),
             json_decode((string) getenv('NEXTCLOUD_INTEGRATION'), true, 512, JSON_THROW_ON_ERROR)
         );

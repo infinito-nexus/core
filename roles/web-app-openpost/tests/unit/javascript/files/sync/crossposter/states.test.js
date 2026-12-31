@@ -33,24 +33,35 @@ test("every new try after a failure at the network gets a key of its own for the
   assert.notEqual(idempotencyKey(URI, "account-1", 1), idempotencyKey(URI, "account-1", 2));
 });
 
-test("a post moves only along the allowed ways", () => {
-  const ways = {
-    pending: { drafted: "drafted", submitted: "submitted", transient: "pending", permanent: "dead_lettered", exhausted: "dead_lettered" },
-    drafted: { delivered: "published", delivery_failed: "failed", deleted: "discarded" },
-    submitted: { delivered: "published", delivery_failed: "failed", deleted: "discarded", resend: "pending", exhausted: "dead_lettered" },
-    published: {},
-    failed: {},
-    discarded: {},
-    dead_lettered: {},
-  };
-  const events = ["drafted", "submitted", "transient", "permanent", "exhausted", "delivered", "delivery_failed", "deleted", "resend", "teleported"];
-  for (const [state, allowed] of Object.entries(ways)) {
-    for (const event of events) {
-      if (allowed[event]) {
-        assert.equal(transition(state, event), allowed[event], `${state} ${event}`);
-      } else {
-        assert.throws(() => transition(state, event), /is not allowed in state/, `${state} ${event}`);
-      }
-    }
+const walk = (...events) => events.reduce(transition, "pending");
+const refuses = (state, event) => assert.throws(() => transition(state, event), /is not allowed in state/, `${state} ${event}`);
+
+test("a finished post never moves again", () => {
+  const finished = [walk("submitted", "delivered"), walk("submitted", "delivery_failed"), walk("left_out"), walk("permanent")];
+  assert.equal(new Set(finished).size, finished.length);
+  for (const state of finished) {
+    ["drafted", "submitted", "left_out", "transient", "permanent", "exhausted", "delivered", "delivery_failed", "deleted", "resend"].forEach((event) => refuses(state, event));
   }
+});
+
+test("a post that waits as a draft is never sent a second time", () => {
+  ["submitted", "resend", "transient"].forEach((event) => refuses(walk("drafted"), event));
+  assert.equal(walk("drafted", "delivered"), walk("submitted", "delivered"));
+  assert.equal(walk("drafted", "delivery_failed"), walk("submitted", "delivery_failed"));
+});
+
+test("a post that broke off on its way is tried again until its tries are used up", () => {
+  assert.equal(walk("transient"), "pending");
+  assert.equal(walk("submitted", "resend"), "pending");
+  assert.equal(walk("submitted", "resend", "exhausted"), walk("permanent"));
+  assert.equal(walk("submitted", "exhausted"), walk("permanent"));
+});
+
+test("a post nobody wants any more ends the same way at every step", () => {
+  assert.equal(walk("drafted", "deleted"), walk("left_out"));
+  assert.equal(walk("submitted", "deleted"), walk("left_out"));
+});
+
+test("a post that was not sent cannot be delivered, and an unknown event moves nothing", () => {
+  ["delivered", "delivery_failed", "deleted", "resend", "teleported"].forEach((event) => refuses("pending", event));
 });

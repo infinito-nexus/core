@@ -130,7 +130,8 @@ function erpnext({ PublicError, request }, { url, token }) {
         fresh: COMPANIES.includes(row.customer_type) && !row.disabled,
         address: address.name,
         values,
-        changed: Math.max(time(row.modified), address.modified ? time(address.modified) : 0),
+        changed: address.modified ? time(address.modified) : 0,
+        times: { name: time(row.modified) },
       };
     });
   }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest.mock import patch
 
 from ansible.plugins.filter.core import FilterModule as CoreFilters
 from ansible.plugins.filter.mathstuff import FilterModule as SetFilters
@@ -52,6 +53,7 @@ class Deploy:
         disabled: tuple[str, ...] = (),
         dedicated: tuple[str, ...] = (),
         stored: tuple[str, ...] = (),
+        stack_host: bool = True,
     ) -> None:
         """
         Args:
@@ -60,6 +62,7 @@ class Deploy:
             disabled: the platforms whose service is off for OpenPost.
             dedicated: the applications with a database server of their own.
             stored: the applications whose media lie in the object store.
+            stack_host: whether this host runs the stack, a worker of a swarm does not.
         """
         self.disabled = disabled
         self.dedicated = dedicated
@@ -75,6 +78,7 @@ class Deploy:
             "application_id": OWNER,
             "group_names": list(groups),
             "STACK_HOST": STACK_HOST,
+            "IS_STACK_HOST": stack_host,
             "hostvars": {
                 STACK_HOST: {
                     "openpost_crossposter_sources": {
@@ -89,6 +93,7 @@ class Deploy:
             "OPENPOST_CROSSPOSTER": self.crossposter,
         }
         for name in (
+            "OPENPOST_CROSSPOSTER_ENABLED",
             "OPENPOST_CROSSPOSTER_ROUTES",
             "OPENPOST_CROSSPOSTER_TOKENS",
             "OPENPOST_CROSSPOSTER_TRUSTED",
@@ -115,6 +120,8 @@ class Deploy:
             return enabled if key == "enabled" else f"https://s3.example/{application}/"
         if key == "services.crossposter.routes":
             return self.crossposter["routes"]
+        if key == "services.crossposter.enabled":
+            return self.render(self.crossposter["enabled"])
         if key.startswith("secrets."):
             return "crossposter-secret"
         platform = key.split(".")[1]
@@ -134,11 +141,32 @@ class Deploy:
         Returns:
             What the deploy says when it stops, empty when it goes on.
         """
+        (guard,) = (
+            task
+            for task in load_yaml_any(TASKS / "00_core.yml")
+            if task.get("include_tasks") == "crossposter/guard.yml"
+        )
+        if not self.runs(guard):
+            return ""
         for task in load_yaml_any(TASKS / "crossposter/guard.yml"):
             check = task["ansible.builtin.assert"]
             if not self.environment.compile_expression(check["that"])(**self.scope):
                 return str(self.render(check["fail_msg"]))
         return ""
+
+    def runs(self, task: dict, **more: object) -> bool:
+        """
+        Args:
+            task: a task or an include.
+            more: what earlier tasks found.
+
+        Returns:
+            Whether its condition holds.
+        """
+        if "when" not in task:
+            return True
+        holds = self.environment.compile_expression(str(task["when"]))
+        return bool(holds(**self.scope, **more))
 
     def syncs(self) -> list[str]:
         """
@@ -183,6 +211,10 @@ class TestGuard(unittest.TestCase):
         deploy = Deploy(route("press", "mastodon"), groups=groups)
         self.assertIn(f"run in {ENGINE}", deploy.refusal())
 
+    def test_a_worker_of_the_swarm_needs_no_engine_of_its_own(self) -> None:
+        deploy = Deploy(route("press", "mastodon"), groups=(OWNER,), stack_host=False)
+        self.assertEqual(deploy.refusal(), "")
+
     def test_a_platform_no_sync_reads_is_named(self) -> None:
         self.assertIn("cannot read: myspace", Deploy(route("a", "myspace")).refusal())
 
@@ -196,6 +228,48 @@ class TestGuard(unittest.TestCase):
             with self.subTest(dedicated=dedicated):
                 deploy = Deploy(route("press", "mastodon"), dedicated=(dedicated,))
                 self.assertIn("services.postgres.shared", deploy.refusal())
+
+
+class TestSwitchedOff(unittest.TestCase):
+    def _deploy(self, *routes: dict, switch: bool, groups: tuple[str, ...]) -> Deploy:
+        """
+        Args:
+            routes: the routes of the inventory.
+            switch: services.crossposter.enabled of the inventory.
+            groups: the applications this host deploys.
+        """
+        with patch.dict(SERVICES["crossposter"], enabled=switch):
+            return Deploy(*routes, groups=groups)
+
+    def setUp(self) -> None:
+        routes = [route(platform, platform) for platform in SIBLINGS]
+        self.on = Deploy(*routes)
+        self.off = self._deploy(*routes, switch=False, groups=EVERYTHING)
+
+    def test_routes_that_are_kept_for_later_start_no_sync(self) -> None:
+        self.assertEqual(len(self.on.syncs()), len(SIBLINGS))
+        self.assertEqual(self.off.syncs(), [])
+
+    def test_the_probe_waits_for_no_route_and_needs_no_token(self) -> None:
+        told = ("OPENPOST_CROSSPOSTER_ROUTES", "OPENPOST_CROSSPOSTER_TOKENS")
+        self.assertTrue(all(self.on.scope[name] for name in told))
+        self.assertFalse(any(self.off.scope[name] for name in told))
+
+    def test_the_engine_gives_up_the_syncs_and_the_queue_stays(self) -> None:
+        connect = load_yaml_any(TASKS / "04_crossposter.yml")[-1]
+        self.assertTrue(self.off.runs(connect))
+        _, _, take, give_up = load_yaml_any(TASKS / "05_syncs.yml")
+        found = {"nodered_sync_ids": self.off.syncs()}
+        self.assertTrue(self.off.runs(take, **found))
+        self.assertFalse(self.off.runs(give_up, **found))
+
+    def test_nothing_is_asked_of_routes_that_do_not_run(self) -> None:
+        groups = tuple(name for name in EVERYTHING if name != ENGINE)
+        for switch, silent in ((True, False), (False, True)):
+            with self.subTest(switch=switch):
+                press = route("press", "mastodon")
+                deploy = self._deploy(press, switch=switch, groups=groups)
+                self.assertEqual(deploy.refusal() == "", silent)
 
 
 class TestHandOver(unittest.TestCase):

@@ -1,16 +1,17 @@
 "use strict";
 
 const { erpnext } = require("./erpnext");
-const { difference, differs, firstPaid, less, noted, story, view } = require("./order");
+const { PAID, difference, differs, firstPaid, less, noted, remembered, story, view } = require("./order");
 const { pretix } = require("./pretix");
 
 const KIND = "order";
 const CURSOR = "cursor";
-const PAID = "p";
+const LOST = "The sync had lost its memory and compared its documents with the order, so check what they need.";
 const OVERLAP = 5 * 60_000;
 const NEEDED = ["pretix.url", "pretix.token", "pretix.organizer", "pretix.language", "erpnext.url", "erpnext.token", "erpnext.company", "erpnext.customer", "erpnext.unit"];
 const NOTHING = { step: 0, status: "n", refunded: 0, lines: [], written: [] };
 
+const numbersOf = (slug) => `${slug.toUpperCase()}-`;
 const markOf = (number, step) => (step === 1 ? number : `${number}/${step}`);
 
 module.exports = (helpers) => {
@@ -41,21 +42,32 @@ module.exports = (helpers) => {
     for (const slug of new Set(orders.map(({ event }) => event))) {
       events.set(slug, await source.event(slug));
     }
-    const entries = orders.map((order) => {
-      const number = `${order.event.toUpperCase()}-${order.code}`;
+    const found = orders.map((order) => {
+      const number = `${numbersOf(order.event)}${order.code}`;
       const { named, ...event } = events.get(order.event);
       const now = view(order, named);
-      const wanted = now.status === PAID && now.lines.length > 0 && firstPaid(order) >= settings.since;
+      const counts = firstPaid(order) >= settings.since;
+      const wanted = now.status === PAID && now.lines.length > 0 && counts;
       const link = source.linkTo(order.event, order.code);
       const changed = order.last_modified;
-      return { key: `order ${number}`, revision: `${changed} ${today}`, changed, number, event, link, now, wanted, known: known.get(number) };
+      const entry = { key: `order ${number}`, revision: `${changed} ${today}`, changed, number, event, link, now, wanted, known: known.get(number) };
+      return { ...entry, asked: counts && !wanted && !entry.known && order.event };
     });
+    const target = erpnext(helpers, settings.erpnext);
+    const invoices = new Set();
+    for (const slug of new Set(found.map(({ asked }) => asked).filter(Boolean))) {
+      (await target.numbers(numbersOf(slug))).forEach((number) => invoices.add(number));
+    }
+    const entries = found.map(({ asked, ...entry }) => ({ ...entry, invoiced: Boolean(asked) && invoices.has(entry.number) }));
     seen = { at, entries };
     return entries;
   }
 
   const plan = (entries) =>
     entries.flatMap((entry) => {
+      if (entry.invoiced) {
+        return [{ ...entry, text: `Compare the order ${entry.number} with its invoice` }];
+      }
       if (!entry.known) {
         return entry.wanted ? [{ ...entry, text: `Write a draft of an invoice for the order ${entry.number}` }] : [];
       }
@@ -63,15 +75,22 @@ module.exports = (helpers) => {
       return open ? [{ ...entry, text: `Carry a change of the order ${entry.number} over to its invoice` }] : [];
     });
 
-  /** Joins what ERPNext holds already, because a run broke off after writing it or the state got lost. */
-  async function resume({ pending, ...last }, { number, now }, target) {
+  /**
+   * @returns {Promise<object>} what ERPNext holds of the order, also after a run that broke off or a lost state; then only
+   *   the documents tell what was carried over, and `compared` says that they do not agree with the order
+   */
+  async function resume({ pending, ...last }, { number, event, now }, target) {
     if (last.step > 0 && !pending) {
       return last;
     }
     const invoice = await target.find(number);
+    if (last.step === 0 && (pending || !invoice)) {
+      return invoice ? { ...pending, written: pending.lines, step: 1 } : last;
+    }
     if (last.step === 0) {
-      const drafted = pending ?? now;
-      return invoice ? { ...drafted, written: drafted.lines, step: 1 } : last;
+      const { step, ...held } = await target.held(number, invoice.name);
+      const found = remembered(held, now, event.currency);
+      return { ...found, written: found.lines, step, ...(differs(found, now) ? { compared: true } : {}) };
     }
     const mark = markOf(number, last.step + 1);
     const credit = await target.find(mark);
@@ -92,8 +111,8 @@ module.exports = (helpers) => {
       return null;
     }
     const { gone, added } = difference(last, now);
-    const text = `${story(mark, last, now, event.currency)} ${link}`;
-    if (!invoice.booked || gone.length === 0) {
+    const text = [story(mark, last, now, event.currency), last.compared && LOST, link].filter(Boolean).join(" ");
+    if (last.compared || !invoice.booked || gone.length === 0) {
       await target.tell(invoice.name, text);
       return last.written;
     }

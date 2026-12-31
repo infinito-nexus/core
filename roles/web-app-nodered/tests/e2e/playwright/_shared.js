@@ -43,6 +43,7 @@ const FLOWS = "/editor/flows";
 const RUNS = "/runs.json";
 const EDITOR = "/editor/";
 const USER_MENU = "#red-ui-header-button-user";
+const PLATFORM_MENU = "#infinito-menu";
 
 const lockIsOpen = () => parseStrictBoolean(process.env.LOCK_OPEN, "LOCK_OPEN");
 
@@ -83,11 +84,17 @@ async function signIn(page, username, password) {
  * Args:
  *   page: a page that shows the start page of a signed-in person; with the lock open the menu of the editor holds the sign-out, else the menu of the platform.
  */
-async function signOut(page) {
+async function showSignOut(page) {
   if (lockIsOpen()) {
     await page.getByRole("link", { name: "Open the editor", exact: true }).click();
     await page.locator(USER_MENU).click({ timeout: resolveTimeout(60_000) });
+  } else {
+    await page.locator(PLATFORM_MENU).getByRole("button", { name: "Show the menu", exact: true }).click({ timeout: resolveTimeout(30_000) });
   }
+}
+
+async function signOut(page) {
+  await showSignOut(page);
   await inAppLogout(page);
   await assertUnauthenticatedLanding(page, env.appBaseUrl);
 }
@@ -143,4 +150,4 @@ async function saveUnchanged(page) {
   return (await callApi(page, "POST", FLOWS, json)).status;
 }
 
-module.exports = { env, EDITOR, FLOWS, RUNS, USER_MENU, callApi, lockIsOpen, saveUnchanged, signIn, signOut, withBiberAs };
+module.exports = { env, EDITOR, FLOWS, RUNS, USER_MENU, callApi, lockIsOpen, saveUnchanged, showSignOut, signIn, signOut, withBiberAs };

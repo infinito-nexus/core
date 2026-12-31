@@ -92,6 +92,51 @@ test("a publication goes out with its key, its description and its origin", asyn
   });
 });
 
+const SOURCE = "https://microblog.example/@press/1";
+const of = (id, changes = {}) => ({ id, status: "draft", metadata: { crossposter_source: SOURCE }, renditions: [{ social_account_id: "acc-x" }], ...changes });
+
+/** @returns {Promise<object>} what a creation gives whose key OpenPost knows with another content, while it holds these publications */
+function repeated(held) {
+  const { desk: asked } = client(({ method, url }) => {
+    if (method === "POST") {
+      throw answered(409);
+    }
+    const query = new URL(url).searchParams;
+    return held.slice(Number(query.get("offset")), Number(query.get("offset")) + Number(query.get("limit")));
+  });
+  return asked.create({ id: "acc-x", settings: {} }, { title: "", text: "", profile: "" }, [], "crossposter-abc", { crossposter_source: SOURCE });
+}
+
+test("a repeated creation finds what the first one left, however many publications came after it", async () => {
+  const others = [
+    of("other-post", { metadata: { crossposter_source: "https://microblog.example/@press/2" } }),
+    of("other-account", { renditions: [{ social_account_id: "acc-li" }] }),
+    of("failed", { status: "failed" }),
+    of("by-hand", { metadata: null, renditions: null }),
+  ];
+  assert.equal((await repeated([...others, of("mine"), of("older")])).id, "mine");
+  const many = Array.from({ length: 450 }, (_, number) => of(`other-${number}`, { metadata: {} }));
+  assert.equal((await repeated([...many, of("mine")])).id, "mine");
+  await assert.rejects(repeated([...many.slice(0, 400), ...others]), { status: 409, transient: true });
+});
+
+test("a draft takes another content only as the one it was read as", async () => {
+  const { calls, desk: asked } = client(() => ({ id: "pub-1", revision: 4 }));
+  const media = [{ media_id: "media-1", alt_text: "A red square" }];
+  await asked.rewrite({ id: "pub-1", revision: 3 }, { id: "acc-x", settings: { a: 1 } }, { title: "Title", text: "Body", profile: "image_post" }, media, { crossposter_source: SOURCE });
+  const [{ method, url, json }] = calls;
+  assert.deepEqual([method, url], ["PUT", "https://publish.example/api/v1/publications/pub-1"]);
+  assert.deepEqual(json, {
+    expected_revision: 3,
+    metadata: { crossposter_source: SOURCE },
+    title: "Title",
+    content_profile: "image_post",
+    source_text: "Body",
+    segments: [{ title: "Title", body: "Body", media }],
+    renditions: [{ social_account_id: "acc-x", settings: { a: 1 } }],
+  });
+});
+
 test("only an upload to OpenPost itself carries the token", async (context) => {
   const folder = mkdtempSync(join(tmpdir(), "openpost-"));
   context.after(() => rmSync(folder, { recursive: true, force: true }));

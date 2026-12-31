@@ -27,9 +27,12 @@ function memoryStore() {
     clearItem: async (sync, key) => {
       items.delete(at(sync, key));
     },
-    markMailed: async (sync, keys) => {
-      for (const key of keys) {
-        items.get(at(sync, key)).mailedAt = new Date();
+    markMailed: async (sync, named) => {
+      for (const { key, revision } of named) {
+        const item = items.get(at(sync, key));
+        if (item?.revision === revision && item.state === "failed") {
+          item.mailedAt = new Date();
+        }
       }
     },
     beginRun: async (sync, cause, startedAt) => {

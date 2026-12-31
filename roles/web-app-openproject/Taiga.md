@@ -53,6 +53,7 @@ Read the list, set `confirmed: true` for the project, and deploy again.
 - Taiga works out by itself whether a sprint is closed. Closing a version is a decision in OpenProject and stays there.
 - A version without a start and an end date does not go over, because Taiga needs both.
 - A file with more megabytes than `file_megabytes` is not copied.
+- When a run breaks off right after it copied an item, the next one knows the copy by its title. If somebody changed that title in between, both items wait, and the page of the runs names them. Give the copy its title again, or delete it. A sprint is only taken for such a copy while it has the dates of its original.
 
 - A task the sync adds to a user story leaves the finish date of the story as it is. When a person adds the first task in OpenProject, OpenProject lets the dates of the story follow from its tasks, and Taiga shows that date too.
 

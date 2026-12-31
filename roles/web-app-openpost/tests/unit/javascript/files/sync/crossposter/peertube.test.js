@@ -8,13 +8,19 @@ const detail = require("./fixtures/peertube/video_detail.json");
 const { data: videos } = require("./fixtures/peertube/videos.json");
 
 const SOURCE = { base_url: "https://video.example", account: "press_channel", token: "a token of yesterday" };
+const WITHHELD = [3, 4];
 
 function server(known) {
   const request = async (url, options) => {
     assert.equal(options?.headers?.Authorization, undefined, "a token would expire");
     const { pathname, searchParams } = new URL(url);
     if (pathname.startsWith("/api/v1/videos/")) {
-      return { json: { ...detail, uuid: pathname.split("/").at(-1) } };
+      const uuid = pathname.split("/").at(-1);
+      const video = known.find((entry) => entry.uuid === uuid);
+      if (WITHHELD.includes(video?.privacy.id)) {
+        throw Object.assign(new Error("answered 403"), { status: 403 });
+      }
+      return { json: { ...video, ...detail, uuid } };
     }
     assert.equal(pathname, "/api/v1/video-channels/press_channel/videos");
     const start = Number(searchParams.get("start"));
@@ -56,17 +62,53 @@ test("only newer videos for everybody are forwarded", async () => {
   assert.deepEqual(await source.fetch("2026-10-22T10:30:00.000Z"), []);
 });
 
-test("a long backlog is read from its oldest video on, and none is lost", async () => {
-  const backlog = Array.from({ length: 250 }, (_, index) => {
-    const number = String(249 - index).padStart(3, "0");
-    return { ...videos[0], name: `video ${number}`, publishedAt: `2026-11-${number}` };
-  });
-  const source = peertube(SOURCE, server(backlog));
-  const seen = [];
+test("a waiting video is read again as it is now", async () => {
+  const known = structuredClone(videos);
+  const source = peertube(SOURCE, server(known));
+  const [item] = await source.fetch("2026-10-22T09:00:00.000Z");
+  assert.deepEqual(await source.refresh(item), item);
+  known[0].privacy.id = 2;
+  assert.equal((await source.refresh(item)).visibility, "unlisted");
+});
+
+test("a waiting video its author has withdrawn fits no route, and a failing server still counts as one", async () => {
+  const known = structuredClone(videos);
+  const source = peertube(SOURCE, server(known));
+  const [item] = await source.fetch("2026-10-22T09:00:00.000Z");
+  for (const id of WITHHELD) {
+    known[0].privacy.id = id;
+    assert.deepEqual(await source.refresh(item), { ...item, visibility: "" });
+  }
+  const down = async () => Promise.reject(Object.assign(new Error("answered 502"), { status: 502 }));
+  await assert.rejects(peertube(SOURCE, { request: down }).refresh(item), /answered 502/);
+});
+
+/** @returns {Promise<string[][]>} the titles each poll brings, from the oldest video of a channel on */
+async function polls(channel) {
+  const source = peertube(SOURCE, server(channel));
+  const found = [];
   let items = await source.fetch("2026-11");
   while (items.length) {
-    seen.push(...items.map(({ title }) => title));
+    found.push(items.map(({ title }) => title));
     items = await source.fetch(items.at(-1).cursor);
   }
-  assert.deepEqual(seen, backlog.map(({ name }) => name).reverse());
+  return found;
+}
+
+const numbered = (length, publishedAt) =>
+  Array.from({ length }, (_, index) => {
+    const number = String(length - 1 - index).padStart(3, "0");
+    return { ...videos[0], name: `video ${number}`, publishedAt: publishedAt(number) };
+  });
+
+test("a long backlog is read from its oldest video on, and none is lost", async () => {
+  const backlog = numbered(250, (number) => `2026-11-${number}`);
+  assert.deepEqual((await polls(backlog)).flat(), backlog.map(({ name }) => name).reverse());
+});
+
+test("videos published in the same moment go out in one poll, however many they are", async () => {
+  const together = numbered(21, () => "2026-11-22T10:00:00.000Z");
+  assert.deepEqual((await polls(together)).map((titles) => titles.length), [21]);
+  const mixed = numbered(50, (number) => (Number(number) < 18 || Number(number) > 24 ? `2026-11-1${number}` : "2026-11-1018"));
+  assert.deepEqual((await polls(mixed)).map((titles) => titles.length), [25, 20, 5]);
 });

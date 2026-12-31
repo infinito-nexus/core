@@ -87,9 +87,19 @@ module.exports = (helpers) => {
     return [...(await session.known())].find(([id, description]) => !holders.has(id) && linkedRecord(description) === link)?.[0];
   }
 
+  /**
+   * @param {string|undefined} id of an event
+   * @param {string} uri of the record that holds it no longer; another record that got the same number since keeps it
+   */
+  function release(id, uri) {
+    if (holders.get(id) === uri) {
+      holders.delete(id);
+    }
+  }
+
   async function mirror({ uri, cid, id: mirrored, event }, { settings, state, log }) {
     const updated = async (id) => id && (await session.update(id, event)) && id;
-    let id = await updated(mirrored);
+    let id = holders.get(mirrored) === uri && (await updated(mirrored));
     if (!id) {
       if (mirrored) {
         log(`${uri}: mirrored event ${mirrored} is gone, creating it again`);
@@ -101,15 +111,16 @@ module.exports = (helpers) => {
       await state.dropPair(EVENT, holder);
     }
     await state.savePair(EVENT, { left: uri, right: id, known: { cid } });
+    release(mirrored, uri);
     holders.set(id, uri);
   }
 
   async function remove({ uri, id }, { state, log }) {
-    if (!(await session.remove(id))) {
+    if (holders.get(id) !== uri || !(await session.remove(id))) {
       log(`${uri}: mirrored event ${id} is already gone`);
     }
     await state.dropPair(EVENT, uri);
-    holders.delete(id);
+    release(id, uri);
   }
 
   async function apply(action, context) {

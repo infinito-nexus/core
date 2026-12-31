@@ -5,6 +5,7 @@ const MAX_ITEMS = 20;
 const PUBLIC = 1;
 const PUBLISHED = 1;
 const VISIBILITY = { 1: "public", 2: "unlisted", 3: "private", 4: "internal" };
+const WITHHELD = [401, 403];
 
 const time = (video) => video.publishedAt || "";
 const byTime = (left, right) => (time(left) < time(right) ? -1 : Number(time(left) > time(right)));
@@ -63,8 +64,24 @@ function peertube({ base_url, account }, { request }) {
       return newest ? time(newest) : "";
     },
 
-    refresh: async (item) => item,
+    /** @returns {Promise<object>} the item as it is now; one that is no longer shown to everybody has no visibility a route takes */
+    async refresh(item) {
+      try {
+        const video = await get(`videos/${item.uri.split("/").at(-1)}`);
+        return parseVideo(video, video);
+      } catch (error) {
+        if (!WITHHELD.includes(error.status)) {
+          throw error;
+        }
+        return { ...item, visibility: "" };
+      }
+    },
 
+    /**
+     * @param {string} cursor the moment of the last video that was passed on
+     * @returns {Promise<object[]>} the oldest videos after it, and with the last of them all of the same moment, which the
+     *   next cursor would leave behind
+     */
     async fetch(cursor) {
       const fresh = [];
       let more = true;
@@ -74,7 +91,9 @@ function peertube({ base_url, account }, { request }) {
         fresh.push(...newer);
         more = newer.length === PAGE_SIZE;
       }
-      const waiting = fresh.filter(publishedPublic).sort(byTime).slice(0, MAX_ITEMS);
+      const open = fresh.filter(publishedPublic).sort(byTime);
+      const last = open[MAX_ITEMS - 1];
+      const waiting = last ? open.filter((video) => time(video) <= time(last)) : open;
       const items = [];
       for (const video of waiting) {
         items.push(parseVideo(video, await get(`videos/${video.uuid}`)));

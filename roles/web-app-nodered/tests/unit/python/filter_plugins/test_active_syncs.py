@@ -49,9 +49,14 @@ class TestActiveSyncs(unittest.TestCase):
 
     def test_another_application_the_rules_call_is_named_and_no_setting(self) -> None:
         self.sync["peers"] = ["web-app-c"]
-        [found] = active_syncs(self.applications, [A, B])
+        [found] = active_syncs(self.applications, [A, B, "web-app-c"])
         self.assertEqual(found["peers"], ["web-app-c"])
         self.assertEqual(found["settings"], {"interval_seconds": 60})
+
+    def test_another_application_on_another_host_is_not_named(self) -> None:
+        self.sync["peers"] = ["web-app-c"]
+        [found] = active_syncs(self.applications, [A, B])
+        self.assertEqual(found["peers"], [])
 
     def test_it_is_not_active_without_one_of_them(self) -> None:
         self.assertEqual(active_syncs(self.applications, [A]), [])

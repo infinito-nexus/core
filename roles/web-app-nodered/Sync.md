@@ -189,6 +189,8 @@ nodered_sync_memory:
 The database takes all of it in one statement, before the flow of the sync is installed. A row it refuses stops the deploy, and nothing is kept.
 The memory is taken over once. Later deploys may pass it again, and it changes nothing.
 
+The other way round, a run may still be under way when its flow is gone. Before the owner starts a program that does the work of a sync, it includes `sync/rest.yml` with `nodered_sync_id` and with `nodered_sync_seconds`, the time one run can take. The deploy then goes on once the last run has ended.
+
 ## When a sync is active
 
 A sync runs only while all of this holds:
@@ -202,6 +204,7 @@ The next deploy of `web-app-nodered` removes the flow of a sync that is no longe
 ## Rules every sync keeps
 
 - **One right each:** The sync signs in to both applications with accounts of its own that may do only what the sync does.
+- **No account of a person:** A program that sets up such an account takes one that exists already only when it can tell that the account is its own, for example because the token or the password of the sync opens it. Every other one stops the deploy before anything is written. Replace the token and the password of a sync in two deploys, not in one, or remove its account first.
 - **No loop:** The sync recognises its own changes and does not send them back.
 - **No duplicate after a crash:** A created record carries a mark or a predictable name, and `read` joins it again, because a run can end between the creation and the stored pair.
 - **Nothing is deleted in silence:** When a record vanishes on one side, the rules say what happens on the other, and a test covers it.

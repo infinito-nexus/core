@@ -70,6 +70,16 @@ test("what a deploy wrote before it broke off is no change of a person", () => {
   assert.deepEqual([textOf(known.flows, "a"), known.differing], ["third", []]);
 });
 
+test("a node whose tab does not exist counts as a flow of its own", () => {
+  const theirs = [...tab("a", "ours"), { id: "b1", type: "function", name: "Astray", z: "b" }];
+  assert.equal(equal(tab("a", "ours"), theirs), false);
+  const given = { reviewed: tab("a", "ours"), base: tab("a", "ours"), current: theirs };
+  const closed = merge({ ...given, open: false });
+  assert.deepEqual([closed.flows, closed.lost], [tab("a", "ours"), ["Astray"]]);
+  const open = merge({ ...given, open: true });
+  assert.deepEqual([open.flows, open.differing], [theirs, ["Astray"]]);
+});
+
 test("neither the order nor a credential makes a flow another one", () => {
   const [owner, node] = tab("a", "ours");
   assert.equal(equal([owner, node], [{ ...node, credentials: { config: "x" } }, { type: "tab", label: "Tab a", id: "a" }]), true);

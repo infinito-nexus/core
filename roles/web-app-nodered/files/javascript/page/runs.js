@@ -51,16 +51,23 @@ function lock(editor) {
   return ["The flows are open for changes. ", link];
 }
 
+function standing(syncs, held) {
+  if (held) {
+    return "Every sync stands still: the flows or their passwords are not those of the last deploy. The next deploy brings them back.";
+  }
+  return syncs.length ? "" : "No sync is active.";
+}
+
 async function show() {
   const answer = await fetch("/runs.json");
   if (!answer.ok) {
     element("#state").textContent = "The entries of the runs cannot be read right now.";
     return;
   }
-  const { editor, syncs } = await answer.json();
+  const { editor, held, syncs } = await answer.json();
   element("#lock").replaceChildren(...lock(editor));
   element("#syncs").replaceChildren(...syncs.map(section));
-  element("#state").textContent = syncs.length ? "" : "No sync is active.";
+  element("#state").textContent = standing(syncs, held);
 }
 
 show();

@@ -24,6 +24,7 @@ from frappe.permissions import (
     get_rights,
     update_permission_property,
 )
+from frappe.utils.password import check_password
 from infinito_rbac.roles import ensure_roles
 
 
@@ -110,6 +111,30 @@ def ensure_only(email, only):
     return changed
 
 
+def refuse_person(account, token):
+    """Args:
+        account: the address and the password of the account.
+        token: its API key and API secret in equal halves.
+
+    Raises:
+        SystemExit: somebody else holds the account.
+    """
+    email = account["email"]
+    if not frappe.db.exists("User", email):
+        return
+    user = frappe.get_doc("User", email)
+    secret = user.get_password("api_secret", raise_exception=False)
+    if secret and f"{user.get('api_key')}{secret}" == token:
+        return
+    try:
+        check_password(email, account["password"])
+    except frappe.AuthenticationError:
+        raise SystemExit(
+            f"the account {email} belongs to a person: "
+            "neither the token nor the password of the sync opens it"
+        ) from None
+
+
 def ensure_account(account, token, role):
     """Args:
         account: the names, the address and the password of the account.
@@ -160,6 +185,7 @@ role = order["role"]
 frappe.init(site=os.environ["SITE_NAME"], sites_path="/home/frappe/frappe-bench/sites")
 frappe.connect()
 try:
+    refuse_person(order["account"], order["token"])
     changed = [
         ensure_fields(order["fields"]),
         bool(ensure_roles([role["name"]])),

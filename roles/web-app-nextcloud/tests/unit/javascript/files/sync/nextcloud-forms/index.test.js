@@ -53,6 +53,28 @@ test("answers given while the notice was gone stay in Nextcloud", async () => {
   assert.deepEqual(titles(engine), ["After"]);
 });
 
+for (const [words, hidden, passed] of [
+  ["was not shared stay in Nextcloud", { shared: false }, ["Before", "After"]],
+  ["had another title wait while it still says where they go", { title: "Ask us!", description: NOTICE }, ["Before", "Meanwhile", "After"]],
+  ["had another title stay in Nextcloud when it does not say where they go", { title: "Ask us!", description: "" }, ["Before", "After"]],
+]) {
+  test(`answers given while the form ${words}`, async () => {
+    const { engine, form } = await open("zammad");
+    const { title, description, shared } = form;
+    const answer = (topic) => engine.later(() => engine.cloud.submit(form, { ...QUESTION, topic }));
+    answer("Before");
+    await engine.settle();
+    Object.assign(form, hidden);
+    assert.deepEqual(await problems(engine), ['The form "Ask us" of anna is not shared with the account of the sync']);
+    answer("Meanwhile");
+    engine.later(() => Object.assign(form, { title, description, shared }));
+    await engine.settle();
+    answer("After");
+    await engine.settle();
+    assert.deepEqual(titles(engine), passed);
+  });
+}
+
 test("a form of the same title that belongs to somebody else is not read", async () => {
   const engine = world("zammad");
   engine.cloud.form({ ownerId: "mallory", description: NOTICE });

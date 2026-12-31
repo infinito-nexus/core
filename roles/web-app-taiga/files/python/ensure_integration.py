@@ -58,6 +58,22 @@ unnamed = [slug for slug in missing if "name" not in wanted[slug]]
 if unnamed:
     raise SystemExit(f"Taiga has no project {', '.join(unnamed)}")
 
+applications = objects("external_apps.Application").filter(
+    id=order["application"]["id"]
+)
+for holder in objects("users.User").filter(username=order["account"]["username"]):
+    signs_in = holder.password or objects("users.AuthData").filter(user=holder).exists()
+    tokens = objects("external_apps.ApplicationToken").filter(user=holder)
+    made_here = (
+        holder.email == order["account"]["email"]
+        or tokens.filter(application__in=applications).exists()
+    )
+    if signs_in or not made_here:
+        raise SystemExit(
+            f"the account {holder.username} belongs to a person: somebody can sign in "
+            "to it, or it has neither the token nor the address of the sync"
+        )
+
 for slug in missing:
     project = apps.get_model("projects.Project")(
         slug=slug,

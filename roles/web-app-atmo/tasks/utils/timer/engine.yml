@@ -16,8 +16,6 @@
     nodered_sync_install: {}
   when: "'atmo-timer' not in nodered_sync_ids"
 
-- name: "🔗 Hand every active sync of atmo over"
-  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/{{ atmo_sync_id | replace('-', '/', 1) }}.yml"
-  loop: "{{ nodered_sync_ids }}"
-  loop_control:
-    loop_var: atmo_sync_id
+- name: "🔗 Hand the timer over while its switch is on"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/atmo/timer.yml"
+  when: "'atmo-timer' in nodered_sync_ids"

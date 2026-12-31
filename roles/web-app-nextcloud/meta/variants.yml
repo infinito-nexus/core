@@ -692,7 +692,7 @@
           interval_seconds: 30
           dry_run: false
           forms:
-            - owner: administrator
+            - owner: "{{ lookup('users', 'platform_administrator').username }}"
               title: Ask our service desk
               notice: Your answer becomes a ticket at our service desk.
               limit_per_day: 50
@@ -707,7 +707,7 @@
           interval_seconds: 30
           dry_run: false
           forms:
-            - owner: administrator
+            - owner: "{{ lookup('users', 'platform_administrator').username }}"
               title: Stay in touch
               notice: Your answer becomes a contact in our address book.
               limit_per_day: 50

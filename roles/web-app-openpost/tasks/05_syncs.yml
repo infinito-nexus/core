@@ -13,7 +13,7 @@
   loop_control:
     loop_var: openpost_sync_id
 
-- name: "⏹️ Take the crossposter from the engine once no route is left"
+- name: "⏹️ Take the crossposter from the engine once no route runs any more"
   ansible.builtin.include_role:
     name: web-app-nodered
     tasks_from: utils/deploy.yml

@@ -3,7 +3,14 @@
 const { createHash } = require("node:crypto");
 
 const NEXT = {
-  pending: { drafted: "drafted", submitted: "submitted", transient: "pending", permanent: "dead_lettered", exhausted: "dead_lettered" },
+  pending: {
+    drafted: "drafted",
+    submitted: "submitted",
+    left_out: "discarded",
+    transient: "pending",
+    permanent: "dead_lettered",
+    exhausted: "dead_lettered",
+  },
   drafted: { delivered: "published", delivery_failed: "failed", deleted: "discarded" },
   submitted: { delivered: "published", delivery_failed: "failed", deleted: "discarded", resend: "pending", exhausted: "dead_lettered" },
 };
@@ -36,4 +43,13 @@ function idempotencyKey(uri, target, resends) {
   return `crossposter-${digest}${resends ? `-r${resends}` : ""}`;
 }
 
-module.exports = { idempotencyKey, transition };
+/**
+ * @param {{title: string, text: string, profile: string, media: object[]}} plan of a post for one network
+ * @returns {string} a mark that tells whether a publication holds the post as it is now
+ */
+const contentMark = ({ title, text, profile, media }) =>
+  createHash("sha256")
+    .update(JSON.stringify([title, text, profile, media.map(({ url, description }) => [url, description])]))
+    .digest("hex");
+
+module.exports = { contentMark, idempotencyKey, transition };

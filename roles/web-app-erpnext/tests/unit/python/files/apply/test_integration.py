@@ -33,6 +33,15 @@ ORDER = {
 class Site(FakeFrappe):
     """A fake site with the rights and the custom fields of Frappe."""
 
+    class AuthenticationError(Exception):
+        pass
+
+    def check_password(self, user, pwd):
+        held = self.records["User"][user].get("new_password")
+        if held is None or held != pwd:
+            raise self.AuthenticationError
+        return user
+
     def _rule(self, doctype, role):
         rules = self.records.get("Custom DocPerm", {}).values()
         return next(
@@ -82,8 +91,10 @@ class Site(FakeFrappe):
         custom_field = ModuleType(path)
         custom_field.create_custom_fields = self.create_custom_fields
         parents = [path.rsplit(".", depth)[0] for depth in range(1, 4)]
+        modules = super().modules()
+        modules["frappe.utils.password"].check_password = self.check_password
         return {
-            **super().modules(),
+            **modules,
             **{name: ModuleType(name) for name in parents},
             path: custom_field,
             "frappe.permissions": permissions,
@@ -152,6 +163,37 @@ class TestIntegration(unittest.TestCase):
 
         user = self._user()
         self.assertEqual((user["api_key"], user["api_secret"]), ("abcabc", "defdef"))
+
+    def test_the_account_of_a_person_is_never_taken_over(self) -> None:
+        theirs = {"first_name": "Dora", "roles": [SimpleNamespace(role="Accounts")]}
+        for secrets in (
+            {"new_password": "their own"},
+            {},
+            {"api_key": "keykey", "api_secret": "theirs"},
+        ):
+            with self.subTest(secrets=sorted(secrets)):
+                self.site = Site()
+                self.site.seed("User", EMAIL, **theirs, **secrets)
+
+                with self.assertRaisesRegex(
+                    SystemExit, f"the account {EMAIL} belongs to a person"
+                ):
+                    self._run()
+
+                self.assertEqual(self._user(), {**theirs, **secrets, "name": EMAIL})
+                self.assertEqual(set(self.site.records), {"User"})
+                self.assertFalse(self.site.db.committed)
+
+    def test_the_account_of_the_sync_is_known_by_its_token_or_by_its_password(
+        self,
+    ) -> None:
+        self._run()
+        account = {**ORDER["account"], "password": "another password"}
+
+        self.assertFalse(self._run(account=account))
+        self.assertTrue(self._run(token="abcabcdefdef"))
+
+        self.assertEqual(self._user()["new_password"], "account-password")
 
     def _reached(self) -> list[tuple]:
         return [

@@ -11,7 +11,7 @@ const register = require("../../../../../files/javascript/nodes/sync");
 
 const ENTRY = { finishedAt: new Date(0), errors: 0, changes: 1, unmailed: [], recipients: ["author"] };
 
-function world(context, engine = {}) {
+function world(context, engine = {}, changes = {}) {
   const syncs = mkdtempSync(join(tmpdir(), "nodered-"));
   context.after(() => rmSync(syncs, { recursive: true, force: true }));
   mkdirSync(join(syncs, "a-b"));
@@ -28,6 +28,8 @@ function world(context, engine = {}) {
         syncs,
         mail: { from: "f", to: "t" },
         editor: null,
+        held: false,
+        ...changes,
       },
     },
     nodes: {
@@ -79,7 +81,7 @@ test("a sync without its rules says so and never runs", (context) => {
 });
 
 test("a run sends its entry, and a mail only for items that failed for good", async (context) => {
-  const failed = { key: "x", tries: 3, error: "refused" };
+  const failed = { key: "x", revision: "1", tries: 3, error: "refused" };
   const entries = [ENTRY, { ...ENTRY, errors: 1, unmailed: [failed] }];
   const { node } = world(context, { run: async () => entries.shift() });
   const run = node("sync run", { sync: "a-b" }, {});
@@ -87,7 +89,7 @@ test("a run sends its entry, and a mail only for items that failed for good", as
   const [entry, nothing] = (await run.receive({})).sent;
   assert.deepEqual([Object.keys(entry.payload), nothing], [["finishedAt", "errors", "changes"], null]);
   const [, mail] = (await run.receive({})).sent;
-  assert.deepEqual([mail.to, mail.infinito], ["t, author", { sync: "a-b", keys: ["x"] }]);
+  assert.deepEqual([mail.to, mail.infinito], ["t, author", { sync: "a-b", items: [{ key: "x", revision: "1" }] }]);
 });
 
 test("a run that another one holds back sends nothing", async (context) => {
@@ -135,31 +137,53 @@ test("a sender that waits gets the answer of the rules, or hears that there is n
   assert.doesNotMatch(notice.faults[0], /secret text/);
 });
 
+const X = { key: "x", revision: "1" };
+const Y = { key: "y", revision: "1" };
+
 test("an item counts as mailed once the mail is out", async (context) => {
   const { node, seen } = world(context);
-  await node("sync mailed", {}).receive({ infinito: { sync: "a-b", keys: ["x"] } });
-  assert.deepEqual(seen.mailed, [["a-b", ["x"]]]);
+  await node("sync mailed", {}).receive({ infinito: { sync: "a-b", items: [X] } });
+  assert.deepEqual(seen.mailed, [["a-b", [X]]]);
 });
 
-test("a mail on its way is not sent again, and one that did not leave is", async (context) => {
-  const unmailed = [{ key: "x", tries: 3, error: "refused" }];
-  const { node, seen } = world(context, { run: async () => ({ ...ENTRY, unmailed }) });
+/** @returns {object} the node a mail comes back to, `mail`, which starts a run and gives its mail, and what was seen */
+function mailing(context, unmailed) {
+  const failed = (item) => ({ ...item, tries: 3, error: "refused" });
+  const { node, seen } = world(context, { run: async () => ({ ...ENTRY, unmailed: unmailed().map(failed) }) });
   const run = node("sync run", { sync: "a-b" }, {});
-  const mailed = node("sync mailed", {});
-  const mail = async () => (await run.receive({})).sent[1];
+  return { mail: async () => (await run.receive({})).sent[1], mailed: node("sync mailed", {}), seen };
+}
+
+test("a mail on its way is not sent again, and one that did not leave is", async (context) => {
+  const unmailed = [X];
+  const { mail, mailed, seen } = mailing(context, () => unmailed);
 
   const first = await mail();
-  assert.deepEqual(first.infinito.keys, ["x"]);
+  assert.deepEqual(first.infinito.items, [X]);
   assert.equal(await mail(), null);
-  unmailed.push({ key: "y", tries: 3, error: "refused" });
-  assert.deepEqual((await mail()).infinito.keys, ["y"]);
+  unmailed.push(Y);
+  assert.deepEqual((await mail()).infinito.items, [Y]);
 
   const { error } = await mailed.receive({ ...first, error: { message: "the server is busy" } });
   assert.match(error, /^a-b: the mail did not leave: the server is busy/);
-  assert.deepEqual([seen.mailed, (await mail()).infinito.keys], [[], ["x"]]);
+  assert.deepEqual([seen.mailed, (await mail()).infinito.items], [[], [X]]);
 
   mailed.emit("close");
-  assert.deepEqual((await mail()).infinito.keys, ["x", "y"]);
+  assert.deepEqual((await mail()).infinito.items, [X, Y]);
+});
+
+test("a newer failure of an item gets a mail of its own while the former one is on its way", async (context) => {
+  const newer = { key: "x", revision: "2" };
+  const failures = [X, newer, newer, newer];
+  const { mail, mailed, seen } = mailing(context, () => [failures.shift()]);
+
+  const first = await mail();
+  const second = await mail();
+  assert.deepEqual([first, second].map((sent) => sent?.infinito.items), [[X], [newer]]);
+  await mailed.receive(first);
+  assert.deepEqual([seen.mailed, await mail()], [[["a-b", [X]]], null]);
+  await mailed.receive({ ...second, error: { message: "the server is busy" } });
+  assert.deepEqual((await mail()).infinito.items, [newer]);
 });
 
 test("a late sync and a lost database make the app unhealthy", async (context) => {
@@ -174,5 +198,13 @@ test("a late sync and a lost database make the app unhealthy", async (context) =
 
 test("the entries of the runs name the person who asks", async (context) => {
   const { get } = world(context, { overview: async () => [{ id: "a-b" }] });
-  assert.deepEqual(await get("/runs.json"), { code: 200, body: { editor: null, person: "anna", syncs: [{ id: "a-b" }] } });
+  assert.deepEqual(await get("/runs.json"), { code: 200, body: { editor: null, held: false, person: "anna", syncs: [{ id: "a-b" }] } });
+});
+
+test("the page hears that the lock holds the flows back, until a deploy starts them", async (context) => {
+  const active = [];
+  const { get } = world(context, { overview: async () => [...active] }, { held: true });
+  assert.equal((await get("/runs.json")).body.held, true);
+  active.push({ id: "a-b" });
+  assert.equal((await get("/runs.json")).body.held, false);
 });

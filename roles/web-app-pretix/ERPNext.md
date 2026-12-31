@@ -69,6 +69,7 @@ These three need a person:
 - **A booked invoice that was corrected in ERPNext.** The corrected one keeps the number, and later changes go to it.
 
 The same order never gets a second draft: before every write the sync looks for the number in ERPNext, also after a broken run or when its own memory is lost.
+When its memory is lost, it compares what its documents hold with the order. If they differ, it writes one note on the invoice and leaves the rest to you, because a document does not tell the tax of each item. An item with the same price and another name counts as the same one then, as long as the tax agrees.
 
 ## When an order cannot go over
 

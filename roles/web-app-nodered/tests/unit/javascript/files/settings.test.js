@@ -49,9 +49,9 @@ class Pool {
   }
 }
 
-function settings(context, changes, tidied = []) {
+function started(context, changes, start) {
   const before = { ...process.env };
-  const stands = { pg: { Pool }, "./lock/start": { tidy: (data, { open }) => tidied.push([data, open]) && null } };
+  const stands = { pg: { Pool }, "./lock/start": start };
   Module._load = (name, ...rest) => stands[name] ?? load(name, ...rest);
   context.after(() => {
     Module._load = load;
@@ -61,6 +61,10 @@ function settings(context, changes, tidied = []) {
   Object.assign(process.env, variables(changes));
   delete require.cache[FILE];
   return require(FILE);
+}
+
+function settings(context, changes, tidied = []) {
+  return started(context, changes, { reviewed: () => true, tidy: (data, { open }) => tidied.push([data, open]) && null });
 }
 
 test("the closed lock turns the editor off, and the page of the runs offers none", (context) => {
@@ -75,6 +79,19 @@ test("the data folder is tidied before Node-RED reads it, as the lock asks", (co
   const { userDir } = settings(context, { NODERED_LOCK_OPEN: "false" }, tidied);
   settings(context, { NODERED_LOCK_OPEN: "true" }, tidied);
   assert.deepEqual(tidied, [[userDir, false], [userDir, true]]);
+});
+
+test("with the lock closed only the flows of the last deploy start, with it open every flow does", (context) => {
+  const starts = (open, reviewed) => {
+    const asked = [];
+    const start = { reviewed: (data) => asked.push(data) && reviewed, tidy: () => null };
+    const { infinito, safeMode, userDir } = started(context, { NODERED_LOCK_OPEN: String(open) }, start);
+    assert.ok(asked.every((data) => data === userDir));
+    assert.equal(infinito.held, safeMode);
+    return !safeMode;
+  };
+  assert.deepEqual([starts(false, true), starts(false, false)], [true, false]);
+  assert.deepEqual([starts(true, true), starts(true, false)], [true, true]);
 });
 
 test("however many syncs start at once, the lock of one never waits for the work of another", async (context) => {

@@ -46,6 +46,16 @@ test("the lock is given back when the work fails", async () => {
   assert.deepEqual(good.released, [undefined]);
 });
 
+test("a mail marks the failures it named by key and revision", async () => {
+  const asked = [];
+  const store = new Store({ pool: pool({ query: async (text, values) => asked.push({ values }) && { rows: [] } }), directory });
+  await store.markMailed("a-b", [
+    { key: "x", revision: "1", error: "refused" },
+    { key: "y", revision: "2", error: "refused" },
+  ]);
+  assert.deepEqual(asked.at(-1).values, ["a-b", ["x", "y"], ["1", "2"]]);
+});
+
 const memory = {
   pairs: [{ kind: "event", left: "at://a", right: 7, known: { cid: "c1" } }],
   values: [{ name: "rev did:a", value: "r1" }],

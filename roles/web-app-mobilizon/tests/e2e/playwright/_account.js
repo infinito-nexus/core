@@ -17,6 +17,7 @@ const LOGIN_PASSWORD = "#password";
 const LOGIN_SUBMIT = `${MAIN} form button[type=submit]`;
 const USER_MENU = "#user-menu-button";
 const ACCESS_TOKEN = "auth-access-token";
+const CLEAN_UP_WAIT = 60_000;
 
 let adminSession = null;
 
@@ -109,6 +110,27 @@ async function ensureGroup(page, name, title) {
   return made.createGroup.id;
 }
 
+/**
+ * Args:
+ *   page: signed-in page of the account that planned the events.
+ *   events: ids of the events to delete; a failure is only logged, so it hides no failure of the test.
+ */
+async function removeEvents(page, events) {
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("it took too long")), resolveTimeout(CLEAN_UP_WAIT));
+  });
+  const removed = events.map((event) => graphql(page, "mutation($event: ID!) { deleteEvent(eventId: $event) { id } }", { event }));
+  try {
+    const refused = (await Promise.race([Promise.allSettled(removed), deadline])).filter(({ status }) => status === "rejected");
+    refused.forEach(({ reason }) => console.warn(`deleting an event failed: ${reason.message}`));
+  } catch (error) {
+    console.warn(`deleting the events failed: ${error.message}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 module.exports = {
   LOGIN_EMAIL,
   LOGIN_PASSWORD,
@@ -120,6 +142,7 @@ module.exports = {
   base,
   ensureGroup,
   graphql,
+  removeEvents,
   signIn,
   signOut,
   ssoEnabled,

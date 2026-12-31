@@ -65,7 +65,7 @@ Nothing is created or changed for these entries until then.
 ## Two people change the same customer
 
 - Different fields: both changes are kept.
-- The same field: the entry that was saved last wins. An application notes the time for the whole entry, not for each field.
+- The same field: the entry that was saved last wins. An application notes the time for the whole entry, not for each field. ERPNext keeps the address of a customer in an entry of its own, so the name and the address each have their own time there. Choosing another main address counts as a change of the address.
 - When two entries are joined for the first time, a filled field fills an empty one. If both are filled, the entry saved last wins.
 
 ## A value the other side does not take

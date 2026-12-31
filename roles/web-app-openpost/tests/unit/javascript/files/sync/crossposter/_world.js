@@ -22,7 +22,9 @@ class RefusedError extends PublicError {
 }
 
 const answered = (code, { headers = {}, answer = "" } = {}) =>
-  Object.assign(new PublicError(`answered ${code}`), { status: code, transient: code >= 500 || code === 429, headers, answer });
+  Object.assign(new PublicError(`answered ${code}`), { status: code, transient: code >= 500 || code === 429, refused: code < 500, headers, answer });
+
+const unreachable = () => Object.assign(new PublicError("gave no answer (ECONNREFUSED)"), { status: null, transient: true, refused: true, headers: {} });
 
 function install() {
   const folder = mkdtempSync(join(tmpdir(), "crossposter-rules-"));
@@ -92,15 +94,19 @@ class Database {
   }
 }
 
+const publicMedia = (media) => media.map((medium) => ({ ...medium, public_url_checked_at: "now", public_url_ready: true }));
+const drafts = (renditions) => renditions.map((rendition) => ({ ...rendition, status: "draft" }));
+
 class Desk {
   accounts = [...ACCOUNTS];
   sets = [];
   publications = new Map();
   keys = [];
+  answers = new Map();
   media = [];
   validated = 0;
 
-  async answer(method, path, json, headers) {
+  async answer(method, path, json, headers, query) {
     const [, id, verb] = /^\/publications\/([^/]+)(?:\/(.+))?$/.exec(path) ?? [];
     if (id && !this.publications.has(id)) {
       throw answered(404);
@@ -110,7 +116,7 @@ class Desk {
       return path === "/accounts" ? this.accounts : this.sets;
     }
     if (path === "/publications") {
-      return this.create(json, headers["Idempotency-Key"]);
+      return method === "GET" ? this.page(query) : this.create(json, headers["Idempotency-Key"]);
     }
     if (path === "/media/upload-session") {
       this.media.push(json);
@@ -120,23 +126,46 @@ class Desk {
     if (path.endsWith("/complete")) {
       return { id: `media-${this.media.length}` };
     }
+    if (json?.expected_revision && !["draft", "scheduled"].includes(publication.status)) {
+      throw answered(400);
+    }
+    if (json?.expected_revision && publication.revision !== json.expected_revision) {
+      throw answered(409);
+    }
     if (verb === "validate") {
       this.validated += 1;
     } else if (verb === "publish-now") {
       publication.status = "scheduled";
+    } else if (method === "PUT") {
+      const { expected_revision: revision, segments, renditions, ...fields } = json;
+      const media = publicMedia(segments.flatMap((segment) => segment.media));
+      Object.assign(publication, fields, { revision: revision + 1, media, renditions: drafts(renditions) });
     }
     return publication;
   }
 
+  page(query) {
+    const [offset, limit] = ["offset", "limit"].map((name) => Number(query.get(name)));
+    return [...this.publications.values()].reverse().slice(offset, offset + limit);
+  }
+
+  /**
+   * @param {object} json
+   * @param {string} key a known one gives the first answer again, however the publication looks by now, and takes no other input
+   */
   create(json, key) {
-    const known = this.keys.indexOf(key);
-    if (known >= 0) {
-      return this.publications.get(`pub-${known + 1}`);
+    const input = JSON.stringify(json);
+    const known = this.answers.get(key);
+    if (known) {
+      if (known.input !== input) {
+        throw answered(409, { answer: "idempotency key was already used with a different request" });
+      }
+      return known.publication;
     }
     this.keys.push(key);
-    const media = json.media.map((medium) => ({ ...medium, public_url_checked_at: "now", public_url_ready: true }));
-    const publication = { ...json, id: `pub-${this.keys.length}`, revision: 1, status: "draft", renditions: [{ status: "draft" }], media };
+    const publication = { ...json, id: `pub-${this.keys.length}`, revision: 1, status: "draft", renditions: drafts(json.renditions), media: publicMedia(json.media) };
     this.publications.set(publication.id, publication);
+    this.answers.set(key, { input, publication: structuredClone(publication) });
     return publication;
   }
 
@@ -188,16 +217,20 @@ class World {
   }
 
   async request(url, { method = "GET", headers, json }) {
-    const { origin, pathname, href } = new URL(url);
+    const { origin, pathname, href, searchParams } = new URL(url);
     this.calls.push({ method, url: href, headers, json });
     const error = this.failing({ method, origin, path: pathname, json });
     if (error) {
       throw error;
     }
     if (origin !== OPENPOST) {
-      return this.source.request(url, { headers });
+      const { json: found } = await this.source.request(url, { headers });
+      if (!found) {
+        throw answered(404);
+      }
+      return { json: structuredClone(found) };
     }
-    return { json: structuredClone(await this.desk.answer(method, pathname.replace("/api/v1", ""), json, headers)) };
+    return { json: structuredClone(await this.desk.answer(method, pathname.replace("/api/v1", ""), json, headers, searchParams)) };
   }
 
   started() {
@@ -268,4 +301,4 @@ class World {
   }
 }
 
-module.exports = { ACCOUNTS, OPENPOST, PublicError, RefusedError, World, answered, installed };
+module.exports = { ACCOUNTS, OPENPOST, PublicError, RefusedError, World, answered, installed, unreachable };

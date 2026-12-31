@@ -28,6 +28,7 @@ class Links {
     this.kind = kind;
     this.found = [];
     this.halves = [];
+    this.held = perSide(() => new Set());
     this.items = perSide((side) => new Map(items[side].map((item) => [item.id, item])));
     this.paired = perSide((side) => new Set(pairs.map((pair) => pair[side])));
     for (const pair of pairs.filter(({ known }) => same(known.project, places) && !known.gone)) {
@@ -52,8 +53,16 @@ class Links {
     this.#add(ids, known, true);
   }
 
+  /**
+   * @param {"left"|"right"} side
+   * @param {object[]} items that `alone` leaves out from now on
+   */
+  hold(side, items) {
+    items.forEach(({ id }) => this.held[side].add(id));
+  }
+
   alone(side) {
-    return [...this.items[side].values()].filter((item) => !this.paired[side].has(item.id));
+    return [...this.items[side].values()].filter(({ id }) => !this.paired[side].has(id) && !this.held[side].has(id));
   }
 }
 

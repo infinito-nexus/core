@@ -1,8 +1,10 @@
 "use strict";
 
+const { NAME_LENGTH } = require("./order");
+
 const DOCTYPE = "Sales Invoice";
-const NAME_LENGTH = 140;
 const BOOKED = 1;
+const CANCELLED = 2;
 const INVALID = 417;
 
 /**
@@ -18,17 +20,25 @@ function erpnext({ PublicError, request }, { url, token, company, customer, unit
   const ask = async (path, options = {}) => (await request(`${url}/api/${path}`, { headers, ...options })).json;
   const refuse = (text) => Object.assign(new PublicError(text), { transient: false });
 
+  async function list(...filters) {
+    const query = new URLSearchParams({
+      fields: JSON.stringify(["name", "docstatus", "pretix_order"]),
+      filters: JSON.stringify(filters),
+      limit_page_length: "0",
+    });
+    return (await ask(`resource/${encodeURIComponent(DOCTYPE)}?${query}`)).data;
+  }
+
   /** @returns {Promise<{name: string, booked: boolean}|undefined>} the document with this number nobody cancelled */
   async function find(number) {
-    const query = new URLSearchParams({
-      fields: JSON.stringify(["name", "docstatus"]),
-      filters: JSON.stringify([
-        ["pretix_order", "=", number],
-        ["docstatus", "<", 2],
-      ]),
-    });
-    const [row] = (await ask(`resource/${encodeURIComponent(DOCTYPE)}?${query}`)).data;
+    const [row] = await list(["pretix_order", "=", number], ["docstatus", "<", CANCELLED]);
     return row && { name: row.name, booked: row.docstatus === BOOKED };
+  }
+
+  /** @returns {Promise<Set<string>>} the numbers with this beginning whose document nobody cancelled */
+  async function numbers(beginning) {
+    const rows = await list(["pretix_order", "like", `${beginning}%`], ["docstatus", "<", CANCELLED]);
+    return new Set(rows.map((row) => row.pretix_order));
   }
 
   function taxRows(lines, abbreviation, sign) {
@@ -98,11 +108,38 @@ function erpnext({ PublicError, request }, { url, token, company, customer, unit
     }
   }
 
-  /** @returns {Promise<boolean>} whether a note of the document begins with this mark */
-  async function told(name, mark) {
+  /** @returns {Promise<{doc: object, notes: string[]}>} */
+  async function open(name) {
     const query = new URLSearchParams({ doctype: DOCTYPE, name });
-    const { docinfo } = await ask(`method/frappe.desk.form.load.getdoc?${query}`);
-    return docinfo.comments.some(({ content }) => content.includes(`${mark}: `));
+    const { docs, docinfo } = await ask(`method/frappe.desk.form.load.getdoc?${query}`);
+    return { doc: docs[0], notes: docinfo.comments.map(({ content }) => content) };
+  }
+
+  /** @returns {Promise<boolean>} whether a note of the document begins with this mark */
+  const told = async (name, mark) => (await open(name)).notes.some((content) => content.includes(`${mark}: `));
+
+  /**
+   * @param {string} number of an order
+   * @param {string} name of its invoice
+   * @returns {Promise<{step: number, items: {name: string, net: number, quantity: number}[], tax: number, texts: string[]}>} the last
+   *   change the documents tell of, what they hold together, in cents, and what stands in them for a person
+   */
+  async function held(number, name) {
+    const prefix = `${number}/`;
+    const credits = (await list(["pretix_order", "like", `${prefix}%`])).filter((row) => row.pretix_order.startsWith(prefix));
+    const valid = credits.filter(({ docstatus }) => docstatus !== CANCELLED);
+    const documents = [];
+    for (const each of [name, ...valid.map((credit) => credit.name)]) {
+      documents.push(await open(each));
+    }
+    const notes = documents[0].notes;
+    const steps = notes.flatMap((content) => content.split(prefix).slice(1)).concat(credits.map((row) => row.pretix_order.slice(prefix.length)));
+    return {
+      step: Math.max(1, ...steps.map((step) => Number.parseInt(step, 10)).filter(Number.isInteger)),
+      items: documents.flatMap(({ doc }) => doc.items.map(({ item_name: item, rate, qty }) => ({ name: item, net: Math.round(rate * 100), quantity: qty }))),
+      tax: documents.flatMap(({ doc }) => doc.taxes).reduce((sum, { tax_amount: amount }) => sum + Math.round(amount * 100), 0),
+      texts: [...notes, ...documents.map(({ doc }) => doc.remarks ?? "")],
+    };
   }
 
   const tell = (name, content) =>
@@ -111,7 +148,7 @@ function erpnext({ PublicError, request }, { url, token, company, customer, unit
       json: { reference_doctype: DOCTYPE, reference_name: name, content, comment_email: "", comment_by: "" },
     });
 
-  return { find, tell, told, write };
+  return { find, held, numbers, tell, told, write };
 }
 
 module.exports = { erpnext };

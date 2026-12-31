@@ -23,6 +23,15 @@ const NEEDED = [
 
 const at = (settings, path) => path.split(".").reduce((value, part) => value?.[part], settings);
 const lefts = (pairs) => new Set(pairs.map(({ left }) => left));
+const ids = (accounts) => accounts.map(({ id }) => id);
+
+/**
+ * @param {{known: string[]}|{from: number}} memory the accounts of the first look; a memory of the former version holds
+ *   only the moment of that look
+ * @param {object[]} accounts that are there now
+ * @returns {string[]} the accounts among them that were there at the first look
+ */
+const knownOf = ({ known, from }, accounts) => (known ? known : ids(accounts.filter(({ created }) => created <= from)));
 
 module.exports = (helpers) => {
   const { PublicError } = helpers;
@@ -49,7 +58,7 @@ module.exports = (helpers) => {
     const accounts = await keycloak(helpers, settings.keycloak).accounts();
     const count = await state.get(COUNT);
     const used = count?.day === today ? count.lists : 0;
-    seen = { accounts, at: time.getTime(), today, used };
+    seen = { accounts, today, used };
     return {
       accounts,
       target,
@@ -73,7 +82,8 @@ module.exports = (helpers) => {
       return [{ key: "first look", revision: text, text, dry_run: true }];
     }
     const heeded = accounts.filter(({ name }) => !ignore.includes(name));
-    const fresh = heeded.filter(({ id, created }) => created > memory.from && !started.has(id));
+    const known = new Set(knownOf(memory, accounts));
+    const fresh = heeded.filter(({ id }) => !known.has(id) && !started.has(id));
     const left = heeded.filter((account) => account.locked && !fresh.includes(account) && !ended.has(account.id) && !memory.locked.includes(account.id));
     const wanted = [
       ...left.map((account) => ({ ...account, kind: END })),
@@ -116,8 +126,11 @@ module.exports = (helpers) => {
     for (const { left } of (await state.pairs(END)).filter((pair) => open.has(pair.left))) {
       await state.dropPair(END, left);
     }
-    const memory = (await state.get(MEMORY)) ?? { from: seen.at, locked: accounts.filter(({ locked }) => locked).map(({ id }) => id) };
-    await state.set(MEMORY, { ...memory, locked: memory.locked.filter((id) => !open.has(id)) });
+    const memory = await state.get(MEMORY);
+    const next = memory
+      ? { known: knownOf(memory, accounts), locked: memory.locked.filter((id) => !open.has(id)) }
+      : { known: ids(accounts), locked: ids(accounts.filter(({ locked }) => locked)) };
+    await state.set(MEMORY, next);
   }
 
   return { apply, check, plan, read, settle };

@@ -1,0 +1,9 @@
+---
+- name: "⏳ Let the last cycle of the engine end before the sidecar begins one"
+  ansible.builtin.include_role:
+    name: web-app-nodered
+    tasks_from: sync/rest.yml
+  vars:
+    application_id: web-app-nodered
+    nodered_sync_id: atmo-timer
+    nodered_sync_seconds: "{{ lookup('config', 'web-app-atmo', 'services.cron.timeout_seconds') }}"

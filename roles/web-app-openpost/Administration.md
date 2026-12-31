@@ -163,6 +163,7 @@ Sources: the [OpenPost provider reference](https://github.com/getopenpost/openpo
 The crossposter polls Mastodon, Pixelfed and PeerTube accounts and hands every new post to OpenPost through a workspace API token that the deploy issues for the organisation workspace.
 It runs in [Node-RED](../web-app-nodered/README.md) as one sync per platform: `mastodon-openpost`, `pixelfed-openpost` and `peertube-openpost`.
 A sync is active while at least one route reads its platform.
+With `services.crossposter.enabled: false` none is active, and the routes and the posts that still wait stay for later.
 Its page of runs, its lock, its retries and its health check are described in [Sync.md](../web-app-nodered/Sync.md).
 The rules lie in this role and not in the role of a source, because all three sources share them and every route, token and publication belongs to OpenPost.
 
@@ -254,8 +255,9 @@ Changing the platform, the address or the account of a route counts as a new act
 So does the first start after an update from a role version that did not store the source of a route.
 A post found under `review` is delivered with the mode the route has at delivery time.
 Before you switch a route to `auto`, list the items (see [Failed deliveries](#failed-deliveries)) and wait until none is `pending`.
-Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (at most 20 per poll, the oldest first, the rest follows with the next polls), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
+Each poll costs a route one request plus one per further page of new posts (on Mastodon at most five), and on PeerTube one more per new video (20 per poll, the oldest first, the rest follows with the next polls; videos published in the same moment go together, even when they are more), so the default 60-second interval stays far below Mastodon's and Pixelfed's 300 requests per five minutes and PeerTube's API limit.
 An author keeps a single post local by adding the `#nocrosspost` hashtag.
+This also works while the post waits: a delivery reads the post again, sends it as it is now, and applies the filters of the route once more.
 Posts that OpenPost itself published to Mastodon are never forwarded again, so one Mastodon account can be source and target.
 Pixelfed and PeerTube do not tell which application published a post.
 Never use a Pixelfed or PeerTube account as source and target at once: in `auto` mode its posts would travel in circles.
@@ -278,6 +280,7 @@ Text is shortened to each network's limit without breaking words, links or hasht
 
 Transient errors (network errors, HTTP 429 and 5xx) are retried with capped exponential backoff and jitter that honours `Retry-After` and rate-limit reset headers.
 When OpenPost reports a provider outage for an automatic publication, the crossposter publishes it again under a new idempotency key.
+While a source is down or refuses the token of its route, the route pauses and its queued posts wait without losing a try.
 After `retry.max_attempts` the item is dead-lettered; a permanent rejection by the provider marks it failed.
 Both reach the operator of Node-RED and `notify.recipients` in one mail per run, with the source post, the target and the last error.
 Without a mail service they stay on the page of runs.
@@ -296,6 +299,8 @@ When you take out the last route, no sync runs any more, and they end with the f
 
 A dead-lettered item stays in that state; publish the post again from the OpenPost desk when the cause is fixed.
 An item whose draft somebody deleted in OpenPost ends as `discarded` and is not asked for again.
+So does an item whose post its route leaves out by the time of the delivery; a draft that OpenPost holds by then stays a draft.
+A new try goes on with the publication an earlier one left: in `auto` mode it brings a draft to the present text of the post, in `review` mode the draft stays as the editors have it.
 
 ## Unsupported features and workarounds
 

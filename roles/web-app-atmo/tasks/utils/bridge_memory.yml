@@ -17,6 +17,6 @@
   loop: "{{ query('node_hosts') }}"
   delegate_to: "{{ item }}"
 
-- name: "🗂️ Keep the state of the bridge that ran last"
+- name: "🗂️ Join what the bridge knew on each host it ran on"
   ansible.builtin.set_fact:
-    atmo_bridge_memory: "{{ atmo_bridge_states.results | map(attribute='stdout') | map('from_json') | select | sort(attribute='at') | last | default({}) }}"
+    atmo_bridge_memory: "{{ atmo_bridge_states.results | map(attribute='stdout') | map('from_json') | list | atmo_bridge_memory }}"

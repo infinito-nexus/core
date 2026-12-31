@@ -50,6 +50,7 @@ function openproject({ request }, { url, token, types }) {
 
   const sprintItem = (entry) => ({
     id: String(entry.id),
+    project: linked(entry._links.definingProject),
     label: `#${entry.id}`,
     url: `${url}/versions/${entry.id}`,
     stamp: entry.updatedAt,
@@ -67,6 +68,7 @@ function openproject({ request }, { url, token, types }) {
     const above = (kind) => (project.kindOf.get(parent) === kind ? parent : null);
     return {
       id: String(entry.id),
+      project: linked(entry._links.project),
       label: `#${entry.id}`,
       url: `${url}/work_packages/${entry.id}`,
       version: entry.lockVersion,

@@ -8,7 +8,7 @@ const { Engine } = require("./engine/engine");
 const { Store } = require("./engine/store");
 const { configuration, forget } = require("./environment");
 const { createIdentity } = require("./identity");
-const { tidy } = require("./lock/start");
+const { reviewed, tidy } = require("./lock/start");
 
 const DATA = "/data";
 const POOL_SIZE = 10;
@@ -21,6 +21,10 @@ const log = (line) => console.log(`[sync] ${line}`);
 const left = tidy(DATA, { open: configured.open, now: new Date() });
 if (left) {
   log(`the closed lock moved programs of the data folder to ${left}`);
+}
+const safeMode = !configured.open && !reviewed(DATA);
+if (safeMode) {
+  log("the closed lock starts no flow before the next deploy, because the flows are not those of the last one");
 }
 
 function connections(max) {
@@ -43,6 +47,7 @@ module.exports = {
   userDir: DATA,
   flowFile: "flows.json",
   flowFilePretty: true,
+  safeMode,
   credentialSecret: configured.credentialSecret,
   httpAdminRoot: "/editor",
   httpNodeRoot: "/",
@@ -69,5 +74,6 @@ module.exports = {
     syncs: join(DATA, "syncs"),
     mail: configured.mail && { from: configured.mail.from, to: configured.mail.to },
     editor: configured.open ? "/editor/" : null,
+    held: safeMode,
   },
 };

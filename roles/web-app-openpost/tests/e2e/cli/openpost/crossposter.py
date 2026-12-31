@@ -3,7 +3,7 @@ OPENPOST_CROSSPOSTER_DB_USER       database account the crossposter reaches its 
 OPENPOST_CROSSPOSTER_POLL_SECONDS  interval of the deployed syncs
 OPENPOST_CROSSPOSTER_RETRY_SECONDS upper bound of the deployed retry budget, from max_attempts and cap_seconds
 OPENPOST_CROSSPOSTER_ROUTES_B64    base64 JSON list of the deployed routes without their tokens, empty list when the crossposter is off
-OPENPOST_CROSSPOSTER_TOKENS_B64    base64 JSON map of the source token of every deployed route
+OPENPOST_CROSSPOSTER_TOKENS_B64    base64 JSON map of the source token of every deployed route, a bash array, which is never exported, so it is read from test.env
 """
 
 from __future__ import annotations
@@ -38,14 +38,15 @@ from openpost.sources import (
 )
 
 ROUTES = json.loads(base64.b64decode(os.environ["OPENPOST_CROSSPOSTER_ROUTES_B64"]))
-TOKENS = json.loads(base64.b64decode(os.environ["OPENPOST_CROSSPOSTER_TOKENS_B64"]))
 ACCOUNT = os.environ["OPENPOST_CROSSPOSTER_DB_USER"]
 POLL_SECONDS = int(os.environ["OPENPOST_CROSSPOSTER_POLL_SECONDS"])
 RETRY_SECONDS = int(os.environ["OPENPOST_CROSSPOSTER_RETRY_SECONDS"])
 QUIET_POLLS = 3
 ACTIVATION_POLLS = 2
 HOLD_SECONDS = 10
-STATEMENTS = Path(__file__).resolve().parent / "sql"
+HERE = Path(__file__).resolve().parent
+STAGE = HERE.parent
+STATEMENTS = HERE / "sql"
 MEMBERS = {
     ("mastodon", "review"): ("x",),
     ("mastodon", "auto"): ("mastodon", "x", "facebook", "instagram"),
@@ -54,6 +55,16 @@ MEMBERS = {
 }
 SETTINGS = {label: settings for label, _, _, _, settings in SCENARIOS if settings}
 FORMATS = {"youtube": "youtube.video", "tiktok": "tiktok.photo"}
+
+
+def source_tokens() -> dict[str, str]:
+    settings = dict(
+        line.split("=", 1)
+        for line in (STAGE / "test.env").read_text().splitlines()
+        if "=" in line
+    )
+    encoded = settings["OPENPOST_CROSSPOSTER_TOKENS_B64"].strip("()")
+    return json.loads(base64.b64decode(encoded))
 
 
 def psql(statement: str, **variables: str) -> subprocess.Popen:
@@ -471,9 +482,10 @@ def check_crossposter(token: str, workspace: str) -> None:
     else:
         print("[SKIP] crossposter queue: the database task runs on another swarm node")
     seen: set[str] = set()
+    tokens = source_tokens()
     for route in sorted(ROUTES, key=lambda route: route["mode"] != "review"):
         seen |= SCENARIO_RUNNERS[route["platform"]](
-            token, workspace, route, TOKENS[route["name"]]
+            token, workspace, route, tokens[route["name"]]
         )
     if DB_CONTAINER:
         check_listing(seen)

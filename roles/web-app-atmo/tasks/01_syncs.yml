@@ -1,6 +1,12 @@
 ---
 - name: "🔀 Change the timer of atmo so that never two of them run"
   ansible.builtin.include_tasks: "utils/timer/{{ atmo_timer_side }}.yml"
-  loop: "{{ ['sidecar', 'engine'] if ATMO_TIMER_IN_NODERED | bool else ['engine', 'sidecar'] }}"
+  loop: "{{ ['sidecar', 'engine'] if ATMO_TIMER_IN_NODERED | bool else ['engine', 'rest', 'sidecar'] }}"
   loop_control:
     loop_var: atmo_timer_side
+
+- name: "🔗 Hand every other active sync of atmo over"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/sync/{{ atmo_sync_id | replace('-', '/', 1) }}.yml"
+  loop: "{{ nodered_sync_ids | difference(['atmo-timer']) }}"
+  loop_control:
+    loop_var: atmo_sync_id

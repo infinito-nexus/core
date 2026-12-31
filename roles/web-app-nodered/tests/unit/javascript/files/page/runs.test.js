@@ -65,6 +65,11 @@ test("a closed lock offers no way into the editor", async (context) => {
   assert.equal(page.querySelector("#state").textContent, "No sync is active.");
 });
 
+test("flows the lock holds back are no empty list", async (context) => {
+  const page = await visit(context, { body: { editor: null, held: true, syncs: [] } });
+  assert.match(page.querySelector("#state").textContent, /stands still/);
+});
+
 test("an open lock links the editor", async (context) => {
   const page = await visit(context, { body: { editor: "/editor/", syncs: [] } });
   assert.equal(page.querySelector("#lock").children.find((child) => child.href).href, "/editor/");

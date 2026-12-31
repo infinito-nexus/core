@@ -1,0 +1,15 @@
+---
+# Param: nodered_sync_id      - key of a sync that was switched off or to its dry run, before another program does its work
+# Param: nodered_sync_seconds - how long one run of it can take
+- name: "⏳ Wait until no run of the sync '{{ nodered_sync_id }}' is under way"
+  database_query:
+    config: "{{ lookup('database', application_id) }}"
+    query_file: "{{ [role_path, 'files/sql/lock/rest.sql'] | path_join }}"
+    named_args:
+      sync: "{{ nodered_sync_id }}"
+    expect_rows: true
+  register: nodered_sync_rest
+  until: nodered_sync_rest is succeeded and nodered_sync_rest.rows == [['1']]
+  retries: "{{ nodered_sync_seconds | int // 5 + 6 }}"
+  delay: 5
+  changed_when: false

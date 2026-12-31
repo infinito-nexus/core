@@ -3,6 +3,7 @@
 
 - name: "🛡️ Check that the routes of the crossposter can run"
   include_tasks: crossposter/guard.yml
+  when: IS_STACK_HOST | bool and OPENPOST_CROSSPOSTER_ENABLED | bool
 
 - name: "🧭 Remember the public view of this deploy for the CLI probe"
   ansible.builtin.set_fact:

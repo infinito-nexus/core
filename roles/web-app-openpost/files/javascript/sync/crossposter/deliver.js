@@ -5,9 +5,9 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 
 const { prepare } = require("./adapt");
-const { template } = require("./config");
+const { refusal, template } = require("./config");
 const { destinations } = require("./openpost");
-const { idempotencyKey, transition } = require("./states");
+const { contentMark, idempotencyKey, transition } = require("./states");
 const { endingOf } = require("./types");
 
 const JPEG = "image/jpeg";
@@ -74,21 +74,36 @@ function courier({ helpers, settings, desk, openpost, store, sourceOf, now }) {
     }
   }
 
-  async function publication(row, route, destination, item, plan) {
-    if (row.publication_id) {
-      return openpost.publication(row.publication_id);
+  /** @returns {Promise<object>} the publication of the post; the draft of a route in auto holds the post as it is now */
+  async function publication(row, route, destination, item, plan, kept) {
+    const metadata = { crossposter_route: route.name, crossposter_source: item.url, crossposter_content: contentMark(plan) };
+    const transfer = () => transferMedia(plan, { headers: sourceOf(route).headers, base_url: route.source.base_url });
+    const media = kept ? null : await transfer();
+    const found = kept ?? (await openpost.create(destination, plan, media, idempotencyKey(item.uri, destination.id, row.resends), metadata));
+    if (found.status !== "draft" || route.mode === "review" || found.metadata?.crossposter_content === metadata.crossposter_content) {
+      return found;
     }
-    const media = await transferMedia(plan, { headers: sourceOf(route).headers, base_url: route.source.base_url });
-    const key = idempotencyKey(item.uri, destination.id, row.resends);
-    return openpost.create(destination, plan, media, key, { crossposter_route: route.name, crossposter_source: item.url });
+    return openpost.rewrite(found, destination, plan, media ? media : await transfer(), metadata);
+  }
+
+  async function asItIsNow(row, route) {
+    const item = await sourceOf(route).refresh(row.payload);
+    const reason = refusal(route, item, settings.opt_out_tag);
+    if (reason) {
+      throw failure(`the route leaves the post out now: ${reason}`, { leftOut: true });
+    }
+    return item;
   }
 
   async function hand(row, route, progress) {
-    const fresh = row.payload.media.length > 0 && !row.publication_id;
-    const item = fresh ? await sourceOf(route).refresh(row.payload) : row.payload;
+    const kept = row.publication_id ? await openpost.publication(row.publication_id) : null;
+    if (kept && kept.status !== "draft") {
+      return "submitted";
+    }
+    const item = await asItIsNow(row, route);
     const destination = destinationOf(route, row.target);
     const plan = prepare(item, destination.platform, template(route, destination.platform), route.mode);
-    const created = await publication(row, route, destination, item, plan);
+    const created = await publication(row, route, destination, item, plan, kept);
     progress.publicationId = String(created.id);
     if (plan.draftOnly) {
       return "drafted";
@@ -96,6 +111,7 @@ function courier({ helpers, settings, desk, openpost, store, sourceOf, now }) {
     if (created.status === "draft") {
       if (plan.media.length) {
         await openpost.awaitMedia(progress.publicationId);
+        await asItIsNow(row, route);
       }
       await openpost.publishNow(created);
     }
@@ -103,6 +119,9 @@ function courier({ helpers, settings, desk, openpost, store, sourceOf, now }) {
   }
 
   const eventOf = (error, attempts) => {
+    if (error.leftOut) {
+      return "left_out";
+    }
     if (error.transient === false) {
       return "permanent";
     }
@@ -122,6 +141,9 @@ function courier({ helpers, settings, desk, openpost, store, sourceOf, now }) {
           throw error;
         }
         await keep(eventOf(error, attempts), error.message, nextTry(attempts, error.headers));
+        if (error.leftOut) {
+          return;
+        }
         throw failure(`${row.source_url} to ${row.network}: ${error.message}`);
       }
       await keep(event, "", now());

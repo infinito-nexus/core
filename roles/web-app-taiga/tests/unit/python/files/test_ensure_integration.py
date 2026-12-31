@@ -62,7 +62,13 @@ class Records(list):
         if found:
             return found[0], False
         record = SimpleNamespace(
-            **{"id": len(self) + 1, "save": lambda: None, "auth_data": [], **defaults},
+            **{
+                "id": len(self) + 1,
+                "save": lambda: None,
+                "auth_data": [],
+                "password": "",
+                **defaults,
+            },
             **{name: value for name, value in key.items() if name != "id"},
         )
         record.id = key.get("id", record.id)
@@ -209,6 +215,57 @@ class TestEnsureIntegration(unittest.TestCase):
         )
         self.assertEqual(
             [hook.name for hook in self._table("webhooks.Webhook")], ["Sync", "Mine"]
+        )
+
+    def test_the_account_of_a_person_is_never_taken_over(self) -> None:
+        owner = person(1, "administrator@example.org", username="administrator")
+        for password, sign_ins in (("a hash", []), ("", ["oidc"]), ("", [])):
+            with self.subTest(password=password, sign_ins=sign_ins):
+                theirs = person(
+                    2,
+                    "dora@example.org",
+                    username="sync",
+                    password=password,
+                    full_name="Dora",
+                    lang="de",
+                    is_staff=False,
+                    is_superuser=False,
+                    accepted_terms=True,
+                    read_new_terms=True,
+                    save=lambda: None,
+                )
+                self.tables = {
+                    "projects.Project": Records([self.garden]),
+                    "users.User": Records([owner, theirs]),
+                    "users.AuthData": Records(
+                        SimpleNamespace(user=theirs, key=key) for key in sign_ins
+                    ),
+                }
+                with self.assertRaisesRegex(
+                    SystemExit, "the account sync belongs to a person"
+                ):
+                    self._run(projects={"garden": {}, "trial": {"name": "Trial"}})
+                self.assertEqual(theirs.email, "dora@example.org")
+                self.assertEqual(self._table("projects.Project"), [self.garden])
+                self.assertEqual(self._table("external_apps.ApplicationToken"), [])
+                self.assertEqual(self._table("projects.Membership"), [])
+
+    def test_its_own_account_is_known_by_its_token_or_its_address(self) -> None:
+        self._run()
+        moved = {**self.order["account"], "email": "engine@example.org"}
+        self.assertTrue(self._run(account=moved)["changed"])
+        [account] = self._table("users.User")
+        self.assertEqual(account.email, "engine@example.org")
+        self._table("external_apps.ApplicationToken").clear()
+        self.assertTrue(self._run(account=moved)["changed"])
+        self.assertEqual(len(self._table("external_apps.ApplicationToken")), 1)
+
+    def test_a_new_token_replaces_the_former_one(self) -> None:
+        self._run()
+        self.assertTrue(self._run(token="u" * 64)["changed"])
+        self.assertEqual(
+            [token.token for token in self._table("external_apps.ApplicationToken")],
+            ["u" * 64],
         )
 
     def test_an_unknown_project_stops_the_run_before_it_writes(self) -> None:

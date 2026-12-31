@@ -7,6 +7,17 @@ projects = Project.where(identifier: order.fetch("projects").keys).to_a
 missing = order.fetch("projects").except(*projects.map(&:identifier))
 unnamed = missing.reject { |_, project| project["name"] }
 abort "OpenProject has no project #{unnamed.keys.join(', ')}" unless unnamed.empty?
+
+of_the_realm = ->(user) { user.ldap_auth_source_id || user.uses_external_authentication? }
+account = order.fetch("account")
+token = order.fetch("token")
+user = User.find_by(login: account.fetch("login"))
+held = Token::API.find_by_plaintext_value(token.fetch("value"))
+if user
+  own = !of_the_realm.call(user) && (held&.user_id == user.id || user.check_password?(account.fetch("password")))
+  abort "the account #{user.login} belongs to a person: neither the token nor the password of the sync opens it" unless own
+end
+
 missing.each do |identifier, project|
   projects << Project.create!(
     name: project.fetch("name"),
@@ -19,8 +30,7 @@ missing.each do |identifier, project|
   changed = true
 end
 
-account = order.fetch("account")
-user = User.find_by(login: account.fetch("login")) || User.new(login: account.fetch("login"))
+user ||= User.new(login: account.fetch("login"))
 user.assign_attributes(
   firstname: account.fetch("firstname"),
   lastname: account.fetch("lastname"),
@@ -38,8 +48,6 @@ if user.new_record? || user.changed?
   changed = true
 end
 
-token = order.fetch("token")
-held = Token::API.find_by_plaintext_value(token.fetch("value"))
 if held.nil? || held.user_id != user.id
   Token::API.where(user_id: user.id).destroy_all
   Token::API.create!(
@@ -105,6 +113,6 @@ if webhook
 end
 
 realm = order.fetch("people").map { |person| person.fetch("username") }
-bound = User.active.where(login: realm).select { |person| person.ldap_auth_source_id || person.uses_external_authentication? }
+bound = User.active.where(login: realm).select(&of_the_realm)
 
 puts JSON.generate("changed" => changed, "people" => bound.to_h { |person| [person.login, person.id] })

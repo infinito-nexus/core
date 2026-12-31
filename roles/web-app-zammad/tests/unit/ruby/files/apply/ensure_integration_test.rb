@@ -58,6 +58,7 @@ class EnsureIntegrationTest < Minitest::Test
     space::User.define_method(:group_names_access_map=) { |map| @fields[:access] = map }
     space::Token.define_method(:user_id) { user.id }
     space::Token.define_singleton_method(:create!) { |**fields| super(**fields, token: "chosen by Zammad") }
+    space.const_set(:PasswordHash, Class.new { def self.verified?(stored, given) = stored == given })
     space.const_set(:UserInfo, Struct.new(:current_user_id).new)
     space.const_set(:Setting, Class.new { def self.get(name) = (@held ||= {})[name] })
     space::Setting.define_singleton_method(:set) { |name, value| (@held ||= {})[name] = value }
@@ -129,6 +130,29 @@ class EnsureIntegrationTest < Minitest::Test
     run_script(groups: %w[Users Workshop])
     assert run_script["changed"]
     assert_equal ["Workshop"], user.group_names_access_map.keys
+  end
+
+  def test_the_account_of_a_person_is_never_taken_over
+    [{ password: "their own" }, { password: "" }, {}].each do |origin|
+      @rails::User.table.clear
+      person = @rails::User.create!(login: "sync", firstname: "Dora", **origin)
+
+      refusal = assert_raises(SystemExit) { run_script }
+
+      assert_includes refusal.message, "the account sync belongs to a person"
+      assert_equal ["Dora", [], {}], [person.firstname, person.roles, person.group_names_access_map]
+      assert_empty @rails::Role.table + @rails::Token.table
+      assert_nil @rails::Setting.get("api_token_access")
+    end
+  end
+
+  def test_the_account_of_the_sync_is_known_by_its_token_or_by_its_password
+    run_script
+    account = { login: "sync", firstname: "Sync", lastname: "Tickets", email: "sync@example.org", password: "q" * 20 }
+    refute run_script(account: account)["changed"]
+    assert_equal "p" * 20, user.password
+    assert run_script(token: { name: "Sync", value: "u" * 64 })["changed"]
+    assert_equal ["u" * 64], @rails::Token.table.map(&:token)
   end
 
   def test_an_unknown_or_inactive_group_stops_the_run_before_it_writes

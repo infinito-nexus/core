@@ -81,6 +81,7 @@ class EnsureAccountTest < Minitest::Test
     space::User.define_singleton_method(:active) { where(status: :active) }
     space::User.define_method(:activate) { self.status = :active }
     space::User.define_method(:uses_external_authentication?) { external == true }
+    space::User.define_method(:check_password?) { |plain| !password.nil? && password == plain }
     space::Member.define_method(:project_id) { project&.id }
     space::Member.define_method(:user_id) { principal.id }
     space.const_set(:Workflow, Struct.new(:all).new([Flow.new(Transitions.new([]))]))
@@ -191,6 +192,36 @@ class EnsureAccountTest < Minitest::Test
     member.roles = [*member.roles, @rails::ProjectRole.create!(name: "Manager")]
     run_script
     assert_equal [["Sync"]], @rails::Member.where(user_id: user.id).map { |entry| entry.roles.map(&:name) }
+  end
+
+  def test_the_account_of_a_person_is_never_taken_over
+    trial = { trial: { name: "Trial" } }
+    [
+      { password: "their own" },
+      { password: "p" * 20, ldap_auth_source_id: 1 },
+      { password: "p" * 20, external: true }
+    ].each do |origin|
+      @rails = models
+      person = @rails::User.create!(login: "sync", firstname: "Dora", admin: true, **origin)
+      key = @rails::Token::API.create!(user: person, value: "hash of theirs")
+      home = @rails::Member.create!(project: @kitchen, principal: person, roles: [])
+
+      refusal = assert_raises(SystemExit) { run_script(projects: trial) }
+
+      assert_includes refusal.message, "the account sync belongs to a person"
+      assert_equal ["Dora", true, false], [person.firstname, person.admin, person.changed?]
+      assert_equal [[key], [home]], [@rails::Token::API.table, @rails::Member.table]
+      assert_empty [@rails::Project, @rails::ProjectRole, @rails::Webhooks::Webhook].flat_map(&:table)
+    end
+  end
+
+  def test_the_account_of_the_sync_is_known_by_its_token_or_by_its_password
+    run_script
+    account = { login: "sync", firstname: "Sync", lastname: "Taiga", mail: "sync@example.org", password: "q" * 20 }
+    refute run_script(account: account)["changed"]
+    assert_equal "p" * 20, user.password
+    assert run_script(token: { name: "sync", value: "u" * 64 })["changed"]
+    assert_equal ["hash of #{'u' * 64}"], @rails::Token::API.table.map(&:value)
   end
 
   def test_an_unknown_project_stops_the_run_before_it_writes

@@ -253,15 +253,126 @@ test("an order that is cancelled before its draft could be written leaves nothin
   assert.deepEqual(await both.state.pairs("order"), []);
 });
 
+/** @returns {object} the same applications with an engine that remembers nothing */
+function forgotten({ apps, shop, books, minutes }) {
+  return Object.assign(world(), { apps, shop, books, minutes });
+}
+
 test("an engine that lost its state joins the drafts that exist", async () => {
   const first = world();
   first.shop.sell("AAAAA", ["ticket"]);
   await first.settle();
-  const second = world();
-  second.apps = first.apps;
+  const second = forgotten(first);
   await second.settle();
 
   assert.equal(first.books.invoices.length, 1);
+  assert.deepEqual(first.books.notes, []);
+});
+
+for (const state of ["a draft", "booked"]) {
+  test(`a change nobody carried over before the state was lost becomes a note when the invoice is ${state}`, async () => {
+    const both = world();
+    const order = both.shop.sell("AAAAA", ["ticket", "ticket", "book"]);
+    await both.settle();
+    const [invoice] = both.books.invoices;
+    invoice.docstatus = state === "booked" ? 1 : 0;
+    both.later(() => both.shop.refund(both.shop.drop(order), "10.70"));
+    const second = forgotten(both);
+    await second.settle();
+
+    assert.equal(both.books.invoices.length, 1);
+    const [note, ...more] = both.books.notesOf(invoice);
+    assert.deepEqual(more, []);
+    assert.match(note, /^SUMMER-AAAAA\/2: .*Taken away: 1 × Book \(net\) at 10\.00 EUR\. Refunded so far: 10\.70 EUR\. .*lost its memory/);
+
+    second.later(() => {}, 60);
+    assert.deepEqual(await second.plan(), []);
+  });
+}
+
+test("an order cancelled before the state was lost is compared with its invoice too", async () => {
+  const { both, order, invoice } = await booked(["ticket"]);
+  both.later(() => both.shop.cancel(order));
+  const second = forgotten(both);
+  assert.deepEqual((await second.plan()).map(({ text }) => text), ["Compare the order SUMMER-AAAAA with its invoice"]);
+  await second.settle();
+
+  assert.equal(both.books.invoices.length, 1);
+  assert.match(both.books.notesOf(invoice).join("\n"), /^SUMMER-AAAAA\/2: .*Taken away: 1 × Ticket \(net\) at 19\.33 EUR\. The order is now cancelled\./);
+});
+
+test("an engine that lost its state counts on after what it wrote, and says nothing twice", async () => {
+  const { both, order, invoice } = await booked(["ticket", "ticket", "book"]);
+  both.later(() => both.shop.drop(order));
+  await both.settle();
+  both.later(() => both.shop.refund(order, "5.00"));
+  await both.settle();
+  const second = forgotten(both);
+  await second.settle();
+  assert.deepEqual([both.books.invoices.length, both.books.notes.length], [2, 1]);
+
+  second.later(() => second.shop.drop(order));
+  await second.settle();
+  assert.deepEqual(totals(both.books.invoices).slice(1), [
+    ["SUMMER-AAAAA/2", -10.7, 0],
+    ["SUMMER-AAAAA/4", -23, 0],
+  ]);
+  assert.equal(both.books.notesOf(invoice).length, 1);
+});
+
+test("a product with another name is no difference after the state was lost, also when a credit note has the new name", async () => {
+  const { both, order } = await booked(["ticket", "ticket", "ticket"]);
+  both.shop.sell("BBBBB", ["ticket", "book"]);
+  await both.settle();
+  both.settings.pretix.language = "de";
+  both.later(() => both.shop.drop(order));
+  await both.settle();
+  both.later(() => both.shop.drop(order));
+  await both.settle();
+  const second = forgotten(both);
+  second.settings.pretix.language = "de";
+  await second.settle();
+
+  assert.deepEqual(both.books.of("SUMMER-AAAAA").map(({ items }) => items.map(({ item_name: name, qty }) => [name, qty])), [[["Ticket", 3]], [["Ticket", -1]], [["Karte", -1]]]);
+  assert.deepEqual(both.books.notes, []);
+});
+
+test("a product with the same net price and another tax is a difference after the state was lost", async () => {
+  const { both, order, invoice } = await booked(["book"]);
+  both.later(() => both.shop.add(both.shop.drop(order), "meal"));
+  const second = forgotten(both);
+  await second.settle();
+
+  assert.equal(both.books.invoices.length, 1);
+  assert.match(both.books.notesOf(invoice).join("\n"), /^SUMMER-AAAAA\/2: The order has changed in Pretix\. Taken away: 1 × Book \(net\) at 10\.00 EUR\. Added: 1 × .+ at 11\.90 EUR\. The sync had lost/);
+});
+
+test("orders that need no invoice cost one question to ERPNext for each event, however many they are", async () => {
+  const both = world({ dry_run: true });
+  Array.from({ length: 12 }, (_, index) => both.shop.sell(`FREE${index}`, ["free"]));
+  both.calls.length = 0;
+  assert.deepEqual(await both.plan(), []);
+  assert.equal(both.calls.filter(({ app }) => app === both.books).length, 1);
+});
+
+test("a run that breaks off after the note about a lost state says it once", async () => {
+  const both = world();
+  const order = both.shop.sell("AAAAA", ["ticket", "book"]);
+  await both.settle();
+  both.later(() => both.shop.drop(order));
+  const second = forgotten(both);
+  const save = second.state.savePair;
+  second.state.savePair = async (...pair) => {
+    if (both.books.notes.length > 0) {
+      throw new Error("the engine stopped");
+    }
+    return save(...pair);
+  };
+  await assert.rejects(second.run(), { message: "the engine stopped" });
+  second.state.savePair = save;
+  await second.settle();
+
+  assert.equal(both.books.notes.length, 1);
 });
 
 test("an order that could not be written is read again, however long it takes", async () => {

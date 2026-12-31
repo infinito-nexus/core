@@ -1,10 +1,13 @@
 "use strict";
 
-const { existsSync, readdirSync, renameSync, rmSync } = require("node:fs");
+const { existsSync, readFileSync, readdirSync, renameSync, rmSync } = require("node:fs");
 const { join } = require("node:path");
 
+const { CREDENTIALS, digestOf, memory } = require("./deploy");
+const { equal } = require("./merge");
 const { savedFolder } = require("./saved");
 
+const FLOWS = "flows.json";
 const SESSIONS = ".sessions.json";
 const LOADED_AT_START = ["nodes", "node_modules"];
 
@@ -27,4 +30,27 @@ function tidy(data, { open, now }) {
   return folder;
 }
 
-module.exports = { tidy };
+/**
+ * @param {string} path of the flows Node-RED would start
+ * @param {object[][]} known
+ * @returns {boolean} whether they equal one of the known ones; a file nobody can read as flows equals none
+ */
+function holdsOne(path, known) {
+  try {
+    const current = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : [];
+    return known.some((flows) => equal(flows, current));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {string} data the data directory of Node-RED
+ * @returns {boolean} whether it holds the credentials of the last finished deploy and its flows, or those of a deploy that broke off since
+ */
+function reviewed(data) {
+  const { flows, coming, credentials } = memory(data).read();
+  return holdsOne(join(data, FLOWS), [flows, coming].filter(Boolean)) && digestOf(join(data, CREDENTIALS)) === credentials;
+}
+
+module.exports = { reviewed, tidy };

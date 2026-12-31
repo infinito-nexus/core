@@ -70,6 +70,7 @@ The account of the sync in OpenProject is no administrator.
 It is a member of this one project and cannot delete anything.
 Its client in Keycloak only reads the accounts of the realm.
 Keycloak has no smaller right than reading the whole profile; the sync keeps the number, the name, the lock and the day of creation, and drops the rest at once.
+Its memory in Node-RED holds the numbers of the accounts that were there at the first look, so no clock decides which one is new.
 
 ## When something happens twice
 

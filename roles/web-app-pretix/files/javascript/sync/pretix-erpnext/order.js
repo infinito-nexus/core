@@ -1,6 +1,8 @@
 "use strict";
 
+const PAID = "p";
 const CANCELLED = "c";
+const NAME_LENGTH = 140;
 const STATUS = { n: "unpaid", p: "paid", e: "expired", c: "cancelled" };
 const RECEIVED = ["confirmed", "refunded"];
 
@@ -69,6 +71,9 @@ function noted({ lines, written }, currency) {
   return open.length > 0 ? `Earlier changes were only noted on the invoice, so check whether it holds them. ${open.join(" ")}` : "";
 }
 
+const standing = ({ status }) => `The order is now ${STATUS[status]}.`;
+const returned = ({ refunded }, currency) => `Refunded so far: ${money(refunded, currency)}.`;
+
 /**
  * @param {string} mark the number of the order and of this change
  * @param {object} before
@@ -80,11 +85,66 @@ function story(mark, before, after, currency) {
   return [
     `${mark}: The order has changed in Pretix.`,
     ...moves(difference(before, after), currency),
-    before.status !== after.status && `The order is now ${STATUS[after.status]}.`,
-    before.refunded !== after.refunded && `Refunded so far: ${money(after.refunded, currency)}.`,
+    before.status !== after.status && standing(after),
+    before.refunded !== after.refunded && returned(after, currency),
   ]
     .filter(Boolean)
     .join(" ");
 }
 
-module.exports = { difference, differs, firstPaid, less, noted, story, view };
+/**
+ * @param {object[]} open the lines of the documents; what is taken is no longer open
+ * @param {number} wanted
+ * @returns {number} how many of the wanted items the lines hold
+ */
+function take(open, wanted) {
+  let missing = wanted;
+  for (const entry of open) {
+    const quantity = Math.max(0, Math.min(entry.quantity, missing));
+    entry.quantity -= quantity;
+    missing -= quantity;
+  }
+  return wanted - missing;
+}
+
+/**
+ * @param {{items: {name: string, net: number, quantity: number}[], tax: number, texts: string[]}} held what the documents
+ *   of the sync hold together, in cents, and what a person was told in them
+ * @param {object} now the view of the order
+ * @param {string} currency
+ * @returns {{status: string, refunded: number, lines: object[]}} the last view the documents agree with; an item with the
+ *   same net price and another name is the same one while the tax of all items agrees, and an item that is not in the
+ *   order any more has its net price, because a document keeps no tax for one item
+ */
+function remembered({ items, tax, texts }, now, currency) {
+  const said = (text) => texts.some((entry) => entry.includes(text));
+  const keyOf = (name, net) => `document ${net} ${name}`;
+  const open = new Map();
+  for (const { name, net, quantity } of items) {
+    const key = keyOf(name, net);
+    if (!open.has(key)) {
+      open.set(key, { key, name: `${name} (net)`, gross: net, tax: 0, rate: 0, quantity: 0 });
+    }
+    open.get(key).quantity += quantity;
+  }
+  const pricedAt = (net) => [...open.values()].filter(({ gross }) => gross === net);
+  for (const credit of [...open.values()].filter(({ quantity }) => quantity < 0)) {
+    credit.quantity += take(pricedAt(credit.gross), -credit.quantity);
+  }
+  const taxed = now.lines.reduce((sum, entry) => sum + entry.tax * entry.quantity, 0) === tax;
+  const wanted = now.lines.map((entry) => ({ entry, net: entry.gross - entry.tax }));
+  const named = wanted.map(({ entry, net }) => {
+    const same = open.get(keyOf(entry.name.slice(0, NAME_LENGTH), net));
+    return same ? take([same], entry.quantity) : 0;
+  });
+  const matched = wanted.map(({ entry, net }, index) => {
+    return { ...entry, quantity: named[index] + (taxed ? take(pricedAt(net), entry.quantity - named[index]) : 0) };
+  });
+  return {
+    status: said(standing(now)) ? now.status : PAID,
+    refunded: said(returned(now, currency)) ? now.refunded : 0,
+    lines: [...matched, ...open.values()].filter(({ quantity }) => quantity > 0),
+  };
+}
+
+module.exports = { NAME_LENGTH, PAID, difference, differs, firstPaid, less, noted, remembered, story, view };

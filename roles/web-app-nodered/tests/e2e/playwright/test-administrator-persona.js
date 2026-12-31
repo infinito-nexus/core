@@ -1,7 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { expectNoCspViolations, gotoOnion, installCspViolationObserver, runAdminFlow } = require("./personas");
 const { resolveTimeout } = require("./timeouts");
-const { env, EDITOR, lockIsOpen, saveUnchanged } = require("./_shared");
+const { env, EDITOR, lockIsOpen, saveUnchanged, showSignOut } = require("./_shared");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -20,6 +20,7 @@ test("administrator: runs -> editor as the lock allows -> logout", async ({ page
         expect(response.status(), "the editor must be off while the lock is closed").toBe(404);
         await gotoOnion(visited, `${env.appBaseUrl}/`, { waitUntil: "domcontentloaded" });
         expect(await saveUnchanged(visited), "not even the administrator saves flows while the lock is closed").toBe(401);
+        await showSignOut(visited);
         return;
       }
 
@@ -29,6 +30,7 @@ test("administrator: runs -> editor as the lock allows -> logout", async ({ page
       await expectNoCspViolations(visited, { cspRelated: [] }, "editor");
       expect(await saveUnchanged(visited), "the administrator saves flows while the lock is open").toBe(200);
       await gotoOnion(visited, `${env.appBaseUrl}/`, { waitUntil: "domcontentloaded" });
+      await showSignOut(visited);
     },
   });
 });

@@ -43,7 +43,7 @@ applications:
 ```
 
 The deploy then starts no `cron` container and hands the interval, the time limit and the secret of the sidecar to Node-RED.
-The deploy stops the sidecar before Node-RED starts, so the two never run side by side. With the switch off again, Node-RED stops first and the sidecar comes back.
+The deploy stops the sidecar before Node-RED starts, so the two never run side by side. With the switch off again, or with `dry_run` on, Node-RED stops first, the deploy waits until its last cycle has ended, and the sidecar comes back.
 
 The first cycle comes two minutes after the change, because one that the sidecar began may still run.
 Every cycle has an entry on the page of the runs. A failed cycle gives way to the next one. When none has succeeded for `stale_seconds`, 15 minutes by default, the operator gets one mail.

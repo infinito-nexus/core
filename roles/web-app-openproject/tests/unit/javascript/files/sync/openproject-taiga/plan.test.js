@@ -22,6 +22,7 @@ const project = (parts = {}) => ({
   off: [],
   gone: [],
   strays: [],
+  unsure: [],
   waiting: [],
   ...parts,
 });

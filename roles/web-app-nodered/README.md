@@ -41,6 +41,8 @@ The lock is one setting, `services.nodered.lock.open`. It is `false` unless an a
 
 **Closing the lock again** is a deploy with the setting back at `false`. Before the reviewed flows and settings come back, the changed ones are saved inside the volume `nodered_data` below `lock/saved/`, in one folder per point in time, and the deploy names that folder. Credentials are saved only in the encrypted form Node-RED itself uses.
 At the start with the lock closed Node-RED also moves programs somebody left in its data folder there, so that none of them is loaded, and every sign-in from before counts no longer.
+It then runs the flows and settings of the last deploy only: when somebody changed one of them, no flow starts until a deploy has brought the reviewed ones back. The page of the runs says so meanwhile.
+It does not compare the programs of the syncs below `syncs/`: the deploy of the application a sync belongs to writes them anew.
 
 A person who had the right to change flows could read every credential of the syncs. Closing the lock does not take that knowledge back: when you no longer trust the person, give the accounts of the syncs new passwords.
 

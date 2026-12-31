@@ -239,6 +239,58 @@ test("a work package moved out of sight is not called deleted for sure, one move
   }
 });
 
+const elsewhere = {
+  openproject: (world) => world.openproject.addProject("shed", { public: false, members: ["users/1", "users/2"] }),
+  taiga: (world) => world.taiga.addProject("team-shed", { is_private: true, members: [{ id: 1 }, { id: 12 }] }),
+};
+
+async function refusesAll(world, actions) {
+  const { writes } = world;
+  for (const action of actions) {
+    await assert.rejects(world.rules.apply(action, world.context), PublicError);
+  }
+  assert.equal(world.writes, writes);
+}
+
+for (const app of ["openproject", "taiga"]) {
+  test(`an item of ${app} that moves to another project during a run gets nothing and gives nothing away`, async () => {
+    const { world, left, right } = await synced();
+    const items = { openproject: left, taiga: right };
+    for (const side of ["openproject", "taiga"]) {
+      world.later(() => world[side].change(items[side], { subject: `Title of ${side}` }, PERSON));
+      world.later(() => world[side].say(items[side], `Words of ${side}`, PERSON));
+      world.later(() => world[side].attach(items[side], { name: "plan.txt", bytes: side }, PERSON));
+    }
+    const actions = await world.plan();
+    assert.deepEqual(actions.map(({ do: work }) => work), ["link", "talk", "talk", "talk", "talk"]);
+    world.later(() => Object.assign(items[app], { project: elsewhere[app](world).id }));
+    await refusesAll(world, actions);
+  });
+
+  test(`an item of ${app} that moves away while its counterpart is deleted is neither closed nor marked`, async () => {
+    const { world, left, right } = await synced();
+    const items = { openproject: left, taiga: right };
+    const gone = app === "taiga" ? "openproject" : "taiga";
+    world.later(() => world[gone].delete(items[gone]));
+    const actions = await world.plan();
+    assert.deepEqual(actions.map(({ do: work }) => work), ["close"]);
+    world.later(() => Object.assign(items[app], { project: elsewhere[app](world).id }));
+    await refusesAll(world, actions);
+  });
+}
+
+for (const [app, place] of [["openproject", "left"], ["taiga", "right"]]) {
+  test(`a new item of ${app} that moves to another project before it goes over is not copied`, async () => {
+    const world = new World();
+    await world.settle();
+    const item = world[app].add(world.garden[place], { subject: "Water the roses" }, PERSON);
+    const actions = await world.plan();
+    world.later(() => Object.assign(item, { project: elsewhere[app](world).id, description: "Only for the shed" }));
+    await refusesAll(world, actions);
+    assert.deepEqual(world[app === "taiga" ? "openproject" : "taiga"].items, []);
+  });
+}
+
 test("a deleted sprint is closed and marked, both ways", async () => {
   const world = new World();
   const { openproject, taiga, garden } = world;

@@ -29,10 +29,25 @@ const pairOf = ({ item, known }, learn) => ({
 });
 
 /**
+ * @param {{kind: string, side: string, source: object, begun: {title: string, before?: string[]}}} creation
+ * @param {object[]} candidates items of the other side that stand alone
+ * @returns {object[]} those that may be the copy under another title; a version of OpenProject names no author, so the
+ *   fields every copy of its kind has must be those of the source too
+ */
+const copiesOf = ({ kind, source, begun }, candidates) =>
+  candidates
+    .filter(({ id, mine }) => mine && !begun.before?.includes(id))
+    .filter((item) => KINDS[kind].required.every((field) => same(item[field], source[field])));
+
+/**
  * Joins what a run created that ended before it could keep the pair. What was created holds only
  * values of its source, so every difference comes from the source.
+ *
+ * @returns {Promise<object[]>} the creations whose copy may be one of `copies`, which has another title by now; none of
+ *   them is created until a person made clear which one it is
  */
 async function rejoin(places, links, state) {
+  const open = [];
   for (const side of BOTH) {
     for (const source of links.alone(side)) {
       const begun = await state.get(creationOf(links.kind, side, source.id));
@@ -40,9 +55,19 @@ async function rejoin(places, links, state) {
       if (made) {
         const written = Object.fromEntries(KINDS[links.kind].fields.map((field) => [field, made[field] ?? null]));
         links.join({ [side]: source.id, [other(side)]: made.id }, { project: places, [other(side)]: written });
+      } else if (begun) {
+        open.push({ kind: links.kind, side, source, begun });
       }
     }
   }
+  const unsure = open
+    .map((creation) => ({ ...creation, copies: copiesOf(creation, links.alone(other(creation.side))) }))
+    .filter(({ copies }) => copies.length > 0);
+  unsure.forEach(({ side, source, copies }) => {
+    links.hold(side, [source]);
+    links.hold(other(side), copies);
+  });
+  return unsure;
 }
 
 const exists = (client, project, kind, id) =>
@@ -102,7 +127,7 @@ async function pairItems(clients, project, { settings, state }, pairs, confirmed
   const waiting = !confirmed && BOTH.every(filled) ? fresh : [];
   const joins = { ...kept };
   const halves = [];
-  const result = { off: [], links: [], pairs: {}, single: {}, waiting };
+  const result = { off: [], links: [], pairs: {}, single: {}, unsure: [], waiting };
   for (const kind of Object.keys(KINDS)) {
     if (off(kind)) {
       result.off.push({ kind, side: off(kind) });
@@ -111,7 +136,7 @@ async function pairItems(clients, project, { settings, state }, pairs, confirmed
     }
     const own = pairs[kind].filter((pair) => !isFormer(places, pair));
     const links = new Links(places, kind, perSide((side) => project[side].items[kind]), own);
-    await rejoin(places, links, state);
+    result.unsure.push(...(await rejoin(places, links, state)));
     joins[kind] ??= joinsByTitle(perSide((side) => links.alone(side)));
     joins[kind].forEach(([left, right]) => links.join({ left, right }, { project: places }));
     result.links.push(...links.found);

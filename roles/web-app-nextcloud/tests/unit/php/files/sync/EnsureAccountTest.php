@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Infinito\Tests\Roles\WebAppNextcloud\Sync;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
@@ -76,6 +77,26 @@ final class Token
     {
         return $this->name;
     }
+
+    public function getUID(): string
+    {
+        return $this->uid;
+    }
+}
+
+final class Settings
+{
+    public array $held = [];
+
+    public function getUserValue(string $uid, string $app, string $key, string $default): string
+    {
+        return $this->held[$uid][$app][$key] ?? $default;
+    }
+
+    public function setUserValue(string $uid, string $app, string $key, string $value): void
+    {
+        $this->held[$uid][$app][$key] = $value;
+    }
 }
 
 final class Tokens
@@ -123,16 +144,18 @@ final class EnsureAccountTest extends TestCase
 
     private Accounts $accounts;
     private Tokens $tokens;
+    private Settings $settings;
 
     protected function setUp(): void
     {
         $this->accounts = new Accounts();
         $this->tokens = new Tokens();
+        $this->settings = new Settings();
     }
 
     private function converge(array $order = self::ORDER): bool
     {
-        return converge($this->accounts, $this->tokens, static fn (): string => 'nobody knows', $order);
+        return converge($this->accounts, $this->tokens, $this->settings, static fn (): string => 'nobody knows', $order);
     }
 
     public function testANewAccountHasNoRoomForFilesAndOneAppPassword(): void
@@ -180,18 +203,49 @@ final class EnsureAccountTest extends TestCase
         $this->assertSame('0 B', $this->accounts->held['sync-bot']->quota);
     }
 
-    public function testTheAccountOfAPersonIsNeverTakenOver(): void
+    #[DataProvider('backends')]
+    public function testTheAccountOfAPersonIsNeverTakenOver(string $backend): void
     {
-        $this->accounts->held['sync-bot'] = new Account('Dora', 'their own', 'LDAP');
+        $this->accounts->held['sync-bot'] = new Account('Dora', 'their own', $backend);
+        $this->tokens->generateToken('theirs', 'sync-bot', 'sync-bot', null, 'sync-bot', 1);
 
         try {
             $this->converge();
             $this->fail('the account was taken over');
         } catch (RuntimeException $error) {
-            $this->assertStringContainsString('belongs to a person', $error->getMessage());
+            $this->assertStringContainsString('the account sync-bot belongs to a person', $error->getMessage());
         }
 
-        $this->assertSame(['Dora', []], [$this->accounts->held['sync-bot']->displayName, $this->tokens->held]);
+        $account = $this->accounts->held['sync-bot'];
+        $this->assertSame(['Dora', 'default'], [$account->displayName, $account->quota]);
+        $this->assertSame([['sync-bot', 'theirs']], $this->tokens->shown());
+        $this->assertSame([], $this->settings->held);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function backends(): array
+    {
+        return ['of the directory' => ['LDAP'], 'of Nextcloud itself' => ['Database']];
+    }
+
+    public function testTheAppPasswordOfAnotherAccountIsNoProof(): void
+    {
+        $this->accounts->held['sync-bot'] = new Account('Dora', 'their own');
+        $this->tokens->generateToken('secret', 'somebody', 'somebody', null, 'sync-bot', 1);
+        $this->expectExceptionMessage('the account sync-bot belongs to a person');
+
+        $this->converge();
+    }
+
+    public function testAnAccountFromBeforeIsKnownByItsAppPasswordAndLaterWithoutIt(): void
+    {
+        $this->converge();
+        $this->settings->held = [];
+
+        $this->assertTrue($this->converge());
+        $this->assertFalse($this->converge());
+        $this->assertTrue($this->converge(['token' => ['name' => 'sync-bot', 'value' => 'fresh']] + self::ORDER));
+        $this->assertSame([['sync-bot', 'fresh']], $this->tokens->shown());
     }
 
     public function testARefusedAccountStopsTheRun(): void

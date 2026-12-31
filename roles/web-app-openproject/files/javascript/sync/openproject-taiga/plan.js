@@ -152,6 +152,16 @@ const strayHint = (project, { kind, gone, item }) => ({
   text: `Project ${project.key}: ${name(kind, other(gone), item)} is not synced any more, because its counterpart in ${SIDES[gone]} left the project or is no ${kind} now`,
 });
 
+const unsureHint = (project, { kind, side, source, copies }) => ({
+  key: `unsure ${kind} ${side} ${source.id}`,
+  revision: "",
+  dry_run: true,
+  text:
+    `Project ${project.key}: ${name(kind, side, source)} waits, because a run broke off while it was copied and its copy has another title now. ` +
+    `It may be ${copies.map((copy) => name(kind, other(side), copy)).join(" or ")}. ` +
+    `Give it the title again that ${name(kind, side, source)} had when it was copied, or delete it.`,
+});
+
 const offHint = (project, { kind, side }) => ({
   key: `off ${project.key} ${kind}`,
   revision: "",
@@ -165,6 +175,7 @@ function kindActions(project, kind) {
     ...of(project.off).map((entry) => offHint(project, entry)),
     ...of(project.links).flatMap((link) => linkActions(project, link)),
     ...of(project.strays).map((entry) => strayHint(project, entry)),
+    ...of(project.unsure).map((entry) => unsureHint(project, entry)),
     ...BOTH.flatMap((side) => (project.single[kind]?.[side] ?? []).flatMap((item) => createActions(project, kind, side, item))),
   ];
   return project.waiting.includes(kind) ? actions.map((action) => ({ ...action, dry_run: true })) : actions;

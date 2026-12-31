@@ -123,7 +123,8 @@ OPENPOST_CROSSPOSTER: "{{ lookup('config', application_id, 'services.crossposter
 OPENPOST_CROSSPOSTER_ROUTES: >-
   {%- set _routes = [] -%}
   {%- for _route in OPENPOST_CROSSPOSTER.routes
-        if lookup('config', application_id, 'services.' ~ _route.source.platform ~ '.enabled') | bool -%}
+        if OPENPOST_CROSSPOSTER_ENABLED | bool
+        and lookup('config', application_id, 'services.' ~ _route.source.platform ~ '.enabled') | bool -%}
   {%- set _ = _routes.append(_route) -%}
   {%- endfor -%}
   {{ _routes }}

@@ -31,6 +31,41 @@ test("a new account gives one list for the start, with its name put in", async (
   assert.deepEqual(world.lists, [["Start of carl", ["Give carl a key", "Show the workplace"]]]);
 });
 
+const HOUR = 60 * 60_000;
+
+test("a new account gives its list also when the clock of Keycloak is behind", async () => {
+  const world = await begun();
+  const { clock } = world.keycloak;
+  world.keycloak.clock = () => clock() - HOUR;
+  world.keycloak.add("carl");
+  await world.round();
+  assert.deepEqual(world.titles, ["Start of carl"]);
+});
+
+test("the accounts that are there at the start get no list also when the clock of Keycloak is ahead", async () => {
+  const world = new World();
+  world.keycloak.accounts.forEach((account) => Object.assign(account, { createdTimestamp: account.createdTimestamp + HOUR }));
+  assert.deepEqual(await world.round(), []);
+  world.later();
+  await world.round();
+  assert.deepEqual(world.lists, []);
+});
+
+test("a memory of the former version still tells who was there, and is told by number from then on", async () => {
+  const world = new World();
+  await world.state.set("accounts", { from: world.now.getTime(), locked: ["account-2"] });
+  world.later();
+  ["carl", "dora", "emil", "fred"].forEach((name) => world.keycloak.add(name));
+  await world.round();
+  assert.deepEqual(world.titles, ["Start of carl", "Start of dora", "Start of emil"]);
+  const { clock } = world.keycloak;
+  world.keycloak.clock = () => clock() - 48 * HOUR;
+  world.keycloak.add("gina");
+  world.later(() => {}, DAY);
+  await world.round();
+  assert.deepEqual(world.titles.slice(3).toSorted(), ["Start of fred", "Start of gina"]);
+});
+
 test("a locked account gives one list for the hand-over", async () => {
   const world = await begun();
   lock(world.keycloak.accounts[0]);

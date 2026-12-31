@@ -11,9 +11,9 @@ const PAGE = join(__dirname, "..", "page");
 const PAGE_FILES = { "/": "index.html", "/runs.js": "runs.js", "/page.css": "page.css" };
 
 module.exports = function register(RED) {
-  const { engine, store, syncs, mail, editor } = RED.settings.infinito;
+  const { engine, store, syncs, mail, editor, held } = RED.settings.infinito;
   const leaving = new Set();
-  const mark = (sync, key) => JSON.stringify([sync, key]);
+  const mark = (sync, { key, revision }) => JSON.stringify([sync, key, revision]);
 
   function SyncRun(options) {
     RED.nodes.createNode(this, options);
@@ -35,8 +35,8 @@ module.exports = function register(RED) {
           if (entry) {
             this.status({ fill: entry.errors ? "yellow" : "green", shape: "dot", text: entry.finishedAt.toISOString() });
             const { unmailed, recipients, ...payload } = entry;
-            const items = mail ? unmailed.filter(({ key }) => !leaving.has(mark(id, key))) : [];
-            items.forEach(({ key }) => leaving.add(mark(id, key)));
+            const items = mail ? unmailed.filter((item) => !leaving.has(mark(id, item))) : [];
+            items.forEach((item) => leaving.add(mark(id, item)));
             send([{ ...msg, payload }, items.length ? failedItems(id, items, mail, recipients) : null]);
           }
           done();
@@ -85,10 +85,10 @@ module.exports = function register(RED) {
   function SyncMailed(options) {
     RED.nodes.createNode(this, options);
     this.on("input", (msg, send, done) => {
-      const { sync, keys } = msg.infinito;
-      const outcome = msg.error ? Promise.reject(new PublicError(`the mail did not leave: ${msg.error.message}`)) : store.markMailed(sync, keys);
+      const { sync, items } = msg.infinito;
+      const outcome = msg.error ? Promise.reject(new PublicError(`the mail did not leave: ${msg.error.message}`)) : store.markMailed(sync, items);
       outcome
-        .finally(() => keys.forEach((key) => leaving.delete(mark(sync, key))))
+        .finally(() => items.forEach((item) => leaving.delete(mark(sync, item))))
         .then(
           () => done(),
           (error) => done(`${sync}: ${describe(error)}`),
@@ -107,7 +107,7 @@ module.exports = function register(RED) {
 
   RED.httpNode.get("/runs.json", (request, response) => {
     engine.overview().then(
-      (overview) => response.json({ editor, person: request.person.username, syncs: overview }),
+      (overview) => response.json({ editor, held: held && !overview.length, person: request.person.username, syncs: overview }),
       () => response.status(503).json({}),
     );
   });

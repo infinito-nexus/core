@@ -19,13 +19,19 @@ function stable(value) {
 
 /**
  * @param {object[]} flows nodes as the admin API gives them
- * @returns {Map<string, {name: string, nodes: object[], text: string}>} per tab, subflow and shared node all that belongs to it
+ * @returns {Map<string, {name: string, nodes: object[], text: string}>} per tab, subflow and shared node all that belongs to it;
+ *   a node whose tab does not exist stands alone, because Node-RED runs it all the same, and one that bears the id of another belongs to it
  */
 function units(flows) {
-  const owns = (node) => HOLDERS.includes(node.type) || !node.z;
-  const found = new Map(
-    flows.filter(owns).map((node) => [node.id, { name: node.label || node.name || node.type, nodes: [node] }]),
-  );
+  const holders = new Set(flows.filter(({ type }) => HOLDERS.includes(type)).map(({ id }) => id));
+  const owns = (node) => HOLDERS.includes(node.type) || !holders.has(node.z);
+  const found = new Map();
+  for (const node of flows.filter(owns)) {
+    if (!found.has(node.id)) {
+      found.set(node.id, { name: node.label || node.name || node.type, nodes: [] });
+    }
+    found.get(node.id).nodes.push(node);
+  }
   for (const node of flows.filter((candidate) => !owns(candidate))) {
     found.get(node.z)?.nodes.push(node);
   }

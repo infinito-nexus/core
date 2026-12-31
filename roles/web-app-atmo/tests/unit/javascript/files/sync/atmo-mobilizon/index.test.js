@@ -157,6 +157,22 @@ test("a Mobilizon that starts anew with its numbers gets every changed event onc
   assert.deepEqual(await world.mirrored(), { [uri("b")]: ["101", "c3"] });
 });
 
+for (const [words, again, events, mirrored] of [
+  ["a record that is gone takes no event with it", [], [["101", "Second"]], { [uri("b")]: ["101", "c4"] }],
+  ["a changed record overwrites no event", ["a"], [["101", "Second"], ["102", "First"]], { [uri("b")]: ["101", "c4"], [uri("a")]: ["102", "c5"] }],
+]) {
+  test(`${words} that has got its number since`, async () => {
+    const world = await mirroring("a", "b");
+    Object.assign(world.mobilizon, { events: new Map(), last: 100 });
+    world.pds.remove("a");
+    world.pds.put("b", record({ name: "Second" }));
+    again.forEach((key) => world.pds.put(key, record({ name: "First" })));
+    await world.run();
+    assert.deepEqual([...world.mobilizon.events].map(([id, { title }]) => [id, title]), events);
+    assert.deepEqual(await world.mirrored(), mirrored);
+  });
+}
+
 test("the sync goes on where the former bridge stopped", async () => {
   const { pairs } = JSON.parse(readFileSync(MEMORY, "utf8"));
   const world = new World();

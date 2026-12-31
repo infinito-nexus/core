@@ -88,6 +88,51 @@ test("when both sides changed a field, the entry saved last wins, whatever time 
   assert.equal(address.city, "Newest");
 });
 
+/** @returns {object} the same as `joined`, with an address that both sides changed, EspoCRM last */
+async function moved(name) {
+  const entries = await joined();
+  const { world, company, address } = entries;
+  world.later(() => world.erpnext.change(address, { city: "Older" }));
+  world.later(() => world.espocrm.change(company, { name, billingAddressCity: "Newer" }));
+  return entries;
+}
+
+test("the entry saved last still wins after a run that ended between the name and the address", async () => {
+  const { world, company, customer, address } = await moved("Garden and Park");
+  world.later(() => Object.assign(world, { failing: ({ json }) => json?.doctype === "Address" }));
+  await assert.rejects(world.run(), PublicError);
+  assert.deepEqual([customer.customer_name, address.city], ["Garden and Park", "Older"]);
+  world.later(() => Object.assign(world, { failing: () => false }));
+  await world.settle();
+  assert.deepEqual([address.city, company.billingAddressCity, company.name], ["Newer", "Newer", "Garden and Park"]);
+});
+
+test("a new name in ERPNext says nothing about the age of the address", async () => {
+  const { world, company, customer, address } = await moved("Garden");
+  world.later(() => world.erpnext.change(customer, { customer_name: "Garden and Park" }));
+  await world.settle();
+  assert.deepEqual([address.city, company.name], ["Newer", "Garden and Park"]);
+});
+
+for (const former of [false, true]) {
+  test(`another main address chosen in ERPNext counts from the moment of the choice${former ? ", also for a pair of the former version" : ""}`, async () => {
+    const { world, company, customer, address } = await joined();
+    const second = world.erpnext.address(customer, { address_line1: "Harbour 9", city: "Hamburg", pincode: "20457" });
+    await world.settle();
+    if (former) {
+      const [{ left, right, known }] = await world.state.pairs("company");
+      const marks = Object.entries(known).filter(([name]) => name !== "address");
+      await world.state.savePair("company", { left, right, known: Object.fromEntries(marks) });
+    }
+    world.later(() => world.espocrm.change(company, { billingAddressCity: "Potsdam" }));
+    world.later(() => world.erpnext.change(customer, { customer_primary_address: second.name }));
+    await world.settle();
+    assert.deepEqual([second.address_line1, second.city, second.pincode], ["Harbour 9", "Hamburg", "20457"]);
+    assert.deepEqual([company.billingAddressStreet, company.billingAddressCity, company.billingAddressPostalCode], ["Harbour 9", "Hamburg", "20457"]);
+    assert.notEqual(address.city, "Hamburg");
+  });
+}
+
 test("the same VAT number joins two companies, whatever they are called", async () => {
   const world = new World();
   const customer = world.erpnext.customer("Lake", { tax_id: "DE 123 456 789" });
