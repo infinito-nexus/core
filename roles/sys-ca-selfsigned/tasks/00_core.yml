@@ -99,23 +99,6 @@
     - item.stat.exists
     - item.stat.isdir
 
-- name: "📄 CA | build the trust bundle its readers name with no fallback"
-  become: true
-  ansible.builtin.script:
-    cmd: >-
-      {{ role_path }}/files/shell/build-trust-bundle.sh
-      {{ ([CA_TRUST.bundle_host, CA_ROOT.cert_host] + _ca_public_bundle) | map('quote') | join(' ') }}
-  register: _ca_trust_bundle_build
-  changed_when: "'bundle-rewritten' in _ca_trust_bundle_build.stdout"
-
-- name: "🔐 CA | enforce permissions (trust bundle)"
-  become: true
-  ansible.builtin.file:
-    path: "{{ CA_TRUST.bundle_host }}"
-    owner: root
-    group: root
-    mode: "0644"
-
 - name: "📦 CA | install trust helper script (SPOT) on host"
   become: true
   ansible.builtin.copy:
@@ -165,6 +148,23 @@
     _ca_trust_wrapper is changed
     or _ca_trusted_by_host is skipped
     or _ca_trusted_by_host.rc != 0
+
+- name: "📄 CA | build the trust bundle its readers name with no fallback"
+  become: true
+  ansible.builtin.script:
+    cmd: >-
+      {{ role_path }}/files/shell/build-trust-bundle.sh
+      {{ ([CA_TRUST.bundle_host, CA_ROOT.cert_host] + _ca_public_bundle) | map('quote') | join(' ') }}
+  register: _ca_trust_bundle_build
+  changed_when: "'bundle-rewritten' in _ca_trust_bundle_build.stdout"
+
+- name: "🔐 CA | enforce permissions (trust bundle)"
+  become: true
+  ansible.builtin.file:
+    path: "{{ CA_TRUST.bundle_host }}"
+    owner: root
+    group: root
+    mode: "0644"
 
 - name: "✅ TLS | (self_signed) ensure CA trust env vars in {{ FILE_ENVIRONMENT }}"
   become: true

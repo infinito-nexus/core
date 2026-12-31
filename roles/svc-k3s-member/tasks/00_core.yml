@@ -75,6 +75,15 @@
     - "{{ K3S_CONFIG_DIR }}"
     - "{{ K3S_JOIN_CONFIG | dirname }}"
 
+- name: "🛡️ Install the runtime that keeps an agent off the kernel of its server"
+  ansible.builtin.include_tasks: utils/sandbox/install.yml
+  when: K3S_SANDBOXED_ROLES | length > 0
+
+- name: "🔍 Read which further runtime k3s finds here"
+  ansible.builtin.stat:
+    path: "{{ K3S_SANDBOX_DROPIN }}"
+  register: k3s_sandbox
+
 - name: "📄 Name the resolvers the apps of the cluster ask"
   ansible.builtin.template: # nocheck: stack-host-template  every node of the cluster runs its own k3s
     src: resolv.conf.j2
@@ -164,3 +173,10 @@
     file: 02_gate.yml
     apply:
       run_once: true
+
+- name: "📇 Let the names of the cluster outlive the loss of a server"
+  ansible.builtin.include_tasks:
+    file: 03_name_service.yml
+    apply:
+      run_once: true
+      delegate_to: "{{ k3s_entry_server }}"

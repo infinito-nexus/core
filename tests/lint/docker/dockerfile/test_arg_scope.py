@@ -9,9 +9,9 @@ treat the variable as empty and fail with::
     WARN: UndefinedArgInFrom: FROM argument '...' is not declared
     failed to solve: failed to parse stage name ":": invalid reference format
 
-The test scans all ``files/Dockerfile`` files under ``roles/`` and fails for
-any file where an ``ARG`` used in a ``FROM`` instruction is not declared before
-the first ``FROM``.
+The test scans every ``Dockerfile`` below ``files/`` and every
+``Dockerfile.j2`` below ``templates/`` of a role and fails for any file where an
+``ARG`` used in a ``FROM`` instruction is not declared before the first ``FROM``.
 """
 
 from __future__ import annotations
@@ -36,7 +36,11 @@ _FROM_RE = re.compile(r"^\s*FROM\b", re.IGNORECASE)
 
 
 def _collect_dockerfiles() -> list[Path]:
-    return sorted(_ROLES_ROOT.glob("*/files/Dockerfile"))
+    return sorted(
+        path
+        for pattern in ("*/files/**/Dockerfile", "*/templates/**/Dockerfile.j2")
+        for path in _ROLES_ROOT.glob(pattern)
+    )
 
 
 def _undeclared_from_args(dockerfile: Path) -> list[tuple[int, str, str]]:
@@ -66,15 +70,13 @@ def _undeclared_from_args(dockerfile: Path) -> list[tuple[int, str, str]]:
 class TestDockerfileArgScope(unittest.TestCase):
     """Fail when ARGs used in FROM instructions are not in the global scope."""
 
-    def test_from_args_declared_globally(self) -> None:  # nocheck: test.text-presence -- policy lint over the FROM args of every role Dockerfile  # fmt: skip
-        dockerfiles = _collect_dockerfiles()
-        self.assertTrue(
-            dockerfiles or True,
-            "No Dockerfiles found — check _ROLES_ROOT path.",
-        )
+    def test_a_dockerfile_of_either_kind_is_read(self) -> None:
+        found = {path.name for path in _collect_dockerfiles()}
+        self.assertEqual({"Dockerfile", "Dockerfile.j2"}, found)
 
+    def test_from_args_declared_globally(self) -> None:  # nocheck: test.text-presence -- policy lint over the FROM args of every role Dockerfile  # fmt: skip
         failures: list[str] = []
-        for dockerfile in dockerfiles:
+        for dockerfile in _collect_dockerfiles():
             violations = _undeclared_from_args(dockerfile)
             for lineno, from_line, var_name in violations:
                 relative = dockerfile.relative_to(_REPO_ROOT).as_posix()

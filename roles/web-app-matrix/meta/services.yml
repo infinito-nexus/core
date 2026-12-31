@@ -128,6 +128,10 @@ synapse:
   mem_reservation: "1g"
   mem_limit: "2g"
   pids_limit: 2048
+  rights:
+    user: "991:991"
+    writable:
+      - /tmp
 element:
   healthcheck:
     flavor: wget
@@ -146,6 +150,11 @@ element:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "101:101"
+    writable:
+      - /etc/nginx/conf.d
+      - /tmp
 matrix-chatgpt-bot:
   backup:
     stop_required: false
@@ -156,6 +165,10 @@ matrix-chatgpt-bot:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
 # nocheck: playwright-service-flag — object store, no Playwright surface (provider: web-svc-seaweedfs)
 seaweedfs:
   bond: 1
@@ -207,7 +220,7 @@ matrix:
   name: matrix
   # nocheck: default-placement-manager  load-bearing only in the compose flavor, where synapse's /data holds the federation signing key and media store, 01_docker.yml provisions that volume with an undelegated chown and reaches the container through `container exec` under IS_STACK_HOST; the ansible flavor sets compose_mode_force to compose, so no deploy block is rendered at all
   placement: manager
-  flavor: ansible
+  flavor: "{{ 'compose' if IS_KUBERNETES_MODE else 'ansible' }}"
   upstream:
     repo: https://github.com/spantaleev/matrix-docker-ansible-deploy
     ref: 40179e6d4a36513eb77c4ef2eff067716ebb1821

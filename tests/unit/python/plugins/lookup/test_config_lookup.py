@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ansible.errors import AnsibleError
 from ansible.parsing.dataloader import DataLoader
-from ansible.template import Templar
+from ansible.template import Templar, trust_as_template
 
 from plugins.lookup.config import LookupModule
 from tests.utils.cross_app_templar import CrossAppTemplar
@@ -20,13 +20,16 @@ from utils.cache import carrier as cache_carrier
 from utils.cache import domains as cache_domains
 from utils.cache import users as cache_users
 from utils.cache.reset import _reset_cache_for_tests
-from utils.cache.yaml import dump_yaml_str
+from utils.cache.yaml import dump_yaml_str, load_yaml_any
+from utils.modes import COMPOSE, KUBERNETES
 from utils.roles.applications.config import AppConfigKeyError, ConfigEntryNotSetError
 from utils.roles.mapping import (
     ROLE_FILE_META_SECRETS,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_USERS,
 )
+
+from . import PROJECT_ROOT
 
 
 def _write_schema(base_dir: Path, application_id: str, schema: dict) -> None:
@@ -263,6 +266,39 @@ class TestConfigLookupKeysOnGroupNames(unittest.TestCase):
             for _ in range(2)
         )
         self.assertIs(first, second)
+
+
+class TestConfigLookupKeysOnTheMode(unittest.TestCase):
+    def setUp(self) -> None:
+        _reset_cache_for_tests()
+        self.addCleanup(_reset_cache_for_tests)
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        self._roles = Path(tmpdir.name) / "roles"
+        _write_config(
+            Path(tmpdir.name),
+            "web-app-foo",
+            {"redis": {"enabled": "{{ IS_COMPOSE_MODE }}"}},
+        )
+        modes = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/18_swarm.yml"))
+        self._is_compose_mode = modes["IS_COMPOSE_MODE"]
+
+    def _enabled(self, mode: str) -> object:
+        lookup = LookupModule()
+        lookup._templar = Templar(loader=DataLoader())
+        return lookup.run(
+            ["web-app-foo", "services.redis.enabled"],
+            variables={
+                "DOMAIN_PRIMARY": "example.org",
+                "DEPLOYMENT_MODE": mode,
+                "IS_COMPOSE_MODE": trust_as_template(self._is_compose_mode),
+            },
+            roles_dir=str(self._roles),
+        )[0]
+
+    def test_one_process_renders_two_modes(self) -> None:
+        rendered = [self._enabled(mode) for mode in (COMPOSE, KUBERNETES, COMPOSE)]
+        self.assertEqual([True, False, True], rendered)
 
 
 class TestConfigLookupRendersOneApplication(unittest.TestCase):

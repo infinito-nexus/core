@@ -23,8 +23,12 @@ container exec "$ADDRESS" bash -lc "
   fi
 "
 
-# nocheck: container-cp - EXT_TARBALL is downloaded on the node this script runs on
-container cp "${EXT_TARBALL}" "${ADDRESS}:/tmp/${EXT_NAME}.tar.gz"
+if [ "${DEPLOYMENT_MODE:?DEPLOYMENT_MODE env var (compose, swarm or kubernetes) required}" = "kubernetes" ]; then
+	container exec -i "$ADDRESS" tee "/tmp/${EXT_NAME}.tar.gz" <"${EXT_TARBALL}" >/dev/null
+else
+	# nocheck: container-cp - EXT_TARBALL is downloaded on the node this script runs on
+	container cp "${EXT_TARBALL}" "${ADDRESS}:/tmp/${EXT_NAME}.tar.gz"
+fi
 
 container exec "$ADDRESS" bash -lc "
   set -e

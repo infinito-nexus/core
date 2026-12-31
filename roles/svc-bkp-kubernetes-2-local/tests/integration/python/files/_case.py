@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,13 @@ HOST = Path(__file__).with_name("fixtures") / "host"
 FULL_DISK = Path(__file__).with_name("_psutil.py")
 FILES, SHOP, WIKI = "web-app-files", "web-app-shop", "web-app-wiki"
 DATABASE = "database"
-QUIET = {"left_out": [], "unsaved": [], "running": [], "databases": []}
+QUIET = {
+    "left_out": [],
+    "unsaved": [],
+    "running": [],
+    "databases": [],
+    "central": [],
+}
 
 
 def deployment(name: str, *claims: str) -> dict[str, Any]:
@@ -41,7 +48,10 @@ def deployment(name: str, *claims: str) -> dict[str, Any]:
                         {
                             "name": name,
                             "securityContext": {"runAsUser": 1000},
-                            "volumeMounts": [{"name": claim} for claim in claims],
+                            "volumeMounts": [
+                                {"name": claim, "mountPath": f"/volumes/{claim}"}
+                                for claim in claims
+                            ],
                         }
                     ],
                     "volumes": [
@@ -54,6 +64,21 @@ def deployment(name: str, *claims: str) -> dict[str, Any]:
     }
 
 
+def is_running(process: int) -> bool:
+    try:
+        state = Path(
+            f"/proc/{process}/stat"
+        ).read_text()  # nocheck: cache-read  changes meanwhile
+    except OSError:
+        return False
+    return state.rpartition(")")[2].split()[0] != "Z"
+
+
+def end_process(process: int) -> None:
+    if is_running(process):
+        os.kill(process, signal.SIGKILL)
+
+
 def with_database(engine: str) -> dict[str, Any]:
     entry = {"service": DATABASE, "engine": engine, "claim": DATABASE}
     return {**QUIET, "databases": [entry]}
@@ -63,6 +88,7 @@ class BackupCase(unittest.TestCase):
     def setUp(self) -> None:
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
+        self.addCleanup(os.umask, os.umask(0o022))
         self.root = Path(scratch.name)
         self.backups = self.root / "backups"
         self.backups.mkdir()
@@ -236,6 +262,32 @@ class BackupCase(unittest.TestCase):
         end = time.monotonic() + 30
         while not (self.root / "calls").exists() or line not in self.calls()[seen:]:
             self.assertLess(time.monotonic(), end, f"nobody did: {line}")
+            time.sleep(0.1)
+
+    def stuck_dump(self) -> int:
+        """
+        Returns:
+            The process of the dump that ``stuck_in`` leaves without an end. It
+            is gone after the test.
+        """
+        path = self.root / "dumping"
+        end = time.monotonic() + 30
+        while not path.exists() or not self.word(path):
+            self.assertLess(time.monotonic(), end, "no dump began")
+            time.sleep(0.1)
+        process = int(self.word(path))
+        path.unlink()
+        self.addCleanup(end_process, process)
+        return process
+
+    def assert_ended(self, process: int) -> None:
+        """
+        Args:
+            process: a program whose caller is gone.
+        """
+        end = time.monotonic() + 10
+        while is_running(process):
+            self.assertLess(time.monotonic(), end, "it goes on without its caller")
             time.sleep(0.1)
 
     def give_token(self, seconds: int) -> None:

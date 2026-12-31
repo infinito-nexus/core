@@ -51,6 +51,7 @@ MOODLE_PLUGIN_CONFIG_SCRIPT: "/tmp/infinito-plugin-config.php"
 
 MOODLE_RUNTIME_USER: "{{ lookup('users', 'www-data').username }}"
 MOODLE_RUNTIME_USER_GROUP: "{{ MOODLE_RUNTIME_USER }}:{{ MOODLE_RUNTIME_USER }}"
+MOODLE_PLUGIN_READER: "{{ MOODLE_RUNTIME_USER if IS_KUBERNETES_MODE else 'root' }}"
 
 MOODLE_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 MOODLE_ADMIN_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"

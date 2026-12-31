@@ -1,7 +1,7 @@
 ---
 - name: "🔎 Check the auth_oidc plugin is baked into the image"
   shell: >
-    container exec --user root {{ MOODLE_CONTAINER_ADDRESS }} test -d {{ MOODLE_OIDC_PLUGIN_DIR }}
+    container exec --user {{ MOODLE_PLUGIN_READER }} {{ MOODLE_CONTAINER_ADDRESS }} test -d {{ MOODLE_OIDC_PLUGIN_DIR }}
   register: moodle_oidc_plugin_source
   changed_when: false
   failed_when: moodle_oidc_plugin_source.rc not in [0, 1]

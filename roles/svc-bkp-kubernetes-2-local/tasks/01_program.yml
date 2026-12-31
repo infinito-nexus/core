@@ -25,7 +25,7 @@
   vars:
     bkp_kubernetes_2_local_settings:
       kubectl: >-
-        {{ [BKP_KUBERNETES_2_LOCAL.kubectl]
+        {{ [BKP_KUBERNETES_2_LOCAL_KUBECTL]
            + (['--kubeconfig=' ~ KUBERNETES_ACCESS.kubeconfig] if KUBERNETES_ACCESS else []) }}
       image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
       backups: "{{ DIR_BACKUPS }}"

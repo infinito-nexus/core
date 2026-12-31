@@ -7,6 +7,7 @@ docker_sock:
   mounts:
     - service: socket-proxy
       target: /var/run/docker.sock
+      when: &beside_an_engine "{{ not IS_KUBERNETES_MODE }}"
 
 engine_socket:
   type: volume
@@ -14,5 +15,7 @@ engine_socket:
   mounts:
     - service: socket-proxy
       target: &engine_socket_dir /run/agent-engine
+      when: *beside_an_engine
     - service: agent-broker
       target: *engine_socket_dir
+      when: *beside_an_engine

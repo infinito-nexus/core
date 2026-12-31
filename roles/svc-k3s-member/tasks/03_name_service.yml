@@ -1,0 +1,32 @@
+---
+- name: "🔍 Read which servers answer"
+  ansible.builtin.command:
+    argv:
+      - "{{ K3S_BINARY }}"
+      - kubectl
+      - get
+      - nodes
+      - -o
+      - jsonpath={range .items[*]}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}
+  register: k3s_answering
+  changed_when: false
+
+- name: "🔍 Read how many copies of the name service the cluster asks for"
+  ansible.builtin.command:
+    argv: "{{ K3S_NAME_SERVICE_CALL + ['get', K3S_NAME_SERVICE, '--output=jsonpath={.spec.replicas}'] }}"
+  register: k3s_name_service
+  changed_when: false
+  retries: 30
+  delay: 5
+  until: k3s_name_service.rc == 0
+
+- name: "📇 Run the name service on more than one server"
+  ansible.builtin.command:
+    argv: "{{ K3S_NAME_SERVICE_CALL + ['scale', K3S_NAME_SERVICE, '--replicas=' ~ K3S_NAME_SERVICE_COPIES] }}"
+  changed_when: true
+  when: k3s_name_service.stdout | int != K3S_NAME_SERVICE_COPIES | int
+
+- name: "⏳ Wait until every copy of the name service answers"
+  ansible.builtin.command:
+    argv: "{{ K3S_NAME_SERVICE_CALL + ['rollout', 'status', K3S_NAME_SERVICE, '--timeout=' ~ lookup('timeout', 300) ~ 's'] }}"
+  changed_when: false

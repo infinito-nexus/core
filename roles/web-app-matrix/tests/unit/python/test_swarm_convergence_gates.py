@@ -48,6 +48,7 @@ def services(*, chatgpt: bool = False, token: str = "") -> dict:
     rendered = environment.get_template(TEMPLATE).render(
         application_id="web-app-matrix",
         DOCKER_BIND_HOST="127.0.0.1",
+        IS_KUBERNETES_MODE=False,
         MATRIX_BRIDGES=BRIDGES,
         MATRIX_BRIDGE_CONFIG_TARGET="/data/config.yaml",
         MATRIX_CHATGPT_ACCESS_TOKEN=token,

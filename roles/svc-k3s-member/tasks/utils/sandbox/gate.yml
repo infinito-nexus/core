@@ -1,0 +1,36 @@
+---
+- name: "🔍 Read the runtimes each node can start a pod in"
+  ansible.builtin.command:
+    argv:
+      - "{{ K3S_BINARY }}"
+      - kubectl
+      - get
+      - nodes
+      - -o
+      - jsonpath={range .items[*]}{.metadata.name}{range .status.runtimeHandlers[*]}{" "}{.name}{end}{" \n"}{end}
+  delegate_to: "{{ k3s_entry_server }}"
+  register: k3s_runtimes
+  changed_when: false
+
+- name: "🛑 Refuse a cluster where an agent could land beside its sandbox"
+  ansible.builtin.assert:
+    that: k3s_runtimes.stdout_lines | reject('search', k3s_sandboxed) | length == 0
+    fail_msg: >-
+      These nodes do not offer the runtime {{ SANDBOX_RUNTIME }}, so no agent can start there:
+      {{ k3s_runtimes.stdout_lines | reject('search', k3s_sandboxed) | map('split') | map('first') | join(', ') }}
+  vars:
+    k3s_sandboxed: " {{ SANDBOX_RUNTIME }} "
+
+- name: "🛡️ Offer the sandbox runtime to the apps that name it"
+  ansible.builtin.command:
+    argv: ["{{ K3S_BINARY }}", kubectl, apply, -f, "-"]
+    stdin: "{{ lookup('template', 'runtime_class.yml.j2') }}"
+  delegate_to: "{{ k3s_entry_server }}"
+  register: k3s_runtime_class
+  changed_when: not k3s_runtime_class.stdout.endswith(' unchanged')
+
+- name: "🧪 Read the kernel a pod finds in the sandbox of each server"
+  ansible.builtin.include_tasks: kernel.yml
+  loop: "{{ groups['svc-k3s-member'] | select('in', ansible_play_hosts) }}"
+  loop_control:
+    loop_var: k3s_proven

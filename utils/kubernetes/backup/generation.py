@@ -225,13 +225,14 @@ def open_generation(settings: Settings, generation: Path) -> int:
             one in its place, or a link stands on the way to it.
     """
     path = generation.absolute()
+    plain = Path(os.path.normpath(path))
     root = Path(settings.backups)
     places = [
         place_of(top, settings.repository, MACHINE_ID) for top in (root, root.resolve())
     ]
-    if path.parent in places:
-        return open_own(path.name, repository_of(settings).handle)
-    return open_own(path.name, open_safe(path.parent))
+    if plain.parent in places and plain.resolve() == path.resolve():
+        return open_own(plain.name, repository_of(settings).handle, plain)
+    return open_own(path.name, open_safe(path.parent), path)
 
 
 class Generation:

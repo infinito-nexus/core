@@ -199,7 +199,15 @@ def main(argv: list[str] | None = None) -> int:
         prog="utils.tests.kubernetes.matrix", description=__doc__
     )
     add_variant_args(parser, action="deploy")
+    parser.add_argument(
+        "--proof-app",
+        action="store_true",
+        help="Print the app whose round tries the cluster itself, and deploy nothing.",
+    )
     args = parser.parse_args(argv)
+    if args.proof_app:
+        print(PROOF_APP)
+        return 0
     app_id = os.environ["APP_ID"]
     plan = apply_variant_filter(
         plan_dev_inventory_matrix(

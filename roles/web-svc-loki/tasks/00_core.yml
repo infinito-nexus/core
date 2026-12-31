@@ -42,12 +42,14 @@
   block:
     - name: "🔍 Resolve the Loki network namespace"
       ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
+      when: not IS_KUBERNETES_MODE
       vars:
         netns_output_prefix: LOKI
 
     - name: "⏳ Wait until Loki answers /ready inside its network namespace"
       ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
       vars:
+        netns_request_skip: "{{ IS_KUBERNETES_MODE }}"
         netns_request_argv: "{{ LOKI_NETNS_PYTHON }}"
         netns_request_host: "{{ LOKI_HOST_NODE }}"
         netns_request_method: GET
@@ -57,6 +59,17 @@
         netns_request_delay: 5
         netns_request_no_log: false
         netns_request_result: loki_ready
+
+    - name: "⏳ Wait until Loki answers /ready to the pod of its gateway"
+      ansible.builtin.shell:
+        cmd: "container exec -i {{ LOKI_GATEWAY_ADDRESS }} bash -s -- {{ (LOKI_SERVICE_URL ~ '/ready') | quote }}"
+        stdin: "{{ lookup('file', lookup('path_absolute', 'roles', application_id, 'tests/e2e/cli/http_get.sh')) }}"
+      register: loki_pod_ready
+      until: loki_pod_ready is succeeded
+      retries: 60
+      delay: 5
+      changed_when: false
+      when: IS_KUBERNETES_MODE
 
 - name: "🗂️ Look up the push token digests the deployed gateway accepts"
   when: IS_STACK_HOST | bool

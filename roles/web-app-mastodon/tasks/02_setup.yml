@@ -7,6 +7,7 @@
     resolve_compose_cid: "{{ MASTODON_CONTAINER_ADDRESS }}"
 
 - name: "🔐 MASTODON | Hand the media volume root to {{ MASTODON_RUNTIME_OWNER }}"
+  when: not IS_KUBERNETES_MODE
   ansible.builtin.command:
     argv:
       - container

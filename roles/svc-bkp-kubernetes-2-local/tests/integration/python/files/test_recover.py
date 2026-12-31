@@ -106,6 +106,40 @@ class TestRestore(BackupCase, unittest.TestCase):
         self.assertNotEqual(fresh, generation)
         self.assertEqual(self.word(fresh / SHOP / "uploads/files/marker"), "second")
 
+    def test_a_restore_without_its_caller_changes_nothing_later(self) -> None:
+        generation = self.generation()
+        for role, program in (
+            (SHOP, "replay/postgres.sh"),
+            (WIKI, "replay/mariadb.sh"),
+            (WIKI, "swap/mariadb.sh"),
+        ):
+            with self.subTest(program=program):
+                self.fill("second")
+                seen = len(self.calls())
+                self.change(role, dies_in=program)
+                code, said = self.recover(generation, role)
+                self.assertEqual(code, 1, said)
+                self.await_call("ended alone", seen)
+                self.assertEqual(self.word(self.database(role)), "second")
+                self.change(role, dies_in="")
+                code, said = self.recover(generation, role)
+                self.assertEqual(code, 0, said)
+                self.assertEqual(self.word(self.database(role)), "first")
+                self.assertEqual({SHOP, WIKI}, self.left(self.database(role).parent))
+                self.assertEqual(set(), self.left(self.volume(role, DATABASE)))
+                self.assert_everything_runs()
+
+    @staticmethod
+    def left(folder: Path) -> set[str]:
+        return {path.name for path in folder.iterdir()}
+
+    def test_a_database_somebody_dropped_comes_back(self) -> None:
+        generation = self.generation()
+        self.database(SHOP).unlink()
+        code, said = self.recover(generation, SHOP)
+        self.assertEqual(code, 0, said)
+        self.assertEqual(self.word(self.database(SHOP)), "first")
+
     def test_a_backup_with_a_gap_restores_nothing_unasked(self) -> None:
         self.change(SHOP, unmountable=["uploads"])
         self.assertEqual(self.back_up()[0], 1)

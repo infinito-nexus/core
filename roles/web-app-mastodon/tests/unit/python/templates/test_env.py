@@ -71,6 +71,7 @@ def admin_sso_uid(oidc: bool) -> str:
         .render(
             MASTODON_OIDC_ENABLED=oidc,
             MASTODON_LOCAL_CID="mastodon",
+            MASTODON_SWITCH_TO_ROOT="-u root",
             lookup=lambda *_terms: {
                 "username": "administrator",
                 "email": "administrator@example.org",

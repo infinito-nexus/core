@@ -1,0 +1,21 @@
+---
+- name: "▶️ Akaunting setup | Install in the running pod"
+  ansible.builtin.command:
+    argv:
+      - container
+      - exec
+      - -i
+      - "{{ AKAUNTING_LOCAL_CID }}"
+      - bash
+      - -s
+      - --
+      - "{{ AKAUNTING_POD_MARKER }}"
+    stdin: "{{ lookup('file', 'shell/pod/install.sh') }}"
+  register: akaunting_pod_install
+  changed_when: "'INSTALLED' in akaunting_pod_install.stdout_lines"
+  retries: 6
+  delay: 5
+  until: akaunting_pod_install.rc == 0
+  no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+  delegate_to: "{{ AKAUNTING_HOST_NODE }}"
+  run_once: true

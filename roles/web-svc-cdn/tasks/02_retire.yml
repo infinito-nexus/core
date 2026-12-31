@@ -5,7 +5,9 @@
   register: cdn_left_over
 
 - name: "🧹 Take the left over build stack down and keep the served files"
-  when: cdn_left_over.stat.exists
+  when:
+    - cdn_left_over.stat.exists
+    - not IS_KUBERNETES_MODE
   block:
     - name: "🛑 Stop the left over build stack (compose)"
       ansible.builtin.command:

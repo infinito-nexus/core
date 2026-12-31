@@ -18,7 +18,7 @@ from utils.roles.applications.services.database import (
     resolve_database_service_key,
 )
 from utils.roles.db.instances import DbInstancesError
-from utils.roles.db.kubernetes import write_host
+from utils.roles.db.kubernetes import CLIENTS, admin_call, write_host
 from utils.roles.db.primary import (
     client_command,
     ha_client_service,
@@ -26,6 +26,7 @@ from utils.roles.db.primary import (
     resolver_subshell,
 )
 from utils.roles.entity.name import entity_name
+from utils.roles.pod import pod_target
 
 DATABASE_SECRET_WANTS = ("all", "password", "url_full")
 
@@ -49,6 +50,7 @@ CONTAINER_WANTS = (
     "reach_host",
     "service_name",
 )
+POD_WANTS = ("address", "client", "client_service", "container")
 
 
 class LookupModule(LookupBase):
@@ -67,8 +69,14 @@ class LookupModule(LookupBase):
         host and port that client connects to. Standalone: service_name and
         two empty strings (local socket). HA form: the instance service on
         STACK_HOST (else the first instance) and the write endpoint.
-      - kubernetes mode: host is the engine's write Service. The values that
-        name a container are empty, and asking for one raises.
+      - kubernetes mode, central engine: host is the engine's write Service.
+        The values that name a container are empty, and asking for one other
+        than client raises. client is the call that reaches the pod of the
+        writer, empty for an engine without a SQL client in this mode.
+      - kubernetes mode, engine of the role itself: address, container and
+        client_service are its pod, ``<role>/database``, which the
+        ``container`` wrapper takes. reach_host and service_name are empty,
+        and asking for one raises.
       - 'version' follows the major a deploy keeps, 'pinned_version' does not
       - 'move_major' is resolved only when it is asked for by name
       - 'node' is the swarm node id the data of an own database is bound to
@@ -280,7 +288,14 @@ class LookupModule(LookupBase):
             "database",
         )
         on_kubernetes = deployment_mode == KUBERNETES
-        if on_kubernetes and want in CONTAINER_WANTS:
+        own_pod = on_kubernetes and not central_enabled
+        unnamed = [
+            key
+            for key in CONTAINER_WANTS
+            if on_kubernetes and not (own_pod and key in POD_WANTS)
+        ]
+        pod_client = ""
+        if want in unnamed and want != "client":
             raise AnsibleError(
                 f"database: {want} names a container, and kubernetes mode has none; "
                 "connect to 'host' instead"
@@ -288,6 +303,8 @@ class LookupModule(LookupBase):
         if on_kubernetes and central_enabled:
             try:
                 host = write_host(applications, db_id, dbtype)
+                if want == "client" or dbtype in CLIENTS:
+                    pod_client = admin_call(applications, db_id, dbtype)
             except ValueError as exc:
                 raise AnsibleError(f"database: {exc}") from exc
 
@@ -314,6 +331,8 @@ class LookupModule(LookupBase):
                 else "/usr/bin/resolve-container-id"
             )
             address = resolver_subshell(bin_resolver, db_stack, db_service_key)
+        elif own_pod:
+            address = container = pod_target(consumer_id, db_service_key)
         else:
             address = container
 
@@ -333,7 +352,7 @@ class LookupModule(LookupBase):
         except DbInstancesError as exc:
             raise AnsibleError(f"database: {exc}") from exc
         reach_host = "127.0.0.1"
-        client_service = service_name
+        client_service = address if own_pod else service_name
         client_host = ""
         client_port = ""
         if primary is not None:
@@ -405,8 +424,9 @@ class LookupModule(LookupBase):
                 port=port,
             ),
         }
-        if on_kubernetes:
-            resolved.update(dict.fromkeys(CONTAINER_WANTS, ""))
+        resolved.update(dict.fromkeys(unnamed, ""))
+        if pod_client:
+            resolved["client"] = pod_client
 
         return [resolved if want == "all" else resolved.get(want, "")]
 

@@ -21,6 +21,7 @@ The role publishes neither the DNS port nor the DHCP port, so only containers on
 - **Auto-redirect** from Pi-hole's 403 page (body class `page-error403`) to `/admin/`, never from `/admin/` itself
 - **Redis** session storage for oauth2-proxy
 - **Prometheus** metrics support
+- **No root under Kubernetes:** The pod runs as `1000:1000`, the user `pihole` of the image. The start of the image sets capabilities on its server and ends without root, so the pod starts with `files/shell/start_pod.sh`: it gives a new configuration its DNS servers, creates the database of the block lists and starts the server itself. In place of the timed jobs of the image it empties the logs once a day and loads the block lists again when they are older than `services.pihole.pod.gravity_days`. A pod cannot be a DHCP server.
 
 ## Access
 

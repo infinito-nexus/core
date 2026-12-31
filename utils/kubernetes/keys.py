@@ -33,7 +33,6 @@ _UNSUPPORTED = {
     "network_mode": "needs a declared network exception",
     "pid": "needs a declared privileged exception",
     "privileged": "needs a declared privileged exception",
-    "runtime": "needs a RuntimeClass",
     "ulimits": "Kubernetes has no per-container ulimit",
 }
 _TRANSLATED = frozenset(
@@ -58,6 +57,7 @@ _TRANSLATED = frozenset(
         "ports",
         "profiles",
         "read_only",
+        "runtime",
         "secrets",
         "security_opt",
         "shm_size",
@@ -76,6 +76,7 @@ _NESTED = {
     "configs": _FILE_KEYS,
     "depends_on": frozenset({"condition", "required"}),
     "deploy": frozenset({"mode", "replicas", "resources", "restart_policy"}),
+    "deploy.restart_policy": frozenset({"condition"}),
     "env_file": frozenset({"path"}),
     "healthcheck": frozenset(
         {
@@ -126,6 +127,11 @@ def _nested(service: Mapping[str, Any]) -> Iterator[tuple[str, str]]:
     waited_for = service.get("depends_on")
     if isinstance(waited_for, Mapping):
         sections["depends_on"] = [*waited_for.values()]
+    sections["deploy.restart_policy"] = [
+        item.get("restart_policy")
+        for item in sections["deploy"]
+        if isinstance(item, Mapping)
+    ]
     sections["tmpfs"] = [
         scratch_options(item) for item in _entries(service.get("tmpfs") or [])
     ]

@@ -60,13 +60,13 @@ class _XWiki(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
 
-def _program(headers: dict, body: str) -> str:
-    """Returns the stdin program tasks/utils/http.yml builds for ``headers`` and ``body``."""
+def _program(headers: dict, body: str, follow: str) -> str:
     headers_b64 = base64.b64encode(json.dumps(headers).encode()).decode()
     body_b64 = base64.b64encode(body.encode()).decode()
     return (
         f"HEADERS_B64 = {json.dumps(headers_b64)}\n"
-        f"BODY_B64 = {json.dumps(body_b64)}\n" + read_text(str(SCRIPT_PATH))
+        f"BODY_B64 = {json.dumps(body_b64)}\n"
+        f"REDIRECTS = {json.dumps(follow)}\n" + read_text(str(SCRIPT_PATH))
     )
 
 
@@ -75,12 +75,11 @@ def _call(url: str, method: str, follow: str, headers: dict, body: str) -> dict:
     env = {
         "HTTP_METHOD": method,
         "HTTP_URL": url,
-        "HTTP_FOLLOW_REDIRECTS": follow,
         "HTTP_TIMEOUT": "5",
     }
     with patch.dict("os.environ", env, clear=True), contextlib.redirect_stdout(stdout):
         exec(
-            compile(_program(headers, body), "<stdin>", "exec"),
+            compile(_program(headers, body, follow), "<stdin>", "exec"),
             {"__name__": "__main__"},
         )
     return json.loads(stdout.getvalue())

@@ -162,12 +162,14 @@ def _stable_variables_signature(variables: Mapping[str, Any] | None) -> tuple:
     payloads from identical host_vars. Ansible forks its workers, so a payload
     rendered in the strategy's main process for one host is inherited by every
     later worker; without this component that payload answers for hosts whose
-    groups say otherwise.
+    groups say otherwise. `DEPLOYMENT_MODE` belongs there for the same reason:
+    a flag may be written as `{{ IS_COMPOSE_MODE }}`, and a role that leaves the
+    mode of the inventory renders two modes in one process.
 
     See `_fingerprint_mapping` for why id()-only keys don't work reliably.
     """
     if not variables:
-        return ("0", "0", "", "", "")
+        return ("0", "0", "", "", "", "")
     groups = variables.get("group_names")
     return (
         _scoped_fingerprint(variables.get("applications")),
@@ -175,6 +177,7 @@ def _stable_variables_signature(variables: Mapping[str, Any] | None) -> tuple:
         str(variables.get("DOMAIN_PRIMARY") or ""),
         str(variables.get("SYSTEM_EMAIL_DOMAIN") or ""),
         ",".join(sorted(str(group) for group in groups)) if groups else "",
+        str(variables.get("DEPLOYMENT_MODE") or ""),
     )
 
 

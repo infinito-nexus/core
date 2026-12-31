@@ -10,7 +10,7 @@ from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, iter_project_files
 from utils.cache.yaml import load_yaml_any
-from utils.kubernetes.backup.programs import PROGRAMS
+from utils.kubernetes.backup.programs import PROGRAMS, STATEMENTS
 from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLE_DIR = PROJECT_ROOT / "roles/svc-bkp-kubernetes-2-local"
@@ -43,14 +43,16 @@ class TestShippedFiles(unittest.TestCase):
                 self.assertEqual("", done.stderr)
                 self.assertEqual(0, done.returncode)
 
-    def test_every_program_of_a_pod_is_shipped(self) -> None:
-        below = f"{PROGRAMS.relative_to(PROJECT_ROOT)}/**"
-        programs = {
-            str(Path(path).relative_to(PROJECT_ROOT))
-            for path in iter_project_files(extensions=(".sh",), globs=(below,))
-        }
-        self.assertTrue(programs)
-        self.assertEqual(programs - {*self.shared}, set())
+    def test_every_program_and_statement_of_a_pod_is_shipped(self) -> None:
+        for folder, extension in ((PROGRAMS, ".sh"), (STATEMENTS, ".sql")):
+            below = f"{folder.relative_to(PROJECT_ROOT)}/**"
+            needed = {
+                str(Path(path).relative_to(PROJECT_ROOT))
+                for path in iter_project_files(extensions=(extension,), globs=(below,))
+            }
+            with self.subTest(extension):
+                self.assertTrue(needed)
+                self.assertEqual(needed - {*self.shared}, set())
 
 
 if __name__ == "__main__":

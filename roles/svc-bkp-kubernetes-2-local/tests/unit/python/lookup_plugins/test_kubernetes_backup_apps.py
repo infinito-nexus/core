@@ -1,10 +1,10 @@
-# covers: roles/svc-bkp-kubernetes-2-local/lookup_plugins/kubernetes_backup_apps.py utils/roles/applications/services/database.py utils/kubernetes/model.py
+# covers: roles/svc-bkp-kubernetes-2-local/lookup_plugins/kubernetes_backup_apps.py utils/roles/applications/services/database.py utils/roles/db/kubernetes.py utils/kubernetes/model.py
 from __future__ import annotations
 
 import importlib.util
 import unittest
 
-from utils.kubernetes.backup.settings import App, Database
+from utils.kubernetes.backup.settings import App, Central, Database
 
 from . import PROJECT_ROOT
 
@@ -27,7 +27,13 @@ class TestBackupApp(unittest.TestCase):
     def test_a_plain_role_saves_everything_and_stops_for_it(self) -> None:
         self.assertEqual(
             self.app({"demo": {}}, {"data": {"name": "demo_data"}}),
-            {"left_out": [], "unsaved": [], "running": [], "databases": []},
+            {
+                "left_out": [],
+                "unsaved": [],
+                "running": [],
+                "databases": [],
+                "central": [],
+            },
         )
 
     def test_what_a_role_declares_gets_the_names_of_the_cluster(self) -> None:
@@ -56,9 +62,25 @@ class TestBackupApp(unittest.TestCase):
                     [Database("database", engine, "database")],
                 )
 
-    def test_a_central_database_belongs_to_another_role(self) -> None:
-        found = self.app({"postgres": {"enabled": True, "shared": True}})
+    def test_a_central_database_is_dumped_where_its_engine_runs(self) -> None:
+        engine = {"services": {"postgres": {"cluster": {"name": "main"}}}}
+        app = {"services": {"postgres": {"enabled": True, "shared": True}}}
+        found = _MOD.backup_app({ROLE: app, "svc-db-postgres": engine}, ROLE)
         self.assertEqual(found["databases"], [])
+        self.assertEqual(
+            [Central(**entry) for entry in found["central"]],
+            [Central("svc-db-postgres", "main", "postgres", "demo")],
+        )
+
+    def test_an_engine_is_no_app_with_a_database_in_itself(self) -> None:
+        service = {"enabled": True, "shared": True, "cluster": {"name": "main"}}
+        engine = {"services": {"postgres": service}}
+        found = _MOD.backup_app({"svc-db-postgres": engine}, "svc-db-postgres")
+        self.assertEqual(([], []), (found["databases"], found["central"]))
+
+    def test_a_central_database_nobody_can_dump_is_refused(self) -> None:
+        with self.assertRaisesRegex(ValueError, "svc-db-mariadb"):
+            self.app({"mariadb": {"enabled": True, "shared": True}})
 
     def test_two_databases_are_refused(self) -> None:
         both = {name: {"enabled": True} for name in ("postgres", "mariadb")}

@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+ln -s "../mods-available/$1.load" "$IMAGE/etc/apache2/mods-enabled/$1.load"
+touch "$IMAGE/var/lib/apache2/module/enabled_by_admin/$1"

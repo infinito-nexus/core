@@ -1,0 +1,61 @@
+---
+# nocheck: garbage-collector-required  the operator keeps no data of its own; the databases belong to the roles it serves
+# nocheck: tor-contract  the operator serves no domain, only the cluster calls it
+cloudnativepg:
+  modes:
+    compose:
+      enabled: false
+    swarm:
+      enabled: false
+    kubernetes:
+      enabled: true
+      own_cluster: true
+    host:
+      enabled: false
+  name: cloudnativepg
+  image: ghcr.io/cloudnative-pg/cloudnative-pg
+  version: 1.31.0
+  manifest_url: &svc_db_cloudnativepg_manifest_url "https://github.com/cloudnative-pg/cloudnative-pg/releases/download/v{version}/cnpg-{version}.yaml"
+  manifest_sha256: 8c21ba315125dc9b32f7c7e91dd25afd417b13865d5d4b1fd924b3387a404520
+  update:
+    key: version
+    type: git_tags
+    repository: https://github.com/cloudnative-pg/cloudnative-pg.git
+    match: "v"
+    strip: true
+    checksum_key: manifest_sha256
+    checksum_url: *svc_db_cloudnativepg_manifest_url
+  engines:
+    - svc-db-postgres
+  kubernetes_versions:
+    - "1.35"
+    - "1.36"
+    - "1.37"
+  replicas: 2
+  ports:
+    internal:
+      webhook: 9443
+      status: 8000
+      api: 6443
+  lifecycle: alpha
+  bond: 1
+  enabled: true
+  shared: true
+  min_storage: "1MB"
+  cpus: "0.5"
+  mem_reservation: 128m
+  mem_limit: 512m
+  pids_limit: 256
+
+docs:
+  bond: 0.5
+  enabled: "{{ 'web-app-docs' in group_names }}"
+  shared: "{{ 'web-app-docs' in group_names }}"
+
+# nocheck: bond-baseline, variants-coverage  Semaphore controls the role from outside the variant topology and no task of the role branches on this flag, so no variant round has a polarity to exercise
+semaphore:
+  bond: 0.5
+  enabled: "{{ 'web-app-semaphore' in group_names }}"
+  shared: "{{ 'web-app-semaphore' in group_names }}"
+  control: false # nocheck: semaphore-contract  pausing the operator would leave every database without a program that moves its writer
+  status: started

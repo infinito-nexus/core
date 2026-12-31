@@ -183,6 +183,27 @@ class TestValidateSwarmTopology(unittest.TestCase):
         self.assertEqual(len(errors), 1, errors)
         self.assertIn("svc-opt-copy", errors[0])
 
+    def test_a_customers_cluster_gets_no_role_that_needs_the_own_one(self):
+        roles = Path(self.test_dir) / "roles"
+        for name, more in {
+            "svc-db-own": {"own_cluster": True},
+            "svc-db-any": {},
+        }.items():
+            (roles / name / "meta").mkdir(parents=True)
+            modes = {"kubernetes": {"enabled": True, **more}}
+            dump_yaml(
+                str(roles / name / ROLE_FILE_META_SERVICES),
+                {name.removeprefix("svc-db-"): {"modes": modes}},
+            )
+        engines = {"svc-db-own": ["a"], "svc-db-any": ["a"]}
+        self.write({**engines, "svc-k8s-api": ["a"]})
+        (error,) = validate_kubernetes_roles(self.test_dir, roles)
+        self.assertIn("'svc-db-own'", error)
+
+        self.fresh_dir()
+        self.write({**engines, "svc-k3s-member": ["a"], "svc-k3s-server": ["a"]})
+        self.assertEqual(validate_kubernetes_roles(self.test_dir, roles), [])
+
     def test_kubernetes_refuses_broken_groups(self):
         for expected, groups in {
             "is empty": {"svc-k3s-member": ["a"]},

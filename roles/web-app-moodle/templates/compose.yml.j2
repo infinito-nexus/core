@@ -15,7 +15,7 @@
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_extra_hosts', host_alias=true) | indent(4) }}
-    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False, roles_exclude=[application_id] if IS_KUBERNETES_MODE else none) | indent(4) }}
 
   {% set service_name = 'nginx' %}
   {{ service_name }}:
@@ -45,7 +45,7 @@
     {{ lookup('depends_on', {'moodle': 'service_healthy'}) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     env_file:
-      - .env/env
+      - {{ lookup('container', application_id, 'files.env') if IS_KUBERNETES_MODE else '.env/env' }}
     entrypoint: ["{{ MOODLE_ENTRYPOINT_PATH }}"]
     command:
       - bash
@@ -65,7 +65,7 @@
         done
     {{ lookup('compose_restart') }}
     {{ lookup('container_extra_hosts', host_alias=true) | indent(4) }}
-    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False, roles_exclude=[application_id] if IS_KUBERNETES_MODE else none) | indent(4) }}
 
 {{ lookup('compose_volumes') }}
 {{ lookup('compose_networks') }}

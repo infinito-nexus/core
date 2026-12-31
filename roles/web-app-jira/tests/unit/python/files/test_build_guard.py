@@ -80,10 +80,10 @@ class TestBuildGuard(unittest.TestCase):
             )
         )
 
-    def _run(self, data_build: str) -> tuple[int, str, str]:
+    def _run(self, data_build: str, *, image: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = guard.main([data_build, str(self.install), "jira", IMAGE])
+            code = guard.main([data_build, str(self.install), "jira", image])
         return code, out.getvalue(), err.getvalue()
 
     def test_string_constants_reads_static_final_strings_only(self) -> None:
@@ -105,7 +105,7 @@ class TestBuildGuard(unittest.TestCase):
     def test_newer_data_stops_with_both_build_numbers(self) -> None:
         self._image("11030011", "11.3.10")
 
-        code, out, _ = self._run("11030013")
+        code, out, _ = self._run("11030013", image=IMAGE)
 
         self.assertEqual(code, guard.DOWNGRADE_EXIT)
         self.assertIn("written by Jira build 11030013", out)
@@ -114,7 +114,7 @@ class TestBuildGuard(unittest.TestCase):
     def test_equal_data_passes(self) -> None:
         self._image("11030013", "11.3.12")
 
-        code, out, _ = self._run("11030013")
+        code, out, _ = self._run("11030013", image=IMAGE)
 
         self.assertEqual(code, 0)
         self.assertIn(f"build 11030013 <= {IMAGE} build 11030013", out)
@@ -122,17 +122,37 @@ class TestBuildGuard(unittest.TestCase):
     def test_older_data_passes_for_the_upgrade(self) -> None:
         self._image("11030013", "11.3.12")
 
-        code, _, _ = self._run("10030000")
+        code, _, _ = self._run("10030000", image=IMAGE)
 
         self.assertEqual(code, 0)
 
     def test_data_without_a_recorded_build_passes(self) -> None:
         self._image("11030013", "11.3.12")
 
-        code, out, _ = self._run("")
+        code, out, _ = self._run("", image=IMAGE)
 
         self.assertEqual(code, 0)
         self.assertIn("build - <=", out)
+
+    def test_a_running_jira_is_compared_with_the_tag_of_the_pinned_image(self) -> None:
+        self._image("11030013", "11.3.12")
+        for pinned, code in (
+            ("11.3.9", guard.DOWNGRADE_EXIT),
+            ("11.3.12", 0),
+            ("11.10.1", 0),
+            ("11.3", 0),
+            ("11.3-jdk17", 0),
+            ("11.3.9-jdk17", guard.DOWNGRADE_EXIT),
+            ("latest", 0),
+            ("lts@sha256:9f86d081", 0),
+        ):
+            with self.subTest(pinned):
+                done, out, _ = self._run(
+                    "--running", image=f"atlassian/jira-software:{pinned}"
+                )
+                self.assertEqual(code, done, out)
+                self.assertIn("11.3.12", out)
+                self.assertIn(f"atlassian/jira-software:{pinned}", out)
 
     def test_wrong_argument_count_is_a_usage_error(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()):

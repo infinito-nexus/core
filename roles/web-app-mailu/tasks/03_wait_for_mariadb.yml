@@ -3,7 +3,7 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/host_cid.yml') }}"
   vars:
     resolve_service_key: mariadb
-    resolve_service_name: "{{ lookup('database', application_id, 'service_name') }}"
+    resolve_service_name: "{{ lookup('database', application_id, 'client_service') }}"
     resolve_output_prefix: MAILU_DEDICATED_DB
     resolve_compose_cid: "{{ lookup('database', application_id, 'address') }}"
   when: not (lookup('database', application_id, 'shared') | bool)

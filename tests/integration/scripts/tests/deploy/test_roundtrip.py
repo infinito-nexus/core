@@ -33,6 +33,7 @@ MAKE_STUB = FIXTURES / "roundtrip" / "make.sh"
 PRINTING_MAKE_STUB = FIXTURES / "roundtrip" / "make_printing.sh"
 ASSERT_STATE_STUB = FIXTURES / "roundtrip" / "assert_state.sh"
 PASSING_STEP_STUB = FIXTURES / "roundtrip" / "passing_step.sh"
+PROOF_APP_STUB = FIXTURES / "roundtrip" / "proof_app.sh"
 DRILL_TAIL = FIXTURES / "roundtrip" / "drill_tail.sh"
 
 
@@ -214,11 +215,14 @@ def pinned_variant(call: str) -> str:
     return found.group(1) if found else ""
 
 
-def drill_tail(assert_rc: int, mode: str = SWARM) -> subprocess.CompletedProcess:
+def drill_tail(
+    assert_rc: int, mode: str = SWARM, proof_app: str = ""
+) -> subprocess.CompletedProcess:
     """
     Args:
         assert_rc: the exit status of the stubbed state assertion.
         mode: the cluster the lab runs.
+        proof_app: the app the lab names for its proof; empty fails the question.
 
     Returns:
         The run of the drill from the end of its deploy to its end.
@@ -228,10 +232,12 @@ def drill_tail(assert_rc: int, mode: str = SWARM) -> subprocess.CompletedProcess
         for step in ("05_seed_content", "06_drain_worker", "08_kill_primary"):
             (Path(tmp) / f"{step}.sh").symlink_to(PASSING_STEP_STUB)
         (Path(tmp) / "07_assert_state.sh").symlink_to(ASSERT_STATE_STUB)
+        (Path(tmp) / "python3").symlink_to(PROOF_APP_STUB)
         return subprocess.run(
             ["bash", str(DRILL_TAIL), str(DRILL), str(after_deploy)],
             env={
-                "PATH": os.environ["PATH"],
+                "PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}",
+                "STUB_PROOF_APP": proof_app,
                 "SCRIPT_DIR": tmp,
                 "APP_ID": APP,
                 "INFINITO_DEPLOY_MODE": mode,
@@ -255,12 +261,24 @@ class TestRoundtripMarker(unittest.TestCase):
         )
 
     def test_a_kubernetes_drill_skips_the_steps_of_swarm(self) -> None:
-        done = drill_tail(1, KUBERNETES)
+        done = drill_tail(1, KUBERNETES, VARIANT_APP)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(
             done.stdout.splitlines(),
             [f"==> kubernetes drill complete: app={APP} distro=arch"],
         )
+
+    def test_the_app_the_lab_names_takes_a_certificate_to_three_servers(self) -> None:
+        done = drill_tail(1, KUBERNETES, APP)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        tried, end = done.stdout.splitlines()
+        self.assertRegex(tried, "^ran .*test_three_servers$")
+        self.assertIn(f"app={APP}", end)
+
+    def test_a_lab_that_names_no_app_fails_the_drill(self) -> None:
+        done = drill_tail(1, KUBERNETES)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual("", done.stdout)
 
     def test_a_failed_state_assertion_emits_no_marker(self) -> None:
         done = drill_tail(1)

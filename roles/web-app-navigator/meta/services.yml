@@ -45,6 +45,8 @@ navigator:
       http: 8039
     internal:
       http: 5000
+  healthcheck:
+    flavor: curl
   proxy:
     service_key: infinito-navigator
   lifecycle: pre-alpha
@@ -53,6 +55,11 @@ navigator:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+infinito-navigator:
+  rights:
+    user: "1000:1000"
+    filled:
+      - /app/static/css
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

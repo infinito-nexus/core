@@ -8,6 +8,7 @@ from utils.kubernetes.storage import (
     SEED,
     declared_volumes,
     fill_volumes,
+    volume_groups,
 )
 from utils.sizes import to_bytes
 
@@ -37,6 +38,39 @@ class TestStep(unittest.TestCase):
         self.assertEqual(path, "/data")
         self.assertEqual(found["volumeMounts"], [{"name": "data", "mountPath": target}])
         self.assertEqual(step(mounts[1:]), [])
+
+    def test_the_folders_of_a_volume_that_hold_another_mount_are_made(self):
+        mounts = [
+            {"name": "data", "mountPath": "/data/", "readOnly": False},
+            {"name": "direct", "mountPath": "/data/app.ini", "readOnly": True},
+            {"name": "deep", "mountPath": "/data/conf/deep/b.ini", "readOnly": True},
+            {"name": "twin", "mountPath": "/data/conf/deep/a.ini", "readOnly": True},
+            {"name": "scratch", "mountPath": "/data/run/tmp"},
+            {"name": "inner", "mountPath": "/data/run/tmp/own/c.ini", "readOnly": True},
+            {"name": "beside", "mountPath": "/database/own/d.ini", "readOnly": True},
+        ]
+        (found,) = step(mounts)
+        path, target, mark, *folders = found["command"][4:]
+        self.assertEqual((path, mark), ("/data/", "--"))
+        self.assertEqual(folders, [f"{target}/conf/deep", f"{target}/run"])
+
+    def test_a_folder_below_a_filled_folder_is_made_in_its_copy(self):
+        mounts = [
+            {"name": "own", "mountPath": "/etc/app", "readOnly": False},
+            {"name": "settings", "mountPath": "/etc/app/conf/a.ini", "readOnly": True},
+        ]
+        container = {
+            "image": "app:1",
+            "resources": RESOURCES,
+            "securityContext": {},
+            "volumeMounts": mounts,
+        }
+        (found,) = fill_volumes(container, (), filled=("/etc/app",))
+        path, target, mark, folder = found["command"][4:]
+        self.assertEqual((path, mark), ("/etc/app", "--"))
+        self.assertEqual(folder, f"{target}/conf")
+        (mount,) = found["volumeMounts"]
+        self.assertNotEqual(target, mount["mountPath"])
 
     def test_kubernetes_leaves_the_script_as_it_is(self):
         mounts = [{"name": "data", "mountPath": "/data", "readOnly": False}]
@@ -84,6 +118,29 @@ class TestStep(unittest.TestCase):
             {"name": "seed", "mountPath": f"/models{SEED}", "readOnly": True},
         ]
         self.assertEqual(step(mounts, ({"name": "scratch", "emptyDir": {}},)), [])
+
+
+class TestVolumeGroups(unittest.TestCase):
+    SERVICES: ClassVar[dict] = {
+        "alone": {"volumes": ["own:/own", "/etc/hosts:/etc/hosts"]},
+        "web": {"volumes": ["data:/data", "public:/public"]},
+        "worker": {"volumes": [{"source": "data"}, {"source": "cache"}]},
+        "beat": {"volumes": ["cache:/cache:ro"]},
+        "proxy": {"volumes": ["public:/public"]},
+        "bare": {},
+    }
+
+    def test_services_tied_through_a_third_one_are_one_group(self):
+        first, shared = volume_groups(self.SERVICES, {"own", "data", "public", "cache"})
+        self.assertEqual(
+            dict.fromkeys(("web", "worker", "beat", "proxy"), "web"), first
+        )
+        self.assertEqual({"data", "public", "cache"}, shared)
+
+    def test_a_volume_that_several_servers_may_mount_ties_nothing(self):
+        first, shared = volume_groups(self.SERVICES, {"own", "cache"})
+        self.assertEqual({"worker": "worker", "beat": "worker"}, first)
+        self.assertEqual({"cache"}, shared)
 
 
 class TestDeclaredVolumes(unittest.TestCase):

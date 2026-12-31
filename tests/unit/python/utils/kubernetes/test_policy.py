@@ -10,6 +10,7 @@ from utils.kubernetes.model import MANAGED_LABEL, MANAGER
 from utils.kubernetes.policy import (
     CALLER,
     Attached,
+    addresses,
     close_ports,
     network_policies,
 )
@@ -219,6 +220,24 @@ class TestNetworkPolicies(unittest.TestCase):
                 "::/0": ["2001:db8::1/128", "fe80::/10"],
             },
             blocks,
+        )
+
+
+class TestAddresses(unittest.TestCase):
+    def test_an_address_and_the_range_around_it_become_one_peer(self) -> None:
+        self.assertEqual(
+            [
+                {"ipBlock": {"cidr": "10.42.0.0/16"}},
+                {"ipBlock": {"cidr": NODE}},
+                {"ipBlock": {"cidr": "2001:db8::1/128"}},
+            ],
+            addresses(CLOSED),
+        )
+
+    def test_an_address_that_comes_with_a_pod_changes_no_rule(self) -> None:
+        self.assertEqual(
+            addresses(["192.0.2.10", "fe80::1"]),
+            addresses(["192.0.2.10", "fe80::2", "fe80::3"]),
         )
 
 

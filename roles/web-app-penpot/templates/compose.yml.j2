@@ -5,10 +5,12 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'frontend') }}
     {{ lookup('compose_only', 'container_name', PENPOT_FRONTEND_CONTAINER) }}
+    {% if not IS_KUBERNETES_MODE %}
     command:
       - /bin/bash
       - -c
       - 'until getent hosts {{ PENPOT_BACKEND_SERVICE }}. >/dev/null 2>&1 && getent hosts {{ PENPOT_EXPORTER_SERVICE }}. >/dev/null 2>&1; do sleep 1; done; exec nginx -g "daemon off;"'
+    {% endif %}
     {{ lookup('container_ports', ['penpot', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', 'penpot') | indent(4) }}
@@ -30,6 +32,10 @@
       - /bin/bash
       - run.sh
     {% endif %}
+    {% if IS_KUBERNETES_MODE %}
+    expose:
+      - "{{ PENPOT_BACKEND_INTERNAL_PORT }}"
+    {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', 'backend') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
@@ -40,6 +46,10 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_image', application_id, 'exporter') }}
     {{ lookup('compose_only', 'container_name', PENPOT_EXPORTER_CONTAINER) }}
+    {% if IS_KUBERNETES_MODE %}
+    expose:
+      - "{{ PENPOT_EXPORTER_INTERNAL_PORT }}"
+    {% endif %}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
 

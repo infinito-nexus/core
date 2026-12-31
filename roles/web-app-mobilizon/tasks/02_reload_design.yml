@@ -1,8 +1,8 @@
 ---
-- name: "♻️ MOBILIZON | Restart to reload the converged settings (compose)"
-  ansible.builtin.command: container restart {{ mobilizon_container }}
+- name: "♻️ MOBILIZON | Restart to reload the converged settings (compose, kubernetes)"
+  ansible.builtin.command: container restart {{ MOBILIZON_LOCAL_CID }}
   changed_when: true
-  when: IS_COMPOSE_MODE
+  when: not IS_SWARM_MODE
 
 - name: "♻️ MOBILIZON | Roll every replica to reload the converged settings (swarm)"
   ansible.builtin.command: "container service update --force {{ lookup('container_service', application_id, 'mobilizon') }}"

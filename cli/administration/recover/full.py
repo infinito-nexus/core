@@ -28,6 +28,7 @@ _REPOS: tuple[tuple[str, str], ...] = (
     ("secrets", "backup-secrets-to-local"),
 )
 CLUSTER_REPO = "backup-kubernetes-to-local"
+CLUSTER_RESTORE = Path("/root/restore")
 PULL_STAGE_PREFIX = "infinito-recover-pull-"
 VOLUME_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
 
@@ -55,9 +56,17 @@ def plan(root: Path) -> tuple[list[tuple[str, str]], list[str]]:
     unreadable: list[str] = []
     cluster = _newest_gen(root, CLUSTER_REPO)
     if cluster is not None:
+        make = shlex.join(["mkdir", "--parents", "--mode=0700", str(CLUSTER_RESTORE)])
+        place = CLUSTER_RESTORE / cluster.name
+        own = shlex.join(["chown", "root:root", str(place)])
+        close = shlex.join(["chmod", "go-w", str(place)])
         unreadable.append(
-            f"{CLUSTER_REPO}: {cluster} goes back with recover.py of "
-            "svc-bkp-kubernetes-2-local on the host that deploys the cluster"
+            f"{CLUSTER_REPO}: {cluster.relative_to(root)} of the backup source goes "
+            "back with recover.py of svc-bkp-kubernetes-2-local, as root on the "
+            "host that deploys the cluster. The program refuses a place that "
+            f"another account owns, so make one first: {make}. Copy that folder of "
+            "the source into it with all its owners (rsync -aHAX), then give the "
+            f"copy itself to root alone: {own} and {close}. Then name {place}"
         )
     inside = root.resolve()
     for rtype, repo in _REPOS:

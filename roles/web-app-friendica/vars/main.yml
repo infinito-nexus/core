@@ -14,6 +14,8 @@ FRIENDICA_APPLICATION_DIR: "{{ lookup('volume', 'web-app-friendica', 'html').tar
 FRIENDICA_CONFIG_DIR: "{{ [ FRIENDICA_APPLICATION_DIR,          'config' ] | path_join }}"
 FRIENDICA_CONFIG_FILE: "{{ [ FRIENDICA_CONFIG_DIR,               'local.config.php' ] | path_join }}"
 FRIENDICA_USER: "www-data"
+FRIENDICA_FILES_USER: "{{ FRIENDICA_USER if IS_KUBERNETES_MODE else 'root' }}"
+FRIENDICA_MSMTP_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'msmtprc.conf'] | path_join }}"
 FRIENDICA_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 FRIENDICA_ADMIN_EMAILS: "{{ ([lookup('users', 'platform_administrator').email] + (friendica_rbac_administrators | map(attribute='email') | select | list)) | unique
   | join(',') }}"

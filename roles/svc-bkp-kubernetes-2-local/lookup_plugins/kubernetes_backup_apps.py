@@ -19,6 +19,8 @@ from utils.roles.applications.services.database import (
     get_database_service_config,
     resolve_database_service_key,
 )
+from utils.roles.db.kubernetes import cluster_name
+from utils.roles.entity.name import entity_name
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -43,6 +45,36 @@ def _declaring(services: Mapping[str, Any], key: str, value: bool) -> list[str]:
     )
 
 
+def _central(
+    applications: Mapping[str, Any], role: str, engine: str
+) -> list[dict[str, str]]:
+    """
+    Args:
+        applications: the merged configuration of every role.
+        role: the role id.
+        engine: the engine it shares with other apps.
+
+    Returns:
+        The fields of ``utils.kubernetes.backup.settings.Central``. None for the
+        role of the engine, which is no app with a database in it.
+
+    Raises:
+        ValueError: nobody could dump the database, because the role of the
+            engine names no cluster.
+    """
+    provider = f"svc-db-{engine}"
+    if role == provider:
+        return []
+    return [
+        {
+            "role": provider,
+            "cluster": cluster_name(applications, provider, engine),
+            "engine": engine,
+            "name": entity_name(role),
+        }
+    ]
+
+
 def backup_app(applications: Mapping[str, Any], role: str) -> dict[str, Any]:
     """
     Args:
@@ -55,7 +87,7 @@ def backup_app(applications: Mapping[str, Any], role: str) -> dict[str, Any]:
         ``EMBEDDED``.
 
     Raises:
-        ValueError: the role enables two databases.
+        ValueError: the role enables two databases, or one that no backup saves.
     """
     services = get_compose_services(applications, role)
     volumes = applications.get(role, {}).get("volumes") or {}
@@ -72,6 +104,7 @@ def backup_app(applications: Mapping[str, Any], role: str) -> dict[str, Any]:
         "databases": [{"service": EMBEDDED, "engine": engine, "claim": EMBEDDED}]
         if engine and not is_shared
         else [],
+        "central": _central(applications, role, engine) if is_shared else [],
     }
 
 

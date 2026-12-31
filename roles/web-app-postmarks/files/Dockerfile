@@ -40,6 +40,7 @@ COPY --from=build /app /app
 
 RUN groupadd --system --gid "${POSTMARKS_GID}" "${POSTMARKS_USER}" \
  && useradd --system --uid "${POSTMARKS_UID}" --gid "${POSTMARKS_GID}" -m -d /nonroot "${POSTMARKS_USER}" \
+ && mkdir -p /app/.data \
  && chown -R "${POSTMARKS_UID}:${POSTMARKS_GID}" /app
 USER ${POSTMARKS_UID}:${POSTMARKS_GID}
 

@@ -1,4 +1,4 @@
-# covers: library/kubernetes_probe.py utils/kubernetes/cluster.py utils/kubernetes/probe_pods.py utils/kubernetes/ranges.py
+# covers: library/kubernetes_probe.py utils/kubernetes/cluster.py utils/kubernetes/probe/objects.py utils/kubernetes/probe/pods.py utils/kubernetes/ranges.py
 from __future__ import annotations
 
 import json
@@ -7,6 +7,7 @@ import unittest.mock as mock
 from typing import Any
 
 from tests.utils.kubernetes_modules import load_module
+from utils.kubernetes.cluster import ENFORCE_LABEL
 
 _MOD = load_module("kubernetes_probe")
 
@@ -50,12 +51,16 @@ class Customer:
         self.__dict__.update(changes)
         self.held: dict[tuple[str, str], dict[str, Any]] = {}
         self.created: set[tuple[str, str]] = set()
+        self.foreign: set[str] = set()
+        self.namespaces: set[str] = set()
 
     def __call__(self, arguments: list[str], data: str | None = None) -> str:
         found = getattr(self, arguments[0])(arguments[1:], data)
         return found if isinstance(found, str) else json.dumps(found)
 
     def create(self, arguments: list[str], data: str) -> str:
+        if json.loads(data)["kind"] == "Namespace":
+            return self._create_namespace(json.loads(data)["metadata"])
         assert "--dry-run=server" in arguments
         refused = {
             "privileged": False,
@@ -64,6 +69,13 @@ class Customer:
         }[self.level]
         if refused:
             raise _MOD.ClusterError(REFUSED)
+        return ""
+
+    def _create_namespace(self, metadata: dict[str, Any]) -> str:
+        if metadata["name"] in self.namespaces:
+            raise _MOD.ClusterError(f"{metadata['name']} already exists")
+        assert metadata["labels"][ENFORCE_LABEL] == "restricted"
+        self.namespaces.add(metadata["name"])
         return ""
 
     def apply(self, _arguments: list[str], data: str) -> str:
@@ -75,6 +87,9 @@ class Customer:
         return ""
 
     def delete(self, arguments: list[str], _data: None) -> str:
+        if arguments[0] == "namespace":
+            self.namespaces -= {arguments[2].partition("=")[2]} - self.foreign
+            return ""
         kinds = arguments[0].split(",")
         self.held = {
             key: item for key, item in self.held.items() if key[0] not in kinds
@@ -158,10 +173,11 @@ def _tried(
     image: str = PUSHED,
     access: str = "",
     closed: tuple[str, ...] = CLOSED,
+    tests: tuple[str, ...] = (),
 ) -> list[str]:
     probe = _MOD.Probe(cluster, CHECK, "busybox:1.38", "", 0)
-    with mock.patch.object(_MOD.time, "sleep"):
-        return _MOD.tried(probe, image, access, NAMING, closed)
+    with mock.patch("time.sleep"):
+        return _MOD.tried(probe, image, access, NAMING, closed, tests)
 
 
 class TestProbe(unittest.TestCase):
@@ -280,6 +296,44 @@ class TestProbe(unittest.TestCase):
     def test_objects_the_cluster_does_not_remove_are_named(self) -> None:
         missing = self._breaks_off("clear", Customer())
         self.assertIn("test objects of this check: quota exceeded", missing)
+
+
+class TestOneTest(unittest.TestCase):
+    def test_only_the_named_test_runs(self) -> None:
+        cluster = Customer(denies=False, entry=False, resolver="10.96.0.10")
+        missing = _tried(cluster, tests=("network policies",))
+        self.assertEqual(1, len(missing), missing)
+        self.assertIn("NetworkPolicy", missing[0])
+        self.assertEqual({}, cluster.held)
+
+    def _apart(self, cluster: Customer) -> tuple[list[str], list[set[str]]]:
+        seen: list[set[str]] = []
+
+        def test() -> list[str]:
+            seen.append(set(cluster.namespaces))
+            return ["a line"]
+
+        probe = _MOD.Probe(cluster, CHECK, "busybox:1.38", "", 0)
+        return _MOD.apart(probe, test), seen
+
+    def test_the_namespace_exists_only_during_the_test(self) -> None:
+        cluster = Customer()
+        self.assertEqual((["a line"], [{CHECK}]), self._apart(cluster))
+        self.assertEqual(set(), cluster.namespaces)
+
+    def test_the_namespace_of_a_check_that_broke_off_is_made_anew(self) -> None:
+        cluster = Customer()
+        cluster.namespaces = {CHECK}
+        self.assertEqual((["a line"], [{CHECK}]), self._apart(cluster))
+        self.assertEqual(set(), cluster.namespaces)
+
+    def test_a_namespace_of_somebody_else_stays(self) -> None:
+        cluster = Customer()
+        cluster.namespaces = cluster.foreign = {CHECK}
+        missing, seen = self._apart(cluster)
+        self.assertIn("already exists", missing[0])
+        self.assertEqual([], seen)
+        self.assertEqual({CHECK}, cluster.namespaces)
 
 
 if __name__ == "__main__":

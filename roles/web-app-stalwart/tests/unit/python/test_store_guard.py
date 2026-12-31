@@ -103,11 +103,12 @@ def _stop(task: dict, facts: dict) -> str | None:
     return f"{task['name']}: {message}"
 
 
-def _facts(*, shared: bool) -> dict:
+def _facts(*, shared: bool, kubernetes: bool) -> dict:
     return {
         "application_id": ROLE.name,
         "inventory_hostname": "host",
         "lookup": lambda *words: "/".join(words),
+        "IS_KUBERNETES_MODE": kubernetes,
         "STALWART_MIGRATE_DIR": "/migrate",
         "STALWART_MIGRATE_SCRIPT": "/migrate/run",
         "STALWART_STORE_MARKER_FILE": "/marker",
@@ -116,7 +117,13 @@ def _facts(*, shared: bool) -> dict:
     }
 
 
-def _guard(results: dict[str, dict], *, shared: bool, major_fits: bool = True) -> str:
+def _guard(
+    results: dict[str, dict],
+    *,
+    shared: bool,
+    major_fits: bool = True,
+    kubernetes: bool = False,
+) -> str:
     """Walk store_guard.yml in task order, the way Ansible runs it.
 
     Args:
@@ -126,11 +133,12 @@ def _guard(results: dict[str, dict], *, shared: bool, major_fits: bool = True) -
       shared: whether the store lives on the shared PostgreSQL.
       major_fits: whether the deploy can go on with the PostgreSQL major of a
         dedicated store.
+      kubernetes: whether the deploy runs on Kubernetes.
 
     Returns:
       the name and the message of the first task that stops, or PASS.
     """
-    facts = _facts(shared=shared)
+    facts = _facts(shared=shared, kubernetes=kubernetes)
     for task, conditions in _walk(load_yaml_any(str(GUARD), default_if_missing=[]), []):
         if not all(_holds(c, facts) for c in conditions):
             if "register" in task:
@@ -213,6 +221,9 @@ class TestAHostWithoutAStoreIsAFreshInstall(unittest.TestCase):
             "stalwart_store_volume": _stdout(""),
         }
         self.assertEqual(_guard(results, shared=False), PASS)
+
+    def test_kubernetes_passes_without_asking_docker_for_a_volume(self):
+        self.assertEqual(_guard(NO_MARKER, shared=False, kubernetes=True), PASS)
 
 
 class TestASharedStoreIsRead(unittest.TestCase):

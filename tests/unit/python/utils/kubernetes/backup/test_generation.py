@@ -4,15 +4,19 @@ from __future__ import annotations
 import json
 import os
 import stat
-import tempfile
 import unittest
 import unittest.mock as mock
-from pathlib import Path
 from types import SimpleNamespace
+from typing import TYPE_CHECKING
 
 from utils.kubernetes.backup import generation
 from utils.kubernetes.backup.errors import BackupError, BusyError
 from utils.recovery.layout import MANIFEST_SCHEMA
+
+from ._case import ScratchCase
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 GIB = 1024**3
 
@@ -28,14 +32,13 @@ def disk(free: int, inodes: int) -> SimpleNamespace:
     )
 
 
-class GenerationCase(unittest.TestCase):
+class GenerationCase(ScratchCase, unittest.TestCase):
     def setUp(self) -> None:
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.root = Path(scratch.name) / "backups"
+        super().setUp()
+        self.root = self.scratch / "backups"
         self.root.mkdir()
         self.root.chmod(0o755)
-        self.machine = Path(scratch.name) / "machine-id"
+        self.machine = self.scratch / "machine-id"
         self.machine.write_text("one\n")
         self.repository = self.open()
 
@@ -136,6 +139,46 @@ class TestOpenGeneration(GenerationCase):
         elsewhere.chmod(0o777)
         with self.assertRaisesRegex(BackupError, "may change what lies in"):
             self.content(path)
+
+    def test_a_refused_copy_is_named_by_its_whole_path(self) -> None:
+        elsewhere = self.root.parent / "restore"
+        elsewhere.mkdir(0o700)
+        path = self.generation(elsewhere, "copied")
+        path.chmod(0o770)
+        with self.assertRaisesRegex(BackupError, f"^{path} belongs to another"):
+            self.content(path)
+
+    def test_one_of_the_repository_is_opened_from_beside_another(self) -> None:
+        path = self.generation(self.repository.path, "ours")
+        beside = path.with_name("20261230000000")
+        beside.mkdir(0o700)
+        self.root.chmod(0o777)
+        back = path.relative_to(beside, walk_up=True)
+        for given in (
+            beside / back,
+            path / beside.relative_to(path, walk_up=True) / back,
+        ):
+            with self.subTest(given=given):
+                self.assertEqual(self.content(given), ["ours"])
+
+    def test_a_way_back_that_leads_elsewhere_is_refused(self) -> None:
+        path = self.generation(self.repository.path, "ours")
+        elsewhere = self.root.parent / "restore"
+        inner = elsewhere / "inner"
+        inner.mkdir(0o700, parents=True)
+        forged = self.generation(elsewhere, "forged")
+        elsewhere.chmod(0o777)
+        link = self.repository.path / "link"
+        link.symlink_to(inner)
+        for given, reason in (
+            (path / forged.relative_to(path, walk_up=True), "may change what lies in"),
+            (link / path.relative_to(link, walk_up=True), "is no folder"),
+        ):
+            with (
+                self.subTest(given=given),
+                self.assertRaisesRegex(BackupError, reason),
+            ):
+                self.content(given)
 
 
 class TestRepository(GenerationCase):

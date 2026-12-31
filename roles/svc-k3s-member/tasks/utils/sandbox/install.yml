@@ -1,0 +1,31 @@
+---
+- name: "📦 Install the programs of the sandbox runtime"
+  ansible.builtin.include_role:
+    name: svc-virt-kata
+    tasks_from: utils/install.yml
+  vars:
+    virt_kata_programs: "{{ K3S.sandbox.programs }}"
+
+- name: "📁 Create the folder k3s reads further runtimes from"
+  ansible.builtin.file:
+    path: "{{ K3S_SANDBOX_DROPIN | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "📄 Write how the sandbox runtime bounds a pod"
+  ansible.builtin.copy:
+    content: "{{ lookup('template', 'sandbox.toml.j2') }}"
+    dest: "{{ K3S_SANDBOX_CONFIG }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: "📄 Name the sandbox runtime to k3s"
+  ansible.builtin.copy:
+    content: "{{ lookup('template', 'containerd.toml.j2') }}"
+    dest: "{{ K3S_SANDBOX_DROPIN }}"
+    owner: root
+    group: root
+    mode: "0600"

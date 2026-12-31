@@ -9,7 +9,7 @@ listeners:
     resources:
       - names: [client, federation]
         compress: false
-{% if lookup('config', application_id, 'services.prometheus.native_metrics.enabled', False) | bool %}
+{% if MATRIX_SYNAPSE_METRICS_ENABLED | bool %}
   - port: {{ lookup('config', application_id, 'services.prometheus.native_metrics.port') }}
     type: metrics
     bind_addresses: ['0.0.0.0']
@@ -27,7 +27,7 @@ log_config:                     "{{ MATRIX_SYNAPSE_LOG_PATH_CONTAINER }}"
 media_store_path:               "{{ MATRIX_SYNAPSE_MEDIA_STORE_PATH }}"
 registration_shared_secret:     "{{ MATRIX_REGISTRATION_SHARED_SECRET }}"
 report_stats:                   {{ (MATRIX_SYNAPSE_REPORT_STATS == 'yes') | lower }}
-enable_metrics:                 {{ lookup('config', application_id, 'services.prometheus.native_metrics.enabled', False) | bool | lower }}
+enable_metrics:                 {{ MATRIX_SYNAPSE_METRICS_ENABLED | bool | lower }}
 macaroon_secret_key:            "{{ lookup('config', application_id, 'secrets.credentials.macaroon_secret_key') }}"
 form_secret:                    "{{ lookup('config', application_id, 'secrets.credentials.form_secret') }}"
 signing_key_path:               "{{ MATRIX_SYNAPSE_SIGNING_KEY_PATH }}"

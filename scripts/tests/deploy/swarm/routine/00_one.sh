@@ -226,8 +226,11 @@ if [ "${INFINITO_DEPLOY_MODE}" = "swarm" ]; then
 	bash "${SCRIPT_DIR}/06_drain_worker.sh"
 	bash "${SCRIPT_DIR}/07_assert_state.sh"
 	bash "${SCRIPT_DIR}/08_kill_primary.sh"
-elif [ "${APP_ID}" = "svc-ai-tika" ]; then
-	python3 -m unittest -v roles.sys-ctl-mtn-cert-renew.tests.integration.python.test_three_servers
+else
+	proof_app="$(python3 -m utils.tests.kubernetes.matrix --proof-app)"
+	if [ "${APP_ID}" = "${proof_app}" ]; then
+		python3 -m unittest -v roles.sys-ctl-mtn-cert-renew.tests.integration.python.test_three_servers
+	fi
 fi
 
 echo "==> ${INFINITO_DEPLOY_MODE} drill complete: app=${APP_ID} distro=${INFINITO_DISTRO}"

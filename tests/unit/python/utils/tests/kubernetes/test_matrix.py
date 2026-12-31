@@ -1,6 +1,8 @@
 # covers: default.env inventories/development/default.yml group_vars/all/08_networks.yml
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import tempfile
 import unittest
@@ -114,6 +116,17 @@ class TestMain(unittest.TestCase):
                 self.assertEqual((codes[-1], [proof]), (rc, labels[3:]))
         rc, labels = self.run_plan(plan, [0, 0, 5], matrix.BACKUP_APP)
         self.assertEqual((5, 3), (rc, len(labels)))
+
+    def test_the_drill_learns_the_app_of_the_proof_without_a_deploy(self) -> None:
+        said = io.StringIO()
+        with (
+            mock.patch.object(matrix, "PROOF_APP", "web-app-x"),
+            mock.patch.object(matrix, "plan_dev_inventory_matrix") as plan,
+            contextlib.redirect_stdout(said),
+        ):
+            self.assertEqual(0, matrix.main(["--proof-app"]))
+        self.assertEqual("web-app-x\n", said.getvalue())
+        plan.assert_not_called()
 
     def test_pods_that_fail_the_proof_end_the_run(self) -> None:
         plan = [(0, "/inv", {matrix.PROOF_APP: 0}, (matrix.PROOF_APP,), ())]

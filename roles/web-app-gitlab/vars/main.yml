@@ -95,6 +95,7 @@ GITLAB_CONFIG_WORKHORSE_DIR: "{{ [GITLAB_CONFIG_DIR, 'workhorse'] | path_join }}
 GITLAB_CONFIG_SHELL_DIR: "{{ [GITLAB_CONFIG_DIR, 'shell'] | path_join }}"
 GITLAB_CONFIG_GITALY_DIR: "{{ [GITLAB_CONFIG_DIR, 'gitaly'] | path_join }}"
 GITLAB_CONFIG_HOSTKEYS_DIR: "{{ [GITLAB_CONFIG_DIR, 'hostkeys'] | path_join }}"
+GITLAB_TMP_DIR: "{{ lookup('config', application_id, 'services.gitlab.paths.tmp') }}"
 
 GITLAB_WEBSERVICE_SERVICE_NAME: "webservice"
 GITLAB_SIDEKIQ_SERVICE_NAME: "sidekiq"
@@ -102,6 +103,7 @@ GITLAB_WORKHORSE_SERVICE_NAME: "workhorse"
 GITLAB_GITALY_SERVICE_NAME: "gitaly"
 GITLAB_SHELL_SERVICE_NAME: "shell"
 GITLAB_MIGRATIONS_SERVICE_NAME: "migrations"
+GITLAB_LEFT_NETWORKS: "{{ [application_id] if IS_KUBERNETES_MODE else [] }}"
 
 GITLAB_WEBSERVICE_ADDRESS: "{{ lookup('container_address', application_id, GITLAB_WEBSERVICE_SERVICE_NAME) }}"
 GITLAB_WEBSERVICE_SERVICE: "{{ lookup('container_service', application_id, GITLAB_WEBSERVICE_SERVICE_NAME) }}"

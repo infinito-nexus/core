@@ -28,6 +28,8 @@ Args:
     waiter_image: the image of the step that waits for the network rules of a
         pod. It runs in the own cluster only: the step sees the rules by the
         API they close, and a customer's API may lie in the internet.
+    runtimes: the runtimes the cluster offers beside its ordinary one, each the
+        name of a RuntimeClass.
     timeout: seconds one start wave may take.
     grace: seconds a container may stay in a state it does not leave by itself.
     recreate: whether pods that did not change start anew as well.
@@ -212,6 +214,7 @@ class ActionModule(ActionBase):
                     role, args["services"], model["services"], self._asker(task_vars)
                 ),
                 waiter_image="" if access else args["waiter_image"],
+                runtimes=tuple(args["runtimes"]),
             ),
         )
         if rendered.unused:

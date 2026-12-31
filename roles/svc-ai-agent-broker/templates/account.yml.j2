@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ AGENT_BROKER_ACCOUNT }}
+  namespace: {{ application_id }}
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ AGENT_BROKER_ACCOUNT }}
+  namespace: {{ AGENT_BROKER_NAMESPACE }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, list, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ AGENT_BROKER_ACCOUNT }}
+  namespace: {{ AGENT_BROKER_NAMESPACE }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ AGENT_BROKER_ACCOUNT }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ AGENT_BROKER_ACCOUNT }}
+    namespace: {{ application_id }}

@@ -2,8 +2,13 @@
 # Environment:
 #   DATABASE   the file that is the database
 #   IS_SILENT  whether the closing line is missing
+#   STUCK      the file that takes the process of a dump without an end
 # Output: SQL
 set -euo pipefail
 
+[[ -z "${STUCK}" ]] || {
+    echo $$ >"${STUCK}"
+    exec sleep 60
+}
 cat "${DATABASE}"
 [[ -n "${IS_SILENT}" ]] || printf -- '-- Dump completed on 2026-01-01\n'

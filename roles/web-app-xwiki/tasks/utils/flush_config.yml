@@ -19,6 +19,7 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
   vars:
     netns_output_prefix: XWIKI
+    netns_pod_python: "{{ XWIKI_POD_PYTHON }}"
 
 - name: "⏳ Wait until XWiki REST is ready (no DW redirect)"
   include_tasks: http.yml

@@ -163,6 +163,28 @@ class TestDispatcherSwarm(DispatcherCase, unittest.TestCase):
         self.assertIn("garbage collector failed for: swarm-app", done.stderr)
 
 
+class TestDispatcherKubernetes(DispatcherCase, unittest.TestCase):
+    def test_running_pods_are_addressed_by_role_and_service(self) -> None:
+        self.app("web-app-up", container="pass-c", mode="kubernetes")
+        done = self.run_dispatcher("routine")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.marker("web-app-up"), "routine web-app-up/pass-c")
+
+    def test_a_service_without_a_ready_pod_is_skipped_with_a_warning(self) -> None:
+        self.app("web-app-up", container="idle-c", mode="kubernetes")
+        done = self.run_dispatcher("routine")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIsNone(self.marker("web-app-up"))
+        self.assertIn("web-app-up: warning: skipped", done.stdout)
+
+    def test_a_service_the_cluster_does_not_know_fails_the_app(self) -> None:
+        self.app("web-app-gone", container="gone-c", mode="kubernetes")
+        done = self.run_dispatcher("routine")
+        self.assertEqual(done.returncode, 1)
+        self.assertIsNone(self.marker("web-app-gone"))
+        self.assertIn("garbage collector failed for: web-app-gone", done.stderr)
+
+
 class TestDispatcherTimeout(DispatcherCase, unittest.TestCase):
     def test_a_hanging_app_is_cut_off_and_named(self) -> None:
         self.app("hang", container="pass-c", sleep=30)

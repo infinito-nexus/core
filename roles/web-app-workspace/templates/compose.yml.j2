@@ -13,7 +13,7 @@
         WORKSPACE_UID: "{{ WORKSPACE_UID }}"
         WORKSPACE_GID: "{{ WORKSPACE_GID }}"
     {{ lookup('compose_only', 'container_name', WORKSPACE_CONTAINER) }}
-    {% if lookup('config', application_id, 'services.kata.enabled') | bool %}
+    {% if IS_KUBERNETES_MODE or lookup('config', application_id, 'services.kata.enabled') | bool %}
     {{ lookup('compose_only', 'runtime', SANDBOX_RUNTIME) }}
     {% endif %}
     user: "{{ WORKSPACE_UID }}:{{ WORKSPACE_GID }}"

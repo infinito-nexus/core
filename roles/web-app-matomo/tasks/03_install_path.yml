@@ -68,6 +68,7 @@
     container exec --user root {{ MATOMO_LOCAL_CID | quote }}
     chown -hR {{ MATOMO_RUNTIME_OWNER | quote }} {{ MATOMO_HTML_DIR | quote }}
   changed_when: true
+  when: not IS_KUBERNETES_MODE
   delegate_to: "{{ MATOMO_HOST_NODE }}"
 
 - name: "⏫ Matomo upgrade | Install the image's release into the data volume"
@@ -152,7 +153,7 @@
 - name: "🔢 Require 2FA of every user while it is enforced ({{ MATOMO_TWO_FACTOR_MODE }})"
   ansible.builtin.shell: # nocheck: container-exec-resolver  MATOMO_LOCAL_CID resolved at delegate_to runtime; container_address would return a manager-only subshell
     cmd: >
-      container exec -i --user root -e MATOMO_CONFIG -e MATOMO_TWO_FACTOR_MODE
+      container exec -i --user {{ MATOMO_FILES_USER }} -e MATOMO_CONFIG -e MATOMO_TWO_FACTOR_MODE
       {{ MATOMO_LOCAL_CID | quote }} php
     stdin: "{{ lookup('file', 'php/two_factor_required.php') }}"
   environment:

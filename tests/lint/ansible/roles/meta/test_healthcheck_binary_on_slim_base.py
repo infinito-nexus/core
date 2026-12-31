@@ -26,7 +26,7 @@ parts, and shell builtins are dropped so a trailing ``|| exit 1`` cannot make
 every requirement look satisfiable.
 
 A requirement is met when the measured base provides the program or the role's
-``files/Dockerfile`` installs it. A base that is neither family is skipped: a
+``files/Dockerfile`` or ``templates/Dockerfile.j2`` installs it. A base that is neither family is skipped: a
 vendor image's contents are not knowable from the tree, and for most of them
 there is no Dockerfile of ours to add anything to.
 
@@ -39,7 +39,9 @@ with a reason naming where the program comes from instead.
 from __future__ import annotations
 
 import re
+import tempfile
 import unittest
+from pathlib import Path
 
 from utils.annotations.suppress import is_suppressed_at
 from utils.cache.files import read_text
@@ -150,6 +152,22 @@ def _installs(dockerfile_body: str, program: str) -> bool:
     return re.search(pattern, dockerfile_body) is not None
 
 
+def _dockerfile_body(role_dir: Path) -> str:
+    """
+    Args:
+        role_dir: the folder of a role.
+
+    Returns:
+        The text of its Dockerfile, plain or a template, empty without one.
+    """
+    places = ("files/Dockerfile", "templates/Dockerfile.j2")
+    return "".join(
+        read_text(str(role_dir / place))
+        for place in places
+        if (role_dir / place).is_file()
+    )
+
+
 def _flavor_lines(lines: list[str]) -> dict[str, int]:
     """The 1-based ``flavor:`` line of each top-level service key.
 
@@ -173,6 +191,15 @@ def _flavor_lines(lines: list[str]) -> dict[str, int]:
 
 
 class TestHealthcheckBinaryOnSlimBase(unittest.TestCase):
+    def test_a_dockerfile_of_either_kind_is_read(self):
+        for place in ("files/Dockerfile", "templates/Dockerfile.j2"):
+            with self.subTest(place), tempfile.TemporaryDirectory() as scratch:
+                role = Path(scratch)
+                self.assertEqual("", _dockerfile_body(role))
+                (role / place).parent.mkdir()
+                (role / place).write_text("RUN apt-get install -y curl\n")
+                self.assertTrue(_installs(_dockerfile_body(role), "curl"))
+
     def test_a_stripped_base_provides_every_program_its_healthcheck_runs(self):
         offenders = []
         for services in sorted(
@@ -196,8 +223,7 @@ class TestHealthcheckBinaryOnSlimBase(unittest.TestCase):
                     continue
                 if is_suppressed_at(lines, flavor_lines.get(key, 0), RULE):
                     continue
-                dockerfile = role_dir / "files" / "Dockerfile"
-                body = read_text(str(dockerfile)) if dockerfile.is_file() else ""
+                body = _dockerfile_body(role_dir)
                 available = set().union(*(PROVIDED[family] for family in families))
                 available |= _image_extras(entry.get("image", ""))
                 satisfied = any(
@@ -217,9 +243,9 @@ class TestHealthcheckBinaryOnSlimBase(unittest.TestCase):
                     f"{entry.get('version')} that provides "
                     f"{', '.join(sorted(available))}; "
                     + (
-                        "files/Dockerfile installs none of them"
+                        "its Dockerfile installs none of them"
                         if body
-                        else "the role has no files/Dockerfile"
+                        else "the role has no Dockerfile"
                     )
                 )
 
@@ -228,7 +254,7 @@ class TestHealthcheckBinaryOnSlimBase(unittest.TestCase):
             offenders,
             "A stripped base carries the runtime and little else, so a program a "
             "healthcheck runs has to come from the base or from the role that "
-            "depends on it. Install it in the role's files/Dockerfile, pick a "
+            "depends on it. Install it in the role's Dockerfile, pick a "
             "flavor the image can already run, or mark the line "
             f"`# nocheck: {RULE}` with a reason naming where the program comes "
             "from:\n  " + "\n  ".join(offenders),

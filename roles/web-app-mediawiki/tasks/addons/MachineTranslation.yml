@@ -3,7 +3,7 @@
   ansible.builtin.assert:
     that:
       - (MEDIAWIKI_TRANSLATE_URL | urlsplit('scheme')) == 'http'
-      - "'.' not in (MEDIAWIKI_TRANSLATE_URL | urlsplit('hostname'))"
+      - (MEDIAWIKI_TRANSLATE_URL | urlsplit('hostname')) is match('^[^.]+[.][^.]+[.]svc$' if IS_KUBERNETES_MODE else '^[^.]+$')
       - (MEDIAWIKI_TRANSLATE_URL | urlsplit('port') | int) == (lookup('config', 'web-svc-translate', 'services.translate.ports.internal.http') | int)
     fail_msg: >-
       {{ application_id }} would send page text to

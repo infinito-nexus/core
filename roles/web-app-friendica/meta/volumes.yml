@@ -27,6 +27,14 @@ design_config:
     - service: friendica
       target: /var/www/html/config/zz-infinito-design.config.php
       when: "{{ lookup('config', 'web-app-friendica', 'services.design.enabled') | bool }}"
+msmtprc:
+  type: config
+  source: "{{ [lookup('container', 'web-app-friendica', 'directories.config'), 'msmtprc.conf'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: friendica
+      target: /etc/msmtprc
+      when: "{{ IS_KUBERNETES_MODE and lookup('config', 'web-app-friendica', 'services.email.enabled') | bool }}"
 
 php_hardening:
   type: config

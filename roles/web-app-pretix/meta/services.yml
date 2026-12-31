@@ -75,6 +75,13 @@ pretix:
   mem_reservation: 1.5g
   mem_limit: 3g
   pids_limit: 1024
+  rights:
+    user: "15371:15371"
+    writable:
+      - /run
+      - /tmp
+      - /var/lib/nginx
+      - /var/log/nginx
   ports:
     local:
       http: 8046
@@ -176,6 +183,8 @@ pretixmcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   ports:
     internal:
       http: 8080

@@ -1,4 +1,4 @@
-# covers: roles/sys-svc-compose/files/shell/kubernetes/await_rules.sh
+# covers: roles/sys-svc-compose/files/shell/kubernetes/await_rules.sh roles/sys-svc-compose/tests/integration/python/files/fixtures/await_rules_nc.sh
 """The step that keeps an app from starting before its network rules count."""
 
 from __future__ import annotations
@@ -20,10 +20,15 @@ GIVEN = f"search x.svc.cluster.local\nnameserver {NAMES}\nnameserver 192.0.2.54\
 
 class TestAwaitRules(unittest.TestCase):
     def wait(
-        self, open_at: str = "", mute_at: str = "", metrics_at: str = ""
+        self,
+        ruled: str,
+        open_at: str = "",
+        mute_at: str = "",
+        metrics_at: str = "",
     ) -> tuple[int, int]:
         """
         Args:
+            ruled: what the step is told about the way to the API.
             open_at: the looks at which the API answers.
             mute_at: the looks at which the name service does not.
             metrics_at: the looks at which its port for metrics answers.
@@ -47,6 +52,7 @@ class TestAwaitRules(unittest.TestCase):
                     program.replace("/etc/resolv.conf", "resolv.conf"),
                     "sh",
                     str(LOOKS),
+                    ruled,
                 ],
                 cwd=root,
                 env={
@@ -67,22 +73,28 @@ class TestAwaitRules(unittest.TestCase):
         return done.returncode, len(asked.split())
 
     def test_it_ends_after_three_closed_looks_in_a_row(self) -> None:
-        self.assertEqual((0, 3), self.wait())
-        self.assertEqual((0, 5), self.wait(open_at="1 2"))
+        self.assertEqual((0, 3), self.wait("closed"))
+        self.assertEqual((0, 5), self.wait("closed", open_at="1 2"))
 
     def test_an_open_look_in_between_starts_the_count_anew(self) -> None:
-        self.assertEqual((0, 6), self.wait(open_at="3"))
+        self.assertEqual((0, 6), self.wait("closed", open_at="3"))
 
     def test_a_network_that_does_not_work_yet_is_no_proof(self) -> None:
-        self.assertEqual((0, 5), self.wait(mute_at="1 2"))
-        self.assertEqual((1, LOOKS), self.wait(mute_at="always"))
+        self.assertEqual((0, 5), self.wait("closed", mute_at="1 2"))
+        self.assertEqual((1, LOOKS), self.wait("closed", mute_at="always"))
 
     def test_a_dead_api_alone_is_no_proof(self) -> None:
-        self.assertEqual((0, 5), self.wait(metrics_at="1 2"))
-        self.assertEqual((1, LOOKS), self.wait(metrics_at="always"))
+        self.assertEqual((0, 5), self.wait("closed", metrics_at="1 2"))
+        self.assertEqual((1, LOOKS), self.wait("closed", metrics_at="always"))
 
     def test_it_fails_when_the_rules_never_count(self) -> None:
-        self.assertEqual((1, LOOKS), self.wait(open_at="always"))
+        self.assertEqual((1, LOOKS), self.wait("closed", open_at="always"))
+
+    def test_a_pod_that_calls_the_api_waits_for_the_other_rules(self) -> None:
+        told = {"open_at": "always", "ruled": "open"}
+        self.assertEqual((0, 3), self.wait(**told))
+        self.assertEqual((0, 5), self.wait(metrics_at="1 2", **told))
+        self.assertEqual((1, LOOKS), self.wait(metrics_at="always", **told))
 
 
 if __name__ == "__main__":

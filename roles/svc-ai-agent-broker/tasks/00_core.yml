@@ -56,6 +56,26 @@
         dest: "{{ [AGENT_BROKER_BUILD_DIR, 'engine.py'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/pod_agents.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'pod_agents.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/pods.py') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'pods.py'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/shell/pods/fetch_key.sh') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'steps', 'fetch_key.sh'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/shell/pods/start_agent.sh') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'steps', 'start_agent.sh'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
+      - src: "{{ lookup('path_absolute', 'roles/sys-svc-compose/files/shell/kubernetes/await_rules.sh') }}"
+        dest: "{{ [AGENT_BROKER_BUILD_DIR, 'steps', 'await_rules.sh'] | path_join }}"
+        mode: "0644"
+        notify: [compose-build, compose-up]
       - src: "{{ lookup('path_absolute', 'roles/svc-ai-agent-broker/files/python/server.py') }}"
         dest: "{{ [AGENT_BROKER_BUILD_DIR, 'server.py'] | path_join }}"
         mode: "0644"
@@ -76,6 +96,10 @@
         dest: "{{ [AGENT_BROKER_BUILD_DIR, 'utils', 'docker', 'engine.py'] | path_join }}"
         mode: "0644"
         notify: [compose-build, compose-up]
+
+- name: "🏘️ Prepare the namespace of the agents, before the broker can start one"
+  ansible.builtin.include_tasks: 01_kubernetes.yml
+  when: IS_KUBERNETES_MODE
 
 - name: "🔧 Setup container network for {{ application_id }}"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/routine.yml') }}"

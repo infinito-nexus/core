@@ -43,6 +43,78 @@ POSTGRES_TUNING:
   tcp_keepalives_interval: "{{ POSTGRES_TCP_KEEPALIVES_INTERVAL }}"
   tcp_keepalives_count: "{{ POSTGRES_TCP_KEEPALIVES_COUNT }}"
 
+POSTGRES_OPERATOR: svc-db-cloudnativepg
+POSTGRES_OPERATOR_PORTS: "{{ lookup('config', POSTGRES_OPERATOR, 'services.cloudnativepg.ports.internal') }}"
+POSTGRES_OPERATOR_VERSIONS: "{{ lookup('config', POSTGRES_OPERATOR, 'services.cloudnativepg.kubernetes_versions') }}"
+POSTGRES_CLUSTER: "{{ lookup('config', application_id, 'services.postgres.cluster') }}"
+POSTGRES_STATUS_PORT: "{{ POSTGRES_OPERATOR_PORTS.status }}"
+POSTGRES_PROXY_READY_PORT: "{{ POSTGRES_CLUSTER.alive_port }}"
+POSTGRES_PROXY_SIZES: "{{ lookup('config', 'sys-svc-compose', 'services.haproxy') }}"
+POSTGRES_CLUSTER_KIND: Cluster.postgresql.cnpg.io
+POSTGRES_CLUSTER_LABELS:
+  infinito.nexus/role: "{{ application_id }}"
+  app.kubernetes.io/managed-by: infinito
+POSTGRES_CLUSTER_SETTINGS:
+  name: "{{ POSTGRES_CLUSTER.name }}"
+  image: "{{ POSTGRES_CLUSTER.image }}:{{ POSTGRES_CLUSTER.tag }}"
+  instances: "{{ POSTGRES_CLUSTER.instances }}"
+  storage: "{{ POSTGRES_CLUSTER.storage }}"
+  storage_class: "{{ POSTGRES_CLUSTER.storage_class }}"
+  cpus: "{{ lookup('config', application_id, 'services.postgres.cpus') }}"
+  mem_reservation: "{{ lookup('config', application_id, 'services.postgres.mem_reservation') }}"
+  mem_limit: "{{ lookup('config', application_id, 'services.postgres.mem_limit') }}"
+  parameters: "{{ POSTGRES_TUNING | combine({'wal_retrieve_retry_interval': POSTGRES_CLUSTER.retry.receiver}) }}"
+  lease_retry_seconds: "{{ POSTGRES_CLUSTER.retry.lease_seconds }}"
+  node_loss_seconds: "{{ KUBERNETES_NODE_LOSS_SECONDS | int }}"
+  port: "{{ POSTGRES_INTERNAL_PORT | int }}"
+  status_port: "{{ POSTGRES_STATUS_PORT | int }}"
+  api_port: "{{ POSTGRES_OPERATOR_PORTS.api | int }}"
+  operator: "{{ POSTGRES_OPERATOR }}"
+  operator_version: "{{ lookup('config', POSTGRES_OPERATOR, 'services.cloudnativepg.version') }}"
+  consumers: "{{ lookup('network_consumers', application_id) }}"
+  closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
+  dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
+  write_service: "{{ lookup('config', application_id, 'services.postgres.modes.kubernetes.write_service') }}"
+  proxy:
+    image: "{{ POSTGRES_PROXY_SIZES.image }}:{{ POSTGRES_PROXY_SIZES.version }}"
+    config: "{{ lookup('template', 'kubernetes/haproxy.cfg.j2') }}"
+    ready_port: "{{ POSTGRES_PROXY_READY_PORT | int }}"
+    drain_seconds: "{{ POSTGRES_CLUSTER.drain_seconds | int }}"
+    cpus: "{{ POSTGRES_PROXY_SIZES.cpus }}"
+    mem_reservation: "{{ POSTGRES_PROXY_SIZES.mem_reservation }}"
+    mem_limit: "{{ POSTGRES_PROXY_SIZES.mem_limit }}"
+  guard: >-
+    {{
+      POSTGRES_CLUSTER.receiver_guard | combine({
+        'script': lookup('file', 'shell/receiver_guard.sh'),
+        'statement': lookup('file', 'sql/end_stuck_receiver.sql'),
+        'program': lookup('file', 'shell/end_receiver.sh'),
+      })
+    }}
+
+POSTGRES_EXTENSIONS: "{{ lookup('service_extensions', 'postgres') }}"
+POSTGRES_CONSUMER_KINDS:
+  - Database.postgresql.cnpg.io
+  - DatabaseRole.postgresql.cnpg.io
+POSTGRES_CONSUMER:
+  application: "{{ database_consumer_id }}"
+  username: "{{ database_username }}"
+  password: "{{ database_password }}"
+  database: "{{ database_name }}"
+  extensions: "{{ POSTGRES_EXTENSIONS[database_consumer_id] if database_consumer_id in POSTGRES_EXTENSIONS else [] }}"
+POSTGRES_SIGN_IN: >-
+  {{
+    POSTGRES_CLUSTER.sign_in | combine({
+      'name': POSTGRES_CLUSTER.name,
+      'image': POSTGRES_CLUSTER.image ~ ':' ~ POSTGRES_CLUSTER.tag,
+      'port': POSTGRES_INTERNAL_PORT | int,
+      'write_service': lookup('config', application_id, 'services.postgres.modes.kubernetes.write_service'),
+      'dns_rule': NETWORK_KUBERNETES_DNS_RULE,
+      'statement': lookup('file', lookup('path_absolute', 'roles', application_id, 'tests/e2e/cli/kubernetes/sign_in.sql')),
+    })
+  }}
+POSTGRES_ADMIN_CALL: "{{ lookup('database', database_consumer_id, 'client') | split }}"
+
 POSTGRES_INSTANCES: "{{ lookup('db_instances', application_id) }}"
 POSTGRES_HA: "{{ POSTGRES_INSTANCES.form == 'ha' }}"
 POSTGRES_SUPERUSER: "{{ POSTGRES_OS_USER }}"

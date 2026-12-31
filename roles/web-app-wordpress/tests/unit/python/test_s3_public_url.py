@@ -93,6 +93,7 @@ def _render_env(objstore: dict) -> dict[str, str]:
     rendered = env.get_template(f"roles/{APP}/templates/env.j2").render(
         application_id=APP,
         HOST_TIMEZONE="UTC",
+        IS_KUBERNETES_MODE=False,
         WORDPRESS_MCP_SERVICE_KEY="wordpress",
         WORDPRESS_NETWORK_BASE_URLS="",
         WORDPRESS_MANAGED_OPTIONS_FILE="/var/www/html/wp-content/infinito-managed-options.php",

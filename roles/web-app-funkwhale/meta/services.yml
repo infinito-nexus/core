@@ -44,6 +44,12 @@ funkwhale:
 front:
   upload:
     max_size: 512M
+  rights:
+    user: "101:101"
+    writable:
+      - /etc/nginx/conf.d
+      - /run/nginx
+      - /var/cache/nginx
 api:
   backup:
     stop_required: false
@@ -62,6 +68,22 @@ api:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "101:101"
+    writable:
+      - /tmp
+celeryworker:
+  rights:
+    user: "101:101"
+    writable:
+      - /tmp
+celerybeat:
+  rights:
+    user: "101:101"
+    writable:
+      - /tmp
+    filled:
+      - /app
 migrate:
   # nocheck: single-replica  run-once schema bootstrap; concurrent `funkwhale-manage migrate` races the migration graph
   replicas: 1
@@ -69,6 +91,10 @@ migrate:
   mem_reservation: 256m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "101:101"
+    writable:
+      - /tmp
 # nocheck: image-healthcheck  no internal port declared, so no probe can address it
 typesense:
   backup:
@@ -83,6 +109,8 @@ typesense:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "101:101"
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"

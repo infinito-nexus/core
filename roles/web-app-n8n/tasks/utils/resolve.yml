@@ -10,3 +10,5 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
   vars:
     netns_output_prefix: N8N
+    netns_pod_connect: node
+    netns_pod_port: "{{ N8N_INTERNAL_PORT }}"

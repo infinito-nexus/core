@@ -10,7 +10,10 @@ the primary can run on any node, so the query goes through the
 `db-client` helper beside `resolve-db-primary`, which runs the client in
 a short-lived container of the engine's image on the engine's attachable
 network and reaches the primary through the HAProxy write endpoint
-named by `host`. Queries are piped via stdin, never via the shell, so
+named by `host`. On Kubernetes the engine has no container, and `client`
+of the lookup is the call that runs the client in the pod of the writer. It
+uses the local socket there, so it needs no password.
+Queries are piped via stdin, never via the shell, so
 SQL content doesn't need shell-escaping. psql connects over TCP to 127.0.0.1 with the role's
 password: the HA engine authenticates its local socket by peer, which
 admits only the container's own OS user.
@@ -152,6 +155,7 @@ def _build_cmd(
     expect_rows: bool,
     binary: str | None = None,
     ha: tuple[str, str, str] | None = None,
+    pod_client: list[str] | None = None,
 ) -> tuple[list[str], dict[str, str]]:
     """Return the client invocation and the environment it passes by name.
 
@@ -164,13 +168,17 @@ def _build_cmd(
             ``db-client`` helper on ``config['network']`` and connects to
             ``config['host']``, the write endpoint, instead of exec'ing into
             ``config['container']``.
+        pod_client: the call from ``_pod_client``; it names the client binary
+            and passes no password.
     """
     engine = _ENGINES[config["type"]]
     binaries = engine["binaries"]  # type: ignore[index]
     chosen = binary if binary is not None else binaries[0]  # type: ignore[index]
-    if ha:
+    if pod_client:
+        cmd: list[str] = [*pod_client]
+    elif ha:
         resolver, stack, engine_word = ha
-        cmd: list[str] = [
+        cmd = [
             str(Path(resolver).with_name(_HA_CLIENT)),
             stack,
             engine_word,
@@ -201,8 +209,21 @@ def _build_cmd(
     ]
     if expect_rows:
         cmd.extend(list(engine["rows_flags"]))  # type: ignore[arg-type]
-    env_passthrough = {str(engine["password_env"]): str(config["password"])}
-    return cmd, env_passthrough
+    if pod_client:
+        return cmd, {}
+    return cmd, {str(engine["password_env"]): str(config["password"])}
+
+
+def _pod_client(config: dict) -> list[str] | None:
+    """Return the client call of the Kubernetes form, None in every other one.
+
+    Args:
+        config: the ``database`` lookup; on Kubernetes it names a ``client``
+            but neither a container nor an address.
+    """
+    if config.get("container") or config.get("address"):
+        return None
+    return shlex.split(str(config.get("client") or "")) or None
 
 
 def _ha_stack_engine(config: dict) -> tuple[str, str, str] | None:
@@ -376,7 +397,8 @@ def main() -> None:
 
     config = module.params["config"]
     ha = _ha_stack_engine(config)
-    missing = _missing_config_keys(config, ha=ha is not None)
+    pod_client = _pod_client(config)
+    missing = [] if pod_client else _missing_config_keys(config, ha=ha is not None)
     if missing:
         prefix = "HA config" if ha is not None else "config"
         module.fail_json(msg=f"{prefix} missing required key(s): {', '.join(missing)}")
@@ -411,14 +433,18 @@ def main() -> None:
     binaries = list(_ENGINES[db_type]["binaries"])  # type: ignore[index]
 
     exec_config = dict(config)
-    if ha is None:
+    if ha is None and pod_client is None:
         exec_config["container"] = _resolve_exec_target(config)
 
     proc = None
     cmd: list[str] = []
     for index, binary in enumerate(binaries):
         cmd, env_passthrough = _build_cmd(
-            exec_config, expect_rows=expect_rows, binary=binary, ha=ha
+            exec_config,
+            expect_rows=expect_rows,
+            binary=binary,
+            ha=ha,
+            pod_client=pod_client,
         )
         env = {**os.environ, **env_passthrough}
         try:

@@ -13,6 +13,7 @@ _SPEC = importlib.util.spec_from_file_location("confluence_build_guard", SCRIPT)
 guard = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(guard)
 
+IMAGE = "atlassian/confluence:10.2.18"
 CONFIG = """<?xml version="1.0" encoding="UTF-8"?>
 <confluence-configuration>
   <setupStep>complete</setupStep>
@@ -52,15 +53,16 @@ class TestBuildGuard(unittest.TestCase):
     def _home(self, build: str) -> None:
         (self.home / guard.HOME_CONFIG).write_text(CONFIG.format(build=build))
 
-    def _run(self) -> tuple[int, str, str]:
+    def _run(self, *switches: str, image: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = guard.main(
                 [
+                    *switches,
                     str(self.home),
                     str(self.install),
                     "confluence_data",
-                    "atlassian/confluence:10.2.18",
+                    image,
                 ]
             )
         return code, out.getvalue(), err.getvalue()
@@ -96,7 +98,7 @@ class TestBuildGuard(unittest.TestCase):
         self._image(10218, "10.2.18")
         self._home("11000")
 
-        code, out, _ = self._run()
+        code, out, _ = self._run(image=IMAGE)
 
         self.assertEqual(code, guard.DOWNGRADE_EXIT)
         self.assertIn("written by Confluence build 11000", out)
@@ -108,7 +110,7 @@ class TestBuildGuard(unittest.TestCase):
         self._image(10218, "10.2.18")
         self._home("10218")
 
-        code, out, _ = self._run()
+        code, out, _ = self._run(image=IMAGE)
 
         self.assertEqual(code, 0)
         self.assertIn("build 10218 <= atlassian/confluence:10.2.18 build 10218", out)
@@ -117,7 +119,7 @@ class TestBuildGuard(unittest.TestCase):
         self._image(10218, "10.2.18")
         self._home("9012")
 
-        code, _, _ = self._run()
+        code, _, _ = self._run(image=IMAGE)
 
         self.assertEqual(code, 0)
 
@@ -125,10 +127,40 @@ class TestBuildGuard(unittest.TestCase):
         self._image(10218, "10.2.18")
         self._home("0")
 
-        code, out, _ = self._run()
+        code, out, _ = self._run(image=IMAGE)
 
         self.assertEqual(code, 0)
         self.assertIn("build - <=", out)
+
+    def test_a_running_confluence_is_compared_with_the_tag_of_the_pinned_image(
+        self,
+    ) -> None:
+        self._image(10218, "10.2.18")
+        self._home("10218")
+        for pinned, code in (
+            ("10.2.9", guard.DOWNGRADE_EXIT),
+            ("10.2.18", 0),
+            ("10.10.1", 0),
+            ("10.2", 0),
+            ("10.2-jdk17", 0),
+            ("10.2.9-jdk17", guard.DOWNGRADE_EXIT),
+            ("latest", 0),
+            ("lts@sha256:9f86d081", 0),
+        ):
+            with self.subTest(pinned):
+                done, out, _ = self._run(
+                    "--running", image=f"atlassian/confluence:{pinned}"
+                )
+                self.assertEqual(code, done, out)
+                self.assertIn("10.2.18", out)
+                self.assertIn(f"atlassian/confluence:{pinned}", out)
+
+    def test_a_running_confluence_without_data_may_be_replaced_by_an_older_one(
+        self,
+    ) -> None:
+        self._image(10218, "10.2.18")
+        code, _, _ = self._run("--running", image="atlassian/confluence:10.2.9")
+        self.assertEqual(0, code)
 
     def test_wrong_argument_count_is_a_usage_error(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()):

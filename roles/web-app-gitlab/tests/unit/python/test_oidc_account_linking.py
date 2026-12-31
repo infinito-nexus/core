@@ -46,6 +46,7 @@ def omniauth(sso: bool) -> dict:
         GITLAB_GITALY_PORT=8075,
         GITLAB_SSH_PORT=22,
         GITLAB_SIDEKIQ_HEALTH_PORT=8092,
+        IS_KUBERNETES_MODE=False,
     )
     return load_yaml_str(rendered)["production"]["omniauth"]
 

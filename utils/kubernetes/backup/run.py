@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import itertools
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from utils.kubernetes.backup.central import (
+    ENGINE,
+    databases_of,
+    kept_by_nobody,
+    odd_names,
+    operated_by,
+)
 from utils.kubernetes.backup.content import save_database, save_files
 from utils.kubernetes.backup.errors import (
     BackupError,
@@ -19,87 +27,34 @@ from utils.kubernetes.backup.generation import (
     written,
 )
 from utils.kubernetes.backup.helper import Volume, sweep
+from utils.kubernetes.backup.selection import (
+    BY_META,
+    BY_SERVICE,
+    left_out,
+    missing,
+    to_stop,
+)
+from utils.kubernetes.backup.settings import Central, is_database
 from utils.kubernetes.backup.workloads import (
     BACKUP_MARK,
     RESTORE_MARK,
     mark_of,
-    mounting,
     name_of,
     start,
     stop,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Mapping
     from pathlib import Path
 
     from utils.kubernetes.backup.cluster import Cluster
     from utils.kubernetes.backup.settings import App, Settings
 
-BY_META = "its role declares backup: false in meta/volumes.yml"
-BY_SERVICE = "only services that declare backup.disabled mount it"
+BY_OPERATOR = "an instance of an engine, whose databases are dumped one by one"
 ABSENT = "the cluster has no namespace for it yet"
+ABSENT_DATABASE = "the engine has no such database"
 STRAY = "it is no longer in the inventory, and still runs in the cluster"
-
-
-def missing(generation: Path, role: str) -> dict[str, str]:
-    """
-    Args:
-        generation: the folder of a generation.
-        role: the role id.
-
-    Returns:
-        Why it lacks a claim of the role, for each it names. None when its
-        manifest cannot be read any more.
-    """
-    start_of = f"{role}/"
-    document = written(generation)
-    return {
-        what.removeprefix(start_of): why
-        for part in ("failed", "left_out")
-        for what, why in document.get(part, {}).items()
-        if what.startswith(start_of)
-    }
-
-
-def left_out(app: App, claim: str, workloads: list[dict[str, Any]]) -> str:
-    """
-    Args:
-        app: the role.
-        claim: one of its claims.
-        workloads: its Deployments.
-
-    Returns:
-        Why the claim is not saved, empty when it is.
-    """
-    if claim in app.left_out:
-        return BY_META
-    services = {name_of(workload) for workload, _ in mounting(workloads, claim)}
-    return BY_SERVICE if services and services <= app.unsaved else ""
-
-
-def to_stop(
-    app: App, claims: Iterable[str], workloads: list[dict[str, Any]]
-) -> list[dict[str, Any]]:
-    """
-    Args:
-        app: the role.
-        claims: the claims that are copied as files.
-        workloads: its Deployments.
-
-    Returns:
-        The Deployments that stand still meanwhile. The whole app stops as soon
-        as one volume needs it, except a database, which answers for its dump.
-    """
-    stays = app.running | {database.service for database in app.databases}
-    writers = {
-        name_of(workload)
-        for claim in claims
-        for workload, _ in mounting(workloads, claim)
-    }
-    if writers <= stays:
-        return []
-    return [workload for workload in workloads if name_of(workload) not in stays]
 
 
 @contextmanager
@@ -159,6 +114,9 @@ class Backup:
         self.settings = settings
         self.generation = generation
         self.say = say
+        self.engines: set[tuple[str, str]] = set()
+        self.broken: dict[tuple[str, str], str] = {}
+        self.seen: set[Central] = set()
 
     def keep(self, what: str, save: Callable[..., dict[str, Any]], *given: Any) -> None:
         """
@@ -183,9 +141,9 @@ class Backup:
         documents = map(written, self.generation.repository.generations())
         newest = next(filter(None, documents), {})
         listed = {app.role for app in self.settings.apps}
-        named = {**newest.get("left_out", {}), **newest.get("failed", {})}
+        lacked = {**newest.get("left_out", {}), **newest.get("failed", {})}
         known = {
-            what.partition("/")[0] for what in (*newest.get("volumes", {}), *named)
+            what.partition("/")[0] for what in (*newest.get("volumes", {}), *lacked)
         }
         for role in sorted(known - listed):
             try:
@@ -196,7 +154,7 @@ class Backup:
             except BackupError as exc:
                 self.fail(role, str(exc))
                 continue
-            if is_running and named.get(role) == STRAY:
+            if is_running and lacked.get(role) == STRAY:
                 self.generation.left_out[role] = STRAY
             elif is_running:
                 self.fail(role, STRAY)
@@ -230,41 +188,149 @@ class Backup:
             held |= {*saved}
         return {claim: known[claim] for claim in sorted(held)}
 
-    def lose(self, what: str, before: str) -> None:
+    def lose(self, role: str, gone: Iterable[str], before: Mapping[str, str]) -> None:
         """
         Args:
-            what: a volume that the cluster has no more.
-            before: why the newest generation that knows it lacks it. A loss
-                fails one run, and what was left out on purpose is none.
+            role: the role id.
+            gone: its claims that the cluster has no more.
+            before: what ``saved_before`` says about the role. A loss fails one
+                run, and what was left out on purpose is none.
         """
-        if before == LOST:
-            self.generation.left_out[what] = LOST
-        elif before not in (BY_META, BY_SERVICE):
-            self.fail(what, LOST)
+        for claim in sorted(gone):
+            what = f"{role}/{claim}"
+            if before[claim] == LOST:
+                self.generation.left_out[what] = LOST
+            elif before[claim] not in (BY_META, BY_SERVICE, BY_OPERATOR):
+                self.fail(what, LOST)
 
-    def copies(self, app: App, workloads: list[dict[str, Any]]) -> list[str]:
+    def copies(
+        self, app: App, workloads: list[dict[str, Any]], before: Mapping[str, str]
+    ) -> list[str]:
         """
         Args:
             app: the role to save.
             workloads: its Deployments.
+            before: what ``saved_before`` says about it.
 
         Returns:
             The claims that are copied as files. What is left out and what the
-            cluster lost is written down.
+            cluster lost is written down. The files of an engine that runs on
+            several servers are no backup of it, so ``rest`` looks after it.
         """
-        listed = self.cluster.listed(app.role, "persistentvolumeclaims")
-        claims = [name_of(claim) for claim in listed]
-        for claim, before in self.saved_before(app.role).items():
-            if claim not in claims:
-                self.lose(f"{app.role}/{claim}", before)
+        role = app.role
+        listed = self.cluster.listed(role, "persistentvolumeclaims")
+        operated = {name_of(claim): operated_by(claim) for claim in listed}
+        engines = {(role, engine) for engine in filter(None, operated.values())}
+        self.engines |= engines
+        dumped = {database.claim for database in app.central}
+        gone = before.keys() - operated.keys() - dumped
+        if engines:
+            gone = {*itertools.filterfalse(is_database, gone)}
+        self.lose(role, gone, before)
         found = []
-        for claim in claims:
-            why = left_out(app, claim, workloads)
+        for claim in operated:
+            why = (operated[claim] and BY_OPERATOR) or left_out(app, claim, workloads)
             if why:
                 self.generation.left_out[f"{app.role}/{claim}"] = why
             elif claim not in app.dumps():
                 found.append(claim)
         return found
+
+    def held(self, role: str, engine: str) -> list[Any]:
+        """
+        Args:
+            role: the role of a central engine.
+            engine: the name the operator knows it by.
+
+        Returns:
+            Its databases, none as long as the engine is not deployed.
+
+        Raises:
+            BackupError: it does not say. Nobody waits for it a second time.
+        """
+        if (role, engine) in self.broken:
+            raise BackupError(self.broken[role, engine])
+        try:
+            if not self.cluster.has_namespace(role):
+                return []
+            seconds = self.settings.start_seconds
+            return databases_of(self.cluster, role, engine, seconds)
+        except BackupError as exc:
+            self.broken[role, engine] = str(exc)
+            raise
+
+    def central(
+        self, app: App, workloads: list[dict[str, Any]], before: Mapping[str, str]
+    ) -> list[Central]:
+        """
+        Args:
+            app: the role to save.
+            workloads: its Deployments.
+            before: what ``saved_before`` says about it.
+
+        Returns:
+            Its databases in a central engine. One the engine does not tell
+            about has failed. So has one it does not hold, in every run as long
+            as the app needs it. Before the first deploy of the app it is only
+            written down.
+        """
+        found = []
+        for database in app.central:
+            what = f"{app.role}/{database.claim}"
+            try:
+                held = self.held(database.role, database.cluster)
+            except BackupError as exc:
+                self.fail(what, str(exc))
+                continue
+            if database.name in held:
+                found.append(database)
+            elif database.claim in before:
+                self.fail(what, LOST)
+            elif workloads:
+                self.fail(what, f"{ABSENT_DATABASE}, and the app is deployed")
+            else:
+                self.generation.left_out[what] = ABSENT_DATABASE
+        return found
+
+    def dump(self, role: str, database: Central) -> None:
+        self.seen.add(database)
+        given = (self.cluster, self.generation, role, database)
+        self.keep(f"{role}/{database.claim}", save_database, *given)
+
+    def rest(self) -> None:
+        needed = {
+            (database.role, database.cluster)
+            for app in self.settings.apps
+            for database in app.central
+        }
+        for role, engine in sorted(self.engines | needed):
+            try:
+                held = self.held(role, engine)
+            except BackupError as exc:
+                self.fail(f"{role}/{engine}", str(exc))
+            else:
+                self.rest_of(role, engine, held)
+
+    def rest_of(self, role: str, engine: str, held: list[Any]) -> None:
+        """
+        Args:
+            role: the role of a central engine.
+            engine: the name the operator knows it by.
+            held: its databases. Those that no app had dumped are dumped here.
+        """
+        odd = odd_names(held)
+        if odd:
+            self.fail(f"{role}/{engine}", f"no backup can use the names {odd}")
+        there = [Central(role, engine, ENGINE, name) for name in held]
+        for database in there:
+            why = kept_by_nobody(role, database.name)
+            if why:
+                self.generation.left_out[f"{role}/{database.claim}"] = why
+            elif database not in self.seen and database.name not in odd:
+                self.dump(role, database)
+        before = self.saved_before(role)
+        gone = before.keys() - {database.claim for database in there}
+        self.lose(role, filter(is_database, gone), before)
 
     def app(self, app: App) -> None:
         """
@@ -288,13 +354,17 @@ class Backup:
                 f"a restore that did not finish holds {', '.join(held)}; run it again"
             )
         self.generation.repository.check_room(0)
-        copies = self.copies(app, workloads)
+        before = self.saved_before(role)
+        copies = self.copies(app, workloads, before)
+        central = self.central(app, workloads, before)
         stopping = to_stop(app, copies, workloads)
         with standing_still(cluster, role, stopping, settings.start_seconds):
             for database in app.databases:
                 what = f"{role}/{database.claim}"
                 given = (cluster, self.generation, role, database)
                 self.keep(what, save_database, *given)
+            for shared in central:
+                self.dump(role, shared)
             for claim in copies:
                 volume = Volume(role, claim, workloads)
                 given = (cluster, self.generation, volume, settings)
@@ -328,6 +398,7 @@ def back_up(cluster: Cluster, settings: Settings, say: Callable[[str], Any]) -> 
                     say(f"LATE {app.role}: {exc}")
                 except BackupError as exc:
                     backup.fail(app.role, str(exc))
+            backup.rest()
             backup.strays()
             for what, why in sorted(generation.left_out.items()):
                 say(f"left out {what}: {why}")

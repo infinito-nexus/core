@@ -9,12 +9,14 @@
 
 - name: "🔍 Resolve the Grafana network namespace on '{{ grafana_instance.network }}'"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns.yml') }}"
+  when: not IS_KUBERNETES_MODE
   vars:
     netns_output_prefix: GRAFANA
 
 - name: "⏳ Wait for /api/health of Grafana on '{{ grafana_instance.network }}'"
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/netns_request.yml') }}"
   vars:
+    netns_request_skip: "{{ IS_KUBERNETES_MODE }}"
     netns_request_argv: "{{ GRAFANA_NETNS_PYTHON }}"
     netns_request_host: "{{ GRAFANA_HOST_NODE }}"
     netns_request_method: GET

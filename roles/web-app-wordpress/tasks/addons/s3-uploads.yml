@@ -12,7 +12,7 @@
 
 - name: "📦 Unpack the image-staged S3-Uploads release into {{ WORDPRESS_S3_UPLOADS_DIR }}"
   ansible.builtin.shell: >
-    container exec -u root {{ WORDPRESS_CONTAINER_ADDRESS }} sh -lc
+    container exec -u {{ WORDPRESS_FILES_USER }} {{ WORDPRESS_CONTAINER_ADDRESS }} sh -lc
     'set -e;
      rm -rf {{ WORDPRESS_S3_UPLOADS_DIR }};
      mkdir -p {{ WORDPRESS_S3_UPLOADS_DIR }};

@@ -11,7 +11,7 @@ This role deploys a Matrix homeserver and the Element web client. Two deployment
 - `ansible` (default) wraps [matrix-docker-ansible-deploy](https://github.com/spantaleev/matrix-docker-ansible-deploy) (MDAD). MDAD runs ~70 upstream sub-roles to deliver Synapse, Element, every supported bridge, Element Call, and Jitsi. Infinito.Nexus pins MDAD by commit, renders an MDAD inventory from `services.matrix.*` knobs, and disables MDAD's bundled Traefik / Postgres / Redis so the central Infinito services back the stack.
 - `compose` is the in-repo Docker Compose stack. It remains installable but receives no new features.
 
-The compose flavor is **deprecated**. New deployments should use the ansible flavor.
+The compose flavor is **deprecated**. New deployments should use the ansible flavor, except on Kubernetes, where `compose` is the default and the only flavor.
 
 ## Features
 
@@ -67,6 +67,8 @@ A `mount --make-rshared /` runs once in the deploy container before the runner s
 ### `compose` (deprecated)
 
 Set `services.matrix.flavor: compose` to opt in. Tasks live under `tasks/flavor/compose/`, templates under `templates/flavor/compose/`. Existing volumes and credentials are reused, so in-place deploys need no migration.
+
+**Kubernetes.** The ansible flavor starts a second Docker with all rights inside one container, which no pod may do. On Kubernetes `services.matrix.flavor` therefore defaults to `compose`, and a deploy that sets `ansible` stops at the check in [`tasks/00_core.yml`](tasks/00_core.yml). What only the ansible flavor has is missing there: LDAP sign-in, Element Call, Jitsi, Hookshot, Heisenbridge and the usage exporter. When Synapse already knows an account, the declared password reaches the database through Synapse's own pod ([`files/python/realign_user_password.py`](files/python/realign_user_password.py)). Kubernetes is not enabled for this role yet.
 
 ## Schema
 

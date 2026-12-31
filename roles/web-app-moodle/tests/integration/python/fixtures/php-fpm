@@ -1,0 +1,6 @@
+#!/bin/sh
+set -e
+: >"$MOODLE_DATA_DIR/file"
+: >"$MOODLE_LOCAL_CACHE_DIR/file"
+: >"$IMAGE/tmp/file"
+echo "PHP runs"

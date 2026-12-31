@@ -1,0 +1,12 @@
+---
+- name: "📁 Ensure the folder of the pod's start file exists"
+  ansible.builtin.file:
+    path: "{{ PIHOLE_POD_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📄 Stage the start file of the Pi-hole pod"
+  ansible.builtin.copy:
+    src: shell/start_pod.sh
+    dest: "{{ [PIHOLE_POD_DIR, PIHOLE_POD_START | basename] | path_join }}"
+    mode: "0644"

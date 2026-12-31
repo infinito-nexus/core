@@ -7,8 +7,9 @@ postgres:
     swarm:
       enabled: true
     kubernetes:
-      enabled: false
-      write_service: postgres-rw
+      enabled: true
+      own_cluster: true
+      write_service: postgres
   # nocheck: default-placement-manager  the manager placement applies to the standalone form only; HA instances pin per host via the instance model
   placement: manager
   rights:
@@ -41,6 +42,41 @@ postgres:
   mem_limit: 6g
   pids_limit: 1024
   exposed: false
+  cluster:
+    name: postgres
+    instances: 3
+    image: ghcr.io/cloudnative-pg/postgis
+    # nocheck: debian-codename  cloudnative-pg/postgis-containers publishes no tag with the number of the Debian release
+    tag: 19.0-3.7.0-202612211009-standard-trixie
+    storage: 20GB
+    storage_class: local-path
+    status_path: /pg/status
+    alive_port: 8404
+    admin_port: 8405
+    drain_seconds: 5
+    targets:
+      dead: 150
+      hangs: 150
+      cut: 150
+      two: 300
+      pod: 30
+      move: 10
+      change: 10
+      proxy: 10
+    retry:
+      lease_seconds: 1
+      receiver: 500ms
+    receiver_guard:
+      connect_seconds: 5
+      interval_seconds: 3
+      cpus: 0.2
+      mem_reservation: 16m
+      mem_limit: 64m
+    sign_in:
+      seconds: 180
+      cpus: 0.2
+      mem_reservation: 16m
+      mem_limit: 64m
   upgrade:
     backup_confirmed: false # Set true after confirming a backup when the volume's filesystem cannot reflink
     move_major: false # Default for every application with its own PostgreSQL; set true under applications.<app>.services.postgres.upgrade to move its data to the pinned major

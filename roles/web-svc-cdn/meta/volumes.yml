@@ -5,6 +5,7 @@ cdn_out:
   mounts:
     - service: build
       target: /out
+      when: "{{ not IS_KUBERNETES_MODE }}"
 
 cdn_pkgsrc:
   type: bind
@@ -21,3 +22,12 @@ cdn_build_script:
   mounts:
     - service: build
       target: /build_assets.sh
+
+cdn_serve_script:
+  type: config
+  source: "{{ [ lookup('container', 'web-svc-cdn', 'directories.volumes'), 'serve_mirror.js' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: build
+      target: /serve_mirror.js
+      when: "{{ IS_KUBERNETES_MODE }}"

@@ -10,6 +10,7 @@ LOG_COLLECTOR_CONFIG_CONTAINER: "/etc/alloy/config.alloy" # nocheck: container-v
 LOG_COLLECTOR_STORAGE_CONTAINER: "/var/lib/alloy/data" # nocheck: container-var-name-lookup  in-container path, not a container name
 LOG_COLLECTOR_JOURNAL_PATH: "/var/log/journal"
 LOG_COLLECTOR_JOURNAL_MAX_AGE: "{{ lookup('config', LOG_COLLECTOR_ROLE, 'services.' ~ LOG_COLLECTOR_ENTITY ~ '.journal_max_age') }}"
+LOG_COLLECTOR_POD_LOGS: "{{ lookup('config', LOG_COLLECTOR_ROLE, 'services.' ~ LOG_COLLECTOR_ENTITY ~ '.pod_logs') }}"
 LOG_COLLECTOR_MAX_BACKOFF_PERIOD: "{{ lookup('config', LOG_COLLECTOR_ROLE, 'services.' ~ LOG_COLLECTOR_ENTITY ~ '.push.max_backoff_period') }}"
 LOG_COLLECTOR_MAX_BACKOFF_RETRIES: "{{ lookup('config', LOG_COLLECTOR_ROLE, 'services.' ~ LOG_COLLECTOR_ENTITY ~ '.push.max_backoff_retries') }}"
 

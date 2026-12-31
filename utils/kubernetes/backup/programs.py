@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from utils import PROJECT_ROOT
 from utils.kubernetes.programs import body
 
-PROGRAMS = PROJECT_ROOT / "roles/svc-bkp-kubernetes-2-local/files/shell/pod"
+if TYPE_CHECKING:
+    from pathlib import Path
+
+FILES = PROJECT_ROOT / "roles/svc-bkp-kubernetes-2-local/files"
+PROGRAMS = FILES / "shell/pod"
+STATEMENTS = FILES / "sql/postgres"
+WHILE_AWAITED = "while_awaited.sh"
 
 
 def program(name: str) -> str:
@@ -14,8 +22,21 @@ def program(name: str) -> str:
     Returns:
         What the pod runs.
     """
-    path = PROGRAMS / name
-    text = path.read_text(
+    return body(_text(PROGRAMS / name))
+
+
+def statement(name: str) -> str:
+    """
+    Args:
+        name: the file of statements for PostgreSQL.
+
+    Returns:
+        The statements.
+    """
+    return _text(STATEMENTS / name)
+
+
+def _text(path: Path) -> str:
+    return path.read_text(
         encoding="utf-8"
     )  # nocheck: cache-read - ships without utils.cache
-    return body(text)

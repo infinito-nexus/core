@@ -13,6 +13,10 @@
   command: "{{ ansible_facts['env']['HOME'] }}/.venvs/pkgmgr/bin/pkgmgr path infinito"
   register: path_infinito_output
 
+- name: "🎬 Stage the source of the navigator pod"
+  ansible.builtin.include_tasks: utils/pod_source.yml
+  when: IS_KUBERNETES_MODE
+
 - name: "🧩 load docker, proxy for '{{ application_id }}'"
   include_role:
     name: svc-stack

@@ -14,6 +14,8 @@
     docs:
       enabled: false
       shared: false
+    container_backup:
+      enabled: true
     dashboard:
       enabled: true
       shared: true
@@ -41,6 +43,8 @@
     docs:
       enabled: true
       shared: true
+    container_backup:
+      enabled: false
     dashboard:
       enabled: false
       shared: false

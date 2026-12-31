@@ -1,4 +1,4 @@
-# covers: ansible.cfg library/kubernetes_cluster.py library/kubernetes_probe.py library/kubernetes_stack.py utils/kubernetes/cluster.py utils/kubernetes/probe_pods.py utils/kubernetes/ranges.py utils/kubernetes/status.py
+# covers: ansible.cfg library/kubernetes_cluster.py library/kubernetes_engine.py library/kubernetes_probe.py library/kubernetes_stack.py utils/kubernetes/cluster.py utils/kubernetes/probe/objects.py utils/kubernetes/probe/pods.py utils/kubernetes/ranges.py utils/kubernetes/stack.py utils/kubernetes/status.py
 """The modules that talk to a cluster, as Ansible ships them to a host.
 
 Ansible sends the shared code below ``utils/kubernetes`` along with a module. A
@@ -31,8 +31,21 @@ MODULES: dict[str, dict[str, Any]] = {
         "check_namespace": "check",
         "minimum_version": "1.35",
         "storage_classes": {},
+        "runtimes": {},
         "push_error": "",
         "pids_limit": 4096,
+    },
+    "kubernetes_engine": {
+        "kubeconfig": ACCESS_FILE,
+        "namespace": "check",
+        "labels": {"infinito.nexus/role": "check"},
+        "part": "",
+        "manifests": '{"base": [], "waves": []}',
+        "kinds": [],
+        "kept": [],
+        "lost": [],
+        "timeout": 1,
+        "grace": 1,
     },
     "kubernetes_probe": {
         "kubeconfig": ACCESS_FILE,
@@ -60,6 +73,7 @@ MODULES: dict[str, dict[str, Any]] = {
         "node_loss_seconds": 60,
         "closed_ranges": [],
         "dns_rule": {},
+        "runtimes": [],
         "timeout": 1,
         "grace": 1,
         "recreate": False,

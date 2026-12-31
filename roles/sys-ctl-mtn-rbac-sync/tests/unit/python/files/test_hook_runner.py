@@ -2,10 +2,12 @@
 import contextlib
 import io
 import json
+import subprocess
 import sys
 import unittest
 from itertools import product
 from pathlib import Path
+from types import SimpleNamespace
 
 from .test_script import (
     ALICE,
@@ -107,6 +109,35 @@ class ExecTests(unittest.TestCase):
             ),
             "",
         )
+
+    def test_a_hook_of_a_pod_runs_in_the_pod_once_it_is_up(self):
+        asked = []
+
+        def run(argv, **_options):
+            asked.append(argv)
+            if argv[-1] == "app/absent":
+                said = "[container] No such container: app/absent\n"
+                return SimpleNamespace(returncode=1, stdout="", stderr=said)
+            up = str(argv[-1] == "app/up").lower()
+            return SimpleNamespace(returncode=0, stdout=f"{up}\n", stderr="")
+
+        for pod, found in (("app/up", "app/up"), ("app/down", ""), ("app/absent", "")):
+            with self.subTest(pod):
+                target = hook(container={"pods": pod})
+                self.assertEqual(
+                    self.mod.local_container("/c", target, run, False), found
+                )
+        self.assertEqual({"inspect"}, {argv[1] for argv in asked})
+
+    def test_a_cluster_that_does_not_answer_is_no_missing_pod(self):
+        def run(_argv, **_options):
+            said = "The connection to the server was refused\n"
+            return SimpleNamespace(returncode=1, stdout="", stderr=said)
+
+        with self.assertRaisesRegex(subprocess.SubprocessError, "was refused"):
+            self.mod.local_container(
+                "/c", hook(container={"pods": "app/up"}), run, False
+            )
 
     def test_the_timer_only_runs_on_the_node_of_task_slot_one(self):
         run = FakeRun(SLOT_TWO_ONLY)

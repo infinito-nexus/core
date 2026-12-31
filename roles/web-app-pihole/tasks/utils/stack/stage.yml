@@ -4,3 +4,7 @@
   vars:
     forms_env_form: webserver
     forms_env_fields: "{{ PIHOLE_WEBSERVER }}"
+
+- name: "🎬 Stage the start of the Pi-hole pod"
+  ansible.builtin.include_tasks: "utils/pod_start.yml"
+  when: IS_KUBERNETES_MODE

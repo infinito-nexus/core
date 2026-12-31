@@ -55,8 +55,10 @@
           attributes: "{{ rbac_sync_attributes }}"
           container: >-
             {{
-              {'swarm_service': rbac_sync_swarm_service}
-              if rbac_sync_mode == 'swarm' else {'name': rbac_sync_container}
+              {'swarm_service': rbac_sync_swarm_service} if rbac_sync_mode == 'swarm'
+              else {'pods': rbac_sync_service_name or lookup('container_address', rbac_sync_application_id, rbac_sync_service_key)}
+              if rbac_sync_mode == 'kubernetes'
+              else {'name': rbac_sync_container}
             }}
           user: "{{ rbac_sync_user }}"
           argv: "{{ rbac_sync_argv }}"
@@ -90,10 +92,10 @@
     resolve_compose_cid: "{{ rbac_sync_container }}"
   when: rbac_sync_mode == 'swarm'
 
-- name: "🔍 Run the compose hook of {{ rbac_sync_application_id }} on the stack host"
+- name: "🔍 Run the hook of {{ rbac_sync_application_id }} on the stack host"
   ansible.builtin.set_fact:
     RBAC_SYNC_HOST_NODE: "{{ STACK_HOST }}"
-  when: rbac_sync_mode == 'compose'
+  when: rbac_sync_mode in ['compose', 'kubernetes']
 
 - name: "🛂 Reconcile the role mapping of {{ rbac_sync_application_id }}"
   ansible.builtin.command:

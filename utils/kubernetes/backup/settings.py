@@ -23,6 +23,46 @@ class Database:
     claim: str
 
 
+def is_database(claim: str) -> bool:
+    """
+    Args:
+        claim: what a backup holds of a role, by its name.
+
+    Returns:
+        Whether it is a database of a central engine. Kubernetes allows no
+        underscore in the name of a claim.
+    """
+    return "_" in claim
+
+
+@dataclass(frozen=True)
+class Central:
+    """
+    Attributes:
+        role: the role of the engine, whose namespace an operator runs it in.
+        cluster: the name the operator knows the engine by.
+        engine: ``postgres``.
+        name: the name of the database in it.
+    """
+
+    role: str
+    cluster: str
+    engine: str
+    name: str
+
+    @property
+    def service(self) -> str:
+        return self.name
+
+    @property
+    def claim(self) -> str:
+        """
+        Returns:
+            What a backup calls it beside the claims of an app.
+        """
+        return f"{self.engine}_{self.name}"
+
+
 @dataclass(frozen=True)
 class App:
     """
@@ -33,7 +73,9 @@ class App:
             that only they mount is not saved.
         running: the services that declare ``backup.stop_required: false`` and
             run on while their volumes are read.
-        databases: the databases with a dump.
+        databases: the databases it brings itself, which get a dump.
+        central: its databases in an engine that several apps share. They get a
+            dump as well.
     """
 
     role: str
@@ -41,9 +83,12 @@ class App:
     unsaved: frozenset[str] = frozenset()
     running: frozenset[str] = frozenset()
     databases: tuple[Database, ...] = ()
+    central: tuple[Central, ...] = ()
 
-    def dumps(self) -> dict[str, Database]:
-        return {database.claim: database for database in self.databases}
+    def dumps(self) -> dict[str, Database | Central]:
+        return {
+            database.claim: database for database in (*self.databases, *self.central)
+        }
 
 
 @dataclass(frozen=True)
@@ -82,6 +127,7 @@ def _app(role: str, given: Mapping[str, Any]) -> App:
         unsaved=frozenset(given["unsaved"]),
         running=frozenset(given["running"]),
         databases=tuple(Database(**entry) for entry in given["databases"]),
+        central=tuple(Central(**entry) for entry in given["central"]),
     )
 
 

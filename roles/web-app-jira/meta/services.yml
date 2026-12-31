@@ -53,6 +53,15 @@ jira:
   mem_reservation: 4g
   mem_limit: 6g
   pids_limit: 2048
+  rights:
+    user: "2001:0"
+    writable:
+      - /tmp
+      - /opt/atlassian/jira/logs
+      - /opt/atlassian/jira/temp
+      - /opt/atlassian/jira/work
+    filled:
+      - /opt/atlassian/jira/conf
   ports:
     local:
       http: 8015

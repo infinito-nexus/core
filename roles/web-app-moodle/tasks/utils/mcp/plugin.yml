@@ -1,7 +1,7 @@
 ---
 - name: "🔎 Check the MCP plugin is baked into the image"
   ansible.builtin.shell: | # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container exec --user root {{ MOODLE_MCP_LOCAL_CID | quote }} \
+    container exec --user {{ MOODLE_PLUGIN_READER }} {{ MOODLE_MCP_LOCAL_CID | quote }} \
       test -d {{ MOODLE_MCP_PLUGIN_DIR | quote }}
   register: moodle_mcp_plugin_source
   changed_when: false

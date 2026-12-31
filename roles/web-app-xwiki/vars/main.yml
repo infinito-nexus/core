@@ -16,6 +16,7 @@ XWIKI_VERSION: "{{ lookup('config', application_id, 'services.xwiki.version') }}
 XWIKI_CORE_VERSION: "{{ (XWIKI_VERSION | string).split('-') | first }}"
 XWIKI_CONTAINER: "{{ lookup('config', application_id, 'services.xwiki.name') }}"
 XWIKI_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
+XWIKI_POD_PYTHON: "{{ lookup('config', application_id, 'services.xwiki.pod_python') }}"
 
 XWIKI_LDAP_ENABLED: "{{ lookup('config', application_id, 'services.ldap.enabled') }}"
 XWIKI_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') }}"

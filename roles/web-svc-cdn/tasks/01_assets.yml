@@ -39,3 +39,10 @@
     src: shell/build_assets.sh
     dest: "{{ CDN_BUILD_SCRIPT_HOST }}"
     mode: "0755"
+
+- name: "📁 Stage the program that serves the mirror in its pod"
+  ansible.builtin.copy:
+    src: javascript/serve_mirror.js
+    dest: "{{ CDN_SERVE_SCRIPT_HOST }}"
+    mode: "0644"
+  when: IS_KUBERNETES_MODE

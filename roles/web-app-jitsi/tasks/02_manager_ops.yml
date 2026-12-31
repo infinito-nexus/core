@@ -19,6 +19,26 @@
     - "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'config', 'nginx-custom'] | path_join }}"
     - "{{ [lookup('container', 'web-app-jitsi', 'directories.volumes'), 'transcripts'] | path_join }}"
 
+- name: "🧰 Bring the pod tools of {{ application_id }}"
+  when: IS_KUBERNETES_MODE
+  block:
+    - name: "📁 Ensure the folder for the pod tools of {{ application_id }} exists"
+      ansible.builtin.file:
+        path: "{{ JITSI_POD_TOOLS_DIR }}"
+        state: directory
+        mode: "0755"
+
+    - name: "🧰 Stage the pod tools of {{ application_id }}"
+      stack_host_copy:
+        src: "shell/pod/{{ item }}"
+        dest: "{{ [JITSI_POD_TOOLS_DIR, item] | path_join }}"
+        mode: "0755"
+      loop:
+        - chown
+        - s6-setuidgid
+        - start.sh
+      notify: compose-up
+
 - name: "🧹 Remove the prosody LDAP override that has no module in the image"
   ansible.builtin.file:
     path: "{{ JITSI_PROSODY_CONFIG_HOST_PATH }}/conf.d/ldap.cfg.lua"

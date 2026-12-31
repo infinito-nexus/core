@@ -7,6 +7,7 @@
     resolve_compose_cid: "{{ SNIPE_IT_CONTAINER }}"
 
 - name: "🔐 Hand Passport's keys to apache, as the image's startup script does"
+  when: not IS_KUBERNETES_MODE
   ansible.builtin.command:
     argv:
       - container

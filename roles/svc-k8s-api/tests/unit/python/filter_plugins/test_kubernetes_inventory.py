@@ -89,6 +89,28 @@ class TestInventoryGaps(unittest.TestCase):
         self.assertIn(f"roles/{ROLE}/{ROLE_FILE_META_SERVICES}", line)
         self.assertTrue(line.endswith("take the app out of the inventory"), line)
 
+    def test_an_account_of_an_app_is_named_with_its_file(self) -> None:
+        (line,) = self._gaps(
+            service={"rights": {"account": {"name": "caller", "reason": "it asks"}}}
+        )
+        self.assertIn(f"{ROLE}: service 'app' calls the API", line)
+        self.assertIn("'caller'", line)
+        self.assertIn(f"roles/{ROLE}/{ROLE_FILE_META_SERVICES}", line)
+
+    def test_an_app_of_the_sandbox_needs_its_runtime_whatever_its_switch(self) -> None:
+        applications = {
+            "web-app-on": {"services": {"kata": {"enabled": True}}},
+            "web-app-off": {"services": {"kata": {"enabled": False}}},
+            "web-app-without": {"services": {}},
+        }
+        self.assertEqual(
+            {"sandbox": ["web-app-off", "web-app-on"]},
+            _MOD.kubernetes_runtimes(sorted(applications), applications, "sandbox"),
+        )
+        self.assertEqual(
+            {}, _MOD.kubernetes_runtimes(["web-app-without"], applications, "sandbox")
+        )
+
     def test_rights_that_are_wrong_are_named(self) -> None:
         (line,) = self._gaps(service={"rights": {"user": "root"}})
         self.assertIn("rights.user must be numbers", line)

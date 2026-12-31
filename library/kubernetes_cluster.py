@@ -10,6 +10,7 @@ Args:
     minimum_version: the oldest version that works, as ``major.minor``.
     storage_classes: the StorageClass per kind of volume. An empty name asks for
         the default class of the cluster.
+    runtimes: the roles per RuntimeClass their pods start in.
     push_error: why the push to the registry failed, empty when it did not.
     pids_limit: how many processes an app may need in one pod.
 
@@ -37,6 +38,7 @@ ARGUMENT_SPEC = {
     "check_namespace": {"type": "str", "required": True},
     "minimum_version": {"type": "str", "required": True},
     "storage_classes": {"type": "dict", "required": True},
+    "runtimes": {"type": "dict", "required": True},
     "push_error": {"type": "str", "required": True},
     "pids_limit": {"type": "int", "required": True},
 }
@@ -44,7 +46,9 @@ ARGUMENT_SPEC = {
 READ = ("get", "list", "watch")
 CHANGE = (*READ, "create", "patch", "delete")
 KEEP = (*READ, "create", "patch")
+RUNTIME_CLASSES = ("node.k8s.io", "runtimeclasses")
 STORAGE_CLASSES = ("storage.k8s.io", "storageclasses")
+WHOLE_CLUSTER = (RUNTIME_CLASSES, STORAGE_CLASSES)
 RIGHTS = {
     ("", "namespaces"): ("get",),
     ("", "persistentvolumeclaims"): KEEP,
@@ -58,6 +62,7 @@ RIGHTS = {
     ("apps", "statefulsets"): CHANGE,
     ("batch", "jobs"): CHANGE,
     ("networking.k8s.io", "networkpolicies"): CHANGE,
+    RUNTIME_CLASSES: ("get",),
     STORAGE_CLASSES: ("get", "list"),
 }
 CHECK_RIGHTS = {**RIGHTS, ("", "pods"): (*READ, "create")}
@@ -167,13 +172,13 @@ def is_stranger(held):
         held: whether the account holds each right, from ``Account.held``.
 
     Returns:
-        Whether it holds none in the namespace itself. The right to read the
-        storage classes counts for the whole cluster.
+        Whether it holds none in the namespace itself. The rights to read the
+        classes of storage and runtimes count for the whole cluster.
     """
     return not any(
         granted
         for (group, resource, _verb), granted in held.items()
-        if (group, resource) != STORAGE_CLASSES
+        if (group, resource) not in WHOLE_CLUSTER
     )
 
 
@@ -217,6 +222,23 @@ def classes(run, wanted):
                 "volumes, and the cluster has no default class"
             )
     return lines
+
+
+def sandboxes(run, wanted):
+    """
+    Args:
+        run: calls kubectl.
+        wanted: the roles per RuntimeClass their pods start in.
+
+    Returns:
+        A line per RuntimeClass the cluster does not have.
+    """
+    return [
+        f"runtime: {', '.join(sorted(roles))} may only start in a sandbox, and the "
+        f"cluster has no RuntimeClass {name!r}"
+        for name, roles in sorted(wanted.items())
+        if not run(["get", "runtimeclass", name, "--ignore-not-found", "-o", "name"])
+    ]
 
 
 def prepared(run, account, namespaces, check_namespace):
@@ -324,6 +346,10 @@ def check(run, params):
         missing += classes(run, params["storage_classes"])
     except ClusterError as exc:
         missing.append(f"storage: the classes cannot be read: {exc}")
+    try:
+        missing += sandboxes(run, params["runtimes"])
+    except ClusterError as exc:
+        missing.append(f"runtime: the runtime classes cannot be read: {exc}")
     if params["push_error"]:
         missing.append(
             "registry: it takes no push, look at KUBERNETES_REGISTRY and "

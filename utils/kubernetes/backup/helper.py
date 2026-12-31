@@ -7,9 +7,9 @@ from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.backup.cluster import Pod, selector_of
 from utils.kubernetes.backup.errors import BackupError
-from utils.kubernetes.backup.workloads import mounting, name_of
+from utils.kubernetes.backup.workloads import mounting, name_of, writes
 from utils.kubernetes.model import MANAGED_LABEL, MANAGER, ROLE_LABEL, SERVICE_LABEL
-from utils.kubernetes.probe_pods import hindrance, ready_address
+from utils.kubernetes.probe.pods import NOBODY, hindrance, ready_address
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -20,7 +20,6 @@ if TYPE_CHECKING:
 FOLDER = "/volume"
 HELPER = "infinito-backup"
 SHELL = "sh"
-_NOBODY = 65534
 _ACCOUNT = ("runAsUser", "runAsGroup")
 _GROUPS = ("fsGroup", "fsGroupChangePolicy", "supplementalGroups")
 
@@ -50,8 +49,17 @@ class Volume:
     claim: str
     workloads: list[dict[str, Any]]
 
-    def app(self) -> tuple[dict[str, Any], dict[str, Any]] | None:
-        return next(mounting(self.workloads, self.claim), None)
+    def users(self) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+        """
+        Returns:
+            The Deployments that mount it, each with the container that does.
+            Those that write to it come first, because its files belong to
+            their user.
+        """
+        return sorted(
+            mounting(self.workloads, self.claim),
+            key=lambda found: not writes(*found, self.claim),
+        )
 
 
 def _security(outer: dict[str, Any], inner: dict[str, Any]) -> dict[str, Any]:
@@ -65,8 +73,8 @@ def _security(outer: dict[str, Any], inner: dict[str, Any]) -> dict[str, Any]:
         nobody when they name no user.
     """
     account = {
-        "runAsUser": _NOBODY,
-        "runAsGroup": _NOBODY,
+        "runAsUser": NOBODY,
+        "runAsGroup": NOBODY,
         **{key: outer[key] for key in _ACCOUNT if key in outer},
         **{key: inner[key] for key in _ACCOUNT if key in inner},
     }
@@ -120,9 +128,10 @@ def helper_job(
     """
     template: dict[str, Any] = {}
     inner: dict[str, Any] = {}
-    if app := volume.app():
-        template = app[0]["spec"]["template"]["spec"]
-        inner = app[1].get("securityContext") or {}
+    if users := volume.users():
+        (app, container), *_ = users
+        template = app["spec"]["template"]["spec"]
+        inner = container.get("securityContext") or {}
     claimed = {"claimName": volume.claim}
     spec: dict[str, Any] = {
         "restartPolicy": "Never",
@@ -190,9 +199,13 @@ def helper(
     Raises:
         BackupError: the pod does not start in time.
     """
-    role, app = volume.role, volume.app()
-    running = cluster.pods_of(role, app[0]) if app else []
-    node = next((pod["spec"].get("nodeName", "") for pod in running), "")
+    role = volume.role
+    nodes = (
+        pod["spec"].get("nodeName", "")
+        for app, _ in volume.users()
+        for pod in cluster.pods_of(role, app)
+    )
+    node = next(filter(None, nodes), "")
     job = helper_job(volume, settings, node=node, is_writing=is_writing)
     sweep(cluster, role, settings.start_seconds)
     cluster.run(["create", "-f", "-"], json.dumps(job))

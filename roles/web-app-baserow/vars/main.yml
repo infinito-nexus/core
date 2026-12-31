@@ -7,6 +7,8 @@ BASEROW_PUBLIC_URL: "{{ lookup('tls', application_id, 'url.origin') }}"
 BASEROW_VERSION: "{{ lookup('config', application_id, 'services.baserow.version') }}"
 BASEROW_IMAGE: "{{ lookup('config', application_id, 'services.baserow.image') }}"
 BASEROW_CONTAINER: "{{ lookup('config', application_id, 'services.baserow.name') }}"
+BASEROW_POD: "{{ lookup('config', application_id, 'services.baserow.pod') }}"
+BASEROW_POD_UID: "{{ lookup('config', application_id, 'services.baserow.rights.user') | regex_search('^[0-9]+') }}"
 
 BASEROW_SSO_PROXY_GATED: "{{ lookup('sso', application_id, 'is_proxy_gated') }}"
 BASEROW_SSO_ADMIN_GROUP: "/{{ lookup('rbac_group_path', application_id=application_id, role='administrator') }}"

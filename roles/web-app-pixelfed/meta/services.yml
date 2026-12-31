@@ -69,6 +69,18 @@ pixelfed:
     - web-app-keycloak
   lifecycle: beta
   pids_limit: 512
+  rights:
+    user: "33:33"
+    writable:
+      - /config/caddy
+      - /data/caddy
+      - /etc/ssl/healthcheck
+      - /etc/ssl/private
+      - /tmp
+    filled:
+      - /usr/local/bin
+      - /var/www/html/bootstrap/cache
+      - /var/www/html/public
   login:
     method:
       sso:
@@ -108,9 +120,13 @@ worker:
     retries: 5
   cpus: 1.0
   mem_reservation: 0.75g
-  mem_limit: 1g
+  mem_limit: 2.5g
   pids_limit: 512
   min_storage: 5GB
+  rights:
+    user: "33:33"
+    writable:
+      - /tmp
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

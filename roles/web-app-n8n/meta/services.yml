@@ -85,6 +85,11 @@ n8n:
       enabled: true
     kubernetes:
       enabled: false
+  rights:
+    user: "1000:1000"
+    writable:
+      - /home/node/.cache
+      - /tmp
   backup:
     stop_required: true
   image: n8nio/n8n

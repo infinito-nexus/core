@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 import re
 import stat
@@ -27,11 +28,14 @@ def private_folder(path: Path) -> Path:
     return path
 
 
-def open_folder(name: str | Path, outer: int | None = None) -> int:
+def open_folder(
+    name: str | Path, outer: int | None = None, place: Path | None = None
+) -> int:
     """
     Args:
         name: a folder.
         outer: the open folder that holds it.
+        place: the whole path, for a message.
 
     Returns:
         The folder, open. Whoever may rename it meanwhile changes nothing for
@@ -44,7 +48,11 @@ def open_folder(name: str | Path, outer: int | None = None) -> int:
     try:
         return os.open(name, kind, dir_fd=outer)
     except OSError as exc:
-        raise BackupError(f"{name} is no folder: {exc.strerror}") from exc
+        is_other = exc.errno in (errno.ENOTDIR, errno.ELOOP)
+        reason = (
+            "a file, or a link, which is not followed" if is_other else exc.strerror
+        )
+        raise BackupError(f"{place or name} is no folder: {reason}") from exc
 
 
 def is_own(state: os.stat_result) -> bool:
@@ -60,11 +68,14 @@ def is_own(state: os.stat_result) -> bool:
     return stat.S_ISDIR(state.st_mode) and is_mine
 
 
-def open_own(name: str | Path, outer: int | None = None) -> int:
+def open_own(
+    name: str | Path, outer: int | None = None, place: Path | None = None
+) -> int:
     """
     Args:
         name: a folder.
         outer: the open folder that holds it.
+        place: the whole path, for a message.
 
     Returns:
         What ``open_folder`` returns.
@@ -72,10 +83,12 @@ def open_own(name: str | Path, outer: int | None = None) -> int:
     Raises:
         BackupError: another account could have filled it.
     """
-    handle = open_folder(name, outer)
+    handle = open_folder(name, outer, place)
     if not is_own(os.fstat(handle)):
         os.close(handle)
-        raise BackupError(f"{name} belongs to another account, or one may fill it")
+        raise BackupError(
+            f"{place or name} belongs to another account, or one may fill it"
+        )
     return handle
 
 
@@ -97,7 +110,7 @@ def open_safe(path: Path) -> int:
     else:
         outer = open_safe(path.parent)
         try:
-            handle = open_folder(path.name, outer)
+            handle = open_folder(path.name, outer, path)
         finally:
             os.close(outer)
     state, top = os.fstat(handle), Path(path.anchor).stat()

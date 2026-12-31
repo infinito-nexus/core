@@ -33,4 +33,5 @@
 
 - name: "📁 Provision {{ database_name }} inside the container"
   ansible.builtin.include_tasks: 01_init/container.yml
+  # nocheck: deployment-mode-exhaustive  tasks/main.yml includes 07_kubernetes_consumer.yml instead of this file on kubernetes
   when: not (IS_COMPOSE_MODE | bool and POSTGRES_EXPOSE_LOCAL | bool)

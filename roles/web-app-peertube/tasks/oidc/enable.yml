@@ -29,6 +29,7 @@
           --memory-swap -1 \
           {{ PEERTUBE_LOCAL_CID | quote }}
       changed_when: true
+      when: not IS_KUBERNETES_MODE
       delegate_to: "{{ PEERTUBE_HOST_NODE }}"
 
     - name: "📦 Install auth-openid-connect plugin for Peertube"
@@ -52,6 +53,7 @@
           --memory-swap {{ PEERTUBE_MEM_LIMIT }} \
           {{ PEERTUBE_LOCAL_CID | quote }}
       changed_when: true
+      when: not IS_KUBERNETES_MODE
       delegate_to: "{{ PEERTUBE_HOST_NODE }}"
 
 - name: "🔄 Update the settings column of the auth-openid-connect plugin"

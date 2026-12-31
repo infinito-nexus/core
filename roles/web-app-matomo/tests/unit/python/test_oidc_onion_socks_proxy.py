@@ -17,7 +17,7 @@ from .test_oidc_backchannel_pin import RELEASE_DIR, compose_services
 
 APP = "web-app-matomo"
 ROLE = PROJECT_ROOT / "roles" / APP
-DOCKERFILE = ROLE / "files" / "Dockerfile"
+DOCKERFILE = ROLE / "templates" / "Dockerfile.j2"
 VARS = load_yaml_str(read_text(str(ROLE / ROLE_FILE_VARS_MAIN)))
 NETWORKS_VARS = load_yaml_str(
     read_text(str(PROJECT_ROOT / "group_vars" / "all" / "08_networks.yml"))

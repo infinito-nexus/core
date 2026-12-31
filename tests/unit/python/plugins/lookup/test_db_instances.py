@@ -102,15 +102,15 @@ class TestDbInstancesLookup(unittest.TestCase):
 
     def test_kubernetes_names_no_host_and_needs_no_coordination_store(self):
         hosts = ["m1", "m2", "m3"]
-        groups = {"web-app-jenkins": hosts, "svc-swarm-node": hosts}
-        result = _run(["web-app-jenkins"], DEPLOYMENT_MODE="kubernetes", groups=groups)
-        self.assertEqual((result["form"], result["instances"]), ("cluster", []))
+        engines = ("svc-db-postgres", "web-app-jenkins")
+        groups = {**dict.fromkeys(engines, hosts), "svc-swarm-node": hosts}
+        for engine in engines:
+            with self.subTest(engine=engine):
+                result = _run([engine], DEPLOYMENT_MODE="kubernetes", groups=groups)
+                self.assertEqual((result["form"], result["instances"]), ("cluster", []))
         needed = LookupModule().run(
             [],
-            variables={
-                "DEPLOYMENT_MODE": "kubernetes",
-                "groups": {"svc-db-postgres": hosts, "svc-swarm-node": hosts},
-            },
+            variables={"DEPLOYMENT_MODE": "kubernetes", "groups": groups},
             coordination_store_needed=True,
         )
         self.assertEqual(needed, [False])

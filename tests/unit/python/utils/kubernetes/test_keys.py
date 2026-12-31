@@ -24,7 +24,11 @@ class TestCheckKeys(unittest.TestCase):
             image="app:1",
             restart="always",
             networks={"default": None},
-            deploy={"replicas": 2, "labels": {"a": "b"}},
+            deploy={
+                "replicas": 2,
+                "labels": {"a": "b"},
+                "restart_policy": {"condition": "any"},
+            },
             depends_on={"db": {"condition": "service_healthy"}},
             env_file=["app.env", {"path": "db.env"}],
             tmpfs="/run:size=1m,mode=0700",
@@ -46,6 +50,18 @@ class TestCheckKeys(unittest.TestCase):
             ({"privileged": True}, "'privileged'", "privileged exception"),
             ({"blkio_config": {}}, "'blkio_config'", "does not know"),
             ({"deploy": {"placement": {}}}, "'deploy.placement'", "does not know"),
+            *(
+                (
+                    {"deploy": {"restart_policy": {"condition": "any", key: value}}},
+                    f"'deploy.restart_policy.{key}'",
+                    "does not know",
+                )
+                for key, value in (
+                    ("max_attempts", 3),
+                    ("delay", "5s"),
+                    ("window", "2m"),
+                )
+            ),
             ({"healthcheck": {"intervall": "5s"}}, "'healthcheck.intervall'", "not"),
             ({"depends_on": {"db": {"restart": True}}}, "'depends_on.restart'", "not"),
             ({"env_file": [{"required": False}]}, "'env_file.required'", "not"),

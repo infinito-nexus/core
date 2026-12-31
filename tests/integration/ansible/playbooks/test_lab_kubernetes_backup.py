@@ -31,7 +31,9 @@ class TestBackup(unittest.TestCase):
             "recover": "_recover.py",
         }
         proof = {name: f"{{{{ playbook_dir }}}}/{name}" for name in PLACES}
-        return play("backup.yml", programs, {**GOOD, **changes}, unit="x", **proof)
+        return play(
+            "backup.yml", programs, {**GOOD, **changes}, proof={"unit": "x", **proof}
+        )
 
     def test_a_marker_that_comes_back_passes(self) -> None:
         code, said = self.play()

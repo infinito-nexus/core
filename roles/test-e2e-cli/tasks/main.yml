@@ -57,7 +57,8 @@
           not (lookup('role_tests', cli_role_id, 'cli.controller_only', default=false) | bool)
           or (ansible_connection | default('')) == 'local'
         - >-
-          lookup('db_instances', cli_role_id).form != 'ha'
+          IS_KUBERNETES_MODE
+          or lookup('db_instances', cli_role_id).form != 'ha'
           or inventory_hostname == lookup('db_instances', cli_role_id).instances[0].host
 
     - name: ✅ Fail if there were CLI test failures

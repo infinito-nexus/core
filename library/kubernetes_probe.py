@@ -18,6 +18,9 @@ Args:
         an app.
     closed_ranges: the ranges no app reaches as part of the internet.
     timeout: seconds one test may take.
+    tests: the tests to run, named as the lines name them. Empty for all.
+    temporary: whether the namespace is created for the check and deleted
+        after it. One of that name that somebody else created stays as it is.
 
 Returns:
     missing: a line for every test that failed. The caller decides what follows.
@@ -26,11 +29,15 @@ Returns:
 import base64
 import functools
 import json
-import time
 
 from ansible.module_utils.basic import AnsibleModule
-from ansible.module_utils.kubernetes.cluster import RESTRICTED, ClusterError, caller
-from ansible.module_utils.kubernetes.probe_pods import (
+from ansible.module_utils.kubernetes.cluster import (
+    RESTRICTED,
+    ClusterError,
+    caller,
+)
+from ansible.module_utils.kubernetes.probe.objects import PROBE_LABEL, Objects
+from ansible.module_utils.kubernetes.probe.pods import (
     CLOSED_PORT,
     NOT_CLOSED,
     OPEN_PORT,
@@ -45,6 +52,14 @@ from ansible.module_utils.kubernetes.probe_pods import (
 )
 from ansible.module_utils.kubernetes.ranges import left_out
 
+TESTS = (
+    "pod security",
+    "network policies",
+    "names",
+    "closed ranges",
+    "way in from outside",
+    "registry",
+)
 ARGUMENT_SPEC = {
     "kubeconfig": {"type": "path", "required": True},
     "namespace": {"type": "str", "required": True},
@@ -57,107 +72,14 @@ ARGUMENT_SPEC = {
     "dns_rule": {"type": "dict", "required": True},
     "closed_ranges": {"type": "list", "elements": "str", "required": True},
     "timeout": {"type": "int", "required": True},
+    "tests": {"type": "list", "elements": "str", "choices": TESTS, "default": []},
+    "temporary": {"type": "bool", "default": False},
 }
 
 LEVEL_REFUSAL = "violates PodSecurity"
-PROBE_LABEL = "infinito.nexus/check"
-KINDS = ("deployment", "job", "networkpolicy", "secret", "service")
-POLL_SECONDS = 2
 
 
-class Probe:
-    """The test objects in the namespace of the check.
-
-    Args:
-        run: calls kubectl, as for ``Account``.
-        namespace: the namespace of the check.
-        image: a public image with ``httpd`` and ``nc`` of BusyBox.
-        program: what the test pods run, as the argument of the module.
-        timeout: seconds one test may take.
-    """
-
-    def __init__(self, run, namespace, image, program, timeout):
-        self.run = run
-        self.namespace = namespace
-        self.image = image
-        self.program = program
-        self.timeout = timeout
-
-    def runs(self, function, *arguments):
-        """
-        Args:
-            function: the function of the program.
-            arguments: what it is given.
-
-        Returns:
-            A container that runs it.
-        """
-        return container(
-            self.image, "sh", "-c", self.program, "sh", function, *arguments
-        )
-
-    def named(self, kind, version, name, **fields):
-        return {
-            "apiVersion": version,
-            "kind": kind,
-            "metadata": {
-                "name": f"check-{name}",
-                "namespace": self.namespace,
-                "labels": {PROBE_LABEL: name},
-            },
-            **fields,
-        }
-
-    def job(self, name, spec):
-        template = {"metadata": {"labels": {PROBE_LABEL: name}}, "spec": spec}
-        fields = {
-            "backoffLimit": 0,
-            "activeDeadlineSeconds": self.timeout,
-            "template": template,
-        }
-        return self.named("Job", "batch/v1", name, spec=fields)
-
-    def apply(self, *items):
-        document = {"apiVersion": "v1", "kind": "List", "items": list(items)}
-        self.run(
-            ["apply", "--server-side", "--field-manager=infinito-check", "-f", "-"],
-            json.dumps(document),
-        )
-
-    def clear(self):
-        self.run(
-            [
-                "delete",
-                ",".join(KINDS),
-                "--namespace",
-                self.namespace,
-                "--selector",
-                PROBE_LABEL,
-                "--ignore-not-found",
-                "--cascade=foreground",
-                f"--timeout={self.timeout}s",
-            ]
-        )
-
-    def pods(self, name):
-        scope = ["--namespace", self.namespace, "--selector", f"{PROBE_LABEL}={name}"]
-        return json.loads(self.run(["get", "pod", *scope, "-o", "json"]))["items"]
-
-    def awaited(self, look):
-        """
-        Args:
-            look: returns what is waited for, or None as long as it is not there.
-
-        Returns:
-            What ``look`` found, None when the time is over.
-        """
-        started = time.monotonic()
-        while True:
-            found = look()
-            if found is not None or time.monotonic() - started >= self.timeout:
-                return found
-            time.sleep(POLL_SECONDS)
-
+class Probe(Objects):
     def reason(self, name):
         """
         Args:
@@ -428,7 +350,7 @@ class Probe:
         )
 
 
-def tried(probe, pushed_image, pull_config, naming, closed):
+def tried(probe, pushed_image, pull_config, naming, closed, tests):
     """
     Args:
         probe: the test objects.
@@ -436,6 +358,7 @@ def tried(probe, pushed_image, pull_config, naming, closed):
         pull_config: the access of the servers to the registry.
         naming: how the apps ask for names, as the arguments of ``names``.
         closed: the ranges no app reaches as part of the internet.
+        tests: the tests to run, empty for all.
 
     Returns:
         A line per test that failed, one that broke off included. Nothing of the
@@ -452,8 +375,7 @@ def tried(probe, pushed_image, pull_config, naming, closed):
         trouble = pushed_image and probe.pull(pushed_image, pull_config)
         return trouble and f"a pod cannot pull {pushed_image}: {trouble}"
 
-    lines = []
-    for topic, test in (
+    steps = (
         ("leftovers of an earlier check", probe.clear),
         ("pod security", probe.level),
         ("network policies", lambda: beside(lambda: probe.policies(server()))),
@@ -462,13 +384,39 @@ def tried(probe, pushed_image, pull_config, naming, closed):
         ("way in from outside", probe.entry),
         ("registry", pull),
         ("test objects of this check", probe.clear),
-    ):
+    )
+    lines = []
+    for topic, test in steps:
+        if tests and topic in TESTS and topic not in tests:
+            continue
         try:
             trouble = test()
         except ClusterError as exc:
             trouble = str(exc)
         if trouble:
             lines.append(f"{topic}: {trouble}")
+    return lines
+
+
+def apart(probe, test):
+    """
+    Args:
+        probe: the test objects.
+        test: runs the tests and returns their lines.
+
+    Returns:
+        These lines, for tests in a namespace that exists only meanwhile. A
+        namespace the cluster does not give or does not take back is a line.
+    """
+    try:
+        probe.enter()
+    except ClusterError as exc:
+        return [f"namespace of this check: {exc}"]
+    lines = test()
+    try:
+        probe.leave()
+    except ClusterError as exc:
+        lines.append(f"namespace of this check: {exc}")
     return lines
 
 
@@ -486,7 +434,12 @@ def main():
     )
     naming = {key: params[key] for key in ("resolver", "domain", "dns_rule")}
     image, closed = params["pushed_image"], params["closed_ranges"]
-    missing = tried(probe, image, params["pull_config"], naming, closed)
+    pull_config, tests = params["pull_config"], params["tests"]
+
+    def test():
+        return tried(probe, image, pull_config, naming, closed, tests)
+
+    missing = apart(probe, test) if params["temporary"] else test()
     module.exit_json(changed=False, missing=missing)
 
 

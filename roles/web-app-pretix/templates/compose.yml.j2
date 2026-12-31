@@ -17,7 +17,11 @@
     {{ lookup('container_image', application_id, 'pretix') }}
     {{ lookup('compose_only', 'container_name', PRETIX_CONTAINER) }}
     hostname: '{{ PRETIX_HOSTNAME}}'
+    {% if IS_KUBERNETES_MODE %}
+    entrypoint: ["sh", "-c", "AUTOMIGRATE=skip pretix migrate --noinput && exec supervisord -n -c /etc/supervisord.all.conf"]
+    {% else %}
     command: ["all"]
+    {% endif %}
     {{ lookup('container_ports', ['pretix', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

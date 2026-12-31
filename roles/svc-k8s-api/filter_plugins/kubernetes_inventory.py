@@ -7,6 +7,8 @@ Usage:
          {'NETWORK_KUBERNETES_POD_CIDR': NETWORK_KUBERNETES_POD_CIDR}) }}
     {{ NETWORK_KUBERNETES_CLOSED_CIDRS | kubernetes_ranges_left_out(
          {'the range of the pods': NETWORK_KUBERNETES_POD_CIDR}) }}
+    {{ ['web-app-openclaw'] | kubernetes_runtimes(
+         lookup('applications'), SANDBOX_RUNTIME) }}
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from utils.cache.files import read_text
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.ranges import left_out
 from utils.kubernetes.rights import declared_rights, where
+from utils.kubernetes.roles import sandboxed_roles
 from utils.roles.applications.config import get
 from utils.roles.mapping import ROLE_FILE_TEMPL_COMPOSE
 
@@ -85,8 +88,9 @@ def kubernetes_inventory_gaps(
         values: what every deploy needs, by the name of its variable.
 
     Returns:
-        A line per value that is empty, per service that needs root, and per
-        role that builds its image while there is no registry.
+        A line per value that is empty, per service that needs root or an account
+        of its own, and per role that builds its image while there is no
+        registry.
     """
     lines = [
         f"{name} is not set in the inventory"
@@ -107,12 +111,36 @@ def kubernetes_inventory_gaps(
             for name, held in rights.items()
             if held.reason is not None
         )
+        lines.extend(
+            f"{role}: service {name!r} calls the API of the cluster as "
+            f"{held.account!r}, see {where(role)}, and the deploy account may "
+            "create no account; take the app out of the inventory"
+            for name, held in rights.items()
+            if held.account is not None
+        )
         if not registry and builds_image(role, services):
             lines.append(
                 f"{role} builds its own image, and KUBERNETES_REGISTRY names no "
                 "registry the deploying host pushes to and the servers pull from"
             )
     return lines
+
+
+def kubernetes_runtimes(
+    roles: Iterable[str], applications: Mapping[str, Any], sandbox: str
+) -> dict[str, list[str]]:
+    """
+    Args:
+        roles: the roles the inventory deploys to the cluster.
+        applications: the configuration of every role.
+        sandbox: the value of ``SANDBOX_RUNTIME``.
+
+    Returns:
+        The roles whose pods start in the sandbox runtime, by its name. Empty
+        when none does.
+    """
+    sandboxed = sandboxed_roles(roles, applications)
+    return {sandbox: sandboxed} if sandboxed else {}
 
 
 def kubernetes_ranges_left_out(
@@ -137,4 +165,5 @@ class FilterModule:
         return {
             "kubernetes_inventory_gaps": kubernetes_inventory_gaps,
             "kubernetes_ranges_left_out": kubernetes_ranges_left_out,
+            "kubernetes_runtimes": kubernetes_runtimes,
         }

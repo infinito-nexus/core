@@ -27,7 +27,7 @@
   ZAMMAD_PRECHECK_SERVICE: {'condition': 'service_completed_successfully'},
 } if IS_COMPOSE_MODE else {})) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
+    {{ lookup('container_networks', roles_exclude=ZAMMAD_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = ZAMMAD_RAILS_SERVICE %}
   {{ service_name }}:
@@ -39,7 +39,7 @@
     {{ lookup('depends_on', {ZAMMAD_INIT_SERVICE: 'service_completed_successfully'}, indent=4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
+    {{ lookup('container_networks', roles_exclude=ZAMMAD_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = ZAMMAD_WEBSOCKET_SERVICE %}
   {{ service_name }}:
@@ -50,7 +50,7 @@
     {{ lookup('depends_on', {ZAMMAD_RAILS_SERVICE: 'service_started'}, indent=4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
+    {{ lookup('container_networks', roles_exclude=ZAMMAD_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = ZAMMAD_SCHEDULER_SERVICE %}
   {{ service_name }}:
@@ -61,7 +61,7 @@
     {{ lookup('depends_on', {ZAMMAD_RAILS_SERVICE: 'service_started'}, indent=4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
+    {{ lookup('container_networks', roles_exclude=ZAMMAD_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = ZAMMAD_SEARCH_SERVICE %}
   {{ service_name }}:
@@ -70,7 +70,7 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
+    {{ lookup('container_networks', roles_exclude=ZAMMAD_LEFT_NETWORKS) | indent(4) }}
 
   {% if not (lookup('engine', 'memcached', application_id, 'shared') | bool) %}
   {% set service_name = ZAMMAD_MEMCACHED_SERVICE %}
@@ -80,7 +80,7 @@
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     command: ["memcached", "-m", "{{ lookup('service_memory_mb', application_id, service_name, 0.125) }}"]
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks') | indent(4) }}
+    {{ lookup('container_networks', roles_exclude=ZAMMAD_LEFT_NETWORKS) | indent(4) }}
   {% endif %}
 
   {% set service_name = ZAMMAD_NGINX_SERVICE %}

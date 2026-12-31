@@ -11,11 +11,15 @@ from utils import PROJECT_ROOT
 from utils.cache.yaml import load_yaml, load_yaml_any
 from utils.kubernetes.rights import declared_rights
 from utils.kubernetes.steps import step_program
+from utils.kubernetes.storage import COPY
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_VOLUMES
 
 if TYPE_CHECKING:
     import unittest
     from collections.abc import Mapping, Sequence
+
+
+NOT_IN_A_POD = "{{ not IS_KUBERNETES_MODE }}"
 
 
 def volumes_of(role: str, service: str) -> list[str]:
@@ -27,13 +31,14 @@ def volumes_of(role: str, service: str) -> list[str]:
     Returns:
         The folders of the service that lie on a volume.
     """
-    volumes = load_yaml(str(PROJECT_ROOT / "roles" / role / ROLE_FILE_META_VOLUMES))
+    file = PROJECT_ROOT / "roles" / role / ROLE_FILE_META_VOLUMES
+    volumes = load_yaml(str(file)) if file.is_file() else {}
     return [
         mount["target"]
         for volume in volumes.values()
         if volume["type"] == "volume"
         for mount in volume.get("mounts", ())
-        if mount["service"] == service
+        if mount["service"] == service and mount.get("when") != NOT_IN_A_POD
     ]
 
 
@@ -73,7 +78,7 @@ class PodImage:
         self._seal(
             case,
             [
-                self._open(folder, folder in copied)
+                self._open(folder, folder in copied, folder in rights.filled)
                 for folder in {*self.rights, *copied} - {without}
             ],
         )
@@ -92,19 +97,23 @@ class PodImage:
             path.chmod(mode & 0o555)
             case.addCleanup(path.chmod, mode)
 
-    def _open(self, folder: str, filled: bool) -> Path:
+    def _open(self, folder: str, copied: bool, made: bool) -> Path:
         """
         Args:
             folder: a path of the image.
-            filled: whether it starts with the files of the image.
+            copied: whether it starts with the files of the image.
+            made: whether the step that copies them makes the folder.
 
         Returns:
             The folder that the pod mounts over it.
         """
         at = self.root / folder.strip("/")
         at.mkdir(parents=True, exist_ok=True)
-        fresh = Path(tempfile.mkdtemp(dir=self.root.parent))
-        if filled:
+        fresh = Path(tempfile.mkdtemp(dir=self.root.parent), COPY)
+        if not made:
+            fresh.mkdir()
+            fresh.chmod(0o777)
+        if copied:
             subprocess.run(
                 ["sh", "-c", step_program("fill_volumes.sh"), "sh", at, fresh],
                 check=True,

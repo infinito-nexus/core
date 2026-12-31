@@ -8,6 +8,7 @@ import unittest
 from ._lab import PLAYBOOK, play
 
 CLOSED, OPEN, NEVER = "1", "0", "never"
+PODS = 2
 
 
 @unittest.skipUnless(PLAYBOOK.is_file(), "ansible-playbook is required")
@@ -29,10 +30,15 @@ class TestAtOnce(unittest.TestCase):
             "STAND_IN_RUSHES": rushes,
             "STAND_IN_STEP": step,
         }
-        return play("at_once.yml", {"kubectl": "_kubectl_at_once.py"}, answers)
+        return play(
+            "at_once.yml",
+            {"kubectl": "_kubectl_at_once.py"},
+            answers,
+            KUBERNETES_PROOF_PODS=PODS,
+        )
 
     def test_the_step_holds_and_the_window_without_it_is_counted(self) -> None:
-        for rushes, count in ((OPEN, "5 of 5"), (CLOSED, "0 of 5")):
+        for rushes, count in ((OPEN, f"{PODS} of {PODS}"), (CLOSED, f"0 of {PODS}")):
             with self.subTest(rushes=rushes):
                 code, said = self.play(CLOSED, rushes)
                 self.assertEqual(0, code, said)

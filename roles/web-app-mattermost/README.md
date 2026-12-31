@@ -16,6 +16,7 @@ This role unite your team with Mattermost, an open-source, self-hosted messaging
 - **System Admin Reconcile:** [files/python/rbac_sync.py](./files/python/rbac_sync.py) grants `system_admin` to the members of the `administrator` role group and revokes it from every other human account except the platform administrator, through `mmctl --local roles`. It runs as a host hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer, so a member who has not signed in yet gets the role on the first run after the first sign-in.
 - Email notifications via Mailu (optional)
 - Persistent storage for config, data, logs, and plugins
+- **No root under Kubernetes:** Mattermost runs as `2000:2000`, the user of its image, and writes to its volumes, `/tmp`, `/var/tmp` and `client` only. The pod gets its own copy of `client`, because Mattermost rewrites the page there for the path of its address. The MCP adapter runs as `10000:10000`. Kubernetes is not enabled for this role yet.
 - Accessible at `https://mattermost.<your-domain>`
 
 ## SSO / Authentication

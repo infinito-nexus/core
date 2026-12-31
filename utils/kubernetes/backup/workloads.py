@@ -69,6 +69,23 @@ def mounting(
                 yield workload, container
 
 
+def writes(workload: dict[str, Any], container: dict[str, Any], claim: str) -> bool:
+    """
+    Args:
+        workload: a Deployment that mounts the claim.
+        container: the container of it that does.
+        claim: the name of the claim.
+
+    Returns:
+        Whether the container may change the volume.
+    """
+    volume = claims_of(workload["spec"]["template"]["spec"])[claim]
+    return any(
+        mount["name"] == volume and not mount.get("readOnly")
+        for mount in container["volumeMounts"]
+    )
+
+
 def _patch(
     cluster: Cluster, namespace: str, name: str, replicas: int, marks: dict[str, Any]
 ) -> None:

@@ -56,6 +56,10 @@
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_ports', ['espocrm', 'websocket', DOCKER_BIND_HOST]) | indent(4) }}
+    {% if IS_KUBERNETES_MODE %}
+    expose:
+      - "{{ ESPOCRM_ZEROMQ_PORT }}"
+    {% endif %}
     {{ lookup('container_depends_on', application_id, extra={
   ESPOCRM_SERVICE: {'condition': 'service_healthy'},
 }) | indent(4) }}

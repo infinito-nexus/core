@@ -1,0 +1,47 @@
+{#
+  Param: application_id  the engine role, which is also the namespace.
+  Param: POSTGRES_CLUSTER  the `cluster` settings of the engine from its meta.
+#}
+{% set _check = lookup('config', application_id, 'services.postgres.ha.endpoint') %}
+{% set _instances = POSTGRES_CLUSTER.name | postgres_instances_service %}
+global
+    maxconn {{ (POSTGRES_MAX_CONNECTIONS | int) * 2 }}
+    stats socket ipv4@{{ NETWORK_LOOPBACK_IPV4 }}:{{ POSTGRES_CLUSTER.admin_port }} level operator
+
+resolvers cluster
+    parse-resolv-conf
+    resolve_retries 3
+    timeout resolve 1s
+    timeout retry 1s
+    hold valid 1s
+    hold obsolete 5s
+    hold nx 1d
+    hold other 1d
+    hold refused 1d
+    hold timeout 1d
+
+defaults
+    mode tcp
+    timeout connect 3s
+    timeout client 24d
+    timeout server 24d
+
+frontend alive
+    mode http
+    bind :{{ POSTGRES_PROXY_READY_PORT }}
+    timeout client 5s
+    timeout http-request 5s
+    http-request return status 200
+
+frontend postgres
+    bind :{{ POSTGRES_INTERNAL_PORT }}
+    option clitcpka
+    default_backend writer
+
+backend writer
+    option srvtcpka
+    option httpchk
+    http-check send meth GET uri {{ POSTGRES_CLUSTER.status_path }}
+    http-check expect rstring "isPrimary\":true"
+    timeout check {{ _check.check_timeout }}s
+    server-template instance {{ POSTGRES_CLUSTER.instances }} {{ _instances }}.{{ application_id }}.svc.{{ NETWORK_KUBERNETES_DOMAIN }}:{{ POSTGRES_INTERNAL_PORT }} check port {{ POSTGRES_STATUS_PORT }} check-ssl verify none resolvers cluster resolve-prefer ipv4 init-addr none inter 1s fastinter 500ms downinter 1s fall {{ _check.check_fall }} rise 1 on-marked-down shutdown-sessions

@@ -7,14 +7,16 @@ from typing import Any
 
 from utils.kubernetes.cluster import ADMISSION_POLICY, NAMESPACE_LABEL
 from utils.kubernetes.errors import RenderError
-from utils.kubernetes.model import SERVICE_LABEL, Rights
+from utils.kubernetes.model import SERVICE_LABEL, Rights, is_dns_label
 from utils.roles.applications.services.engines import ENGINES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES
 
 LOGIN_PROXY = ("web-app-keycloak", "sso_proxy")
-FOLDERS = ("writable", "filled")
-KEYS = frozenset({"exception", "user", *FOLDERS})
+FOLDERS = ("writable", "filled", "empty")
+ACCOUNT = "account"
+KEYS = frozenset({ACCOUNT, "exception", "user", *FOLDERS})
 REASON = "reason"
+NAME = "name"
 
 _FIXED = ("object.spec.containers", "object.spec.?initContainers.orValue([])")
 _ADDED = "object.spec.?ephemeralContainers.orValue([])"
@@ -80,6 +82,21 @@ def problems(declared: Any) -> list[str]:
             for path in folders
         ):
             found.append(f"rights.{key} must list absolute folders below /")
+    if ACCOUNT in declared:
+        account = declared[ACCOUNT] if isinstance(declared[ACCOUNT], Mapping) else {}
+        reason = account.get(REASON)
+        if not is_dns_label(account.get(NAME)):
+            found.append(
+                "rights.account.name must be the name of a service account, in "
+                "small letters, digits and dashes"
+            )
+        elif not isinstance(reason, str) or not reason.strip():
+            found.append(
+                "rights.account must name in reason what the pod asks the API of "
+                "the cluster for"
+            )
+        elif set(account) != {NAME, REASON}:
+            found.append("rights.account knows only the keys name and reason")
     if "exception" in declared:
         exception = declared["exception"]
         reason = exception.get(REASON) if isinstance(exception, Mapping) else None
@@ -104,7 +121,7 @@ def declared_rights(role: str, services: Mapping[str, Any]) -> dict[str, Rights]
 
     Raises:
         RenderError: a block has an unknown key, a wrong value, or an exception
-            without its reason.
+            or a service account without its reason.
     """
     result = {}
     for name, service in services.items():
@@ -117,7 +134,9 @@ def declared_rights(role: str, services: Mapping[str, Any]) -> dict[str, Rights]
             user=str(declared["user"]) if "user" in declared else None,
             writable=tuple(declared.get("writable", ())),
             filled=tuple(declared.get("filled", ())),
+            empty=tuple(declared.get("empty", ())),
             reason=(declared.get("exception") or {}).get(REASON),
+            account=(declared.get(ACCOUNT) or {}).get(NAME),
         )
     return result
 
@@ -164,6 +183,11 @@ def _misfit(provider: str, key: str, rights: Rights, user: str) -> str | None:
             f"the exception in {where(provider)} lets {key} run as root in "
             f"{provider} only"
         )
+    if rights.account is not None:
+        return (
+            f"rights.account in {where(provider)} names a service account, which "
+            f"exists in {provider} only"
+        )
     numbered = user.partition(":")[0] not in ("0", "root")
     if rights.user is None and not numbered:
         return (
@@ -199,8 +223,8 @@ def role_rights(
 
     Raises:
         RenderError: a block is wrong, the providing role names no user or a
-            second one, or it has an exception, which counts in its own
-            namespace only.
+            second one, or it has an exception or a service account, which count
+            in its own namespace only.
     """
     result = declared_rights(role, services)
     for name, (provider, key) in embedded(role, ask).items():

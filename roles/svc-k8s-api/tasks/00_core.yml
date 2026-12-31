@@ -176,6 +176,7 @@
     check_namespace: "{{ K8S_API_CHECK_NAMESPACE }}"
     minimum_version: "{{ K8S_API_MINIMUM_VERSION }}"
     storage_classes: "{{ KUBERNETES_STORAGE_CLASSES }}"
+    runtimes: "{{ K8S_API_NAMESPACES | kubernetes_runtimes(lookup('applications'), SANDBOX_RUNTIME) }}"
     push_error: "{{ '' if k8s_api_push.images is defined else (k8s_api_push.msg | default('')) }}"
     pids_limit: "{{ KUBERNETES_POD_PIDS_LIMIT }}"
   register: k8s_api_cluster

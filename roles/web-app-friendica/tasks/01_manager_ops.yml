@@ -24,6 +24,18 @@
         group: "33"
   when: FRIENDICA_DESIGN_ENABLED | bool
 
+- name: "📧 Deploy '{{ FRIENDICA_MSMTP_HOST }}' for the pod"
+  stack_host_template:
+    src: "{{ lookup('path_absolute', 'roles/sys-svc-mail-msmtp/templates/msmtprc.conf.j2') }}"
+    dest: "{{ FRIENDICA_MSMTP_HOST }}"
+    mode: "0640"
+  vars:
+    sys_svc_mail_msmtp_in_container: true
+  notify: compose-up
+  when:
+    - IS_KUBERNETES_MODE
+    - lookup('config', application_id, 'services.email.enabled') | bool
+
 - name: "🔄 Flush handlers so '{{ FRIENDICA_CONTAINER }}' is up before container tasks"
   meta: flush_handlers
 
@@ -36,7 +48,7 @@
 
 - name: "🗑️ Remove stale ldapauth.config.php leftover when LDAP is disabled"
   shell: > # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
-    container exec --user root {{ FRIENDICA_LOCAL_CID | quote }}
+    container exec --user {{ FRIENDICA_FILES_USER }} {{ FRIENDICA_LOCAL_CID | quote }}
     rm -f {{ FRIENDICA_LDAP_CONFIG_DOCKER }}
   delegate_to: "{{ FRIENDICA_HOST_NODE }}"
   register: friendica_ldap_config_cleanup
@@ -45,7 +57,7 @@
 
 - name: "🗑️ Remove stale design config leftover when design is disabled"
   shell: > # nocheck: container-exec-resolver  FRIENDICA_LOCAL_CID resolved at delegate_to runtime
-    container exec --user root {{ FRIENDICA_LOCAL_CID | quote }}
+    container exec --user {{ FRIENDICA_FILES_USER }} {{ FRIENDICA_LOCAL_CID | quote }}
     sh -c 'test ! -e {{ FRIENDICA_DESIGN_CONFIG_DOCKER }} || { rm -f {{ FRIENDICA_DESIGN_CONFIG_DOCKER }} && echo REMOVED; }'
   delegate_to: "{{ FRIENDICA_HOST_NODE }}"
   register: friendica_design_config_cleanup

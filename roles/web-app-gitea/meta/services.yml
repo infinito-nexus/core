@@ -79,6 +79,17 @@ gitea:
   backup:
     stop_required: false
   name: gitea
+  start:
+    overlay: &gitea_overlay /usr/local/share/gitea
+    design:
+      compose: &gitea_custom /data/gitea
+      swarm: *gitea_custom
+      kubernetes: *gitea_overlay
+    setup: /etc/s6/gitea/setup
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
   cpus: 1.0
   mem_reservation: 1g
   mem_limit: 2g
@@ -198,6 +209,8 @@ giteamcp:
   follow: requires-python
   custom: true
   name: giteamcp
+  rights:
+    user: "10000:10000"
   cpus: "0.25"
   mem_reservation: 16m
   mem_limit: 24m
@@ -219,6 +232,8 @@ giteamcpupstream:
     type: registry_tags
     image: docker.gitea.com/gitea-mcp-server
   name: gitea-mcp
+  rights:
+    user: "65532:65532"
   healthcheck:
     test:
       - "CMD"

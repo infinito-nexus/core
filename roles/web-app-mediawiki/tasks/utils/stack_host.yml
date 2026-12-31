@@ -32,19 +32,10 @@
 
 - name: "🏷️ Record the version whose database update succeeded"
   ansible.builtin.command:
-    argv:
-      - container
-      - run
-      - --rm
-      - --user
-      - "0:0"
-      - --mount
-      - "type=volume,src={{ MEDIAWIKI_VOLUME_EXTENSIONS }},dst={{ MEDIAWIKI_EXTENSIONS_SEED_MOUNT }}"
-      - --entrypoint
-      - cp
-      - "{{ MEDIAWIKI_CUSTOM_IMAGE_REF }}"
-      - "{{ [MEDIAWIKI_EXTENSIONS_SEED_MOUNT, MEDIAWIKI_EXTENSIONS_VERSION_MARKER] | path_join }}"
-      - "{{ [MEDIAWIKI_EXTENSIONS_SEED_MOUNT, MEDIAWIKI_EXTENSIONS_UPDATED_MARKER] | path_join }}"
+    argv: >-
+      {{ ['container'] + MEDIAWIKI_RECORD_COMMAND
+      + [[MEDIAWIKI_EXTENSIONS_MOUNT, MEDIAWIKI_EXTENSIONS_VERSION_MARKER] | path_join,
+         [MEDIAWIKI_EXTENSIONS_MOUNT, MEDIAWIKI_EXTENSIONS_UPDATED_MARKER] | path_join] }}
   environment:
     CA_CONTAINER_ENABLED: "0"
   delegate_to: "{{ MEDIAWIKI_HOST_NODE }}"

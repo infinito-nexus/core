@@ -24,12 +24,21 @@ LOKI_SERVICES = load_yaml_any(
     str(PROJECT_ROOT / "roles" / "web-svc-loki" / ROLE_FILE_META_SERVICES)
 )
 EXCLUDED_ROLES = {"sys-svc-log-collector", "web-svc-loki", "web-app-grafana"}
+POD_LOGS = load_yaml_any(str(ROLE_DIR / ROLE_FILE_META_SERVICES))["svc-log-collector"][
+    "pod_logs"
+]
 PROXY = "svc-prx-openresty"
 STDOUT_PRIORITY = "6"
 STDERR_PRIORITY = "3"
 
 _RULE = re.compile(r"^  rule \{\n(?P<body>.*?)\n  \}$", re.MULTILINE | re.DOTALL)
 _ATTRIBUTE = re.compile(r"^\s*(?P<key>\w+)\s*=\s*(?P<value>.+?)\s*$", re.MULTILINE)
+_POD_RULES = re.compile(
+    r'^discovery\.relabel "pods" \{\n.*?^\}$', re.MULTILINE | re.DOTALL
+)
+_POD_ACCESS = re.compile(
+    r'\{application=~\\"(?P<names>[^"\\]+)\\",stream=\\"stdout\\"\}'
+)
 _ACCESS_RULE = re.compile(
     r'\n  rule \{\n(?:(?!\n  \}).)*replacement   = "access"\n  \}\n', re.DOTALL
 )
@@ -97,7 +106,7 @@ def _excluded(env: Environment) -> list[str]:
     ]
 
 
-def _render(source: str | None = None) -> str:
+def _render(source: str | None = None, kubernetes: bool = False) -> str:
     env = _environment()
     variables = {
         "DOCKER_LOG_JOURNAL_FIELD": _resolve(
@@ -112,6 +121,8 @@ def _render(source: str | None = None) -> str:
         "LOG_REDACTION_REPLACEMENT": LOGGING["LOG_REDACTION_REPLACEMENT"],
         "LOG_COLLECTOR_JOURNAL_PATH": ROLE_VARS["LOG_COLLECTOR_JOURNAL_PATH"],
         "LOG_COLLECTOR_JOURNAL_MAX_AGE": "12h",
+        "LOG_COLLECTOR_POD_LOGS": POD_LOGS,
+        "IS_KUBERNETES_MODE": kubernetes,
         "LOG_COLLECTOR_PUSH_URL": "https://loki.example.org/loki/api/v1/push",
         "LOG_COLLECTOR_TENANT": "infinito",
         "LOG_COLLECTOR_MAX_BACKOFF_PERIOD": "5m",
@@ -284,6 +295,50 @@ class TestCollectorLogClass(unittest.TestCase):
             "application",
             _log_class(_render(stripped), _container_line(PROXY, STDOUT_PRIORITY)),
         )
+
+
+class TestPodLogs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.rendered = _render(kubernetes=True)
+
+    def _labels(self, namespace: str) -> dict | None:
+        (block,) = _POD_RULES.findall(self.rendered)
+        path = f"{POD_LOGS}/{namespace}_app-7d9f8-x2x4z_0b1c/web/0.log"
+        return _relabel(_rules(block), {"__path__": path})
+
+    def test_the_line_of_a_pod_names_its_role_container_and_host(self) -> None:
+        self.assertEqual(
+            {
+                "application": "web-app-nextcloud",
+                "container": "web",
+                "host": "node-1",
+                "log_class": "application",
+                "source": "pods",
+            },
+            {
+                key: value
+                for key, value in (self._labels("web-app-nextcloud") or {}).items()
+                if not key.startswith("__")
+            },
+        )
+
+    def test_the_pods_of_the_excluded_roles_are_not_read(self) -> None:
+        for role in sorted(EXCLUDED_ROLES):
+            with self.subTest(role=role):
+                self.assertIsNone(self._labels(role))
+        self.assertIsNotNone(self._labels("web-app-grafana-x"))
+
+    def test_the_pods_of_the_cluster_itself_are_the_system_class(self) -> None:
+        self.assertEqual("system", self._labels("kube-system")["log_class"])
+
+    def test_the_stdout_of_the_proxy_alone_is_the_access_class(self) -> None:
+        (names,) = _POD_ACCESS.findall(self.rendered)
+        self.assertIsNotNone(re.fullmatch(names, PROXY))
+        self.assertIsNone(re.fullmatch(names, "web-app-nextcloud"))
+
+    def test_without_a_cluster_no_folder_of_pods_is_read(self) -> None:
+        self.assertNotIn(POD_LOGS, _render())
 
 
 class TestCollectorClassesMeetLoki(unittest.TestCase):

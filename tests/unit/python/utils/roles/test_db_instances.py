@@ -118,20 +118,32 @@ class TestBuildInstances(unittest.TestCase):
             legacy_volume_host=legacy_host,
         )
 
+    def test_an_unknown_mode_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "unknown DEPLOYMENT_MODE 'nomad'"):
+            self.build(NODES[:3], mode="nomad")
+
     def test_a_mode_without_a_branch_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no branch .* 'kubernetes'"):
-            self.build(NODES[:3], mode="kubernetes")
+            build_instances(
+                "svc-db-redis",
+                NODES[:3],
+                deployment_mode="kubernetes",
+                swarm_nodes=NODES,
+                legacy_volume_host=None,
+            )
 
     def test_kubernetes_places_the_instances_itself(self):
-        result = build_instances(
-            "web-app-jenkins",
-            NODES[:3],
-            deployment_mode="kubernetes",
-            swarm_nodes=NODES,
-            legacy_volume_host=None,
-        )
-        self.assertEqual(result["form"], "cluster")
-        self.assertEqual(result["instances"], [])
+        for role in ("svc-db-postgres", "web-app-jenkins"):
+            with self.subTest(role=role):
+                result = build_instances(
+                    role,
+                    NODES[:3],
+                    deployment_mode="kubernetes",
+                    swarm_nodes=NODES,
+                    legacy_volume_host=None,
+                )
+                self.assertEqual(result["form"], "cluster")
+                self.assertEqual(result["instances"], [])
 
     def test_no_hosts_is_standalone_with_todays_names(self):
         result = self.build([])

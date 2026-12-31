@@ -10,11 +10,21 @@
 # cannot measure and returns success, because the manager in the same round does
 # measure; a silent skip here would be indistinguishable from a pass.
 #
-# Env (rendered into test.env from test-e2e-cli/templates/mcp/test.env.j2):
-#   MCP_SIDECAR_SERVICE     swarm service name, or compose container name
-#   MCP_EXPECTED_NETWORKS   comma-separated networks the sidecar may hold
-#   MCP_DEPLOYMENT_MODE     compose | swarm
+# Environment:
+#   rendered into test.env from test-e2e-cli/templates/mcp/test.env.j2
+#   MCP_SIDECAR_SERVICE     swarm service name, compose container name, or on
+#                           kubernetes <role>/<service>
+#   MCP_EXPECTED_NETWORKS   comma-separated networks the sidecar may hold; on
+#                           kubernetes the namespaces it may call, its own, the
+#                           entry point and the name service among them
+#   MCP_CLUSTER_RANGES      kubernetes: comma-separated ranges of the pods, the
+#                           Services and the servers
+#   MCP_DECLARED_RULES      kubernetes: the egress rules that open the name
+#                           service and the entry point, as a JSON list
+#   MCP_DEPLOYMENT_MODE     compose | swarm | kubernetes
 set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 : "${MCP_SIDECAR_SERVICE:?}"
 : "${MCP_EXPECTED_NETWORKS:?}"
@@ -33,12 +43,20 @@ attached_compose() {
         python3 -c 'import json,sys; print("\n".join(json.load(sys.stdin)))'
 }
 
+attached_kubernetes() {
+    : "${MCP_CLUSTER_RANGES:?}" "${MCP_DECLARED_RULES:?}"
+    kubectl get networkpolicies --namespace "${MCP_SIDECAR_SERVICE%%/*}" --output json |
+        python3 -I "${here}/policies.py" "${MCP_SIDECAR_SERVICE}" "${MCP_CLUSTER_RANGES}" "${MCP_DECLARED_RULES}"
+}
+
 if [[ "${MCP_DEPLOYMENT_MODE}" == "swarm" ]]; then
     if ! container node ls >/dev/null 2>&1; then
         echo "SKIP: not a swarm manager, the manager of this round measures instead"
         exit 0
     fi
     attached="$(attached_swarm)"
+elif [[ "${MCP_DEPLOYMENT_MODE}" == "kubernetes" ]]; then
+    attached="$(attached_kubernetes)"
 else
     attached="$(attached_compose)"
 fi

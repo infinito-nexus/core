@@ -15,10 +15,15 @@ __all__ = [
     "LABEL_OWNER",
     "LABEL_PLATFORM",
     "LABEL_POOL",
+    "AgentGoneError",
     "ComposeBackend",
     "Engine",
     "EngineError",
 ]
+
+
+class AgentGoneError(EngineError):
+    pass
 
 
 class Engine(transport.Engine):

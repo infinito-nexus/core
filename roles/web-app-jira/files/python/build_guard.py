@@ -1,8 +1,10 @@
 """Refuse a Jira image that is older than the build its database was written by.
 
 Usage: build_guard.py DATA_BUILD INSTALL_DIR DATABASE IMAGE
+       build_guard.py --running INSTALL_DIR DATABASE IMAGE
 
-Runs inside the pinned Jira image.
+Runs inside the pinned Jira image. With --running it runs inside the Jira that
+serves the data now, and the version of that Jira stands for the build of the data.
 
 Args:
     DATA_BUILD: ``jira.version.patched`` of the database, empty when Jira never set it.
@@ -16,11 +18,13 @@ a newer build wrote the data; the report on stdout names both builds.
 
 from __future__ import annotations
 
+import re
 import struct
 import sys
 from pathlib import Path
 
 DOWNGRADE_EXIT = 3
+TAG_VERSION = re.compile(r":(\d+(?:\.\d+)*)[^/:]*$")
 BUILD_CLASS = "atlassian-jira/WEB-INF/classes/com/atlassian/jira/util/BuildUtils.class"
 BUILD_FIELD = "BUILD_NUMBER"
 VERSION_FIELD = "VERSION"
@@ -123,13 +127,56 @@ def downgrade_report(
     )
 
 
+def is_newer(version: str, image: str) -> bool:
+    """Return whether a version is newer than the tag of an image.
+
+    Args:
+        version: version of the running Jira.
+        image: reference of the pinned image; only the numbers both name count,
+            and a tag that starts with no number is never older.
+    """
+    tag = TAG_VERSION.search(image.partition("@")[0])
+    if not tag:
+        return False
+    running, pinned = (
+        [int(number) for number in re.findall(r"\d+", text)]
+        for text in (version, tag[1])
+    )
+    shared = min(len(running), len(pinned))
+    return running[:shared] > pinned[:shared]
+
+
+def compare_running(install_dir: str, database: str, image: str) -> int:
+    """Return 3 and say why when the Jira around this script is newer than an image.
+
+    Args:
+        install_dir: Jira installation directory of the running image.
+        database: name of the Jira database, quoted in the report.
+        image: reference of the pinned image.
+    """
+    _, version = image_build(Path(install_dir))
+    if not is_newer(version, image):
+        print(f"CURRENT: Jira {version} runs on {database}, {image} is not older")
+        return 0
+    print(
+        f"web-app-jira: the data in database {database} is in use by Jira {version}, "
+        f"but the pinned image {image} is older. Jira refuses to downgrade its data. "
+        f"Set applications.web-app-jira.services.jira.version to {version} or newer, "
+        f"or restore the database and the jira_data volume from a backup taken before "
+        f"that release."
+    )
+    return DOWNGRADE_EXIT
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 4:
         print(
-            "usage: build_guard.py DATA_BUILD INSTALL_DIR DATABASE IMAGE",
+            "usage: build_guard.py DATA_BUILD|--running INSTALL_DIR DATABASE IMAGE",
             file=sys.stderr,
         )
         return 2
+    if argv[0] == "--running":
+        return compare_running(*argv[1:])
     data_build, install_dir, database, image = argv
     recorded = int(data_build) if data_build.strip() else 0
     pinned, version = image_build(Path(install_dir))

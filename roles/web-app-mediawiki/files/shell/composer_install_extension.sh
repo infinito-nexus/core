@@ -23,8 +23,13 @@ EXT_BRANCH="$4"
 CONTAINER="${MW_CID:?MW_CID env var (resolved container id) required}"
 HELPER_DIR="${MEDIAWIKI_EXT_HELPER_DIR:?MEDIAWIKI_EXT_HELPER_DIR env var (staged helper directory) required}"
 
-# nocheck: container-cp - the helpers are staged on the node this script runs on
-container cp "${HELPER_DIR}/." "${CONTAINER}:/tmp/"
+if [ "${DEPLOYMENT_MODE:?DEPLOYMENT_MODE env var (compose, swarm or kubernetes) required}" = "kubernetes" ]; then
+	tar -C "$(dirname "$HELPER_DIR")" -c "$(basename "$HELPER_DIR")" |
+		container exec -i "$CONTAINER" tar -x -C /tmp --strip-components=1
+else
+	# nocheck: container-cp - the helpers are staged on the node this script runs on
+	container cp "${HELPER_DIR}/." "${CONTAINER}:/tmp/"
+fi
 
 container exec -u "$MW_USER" "$CONTAINER" \
 	bash /tmp/composer_install.sh "${HTML_DIR}/extensions/${EXT_NAME}" "$EXT_BRANCH" "$EXT_NAME"

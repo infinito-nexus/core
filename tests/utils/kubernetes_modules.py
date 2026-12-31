@@ -13,9 +13,12 @@ if TYPE_CHECKING:
 SHARED = (
     "kubernetes",
     "kubernetes.cluster",
-    "kubernetes.probe_pods",
+    "kubernetes.probe",
+    "kubernetes.probe.pods",
+    "kubernetes.probe.objects",
     "kubernetes.ranges",
     "kubernetes.status",
+    "kubernetes.stack",
 )
 
 

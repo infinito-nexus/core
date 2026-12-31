@@ -15,6 +15,15 @@ This role builds Postmarks from source into a custom image, wires it to the stan
 - **Trusted-header SSO bridge:** Establishes the owner session from the oauth2-proxy identity (see below).
 - **Minimal footprint:** Small Node.js/Express service that fits neatly into larger stacks.
 
+## Data
+
+Bookmarks, followers and sessions are SQLite files in `/app/.data`, which lies on the volume `postmarks_data`. They have one writer, so the role runs one copy of the app in every deploy mode, and a backup of the volume stops the app while it copies them. In Swarm the app stays on the manager that holds the volume, because on another server it would start with an empty one.
+
+A container without that volume holds the files itself, and a deploy that replaces it deletes them. The role therefore looks at the deploy it replaces before the stack starts, in [tasks/utils/stack/stage.yml](./tasks/utils/stack/stage.yml):
+
+- **Compose:** it pauses the old container, copies its files into the volume and compares the copy, with owner and mode. When both are the same, it removes the old container, so that the app cannot save a bookmark in the old place any more. The price is that the app is down until the deploy ends, also while the new image is built. This happens once per server. When a later step of the deploy fails, deploy again: the volume holds the bookmarks. When the copy differs or breaks off, the old container runs on. The deploy stops and names the commands when a person has to decide: the volume already holds other files, an earlier copy broke off and its container is gone, or the container never had the folder.
+- **Swarm:** each old container holds bookmarks of its own, on any server. The deploy stops, lists the containers with their servers, stopped ones too, and names the commands that keep the bookmarks of the one you choose.
+
 ## Single sign-on
 
 Postmarks has no native OIDC/SAML/LDAP/REMOTE_USER login — the only auth path is the `ADMIN_KEY` password form. Under the `oauth2` SSO flavor this role adds a **trusted-header SSO bridge**:

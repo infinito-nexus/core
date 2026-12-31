@@ -3,14 +3,14 @@
 Args (module globals, set by lines the caller prepends to this script on stdin):
     HEADERS_B64: base64 of a JSON object of request headers.
     BODY_B64: base64 of the request body, sent verbatim; an empty body sends none.
+    REDIRECTS: ``safe`` follows redirects of GET and HEAD requests, ``none``
+        answers with the redirect itself.
     Headers and body carry credentials and cookies, which an environment
     variable would expose on the process command line.
 
 Args (environment):
     HTTP_METHOD: request method.
     HTTP_URL: absolute http:// URL.
-    HTTP_FOLLOW_REDIRECTS: ``safe`` follows redirects of GET and HEAD
-        requests, ``none`` answers with the redirect itself.
     HTTP_TIMEOUT: socket timeout in seconds.
 
 Output:
@@ -30,7 +30,7 @@ import sys
 import urllib.error
 import urllib.request
 
-FOLLOW_REDIRECTS = {"safe": True, "none": False}[os.environ["HTTP_FOLLOW_REDIRECTS"]]
+FOLLOW_REDIRECTS = {"safe": True, "none": False}[globals()["REDIRECTS"]]
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):

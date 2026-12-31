@@ -182,7 +182,10 @@ class TestBackendReadiness(unittest.TestCase):
             with self.subTest(sso=sso, ldap=ldap):
                 self.assertTrue(
                     _backend_ready_before_schema_readers(
-                        steps, IS_STACK_HOST=True, **_login_methods(sso, ldap)
+                        steps,
+                        IS_STACK_HOST=True,
+                        IS_KUBERNETES_MODE=False,
+                        **_login_methods(sso, ldap),
                     )
                 )
 
@@ -192,7 +195,10 @@ class TestBackendReadiness(unittest.TestCase):
                 with self.subTest(shape=label, ldap=ldap):
                     self.assertFalse(
                         _backend_ready_before_schema_readers(
-                            shape, IS_STACK_HOST=True, **_login_methods(True, ldap)
+                            shape,
+                            IS_STACK_HOST=True,
+                            IS_KUBERNETES_MODE=False,
+                            **_login_methods(True, ldap),
                         )
                     )
 

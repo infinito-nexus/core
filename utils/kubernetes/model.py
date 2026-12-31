@@ -15,6 +15,7 @@ from utils.kubernetes.errors import RenderError, unsupported
 
 ROLE_LABEL = "infinito.nexus/role"
 SERVICE_LABEL = "app.kubernetes.io/name"
+VOLUMES_LABEL = "infinito.nexus/volumes-with"
 MANAGED_LABEL = "app.kubernetes.io/managed-by"
 MANAGER = "infinito"
 OBJECT_LIMIT = 1024 * 1024
@@ -74,13 +75,19 @@ class Rights:
         writable: the folders of the image that become empty folders of the pod.
         filled: the folders of the image that become writable and start with
             the files the image holds there, in every new pod.
+        empty: the volumes that start without the files of the image, which
+            holds none there. No step of the pod needs a shell for them.
         reason: why the service may run as root, ``None`` without an exception.
+        account: the service account whose token the pod gets, ``None`` for a
+            pod without a token. The role creates it before its first pod.
     """
 
     user: str | None = None
     writable: tuple[str, ...] = ()
     filled: tuple[str, ...] = ()
+    empty: tuple[str, ...] = ()
     reason: str | None = None
+    account: str | None = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +116,8 @@ class Context:
         waiter_image: the image of the step that keeps an app from starting
             before the network rules of its pod are in force, empty where
             none waits.
+        runtimes: the runtimes the cluster offers beside its ordinary one, each
+            the name of a RuntimeClass.
     """
 
     role: str
@@ -122,6 +131,7 @@ class Context:
     pull_secret: str = ""
     rights: Mapping[str, Rights] = field(default_factory=dict)
     waiter_image: str = ""
+    runtimes: tuple[str, ...] = ()
 
 
 @dataclass
@@ -204,6 +214,10 @@ def seconds(value: Any) -> float:
     return sum(float(number) * _SECONDS[unit] for number, unit in parts)
 
 
+def is_dns_label(name: Any) -> bool:
+    return isinstance(name, str) and _DNS_LABEL.fullmatch(name) is not None
+
+
 def dns_label(name: str, where: str) -> str:
     """
     Args:
@@ -214,7 +228,7 @@ def dns_label(name: str, where: str) -> str:
         The name as a DNS label.
     """
     label = re.sub(r"[^a-z0-9-]", "-", name.lower()).strip("-")
-    if not _DNS_LABEL.fullmatch(label):
+    if not is_dns_label(label):
         raise RenderError(f"{where}: {name!r} makes no DNS label")
     return label
 

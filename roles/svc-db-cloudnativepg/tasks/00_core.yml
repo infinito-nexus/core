@@ -1,0 +1,73 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🛑 Refuse a deploy the operator cannot serve, before the first change"
+  ansible.builtin.assert:
+    that:
+      - IS_KUBERNETES_MODE | bool
+      - KUBERNETES_ACCESS | length == 0
+    fail_msg: >-
+      {{ application_id }} runs on the cluster of svc-k3s-member only, so nothing was changed.
+      The kinds of the operator count for the whole cluster, and the deploy account of a
+      customer's cluster may not create them.
+    quiet: true
+
+- name: "📁 Create the directory of the release manifest"
+  ansible.builtin.file:
+    path: "{{ CLOUDNATIVEPG_MANIFEST_DIR }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "📥 Fetch the release manifest"
+  get_url_retry:
+    url: "{{ CLOUDNATIVEPG.manifest_url | replace('{version}', CLOUDNATIVEPG.version) }}"
+    checksum: "sha256:{{ CLOUDNATIVEPG.manifest_sha256 }}"
+    dest: "{{ CLOUDNATIVEPG_MANIFEST }}"
+    owner: root
+    group: root
+    mode: "0644"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "📖 Read the release manifest"
+  ansible.builtin.slurp:
+    src: "{{ CLOUDNATIVEPG_MANIFEST }}"
+  register: cloudnativepg_manifest
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "🔑 Let the operator work in the namespaces of its engines"
+  kubernetes_engine:
+    namespace: "{{ engine_role }}"
+    labels: "{{ {'infinito.nexus/role': engine_role, 'app.kubernetes.io/managed-by': 'infinito'} }}"
+    part: "{{ application_id }}"
+    manifests: "{{ cloudnativepg_manifest.content | b64decode | cloudnativepg_rights(application_id, engine_role) | to_json }}"
+    kinds: "{{ CLOUDNATIVEPG_KINDS }}"
+    kept: []
+    lost: []
+    timeout: "{{ lookup('timeout', 120) | int }}"
+    grace: "{{ lookup('timeout', 60) | int }}"
+  loop: "{{ CLOUDNATIVEPG.engines }}"
+  loop_control:
+    loop_var: engine_role
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true
+
+- name: "🛞 Apply the operator and wait until it runs twice"
+  kubernetes_engine:
+    namespace: "{{ application_id }}"
+    labels: "{{ {'infinito.nexus/role': application_id, 'app.kubernetes.io/managed-by': 'infinito'} }}"
+    part: ""
+    manifests: "{{ cloudnativepg_manifest.content | b64decode | cloudnativepg_manifests(CLOUDNATIVEPG_SETTINGS) | to_json }}"
+    kinds: "{{ CLOUDNATIVEPG_KINDS }}"
+    kept:
+      - CustomResourceDefinition
+    lost: []
+    timeout: "{{ lookup('timeout', 600) | int }}"
+    grace: "{{ lookup('timeout', 180) | int }}"
+  delegate_to: "{{ STACK_HOST }}"
+  run_once: true

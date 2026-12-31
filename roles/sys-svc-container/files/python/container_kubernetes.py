@@ -3,7 +3,9 @@
 
 The container wrapper hands over every such call whose target is
 ``<role>/<service>``, or ``<service>.<role>.svc``, the name of the Service in
-front of the pods. No container of a role is named like either.
+front of the pods. No container of a role is named like either. Only ``exec`` also
+reaches the pods an operator runs behind such a Service, because nobody but the
+operator restarts them.
 
 A service that runs once per server is a DaemonSet. A command for it runs in the
 pod of every server, one after the other, and the first that fails ends it: a
@@ -146,10 +148,12 @@ def ask(*arguments: str) -> list[dict]:
     return answer.get("items", [answer] if answer else [])
 
 
-def find(target: str) -> dict:
+def find(target: str, behind: bool = False) -> dict:
     """
     Args:
         target: ``<role>/<service>`` or ``<service>.<role>.svc``.
+        behind: whether a Service without a workload of its name counts as well. An
+            operator runs the pods behind it, such as the writer of a database.
 
     Returns:
         The workload as the cluster reports it. The name of a Job ends in a digest
@@ -164,21 +168,25 @@ def find(target: str) -> dict:
         key=lambda job: job["metadata"]["creationTimestamp"],
         reverse=True,
     )
+    if not found and behind and not slash:
+        named = ask(*space, f"service/{service}")
+        found = [one for one in named if one["spec"].get("selector")]
     if not found:
         die(f"No such container: {target}", 1)
     return found[0]
 
 
-def find_lasting(target: str, call: str) -> dict:
+def find_lasting(target: str, call: str, behind: bool = False) -> dict:
     """
     Args:
         target: as in ``find``.
         call: the subcommand that needs a container which stays.
+        behind: as in ``find``.
 
     Returns:
         The workload, never a Job.
     """
-    workload = find(target)
+    workload = find(target, behind)
     if workload["kind"] == "Job":
         die(
             f"{target} runs once and ends, so container {call} has nothing to act on; "
@@ -208,11 +216,12 @@ def copies(workload: dict) -> list[list[str]]:
 
     Returns:
         The arguments that name each pod a command has to run in: one pod of a
-        Deployment, which kubectl picks, and all of a DaemonSet that run a
-        container. Empty when none does.
+        Deployment or behind a Service, which kubectl picks, and all of a DaemonSet
+        that run a container. Empty when none does.
     """
     space = ["--namespace", workload["metadata"]["namespace"]]
-    labels = workload["spec"]["selector"]["matchLabels"]
+    chosen = workload["spec"]["selector"]
+    labels = chosen if workload["kind"] == "Service" else chosen["matchLabels"]
     selector = ",".join(f"{name}={value}" for name, value in labels.items())
     up = {
         pod["metadata"]["name"]: any(
@@ -313,7 +322,7 @@ def run_exec(argv: list[str]) -> None:
     if shell:
         head = prologue([value for name, value in options if name == "env"])
         switches = ["-i"]
-    pods = copies(find_lasting(target, "exec"))
+    pods = copies(find_lasting(target, "exec", behind=True))
     if not pods:
         die(f"{target} is not running", 1)
     given = input_of(head, interactive and not terminal, len(pods) > 1)

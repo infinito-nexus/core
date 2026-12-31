@@ -18,6 +18,7 @@ const adminUsername      = decodeDotenvQuotedValue(process.env.ADMIN_USERNAME);
 const adminPassword      = decodeDotenvQuotedValue(process.env.ADMIN_PASSWORD);
 const biberUsername      = decodeDotenvQuotedValue(process.env.BIBER_USERNAME);
 const biberPassword      = decodeDotenvQuotedValue(process.env.BIBER_PASSWORD);
+const dockerHealthPolled = decodeDotenvQuotedValue(process.env.DOCKER_HEALTH_POLLED);
 
 test.beforeEach(() => {
   expect(oidcIssuerUrl,     "OIDC_ISSUER_URL must be set in the Playwright env file").toBeTruthy();
@@ -27,6 +28,7 @@ test.beforeEach(() => {
   expect(adminPassword,     "ADMIN_PASSWORD must be set in the Playwright env file").toBeTruthy();
   expect(biberUsername,     "BIBER_USERNAME must be set in the Playwright env file").toBeTruthy();
   expect(biberPassword,     "BIBER_PASSWORD must be set in the Playwright env file").toBeTruthy();
+  expect(["true", "false"], "DOCKER_HEALTH_POLLED must be true or false in the Playwright env file").toContain(dockerHealthPolled);
 });
 
 // Scenario I: /metricz exposes prometheus-format metrics — no auth required.
@@ -101,7 +103,11 @@ test("metricz endpoint is accessible and returns prometheus text format", async 
         const entries = text.match(/^nginx_docker_health_entries (\S+)$/m);
         const stackUp = [...text.matchAll(/^nginx_stack_up\{host="([^"]*)",app="([^"]*)"\} (\S+)$/gm)];
         const failures = [];
-        if (!entries) {
+        if (dockerHealthPolled === "false") {
+          if (entries) {
+            failures.push(`nginx_docker_health_entries is ${entries[1]} although nothing polls Docker`);
+          }
+        } else if (!entries) {
           failures.push("nginx_docker_health_entries is missing");
         } else if (!(Number(entries[1]) > 0)) {
           failures.push(`nginx_docker_health_entries is ${entries[1]}`);
@@ -119,7 +125,8 @@ test("metricz endpoint is accessible and returns prometheus text format", async 
       {
         timeout: resolveTimeout(60_000),
         message:
-          "/metricz must show a populated docker-health dict (nginx_docker_health_entries > 0) " +
+          "/metricz must show a populated docker-health dict (nginx_docker_health_entries > 0), " +
+          "or no such value on Kubernetes, where the proxy has no Docker socket, " +
           "and nginx_stack_up 1 for the scraped vhost and every consumer role that has a series. " +
           "An entries count of 0 means the OpenResty privileged agent cannot read /var/run/docker.sock.",
       },

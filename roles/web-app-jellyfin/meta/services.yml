@@ -126,7 +126,7 @@ jellyfinmcp:
   name: jellyfinmcp
   cpus: "0.25"
   mem_reservation: 16m
-  mem_limit: 24m
+  mem_limit: 64m
   pids_limit: 64
   rights:
     user: "10000:10000"

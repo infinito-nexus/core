@@ -49,6 +49,12 @@ yourls:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+    filled:
+      - /var/www
 sso:
   bond: 1
   enabled: "{{ 'web-app-keycloak' in group_names }}"

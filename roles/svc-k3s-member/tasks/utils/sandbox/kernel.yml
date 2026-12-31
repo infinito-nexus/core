@@ -1,0 +1,24 @@
+---
+# Param: k3s_proven - the server whose sandbox starts the pod
+- name: "🧪 Start one small pod in the sandbox of {{ k3s_proven }} and take it away again"
+  delegate_to: "{{ k3s_entry_server }}"
+  block:
+    - name: "🔍 Read the kernel the pod finds, and the one of the server"
+      ansible.builtin.include_tasks: proof.yml
+  always:
+    - name: "🧹 Take the pod away"
+      ansible.builtin.command:
+        argv: "{{ K3S_KUBECTL_CALL + ['delete', 'pod', K3S_PROOF, '--ignore-not-found'] }}"
+      changed_when: false
+
+- name: "🛑 Refuse a sandbox that leaves a pod on the kernel of its server"
+  ansible.builtin.assert:
+    that:
+      - k3s_proof_wait.rc == 0
+      - k3s_proof_kernel.stdout | length > 0
+      - k3s_proof_kernel.stdout != k3s_server_kernel.stdout
+    fail_msg: >-
+      A pod with the runtime {{ SANDBOX_RUNTIME }} on {{ k3s_proven }} found the kernel
+      '{{ k3s_proof_kernel.stdout }}', the server runs '{{ k3s_server_kernel.stdout }}'.
+      An agent there would not be kept off the kernel of its server. The cluster says:
+      {{ [k3s_proof_wait.stderr, k3s_proof_events.stdout] | select | join('; ') }}

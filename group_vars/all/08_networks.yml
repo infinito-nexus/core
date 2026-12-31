@@ -18,6 +18,8 @@ NETWORK_PRIVATE_CIDRS:
   class_a: "10.0.0.0/8"
   class_b: "172.16.0.0/12"
   class_c: "192.168.0.0/16"
+NETWORK_LINK_LOCAL_CIDR: "169.254.0.0/16"
+NETWORK_CARRIER_CIDR: "100.64.0.0/10"
 NETWORK_INTERNAL_CIDRS: "{{ [NETWORK_LOOPBACK_CIDR] + (NETWORK_PRIVATE_CIDRS.values() | list) }}"
 NETWORK_ROLE_SUBNET_POOL: "{{ NETWORK_PRIVATE_CIDRS.class_c }}"
 NETWORK_ROLE_SUBNET_EXCEPTION_ROLES: "{{ lookup('role_subnet_exceptions') }}"
@@ -47,18 +49,25 @@ NETWORK_KUBERNETES_DNS_RULE:
 NETWORK_KUBERNETES_DOMAIN: cluster.local
 # Param: NETWORK_KUBERNETES_ENCRYPTED - whether the cluster encrypts what pods send each other between servers; a customer's inventory states it
 NETWORK_KUBERNETES_ENCRYPTED: "{{ groups['svc-k3s-member'] | default([]) | length > 0 }}"
+# Param: kubernetes_closed_before - ranges the rules of earlier deploys close; a deploy fills it while a server is lost
+kubernetes_closed_before: []
 NETWORK_KUBERNETES_CLOSED_CIDRS: >-
   {{
     (
       [NETWORK_KUBERNETES_POD_CIDR, NETWORK_KUBERNETES_SERVICE_CIDR]
       + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv4_addresses']) | flatten)
       + (groups['svc-k3s-member'] | map('extract', hostvars, ['ansible_facts', 'all_ipv6_addresses']) | flatten)
+      + kubernetes_closed_before
     ) if (groups['svc-k3s-member'] | default([])) else []
   }}
 # Param: k3s_node_ip - address under which the other servers of the k3s cluster reach this host
 k3s_node_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
 # Param: k3s_public_ip - address of this host that visitors arrive on; on any other one the apps see a pod instead of the visitor
 k3s_public_ip: "{{ ansible_facts['default_ipv4']['address'] }}"
+# Param: k3s_deploy_host - address under which the deploy reaches this server
+k3s_deploy_host: "{{ ansible_host if ansible_host is defined else inventory_hostname }}"
+# Param: k3s_deploy_port - port of SSH on this server
+k3s_deploy_port: "{{ ansible_port if ansible_port is defined else 22 }}"
 KUBERNETES_REGISTRY: "{{ 'images.infinito.internal' if (groups['svc-k3s-member'] | default([])) else '' }}"
 NETWORK_CONTAINER_BRIDGE_RESOLVER: false
 NETWORK_NESTED_DOCKER_BIP: "192.168.67.1/24"

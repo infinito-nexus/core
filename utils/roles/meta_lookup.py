@@ -24,12 +24,13 @@ from __future__ import annotations
 
 import functools
 from pathlib import Path
+from typing import Any
 
 import yaml
 
 from utils.cache.yaml import load_yaml_any
 from utils.github.variant.pools import ARCHITECTURES
-from utils.modes import MODES, OPT_IN_MODES, STACK_MODES
+from utils.modes import KUBERNETES, MODES, OPT_IN_MODES, STACK_MODES
 from utils.roles.entity.name import entity_name
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_META_TESTS
 
@@ -266,6 +267,30 @@ def get_role_mode_enabled(
     primary = _primary_entry(name, services)
     if primary is None:
         return undeclared
+    return _mode_switch(name, primary, mode, "enabled", undeclared)
+
+
+def get_role_needs_own_cluster(role: PathLike, *, role_name: str | None = None) -> bool:
+    """
+    Args:
+        role: the directory of the role, or its name.
+        role_name: its name, when ``role`` is a directory of another name.
+
+    Returns:
+        Whether the role runs on the cluster of ``svc-k3s-member`` only and not
+        on that of a customer, which
+        ``meta/services.yml.<primary_entity>.modes.kubernetes.own_cluster`` says.
+    """
+    role_dir, name = _resolve_role(role, role_name)
+    primary = _primary_entry(name, _read_meta_services(role_dir))
+    if primary is None:
+        return False
+    return _mode_switch(name, primary, KUBERNETES, "own_cluster", False)
+
+
+def _mode_switch(
+    name: str, primary: dict[str, Any], mode: str, switch: str, undeclared: bool
+) -> bool:
     modes = primary.get("modes")
     if modes is None:
         return undeclared
@@ -282,15 +307,15 @@ def get_role_mode_enabled(
             f"Invalid modes.{mode} type in meta/services.yml for role '{name}': "
             f"expected mapping, got {type(entry).__name__}."
         )
-    enabled = entry.get("enabled")
-    if enabled is None:
+    value = entry.get(switch)
+    if value is None:
         return undeclared
-    if not isinstance(enabled, bool):
+    if not isinstance(value, bool):
         raise MetaServicesShapeError(
-            f"Invalid modes.{mode}.enabled in meta/services.yml for role "
-            f"'{name}': expected bool, got {type(enabled).__name__}."
+            f"Invalid modes.{mode}.{switch} in meta/services.yml for role "
+            f"'{name}': expected bool, got {type(value).__name__}."
         )
-    return enabled
+    return value
 
 
 def get_role_skip(role: PathLike, *, role_name: str | None = None) -> list[str]:

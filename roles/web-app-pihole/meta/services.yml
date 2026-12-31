@@ -74,20 +74,29 @@ pihole:
     swarm:
       enabled: false
     kubernetes:
-      enabled: false
+      enabled: true
   image: pihole/pihole
   version: "2026.12.0"
   webserver:
     domain: "{{ lookup('domain', 'web-app-pihole') }}"
     webhome: /admin/
+  pod:
+    gravity_days: 7
   cpus: "0.5"
   mem_reservation: "128m"
   mem_limit: "256m"
   min_storage: "243MB"
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    writable:
+      - /run
+      - /tmp
+      - /var/log/pihole
   ports:
     internal:
       http: 80
+      dns: 53
     local:
       http: 8078
       sso: 16508

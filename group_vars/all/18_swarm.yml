@@ -31,6 +31,7 @@ STACK_HOST: >-
     )[0] | default(inventory_hostname)
   }}
 
+KUBERNETES_SERVERS: "{{ groups['svc-k3s-member'] if 'svc-k3s-member' in groups else [] }}"
 KUBERNETES_POD_PIDS_LIMIT: "{{ lookup('config', 'svc-k3s-member', 'services.member.pod_pids_limit') | int }}"
 KUBERNETES_NODE_LOSS_SECONDS: "{{ lookup('config', 'svc-k3s-member', 'services.member.node_loss_seconds') | int }}"
 KUBERNETES_BUILD_ENVIRONMENT: "{{ lookup('config', 'svc-k3s-member', 'services.member.build_environment') }}"

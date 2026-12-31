@@ -4,6 +4,7 @@ from __future__ import annotations
 import unittest
 import unittest.mock
 
+from utils.roles.db.instances import coordination_store
 from utils.roles.meta_lookup import get_role_mode_enabled
 from utils.tests.swarm import derive_includes as mod
 
@@ -206,6 +207,17 @@ class TestClusterRoles(unittest.TestCase):
             includes = mod.derive_includes("web-app-x")
         self.assertIn("svc-swarm-manager", includes)
         self.assertNotIn("svc-k3s-member", includes)
+
+    def test_only_a_kubernetes_lab_leaves_the_coordination_store_out(self):
+        store = coordination_store()
+        reached = {"applications_if_group_and_all_deps": lambda *_, **__: [store]}
+        for mode, is_there in (("kubernetes", False), ("swarm", True)):
+            with (
+                self.subTest(mode=mode),
+                self._lab(mode),
+                unittest.mock.patch.multiple(mod, **reached),
+            ):
+                self.assertEqual(is_there, store in mod.derive_includes("web-app-x"))
 
     def test_the_cluster_roles_carry_no_variant_in_either_lab(self):
         for mode in ("kubernetes", "swarm"):

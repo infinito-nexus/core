@@ -25,6 +25,7 @@
         wait_output_prefix: PENPOT_BACKEND
         wait_port: "{{ PENPOT_BACKEND_INTERNAL_PORT }}"
         wait_timeout: "{{ lookup('timeout', 600) | int }}"
+      when: not IS_KUBERNETES_MODE
 
 - name: "🥾 Bootstrap the Penpot administrator's local account"
   ansible.builtin.include_tasks:

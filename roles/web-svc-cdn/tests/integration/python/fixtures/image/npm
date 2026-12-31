@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+mkdir -p "${HOME}/.npm"
+echo "$*" >>"${HOME}/.npm/calls"
+version=$(node -p "require('./package.json').dependencies.demo")
+[ "${version}" != "broken" ] || exit 1
+mkdir -p node_modules/demo/dist node_modules/@demo/part
+echo "{\"name\": \"@demo/part\", \"version\": \"${version}\"}" >node_modules/@demo/part/package.json
+echo "{\"name\": \"demo\", \"version\": \"${version}\"}" >node_modules/demo/package.json
+echo "a {}" >node_modules/demo/dist/app.css

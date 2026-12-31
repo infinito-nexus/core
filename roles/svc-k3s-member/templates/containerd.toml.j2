@@ -1,0 +1,8 @@
+version = 3
+
+[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.'{{ SANDBOX_RUNTIME }}']
+runtime_type = "{{ K3S.sandbox.type }}"
+
+[plugins.'io.containerd.cri.v1.runtime'.containerd.runtimes.'{{ SANDBOX_RUNTIME }}'.options]
+TypeUrl = "{{ K3S.sandbox.options_type }}"
+ConfigPath = "{{ K3S_SANDBOX_CONFIG }}"

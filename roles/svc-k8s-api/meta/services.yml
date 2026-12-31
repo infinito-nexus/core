@@ -13,6 +13,7 @@ k8s-api:
   name: k8s-api
   namespaces: []
   access_dir: /etc/infinito/kubernetes
+  kubectl: /usr/local/bin/kubectl
   lifecycle: alpha
   bond: 1
   enabled: true

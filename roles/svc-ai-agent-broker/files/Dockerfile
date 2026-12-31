@@ -3,7 +3,8 @@ ARG AGENT_BROKER_BASE_VERSION
 FROM ${AGENT_BROKER_BASE_IMAGE}:${AGENT_BROKER_BASE_VERSION}
 
 WORKDIR /opt/broker
-COPY access.py agents.py engine.py server.py swarm.py /opt/broker/
+COPY access.py agents.py engine.py pod_agents.py pods.py server.py swarm.py /opt/broker/
+COPY steps /opt/broker/steps
 COPY utils /opt/broker/utils
 
 ARG AGENT_BROKER_USER

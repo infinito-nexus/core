@@ -2,5 +2,9 @@
 
 discovery.type=single-node
 DISABLE_SECURITY_PLUGIN=true
+{% if IS_KUBERNETES_MODE %}
+node.store.allow_mmap=false
+{% else %}
 bootstrap.memory_lock=true
+{% endif %}
 OPENSEARCH_JAVA_OPTS=-Xms{{ SHOPWARE_OPENSEARCH_HEAP_MB }}m -Xmx{{ SHOPWARE_OPENSEARCH_HEAP_MB }}m

@@ -44,8 +44,12 @@ pgadmin:
         enforced: true
   cpus: "0.2"
   mem_reservation: 128m
-  mem_limit: 256m
+  mem_limit: 512m
   pids_limit: 256
+  rights:
+    user: "5050:0"
+    writable:
+      - /tmp
 logout:
   bond: 1
   enabled: "{{ 'web-svc-logout' in group_names }}"

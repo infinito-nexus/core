@@ -17,6 +17,10 @@ K3S_STARTED_WITH: "{{ [K3S_CONFIG_DIR, 'started-with'] | path_join }}"
 K3S_RESOLVERS: "{{ [networks.internet.dns] if networks.internet.dns else NETWORK_PUBLIC_DNS_RESOLVERS }}"
 K3S_DATA_DIR: /var/lib/rancher/k3s
 K3S_JOIN_CONFIG: "{{ [K3S_CONFIG_DIR, 'config.yaml.d/join.yaml'] | path_join }}"
+K3S_ROLES: "{{ groups['svc-k3s-member'] | map('extract', hostvars, 'group_names') | flatten | unique | list }}"
+K3S_SANDBOXED_ROLES: "{{ lookup('application_closure', K3S_ROLES) | k3s_sandboxed_roles(lookup('applications')) }}"
+K3S_SANDBOX_CONFIG: "{{ [K3S_CONFIG_DIR, 'sandbox.toml'] | path_join }}"
+K3S_SANDBOX_DROPIN: "{{ [K3S_DATA_DIR, 'agent/etc/containerd/config-v3.toml.d/sandbox.toml'] | path_join }}"
 
 K3S_ISSUED_TOKENS:
   - "{{ [K3S_DATA_DIR, 'server/token'] | path_join }}"
@@ -39,6 +43,14 @@ K3S_MEMBERS: >-
   {{ K3S_SERVERS_IN_PLAY
      | zip(K3S_SERVERS_IN_PLAY | map('extract', hostvars, ['k3s_state', 'stat', 'exists']))
      | selectattr(1) | map('first') | list }}
+
+K3S_KUBECTL_CALL: ["{{ K3S_BINARY }}", kubectl, --namespace=default]
+K3S_PROOF: "sandbox-proof-{{ k3s_proven }}"
+
+K3S_NAME_SERVICE: deployment/coredns
+K3S_NAME_SERVICE_CALL: ["{{ K3S_BINARY }}", kubectl, --namespace=kube-system]
+K3S_NAME_SERVICE_COPIES: >-
+  {{ [1, [K3S.name_service_copies, k3s_answering.stdout_lines | select('equalto', 'True') | length] | min] | max }}
 
 K3S_RESERVED_PIDS: 1024
 K3S_EVICTION_THRESHOLDS:

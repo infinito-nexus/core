@@ -4,11 +4,14 @@
 
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
     {{ lookup('compose_only', 'container_name', AKAUNTING_CONTAINER) }}
-    {{ lookup('container_image', application_id, 'akaunting') }}
+    {{ lookup('container_image', application_id, 'akaunting', custom=IS_KUBERNETES_MODE) }}
     build:
       context:    {{ compose_repository_path }}
       dockerfile: Dockerfile
     {{ lookup('compose_only', 'pull_policy', 'never') }}
+    {% if IS_KUBERNETES_MODE %}
+    entrypoint: {{ ['bash', lookup('volume', application_id, 'pod_start').target] | to_json }}
+    {% endif %}
     {{ lookup('container_ports', ['akaunting', 'http', DOCKER_BIND_HOST]) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

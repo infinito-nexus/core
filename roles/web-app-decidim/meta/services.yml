@@ -53,6 +53,11 @@ decidim:
   mem_reservation: 512m
   mem_limit: 1g
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    filled:
+      - /code/tmp
+      - /code/db
   ports:
     local:
       http: 8069

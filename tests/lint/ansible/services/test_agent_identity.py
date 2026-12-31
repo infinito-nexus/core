@@ -11,6 +11,9 @@ Two relations per sandboxed role:
 * the claimed account carries no role, because an agent employee is a standard
   user and never an administrator.
 
+A role without a compose file runs no agent: it sets up a server and offers the
+runtime to the agents of others.
+
 The password is deliberately not one of them. Provisioning gives every declared
 account a stored password, and a role that needs a different alphabet says so
 in its own ``meta/users.yml`` rather than carrying a second credential beside
@@ -34,7 +37,11 @@ from utils.annotations.suppress import is_suppressed_in_head
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
-from utils.roles.mapping import ROLE_FILE_META_SECRETS, ROLE_FILE_META_USERS
+from utils.roles.mapping import (
+    ROLE_FILE_META_SECRETS,
+    ROLE_FILE_META_USERS,
+    ROLE_FILE_TEMPL_COMPOSE,
+)
 
 from . import PROJECT_ROOT
 from .test_sandboxed_no_host_socket import _sandboxed_roles
@@ -55,6 +62,8 @@ def _users_of(role: str) -> tuple[Mapping | None, list[str]]:
 def _claimed_roles() -> list[str]:
     kept = []
     for role in sorted(_sandboxed_roles()):
+        if not (PROJECT_ROOT / "roles" / role / ROLE_FILE_TEMPL_COMPOSE).is_file():
+            continue
         _users, lines = _users_of(role)
         if lines and is_suppressed_in_head(lines, _RULE):
             continue

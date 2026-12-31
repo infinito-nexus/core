@@ -1,0 +1,6 @@
+---
+- name: "📂 Keycloak realm-import | Create the realm in the running pod"
+  ansible.builtin.shell: >
+    {{ KEYCLOAK_EXEC_KCADM }} create realms -f - < {{ KEYCLOAK_REALM_IMPORT_FILE_DST | quote }}
+  changed_when: true
+  delegate_to: "{{ STACK_HOST }}"

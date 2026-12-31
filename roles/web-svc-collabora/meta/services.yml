@@ -42,6 +42,12 @@ collabora:
       http: 9980
   proxy:
     service_key: collabora
+  rights:
+    user: "1001:1001"
+    writable:
+      - /opt/cool/cache
+      - /opt/cool/child-roots
+      - /tmp
   lifecycle: beta
 # nocheck: dynamic-flag
 # nocheck: design-off  Reason: '/' answers a plain OK, the admin console is off and the editor opens only as a POST from the WOPI host (Nextcloud)

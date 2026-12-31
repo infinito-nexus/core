@@ -8,7 +8,7 @@
 
 - name: "🔎 Check the objectfs plugin is baked into the image"
   ansible.builtin.shell: | # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    container exec --user root {{ MOODLE_OBJSTORE_LOCAL_CID | quote }} \
+    container exec --user {{ MOODLE_PLUGIN_READER }} {{ MOODLE_OBJSTORE_LOCAL_CID | quote }} \
       test -d {{ MOODLE_OBJECTFS_PLUGIN_DIR | quote }}
   register: moodle_objectfs_plugin_source
   changed_when: false

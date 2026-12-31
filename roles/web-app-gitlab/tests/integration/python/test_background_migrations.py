@@ -98,6 +98,7 @@ def _deploy(
                     "password": "stub",
                 },
                 "IS_COMPOSE_MODE": compose,
+                "IS_KUBERNETES_MODE": False,
                 "IS_SWARM_MODE": not compose,
                 "STACK_HOST": "localhost",
                 "role_path": str(ROLE),

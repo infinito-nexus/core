@@ -39,6 +39,7 @@ ROLE = PROJECT_ROOT / "roles/web-app-xwiki"
 STAGE_FILES = (ROLE / "tasks/00_core.yml", ROLE / "tasks/02_manager_ops.yml")
 PROBE = ROLE / "tasks/utils/extensions_ready.yml"
 PLUGIN_CHECK = "_check_extension_via_groovy.yml"
+RUNNING_CHECK = "running.yml"
 HTTP_CALL = "http.yml"
 UNMODELLED_INCLUDES = ("rest_session.yml", "resolve/host_cid.yml", "netns.yml")
 ROLE_VARS = ROLE / ROLE_FILE_VARS_MAIN
@@ -460,6 +461,8 @@ def run_tasks(
                     facts[str(render(key, context))] = render(value, context)
             elif include.endswith(PLUGIN_CHECK):
                 run(ROLE / "tasks" / PLUGIN_CHECK, facts, local, installed)
+            elif include == RUNNING_CHECK:
+                run(PROBE.with_name(RUNNING_CHECK), facts, local, installed)
             elif "ansible.builtin.command" in task:
                 running = "" if installed is None else "xwiki-container-id"
                 facts[task["register"]] = {"rc": 0, "stdout": running}
@@ -485,6 +488,8 @@ def probe(flags: dict[str, bool], installed: set[str] | None) -> bool:
         **flags,
         "IS_STACK_HOST": True,
         "IS_SWARM_MODE": False,
+        "IS_COMPOSE_MODE": True,
+        "IS_KUBERNETES_MODE": False,
         "XWIKI_SSO_ENABLED": render(raw["XWIKI_SSO_ENABLED"], flags),
         "XWIKI_SUPERADMIN_USERNAME": raw["XWIKI_SUPERADMIN_USERNAME"],
         "XWIKI_CORE_VERSION": CORE,

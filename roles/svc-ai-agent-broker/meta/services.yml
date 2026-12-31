@@ -39,6 +39,27 @@ agent-broker:
     idle_minutes: 30
     max_running: 20
     start_timeout: 900
+    pods:
+      namespace: svc-ai-agent-broker-agents
+      storage: 4g
+      grace: 30
+      gone_seconds: 60
+      recount_seconds: 330
+      pause_seconds: 1
+      ended: 10
+      step_attempts: 30
+      step_resources:
+        limits: {cpu: 100m, memory: 32Mi, ephemeral-storage: 16Mi}
+        requests: {cpu: 10m, memory: 16Mi, ephemeral-storage: "0"}
+      handover_size: 1Mi
+      entrypoints:
+        hermes: [/opt/hermes/docker/main-wrapper.sh]
+        openclaw: [tini, -s, --]
+  rights:
+    user: "10000:10000"
+    account:
+      name: agent-broker
+      reason: it creates, lists and deletes the pods of the agents in their namespace
   run_after:
     - svc-ai-litellm
   guide_companions:

@@ -2,9 +2,9 @@
 # Param rbac_sync_application_id: application whose role mapping the hook reconciles; include on every host of its group, the deploy-time run happens once.
 # Param rbac_sync_enabled: whether the hook is registered; false removes it, on svc-storage-nfs-client nodes only on STACK_HOST.
 # Param rbac_sync_roles: role names whose members the hook receives; "@users" stands for every account of the directory, "@users:<attribute>" for every account that holds the attribute, and a group path "/<root>/<application>/<role>" names a role of any application.
-# Param rbac_sync_mode: "swarm" or "compose", the mode the container runs in; a compose container of a swarm cluster runs on the stack host.
-# Param rbac_sync_service_key: compose/swarm service key of the container the hook acts on.
-# Param rbac_sync_service_name: swarm service name of that container when it lives in another stack (a central database), "" to derive it from the application and the service key.
+# Param rbac_sync_mode: "swarm", "compose" or "kubernetes", the mode the container runs in; a compose container of a swarm cluster runs on the stack host, and so does every hook on kubernetes.
+# Param rbac_sync_service_key: service key of the container the hook acts on.
+# Param rbac_sync_service_name: swarm service name of that container when it lives in another stack (a central database), on kubernetes the pods as <role>/<service> or <service>.<role>.svc, "" to derive it from the application and the service key.
 # Param rbac_sync_container: compose container name of that service.
 # Param rbac_sync_kind: "container" pipes rbac_sync_script into rbac_sync_argv inside the container; "host" runs rbac_sync_script with Python on the node.
 # Param rbac_sync_user: user rbac_sync_argv runs as inside the container, "" for the image's user.

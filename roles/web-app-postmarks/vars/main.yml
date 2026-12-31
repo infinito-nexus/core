@@ -8,6 +8,11 @@ http_port: "{{ lookup('config', application_id, 'services.postmarks.ports.local.
 container_hostname: "{{ lookup('container_hostname', application_id) }}"
 
 POSTMARKS_CONTAINER: "{{ lookup('config', application_id, 'services.postmarks.name') }}"
+POSTMARKS_SERVICE: "{{ lookup('container_service', application_id, 'postmarks') }}"
+POSTMARKS_DATA_VOLUME: "{{ lookup('volume', application_id, 'postmarks_data').name }}"
+POSTMARKS_DATA_DIR: "{{ lookup('volume', application_id, 'postmarks_data').target }}"
+POSTMARKS_DATA_REFUSED_RC: 3
+POSTMARKS_DATA_MARK: "{{ [DIR_VAR_LIB_NODE, application_id, 'half-a-copy'] | path_join }}"
 
 POSTMARKS_REPO_URL: "{{ lookup('config', application_id, 'services.postmarks.repository') }}"
 POSTMARKS_REF: "{{ lookup('config', application_id, 'services.postmarks.ref') }}"

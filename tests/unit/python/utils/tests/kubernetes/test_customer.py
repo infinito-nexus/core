@@ -1,4 +1,4 @@
-# covers: default.env library/kubernetes_cluster.py library/kubernetes_probe.py roles/svc-k8s-api/files/rights.yaml utils/kubernetes/cluster.py utils/kubernetes/probe_pods.py utils/kubernetes/ranges.py
+# covers: default.env library/kubernetes_cluster.py library/kubernetes_probe.py roles/svc-k8s-api/files/rights.yaml utils/kubernetes/cluster.py utils/kubernetes/probe/objects.py utils/kubernetes/probe/pods.py utils/kubernetes/ranges.py
 """The proof of the lab takes one thing after the other away from a cluster.
 
 The stand-in below holds what the administrator applies, and the real modules of
@@ -142,6 +142,7 @@ class Lab:
                 "check_namespace": customer.CHECK_NAMESPACE,
                 "minimum_version": values.get("K8S_API_MINIMUM_VERSION", "1.35"),
                 "storage_classes": classes,
+                "runtimes": {},
                 "push_error": "",
                 "pids_limit": 1,
             },
@@ -157,7 +158,8 @@ class Lab:
                     probe, "closed", return_value=int(self._holds("networkpolicy"))
                 ),
             ):
-                missing = missing + PROBE.tried(probe, "", "", {}, ("10.42.0.0/16",))
+                closed = ("10.42.0.0/16",)
+                missing = missing + PROBE.tried(probe, "", "", {}, closed, ())
         self.said.append("; ".join(missing))
         return int(bool(missing)), self.said[-1]
 

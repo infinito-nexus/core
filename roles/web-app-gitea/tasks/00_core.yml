@@ -11,6 +11,14 @@
     - compose-build
     - compose-up
 
+- name: "🚀 Hand over the start of {{ application_id }} without root"
+  stack_host_copy:
+    src: shell/start_unprivileged.sh
+    dest: "{{ GITEA_START_ABS }}"
+    mode: "0555"
+  when: IS_KUBERNETES_MODE | bool
+  notify: compose-up
+
 - name: "🧹 Register the garbage collector of {{ application_id }}"
   include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
   vars:

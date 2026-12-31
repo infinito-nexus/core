@@ -1,10 +1,12 @@
-# covers: roles/sys-svc-compose/tasks/utils/netns.yml roles/sys-svc-compose/tasks/utils/netns_request.yml roles/sys-svc-compose/files/python/http_request.py roles/sys-svc-container/files/** roles/sys-svc-container/tasks/00_core.yml roles/sys-svc-compose/tests/integration/python/** roles/sys-svc-container/tests/integration/python/files/**
+# covers: roles/sys-svc-compose/tasks/utils/netns.yml roles/sys-svc-compose/tasks/utils/netns_request.yml plugins/lookup/http_request_program.py roles/sys-svc-compose/files/javascript/http_request.js roles/sys-svc-compose/files/python/http_request.py roles/sys-svc-container/files/** roles/sys-svc-container/tasks/00_core.yml roles/sys-svc-compose/tests/integration/python/** roles/sys-svc-container/tests/integration/python/files/**
 
 from __future__ import annotations
 
 import importlib
 import json
 import os
+import select
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,8 +30,9 @@ _installed = importlib.import_module(f"{_wrapper}._installed")
 UTILS = PROJECT_ROOT / "roles" / "sys-svc-compose" / "tasks" / "utils"
 FIXTURES = Path(__file__).parent / "fixtures"
 PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
+NODE = shutil.which("node")
 REQUEST = {
-    "netns_request_argv": "{{ APP_NETNS_PYTHON }}",
+    "netns_request_argv": "{{ APP_NETNS_INTERPRETER }}",
     "netns_request_host": "{{ APP_HOST_NODE }}",
     "netns_request_method": "POST",
     "netns_request_url": "{{ url }}",
@@ -44,8 +47,20 @@ REQUEST = {
 
 
 class _Echo(BaseHTTPRequestHandler):
+    """Answer with a header and the body of the request after a moment.
+
+    Attributes:
+        called: the address each request was sent to.
+    """
+
+    called: ClassVar[list[str]] = []
+
     def do_POST(self) -> None:
+        self.called.append(self.headers["Host"])
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        if select.select([self.connection], [], [], 1)[0]:
+            self.close_connection = True
+            return
         self.send_response(201)
         self.end_headers()
         self.wfile.write(f"{self.headers['X-Given']}|".encode() + body)
@@ -159,30 +174,54 @@ class TestNetnsModes(unittest.TestCase):
     limited: ClassVar[object] = None
     unnamed: ClassVar[object] = None
     compose: ClassVar[object] = None
+    node: ClassVar[object] = None
+    both: ClassVar[object] = None
+    connected: ClassVar[dict[str, object]] = {}
+    address: ClassVar[str] = ""
 
     @classmethod
     def setUpClass(cls) -> None:
         server = ThreadingHTTPServer(("127.0.0.1", 0), _Echo)
         server.daemon_threads = True
         threading.Thread(target=server.serve_forever, daemon=True).start()
-        url = f"http://127.0.0.1:{server.server_address[1]}/api"
+        cls.address = f"127.0.0.1:{server.server_address[1]}"
+        url = f"http://{cls.address}/api"
+        _Echo.called = []
         python = {"netns_pod_python": sys.executable}
-        asked, hurried = (
+        node = {"netns_pod_node": NODE}
+        language = {"netns_request_language": "{{ APP_NETNS_LANGUAGE }}"}
+        through = {
+            program: {
+                "netns_pod_connect": program,
+                "netns_pod_port": server.server_address[1],
+            }
+            for program in ("bash", "node")
+        }
+        asked, hurried, scripted, by_bash, by_relay = (
             _play(
-                python,
+                given,
                 [
                     {
                         "ansible.builtin.include_tasks": str(
                             UTILS / "netns_request.yml"
                         ),
-                        "vars": {**REQUEST, **timeout},
+                        "vars": {**REQUEST, **more},
                     }
                 ],
-                "[answer.status, answer.content]",
+                "[answer.status, answer.content, APP_NETNS_PYTHON is defined]",
             )
-            for timeout in ({}, {"netns_request_timeout": 0})
+            for given, more in (
+                (python, language),
+                (python, {"netns_request_timeout": 0}),
+                (node, language),
+                (through["bash"], language),
+                (through["node"], language),
+            )
         )
-        facts = "[APP_NETNS_ENTER, APP_NETNS_PYTHON]"
+        facts = (
+            "[APP_NETNS_ENTER, APP_NETNS_INTERPRETER, APP_NETNS_LANGUAGE,"
+            " APP_NETNS_PYTHON == APP_NETNS_INTERPRETER]"
+        )
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "roles").symlink_to(PROJECT_ROOT / "roles")
@@ -196,16 +235,59 @@ class TestNetnsModes(unittest.TestCase):
                         _run, root, "unnamed", KUBERNETES, _play({}, [], facts), url
                     )
                     compose = pool.submit(
-                        _run, root, "compose", COMPOSE, _play(python, [], facts), url
+                        _run,
+                        root,
+                        "compose",
+                        COMPOSE,
+                        _play({**python, **node}, [], facts),
+                        url,
                     )
+                    by_node = pool.submit(_run, root, "node", KUBERNETES, scripted, url)
+                    both = pool.submit(
+                        _run,
+                        root,
+                        "both",
+                        KUBERNETES,
+                        _play({**python, **node}, [], facts),
+                        url,
+                    )
+                    connected = {
+                        name: pool.submit(
+                            _run, root, f"by-{name}", KUBERNETES, play, url
+                        )
+                        for name, play in (("bash", by_bash), ("node", by_relay))
+                        if shutil.which(name)
+                    }
+                cls.connected = {name: run.result() for name, run in connected.items()}
                 cls.pod, cls.unnamed = pod.result(), unnamed.result()
                 cls.compose, cls.limited = compose.result(), limited.result()
+                cls.node, cls.both = by_node.result(), both.result()
             finally:
                 server.shutdown()
                 server.server_close()
 
     def test_a_call_is_sent_from_inside_the_pod(self) -> None:
-        self.assertEqual([201, "a header|a body"], self.pod)
+        self.assertEqual([201, "a header|a body", True], self.pod)
+
+    @unittest.skipUnless(NODE, "node is required")
+    def test_a_pod_without_python_sends_the_same_call_with_node(self) -> None:
+        self.assertEqual(self.pod[:2], self.node[:2])
+
+    @unittest.skipUnless(NODE, "node is required")
+    def test_what_runs_node_is_not_named_python(self) -> None:
+        self.assertIs(False, self.node[2])
+
+    def test_two_named_interpreters_stop_with_what_to_pass(self) -> None:
+        self.assertIn("or netns_pod_node", self.both)
+
+    def test_a_call_reaches_the_port_of_a_pod_without_python(self) -> None:
+        for name, answer in self.connected.items():
+            with self.subTest(program=name):
+                self.assertEqual(self.pod, answer)
+        relayed = [address for address in _Echo.called if address != self.address]
+        self.assertEqual(len(self.connected), len(relayed), _Echo.called)
+        if "node" not in self.connected:
+            self.skipTest("node is not available in PATH")
 
     def test_the_time_limit_of_a_call_reaches_the_pod(self) -> None:
         self.assertIn("HTTP_TIMEOUT must be a positive integer, got '0'", self.limited)
@@ -215,7 +297,8 @@ class TestNetnsModes(unittest.TestCase):
 
     def test_compose_still_enters_the_namespace_of_the_container(self) -> None:
         enter = ["nsenter", "--target", "4711", "--net"]
-        self.assertEqual([enter, [*enter, "python3", "-"]], self.compose)
+        python = [*enter, "python3", "-"]
+        self.assertEqual([enter, python, "python", True], self.compose)
 
 
 if __name__ == "__main__":

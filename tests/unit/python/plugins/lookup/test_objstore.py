@@ -166,6 +166,38 @@ class ObjstoreLookupTests(unittest.TestCase):
             "http://seaweedfs-central:8334",
         )
 
+    def test_only_a_shared_store_in_pods_is_reached_across_the_namespaces(self):
+        beside = {"compose_mode_force": "compose"}
+        for shared, own, expected in (
+            (True, {}, "seaweedfs.web-svc-seaweedfs.svc"),
+            (
+                True,
+                {**beside, "application_id": "web-app-foo"},
+                "seaweedfs.web-svc-seaweedfs.svc",
+            ),
+            (True, {**beside, "application_id": "web-svc-seaweedfs"}, "central"),
+            (False, {}, "seaweedfs"),
+        ):
+            applications = {
+                "web-app-foo": {
+                    "services": {"seaweedfs": {"enabled": True, "shared": shared}},
+                    "secrets": {"credentials": {"objstore_secret_key": "sk"}},
+                },
+                "web-svc-seaweedfs": {"services": {"seaweedfs": {"name": "central"}}},
+            }
+            variables = {
+                "DIR_COMPOSITIONS": "/opt/compose/",
+                "DEPLOYMENT_MODE": "kubernetes",
+                **own,
+            }
+            with self.subTest(shared=shared, own=own):
+                out = self._run(["web-app-foo"], applications, variables)[0]
+                self.assertEqual(expected, out["host"])
+                self.assertEqual(f"http://{expected}:8333", out["url"])
+                self.assertEqual(
+                    f"http://foo:sk@{expected}:8333", out["credentialed_url"]
+                )
+
     def test_named_canonical_siblings_do_not_win_over_the_api(self):
         applications = {
             "web-app-foo": {

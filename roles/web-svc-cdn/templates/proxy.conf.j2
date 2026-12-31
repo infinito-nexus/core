@@ -23,6 +23,17 @@ server
     {% include 'roles/sys-front-inj-all/templates/location.lua.j2' %}
   }
 
+{% if IS_KUBERNETES_MODE and CDN_FLAVOR == 'internal' %}
+  location /npm/
+  {
+    {{ lookup('proxy_pass', application_id, 'build', 'http', tail='request', local_port=CDN_MIRROR_LOCAL_PORT, internal_port=CDN_MIRROR_PORT) }}
+    {% include 'roles/sys-svc-proxy/templates/headers/identity_request_strips.conf.j2' %}
+
+    {% include 'roles/sys-svc-proxy/templates/headers/upstream_strips.conf.j2' %}
+
+  }
+
+{% endif %}
   location /.well-known/ {
     alias {{ lookup('nginx','directories.data.well_known') }};
     allow all;

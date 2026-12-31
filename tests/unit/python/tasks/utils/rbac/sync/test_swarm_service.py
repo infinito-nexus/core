@@ -81,5 +81,24 @@ class TestEveryNodeNamesTheStackHostsService(unittest.TestCase):
                 self.assertEqual(set(names.values()), {""})
 
 
+class TestAHookOfAPodHasANode(unittest.TestCase):
+    def test_every_mode_names_the_node_that_runs_the_hook(self) -> None:
+        tasks = DataLoader().load_from_file(str(TASKS), trusted_as_template=True)
+        (task,) = [
+            task
+            for task in tasks
+            if "RBAC_SYNC_HOST_NODE" in (task.get("ansible.builtin.set_fact") or {})
+        ]
+        for mode, named in (("compose", True), ("kubernetes", True), ("swarm", False)):
+            with self.subTest(mode):
+                self.assertEqual(
+                    named,
+                    all(
+                        _render("{{ " + condition + " }}", {"rbac_sync_mode": mode})
+                        for condition in _conditions(task)
+                    ),
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -35,3 +35,7 @@
     fail_msg: >-
       These nodes do not encrypt the traffic between pods:
       {{ k3s_backends.stdout_lines | reject('search', ' wireguard$') | join(', ') }}
+
+- name: "🛡️ Prove the sandbox before an agent starts in it"
+  ansible.builtin.include_tasks: utils/sandbox/gate.yml
+  when: K3S_SANDBOXED_ROLES | length > 0

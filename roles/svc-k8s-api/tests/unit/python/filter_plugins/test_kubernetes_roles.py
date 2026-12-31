@@ -18,7 +18,11 @@ _SPEC.loader.exec_module(_MOD)
 class TestKubernetesRoles(unittest.TestCase):
     def test_only_a_role_with_containers_that_is_enabled_gets_a_namespace(self) -> None:
         names = ["svc-k8s-api", "svc-ai-tika", "web-app-bigbluebutton", "no-such-role"]
-        self.assertEqual(["svc-ai-tika"], _MOD.kubernetes_roles(names))
+        self.assertEqual(["svc-ai-tika"], _MOD.customer_roles(names))
+
+    def test_a_role_that_needs_the_own_cluster_gets_none_at_a_customer(self) -> None:
+        names = ["svc-ai-tika", "svc-db-postgres"]
+        self.assertEqual(["svc-ai-tika"], _MOD.customer_roles(names))
 
     def test_a_namespace_gets_the_labels_the_deploy_gives_it(self) -> None:
         found = _MOD.kubernetes_namespaces(["web-app-x", "svc-ai-tika"])

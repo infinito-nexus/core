@@ -12,6 +12,16 @@
       - matrix_flavor in ['ansible', 'compose']
     fail_msg: "services.matrix.flavor must be 'ansible' or 'compose' (got '{{ matrix_flavor }}')"
 
+- name: "✅ assert the flavor runs in pods"
+  ansible.builtin.assert:
+    that:
+      - matrix_flavor == 'compose'
+    fail_msg: >-
+      services.matrix.flavor is '{{ matrix_flavor }}', and on Kubernetes only 'compose' runs:
+      the ansible flavor starts a second Docker with all rights inside one container.
+      Remove applications.{{ application_id }}.services.matrix.flavor or set it to 'compose'.
+  when: IS_KUBERNETES_MODE
+
 - name: "✅ assert Jitsi is not requested on an onion-primary homeserver"
   ansible.builtin.assert:
     that:

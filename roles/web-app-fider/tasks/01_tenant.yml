@@ -14,7 +14,7 @@
     timeout: "{{ lookup('timeout', 300) | int }}"
   when: IS_COMPOSE_MODE
 
-- name: "⏳ Wait for {{ application_id }} HTTP endpoint (swarm in-container)"
+- name: "⏳ Wait for {{ application_id }} HTTP endpoint (cluster in-container)"
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
     container exec {{ FIDER_LOCAL_CID | quote }} ./fider ping
   register: fider_http_ready
@@ -23,7 +23,7 @@
   delay: 5
   until: fider_http_ready.rc == 0
   delegate_to: "{{ FIDER_HOST_NODE }}"
-  when: IS_SWARM_MODE
+  when: IS_CLUSTER_MODE
 
 - name: "🔎 Fider | Check if tenant is already initialized"
   database_query:
@@ -46,7 +46,7 @@
     - IS_COMPOSE_MODE
     - (fider_tenant_count.rows[0][0] | int) == 0
 
-- name: "🥾 Fider | Bootstrap initial tenant via API (swarm in-container)"
+- name: "🥾 Fider | Bootstrap initial tenant via API (cluster in-container)"
   ansible.builtin.shell:
     cmd: >- # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
       container exec -i {{ FIDER_LOCAL_CID | quote }}
@@ -66,7 +66,7 @@
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
   delegate_to: "{{ FIDER_HOST_NODE }}"
   when:
-    - IS_SWARM_MODE
+    - IS_CLUSTER_MODE
     - (fider_tenant_count.rows[0][0] | int) == 0
 
 - name: "📁 Fider | Create admin user (bypass email verification)"

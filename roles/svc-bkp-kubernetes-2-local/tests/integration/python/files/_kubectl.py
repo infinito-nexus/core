@@ -7,18 +7,31 @@ per database below ``databases`` and ``calls``, one line per change. With a file
 ``unreachable`` has the name of a namespace nobody can ask for, and a file
 ``token`` holds what it shows to the cluster. The programs of the backup run for
 real, on these folders and with ``fixtures/pod`` in the place of the image: a
-database is a file, and tar sets no rights, like the one of busybox.
+database is a file, and tar sets no rights, like the one of busybox. A central
+engine has ``fixtures/engine`` in the place of its image, and a folder per
+database below ``engine``.
 
 ``cluster.json`` maps a namespace to its ``deployments`` and ``claims``, to
 ``pods``, those of the backup, and to what goes wrong in it:
 
+    instances: the role of each instance of the central engine ``postgres``,
+        which every claim of the namespace belongs to
+    lost: the instance on a server that is gone. The first program that nobody
+        answers for makes the other instance the writer.
     unmountable: claims no server can mount
     cut: how many bytes a longer answer loses at its end, without an error
+    dies_in: the file of a program that goes on without its kubectl. It has every
+        byte of its input by then, or none when the input stays open.
     mute: whether every answer is empty, without an error
     silent: databases whose dump ends early
+    stuck_in: the file of a dump that stops with every table locked, and leaves the
+        number of its process in ``dumping``. It hears of the end of its kubectl
+        by its input alone.
     pause: seconds a program takes
     kib: what a volume says it takes
     late: Deployments that are never ready
+    taken: databases of the engine that an administrator owns from the moment a
+        Deployment stops
     refused: how many calls in a row fail, from the first one on that starts a
         Deployment
     refusal: what these calls print
@@ -29,10 +42,19 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
-TOOLS = Path(__file__).resolve().parent / "fixtures" / "pod"
+from utils.kubernetes.backup.programs import STATEMENTS
+from utils.kubernetes.backup.programs import program as text_of
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+TOOLS = FIXTURES / "pod"
+ENGINE_TOOLS = FIXTURES / "engine"
+ALONE = 'bash "$@"; echo "ended alone" >>"${CALLS}"'
+MOUNTS = "/volumes/"
+ENGINE_LABELS = {"cnpg.io/cluster": "postgres"}
 VOLUME = "/volume"
 
 
@@ -53,6 +75,12 @@ def pods_of(space):
                 "spec": {"nodeName": "server-1"},
                 "status": {"phase": "Running"},
             }
+    for name, part in space.get("instances", {}).items():
+        marks = {"cnpg.io/podRole": "instance", "cnpg.io/instanceRole": part}
+        yield {
+            "metadata": {"name": name, "labels": {**ENGINE_LABELS, **marks}},
+            "status": {"conditions": [{"type": "Ready", "status": "True"}]},
+        }
     yield from space["pods"]
 
 
@@ -107,10 +135,11 @@ class Kubectl:
         if self.is_refused(args.namespace, is_starting=False):
             return 1
         space = self.cluster[args.namespace]
+        marks = {"labels": ENGINE_LABELS} if "instances" in space else {}
         items = {
             "deployments": space["deployments"],
             "persistentvolumeclaims": [
-                {"metadata": {"name": name}} for name in space["claims"]
+                {"metadata": {"name": name, **marks}} for name in space["claims"]
             ],
             "pods": list(pods_of(space)),
         }[args.what[0]]
@@ -141,6 +170,8 @@ class Kubectl:
                 marks[key] = value
         self.keep()
         self.note(f"scale {args.namespace}/{name} {change['spec']['replicas']}")
+        for database in self.cluster[args.namespace].get("taken", []):
+            (self.folder / "engine" / database / "owner").write_text("postgres")
         return 0
 
     def rollout(self, args):
@@ -179,20 +210,70 @@ class Kubectl:
         return 0
 
     def environment(self, namespace):
+        is_engine = "instances" in self.cluster[namespace]
         return {
             **os.environ,
-            "PATH": f"{TOOLS}:{os.environ['PATH']}",
+            "PATH": f"{ENGINE_TOOLS if is_engine else TOOLS}:{os.environ['PATH']}",
+            "ENGINE": str(self.folder / "engine"),
+            "CALLS": str(self.folder / "calls"),
+            "STATEMENTS": str(STATEMENTS),
+            "IS_ALONE": "",
             "DATABASE": str(self.folder / "databases" / namespace),
             "IS_SILENT": "yes" if self.cluster[namespace].get("silent") else "",
+            "STUCK": "",
             "KIB": str(self.cluster[namespace].get("kib", "")),
             **dict.fromkeys(("POSTGRES_USER", "POSTGRES_DB"), "demo"),
             **dict.fromkeys(("MYSQL_ROOT_PASSWORD", "MYSQL_DATABASE"), "demo"),
         }
 
+    def leave(self, command, environment, is_held):
+        """
+        Args:
+            command: the program.
+            environment: what the pod gives it.
+            is_held: whether its input stays open without a byte.
+        """
+        with tempfile.TemporaryFile() as given:
+            if not is_held:
+                given.write(sys.stdin.buffer.read())
+                given.seek(0)
+            subprocess.Popen(
+                ["bash", "-c", ALONE, *command],
+                env={**environment, "IS_ALONE": "yes"},
+                stdin=given,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        return 137
+
+    def relay(self, command, environment):
+        """
+        Args:
+            command: the program.
+            environment: what the pod gives it.
+        """
+        with subprocess.Popen(
+            command,
+            env={**environment, "STUCK": str(self.folder / "dumping")},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ) as call:
+            sys.stdin.buffer.read()
+            call.stdin.close()
+            return call.wait()
+
     def exec(self, args, program):
         space = self.cluster[args.namespace]
         if "pause" in space:
             time.sleep(space["pause"])
+        if args.what[0] == space.get("lost"):
+            parts = space["instances"]
+            space["instances"] = dict(zip(parts, reversed(parts.values()), strict=True))
+            self.keep()
+            print("unable to upgrade connection", file=sys.stderr)
+            return 1
         (pod,) = [
             pod for pod in pods_of(space) if pod["metadata"]["name"] == args.what[0]
         ]
@@ -200,8 +281,22 @@ class Kubectl:
         environment = self.environment(args.namespace)
         command = [
             "bash",
-            *(volume if part == VOLUME else part for part in program[1:]),
+            *(
+                {VOLUME: volume, program[0]: "bash"}.get(part, part)
+                for part in program[1:]
+            ),
         ]
+        mounts = f"{self.folder / 'volumes' / args.namespace}/"
+        command = [
+            mounts + part.removeprefix(MOUNTS) if part.startswith(MOUNTS) else part
+            for part in command
+        ]
+        dying = space.get("dies_in")
+        if dying and text_of(dying) in command:
+            return self.leave(command, environment, dying.startswith("swap/"))
+        stuck = space.get("stuck_in")
+        if stuck and text_of(stuck) in command:
+            return self.relay(command, environment)
         if not space.get("cut") and not space.get("mute"):
             return subprocess.run(command, env=environment, check=False).returncode
         done = subprocess.run(

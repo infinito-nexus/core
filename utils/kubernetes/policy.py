@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from functools import partial
 from ipaddress import collapse_addresses, ip_network
 from typing import TYPE_CHECKING, Any
 
@@ -65,8 +66,71 @@ def _in(key: str, values: Iterable[str]) -> dict[str, Any]:
     }
 
 
-def _namespaces(names: Iterable[str]) -> dict[str, Any]:
+def namespaces(names: Iterable[str]) -> dict[str, Any]:
+    """
+    Args:
+        names: the namespaces.
+
+    Returns:
+        Every pod in them, as the peer of a rule.
+    """
     return {"namespaceSelector": _in(NAMESPACE_LABEL, names)}
+
+
+def addresses(ranges: Iterable[str]) -> list[dict[str, Any]]:
+    """
+    Args:
+        ranges: addresses and ranges.
+
+    Returns:
+        Each range they make up, as a peer of a rule. Link-local addresses are
+        left out: no packet from another server carries one, and every pod that
+        starts gives its server a new one.
+    """
+    found = [net for item in ranges if not (net := ip_network(item)).is_link_local]
+    return [
+        {"ipBlock": {"cidr": str(item)}}
+        for version in _ANYWHERE
+        for item in collapse_addresses(
+            item for item in found if item.version == version
+        )
+    ]
+
+
+def role_policy(
+    role: str, name: str, pods: Mapping[str, Any], **rules: Any
+) -> dict[str, Any]:
+    """
+    Args:
+        role: the role id, which is also the namespace.
+        name: the name of the policy.
+        pods: the selector of the pods it is about.
+        rules: the remaining fields of its ``spec``.
+
+    Returns:
+        One NetworkPolicy of the role.
+    """
+    return {
+        "apiVersion": "networking.k8s.io/v1",
+        "kind": "NetworkPolicy",
+        "metadata": {
+            "name": name,
+            "namespace": role,
+            "labels": {ROLE_LABEL: role, MANAGED_LABEL: MANAGER},
+        },
+        "spec": {"podSelector": dict(pods), **rules},
+    }
+
+
+def entry_rule(entry: str) -> dict[str, Any]:
+    """
+    Args:
+        entry: the role of the entry point.
+
+    Returns:
+        The egress rule that opens the entry point to every role.
+    """
+    return {"to": [namespaces([entry])], "ports": _WEB}
 
 
 def _internet(closed_ranges: Iterable[str]) -> dict[str, Any]:
@@ -137,7 +201,7 @@ def _openings(
     for consumer, shut in closed.items():
         found = tuple(port for port in ports if (name, port) not in shut)
         reached.setdefault(found, []).append(consumer)
-    return [({"from": [_namespaces(names)]}, found) for found, names in reached.items()]
+    return [({"from": [namespaces(names)]}, found) for found, names in reached.items()]
 
 
 def network_policies(
@@ -175,18 +239,7 @@ def network_policies(
             declare.
     """
 
-    def policy(name: str, pods: dict[str, Any], **rules: Any) -> dict[str, Any]:
-        return {
-            "apiVersion": "networking.k8s.io/v1",
-            "kind": "NetworkPolicy",
-            "metadata": {
-                "name": name,
-                "namespace": role,
-                "labels": {ROLE_LABEL: role, MANAGED_LABEL: MANAGER},
-            },
-            "spec": {"podSelector": pods, **rules},
-        }
-
+    policy = partial(role_policy, role)
     own = [{"podSelector": {}}]
     result = [
         policy(
@@ -197,7 +250,7 @@ def network_policies(
             egress=[
                 {"to": own},
                 dict(dns_rule),
-                {"to": [_namespaces([entry])], "ports": _WEB},
+                entry_rule(entry),
                 _internet(closed_ranges),
                 *([_ROLES] if role == entry else ()),
             ],
@@ -211,7 +264,7 @@ def network_policies(
                 f"uses-{provider}",
                 _in(SERVICE_LABEL, users),
                 policyTypes=["Egress"],
-                egress=[{"to": [_namespaces([provider])]}],
+                egress=[{"to": [namespaces([provider])]}],
             )
         )
     shared = {
@@ -250,10 +303,10 @@ def network_policies(
             for source, ports in (
                 *_openings(name, shared.get(name, ()), closed),
                 (
-                    {"from": [_namespaces([reader.role] if reader else ())]},
+                    {"from": [namespaces([reader.role] if reader else ())]},
                     read.get(name),
                 ),
-                ({"from": [_namespaces([entry])]}, item.proxied),
+                ({"from": [namespaces([entry])]}, item.proxied),
                 ({}, item.public),
             )
             if ports

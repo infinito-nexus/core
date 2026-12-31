@@ -43,6 +43,7 @@ webservice_logs:
   mounts:
     - service: webservice
       target: &var_log_target /var/log
+      when: "{{ not IS_KUBERNETES_MODE }}"
 webservice_state:
   type: volume
   name: gitlab_webservice_state
@@ -59,6 +60,7 @@ sidekiq_logs:
   mounts:
     - service: sidekiq
       target: *var_log_target
+      when: "{{ not IS_KUBERNETES_MODE }}"
 sidekiq_state:
   type: volume
   name: gitlab_sidekiq_state
@@ -75,6 +77,7 @@ migrations_logs:
   mounts:
     - service: migrations
       target: *var_log_target
+      when: "{{ not IS_KUBERNETES_MODE }}"
 migrations_state:
   type: volume
   name: gitlab_migrations_state
@@ -105,7 +108,7 @@ rails_gitlab_yml:
   mode: "0444"
   mounts:
     - service: webservice
-      target: &rails_gitlab_yml_target /var/opt/gitlab/config/templates/gitlab.yml
+      target: &rails_gitlab_yml_target "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.config')[DEPLOYMENT_MODE] }}/gitlab.yml"
     - service: sidekiq
       target: *rails_gitlab_yml_target
     - service: migrations
@@ -116,7 +119,7 @@ rails_database_yml:
   mode: "0444"
   mounts:
     - service: webservice
-      target: &rails_database_yml_target /var/opt/gitlab/config/templates/database.yml
+      target: &rails_database_yml_target "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.config')[DEPLOYMENT_MODE] }}/database.yml"
     - service: sidekiq
       target: *rails_database_yml_target
     - service: migrations
@@ -127,7 +130,7 @@ rails_resque_yml:
   mode: "0444"
   mounts:
     - service: webservice
-      target: &rails_resque_yml_target /var/opt/gitlab/config/templates/resque.yml
+      target: &rails_resque_yml_target "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.config')[DEPLOYMENT_MODE] }}/resque.yml"
     - service: sidekiq
       target: *rails_resque_yml_target
     - service: migrations
@@ -138,7 +141,7 @@ rails_cable_yml:
   mode: "0444"
   mounts:
     - service: webservice
-      target: &rails_cable_yml_target /var/opt/gitlab/config/templates/cable.yml
+      target: &rails_cable_yml_target "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.config')[DEPLOYMENT_MODE] }}/cable.yml"
     - service: sidekiq
       target: *rails_cable_yml_target
     - service: migrations
@@ -149,7 +152,7 @@ rails_sidekiq_queues_yml:
   mode: "0444"
   mounts:
     - service: webservice
-      target: &rails_sidekiq_queues_yml_target /var/opt/gitlab/config/templates/sidekiq_queues.yml
+      target: &rails_sidekiq_queues_yml_target "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.config')[DEPLOYMENT_MODE] }}/sidekiq_queues.yml"
     - service: sidekiq
       target: *rails_sidekiq_queues_yml_target
     - service: migrations
@@ -160,7 +163,7 @@ rails_secrets_yml:
   mode: "0444"
   mounts:
     - service: webservice
-      target: &rails_secrets_yml_target /var/opt/gitlab/config/templates/secrets.yml
+      target: &rails_secrets_yml_target "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.config')[DEPLOYMENT_MODE] }}/secrets.yml"
     - service: sidekiq
       target: *rails_secrets_yml_target
     - service: migrations
@@ -199,21 +202,21 @@ workhorse_secret:
     - service: workhorse
       target: /etc/gitlab/gitlab-workhorse/secret
     - service: webservice
-      target: /srv/gitlab/.gitlab_workhorse_secret
+      target: "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.tmp') if IS_KUBERNETES_MODE else '/srv/gitlab' }}/.gitlab_workhorse_secret"
 workhorse_config:
   type: config
   source: "{{ [lookup('container', 'web-app-gitlab', 'directories.config'), 'workhorse', 'workhorse-config.toml'] | path_join }}"
   mode: "0444"
   mounts:
     - service: workhorse
-      target: /var/opt/gitlab/config/templates/workhorse-config.toml
+      target: "{{ lookup('config', 'web-app-gitlab', 'services.gitlab.paths.config')[DEPLOYMENT_MODE] }}/workhorse-config.toml"
 shell_config:
   type: config
   source: "{{ [lookup('container', 'web-app-gitlab', 'directories.config'), 'shell', 'config.yml'] | path_join }}"
   mode: "0444"
   mounts:
     - service: shell
-      target: /srv/gitlab-config/config.yml
+      target: "{{ '/srv/gitlab-shell' if IS_KUBERNETES_MODE else '/srv/gitlab-config' }}/config.yml"
 gitaly_config:
   type: config
   source: "{{ [lookup('container', 'web-app-gitlab', 'directories.config'), 'gitaly', 'config.toml'] | path_join }}"

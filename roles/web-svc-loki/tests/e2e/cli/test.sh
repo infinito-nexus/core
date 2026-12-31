@@ -21,7 +21,8 @@ if [ "${LOKI_TEST_IS_STACK_HOST}" != "true" ]; then
 	exit 0
 fi
 
-probe="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/loki_probe.py"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+probe="${here}/loki_probe.py"
 
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
@@ -104,6 +105,11 @@ loki_get() {
 	shift
 	local url
 	url="$(python3 -I "${probe}" url "${LOKI_TEST_SERVICE_URL}${path}" "$@")"
+	if [ -n "${LOKI_TEST_POD:-}" ]; then
+		container exec -i "${LOKI_TEST_POD}" bash -s -- \
+			--header "X-Scope-OrgID: ${LOKI_TEST_TENANT}" "${url}" <"${here}/http_get.sh"
+		return
+	fi
 	network_get "${LOKI_TEST_NETWORK}" --header "X-Scope-OrgID: ${LOKI_TEST_TENANT}" "${url}"
 }
 
@@ -174,6 +180,22 @@ if ! source_lines="$(wait_for_line "INFINITO-SOURCE-CANARY ${run_id}")"; then
 fi
 assert_redacted "collector source stage" "${source_lines}" "${source_password}" "${source_token}" "${source_bearer}"
 
+if [ -n "${LOKI_TEST_POD:-}" ] && [ "${LOKI_TEST_POD_LOGS:?}" = "true" ]; then
+	pod_lines=0
+	for _ in $(seq 1 60); do
+		if pod_lines="$(count_lines '{source="pods"}' '')" && [ "${pod_lines}" -gt 0 ]; then
+			break
+		fi
+		pod_lines=0
+		sleep 2
+	done
+	if [ "${pod_lines}" -eq 0 ]; then
+		echo "FAIL: no log line of a pod reached Loki within two minutes"
+		exit 1
+	fi
+	echo "OK: the logs of the pods are stored in Loki"
+fi
+
 burst_lines=20000
 burst_marker="INFINITO-BURST-CANARY ${run_id} "
 contract_run loki-canary "${LOKI_TEST_IMAGE}" \
@@ -234,6 +256,11 @@ if [ -z "${LOKI_TEST_ALERTMANAGER_URL}" ]; then
 	exit 0
 fi
 alertmanager_alerts() {
+	if [ -n "${LOKI_TEST_ALERTMANAGER_POD:-}" ]; then
+		container exec "${LOKI_TEST_ALERTMANAGER_POD}" \
+			wget -qO- -T 30 "${LOKI_TEST_ALERTMANAGER_URL}/api/v2/alerts"
+		return
+	fi
 	network_get "${LOKI_TEST_ALERTMANAGER_NETWORK}" "${LOKI_TEST_ALERTMANAGER_URL}/api/v2/alerts"
 }
 

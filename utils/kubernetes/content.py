@@ -20,6 +20,7 @@ from utils.kubernetes.model import (
     content_name,
     dns_label,
 )
+from utils.kubernetes.storage import COPY
 from utils.kubernetes.written import Mounted, mounted, secret_manifest
 from utils.sizes import docker_to_bytes
 
@@ -47,7 +48,6 @@ class Content:
         }
         self.secrets: dict[str, dict[str, Any]] = {}
         self.claims: dict[str, dict[str, Any]] = {}
-        self.writers: dict[str, list[str]] = {}
 
     def fail(self, service: str, key: str, reason: str) -> RenderError:
         return unsupported(self.role, service, key, reason)
@@ -279,9 +279,6 @@ class Content:
             }
             if spec.kind != SHARED:
                 exclusive = True
-                users = self.writers.setdefault(source, [])
-                if name not in users:
-                    users.append(name)
             volumes[claim] = {
                 "name": claim,
                 "persistentVolumeClaim": {"claimName": claim},
@@ -297,6 +294,14 @@ class Content:
             volumes[volume["name"]] = volume
             mounts.append(mount)
         rights = self.context.rights.get(name) or Rights()
+        kept = {
+            mount["mountPath"].rstrip("/")
+            for mount in mounts
+            if "persistentVolumeClaim" in volumes[mount["name"]]
+        }
+        for target in rights.empty:
+            if target.rstrip("/") not in kept:
+                raise self.fail(name, "rights.empty", f"{target!r} is no volume")
         for key, target in (
             *(("writable", path) for path in rights.writable),
             *(("filled", path) for path in rights.filled),
@@ -309,7 +314,8 @@ class Content:
             ):
                 raise self.fail(name, f"rights.{key}", f"{target!r} is mounted already")
             volumes[volume] = {"name": volume, "emptyDir": {}}
-            mounts.append({"name": volume, "mountPath": target})
+            mount = {"name": volume, "mountPath": target}
+            mounts.append({**mount, "subPath": COPY} if key == "filled" else mount)
         if service.get("shm_size") is not None:
             volume, mount = self.scratch(
                 name, "shm_size", _SHARED_MEMORY, service["shm_size"]

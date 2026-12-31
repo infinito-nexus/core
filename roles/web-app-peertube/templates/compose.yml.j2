@@ -17,11 +17,13 @@
     shm_size: "512m"
     tmpfs:
       - /tmp:size=1g,exec
+    {% if not IS_KUBERNETES_MODE %}
     ulimits:
       nofile:
         soft: 131072
         hard: 131072
       nproc:  8192
+    {% endif %}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}

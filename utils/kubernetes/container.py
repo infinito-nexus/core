@@ -7,7 +7,9 @@ import shlex
 from collections.abc import Mapping
 from typing import Any
 
+from utils.kubernetes.compose import pairs
 from utils.kubernetes.content import Content
+from utils.kubernetes.keys import WITHOUT_EFFECT
 from utils.kubernetes.model import (
     Reach,
     Rights,
@@ -38,15 +40,31 @@ _BASELINE_CAPABILITIES = frozenset(
         "SYS_CHROOT",
     }
 )
+_ANY_USER_CAPABILITY = "NET_BIND_SERVICE"
 _RESOURCE_KEYS = {
     "limits": frozenset({"cpus", "memory"}),
     "reservations": frozenset({"cpus", "memory"}),
 }
+_FIRST_FREE_PORT = "net.ipv4.ip_unprivileged_port_start"
+_FIRST_HIGH_PORT = 1024
+_LISTEN_BELOW = "NET_BIND_SERVICE"
+_SAFE_SYSCTLS = frozenset(
+    {
+        "kernel.shm_rmid_forced",
+        "net.ipv4.ip_local_port_range",
+        "net.ipv4.ip_local_reserved_ports",
+        _FIRST_FREE_PORT,
+        "net.ipv4.ping_group_range",
+        "net.ipv4.tcp_fin_timeout",
+        "net.ipv4.tcp_keepalive_intvl",
+        "net.ipv4.tcp_keepalive_probes",
+        "net.ipv4.tcp_keepalive_time",
+        "net.ipv4.tcp_syncookies",
+    }
+)
 
 
 class Container(Content):
-    """Adds resources, probes, security settings and ports."""
-
     def resources(self, name: str, service: Mapping[str, Any]) -> dict[str, Any]:
         deploy = (service.get("deploy") or {}).get("resources") or {}
         for part, entries in deploy.items():
@@ -197,6 +215,20 @@ class Container(Content):
         return named
 
     def security(self, name: str, service: Mapping[str, Any]) -> dict[str, Any]:
+        """
+        Args:
+            name: the Compose service.
+            service: its definition.
+
+        Returns:
+            The security context of its container. The kernel starts a program whose
+            file carries a capability only where the container may add it, for a user
+            other than root too, who gets none by that. The level of a namespace
+            without an exception allows such a user ``NET_BIND_SERVICE`` alone.
+
+        Raises:
+            RenderError: a capability or a security option has no translation.
+        """
         account = self.account(name, service)
         result: dict[str, Any] = {
             "allowPrivilegeEscalation": False,
@@ -212,11 +244,12 @@ class Container(Content):
         beyond = sorted(added - _BASELINE_CAPABILITIES)
         if beyond:
             raise self.fail(name, "cap_add", f"{beyond[0]} has no exception")
-        if added and account["runAsUser"] != 0:
+        needless = added - {_ANY_USER_CAPABILITY}
+        if needless and account["runAsUser"] != 0:
             raise self.fail(
                 name,
                 "cap_add",
-                f"{min(added)} does nothing for the user {account['runAsUser']}; "
+                f"{min(needless)} does nothing for the user {account['runAsUser']}; "
                 "leave it out under Kubernetes",
             )
         if added:
@@ -285,3 +318,43 @@ class Container(Content):
                 raise self.fail(name, "expose", f"{item!r} names no single port")
             found.setdefault((int(text), (protocol or "tcp").upper()), Reach.NOBODY)
         return found
+
+    def sysctls(
+        self, name: str, service: Mapping[str, Any], security: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """
+        Args:
+            name: the service.
+            service: what Compose asks for it.
+            security: the user and the capabilities its container gets.
+
+        Returns:
+            The kernel settings of its pod, which open the ports it listens on.
+        """
+        settings = {
+            key: value
+            for key, value in pairs(
+                service.get("sysctls"), "=", f"{self.role}: {name}: sysctls"
+            ).items()
+            if f"sysctls.{key}" not in WITHOUT_EFFECT
+        }
+        lowest = min(
+            (port for port, _protocol in self.ports(name, service)),
+            default=_FIRST_HIGH_PORT,
+        )
+        if security["runAsUser"] != 0 and lowest < _FIRST_HIGH_PORT:
+            settings.setdefault(_FIRST_FREE_PORT, lowest)
+        elif (
+            security["runAsUser"] == 0
+            and lowest < int(settings.get(_FIRST_FREE_PORT, _FIRST_HIGH_PORT))
+            and _LISTEN_BELOW not in security["capabilities"].get("add", ())
+        ):
+            raise self.fail(
+                name,
+                "ports",
+                f"root holds no capability in a pod, so {lowest} stays closed to it; "
+                f"add {_LISTEN_BELOW} below cap_add",
+            )
+        for key in settings.keys() - _SAFE_SYSCTLS:
+            raise self.fail(name, "sysctls", f"{key} needs a declared exception")
+        return settings

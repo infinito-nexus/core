@@ -1,7 +1,8 @@
 #!/bin/bash
 # @param $1 mode: routine | pressure
 #
-# Required environment:
+# Environment:
+#   DEPLOYMENT_MODE                            mode the role is deployed in, from garbage_collector.env
 #   GARBAGE_COLLECTOR_ADDRESS                  container address, resolved by the sys-ctl-cln-apps dispatcher
 #   GARBAGE_COLLECTOR_APP_TIMEOUT              seconds the in-container tootctl may run, set by the dispatcher
 #   MASTODON_GARBAGE_COLLECTOR_DAYS_ROUTINE    age in days of cached remote media the routine pass removes
@@ -22,4 +23,7 @@ esac
 	exit 64
 }
 
-container exec -u root "${GARBAGE_COLLECTOR_ADDRESS:?}" timeout "${GARBAGE_COLLECTOR_APP_TIMEOUT:?}" bin/tootctl media remove --days="${days}"
+user=(-u root)
+[ "${DEPLOYMENT_MODE:?}" != kubernetes ] || user=()
+
+container exec "${user[@]}" "${GARBAGE_COLLECTOR_ADDRESS:?}" timeout "${GARBAGE_COLLECTOR_APP_TIMEOUT:?}" bin/tootctl media remove --days="${days}"

@@ -153,6 +153,16 @@ class TestBackup(BackupCase, unittest.TestCase):
         self.assertTrue((self.saved()[0] / SHOP / "uploads").is_dir())
         self.assert_everything_runs()
 
+    def test_a_dump_that_is_given_up_ends_in_the_pod(self) -> None:
+        for role, dump in ((SHOP, "dump/postgres.sh"), (WIKI, "dump/mariadb.sh")):
+            with self.subTest(role=role):
+                self.change(role, stuck_in=dump)
+                code, said = self.back_up(copy_seconds=2)
+                self.assertEqual(code, 1)
+                self.assertRegex(said, f"FAILED {role}/{DATABASE}: .* in 2 seconds")
+                self.assert_ended(self.stuck_dump())
+                self.change(role, stuck_in="")
+
     def test_a_second_backup_leaves_the_first_alone(self) -> None:
         (self.volume(FILES, "data") / "same").write_text("same")
         first = self.generation()
@@ -424,15 +434,18 @@ class TestStart(BackupCase, unittest.TestCase):
 
 
 class TestKilled(BackupCase, unittest.TestCase):
-    def kill_while_reading(self) -> None:
-        self.change(FILES, pause=30)
-        run = subprocess.Popen(
+    def started(self) -> subprocess.Popen[bytes]:
+        return subprocess.Popen(
             self.command(),
             env={**os.environ, "PYTHONPATH": str(PROJECT_ROOT)},
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             start_new_session=True,
         )
+
+    def kill_while_reading(self) -> None:
+        self.change(FILES, pause=30)
+        run = self.started()
         self.await_call(f"mount {FILES}/data", 0)
         os.killpg(run.pid, signal.SIGKILL)
         run.wait()
@@ -449,6 +462,14 @@ class TestKilled(BackupCase, unittest.TestCase):
         self.assertEqual(self.saved() + self.unfinished(), [])
         self.assertEqual(self.read_cluster()[FILES]["pods"], [])
         self.assert_everything_runs()
+
+    def test_a_dump_ends_in_the_pod_when_the_backup_is_killed(self) -> None:
+        self.change(SHOP, stuck_in="dump/postgres.sh")
+        run = self.started()
+        dump = self.stuck_dump()
+        run.kill()
+        run.wait()
+        self.assert_ended(dump)
 
     def test_the_next_backup_starts_what_a_killed_one_stopped(self) -> None:
         self.kill_while_reading()

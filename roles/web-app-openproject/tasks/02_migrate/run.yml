@@ -15,7 +15,7 @@
     config: "{{ lookup('database', application_id) }}"
     query_file: "{{ role_path }}/files/sql/migration-stamp/write.sql"
     named_args:
-      image: "{{ openproject_web_image.stdout | trim }}"
+      image: "{{ OPENPROJECT_WEB_IMAGE_ID }}"
 
 - name: ⏳ Wait until OpenProject web container is running (after migrations, compose)
   shell: >

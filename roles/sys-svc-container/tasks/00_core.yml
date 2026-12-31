@@ -120,6 +120,15 @@
     owner: root
     group: root
 
+- name: 📦 Install the program that brings a port inside a pod to a command here
+  become: true
+  ansible.builtin.copy:
+    src: python/container_kubernetes_port.py
+    dest: "{{ [BIN_CONTAINER | dirname, 'container-kubernetes-port'] | path_join }}"
+    mode: "0755"
+    owner: root
+    group: root
+
 - name: "✅ Assert that required services are available"
   include_tasks: "01_assert_requirements.yml"
   when: lookup('validate', 'sys-svc-container') | bool

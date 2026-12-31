@@ -14,7 +14,7 @@ from utils import PROJECT_ROOT
 from utils.cache.files import read_text
 
 ROLE = PROJECT_ROOT / "roles/web-app-matomo"
-DOCKERFILE = ROLE / "files/Dockerfile"
+DOCKERFILE = ROLE / "templates/Dockerfile.j2"
 SHELL_DIR = ROLE / "files/shell"
 FIXTURES = Path(__file__).parent / "fixtures"
 STOCK_ENTRYPOINT = FIXTURES / "stock-entrypoint.sh"

@@ -1,6 +1,15 @@
 ---
 - include_tasks: 00_core.yml
-  when: run_once_svc_db_postgres is not defined
+  when:
+    - run_once_svc_db_postgres is not defined
+    - not (IS_KUBERNETES_MODE | bool)
+  vars:
+    application_id: svc-db-postgres
+
+- include_tasks: 06_kubernetes.yml
+  when:
+    - IS_KUBERNETES_MODE | bool
+    - run_once_svc_db_postgres is not defined
   vars:
     application_id: svc-db-postgres
 
@@ -9,7 +18,7 @@
     handler_role_name: "sys-svc-compose"
 
 - name: "🎬 Initialize dedicated database"
-  include_tasks: "{{ '04_init_ha.yml' if (POSTGRES_HA | bool) else '01_init.yml' }}"
+  include_tasks: "{{ '07_kubernetes_consumer.yml' if (IS_KUBERNETES_MODE | bool) else ('04_init_ha.yml' if (POSTGRES_HA | bool) else '01_init.yml') }}"
   when: database_init | bool
   vars:
     application_id: svc-db-postgres

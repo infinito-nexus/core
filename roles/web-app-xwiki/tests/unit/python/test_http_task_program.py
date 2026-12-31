@@ -37,7 +37,11 @@ def _rendered_stdin(headers: dict, body: str) -> str:
 
     templar = Templar(
         loader=DataLoader(),
-        variables={"xwiki_http_headers": headers, "xwiki_http_body": body},
+        variables={
+            "xwiki_http_headers": headers,
+            "xwiki_http_body": body,
+            "xwiki_http_follow_redirects": "safe",
+        },
     )
     with mock.patch.object(lookup_loader, "get", side_effect=get):
         return templar.template(stdin)
@@ -47,20 +51,21 @@ class TestTheSendTaskHandsPythonARunnableProgram(unittest.TestCase):
     def test_the_rendered_stdin_compiles(self):
         compile(_rendered_stdin(HEADERS, BODY), "<stdin>", "exec")
 
-    def test_the_globals_carry_the_headers_and_the_body(self):
+    def test_the_globals_carry_the_headers_the_body_and_the_redirects(self):
         lines = _rendered_stdin(HEADERS, BODY).splitlines()
         namespace: dict = {}
-        exec("\n".join(lines[:2]), namespace)
+        exec("\n".join(lines[:3]), namespace)
         self.assertEqual(
             HEADERS, json.loads(base64.b64decode(namespace["HEADERS_B64"]))
         )
         self.assertEqual(BODY, base64.b64decode(namespace["BODY_B64"]).decode())
+        self.assertEqual("safe", namespace["REDIRECTS"])
 
     def test_the_script_follows_the_globals_unchanged(self):
         program = _rendered_stdin({}, "")
         self.assertEqual(
             read_text(str(SCRIPT)).rstrip("\n"),
-            program.split("\n", 2)[2].rstrip("\n"),
+            program.split("\n", 3)[3].rstrip("\n"),
         )
 
 

@@ -58,8 +58,13 @@ class PlanTest(unittest.TestCase):
             (generation / "web-app-demo/data/files").mkdir(parents=True)
             steps, (skipped,) = full.plan(root)
             self.assertEqual(steps, before)
-            self.assertIn(str(generation), skipped)
+            self.assertIn(str(generation.relative_to(root)), skipped)
             self.assertIn("svc-bkp-kubernetes-2-local", skipped)
+            self.assertNotIn(str(root), skipped)
+            commands, named = skipped.split(". Then name ")
+            for command in ("chown root:root ", "chmod go-w "):
+                self.assertIn(f"{command}{named}", commands)
+            self.assertEqual(Path(named).name, generation.name)
 
     def test_a_dump_compressed_or_plain_adds_the_database_step(self):
         for name in ("zammad.backup.sql.gz", "zammad.backup.sql"):

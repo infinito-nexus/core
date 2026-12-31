@@ -77,8 +77,19 @@ baserow:
   min_storage: 785MB
   cpus: 1.0
   mem_reservation: 0.5g
-  mem_limit: 2g
+  mem_limit: 4g
   pids_limit: 512
+  rights:
+    user: "9999:9999"
+    writable:
+      - &baserow_pod_directory /tmp
+  pod:
+    target: rootless
+    directory: *baserow_pod_directory
+  healthcheck:
+    flavor: curl
+    path: api/_health/
+    hostname: "{{ lookup('domain', 'web-app-baserow') }}"
   ports:
     local:
       http: 8017
@@ -109,6 +120,8 @@ baserowmcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   healthcheck:
     flavor: http_status
     path: health

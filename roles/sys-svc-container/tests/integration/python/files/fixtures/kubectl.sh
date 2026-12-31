@@ -7,6 +7,7 @@ case "$1" in
 get)
 	[ "$4" != pods ] || KUBECTL_ANSWER=$KUBECTL_PODS
 	[ "$4" != jobs ] || KUBECTL_ANSWER=$KUBECTL_JOBS
+	[ "${4#service/}" = "$4" ] || KUBECTL_ANSWER=$KUBECTL_SERVICES
 	cat "$KUBECTL_ANSWER"
 	exit
 	;;

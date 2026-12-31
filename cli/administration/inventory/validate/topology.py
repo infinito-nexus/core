@@ -12,7 +12,11 @@ from utils.roles.db.instances import (
     is_valid_quorum_size,
 )
 from utils.roles.deploy import role_has_stack
-from utils.roles.meta_lookup import get_role_declared_modes, get_role_mode_enabled
+from utils.roles.meta_lookup import (
+    get_role_declared_modes,
+    get_role_mode_enabled,
+    get_role_needs_own_cluster,
+)
 
 from .loaders import load_yaml_file
 
@@ -97,13 +101,23 @@ def validate_kubernetes_roles(inv_dir, roles_dir) -> list[str]:
         roles_dir: the repository's roles directory.
 
     Returns:
-        One error per role with a stack that is not enabled for the mode, and
-        per host role that switches the mode off by name.
+        One error per role with a stack that is not enabled for the mode, per
+        host role that switches the mode off by name, and per role that needs
+        the own cluster when the inventory names the one of a customer.
     """
     groups = _collect_groups(inv_dir)
     if not (groups.get(K3S_MEMBER_GROUP) or groups.get(K8S_API_GROUP)):
         return []
-    return [
+    refused = [
+        f"Group '{group}' has hosts, but this role runs on the cluster of "
+        f"'{K3S_MEMBER_GROUP}' only, not on the customer's cluster of "
+        f"'{K8S_API_GROUP}'; take it out of the inventory"
+        for group, hosts in sorted(groups.items())
+        if hosts
+        and groups.get(K8S_API_GROUP)
+        and get_role_needs_own_cluster(Path(roles_dir) / group)
+    ]
+    return refused + [
         f"Group '{group}' has hosts, but this role does not run on Kubernetes yet; "
         "take it out of the inventory"
         for group, hosts in sorted(groups.items())

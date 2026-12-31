@@ -57,6 +57,7 @@ from utils.roles.applications.services.registry import (
     build_service_registry_from_applications,
 )
 from utils.roles.applications.variants import primary_only
+from utils.roles.db.instances import coordination_store
 from utils.sizes import to_bytes
 from utils.tests.swarm.force_shared_db import db_provider_service_keys, pinned_local_db
 
@@ -225,18 +226,18 @@ def derive_includes(
         ),
         app_id,
     )
-    disabled_roles = _disabled_provider_roles(service_registry) - {app_id}
+    left_out = _left_out_roles(service_registry) - {app_id}
     transitive = applications_if_group_and_all_deps(
         applications,
         [app_id],
         project_root=str(PROJECT_ROOT),
         roles_dir=str(_ROLES_DIR),
         service_registry=service_registry,
-        blocked=disabled_roles,
+        blocked=left_out,
     )
     found = set(transitive) | set(_explicit_includes()) | {app_id}
     found |= set(lab_consumer_closure(app_id, base_applications, service_registry))
-    found -= disabled_roles
+    found -= left_out
     return sorted(found)
 
 
@@ -269,7 +270,7 @@ def lab_consumer_closure(
         base_applications = get_merged_applications(roles_dir=str(_ROLES_DIR))
     if service_registry is None:
         service_registry = build_service_registry_from_applications(base_applications)
-    blocked = _disabled_provider_roles(service_registry) - {app_id}
+    blocked = _left_out_roles(service_registry) - {app_id}
     minimal = _without_optional_codeploys(_force_shared_db_view(base_applications))
     consumer = beside or lightest_consumer(
         app_id, minimal, service_registry, blocked=blocked
@@ -431,6 +432,22 @@ def variant_scope(app_id: str, *, variants: dict[str, int] | None = None) -> lis
         for role in derive_includes(app_id, variants=variants)
         if role not in explicit
     ]
+
+
+def _left_out_roles(service_registry: dict[str, Any]) -> set[str]:
+    """
+    Args:
+        service_registry: service key -> provider entry.
+
+    Returns:
+        The roles a lab does not deploy although an app of it names them: those
+        the ``disable`` env removes, and on Kubernetes the coordination store,
+        which no engine uses there (see ``coordination_store_needed``).
+    """
+    disabled = _disabled_provider_roles(service_registry)
+    if os.environ.get("INFINITO_DEPLOY_MODE") == KUBERNETES:
+        return disabled | {coordination_store()}
+    return disabled
 
 
 def _disabled_provider_roles(service_registry: dict[str, Any]) -> set[str]:

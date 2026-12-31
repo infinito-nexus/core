@@ -69,6 +69,7 @@ The dashboard and the seeder build with the upstream [privacy switches](https://
 - **Panels:** News, markets, energy and situation panels next to the map.
 - **In-stack data:** Seeding, caching and the REST bridge run inside the stack, with no call to the upstream cloud API.
 - **Platform login:** The oauth2 gate admits signed-in platform users only.
+- **No root under Kubernetes:** The four services on Node.js run as `1000:1000`, the user `node` of their base image, and the cache as `999:1000`, the user `redis`. The app, the relay and the seeder write to `/tmp` and nowhere else in their image. Kubernetes is not enabled for this role yet.
 
 ## Further Resources
 

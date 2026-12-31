@@ -48,6 +48,8 @@ Refinements:
   The inventory validator refuses every other one.
 - **Per-role opt-OUT** under Kubernetes: a role without a stack runs on the servers of a cluster unless it declares `modes.kubernetes.enabled: false`.
   The inventory validator refuses that role, and a CI row leaves it out.
+- **Own cluster only** under Kubernetes: a role that declares `modes.kubernetes.own_cluster: true` runs on the cluster of [svc-k3s-member](../../../roles/svc-k3s-member/), not on that of a customer.
+  The inventory validator refuses it next to a host of [svc-k8s-api](../../../roles/svc-k8s-api/).
 
 **Kubernetes has a backup role of its own.**
 [svc-bkp-volume-2-local](../../../roles/svc-bkp-volume-2-local/) copies the volumes of a container engine and does not see the volumes and databases of a cluster, so it opts out.
@@ -67,7 +69,7 @@ It is a draft: an installation whose restore nobody has tried MUST NOT hold data
 ### Rights of a pod
 
 No pod runs as root without a written exception.
-The backend drops every capability, forbids a rise of rights and mounts the root file system read-only.
+The backend drops every capability but the one named below, forbids a rise of rights and mounts the root file system read-only.
 What it cannot know stands in the role's `meta/services.yml`, below the service:
 
 ```yaml
@@ -78,25 +80,58 @@ What it cannot know stands in the role's `meta/services.yml`, below the service:
       - /tmp
     filled:
       - /etc/nginx
+    empty:
+      - /data
 ```
 
 | Key | Meaning |
 | --- | ------- |
 | `user` | The numbers of user and group. Leave it out where the compose file already names a `user` other than root. |
 | `writable` | Folders of the image the service writes to. Each one starts empty with every pod, and hides what the image holds there. Use a volume for data that has to stay. |
-| `filled` | Folders the service writes to and reads files of its image from. Each new pod gets a copy of what the image holds there. The user has to be able to read it. |
-| `exception.reason` | Why the service cannot run without root. Only the owner of the project allows an exception. |
+| `filled` | Folders the service writes to and reads files of its image from. Each new pod gets a copy of what the image holds there, with the mode the folder has in the image. The user has to be able to read it. |
+| `empty` | Volumes that start without the files of the image. A step of the pod fills every other new volume from the image, and it needs a shell there. Name a volume here only when the image has no shell and holds no file at that path. |
+| `account.name` | The service account the pod calls the API of the cluster with. The role creates it with its rights before its first pod. Leave `account` out, and the pod gets no token. Only the own cluster takes such a role. |
+| `account.reason` | What the pod asks the API of the cluster for. Only the owner of the project allows an account, and `ALLOWED` in [test_service_rights.py](../../../tests/lint/ansible/roles/test_service_rights.py) names every service that has one. |
+| `exception.reason` | Why the service cannot run without root. Only the owner of the project allows an exception, and the same list names it. |
 
-Compose and Swarm do not read `user`, `writable`, `filled` and `exception`.
-A database, Redis, object store or login proxy that comes into a role from the shared template takes `user`, `writable` and `filled` from the role that provides it.
+Compose and Swarm do not read these keys.
+A `runtime` in the compose file becomes the RuntimeClass of the pod. The backend refuses a runtime the cluster does not offer, so a pod never falls back to the ordinary one.
+A database, Redis, object store or login proxy that comes into a role from the shared template takes `user`, `writable`, `filled` and `empty` from the role that provides it.
 An exception gives the namespace the level `baseline` and an admission policy that lets only this service run as root.
 A service may still use a port below 1024, and it can read the files the deploy wrote.
+A service that runs as root by exception needs `NET_BIND_SERVICE` below `cap_add` or `net.ipv4.ip_unprivileged_port_start` below `sysctls` for such a port, and the deploy refuses it otherwise.
+
+A program whose file carries the capability `NET_BIND_SERVICE`, such as Caddy, does not start in a container that dropped it.
+Its service names `cap_add: [NET_BIND_SERVICE]` in the compose file, for Kubernetes alone where the image does not need it elsewhere.
+The level `restricted` allows this capability to every user, and the process does not get it.
+The backend refuses every other capability of a service that does not run as root.
+
+### Volumes of a pod
+
+A service that mounts a volume of the class `replicated` runs as one pod.
+An update ends the old pod before the new one starts, so two versions never write to one volume.
+
+Several services of a role MAY mount one volume.
+The backend then keeps their pods on one server and lets the first of them fill an empty volume while the others wait.
+The image of each needs the program `flock` for that; a pod whose image has none stops before the app starts and says so.
+After the loss of a server such a group starts elsewhere only once the lost server is marked as out of service or its pods are deleted.
+
+The backend refuses such a group and names the reason when:
+
+| Reason | What helps |
+| ------ | ---------- |
+| A service of the group has more than one replica or one per server. | One replica, or a volume of the class `shared`. |
+| Two services write to the volume as different users. | The same `rights.user` for both, or a mount with `:ro` for the one that only reads. |
+| A pod hands the volume to another group. | The same group in `rights.user`. |
 
 ### Input of a command in a pod
 
 `kubectl exec -i` can lose the last bytes of an input that ends at once, and still reports success.
 `container exec -i` therefore sends the input as lines of base64, tells the pod where it ends and keeps the connection open until the command has ended.
 Keep to `container exec -i` in a role, and do not call `kubectl exec -i` directly.
+`lookup('database', …, 'client')` does so as well: it names the pod of the writer by its Service, `<cluster>-rw.svc-db-postgres.svc`, because an operator runs that pod.
+Only `exec` reaches such a pod. `restart`, `logs` and `inspect` need a workload of the role.
+A program that has to pick the server it asks, as the fault test of PostgreSQL does, sends no input at all. It hands over what the command reads as an argument, which arrives whole or not at all, and which must therefore hold no secret.
 The image needs `sh`, `base64` and `sed` for it. Without `-i`, `sh` is enough.
 The command gets its input once a block is full or the input has ended. A caller that sends a line and waits for the answer before it sends the next waits forever, so use a terminal for a session.
 A service that runs once per server gets the input only after it has ended, because every pod gets all of it.

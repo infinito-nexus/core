@@ -21,6 +21,7 @@ CHANGED = re.compile(r"^(\S+)\s*:\s*ok=\d+\s+changed=(\d+)", re.MULTILINE)
 KEPT = {
     "still-internal": {"CDN_FLAVOR": "internal"},
     "no-stack-host": {"IS_STACK_HOST": False},
+    "kubernetes": {"IS_COMPOSE_MODE": False, "IS_KUBERNETES_MODE": True},
 }
 RETIRED = {
     "compose": {},
@@ -49,6 +50,7 @@ class TestRetire(unittest.TestCase):
                 "CDN_FLAVOR": "external",
                 "DIR_COMPOSITIONS": f"{self.work / name}/",
                 "IS_COMPOSE_MODE": True,
+                "IS_KUBERNETES_MODE": False,
                 "IS_STACK_HOST": True,
                 "IS_SWARM_MODE": False,
                 **values,

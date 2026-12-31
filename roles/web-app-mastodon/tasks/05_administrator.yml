@@ -1,7 +1,7 @@
 ---
 - name: 👑 Ensure the administrator exists, unblocked, approved and on its password
   ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-    IFS= read -r MASTODON_ADMIN_PASSWORD && : "${MASTODON_ADMIN_PASSWORD:?arrived empty on stdin}" && export MASTODON_ADMIN_PASSWORD && container exec -i -u root
+    IFS= read -r MASTODON_ADMIN_PASSWORD && : "${MASTODON_ADMIN_PASSWORD:?arrived empty on stdin}" && export MASTODON_ADMIN_PASSWORD && container exec -i {{ MASTODON_SWITCH_TO_ROOT }}
     -e MASTODON_ADMIN_USERNAME={{ lookup('users', 'platform_administrator').username | quote }}
     -e MASTODON_ADMIN_EMAIL={{ lookup('users', 'platform_administrator').email | quote }}
     -e MASTODON_ADMIN_PASSWORD
@@ -28,7 +28,7 @@
 
     - name: "🔗 Link every account whose username and verified email match its Keycloak user"
       ansible.builtin.shell: > # nocheck: container-exec-resolver  runtime-resolved CID, delegated to the hosting node
-        container exec -i -u root
+        container exec -i {{ MASTODON_SWITCH_TO_ROOT }}
         -e MASTODON_SSO_DIRECTORY_USERS
         {{ MASTODON_LOCAL_CID | quote }}
         bundle exec rails runner -

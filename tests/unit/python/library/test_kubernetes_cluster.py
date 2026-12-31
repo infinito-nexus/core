@@ -20,6 +20,8 @@ class Customer:
     Args:
         version: the version the API reports.
         classes: whether each StorageClass is the default one, by its name.
+        runtimes: the names of its RuntimeClasses, None where the account may
+            not read them.
         level: the level of Pod Security each namespace carries.
         unlabelled: the labels the namespaces of the apps do not carry.
         exists: whether the namespaces exist.
@@ -30,6 +32,7 @@ class Customer:
     def __init__(self, **changes: Any) -> None:
         self.version = "v1.37.4"
         self.classes = {"fast": True}
+        self.runtimes: tuple[str, ...] | None = ()
         self.level = "restricted"
         self.unlabelled: set[str] = set()
         self.exists = True
@@ -46,8 +49,7 @@ class Customer:
             return [{"apiGroups": ["*"], "resources": ["*"], "verbs": ["*"]}]
         rights = _MOD.CHECK_RIGHTS if namespace == CHECK else _MOD.RIGHTS
         if namespace not in (CHECK, APP) or not self.exists:
-            classes = _MOD.STORAGE_CLASSES
-            rights = {classes: rights[classes]}
+            rights = {classes: rights[classes] for classes in _MOD.WHOLE_CLUSTER}
         return [
             {
                 "apiGroups": [group],
@@ -83,6 +85,10 @@ class Customer:
             }
             carried = {label: value for label, value in labels.items() if value}
             return {"metadata": {"name": arguments[1], "labels": carried}}
+        if kind == "runtimeclass":
+            if self.runtimes is None:
+                raise _MOD.ClusterError("runtimeclasses.node.k8s.io is forbidden")
+            return arguments[1] if arguments[1] in self.runtimes else ""
         assert kind == "storageclass"
         return {
             "items": [
@@ -103,6 +109,7 @@ def _checked(cluster: Customer, **changes: Any) -> dict[str, Any]:
         "check_namespace": CHECK,
         "minimum_version": "1.35",
         "storage_classes": {"replicated": "fast"},
+        "runtimes": {},
         "push_error": "",
         "pids_limit": 4096,
         **changes,
@@ -150,6 +157,16 @@ class TestCheck(unittest.TestCase):
             "no default class",
             storage_classes={"replicated": ""},
         )
+
+    def test_a_missing_sandbox_is_named_with_the_apps_that_need_it(self) -> None:
+        wanted = {"sandbox": ["web-app-y", "web-app-x"]}
+        for runtimes, part in (((), "no RuntimeClass 'sandbox'"), (None, "forbidden")):
+            with self.subTest(runtimes=runtimes):
+                cluster = Customer(runtimes=runtimes)
+                self._lacks(cluster, "runtime: ", part, runtimes=wanted)
+        self._lacks(Customer(), "web-app-x, web-app-y may only", runtimes=wanted)
+        found = _checked(Customer(runtimes=("sandbox",)), runtimes=wanted)
+        self.assertEqual([], found["missing"])
 
     def test_a_registry_that_takes_no_push_is_named(self) -> None:
         self._lacks(

@@ -21,11 +21,14 @@
       - no-new-privileges:true
     expose:
       - "{{ AGENT_BROKER_PORT }}"
+    {% if not IS_KUBERNETES_MODE %}
     {{ lookup('depends_on', {'socket-proxy': 'service_healthy'}) }}
+    {% endif %}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
 
+  {% if not IS_KUBERNETES_MODE %}
   {% set service_name = 'socket-proxy' %}
   {{ service_name }}:
     {% include 'roles/sys-svc-container/templates/base.yml.j2' %}
@@ -51,6 +54,7 @@
       - "-shutdowngracetime=5"
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
+  {% endif %}
 
 {{ lookup('compose_networks') }}
 

@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.backup.errors import BackupError, LostError
-from utils.kubernetes.backup.programs import program
+from utils.kubernetes.backup.programs import WHILE_AWAITED, program
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
@@ -23,6 +23,7 @@ ENDED = ("Failed", "Succeeded")
 FORBIDDEN = "(Forbidden)"
 OBJECT_NAME = re.compile(r"[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?")
 POLL_SECONDS = 2
+SHELL = "bash"
 
 
 def selector_of(labels: dict[str, str]) -> str:
@@ -207,7 +208,7 @@ class Cluster:
             time.sleep(POLL_SECONDS)
         return found
 
-    def _call(self, pod: Pod, name: str, arguments: tuple[str, ...]) -> list[str]:
+    def _call(self, pod: Pod, name: str, *arguments: str) -> list[str]:
         return [
             *self.command,
             "exec",
@@ -226,14 +227,17 @@ class Cluster:
         ]
 
     @contextmanager
-    def _limited(self, call: subprocess.Popen[bytes], name: str) -> Iterator[None]:
+    def _limited(
+        self, call: subprocess.Popen[bytes], name: str, seconds: int
+    ) -> Iterator[None]:
         """
         Args:
             call: the running program.
             name: its file, named in an error.
+            seconds: how long it may run.
 
         Raises:
-            BackupError: it did not end within ``copy_seconds``.
+            BackupError: it did not end in time.
         """
         is_late = threading.Event()
 
@@ -241,28 +245,33 @@ class Cluster:
             is_late.set()
             call.kill()
 
-        timer = threading.Timer(self.copy_seconds, end)
+        timer = threading.Timer(seconds, end)
         timer.start()
         try:
             yield
         except BackupError as exc:
             if is_late.is_set():
-                raise BackupError(
-                    f"{name} did not end in {self.copy_seconds} seconds"
-                ) from exc
+                raise BackupError(f"{name} did not end in {seconds} seconds") from exc
             raise
         finally:
             timer.cancel()
 
     def pull(
-        self, pod: Pod, name: str, *arguments: str, sink: Callable[[bytes], Any]
+        self,
+        pod: Pod,
+        name: str,
+        *arguments: str,
+        sink: Callable[[bytes], Any],
+        seconds: int | None = None,
     ) -> str:
         """
         Args:
             pod: where the program runs.
-            name: the file of the program.
+            name: the file of the program. Its input is open and empty until it
+                ends, so a dump that is given up here ends in the pod too.
             arguments: what the program is given.
             sink: takes what it writes, piece by piece.
+            seconds: how long it may run, ``copy_seconds`` without it.
 
         Returns:
             What the program says on its error channel.
@@ -270,12 +279,12 @@ class Cluster:
         with (
             tempfile.TemporaryFile() as said,
             subprocess.Popen(
-                self._call(pod, name, arguments),
-                stdin=subprocess.DEVNULL,
+                self._call(pod, WHILE_AWAITED, program(name), *arguments),
+                stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=said,
             ) as call,
-            self._limited(call, name),
+            self._limited(call, name, seconds or self.copy_seconds),
         ):
             try:
                 while chunk := call.stdout.read(CHUNK):
@@ -302,12 +311,12 @@ class Cluster:
             tempfile.TemporaryFile() as said,
             tempfile.TemporaryFile() as printed,
             subprocess.Popen(
-                self._call(pod, name, arguments),
+                self._call(pod, name, *arguments),
                 stdin=subprocess.PIPE,
                 stdout=printed,
                 stderr=said,
             ) as call,
-            self._limited(call, name),
+            self._limited(call, name, self.copy_seconds),
         ):
             try:
                 with suppress(BrokenPipeError):
@@ -321,6 +330,27 @@ class Cluster:
                     call.stdin.close()
             _ended(call, name, said)
             return _text(printed)
+
+    def hold(self, pod: Pod, name: str, *arguments: str) -> None:
+        """
+        Args:
+            pod: where the program runs.
+            name: the file of the program. Its input stays open without a byte
+                until it ends, so an end of the input tells it that nobody waits
+                for it any more.
+            arguments: what the program is given.
+        """
+        with (
+            tempfile.TemporaryFile() as said,
+            subprocess.Popen(
+                self._call(pod, name, *arguments),
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=said,
+            ) as call,
+            self._limited(call, name, self.copy_seconds),
+        ):
+            _ended(call, name, said)
 
 
 def _end_of(token: str) -> int | None:

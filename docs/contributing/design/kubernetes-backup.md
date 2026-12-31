@@ -55,7 +55,7 @@ flowchart LR
 
 | Question | A: copy, then fetch | B: read from outside | C: Velero |
 |---|---|---|---|
-| What is saved | Every volume as files, PostgreSQL and MariaDB as a dump | The same | Every volume as files, databases only with a hook per app, and all objects with their passwords |
+| What is saved | Every volume as files, PostgreSQL and MariaDB as a dump, the databases of the central PostgreSQL one by one | The same | Every volume as files, databases only with a hook per app, and all objects with their passwords |
 | Where it goes | Disk of `STACK_HOST`, then the host outside | Host outside | Object store |
 | Who may read it | Root on both hosts. The account that fetches may read the copy, but not change it | Root on the host outside, and everyone who gets hold of its account reads every app live | Everyone with the key of the store. The files are encrypted, the objects are not |
 | A taken over cluster | Cannot delete the copies outside, because it holds no key for them | Cannot delete them either | Can delete them, unless the store forbids it |
@@ -80,6 +80,8 @@ A file that did not change is stored once for all generations, and the run alway
 - **Nothing is left out in silence.** Every volume claim of every deployed role is saved, unless its role declares `backup: false` in `meta/volumes.yml`. The run names what it left out.
 - **An app stands still while its files are read,** unless its service declares `backup.stop_required: false`. It starts again even when the copy fails.
 - **A database that has a dump is not copied as files.** A dump without its closing line fails the run.
+- **An engine is saved by its databases, never by its files.** The volumes of a PostgreSQL that runs on three servers are left out by name, and the run asks the writer which databases exist. Each of them has a dump, or the run fails and names it. The ones the operator, a restore or the command test made are listed below `left_out`. The run asks with the login of the administrator, but calls no function that an app has put into its database.
+- **A restore touches one database.** It fills a new one beside the old one with the login of the owner, and swaps the two in one transaction. The swap is a call of its own, sent only after the first one reported success, because a program in a pod goes on when its caller is gone. SQL from a backup never runs as the administrator of the engine, so the restore refuses a database that an administrator owns before it stops an app.
 - **Both ends compare a checksum** of each stream of files and of each replay, so a connection that breaks off is never taken for a complete volume.
 - **A run that saved nothing fails,** and leaves no generation behind.
 - **The newest generation without a failed part is never cleaned up,** and neither is the one that is being restored.
@@ -96,7 +98,7 @@ An app is away during the nightly copy. Without storage snapshots the only other
 ## Open limits ⏳
 
 - Each night reads every volume in full, because only changed files are stored but all of them travel. Large volumes need a transfer that sends only the changes. Three small apps with 20 MiB took 23 seconds in a test cluster, most of it for stopping and starting.
-- The central databases on three servers do not run on Kubernetes yet. They need a dump of their own.
+- The dump of a central database is as old as the last run. A copy of the changes since then (WAL) needs an object store, see way C.
 - When `STACK_HOST` dies during a run, the app that stood still stays stopped until the next run. A unit that starts it at boot needs a change to `sys-service`, which installs one unit per role.
 
 ## See also 🔎

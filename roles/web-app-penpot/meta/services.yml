@@ -92,6 +92,12 @@ penpot:
 frontend:
   backup:
     stop_required: false
+  rights:
+    user: "1001:1001"
+    filled:
+      - /etc/nginx
+      - /tmp
+      - /var/www/app/js
   image: penpotapp/frontend
   version: "2.20.0"
   name: penpot-frontend
@@ -104,6 +110,10 @@ frontend:
 backend:
   backup:
     stop_required: false
+  rights:
+    user: "1001:1001"
+    writable:
+      - /tmp
   image: penpotapp/backend
   version: "2.20.0"
   name: penpot-backend
@@ -117,6 +127,10 @@ backend:
     internal:
       http: 6060
 exporter:
+  rights:
+    user: "1001:1001"
+    writable:
+      - /tmp
   image: penpotapp/exporter
   version: "2.20.0"
   name: penpot-exporter

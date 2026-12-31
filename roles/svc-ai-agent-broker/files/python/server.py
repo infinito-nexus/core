@@ -4,9 +4,12 @@ Environment:
     BROKER_PORT:              port to listen on.
     BROKER_KEY:               bearer Open WebUI presents.
     BROKER_ALIAS:             name agents resolve the broker by.
-    ENGINE_SOCKET:            filtered engine socket of the socket proxy.
-    ENGINE_MODE:              ``compose`` or ``swarm``.
-    AGENT_RUNTIME:            OCI runtime of compose agents.
+    ENGINE_SOCKET:            filtered engine socket of the socket proxy, not read in pods.
+    ENGINE_MODE:              ``compose``, ``swarm`` or ``kubernetes``.
+    AGENT_RUNTIME:            OCI runtime of compose agents, RuntimeClass of pods.
+    AGENT_PODS:               JSON of what only pods need: the settings of ``pods.PodBackend``, and per platform ``entrypoint``, ``user``, ``writable`` and ``storage``.
+    KUBERNETES_SERVICE_HOST:  address of the API, set by the cluster itself.
+    KUBERNETES_SERVICE_PORT:  its port, set by the cluster itself.
     AGENT_CONSTRAINT:         placement constraint of swarm agents.
     AGENT_NETWORK_PREFIX:     name every swarm agent network starts with.
     LITELLM_URL:              gateway base URL.
@@ -41,6 +44,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from access import AccessError, Keycloak
 from engine import ComposeBackend, Engine, EngineError
+from pod_agents import PodAgents
+from pods import ACCOUNT, Cluster, PodBackend
 from swarm import SwarmBackend
 
 from agents import (
@@ -63,6 +68,7 @@ PLATFORMS = json.loads(ENV["AGENT_PLATFORMS"])
 PROFILES = profile_catalog(json.loads(ENV["AGENT_ROLES"]))
 USER_ID_HEADER = "X-OpenWebUI-User-Id"
 USER_EMAIL_HEADER = "X-OpenWebUI-User-Email"
+HANDOVER_PATH = "/agent"
 HOP_BY_HOP = {"connection", "transfer-encoding", "keep-alive", "content-length"}
 
 
@@ -70,18 +76,38 @@ def log(event, **fields):
     print(json.dumps({"ts": time.time(), "event": event, **fields}), flush=True)
 
 
-ENGINE = Engine(ENV["ENGINE_SOCKET"], timeout=120)
 MAX_RUNNING = int(ENV["MAX_RUNNING"])
-BACKEND = (
-    SwarmBackend(
-        ENGINE, ENV["AGENT_CONSTRAINT"], ENV["AGENT_NETWORK_PREFIX"], MAX_RUNNING
+IN_PODS = ENV["ENGINE_MODE"] == "kubernetes"
+if IN_PODS:
+    PODS = json.loads(ENV["AGENT_PODS"])
+    PLATFORMS = {
+        name: {**spec, **PODS["platforms"][name]} for name, spec in PLATFORMS.items()
+    }
+    ENGINE = Cluster(
+        ENV["KUBERNETES_SERVICE_HOST"],
+        ENV["KUBERNETES_SERVICE_PORT"],
+        ACCOUNT,
+        timeout=30,
     )
-    if ENV["ENGINE_MODE"] == "swarm"
-    else ComposeBackend(ENGINE, ENV["AGENT_RUNTIME"])
-)
+    BACKEND = PodBackend(
+        cluster=ENGINE,
+        settings=PODS,
+        runtime=ENV["AGENT_RUNTIME"],
+        handover_url=f"http://{ENV['BROKER_ALIAS']}:{PORT}{HANDOVER_PATH}",
+        secret=BROKER_KEY,
+    )
+else:
+    ENGINE = Engine(ENV["ENGINE_SOCKET"], timeout=120)
+    BACKEND = (
+        SwarmBackend(
+            ENGINE, ENV["AGENT_CONSTRAINT"], ENV["AGENT_NETWORK_PREFIX"], MAX_RUNNING
+        )
+        if ENV["ENGINE_MODE"] == "swarm"
+        else ComposeBackend(ENGINE, ENV["AGENT_RUNTIME"])
+    )
 if ENV["ENGINE_MODE"] == "swarm":
     BACKEND.ensure_pool(socket.gethostname(), ENV["BROKER_ALIAS"])
-AGENTS = Agents(
+AGENTS = (PodAgents if IN_PODS else Agents)(
     backend=BACKEND,
     engine=ENGINE,
     platforms=PLATFORMS,
@@ -157,6 +183,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/llm/"):
             self._relay()
             return
+        if IN_PODS and self.path.startswith(f"{HANDOVER_PATH}/"):
+            self._hand_over()
+            return
         if bearer(self.headers) != BROKER_KEY:
             self._error(401, "invalid broker key")
             return
@@ -164,6 +193,26 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"object": "list", "data": model_list(PLATFORMS, PROFILES)})
             return
         self._error(404, "unknown path")
+
+    def _hand_over(self):
+        name = self.path[len(HANDOVER_PATH) + 1 :]
+        address = self.client_address[0]
+        try:
+            handover = AGENTS.handover(name, address)
+        except EngineError as error:
+            log("handover_unavailable", address=address, error=str(error))
+            self._error(503, "the agents cannot be read")
+            return
+        if handover is None:
+            log("handover_refused", address=address, agent=name)
+            self._error(404, "no agent of this name starts here")
+            return
+        body = handover.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         if self.path.startswith("/llm/"):

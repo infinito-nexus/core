@@ -40,6 +40,23 @@ class Engine:
         self.socket_path = socket_path
         self.timeout = timeout
 
+    def connection(self, timeout: float) -> http.client.HTTPConnection:
+        """
+        Args:
+            timeout: seconds the call may take.
+
+        Returns:
+            A connection of its own for one call.
+        """
+        return _UnixConnection(self.socket_path, timeout)
+
+    def headers(self) -> dict[str, str]:
+        """
+        Returns:
+            The headers every call carries.
+        """
+        return {}
+
     def call(
         self, method, path, body=None, query=None, expect=(200, 201, 204), timeout=None
     ):
@@ -61,8 +78,10 @@ class Engine:
         """
         target = f"{path}?{urllib.parse.urlencode(query)}" if query else path
         data = json.dumps(body).encode() if body is not None else None
-        headers = {"Content-Type": "application/json"} if data is not None else {}
-        connection = _UnixConnection(self.socket_path, timeout or self.timeout)
+        headers = self.headers()
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+        connection = self.connection(timeout or self.timeout)
         try:
             connection.request(method, target, body=data, headers=headers)
             response = connection.getresponse()

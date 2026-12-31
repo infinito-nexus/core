@@ -10,7 +10,9 @@ import tempfile
 import zlib
 from typing import TYPE_CHECKING, Any
 
-from utils.kubernetes.backup.cluster import CHUNK, Cluster, Pod
+from utils.kubernetes.backup import replay
+from utils.kubernetes.backup.central import extensions_of, writer
+from utils.kubernetes.backup.cluster import CHUNK, SHELL, Cluster, Pod
 from utils.kubernetes.backup.errors import BackupError
 from utils.kubernetes.backup.generation import (
     content_of,
@@ -19,7 +21,8 @@ from utils.kubernetes.backup.generation import (
     unpacking,
 )
 from utils.kubernetes.backup.helper import FOLDER, Volume, helper
-from utils.kubernetes.backup.workloads import name_of
+from utils.kubernetes.backup.settings import Central
+from utils.kubernetes.backup.workloads import claims_of, mounting, name_of
 from utils.recovery.layout import DUMP_SUFFIX, FILES_DIR, SQL_DIR
 
 if TYPE_CHECKING:
@@ -29,7 +32,6 @@ if TYPE_CHECKING:
     from utils.kubernetes.backup.generation import Generation
     from utils.kubernetes.backup.settings import Database, Settings
 
-SHELL = "bash"
 CLOSING = {
     "postgres": b"-- PostgreSQL database dump complete",
     "mariadb": b"-- Dump completed",
@@ -105,7 +107,9 @@ def save_files(
         return settle(target, repository.files_before(volume.role, claim))
 
 
-def _database_pod(cluster: Cluster, role: str, database: Database) -> Pod:
+def _database_pod(cluster: Cluster, role: str, database: Database | Central) -> Pod:
+    if isinstance(database, Central):
+        return writer(cluster, database.role, database.cluster)
     workloads = cluster.listed(role, "deployments")
     for workload in workloads:
         if name_of(workload) == database.service:
@@ -116,7 +120,7 @@ def _database_pod(cluster: Cluster, role: str, database: Database) -> Pod:
     raise BackupError(f"the database {database.service} does not run")
 
 
-def dump_path(folder: Path, role: str, database: Database) -> Path:
+def dump_path(folder: Path, role: str, database: Database | Central) -> Path:
     """
     Args:
         folder: a generation.
@@ -131,7 +135,7 @@ def dump_path(folder: Path, role: str, database: Database) -> Path:
 
 
 def save_database(
-    cluster: Cluster, generation: Generation, role: str, database: Database
+    cluster: Cluster, generation: Generation, role: str, database: Database | Central
 ) -> dict[str, Any]:
     """
     Args:
@@ -141,7 +145,8 @@ def save_database(
         database: the database to dump.
 
     Returns:
-        What the manifest says about its volume.
+        What the manifest says about its volume. A central database names its
+        engine and the extensions it needs, because its owner may not add them.
 
     Raises:
         BackupError: the dump is not complete, or does not fit beside the
@@ -149,6 +154,13 @@ def save_database(
     """
     repository = generation.repository
     pod = _database_pod(cluster, role, database)
+    dump_call, more = [f"dump/{database.engine}.sh"], {}
+    if isinstance(database, Central):
+        dump_call = [f"dump/central_{database.engine}.sh", database.name]
+        more = {
+            "central": f"{database.role}/{database.cluster}",
+            "extensions": extensions_of(cluster, pod, database.name),
+        }
     size, tail = 0, b""
     with generation.part(role, database.claim, SQL_DIR):
         target = dump_path(generation.folder, role, database)
@@ -161,7 +173,7 @@ def save_database(
                 tail = (tail + chunk)[-_TAIL:]
                 dump.write(chunk)
 
-            cluster.pull(pod, f"dump/{database.engine}.sh", sink=keep)
+            cluster.pull(pod, *dump_call, sink=keep)
         if CLOSING[database.engine] not in tail:
             raise BackupError(f"the dump of {database.service} has no end")
     return {
@@ -169,6 +181,7 @@ def save_database(
         "dumped": True,
         "engine": database.engine,
         "bytes": size,
+        **more,
     }
 
 
@@ -307,8 +320,36 @@ def check_dump(path: Path, engine: str, saved: Mapping[str, Any]) -> str:
     return digest.hexdigest()
 
 
+def _files_of(cluster: Cluster, role: str, database: Database) -> str:
+    """
+    Args:
+        cluster: the cluster.
+        role: the role id.
+        database: a database the app brings itself.
+
+    Returns:
+        Where its pod mounts its files.
+
+    Raises:
+        BackupError: it mounts them nowhere.
+    """
+    for workload, container in mounting(
+        cluster.listed(role, "deployments"), database.claim
+    ):
+        volume = claims_of(workload["spec"]["template"]["spec"])[database.claim]
+        for mount in container["volumeMounts"]:
+            if mount["name"] == volume:
+                return mount["mountPath"]
+    raise BackupError(f"the database {database.service} mounts no {database.claim}")
+
+
 def restore_database(
-    cluster: Cluster, path: Path, digest: str, role: str, database: Database
+    cluster: Cluster,
+    path: Path,
+    digest: str,
+    role: str,
+    database: Database | Central,
+    extensions: Iterable[str] = (),
 ) -> None:
     """
     Args:
@@ -316,11 +357,21 @@ def restore_database(
         path: the dump.
         digest: the checksum of its SQL.
         role: the role id.
-        database: the database to replace.
+        database: the database to replace. No other one of a central engine is
+            touched.
+        extensions: what a central database needs beside its dump.
 
     Raises:
-        BackupError: the database refused the dump, or did not get all of it.
+        BackupError: the database refused the dump, or did not get all of it. The
+            old one stays unless the last call had begun.
     """
     pod = _database_pod(cluster, role, database)
-    replay = f"replay/{database.engine}.sh"
-    cluster.push(pod, replay, digest, source=_read_dump(path))
+    if isinstance(database, Central):
+        calls = replay.central_postgres(database.name, digest, extensions)
+    elif database.engine == "mariadb":
+        folder = _files_of(cluster, role, database)
+        calls = replay.mariadb(database.service, digest, folder)
+    else:
+        calls = replay.postgres(database.service, digest)
+    cluster.push(pod, *calls.fill, source=_read_dump(path))
+    cluster.hold(pod, *calls.swap)

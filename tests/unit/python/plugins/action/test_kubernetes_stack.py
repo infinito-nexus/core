@@ -106,6 +106,7 @@ class TestKubernetesStack(unittest.TestCase):
                 "closed_ranges": ["192.0.2.10"],
                 "dns_rule": {"to": [{"ipBlock": {"cidr": "192.0.2.53/32"}}]},
                 "waiter_image": "shell:1",
+                "runtimes": ["sandbox"],
                 "timeout": 600,
                 "grace": 60,
                 "recreate": False,
@@ -370,6 +371,19 @@ networks:
                 pod = manifests["waves"][0][0]["spec"]["template"]["spec"]
                 images = [step["image"] for step in pod["initContainers"]]
                 self.assertEqual(waits, "shell:1" in images)
+
+    def test_a_pod_gets_only_a_runtime_the_deploy_names(self) -> None:
+        for runtime, started in (("sandbox", True), ("other", False)):
+            with self.subTest(runtime):
+                override = f"services: {{app: {{runtime: {runtime}}}}}"
+                result, sent = self.run_action({**FILES, OVERRIDE: override})
+                if started:
+                    (wave,) = json.loads(sent["manifests"])["waves"]
+                    pod = wave[0]["spec"]["template"]["spec"]
+                    self.assertEqual(runtime, pod["runtimeClassName"])
+                else:
+                    self.assertIsNone(sent)
+                    self.assertIn(f"no runtime {runtime!r}", result["msg"])
 
     def test_a_registry_without_a_password_needs_no_secret(self) -> None:
         _sent, manifests = self.built(ACCESS, "{}")

@@ -1,0 +1,10 @@
+---
+- name: "🛑 Matomo bootstrap | Stop when the installer job left no installation"
+  ansible.builtin.fail:
+    msg: >-
+      The job '{{ MATOMO_BOOTSTRAP_SERVICE }}' installs Matomo while the role is deployed,
+      but {{ MATOMO_CONFIG }} names no database.
+      Read what it did with: container logs {{ lookup('container_address', application_id, MATOMO_BOOTSTRAP_SERVICE) }}.
+      A job that has ended does not start again for an emptied volume: bring the volume back from a backup.
+      To install Matomo anew, remove the job and deploy the role once more.
+      The installer deletes the tables it finds in the database, so save the database first.

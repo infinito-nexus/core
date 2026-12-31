@@ -1,4 +1,6 @@
 ---
+# Param: proof - the role and the service whose pods are tried
+# Param: KUBERNETES_PROOF_PODS - how many pods start with the step, and as many without it
 - name: "📖 Read the step that waits for the network rules of '{{ proof.role }}'"
   ansible.builtin.command:
     argv: [kubectl, get, "deployment,daemonset", --namespace, "{{ proof.role }}", --output, "jsonpath={.items[0].spec.template.spec.initContainers[0]}"]
@@ -34,7 +36,7 @@
             resources: "{{ hasty_step.resources }}"
             securityContext: "{{ hasty_step.securityContext }}"
   changed_when: true
-  loop: "{{ ['waits', 'rushes'] | product(range(5)) | list }}"
+  loop: "{{ ['waits', 'rushes'] | product(range(KUBERNETES_PROOF_PODS)) | list }}"
 
 - name: "⏳ Wait until each of them has its answer"
   ansible.builtin.command:
@@ -62,7 +64,7 @@
 
 - name: "⛔ Assert that no pod with the step got out"
   ansible.builtin.assert:
-    that: hasty_codes == [1, 1, 1, 1, 1]
+    that: hasty_codes == [1] * KUBERNETES_PROOF_PODS
     fail_msg: "{{ proof.role }}: the pods with the step ended with {{ hasty_codes }}, 1 is a closed API and 0 an open one"
     quiet: true
   vars:

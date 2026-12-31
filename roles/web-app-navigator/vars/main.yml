@@ -3,3 +3,4 @@ application_id: "web-app-navigator"
 
 NAVIGATOR_SERVICE: "infinito-navigator"
 NAVIGATOR_IMAGE: "{{ NAVIGATOR_SERVICE }}-custom"
+NAVIGATOR_POD_SOURCE: "{{ lookup('volume', application_id, 'pod_source', field='source') }}"

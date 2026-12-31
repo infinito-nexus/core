@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-from engine import LABEL_OWNER, LABEL_PLATFORM
+from engine import LABEL_OWNER, LABEL_PLATFORM, AgentGoneError, EngineError
 
 QUEUE_POLL_SECONDS = 5
 KEYS_REFRESH_SECONDS = 30
@@ -264,9 +264,18 @@ class Agents:
             if self.backend.is_running(detail)
         )
 
+    def _key_of(self, detail):
+        return _env_value(self.backend.env_of(detail), KEY_ENV)
+
+    def _host_of(self, name):
+        return name
+
+    def _stop(self, detail):
+        self.backend.stop(detail)
+
     def _remember(self, detail):
         labels = self.backend.labels_of(detail)
-        key = _env_value(self.backend.env_of(detail), KEY_ENV)
+        key = self._key_of(detail)
         if key:
             self._keys[key] = (
                 labels.get(LABEL_OWNER, ""),
@@ -276,17 +285,19 @@ class Agents:
 
     def _wait_healthy(self, platform, name, key):
         spec = self.platforms[platform]
-        url = f"http://{name}:{spec['port']}{spec['health']}"
         deadline = time.monotonic() + self.start_timeout
         last_error = None
         while time.monotonic() < deadline:
-            request = urllib.request.Request(url)
-            request.add_header("Authorization", f"Bearer {key}")
             try:
+                url = f"http://{self._host_of(name)}:{spec['port']}{spec['health']}"
+                request = urllib.request.Request(url)
+                request.add_header("Authorization", f"Bearer {key}")
                 with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310 - http:// URL built from the agent name and port
                     if response.status < 400:
                         return
-            except (urllib.error.URLError, OSError) as error:
+            except AgentGoneError:
+                raise
+            except (urllib.error.URLError, OSError, EngineError) as error:
                 last_error = error
             time.sleep(2)
         raise TimeoutError(
@@ -368,11 +379,12 @@ class Agents:
                     self._release_slot()
             self._wait_healthy(platform, name, key)
             self._last_used[name] = time.monotonic()
-            return f"http://{name}:{self.platforms[platform]['port']}", key
+            port = self.platforms[platform]["port"]
+            return f"http://{self._host_of(name)}:{port}", key
 
     def agent_model(self, platform, address, key):
-        if platform in self._agent_models:
-            return self._agent_models[platform]
+        if key in self._agent_models:
+            return self._agent_models[key]
         request = urllib.request.Request(f"{address}/v1/models")  # noqa: S310 - http:// URL built from the agent name and port
         request.add_header("Authorization", f"Bearer {key}")
         model = self.platforms[platform]["request_model"]
@@ -385,7 +397,7 @@ class Agents:
             self.log(
                 "agent_model_fallback", platform=platform, model=model, error=str(error)
             )
-        self._agent_models[platform] = model
+        self._agent_models[key] = model
         return model
 
     def owner_of_key(self, key):
@@ -422,7 +434,7 @@ class Agents:
     def stop_owner(self, platform, owner):
         detail = self.backend.find(agent_name(platform, owner))
         if detail is not None and self.backend.is_running(detail):
-            self.backend.stop(detail)
+            self._stop(detail)
             self._slot_freed()
 
     def _idle_seconds_of(self, name, detail):
@@ -454,6 +466,6 @@ class Agents:
                     or self._idle_seconds_of(name, current) < self.idle_seconds
                 ):
                     continue
-                self.backend.stop(current)
+                self._stop(current)
                 self._last_used.pop(name, None)
             self._slot_freed()

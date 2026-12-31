@@ -5,7 +5,18 @@ import unittest
 from typing import Any
 
 from utils.kubernetes.cluster import ClusterError
-from utils.kubernetes.status import current, is_running, troubles
+from utils.kubernetes.status import (
+    HEALTHY,
+    INCOMPLETE,
+    NOWHERE,
+    RESTARTED,
+    current,
+    explained,
+    is_renewed,
+    is_running,
+    pod_labels,
+    troubles,
+)
 
 
 def _deployed(generation: int, replicas: int) -> dict[str, Any]:
@@ -30,6 +41,138 @@ def _pod(service: str, revision: str, minute: int) -> dict[str, Any]:
             "creationTimestamp": f"2026-12-23T20:{minute:02}:00Z",
         }
     }
+
+
+def _cluster(seen: int, ready: int, phase: str) -> dict[str, Any]:
+    condition = {"type": "Ready", "status": "True", "observedGeneration": seen}
+    return {
+        "kind": "Cluster",
+        "metadata": {"name": "main", "generation": 2},
+        "spec": {"instances": 3},
+        "status": {"conditions": [condition], "readyInstances": ready, "phase": phase},
+    }
+
+
+def _instance(restarted: str) -> dict[str, Any]:
+    marks = {"cnpg.io/cluster": "main", "cnpg.io/podRole": "instance"}
+    return {"metadata": {"labels": marks, "annotations": {RESTARTED: restarted}}}
+
+
+def _login(applied: bool | None, seen: int, message: str = "") -> dict[str, Any]:
+    return {
+        "kind": "DatabaseRole",
+        "metadata": {"name": "app", "generation": 2},
+        "status": {"applied": applied, "observedGeneration": seen, "message": message},
+    }
+
+
+class TestAddOnKinds(unittest.TestCase):
+    def test_a_cluster_runs_once_every_instance_has_the_newest_settings(self) -> None:
+        self.assertTrue(is_running(_cluster(seen=2, ready=3, phase=HEALTHY)))
+        self.assertFalse(is_running(_cluster(seen=1, ready=3, phase=HEALTHY)))
+        self.assertFalse(is_running(_cluster(seen=2, ready=2, phase=HEALTHY)))
+        self.assertFalse(is_running(_cluster(seen=2, ready=3, phase="Upgrading")))
+
+    def test_a_cluster_the_operator_has_not_seen_does_not_run(self) -> None:
+        fresh = _cluster(seen=2, ready=3, phase=HEALTHY)
+        del fresh["status"]
+        self.assertFalse(is_running(fresh))
+
+    def test_a_login_counts_once_the_engine_took_the_newest_settings(self) -> None:
+        self.assertTrue(is_running(_login(applied=True, seen=2)))
+        self.assertFalse(is_running(_login(applied=True, seen=1)))
+        self.assertFalse(is_running(_login(applied=None, seen=2)))
+
+    def test_only_a_refusal_of_the_newest_settings_is_final(self) -> None:
+        items = [
+            _login(applied=False, seen=2, message="no such secret"),
+            _login(applied=False, seen=1, message="old"),
+            _cluster(seen=2, ready=1, phase="Creating a replica"),
+        ]
+        self.assertEqual(
+            [
+                ("DatabaseRole/app: no such secret", True),
+                ("DatabaseRole/app: old", False),
+                ("Cluster/main: Creating a replica", False),
+            ],
+            explained(items),
+        )
+
+    def test_the_pods_of_a_cluster_carry_the_label_of_its_operator(self) -> None:
+        self.assertEqual(
+            {"cnpg.io/cluster": "main"}, pod_labels(_cluster(2, 3, HEALTHY))
+        )
+
+    def test_a_restart_counts_once_every_instance_made_it(self) -> None:
+        item = _cluster(seen=2, ready=3, phase=HEALTHY)
+        self.assertTrue(is_renewed(item, [_instance("old")]))
+        item["metadata"]["annotations"] = {RESTARTED: "new"}
+        self.assertFalse(is_renewed(item, [_instance("new"), _instance("old")]))
+        self.assertTrue(is_renewed(item, [_instance("new"), _instance("new")]))
+
+    def test_only_the_instances_make_the_restart_of_a_cluster(self) -> None:
+        item = _cluster(seen=2, ready=3, phase=HEALTHY)
+        item["metadata"]["annotations"] = {RESTARTED: "new"}
+        joining = _instance("old")
+        joining["metadata"]["labels"] = {"cnpg.io/cluster": "main"}
+        bare = {"metadata": {"name": "stranger"}}
+        self.assertTrue(is_renewed(item, [_instance("new"), joining, bare]))
+
+    def _after_a_loss(self, phase: str, **status: Any) -> dict[str, Any]:
+        item = _cluster(seen=2, ready=2, phase=phase)
+        item["status"]["conditions"][0]["status"] = "False"
+        item["status"].update({"currentPrimary": "main-1", **status})
+        return item
+
+    def _placed(self, *servers: str) -> list[dict[str, Any]]:
+        pods = []
+        for number, server in enumerate(servers, start=1):
+            pod = _instance("new")
+            pod["metadata"]["name"] = f"main-{number}"
+            pods.append({**pod, "spec": {"nodeName": server}})
+        return pods
+
+    def test_the_instance_on_a_lost_server_holds_nobody_up(self) -> None:
+        pods = self._placed("s1", "s2", "s3")
+        for phase in (HEALTHY, INCOMPLETE):
+            with self.subTest(phase):
+                self.assertTrue(is_running(self._after_a_loss(phase), pods, ["s3"]))
+        self.assertFalse(is_running(self._after_a_loss(INCOMPLETE), pods, []))
+        self.assertFalse(is_running(self._after_a_loss(INCOMPLETE), pods, ["s4"]))
+
+    def test_an_instance_without_a_server_waits_for_a_new_one_only(self) -> None:
+        pods = self._placed("s1", "s2", "s3")
+        del pods[2]["spec"]["nodeName"]
+        self.assertTrue(is_running(self._after_a_loss(INCOMPLETE), pods, [NOWHERE]))
+        self.assertFalse(is_running(self._after_a_loss(INCOMPLETE), pods, []))
+        self.assertFalse(is_running(self._after_a_loss(INCOMPLETE), pods, ["s4"]))
+
+    def test_a_lost_writer_has_to_be_replaced_first(self) -> None:
+        pods = self._placed("s1", "s2", "s3")
+        for writer, runs in (("main-1", True), ("main-3", False)):
+            with self.subTest(writer):
+                item = self._after_a_loss(HEALTHY, currentPrimary=writer)
+                self.assertIs(runs, is_running(item, pods, ["s3"]))
+
+    def test_one_instance_alone_confirms_no_write(self) -> None:
+        item = self._after_a_loss(INCOMPLETE, readyInstances=1)
+        self.assertFalse(is_running(item, self._placed("s1", "s2", "s3"), ["s2", "s3"]))
+
+    def test_an_instance_on_a_lost_server_makes_its_restart_later(self) -> None:
+        item, pods = self._after_a_loss(INCOMPLETE), self._placed("s1", "s2", "s3")
+        item["metadata"]["annotations"] = {RESTARTED: "new"}
+        pods[2]["metadata"]["annotations"] = {RESTARTED: "old"}
+        self.assertTrue(is_renewed(item, pods, ["s3"]))
+        self.assertFalse(is_renewed(item, pods, ["s2"]))
+
+    def test_a_kind_is_ready_once_the_cluster_knows_it(self) -> None:
+        kind: dict[str, Any] = {
+            "kind": "CustomResourceDefinition",
+            "metadata": {"name": "clusters.postgresql.cnpg.io"},
+        }
+        self.assertFalse(is_running(kind))
+        kind["status"] = {"conditions": [{"type": "Established", "status": "True"}]}
+        self.assertTrue(is_running(kind))
 
 
 class TestIsRunning(unittest.TestCase):
@@ -97,6 +240,10 @@ class TestCurrent(unittest.TestCase):
         ):
             with self.subTest(pods=len(pods)):
                 self.assertEqual(counted, current(pods, mark))
+
+    def test_a_pod_without_labels_belongs_to_nobody(self) -> None:
+        own, bare = _pod("app", "a", 1), {"metadata": {"name": "stranger"}}
+        self.assertEqual([own], current([bare, own], {"service": "app"}.items()))
 
 
 class TestTroubles(unittest.TestCase):

@@ -69,6 +69,7 @@ xwiki:
   version: 18.10.1-postgres-tomcat
   custom: true
   name: xwiki
+  pod_python: /opt/libreoffice/program/python
   min_storage: 965MB
   backup:
     stop_required: false
@@ -76,6 +77,14 @@ xwiki:
   mem_reservation: 1g
   mem_limit: 3g
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
+      - /usr/local/tomcat/logs
+      - /usr/local/tomcat/work
+    filled:
+      - /usr/local/tomcat/webapps/ROOT/WEB-INF
   # nocheck: single-replica xwiki. Embedded Solr holds an exclusive Lucene index lock, so a shared NFS index dir yields LockObtainFailedException, and the distribution-flavor install is not concurrency-safe (xwikidoc_pkey duplicate key); multi-instance needs remote Solr plus JGroups.
   replicas: 1
   ports:

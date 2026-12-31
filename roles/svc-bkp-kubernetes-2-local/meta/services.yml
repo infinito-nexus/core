@@ -15,7 +15,6 @@ kubernetes-2-local:
   shared: true
   provides: kubernetes_backup
   lifecycle: alpha
-  kubectl: /usr/local/bin/kubectl
   fetched_elsewhere: false
   reserve_percent: 15
   answer_seconds: 30

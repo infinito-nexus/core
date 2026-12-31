@@ -1,22 +1,21 @@
 ---
 # Param: application_id - the role whose rendered files go into the cluster
 # Param: kubernetes_recreate - whether pods that did not change start anew as well
+- name: "🛑 kubernetes: refuse a cluster of a customer that this deploy did not check"
+  ansible.builtin.assert:
+    that: (groups.get('svc-k8s-api') or []) | length == 0 or hostvars[STACK_HOST]['run_once_svc_k8s_api'] is defined
+    fail_msg: >-
+      This deploy leaves out svc-k8s-api, so nothing checked the inventory and the cluster, and the
+      access may be an old one. {{ application_id }} was not changed. Name svc-k8s-api as well: --id svc-k8s-api {{ lookup('deployment').primary | join(' ') }}
+    quiet: true
+
 - name: "🔐 kubernetes: generate CA trust override (env + CA mount, no wrapper)"
   ansible.builtin.command: "{{ lookup('compose_ca_inject_cmd', application_id, wrapper=False) }}"
   when: lookup('ca_injected', application_id)
   delegate_to: "{{ STACK_HOST }}"
 
-- name: "📊 kubernetes: read the addresses of the servers this play leaves out"
-  ansible.builtin.setup:
-    gather_subset:
-      - "!all"
-      - network
-  when: hostvars[k3s_server]['ansible_facts']['all_ipv4_addresses'] is not defined
-  loop: "{{ groups['svc-k3s-member'] | default([]) }}"
-  loop_control:
-    loop_var: k3s_server
-  delegate_to: "{{ k3s_server }}"
-  delegate_facts: true
+- name: "📊 kubernetes: learn the addresses of every server"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/kubernetes/addresses.yml') }}"
 
 - name: "🛞 kubernetes: apply '{{ application_id }}' and wait until it runs"
   kubernetes_stack:
@@ -46,6 +45,7 @@
     closed_ranges: "{{ NETWORK_KUBERNETES_CLOSED_CIDRS }}"
     dns_rule: "{{ NETWORK_KUBERNETES_DNS_RULE }}"
     waiter_image: "{{ KUBERNETES_BUSYBOX_IMAGE }}"
+    runtimes: ["{{ SANDBOX_RUNTIME }}"]
     timeout: "{{ lookup('timeout', 1200) | int }}"
     grace: "{{ lookup('timeout', 180) | int }}"
     recreate: "{{ kubernetes_recreate }}"
@@ -62,7 +62,7 @@
   retries: 5
   delay: 10
   until: _kubernetes_held is succeeded
-  loop: "{{ groups['svc-k3s-member'] | default([]) }}"
+  loop: "{{ KUBERNETES_SERVERS | difference(kubernetes_lost_servers) }}"
   loop_control:
     loop_var: k3s_server
   delegate_to: "{{ k3s_server }}"

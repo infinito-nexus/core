@@ -35,6 +35,11 @@ libretranslate:
   mem_reservation: 64m
   mem_limit: 128m
   pids_limit: 128
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /var/cache/nginx
 libretranslate-engine:
   bond: 1
   mandatory: true
@@ -123,6 +128,8 @@ libretranslatemcp:
   ports:
     internal:
       http: 8080
+  rights:
+    user: "10000:10000"
 
 # nocheck: playwright-service-flag
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in

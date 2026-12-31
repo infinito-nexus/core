@@ -16,7 +16,7 @@ K8S_API_MINIMUM_VERSION: "1.35"
 K8S_API_ARCHITECTURES:
   x86_64: amd64
   aarch64: arm64
-K8S_API_KUBECTL: /usr/local/bin/kubectl
+K8S_API_KUBECTL: "{{ K8S_API.kubectl }}"
 K8S_API_KUBECTL_DIR: /usr/local/lib/infinito/kubernetes
 K8S_API_KUBECTL_SCRIPT: "{{ [K8S_API_KUBECTL_DIR, 'kubectl.sh'] | path_join }}"
 K8S_API_KUBECTL_URL: >-

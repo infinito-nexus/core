@@ -19,6 +19,11 @@ ldap:
 design:
   enabled: false
   shared: false
+ejabberd:
+  rights:
+    user: "9000:9000"
+    filled:
+      - "/opt/ejabberd-{{ lookup('config', 'web-svc-xmpp', 'services.xmpp.version') }}"
 # nocheck: bond-baseline, variants-coverage  the variants pin no true and false design pair the bar could mirror; no task of the role branches on the bar, the provider's own variants switch it on and off
 menu:
   bond: 1

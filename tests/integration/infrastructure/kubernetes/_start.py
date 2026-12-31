@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 from tests.utils.pod_image import PodImage
@@ -12,7 +13,8 @@ from ._render import templated
 if TYPE_CHECKING:
     import subprocess
     from collections.abc import Mapping, Sequence
-    from pathlib import Path
+
+WRITE_FILES = str(Path(__file__).with_name("fixtures") / "write_files.sh")
 
 
 class StartCase:

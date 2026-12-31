@@ -20,6 +20,7 @@ The role builds a minimal custom image on top of the official Confluence image, 
 - **Health Checks:** Curl-based container healthcheck for early failure detection.
 - **CSP & Canonical Domains:** Hooks into platform CSP/SSL/domain management to keep policies strict and URLs stable.
 - **Backup Friendly:** Data isolated under `{{ CONFLUENCE_HOME }}`.
+- **No root under Kubernetes:** The pod runs as `2002:2002`, the user of the image, and gets its own copy of the folders the entrypoint writes its settings to. The downgrade guard asks the running pod for its version, because the pinned image cannot look at the volume before the update. Where the pod does not run, the deploy says that nothing was compared and goes on, and Confluence itself refuses to start on a home of a newer build. Kubernetes is not enabled for this role yet.
 
 ## Further Resources
 

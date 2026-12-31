@@ -24,3 +24,11 @@
     - name: "🧹 Retire the build stack of a former internal flavor"
       include_tasks: 02_retire.yml
       when: IS_STACK_HOST | bool
+
+- name: "📄 Put a file into the folder of the CDN, because a pod gets no empty folder"
+  stack_host_copy:
+    content: ""
+    dest: "{{ CDN_KEEP_FILE }}"
+    mode: "0644"
+  notify: reload-openresty
+  when: IS_KUBERNETES_MODE

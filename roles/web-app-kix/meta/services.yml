@@ -127,6 +127,13 @@ kix:
   pids_limit: 512
 proxy:
   name: kix-proxy
+  rights:
+    user: "101:101"
+    writable:
+      - /run
+      - /var/cache/nginx
+  healthcheck:
+    test: ["CMD", "curl", "-sf", "http://127.0.0.1:1234/health"]
   upload:
     max_size: 100M
   timeouts:
@@ -139,6 +146,14 @@ proxy:
 backend:
   backup:
     stop_required: true
+  rights:
+    writable:
+      - /opt/kix/var/run
+      - /opt/kix/var/tmp
+      - /tmp
+  healthcheck:
+    flavor: curl
+    path: healthcheck
   # nocheck: single-replica
   replicas: 1
   name: kix-backend
@@ -157,6 +172,13 @@ backend:
 frontend:
   backup:
     stop_required: true
+  rights:
+    writable:
+      - /opt/kix/dist
+      - /tmp
+  healthcheck:
+    flavor: curl
+    path: healthcheck
   # nocheck: single-replica
   replicas: 1
   name: kix-frontend
@@ -168,7 +190,7 @@ frontend:
       http: 3000
   cpus: "0.5"
   mem_reservation: 512m
-  mem_limit: 1g
+  mem_limit: 1536m
   pids_limit: 512
 
 # nocheck: playwright-service-flag

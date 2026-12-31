@@ -41,6 +41,7 @@ postgres:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-postgres' in group_names }}"
+  mem_limit: 1g
 # nocheck: playwright-service-flag
 gitlab:
   modes:
@@ -54,6 +55,12 @@ gitlab:
   enabled: true # nocheck: dynamic-flag
   shared: true
   min_storage: 30GB
+  paths:
+    config:
+      compose: &gitlab_config_templates /var/opt/gitlab/config/templates
+      swarm: *gitlab_config_templates
+      kubernetes: /srv/gitlab/config
+    tmp: &gitlab_tmp /srv/gitlab/tmp
   cpus: "0.1"
   mem_reservation: 128m
   mem_limit: 256m
@@ -113,6 +120,14 @@ webservice:
   mem_reservation: 4g
   mem_limit: 6g
   pids_limit: 2048
+  rights:
+    user: "1000:1000"
+    writable:
+      - /home/git
+      - *gitlab_tmp
+      - /var/log/gitlab
+    filled:
+      - /tmp
 sidekiq:
   backup:
     stop_required: false
@@ -126,6 +141,13 @@ sidekiq:
   mem_reservation: 2g
   mem_limit: 3g
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
+    writable:
+      - *gitlab_tmp
+      - /var/log/gitlab
+    filled:
+      - /tmp
   ports:
     internal:
       http: 3808
@@ -144,6 +166,11 @@ workhorse:
   mem_reservation: 256m
   mem_limit: 512m
   pids_limit: 256
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
+      - /var/log/gitlab
 gitaly:
   backup:
     stop_required: true
@@ -163,6 +190,10 @@ gitaly:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
+  rights:
+    user: "1000:1000"
+    writable:
+      - /tmp
 shell:
   backup:
     stop_required: false
@@ -176,6 +207,10 @@ shell:
   mem_reservation: 128m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "1000:1000"
+    writable:
+      - /etc/ssh
 migrations:
   backup:
     stop_required: false
@@ -188,6 +223,13 @@ migrations:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 512
+  rights:
+    user: "1000:1000"
+    writable:
+      - *gitlab_tmp
+      - /var/log/gitlab
+    filled:
+      - /tmp
 # nocheck: playwright-service-flag
 seaweedfs:
   bond: 1
@@ -249,6 +291,8 @@ gitlabmcp:
   mem_reservation: 16m
   mem_limit: 24m
   pids_limit: 64
+  rights:
+    user: "10000:10000"
   ports:
     internal:
       http: 8080

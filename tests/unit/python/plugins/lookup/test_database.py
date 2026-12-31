@@ -1,4 +1,4 @@
-# covers: ansible.cfg meta/categories.yml plugins/lookup/database.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/database.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py
+# covers: ansible.cfg meta/categories.yml plugins/lookup/database.py roles/** utils/annotations/__init__.py utils/annotations/message.py utils/cache/__init__.py utils/cache/base.py utils/cache/errors.py utils/cache/files.py utils/cache/gitignore.py utils/cache/yaml.py utils/manager/__init__.py utils/manager/credential_key.py utils/manager/value_generator.py utils/paths.py utils/roles/__init__.py utils/roles/applications/__init__.py utils/roles/applications/config.py utils/roles/applications/services/__init__.py utils/roles/applications/services/database.py utils/roles/categories.py utils/roles/custom.py utils/roles/entity/__init__.py utils/roles/entity/name.py utils/roles/mapping.py utils/roles/pod.py utils/kubernetes/model.py utils/templating/__init__.py utils/templating/ansible.py utils/templating/expr.py
 import importlib.util
 import unittest
 import unittest.mock as mock
@@ -675,6 +675,7 @@ class DatabaseLookupTests(unittest.TestCase):
         vars_ = self._mode_vars(shared, DEPLOYMENT_MODE="kubernetes")
         engine = vars_["applications"]["svc-db-postgres"]["services"]["postgres"]
         engine["modes"] = {"kubernetes": {"write_service": write_service}}
+        engine["cluster"] = {"name": "main"}
         return vars_
 
     def test_kubernetes_changes_only_the_host(self):
@@ -692,12 +693,63 @@ class DatabaseLookupTests(unittest.TestCase):
         out = self._resolve(self._kubernetes_vars(shared=False))
         self.assertEqual(out["host"], "database")
 
+    def test_kubernetes_names_the_pod_of_a_dedicated_database(self):
+        vars_ = self._kubernetes_vars(shared=False)
+        whole = self._resolve(vars_)
+        for want in ("address", "client", "client_service", "container"):
+            with self.subTest(want=want):
+                self.assertIn("web-app-foo/database", self._resolve_want(vars_, want))
+                self.assertEqual(self._resolve_want(vars_, want), whole[want])
+        plain = self._resolve(self._mode_vars(False))
+        self.assertEqual(
+            whole["client"],
+            plain["client"].replace(plain["address"], "web-app-foo/database"),
+        )
+
+    def test_kubernetes_publishes_no_port_of_a_dedicated_database(self):
+        vars_ = self._kubernetes_vars(shared=False)
+        for want in ("reach_host", "service_name"):
+            with self.subTest(want=want), self.assertRaises(AnsibleError):
+                self._resolve_want(vars_, want)
+
+    def test_kubernetes_tells_the_central_database_from_one_of_the_role(self):
+        central, own = (
+            self._resolve(self._kubernetes_vars(shared=shared))
+            for shared in (True, False)
+        )
+        self.assertEqual("postgres-rw.svc-db-postgres.svc", central["host"])
+        self.assertEqual("database", own["host"])
+        for want in ("address", "client_service", "container"):
+            with self.subTest(want=want):
+                self.assertEqual("", central[want])
+                self.assertEqual("web-app-foo/database", own[want])
+        self.assertIn("svc-db-postgres", central["client"])
+        self.assertNotIn("svc-db-postgres", own["client"])
+
     def test_kubernetes_names_no_container(self):
         vars_ = self._kubernetes_vars()
         self.assertEqual(self._resolve(vars_)["address"], "")
-        for want in self.db_lookup_mod.CONTAINER_WANTS:
+        for want in {*self.db_lookup_mod.CONTAINER_WANTS} - {"client"}:
             with self.subTest(want=want), self.assertRaises(AnsibleError):
                 self._resolve_want(vars_, want)
+
+    def test_kubernetes_needs_the_name_of_the_cluster_for_its_client(self):
+        vars_ = self._kubernetes_vars()
+        del vars_["applications"]["svc-db-postgres"]["services"]["postgres"]["cluster"]
+        for want in ("client", "all"):
+            with (
+                self.subTest(want=want),
+                self.assertRaisesRegex(AnsibleError, "cluster.name"),
+            ):
+                self._resolve_want(vars_, want)
+
+    def test_kubernetes_reaches_the_writer_as_administrator(self):
+        vars_ = self._kubernetes_vars()
+        text = self._resolve_want(vars_, "client")
+        call = text.split()
+        self.assertEqual(call[:2], ["container", "exec"])
+        self.assertEqual(call[-2:], ["main-rw.svc-db-postgres.svc", "psql"])
+        self.assertEqual(text, self._resolve(vars_)["client"])
 
     def test_kubernetes_needs_the_write_service(self):
         with self.assertRaisesRegex(AnsibleError, "write_service"):

@@ -50,6 +50,12 @@ espocrm:
   mem_reservation: 1.2g
   mem_limit: 2g
   pids_limit: 768
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /run/lock/apache2
+      - /tmp
   email:
     from_name: Customer Relationship Management ({{ DOMAIN_PRIMARY }})
   authentication_method: >-
@@ -77,6 +83,7 @@ espocrm:
     internal:
       http: 80
       websocket: 8080
+      zeromq: 7777
     local:
       websocket: 4002
       http: 8040
@@ -98,6 +105,8 @@ daemon:
   mem_reservation: 0.25g
   mem_limit: 0.5g
   pids_limit: 384
+  rights:
+    user: "33:33"
 websocket:
   # nocheck: single-replica
   replicas: 1
@@ -105,6 +114,8 @@ websocket:
   mem_reservation: 0.25g
   mem_limit: 0.5g
   pids_limit: 384
+  rights:
+    user: "33:33"
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

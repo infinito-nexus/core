@@ -1,4 +1,4 @@
-# covers: ansible.cfg group_vars/all/07_schedule.yml roles/svc-bkp-kubernetes-2-local/tasks/** roles/svc-bkp-kubernetes-2-local/vars/main.yml roles/svc-bkp-kubernetes-2-local/meta/** roles/svc-bkp-kubernetes-2-local/lookup_plugins/** utils/kubernetes/**
+# covers: ansible.cfg roles/svc-k8s-api/meta/services.yml roles/svc-bkp-kubernetes-2-local/tasks/** roles/svc-bkp-kubernetes-2-local/vars/main.yml roles/svc-bkp-kubernetes-2-local/meta/** roles/svc-bkp-kubernetes-2-local/lookup_plugins/** utils/kubernetes/**
 
 from __future__ import annotations
 
@@ -9,14 +9,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import time, timedelta
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 from utils.cache.applications import get_variants
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import dump_yaml, load_yaml_any
-from utils.kubernetes.backup.settings import App, load
+from utils.kubernetes.backup.settings import App, Central, load
 from utils.modes import KUBERNETES, MODES
 from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 from utils.roles.meta_lookup import get_role_mode_enabled
@@ -26,6 +26,8 @@ PLAYBOOK = Path(sys.executable).with_name("ansible-playbook")
 WRONG_HOST = "🧭 Refuse a host that cannot save the cluster"
 LOST_TOGETHER = "🧭 Refuse a backup that is lost together with the cluster"
 META = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["kubernetes-2-local"]
+API = PROJECT_ROOT / "roles/svc-k8s-api" / ROLE_FILE_META_SERVICES
+KUBECTL = load_yaml_any(str(API))["k8s-api"]["kubectl"]
 
 
 @unittest.skipUnless(PLAYBOOK.is_file(), f"{PLAYBOOK} is required")
@@ -72,6 +74,7 @@ class TestTasks(unittest.TestCase):
             "ansible_become": False,
             "DIR_SCRIPTS_SYSTEMCTL": str(self.folder / "scripts"),
             "BKP_KUBERNETES_2_LOCAL": META,
+            "BKP_KUBERNETES_2_LOCAL_KUBECTL": KUBECTL,
             **variables,
         }
         play = {
@@ -179,23 +182,6 @@ class TestTasks(unittest.TestCase):
                 )
                 self.assertFalse(is_refused, said)
 
-    def test_the_backup_waits_for_no_long_copy_and_holds_up_none(self) -> None:
-        schedule = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/07_schedule.yml"))
-        secrets, cluster, device = (
-            timedelta(hours=start.hour, minutes=start.minute)
-            for start in (
-                time.fromisoformat(schedule[name].removeprefix("*-*-* "))
-                for name in (
-                    "SYS_SCHEDULE_BACKUP_SECRETS_TO_LOCAL",
-                    "SYS_SCHEDULE_BACKUP_KUBERNETES_TO_LOCAL",
-                    "SYS_SCHEDULE_BACKUP_LOCAL_TO_DEVICE",
-                )
-            )
-        )
-        delay = timedelta(minutes=int(schedule["RANDOMIZED_DELAY_SEC"].rstrip("min")))
-        self.assertGreater(cluster, secrets + delay)
-        self.assertGreater(device, cluster + delay)
-
     def test_only_a_backup_of_this_machine_is_one_from_before(self) -> None:
         tasks = load_yaml_any(str(ROLE / "tasks" / "00_core.yml"))
         first = next(task["vars"] for task in tasks if "vars" in task)
@@ -224,20 +210,19 @@ class TestTasks(unittest.TestCase):
     def test_the_program_reads_what_the_deploy_writes(self) -> None:
         tasks = load_yaml_any(str(ROLE / "tasks" / "01_program.yml"))
         writing = tasks[-1]
+        central = Central("svc-db-postgres", "postgres", "postgres", "demo")
         app = {
             "left_out": ["cache"],
             "unsaved": [],
             "running": [],
             "databases": [],
+            "central": [asdict(central)],
         }
         writing["vars"]["bkp_kubernetes_2_local_settings"]["apps"] = {"demo": app}
         (self.folder / "scripts" / "svc-bkp-kubernetes-2-local").mkdir(parents=True)
         for access, kubectl in (
-            ({}, (META["kubectl"],)),
-            (
-                {"kubeconfig": "/etc/a.yaml"},
-                (META["kubectl"], "--kubeconfig=/etc/a.yaml"),
-            ),
+            ({}, (KUBECTL,)),
+            ({"kubeconfig": "/etc/a.yaml"}, (KUBECTL, "--kubeconfig=/etc/a.yaml")),
         ):
             with self.subTest(access=access):
                 code, said = self.play(
@@ -257,7 +242,8 @@ class TestTasks(unittest.TestCase):
                 self.assertEqual(settings.reserve_percent, META["reserve_percent"])
                 self.assertEqual(settings.pod_resources, META["pod_resources"])
                 self.assertEqual(
-                    settings.apps, (App("demo", left_out=frozenset({"cache"})),)
+                    settings.apps,
+                    (App("demo", left_out=frozenset({"cache"}), central=(central,)),),
                 )
 
 

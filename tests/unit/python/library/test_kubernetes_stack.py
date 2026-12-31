@@ -1,4 +1,4 @@
-# covers: library/kubernetes_stack.py utils/kubernetes/cluster.py utils/kubernetes/status.py
+# covers: library/kubernetes_stack.py utils/kubernetes/cluster.py utils/kubernetes/stack.py utils/kubernetes/status.py
 from __future__ import annotations
 
 import json
@@ -6,11 +6,11 @@ import unittest
 import unittest.mock as mock
 from typing import Any
 
-from tests.utils.kubernetes_modules import load_module
+from utils.kubernetes import stack as module
 from utils.kubernetes.cluster import RESTORE_MARK, ClusterError
 
 LABELS = {"infinito.nexus/role": "web-app-x"}
-_MOD = load_module("kubernetes_stack")
+UNCOUNTED = ("PersistentVolumeClaim", "Secret", "Service")
 
 
 def _object(kind: str, name: str, **fields: Any) -> dict[str, Any]:
@@ -55,7 +55,7 @@ class TestNamespace(unittest.TestCase):
     def _kept(self, carried: dict[str, str] | None) -> int:
         item = _object("Namespace", "web-app-x")
         item["metadata"]["labels"] = ASKED
-        return len(_MOD.without_namespace([item], carried))
+        return len(module.without_namespace([item], carried))
 
     def test_a_namespace_that_is_as_it_should_be_is_left_alone(self) -> None:
         self.assertEqual(0, self._kept({**ASKED, "owner": "customer"}))
@@ -76,7 +76,7 @@ class TestDefaultClass(unittest.TestCase):
             return json.dumps({"items": [plain, chosen] if classes else held})
 
         claim = _claim("2G", "")
-        _MOD.Stack(run, "web-app-x", LABELS, _MOD.KINDS).without_settled([claim])
+        module.Stack(run, "web-app-x", LABELS, module.KINDS).without_settled([claim])
         return claim["spec"]["storageClassName"]
 
     def test_an_empty_class_becomes_the_default_one(self) -> None:
@@ -128,7 +128,39 @@ class Cluster:
         same = before is not None and before["asked"] == item
         generation = before["generation"] + (not same) if before else 1
         failed = before["failed"] if before else key[1] in self.failed
-        self.held[key] = {"asked": item, "generation": generation, "failed": failed}
+        self.held[key] = {
+            "asked": item,
+            "generation": generation,
+            "failed": failed,
+            "version": before["version"] + (not same) if before else 1,
+        }
+        if item["kind"] in module.WORKLOADS:
+            for (kind, _name), entry in self.held.items():
+                entry["version"] += kind == module.CLAIM
+
+    def _column(self, key: tuple[str, str], path: str) -> str:
+        """
+        Args:
+            key: the kind and the name of an object.
+            path: one of the module's columns.
+
+        Returns:
+            What kubectl prints for it. A pod that starts binds the claims, so
+            their version moves then.
+        """
+        entry = self.held[key]
+        counted = {} if key[0] in UNCOUNTED else {"generation": entry["generation"]}
+        found: Any = {
+            **entry["asked"],
+            "metadata": {
+                "name": key[1],
+                "resourceVersion": entry["version"],
+                **counted,
+            },
+        }
+        for part in path.strip(".").split("."):
+            found = found.get(part) if isinstance(found, dict) else None
+        return "<none>" if found is None else str(found)
 
     def apply(self, _arguments: list[str], data: str) -> str:
         items = json.loads(data)["items"]
@@ -204,10 +236,11 @@ class Cluster:
             ]
             return json.dumps({"items": found})
         if "," in arguments[0]:
+            columns = arguments[-1].partition("=")[2].split(",")
             return "\n".join(
-                f"{kind} {name} {entry['generation']} 7"
-                for (kind, name), entry in self.held.items()
-                if kind.lower() in arguments[0].split(",")
+                " ".join(self._column(key, path.partition(":")[2]) for path in columns)
+                for key in self.held
+                if key[0].lower() in arguments[0].split(",")
             )
         names = [item for item in arguments if "/" in item]
         items = [self._reported(self._key(name)) for name in names]
@@ -237,7 +270,7 @@ class Electing(Cluster):
 
 BASE = [_object("Namespace", "web-app-x"), _object("Secret", "app-env")]
 WAVES = [[_job("migrate-1")], [_deployment("app"), _deployment("worker")]]
-POLICY = [_object(kind, "exception") for kind in _MOD.CLUSTER_KINDS]
+POLICY = [_object(kind, "exception") for kind in module.CLUSTER_KINDS]
 
 
 class TestDeploy(unittest.TestCase):
@@ -248,16 +281,16 @@ class TestDeploy(unittest.TestCase):
         waves: list | None = None,
         *,
         recreate: bool = False,
-        kinds: tuple = (*_MOD.KINDS, *_MOD.CLUSTER_KINDS),
+        kinds: tuple = (*module.KINDS, *module.CLUSTER_KINDS),
     ) -> tuple[list[str], list[str], list[str]]:
         manifests = {
             "base": BASE if base is None else base,
             "waves": WAVES if waves is None else waves,
         }
         clock = mock.Mock(monotonic=mock.Mock(side_effect=range(0, 9000, 10)))
-        with mock.patch.object(_MOD, "time", clock):
-            stack = _MOD.Stack(cluster, "web-app-x", LABELS, kinds)
-            return _MOD.deploy(stack, manifests, 600, 60, recreate)
+        with mock.patch.object(module, "time", clock):
+            stack = module.Stack(cluster, "web-app-x", LABELS, kinds)
+            return module.deploy(stack, manifests, 600, 60, recreate)
 
     def test_the_waves_start_one_after_the_other(self) -> None:
         cluster = Cluster()
@@ -277,6 +310,14 @@ class TestDeploy(unittest.TestCase):
         self.deploy(cluster)
         self.assertEqual(([], [], []), self.deploy(cluster))
 
+    def test_a_volume_whose_status_alone_moved_is_no_change(self) -> None:
+        cluster = Cluster(owned=True, growing=("fast",))
+        self.deploy(cluster, [*BASE, _claim("2G")])
+        for size, reported in (("2G", []), ("3G", ["PersistentVolumeClaim/data"])):
+            with self.subTest(size=size):
+                changed, _deleted, _unmet = self.deploy(cluster, [*BASE, _claim(size)])
+                self.assertEqual(reported, changed)
+
     def test_what_is_gone_is_deleted_except_a_volume(self) -> None:
         cluster = Cluster(owned=True)
         self.deploy(cluster, [*BASE, _claim("2G")])
@@ -294,14 +335,14 @@ class TestDeploy(unittest.TestCase):
     def test_an_account_of_one_namespace_never_asks_for_a_cluster_policy(self) -> None:
         cluster = Cluster(owned=True)
         asked = mock.Mock(side_effect=cluster)
-        self.deploy(asked, kinds=_MOD.KINDS)
+        self.deploy(asked, kinds=module.KINDS)
         words = " ".join(word for call in asked.call_args_list for word in call[0][0])
         self.assertNotIn("validatingadmissionpolicy", words)
 
     def test_such_an_account_deploys_no_exception_and_changes_nothing(self) -> None:
         cluster = Cluster(owned=True)
         with self.assertRaisesRegex(ClusterError, "as root by an exception"):
-            self.deploy(cluster, [*BASE, *POLICY], kinds=_MOD.KINDS)
+            self.deploy(cluster, [*BASE, *POLICY], kinds=module.KINDS)
         self.assertEqual({}, cluster.held)
 
     def test_a_renamed_service_ends_before_its_successor_starts(self) -> None:
@@ -341,7 +382,7 @@ class TestDeploy(unittest.TestCase):
                 self.deploy(cluster, [*BASE, _claim("2G")])
                 _changed, _deleted, unmet = self.deploy(cluster, [*BASE, _claim(asked)])
                 held = cluster.held[("PersistentVolumeClaim", "data")]["asked"]
-                self.assertEqual(size, _MOD.stored(held["spec"])[0])
+                self.assertEqual(size, module.stored(held["spec"])[0])
                 self.assertEqual(lines, len(unmet))
 
     def test_a_volume_that_exists_keeps_its_class(self) -> None:
@@ -366,6 +407,24 @@ class TestDeploy(unittest.TestCase):
         with self.assertRaisesRegex(ClusterError, "did not finish and holds app"):
             self.deploy(cluster)
         self.assertEqual([], cluster.steps)
+
+    def test_a_restore_that_starts_meanwhile_stops_the_next_wave(self) -> None:
+        cluster = Cluster(owned=True)
+        self.deploy(cluster)
+        cluster.steps.clear()
+        apply = cluster.apply
+
+        def restored(arguments: list[str], data: str) -> str:
+            apply(arguments, data)
+            cluster.restoring = ("app",)
+            return ""
+
+        with (
+            mock.patch.object(cluster, "apply", restored),
+            self.assertRaisesRegex(ClusterError, "did not finish and holds app"),
+        ):
+            self.deploy(cluster)
+        self.assertNotIn(["app", "worker"], cluster.steps)
 
     def test_a_failed_job_stops_the_next_wave(self) -> None:
         cluster = Cluster(failed=("migrate-1",))

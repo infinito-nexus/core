@@ -34,7 +34,7 @@ A `container` hook pipes its script into a command inside the application's cont
 | `kind` | `container` or `host` |
 | `roles` | role names whose members the hook receives; `@users` stands for every account of the users OU, for hooks that refresh profiles, and `@users:<attribute>` for every account of it that holds the attribute |
 | `attributes` | further directory attributes every member carries under `attributes`, the octets of the first value base64-encoded so binary values such as `jpegPhoto` survive; empty for none; a `host` hook without this key reads `$RBAC_SYNC_LDAP` instead of `$RBAC_SYNC_MEMBERS_FILE` |
-| `container` | `{"name": ...}` in compose, `{"swarm_service": ...}` in swarm |
+| `container` | `{"name": ...}` in compose, `{"swarm_service": ...}` in swarm, `{"pods": "<role>/<service>"}` on Kubernetes |
 | `user` | user a `container` hook's command runs as, empty for the image's user |
 | `argv` | command a `container` hook runs inside the container, empty for a `host` hook |
 | `script` | file in the hook directory: piped to a `container` hook's command, run by a `host` hook; empty for none |

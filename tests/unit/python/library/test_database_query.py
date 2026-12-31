@@ -164,6 +164,53 @@ class HaFormTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-P") + 1], "3306")
 
 
+_POD_CONFIG: dict = dict(
+    _BASE_CONFIG,
+    container="",
+    address="",
+    client="container exec -i main-rw.svc-db-x.svc psql",
+)
+
+
+class KubernetesFormTests(unittest.TestCase):
+    def test_the_query_runs_in_the_pod_of_the_writer_as_the_app(self):
+        client = _DB_MOD._pod_client(_POD_CONFIG)
+        cmd, env = _DB_MOD._build_cmd(_POD_CONFIG, expect_rows=True, pod_client=client)
+        self.assertEqual(cmd[: len(client)], client)
+        self.assertEqual(client[-1], "psql")
+        self.assertEqual(cmd[cmd.index("-U") + 1], "peertube")
+        self.assertEqual(cmd[cmd.index("-d") + 1], "peertube")
+        self.assertIn("ON_ERROR_STOP=1", cmd)
+        self.assertNotIn("-h", cmd)
+        self.assertEqual(env, {})
+
+    def test_a_database_of_the_role_is_entered_with_the_password_by_name(self):
+        pod = "web-app-x/database"
+        for engine, variable, client in (
+            ("postgres", "PGPASSWORD", "psql"),
+            ("mariadb", "MYSQL_PWD", "mariadb"),
+        ):
+            with self.subTest(engine):
+                config = dict(_POD_CONFIG, type=engine, container=pod, address=pod)
+                cmd, env = _DB_MOD._build_cmd(
+                    dict(config, container=_DB_MOD._resolve_exec_target(config)),
+                    expect_rows=False,
+                    pod_client=_DB_MOD._pod_client(config),
+                )
+                self.assertEqual(
+                    ["container", "exec", "-i", "-e", variable, pod, client], cmd[:7]
+                )
+                self.assertEqual({variable: "s3cret"}, env)
+                self.assertNotIn("s3cret", " ".join(cmd))
+
+    def test_a_form_with_a_container_or_an_address_does_not_use_it(self):
+        for field in ("container", "address"):
+            with self.subTest(field):
+                config = dict(_POD_CONFIG, **{field: "postgres"})
+                self.assertIsNone(_DB_MOD._pod_client(config))
+        self.assertIsNone(_DB_MOD._pod_client(dict(_HA_CONFIG, client="db-client")))
+
+
 class BuildCmdPostgresTests(unittest.TestCase):
     def test_postgres_includes_user_db_and_error_stop(self):
         cmd, env = _DB_MOD._build_cmd(_BASE_CONFIG, expect_rows=False)

@@ -8,6 +8,12 @@ OPENPROJECT_WEB_SERVICE: "web"
 OPENPROJECT_WEB_CONTAINER: "{{ lookup('config', application_id, 'services.' ~ OPENPROJECT_WEB_SERVICE ~ '.name') }}"
 OPENPROJECT_WEB_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, OPENPROJECT_WEB_SERVICE) }}"
 
+OPENPROJECT_WEB_IMAGE_FORMAT: "{{ [] if IS_KUBERNETES_MODE else ['--format', '{{.Image}}'] }}"
+OPENPROJECT_WEB_IMAGE_ID: >-
+  {{ ((openproject_web_image.stdout | from_json).spec.template.spec.containers
+      | selectattr('name', 'equalto', OPENPROJECT_WEB_SERVICE) | first).image
+     if IS_KUBERNETES_MODE else openproject_web_image.stdout | trim }}
+
 OPENPROJECT_ADDONS_ENABLED: "{{ lookup('config', application_id, 'addons') | dict2items | selectattr('value.enabled', 'true') | list }}"
 OPENPROJECT_GITLAB_BOT: "{{ lookup('users', 'gitlab-web-app-openproject') }}"
 OPENPROJECT_GITLAB_WEBHOOK_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.gitlab_webhook_secret') }}"

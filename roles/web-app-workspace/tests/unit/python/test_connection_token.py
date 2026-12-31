@@ -154,6 +154,7 @@ def render(path: Any, gated: bool, **extra: Any) -> str:
             WORKSPACE_BASE_VERSION="1.99.3",
             WORKSPACE_CONTAINER="workspace",
             SANDBOX_RUNTIME="kata",
+            IS_KUBERNETES_MODE=False,
             DOCKER_BIND_HOST="127.0.0.1",
             **resolved_vars(gated),
             **extra,

@@ -19,6 +19,7 @@ LOKI_GATEWAY_LOCAL_PORT: "{{ lookup('config', application_id, 'services.gateway.
 LOKI_SERVICE_URL: "http://{{ LOKI_SERVICE_HOST }}:{{ LOKI_INTERNAL_PORT }}"
 LOKI_NETNS_URL: "http://127.0.0.1:{{ LOKI_INTERNAL_PORT }}"
 LOKI_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, 'loki') }}"
+LOKI_GATEWAY_ADDRESS: "{{ lookup('container_address', application_id, 'gateway') }}"
 
 LOKI_TENANT: "{{ lookup('config', application_id, 'services.loki.tenant') }}"
 LOKI_PUSH_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.push_token') }}"

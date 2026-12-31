@@ -206,9 +206,29 @@ def templated(role: str, template: str, mode: str) -> str:
         mode: the deployment mode.
 
     Returns:
+        The text of the template in the first variant of the role, on one server.
+    """
+    return templated_on(role, template, mode, HOSTS[:1])
+
+
+def templated_on(role: str, template: str, mode: str, hosts: tuple[str, ...]) -> str:
+    """
+    Args:
+        role: the role id.
+        template: the path of the template inside the role.
+        mode: the deployment mode.
+        hosts: the servers in the group of the role.
+
+    Returns:
         The text of the template in the first variant of the role.
     """
-    return _text(_templar(role, 0, mode), ROLES / role / template)
+    templar = _templar(role, 0, mode)
+    known = templar.available_variables
+    templar.available_variables = {
+        **known,
+        "groups": {**known["groups"], role: list(hosts)},
+    }
+    return _text(templar, ROLES / role / template)
 
 
 def render(job: tuple[str, int]) -> tuple[str, int, dict[str, Any]]:

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
+import tomllib
 import unittest
+import unittest.mock as mock
 from typing import Any
 
 from ansible.parsing.dataloader import DataLoader
@@ -9,11 +12,17 @@ from ansible.template import Templar, trust_as_template
 
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_VARS_MAIN
+from utils.kubernetes.probe import pods as probe_pods
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
 ROLE = PROJECT_ROOT / "roles" / "svc-k3s-member"
+_SPEC = importlib.util.spec_from_file_location(
+    "svc_k3s_member_sandbox", ROLE / "filter_plugins/k3s_sandbox.py"
+)
+_FILTERS = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_FILTERS)
 SERVERS = ["s1", "s2", "s3"]
 ISSUED = ("server", "agent-issued", "agent-chosen")
 NODE_LOSS_SECONDS = 45
@@ -231,6 +240,179 @@ class TestConfiguration(unittest.TestCase):
                         trusted("{{ K3S_RESOLVERS }}")
                     ),
                 )
+
+
+class TestNameService(unittest.TestCase):
+    def test_a_copy_needs_a_server_of_its_own(self) -> None:
+        lost = ["True", "Unknown", "False"]
+        for wanted, answers, copies in (
+            (2, ["True"], 1),
+            (2, ["True"] * 3, 2),
+            (2, lost, 1),
+            (2, [], 1),
+            (0, ["True"] * 3, 1),
+        ):
+            with self.subTest(wanted=wanted, answers=answers):
+                found = templar(
+                    "s1",
+                    K3S={"name_service_copies": wanted},
+                    k3s_answering={"stdout_lines": answers},
+                ).template(trusted("{{ K3S_NAME_SERVICE_COPIES }}"))
+                self.assertEqual(copies, found)
+
+
+class TestSandbox(unittest.TestCase):
+    def setUp(self) -> None:
+        self.member = load_yaml_any(str(ROLE / ROLE_FILE_META_SERVICES))["member"]
+        self.given = {"K3S": self.member, "SANDBOX_RUNTIME": "sandbox"}
+
+    def task(self, file: str, part: str) -> dict[str, Any]:
+        """
+        Args:
+            file: a task file of the role.
+            part: a part of the name of the task.
+        """
+        tasks = load_yaml_any(str(ROLE / "tasks" / file))
+        tasks += [inner for task in tasks for inner in task.get("block", [])]
+        return next(task for task in tasks if part in task.get("name", ""))
+
+    def test_only_a_cluster_with_an_app_that_needs_it_gets_the_sandbox(self) -> None:
+        for file, part in (
+            ("00_core.yml", "off the kernel of its server"),
+            ("02_gate.yml", "Prove the sandbox"),
+        ):
+            condition = trusted(self.task(file, part)["when"])
+            for names, wanted in (([], False), (["web-app-agent"], True)):
+                with self.subTest(file=file, names=names):
+                    known = templar("s1", K3S_SANDBOXED_ROLES=names)
+                    self.assertIs(wanted, known.evaluate_conditional(condition))
+
+    def test_an_app_that_only_one_server_names_counts_for_all_of_them(self) -> None:
+        given = {
+            node: {"group_names": ["svc-k3s-member", *more]}
+            for node, more in {
+                "s1": [],
+                "s2": [],
+                "s3": [],
+                "a1": ["web-app-x"],
+            }.items()
+        }
+        named = templar("s1", hostvars=given).template(trusted("{{ K3S_ROLES }}"))
+        self.assertEqual({"svc-k3s-member", "web-app-x"}, set(named))
+
+    def test_an_app_that_is_off_in_the_cluster_brings_no_sandbox(self) -> None:
+        needed = _FILTERS.FilterModule().filters()["k3s_sandboxed_roles"]
+        applications = {name: {"services": {"kata": {}}} for name in ("on", "off")}
+        with mock.patch.object(_FILTERS, "kubernetes_roles", return_value=["on"]):
+            self.assertEqual(["on"], needed(["on", "off"], applications))
+
+    def test_the_class_leads_to_a_program_every_server_gets(self) -> None:
+        config = tomllib.loads(rendered("containerd.toml.j2", "s1", **self.given))
+        (known,) = config["plugins"].values()
+        offered = DataLoader().load(
+            rendered("runtime_class.yml.j2", "s1", **self.given)
+        )
+        self.assertEqual("sandbox", offered["metadata"]["name"])
+        runtime = known["containerd"]["runtimes"][offered["handler"]]
+        *_, name, version = runtime["runtime_type"].split(".")
+        programs = self.member["sandbox"]["programs"]
+        self.assertIn(f"containerd-shim-{name}-{version}", programs)
+        self.assertIn(name, programs)
+        role = templar("s1", **self.given)
+        self.assertEqual(
+            role.template(trusted("{{ K3S_SANDBOX_CONFIG }}")),
+            runtime["options"]["ConfigPath"],
+        )
+
+    def test_the_sandbox_reads_every_option_of_the_role(self) -> None:
+        read = tomllib.loads(rendered("sandbox.toml.j2", "s1", **self.given))
+        self.assertEqual(self.member["sandbox"]["options"], read["runsc_config"])
+
+    def test_a_changed_runtime_restarts_the_server(self) -> None:
+        task = self.task("01_start.yml", "Compare what k3s last started with")
+        content = trusted(task["ansible.builtin.copy"]["content"])
+        kept = {
+            name: {"checksum": name}
+            for name in ("k3s_config", "k3s_registries", "k3s_service")
+        }
+        without, before, after = (
+            templar("s1", **kept, k3s_sandbox={"stat": found}).template(content)
+            for found in (
+                {"exists": False},
+                {"exists": True, "checksum": "before"},
+                {"exists": True, "checksum": "after"},
+            )
+        )
+        self.assertEqual(3, len({without, before, after}))
+        self.assertEqual([*kept], without.split()[-len(kept) :])
+
+    def test_a_server_that_cannot_start_a_sandbox_stops_the_run(self) -> None:
+        task = self.task("utils/sandbox/gate.yml", "beside its sandbox")
+        for lines, named in (
+            (["s1 runc sandbox ", "s2 sandbox runc "], []),
+            (["s1 runc sandbox ", "s2 runc "], ["s2"]),
+            (["s1 sandbox-old ", "s2 "], ["s1", "s2"]),
+        ):
+            with self.subTest(lines=lines):
+                known = templar(
+                    "s1",
+                    **self.given,
+                    **trusted(task["vars"]),
+                    k3s_runtimes={"stdout_lines": lines},
+                )
+                asserted = task["ansible.builtin.assert"]
+                verdict = known.evaluate_conditional(trusted(asserted["that"]))
+                self.assertIs(not named, verdict)
+                said = known.template(trusted(asserted["fail_msg"]))
+                self.assertTrue(said.strip().endswith(f": {', '.join(named)}".strip()))
+
+    def test_a_pod_that_finds_the_kernel_of_its_server_stops_the_run(self) -> None:
+        task = self.task("utils/sandbox/kernel.yml", "on the kernel of its server")
+        asserted = task["ansible.builtin.assert"]
+        for ended, kernel, held in (
+            (0, "4.4.0", True),
+            (0, "6.8.0-server", False),
+            (0, "", False),
+            (1, "4.4.0", False),
+        ):
+            with self.subTest(ended=ended, kernel=kernel):
+                known = templar(
+                    "s1",
+                    **self.given,
+                    k3s_proven="s2",
+                    k3s_proof_wait={"rc": ended, "stderr": "timed out"},
+                    k3s_proof_kernel={"stdout": kernel},
+                    k3s_proof_events={"stdout": ""},
+                    k3s_server_kernel={"stdout": "6.8.0-server"},
+                )
+                verdict = all(
+                    known.evaluate_conditional(condition)
+                    for condition in trusted(asserted["that"])
+                )
+                self.assertIs(held, verdict)
+                self.assertIn("s2", known.template(trusted(asserted["fail_msg"])))
+
+    def test_the_pod_of_the_proof_starts_in_the_sandbox_of_the_named_server(
+        self,
+    ) -> None:
+        resources = self.member["sandbox"]["proof"]["resources"]
+        pod = _FILTERS.k3s_proof_pod("shell:1", "proof", "s2", "sandbox", resources)
+        self.assertEqual("sandbox", pod["spec"]["runtimeClassName"])
+        self.assertEqual("s2", pod["spec"]["nodeName"])
+        self.assertIs(pod["spec"]["automountServiceAccountToken"], False)
+        (container,) = pod["spec"]["containers"]
+        self.assertEqual(
+            probe_pods.container("shell:1")["securityContext"],
+            container["securityContext"],
+        )
+
+    def test_the_pod_of_the_proof_goes_away_whatever_happened(self) -> None:
+        proof = self.task("utils/sandbox/kernel.yml", "take it away again")
+        (cleanup,) = proof["always"]
+        known = templar("s1", **self.given, k3s_proven="s2")
+        called = known.template(trusted(cleanup["ansible.builtin.command"]["argv"]))
+        pod = known.template(trusted("{{ K3S_PROOF }}"))
+        self.assertLess(called.index("delete"), called.index(pod))
 
 
 class TestFirewall(unittest.TestCase):

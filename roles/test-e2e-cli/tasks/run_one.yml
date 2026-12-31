@@ -34,7 +34,7 @@
 
 - name: 🧭 Default the CLI host to the loop host for {{ application_id }}
   ansible.builtin.set_fact:
-    CLI_HOST_NODE: "{{ inventory_hostname }}"
+    CLI_HOST_NODE: "{{ STACK_HOST if IS_KUBERNETES_MODE else inventory_hostname }}"
     CLI_LOCAL_CID: ""
 
 - name: "🔍 Resolve the node that holds {{ application_id }}'s test container"
@@ -48,7 +48,7 @@
   when: _cli_service_key | length > 0
 
 - name: "🔍 Resolve the primary of {{ application_id }} in its HA form"
-  when: lookup('db_instances', application_id).form == 'ha'
+  when: not IS_KUBERNETES_MODE and lookup('db_instances', application_id).form == 'ha'
   block:
     - name: "🔍 Probe the instances of {{ application_id }}"
       ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/swarm/resolve/primary.yml') }}"

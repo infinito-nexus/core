@@ -6,11 +6,11 @@ from typing import Any
 
 from utils import PROJECT_ROOT
 from utils.cache.files import read_text
+from utils.kubernetes.probe.pods import NOBODY
 from utils.kubernetes.programs import body
 
 PROGRAMS = PROJECT_ROOT / "roles/sys-svc-compose/files/shell/kubernetes"
 LOOKS = 30
-_NOBODY = 65534
 
 
 def step_program(name: str) -> str:
@@ -37,10 +37,11 @@ def step_command(name: str, *arguments: str) -> list[str]:
     return ["sh", "-c", step_program(name).replace("$(", "$$("), "sh", *arguments]
 
 
-def await_rules(image: str) -> dict[str, Any]:
+def await_rules(image: str, calls_api: bool) -> dict[str, Any]:
     """
     Args:
         image: an image with a shell and ``nc``.
+        calls_api: whether the rules let the pod call the API of the cluster.
 
     Returns:
         The step that ends once the network rules of the pod are in force. The
@@ -51,15 +52,17 @@ def await_rules(image: str) -> dict[str, Any]:
     return {
         "name": "await-rules",
         "image": image,
-        "command": step_command("await_rules.sh", str(LOOKS)),
+        "command": step_command(
+            "await_rules.sh", str(LOOKS), "open" if calls_api else "closed"
+        ),
         "resources": {
             "requests": {"cpu": "10m", "memory": "16Mi"},
             "limits": {"memory": "32Mi"},
         },
         "terminationMessagePolicy": "FallbackToLogsOnError",
         "securityContext": {
-            "runAsUser": _NOBODY,
-            "runAsGroup": _NOBODY,
+            "runAsUser": NOBODY,
+            "runAsGroup": NOBODY,
             "runAsNonRoot": True,
             "allowPrivilegeEscalation": False,
             "readOnlyRootFilesystem": True,

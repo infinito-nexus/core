@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
 from utils.kubernetes.cluster import BASELINE, RESTRICTED
@@ -17,7 +18,6 @@ from utils.kubernetes.compose import pairs
 from utils.kubernetes.container import Container
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.keys import (
-    WITHOUT_EFFECT,
     check_keys,
     check_volumes,
     without_effect,
@@ -28,6 +28,8 @@ from utils.kubernetes.model import (
     REPLICATED,
     ROLE_LABEL,
     SERVICE_LABEL,
+    SHARED,
+    VOLUMES_LABEL,
     Context,
     Reach,
     Rendered,
@@ -39,8 +41,10 @@ from utils.kubernetes.model import (
 )
 from utils.kubernetes.policy import Attached, network_policies
 from utils.kubernetes.rights import exception_policy
+from utils.kubernetes.servers import tolerations
 from utils.kubernetes.steps import await_rules
-from utils.kubernetes.storage import fill_volumes
+from utils.kubernetes.storage import fill_volumes, volume_groups
+from utils.kubernetes.together import check_owner, on_one_server
 from utils.networks.kubernetes import CONSUMERS, PROVIDER, READER
 from utils.networks.metrics import Reader
 
@@ -58,21 +62,6 @@ _BESIDE_THE_OLD_ONE = {
 }
 _FROM_OUTSIDE = {"type": "LoadBalancer", "externalTrafficPolicy": "Local"}
 _STILL_ANSWERS = {"preStop": {"sleep": {"seconds": 10}}}
-_FIRST_FREE_PORT = "net.ipv4.ip_unprivileged_port_start"
-_SAFE_SYSCTLS = frozenset(
-    {
-        "kernel.shm_rmid_forced",
-        "net.ipv4.ip_local_port_range",
-        "net.ipv4.ip_local_reserved_ports",
-        _FIRST_FREE_PORT,
-        "net.ipv4.ping_group_range",
-        "net.ipv4.tcp_fin_timeout",
-        "net.ipv4.tcp_keepalive_intvl",
-        "net.ipv4.tcp_keepalive_probes",
-        "net.ipv4.tcp_keepalive_time",
-        "net.ipv4.tcp_syncookies",
-    }
-)
 
 
 def _opened(ports: Iterable[tuple[int, str]]) -> dict[str, Any]:
@@ -92,11 +81,23 @@ def _opened(ports: Iterable[tuple[int, str]]) -> dict[str, Any]:
 class _Role(Container):
     """Adds the workloads, their Services and the namespace."""
 
+    @cached_property
+    def tied(self) -> tuple[dict[str, str], frozenset[str]]:
+        return volume_groups(
+            self.services,
+            [
+                name
+                for name, spec in self.context.volumes.items()
+                if spec.kind != SHARED
+            ],
+        )
+
     def pod(
         self, name: str, label: str, service: Mapping[str, Any]
     ) -> tuple[dict[str, Any], bool]:
         file_volumes, file_mounts, group = self.files(name, service)
         volumes, mounts, exclusive = self.storage(name, service)
+        first, shared = self.tied
         if group is None and (mounts or file_mounts):
             group = self.volume_group(name, service)
         container: dict[str, Any] = {
@@ -120,25 +121,34 @@ class _Role(Container):
             "containers": [container],
             "automountServiceAccountToken": False,
             "enableServiceLinks": False,
-            "tolerations": [
-                {
-                    "key": f"node.kubernetes.io/{state}",
-                    "operator": "Exists",
-                    "effect": "NoExecute",
-                    "tolerationSeconds": self.context.node_loss_seconds,
-                }
-                for state in ("not-ready", "unreachable")
-            ],
+            "tolerations": tolerations(self.context.node_loss_seconds),
         }
+        rights = self.rights(name)
+        if rights.account:
+            spec["serviceAccountName"] = rights.account
+            spec["automountServiceAccountToken"] = True
+        runtime = service.get("runtime")
+        if runtime:
+            if runtime not in self.context.runtimes:
+                raise self.fail(
+                    name, "runtime", f"the cluster offers no runtime {runtime!r}"
+                )
+            spec["runtimeClassName"] = runtime
         if self.context.pull_secret:
             spec["imagePullSecrets"] = [{"name": self.context.pull_secret}]
         if volumes or file_volumes:
             unique = {item["name"]: item for item in [*volumes, *file_volumes]}
             spec["volumes"] = list(unique.values())
-        waiter = self.context.waiter_image
+        waiter, rights = self.context.waiter_image, self.rights(name)
         steps = [
-            *([await_rules(waiter)] if waiter else ()),
-            *fill_volumes(container, volumes, self.rights(name).filled),
+            *([await_rules(waiter, bool(rights.account))] if waiter else ()),
+            *fill_volumes(
+                container,
+                volumes,
+                rights.filled,
+                rights.empty,
+                {dns_label(volume, self.role) for volume in shared},
+            ),
         ]
         if steps:
             spec["initContainers"] = steps
@@ -152,19 +162,8 @@ class _Role(Container):
             pod_security["supplementalGroups"] = [
                 int(item) for item in service["group_add"]
             ]
-        settings = {
-            key: value
-            for key, value in pairs(
-                service.get("sysctls"), "=", f"{self.role}: {name}: sysctls"
-            ).items()
-            if f"sysctls.{key}" not in WITHOUT_EFFECT
-        }
-        low = [port for port, _protocol in self.ports(name, service) if port < 1024]
-        if low and container["securityContext"]["runAsUser"] != 0:
-            settings.setdefault(_FIRST_FREE_PORT, min(low))
+        settings = self.sysctls(name, service, container["securityContext"])
         if settings:
-            for key in settings.keys() - _SAFE_SYSCTLS:
-                raise self.fail(name, "sysctls", f"{key} needs a declared exception")
             pod_security["sysctls"] = [
                 {"name": key, "value": str(value)} for key, value in settings.items()
             ]
@@ -197,6 +196,12 @@ class _Role(Container):
                 for address, names in aliases.items()
             ]
         labels = self.metadata(label, label)["labels"]
+        if name in first:
+            mark = {VOLUMES_LABEL: dns_label(first[name], self.role)}
+            labels.update(mark)
+            spec["affinity"] = {
+                "podAffinity": on_one_server({ROLE_LABEL: self.role, **mark})
+            }
         template = {"metadata": {"labels": labels}, "spec": spec}
         return template, exclusive
 
@@ -292,6 +297,13 @@ class _Role(Container):
                     "labelSelector": {"matchLabels": self.own_pods(label)},
                 }
             ]
+        elif any(
+            "persistentVolumeClaim" in item
+            for item in template["spec"].get("volumes", ())
+        ):
+            template["spec"].setdefault("affinity", {})["podAntiAffinity"] = (
+                on_one_server(self.own_pods(label))
+            )
         return {
             "apiVersion": "apps/v1",
             "kind": "Deployment",
@@ -377,18 +389,18 @@ class _Role(Container):
         labels = [dns_label(name, self.role) for name in self.services]
         if len(set(labels)) != len(labels):
             raise RenderError(f"{self.role}: two services share one DNS label")
-        waves = [
-            [self.workload(name) for name in wave]
+        built = [
+            {name: self.workload(name) for name in wave}
             for wave in order(self.role, self.services)
         ]
-        for volume, users in self.writers.items():
-            if len(users) > 1:
-                raise self.fail(
-                    users[1],
-                    "volumes",
-                    f"volume {volume!r} is also mounted by {users[0]!r}, and a volume "
-                    "of several services is not supported yet",
-                )
+        pods = {
+            name: item["spec"]["template"]["spec"]
+            for wave in built
+            for name, item in wave.items()
+        }
+        for volume in sorted(self.tied[1]):
+            check_owner(self.role, volume, dns_label(volume, self.role), pods)
+        waves = [list(wave.values()) for wave in built]
         services = self.service_objects()
         policies = self.policies()
         held = [

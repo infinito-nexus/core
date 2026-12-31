@@ -1,4 +1,4 @@
-# covers: roles/svc-k8s-api/files/shell/probe.sh utils/kubernetes/probe_pods.py
+# covers: roles/svc-k8s-api/files/shell/probe.sh utils/kubernetes/probe/pods.py
 """What the test pods run, in a real shell.
 
 ``nslookup`` and ``nc`` are stand-ins that follow the state of the cluster the
@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT, read_text
-from utils.kubernetes.probe_pods import (
+from utils.kubernetes.probe.pods import (
     ATTEMPTS,
     CLOSED_PORT,
     ENVIRONMENT,

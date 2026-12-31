@@ -1,11 +1,13 @@
 # covers: utils/kubernetes/** utils/networks/**
 import base64
+import itertools
 import unittest
 from typing import ClassVar
 
 from utils.kubernetes.errors import RenderError
 from utils.kubernetes.model import (
     OBJECT_LIMIT,
+    VOLUMES_LABEL,
     Context,
     Volume,
     WrittenFile,
@@ -22,6 +24,7 @@ NODE_LOSS_SECONDS = 45
 DNS_RULE = {"to": [{"ipBlock": {"cidr": "192.0.2.53/32"}}]}
 RESOURCES = {"cpus": 2, "mem_limit": "1g", "mem_reservation": "512m"}
 REPLICATED = {"data": Volume("longhorn", "replicated", "5Gi")}
+SEVERAL = dict.fromkeys(("data", "cache", "own"), REPLICATED["data"])
 SHARED = {"data": Volume("longhorn-rwx", "shared", "5Gi")}
 CHECK = {
     "test": ["CMD", "true"],
@@ -43,6 +46,7 @@ def build(
     role=ROLE,
     rights=None,
     waiter="",
+    runtimes=(),
     **sections,
 ):
     content = {**FILES, **(files or {})}
@@ -70,6 +74,7 @@ def build(
             DNS_RULE,
             rights=rights or {},
             waiter_image=waiter,
+            runtimes=runtimes,
         ),
     )
 
@@ -145,6 +150,16 @@ class TestKeys(unittest.TestCase):
         }.items():
             with self.subTest(key), self.assertRaisesRegex(RenderError, f"'{key}'"):
                 build({"app": service(**{key: value})})
+
+    def test_a_pod_starts_in_the_runtime_the_role_names_or_not_at_all(self):
+        rendered = build(
+            {"app": service(runtime="sandbox"), "other": service()},
+            runtimes=("sandbox",),
+        )
+        self.assertEqual(pod(rendered)["spec"]["runtimeClassName"], "sandbox")
+        self.assertNotIn("runtimeClassName", pod(rendered, "other")["spec"])
+        with self.assertRaisesRegex(RenderError, "'app'.*'runtime'.*'other'"):
+            build({"app": service(runtime="other")}, runtimes=("sandbox",))
 
     def test_the_pod_network_decides_about_ipv6(self):
         rendered = build(
@@ -459,21 +474,183 @@ class TestStorage(unittest.TestCase):
         self.assertEqual(claim["accessModes"], ["ReadWriteOnce"])
         self.assertEqual(claim["resources"]["requests"]["storage"], "5Gi")
 
-    def test_a_replicated_volume_takes_one_replica_and_one_service(self):
+    def test_a_new_pod_waits_until_the_old_one_has_left_the_volume(self):
+        rendered = build(
+            {"app": service(**self.MOUNT)}, REPLICATED, volumes={"data": {}}
+        )
+        affinity = pod(rendered)["spec"]["affinity"]["podAntiAffinity"]
+        (rule,) = affinity["requiredDuringSchedulingIgnoredDuringExecution"]
+        self.assertEqual("kubernetes.io/hostname", rule["topologyKey"])
+        self.assertEqual(
+            objects(rendered, "Deployment")["app"]["spec"]["selector"],
+            rule["labelSelector"],
+        )
+
+    def test_a_pod_without_a_volume_waits_for_no_other(self):
+        spec = pod(build({"app": service(tmpfs=["/tmp"])}))["spec"]
+        self.assertNotIn("affinity", spec)
+
+    def test_a_replicated_volume_takes_one_replica(self):
         with self.assertRaisesRegex(RenderError, "3 replicas"):
             build(
                 {"app": service(deploy={"replicas": 3}, **self.MOUNT)},
                 REPLICATED,
                 volumes={"data": {}},
             )
-        with self.assertRaisesRegex(
-            RenderError, "of several services is not supported"
+
+    def test_services_of_one_volume_run_on_one_server(self):
+        chain = {
+            "web": service(volumes=["data:/data", "cache:/cache:ro"]),
+            "worker": service(**self.MOUNT),
+            "beat": service(volumes=["cache:/cache"]),
+            "alone": service(volumes=["own:/own"]),
+        }
+        rendered = build(chain, SEVERAL, volumes={key: {} for key in SEVERAL})
+        found = {
+            name: item["spec"]["template"]
+            for name, item in objects(rendered, "Deployment").items()
+        }
+        self.assertNotIn("podAffinity", found["alone"]["spec"]["affinity"])
+        for name in ("web", "worker", "beat"):
+            with self.subTest(name):
+                together = found[name]["spec"]["affinity"]["podAffinity"]
+                (rule,) = together["requiredDuringSchedulingIgnoredDuringExecution"]
+                self.assertEqual("kubernetes.io/hostname", rule["topologyKey"])
+                for other in ("web", "worker", "beat"):
+                    self.assertLessEqual(
+                        rule["labelSelector"]["matchLabels"].items(),
+                        found[other]["metadata"]["labels"].items(),
+                    )
+                self.assertFalse(
+                    rule["labelSelector"]["matchLabels"].items()
+                    <= found["alone"]["metadata"]["labels"].items()
+                )
+
+    def test_a_pod_of_a_group_waits_for_the_old_one_of_its_own_service_alone(self):
+        names = ("a", "b", "c")
+        rendered = self.together(**dict.fromkeys(names, self.MOUNT))
+        found = {
+            name: item["spec"]["template"]
+            for name, item in objects(rendered, "Deployment").items()
+        }
+        for name in names:
+            affinity = found[name]["spec"]["affinity"]
+            self.assertEqual({"podAffinity", "podAntiAffinity"}, set(affinity))
+            (rule,) = affinity["podAntiAffinity"][
+                "requiredDuringSchedulingIgnoredDuringExecution"
+            ]
+            wanted = rule["labelSelector"]["matchLabels"].items()
+            kept_apart = [
+                other
+                for other in names
+                if wanted <= found[other]["metadata"]["labels"].items()
+            ]
+            with self.subTest(name):
+                self.assertEqual([name], kept_apart)
+
+    def test_a_task_runs_beside_the_services_of_its_volume(self):
+        rendered = build(
+            {"app": service(**self.MOUNT), "seed": service(restart="no", **self.MOUNT)},
+            REPLICATED,
+            volumes={"data": {}},
+        )
+        (job,) = objects(rendered, "Job").values()
+        self.assertIn("podAffinity", job["spec"]["template"]["spec"]["affinity"])
+
+    def together(self, **services):
+        return build(
+            {name: service(**extra) for name, extra in services.items()},
+            SEVERAL,
+            files={"/srv/key": b"key"},
+            volumes={key: {} for key in SEVERAL},
+            configs={"key": {"file": "/srv/key"}},
+        )
+
+    def test_a_volume_of_several_services_has_one_owner(self):
+        reads = {"volumes": ["data:/data:ro"]}
+        private = [{"source": "key", "target": "/key", "gid": "50", "mode": "0400"}]
+        writes = {"user": "10:20", **self.MOUNT}
+        for name, other, reason in (
+            ("user", {"user": "30:20", **self.MOUNT}, "user 30 writes to it too"),
+            ("group", {"user": "10:40", **self.MOUNT}, "to group 40"),
+            ("reader", {"user": "30:40", **reads}, "to group 40"),
+            ("file", {"user": "10:20", "configs": private, **self.MOUNT}, "group 50"),
         ):
-            build(
-                {"a": service(**self.MOUNT), "b": service(**self.MOUNT)},
-                REPLICATED,
-                volumes={"data": {}},
-            )
+            with self.subTest(name), self.assertRaises(RenderError) as caught:
+                self.together(a=writes, b=other)
+            for part in ("'b'", "'volumes'", "'data'", "'a'", reason):
+                self.assertIn(part, str(caught.exception))
+
+    def test_a_service_may_read_the_volume_of_another_user(self):
+        rendered = self.together(
+            reader={"user": "30:20", "volumes": ["data:/data:ro"]},
+            owner={"user": "10:20", **self.MOUNT},
+        )
+        self.assertEqual({"reader", "owner"}, set(objects(rendered, "Deployment")))
+
+    def test_two_volumes_make_two_groups(self):
+        rendered = self.together(
+            a=self.MOUNT,
+            b=self.MOUNT,
+            c={"user": "30:40", "volumes": ["cache:/cache"]},
+            d={"user": "30:40", "volumes": ["cache:/cache"]},
+        )
+        marks = {
+            name: item["spec"]["template"]["metadata"]["labels"][VOLUMES_LABEL]
+            for name, item in objects(rendered, "Deployment").items()
+        }
+        self.assertEqual({"a": "a", "b": "a", "c": "c", "d": "c"}, marks)
+        for name, item in objects(rendered, "Deployment").items():
+            with self.subTest(name):
+                chosen = item["spec"]["selector"]["matchLabels"]
+                self.assertNotIn(VOLUMES_LABEL, chosen)
+
+    def test_a_service_of_a_shared_volume_runs_once(self):
+        for deploy, key in (
+            ({"replicas": 2}, "deploy.replicas"),
+            ({"mode": "global"}, "deploy.mode"),
+        ):
+            with self.subTest(key), self.assertRaises(RenderError) as caught:
+                self.together(a=self.MOUNT, b={"deploy": deploy, **self.MOUNT})
+            for part in ("'b'", repr(key)):
+                self.assertIn(part, str(caught.exception))
+
+    def locked(self, command):
+        return [
+            path for program, path in itertools.pairwise(command) if program == "flock"
+        ]
+
+    def test_only_a_volume_of_several_services_is_filled_under_a_lock(self):
+        rendered = build(
+            {
+                "a": service(volumes=["own:/own", "data:/data"]),
+                "b": service(**self.MOUNT),
+                "alone": service(volumes=["cache:/cache"]),
+            },
+            SEVERAL,
+            volumes={key: {} for key in SEVERAL},
+        )
+        commands = {
+            name: item["spec"]["template"]["spec"]["initContainers"][0]["command"]
+            for name, item in objects(rendered, "Deployment").items()
+        }
+        locks = {name: self.locked(command) for name, command in commands.items()}
+        self.assertEqual(
+            {"a": ["/.infinito-volumes/1"], "b": ["/.infinito-volumes/0"], "alone": []},
+            locks,
+        )
+
+    def test_every_pod_takes_the_locks_of_two_volumes_in_one_order(self):
+        rendered = self.together(
+            a={"volumes": ["data:/data", "cache:/cache"]},
+            b={"volumes": ["cache:/cache", "data:/data"]},
+        )
+        orders = []
+        for item in objects(rendered, "Deployment").values():
+            step = item["spec"]["template"]["spec"]["initContainers"][0]
+            mounted = {m["mountPath"]: m["name"] for m in step["volumeMounts"]}
+            orders.append([mounted[path] for path in self.locked(step["command"])])
+        self.assertEqual([["cache", "data"]] * 2, orders)
 
     def test_a_shared_volume_serves_several_pods(self):
         rendered = build(

@@ -23,5 +23,6 @@ The Docker-SimpleIcons role streamlines the deployment and management of a simpl
 - **Containerized Deployment:** Utilizes Docker and Docker Compose for isolated, reliable deployment.
 - **Dynamic Icon Delivery:** Icons are dynamically served via RESTful endpoints.
 - **Customizable Setup:** Configure icon sizes, formats, and routes effortlessly.
+- **No root under Kubernetes:** The server runs as the image's own user `node` and writes nothing. Kubernetes is not enabled for this role yet.
 - **Efficient Integration:** Works seamlessly with web server roles for robust domain routing.
 - **Automated Maintenance:** Simplifies updates and re-deployments via automated container management.

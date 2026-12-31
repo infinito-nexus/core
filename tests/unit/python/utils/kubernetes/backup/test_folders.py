@@ -2,21 +2,20 @@
 from __future__ import annotations
 
 import os
-import tempfile
 import unittest
 import unittest.mock as mock
-from pathlib import Path
 from types import SimpleNamespace
 
 from utils.kubernetes.backup import folders
 from utils.kubernetes.backup.errors import BackupError
 
+from ._case import ScratchCase
 
-class TestFolders(unittest.TestCase):
+
+class TestFolders(ScratchCase, unittest.TestCase):
     def setUp(self) -> None:
-        scratch = tempfile.TemporaryDirectory()
-        self.addCleanup(scratch.cleanup)
-        self.root = Path(scratch.name)
+        super().setUp()
+        self.root = self.scratch
 
     def test_the_way_to_a_folder_outlives_its_name(self) -> None:
         folder = self.root / "folder"
@@ -113,6 +112,13 @@ class TestFolders(unittest.TestCase):
             ),
         ):
             folders.open_safe(inner)
+
+    def test_a_link_on_the_way_is_named_by_its_whole_path(self) -> None:
+        (self.root / "real" / "inner").mkdir(parents=True)
+        way = self.root / "way"
+        way.symlink_to(self.root / "real")
+        with self.assertRaisesRegex(BackupError, f"^{way} is no folder: .*link"):
+            folders.open_safe(way / "inner")
 
     def test_what_is_no_folder_is_refused(self) -> None:
         (self.root / "file").touch()

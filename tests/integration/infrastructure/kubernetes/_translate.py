@@ -26,6 +26,7 @@ MEMBER = load_yaml(
     str(PROJECT_ROOT / "roles/svc-k3s-member" / ROLE_FILE_META_SERVICES)
 )["member"]
 NETWORKS = load_yaml(str(PROJECT_ROOT / "group_vars/all/08_networks.yml"))
+SANDBOX = load_yaml(str(PROJECT_ROOT / "group_vars/all/19_virt.yml"))["SANDBOX_RUNTIME"]
 WRITTEN = (
     "/opt/compose/",
     "/etc/infinito.nexus/php/",
@@ -82,6 +83,7 @@ def _context(
         dns_rule=NETWORKS["NETWORK_KUBERNETES_DNS_RULE"],
         rights=rights,
         waiter_image="shell:1",
+        runtimes=(SANDBOX,),
     )
 
 

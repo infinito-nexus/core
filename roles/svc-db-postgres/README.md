@@ -94,3 +94,84 @@ The writer elector counts inside the MariaDB and OpenLDAP limits. Limits add up 
 - **The health gate fails during a migration:** while none of the added instances was ever healthy, they hold no write that the original host lacks. Remove their services with `docker service rm` on the first manager, take all added hosts off the group and re-run. When Patroni never started on `postgres_data`, the standalone form comes back on it. Otherwise the deploy stops; go on with **Back to standalone** and the backup the deploy made before the migration. Before you list the added hosts again, remove `postgres_data_<host-id>` on them. No test covers this way back yet.
 - **Back to standalone:** not supported in place; go through backup and restore. Patroni replaces the configuration in the volume, and plain `postgres` would start read-only with it or never finish a write, so the deploy refuses to start the standalone form on such a volume. Stop the write endpoint with `docker service scale --detach=false postgres_postgres=0` on the first manager, so that nobody writes after the dump. Make the dump inside the primary, remove the services of all instances with `docker service rm` on the first manager, copy the volume `postgres_data` there to a safe place and remove it, list only the first manager, re-run and restore the dump.
 - **etcd disaster:** bootstrap an empty etcd and re-run while every instance runs. Before it changes any instance, the deploy restarts the one with the newest data, waits until it leads, restarts the others and re-applies the cluster configuration. When two instances do not answer it stops before any restart; bring their hosts back and re-run. When the instance with the newest data cannot log in to the new store, because the password or the certificates of etcd changed too, the deploy restarts nobody before and moves this instance to its new form first.
+
+## High availability on Kubernetes
+
+On the cluster of [svc-k3s-member](../svc-k3s-member/) the role runs three PostgreSQL instances on three servers. One instance is the writer, the two others are its replicas. The operator of [svc-db-cloudnativepg](../svc-db-cloudnativepg/) starts them and picks a new writer when a server dies. The role installs the operator by itself. [svc-bkp-kubernetes-2-local](../svc-bkp-kubernetes-2-local/) saves each database with its app and brings it back alone. It never copies the volumes of the instances.
+
+**What it promises.** A write is confirmed once one of the two replicas has it. No confirmed write is lost when one server is lost. With two servers gone the writes wait, and nothing is lost. An app gives this protection up when it switches `synchronous_commit` off.
+
+**How an app gets in.**
+
+- The app connects to `postgres.svc-db-postgres.svc`, with the port, the user, the password and the database it has under Compose. The `database` lookup answers with this address.
+- This address leads to a small HAProxy on the server of the app, or on another server while that one has none. The proxy asks every instance whether it is the writer. When the writer moves, the proxy closes the old connections, and the app connects again. A quiet connection stays open for 24 days.
+- A proxy that ends answers for `services.postgres.cluster.drain_seconds` more, until no server leads a new connection to it. Kubernetes binds a connection to one proxy with its first packet, and every repeat of that packet goes to the same proxy. Without this wait, an app that connected in the moment its proxy ended heard nothing for 71 to 135 seconds.
+- Only the apps that use this database reach the proxy, on the port of PostgreSQL only. No app reaches an instance.
+- The role applies one `DatabaseRole` and one `Database` per app. When somebody deletes them, the login, the database and its data stay, and the next deploy brings the objects back.
+- A new password in the inventory works after one deploy. The old one is refused then, and the connections opened with it are closed. If a deploy stops between these two steps, the next one closes the connections that were opened before it stored the new password.
+- SQL that a role runs as administrator goes to the local socket in the pod of the writer. No administrator password exists.
+
+**A server that hangs.** Its programs stand still, but its kernel still accepts connections. PostgreSQL sets no limit for an answer that never comes, so the replica that is left would wait for the old writer, and the new writer could confirm nothing. A small second container in the pod of each instance, the receiver guard, ends such a connection. Its two limits are in `services.postgres.cluster.receiver_guard`. The operator has no field for this container, so the role adds it through the annotation `cnpg.io/podPatch`. A changed guard restarts the instances one after the other, and the writer moves once.
+
+**A new image.** The operator refuses a new image together with new settings of the engine. When both change, the role first brings the settings to the running image and then changes the image. A cluster that is not healthy gets the new image at once, so a wrong image can be corrected. While a server is lost, both wait; see "A deploy while a server is lost".
+
+**How often an instance tries again.** `services.postgres.cluster.retry` holds two waits: how often the next writer asks for the lease of the writer, and how often a replica tries to reach the new writer. Both are shorter than the defaults of the operator and of PostgreSQL. With the defaults, a planned move could take longer than its target.
+
+**What it needs.** The deploy checks the cluster before its first change and names what is missing: three servers that take pods, the storage class of `services.postgres.cluster.storage_class`, a Kubernetes version that the operator supports, a network that enforces its rules, and a cluster that holds no data of another release line or under another name than `services.postgres.cluster.name`. The rules of the network are tried once, before the first instance exists, with small test pods in a namespace that is deleted afterwards. A cluster that runs already is not stopped by a newer Kubernetes: the deploy names the version and goes on. The cluster of a customer is refused: `modes.kubernetes.own_cluster` in `meta/services.yml` says so, and the check of the inventory names the role before a deploy starts.
+
+**A deploy while a server is lost.** The three servers are counted before the first instance exists. Later two servers that answer are enough, so an app that uses PostgreSQL can be deployed while one server is lost; [svc-k3s-member](../svc-k3s-member/README.md#operations) shows the command. The deploy waits until the writer and one replica run, and warns with the name of the lost server. It reads at its start which servers answer, and Kubernetes calls a dead server ready for 40 seconds more; when a server dies during the deploy and the deploy ends with an error, start it again. A new image and new settings of PostgreSQL itself wait: the operator changes no instance until all three run again. The deploy leaves the instances as they are, says so, and goes on with the rest. Run it once more when all three are back. An instance has its data on its own server. If that server never comes back, first remove it from the cluster with `kubectl delete node <name>`, because Kubernetes keeps the pod of a dead server until then. Then delete the claim of its instance with `kubectl --namespace svc-db-postgres delete persistentvolumeclaim <instance>`, and the operator copies the data to another server. On the test servers this took about a minute with little data. It needs a server without an instance. Until there is one, PostgreSQL runs with two instances, and a deploy goes on with a warning.
+
+**A restart by hand.** `kubectl cnpg restart` restarts the instances one after the other, and the next deploy leaves it at that. A deploy with new settings, such as another `mem_limit`, asks for a restart of its own and goes on once every instance has made it. The writer moves once. PostgreSQL shares a quarter of `mem_limit` among its processes, and `mem_reservation` has to be at least as large; the deploy says so before its first change.
+
+**A larger volume.** A volume grows only when its storage class can grow, and `local-path` cannot. The deploy names a volume that cannot become what `services.postgres.cluster.storage` and `storage_class` ask for, and changes nothing. Set the old value again to go on.
+
+**Planned move of the writer.** Emptying a server with `kubectl drain` moves the writer away first. While one instance is missing, Kubernetes refuses to empty a second server.
+
+**How long the writes wait.** The time runs from the fault to the first confirmed write of a new connection. For a planned change it is the longest gap between two confirmed writes, or the longest time a client that held a connection got no answer. Every time below was measured in this form: three k3s 1.37.4 servers without a worker, one instance and one proxy on each, two copies of the name service, and the proxy, the receiver guard and the waits of `services.postgres.cluster`. The instances were smaller than those of the role: one processor, 1 GB of memory, a volume of 2 GB and 100 connections. Ten pairs of clients held a connection. The three servers shared one machine with four processors, so real servers may differ.
+
+| What happens | Target | Rounds | Measured |
+|---|---|---|---|
+| The server of the writer is dead | 150 s | 3 | 103 to 104 s |
+| The server of the writer hangs | 150 s | 3 | 66 to 103 s |
+| The server of the writer is cut off | 150 s | 3 | 66 to 72 s |
+| The server of the writer is dead or cut off, and it also led the control plane and ran a copy of the name service | 150 s | 2 | 91 and 94 s |
+| The server of the writer is lost, and one replica has fallen behind | 150 s | 2 | 89 and 97 s |
+| The server of a replica is lost, and it ran a copy of the name service | 150 s | 3 | 52 to 71 s |
+| Two servers are lost, and one comes back | 300 s | 1 | 103 s after its return |
+| The pod of the writer is gone | 30 s | 3 | 9 s |
+| The proxy of the app is gone | 10 s | 3 | 0.5 to 0.6 s |
+| Planned change, per move of the writer | 10 s | 5 | 4 to 8 s |
+| Update of the proxy alone | 10 s | 2 | 0.3 s |
+| Update of the proxy together with new settings, which move the writer | 10 s | 1 | 4 s |
+
+No confirmed write was missing in any of these runs.
+
+**A lost replica stops writes, too.** Until Kubernetes notices that a server is lost, some new connections still go to the proxy and the name service on it, and get no answer. The writer itself can stop as well: when it does not reach the API for ten seconds, for example because its connection went to the lost server, it cannot renew its lease, stops, and starts again on the same server. This keeps two writers apart. It happened in the round that took 71 seconds.
+
+**The name service counts, too.** A replica looks for the new writer by name. When the lost server runs the only copy of the name service, no write is confirmed until Kubernetes has started it on another server. With one copy, the case in which the lost server also leads the control plane takes 136 to 145 seconds. So [svc-k3s-member](../svc-k3s-member/) runs two copies on two servers.
+
+**Why there is a proxy.** Without it, an app that keeps its connection open got no answer for five minutes after its writer was gone with the server. With it, the connection was closed 7 to 14 seconds after the server was lost, and the app works again as soon as the new writer confirms writes.
+
+**A client that hears nothing.** A client that connects in the moment its proxy ends could wait in silence. The wait above and the way to another server prevent this. One of 30 test clients waited for the rest of a run for a cause that is not proven. In the 17 rounds of the table with a lost server, none of the 340 clients that held a connection was silent. An app should still have a time limit of its own for an answer.
+
+**Extensions.** The image brings `bloom`, `pg_trgm`, `pgcrypto`, `postgis`, `unaccent` and `vector`. An app gets those it declares under `services.postgres.extensions`.
+
+**The command test.** After a deploy, `tests/e2e/cli/test.sh` signs in as an app does. It makes a consumer of its own, with a login, a database and a namespace, connects through the Service of the apps, writes a row and asks whether the server that answered is the writer. Then it deletes everything it made. It uses no login, no password and no database of an app. On Compose and Swarm the test asks the container as before.
+
+**The fault test.** `python -m utils.roles.db.faults` causes one fault several times and appends one line of JSON per round to the file of `--results`. A client writes a rising number every 200 milliseconds, each over a new connection, and reads everything back at the end. Two more clients keep one connection open. The program ends with an error when a confirmed write is missing, when writes are not confirmed again before the lost server is back, when one of these two clients still waits on a connection that is gone, whether it heard of that or not, or when a client waited longer than the target of the fault in `services.postgres.cluster.targets`. While one of the two clients waits, the program writes down every 30 seconds what the instances, the proxies and the servers know about its connection, and at the end of the round the logs of all pods with the time of each line. A round that breaks off ends the program with an error and writes no line; its pods and logs stay. It is for a cluster of test servers, because it kills them.
+
+| Argument | Meaning |
+|---|---|
+| `--fault` | `pod`, `dead`, `hangs`, `cut`, `two`, `move`, `change`, `proxy` or `loss`. With `proxy` the proxy of the clients is gone at once, and instead of holding a connection they open one after the other. `loss` deletes a confirmed write on purpose, and the client has to report it. |
+| `--rounds` | How many rounds to run, three without this argument. |
+| `--watch-seconds` | How long a round waits for its clients at most, 300 seconds without this argument. |
+| `--kubectl` | The program to use in place of `kubectl`. |
+| `--hits replica` | The fault hits the server of a replica instead of the writer. |
+| `--behind` | One replica falls behind before the fault. |
+| `--pairs` | How many pairs of clients keep a connection open, one without this argument. A fault that hits one client in many shows itself sooner with more of them. |
+| `--direct` | Two more clients go to the writer without the proxy. |
+| `--access NAME=FILE` | The access file of a server that runs the API, once per server. |
+| `--records` | The folder that gets one folder per round with these notes and logs. Only the user who runs the test can open them. They hold no password, and of the statements only those sent with `psql`, as the clients of the test do. |
+| `--fault-command` | A program that gets one of the words `cut`, `join`, `kill`, `start`, `freeze` and `thaw`, and the name of the server. With `run` it gets the server and a command to run there, which reads its script from the standard input. |
+| `--change-command` | The program that makes the planned change of the fault `change`. |
+| `--application` | The app whose login, database and namespace the clients use. |

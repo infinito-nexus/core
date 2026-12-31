@@ -13,15 +13,10 @@
       rest of the platform is evacuated onto the swarm managers.
   when: IS_SWARM_MODE
 
-- name: "📦 Install the gVisor userspace kernel (runsc)"
-  get_url_retry:
-    url: "{{ SVC_VIRT_KATA_RUNSC_URL }}"
-    checksum: "sha512:{{ SVC_VIRT_KATA_RUNSC_URL }}.sha512"
-    dest: "{{ RUNSC_SHIM_BINARY }}"
-    mode: "0755"
-    owner: root
-    group: root
-  become: true
+- name: "📦 Install the runtime the container daemon starts"
+  ansible.builtin.include_tasks: utils/install.yml
+  vars:
+    virt_kata_programs: ["{{ RUNSC_SHIM_BINARY | basename }}"]
 
 - name: "🐳 Ensure the container daemon itself is installed"
   ansible.builtin.include_role:

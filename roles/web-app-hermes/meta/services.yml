@@ -33,6 +33,14 @@ hermes:
   mem_reservation: 2g
   mem_limit: 4g
   pids_limit: 2048
+  rights:
+    user: "10000:10000"
+    writable:
+      - /tmp
+  pod_start:
+    prepare: /opt/hermes/docker/stage2-hook.sh
+    webui: /opt/hermes/docker/s6-rc.d/dashboard/run
+    main: /opt/hermes/docker/main-wrapper.sh
   ports:
     local:
       http: 8092

@@ -28,7 +28,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-PATHSPECS = ("roles/*/meta/*", "roles/*/files/*", "requirements/", "pyproject.toml")
+DOCKERFILES = ("roles/*/files/*", "roles/*/templates/*")
+PATHSPECS = ("roles/*/meta/*", *DOCKERFILES, "requirements/", "pyproject.toml")
 SERVICES_FILE = "services.yml"
 LINE_LENGTH = 80
 _VARIANT = re.compile(r"^(v?\d[\w.]*?)(-.+)$")
@@ -68,7 +69,9 @@ def classify(path: str) -> tuple[str, Callable[[str], dict], Callable] | None:
     parts = pure.parts
     if fnmatch(path, "roles/*/meta/*") and pure.suffix == ".yml":
         return parts[1], meta_pins, lambda key: _meta_name(pure, key)
-    if fnmatch(path, "roles/*/files/*") and pure.name.startswith("Dockerfile"):
+    if pure.name.startswith("Dockerfile") and any(
+        fnmatch(path, folder) for folder in DOCKERFILES
+    ):
         return parts[1], dockerfile_pins, lambda key: key
     if parts[0] == "requirements" and pure.suffix == ".yml":
         return "Ansible", collection_pins, lambda key: key

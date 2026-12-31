@@ -24,6 +24,8 @@ agent-provisioner:
   mem_reservation: 64m
   mem_limit: 256m
   pids_limit: 256
+  rights:
+    user: "100:65534"
   healthcheck:
     flavor: http_status
     path: health

@@ -40,8 +40,20 @@ member:
   pids_limit: 4096
   pod_pids_limit: 4096
   node_loss_seconds: 60
+  name_service_copies: 2
   build_environment:
     BUILDX_NO_DEFAULT_ATTESTATIONS: "1"
+  sandbox:
+    programs: [runsc, containerd-shim-runsc-v1]
+    type: io.containerd.runsc.v1
+    options_type: io.containerd.runsc.v1.options
+    options:
+      systemd-cgroup: "true"
+    proof:
+      seconds: 120
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {cpu: 500m, memory: 256Mi}
 
 # nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
 docs:

@@ -21,7 +21,7 @@
 }) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False, roles_exclude=GITLAB_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = GITLAB_WORKHORSE_SERVICE_NAME %}
   {{ service_name }}:
@@ -59,7 +59,7 @@
 }) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
-    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False, roles_exclude=GITLAB_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = GITLAB_GITALY_SERVICE_NAME %}
   {{ service_name }}:
@@ -71,7 +71,7 @@
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False, roles_exclude=GITLAB_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = GITLAB_SHELL_SERVICE_NAME %}
   {{ service_name }}:
@@ -92,7 +92,7 @@
     {{ lookup('container_ports', ['gitlab', 'ssh']) | indent(4) }}
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False, roles_exclude=GITLAB_LEFT_NETWORKS) | indent(4) }}
 
   {% set service_name = GITLAB_MIGRATIONS_SERVICE_NAME %}
   {% set docker_restart_policy = 'on-failure' %}
@@ -107,7 +107,7 @@
     command: ["/scripts/wait-for-deps", "/scripts/db-migrate"]
     {{ lookup('container_depends_on', application_id) | indent(4) }}
     {{ lookup('container_volumes', service_name) | indent(4) }}
-    {{ lookup('container_networks', provider_self_alias=False) | indent(4) }}
+    {{ lookup('container_networks', provider_self_alias=False, roles_exclude=GITLAB_LEFT_NETWORKS) | indent(4) }}
 
   {% if GITLAB_MCP_ENABLED | bool %}
   {% set service_name = 'gitlabmcp' %}

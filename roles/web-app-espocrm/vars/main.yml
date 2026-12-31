@@ -5,6 +5,7 @@ entity_name: "{{ application_id | entity_name }}"
 swarm_stack_converge_retries: 600
 
 websocket_port: "{{ lookup('config', application_id, 'services.espocrm.ports.local.websocket') }}"
+ESPOCRM_ZEROMQ_PORT: "{{ lookup('config', application_id, 'services.espocrm.ports.internal.zeromq') }}"
 
 ESPOCRM_ADMIN_USERNAME: "{{ lookup('users', 'platform_administrator').username }}"
 ESPOCRM_ADMIN_PASSWORD: "{{ lookup('users', 'platform_administrator').password }}"
@@ -79,6 +80,7 @@ ESPOCRM_RBAC_MODULE_CONFIG_PARAMS:
   infinitoLdapAdministratorGroups:
     level: system
 ESPOCRM_USER: "{{ lookup('users', 'www-data').username }}"
+ESPOCRM_FILES_USER: "{{ ESPOCRM_USER if IS_KUBERNETES_MODE else 'root' }}"
 
 ESPOCRM_SCRIPT_SEED_FILE: "seed_config.php"
 ESPOCRM_SCRIPT_SEED_HOST_ABS: "{{ [ lookup('container', application_id, 'directories.volumes'), ESPOCRM_SCRIPT_SEED_FILE ] | path_join }}"

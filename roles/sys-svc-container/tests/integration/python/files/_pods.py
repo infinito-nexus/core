@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from utils.cache.files import read_text
 
@@ -76,6 +76,14 @@ def pod(name: str, state: str = "running", **metadata: str) -> dict:
     }
 
 
+def service(name: str, namespace: str, **selector: str) -> dict:
+    return {
+        "kind": "Service",
+        "metadata": {"name": name, "namespace": namespace},
+        "spec": {"selector": selector} if selector else {},
+    }
+
+
 class Pods(unittest.TestCase):
     def setUp(self) -> None:
         scratch = tempfile.TemporaryDirectory()
@@ -86,6 +94,8 @@ class Pods(unittest.TestCase):
         self.pods = self.folder / "pods.json"
         self.jobs = self.folder / "jobs.json"
         self.jobs.write_text("")
+        self.services = self.folder / "services.json"
+        self.services.write_text("")
         self.answer.write_text(json.dumps(deployment()))
         self.run_on(pod("app-a"))
         install(self.folder)
@@ -99,7 +109,13 @@ class Pods(unittest.TestCase):
         (self.folder / name).chmod(0o755)
 
     def container(
+        self, *arguments: str, **given: Any
+    ) -> subprocess.CompletedProcess[bytes]:
+        return self.launch("container", *arguments, **given)
+
+    def launch(
         self,
+        name: str,
         *arguments: str,
         data: bytes = b"",
         stdin: int | None = None,
@@ -108,7 +124,7 @@ class Pods(unittest.TestCase):
     ) -> subprocess.CompletedProcess[bytes]:
         given = {"input": data} if stdin is None else {"stdin": stdin}
         return subprocess.run(
-            [*through, str(self.folder / "container"), *arguments],
+            [*through, str(self.folder / name), *arguments],
             **given,
             capture_output=True,
             check=False,
@@ -119,6 +135,7 @@ class Pods(unittest.TestCase):
                 "KUBECTL_ANSWER": str(self.answer),
                 "KUBECTL_PODS": str(self.pods),
                 "KUBECTL_JOBS": str(self.jobs),
+                "KUBECTL_SERVICES": str(self.services),
                 **variables,
             },
         )

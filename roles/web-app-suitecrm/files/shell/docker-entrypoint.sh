@@ -37,7 +37,9 @@ upgrade_tree() {
   create_migration_table_with_three_byte_key
   php bin/console suitecrm:app:upgrade-finalize -n -t "$UPGRADE_PACKAGE" -m keep
   rm -rf "$UPGRADE_DIR"
-  find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name extensions -exec chown -R "$WEB_USER:$WEB_GROUP" {} +
+  if [ "$(id -u)" -eq 0 ]; then
+    find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name extensions -exec chown -R "$WEB_USER:$WEB_GROUP" {} +
+  fi
   log "SuiteCRM tree upgraded to $(cat "$TREE_VERSION_FILE")."
 }
 
@@ -180,7 +182,11 @@ if [ "$_have_lock" = "1" ]; then
     fi
   elif [ ! -f "$SEED_STAMP" ]; then
     log "Seeding SuiteCRM tree from ${SEED_DIR} into ${APP_DIR}..."
-    cp -a "${SEED_DIR}/." "${APP_DIR}/"
+    if [ "$(id -u)" -eq 0 ]; then
+      cp -a "${SEED_DIR}/." "${APP_DIR}/"
+    else
+      cp -Rf "${SEED_DIR}/." "${APP_DIR}/"
+    fi
     log "Seed complete."
   fi
   cat "$TREE_VERSION_FILE" > "$SEED_STAMP"

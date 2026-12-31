@@ -36,6 +36,14 @@ phpmyadmin:
       enabled: true
     kubernetes:
       enabled: false
+  rights:
+    user: "33:33"
+    writable:
+      - /run/apache2
+      - /tmp
+      - /var/www/html/tmp
+    filled:
+      - /etc/phpmyadmin
   version: 5.2.3
   name: phpmyadmin
   image: phpmyadmin

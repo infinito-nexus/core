@@ -15,6 +15,7 @@ In this deployment Weblate is the memory behind the translation gateway. [`web-s
 - **Review workflow:** a translation becomes authoritative when a reviewer approves it.
 - **API access:** the deploy reads the API token Weblate issued for its administrator and persists it in the token store, where the gateway reads it.
 - **Role groups:** members of the `administrator` role group are superusers, members of `reviewer` join the built-in Reviewers team and members of `manager` the built-in Managers team; every other account loses the flag and both teams. An account counts as a member by the address its SSO sign-in brought, because its holder can change the username. [files/python/rbac_reconcile.py](./files/python/rbac_reconcile.py) runs as an RBAC hook of [sys-ctl-mtn-rbac-sync](../sys-ctl-mtn-rbac-sync/) at every deploy and on its timer; the platform administrator, bots and the anonymous account are never changed, and an account the OIDC sign-in creates is converged on the next run.
+- **No root under Kubernetes:** All three pods run as `1000:0`, the user and the group the folders of the image belong to, and get `/run` and `/tmp` to write in. They mount the same two volumes, so they run on one server. Kubernetes is not enabled for this role yet.
 
 ## Login methods
 

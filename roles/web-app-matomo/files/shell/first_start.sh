@@ -29,9 +29,15 @@ refuse_older_release() {
 	fi
 }
 
+may_change() {
+	[ "$(id -u)" = 0 ] || [ "$(id -u)" = "$(stat -c %u "$1")" ]
+}
+
 copy_release_without_version() {
 	test ! -L "$2/core"
-	chmod --reference="$1" "$2"
+	if may_change "$2"; then
+		chmod --reference="$1" "$2"
+	fi
 	mkdir -p "$2/core"
 	find "$1" -mindepth 1 -maxdepth 1 ! -name core -exec cp -a --remove-destination -t "$2" {} +
 	find "$1/core" -mindepth 1 -maxdepth 1 ! -name Version.php -exec cp -a --remove-destination -t "$2/core" {} +
@@ -56,7 +62,9 @@ if ! is_whole; then
 		echo copying >&9
 		sync "${record}"
 		copy_release_without_version "${release_dir}" .
-		chown -R "${owner}" .
+		if may_change .; then
+			chown -R "${owner}" .
+		fi
 		sync -f .
 		publish_version_after_its_updates "${release_dir}" .
 		echo complete >&9

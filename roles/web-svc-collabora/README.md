@@ -17,6 +17,7 @@ This Ansible role deploys Collabora Online (CODE) in Docker to enable real-time,
 - Proxy configuration template for NGINX with long timeouts and WebSocket upgrades.
 - Customizable domain names and ports via Ansible variables.
 - Support for SSL termination at the proxy level.
+- **No root under Kubernetes:** Collabora runs as the user of its image, without added rights and with the standard seccomp filter of the cluster. It then separates its documents with [Landlock](https://docs.kernel.org/userspace-api/landlock.html), and does not start on a server whose kernel lacks it. Kubernetes is not enabled for this role yet.
 - Integration hooks to restart NGINX and recreate Docker Compose stacks on changes.
 
 ## Further Resources
