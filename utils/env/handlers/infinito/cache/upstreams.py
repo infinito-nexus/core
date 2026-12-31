@@ -12,16 +12,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from utils.cache.records import records
+from utils.mirrors import UBUNTU
 
 if TYPE_CHECKING:
     from utils.env.context import BuildContext, EnvBuilder
 
 KEY = "INFINITO_CACHE_UPSTREAMS"
-MIRRORS_KEY = "INFINITO_APT_UBUNTU_MIRRORS"
 COMMENT = "Proxied repositories as name|flavor|url|distribution|repodata_depth|content_max_age; from the cache: declarations."
 
 
-def apply(eb: EnvBuilder, ctx: BuildContext) -> None:
-    rendered = records(eb.get(MIRRORS_KEY) or ctx.static.get(MIRRORS_KEY, ""))
+def apply(eb: EnvBuilder, _ctx: BuildContext) -> None:
+    rendered = records(eb.get(UBUNTU))
     if rendered:
         eb.set(KEY, rendered, comment=COMMENT)

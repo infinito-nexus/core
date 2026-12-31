@@ -22,3 +22,7 @@ for_repo appstream AppStream
 sed -i -E \
 	"s#^metalink=https?://mirrors\\.centos\\.org/metalink\\?repo=centos-extras-sig-extras-common-([^-&]+)-stream.*#baseurl=$upstream/SIGs/\\1-stream/extras/\\\$basearch/extras-common/#" \
 	"${repos[@]}"
+
+if grep -q '^ID=fedora$' /etc/os-release; then
+	printf '%s\n' 'minrate=100k' 'timeout=15' >>/etc/dnf/dnf.conf
+fi

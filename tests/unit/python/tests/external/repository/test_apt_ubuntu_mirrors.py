@@ -64,7 +64,7 @@ class TestSlowFirstMirror(unittest.TestCase):
             unittest.mock.patch.object(mirrors, "_pinned_hosts", return_value=set()),
             unittest.mock.patch.object(mirrors, "_official_hosts", return_value=None),
             unittest.mock.patch.object(
-                mirrors, "env_setting", return_value=f"{PRIMARY} {ALIAS}"
+                mirrors, "mirrors_of", return_value=[PRIMARY, ALIAS]
             ),
         ):
             mirrors.TestAptUbuntuMirrors()._check(
