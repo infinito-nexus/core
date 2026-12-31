@@ -297,19 +297,18 @@ def gates_path(sso: Mapping[str, Any], path: str) -> bool:
 
     Returns:
         Whether a visitor without a session gets the sign-in page for
-        ``path``, by the same precedence as
+        ``path``: the longest matching prefix decides, as nginx picks among
+        the locations of
         ``roles/sys-svc-proxy/templates/location/sso_acl.conf.j2``.
     """
     if not sso["is_proxy_gated"]:
         return False
-    if path.startswith(
-        tuple(gate["location"] for gate in sso["oauth2_restricted_locations"])
-    ):
-        return True
     acl = sso["oauth2_acl"]
-    if "blacklist" in acl:
-        return path.startswith(tuple(acl["blacklist"]))
-    return not path.startswith(tuple(acl.get("whitelist", ())))
+    blacklisted = "blacklist" in acl
+    listed = acl["blacklist"] if blacklisted else acl.get("whitelist", ())
+    gated = {"/": not blacklisted, **dict.fromkeys(listed, blacklisted)}
+    gated |= {gate["location"]: True for gate in sso["oauth2_restricted_locations"]}
+    return gated[max(filter(path.startswith, gated), key=len)]
 
 
 def proxy_instances(

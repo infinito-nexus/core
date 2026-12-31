@@ -12,8 +12,8 @@ from cli.administration.inventory.validate.legal import validate_legal_pages
 from . import PROJECT_ROOT
 
 ROLES_DIR = PROJECT_ROOT / "roles"
-SITES = ["web-svc-legal", "web-app-keycloak", "svc-ai-litellm"]
-PROVIDER_KEY = "service_provider.legal.providers.svc-ai-litellm"
+SITES = ["web-svc-legal", "web-app-littlejs", "svc-ai-freellmapi"]
+PROVIDER_KEY = "service_provider.legal.providers.svc-ai-freellmapi"
 VAULTED_CREDENTIAL = (
     "applications:\n"
     "  web-app-keycloak:\n"
@@ -26,7 +26,7 @@ PROVIDERS = (
     "service_provider:\n"
     "  legal:\n"
     "    providers:\n"
-    "      svc-ai-litellm:\n"
+    "      svc-ai-freellmapi:\n"
     "        - name: Example AI\n"
     "          country: DE\n"
 )
@@ -59,7 +59,7 @@ class TestRefusedInventory(_Inventory):
         self.groups("servers.yml", "bare", SITES)
         unlinked, undeclared = validate_legal_pages(self.root, ROLES_DIR)
         self.assertIn("bare: the group web-svc-menu is missing", unlinked)
-        self.assertIn("web-app-keycloak (", unlinked)
+        self.assertIn("web-app-littlejs (", unlinked)
         self.assertIn(f"bare: {PROVIDER_KEY} is missing", undeclared)
 
 
@@ -70,7 +70,7 @@ class TestRefusedProviders(_Inventory):
         return validate_legal_pages(self.root, ROLES_DIR)
 
     def test_a_provider_the_deploy_does_not_accept_is_named(self):
-        no_list = self.judge("{providers: {svc-ai-litellm: }}")
+        no_list = self.judge("{providers: {svc-ai-freellmapi: }}")
         self.assertEqual(len(no_list), 1)
         self.assertIn(f"ready: {PROVIDER_KEY}: must be a list", no_list[0])
 
@@ -78,7 +78,7 @@ class TestRefusedProviders(_Inventory):
         abroad, processor = sorted(
             self.judge(
                 "{processors: [{name: Example Hosting, country: DE}],"
-                " providers: {svc-ai-litellm: [{name: Example AI, country: US}]}}"
+                " providers: {svc-ai-freellmapi: [{name: Example AI, country: US}]}}"
             ),
             key=lambda message: "processors" in message,
         )
@@ -90,14 +90,14 @@ class TestRefusedProviders(_Inventory):
     def test_a_list_in_place_of_a_word_is_named(self):
         errors = self.judge(
             "{processors: [{name: Example, purpose: [hosting], country: DE}],"
-            " providers: {svc-ai-litellm:"
+            " providers: {svc-ai-freellmapi:"
             " [{name: Example AI, country: US, safeguard: [adequacy]}]}}"
         )
         self.assertEqual(len(errors), 2)
 
     def test_keys_of_two_types_are_both_named(self):
         errors = self.judge(
-            "{providers: {svc-ai-litellm:"
+            "{providers: {svc-ai-freellmapi:"
             " [{name: Example AI, country: DE, 1: one, two: 2}]}}"
         )
         self.assertEqual(len(errors), 2)
@@ -119,7 +119,10 @@ class TestRefusedProviders(_Inventory):
         self.assertEqual(validate_legal_pages(self.root, ROLES_DIR), [])
 
     def test_a_wrong_provider_of_a_role_not_on_the_host_stops_nothing(self):
-        errors = self.judge("{providers: {svc-ai-litellm: [], web-app-x: broken}}")
+        errors = self.judge(
+            "{providers: {svc-ai-freellmapi: [{name: Example AI, country: DE}],"
+            " web-app-x: broken}}"
+        )
         self.assertEqual(errors, [])
 
 
@@ -137,12 +140,12 @@ class TestAcceptedInventory(_Inventory):
 class TestSwitchedOffBar(_Inventory):
     def test_a_bar_an_inventory_switches_off_is_named_by_its_switch(self):
         self.groups(
-            "servers.yml", "dark", ["web-svc-legal", "web-app-keycloak", "web-svc-menu"]
+            "servers.yml", "dark", ["web-svc-legal", "web-app-littlejs", "web-svc-menu"]
         )
         self.write(
             "host_vars/dark.yml",
             "applications:\n"
-            "  web-app-keycloak:\n"
+            "  web-app-littlejs:\n"
             "    services:\n"
             "      menu:\n"
             "        enabled: false\n",
@@ -150,7 +153,7 @@ class TestSwitchedOffBar(_Inventory):
         errors = validate_legal_pages(self.root, ROLES_DIR)
         self.assertEqual(len(errors), 1)
         self.assertIn("dark: services.menu.enabled is off", errors[0])
-        self.assertIn("web-app-keycloak (", errors[0])
+        self.assertIn("web-app-littlejs (", errors[0])
 
 
 class TestDeployOfOneApplication(_Inventory):
@@ -183,7 +186,7 @@ class TestDeployOfOneHost(_Inventory):
             "all:\n"
             "  children:\n"
             "    web-svc-legal: {hosts: {bare: , ready: }}\n"
-            "    web-app-keycloak: {hosts: {bare: , ready: }}\n"
+            "    web-app-littlejs: {hosts: {bare: , ready: }}\n"
             "    web-svc-menu: {hosts: {ready: }}\n",
         )
         self.assertEqual(validate_legal_pages(self.root, ROLES_DIR, limit="ready"), [])
@@ -194,12 +197,12 @@ class TestDeployOfOneHost(_Inventory):
 
 class TestUncheckedInventory(_Inventory):
     def test_a_host_without_the_legal_pages_has_nothing_to_check(self):
-        self.groups("servers.yml", "plain", ["web-app-keycloak", "svc-ai-litellm"])
+        self.groups("servers.yml", "plain", ["web-app-littlejs", "svc-ai-freellmapi"])
         self.assertEqual(validate_legal_pages(self.root, ROLES_DIR), [])
 
     def test_a_deploy_judges_only_the_hosts_of_its_inventory_file(self):
         self.groups("bare.yml", "bare", SITES)
-        plain = self.groups("plain.yml", "plain", ["web-app-keycloak"])
+        plain = self.groups("plain.yml", "plain", ["web-app-littlejs"])
         self.assertEqual(validate_legal_pages(self.root, ROLES_DIR, str(plain)), [])
 
     def test_a_roles_tree_without_the_legal_role_has_nothing_to_check(self):

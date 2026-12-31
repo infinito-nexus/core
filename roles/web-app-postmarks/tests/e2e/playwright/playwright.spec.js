@@ -5,4 +5,5 @@ require("./test-forged-identity");
 require("./test-guest-persona");
 require("./test-biber-persona");
 require("./test-administrator-persona");
+require("./test-legal-entry");
 require("./test-design").register();

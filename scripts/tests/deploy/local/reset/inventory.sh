@@ -99,6 +99,7 @@ echo ">>> Initializing inventory inside container"
       --vars '${RUNTIME_VARS_JSON}' \
       --host 'localhost' \
       --vars-file '${INFINITO_INVENTORY_VARS_FILE}' \
+      --vars-file '$(dirname "${INFINITO_INVENTORY_VARS_FILE}")/legal.yml' \
       --include '${apps_csv}' \
       \"\${previous_args[@]}\"
 

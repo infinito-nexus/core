@@ -1,10 +1,11 @@
-# covers: tests/unit/python/utils/legal/_fixtures.py utils/legal/providers.py utils/legal/schema.py
+# covers: tests/unit/python/utils/legal/_fixtures.py utils/legal/gateway.py utils/legal/providers.py utils/legal/schema.py
 from __future__ import annotations
 
 import unittest
 
 from tests.unit.python.utils.legal._fixtures import VOCABULARY, gitea, silent
-from utils.legal.providers import merged, require_processors, undeclared
+from utils.legal.gateway import Sources, named, resolved
+from utils.legal.providers import named_by_hand, require_processors
 from utils.legal.schema import validate
 
 KEY = "service_provider.legal.providers.svc-ai-demo"
@@ -20,6 +21,16 @@ def _choosing() -> dict:
 def _instance(providers=None) -> dict:
     legal = {} if providers is None else {"providers": providers}
     return {"legal": legal}
+
+
+def _state(roles: dict, instance: dict) -> tuple:
+    applications = {app: {"services": {}} for app in roles}
+    gateway = {"remote": False, "models": []}
+    return roles, applications, Sources(instance, gateway, {}, VOCABULARY)
+
+
+def _undeclared(roles: dict, instance: dict) -> list[str]:
+    return named(*_state(roles, instance))[1]
 
 
 class TestSchema(unittest.TestCase):
@@ -43,22 +54,36 @@ class TestSchema(unittest.TestCase):
 class TestUndeclared(unittest.TestCase):
     def test_a_role_choosing_its_provider_needs_the_inventory_key(self):
         roles = {"svc-ai-demo": _choosing(), "web-app-quiet": silent()}
-        self.assertEqual(undeclared(roles, _instance()), [KEY])
-        self.assertEqual(undeclared(roles, _instance({"web-app-quiet": []})), [KEY])
+        self.assertEqual(_undeclared(roles, _instance()), [KEY])
+        self.assertEqual(_undeclared(roles, _instance({"web-app-quiet": []})), [KEY])
 
     def test_an_empty_list_declares_that_no_provider_is_used(self):
         roles = {"svc-ai-demo": _choosing()}
-        self.assertEqual(undeclared(roles, _instance({"svc-ai-demo": []})), [])
+        self.assertEqual(_undeclared(roles, _instance({"svc-ai-demo": []})), [])
 
     def test_a_role_with_fixed_recipients_needs_nothing(self):
-        self.assertEqual(undeclared({"web-app-gitea": gitea()}, _instance()), [])
+        self.assertEqual(_undeclared({"web-app-gitea": gitea()}, _instance()), [])
 
 
-class TestMerged(unittest.TestCase):
+class TestNamedByHand(unittest.TestCase):
+    def test_an_empty_list_names_nobody(self):
+        providers = {"svc-ai-demo": [], "web-app-chat": [OPENAI]}
+        self.assertEqual(named_by_hand(_instance(providers)), {"web-app-chat"})
+        self.assertEqual(named_by_hand(_instance()), set())
+
+    def test_a_broken_entry_still_counts_so_that_its_check_sees_it(self):
+        roles = {"svc-ai-demo": _choosing()}
+        broken = _instance({"svc-ai-demo": None})
+        self.assertEqual(named_by_hand(broken), {"svc-ai-demo"})
+        with self.assertRaisesRegex(ValueError, f"{KEY}: must be a list"):
+            resolved(*_state(roles, broken))
+
+
+class TestResolved(unittest.TestCase):
     def test_the_declared_providers_replace_the_marker_only(self):
         roles = {"svc-ai-demo": _choosing()}
-        resolved = merged(roles, _instance({"svc-ai-demo": [OPENAI]}), VOCABULARY)
-        processing = resolved["svc-ai-demo"]["processing"]
+        filled = resolved(*_state(roles, _instance({"svc-ai-demo": [OPENAI]})))
+        processing = filled["svc-ai-demo"]["processing"]
         self.assertEqual(processing[1]["recipients"], [OPENAI])
         self.assertEqual(processing[0]["recipients"], [])
         self.assertEqual(
@@ -67,15 +92,16 @@ class TestMerged(unittest.TestCase):
 
     def test_a_missing_declaration_names_the_key(self):
         with self.assertRaisesRegex(KeyError, KEY):
-            merged({"svc-ai-demo": _choosing()}, _instance(), VOCABULARY)
+            resolved(*_state({"svc-ai-demo": _choosing()}, _instance()))
 
     def test_a_transfer_without_safeguard_is_refused(self):
         provider = {"name": "OpenAI", "country": "US"}
         with self.assertRaisesRegex(ValueError, f"{KEY}\\[0\\]: missing `safeguard`"):
-            merged(
-                {"svc-ai-demo": _choosing()},
-                _instance({"svc-ai-demo": [provider]}),
-                VOCABULARY,
+            resolved(
+                *_state(
+                    {"svc-ai-demo": _choosing()},
+                    _instance({"svc-ai-demo": [provider]}),
+                )
             )
 
 

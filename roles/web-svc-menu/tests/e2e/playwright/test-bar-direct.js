@@ -53,6 +53,14 @@ function register() {
     expect(shown, "at least one deployed role has a start page that shows the bar").toBeGreaterThan(0);
   });
 
+  test("guest: the browser asks again for the menu before it shows a stored one", async ({ page }) => {
+    test.skip(!(await openFirstTarget(page)), "no deployed role starts with the bar open");
+    const address = await page.locator('script[src*="/menu-"]').first().getAttribute("src");
+    const answer = await page.request.get(new URL(address, page.url()).href);
+    expect(answer.status()).toBe(200);
+    expect(answer.headers()["cache-control"]).toBe("no-cache");
+  });
+
   test("guest: the home entry opens the dashboard", async ({ page }) => {
     test.skip(!env.dashboardUrl, "web-app-dashboard is not deployed");
     test.skip(!(await openFirstTarget(page)), "no deployed role starts with the bar open");

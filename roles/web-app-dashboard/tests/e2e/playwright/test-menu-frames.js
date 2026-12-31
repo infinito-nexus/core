@@ -1,9 +1,17 @@
 const { test, expect } = require("./fixtures/onion-test");
 const { resolveTimeout } = require("./timeouts");
 const { gotoOnion } = require("./personas");
-const { isServiceEnabled } = require("./service-gating");
+const { isServiceEnabled, skipUnlessServiceDisabled } = require("./service-gating");
 
 exports.register = function (shared) {
+  test("without a sign-in of its own the dashboard offers no account menu", async ({ page }) => {
+    skipUnlessServiceDisabled("sso");
+    await gotoOnion(page, "/", { waitUntil: "domcontentloaded" });
+    await shared.waitForDashboardReady(page);
+    await expect(page.locator("nav.menu-header").first()).toBeVisible();
+    await expect(page.locator("nav.menu-header").getByRole("button", { name: /account/i })).toHaveCount(0);
+  });
+
   test("every page the dashboard links into its iframe loads there", async ({ page }) => {
     await gotoOnion(page, "/", { waitUntil: "domcontentloaded" });
     await shared.waitForDashboardReady(page);
