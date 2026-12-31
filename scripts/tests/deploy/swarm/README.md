@@ -62,7 +62,8 @@ flowchart TB
         seed["🌱 05_seed_content<br/>marker on the NFS volume"]:::chaos
         drain["🩸 06_drain_worker<br/>drain the app's worker, force reschedule"]:::chaos
         assert["🔎 07_assert_state<br/>marker survived + app reachable on new node"]:::chaos
-        seed --> drain --> assert
+        page["🌍 08_assert_proxy_page<br/>proxy still injects Matomo (MediaWiki only)"]:::chaos
+        seed --> drain --> assert --> page
     end
 
     subgraph teardown["🧹 Always"]
@@ -158,11 +159,13 @@ the cluster declaration (image, containers, network, DNS play) in
 | deploy | [`target.py`](../../../../cli/administration/deploy/development/target.py) via `matrix.py` | reset the shared [target](../../../../compose/target/README.md) before every round: recreate it, join it to the lab at host `.20` under the alias `target`, give the manager and both workers a root key at `INFINITO_TARGET_KEY` |
 | deploy | `routine/03_wait_converge.sh` | wait for every stack service to converge |
 | deploy | `routine/04_verify_reachable.sh` | probe the app is reachable in-cluster |
+| deploy | [`room.py`](../../../../utils/tests/swarm/room.py) via `matrix.py` | prune the manager and both workers before the backup host deploys, since every node shares the disk of the runner |
 | deploy | `routine/backup/base.sh` (+ per-host routines in [`routine/backup/`](routine/backup/)) | backup+restore DR drill between rounds |
 | deploy | `utils/clean/purge_stacks.sh` | remove prior-round stacks between rounds |
 | chaos | `routine/05_seed_content.sh` | seed a marker on the NFS volume |
 | chaos | `routine/06_drain_worker.sh` | drain the app's worker + force reschedule |
 | chaos | `routine/07_assert_state.sh` | assert the marker + reachability survived |
+| chaos | `routine/08_assert_proxy_page.sh` | MediaWiki with Matomo only: ask the proxy for a wiki page as often as there are replicas, a sample because the proxy picks the replica, and assert the Matomo script inside its head element and no content security policy in a meta element |
 | teardown | `utils/collect/diagnostics.sh` | write stack/service diagnostics on failure, one file per topic under the rescue dir |
 | teardown | `../utils/rescue/index.sh` | list the collected rescue tree so a reader knows what the artifact holds |
 | teardown | `utils/collect/playwright_reports.sh` | pull Playwright reports from the manager into `/tmp/playwright-artifacts/<distro>/<app>` |

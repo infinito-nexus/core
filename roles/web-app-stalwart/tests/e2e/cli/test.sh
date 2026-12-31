@@ -6,6 +6,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 bash "${SCRIPT_DIR}/relay.sh"
 bash "${SCRIPT_DIR}/verify/routing.sh"
+bash "${SCRIPT_DIR}/verify/logs.sh"
 bash "${SCRIPT_DIR}/verify/migration.sh"
 bash "${SCRIPT_DIR}/verify/tool.sh"
 bash "${SCRIPT_DIR}/verify/recovery.sh"

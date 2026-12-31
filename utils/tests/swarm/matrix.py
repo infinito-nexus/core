@@ -34,6 +34,7 @@ from utils.tests.swarm.mesh import (
     switch_to_mesh_transport,
     write_mesh,
 )
+from utils.tests.swarm.room import make_room
 from utils.tests.swarm.run import run_step
 from utils.tests.swarm.watchdog import DISK_FLOOR_MB
 from utils.tests.swarm.write.extras import ensure_swarm_keypairs
@@ -172,7 +173,11 @@ def _drill_is_coming(*, app_id: str, inv_dir: str, extras_path: str) -> bool:
 def _backup_phase(
     *, app_id: str, inv_dir: str, deploy_extras: str, drill_extras: str
 ) -> int:
-    rc = deploy_backup_host(app_id=app_id, inv_dir=inv_dir, extras_path=deploy_extras)
+    rc = make_room()
+    if rc == 0:
+        rc = deploy_backup_host(
+            app_id=app_id, inv_dir=inv_dir, extras_path=deploy_extras
+        )
     if rc == 0:
         rc = run_step(
             ["bash", str(_SWARM_SCRIPTS / "backup" / "base.sh")],

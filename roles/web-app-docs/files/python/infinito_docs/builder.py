@@ -64,7 +64,9 @@ class Builder:
 
     def _failed(self, marker, state, exc, ref):
         self._append_log(state, str(exc))
-        self._save_state(marker, **{**state, "state": "failed", "ref": ref})
+        if not self.lost_builder():
+            failure = {"state": "failed", "ref": ref, "tooling": self.tooling_ref()}
+            self._save_state(marker, **{**state, **failure})
         tail = "\n".join(state["log"])
         print(f"build {marker} failed: {exc}\n{tail}", file=sys.stderr, flush=True)
 
@@ -77,13 +79,14 @@ class Builder:
         print(f"build {marker} stopped: {exc}", file=sys.stderr, flush=True)
 
     def _failed_at(self, marker):
-        """Return the ref whose build of ``marker`` last failed, else empty.
+        """Return the ref this image last failed to build ``marker`` at, else empty.
 
         Args:
             marker: queue file name, ``version`` or ``version:code``.
         """
         state = self._state(marker)
-        if state.get("state") != "failed":
+        own = state.get("tooling") == self.tooling_ref()
+        if state.get("state") != "failed" or not own:
             return ""
         return str(state.get("ref", ""))
 
@@ -275,7 +278,7 @@ class Builder:
             target: destination from :meth:`_prepared_dir`.
         """
         self.prepared.mkdir(parents=True, exist_ok=True)
-        staging = target.with_name(f".{target.name}.{os.getpid()}")
+        staging = self.scratch / f".{target.name}"
         shutil.rmtree(staging, ignore_errors=True)
         self._clone_tree(work, staging)
         self._seal(staging)
@@ -389,8 +392,9 @@ class Builder:
         self._publish_site(self.sites, version, html, ref)
 
     def _publish_site(self, parent, name, html, ref):
-        staging = parent / f".{name}.new"
-        retired = parent / f".{name}.old"
+        parent.mkdir(parents=True, exist_ok=True)
+        staging = self.scratch / f".{parent.name}.{name}.new"
+        retired = self.scratch / f".{parent.name}.{name}.old"
         target = parent / name
         shutil.rmtree(staging, ignore_errors=True)
         shutil.rmtree(retired, ignore_errors=True)

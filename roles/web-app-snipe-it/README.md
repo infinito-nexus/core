@@ -55,6 +55,15 @@ This Docker deployment uses Ansible automation to set up Snipe‑IT along with n
 - **Redis Caching:**  
   Improve application performance with built‑in Redis caching support.
 
+## Logs
+
+Apache writes one access line per request, without query strings, cookies or password reset tokens, to the stdout of the `snipe-it` container ([infinito-log.conf](./files/apache/infinito-log.conf)) and its errors to stderr.
+An access line cuts the method after 16 characters, the path after 640, and the Referer and the browser name after 256 each.
+Snipe-IT writes its own warnings and errors to the same stderr as JSON. Details of LDAP binds, the lines of the sync adapters and the results of the tests in the LDAP settings stay in files of the container: `ldap.log`, `sync-adapters.log` and `admin-<date>.log` below `/var/www/html/storage/logs`.
+The Composer package of the role adds one warning, `Refused sign-in`, for each refused user name and password, with the client address and the first 128 characters of the user name ([login_rbac_service_provider.php](./files/php/login_rbac/src/login_rbac_service_provider.php)); attempts that Snipe-IT blocks after five failures within a minute leave only the access line.
+Apache replaces the `X-Forwarded-For` header with the address it resolved, because Snipe-IT trusts the address it is called from. Without that, a visitor could name another address with every attempt and never reach the limit.
+With SSO on Docker Compose, `/login` reaches Apache through the oauth2-proxy container, so the lines for that path name the address of that container and not the one of the visitor.
+
 ## Further Resources
 
 - [Snipe‑IT Official Documentation](https://snipe-it.readme.io/)

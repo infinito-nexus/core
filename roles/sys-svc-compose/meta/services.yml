@@ -4,7 +4,7 @@ svc-compose:
   repository: https://github.com/kevinveenbirkenbach/docker-compose-down-all.git
   ref: v1.0.0
   prune:
-    free_floor_mib: 30720 # Free MiB on the Docker data root at or above which the storage-constrained prune handler leaves Docker data alone
+    free_floor_mib: 30720 # Free MiB on the Docker data root at or above which the storage-constrained prune handler leaves Docker data alone, unless / is another, fuller filesystem with less than repeat_below_percent of it
     repeat_below_percent: 50 # Percent applied twice: a below-floor prune of this run that kept at least this share of the floor lets later prunes skip while free space stays above this share of what it kept; a smaller record never skips
   diagnose:
     journal_lines: 50 # Journal lines a failed deploy prints per service and node

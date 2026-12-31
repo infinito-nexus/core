@@ -23,6 +23,7 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [199 - A Person Has a Limited Number of Open Sign-Ins](199-a-person-has-a-limited-number-of-open-sign-ins.md)
 - [200 - Weak Emergency Models May Only Chat](200-weak-emergency-models-may-only-chat.md)
 - [167 - Games Page: web-app-romm](167-web-app-romm.md)
+- [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 
 ## Archive
 

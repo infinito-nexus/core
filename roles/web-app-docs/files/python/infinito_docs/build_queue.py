@@ -81,11 +81,13 @@ class Queue:
         ).exists()
 
     def _dequeue(self, marker):
-        """Drop ``marker`` from both lanes.
+        """Drop ``marker`` from both lanes, unless another replica builds it now.
 
         Args:
             marker: queue file name, ``version`` or ``version:code``.
         """
+        if self.lost_builder():
+            return
         (self.queue / marker).unlink(missing_ok=True)
         (self.queue / BACKGROUND_LANE / marker).unlink(missing_ok=True)
 
@@ -189,6 +191,23 @@ class Queue:
         self._lock_handle = handle
         return True
 
+    def lost_builder(self):
+        """Ask for the held builder lock again.
+
+        An NFS server that restarts can drop the lock without telling its
+        holder, and another replica becomes the builder.
+
+        Returns:
+            ``True`` when this process was the builder and another one is now.
+        """
+        if self._lock_handle is None:
+            return False
+        try:
+            fcntl.lockf(self._lock_handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return True
+        return False
+
     def _tags_on_disk(self):
         """Return every release tag that has a site, translation or prepared tree."""
         names = set()
@@ -278,16 +297,31 @@ class Queue:
     def _forget_failures(self):
         """Drop every failed state, so a new builder tries those builds once more."""
         for path in self.states.glob("*.json"):
-            if self._failed_at(path.stem):
+            if self._state(path.stem).get("state") == "failed":
                 path.unlink(missing_ok=True)
 
     def run_builder(self, interval, parallel=1):
-        """Serve the queue until the process ends.
+        """Serve the queue until the process ends, whenever the lock is held.
 
-        Only the lock holder writes the scratch, so what a killed holder left
-        there, a build or a pruned tag halfway deleted, would stay forever
-        unless the next holder clears it before its first build. It forgets
-        the failed builds too: they can stem from the holder that was replaced.
+        Args:
+            interval: seconds between fetches of the mirror.
+            parallel: builds to run at once.
+        """
+        while True:
+            while not self.acquire_builder():
+                time.sleep(POLL_SECONDS)
+            self._serve_queue(interval, parallel)
+            self._lock_handle.close()
+            self._lock_handle = None
+
+    def _serve_queue(self, interval, parallel):
+        """Build what is queued until another replica holds the lock.
+
+        Every process builds in a scratch of its own, because a holder that
+        lost the lock can still be building. What earlier holders left beside
+        it, a build or a pruned tag halfway deleted, would stay forever unless
+        the next holder clears it before its first build. It forgets the
+        failed builds too: they can stem from the holder that was replaced.
 
         Args:
             interval: seconds between fetches of the mirror.
@@ -295,9 +329,7 @@ class Queue:
                 version to be current, so the first pair still serialises; the
                 slots pay off on the languages queued behind a built version.
         """
-        while not self.acquire_builder():
-            time.sleep(POLL_SECONDS)
-        shutil.rmtree(self.scratch, ignore_errors=True)
+        shutil.rmtree(self.scratch.parent, ignore_errors=True)
         self._forget_failures()
         next_fetch = 0.0
         slots = max(1, int(parallel))
@@ -306,7 +338,7 @@ class Queue:
                 self.request(DEPLOYED)
                 if self._claim(DEPLOYED):
                     pool.submit(self._build_marker, DEPLOYED)
-            while True:
+            while not self.lost_builder():
                 if time.monotonic() >= next_fetch:
                     try:
                         self.fetch()

@@ -21,6 +21,7 @@ ERPNEXT_WORKERS_WEB: "{{ lookup('config', application_id, 'services.erpnext.work
 ERPNEXT_WORKERS_WEB_THREADS: "{{ lookup('config', application_id, 'services.erpnext.workers.web_threads') }}"
 ERPNEXT_TIMEOUT_BACKEND_SECONDS: "{{ lookup('config', application_id, 'services.erpnext.timeouts.backend_seconds') }}"
 ERPNEXT_TIMEOUT_PROXY_READ_SECONDS: "{{ lookup('config', application_id, 'services.erpnext.timeouts.proxy_read_seconds') }}"
+ERPNEXT_SIGNIN_LOG_FIELD_MAX_BYTES: "{{ lookup('config', application_id, 'services.erpnext.signin_log.field_max_bytes') }}"
 
 ERPNEXT_HOSTNAME: "{{ lookup('domain', application_id) }}"
 ERPNEXT_SITE_NAME: "{{ ERPNEXT_HOSTNAME }}"

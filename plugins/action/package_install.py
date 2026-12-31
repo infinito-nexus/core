@@ -353,6 +353,7 @@ class ActionModule(ActionBase):
                 "this package, but the task runs without become."
             )
         previous = become.get_option("become_user")
+        awaited = become.prompt, become.success, become._id
         become.set_option("become_user", call.become_user)
         try:
             return self._execute_module(
@@ -360,6 +361,7 @@ class ActionModule(ActionBase):
             )
         finally:
             become.set_option("become_user", previous)
+            become.prompt, become.success, become._id = awaited
 
     def _copy(self, args: dict[str, Any], task_vars: dict[str, Any]) -> dict[str, Any]:
         """Run the copy action, the module alone takes no ``content``."""

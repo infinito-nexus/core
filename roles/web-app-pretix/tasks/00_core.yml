@@ -1,11 +1,19 @@
 ---
 - include_tasks: utils/once/flag.yml
 
-- name: "🐳 Stage the build recipe beside the pretix sources"
+- name: "🧹 Register the garbage collector of {{ application_id }}"
+  include_tasks: "{{ lookup('path_absolute', 'roles/sys-ctl-cln-apps/tasks/utils/install.yml') }}"
+  vars:
+    garbage_collector_service_key: pretix
+
+- name: "🐳 Stage the build recipe and its log format beside the pretix sources"
   ansible.builtin.copy:
-    src: Dockerfile
-    dest: "{{ [compose_repository_path, PRETIX_SOURCE_DOCKERFILE_NAME] | path_join }}"
+    src: "{{ item.src }}"
+    dest: "{{ [compose_repository_path, item.dest] | path_join }}"
     mode: "0644"
+  loop:
+    - { src: Dockerfile, dest: "{{ PRETIX_SOURCE_DOCKERFILE_NAME }}" }
+    - { src: nginx/infinito-log.conf, dest: infinito-log.conf }
   notify: compose-build
   when: IS_STACK_HOST | bool
 

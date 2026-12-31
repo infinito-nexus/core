@@ -2580,6 +2580,10 @@ msgctxt "category:web.svc:title"
 msgid "Services"
 msgstr "Storitve"
 
+msgctxt "role:svc-net-keepalived:description"
+msgid "Shared IPv4 address in front of several servers that moves to the next one when the server or its reverse proxy stops"
+msgstr ""
+
 # translated-by: ollama
 msgctxt "role:sys-svc-compose-php:description"
 msgid "Shared PHP hardening ini and PHP-FPM pool drop-in that PHP services of compose and swarm stacks mount as configs"

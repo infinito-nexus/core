@@ -18,6 +18,10 @@ RUN f=$(find /app/vendor/bundle -path '*grape*/lib/grape/exceptions/incompatible
       sed -i "1irequire_relative 'base'" "$f"; \
     fi
 
+RUN f=/app/docker/prod/Caddyfile.erb; \
+    sed -i 's/^\tadmin off$/&\n\tlog {\n\t\tformat filter {\n\t\t\tfields {\n\t\t\t\trequest>headers delete\n\t\t\t\trequest>method regexp ^(.{0,20}).* $1\n\t\t\t\trequest>uri regexp ^([^?]{0,500}).* $1\n\t\t\t}\n\t\t}\n\t}/' "$f" \
+ && grep -q 'request>headers delete' "$f"
+
 RUN ./docker/prod/setup/precompile-assets.sh \
  && printf '%s\n' 'ActiveRecord::Tasks::DatabaseTasks.structure_load_flags = ["--single-transaction"]' \
       > /app/config/initializers/zz_structure_load_single_transaction.rb

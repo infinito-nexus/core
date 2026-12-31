@@ -63,4 +63,4 @@
 - name: "⏳ PEERTUBE | Wait for peertube container healthy after schema back-fill"
   ansible.builtin.include_tasks: utils/wait_healthy.yml
   vars:
-    peertube_health_retries: "{{ PEERTUBE_MIGRATION_HEALTH_RETRIES if (_peertube_upgrade.upgrade | bool) else 60 }}"
+    peertube_health_retries: "{{ PEERTUBE_MIGRATION_HEALTH_RETRIES if (_peertube_upgrade.migrate | bool) else 60 }}"
