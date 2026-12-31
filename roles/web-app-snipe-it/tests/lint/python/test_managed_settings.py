@@ -94,7 +94,7 @@ class TestConverge(unittest.TestCase):
 class TestFieldMap(unittest.TestCase):
     def test_every_profile_column_is_a_field_of_the_ldap_form(self):
         columns = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))[
-            "SNIPE_IT_LDAP_PROFILE_COLUMNS"
+            "SNIPE_IT_LDAP_PROFILE_USER_COLUMNS"
         ]
         self.assertLessEqual(set(columns), set(_forms()["ldap"]["fields"]))
 

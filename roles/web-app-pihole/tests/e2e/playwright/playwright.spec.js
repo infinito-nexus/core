@@ -8,6 +8,7 @@ const {
   ownResponseHeaders,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -16,7 +17,7 @@ const canonicalDomain = requireDotenvValue(process.env.CANONICAL_DOMAIN, "CANONI
 
 test.beforeEach(async ({ page }) => {
   expect(piholeBaseUrl, "PIHOLE_BASE_URL must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 test("Pi-hole front page is served under canonical domain with TLS", async ({ page }) => {

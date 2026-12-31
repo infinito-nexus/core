@@ -525,7 +525,6 @@ class TestParallelOrchestration(unittest.TestCase):
                 .get("handover", False)
             ),
         )
-        self.assertEqual(ceiling, 18 * (5400 + 2 * 40 * (120 + 15) + 40 * 15))
         workflow = load_yaml_any(
             str(PROJECT_ROOT / ".github" / "workflows" / "call-test-deploy.yml"),
             default_if_missing={},

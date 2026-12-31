@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 
 const { MAPACHE, assertCspMetaParity, assertCspResponseHeader, attachDiagnostics, decodeDotenvQuotedValue, expectNoCspViolations, gotoOnion, installCspViolationObserver, normalizeBaseUrl, requireDotenvValue, runAdminFlow, runBiberFlow, runGuestFlow, safeSkipUnlessEnabled } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { provisionKeycloakUser } = require("./admin-console");
 test.use({ ignoreHTTPSErrors: true });
 
@@ -36,7 +37,7 @@ async function keycloakSignOutFromMasterAdminConsole(page, issuerBaseUrl) {
   await page
     .goto(`${issuerBaseUrl}/realms/master/protocol/openid-connect/logout`, { waitUntil: "commit" })
     .catch(() => {});
-  await page.context().clearCookies().catch(() => {});
+  await forgetSessions(page.context()).catch(() => {});
 }
 
 const appBaseUrl = normalizeBaseUrl(process.env.APP_BASE_URL || "");
@@ -69,7 +70,7 @@ test.beforeEach(async ({ page }) => {
   expect(biberPassword, "BIBER_PASSWORD must be set in the Playwright env file").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set in the Playwright env file").toBeTruthy();
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await installCspViolationObserver(page);
 });
 

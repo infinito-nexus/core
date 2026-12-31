@@ -35,9 +35,10 @@ attempt=1
 nix_arg=()
 if [[ "${USE_NIX_TOKEN}" == "true" ]]; then
 	: "${NIX_GITHUB_TOKEN:?Missing NIX_GITHUB_TOKEN}"
-	nix_arg=(--build-arg "NIX_CONFIG=access-tokens = github.com=${NIX_GITHUB_TOKEN}")
+	export NIX_CONFIG="access-tokens = github.com=${NIX_GITHUB_TOKEN}"
+	nix_arg=(--secret "id=nix_config,env=NIX_CONFIG")
 else
-	echo "pull_request_target on fork detected: skipping NIX_CONFIG token build-arg."
+	echo "pull_request_target on fork detected: building without the NIX_CONFIG token."
 fi
 
 cache_to_arg=()

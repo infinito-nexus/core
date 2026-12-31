@@ -51,25 +51,29 @@ cached by rewriting the image reference instead:
   through the front would wait on a front that never comes up. This matters
   as soon as they name a vendor registry, as the GHCR mirror of CI does.
 
-Vendor pulls on the cache host then depend on this role being up: with the
-front or a vendor cache down, the pull fails. Docker Hub pulls keep Docker's
-own fallback to `registry-1.docker.io` when the mirror is unreachable. Swarm
-deploys keep the swarm registry prefix and are not routed. With no vendor
-listed the role renders exactly what it rendered before the vendors existed.
+An image that was pulled once stays available while its registry is away.
+When the vendor answers with an error or refuses the connection, the cache serves the tag and the blobs it stored, also after a restart.
+It drops each of them `services.cache.max_idle_days` days after it stored it, during an outage too, and a layer two images share leaves with the image that was pulled first.
+A pull by tag from a vendor that accepts the connection and never answers still times out.
+
+The caches pull without a login, so a private image never enters them.
+When a vendor sends its clients to another host for the token of such a pull, `services.vendor.trusted_realms` names that host.
+The `registry` image ignores any other login host, and every pull through that cache fails.
+It knows this setting from 3.1.4 on.
+
+Vendor pulls on the cache host depend on this role being up: with the front or a vendor cache down, the pull fails.
+Docker Hub pulls keep Docker's own fallback to `registry-1.docker.io` when the mirror is unreachable.
+Swarm deploys keep the swarm registry prefix and are not routed.
+With no vendor listed the role starts neither a vendor cache nor the front.
 
 ## Cache Hit Test
 
-The CLI test ([tests/e2e/cli/vendor_hit.py](tests/e2e/cli/vendor_hit.py)) proves the
-vendor caches on the deployed host. For every image `services.test.vendor_images`
-pins, one per vendor, it pulls `<front>/<vendor>/<repository>:<tag>@<digest>`,
-removes the image, and pulls it again. The second pull counts as a hit when
-the front's access log shows it requested the pinned manifest and at least one
-blob, every digest it requested answered 200, and each of those digests was
-already stored in that vendor's cache volume before the pull and was not
-stored again by it. A blob the cache fetched upstream lands as a new file, so
-it fails the test. The test prints one `vendor-cache HIT <vendor>` or
-`vendor-cache MISS <vendor>: <reasons>` line per vendor, and skips on a host
-whose cache serves no vendor.
+The CLI test ([vendor_hit.py](tests/e2e/cli/vendor_hit.py)) proves the vendor caches on the deployed host.
+For every image `services.test.vendor_images` pins, one per vendor, it pulls `<front>/<vendor>/<repository>:<tag>@<digest>`, removes the image, and pulls it again.
+The second pull counts as a hit when the front's access log shows it requested the pinned manifest and at least one blob, every digest it requested answered 200, and each of those digests was already stored in that vendor's cache volume before the pull and was not stored again by it.
+A blob the cache fetched upstream lands as a new file, so it fails the test.
+A copy of the cache, started on the same storage read-only and without a network, must also serve the tag and every digest of the second pull.
+The test prints one `vendor-cache HIT <vendor>` or `vendor-cache MISS <vendor>: <reasons>` line per vendor, and skips on a host whose cache serves no vendor.
 
 ## Features
 

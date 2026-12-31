@@ -51,10 +51,6 @@ postgres:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-postgres' in group_names }}"
-# nocheck: playwright-service-flag — object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
@@ -129,6 +125,11 @@ design:
     symbol:
       width: 32
       height: 32
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — canonical:cdn alias of static-asset provider
 javascript:

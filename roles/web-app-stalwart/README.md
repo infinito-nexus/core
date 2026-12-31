@@ -77,6 +77,12 @@ delegates **interactive** authentication to Keycloak:
   Stalwart scopes access to mail, contacts, calendars and files
   (`STALWART_OIDC_TOKEN_VALIDATION`). Tokens of the `stalwart-webui` client get
   full access, because the WebUI Application names it as its `oauthClientId`.
+- Stalwart asks for Keycloak only during the first 30 seconds after its start.
+  When Keycloak comes up later, for example after a reboot, Stalwart keeps its
+  own sign-in page and refuses every Keycloak token. The container's health check
+  ([`files/shell/healthcheck.sh`](files/shell/healthcheck.sh)) notices this and
+  makes Stalwart read its settings again as soon as Keycloak answers. Mail keeps
+  flowing meanwhile and nothing restarts.
 
 **Design constraint (validated against the live JMAP schema):** Stalwart's
 authentication directory is *Internal XOR one external directory* — there is no
@@ -107,6 +113,20 @@ credentials it holds.
 
 With SSO disabled the role uses the Internal directory and the bot's derived
 account password.
+
+### First sign-in
+
+At a first sign-in Stalwart creates the account and every group of the token that it does not hold yet.
+The WebUI sends several requests at once, and a browser can hang up in the middle.
+Stalwart can then remember an address as unknown although it has just been created, and refuse the account.
+With SSO enabled the role limits this in two ways (`tasks/06_oidc.yml`):
+
+- It creates the role groups that the inventory grants its accounts (`STALWART_ROLE_GROUPS`), so their first sign-in normally has no address to create.
+- It lets Stalwart forget an unknown address within about a second (`STALWART_CACHE_SETTINGS`).
+  Everybody else, whose account or group Stalwart creates at the first sign-in, may see the login page once more and signs in again.
+
+The same setting covers unknown domains, missing DNS records and links or pictures the spam filter could not fetch, so Stalwart asks for them again after about a second.
+Groups and setting stay in Stalwart when SSO is turned off.
 
 ### Login methods
 
@@ -209,9 +229,21 @@ account (or the Keycloak SSO token when SSO is enabled).
   `Forwarded: for=$remote_addr` on every location and replaces any
   client-supplied value, and Stalwart reads it (`STALWART_HTTP_SETTINGS`:
   `clientIpSource: forwarded` with one trusted hop, `forwardedHops: 1`).
-- **Bans and failed logins also go to the container output**
-  (`STALWART_BAN_TRACER`, `tasks/tracing.yml`), next to the daily log file in
+- **The log level of Stalwart stays at `info`.** At `debug` it prints request
+  URLs with their query string, so `STALWART_REFUSED_SIGN_IN_LEVEL` raises the
+  refused sign-ins to `info` instead. No new log file is written to
   the data volume.
+- **Roundcube's database lives on the volume `stalwart_webmail_db`**: address books, identities, signatures and settings. [Upgrade.md](./Upgrade.md) says how the data of 17.0.0 gets there.
+
+## Logs
+
+Read them with `docker logs stalwart`, `docker logs stalwart_webmail` and `docker logs stalwart_clamav`.
+
+- **Stalwart** logs refused sign-ins, bans and errors, the sender and the recipients of each mail and the account of each sign-in. It has no access log, its web requests are in the log of the front proxy.
+- **Roundcube** logs requests, refused sign-ins and errors. Its access lines hold no query string.
+- **ClamAV** logs its scan results.
+
+The files `stalwart.log.*` of an earlier version are deleted 90 days after their last line (`services.stalwart.garbage_collector.days`).
 
 ## Features
 
@@ -311,6 +343,22 @@ applications:
 - The source is not served by Stalwart and gets no DKIM key; it receives mail but sends none.
 - Removing every alias domain leaves the last rewrite in Stalwart; set the RCPT stage's rewrite back to `false` in WebAdmin.
 
+## PostgreSQL major of a dedicated database
+
+In swarm, and in compose without `svc-db-postgres`, Stalwart keeps its store in a PostgreSQL of its own, in the volume `stalwart_database`. Every deploy keeps the PostgreSQL major that wrote this volume, also when the platform pins a newer one, see [Upgrade.md](../svc-db-postgres/Upgrade.md).
+
+To move the store to the newer major, with a backup of the volume at hand:
+
+1. Stop Stalwart, so no mail arrives in the old store; other servers deliver again later.
+2. Dump the database `stalwart` with `pg_dump --format=custom` from the running old database to a file outside the volume.
+3. Stop the old database and move the directory `<old major>/` out of the volume. Keep it until everything works.
+4. Start the new PostgreSQL image once by hand with the volume mounted at `/var/lib/postgresql` (not at `/var/lib/postgresql/data`), with the env file `.env/postgres.env` of the role's instance directory, and load the dump with `pg_restore`. Then stop it.
+5. Deploy.
+
+Stalwart must not start between steps 3 and 5: on an empty database it creates a new, empty store. To give up after step 3 or 4, delete the directory of the newer major, move `<old major>/` back; with both in the volume, the deploy opens the newer one.
+
+The deploy keeps majors from PostgreSQL 18 on. The image of 17 and older reads another directory of the volume, so the deploy stops on such a store and it needs the dump.
+
 ## Upgrading from 0.16
 
 Stalwart 1.x refuses to open a 0.16 store and has no in-place upgrade. Every deploy checks the store in the role's database before it starts Stalwart, whatever state the running server is in, and stops when the store predates 1.0 ([`tasks/store_guard.yml`](tasks/store_guard.yml)). A store from before 1.0 keeps a `bigint` column `v` in table `u`, a 1.x store a `bytea` one, and a database without that column holds no store yet.
@@ -332,7 +380,7 @@ A deploy whose store guard finds a 0.16 store migrates it on its own ([`tasks/st
 | Phase | Steps below |
 |---|---|
 | `tool` | the `--help` banner of the `stalwart_migrate` image must name `v0.16` as a source and the major version the role deploys as the target; `upgrade` and `check` start with this phase |
-| `upgrade` | 1: pulls the floating tag `v0.16`, the last 0.16 release, and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
+| `upgrade` | 1: pulls the `stalwart_v016` image, the floating tag `v0.16` of the last 0.16 release, and recreates Stalwart on it when the running image differs (compose: `compose -f compose.upgrade.yml up -d`, swarm: `service update --image`) |
 | `check` | 1: the running Stalwart must be that exact image; plus the guard's own conditions: 0.16 store, no swap yet, no marker |
 | `backup` | 2, the database dump only |
 | `target` | 3 |

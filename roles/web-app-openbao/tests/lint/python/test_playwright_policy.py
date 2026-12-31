@@ -43,6 +43,23 @@ def playwright_config() -> dict:
     return services["openbao"]["workspaces"]["playwright"]
 
 
+def runtimes_of(text: str) -> set[str]:
+    """
+    Args:
+        text: a task file or an expression with a test-runtime gate.
+
+    Returns:
+        The ``RUNTIME in [...]`` conditions it names.
+
+    Raises:
+        ValueError: it names none, so two such texts would seem to agree.
+    """
+    found = set(RUNTIME_GATE.findall(text))
+    if not found:
+        raise ValueError("no `RUNTIME in [...]` condition")
+    return found
+
+
 def literal_vars() -> dict[str, Any]:
     return {
         key: value
@@ -142,12 +159,14 @@ class TestThePlaywrightLogins(unittest.TestCase):
         )
 
     def test_the_approle_follows_the_runtimes_of_the_test_runner(self) -> None:
-        stage = read_text(str(PROJECT_ROOT / "tasks/stages/02_server.yml"))
-        gate = role_vars()["OPENBAO_PLAYWRIGHT_ENABLED"]
         self.assertEqual(
-            set(RUNTIME_GATE.findall(gate)),
-            set(RUNTIME_GATE.findall(stage)),
+            runtimes_of(role_vars()["OPENBAO_PLAYWRIGHT_ENABLED"]),
+            runtimes_of(read_text(str(PROJECT_ROOT / "tasks/stages/02_server.yml"))),
         )
+
+    def test_a_gate_without_runtimes_agrees_with_nothing(self) -> None:
+        with self.assertRaises(ValueError):
+            runtimes_of("{{ RUNTIME == 'dev' }}")
 
 
 class TestTheTokenLookupGrant(unittest.TestCase):

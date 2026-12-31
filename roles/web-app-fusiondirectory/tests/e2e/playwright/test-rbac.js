@@ -12,6 +12,7 @@ const {
   requireDotenvValue,
   withLdapGroupMember,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(
   requireDotenvValue(process.env.FUSIONDIRECTORY_BASE_URL, "FUSIONDIRECTORY_BASE_URL"),
@@ -166,6 +167,15 @@ async function expectUserManagerMenu(page) {
   for (const label of [MENU.aclAssignments, MENU.aclRoles, MENU.configuration]) {
     await expect(menuEntry(page, label), `a user-manager must not see the ${label} menu entry`).toHaveCount(0);
   }
+  const href = await menuEntry(page, MENU.users).first().getAttribute("href");
+  await gotoOnion(page, new URL(href, `${baseUrl}/`).href);
+  const accountRow = (login) =>
+    page.locator("table.listingTable > tbody > tr", { has: page.getByText(login, { exact: true }) });
+  await expect(
+    accountRow(biber.username).locator('input[type="image"][name^="listing_remove_"]'),
+    "a user-manager must manage an ordinary account",
+  ).toHaveCount(1, { timeout: resolveTimeout(30_000) });
+  await expect(accountRow(adminUsername), "a user-manager must not even list the platform administrator").toHaveCount(0);
 }
 
 async function expectSelfServiceAccount(page) {
@@ -208,14 +218,14 @@ async function keepOnlyProxySession(context) {
   const kept = cookies.filter(
     (cookie) => cookie.name.startsWith("_oauth2_proxy") || !host.endsWith(cookie.domain.replace(/^\./, "")),
   );
-  await context.clearCookies();
+  await forgetSessions(context);
   await context.addCookies(kept);
 }
 
 exports.register = function () {
   test("rbac: biber without a FusionDirectory role is denied at the oauth2-proxy gate", async ({ page }) => {
     skipUnlessServiceEnabled("sso");
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, `${baseUrl}/`);
     await expect
       .poll(() => page.url(), { timeout: resolveTimeout(60_000), message: "expected the oauth2-proxy redirect to Keycloak" })

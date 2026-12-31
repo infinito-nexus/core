@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout, isOnionTarget } = require("./timeouts");
 const { skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -16,7 +17,7 @@ function registrationEnabled() {
 }
 
 async function openLanding(page) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${bbbBase()}/`, { waitUntil: "domcontentloaded" });
   const signIn = page.getByRole("button", { name: /sign\s*in/i }).or(page.getByRole("link", { name: /sign\s*in/i }));
   await expect(signIn.first(), "the Greenlight landing MUST offer a sign-in entry").toBeVisible({

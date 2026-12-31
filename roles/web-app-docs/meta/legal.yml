@@ -1,0 +1,28 @@
+---
+processing: []
+storage:
+  - name: _x_darkMode
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: roles/web-app-docs/tests/e2e/playwright/test-design.js
+  - name: sphinx_highlight_terms
+    kind: local_storage
+    purpose: search
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/sphinx-doc/sphinx/blob/v9.2.0/sphinx/themes/basic/static/searchtools.js
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: selector
+  selector: "footer p"
+  page: /deployed/
+  reason: "Footer line of every page of the theme, read in https://github.com/kai687/sphinxawesome-theme/blob/6.0.6/src/sphinxawesome_theme/footer.html"

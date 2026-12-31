@@ -6,6 +6,7 @@ const { apiFetchOnion } = require("./onion");
 
 const ACCOUNT_CLIENT = "account-console";
 const CALL_MS = 30_000;
+const LOGIN_FORM = /<form\b[^>]*\baction="([^"]*\/login-actions\/authenticate[^"]*)"/i;
 
 /**
  * Args:
@@ -29,7 +30,7 @@ function htmlAttribute(value) {
  *   The address its login form posts to, or an empty string.
  */
 function loginFormAction(html) {
-  const match = /<form\b[^>]*\baction="([^"]*\/login-actions\/authenticate[^"]*)"/i.exec(html);
+  const match = LOGIN_FORM.exec(html);
   return match ? htmlAttribute(match[1]) : "";
 }
 
@@ -62,9 +63,9 @@ async function submitCodeLogin(request, login, user, scope) {
     timeout: resolveTimeout(CALL_MS),
   });
   if (response.status() === 200) {
-    const action = loginFormAction(await response.text());
-    expect(action, `the sign-in page of ${login.clientId} must show the login form`).toBeTruthy();
-    response = await apiFetchOnion(request, action, {
+    const body = await response.text();
+    expect(LOGIN_FORM.test(body), `the sign-in page of ${login.clientId} must show the login form`).toBe(true);
+    response = await apiFetchOnion(request, loginFormAction(body), {
       method: "POST",
       form: { username: user.username, password: user.password, credentialId: "" },
       maxRedirects: 0,

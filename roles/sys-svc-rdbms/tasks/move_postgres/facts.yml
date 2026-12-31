@@ -1,0 +1,26 @@
+---
+- name: "🔧 For '{{ _database_consumer_id }}': Name what a move of its database works with"
+  ansible.builtin.set_fact:
+    _move:
+      setting: "{{ _dedicated_database.setting }}.upgrade.move_major"
+      major: "{{ _dedicated_database.major }}"
+      old_version: "{{ _dedicated_database.pinned | regex_replace('^[0-9.]+', _dedicated_data.major | string) }}"
+      stay: >-
+        {{ ' or set ' ~ _dedicated_database.setting ~ '.upgrade.move_major: false to stay on PostgreSQL ' ~ _dedicated_data.major
+           if _dedicated_data.major | int >= _dedicated_database.versioned_since | int else '' }}
+      image: "{{ lookup('database', _database_consumer_id, 'image') }}"
+      libraries: "{{ _database_libraries }}"
+      container: "{{ lookup('database', _database_consumer_id, 'container') }}"
+      superuser: "{{ lookup('database', _database_consumer_id, 'username') }}"
+      hosts: "{{ [_dedicated_data.host] if _dedicated_data.node else query('node_hosts') }}"
+      limits: "{{ lookup('config', 'svc-db-postgres', 'services.postgres.upgrade') }}"
+      helpers:
+        - "{{ _database_consumer_id | entity_name }}-database-move-old"
+        - "{{ _database_consumer_id | entity_name }}-database-move-new"
+    _move_detect_command: >-
+      {{ lookup('path_absolute', 'roles/svc-db-postgres/files/python/cluster.py') }} detect
+      --root {{ _dedicated_data.path | quote }}
+      --target {{ _dedicated_database.major | quote }}
+    _move_script: "{{ lookup('path_absolute', 'roles/svc-db-postgres/files/python/move.py') }}"
+    _move_load: {}
+  changed_when: false

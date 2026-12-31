@@ -228,7 +228,7 @@ jobs:
       - name: 📦 Relocate Docker data-root onto /mnt when roomier
         if: ${{ !env.ACT }}
         shell: bash
-        run: ./scripts/github/runner/relocate_docker_dataroot.sh
+        run: ./scripts/github/runner/relocate_docker_dataroot.sh 75
 
       - name: 🛡️ Tear down host AppArmor profiles (dev-host parity)
         if: ${{ !env.ACT }}
@@ -264,6 +264,20 @@ jobs:
         timeout-minutes: 60
         shell: bash
         run: ./scripts/github/runner/build_deploy_image.sh
+
+      - name: 🍇 Pin the deploy to a freshly downloaded Grype database
+        if: ${{ !env.ACT }}
+        shell: bash
+        env:
+          ENGINE: grype
+        run: |
+          set -euo pipefail
+          root="${GITHUB_WORKSPACE}/build/vulnerability-db"
+          python -m cli.contributing.security.database --dir "${root}" --engines "${ENGINE}"
+          {
+            echo "INFINITO_VULNERABILITY_ENGINE=${ENGINE}"
+            echo "INFINITO_VULNERABILITY_DB_HOST_PATH=${root}"
+          } >> "${GITHUB_ENV}"
 
       - name: 📦 Preseed large images (Ollama) by host pull and load
         shell: bash

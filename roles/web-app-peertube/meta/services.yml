@@ -39,11 +39,6 @@ postgres:
   bond: 1
   enabled: true # nocheck: dynamic-flag
   shared: "{{ 'svc-db-postgres' in group_names }}"
-# nocheck: playwright-service-flag — object store, no Playwright surface
-minio:
-  enabled: false # nocheck: dynamic-flag
-  shared: false # nocheck: dynamic-flag
-  public: true
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"
@@ -65,9 +60,20 @@ peertube:
   name: peertube
   version: v9.0.1
   image: chocobozzz/peertube
+  custom: false
+  fork:
+    repository: ""
+    commit: ""
+    migration_version: ""
+  repository: "{{ lookup('config', 'web-app-peertube', 'services.peertube.fork.repository') }}"
+  ref: "{{ lookup('config', 'web-app-peertube', 'services.peertube.fork.commit') }}"
+  ref_kind: commit
   min_storage: 841MB
   live:
     enabled: true
+  video_file:
+    update:
+      enabled: true
   backup:
     stop_required: false
   # nocheck: single-replica PeerTube has no multi-instance support upstream; the RTMP live ingest binds one instance with no VIP session affinity, and the OIDC state cookie uses a per-process key, so concurrent replicas break live streams and the auth callback
@@ -82,6 +88,7 @@ peertube:
     api_max_size: 6M
     video_file_max_size: 8G
     api_file_max_size: 4M
+  uploaders: []
   workers:
     transcoding_max: 8
   timeouts:
@@ -127,6 +134,11 @@ design:
     favicon:
       width: 32
       height: 32
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag - carries the login-method script of templates/javascript.js.j2, whose effect tests/e2e/playwright/test-login-methods.js asserts
 javascript:
@@ -166,6 +178,9 @@ semaphore:
 # nocheck: dynamic-flag, playwright-service-flag  every role with a compose project or a vhost declares the stack literally (045 decision 2); no spec gates on it
 stack:
   bond: 1
+  checkout:
+    ref: "{{ lookup('config', 'web-app-peertube', 'services.peertube.ref') }}"
+    url: "{{ lookup('config', 'web-app-peertube', 'services.peertube.repository') }}"
   enabled: true
   shared: true
 

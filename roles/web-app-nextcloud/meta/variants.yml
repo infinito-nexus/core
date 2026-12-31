@@ -79,6 +79,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     prometheus:
       enabled: true
       shared: true
@@ -123,6 +126,8 @@
       enabled: false
       shared: false
   addons: &addons_static_off
+    admin_audit:
+      enabled: false
     appointments:
       enabled: false
     calendar:
@@ -223,6 +228,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -320,6 +328,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -417,6 +428,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -514,6 +528,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -611,6 +628,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -708,6 +728,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -805,6 +828,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -907,6 +933,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1004,6 +1033,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1101,6 +1133,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1203,6 +1238,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1300,6 +1338,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1399,6 +1440,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1504,6 +1548,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
@@ -1607,6 +1654,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     prometheus:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true

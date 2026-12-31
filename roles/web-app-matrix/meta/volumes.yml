@@ -51,6 +51,15 @@ synapse_log:
       target: "/data/{{ lookup('domains', 'web-app-matrix').synapse }}.log.config"
       when: "{{ lookup('config', 'web-app-matrix', 'services.matrix.flavor', 'ansible') == 'compose' }}"
 
+synapse_log_format:
+  type: config
+  source: "{{ [ lookup('container', 'web-app-matrix', 'directories.config'), 'synapse_log_format.py' ] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: synapse
+      target: /opt/infinito/synapse_log_format.py
+      when: "{{ lookup('config', 'web-app-matrix', 'services.matrix.flavor', 'ansible') == 'compose' }}"
+
 element_config:
   type: config
   source: "{{ [ lookup('container', 'web-app-matrix', 'directories.config'), 'element-config.json' ] | path_join }}"

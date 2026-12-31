@@ -18,5 +18,6 @@ RUN groupadd --system --gid "${PIPER_GID}" "${PIPER_USER}" \
 
 COPY server.py /app/server.py
 
+ENV ORT_DISABLE_TELEMETRY=1
 USER ${PIPER_UID}:${PIPER_GID}
 ENTRYPOINT ["python3", "/app/server.py", "--piper", "/opt/piper/bin/piper"]

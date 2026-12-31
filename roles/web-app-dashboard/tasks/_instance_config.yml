@@ -21,6 +21,15 @@
     portfolio_menu_data: >-
       {{ lookup('docker_cards_grouped', portfolio_cards | with_added(dashboard_first_seen), portfolio_menu_categories) }}
 
+- name: "🧭 Resolve the menu for the {{ dashboard_instance.network }} instance"
+  set_fact:
+    dashboard_menu: >-
+      {{ lookup('menu_entries', 'dashboard',
+                applications=portfolio_menu_data.menu,
+                contact=service_provider.contact,
+                protocol=lookup('tls', DASHBOARD_APPLICATION_ID, 'protocols.web')) }}
+    dashboard_menu_labels: "{{ lookup('menu_catalogue').en }}"
+
 - name: "📄 Render {{ DASHBOARD_CONFIG_YML_DEST | basename }} (local + swarm peers)"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"

@@ -15,6 +15,8 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [148 - Faster and More Specific Test Selection with passledger](148-faster-and-more-specific-test-selection-with-passledger.md)
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
 - [166 - The Shared Login Client Keeps Its Secret](166-the-shared-login-client-keeps-its-secret.md)
+- [167 - Games Page: web-app-romm](167-web-app-romm.md)
+- [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 
 ## Archive
 

@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion, normalizeBaseUrl } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -31,7 +32,7 @@ test("login methods: with sso on the site and the administrator hand a guest to 
   skipUnlessServiceEnabled("sso");
   test.setTimeout(resolveTimeout(180_000));
   for (const entry of [`${base}/index.php?option=com_users&view=login`, `${base}/administrator/`]) {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await gotoOnion(page, entry, { waitUntil: "domcontentloaded" });
     await expect
       .poll(() => page.url(), {
@@ -45,7 +46,7 @@ test("login methods: with sso on the site and the administrator hand a guest to 
 test("login methods: the ?fallback=local break-glass forms offer no switched-off entry", async ({ page }) => {
   skipUnlessServiceEnabled("sso");
   test.setTimeout(resolveTimeout(180_000));
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await gotoOnion(page, `${base}/administrator/index.php?fallback=local`, { waitUntil: "domcontentloaded" });
   await expect(page.locator("#mod-login-username"), "the administrator break-glass form must render").toBeVisible(ACTION);
@@ -55,5 +56,5 @@ test("login methods: the ?fallback=local break-glass forms offer no switched-off
   await expect(page.locator("main input[name='username']"), "the site break-glass form must render").toBeVisible(ACTION);
   await expectEntry(page, PASSKEY_BUTTON, passkeyEnabled, "login.method.passkey");
   await expectEntry(page, REGISTRATION_LINK, registrationEnabled, "login.method.registration");
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });

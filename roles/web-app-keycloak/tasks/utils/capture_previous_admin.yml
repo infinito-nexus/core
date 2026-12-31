@@ -18,3 +18,8 @@
           | dotenv_value('KEYCLOAK_PERMANENT_ADMIN_PASSWORD') | dotenv_unquote)
          if keycloak_previous_env.stat.exists else '' }}
   no_log: "{{ MASK_CREDENTIALS_IN_LOGS | bool }}"
+
+- name: "🔧 Keycloak | Hold the realm id that deploy rendered for the event filter"
+  ansible.builtin.set_fact:
+    KEYCLOAK_REALM_ID: "{{ keycloak_previous_env_content.content | b64decode | dotenv_value('KEYCLOAK_REALM_ID') }}"
+  when: keycloak_previous_env.stat.exists

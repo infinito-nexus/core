@@ -22,7 +22,7 @@ def comment(comment_id, body, login=github.COMMENT_AUTHOR):
 class TestUpsertComment(unittest.TestCase):
     def upsert(self, *existing):
         gh = Mock(side_effect=[lines(*existing), b"{}"])
-        github.upsert_comment(gh, REPO, 7, "hello")
+        github.upsert_comment(gh, REPO, 7, github.MARKER, "hello")
         return gh.call_args_list[-1].args[0]
 
     def test_the_own_marked_comment_is_edited_in_place(self):
@@ -40,6 +40,10 @@ class TestUpsertComment(unittest.TestCase):
 
     def test_a_person_quoting_the_marker_keeps_their_comment(self):
         call = self.upsert(comment(3, f"{github.MARKER} quoted", login="octocat"))
+        self.assertEqual(call[2], "POST")
+
+    def test_an_own_comment_of_another_kind_quoting_the_marker_stays(self):
+        call = self.upsert(comment(4, f"<!-- other -->\n{github.MARKER}"))
         self.assertEqual(call[2], "POST")
 
 

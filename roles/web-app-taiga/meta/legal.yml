@@ -1,0 +1,37 @@
+---
+processing:
+  - purpose: collaboration
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-taiga/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-taiga/README.md
+storage:
+  - name: token
+    kind: local_storage
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-taiga/README.md
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: "The Taiga front end renders its own layout; the role's injected script inserts the entry, since the configuration offers no fixed legal address for every view."

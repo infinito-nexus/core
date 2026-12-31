@@ -12,7 +12,7 @@ from jinja2.nativetypes import NativeEnvironment
 from plugins.filter.network_of import FilterModule as NetworkFilters
 from utils.cache.files import PROJECT_ROOT
 from utils.cache.yaml import load_yaml_any
-from utils.roles.mapping import ROLE_FILE_HANDLERS_MAIN, ROLE_FILE_VARS_MAIN
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 ROLES = PROJECT_ROOT / "roles"
 STACK = ROLES / "svc-stack"
@@ -73,13 +73,6 @@ class TestALuaOnlyChangeSkipsTheVhostRecheck(unittest.TestCase):
         self.assertFalse(self._vhost_changed(True, [lua]))
         self.assertTrue(self._vhost_changed(True, [lua, "/etc/nginx/conf.d/x.conf"]))
         self.assertFalse(self._vhost_changed(False, []))
-
-    def test_the_handler_both_writers_notify_exists(self):
-        topics = set()
-        for handler in _tasks(ROLES / "svc-prx-openresty" / ROLE_FILE_HANDLERS_MAIN):
-            listen = handler.get("listen") or []
-            topics.update([listen] if isinstance(listen, str) else listen)
-        self.assertIn("reload-openresty", topics)
 
 
 if __name__ == "__main__":

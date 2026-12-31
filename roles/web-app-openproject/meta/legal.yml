@@ -1,0 +1,170 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openproject/README.md
+  - purpose: collaboration
+    data:
+      - identity
+      - contact
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openproject/README.md
+  - purpose: notification
+    data:
+      - contact
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openproject/README.md
+storage:
+  - name: _open_project_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/config/constants/settings/definition.rb
+  - name: _open_project_session_csrf
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: years_10
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/app/models/sessions/csrf_token_cookie_store.rb
+  - name: "oauth_state_*"
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/app/controllers/oauth_clients_controller.rb
+  - name: op_main_menu_width
+    kind: cookie
+    purpose: preferences
+    category: essential
+    lifetime: years_1
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/app/core/main-menu/main-menu-toggle.service.ts
+  - name: "openProject-*"
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/app/core/main-menu/main-menu-toggle.service.ts
+  - name: pagination.perPage
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/app/shared/components/table-pagination/pagination-service.ts
+  - name: showFilter
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/stimulus/controllers/dynamic/members-form.controller.ts
+  - name: repository.checkout_instructions
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/app/views/repositories/_repository_header.html.erb
+  - name: openproject.ai_actions.last_action_id
+    kind: local_storage
+    purpose: ai
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/app/core/ai-actions/ai-actions.service.ts
+  - name: __ckeditor-session-id
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/vendor/ckeditor/ckeditor.js
+  - name: "op_ckeditor_rev*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/vendor/ckeditor/ckeditor.js
+  - name: recent
+    kind: local_storage
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/app/core/recent-items.service.ts
+  - name: "work-package-*"
+    kind: local_storage
+    purpose: content
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/stimulus/controllers/dynamic/work-packages/activities-tab/editor.controller.ts
+  - name: unsupported-browser-warning-ignore
+    kind: local_storage
+    purpose: preferences
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/app/views/warning_bar/_unsupported_browser.html.erb
+  - name: openProject-onboardingTour
+    kind: session_storage
+    purpose: support
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/app/core/setup/globals/onboarding/helpers.ts
+  - name: "*/scrollPosition"
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/stimulus/controllers/keep-scroll-position.controller.ts
+  - name: workflow-pristine-state
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/stimulus/controllers/dynamic/admin/workflow-checkbox-state.controller.ts
+  - name: workflow-status-state
+    kind: session_storage
+    purpose: operation
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/frontend/src/stimulus/controllers/dynamic/admin/workflow-checkbox-state.controller.ts
+  - name: "openproject-offline-*"
+    kind: cache
+    purpose: operation
+    category: essential
+    lifetime: deletion
+    party: instance
+    evidence: https://github.com/opf/openproject/blob/v18.0.3/app/helpers/pwa_helper.rb
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: none
+  reason: "The sign-in proxy stands in front of every page, so a visitor without a login sees the sign-in page and never a page of OpenProject; the platform bar carries the legal entries."

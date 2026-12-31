@@ -19,6 +19,22 @@ MATTERMOST_BUILD_DIR: "{{ lookup('container', application_id, 'directories.insta
 MATTERMOST_CONTAINER_ADDRESS: "{{ lookup('container_address', application_id, entity_name) }}"
 MATTERMOST_MMCTL: "{{ lookup('config', application_id, 'services.mattermost.mmctl') }}"
 
+MATTERMOST_SIGNIN_LOG_FIELD_LIMIT: "{{ lookup('config', application_id, 'services.mattermost.signin_log.field_limit') }}"
+MATTERMOST_AUDIT_TARGETS:
+  signin:
+    type: file
+    options:
+      filename: /proc/self/fd/3
+      max_size: 1048576
+    format: json
+    levels:
+      - id: 100
+        name: audit-api
+      - id: 102
+        name: audit-permissions
+      - id: 103
+        name: audit-cli
+
 MATTERMOST_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.mattermost.login.method.sso.enabled') | bool }}"
 MATTERMOST_LOGIN_NATIVE: "{{ lookup('config', application_id, 'services.mattermost.login.method.native.enabled') | bool }}"
 MATTERMOST_LOGIN_REGISTRATION: "{{ lookup('config', application_id, 'services.mattermost.login.method.registration.enabled') | bool }}"

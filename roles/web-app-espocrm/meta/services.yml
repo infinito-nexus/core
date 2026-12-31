@@ -42,6 +42,7 @@ espocrm:
   version: "10.1.9"
   custom: true
   name: espocrm
+  former_administrator: administrator
   min_storage: 470MB
   cpus: 1.5
   mem_reservation: 1.2g
@@ -118,6 +119,11 @@ design:
     favicon:
       width: 180
       height: 180
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 recaptcha:
   enabled: "{{ RECAPTCHA_ENABLED | bool }}"

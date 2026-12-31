@@ -8,6 +8,7 @@ const {
   performKeycloakLoginForm,
   gotoOnion,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(process.env.HERMES_BASE_URL || "");
 const oidcIssuerUrl = normalizeBaseUrl(process.env.OIDC_ISSUER_URL || "");
@@ -19,7 +20,7 @@ exports.register = function (shared) {
   test("OIDC: oauth2-proxy redirects visitors through Keycloak onto the agent", async ({ page }) => {
     expect(baseUrl, "HERMES_BASE_URL must be set").toBeTruthy();
     expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
 
     skipUnlessServiceEnabled("sso");
     expect(adminUsername, "ADMIN_USERNAME must be set when OIDC is enabled").toBeTruthy();

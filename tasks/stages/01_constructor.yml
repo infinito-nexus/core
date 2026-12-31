@@ -150,6 +150,11 @@
   ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-ai-litellm/tasks/utils/remote_gateway.yml') }}"
   when: LITELLM_GATEWAY_REMOTE | bool
 
+- name: "🥾 Bootstrap svc-net-keepalived (MUST precede Preload)"
+  ansible.builtin.include_role:
+    name: svc-net-keepalived
+  when: "'svc-net-keepalived' in group_names"
+
 - name: 🛠️ Preload shared services
   ansible.builtin.include_role:
     name: sys-service-loader

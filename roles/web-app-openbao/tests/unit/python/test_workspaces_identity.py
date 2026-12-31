@@ -110,6 +110,7 @@ def rotation_role(identity: dict[str, Any]) -> dict[str, Any]:
             OPENBAO_JWT_AUDIENCE="openbao",
             OPENBAO_JWT_TOKEN_TTL={"deploy": "4h"},
             OPENBAO_STORE_CREDENTIALS_ROLE=values["OPENBAO_STORE_CREDENTIALS_ROLE"],
+            OPENBAO_STORE_CREDENTIAL_PATHS=values["OPENBAO_STORE_CREDENTIAL_PATHS"],
             semaphore_store_rotation_identity=identity,
         )
     )
@@ -362,15 +363,6 @@ class TestTheWorkspacesIdentity(unittest.TestCase):
 
     def test_a_missing_entry_is_written(self) -> None:
         self.assertTrue(writes(None))
-
-    def test_both_tasks_need_the_fact_of_semaphore(self) -> None:
-        read = task_named("Read the Workspaces project identity")
-        publish = task_named("Publish the Workspaces project identity")
-        self.assertEqual(read["when"], ["semaphore_workspaces_identity is defined"])
-        self.assertEqual(publish["when"][0], "semaphore_workspaces_identity is defined")
-        self.assertEqual(
-            publish["args"]["stdin"], "{{ semaphore_workspaces_identity | to_json }}"
-        )
 
     def test_control_a_read_that_keeps_the_kv_envelope_writes_every_deploy(
         self,

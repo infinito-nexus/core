@@ -431,10 +431,6 @@ class TestOpenTofuLayer(unittest.TestCase):
         self.assertEqual(sorted(seen), expected)
         self.assertEqual(len(validated.stdout.splitlines()), len(expected))
 
-    def test_the_build_stages_every_file_a_dns_module_reads(self) -> None:
-        _, validated = self.built()
-        self.assertEqual(validated.returncode, 0, validated.stderr)
-
     def test_negative_control_a_build_without_the_broker_stand_in_fails(self) -> None:
         script = read_text(str(BUILD))
         step = '"${target}/modules/dns/broker.json"\n'

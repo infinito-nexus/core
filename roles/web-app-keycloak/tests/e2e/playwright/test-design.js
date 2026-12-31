@@ -171,6 +171,17 @@ async function signInToConsole(page) {
 
 /**
  * Args:
+ *   page: Playwright page whose administration console is told that the realm saves no user events, so it shows its notice.
+ */
+async function withoutSavedEvents(page) {
+  await page.route(/\/admin\/realms\/[^/]+\/events\/config$/, async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), eventsEnabled: false } });
+  });
+}
+
+/**
+ * Args:
  *   page: Playwright page that shows a console; a collapsed sidebar gets expanded.
  *   entry: name of the navigation entry the pointer rests on afterwards.
  */
@@ -433,6 +444,7 @@ exports.register = function () {
   test("design: the administration console maps tables, menus, switches and dialogs onto the palette", async ({ page }) => {
     skipUnlessServiceEnabled("design");
     await page.setViewportSize({ width: 1440, height: 900 });
+    await withoutSavedEvents(page);
     await signInToConsole(page);
     for (const mode of MODES) {
       await page.emulateMedia({ colorScheme: mode });

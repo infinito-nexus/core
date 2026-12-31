@@ -7,9 +7,9 @@ import unittest
 import unittest.mock as mock
 
 from cli.contributing.role.audit import __main__ as cli
+from cli.contributing.role.repository.pin import PIN_FILE
 from cli.contributing.role.repository.render import (
     LICENSE_FILE,
-    PIN_FILE,
     ROLES_DIR,
     repository_name,
 )

@@ -7,6 +7,8 @@ WEB_GROUP="${SUITECRM_WEB_GROUP:?SUITECRM_WEB_GROUP must be baked into the image
 INSTALL_FLAG="${APP_DIR}/public/installed.flag"
 SEED_DIR="${SUITECRM_SEED_DIR:?SUITECRM_SEED_DIR must be baked into the image}"
 APP_VERSION="${SUITECRM_APP_VERSION:?SUITECRM_APP_VERSION must be baked into the image}"
+SIGNIN_LOG="${SUITECRM_IAM_SIGNIN_LOG:?SUITECRM_IAM_SIGNIN_LOG must name the class of the sign-in log}"
+SIGNIN_LOG_IN_TREE="${APP_DIR}/extensions/Iam/backend/Security/SigninLog.php"
 SEED_STAMP="${APP_DIR}/.tree-seeded"
 EXTENSION_CONFIG_STAMP="${APP_DIR}/.extension-config.sha256"
 TREE_VERSION_FILE="${APP_DIR}/VERSION"
@@ -23,6 +25,10 @@ version_lt() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
 
+create_migration_table_with_three_byte_key() {
+  php bin/console dbal:run-sql -n "CREATE TABLE IF NOT EXISTS migration_versions (version VARCHAR(1024) NOT NULL, executed_at DATETIME DEFAULT NULL, execution_time INT DEFAULT NULL, PRIMARY KEY (version)) DEFAULT CHARACTER SET utf8mb3 COLLATE utf8mb3_unicode_ci ENGINE = InnoDB"
+}
+
 upgrade_tree() {
   log "Upgrading the SuiteCRM tree from $1 to ${APP_VERSION}..."
   rm -rf "$UPGRADE_DIR"
@@ -30,6 +36,7 @@ upgrade_tree() {
   (cd "$SEED_DIR" && zip -q -r -0 "${UPGRADE_DIR}/${UPGRADE_PACKAGE}.zip" .)
   php bin/console suitecrm:app:upgrade -n -t "$UPGRADE_PACKAGE"
   echo "installed" > "$INSTALL_FLAG"
+  create_migration_table_with_three_byte_key
   php bin/console suitecrm:app:upgrade-finalize -n -t "$UPGRADE_PACKAGE" -m keep
   rm -rf "$UPGRADE_DIR"
   find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name extensions -exec chown -R "$WEB_USER:$WEB_GROUP" {} +
@@ -162,6 +169,9 @@ if [ "$_have_lock" = "1" ]; then
     log "No completed boot recorded - the prod cache will be refreshed."
   fi
   rm -f "$BOOT_DONE"
+
+  install -D -m 0444 "$SIGNIN_LOG" "${SIGNIN_LOG_IN_TREE}.new"
+  mv -f "${SIGNIN_LOG_IN_TREE}.new" "$SIGNIN_LOG_IN_TREE"
 
   if [ -d "$UPGRADE_DIR" ] || [ -f "$INSTALL_FLAG" ]; then
     _tree_version=$(cat "$TREE_VERSION_FILE")

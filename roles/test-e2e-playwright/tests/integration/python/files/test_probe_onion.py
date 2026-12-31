@@ -62,3 +62,11 @@ class TestProbeOnion(unittest.TestCase):
         self.assertEqual(args[-1], "http://x.onion/")
         self.assertNotIn("-L", args)
         self.assertNotIn("--location", args)
+
+    def test_each_probe_brings_its_own_socks_user(self):
+        users = set()
+        for _ in range(3):
+            self.probe("200")
+            args = self.calls.read_text().splitlines()  # nocheck: cache-read
+            users.add(args[args.index("--proxy-user") + 1])
+        self.assertEqual(len(users), 3)

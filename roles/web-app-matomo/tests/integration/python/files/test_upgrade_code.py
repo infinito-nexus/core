@@ -9,6 +9,8 @@ from utils.cache.files import read_text
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-matomo/files/shell/upgrade_code.sh"
 OWNER = f"{os.getuid()}:{os.getgid()}"
+MARKER = ".release-upgrade.gitkeep"
+RECORD = ".release-copy.gitkeep"
 
 
 def _version_php(release: str) -> str:
@@ -45,9 +47,9 @@ class TestUpgradeCode(unittest.TestCase):
     def _install(self, release: str, files: dict[str, str]) -> None:
         self._write(self.volume, {"core/Version.php": _version_php(release), **files})
 
-    def _run(self) -> subprocess.CompletedProcess[str]:
+    def _run(self, owner: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["sh", "-s", "--", str(self.release), str(self.volume), OWNER],
+            ["sh", "-s", "--", str(self.release), str(self.volume), owner],
             input=read_text(str(SCRIPT)),
             capture_output=True,
             text=True,
@@ -55,7 +57,7 @@ class TestUpgradeCode(unittest.TestCase):
         )
 
     def _upgrade(self) -> subprocess.CompletedProcess[str]:
-        result = self._run()
+        result = self._run(OWNER)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result
 
@@ -85,6 +87,60 @@ class TestUpgradeCode(unittest.TestCase):
         self._upgrade()
 
         self.assertEqual(self._upgrade().stdout, "current 5.14.0\n")
+
+    def test_a_path_the_release_cannot_replace_stops_the_upgrade_before_it_starts(
+        self,
+    ) -> None:
+        self._ship("5.14.0", {"robots.txt": "new", "tests/README.md": "new"})
+        self._install("5.3.2", {"robots.txt/note.txt": "a directory", "tests": "file"})
+
+        result = self._run(OWNER)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("robots.txt is a directory", result.stderr)
+        self.assertIn("tests is no directory", result.stderr)
+        self.assertIn("'5.3.2'", _content(self.volume / "core/Version.php"))
+        self.assertFalse((self.volume / MARKER).exists())
+        (self.volume / "robots.txt/note.txt").unlink()
+        (self.volume / "robots.txt").rmdir()
+        (self.volume / "tests").unlink()
+        self.assertEqual(self._upgrade().stdout, "upgraded 5.3.2 5.14.0\n")
+
+    def test_dead_links_do_not_stop_the_upgrade(self) -> None:
+        self._ship("5.14.0", {"robots.txt": "new"})
+        self._install("5.3.2", {})
+        for name in ("robots.txt", RECORD):
+            (self.volume / name).symlink_to("gone")
+
+        self.assertEqual(self._upgrade().stdout, "upgraded 5.3.2 5.14.0\n")
+        self.assertEqual(_content(self.volume / "robots.txt"), "new")
+        self.assertFalse((self.volume / RECORD).is_symlink())
+        self.assertFalse((self.volume / "gone").exists())
+
+    def test_an_upgrade_that_broke_off_after_the_copy_is_repeated(self) -> None:
+        self._ship("5.14.0", {})
+        self._install("5.3.2", {})
+        self.assertNotEqual(self._run("no such owner").returncode, 0)
+
+        self.assertEqual(self._upgrade().stdout, "upgraded 5.3.2 5.14.0\n")
+        self.assertEqual(
+            sorted(path.name for path in (self.volume / "core").iterdir()),
+            ["Version.php"],
+        )
+
+    def test_a_return_to_the_old_image_after_a_cut_upgrade_restores_its_code(
+        self,
+    ) -> None:
+        self._ship("5.14.0", {"core/New.php": "new", "vendor/autoload.php": "new"})
+        self._install("5.3.2", {"vendor/autoload.php": "old"})
+        self.assertNotEqual(self._run("no such owner").returncode, 0)
+        (self.release / "core/New.php").unlink()
+        self._ship("5.3.2", {"vendor/autoload.php": "old"})
+
+        self.assertEqual(self._upgrade().stdout, "upgraded 5.3.2 5.3.2\n")
+        self.assertFalse((self.volume / "core/New.php").exists())
+        self.assertEqual(_content(self.volume / "vendor/autoload.php"), "old")
+        self.assertEqual(self._upgrade().stdout, "current 5.3.2\n")
 
     def test_the_upgrade_keeps_the_site_configuration_and_user_files(self) -> None:
         self._ship(
@@ -150,17 +206,27 @@ class TestUpgradeCode(unittest.TestCase):
         self._ship("5.3.2", {"core/Shipped.php": "old"})
         self._install("5.14.0", {})
 
-        result = self._run()
+        result = self._run(OWNER)
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("refusing", result.stderr)
         self.assertIn("'5.14.0'", _content(self.volume / "core/Version.php"))
         self.assertFalse((self.volume / "core/Shipped.php").exists())
 
+    def test_a_core_that_links_out_of_the_volume_is_refused(self) -> None:
+        self._ship("5.14.0", {})
+        outside = self.volume.parent / "outside"
+        self._write(outside, {"Version.php": _version_php("5.3.2"), "kept.txt": "kept"})
+        (self.volume / "core").symlink_to(outside)
+
+        self.assertNotEqual(self._run(OWNER).returncode, 0)
+        self.assertEqual(_content(outside / "kept.txt"), "kept")
+        self.assertIn("'5.3.2'", _content(outside / "Version.php"))
+
     def test_a_volume_without_a_release_fails(self) -> None:
         self._ship("5.14.0", {})
 
-        result = self._run()
+        result = self._run(OWNER)
 
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse((self.volume / "core/Version.php").exists())

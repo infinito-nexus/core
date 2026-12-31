@@ -14,7 +14,7 @@ from .test_audit_device import FAKE_CONTAINER, ROLE_DIR, hashed, jinja_env, role
 
 PROBE_PATH = "ws-audit-probe/1730000000-4242"
 PROBE_VALUE = "store-audit-0123456789abcdef0123456789abcdef"
-FAKE_BAO = Path(__file__).parent / "fixtures" / "bao_store_audit.sh"
+FAKE_BAO = Path(__file__).parent / "fixtures" / "bao" / "store_audit.sh"
 
 
 def tasks() -> list[dict[str, Any]]:
@@ -137,8 +137,21 @@ class TestTheStoreWriteLeaksNoValue(unittest.TestCase):
         self.assertTrue(fails("openbao_store_audit_leak", result))
 
 
+REVOKE = "|token revoke -accessor tok-acc-1"
+DESTROY = "|write -f auth/approle/role/store/secret-id-accessor/destroy"
+
+
 class TestTheProbeScript(unittest.TestCase):
-    def run_probe(self) -> tuple[subprocess.CompletedProcess[str], str, str]:
+    def run_probe(
+        self, fail: str = ""
+    ) -> tuple[subprocess.CompletedProcess[str], list[str], str]:
+        """
+        Args:
+            fail: the start of the ``<token>|<bao argv>`` call the fake bao fails, none when empty.
+
+        Returns:
+            The finished probe, the bao calls it made and what its login read on stdin.
+        """
         script = ROLE_DIR / "files/shell/store-audit-probe.sh"
         with tempfile.TemporaryDirectory() as scratch:
             Path(scratch, "bao").symlink_to(FAKE_BAO)
@@ -153,15 +166,16 @@ class TestTheProbeScript(unittest.TestCase):
                     "PATH": f"{scratch}{os.pathsep}{os.environ['PATH']}",
                     "BAO_FAKE_CALLS": str(calls),
                     "BAO_FAKE_STDIN": str(stdin),
+                    "BAO_FAKE_FAIL": fail,
                 },
                 text=True,
                 timeout=30,
             )
-            return (
-                completed,
-                calls.read_text(encoding="utf-8"),  # nocheck: cache-read tempdir
-                stdin.read_text(encoding="utf-8"),  # nocheck: cache-read tempdir
-            )
+            made = calls.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+            if not stdin.exists():
+                return completed, made.splitlines(), ""
+            read = stdin.read_text(encoding="utf-8")  # nocheck: cache-read tempdir
+            return completed, made.splitlines(), read
 
     def test_the_probe_writes_erases_and_prints_path_and_value(self) -> None:
         completed, calls, _ = self.run_probe()
@@ -170,22 +184,50 @@ class TestTheProbeScript(unittest.TestCase):
         self.assertTrue(path.startswith("ws-audit-probe/"))
         self.assertIn(f"store-token|kv put -mount=tenant {path} value={value}", calls)
         self.assertIn(f"store-token|kv metadata delete -mount=tenant {path}", calls)
-        self.assertIn("secret_id_accessor=acc-1", calls)
 
     def test_the_deploy_token_revokes_the_store_token_the_store_policy_cannot(
         self,
     ) -> None:
         completed, calls, _ = self.run_probe()
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        revokes = [line for line in calls.splitlines() if "token revoke" in line]
-        self.assertEqual(revokes, ["|token revoke -accessor tok-acc-1"])
+        revokes = [line for line in calls if "token revoke" in line]
+        self.assertEqual(revokes, [REVOKE])
 
-    def test_the_secret_id_reaches_the_login_on_stdin_only(self) -> None:
+    def test_role_id_and_secret_id_reach_the_login_on_stdin_only(self) -> None:
         completed, calls, stdin = self.run_probe()
         self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(stdin.strip(), "sid-1")
-        self.assertNotIn("sid-1", calls)
-        self.assertNotIn("sid-1", completed.stdout + completed.stderr)
+        self.assertEqual(json.loads(stdin), {"role_id": "rid-1", "secret_id": "sid-1"})
+        for credential in ("rid-1", "sid-1"):
+            self.assertFalse([line for line in calls if credential in line])
+            self.assertNotIn(credential, completed.stdout + completed.stderr)
+
+    def test_a_failed_write_revokes_the_store_token_and_erases_the_key(self) -> None:
+        completed, calls, _ = self.run_probe(fail="store-token|kv put")
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, "")
+        erases = [line for line in calls if line.startswith("|kv metadata delete")]
+        self.assertEqual(len(erases), 1, calls)
+        self.assertEqual(calls[-1], REVOKE)
+
+    def test_a_failed_erase_revokes_the_store_token_and_erases_the_key(self) -> None:
+        completed, calls, _ = self.run_probe(fail="store-token|kv metadata delete")
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertEqual(completed.stdout, "")
+        self.assertTrue(calls[-2].startswith("|kv metadata delete -mount=tenant "))
+        self.assertEqual(calls[-1], REVOKE)
+
+    def test_a_failed_revoke_fails_the_probe(self) -> None:
+        completed, calls, _ = self.run_probe(fail=REVOKE)
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertEqual(calls[-1], REVOKE)
+
+    def test_a_failed_login_destroys_the_unused_secret_id(self) -> None:
+        completed, calls, _ = self.run_probe(
+            fail="|write -format=json auth/approle/login"
+        )
+        self.assertNotEqual(completed.returncode, 0)
+        self.assertTrue(calls[-1].startswith(DESTROY), calls)
+        self.assertFalse([line for line in calls if "token revoke" in line])
 
 
 if __name__ == "__main__":

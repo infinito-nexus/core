@@ -122,7 +122,6 @@ NONE_NEEDED: dict[str, str] = {
     "web-app-lam": "edits LDAP live",
     "web-app-mailu": "display name: end of life, no fixes",
     "web-app-map-animator": "no editable profile",
-    "web-app-minio": "no user profile",
     "web-app-openbao": "no self-service profile",
     "web-app-openclaw": "identity per request from the header",
     "web-app-openpost": "OIDC claims read at JIT creation only, no sync",

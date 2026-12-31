@@ -1,0 +1,47 @@
+---
+processing:
+  - purpose: content
+    data:
+      - identity
+      - account
+      - content
+      - communication
+    basis: contract
+    retention: account
+    recipients:
+      - name: "Other ActivityPub servers that receive federated posts of the users"
+        country: US
+        safeguard: standard_clauses
+    evidence: roles/web-app-pixelfed/README.md
+  - purpose: authentication
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-pixelfed/README.md
+storage:
+  - name: pixelfed_session
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://github.com/pixelfed/pixelfed/blob/dev/config/session.php
+  - name: XSRF-TOKEN
+    kind: cookie
+    purpose: security
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://laravel.com/docs/csrf#csrf-x-xsrf-token
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: script
+  reason: "Pixelfed renders its footer from its own templates and offers no option or fixed address for legal links; the role's injected script inserts the entry."

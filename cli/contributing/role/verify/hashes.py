@@ -5,10 +5,9 @@ from typing import TYPE_CHECKING
 
 from yaml import YAMLError
 
-from cli.contributing.role.repository.pin import CORE_KEY, Core, parse_core
+from cli.contributing.role.repository.pin import CORE_KEY, PIN_FILE, Core, parse_core
 from cli.contributing.role.repository.render import (
     CALLER,
-    PIN_FILE,
     VERIFY_WORKFLOW,
     caller_template,
     rendered_sha256,

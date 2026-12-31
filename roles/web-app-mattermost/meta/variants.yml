@@ -48,6 +48,9 @@
     design:
       enabled: true
       shared: true
+    menu:
+      enabled: true
+      shared: true
     litellm:
       enabled: false
     tor:
@@ -102,6 +105,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     litellm:
       enabled: false
     tor:
@@ -165,6 +171,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     litellm:
       enabled: true
     tor:
@@ -220,6 +229,9 @@
     design:
       enabled: false
       shared: false # nocheck: variants-static-override backup shared stays literally true
+    menu:
+      enabled: false
+      shared: false
     litellm:
       enabled: false
     tor: # nocheck: variant-tor-collateral jitsi refuses the onion and this round exists only for it; javascript is pinned statically true in meta/services.yml so no variant can drop it, and sso has to stay on because every addon spec gates on it - both run over the onion in variants 0 and 1

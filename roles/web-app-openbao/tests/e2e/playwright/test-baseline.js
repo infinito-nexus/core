@@ -4,6 +4,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { resolveTimeout } = require("./timeouts");
 
 const baseUrl = normalizeBaseUrl(process.env.OPENBAO_BASE_URL || "");
@@ -14,7 +15,7 @@ test.use({ ignoreHTTPSErrors: true });
 test("baseline: OpenBao responds on the canonical domain and serves its UI", async ({ page }) => {
   expect(baseUrl, "OPENBAO_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const response = await gotoOnion(page, `${baseUrl}/`);
   expect(response, "Expected OpenBao response").toBeTruthy();

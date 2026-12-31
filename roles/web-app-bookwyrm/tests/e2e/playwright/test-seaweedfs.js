@@ -17,6 +17,7 @@ const {
   normalizeBaseUrl,
   decodeDotenvQuotedValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -39,7 +40,7 @@ test("seaweedfs: a BookWyrm avatar upload is stored in the SeaweedFS bucket", as
       expect(adminUsername, "ADMIN_USERNAME must be set").toBeTruthy();
       expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
 
-      await appPage.context().clearCookies();
+      await forgetSessions(appPage.context());
       await appPage.goto(`${baseUrl}/`, { waitUntil: "domcontentloaded" });
 
       if (/openid-connect\/auth|\/oauth2\//.test(appPage.url())) {

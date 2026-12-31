@@ -36,6 +36,7 @@ const {
   hostnameOf,
   LOGIN_CONTROL_NAME,
 } = require("./utils");
+const { forgetSessions } = require("./consent");
 
 async function runBiberFlow(page, opts = {}) {
   if ((process.env.PERSONA_BIBER_BLOCKED || "").toLowerCase() === "true") {
@@ -63,7 +64,7 @@ async function runBiberFlow(page, opts = {}) {
     return;
   }
 
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   await gotoOnion(page,`${appBaseUrl}/`, { waitUntil: "domcontentloaded" }).catch(() => {});
 

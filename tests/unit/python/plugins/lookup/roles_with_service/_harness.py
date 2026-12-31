@@ -7,6 +7,7 @@ tests stay hermetic — no filesystem access into ``roles/``.
 
 import importlib.util
 import unittest.mock as mock
+from urllib.parse import urlsplit
 
 from tests.unit.python.plugins.lookup import PROJECT_ROOT
 from utils.networks.reachability import network_of
@@ -42,6 +43,9 @@ class _DummyTemplar:
     def __init__(self, available_variables):
         self.available_variables = available_variables
 
+    def template(self, value):
+        return value
+
 
 class RolesWithServiceHarness:
     @classmethod
@@ -68,7 +72,7 @@ class RolesWithServiceHarness:
         **kwargs,
     ):
         """Run the lookup with the ``applications``, ``tls``,
-        ``canonical_url`` and ``network_handover`` sub-lookups patched to stay
+        ``canonical_url``, ``network_url`` and ``network_handover`` sub-lookups patched to stay
         hermetic; any other sub-lookup raises ``KeyError``. The stubbed tls
         answers ``[role_id, "url.base"]`` and the stubbed canonical_url
         ``[role_id, key]`` with the role's own configured domain, which is what
@@ -109,6 +113,12 @@ class RolesWithServiceHarness:
                 )
                 return [f"https://{host}"]
 
+        class _StubNetworkUrl:
+            def run(self, terms_, variables=None, **kwargs):
+                if network_of(variables["domain"]) != "tor":
+                    return list(terms_)
+                return [f"http://{urlsplit(terms_[0]).hostname.split('.')[0]}.{ONION}"]
+
         class _StubApplications:
             def run(self, terms_, variables=None, **kwargs):
                 return [applications]
@@ -117,6 +127,7 @@ class RolesWithServiceHarness:
             "applications": _StubApplications(),
             "tls": _StubTls(),
             "canonical_url": _StubCanonicalUrl(),
+            "network_url": _StubNetworkUrl(),
             "network_handover": _StubHandover(),
         }
 

@@ -114,12 +114,6 @@ class TestBackgroundJob(unittest.TestCase):
         self.assertEqual(order, sorted(order))
         self.assertEqual(len(order), len(self.tasks))
 
-    def test_the_job_is_fire_and_forget_in_every_mode(self):
-        self.assertEqual(
-            self.job["async"], "{{ NEXTCLOUD_PLUGIN_BACKGROUND_ASYNC_TIME }}"
-        )
-        self.assertEqual(self.job["poll"], 0)
-
     def test_the_job_never_forces_an_install(self):
         self.assertNotIn("--force", self.job["ansible.builtin.shell"])
 

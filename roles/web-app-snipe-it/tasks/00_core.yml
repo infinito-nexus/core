@@ -1,11 +1,37 @@
 ---
 - include_tasks: utils/once/flag.yml
 
+- name: "🛡️ Check the running Snipe-IT before it is replaced"
+  when:
+    - IS_STACK_HOST | bool
+    - SNIPE_IT_LDAP_ENABLED | bool
+  block:
+    - name: "🔎 Ask whether a Snipe-IT with stored settings runs"
+      ansible.builtin.shell:
+        cmd: "container exec -i {{ SNIPE_IT_CONTAINER_ADDRESS }} php"
+        stdin: "{{ lookup('file', 'php/wait_settings.php') }}"
+      register: snipe_it_installed
+      changed_when: false
+      failed_when: false
+
+    - name: "🛡️ Protect the profile fields while the running Snipe-IT is unchanged"
+      include_tasks: utils/profile_guard.yml
+      when: snipe_it_installed.rc == 0
+
 - name: "📦 Stage the sign-in role mapping package into the build context"
   stack_host_copy:
     src: "php/{{ SNIPE_IT_LOGIN_RBAC_CONTEXT }}/"
     dest: "{{ SNIPE_IT_LOGIN_RBAC_BUILD_DIR }}/"
     directory_mode: "0755"
+  notify:
+    - compose-build
+    - compose-up
+
+- name: "📦 Stage the Apache log format into the build context"
+  stack_host_copy:
+    src: apache/infinito-log.conf
+    dest: "{{ [lookup('container', application_id, 'directories.instance'), 'infinito-log.conf'] | path_join }}"
+    mode: "0644"
   notify:
     - compose-build
     - compose-up

@@ -128,7 +128,7 @@ Everything an application role does today before its stack include must be avail
 ### Per-domain data
 
 - [x] Every per-vhost parameter from the call-site list is declared per domain in the role's meta, and the provider reads it only from there.
-- [ ] `web-app-matrix` (both flavours), `web-app-stalwart`, `web-app-bluesky`, `web-app-mastodon`, `web-app-peertube`, `web-app-wordpress`, `web-app-joomla`, `web-app-minio`, `web-svc-seaweedfs`, `web-svc-cdn`, `web-svc-html` and `web-svc-file` get every vhost from their meta, with no loop or front proxy call in the role.
+- [ ] `web-app-matrix` (both flavours), `web-app-stalwart`, `web-app-bluesky`, `web-app-mastodon`, `web-app-peertube`, `web-app-wordpress`, `web-app-joomla`, `web-svc-seaweedfs`, `web-svc-cdn`, `web-svc-html` and `web-svc-file` get every vhost from their meta, with no loop or front proxy call in the role.
 - [ ] Every pre-include step found in the 115 call sites (MCP adapter build contexts, role Dockerfiles, facts the stack reads) is provided through templates or meta and is in place before the provider needs it.
 
 ### Behaviour

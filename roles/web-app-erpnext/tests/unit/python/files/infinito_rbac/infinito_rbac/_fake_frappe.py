@@ -31,6 +31,11 @@ class FrappePermissionError(Exception):
     pass
 
 
+class FakeFlags(dict):
+    __getattr__ = dict.get
+    __setattr__ = dict.__setitem__
+
+
 class FakeUser:
     def __init__(self, frappe, values):
         object.__setattr__(self, "_frappe", frappe)
@@ -195,6 +200,10 @@ class FakeLDAPSettings:
                 setattr(user, key, value)
         user.save(ignore_permissions=True)
 
+    def authenticate(self, username, password):
+        self._frappe.authentications.append((username, password))
+        return username
+
     def create_or_update_user(self, user_data, groups=None):
         raise AssertionError("the subclass replaces the upstream account handling")
 
@@ -212,6 +221,9 @@ class FakeDb:
 
     def get_value(self, doctype, name, fieldname):
         self._frappe.lookups.append((doctype, name))
+        if doctype == "User":
+            assert fieldname == "name"
+            return self._frappe.key_owners.get(name["api_key"])
         assert doctype == "Social Login Key"
         record = self._frappe.social_login_keys.get(name)
         return record.get(fieldname) if record else None
@@ -248,6 +260,17 @@ class FakeFrappe:
         self.saves = []
         self.default_rows = []
         self.session = SimpleNamespace(user="Guest")
+        self.local = SimpleNamespace(request_ip="203.0.113.7")
+        self.peer = "203.0.113.8"
+        self.flags = FakeFlags()
+        self.form_dict = {}
+        self.headers = {}
+        self.cached = {}
+        self.cache = SimpleNamespace(
+            get_value=lambda key, use_local_cache: self.cached.get(key)
+        )
+        self.key_owners = {}
+        self.authentications = []
         self.social_login_keys = {
             "keycloak": {"user_id_property": "preferred_username"}
         }
@@ -358,6 +381,9 @@ class FakeFrappe:
             for row in record["social_logins"]
         ]
         return [row[pluck] for row in rows if _matches(row, filters)]
+
+    def get_request_header(self, name, default=None):
+        return self.headers.get(name, default)
 
     def generate_hash(self):
         return "generated-hash"

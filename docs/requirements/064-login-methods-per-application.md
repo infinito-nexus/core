@@ -84,7 +84,7 @@ App-native enforcement applies only where the app's own `2fa` is on, which means
 ### SSO mode
 
 - [ ] With SSO on, the sign-in page of every role in scope shows only the SSO entry: no password form, passkey, OpenID 2.0, third-party, magic-link or registration entry, proven by a Playwright assertion in each role's spec.
-- [ ] With SSO on, an LDAP account signs in through Keycloak's LDAP federation in every role whose LDAP spec ran with SSO on before (Penpot, Open WebUI, Semaphore, MinIO, Gitea, Discourse), and those native LDAP specs are gated to SSO off.
+- [ ] With SSO on, an LDAP account signs in through Keycloak's LDAP federation in every role whose LDAP spec ran with SSO on before (Penpot, Open WebUI, Semaphore, Gitea, Discourse), and those native LDAP specs are gated to SSO off.
 - [ ] Gitea shows no "Sign in with OpenID" entry in any mode, and Odoo shows no "Sign in with Odoo.com" entry and no passkey entry in any mode.
 
 ### LDAP and native modes

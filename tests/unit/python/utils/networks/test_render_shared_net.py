@@ -46,7 +46,7 @@ class TestSuppressDefault(unittest.TestCase):
 
 
 class TestOwnSharedNetProvider(unittest.TestCase):
-    """A multi-service objstore provider (seaweedfs/minio) renders its own
+    """A multi-service objstore provider (seaweedfs) renders its own
     ``<entity>`` net as external + a bare auto-IPAM project default (so the
     role subnet, owned by the external net, is never re-requested), and its
     sidecar services attach without the provider alias. Locks the

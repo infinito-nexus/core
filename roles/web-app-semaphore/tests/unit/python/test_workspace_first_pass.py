@@ -148,6 +148,19 @@ class TestWorkspaceFirstPass(unittest.TestCase):
     def test_each_partner_follows_its_own_suite(self) -> None:
         self.assertEqual(partner_findings(expressions()), [])
 
+    def test_a_part_of_the_keycloak_suite_opens_keycloak_alone(self) -> None:
+        found = expressions()
+        for part in ("partners-keycloak-1", "partners-keycloak-2"):
+            with self.subTest(part=part):
+                self.assertEqual(
+                    [
+                        role
+                        for role in PARTNERS
+                        if render(found, role, False, False, [part]) == "true"
+                    ],
+                    ["web-app-keycloak"],
+                )
+
     def test_negative_control_the_mode_aware_policy_runs_the_swarm_update_deploy(
         self,
     ) -> None:

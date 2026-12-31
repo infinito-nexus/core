@@ -92,13 +92,11 @@ async function wazuhLoginViaOidc(page, appBaseUrl, username, password) {
     })
     .toContain(new URL(appBaseUrl).host);
   await expect
-    .poll(async () => (await page.context().cookies()).length, {
+    .poll(async () => (await page.context().cookies(appBaseUrl)).map(({ name }) => name), {
       timeout: resolveTimeout(30_000),
-      message:
-        `Expected a real session cookie after OIDC login to ${appBaseUrl} ` +
-        `(got 0 - the URL matched but no session was actually established)`,
+      message: `Expected the session cookie of the dashboard after OIDC login to ${appBaseUrl}`,
     })
-    .toBeGreaterThan(0);
+    .toContain("security_authentication");
 }
 
 async function withBiberInGroup(browser, groupPath, fn) {

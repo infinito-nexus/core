@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: content
+    data:
+      - content
+      - identity
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-chess/README.md
+  - purpose: federation
+    data:
+      - identity
+      - content
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-chess/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: true
+native_entry:
+  route: selector
+  selector: ".container > p.small.align-right"
+  reason: "Last paragraph of the start page, rendered by the server, read in https://github.com/stephank/castling.club/blob/9425d14be5c78941fbb4d5efecda6ee4dff34eb9/assets/tmpl/index.html.ejs"

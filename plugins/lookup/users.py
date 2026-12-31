@@ -10,13 +10,13 @@ from utils.cache.carrier import merged_users_cache_key
 from utils.cache.reset import _reset_cache_for_tests as _reset_runtime_lookup_cache
 
 # nocheck: lookup-cache-import (this lookup IS the users SPOT provider)
-from utils.cache.users import get_merged_users
-from utils.openbao_client import OpenBaoError, resolve_users
+from utils.cache.users import get_merged_users, openbao
+from utils.openbao_client import OpenBaoError
 
 
 def _resolved(value: Any, path: tuple[str, ...]) -> Any:
     try:
-        return resolve_users(value, path, os.environ)
+        return openbao.resolve_users(value, path, os.environ)
     except OpenBaoError as exc:
         raise AnsibleError(f"users: {exc}") from None
 

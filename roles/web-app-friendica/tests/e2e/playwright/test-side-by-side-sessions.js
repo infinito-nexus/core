@@ -20,7 +20,7 @@ exports.register = function (shared) {
       await shared.friendicaLogout(biberPage);
       await adminPage.goto(`${shared.trimmedBaseUrl()}/network`, { waitUntil: "domcontentloaded" });
       await expect(
-        adminPage.locator("#topbar-first, #navbar-apps-menu, a[href*='/logout']").first(),
+        adminPage.locator(shared.SIGNED_IN).first(),
       ).toBeVisible({ timeout: resolveTimeout(10_000) });
 
       await shared.friendicaLogout(adminPage);

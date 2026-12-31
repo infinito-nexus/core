@@ -10,6 +10,7 @@ const {
   runBiberFlow,
   runGuestFlow,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { resolveTimeout } = require("./timeouts");
 test.use({ ignoreHTTPSErrors: true });
 
@@ -41,7 +42,7 @@ async function adminGetVcardField(page, name) {
 test.beforeEach(async ({ page }) => {
   expect(baseUrl, "XMPP_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 });
 
 function getAdminAnonymously(page) {

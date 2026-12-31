@@ -11,6 +11,13 @@ events-rabbitmq-data:
   mounts:
     - service: events-rabbitmq
       target: *var_lib_rabbitmq_target
+async-rabbitmq-conf:
+  type: config
+  source: "{{ [lookup('container', 'web-app-taiga', 'directories.config'), 'rabbitmq.conf'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: async-rabbitmq
+      target: /etc/rabbitmq/conf.d/10-deprecated-features.conf
 media-data:
   type: volume
   name: taiga_media_data

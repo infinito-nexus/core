@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+import unittest.mock as mock
 from pathlib import Path
 
 from utils.cache.files import PROJECT_ROOT
@@ -35,6 +36,7 @@ class TestMcpAuditRecord(unittest.TestCase):
                 ["bash", str(SCRIPT)],
                 env={
                     **os.environ,
+                    "BASH_ENV": "",
                     "PATH": f"{tmp}:{os.environ['PATH']}",
                     "SINCE": "1",
                     "SERVICE": "mcp_adapter",
@@ -59,8 +61,29 @@ class TestMcpAuditRecord(unittest.TestCase):
 
     def test_a_record_of_another_consumer_fails_and_shows_the_last_log(self) -> None:
         done, _ = self._run(
-            'echo \'{"consumer":"web-app-n8n"}\'', budget=1, swarm="false"
+            'echo \'{"consumer":"web-app-n8n"}\'', budget=5, swarm="false"
         )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("web-app-n8n", done.stderr)
+
+    def test_a_start_that_used_up_the_budget_still_reads_the_log(self) -> None:
+        with mock.patch.dict(os.environ, {"SECONDS": "5"}):
+            done, spent = self._run(
+                'echo \'{"consumer":"web-app-n8n"}\'', budget=5, swarm="false"
+            )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("web-app-n8n", done.stderr)
+        self.assertLess(spent, 5)
+
+    def test_a_later_empty_read_does_not_hide_the_last_log(self) -> None:
+        with tempfile.TemporaryDirectory() as reads:
+            done, _ = self._run(
+                f"mkdir '{reads}/first' 2>/dev/null || {{ mkdir '{reads}/later'; exec sleep 20; }}\n"
+                'echo \'{"consumer":"web-app-n8n"}\'',
+                budget=10,
+                swarm="false",
+            )
+            self.assertIn("later", os.listdir(reads))
         self.assertEqual(done.returncode, 1)
         self.assertIn("web-app-n8n", done.stderr)
 

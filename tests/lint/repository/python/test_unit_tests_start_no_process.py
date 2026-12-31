@@ -101,6 +101,7 @@ WITHOUT_RUNNER = frozenset(
         "roles/web-app-snipe-it/tests/unit/php/files/login_rbac/src/SyncRolesOnLoginTest.php",
         "roles/web-app-suitecrm/tests/unit/php/files/RealignAdminPasswordTest.php",
         "roles/web-app-wordpress/tests/unit/php/files/CoreVersionsTest.php",
+        "roles/web-app-wordpress/tests/unit/php/files/HoldUpdaterTest.php",
         "roles/web-app-wordpress/tests/unit/php/files/ManagedOptionsTest.php",
         "roles/web-app-wordpress/tests/unit/php/files/RealignAdminPasswordTest.php",
         "roles/web-app-wordpress/tests/unit/php/files/SchemaPendingTest.php",

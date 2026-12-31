@@ -20,8 +20,11 @@ Run integration tests with `make test-integration`.
 
 - You MUST NOT write unit tests for integration test logic. Integration tests verify real runtime boundaries; extracting that logic into unit tests defeats the purpose and duplicates coverage. The integration test itself is the specification.
 - You MUST NOT mock collaborators that are part of the integration boundary being tested. The point is to verify real interaction.
-- You MAY write tests for non-executable files such as `.yml`, `.j2` or patch files when they pin a value the deploy depends on, for example a security setting or a build step. Assert the parsed or rendered value where the file has one, and the raw text only where it has none, as in a patch.
-- Each test MUST fail when the behavior or value it pins changes.
+- You MUST NOT write a test that repeats a value or a text of a file, such as a version, a limit or a list of roles. It fails on every intended change and finds no bug. Assert that two parts agree, or what happens when they run together.
+  - Bad: `assertEqual(volumes["data"]["target"], "/var/lib/app")`.
+  - Good: take the folder from the rendered configuration, and assert that a volume is mounted there.
+- You MAY repeat a value only when a wrong one breaks something that no deploy and no other test notices, such as a backup without its keys. The test SHOULD say what breaks.
+- Each test MUST fail when the behavior it covers changes.
 - You SHOULD keep each test focused on one integration boundary.
 - You SHOULD test realistic inputs that match what Ansible would pass at runtime.
 - You MAY use `unittest.mock` to stub out external services or filesystem state that is genuinely outside the integration scope.

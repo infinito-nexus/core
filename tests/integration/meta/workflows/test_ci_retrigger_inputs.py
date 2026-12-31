@@ -39,6 +39,7 @@ _VALUES = {
     "architectures": "arm64",
     "network": "tor",
     "vpn": "enforced",
+    "migration": "enabled",
     "meshes": "inventories/examples/wireguard-three-meshes/wireguard.yml",
     "offset": "40",
     "chunk_size": "25",
@@ -121,7 +122,7 @@ class TestRecomputedSelection(unittest.TestCase):
         )
         self.assertEqual(
             priority,
-            f"web-app-x#0@swarm+multi%{DISTROS[0]}:{ARCHITECTURES[0]}&direct",
+            f"web-app-x#0@swarm+multi%{DISTROS[0]}:{ARCHITECTURES[0]}&direct^off",
         )
 
     def test_a_green_selection_of_the_same_run_is_left_alone(self) -> None:

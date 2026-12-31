@@ -63,6 +63,8 @@ class ModuleCall:
     retry: RetryPolicy | None = None
 
 
+PACMAN_REFRESH = ModuleCall("community.general.pacman", {"update_cache": True})
+
 MANAGER_ARGS: dict[str, dict[str, Any]] = {"apt": {"install_recommends": False}}
 
 

@@ -22,6 +22,7 @@ def account(
     superuser: bool = False,
     staff: bool | None = None,
     system: bool = False,
+    verified: bool = True,
 ) -> SimpleNamespace:
     """Build one Taiga user row.
 
@@ -31,6 +32,7 @@ def account(
         superuser: ``is_superuser`` before the reconcile.
         staff: ``is_staff`` before the reconcile, follows ``superuser`` when omitted.
         system: ``is_system`` of the account.
+        verified: ``verified_email`` of the account.
 
     Returns:
         A user stand-in whose ``save`` is a mock.
@@ -41,6 +43,7 @@ def account(
         is_superuser=superuser,
         is_staff=superuser if staff is None else staff,
         is_system=system,
+        verified_email=verified,
         save=MagicMock(name=f"save_{username}"),
     )
 
@@ -106,14 +109,34 @@ class TestReconcileSuperusers(unittest.TestCase):
             runpy.run_path(str(SCRIPT_PATH), run_name="__main__")
         return buf.getvalue().splitlines()
 
-    def test_a_member_matched_by_username_is_promoted(self) -> None:
-        biber = account("biber", email="unrelated@example.org")
-        lines = self._run([biber], [member("Biber", email="other@example.org")], [])
+    def test_an_account_with_the_username_of_a_member_stays_without_flags(
+        self,
+    ) -> None:
+        impostor = account("administrator", email="mallory@example.org")
+        lines = self._run([impostor], [member("administrator")], [])
 
-        self.assertTrue(biber.is_superuser)
-        self.assertTrue(biber.is_staff)
-        biber.save.assert_called_once_with()
-        self.assertEqual(lines, ["CHANGED promoted biber"])
+        self.assertFalse(impostor.is_superuser)
+        self.assertFalse(impostor.is_staff)
+        impostor.save.assert_not_called()
+        self.assertEqual(lines, ["UNCHANGED"])
+
+    def test_an_account_with_the_username_of_a_member_loses_its_flags(self) -> None:
+        impostor = account("administrator", email="mallory@example.org", superuser=True)
+        owner = account("owner", email="administrator@example.org")
+        lines = self._run([impostor, owner], [member("administrator")], [])
+
+        self.assertFalse(impostor.is_superuser)
+        self.assertTrue(owner.is_superuser)
+        self.assertEqual(
+            lines, ["CHANGED demoted administrator", "CHANGED promoted owner"]
+        )
+
+    def test_an_unconfirmed_address_of_a_member_grants_nothing(self) -> None:
+        claimed = account("mallory", email="biber@example.org", verified=False)
+        lines = self._run([claimed], [member("biber")], [])
+
+        self.assertFalse(claimed.is_superuser)
+        self.assertEqual(lines, ["UNCHANGED"])
 
     def test_a_member_matched_by_email_is_promoted(self) -> None:
         biber = account("biber")
@@ -122,6 +145,8 @@ class TestReconcileSuperusers(unittest.TestCase):
         )
 
         self.assertTrue(biber.is_superuser)
+        self.assertTrue(biber.is_staff)
+        biber.save.assert_called_once_with()
         self.assertEqual(lines, ["CHANGED promoted biber"])
 
     def test_a_superuser_outside_the_role_group_is_demoted(self) -> None:

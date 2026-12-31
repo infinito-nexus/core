@@ -1,0 +1,74 @@
+---
+romm_data:
+  type: volume
+  mounts:
+    - service: romm
+      target: /romm
+
+romm_saves:
+  type: volume
+  mounts:
+    - service: romm
+      target: /romm/assets
+
+library:
+  type: volume
+  name: romm_library
+  mounts:
+    - service: romm
+      target: &library_target /romm/library/roms
+      when: "{{ lookup('config', 'web-app-romm', 'services.romm.library.root') | length == 0 and lookup('config', 'web-app-romm', 'services.romm.library.uploads') | bool }}"
+    - service: romm
+      target: *library_target
+      read_only: true
+      when: "{{ lookup('config', 'web-app-romm', 'services.romm.library.root') | length == 0 and not lookup('config', 'web-app-romm', 'services.romm.library.uploads') | bool }}"
+
+library_host:
+  type: bind
+  source: "{{ [lookup('config', 'web-app-romm', 'services.romm.library.root'), 'roms'] | path_join }}"
+  mounts:
+    - service: romm
+      target: *library_target
+      when: "{{ lookup('config', 'web-app-romm', 'services.romm.library.root') | length > 0 and lookup('config', 'web-app-romm', 'services.romm.library.uploads') | bool }}"
+    - service: romm
+      target: *library_target
+      read_only: true
+      when: "{{ lookup('config', 'web-app-romm', 'services.romm.library.root') | length > 0 and not lookup('config', 'web-app-romm', 'services.romm.library.uploads') | bool }}"
+
+config:
+  type: config
+  source: "{{ [lookup('container', 'web-app-romm', 'directories.config'), 'config.yml'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: romm
+      target: /romm/config/config.yml
+
+start:
+  type: config
+  source: "{{ [lookup('container', 'web-app-romm', 'directories.config'), 'start.sh'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: romm
+      target: /etc/infinito/start.sh
+
+admin_account:
+  type: config
+  source: "{{ [lookup('container', 'web-app-romm', 'directories.config'), 'admin_account.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: romm
+      target: /etc/infinito/admin_account.py
+
+service_rules:
+  type: config
+  source: "{{ [lookup('container', 'web-app-romm', 'directories.config'), 'sitecustomize.py'] | path_join }}"
+  mode: "0444"
+  mounts:
+    - service: romm
+      target: /etc/infinito/services/sitecustomize.py
+
+internal_valkey:
+  type: tmpfs
+  mounts:
+    - service: romm
+      target: /redis-data

@@ -299,6 +299,32 @@ class TestActSharedPipCache(unittest.TestCase):
         self.assertEqual(workflow, WORKFLOW)
 
 
+class TestMatrixRowsShareOneDockerDaemon(unittest.TestCase):
+    def test_the_rows_of_both_agents_workflows_run_one_after_the_other(self) -> None:
+        for name in ("call-test-agents-local.yml", "call-test-agents-saas.yml"):
+            with self.subTest(workflow=name):
+                source = PROJECT_ROOT / ".github" / "workflows" / name
+                done, _argv, _shared, _created, workflow = run_act(
+                    DB_PATH, overrides={"ACT_WORKFLOW": str(source)}
+                )
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertIn("    strategy:\n      max-parallel: 1\n", workflow)
+
+    def test_a_limit_the_workflow_already_sets_is_replaced(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "limited.yml"
+            source.write_text(
+                "jobs:\n  deploy:\n    strategy:\n      fail-fast: false\n"
+                "      max-parallel: 4\n      matrix:\n        row: [1, 2]\n"
+            )
+            done, _argv, _shared, _created, workflow = run_act(
+                DB_PATH, overrides={"ACT_WORKFLOW": str(source)}
+            )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(workflow.count("max-parallel:"), 1)
+        self.assertIn("    strategy:\n      max-parallel: 1\n", workflow)
+
+
 class TestVulnerabilityDatabaseBind(unittest.TestCase):
     def test_the_shared_databases_sit_at_the_host_path_in_the_job_container(
         self,

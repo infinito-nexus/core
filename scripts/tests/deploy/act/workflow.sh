@@ -58,6 +58,9 @@ if [[ -d "${ACT_WORKFLOW}" ]]; then
 else
 	grep -vE "${_act_queue_re}" "${ACT_WORKFLOW}" >"${_act_workflow}"
 fi
+find "${_act_sanitized}" -type f -name '*.y*ml' \
+	-exec sed -i -E -e '/^[[:space:]]*max-parallel:/d' \
+	-e 's/^([[:space:]]*)strategy:[[:space:]]*$/&\n\1  max-parallel: 1/' {} +
 _act_pip_cache_re="^([[:space:]]*cache:[[:space:]]*)[\"']?pip[\"']?[[:space:]]*$"
 if [[ -n "${_act_shared_cache}" ]]; then
 	find "${_act_sanitized}" -type f -name '*.y*ml' \

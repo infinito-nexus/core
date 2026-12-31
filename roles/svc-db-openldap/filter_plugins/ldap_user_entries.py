@@ -126,6 +126,33 @@ def openldap_user_login_entries(users, id_attribute, users_dn):
     ]
 
 
+def openldap_user_name_entries(users, results, id_attribute, users_dn, name_attribute):
+    """Return the ldap_entries entries that replace a seeded key by the full name.
+
+    Args:
+        users: mapping of user key to user record, as directory_users.
+        results: ldap_search results of the user entries, each with dn and name_attribute.
+        id_attribute: RDN attribute of a user entry.
+        users_dn: DN of the users OU.
+        name_attribute: attribute holding the full name.
+
+    Returns:
+        One entry per user whose name_attribute still holds only the user's key,
+        the value earlier releases seeded, while the record names the user in full.
+    """
+    held = {
+        _CLIENT.normalize_dn(result["dn"]): _values(result, name_attribute)
+        for result in results
+    }
+    entries = []
+    for key, user in users.items():
+        dn = ldap_user_dn(user, id_attribute, users_dn)
+        name = ldap_full_name(user, key)
+        if name != key and held.get(_CLIENT.normalize_dn(dn)) == [key]:
+            entries.append({"dn": dn, "attributes": {name_attribute: name}})
+    return entries
+
+
 def _search_id(result, id_attribute):
     value = result.get(id_attribute)
     logins = value if isinstance(value, list) else [value] if value else []
@@ -397,6 +424,7 @@ class FilterModule:
             "openldap_user_class_entries": openldap_user_class_entries,
             "openldap_user_mail_entries": openldap_user_mail_entries,
             "openldap_user_login_entries": openldap_user_login_entries,
+            "openldap_user_name_entries": openldap_user_name_entries,
             "openldap_user_renames": openldap_user_renames,
             "openldap_mailbox_entries": openldap_mailbox_entries,
             "openldap_secondary_mail_entries": openldap_secondary_mail_entries,

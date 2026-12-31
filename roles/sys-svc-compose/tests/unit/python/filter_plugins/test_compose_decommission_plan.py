@@ -1,8 +1,11 @@
 # covers: roles/sys-svc-compose/** roles/sys-svc-compose/tests/unit/*/** utils/** group_vars/** plugins/** library/** templates/** roles/**
 import importlib.util
 import unittest
+import unittest.mock as mock
 
 from ansible.errors import AnsibleFilterError
+
+from utils.roles.removed import REMOVED_ROLES, RemovedRole
 
 from . import PROJECT_ROOT
 
@@ -72,6 +75,21 @@ class TestComposeDecommissionPlan(unittest.TestCase):
             self.plan(entries, ROOT, ["web-app-stalwart"], KNOWN),
             {"stale": ["/opt/compose/mailu"], "unmanaged": []},
         )
+
+    def test_the_instance_of_a_role_that_left_the_repository_is_stale_unless_active(
+        self,
+    ):
+        left = {"web-app-fixture": RemovedRole("fixture", "docs/leave.md", "halt")}
+        with mock.patch.dict(REMOVED_ROLES, left, clear=True):
+            for active, stale in (
+                ([], ["/opt/compose/fixture"]),
+                (["web-app-fixture"], []),
+            ):
+                with self.subTest(active=active):
+                    self.assertEqual(
+                        self.plan(_instance("fixture"), ROOT, active, KNOWN),
+                        {"stale": stale, "unmanaged": []},
+                    )
 
     def test_the_instances_of_active_shared_services_are_kept(self):
         entries = (

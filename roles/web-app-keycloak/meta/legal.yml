@@ -1,0 +1,58 @@
+---
+processing:
+  - purpose: authentication
+    data:
+      - identity
+      - account
+      - technical
+    basis: contract
+    retention: session
+    recipients: []
+    evidence: roles/web-app-keycloak/README.md
+  - purpose: account
+    data:
+      - identity
+      - contact
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-keycloak/README.md
+storage:
+  - name: AUTH_SESSION_ID
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-keycloak/README.md
+  - name: KEYCLOAK_IDENTITY
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: roles/web-app-keycloak/README.md
+  - name: KEYCLOAK_SESSION
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/keycloak/keycloak/main/services/src/main/java/org/keycloak/services/managers/AuthenticationManager.java
+  - name: KC_RESTART
+    kind: cookie
+    purpose: authentication
+    category: essential
+    lifetime: session
+    party: instance
+    evidence: https://raw.githubusercontent.com/keycloak/keycloak/main/services/src/main/java/org/keycloak/protocol/RestartLoginCookie.java
+external_hosts: []
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The login pages belong to the identity provider's theme and the admin console offers no legal-link option; the platform bar carries the legal entries on these pages."

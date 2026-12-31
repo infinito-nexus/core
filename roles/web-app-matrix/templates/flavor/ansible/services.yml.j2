@@ -14,6 +14,7 @@
     {{ lookup('template', 'roles/sys-svc-container/templates/logging.yml.j2') | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
     privileged: true
+    tty: true
     {{ lookup('compose_only', 'cgroup', 'host') }}
     stop_signal: SIGRTMIN+3
     environment:

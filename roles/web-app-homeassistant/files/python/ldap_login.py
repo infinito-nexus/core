@@ -2,8 +2,8 @@
 
 Args:
     --uri: ``ldap://`` or ``ldaps://`` URI of the directory.
-    --users-dn: DN the login name is searched under, one level deep.
-    --login-attribute: attribute that holds the login name.
+    --users-dn: DN right below which every account has its entry.
+    --login-attribute: attribute that holds the login name and names the entry.
     --display-attribute: attribute printed as the display name when present.
     --name-part-attribute: attributes joined into the display name otherwise, repeatable.
     --admin-group: DN of the role group whose members become ``system-admin``.
@@ -16,15 +16,14 @@ Output:
 
 import argparse
 import os
+import re
 import sys
 
 from ldap_client import (
     SCOPE_BASE,
-    SCOPE_ONE_LEVEL,
     SUCCESS,
     Connection,
     DirectoryError,
-    equality,
     normalize_dn,
     present,
 )
@@ -70,33 +69,43 @@ def display_name(values, options, username):
     return " ".join(shown[0].split())
 
 
+def account_dn(attribute, username, users_dn):
+    """
+    Args:
+        attribute: the attribute that names the entry.
+        username: the login name.
+        users_dn: the DN right below which every account has its entry.
+
+    Returns:
+        The DN of the account, every octet outside a plain name hex-escaped.
+    """
+    escaped = re.sub(
+        rb"[^A-Za-z0-9._-]",
+        lambda octet: b"\\%02x" % octet[0][0],
+        username.encode("utf-8"),
+    )
+    return f"{attribute}={escaped.decode('ascii')},{users_dn}"
+
+
 def authenticate(connection, options, username, password):
-    """Return ``(display name, group)`` for a valid member, or None.
-
-    The typed login name must equal a stored value exactly, so differently
-    cased spellings of one account cannot open separate Home Assistant users.
-
+    """
     Args:
         connection: an open ``Connection``.
         options: the parsed arguments.
         username: the login name Home Assistant received.
         password: the password Home Assistant received.
+
+    Returns:
+        ``(display name, group)`` for a member whose stored login name equals the
+        received one letter by letter, None for anyone else.
     """
     if not username or not password:
         return None
-    login_key = options.login_attribute.lower()
-    found = connection.search(
-        options.users_dn,
-        SCOPE_ONE_LEVEL,
-        equality(options.login_attribute, username),
-        [options.login_attribute],
-    )
-    if len(found) != 1 or username not in found[0][1].get(login_key, []):
-        return None
-    dn = found[0][0]
+    dn = account_dn(options.login_attribute, username, options.users_dn)
     if connection.bind(dn, password) != SUCCESS:
         return None
     attributes = [
+        options.login_attribute,
         MEMBERSHIP_ATTRIBUTE,
         options.display_attribute,
         *options.name_part_attribute,
@@ -105,6 +114,8 @@ def authenticate(connection, options, username, password):
     if len(entries) != 1:
         return None
     values = entries[0][1]
+    if username not in values.get(options.login_attribute.lower(), []):
+        return None
     group = group_for(
         values.get(MEMBERSHIP_ATTRIBUTE.lower(), []),
         options.admin_group,

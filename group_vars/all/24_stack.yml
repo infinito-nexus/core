@@ -4,6 +4,8 @@ stack_front_served: {}
 stack_batch_running: false
 stack_batch_deferred: []
 stack_matomo_unsited: {}
+dedicated_postgres_majors: {}
+dedicated_postgres_nodes: {}
 
 STACK_ENTRY_PENDING: >-
   {{

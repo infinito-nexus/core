@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import threading
 import time
+import uuid
 from pathlib import Path
 
 from .build_queue import Queue
@@ -89,7 +90,7 @@ class Library(Sites, Queue, Builder):
         self.queue = data / "queue"
         self.states = data / "states"
         self.opened = data / "opened"
-        self.scratch = data / "work"
+        self.scratch = data / "work" / uuid.uuid4().hex
         self.prepared = data / "prepared"
         self.lock_file = data / "builder.lock"
         self.jobs = jobs

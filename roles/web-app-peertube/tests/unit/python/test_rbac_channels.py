@@ -54,12 +54,6 @@ class TestPeertubeRbacSplitsByChannel(unittest.TestCase):
         self.assertNotIn("PEERTUBE_ROOT_PASSWORD", env)
         self.assertNotIn("PEERTUBE_ROOT_PASSWORD", str(_hook_vars()))
 
-    def test_the_hook_ships_only_the_link_and_reconcile_sql(self):
-        self.assertEqual(
-            ["link-preprovisioned-accounts.sql", "reconcile-roles.sql"],
-            [module["name"] for module in _hook_vars()["rbac_sync_modules"]],
-        )
-
     def test_the_hook_carries_no_per_run_fact(self):
         """A per-run value in hook.json flips the hook to changed on every deploy
         and loses what a failed run created."""

@@ -30,7 +30,7 @@ class TestResolverOutputFormat(unittest.TestCase):
         buf = io.StringIO()
         with (
             patch(
-                "cli.contributing.mirror.resolver.__main__.iter_role_images",
+                "cli.contributing.mirror.resolver.__main__.iter_mirrored_images",
                 return_value=images,
             ),
             patch("sys.argv", argv),

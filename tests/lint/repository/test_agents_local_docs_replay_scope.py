@@ -7,6 +7,8 @@ import unittest
 from pathlib import Path
 
 from tests.utils import PROJECT_ROOT
+from tests.utils.ci.matrix import INIT_VARS_HOOK as HOOK
+from tests.utils.ci.matrix import include_rows, init_vars
 from utils.cache.yaml import load_yaml_any
 
 AGENTS = PROJECT_ROOT / ".github" / "workflows" / "call-test-agents-local.yml"
@@ -14,7 +16,6 @@ FILTER = (
     PROJECT_ROOT / "roles" / "test-e2e-cli" / "filter_plugins" / "discover_cli_roles.py"
 )
 AGENTS_JOB = "agents-local"
-HOOK = "INIT_VARS_EXTRA"
 SKIP = "TEST_E2E_CLI_SKIP_ROLES"
 DOCS = "web-app-docs"
 
@@ -33,18 +34,17 @@ def check(agents: Path = AGENTS) -> list[str]:
     Returns:
         Why the agents bundle would still replay a guide.
     """
-    fragment = str(
-        (load_yaml_any(str(agents))["jobs"][AGENTS_JOB].get("env") or {}).get(HOOK)
-        or ""
-    )
-    skip = (
-        json.loads(f'{{"RUNTIME": "dev", {fragment}}}').get(SKIP) if fragment else None
-    )
-    if DOCS in _discover_cli_roles()(
-        str(PROJECT_ROOT), only_roles=[DOCS], skip_roles=skip
-    ):
-        return [f"{agents.name}: {HOOK} leaves {DOCS} in the CLI run, {SKIP}={skip!r}"]
-    return []
+    job = load_yaml_any(str(agents))["jobs"][AGENTS_JOB]
+    findings = []
+    for row in include_rows(job):
+        skip = init_vars(job, row).get(SKIP)
+        if DOCS in _discover_cli_roles()(
+            str(PROJECT_ROOT), only_roles=[DOCS], skip_roles=skip
+        ):
+            findings.append(
+                f"{agents.name}: {HOOK} leaves {DOCS} in the CLI run, {SKIP}={skip!r}"
+            )
+    return findings
 
 
 class TestAgentsLocalDocsReplayScope(unittest.TestCase):
