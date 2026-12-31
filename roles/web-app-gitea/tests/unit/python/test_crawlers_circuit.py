@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import pathlib
 import subprocess
 import unittest
 import unittest.mock
 
+from utils.cache.files import PROJECT_ROOT
 from utils.networks.reachability import TOR, network
 
 SUFFIX = network(TOR).suffix
@@ -21,7 +21,7 @@ UNANSWERED = subprocess.CompletedProcess(
 
 
 def _load_crawlers():
-    path = pathlib.Path(__file__).resolve().parents[3] / "tests/e2e/cli/crawlers.py"
+    path = PROJECT_ROOT / "roles/web-app-gitea/tests/e2e/cli/crawlers.py"
     spec = importlib.util.spec_from_file_location("gitea_crawlers", str(path))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
