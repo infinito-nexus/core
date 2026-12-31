@@ -6,7 +6,7 @@ from typing import Any
 
 from ansible.plugins.loader import filter_loader
 
-from utils.cache.files import PROJECT_ROOT
+from utils.cache.files import PROJECT_ROOT, read_text
 from utils.cache.yaml import load_yaml_any
 from utils.roles.mapping import (
     ROLE_FILE_META_SECRETS,
@@ -21,6 +21,7 @@ _fold = importlib.import_module(
 ROLES = PROJECT_ROOT / "roles"
 WEBSERVER = ROLES / "sys-svc-webserver-core"
 REDIRECTS = ROLES / "web-opt-rdr-domains"
+CRAWLERS = ROLES / "sys-front-crawlers"
 FILTER_ROLES = ("svc-virt-showroom", "web-app-keycloak")
 DOMAIN = _fold.DOMAIN
 ONION = _fold.ONION
@@ -69,6 +70,17 @@ def _applications(tor: bool) -> dict[str, Any]:
                 "credentials": dict.fromkeys(credentials, "c" * 64)
             }
     return applications
+
+
+def _written(scope: dict[str, Any], declared: list) -> dict[str, str]:
+    """
+    Args:
+        scope: the variables of the task.
+        declared: the ``files`` of a ``stack_host_contents`` task.
+    """
+    return {
+        entry["path"]: entry["content"] for entry in _fold._template(scope, declared)
+    }
 
 
 class EveryVhost(_fold._Harness):
@@ -162,8 +174,41 @@ class EveryVhost(_fold._Harness):
             )
         }
 
+    def crawler_files(self, tls: bool, tor: bool) -> dict[str, str]:
+        """Return ``{path: content}`` of what sys-front-crawlers writes.
+
+        Args:
+            tls: the inventory ``TLS_ENABLED``.
+            tor: whether the node serves an onion address.
+        """
+        scope = {
+            **self.base("svc-prx-openresty", tls, tor, False),
+            "ansible_search_path": [str(CRAWLERS), str(PROJECT_ROOT)],
+        }
+        files: dict[str, str] = {}
+        for task in load_yaml_any(str(CRAWLERS / "tasks/00_core.yml")):
+            if copy := task.get("stack_host_copy"):
+                target = _fold.render_expression(scope, copy["dest"]).rstrip("/")
+                for source in sorted((CRAWLERS / "files" / copy["src"]).glob("*.lua")):
+                    files[f"{target}/{source.name}"] = read_text(str(source))
+            if template := task.get("stack_host_template"):
+                path = _fold.render_expression(scope, template["dest"])
+                files[path] = _fold.render_expression(
+                    scope, f"{{{{ lookup('template', '{template['src']}') }}}}"
+                )
+            if contents := task.get("stack_host_contents"):
+                files.update(_written(scope, contents["files"]))
+        rules = next(
+            task["stack_host_contents"]["files"]
+            for task in load_yaml_any(str(CRAWLERS / ROLE_FILE_TASKS_MAIN))
+            if "stack_host_contents" in task
+        )
+        for app in FRONT_PROXY_ROLES:
+            files.update(_written({**scope, "application_id": app}, rules))
+        return files
+
     def base_files(self, tls: bool, tor: bool, debug: bool) -> dict[str, str]:
-        """Return ``{path: content}`` of what sys-svc-webserver-core writes, in order.
+        """Return ``{path: content}`` of what every vhost needs before its own file.
 
         Args:
             tls: the inventory ``TLS_ENABLED``.
@@ -182,4 +227,4 @@ class EveryVhost(_fold._Harness):
                 files[path] = _fold.render_expression(
                     scope, f"{{{{ lookup('template', '{template['src']}') }}}}"
                 )
-        return files
+        return {**files, **self.crawler_files(tls, tor)}
