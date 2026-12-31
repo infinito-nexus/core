@@ -16,6 +16,7 @@ from pathlib import Path
 
 from tests.utils.role.play import PLAYBOOK, play_with_fake_container
 from utils.cache.yaml import load_yaml_any
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import PROJECT_ROOT
 
@@ -40,6 +41,7 @@ FOREIGN = {
     "issuerUrl": "https://login.partner.example",
 }
 ROLES = {"defaultUserRoleIds": {"r1": True}}
+ROLE_VARS = load_yaml_any(str(ROLE / ROLE_FILE_VARS_MAIN))
 
 
 def _steps() -> list[dict]:
@@ -85,17 +87,15 @@ class TestOidcOff(unittest.TestCase):
             The settings after the deploy and the calls Stalwart received.
         """
         named = {"directoryId": signs_in_through} if signs_in_through else {}
+        refused = ROLE_VARS["STALWART_REFUSED_SIGN_IN_LEVEL"]
         settings = {
             "unreachable": [] if sso else [ISSUER, BEFORE_TLS["issuerUrl"]],
             "Directory": directories,
             "Authentication": [{"id": "singleton", **ROLES, **named}],
-            "Tracer": [
-                {
-                    "id": "bans",
-                    "@type": "Stdout",
-                    "eventsPolicy": "include",
-                    "events": ["ban"],
-                }
+            "Tracer": [{"id": "console", **ROLE_VARS["STALWART_CONSOLE_TRACER"]}],
+            "EventTracingLevel": [
+                {"id": event, "event": event, "level": refused["level"]}
+                for event in refused["events"]
             ],
             "Security": [{"id": "singleton", "banPeriod": ban}],
             "AllowedIp": [],
@@ -118,7 +118,6 @@ class TestOidcOff(unittest.TestCase):
                     "STALWART_ADMIN_USER": "recovery",
                     "STALWART_ADMIN_PASSWORD": "secret",
                     "STALWART_SSO_ENABLED": sso,
-                    "STALWART_BAN_TRACER": {"events": {"ban": True}},
                     "STALWART_BAN_PERIODS": {"banPeriod": "1d"},
                     "STALWART_ALLOWED_IPS": [],
                     "STALWART_HTTP_SETTINGS": {},

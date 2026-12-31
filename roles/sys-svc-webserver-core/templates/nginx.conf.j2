@@ -1,3 +1,4 @@
+pcre_jit on;
 worker_processes {{ WEBSERVER_PROXY_WORKER_PROCESSES }};
 worker_rlimit_nofile {{ WEBSERVER_PROXY_WORKER_RLIMIT_NOFILE }};
 events
@@ -6,6 +7,9 @@ events
 }
 http
 {
+  map_hash_bucket_size {{ WEBSERVER_PROXY_MAP_HASH_BUCKET_SIZE }};
+  map_hash_max_size {{ WEBSERVER_PROXY_MAP_HASH_MAX_SIZE }};
+  include {{ lookup('nginx', 'directories.configuration.base') }}access_log_fields.conf;
 {% if IS_SWARM_MODE %}
   resolver 127.0.0.11 valid=10s ipv6=off;
 {% endif %}
@@ -29,23 +33,26 @@ http
   proxy_headers_hash_bucket_size 128;
 {% include 'roles/sys-svc-proxy/templates/headers/buffers.conf.j2' %}
   map $uri $infinito_access_log_path {
-    "~*^(?P<infinito_access_log_token_route>[^?]*?/(?:password/reset|password-reset|reset-password|confirm-email|lostpassword/reset/form|email-login|activate-account)/)" "${infinito_access_log_token_route}[redacted]";
-    "~^(?P<infinito_access_log_plain_path>[^?]*)" "${infinito_access_log_plain_path}";
+    "~*^(?P<infinito_access_log_token_route>[^?]{0,{{ WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH }}}?/(?:{{ WEBSERVER_PROXY_TOKEN_ROUTES }})/)" "${infinito_access_log_token_route}[redacted]";
+    "~^(?P<infinito_access_log_plain_path>[^?]{0,{{ WEBSERVER_PROXY_LOG_FIELD_MAX_LENGTH }}})" "${infinito_access_log_plain_path}";
   }
 {% if lookup('debug', 'sys-svc-webserver-core') | bool %}
   log_format debug '$host - $remote_addr [$time_local] '
-                  '"$request_method $infinito_access_log_path $server_protocol" $status $body_bytes_sent '
-                  '"User-Agent: $http_user_agent" '
+                  '"$infinito_access_log_method $infinito_access_log_path $infinito_access_log_protocol" $status $body_bytes_sent '
+                  '"User-Agent: $infinito_access_log_agent" '
                   '"ReqTime: $request_time" "UpstreamTime: $upstream_response_time" '
                   '"ReqLength: $request_length" "BytesSent: $bytes_sent" '
                   '"ConnRequests: $connection_requests" '
                   '"X-Forwarded-For: $http_x_forwarded_for" '
-                  '"Scheme: $scheme" "Protocol: $server_protocol" "ServerName: $server_name"';
+                  '"Scheme: $scheme" "Protocol: $infinito_access_log_protocol" "ServerName: $server_name" '
+                  '"Referer: $infinito_access_log_referer" '
+                  '"$infinito_app" "$infinito_request_class" "$infinito_onion"';
   access_log  /dev/stdout  debug;
 {% else %}
   log_format redacted '$remote_addr - - [$time_local] '
-                     '"$request_method $infinito_access_log_path $server_protocol" $status $body_bytes_sent '
-                     '"-" "$http_user_agent"';
+                     '"$infinito_access_log_method $infinito_access_log_path $infinito_access_log_protocol" $status $body_bytes_sent '
+                     '"$infinito_access_log_referer" "$infinito_access_log_agent" '
+                     '"$infinito_app" "$infinito_request_class" "$infinito_onion"';
   access_log  /dev/stdout  redacted;
 {% endif %}
   error_log  /dev/stderr  info;

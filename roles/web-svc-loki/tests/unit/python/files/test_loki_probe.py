@@ -215,6 +215,12 @@ class TestMain(unittest.TestCase):
             _run(["alert-line", "7"], ""),
         )
 
+    def test_access_line_prints_the_line_without_reading_an_answer(self) -> None:
+        self.assertEqual(
+            (0, loki_probe.ACCESS_LINE.format(run_id="7") + "\n", ""),
+            _run(["access-line", "7"], ""),
+        )
+
     def test_url_prints_the_encoded_url_without_reading_an_answer(self) -> None:
         self.assertEqual(
             (0, f"{BASE}?limit=20\n", ""), _run(["url", BASE, "limit=20"], "")

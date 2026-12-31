@@ -18,6 +18,7 @@ OPENBAO_PKI_ENABLED: "{{ lookup('config', application_id, 'services.openbao.pki.
 OPENBAO_LOG_LEVEL: "{{ lookup('config', application_id, 'services.openbao.log_level') }}"
 
 OPENBAO_BASE_URL: "{{ lookup('tls', application_id, 'url.origin') }}"
+OPENBAO_TRUSTED_PROXIES: "{{ lookup('proxy_hops', application_id) if (IS_COMPOSE_MODE | bool) else [NETWORK_LOOPBACK_IPV4] }}"
 
 OPENBAO_CONFIG_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'openbao.hcl'] | path_join }}"
 OPENBAO_PLUGINS_CONFIG_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'plugins.hcl'] | path_join }}"

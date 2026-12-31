@@ -17,6 +17,7 @@ CACHE_PACKAGE_FRONTEND_PORTS: "{{ ['frontend'] | product(lookup('config', applic
 CACHE_PACKAGE_SHELL_DIR: "{{ [role_path, 'files', 'shell'] | path_join }}"
 CACHE_PACKAGE_BOOTSTRAP_SCRIPT_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'bootstrap.sh'] | path_join }}"
 CACHE_PACKAGE_BOOTSTRAP_SCRIPT_TARGET: "{{ lookup('volume', application_id, 'bootstrap_script').target }}"
+CACHE_PACKAGE_LOGBACK_HOST: "{{ [lookup('container', application_id, 'directories.config'), 'logback.xml'] | path_join }}"
 CACHE_PACKAGE_TLS_HOSTS: "{{ CACHE_PACKAGE_UPSTREAMS | selectattr('tls') | map(attribute='host') | list }}"
 
 CACHE_PACKAGE_UPSTREAMS: "{{ lookup('cache_upstreams') }}"

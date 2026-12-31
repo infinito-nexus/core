@@ -70,6 +70,13 @@
     mode: "0644"
   register: stalwart_webmail_design_conf
 
+- name: 📣 Install the log formats of the webmail Apache
+  stack_host_copy:
+    src: apache/webmail-log.conf
+    dest: "{{ STALWART_WEBMAIL_LOG_CONFIG }}"
+    mode: "0644"
+  register: stalwart_webmail_log_conf
+
 - name: 📄 Render clamav-milter configuration
   stack_host_template:
     src: clamav-milter.conf.j2

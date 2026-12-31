@@ -120,7 +120,7 @@ synapse:
   min_storage: 311MB
   upload:
     max_size: 15M
-  log_level: info
+  log_level: warning
   telemetry: false
   database_pool:
     max_idle: 5

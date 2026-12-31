@@ -27,6 +27,7 @@ collabora:
   shared: true
   image: collabora/code
   version: "26.04.6.2.1"
+  seccomp_sha256: 0523d069558aab11de1617e1868f4ffeeb87645b32fb35bb97e9501de9e1892a
   name: collabora
   min_storage: 734MB
   cpus: 2

@@ -26,7 +26,8 @@ SETTINGS: dict[str, Any] = {
     "Name": "coturn-media-config",
     "ConfigOnly": True,
     "Scope": "local",
-    "IPAM": {"Config": [{"Subnet": SUBNET}]},
+    "IPAM": {"Config": None},
+    "Labels": {"nexus.infinito.subnet": SUBNET},
 }
 BRIDGE: dict[str, Any] = {
     "Name": "coturn-media",
@@ -43,6 +44,8 @@ CREATE_SETTINGS = [
     "--config-only",
     "--subnet",
     SUBNET,
+    "--label",
+    f"nexus.infinito.subnet={SUBNET}",
     "coturn-media-config",
 ]
 REFUSED_WITH = {
@@ -223,10 +226,10 @@ class TestAPresentNetworkIsCheckedNotCreated(unittest.TestCase):
                 BRIDGE,
             ),
             "subnet": (
-                {**SETTINGS, "IPAM": {"Config": [{"Subnet": "10.0.9.0/24"}]}},
+                {**SETTINGS, "Labels": {"nexus.infinito.subnet": "10.0.9.0/24"}},
                 BRIDGE,
             ),
-            "no subnet": ({**SETTINGS, "IPAM": {"Config": None}}, BRIDGE),
+            "no subnet": ({**SETTINGS, "Labels": {}}, BRIDGE),
             "driver": (SETTINGS, {**BRIDGE, "Driver": "overlay"}),
             "scope": (SETTINGS, {**BRIDGE, "Scope": "local"}),
             "other settings": (SETTINGS, {**BRIDGE, "ConfigFrom": {"Network": ""}}),

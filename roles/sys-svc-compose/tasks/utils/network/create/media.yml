@@ -33,7 +33,7 @@
       ansible.builtin.assert:
         that:
           - item.ConfigOnly | bool
-          - (item.IPAM.Config or []) | map(attribute='Subnet') | list == [media_net.subnet]
+          - (item.Labels or {}).get('nexus.infinito.subnet') == media_net.subnet
         fail_msg: >-
           Network '{{ item.Name }}' exists but holds no settings for a bridge on
           {{ media_net.subnet }}. Remove the stacks on '{{ media_net.name }}', then that
@@ -63,7 +63,8 @@
     argv: "{{ sys_svc_compose_media_config_argv }}"
   vars:
     sys_svc_compose_media_config_argv: >-
-      {{ ['container', 'network', 'create', '--config-only', '--subnet', media_net.subnet]
+      {{ ['container', 'network', 'create', '--config-only', '--subnet', media_net.subnet,
+          '--label', 'nexus.infinito.subnet=' ~ media_net.subnet]
          + (['--opt', 'com.docker.network.driver.mtu=' ~ (SYS_DOCKER_DAEMONM_MTU | int)]
             if SYS_DOCKER_DAEMONM_MTU is defined and SYS_DOCKER_DAEMONM_MTU | int > 0 else [])
          + [media_net.name ~ '-config'] }}
