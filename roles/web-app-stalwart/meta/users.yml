@@ -1,5 +1,12 @@
 ---
 no-reply: {}
+postgres:
+  username: postgres
+  uid: 999
+  gid: 999
+  scope: container
+  accounts: []
+  description: "postgres image: docker-library/postgres 19/trixie/Dockerfile groupadd --gid=999, useradd --uid=999 postgres"
 stalwartadmin:
   description: Recovery administrator the role authenticates the management API and WebAdmin with
   username: stalwartadmin

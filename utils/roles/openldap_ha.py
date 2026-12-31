@@ -180,7 +180,7 @@ def render_cn_config(
             "objectClass: olcOverlayConfig",
             "objectClass: olcSyncProvConfig",
             "olcOverlay: {0}syncprov",
-            "olcSpCheckpoint: 100 10",
+            "olcSpCheckpoint: 1 10",
             "olcSpSessionLog: 1000",
         ),
         _entry(
