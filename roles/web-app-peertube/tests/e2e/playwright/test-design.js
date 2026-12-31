@@ -11,6 +11,7 @@ const {
   galleryEnabled,
   tokenValue,
 } = require("./design");
+const { openOutsideRateLimit } = require("./peertube-api");
 const { apiFetchOnion, apiGetOnion, decodeDotenvQuotedValue, gotoOnion, requireDotenvValue } = require("./personas");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
@@ -88,7 +89,7 @@ async function rootHeaders(request) {
 
 async function signInRoot(page) {
   await rootHeaders(page.request);
-  await gotoOnion(page, `${baseUrl()}/login?fallback=local`);
+  await openOutsideRateLimit(page, `${baseUrl()}/login?fallback=local`);
   const username = page.locator("#username");
   const password = page.locator("#password");
   await expect(username).toBeEditable({ timeout: resolveTimeout(10_000) });
