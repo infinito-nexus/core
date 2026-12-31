@@ -1,0 +1,55 @@
+---
+- name: "📁 Create the folder of the reports about containers"
+  ansible.builtin.file:
+    path: "{{ WAZUH_AGENT_WATCH_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📁 Create the folder Prometheus reads the metrics of this host from"
+  ansible.builtin.file:
+    path: "{{ DIR_METRICS_TEXTFILE }}"
+    state: directory
+
+- name: "📋 Copy the program that reports about containers"
+  ansible.builtin.copy:
+    src: python/watch.py
+    dest: "{{ WAZUH_AGENT_WATCH_DIR }}/"
+    mode: "0644"
+  register: wazuh_agent_watch_program
+
+- name: "📋 Tell it what a container of each application may do"
+  ansible.builtin.copy:
+    content: "{{ wazuh_agent_watch_settings | to_nice_json(sort_keys=True) }}\n"
+    dest: "{{ WAZUH_AGENT_WATCH_SETTINGS }}"
+    mode: "0644"
+  vars:
+    wazuh_agent_watch_given: "{{ WAZUH_AGENT_SETTINGS.watch }}"
+    wazuh_agent_watch_settings:
+      tag: "{{ WAZUH_AGENT_ROLE }}"
+      field: "{{ DOCKER_LOG_JOURNAL_FIELD }}"
+      label: "{{ DOCKER_LOG_LABEL }}"
+      unnamed: "{{ wazuh_agent_watch_given.unnamed }}"
+      shells: "{{ wazuh_agent_watch_given.shells }}"
+      sockets: "{{ wazuh_agent_watch_given.sockets }}"
+      powers: "{{ wazuh_agent_watch_given.powers }}"
+      images: "{{ lookup('wazuh_ruleset', scope='deployment').images }}"
+      severities: "{{ wazuh_agent_watch_given.severities }}"
+      report: "{{ [DIR_HEALTH_RUNTIME_REPORT, 'report.json'] | path_join }}"
+      state: "{{ WAZUH_AGENT_WATCH_STATE }}"
+      metric: "{{ WAZUH_AGENT_WATCH_METRIC }}"
+      pause: "{{ wazuh_agent_watch_given.pause_seconds | int }}"
+  register: wazuh_agent_watch_written
+
+- name: "🔧 Write the unit of the reports about containers"
+  ansible.builtin.template: # nocheck: stack-host-template (host agent: every watched host reports about its own containers)
+    src: watch.service.j2 # nocheck: systemd-via-sys-service (sys-service carries one unit per role, this role has three)
+    dest: "{{ [WAZUH_AGENT_UNIT_DIR, WAZUH_AGENT_WATCH_UNIT] | path_join }}"
+    mode: "0644"
+  register: wazuh_agent_watch_unit
+
+- name: "👀 Watch the containers of {{ inventory_hostname }}"
+  ansible.builtin.systemd_service:
+    name: "{{ WAZUH_AGENT_WATCH_UNIT }}"
+    enabled: true
+    state: "{{ 'restarted' if wazuh_agent_watch_program is changed or wazuh_agent_watch_written is changed or wazuh_agent_watch_unit is changed else 'started' }}"
+    daemon_reload: true

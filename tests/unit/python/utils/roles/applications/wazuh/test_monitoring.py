@@ -206,7 +206,7 @@ class TestReasons(MonitoringCase, unittest.TestCase):
             "tier: 0": self.role(
                 "svc-opt-zero", {**HOST_ONLY, "reasons": {"login_probe": "no sign-in"}}
             ),
-            "log": self.app("web-app-log", log="none"),
+            "log": self.role("svc-opt-log", {**HOST_ONLY, "log": "none"}),
             "profile": self.app("web-app-profile", profile="events"),
             "login_probe": self.app("web-app-login", login_probe=False),
         }
@@ -215,8 +215,13 @@ class TestReasons(MonitoringCase, unittest.TestCase):
                 self.assert_refused(role, f"needs a reasons.{key.split(':')[0]}")
 
     def test_every_missing_reason_is_named_at_once(self) -> None:
+        role = self.role(
+            "svc-opt-demo",
+            {**HOST_ONLY, "log": "none", "profile": "events", "reasons": {}},
+        )
         self.assert_refused(
-            self.app("web-app-demo", log="none", profile="events", login_probe=False),
+            role,
+            "needs a reasons.tier",
             "needs a reasons.log",
             "needs a reasons.profile",
             "needs a reasons.login_probe",
@@ -274,12 +279,12 @@ class TestTier(MonitoringCase, unittest.TestCase):
                 self.assert_refused(role, "no probe applies, so 0 is the highest tier")
 
     def test_tier_none_is_refused_for_a_role_a_probe_applies_to(self) -> None:
+        reasons = {"tier": "nothing runs", "log": "no", "login_probe": "no sign-in"}
         self.assert_refused(
-            self.app(
+            self.role(
                 "web-app-demo",
-                tier="none",
-                log="none",
-                reasons={"tier": "nothing runs", "log": "no lines"},
+                {**HOST_ONLY, "tier": "none", "log": "none", "reasons": reasons},
+                services={"openresty": {"enabled": True, "shared": True}},
             ),
             f"tier: none, but these probes apply: {PROBE_ATTACK}",
         )
@@ -311,6 +316,33 @@ class TestLog(MonitoringCase, unittest.TestCase):
         for log in ("proxy", "unit:demo.service"):
             with self.subTest(log=log):
                 self.assert_refused(self.app("web-app-demo", log=log), "logs to stdout")
+
+    def test_a_container_that_hides_its_lines_is_refused(self) -> None:
+        self.assert_refused(
+            self.app("web-app-demo", log="none", reasons={"log": "nobody reads them"}),
+            "the role has a container and so writes lines",
+        )
+
+    def test_a_role_with_flavors_names_the_source_of_each(self) -> None:
+        def role(flavor: str, log: object) -> Path:
+            return self.role(
+                "svc-storage-demo",
+                {**HOST_ONLY, "log": log},
+                entry={"flavor": flavor},
+            )
+
+        both = {"kernel": "unit:in-kernel.service", "user": "unit:in-user.service"}
+        for flavor in both:
+            with self.subTest(flavor=flavor):
+                read = read_role(role(flavor, both))
+                self.assertEqual([], contract_errors(read, TODAY))
+                self.assertEqual(both[flavor], read.contract.log)
+        self.assert_refused(role("other", both), "no source for the flavor 'other'")
+        self.assert_refused(role("user", {}), "log must be")
+        self.assert_refused(role("user", {"user": "journal"}), "log must be")
+        self.assert_refused(
+            role("user", {**both, "kernel": "stdout"}), "the role has no container"
+        )
 
     def test_the_redirects_log_to_the_front_proxy(self) -> None:
         proxy = {

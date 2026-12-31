@@ -13,6 +13,14 @@ secrets-2-local:
   shared: true
   provides: secrets_backup
   lifecycle: beta
+  monitoring:
+    tier: 0
+    log: unit:svc-bkp-secrets-2-local
+    profile: full
+    login_probe: false
+    reasons:
+      tier: none of the staged attacks fits, because the role has no web address, no sign-in and no container
+      login_probe: the host starts it as a job, nobody signs in to it
   min_storage: 0GB
   cpus: "0.5"
   mem_reservation: "128m"

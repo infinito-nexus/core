@@ -39,6 +39,13 @@ docker:
       # nocheck: onion-flag  the registry accepts unauthenticated pushes from the node that builds into it, so its reach must stay the node
       registry: false
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: the hosts of the swarm use it without an account
 # nocheck: dynamic-flag - locally built images are rebuildable, the backup consumer stays permanently off
 container_backup:
   enabled: false

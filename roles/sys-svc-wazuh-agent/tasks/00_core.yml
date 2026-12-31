@@ -11,8 +11,8 @@
       for {{ ansible_facts.distribution }}.
   when: not (WAZUH_AGENT_PACKAGED | bool)
 
-- name: "🛰️ Bring the Wazuh agent of {{ inventory_hostname }} into the wanted state"
-  when: WAZUH_AGENT_PACKAGED | bool
+- name: "🛰️ Bring what belongs to Wazuh on {{ inventory_hostname }} into the wanted state"
+  when: WAZUH_AGENT_PACKAGED | bool or inventory_hostname == WAZUH_AGENT_MANAGER_HOST
   block:
     - name: "⏯️ Leave the agents alone while their manager is paused"
       ansible.builtin.include_tasks: utils/pause.yml
@@ -26,8 +26,10 @@
 
         - name: "🛰️ Watch {{ inventory_hostname }} with a Wazuh agent"
           ansible.builtin.include_tasks: 01_present.yml
-          when: WAZUH_AGENT_SETTINGS.state == 'present'
+          when: WAZUH_AGENT_WATCHES | bool
 
         - name: "🧹 Take the Wazuh agent off {{ inventory_hostname }}"
           ansible.builtin.include_tasks: 02_absent.yml
-          when: WAZUH_AGENT_SETTINGS.state == 'absent'
+          when:
+            - WAZUH_AGENT_PACKAGED | bool
+            - WAZUH_AGENT_SETTINGS.state == 'absent'

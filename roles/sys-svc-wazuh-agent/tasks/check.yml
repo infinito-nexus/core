@@ -7,16 +7,16 @@
 
     - name: "✅ Prove that Wazuh watches {{ inventory_hostname }}"
       when:
-        - WAZUH_AGENT_PACKAGED | bool
-        - WAZUH_AGENT_SETTINGS.state == 'present'
         - not ansible_check_mode
+        - WAZUH_AGENT_WATCHES | bool or inventory_hostname == WAZUH_AGENT_MANAGER_HOST or WAZUH_AGENT_APPLICATION in WAZUH_AGENT_DEPLOYED
       block:
         - name: "⏯️ Expect no agent while the manager is paused"
           ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/pause.yml"
 
-        - name: "📇 Ask the manager for the active agent of {{ inventory_hostname }}"
-          ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/manager.yml"
-          vars:
-            wazuh_agent_manager_file: ask.yml
-            wazuh_agents_action: active
+        - name: "🩺 Let another program watch over Wazuh"
+          ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/outside.yml"
           when: not (WAZUH_AGENT_PAUSED | bool)
+
+        - name: "🔎 Prove what Wazuh sees of {{ inventory_hostname }}"
+          ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/watched.yml"
+          when: WAZUH_AGENT_WATCHES | bool

@@ -90,6 +90,13 @@ jitsi:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines say who meets whom and when
   cpus: "2.0"
   mem_reservation: 1g
   mem_limit: 3g

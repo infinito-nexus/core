@@ -1,0 +1,24 @@
+---
+- name: "Create the folder of the script"
+  ansible.builtin.file:
+    path: "{{ system_service_script_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: "Copy the script"
+  ansible.builtin.copy:
+    src: "{{ system_service_script_src }}"
+    dest: "{{ [system_service_script_dir, system_service_script_src | basename] | path_join }}"
+    mode: "0755"
+
+- name: "Write the service"
+  ansible.builtin.copy:
+    content: "{{ lookup('template', 'systemctl.service.j2') }}"
+    dest: "{{ [DIR_SYSTEM_SERVICE, system_service_name] | path_join }}"
+    mode: "0644"
+
+- name: "Write the timer"
+  ansible.builtin.copy:
+    content: "{{ system_service_on_calendar }}\n"
+    dest: "{{ [DIR_SYSTEM_SERVICE, lookup('unit_name', system_service_id, suffix='.timer')] | path_join }}"
+    mode: "0644"

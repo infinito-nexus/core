@@ -12,6 +12,15 @@ models:
   artefact_base: ""
   timeout: 600
   lifecycle: pre-alpha
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it puts model files on the disk during a deploy and runs nothing afterwards
+      log: nothing runs, so nothing writes a line
+      login_probe: there is nothing to sign in to
 
 docs:
   bond: 0.5

@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from ansible.plugins.filter.core import FilterModule
 from jinja2 import DictLoader, Environment, select_autoescape
 
 from plugins.lookup import container_healthcheck
@@ -55,6 +56,7 @@ def _dashboard(*, compose: bool, port: int) -> dict:
         )[0]
 
     environment.globals["lookup"] = lookup
+    environment.filters["bool"] = FilterModule().filters()["bool"]
     with patch.object(
         container_healthcheck,
         "lookup_loader",
@@ -62,7 +64,11 @@ def _dashboard(*, compose: bool, port: int) -> dict:
     ):
         rendered = environment.from_string(
             read_text(str(ROLE / ROLE_FILE_TEMPL_COMPOSE))
-        ).render(application_id=APP, IS_COMPOSE_MODE=compose)
+        ).render(
+            application_id=APP,
+            IS_COMPOSE_MODE=compose,
+            WAZUH_ALERTMANAGER_ENABLED=False,
+        )
     return load_yaml_str(rendered)["services"]["dashboard"]
 
 

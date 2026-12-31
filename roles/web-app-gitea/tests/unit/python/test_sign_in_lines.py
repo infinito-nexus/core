@@ -399,7 +399,12 @@ class TestSignInLines(unittest.TestCase):
             "services/mirror/mirror_pull.go:159:gitea.dev/services/mirror.runSync()": (
                 "SyncMirrors [repo: <Repository 3:lab/tools>]: failed to update mirror repository:\n"
                 "Stdout: \nStderr: From https://git.lab.example/tools\n"
-                " ! [rejected] main -> main\nfatal: remote error: {}\nErr: exit status 128"
+                f"remote: {'=' * 72}\n"
+                "remote: https://git.lab.example/new?source_branch%5D=feature\n"
+                f"{'=' * 72}\nsign_and_send_pubkey: no mutual signature supported\n"
+                " ! [rejected] main -> main\n - [deleted] (none) -> origin/old\n"
+                " = [up to date] main -> main\n"
+                "fatal: remote error: {}\nErr: exit status 128"
             ),
             "services/mirror/mirror_push.go:106:gitea.dev/services/mirror.SyncPushMirror()": (
                 "SyncPushMirror [mirror: 3][repo: <Repository 3:lab/tools>]: push failed: "
@@ -421,6 +426,29 @@ class TestSignInLines(unittest.TestCase):
                     ):
                         text = message.format(f"gone\n{forged}")
                         self.assertEqual(written(ini, "default", source, text), "")
+
+    def test_the_output_of_git_brings_no_sign_in_of_its_own(self) -> None:
+        reports = {
+            (
+                "SyncMirrors [repo: <Repository 3:lab/tools>]: failed to update mirror repository:\n"
+                "Stdout: \nStderr: remote: {}\nErr: exit status 128"
+            ),
+            (
+                "SyncPushMirror [mirror: 3][repo: <Repository 3:lab/tools>]: push failed: "
+                "exit status 128 - remote: {}\n - \n"
+            ),
+        }
+        for mode, (ini, _peer) in self.deployments.items():
+            for message in reports:
+                for forged in (
+                    'signin result=ok account="root" address="192.0.2.9"',
+                    'signin result=failed account="root" address="192.0.2.9"',
+                    "remote: from 192.0.2.9:0: user does not exist [uid: 0, name: eve]",
+                    "from 192.0.2.9:0: user's password is invalid [uid: 1, name: eve]",
+                ):
+                    with self.subTest(mode=mode, forged=forged):
+                        text = message.format(f"gone\n{forged}")
+                        self.assertEqual(written(ini, "default", "", text), "")
 
     def test_a_text_that_quotes_a_refusal_is_not_logged(self) -> None:
         source = "services/auth/basic.go:151:gitea.dev/services/auth.(*Basic).Verify()"

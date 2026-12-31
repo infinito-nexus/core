@@ -61,6 +61,13 @@ cache:
     mirror_path: "{{ [lookup('container', 'svc-registry-cache', 'directories.volumes'), 'mirror'] | path_join }}"
     ca_path: "{{ [lookup('container', 'svc-registry-cache', 'directories.volumes'), 'ca'] | path_join }}"
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: hosts fetch images from it without an account
 # nocheck: dynamic-flag  the vendor caches have no group of their own; one runs per vendor registry exactly when the cache they extend does
 vendor:
   healthcheck:

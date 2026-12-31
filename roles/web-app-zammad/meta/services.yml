@@ -119,6 +119,13 @@ zammad:
     - web-app-email
     - web-svc-seaweedfs
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines can hold data of customers
   login:
     method:
       sso:

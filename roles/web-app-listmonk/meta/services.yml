@@ -93,6 +93,13 @@ listmonk:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines can say who gets which mail
   login:
     method:
       sso:

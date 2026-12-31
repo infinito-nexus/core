@@ -1,0 +1,38 @@
+---
+- name: "🧽 Redact by what this deploy declares"
+  ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/redact.yml"
+
+- name: "🔎 Ask Wazuh what it sees of {{ inventory_hostname }}"
+  when: not (WAZUH_AGENT_PAUSED | bool)
+  block:
+    - name: "📇 Ask the manager for the active agent of {{ inventory_hostname }}"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/manager.yml"
+      vars:
+        wazuh_agent_manager_file: ask.yml
+        wazuh_agents_action: active
+
+    - name: "📍 Prove that Wazuh sees the applications of {{ inventory_hostname }}"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/prove.yml"
+
+    - name: "⏰ Run the daily check of Wazuh once"
+      when:
+        - inventory_hostname == WAZUH_AGENT_MANAGER_HOST
+        - WAZUH_AGENT_APPLICATION in WAZUH_AGENT_DEPLOYED
+        - lookup('debug', 'sys-svc-wazuh-agent') | bool
+      vars:
+        system_service_run_unit: "{{ lookup('unit_name', WAZUH_AGENT_APPLICATION) }}"
+      block:
+        - name: "1️⃣ Try the daily check of Wazuh a single time"
+          ansible.builtin.set_fact:
+            system_service_run_once_list: >-
+              {{
+                (system_service_run_once_list | default([]) + [system_service_run_unit])
+                | unique
+              }}
+
+        - name: "▶️ Start the daily check of Wazuh"
+          ansible.builtin.include_role:
+            name: sys-service-terminator
+            tasks_from: 01_run_one.yml
+            apply:
+              become: true

@@ -34,6 +34,14 @@ qdrant:
       # nocheck: onion-flag  the vector store is read by the svc-ai roles in this stack; its MCP sidecar is the surface meant for outside callers
       qdrant: false
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its lines name the collections of the chats that keep passages in it
+      login_probe: a program shows an API key, nobody signs in here with a password
   telemetry: false
 # nocheck: playwright-service-flag  internal adapter sidecar, covered by the role's MCP integration test
 # nocheck: dockerfile-custom  the Dockerfile is owned by svc-ai-mcp-adapter and staged per instance, so every adapter-backed provider shares one audited build

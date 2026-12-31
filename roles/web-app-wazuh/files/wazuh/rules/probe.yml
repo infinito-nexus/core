@@ -1,0 +1,10 @@
+---
+metadata:
+  title: "{{ service.name }}: Request for a file that gives secrets away"
+  description: A visitor asked for a file or page scanners look for, for example /.git/config
+level: low
+tags: [attack.reconnaissance, attack.t1595]
+detection:
+  condition: attack
+  attack:
+    event.action: probe

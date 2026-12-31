@@ -64,6 +64,13 @@ opencloud:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines can name private files and who shares them
   login:
     method:
       sso:

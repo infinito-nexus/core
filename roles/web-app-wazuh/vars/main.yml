@@ -72,6 +72,7 @@ WAZUH_INDEXER_SECURITY_CONFIG: "{{ lookup('volume', application_id, 'indexer_sec
 WAZUH_MANAGER_API_CA: "{{ lookup('volume', application_id, 'manager_root_ca_pem').target }}"
 WAZUH_MANAGER_API_PORT: "{{ lookup('config', application_id, 'services.manager.ports.internal.api') }}"
 WAZUH_MANAGER_PYTHON: "/var/wazuh-manager/framework/python/bin/python3" # nocheck: container-var-name-lookup  in-container path, not a container name
+WAZUH_MANAGER_CONTROL: "/var/wazuh-manager/bin/wazuh-manager-control" # nocheck: container-var-name-lookup  in-container path, not a container name
 
 # nocheck: users-from-meta sys-sysctl drop-in name 99-wazuh-indexer.conf, no system or container user
 WAZUH_SYSCTL_OWNER: "wazuh-indexer"
@@ -90,6 +91,45 @@ WAZUH_INDEXER_SECURITY_CURL: >-
   {{ lookup('timeout', 30) | curl }} -S {{ WAZUH_INDEXER_VERIFY }} -w '%{http_code}'
   --cert {{ WAZUH_INDEXER_ADMIN_CERT | quote }} --key {{ WAZUH_INDEXER_ADMIN_KEY | quote }}
   -H 'Content-Type: application/json'
+
+WAZUH_CONTENT: "{{ lookup('config', application_id, 'services.manager.content') }}"
+WAZUH_CONTENT_NOT_READY: 75
+
+WAZUH_TEST_FINDING_FILE: "{{ [WAZUH_INSTANCE_DIR, 'test-finding.json'] | path_join }}"
+WAZUH_TEST_FINDING: "{{ lookup('config', application_id, 'services.manager.messages.test') }}"
+WAZUH_TEST_FINDING_SETTINGS:
+  attack: "{{ lookup('tls', application_id, 'url.origin') }}{{ WAZUH_TEST_FINDING.path }}"
+  application: "{{ application_id }}"
+  seconds: "{{ WAZUH_TEST_FINDING.seconds | int }}"
+  pause: "{{ WAZUH_TEST_FINDING.pause | int }}"
+  container: "{{ [BIN_RESOLVE_CONTAINER_ID, application_id | entity_name, 'indexer'] if IS_SWARM_MODE | bool else [WAZUH_INDEXER_CONTAINER] }}"
+  search:
+    - curl
+    - --silent
+    - --show-error
+    - --fail
+    - --cacert
+    - "{{ WAZUH_INDEXER_ROOT_CA }}"
+    - --resolve
+    - "{{ WAZUH_INDEXER_CONTAINER }}:{{ WAZUH_INDEXER_INTERNAL_PORT }}:127.0.0.1"
+    - --cert
+    - "{{ WAZUH_INDEXER_ADMIN_CERT }}"
+    - --key
+    - "{{ WAZUH_INDEXER_ADMIN_KEY }}"
+    - --header
+    - "Content-Type: application/json"
+    - --data
+    - "@-"
+    - "{{ WAZUH_INDEXER_URL }}/wazuh-findings-v5-*/_search"
+
+WAZUH_ALERTMANAGER_ENABLED: "{{ lookup('config', application_id, 'services.prometheus.enabled') | bool }}"
+WAZUH_ALERTMANAGER_NETWORK: "{{ 'web-app-prometheus' | entity_name }}"
+WAZUH_ALERTMANAGER_TARGET: "{{ (lookup('scrape_target', 'web-app-prometheus', 'alertmanager') | regex_replace('^tasks[.]', '')).split(':') }}"
+WAZUH_EMAIL: "{{ lookup('email', application_id) }}"
+WAZUH_MAIL_SIGNS_IN: "{{ (WAZUH_EMAIL.enabled | bool) and (WAZUH_EMAIL.auth | bool) and not (WAZUH_ALERTMANAGER_ENABLED | bool) }}"
+WAZUH_MAIL_ACCOUNT: "{{ lookup('config', application_id, 'services.manager.messages.account') if WAZUH_MAIL_SIGNS_IN | bool else '' }}"
+WAZUH_MAIL_USERNAME: "{{ WAZUH_EMAIL.username if WAZUH_MAIL_SIGNS_IN | bool else '' }}"
+WAZUH_MAIL_PASSWORD: "{{ WAZUH_EMAIL.password if WAZUH_MAIL_SIGNS_IN | bool else '' }}"
 
 WAZUH_OIDC_ENABLED: "{{ lookup('config', application_id, 'services.sso.enabled') | bool }}"
 WAZUH_DESIGN_ENABLED: "{{ lookup('config', application_id, 'services.design.enabled') | bool }}"

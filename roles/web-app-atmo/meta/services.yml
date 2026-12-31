@@ -71,6 +71,13 @@ atmo:
   run_after:
     - web-app-matomo
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: people sign in at the server that keeps their account, not here
   # nocheck: min-storage-headroom  Reason: the declared image is only the Dockerfile base; the built image adds the whole atmo-events pnpm workspace with its node_modules (wrangler with its workerd binary, the SvelteKit toolchain), the web build and python3, its build stage stays in the build cache, and the data volume holds the Miniflare D1, KV and R2 stores the aggregator persists
   min_storage: 2GB
   cpus: "1.0"

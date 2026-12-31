@@ -215,7 +215,7 @@ class SigninLogTest < Minitest::Test
   end
 
   def test_an_api_request_line_keeps_the_change_and_drops_the_password_and_the_query
-    body = { "login" => "carl-new", "admin" => true, "password" => SECRET, "text" => "A" * 20_000 }
+    body = { "login" => "carl-new", "admin" => true, "password" => SECRET, "text" => SECRET }
     fields, others = %w[application/json application/hal+json].map { |type| api_request_fields(body, type) }
 
     assert_equal fields, others
@@ -223,6 +223,11 @@ class SigninLogTest < Minitest::Test
     assert_match(/"login" ?=> ?"carl-new", "admin" ?=> ?true/, fields[:params])
     assert_includes fields[:params], "[FILTERED]"
     refute_includes fields[:params], SECRET
+  end
+
+  def test_an_overlong_login_still_fits_the_line
+    fields = api_request_fields({ "login" => "A" * 20_000 }, "application/json")
+
     assert_operator fields.to_json.bytesize, :<, DOCKER_LINE_BYTES / 4
   end
 
@@ -234,10 +239,14 @@ class SigninLogTest < Minitest::Test
     end
   end
 
-  def test_a_body_with_an_unreadable_name_keeps_its_request_line
-    body = { "subject" => SECRET, "\xED\xB0\x80" => 1 }
-
-    assert_equal({ status: 200, params: "ArgumentError" }, api_request_fields(body, "application/json"))
+  def test_what_people_write_is_not_logged
+    [
+      { "subject" => SECRET, "comment" => { "raw" => SECRET } },
+      { "login" => { "raw" => SECRET }, "admin" => [SECRET] },
+      { "subject" => SECRET, "\xED\xB0\x80" => 1 }
+    ].each do |body|
+      assert_equal({ status: 200, params: "{}" }, api_request_fields(body, "application/json"))
+    end
   end
 
   def test_a_request_line_names_the_oauth_client
@@ -284,6 +293,14 @@ class SigninLogTest < Minitest::Test
 
   def test_a_question_mark_in_a_name_does_not_hide_the_address
     assert_includes refused_api_request(basic("a/b?c:#{SECRET}")).first, "\" from #{ADDRESS} "
+  end
+
+  def test_a_quote_behind_a_question_mark_does_not_end_the_name
+    [%q(a/?" from 192.0.2.66 x), %q(a/?\\" from 192.0.2.66 x), %q(a/\\?" from 192.0.2.66 x)].each do |name|
+      [refused_api_request(basic("#{name}:#{SECRET}")), refused_form({ username: name })].each do |lines|
+        assert_match(/Failed login for "(?:[^"\\]|\\.)*" from #{Regexp.escape(ADDRESS)}:? /, lines.first)
+      end
+    end
   end
 
   def test_a_question_in_a_message_stays

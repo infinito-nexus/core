@@ -106,6 +106,13 @@ seaweedfs-console:
     - web-svc-seaweedfs
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its lines name files of every role, and a file name can say what is in the file
 docs:
   bond: 0.5
   enabled: "{{ 'web-app-docs' in group_names }}"

@@ -1,0 +1,10 @@
+---
+metadata:
+  title: "{{ service.name }}: Path traversal attempt"
+  description: The front proxy found a path that leaves its folder in a request to the application
+level: medium
+tags: [attack.discovery, attack.t1083]
+detection:
+  condition: attack
+  attack:
+    event.action: traversal

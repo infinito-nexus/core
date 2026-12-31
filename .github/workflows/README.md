@@ -53,7 +53,9 @@ flowchart TB
         install["call-test-install.yml"]
         mirror --> devenv["test-workspace: call-test-workspace.yml"]
 
-        chain --> donegate["done"]
+        chain --> wazuhrules["test-wazuh: call-test-wazuh.yml"]
+        wazuhrules --> donegate["done"]
+        chain --> donegate
         smoke --> donegate
         install --> donegate
         devenv --> donegate
@@ -72,6 +74,10 @@ flowchart TB
 Every job a pull request starts that has a `timeout-minutes` and checks out the repository ends with `python3 -m utils.github.time_limit <workflow>`. It reads the limit from the workflow and warns in the log and in the job summary once the job has used more than 70 percent of it. [test_job_warns_before_its_limit.py](../../tests/lint/repository/test_job_warns_before_its_limit.py) reports a job without this step.
 
 [call-lint.yml](call-lint.yml) keys the ansible-lint stamp `build/ansible-lint.stamp` ([stamp.sh](../../scripts/lint/ansible/stamp.sh)) by the fingerprint of everything ansible-lint reads, tool versions included. A run whose inputs a green run already linted restores the stamp and skips ansible-lint; the playbook syntax check always runs. Only a run that did not restore the stamp and linted green saves one.
+
+### Wazuh proof
+
+Every deploy job uploads what its applications logged as `wazuh-lines-*`. [call-test-wazuh.yml](call-test-wazuh.yml) runs once after all chunks, loads the Wazuh content of every role into one indexer and lets it read these lines. [cron-wazuh-proof.yml](cron-wazuh-proof.yml) deploys the full stack every night: `web-app-pixelfed` and `web-app-keycloak` beside `web-app-wazuh`, `web-app-wazuh` in a swarm of three nodes, and the three applications whose last turn is the longest ago. Both leave the proven tier of each role as the artifact `wazuh-proof`. See [README.md](../../roles/web-app-wazuh/README.md#proof-in-ci).
 
 ## Sweeps and chunks
 
@@ -630,6 +636,8 @@ flowchart TB
     daily --> licensedate["cron-license-change-date.yml"]
     licensedate -.->|"opens update/license-change-date-*"| greenmerge
     daily -- "rolling pins" --> updatewf
+    nightly["schedule: daily 01:00 UTC"] --> wazuhproof["cron-wazuh-proof.yml"]
+    wazuhproof --> wazuhread["call-test-wazuh.yml"]
     weekly["schedule: weekly Sat 00:00 UTC"] --> updatewf["cron-update.yml"]
     weekly --> cleanupci["cron-images-cleanup-ci.yml"]
     weeklymon["schedule: weekly Mon 00:00 UTC"] --> scorecard["cron-security-scorecard.yml"]
@@ -652,5 +660,5 @@ flowchart TB
 
 Also manually dispatchable: `cron-images-mirror-all.yml`, `cron-images-cleanup-ci.yml`,
 `cron-cleanup-stale.yml`, `cron-update.yml`, `cron-release-highest.yml`, `cron-license-change-date.yml`, `call-release-version.yml`,
-`call-lint.yml`, `call-test.yml`, `call-test-dns.yml`,
+`cron-wazuh-proof.yml`, `call-lint.yml`, `call-test.yml`, `call-test-dns.yml`,
 `call-test-workspace.yml`, `call-test-runner-smoke.yml`.

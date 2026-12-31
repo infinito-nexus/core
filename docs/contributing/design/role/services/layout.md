@@ -435,8 +435,8 @@ The keys mean:
 | Key           | Value |
 |---------------|-------|
 | `tier`        | The target: `none`, `0`, `1` or `2`, see below. |
-| `log`         | Where the log lines of the role come from: `stdout` for a role with a container, `unit:<systemd unit>` for a role without one, `proxy` for a role whose only lines are those of the front proxy, or `none`. |
-| `profile`     | `full`, or `events` for an app that sends only sign-in and administration lines. |
+| `log`         | Where the log lines of the role come from: `stdout` for a role with a container, `unit:<systemd unit>` for a role without one, `proxy` for a role whose only lines are those of the front proxy, or `none` for a role without a container that leaves no lines. A role with a `flavor` MAY hold a mapping from each flavor to its source. |
+| `profile`     | `full`, or `events` for a role that sends only sign-in and administration lines. |
 | `login_probe` | `true` when the role has a sign-in, its own or through Keycloak. |
 | `reasons`     | One text for each key that lowers the coverage, see below. |
 
@@ -470,7 +470,9 @@ It applies to a role by what the role has:
   `web-opt-rdr-domains` renders these hosts and MUST declare `log: proxy`.
 - `unit:` MUST name a unit of the role as the role hands it to `lookup('unit_name', …)`, because the deploy adds the version, the software domain and the suffix.
   A unit that a package installs stands there in full, such as `unit:docker.service`.
-- A role with a container MUST NOT declare `unit:<systemd unit>` or `proxy`, and `tier: none` comes with `log: none`.
+- A role with a container MUST NOT declare `unit:<systemd unit>`, `proxy` or `none`, because its containers write lines, among them the refused sign-ins.
+  `web-app-wazuh` is the only exception, and `tier: none` comes with `log: none`.
+- A service that several roles share MUST declare `profile: events` when its log can hold content of a role that declares it, such as a statement, a search or the name of a file.
 - A role whose files name `roles/sys-svc-container/templates/logging.yml.j2` MUST have a container and `log: stdout`.
 - The metadata of a role MUST NOT hold the number of a Wazuh rule.
   The lint finds a number from 100000 to 120000 next to the word `rule`, and any rule number next to the words `monitoring` or `wazuh`.
@@ -481,6 +483,9 @@ It applies to a role by what the role has:
 - The key `security` of the same entry holds the accepted CVEs and is no part of this contract.
 
 [monitoring.py](../../../../../utils/roles/applications/wazuh/monitoring.py) reads and checks the key.
+
+The tier is a target. To reach `tier: 2`, a role needs its own decoders, rules, monitors, pages and sample lines in `files/wazuh/`.
+The files are described under "Rules, monitors and pages" in the [README of web-app-wazuh](../../../../../roles/web-app-wazuh/README.md), and the lint [test_wazuh_rulebook.py](../../../../../tests/lint/ansible/roles/meta/test_wazuh_rulebook.py) checks them.
 
 ## Descriptive Role-Level Metadata: `meta/info.yml` 📝
 

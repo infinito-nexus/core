@@ -2836,6 +2836,10 @@ msgctxt "role:sys-ctl-cln-docker:description"
 msgid "Systemd-driven cleanup service pruning anonymous Docker volumes plus images, containers, networks, and build cache"
 msgstr "Të nxitura nga sistemi për të pastruar shërbimin, duke hequr volumet anonime Docker plus imazhet, kontejnerët, rrjetet dhe duke ndërtuar cache"
 
+msgctxt "role:sys-ctl-hlth-wazuh-agent:description"
+msgid "Systemd-timed check from outside Wazuh that it still hears every host, with an alarm on another way than Wazuh itself"
+msgstr ""
+
 # translated-by: libretranslate
 msgctxt "role:sys-ctl-hlth-container:description"
 msgid "Systemd-timed monitor for detecting unhealthy or non-zero-exited Docker containers and raising failure alerts"

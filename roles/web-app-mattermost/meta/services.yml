@@ -114,6 +114,13 @@ mattermost:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines say who writes to whom
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — DB engine, covered by role-local integration tests
 redis:

@@ -18,6 +18,13 @@ mirror:
   pids_limit: 64
   min_storage: "1GB"
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can fetch the files, there are no accounts
 # nocheck: playwright-service-flag — design consumer, no Playwright surface (provider: web-svc-design)
 # nocheck: dynamic-flag
 # nocheck: design-off  Reason: proxies whitelisted third-party assets under '/<origin host>/'; '/' answers 404 (templates/proxy.conf.j2)

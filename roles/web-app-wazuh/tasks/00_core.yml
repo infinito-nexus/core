@@ -6,6 +6,12 @@
     name: svc-stack
     tasks_from: consumer/back.yml
 
+- name: "🕸️ Pre-create the Prometheus network the indexer reaches the Alertmanager on"
+  ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/network/create.yml') }}"
+  vars:
+    network_role_id: web-app-prometheus
+  when: WAZUH_ALERTMANAGER_ENABLED | bool
+
 - name: "📁 Ensure {{ WAZUH_CERTS_DIR_HOST }} exists for the cert-generator bind mount"
   ansible.builtin.file:
     path: "{{ WAZUH_CERTS_DIR_HOST }}"
@@ -255,6 +261,9 @@
 
 - name: "🔐 Map the platform role groups onto the Wazuh API roles"
   include_tasks: 03_api_administrators.yml
+
+- name: "📚 Bring the decoders and rules into the Content Manager"
+  include_tasks: 04_content.yml
 
 - name: "⏳ Wait for the Wazuh dashboard to finish its startup health checks"
   ansible.builtin.shell:

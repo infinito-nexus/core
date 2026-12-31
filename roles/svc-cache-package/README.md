@@ -30,4 +30,4 @@ The task, outbound request, replication and JVM logs of Nexus are files below `/
 
 The request, audit and main log files of an earlier version are deleted 90 days after their last line (`services.package.garbage_collector.days`).
 
-[logback.xml](./files/logback.xml) replaces the log configuration of the image and is adapted from the file of the same name in `sonatype/nexus3`. After a change of `services.package.version`, download a support ZIP and look for content in it. The deploy test checks the rest.
+[logback.xml](./files/logback.xml) replaces the log configuration of the image and is adapted from the file of the same name in `sonatype/nexus3`. The original is by Sonatype ([nexus-public](https://github.com/sonatype/nexus-public)). It and this adapted file are under the [Eclipse Public License 1.0](./files/licenses/EPL-1.0.txt). After a change of `services.package.version`, download a support ZIP and look for content in it. The deploy test checks the rest.

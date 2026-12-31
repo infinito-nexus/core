@@ -57,6 +57,12 @@ phpmyadmin:
     - web-app-matomo
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   cpus: "0.2"
   mem_reservation: 128m
   mem_limit: 256m

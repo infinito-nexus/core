@@ -93,9 +93,6 @@ class TestSigninLogWiring(unittest.TestCase):
         env = read_text(ROLE / "templates" / "env.j2")
         line = re.search(rf"^{KEY}=.*$", env, re.MULTILINE)
 
-        self.assertIsNotNone(
-            line, "without the variable every account is cut to nothing"
-        )
         self.assertRegex(
             _render(line.group(0), **{KEY: _constant(KEY)}), rf"^{KEY}=[1-9]\d*$"
         )

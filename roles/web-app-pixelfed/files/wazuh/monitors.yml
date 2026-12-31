@@ -1,0 +1,21 @@
+---
+- name: sign-in-burst
+  title: Many sign-in attempts at Pixelfed from one address
+  severity: high
+  count: 8
+  minutes: 2
+  where:
+    service.name: web-app-pixelfed
+    http.request.method: POST
+    url.path: /login
+  per: [service.name, source.address]
+- name: api-denials
+  title: The Pixelfed API refuses one address again and again
+  severity: medium
+  count: 20
+  minutes: 1
+  where:
+    service.name: web-app-pixelfed
+    http.response.status_code: [401, 403]
+    url.path|startswith: /api/
+  per: [service.name, source.address]

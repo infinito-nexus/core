@@ -36,7 +36,7 @@ The feed a 4.x manager left behind (volume `wazuh_manager_vd`) is not backed up 
 - A certificate is replaced when it is missing, when its names changed, when its key or the authority does not match, or when it ends within `certs_generator.renewal_days`. Its authority stays the same, so the agents keep their trust.
 - The authority is renewed under its old key before it could end earlier than a certificate it signs.
 - The deploy restarts the stack after a replacement, also a running swarm stack. It does so on the next run when a deploy stopped in between.
-- The timer `web-app-wazuh` checks every certificate once a day and raises the alarm of a failed service when one ends within `certs_generator.report.days`.
+- The timer `web-app-wazuh` checks every certificate once a day and raises the alarm of a failed service when one ends within `certs_generator.report.days`. The same timer looks for the [test finding](#messages).
 
 The first deploy with this script replaces certificates of an older deploy, because no key of their authority was kept.
 
@@ -45,6 +45,114 @@ The first deploy with this script replaces certificates of an older deploy, beca
 The manager answers agents and enrolments on one HTTPS port, `services.wazuh.ports.public.api`. [nftables.conf.j2](./templates/nftables.conf.j2) drops every packet to it that does not come from the stack host itself or from an address of a host of the inventory. The addresses are the ones the stack host resolves for each inventory host, plus their mesh addresses. A deploy of this role writes the list anew. So does a deploy that joins an agent of a host which is not on it yet, such as one with `--limit`, but not a deploy whose list of applications leaves Wazuh out. A host that leaves through another address needs the mesh.
 
 The rules come with [svc-net-firewall](../svc-net-firewall/README.md), which replaces the main ruleset of the host (`/etc/nftables.conf`, on RedHat `/etc/sysconfig/nftables.conf`) and keeps a copy beside it. The host loads the new file at its next boot. Move rules of your own out of that file into a file `/etc/nftables.d/<name>.conf` before you deploy, or the host starts without them.
+
+## Lines of the applications
+
+The agents send every line with the name of its application, see [Lines of the applications](../sys-svc-wazuh-agent/README.md#lines-of-the-applications). [application.yml](./files/wazuh/decoders/application.yml) decodes them, and every rule, dashboard and document filter reads the same fields:
+
+| Field | Value |
+|---|---|
+| `service.name` | The application |
+| `process.name` | The tag the line stands under in the journal. For a request it is `svc-prx-openresty` |
+| `event.action` | What happened: the attack class of a request such as `sqli`, `sign-in`, or a report about a container such as `container-shell` |
+| `event.outcome` | `success` or `failure` of a sign-in |
+| `event.start` | The time of the line in the journal |
+| `source.ip` | The address of the visitor |
+| `source.address` | What counts as one visitor: the address, or its /64 network for IPv6 |
+| `container.name`, `container.image.name`, `vulnerability.id` | What a report about a container is about |
+| `message` | The redacted line |
+
+The deploy hands the content in `files/wazuh` of every deployed role to the Content Manager of the indexer with [content.py](./files/python/content.py). It fills the space `draft`, promotes to `test`, runs every line of each `samples.yml` through the Engine there, and promotes to `custom` only when each sample ends in the fields it names and finds the rules it names, no others. When a decoder or sample is wrong, the deploy fails and names it, and the content from before stays in use. The deploy changes and removes only content that carries the author `services.manager.content.author`.
+
+A deploy with new content cannot promote it while you have a change of your own in the space `draft` or `test` that the next space does not have. The deploy then fails and names it. Promote it or take it back, and deploy again.
+
+## Rules, monitors and pages
+
+A rule turns one line into a finding. A monitor counts lines and raises one alert per application and visitor or container. The shared ones in `files/wazuh/` cover every application, so a role adds something only when its application writes lines of its own. It then has a folder `files/wazuh/` like the one of [web-app-pixelfed](../web-app-pixelfed/README.md):
+
+| Path | Content |
+|---|---|
+| `integration.yml` | Title, category and description of an integration several roles share. Without it the role adds to `infinito-applications` |
+| `decoders/<name>.yml` | An Engine decoder below `decoder/infinito-application/0` that reads the lines of the application |
+| `rules/<name>.yml` | A Sigma rule. From the level `medium` up its title begins with `{{ service.name }}: `. The name may hold a folder, such as `container/shell` |
+| `monitors.yml` | What is counted (`where`), per which fields (`per`, first `service.name`), how often (`count`) and within how many `minutes` |
+| `runbooks/<name>.md` | The page of a rule from the level `medium` up or of a monitor: meaning, urgency, three checks, how to stop it, known false alarms |
+| `samples.yml` | Lines, the fields they have to end in and the titles of the rules they have to find |
+| `../../locale/wazuh.yml` | The texts of the messages, see [Messages](#messages) |
+
+`services.manager.content` limits how many rules and monitors each integration may bring. The deploy raises `plugins.alerting.monitor.max_monitors` to that number and the monitors of others on top, never lowers it, and leaves every other limit of Wazuh as it is. A monitor counts by the time a line was written, so the clock of every host has to be right. [owasp.yml](./files/wazuh/owasp.yml) maps the OWASP Top 10:2025 to the rules. A lint checks the titles, pages, limits and the map.
+
+In an alert the fields a monitor counts by stand in `agg_alert_content.bucket.key` with `_` instead of the dot, for example `service_name`.
+
+## Messages
+
+A finding of the level high or critical is told to a person. `services.manager.messages` in [services.yml](./meta/services.yml) holds the settings.
+
+| On the host | Who tells it | Receivers |
+|---|---|---|
+| [web-app-prometheus](../web-app-prometheus/README.md#messages) | Its Alertmanager. The indexer hands the findings over by webhook | Mail and Telegram, each in its own language |
+| No Prometheus, but a mail server | The indexer itself | Mail to the administrator, in the language `services.manager.messages.language` |
+| Neither | Nobody. The deploy stays green | |
+
+A message names the application, what happened, since when, how often, on which host, what to do next and a link to the findings. It never holds a line of a log. Only a mail names the source, a Telegram message holds no address and no user name. Equal findings of one application on one host become one message with their number. What a monitor counts, such as wrong passwords, becomes one message per application, even when the lines come from several hosts. `services.manager.messages.named` limits how many hosts and sources it names.
+
+Without Prometheus several different findings in the same minute give one mail each, and each of them lists all. A mail waits one round, so it knows every equal finding of the same minute.
+
+The texts stand in `locale/wazuh.yml` of the role that brings the rule: `<name of the rule or monitor>.what` and `<name>.next`. A lint fails when one is missing or left over. A finding of a rule that is in no role is told in general words.
+
+A webhook of Wazuh reaches no private address by default. The deploy opens the one address of the Alertmanager, every other one stays refused.
+
+### Exceptions
+
+An exception stops the messages of one rule for one application until a day. The finding itself stays in Wazuh.
+
+```yaml
+applications:
+  web-app-wazuh:
+    services:
+      manager:
+        messages:
+          exceptions:
+            - rule: container/shell
+              application: web-app-gitea
+              reason: The vendor opens a shell at every start
+              owner: Ada
+              until: 2027-02-28
+```
+
+The deploy refuses an exception that lacks one of these, names a rule nobody is told about or an application that is no role. The day after `until` the messages come again, without a deploy.
+
+### Deploys
+
+`services.manager.messages.expected` lists the findings a deploy raises by itself, such as a container that restarts often. The Alertmanager keeps them back while a deploy runs on any host, and for `services.alertmanager.messages.deploy_minutes` after it. Without Prometheus nothing keeps them back. An attack or a guessed password during a deploy is told as always.
+
+### Test finding
+
+Once a day the timer `web-app-wazuh` sends a harmless attack to the address of Wazuh and waits for its finding. When it does not come within `services.manager.messages.test.seconds`, the service fails, and [sys-ctl-alm-compose](../sys-ctl-alm-compose/README.md) tells that Wazuh does not work. Without an agent on the host of the manager nothing can find the attack, so the timer then checks the certificates only. A deploy with `DEBUG` runs the check once, after the agents have joined. The finding has the level medium, so nobody gets a message about it.
+
+## Proof in CI
+
+A rule is only worth something while the image still logs what the rule reads. CI therefore records the lines of every deploy and lets Wazuh read them:
+
+1. At the end of each deploy job [record.sh](../../scripts/tests/deploy/utils/wazuh/record.sh) sends every application of the host a normal request, an attack and a wrong password, opens a shell in its container and names one weakness of its image. The answers in the journal, redacted as the agent sends them, are the artifact `wazuh-lines-*` of the job.
+2. [rules.sh](../../scripts/tests/wazuh/rules.sh) loads the content of all roles into one indexer without a deploy. Every sample and every recorded line has to be read as it is named. A line of another format fails the job, which names the application. [messages.sh](../../scripts/tests/wazuh/messages.sh) then puts an Alertmanager beside the same indexer and stand-ins for Telegram and the mail server, and fails when a finding is not told within five minutes, is told twice or says too much.
+3. A deploy that holds Wazuh fails when Wazuh indexed no finding of the application under test. Its log names each application with its finding.
+4. The artifact `wazuh-proof` holds `proven-tiers.md`: per role the target tier, the tier CI proved, what is not proven and the job that proved the rest.
+
+| Word | Meaning |
+|---|---|
+| `line` | The application logged the probe |
+| `missing` | The probe could not be raised, for example because the sign-in form needs a script |
+| `unread` | The probe was raised, but no line says so. This fails once an earlier run on `main` proved the same probe |
+| `not proven` | Nobody saw it yet. It is never counted as passed |
+
+A role that CI does not deploy because of its [lifecycle](../../docs/contributing/design/role/services/lifecycle.md) keeps its target tier and stays `not proven`. Every rule needs a line in `samples.yml` it finds and one it reads and must not find.
+
+To try the content of the roles against an indexer that runs already, for example with the settings of [opensearch.yml](../../tests/utils/wazuh/opensearch.yml):
+
+```bash
+python3 -m utils.tests.wazuh.rules --url http://127.0.0.1:9200 --lines /tmp/wazuh-lines --ledger /tmp/ledger.json --out /tmp/wazuh-proof
+```
 
 ## Auth flow
 

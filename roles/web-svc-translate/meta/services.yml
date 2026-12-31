@@ -52,6 +52,14 @@ translate:
     internal:
       http: 8000
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: an error can quote the text somebody wants translated
+      login_probe: other sites call it without an account
   cpus: "1.0"
   mem_reservation: 256m
   mem_limit: 512m

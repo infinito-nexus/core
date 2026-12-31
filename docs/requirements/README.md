@@ -14,7 +14,9 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [142 - Official Roles: External `i8-role-<name>` Repositories, Verification and Catalog](142-official-roles.md)
 - [148 - Faster and More Specific Test Selection with passledger](148-faster-and-more-specific-test-selection-with-passledger.md)
 - [159 - Lifecycle Promotion on Evidence](159-lifecycle-promotion-on-evidence.md)
+- [167 - Games Page: web-app-romm](167-web-app-romm.md)
 - [169 - Wazuh Watches Every App](169-wazuh-watches-every-app.md)
+- [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 - [194 - Every Test Runs Once](194-every-test-runs-once.md)
 - [195 - A Core Release Within One Working Day](195-a-core-release-within-one-working-day.md)
 - [196 - New Authors Agree to the Licence Rule](196-new-authors-agree-to-the-licence-rule.md)
@@ -22,8 +24,6 @@ Superseded by [089](089-agents-restructuring.md#superseded-criteria): requiremen
 - [198 - Our Own Images Prove Where They Were Built](198-our-own-images-prove-where-they-were-built.md)
 - [199 - A Person Has a Limited Number of Open Sign-Ins](199-a-person-has-a-limited-number-of-open-sign-ins.md)
 - [200 - Weak Emergency Models May Only Chat](200-weak-emergency-models-may-only-chat.md)
-- [167 - Games Page: web-app-romm](167-web-app-romm.md)
-- [185 - PeerTube from a Fork Image (proposal)](185-peertube-fork-image.md)
 
 ## Archive
 

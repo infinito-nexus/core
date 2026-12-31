@@ -53,6 +53,14 @@ loki:
   run_after:
     - web-svc-seaweedfs
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: it quotes a search that fails, and a search quotes lines of other roles
+      login_probe: programs show a token, nobody signs in here with a password
 # nocheck: image-healthcheck  the Alloy image ships no HTTP client; Loki's /ready probe gates the stack and the gateway restarts with it
 gateway:
   image: grafana/alloy

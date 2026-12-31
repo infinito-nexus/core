@@ -8,6 +8,15 @@ swapfile:
   ref: v1.0.1
   swapfile_size: "{{ lookup('resource', 'host_mem_mb') | int }}M"
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it creates one swap file during a deploy and runs nothing afterwards
+      log: nothing runs, so nothing writes a line
+      login_probe: there is nothing to sign in to
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

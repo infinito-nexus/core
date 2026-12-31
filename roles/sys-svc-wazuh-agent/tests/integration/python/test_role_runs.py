@@ -35,6 +35,10 @@ class TestTheRoleWatchesItsHost(RolePlay, unittest.TestCase):
         self.assertEqual(["001"], self.listed(HOST))
         self.assertTrue(self.world()["unit"]["active"])
         self.assertTrue(self.world()["unit"]["enabled"])
+        (timer,) = self.units.glob("*.timer")
+        self.assertEqual(
+            {"active": True, "enabled": True}, self.world()["units"][timer.name]
+        )
         self.assertNotIn(self.world()["manager"]["spent"][0], first)
         self.assertEqual(0, self.changes(self.deploy()))
         self.assertEqual(["001"], self.listed(HOST))
@@ -91,12 +95,8 @@ class TestTheRoleWatchesItsHost(RolePlay, unittest.TestCase):
     def test_new_settings_restart_the_agent_after_a_deploy_that_broke_off(
         self,
     ) -> None:
-        (self.work / "roles").unlink()
         roles = self.work / "roles"
-        roles.mkdir()
-        for role in (PROJECT_ROOT / "roles").iterdir():
-            if role.name != ROLE:
-                (roles / role.name).symlink_to(role)
+        (roles / ROLE).unlink()
         shutil.copytree(PROJECT_ROOT / "roles" / ROLE, roles / ROLE)
         self.deploy()
         options = roles / ROLE / "templates/local_internal_options.conf.j2"
@@ -240,6 +240,21 @@ class TestTheRoleFindsItsManager(RolePlay, unittest.TestCase):
         self.deploy()
         self.assertEqual(f"{HOST}:{AGENT_PORT}/wazuh-manager/", self._endpoint())
 
+    def test_a_debug_deploy_runs_the_daily_check_after_the_agent_joined(self) -> None:
+        self.groups = {"web-app-wazuh": [MANAGER, HOST]}
+        self.set("manager", host=HOST, names=[HOST])
+        daily = "web-app-wazuh.1.infinito.test.service"
+        (self.units / daily).touch()
+        self.variables = {
+            "DEBUG": True,
+            "SYS_SERVICE_VERSION_SUFFIX": ".1.infinito.test",
+        }
+        self.deploy()
+        calls = self.calls()
+        self.assertLess(
+            calls.index("systemctl start"), calls.index(f"systemctl start {daily}")
+        )
+
     def test_a_peer_of_the_mesh_is_dialled_at_its_mesh_address(self) -> None:
         self.applications = {
             "svc-net-wireguard": {
@@ -295,7 +310,6 @@ class TestTheRoleFindsItsManager(RolePlay, unittest.TestCase):
     def test_a_host_the_manager_finds_no_address_for_is_named_before_it_joins(
         self,
     ) -> None:
-        # Exception: the empty label is refused without a name server; since glibc 2.44 getent ends with 13, not 2, when none answers.
         unknown = f"{HOST}..invalid"
         self.addresses[HOST] = unknown
         output = self.assert_red_by_name()
@@ -380,6 +394,47 @@ class TestTheRoleLeavesAHostAlone(RolePlay, unittest.TestCase):
                 self.assertEqual(["900"], self.listed(MANAGER))
                 self.assertIn("package absent wazuh-agent", self.calls())
                 self.assertEqual(purges, len(now(self.purges).splitlines()))
+
+
+class TestTheCheckFromOutside(RolePlay, unittest.TestCase):
+    def test_a_deploy_without_wazuh_brings_the_check_of_a_new_version_back(
+        self,
+    ) -> None:
+        self.deploy()
+        (timer,) = self.units.glob("*.timer")
+        timer.unlink()
+        self.write({**self.world(), "units": {}})
+        self.steps = (CHECK,)
+        self.deploy()
+        self.assertTrue(timer.exists())
+        self.assertEqual(
+            {"active": True, "enabled": True}, self.world()["units"][timer.name]
+        )
+
+    def test_a_deploy_without_wazuh_asks_no_manager_for_a_host_without_an_agent(
+        self,
+    ) -> None:
+        self.steps = (CHECK,)
+        self.variables = {"WAZUH_AGENT_DEPLOYED": ["web-app-matomo"]}
+        self.addresses[MANAGER] = f"{MANAGER}..invalid"
+        self.deploy(state="absent")
+        self.assertFalse(self.checker.exists())
+        self.checker.mkdir(parents=True)
+        self.family, self.distribution = "Archlinux", "Archlinux"
+        self.deploy()
+        self.assertTrue(self.checker.exists())
+
+    def test_a_host_without_an_agent_loses_the_check_with_its_manager(self) -> None:
+        self.family, self.distribution = "Archlinux", "Archlinux"
+        self.groups = {"web-app-wazuh": [MANAGER, HOST]}
+        self.set("manager", host=HOST, names=[HOST])
+        self.deploy()
+        self.assertTrue(self.checker.exists())
+        self.groups = {"web-app-wazuh": [MANAGER]}
+        self.set("manager", host=MANAGER, names=[MANAGER])
+        self.deploy()
+        self.assertFalse(self.checker.exists())
+        self.assertEqual([], [*self.units.glob("*.timer")])
 
 
 if __name__ == "__main__":

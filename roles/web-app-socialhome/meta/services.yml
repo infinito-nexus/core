@@ -24,6 +24,12 @@ socialhome:
     internal:
       http: 8099
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   # nocheck: min-storage-headroom  Reason: the SQLite database plus the household media volume, whose cap SH_MAX_STORAGE_BYTES sets to 4 GiB
   min_storage: "5GB"
   cpus: "0.5"

@@ -9,6 +9,7 @@ groups:
         for: 2m
         labels:
           severity: critical
+          deploy: expected
         annotations:
           summary: "Application {{ '{{' }} $labels.app {{ '}}' }} is down"
           description: >
@@ -69,6 +70,16 @@ groups:
             (app: {{ '{{' }} $labels.app {{ '}}' }}) are returning 5xx errors
             (current: {{ '{{' }} $value | humanizePercentage {{ '}}' }}).
 
+  - name: deploys
+    rules:
+      - alert: DeployRunning
+        expr: time() - infinito_deploy_seen_timestamp_seconds < {{ ALERTMANAGER_MESSAGES.deploy_minutes | int * 60 }}
+        labels:
+          severity: info
+        annotations:
+          summary: "A deploy runs on {{ '{{' }} $labels.instance {{ '}}' }}"
+          description: "What a deploy causes by itself is not told until it is over."
+
   - name: communication_channels
     rules:
 {% set _comm_channels = lookup('active_alertmanager_channels') %}
@@ -80,6 +91,7 @@ groups:
         for: 2m
         labels:
           severity: critical
+          deploy: expected
         annotations:
           summary: "Communication channel {{ '{{' }} $labels.app {{ '}}' }} is down"
           description: >
@@ -95,6 +107,7 @@ groups:
         for: 5m
         labels:
           severity: critical
+          deploy: expected
         annotations:
           summary: "Prometheus target missing: {{ '{{' }} $labels.instance {{ '}}' }}"
           description: >

@@ -9,6 +9,13 @@ runner:
     swarm:
       enabled: true
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: it registers itself with a token, nobody signs in here
   proxy:
     service_key: runner-1
   github_owner: infinito-nexus

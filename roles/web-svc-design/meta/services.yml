@@ -15,6 +15,13 @@ design:
   pids_limit: 128
   min_storage: "1GB"
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: proxy
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: its address only sends a browser on to web-svc-cdn, there are no accounts
   colors:
     base: "#001f3f"
   font:

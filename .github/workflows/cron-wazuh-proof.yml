@@ -1,0 +1,111 @@
+name: "🛡️ Prove Wazuh"
+run-name: "${{ github.event_name == 'schedule' && '⏰ ' || '' }}🛡️ Prove the Wazuh monitoring"
+
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: wazuh-nightly-${{ github.repository }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  actions: read
+  contents: read
+  packages: read
+
+jobs:
+  plan:
+    name: 🗺️ Plan
+    if: github.repository == 'infinito-nexus/core' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    outputs:
+      rows: ${{ steps.plan.outputs.rows }}
+      planned: ${{ steps.plan.outputs.planned }}
+    env:
+      WAZUH_LEDGER: ${{ github.workspace }}/build/wazuh/earlier/ledger.json
+    steps:
+      - name: ⬇️ Checkout
+        uses: actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: 📦 Install jq
+        run: ./scripts/install/apt.sh jq
+
+      - name: 🔧 Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: 📦 Install the project
+        run: PYTHON=python3 bash scripts/install/python.sh
+
+      - name: 📥 Load what earlier runs proved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WAZUH_PROOF_ARTIFACT: wazuh-proof
+          WAZUH_BASE_BRANCH: main
+        run: bash scripts/tests/wazuh/ledger.sh
+
+      - name: 🗺️ Name the deploys of this night
+        id: plan
+        run: bash scripts/tests/wazuh/plan.sh
+
+  images:
+    name: 🖼️ Images
+    needs: plan
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/call-images-build-ci.yml
+    with:
+      distros: debian
+      architectures: amd64
+      concurrency_channel: wazuh-nightly
+    secrets: inherit
+
+  vulnerability-db:
+    needs: plan
+    uses: ./.github/workflows/call-vulnerability-db.yml
+
+  deploy:
+    name: "🚀 ${{ matrix.whitelist }}"
+    needs:
+      - plan
+      - images
+      - vulnerability-db
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.rows) }}
+    uses: ./.github/workflows/call-test-deploy.yml
+    with:
+      distros: debian
+      architectures: amd64
+      index: "0"
+      chunk_gate: false
+      sweep: ${{ github.run_number }}
+      whitelist: ${{ matrix.whitelist }}
+      modes: ${{ matrix.modes }}
+      beside: ${{ matrix.beside }}
+      network: clearnet
+      vpn: disabled
+      migration: disabled
+      vulnerability_db_built: true
+
+  rules:
+    name: 🛡️ Rules
+    needs:
+      - plan
+      - deploy
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.deploy.result != 'skipped' }}
+    uses: ./.github/workflows/call-test-wazuh.yml
+    with:
+      planned: ${{ needs.plan.outputs.planned }}

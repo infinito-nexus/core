@@ -117,6 +117,12 @@ snipe-it:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
 sso:
   bond: 1
   enabled: "{{ 'web-app-keycloak' in group_names }}"

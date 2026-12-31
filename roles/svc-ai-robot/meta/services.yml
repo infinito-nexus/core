@@ -14,6 +14,15 @@ robot:
   mem_limit: "256m"
   pids_limit: 256
   lifecycle: pre-alpha
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it only checks the device during a deploy, the agent itself is a role of its own
+      log: the agent writes its lines under the name of its own role
+      login_probe: people sign in at the agent, not here
 
 # nocheck: playwright-service-flag the embodied agent is the deployed workload of this role
 hermes:

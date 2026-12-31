@@ -12,6 +12,15 @@ legal:
   enabled: false
   shared: true
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it only writes pages that web-svc-html serves
+      log: the requests for its pages stand in the log of the front proxy under web-svc-html
+      login_probe: everybody can read the pages, there are no accounts
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

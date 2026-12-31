@@ -86,6 +86,13 @@ espocrm:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines can hold data of customers
 daemon:
   healthcheck:
     test: ["CMD-SHELL", "test -f /var/www/html/bootstrap.php && php -r \"require '/var/www/html/bootstrap.php'; echo 'OK';\""]

@@ -67,6 +67,13 @@ bridgy-fed:
     internal:
       http: 8080
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: people sign in at the network that keeps their account, not here
   min_storage: 585MB
   cpus: "0.2"
   mem_reservation: 128m

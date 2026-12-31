@@ -35,6 +35,22 @@ class TestTable(MadeUpRoles, unittest.TestCase):
             probes.split(", "),
         )
 
+    def test_a_role_with_flavors_shows_the_source_of_each(self) -> None:
+        self.role(
+            "svc-storage-demo",
+            {
+                "tier": 0,
+                "log": {"a": "unit:a.service", "b": "unit:b.service"},
+                "profile": "full",
+                "login_probe": False,
+            },
+            entry={"flavor": "b"},
+        )
+        self.assertEqual(
+            "`unit:a.service` (a), `unit:b.service` (b)",
+            self.rows()["`svc-storage-demo`"][1],
+        )
+
     def test_an_open_role_shows_as_open_and_a_bare_one_without_probes(self) -> None:
         self.role("svc-opt-demo")
         self.assertEqual({"`svc-opt-demo`": ["open", "open", "none"]}, self.rows())

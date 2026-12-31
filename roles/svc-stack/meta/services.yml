@@ -1,6 +1,15 @@
 ---
 stack:
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: it runs the steps of a deploy that other roles share and leaves no process of its own
+      log: each app writes its lines under its own name
+      login_probe: there is nothing to sign in to
   bond: 1
   enabled: true
   shared: true

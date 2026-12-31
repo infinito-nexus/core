@@ -31,6 +31,12 @@ homeassistant:
     internal:
       http: 8123
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   proxy:
     service_key: homeassistant
 # nocheck: sso, dynamic-flag, playwright-service-flag

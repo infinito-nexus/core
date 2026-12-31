@@ -9,6 +9,33 @@
     enabled: false
   when: wazuh_agent_unit.stdout | trim | length > 0
 
+- name: "🔍 Find out whether there are services beside the agent to stop"
+  ansible.builtin.command:
+    argv: "{{ ['systemctl', 'list-unit-files', '--no-legend'] + WAZUH_AGENT_UNITS }}"
+  register: wazuh_agent_units_installed
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "🛑 Stop the services beside the agent"
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ WAZUH_AGENT_UNITS | reverse }}"
+  when: item in wazuh_agent_units_installed.stdout
+
+- name: "🏷️ Take the names from the units of the applications"
+  ansible.builtin.include_tasks: utils/named_units.yml
+  vars:
+    wazuh_agent_named_units: {}
+
+- name: "🧹 Remove the services beside the agent"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ WAZUH_AGENT_DIRS + [WAZUH_AGENT_WATCH_METRIC] + [WAZUH_AGENT_UNIT_DIR] | product(WAZUH_AGENT_UNITS) | map('path_join') | list }}"
+
 - name: "📦 Remove the package and lift its hold"
   package_install: # nocheck: package-install removes the agent, the batch only installs
     id: wazuh-agent

@@ -63,7 +63,9 @@ done
 
 cd "${REPO_ROOT}"
 
-echo "=== distro=${INFINITO_DISTRO} app=${apps} (debug always on) ==="
+deployed_apps="${apps}${DEPLOY_BESIDE:+ ${DEPLOY_BESIDE}}"
+
+echo "=== distro=${INFINITO_DISTRO} app=${deployed_apps} (debug always on) ==="
 
 cleanup() {
 	rc=$?
@@ -229,7 +231,7 @@ docker exec -d \
 	sh /opt/src/infinito/scripts/tests/deploy/ci/dns53-sampler.sh
 
 deploy_args=(
-	--apps "${apps}"
+	--apps "${deployed_apps}"
 	--inventory-dir "${INFINITO_INVENTORY_DIR}"
 	--debug
 )
@@ -240,7 +242,7 @@ docker system df || true # nocheck: shell-or-true -- grandfathered: worked in pr
 echo ">>> END STATE BEFORE DEPLOY"
 
 _init_args=(
-	--apps "${apps}"
+	--apps "${deployed_apps}"
 	--inventory-dir "${INFINITO_INVENTORY_DIR}"
 )
 if [[ "${INFINITO_PRESERVE_DOCKER_CACHE}" == "true" ]]; then
@@ -281,3 +283,6 @@ echo ">>> DISK / DOCKER STATE AFTER DEPLOY (before cleanup, distro=${INFINITO_DI
 df -h || true            # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 docker system df || true # nocheck: shell-or-true -- grandfathered: worked in practice; TODO: sharpen to catch only the exact tolerated error
 echo ">>> END STATE AFTER DEPLOY"
+
+WAZUH_APPS="${deployed_apps}" bash scripts/tests/deploy/utils/wazuh/record.sh \
+	"${INFINITO_SRC_DIR:?INFINITO_SRC_DIR must be set}" "${_up_container}"

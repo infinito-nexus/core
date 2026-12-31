@@ -1,0 +1,14 @@
+---
+- name: "🔎 Look whether lines of {{ inventory_hostname }} leave for Wazuh"
+  ansible.builtin.stat:
+    path: "{{ WAZUH_AGENT_RELAY_SETTINGS }}"
+  register: wazuh_agent_relay_written
+
+- name: "🧽 Redact and watch by what this deploy declares"
+  when: wazuh_agent_relay_written.stat.exists or not (WAZUH_AGENT_PAUSED | bool)
+  block:
+    - name: "🧽 Redact by what this deploy declares"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/relay.yml"
+
+    - name: "👀 Watch the containers by what this deploy declares"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/utils/watch.yml"

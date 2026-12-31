@@ -58,6 +58,7 @@ TARGET_KINDS = ("host", "container")
 SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "NEGLIGIBLE", "NONE", "UNKNOWN")
 ACTIONS = ("fail", "warn")
 SUPPRESSED = "suppressed"
+UNFIXED = "unfixed"
 VERDICTS = (*ACTIONS, SUPPRESSED)
 CLEAN = "ok"
 METRIC = "infinito_hlth_runtime"
@@ -1176,6 +1177,18 @@ def threshold(finding: Finding, config: ScanConfig) -> str | None:
     return config.severity.get(finding.severity)
 
 
+def unfixed(finding: Finding, config: ScanConfig) -> str | None:
+    """Tell a finding ``fixed_only`` keeps below the threshold.
+
+    Returns:
+        :data:`UNFIXED` for one of the highest severity the configuration
+        names, ``None`` for every other one.
+    """
+    left_out = config.fixed_only and not finding.fixed
+    highest = next(iter(config.severity))
+    return UNFIXED if left_out and finding.severity == highest else None
+
+
 def image_tag(name: str) -> str:
     """Return the tag of an image reference, ``latest`` when it names none.
 
@@ -1229,7 +1242,7 @@ class Verdict:
         rule: the suppression that names it, ``None`` when none does.
         suppressed: whether that suppression is still in force.
         action: what the finding's severity maps to, an entry of
-            :data:`ACTIONS`.
+            :data:`ACTIONS`, or :data:`UNFIXED`.
     """
 
     finding: Finding
@@ -1262,19 +1275,23 @@ def verdicts(
     config: ScanConfig,
     suppressions: Suppressions,
     today: dt.date,
+    judge: Callable[[Finding, ScanConfig], str | None] = threshold,
 ) -> list[Verdict]:
     """Judge the findings against the threshold and the suppressions.
 
     A role's suppressions cover only the containers of its own stack and
     service; a host suppression covers only the engine it is declared
     under.
+
+    Args:
+        judge: maps a finding to its action, ``None`` leaves it out.
     """
     judged = []
     for finding in sorted(
         set(findings),
         key=lambda f: (f.target, f.engine, f.package, f.id, f.installed),
     ):
-        action = threshold(finding, config)
+        action = judge(finding, config)
         if action is None:
             continue
         target = targets[finding.target]
@@ -1406,6 +1423,7 @@ class Outcome:
         run: the run.
         targets: the scanned targets.
         records: :func:`record` of every verdict.
+        unfixed: :func:`record` of every finding :func:`unfixed` tells.
         errors: engine runs that did not deliver.
         engines: the configured engines.
         failed: whether the run fails.
@@ -1415,6 +1433,7 @@ class Outcome:
     run: Run
     targets: tuple[Target, ...]
     records: tuple[dict, ...]
+    unfixed: tuple[dict, ...]
     errors: tuple[str, ...]
     engines: tuple[str, ...]
     failed: bool
@@ -1473,6 +1492,7 @@ class Outcome:
                 for event in self.target_events()
             ],
             "findings": list(self.records),
+            "unfixed": list(self.unfixed),
         }
 
     def metrics(self) -> str:
@@ -3425,7 +3445,8 @@ def vulnerability_check(
 
     Returns:
         ``(targets, verdicts, errors)``: what was scanned, every finding at
-        the threshold judged per owner, and the engine runs that failed.
+        the threshold and every one :func:`unfixed` tells judged per owner,
+        and the engine runs that failed.
     """
     targets: list[Target] = []
     if "container" in config.targets:
@@ -3459,13 +3480,18 @@ def vulnerability_check(
         prune_sboms(layout)
     finally:
         shutil.rmtree(work)
-    judged = verdicts(
-        findings,
-        {target.key: target for target in targets},
-        config,
-        suppressions,
-        run.started.date(),
-    )
+    judged = [
+        verdict
+        for judge in (threshold, unfixed)
+        for verdict in verdicts(
+            findings,
+            {target.key: target for target in targets},
+            config,
+            suppressions,
+            run.started.date(),
+            judge,
+        )
+    ]
     return targets, judged, errors
 
 
@@ -3557,6 +3583,8 @@ def main(argv=None) -> int:
         default_runner,
         run,
     )
+    left = [verdict for verdict in judged if verdict.action == UNFIXED]
+    judged = [verdict for verdict in judged if verdict.action != UNFIXED]
     found, warned, noted = report_lines(judged)
     for line in infos + noted:
         print(f"ℹ️ {line}")
@@ -3580,6 +3608,7 @@ def main(argv=None) -> int:
         run=run,
         targets=tuple(targets),
         records=tuple(record(verdict, run) for verdict in judged),
+        unfixed=tuple(record(verdict, run) for verdict in left),
         errors=tuple(errors),
         engines=config.engines,
         failed=bool(failed),

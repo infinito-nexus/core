@@ -35,6 +35,12 @@ funkwhale:
     - web-app-keycloak
     - web-app-email
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   cpus: "1.0"
   mem_reservation: 1g
   mem_limit: 2g

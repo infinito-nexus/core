@@ -12,6 +12,7 @@ from tests.utils.wazuh.certs import (
     STACK,
     CertsPlay,
 )
+from tests.utils.wazuh.files import now
 
 
 class TestARenewedCertificateRestartsWazuh(CertsPlay, unittest.TestCase):
@@ -67,6 +68,14 @@ class TestTheDailyReportIsLoaded(CertsPlay, unittest.TestCase):
         self.assertEqual(["unit-read"], self.handlers_after("report", days=30))
         self.assertEqual([], self.handlers_after("report", days=30))
         self.assertEqual(["unit-read"], self.handlers_after("report", days=31))
+
+    def test_only_a_host_with_an_agent_looks_for_the_finding(self) -> None:
+        for family, looks in (("Debian", True), ("Archlinux", False)):
+            with self.subTest(family=family):
+                self.family = family
+                self.handlers_after("report", days=30)
+                (unit,) = (self.work / "units").glob("*.service")
+                self.assertEqual(looks, "--finding" in now(unit))
 
 
 if __name__ == "__main__":

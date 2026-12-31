@@ -1,0 +1,30 @@
+---
+- name: "🩺 Check from outside Wazuh what runs on {{ inventory_hostname }}"
+  ansible.builtin.include_role:
+    name: sys-ctl-hlth-wazuh-agent
+  vars:
+    hlth_wazuh_agent_home: "{{ WAZUH_AGENT_HOME }}"
+    hlth_wazuh_agent_units: "{{ ['wazuh-agent.service', 'wazuh-relay.socket', WAZUH_AGENT_WATCH_UNIT] if WAZUH_AGENT_WATCHES | bool else [] }}"
+    hlth_wazuh_agent_leads: "{{ inventory_hostname == WAZUH_AGENT_MANAGER_HOST }}"
+  when: WAZUH_AGENT_WATCHES | bool or inventory_hostname == WAZUH_AGENT_MANAGER_HOST
+
+- name: "🧹 Leave {{ inventory_hostname }} without a check"
+  ansible.builtin.include_role:
+    name: sys-ctl-hlth-wazuh-agent
+    tasks_from: absent.yml
+  when: not (WAZUH_AGENT_WATCHES | bool) and inventory_hostname != WAZUH_AGENT_MANAGER_HOST
+
+- name: "📇 Tell the host of the manager whether to listen for {{ inventory_hostname }}"
+  ansible.builtin.include_tasks: utils/manager.yml
+  vars:
+    wazuh_agent_manager_file: outside.yml
+    wazuh_outside_dir: "{{ WAZUH_AGENT_CHECKER_DIR }}"
+    wazuh_outside_watched: "{{ WAZUH_AGENT_WATCHES }}"
+  when: WAZUH_AGENT_PACKAGED | bool or inventory_hostname == WAZUH_AGENT_MANAGER_HOST
+
+- name: "⏰ Let the check run from now on"
+  ansible.builtin.systemd:
+    name: "{{ lookup('unit_name', WAZUH_AGENT_CHECKER, suffix='.timer') }}"
+    enabled: true
+    state: started
+  when: WAZUH_AGENT_WATCHES | bool or inventory_hostname == WAZUH_AGENT_MANAGER_HOST

@@ -15,7 +15,10 @@ ALERT_RULES_CONFIG_HOST: "{{ [ lookup('container', application_id, 'directories.
 ALERT_RULES_CONFIG_DOCKER: "{{ lookup('volume', 'web-app-prometheus', 'alert_rules').target }}"
 
 ALERTMANAGER_TELEGRAM_BOT_TOKEN: "{{ lookup('config', application_id, 'secrets.credentials.alerting_telegram_bot_token', '') }}"
-ALERTMANAGER_TELEGRAM_CHAT_ID: "{{ lookup('config', application_id, 'services.prometheus.alerting.telegram.chat_id') }}"
+ALERTMANAGER_TELEGRAM: "{{ lookup('config', application_id, 'services.prometheus.alerting.telegram') }}"
+ALERTMANAGER_MESSAGES: "{{ lookup('config', application_id, 'services.alertmanager.messages') }}"
+ALERTMANAGER_ALERTS: "{{ lookup('config', application_id, 'services.alertmanager.alerts') }}"
+ALERTMANAGER_ADDRESS: "{{ lookup('config', application_id, 'networks.local.alertmanager') }}"
 ALERTMANAGER_MATTERMOST_WEBHOOK_URL: "{{ lookup('config', application_id, 'secrets.credentials.alerting_mattermost_webhook_url', '') }}"
 
 BLACKBOX_CONTAINER: "{{ lookup('config', application_id, 'services.blackbox-exporter.name') }}"

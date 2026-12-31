@@ -9,10 +9,18 @@ from utils.roles.custom import is_pulled
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from utils.roles.applications.wazuh.monitoring import Contract
+
 DOC = "docs/security/monitoring.md"
 BEGIN = "<!-- monitoring-table:begin -->"
 END = "<!-- monitoring-table:end -->"
 OPEN = "open"
+
+
+def _log(contract: Contract) -> str:
+    if not contract.logs:
+        return f"`{contract.log}`"
+    return ", ".join(f"`{log}` ({flavor})" for flavor, log in contract.logs.items())
 
 
 def _row(role: RoleMonitoring) -> str:
@@ -20,7 +28,7 @@ def _row(role: RoleMonitoring) -> str:
     cells = (
         f"`{role.role}`",
         f"`{contract.tier}`" if contract else OPEN,
-        f"`{contract.log}`" if contract else OPEN,
+        _log(contract) if contract else OPEN,
         ", ".join(role.probes) or "none",
     )
     return f"| {' | '.join(cells)} |"

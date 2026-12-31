@@ -3170,6 +3170,7 @@ def _outcome(verdicts, *, errors=(), failed=False, targets=()):
         run=RUN,
         targets=tuple(targets),
         records=tuple(SCRIPT.record(verdict, RUN) for verdict in verdicts),
+        unfixed=(),
         errors=tuple(errors),
         engines=("grype", "syft"),
         failed=failed,
@@ -3599,6 +3600,43 @@ class TestMain(TestCase):
         path = self.root / "report" / "report.json"
         text = path.read_text()  # nocheck: cache-read tempdir report of main()
         return json.loads(text)
+
+    def test_a_critical_finding_without_a_fix_is_reported_but_fails_nothing(self):
+        critical = _finding(
+            engine="grype", severity="CRITICAL", fixed="", ids=("CVE-2026-0003",)
+        )
+        high = _finding(engine="grype", fixed="", ids=("CVE-2026-0004",))
+        accepted = {
+            "containers": {},
+            "host": {
+                "grype": [
+                    {"id": "CVE-2026-0003", "image_tag": None, "until": "2099-12-31"}
+                ]
+            },
+        }
+        for suppressions, verdict in (
+            (NO_SUPPRESSIONS, "unfixed"),
+            (accepted, "suppressed"),
+        ):
+            with self.subTest(verdict=verdict):
+                code, output = self._main([critical, high], suppressions=suppressions)
+                report = self._report()
+                self.assertEqual(
+                    (code, report["verdict"], report["findings"]), (0, "ok", [])
+                )
+                self.assertNotIn("CVE-2026-0003", output)
+                self.assertEqual(
+                    [(one["id"], one["verdict"]) for one in report["unfixed"]],
+                    [("CVE-2026-0003", verdict)],
+                )
+
+    def test_a_finding_the_threshold_judges_is_not_told_twice(self):
+        every = {**MAIN_SCAN, "fixed_only": False}
+        self._main(
+            [_finding(engine="grype", severity="CRITICAL", fixed="")], scan=every
+        )
+        report = self._report()
+        self.assertEqual((len(report["findings"]), report["unfixed"]), (1, []))
 
     def test_an_invalid_scan_config_fails_with_one_line(self):
         code, output = self._early(

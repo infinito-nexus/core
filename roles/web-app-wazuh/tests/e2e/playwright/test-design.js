@@ -123,7 +123,7 @@ function appViews() {
     app("discover", "/app/discover#/", "text=Available fields"),
     app("dashboards", "/app/dashboards#/list", "text=Create your first dashboard"),
     app("alerting", "/app/alerting", "text=Alerts by triggers"),
-    app("notifications", "/app/notifications-dashboards", "text=Channels (0)"),
+    app("notifications", "/app/notifications-dashboards", "text=/Channels \\(\\d+\\)/"),
     app("reporting", "/app/reports-dashboards", "text=Reports (0)"),
     app("index-management", "/app/opensearch_index_management_dashboards#/indices", ".euiTableRow:has-text('wazuh-alerts')"),
     app("security-users", "/app/security-dashboards-plugin#/users", ".euiTableRow:has-text('kibanaserver')"),

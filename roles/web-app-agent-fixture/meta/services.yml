@@ -56,6 +56,13 @@ agent-fixture:
   run_after:
     - web-app-matomo
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: its sign-in page is a prop and checks no password
 # nocheck: email
 # nocheck: dynamic-flag
 email:

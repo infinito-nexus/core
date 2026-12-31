@@ -72,6 +72,13 @@ docs:
   run_after:
     - web-app-matomo
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can read the pages, there are no accounts
   cpus: "95%"
   mem_reservation: 512m
   mem_limit: "{{ (lookup('resource', 'host_mem_mb') | int) * 2 // 3 }}M"

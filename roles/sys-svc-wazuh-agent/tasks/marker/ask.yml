@@ -1,0 +1,23 @@
+---
+# Param: wazuh_marker_action  send or trace, see files/python/mark.py
+# Param: wazuh_marker_sent  what send returned, for trace
+- name: "📍 Run '{{ wazuh_marker_action }}' for the markers of {{ inventory_hostname }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_python_interpreter }}"
+      - -c
+      - "{{ lookup('file', 'python/mark.py') }}"
+      - "{{ wazuh_marker_action }}"
+    stdin: "{{ wazuh_marker_settings | to_json }}"
+  vars:
+    wazuh_marker_settings:
+      marker: "{{ wazuh_marker }}"
+      targets: "{{ wazuh_marker_targets | rejectattr('application', 'in', wazuh_marker_found) | list }}"
+      label: "{{ DOCKER_LOG_LABEL }}"
+      field: "{{ DOCKER_LOG_JOURNAL_FIELD }}"
+      proxy: svc-prx-openresty
+      pause_file: "{{ APP_CONTROL_STATE_FILE }}"
+      state: "{{ WAZUH_AGENT_RELAY_STATE }}"
+      sent: "{{ wazuh_marker_sent }}"
+  register: wazuh_marker_answer
+  changed_when: false

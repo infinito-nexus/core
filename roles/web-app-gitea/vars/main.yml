@@ -65,12 +65,15 @@ GITEA_LOG_REFUSAL: '[^\n\[]{0,500}(?:\[(?:uid: \d+, name|email): {{ GITEA_LOG_AC
 GITEA_LOG_CONTROLS: '\x00-\x08\x0A-\x1F\x7F-\x9F'
 GITEA_LOG_TEXT: '(?:[^{{ GITEA_LOG_CONTROLS }}d]|d(?:d| a?d)*(?:[^{{ GITEA_LOG_CONTROLS }}d ]| [^{{ GITEA_LOG_CONTROLS }}da]| a[^{{ GITEA_LOG_CONTROLS }}du]))*(?:d(?:d| a?d)*(?: a?)?)?'
 GITEA_LOG_TEXT_OF_REQUEST: "{{ GITEA_LOG_TEXT | replace(GITEA_LOG_CONTROLS, GITEA_LOG_CONTROLS ~ '?') }}"
+GITEA_LOG_TEXT_OF_GIT: '(?:[^{{ GITEA_LOG_CONTROLS }}d\[]|(?:d(?: a?)?|\[u?)*(?:d(?:[^{{ GITEA_LOG_CONTROLS }}d\[ ]| [^{{ GITEA_LOG_CONTROLS }}d\[a]| a[^{{ GITEA_LOG_CONTROLS }}d\[u])|\[(?:[^{{ GITEA_LOG_CONTROLS }}d\[u]|u[^{{ GITEA_LOG_CONTROLS }}d\[i])))*(?:d(?: a?)?|\[u?)*'
+GITEA_LOG_START_OF_GIT: '(?:[^{{ GITEA_LOG_CONTROLS }} \t\das]|s(?:[^{{ GITEA_LOG_CONTROLS }}i]|i(?:[^{{ GITEA_LOG_CONTROLS }}g]|g(?:[^{{ GITEA_LOG_CONTROLS }}n]|n[^{{ GITEA_LOG_CONTROLS }}i]))))'
 GITEA_LOG_CRASHES: 'PANIC(?::| during| while| whilst)|Recovered panic:|MigrateRepository panic:|Panic (?:within|occurs)|panic (?:in|during)'
 GITEA_LOG_MESSAGES:
   - 'access: [^\n]*'
   - 'Failed authentication attempt(?: for {{ GITEA_LOG_ACCOUNT }})? from [\da-fA-F.:\[\]]{2,60}(?:: {{ GITEA_LOG_REFUSAL }})?'
   - '\[Slow SQL Query\] {{ GITEA_LOG_TEXT }}'
-  - '(?:{{ GITEA_LOG_CRASHES }}|SyncMirrors|SyncPushMirror|Failed to prune mirror repository) {{ GITEA_LOG_TEXT }}(?:\n(?:[ \t]*[^{{ GITEA_LOG_CONTROLS }} \t\da]{{ GITEA_LOG_TEXT }})?)*'
+  - '(?:{{ GITEA_LOG_CRASHES }}) {{ GITEA_LOG_TEXT }}(?:\n(?:[ \t]*[^{{ GITEA_LOG_CONTROLS }} \t\da]{{ GITEA_LOG_TEXT }})?)*'
+  - '(?:SyncMirrors|SyncPushMirror|Failed to prune mirror repository) {{ GITEA_LOG_TEXT_OF_GIT }}(?:\n(?:[ \t]*{{ GITEA_LOG_START_OF_GIT }}{{ GITEA_LOG_TEXT_OF_GIT }})?)*'
   - '[^{{ GITEA_LOG_CONTROLS }}? ]*(?:[^{{ GITEA_LOG_CONTROLS }}?d ] |d (?:[^{{ GITEA_LOG_CONTROLS }}?a]|a[^{{ GITEA_LOG_CONTROLS }}?u])){{ GITEA_LOG_TEXT_OF_REQUEST }}\n?'
 GITEA_LOG_BACKGROUND_SOURCES:
   - cmd/

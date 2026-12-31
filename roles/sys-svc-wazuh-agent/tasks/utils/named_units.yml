@@ -1,0 +1,43 @@
+---
+# Param: wazuh_agent_named_units  the application each unit names in the journal, by the unit
+- name: "🔍 Look for units that name an application"
+  ansible.builtin.find:
+    paths: "{{ WAZUH_AGENT_UNIT_DIR }}"
+    patterns: "{{ WAZUH_AGENT_UNIT_DROPIN }}"
+    recurse: true
+    depth: 2
+  register: wazuh_agent_unit_files
+
+- name: "🧹 Take the name from every other unit"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ wazuh_agent_unit_files.files | rejectattr('path', 'in', wazuh_agent_unit_wanted) }}"
+  loop_control:
+    label: "{{ item.path }}"
+  vars:
+    wazuh_agent_unit_wanted: >-
+      {{ [WAZUH_AGENT_UNIT_DIR]
+         | product(wazuh_agent_named_units | map('regex_replace', '$', '.d'), [WAZUH_AGENT_UNIT_DROPIN])
+         | map('path_join') | list }}
+  register: wazuh_agent_units_freed
+
+- name: "📁 Create the folder for the settings of each unit"
+  ansible.builtin.file:
+    path: "{{ [WAZUH_AGENT_UNIT_DIR, item ~ '.d'] | path_join }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ wazuh_agent_named_units | list }}"
+
+- name: "🏷️ Name the application of each unit"
+  ansible.builtin.template: # nocheck: stack-host-template (host agent: the units belong to this host)
+    src: unit.conf.j2
+    dest: "{{ [WAZUH_AGENT_UNIT_DIR, item ~ '.d', WAZUH_AGENT_UNIT_DROPIN] | path_join }}"
+    mode: "0644"
+  loop: "{{ wazuh_agent_named_units | list }}"
+  register: wazuh_agent_units_named
+
+- name: "🔄 Let systemd read the names"
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: wazuh_agent_units_freed is changed or wazuh_agent_units_named is changed

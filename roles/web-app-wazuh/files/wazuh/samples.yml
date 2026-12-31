@@ -1,0 +1,175 @@
+---
+- name: a line of a container
+  line:
+    infinito:
+      application: web-app-example
+      source: web-app-example
+    time: "2026-12-29T08:26:40Z"
+    message: "hello: world"
+  fields:
+    service.name: web-app-example
+    process.name: web-app-example
+    event.start: "2026-12-29T08:26:40Z"
+    message: "hello: world"
+- name: a request of the front proxy that is an SQL injection
+  line:
+    infinito:
+      application: web-app-example
+      source: svc-prx-openresty
+      address: 203.0.113.7
+      network: 203.0.113.7
+      event: sqli
+    time: "2026-12-29T08:26:40Z"
+    message: '203.0.113.7 - - [29/Dec/2026:08:26:40 +0000] "GET /?[REDACTED] HTTP/1.1" 200 12 "-" "curl/8" "web-app-example" "sqli" "-"'
+  fields:
+    service.name: web-app-example
+    process.name: svc-prx-openresty
+    event.action: sqli
+    source.ip: 203.0.113.7
+  rules:
+    - "{{ service.name }}: SQL injection attempt"
+- name: a request of the front proxy that brings a script
+  line:
+    infinito:
+      application: web-app-example
+      source: svc-prx-openresty
+      address: 203.0.113.7
+      network: 203.0.113.7
+      event: xss
+    time: "2026-12-29T08:26:40Z"
+    message: '203.0.113.7 - - [29/Dec/2026:08:26:40 +0000] "GET /?[REDACTED] HTTP/1.1" 200 12 "-" "curl/8" "web-app-example" "xss" "-"'
+  fields:
+    event.action: xss
+  rules:
+    - "{{ service.name }}: Cross-site scripting attempt"
+- name: a request of the front proxy that leaves its folder
+  line:
+    infinito:
+      application: web-app-example
+      source: svc-prx-openresty
+      address: 203.0.113.7
+      network: 203.0.113.7
+      event: traversal
+    time: "2026-12-29T08:26:40Z"
+    message: '203.0.113.7 - - [29/Dec/2026:08:26:40 +0000] "GET /a/../../etc/passwd HTTP/1.1" 400 12 "-" "curl/8" "web-app-example" "traversal" "-"'
+  fields:
+    event.action: traversal
+  rules:
+    - "{{ service.name }}: Path traversal attempt"
+- name: a request of the front proxy for a file with secrets
+  line:
+    infinito:
+      application: web-app-example
+      source: svc-prx-openresty
+      address: 203.0.113.7
+      network: 203.0.113.7
+      event: probe
+    time: "2026-12-29T08:26:40Z"
+    message: '203.0.113.7 - - [29/Dec/2026:08:26:40 +0000] "GET /.git/config HTTP/1.1" 404 12 "-" "curl/8" "web-app-example" "probe" "-"'
+  fields:
+    event.action: probe
+  rules:
+    - "{{ service.name }}: Request for a file that gives secrets away"
+- name: an ordinary request of the front proxy
+  line:
+    infinito:
+      application: web-app-example
+      source: svc-prx-openresty
+      address: "2001:db8:1:2::7"
+      network: "2001:db8:1:2::/64"
+    time: "2026-12-29T08:26:40Z"
+    message: '2001:db8:1:2::7 - - [29/Dec/2026:08:26:40 +0000] "GET / HTTP/1.1" 200 12 "-" "curl/8" "web-app-example" "-" "-"'
+  fields:
+    event.action: null
+    source.ip: "2001:db8:1:2::7"
+    source.address: "2001:db8:1:2::/64"
+- name: one wrong password, which only counts
+  line:
+    infinito:
+      application: web-app-example
+      source: web-app-example
+      address: 203.0.113.7
+      network: 203.0.113.7
+      event: sign-in
+      outcome: failure
+    time: "2026-12-29T08:26:40Z"
+    message: 'signin result=failed way=password account="alice" address="203.0.113.7"'
+  fields:
+    service.name: web-app-example
+    event.action: sign-in
+    event.outcome: failure
+    source.address: 203.0.113.7
+- name: a shell in a container
+  line:
+    infinito:
+      application: web-app-example
+      source: sys-svc-wazuh-agent
+      event: container-shell
+      instance: example
+      image: example.org/example:1.2
+    time: "2026-12-29T08:26:40Z"
+    message: a shell was opened in the container example
+  fields:
+    service.name: web-app-example
+    event.action: container-shell
+    container.name: example
+    container.image.name: example.org/example:1.2
+  rules:
+    - "{{ service.name }}: Shell opened in the container {{ container.name }}"
+- name: a container without memory
+  line:
+    infinito:
+      application: web-app-example
+      source: sys-svc-wazuh-agent
+      event: container-memory
+      instance: example
+      image: example.org/example:1.2
+    time: "2026-12-29T08:26:40Z"
+    message: the container example ran out of memory
+  fields:
+    event.action: container-memory
+  rules:
+    - "{{ service.name }}: The container {{ container.name }} ran out of memory"
+- name: the end of a container, which only counts
+  line:
+    infinito:
+      application: web-app-example
+      source: sys-svc-wazuh-agent
+      event: container-exit
+      instance: example
+      image: example.org/example:1.2
+    time: "2026-12-29T08:26:40Z"
+    message: the container example ended with the code 1
+  fields:
+    service.name: web-app-example
+    event.action: container-exit
+    container.name: example
+- name: a container with a right nobody declared
+  line:
+    infinito:
+      application: web-app-example
+      source: sys-svc-wazuh-agent
+      event: container-power
+      instance: example
+      image: example.org/example:1.2
+    time: "2026-12-29T08:26:40Z"
+    message: "nobody declared this right of example: privileged"
+  fields:
+    event.action: container-power
+  rules:
+    - "{{ service.name }}: The container {{ container.name }} may do what nobody declared"
+- name: an image with a critical vulnerability
+  line:
+    infinito:
+      application: web-app-example
+      source: sys-svc-wazuh-agent
+      event: critical-vulnerability
+      image: example.org/example:1.2
+      vulnerability: CVE-2026-1
+    time: "2026-12-29T08:26:40Z"
+    message: the image example.org/example:1.2 holds zlib 1.3 with CVE-2026-1, repaired in 1.4
+  fields:
+    event.action: critical-vulnerability
+    vulnerability.id: CVE-2026-1
+  rules:
+    - "{{ service.name }}: The image {{ container.image.name }} holds {{ vulnerability.id }}"

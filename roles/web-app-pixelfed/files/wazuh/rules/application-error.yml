@@ -1,0 +1,13 @@
+---
+metadata:
+  title: "{{ service.name }}: The Pixelfed code reports an error"
+  description: Laravel wrote a line with the level ERROR
+level: low
+tags: []
+detection:
+  condition: reported and not database
+  reported:
+    service.name: web-app-pixelfed
+    log.level: ERROR
+  database:
+    error.code|startswith: "SQLSTATE["

@@ -1,5 +1,6 @@
 import functools
 import glob
+import importlib.util
 import json
 import re
 import shutil
@@ -38,6 +39,12 @@ from . import PROJECT_ROOT
 
 PROMETHEUS_APP_ID = "web-app-prometheus"
 ROLES_DIR = PROJECT_ROOT / "roles"
+_SPEC = importlib.util.spec_from_file_location(
+    "alertmanager_config",
+    ROLES_DIR / PROMETHEUS_APP_ID / "filter_plugins/alertmanager_config.py",
+)
+_CONFIG = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(_CONFIG)
 
 _DOMAIN = "infinito.test"
 _MODES = ("compose", "swarm")
@@ -74,8 +81,19 @@ _CONFIGURATION = ROLES_DIR / PROMETHEUS_APP_ID / "templates" / "configuration"
 _METRICS_PORT = 9100
 _ALERTMANAGER_UNSET = {
     "ALERTMANAGER_TELEGRAM_BOT_TOKEN": "",
-    "ALERTMANAGER_TELEGRAM_CHAT_ID": 0,
+    "ALERTMANAGER_TELEGRAM": {"api_url": "https://telegram.test", "chat_id": 0},
     "ALERTMANAGER_MATTERMOST_WEBHOOK_URL": "",
+    "ALERTMANAGER_MESSAGES": {
+        "languages": {"mail": "en", "telegram": "en"},
+        "wait": "90s",
+    },
+    "ALERTMANAGER_ALERTS": {
+        "wait": "1s",
+        "interval": "2s",
+        "repeat": "3s",
+        "repeat_critical": "4s",
+        "resolved": "5s",
+    },
 }
 _DOCKER_SOCKET = "unix:/var/run/docker.sock"
 _DOCKER_PS = {
@@ -595,6 +613,7 @@ def _alertmanager_receiver(channels: tuple[str, ...] = (), **settings: object) -
     """
     answers = {
         "email": {
+            "enabled": True,
             "host": f"mail.{_DOMAIN}",
             "port": 465,
             "from": f"alerts@{_DOMAIN}",
@@ -610,7 +629,7 @@ def _alertmanager_receiver(channels: tuple[str, ...] = (), **settings: object) -
         autoescape=select_autoescape(default_for_string=False),
         trim_blocks=True,
     )
-    env.filters["bool"] = CoreFilters().filters()["bool"]
+    env.filters |= CoreFilters().filters() | _CONFIG.FilterModule().filters()
     env.globals["lookup"] = lambda name, *_args: answers[name]
     rendered = env.from_string(
         read_text(str(_CONFIGURATION / "alertmanager.yml.j2"))
@@ -893,7 +912,10 @@ class TestPrometheusNginxEndpoints(unittest.TestCase):
     def test_alertmanager_supports_telegram(self):
         receiver = _alertmanager_receiver(
             ALERTMANAGER_TELEGRAM_BOT_TOKEN="fixture-bot-token",
-            ALERTMANAGER_TELEGRAM_CHAT_ID="4242",
+            ALERTMANAGER_TELEGRAM={
+                "api_url": "https://telegram.test",
+                "chat_id": "4242",
+            },
         )
         self.assertEqual(
             [

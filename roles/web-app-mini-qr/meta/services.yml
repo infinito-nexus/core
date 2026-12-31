@@ -16,6 +16,13 @@ mini-qr:
     local:
       http: 8059
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can use the page, there are no accounts
   min_storage: 304MB
   cpus: "0.2"
   mem_reservation: 128m

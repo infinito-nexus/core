@@ -1,0 +1,11 @@
+---
+# Param: wazuh_marker  the text every marker of this host carries
+# Param: wazuh_marker_targets  the applications that have to be found
+- name: "📍 Look once more for what Wazuh does not see on {{ inventory_hostname }}"
+  when: wazuh_marker_targets | rejectattr('application', 'in', wazuh_marker_found) | list | length > 0
+  block:
+    - name: "📍 Write a marker where each application logs"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/send.yml"
+
+    - name: "🔎 Look for the markers of {{ inventory_hostname }}"
+      ansible.builtin.include_tasks: "{{ role_path }}/tasks/marker/search.yml"

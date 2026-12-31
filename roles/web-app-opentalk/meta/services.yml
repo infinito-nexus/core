@@ -95,6 +95,13 @@ opentalk:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines say who meets whom and when
 controller:
   name: opentalk-controller
   image: registry.opencode.de/opentalk/controller

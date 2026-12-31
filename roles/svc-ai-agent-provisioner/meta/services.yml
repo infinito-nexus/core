@@ -34,6 +34,13 @@ agent-provisioner:
     - svc-db-postgres
     - svc-db-openldap
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: a caller shows a token, nobody signs in here with a password
 
 postgres:
   bond: 1

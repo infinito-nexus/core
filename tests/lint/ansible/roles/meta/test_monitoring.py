@@ -7,7 +7,10 @@ import unittest
 from cli.build.monitoring import DOC, update
 from utils.cache.files import read_text
 from utils.cache.yaml import load_yaml_any
-from utils.roles.applications.wazuh.log_sources import uncollected_errors
+from utils.roles.applications.wazuh.log_sources import (
+    uncollected_errors,
+    unwritten_unit_errors,
+)
 from utils.roles.applications.wazuh.monitoring import (
     contract_errors,
     open_list_errors,
@@ -19,7 +22,7 @@ from utils.roles.custom import MANIFEST_FILE
 from . import PROJECT_ROOT, ROLES_DIR
 
 OPEN_LIST = "tests/lint/ansible/roles/meta/monitoring-open.txt"
-OPEN_LIST_CEILING = 171
+OPEN_LIST_CEILING = 1
 CONTRACT = (
     "docs/contributing/design/role/services/layout.md describes the key and the steps."
 )
@@ -64,6 +67,13 @@ class TestMonitoring(unittest.TestCase):
             uncollected_errors(ROLES_DIR, read_roles(ROLES_DIR)),
             "The lines of a role are collected when it has a compose template and, once "
             f"it declares the key, monitoring.log: stdout. {CONTRACT}",
+        )
+
+    def test_every_unit_of_the_platform_is_one_its_role_writes(self) -> None:
+        self.assert_none(
+            unwritten_unit_errors(ROLES_DIR, read_roles(ROLES_DIR)),
+            "Name the system_service_id of the role, or the unit of a package with "
+            f"its suffix. {CONTRACT}",
         )
 
     def test_no_role_metadata_holds_a_rule_number(self) -> None:

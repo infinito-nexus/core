@@ -33,6 +33,13 @@ openclaw:
     internal:
       http: 18789
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines may quote what people write to the assistant
   proxy:
     service_key: openclaw
   config:

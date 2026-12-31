@@ -1,0 +1,42 @@
+---
+A01:
+  title: Broken Access Control
+  seen_by:
+    web-app-wazuh: [path-traversal]
+    web-app-pixelfed: [administration, api-denials]
+A02:
+  title: Security Misconfiguration
+  seen_by:
+    web-app-wazuh: [container/power, probe]
+A03:
+  title: Software Supply Chain Failures
+  seen_by:
+    web-app-wazuh: [critical-vulnerability]
+A04:
+  title: Cryptographic Failures
+  reason: a weak cipher or a value stored in the clear leaves no line in the log of an application
+A05:
+  title: Injection
+  seen_by:
+    web-app-wazuh: [cross-site-scripting, sql-injection]
+    web-app-pixelfed: [database-error]
+A06:
+  title: Insecure Design
+  reason: a design flaw leaves no event of its own in a log, it surfaces through the rules of the other categories
+A07:
+  title: Authentication Failures
+  seen_by:
+    web-app-wazuh: [sign-in-guessing]
+    web-app-pixelfed: [password-reset, sign-in-burst]
+A08:
+  title: Software or Data Integrity Failures
+  seen_by:
+    web-app-wazuh: [container/shell]
+A09:
+  title: Security Logging and Alerting Failures
+  reason: Wazuh cannot report its own silence, so sys-ctl-hlth-wazuh-agent asks from outside whether every host still sends
+A10:
+  title: Mishandling of Exceptional Conditions
+  seen_by:
+    web-app-wazuh: [container/memory, restart-loop]
+    web-app-pixelfed: [application-error, critical-error]

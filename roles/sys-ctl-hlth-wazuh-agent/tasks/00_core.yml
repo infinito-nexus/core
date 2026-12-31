@@ -1,0 +1,43 @@
+---
+# Param: hlth_wazuh_agent_home  the folder of the agent
+# Param: hlth_wazuh_agent_units  the units that have to be active, none on a host without an agent
+# Param: hlth_wazuh_agent_leads  whether the manager runs on this host
+- name: "📂 Load the alarm of a failed service"
+  ansible.builtin.include_role:
+    name: sys-ctl-alm-compose
+  when: run_once_sys_ctl_alm_compose is not defined
+
+- name: "📁 Create the folder of the check"
+  ansible.builtin.file:
+    path: "{{ HLTH_WAZUH_AGENT_DIR }}"
+    state: directory
+    mode: "0755"
+
+- name: "📋 Tell the check what belongs to the agent"
+  ansible.builtin.copy:
+    content: "{{ hlth_wazuh_agent_settings | to_nice_json(sort_keys=True) }}\n"
+    dest: "{{ HLTH_WAZUH_AGENT_SETTINGS }}"
+    mode: "0644"
+  vars:
+    hlth_wazuh_agent_settings:
+      host: "{{ inventory_hostname }}"
+      application: "{{ system_service_id }}"
+      field: "{{ DOCKER_LOG_JOURNAL_FIELD }}"
+      leads: "{{ hlth_wazuh_agent_leads | bool }}"
+      units: "{{ hlth_wazuh_agent_units }}"
+      run_dir: "{{ [hlth_wazuh_agent_home, 'var/run'] | path_join }}"
+      wait_file: "{{ [hlth_wazuh_agent_home, 'queue/sockets/.wait'] | path_join }}"
+      settle: "{{ HLTH_WAZUH_AGENT_CHECK.settle | int }}"
+      period: "{{ HLTH_WAZUH_AGENT_CHECK.period | int }}"
+      grace: "{{ HLTH_WAZUH_AGENT_CHECK.grace | int }}"
+
+- name: "⏰ Send a marker and look for it every 15 minutes"
+  ansible.builtin.include_role:
+    name: sys-service
+  vars:
+    system_service_on_calendar: "{{ HLTH_WAZUH_AGENT_CHECK.on_calendar }}"
+    system_service_timer_enabled: true
+    system_service_suppress_flush: true
+    system_service_tpl_exec_start: "{{ system_service_script_exec }} {{ HLTH_WAZUH_AGENT_SETTINGS }} {{ HLTH_WAZUH_AGENT_MANAGER }}"
+
+- include_tasks: utils/once/flag.yml

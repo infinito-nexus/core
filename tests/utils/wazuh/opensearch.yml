@@ -1,0 +1,15 @@
+---
+cluster.name: wazuh-rules
+node.name: node-1
+network.host: 0.0.0.0
+http.port: 9200
+discovery.type: single-node
+path.data: /var/lib/wazuh-indexer
+path.logs: /var/log/wazuh-indexer
+cluster.default_number_of_replicas: 0
+cluster.routing.allocation.disk.threshold_enabled: false
+bootstrap.memory_lock: false
+indices.breaker.total.use_real_memory: false
+plugins.security.disabled: true
+plugins.content_manager.cti.api: https://localhost:9
+plugins.content_manager.telemetry.enabled: false

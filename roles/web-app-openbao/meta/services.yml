@@ -122,6 +122,12 @@ openbao:
       token_ttl: 5m
       token_max_ttl: 10m
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   login:
     method:
       sso:

@@ -44,6 +44,13 @@ openldap:
     public:
       ldaps: 636
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its lines hold the searches of every role, and those of a mail server say who gets mail
 # nocheck: variants-coverage — sso-variant-tor requires the onion on in every variant, so the false polarity has no variant left to live in
 tor:
   bond: 0.5

@@ -51,6 +51,13 @@ assistant:
     link_base: https://github.com/infinito-nexus/core/blob/main
     tenant_sources: []
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: visitors ask without an account; a site that shows it to members only checks them itself
 # nocheck: playwright-service-flag: DB engine, covered by role-local integration tests
 postgres:
   bond: 1

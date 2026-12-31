@@ -2,6 +2,9 @@
 - name: "🔍 Find out whether the host needs a new key"
   ansible.builtin.include_tasks: key/decide.yml
 
+- name: "🧽 Redact what the agent sends"
+  ansible.builtin.include_tasks: utils/relay.yml
+
 - name: "🔧 Configure the agent"
   ansible.builtin.include_tasks: utils/configure.yml
 

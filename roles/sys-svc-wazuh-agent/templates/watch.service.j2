@@ -1,0 +1,33 @@
+[Unit]
+Description={{ SOFTWARE_NAME }} - Reports about the containers of this host for Wazuh
+After=docker.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart={{ ansible_python_interpreter }} {{ [WAZUH_AGENT_WATCH_DIR, 'watch.py'] | path_join }} {{ WAZUH_AGENT_WATCH_SETTINGS }}
+Restart=always
+RestartSec={{ WAZUH_AGENT_SETTINGS.relay.pause_seconds }}
+TimeoutStopSec=10
+Environment=PYTHONDONTWRITEBYTECODE=1
+StateDirectory={{ WAZUH_AGENT_WATCH_NAME }}
+StateDirectoryMode=0700
+UMask=0077
+LockPersonality=true
+MemoryDenyWriteExecute=false
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectClock=true
+ProtectControlGroups=true
+ProtectHome=read-only
+ProtectHostname=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectSystem=strict
+ReadWritePaths={{ WAZUH_AGENT_WATCH_METRIC | dirname }}
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+
+[Install]
+WantedBy=multi-user.target

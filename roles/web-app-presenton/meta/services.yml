@@ -35,6 +35,13 @@ presenton:
       sso: 16515
       sso_onion: 16553
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines may quote what people ask a model
   garbage_collector:
     type: script
     minutes:

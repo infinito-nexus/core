@@ -87,6 +87,13 @@ mailu:
     - web-app-matomo
     - web-app-email
   lifecycle: eol
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines say who writes mail to whom
   login:
     method:
       sso:

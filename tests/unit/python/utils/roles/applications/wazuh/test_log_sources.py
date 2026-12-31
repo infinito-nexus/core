@@ -6,13 +6,47 @@ import unittest
 from utils.roles.applications.wazuh.log_sources import (
     LOGGING_TEMPLATE,
     uncollected_errors,
+    unwritten_unit_errors,
 )
 from utils.roles.applications.wazuh.monitoring import WATCHER, read_roles
+from utils.roles.mapping import ROLE_FILE_VARS_MAIN
 
 from . import FULL, MadeUpRoles
 
 INCLUDE = "{{% include '{}' %}}\n"
 BASE_TEMPLATE = "roles/sys-svc-container/templates/base.yml.j2"
+
+
+class TestUnwrittenUnit(MadeUpRoles, unittest.TestCase):
+    def errors(self, log: object, handed: str) -> list[str]:
+        """
+        Args:
+            log: the source the contract names.
+            handed: the unit the role hands to the platform.
+        """
+        name = "svc-bkp-demo"
+        self.role(name, {**FULL, "log": log}, entry={"flavor": "a"})
+        self.write(
+            f"roles/{name}/{ROLE_FILE_VARS_MAIN}",
+            f'application_id: {name}\nsystem_service_id: "{handed}"\n',
+        )
+        return unwritten_unit_errors(self.roles_dir, read_roles(self.roles_dir))
+
+    def test_the_unit_a_role_writes_passes(self) -> None:
+        for handed in ("svc-bkp-demo", "{{ application_id }}"):
+            with self.subTest(handed=handed):
+                self.assertEqual([], self.errors("unit:svc-bkp-demo", handed))
+
+    def test_a_unit_nobody_writes_is_named(self) -> None:
+        for log in ("unit:svc-bkp-dmeo", {"a": "unit:b.service", "c": "unit:d"}):
+            with self.subTest(log=log):
+                (error,) = self.errors(log, "{{ application_id }}")
+                self.assertTrue(error.startswith("svc-bkp-demo: "), error)
+
+    def test_a_unit_of_a_package_and_another_source_pass(self) -> None:
+        for log in ("unit:docker.service", "proxy"):
+            with self.subTest(log=log):
+                self.assertEqual([], self.errors(log, ""))
 
 
 class TestUncollected(MadeUpRoles, unittest.TestCase):

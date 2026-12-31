@@ -67,6 +67,13 @@ simpleicons:
   healthcheck:
     flavor: curl
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can fetch the files, there are no accounts
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

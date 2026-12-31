@@ -1,0 +1,3 @@
+---
+sign-in-burst.what: "Many sign-in attempts at Pixelfed from one address"
+sign-in-burst.next: "Look at what this address asked for after its last attempt. When it got in, end the sessions of the account and give it a new password."

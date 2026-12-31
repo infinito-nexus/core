@@ -78,6 +78,12 @@ weblate:
     internal:
       http: 8080
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   cpus: "2.0"
   mem_reservation: 1g
   mem_limit: 2g

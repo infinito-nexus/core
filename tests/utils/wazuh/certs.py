@@ -21,6 +21,7 @@ ENTRYPOINT = PROJECT_ROOT / "roles" / ROLE / "files/shell/certs-entrypoint.sh"
 HANDLERS = PROJECT_ROOT / "roles/sys-svc-compose/handlers"
 HOST, WORKER = "node-1", "node-2"
 MANAGER, INDEXER, DASHBOARD = "manager-1", "indexer-1", "dashboard-1"
+TEST_ATTACK = {"path": "/?file=/etc/passwd", "seconds": 1, "pause": 1}
 CERTIFICATES = {
     f"{MANAGER}-remoted": f"listener|{MANAGER}|DNS:{MANAGER}",
     f"{MANAGER}-apid": f"listener|{MANAGER}|DNS:{MANAGER}",
@@ -84,6 +85,8 @@ def _recorder(topic: str, record: Path) -> dict:
 
 
 class CertsPlay:
+    family = "Debian"
+
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -127,8 +130,8 @@ class CertsPlay:
 
     def _variables(self, report: dict[str, object]) -> dict[str, object]:
         services = {
-            "manager": {"name": MANAGER},
-            "indexer": {"name": INDEXER},
+            "manager": {"name": MANAGER, "messages": {"test": TEST_ATTACK}},
+            "indexer": {"name": INDEXER, "ports": {"internal": {"http": 9200}}},
             "console": {"name": DASHBOARD},
             "certs_generator": {"report": report},
         }
@@ -158,11 +161,13 @@ class CertsPlay:
         calls.write_text("")
         write_inventory(self.work, self.groups, {HOST: {}, WORKER: {}})
         issue = {"name": ROLE, "tasks_from": f"certs/{step}.yml"}
+        facts = dict.fromkeys(("os_family", "distribution"), self.family)
         play = {
             "hosts": HOST,
             "gather_facts": False,
             "handlers": [_recorder(topic, fired) for topic in _topics()],
             "tasks": [
+                {"ansible.builtin.set_fact": {**facts, "cacheable": True}},
                 {"applications_carrier": {}},
                 {"ansible.builtin.include_role": issue},
             ],

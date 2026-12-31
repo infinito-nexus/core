@@ -26,6 +26,13 @@ mcp-adapter:
     internal:
       http: 8080
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: a caller shows a token, nobody signs in here with a password
 
 # nocheck: variants-coverage the role has a single variant, and the guide edge is not a dimension of it: a second round would differ only by the README replay
 docs:

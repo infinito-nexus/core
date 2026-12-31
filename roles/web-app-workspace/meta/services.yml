@@ -27,6 +27,12 @@ workspace:
   mem_limit: 2g
   pids_limit: 1024
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   proxy:
     service_key: workspace
   ports:

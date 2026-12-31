@@ -119,6 +119,13 @@ kix:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: true
+    reasons:
+      profile: its other lines can hold data of customers
   cpus: "0.5"
   mem_reservation: 512m
   mem_limit: 1g

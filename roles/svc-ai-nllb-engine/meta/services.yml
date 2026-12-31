@@ -37,6 +37,14 @@ nllb-engine:
     internal:
       http: 5060
   lifecycle: alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: an error can quote the text somebody wants translated
+      login_probe: only other services of the platform call it, without an account
   cpus: "4.0"
   mem_reservation: 3g
   mem_limit: 6g

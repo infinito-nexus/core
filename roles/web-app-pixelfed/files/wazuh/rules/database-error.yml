@@ -1,0 +1,11 @@
+---
+metadata:
+  title: "{{ service.name }}: The database refuses a statement of Pixelfed"
+  description: Laravel reports a database error, which a broken database or a tampered request can cause
+level: medium
+tags: [attack.initial-access, attack.t1190]
+detection:
+  condition: reported
+  reported:
+    service.name: web-app-pixelfed
+    error.code|startswith: "SQLSTATE["

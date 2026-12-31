@@ -1,0 +1,27 @@
+---
+- name: "🔍 Find out whether the check has a timer"
+  ansible.builtin.command:
+    argv: [systemctl, list-unit-files, --no-legend, "{{ HLTH_WAZUH_AGENT_TIMER }}"]
+  register: hlth_wazuh_agent_timer
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: "🛑 Stop the timer of the check"
+  ansible.builtin.systemd_service:
+    name: "{{ HLTH_WAZUH_AGENT_TIMER }}"
+    state: stopped
+    enabled: false
+  when: hlth_wazuh_agent_timer.stdout | trim | length > 0
+
+- name: "🧹 Remove the check"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ [HLTH_WAZUH_AGENT_DIR] + [DIR_SYSTEM_SERVICE] | product(HLTH_WAZUH_AGENT_UNITS) | map('path_join') | list }}"
+  register: hlth_wazuh_agent_removed
+
+- name: "🔄 Let systemd forget the check"
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: hlth_wazuh_agent_removed is changed

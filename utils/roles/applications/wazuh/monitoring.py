@@ -32,17 +32,31 @@ PROBE_SHELL = "shell in the container"
 PROBE_CVE = "known vulnerability"
 
 _UNIT = re.compile(r"unit:[\w:.@\\-]+", re.ASCII)
+
+
+def _is_source(value: object) -> bool:
+    return isinstance(value, str) and (
+        value in (STDOUT, PROXY, NONE) or bool(_UNIT.fullmatch(value))
+    )
+
+
+def _is_log(value: object) -> bool:
+    if not isinstance(value, Mapping):
+        return _is_source(value)
+    return bool(value) and all(
+        isinstance(flavor, str) and _is_source(source)
+        for flavor, source in value.items()
+    )
+
+
 _REQUIRED = {
     "tier": (
         lambda value: type(value) in (int, str) and value in (NONE, 0, 1, 2),
         "none, 0, 1 or 2",
     ),
     "log": (
-        lambda value: (
-            isinstance(value, str)
-            and (value in (STDOUT, PROXY, NONE) or bool(_UNIT.fullmatch(value)))
-        ),
-        "stdout, unit:<systemd unit>, proxy or none",
+        _is_log,
+        "stdout, unit:<systemd unit>, proxy or none, or one of them per flavor",
     ),
     "profile": (lambda value: value in ("full", EVENTS), "full or events"),
     "login_probe": (lambda value: isinstance(value, bool), "true or false"),
@@ -54,11 +68,13 @@ class Contract:
     """
     Args:
         tier: ``none``, 0, 1 or 2.
-        log: ``stdout``, ``unit:<systemd unit>``, ``proxy`` or ``none``.
+        log: ``stdout``, ``unit:<systemd unit>``, ``proxy`` or ``none``, of a
+            role with flavors the one of the flavor it declares.
         profile: ``full`` or ``events``.
         login_probe: whether the role has a sign-in.
         reasons: one text per key that lowers the coverage.
         until: the last day of a tier 0 that a probe could raise.
+        logs: the source of every flavor, empty when one serves all of them.
     """
 
     tier: str | int
@@ -67,6 +83,7 @@ class Contract:
     login_probe: bool
     reasons: Mapping[str, str]
     until: dt.date | None
+    logs: Mapping[str, str]
 
 
 @dataclass(frozen=True)
@@ -145,7 +162,26 @@ def _key_faults(raw: Mapping[object, object]) -> list[str]:
     return faults
 
 
-def _parse(raw: object) -> tuple[Contract | None, tuple[str, ...]]:
+def log_of(log: str | Mapping[str, str], flavor: object) -> str:
+    """
+    Args:
+        log: the ``log`` of a contract: one source, or one per flavor.
+        flavor: the flavor the role runs in.
+
+    Returns:
+        The source of this flavor.
+
+    Raises:
+        ValueError: the contract names no source for the flavor.
+    """
+    if not isinstance(log, Mapping):
+        return log
+    if flavor not in log:
+        raise ValueError(f"{KEY}.log names no source for the flavor {flavor!r}")
+    return log[flavor]
+
+
+def _parse(raw: object, flavor: object) -> tuple[Contract | None, tuple[str, ...]]:
     if raw is None:
         return None, ()
     if not isinstance(raw, Mapping):
@@ -154,9 +190,43 @@ def _parse(raw: object) -> tuple[Contract | None, tuple[str, ...]]:
     faults = [*_key_faults(raw), *faults]
     if faults:
         return None, tuple(faults)
+    declared_log = raw["log"]
+    try:
+        log = log_of(declared_log, flavor)
+    except ValueError as exc:
+        return None, (str(exc).removeprefix(f"{KEY}."),)
     return Contract(
-        **{key: raw[key] for key in _REQUIRED}, reasons=reasons, until=until
+        **{key: raw[key] for key in _REQUIRED if key != "log"},
+        log=log,
+        reasons=reasons,
+        until=until,
+        logs=declared_log if isinstance(declared_log, Mapping) else {},
     ), ()
+
+
+def declared(raw: object, key: str, default: str) -> str:
+    """
+    Args:
+        raw: what a role declares as its contract, with what the inventory
+            changes in it, ``None`` for nothing.
+        key: a key of the contract.
+        default: the value of a contract that does not hold the key.
+
+    Returns:
+        The value the key has.
+
+    Raises:
+        ValueError: the contract is no mapping, or the value is not allowed.
+    """
+    if raw is None:
+        return default
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"{KEY} must be a mapping")  # noqa: TRY004 - every wrong contract is one kind of error
+    value = raw.get(key, default)
+    valid, allowed = _REQUIRED[key]
+    if not valid(value):
+        raise ValueError(f"{KEY}.{key} must be {allowed}, not {value!r}")
+    return value
 
 
 def _switched_on(entry: object) -> bool:
@@ -212,7 +282,7 @@ def read_role(role_dir: Path) -> RoleMonitoring:
         entry = _primary_entry(role, services) or {}
     except ValueError as exc:
         raise ValueError(f"{role}: {ROLE_FILE_META_SERVICES}: {exc}") from exc
-    contract, faults = _parse(entry.get(KEY))
+    contract, faults = _parse(entry.get(KEY), entry.get("flavor"))
     container = role_has_stack(role_dir)
     return RoleMonitoring(
         role=role,
@@ -282,10 +352,11 @@ def _tier_errors(monitoring: RoleMonitoring, today: dt.date) -> list[str]:
     return errors
 
 
-def _log_errors(monitoring: RoleMonitoring) -> list[str]:
-    log = monitoring.contract.log
+def _source_errors(monitoring: RoleMonitoring, log: str) -> list[str]:
     if log == NONE:
-        return []
+        hidden = monitoring.container and monitoring.role != WATCHER
+        silent = ["log: none, but the role has a container and so writes lines"]
+        return silent if hidden else []
     errors = []
     if monitoring.contract.tier == NONE:
         errors.append(f"log: {log}, but tier: none stands for a role without lines")
@@ -294,6 +365,12 @@ def _log_errors(monitoring: RoleMonitoring) -> list[str]:
     if log != STDOUT and monitoring.container:
         errors.append(f"log: {log}, but the role has a container and so logs to stdout")
     return errors
+
+
+def _log_errors(monitoring: RoleMonitoring) -> list[str]:
+    contract = monitoring.contract
+    sources = dict.fromkeys([contract.log, *contract.logs.values()])
+    return [error for log in sources for error in _source_errors(monitoring, log)]
 
 
 def _role_errors(monitoring: RoleMonitoring) -> list[str]:

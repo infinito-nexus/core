@@ -12,15 +12,19 @@ import unittest
 from pathlib import Path
 
 from tests.utils.local_play import only_roles, run_plays, write_inventory
+from tests.utils.wazuh.files import now
+from utils.cache.yaml import load_yaml_any
 from utils.roles.entity.name import entity_name
+from utils.roles.mapping import ROLE_FILE_META_SERVICES, ROLE_FILE_TASKS_MAIN
 
 from . import PROJECT_ROOT
 
 FIXTURES = Path(__file__).parent / "fixtures"
 ROLE, APPLICATION = "sys-svc-wazuh-agent", "web-app-wazuh"
+CHECKER, SERVICE = "sys-ctl-hlth-wazuh-agent", "sys-service"
 HOST, MANAGER = "node-2", "node-1"
 ADDRESSES = {HOST: "192.0.2.9", MANAGER: "192.0.2.8"}
-CONTAINER = "manager-of-the-test"
+CONTAINER, INDEXER = "manager-of-the-test", "indexer-of-the-test"
 ACCOUNT, NO_ACCOUNT = grp.getgrgid(os.getegid()).gr_name, "infinito-no-such-account"
 AGENT_PORT, API_PORT = 8699, 4321
 JOIN = {"ansible.builtin.include_role": {"name": ROLE}}
@@ -28,20 +32,26 @@ CHECK = {"ansible.builtin.include_role": {"name": ROLE, "tasks_from": "check.yml
 PROGRAMS = {
     "apt-get": "_apt_get.py",
     "container": "_container.py",
+    "curl": "_host.py",
     "dpkg": "dpkg.sh",
+    "journalctl": "_host.py",
+    "logger": "_host.py",
     "nft": "_nft.py",
     "python": "python.sh",
     "resolve-container-id": "resolve_container_id.sh",
     "systemctl": "_systemctl.py",
+    "systemd-escape": "_host.py",
 }
 ACTIONS = {"copy": "_copy.py", "package_install": "_package_install.py"}
-READ = (ROLE, APPLICATION, "svc-net-firewall", "svc-net-wireguard")
+SETTINGS = load_yaml_any(str(PROJECT_ROOT / "roles" / ROLE / ROLE_FILE_META_SERVICES))
+READ = (
+    *(ROLE, APPLICATION, CHECKER, "svc-net-firewall", "svc-net-wireguard"),
+    *("sys-service", "sys-service-terminator", "web-app-matomo", "web-app-pixelfed"),
+    *SETTINGS["svc-wazuh-agent"]["watch"]["powers"],
+)
 RECAP_LINE = re.compile(rf"^{HOST}\s.*changed=(\d+)", re.MULTILINE)
-
-
-def now(path: Path) -> str:
-    with path.open(encoding="utf-8") as file:
-        return file.read()
+LOGGING = load_yaml_any(str(PROJECT_ROOT / "group_vars/all/22_logging.yml"))
+FIELD = re.sub(r"\W", "_", LOGGING["DOCKER_LOG_LABEL"].upper())
 
 
 class RolePlay(unittest.TestCase):
@@ -54,8 +64,19 @@ class RolePlay(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.work = Path(tmp.name)
         self.home = self.work / "ossec"
+        self.scripts = self.work / "scripts"
+        self.relay = self.scripts / "wazuh-relay"
+        self.watch = self.scripts / "wazuh-watch"
+        self.watched = self.work / "watched"
+        self.checker = self.scripts / CHECKER
+        self.units = self.work / "units"
+        self.units.mkdir()
         self.sources = self.work / "wazuh.sources"
         self.purges = self.work / "purges"
+        self.journal = self.work / "journal"
+        self.journal.write_text("")
+        self.names: dict[str, list] = {}
+        self.variables: dict = {}
         self.compositions = self.work / "compose"
         self.instance = self.compositions / entity_name(APPLICATION)
         self.groups = {APPLICATION: [MANAGER]}
@@ -63,9 +84,10 @@ class RolePlay(unittest.TestCase):
         self.addresses = dict(ADDRESSES)
         self.ports = dict.fromkeys(ADDRESSES, AGENT_PORT)
         self.replaced = {"WAZUH_AGENT_SOURCE_FILES": [str(self.sources)]}
-        for name in ("group_vars", "roles", "tasks"):
+        for name in ("group_vars", "tasks"):
             (self.work / name).symlink_to(PROJECT_ROOT / name)
         self.few = only_roles(self.work, *READ)
+        self._roles()
         for host in ADDRESSES:
             self._programs(host)
         actions = self.work / "actions"
@@ -76,6 +98,19 @@ class RolePlay(unittest.TestCase):
         self.authority_key()
         self.authority()
         self.hold()
+
+    def _roles(self) -> None:
+        roles = self.work / "roles"
+        roles.mkdir()
+        for role in (PROJECT_ROOT / "roles").iterdir():
+            if role.name != SERVICE:
+                (roles / role.name).symlink_to(role)
+        service = roles / SERVICE
+        (service / ROLE_FILE_TASKS_MAIN).parent.mkdir(parents=True)
+        for part in (PROJECT_ROOT / "roles" / SERVICE).iterdir():
+            if part.name != "tasks":
+                (service / part.name).symlink_to(part)
+        shutil.copy(FIXTURES / "service.yml", service / ROLE_FILE_TASKS_MAIN)
 
     def _programs(self, host: str) -> None:
         folder = self.work / "nodes" / host
@@ -131,6 +166,10 @@ class RolePlay(unittest.TestCase):
                     "obeyed": [],
                 },
                 "files_of_root": [],
+                "units": {},
+                "indexer": {"container": INDEXER, "blind": [], "code": 200},
+                "containers": {},
+                "markers": [],
                 "packages": {},
                 "calls": [],
             }
@@ -151,6 +190,30 @@ class RolePlay(unittest.TestCase):
         world = self.world()
         world[part].update(given)
         self.write(world)
+
+    def run_container(self, application: str, host: str = HOST) -> None:
+        """
+        Args:
+            application: the application of a container that now runs, with a
+                journal that keeps its lines.
+            host: where it runs.
+        """
+        copy = [sys.executable, FIXTURES / "_journald.py"]
+        journald = subprocess.Popen(
+            [*copy, self.journal, FIELD, application], stdin=subprocess.PIPE
+        )
+        program = subprocess.Popen(["sleep", "600"], stdout=journald.stdin)
+        self.addCleanup(journald.wait)
+        self.addCleanup(journald.stdin.close)
+        self.addCleanup(program.wait)
+        self.addCleanup(program.kill)
+        held = self.world()["containers"]
+        mine = held.setdefault(host, {})
+        mine[f"{application}-{len(mine)}"] = {
+            "pid": program.pid,
+            "application": application,
+        }
+        self.set("containers", **held)
 
     def calls(self) -> list[str]:
         """
@@ -179,10 +242,15 @@ class RolePlay(unittest.TestCase):
             "ports": {"internal": {"api": API_PORT}},
         }
         wazuh = {"ports": {"public": {"api": self.ports[host]}}}
-        agent = {"wait": {"retries": 2, "delay": 0}, **settings}
+        agent = {
+            "wait": {"retries": 2, "delay": 0},
+            "marker": {"rounds": 2, "tries": 2},
+            **settings,
+        }
+        services = {"wazuh": wazuh, "manager": manager, "indexer": {"name": INDEXER}}
         return {
             **self.applications,
-            APPLICATION: {"services": {"wazuh": wazuh, "manager": manager}},
+            APPLICATION: {"services": services},
             ROLE: {"services": {"svc-wazuh-agent": agent}},
         }
 
@@ -201,6 +269,13 @@ class RolePlay(unittest.TestCase):
             "ansible_become": False,
             "MASK_CREDENTIALS_IN_LOGS": True,
             "WAZUH_AGENT_HOME": str(self.home),
+            "run_once_sys_ctl_alm_compose": True,
+            "DIR_SCRIPTS_SYSTEMCTL": str(self.scripts),
+            "DIR_SYSTEM_SERVICE": str(self.units),
+            "DIR_METRICS_TEXTFILE": str(self.work / "metrics"),
+            "WAZUH_AGENT_RELAY_RUNTIME": str(self.work / "runtime"),
+            "WAZUH_AGENT_WATCH_STATE_DIR": str(self.watched),
+            "WAZUH_AGENT_UNIT_DIR": str(self.units),
             "WAZUH_AGENT_ACCOUNT": NO_ACCOUNT if removes else ACCOUNT,
             "DIR_COMPOSITIONS": f"{self.compositions}/",
             "BIN_RESOLVE_CONTAINER_ID": str(
@@ -208,6 +283,7 @@ class RolePlay(unittest.TestCase):
             ),
             "FIREWALL_FRAGMENT_DIR": str(self.work),
             **self.replaced,
+            **self.variables,
         }
 
     def play(self, *options: str, **settings: object) -> tuple[bool, str]:
@@ -220,6 +296,8 @@ class RolePlay(unittest.TestCase):
             Whether the play is green, and all it printed.
         """
         write_inventory(self.work, self.groups, self._hosts(settings))
+        host = {"containers": {}, "fields": {}, "names": self.names}
+        (self.work / "host.json").write_text(json.dumps(host))
         play = {
             "hosts": HOST,
             "gather_facts": False,
@@ -236,8 +314,12 @@ class RolePlay(unittest.TestCase):
             FAKE_ADDRESS=ADDRESSES[HOST],
             FAKE_AUTH=str(FIXTURES / "_wazuh_agent_auth.py"),
             FAKE_DPKG=str(self.purges),
+            FAKE_FIELD=FIELD,
             FAKE_HOME=str(self.home),
+            FAKE_HOST=str(self.work / "host.json"),
+            FAKE_JOURNAL=str(self.journal),
             FAKE_PYTHON=sys.executable,
+            FAKE_UNITS=str(self.units),
             FAKE_WORLD=str(self.work / "world.json"),
             **self.few,
         )

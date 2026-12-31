@@ -102,6 +102,13 @@ fediwall:
   proxy:
     service_key: fediwall
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can look at the wall, there are no accounts
   min_storage: 227MB
   cpus: "0.2"
   mem_reservation: 128m

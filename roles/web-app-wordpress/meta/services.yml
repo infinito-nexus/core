@@ -110,6 +110,12 @@ wordpress:
   run_after:
     - web-app-keycloak
   lifecycle: beta
+  monitoring:
+    tier: 2
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
 seaweedfs:
   bond: 1
   enabled: "{{ 'web-svc-seaweedfs' in group_names }}"

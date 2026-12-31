@@ -1,0 +1,14 @@
+---
+# Param: wazuh_marker_message  the text of the message
+- name: "🔤 Turn the message into the name of a unit"
+  ansible.builtin.command:
+    argv: [systemd-escape, "{{ wazuh_marker_message }}"]
+  register: wazuh_marker_instance
+  changed_when: false
+
+- name: "📨 Send the message"
+  ansible.builtin.systemd_service:
+    name: "{{ SYS_SERVICE_ON_FAILURE_COMPOSE | replace('%n', wazuh_marker_instance.stdout) }}"
+    state: started
+    no_block: true
+  changed_when: false

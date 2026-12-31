@@ -62,6 +62,9 @@
     {{ lookup('container_volumes', service_name) | indent(4) }}
     {{ lookup('container_extra_hosts') | indent(4) }}
     {{ lookup('container_networks') | indent(4) }}
+      {% if WAZUH_ALERTMANAGER_ENABLED | bool %}
+      {{ WAZUH_ALERTMANAGER_NETWORK }}:
+      {% endif %}
     {{ lookup('container_depends_on', application_id, extra=certs_generator_dependency) | indent(4) }}
     {{ lookup('container_healthcheck', service_name) | indent(4) }}
 
@@ -89,3 +92,7 @@
 {{ lookup('compose_volumes') }}
 
 {{ lookup('compose_networks') }}
+  {% if WAZUH_ALERTMANAGER_ENABLED | bool %}
+  {{ WAZUH_ALERTMANAGER_NETWORK }}:
+    external: true
+  {% endif %}

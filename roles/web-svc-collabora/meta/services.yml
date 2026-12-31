@@ -42,6 +42,14 @@ collabora:
   proxy:
     service_key: collabora
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: events
+    login_probe: false
+    reasons:
+      profile: its lines name the documents people have open
+      login_probe: a document opens with a token of the app that shows it, nobody signs in here
 # nocheck: dynamic-flag
 # nocheck: design-off  Reason: '/' answers a plain OK, the admin console is off and the editor opens only as a POST from the WOPI host (Nextcloud)
 design:

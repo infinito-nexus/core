@@ -1,0 +1,31 @@
+# German translations for infinito-nexus.
+# Copyright (C) 2026 Kevin Veen-Birkenbach
+# This file is distributed under the licence of the repository that holds it.
+# Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>, 2026.
+# https://infinito.nexus
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: infinito-nexus VERSION\n"
+"Report-Msgid-Bugs-To: contact@infinito.nexus\n"
+"POT-Creation-Date: 2026-01-01 00:00+0000\n"
+"PO-Revision-Date: 2026-01-01 00:00+0000\n"
+"Last-Translator: Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>\n"
+"Language: de\n"
+"Language-Team: Kevin Veen-Birkenbach <kevinveenbirkenbach@infinito.nexus>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.19.0\n"
+
+# translated-by: claude
+msgctxt "wazuh:sign-in-burst.next"
+msgid "Look at what this address asked for after its last attempt. When it got in, end the sessions of the account and give it a new password."
+msgstr "Sehen Sie nach, was diese Adresse nach ihrem letzten Versuch aufgerufen hat. Kam sie hinein, beenden Sie die Sitzungen des Kontos und geben Sie ihm ein neues Passwort."
+
+# translated-by: claude
+msgctxt "wazuh:sign-in-burst.what"
+msgid "Many sign-in attempts at Pixelfed from one address"
+msgstr "Viele Anmeldeversuche bei Pixelfed von einer Adresse"
+

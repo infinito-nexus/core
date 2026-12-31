@@ -1,0 +1,11 @@
+---
+metadata:
+  title: "{{ service.name }}: Pixelfed slows a visitor down"
+  description: Pixelfed answered a request with 429 because one visitor asked too often
+level: low
+tags: [attack.reconnaissance, attack.t1595]
+detection:
+  condition: refused
+  refused:
+    service.name: web-app-pixelfed
+    http.response.status_code: 429

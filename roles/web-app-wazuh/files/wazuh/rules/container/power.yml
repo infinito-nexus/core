@@ -1,0 +1,10 @@
+---
+metadata:
+  title: "{{ service.name }}: The container {{ container.name }} may do what nobody declared"
+  description: A new container is privileged, uses the network or the processes of the host, has the capability SYS_ADMIN or holds the socket of the container engine, and the platform does not expect it
+level: high
+tags: [attack.privilege-escalation, attack.t1611]
+detection:
+  condition: created
+  created:
+    event.action: container-power

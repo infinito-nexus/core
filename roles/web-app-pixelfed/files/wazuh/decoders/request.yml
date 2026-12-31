@@ -1,0 +1,20 @@
+---
+name: decoder/infinito-pixelfed-request/0
+metadata:
+  title: Request to Pixelfed
+  description: Reads method, path and answer out of the access log Pixelfed writes for every request
+parents:
+  - decoder/infinito-application/0
+check:
+  - service.name: web-app-pixelfed
+  - process.name: web-app-pixelfed
+  - message: starts_with("{\"level\"")
+parse|message:
+  - <_access/json>
+normalize:
+  - check:
+      - _access.logger: starts_with("http.log.access")
+    map:
+      - http.request.method: $_access.request.method
+      - url.path: regex_extract($_access.request.uri, "^([^?]*)")
+      - http.response.status_code: $_access.status

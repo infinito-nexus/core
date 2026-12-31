@@ -67,6 +67,13 @@ littlejs:
   run_after:
     - web-app-matomo
   lifecycle: pre-alpha
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: everybody can use the page, there are no accounts
   min_storage: 227MB
   cpus: "0.5"
   mem_reservation: 256m

@@ -25,6 +25,13 @@ unbound:
     internal:
       unbound: 53
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: false
+    reasons:
+      login_probe: it answers name lookups and has no accounts
 # nocheck: dynamic-flag - the resolver state volume is backup-disabled rebuildable cache, the backup consumer stays permanently off
 container_backup:
   enabled: false

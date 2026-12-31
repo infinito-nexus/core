@@ -41,6 +41,12 @@ package:
   metadata_max_age_min: 0
   data_path: ""
   lifecycle: beta
+  monitoring:
+    tier: 1
+    log: stdout
+    profile: full
+    login_probe: true
+    reasons: {}
   garbage_collector:
     type: files
     days: 90

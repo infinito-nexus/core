@@ -18,179 +18,179 @@ Run `make monitoring-table` after you change a role.
 
 | Role | Target tier | Log | Probes that apply |
 |---|---|---|---|
-| `svc-ai-agent-broker` | open | open | shell in the container, known vulnerability |
-| `svc-ai-agent-orchestrator` | open | open | shell in the container, known vulnerability |
-| `svc-ai-agent-provisioner` | open | open | shell in the container, known vulnerability |
-| `svc-ai-freellmapi` | open | open | shell in the container, known vulnerability |
-| `svc-ai-jupyter` | open | open | shell in the container, known vulnerability |
-| `svc-ai-libretranslate-engine` | open | open | shell in the container, known vulnerability |
-| `svc-ai-litellm` | open | open | shell in the container, known vulnerability |
-| `svc-ai-lmstudio` | open | open | shell in the container, known vulnerability |
-| `svc-ai-ltengine` | open | open | shell in the container, known vulnerability |
-| `svc-ai-mcp-adapter` | open | open | shell in the container, known vulnerability |
-| `svc-ai-models` | open | open | none |
-| `svc-ai-nllb-engine` | open | open | shell in the container, known vulnerability |
-| `svc-ai-ollama` | open | open | shell in the container, known vulnerability |
-| `svc-ai-robot` | open | open | none |
-| `svc-ai-s1` | open | open | shell in the container, known vulnerability |
-| `svc-ai-searxng` | open | open | shell in the container, known vulnerability |
-| `svc-ai-speech` | open | open | shell in the container, known vulnerability |
-| `svc-ai-tika` | open | open | shell in the container, known vulnerability |
-| `svc-bkp-local-2-device` | open | open | none |
-| `svc-bkp-nfs-2-local` | open | open | none |
-| `svc-bkp-remote-2-local` | open | open | none |
-| `svc-bkp-secrets-2-local` | open | open | none |
-| `svc-bkp-volume-2-local` | open | open | none |
-| `svc-cache-package` | open | open | shell in the container, known vulnerability |
-| `svc-db-elasticsearch` | open | open | shell in the container, known vulnerability |
-| `svc-db-mariadb` | open | open | shell in the container, known vulnerability |
-| `svc-db-memcached` | open | open | shell in the container, known vulnerability |
-| `svc-db-openldap` | open | open | shell in the container, known vulnerability |
-| `svc-db-postgres` | open | open | shell in the container, known vulnerability |
-| `svc-db-qdrant` | open | open | shell in the container, known vulnerability |
-| `svc-db-rabbitmq` | open | open | shell in the container, known vulnerability |
-| `svc-db-redis` | open | open | shell in the container, known vulnerability |
-| `svc-db-typesense` | open | open | shell in the container, known vulnerability |
-| `svc-dns-knot` | open | open | shell in the container, known vulnerability |
-| `svc-dns-unbound` | open | open | shell in the container, known vulnerability |
-| `svc-net-firewall` | open | open | none |
+| `svc-ai-agent-broker` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-agent-orchestrator` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-agent-provisioner` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-freellmapi` | `1` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-ai-jupyter` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-libretranslate-engine` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-litellm` | `2` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-ai-lmstudio` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-ltengine` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-mcp-adapter` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-models` | `none` | `none` | none |
+| `svc-ai-nllb-engine` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-ollama` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-robot` | `none` | `none` | none |
+| `svc-ai-s1` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-searxng` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-speech` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-ai-tika` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-bkp-local-2-device` | `0` | `unit:svc-bkp-local-2-device` | none |
+| `svc-bkp-nfs-2-local` | `0` | `unit:svc-bkp-nfs-2-local` | none |
+| `svc-bkp-remote-2-local` | `0` | `unit:svc-bkp-remote-2-local` | none |
+| `svc-bkp-secrets-2-local` | `0` | `unit:svc-bkp-secrets-2-local` | none |
+| `svc-bkp-volume-2-local` | `0` | `unit:svc-bkp-volume-2-local` | none |
+| `svc-cache-package` | `1` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-db-elasticsearch` | `1` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-db-mariadb` | `1` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-db-memcached` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-db-openldap` | `2` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-db-postgres` | `2` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-db-qdrant` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-db-rabbitmq` | `1` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-db-redis` | `1` | `stdout` | wrong password, shell in the container, known vulnerability |
+| `svc-db-typesense` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-dns-knot` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-dns-unbound` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-net-firewall` | `0` | `unit:nftables.service` | none |
 | `svc-net-keepalived` | `0` | `unit:keepalived.service` | none |
-| `svc-net-tor` | open | open | shell in the container, known vulnerability |
-| `svc-net-tor-smtp` | open | open | shell in the container, known vulnerability |
-| `svc-net-wireguard` | open | open | none |
-| `svc-opt-keyboard-color` | open | open | none |
-| `svc-opt-ssd-hdd` | open | open | none |
-| `svc-opt-swapfile` | open | open | none |
-| `svc-prx-openresty` | open | open | attack request, shell in the container, known vulnerability |
-| `svc-registry-cache` | open | open | shell in the container, known vulnerability |
-| `svc-registry-docker` | open | open | shell in the container, known vulnerability |
-| `svc-runner` | open | open | shell in the container, known vulnerability |
-| `svc-stack` | open | open | none |
-| `svc-storage-nfs-client` | open | open | none |
-| `svc-storage-nfs-server` | open | open | none |
-| `svc-swarm-manager` | open | open | none |
-| `svc-swarm-node` | open | open | none |
-| `svc-virt-incus` | open | open | none |
-| `svc-virt-kata` | open | open | none |
-| `svc-virt-showroom` | open | open | attack request |
-| `web-app-agent-fixture` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-akaunting` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-atmo` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-baserow` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-bigbluebutton` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-bluesky` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-bookwyrm` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-bridgy-fed` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-checkmk` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-chess` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-confluence` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-dashboard` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-decidim` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-discourse` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-docs` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-email` | open | open | none |
-| `web-app-erpnext` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-espocrm` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-fediwall` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-fider` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-flowise` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-friendica` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-funkwhale` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-fusiondirectory` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-gitea` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-gitlab` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-grafana` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-hermes` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-homeassistant` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-hugo` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-jellyfin` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-jenkins` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-jira` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-jitsi` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-joomla` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-keycloak` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-kix` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-lam` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-listmonk` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-litellm` | open | open | attack request |
-| `web-app-littlejs` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-magento` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-mailu` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-map-animator` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-mastodon` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-matomo` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-matrix` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-mattermost` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-mediawiki` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-meta` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-mini-qr` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-mobilizon` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-moodle` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-n8n` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-navigator` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-nextcloud` | open | open | attack request, shell in the container, known vulnerability |
+| `svc-net-tor` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-net-tor-smtp` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-net-wireguard` | `none` | `none` | none |
+| `svc-opt-keyboard-color` | `0` | `unit:svc-opt-keyboard-color` | none |
+| `svc-opt-ssd-hdd` | `0` | `unit:svc-opt-ssd-hdd` | none |
+| `svc-opt-swapfile` | `none` | `none` | none |
+| `svc-prx-openresty` | `2` | `stdout` | attack request, shell in the container, known vulnerability |
+| `svc-registry-cache` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-registry-docker` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-runner` | `1` | `stdout` | shell in the container, known vulnerability |
+| `svc-stack` | `none` | `none` | none |
+| `svc-storage-nfs-client` | `none` | `none` | none |
+| `svc-storage-nfs-server` | `0` | `unit:nfs-ganesha.service` (ganesha), `unit:nfs-server.service` (kernel) | none |
+| `svc-swarm-manager` | `none` | `none` | none |
+| `svc-swarm-node` | `0` | `unit:docker.service` | none |
+| `svc-virt-incus` | `0` | `unit:incus.service` | none |
+| `svc-virt-kata` | `none` | `none` | none |
+| `svc-virt-showroom` | `1` | `proxy` | attack request |
+| `web-app-agent-fixture` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-akaunting` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-atmo` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-baserow` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-bigbluebutton` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-bluesky` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-bookwyrm` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-bridgy-fed` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-checkmk` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-chess` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-confluence` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-dashboard` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-decidim` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-discourse` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-docs` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-email` | `none` | `none` | none |
+| `web-app-erpnext` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-espocrm` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-fediwall` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-fider` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-flowise` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-friendica` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-funkwhale` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-fusiondirectory` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-gitea` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-gitlab` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-grafana` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-hermes` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-homeassistant` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-hugo` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-jellyfin` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-jenkins` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-jira` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-jitsi` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-joomla` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-keycloak` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-kix` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-lam` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-listmonk` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-litellm` | `1` | `proxy` | attack request, wrong password |
+| `web-app-littlejs` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-magento` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-mailu` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-map-animator` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-mastodon` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-matomo` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-matrix` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-mattermost` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-mediawiki` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-meta` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-mini-qr` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-mobilizon` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-moodle` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-n8n` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-navigator` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-nextcloud` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
 | `web-app-nod` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
-| `web-app-odoo` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-openbao` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-openclaw` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-opencloud` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-openpost` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-openproject` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-opentalk` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-openwebui` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-peertube` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-penpot` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-pgadmin` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-phpldapadmin` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-phpmyadmin` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-pihole` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-pixelfed` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-postmarks` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-presenton` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-pretix` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-prometheus` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-proxmox` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-romm` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-roulette-wheel` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-seaweedfs` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-semaphore` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-shopware` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-snipe-it` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-socialhome` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-stalwart` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-suitecrm` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-taiga` | open | open | attack request, shell in the container, known vulnerability |
+| `web-app-odoo` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-openbao` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-openclaw` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-opencloud` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-openpost` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-openproject` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-opentalk` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-openwebui` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-peertube` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-penpot` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-pgadmin` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-phpldapadmin` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-phpmyadmin` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-pihole` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-pixelfed` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-postmarks` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-presenton` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-pretix` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-prometheus` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-proxmox` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-romm` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-roulette-wheel` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-app-seaweedfs` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-semaphore` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-shopware` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-snipe-it` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-socialhome` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-stalwart` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-suitecrm` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-taiga` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
 | `web-app-wazuh` | `none` | `none` | none |
-| `web-app-weblate` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-wordpress` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-workspace` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-worldmonitor` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-xwiki` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-yourls` | open | open | attack request, shell in the container, known vulnerability |
-| `web-app-zammad` | open | open | attack request, shell in the container, known vulnerability |
-| `web-opt-rdr-domains` | open | open | none |
-| `web-opt-rdr-www` | open | open | none |
-| `web-svc-access-request` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-api` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-asset` | open | open | none |
-| `web-svc-assistant` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-cdn` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-collabora` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-coturn` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-design` | open | open | none |
-| `web-svc-file` | open | open | attack request |
-| `web-svc-html` | open | open | attack request |
-| `web-svc-legal` | open | open | none |
-| `web-svc-libretranslate` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-logout` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-loki` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-menu` | `none` | `none` | none |
-| `web-svc-mirror` | open | open | attack request |
-| `web-svc-onlyoffice` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-s1` | open | open | attack request |
-| `web-svc-seaweedfs` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-simpleicons` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-translate` | open | open | attack request, shell in the container, known vulnerability |
-| `web-svc-xmpp` | open | open | attack request, shell in the container, known vulnerability |
+| `web-app-weblate` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-wordpress` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-workspace` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-worldmonitor` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-xwiki` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-yourls` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-app-zammad` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-opt-rdr-domains` | `1` | `proxy` | attack request |
+| `web-opt-rdr-www` | `none` | `none` | none |
+| `web-svc-access-request` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-svc-api` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-asset` | `1` | `proxy` | attack request |
+| `web-svc-assistant` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-cdn` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-collabora` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-coturn` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-design` | `1` | `proxy` | attack request |
+| `web-svc-file` | `1` | `proxy` | attack request |
+| `web-svc-html` | `1` | `proxy` | attack request |
+| `web-svc-legal` | `none` | `none` | none |
+| `web-svc-libretranslate` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-svc-logout` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-loki` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-menu` | `1` | `proxy` | attack request |
+| `web-svc-mirror` | `1` | `proxy` | attack request |
+| `web-svc-onlyoffice` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-s1` | `1` | `proxy` | attack request |
+| `web-svc-seaweedfs` | `2` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
+| `web-svc-simpleicons` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-translate` | `1` | `stdout` | attack request, shell in the container, known vulnerability |
+| `web-svc-xmpp` | `1` | `stdout` | attack request, wrong password, shell in the container, known vulnerability |
 
 <!-- monitoring-table:end -->

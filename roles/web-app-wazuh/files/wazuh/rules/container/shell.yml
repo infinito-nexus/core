@@ -1,0 +1,10 @@
+---
+metadata:
+  title: "{{ service.name }}: Shell opened in the container {{ container.name }}"
+  description: Somebody opened a shell that waits for commands inside a running container
+level: high
+tags: [attack.execution, attack.t1609]
+detection:
+  condition: opened
+  opened:
+    event.action: container-shell

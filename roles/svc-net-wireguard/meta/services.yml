@@ -10,6 +10,15 @@ wireguard:
       enabled: false
   name: wireguard
   lifecycle: beta
+  monitoring:
+    tier: none
+    log: none
+    profile: full
+    login_probe: false
+    reasons:
+      tier: the tunnel runs inside the kernel, the role leaves no process of its own
+      log: the role starts no program that could write a line
+      login_probe: hosts prove themselves with keys, there are no accounts
   enabled: true
   shared: true
   bond: 1

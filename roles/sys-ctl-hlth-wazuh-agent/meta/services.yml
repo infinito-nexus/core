@@ -1,0 +1,13 @@
+---
+wazuh-agent:
+  lifecycle: alpha
+  required_by:
+    compose:
+      roles: [web-app-wazuh]
+    swarm:
+      roles: [web-app-wazuh]
+  check:
+    on_calendar: "*-*-* *:00/15:00" # begin of every period
+    period: 900 # seconds between two markers, as on_calendar says
+    grace: 600 # seconds a marker may take after its period began, RANDOMIZED_DELAY_SEC included
+    settle: 60 # seconds after which a problem of a process has to be there still

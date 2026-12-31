@@ -6,6 +6,14 @@ keyboard-color:
       enabled: true
   vendor_and_product_id: 1038:113a
   lifecycle: pre-alpha
+  monitoring:
+    tier: 0
+    log: unit:svc-opt-keyboard-color
+    profile: full
+    login_probe: false
+    reasons:
+      tier: none of the staged attacks fits, because the role has no web address, no sign-in and no container
+      login_probe: the host starts it as a job, nobody signs in to it
   min_storage: "50MB"
   cpus: "0.1"
   mem_reservation: "32m"

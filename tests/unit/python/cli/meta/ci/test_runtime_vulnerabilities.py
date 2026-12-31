@@ -136,6 +136,7 @@ def journal(engine_errors=0):
         run=run,
         targets=(nginx, cadvisor, local, clean, host),
         records=tuple(P.record(verdict, run) for verdict in judged),
+        unfixed=(),
         errors=tuple(f"osv: broken {index}" for index in range(engine_errors)),
         engines=("grype",),
         failed=bool(failures),

@@ -15,6 +15,22 @@ This role deploys Prometheus as part of the Infinito.Nexus stack using Docker Co
 - **SSO authentication:** Access is protected by Keycloak via oauth2-proxy.
 - **Universal logout:** Integrated session termination across the stack.
 
+## Messages
+
+The Alertmanager sends its messages by mail, to Telegram and to Mattermost. A way without its settings gets no receiver, and the deploy stays green. [alertmanager_config.py](./filter_plugins/alertmanager_config.py) builds the configuration.
+
+With [web-app-wazuh](../web-app-wazuh/README.md#messages) on the host it also tells the findings of the level high and critical, by mail and to Telegram:
+
+| Setting below `services.alertmanager.messages` | Meaning |
+|---|---|
+| `languages.mail`, `languages.telegram` | The language of each receiver, an ISO 639-1 code |
+| `wait` | How long equal findings are collected before the first message |
+| `deploy_minutes` | How long after the last sign of a deploy the findings it raises by itself are kept back |
+
+`services.alertmanager.alerts` holds the pauses of the alerts of Prometheus.
+
+A finding never goes to Mattermost, because a channel has readers nobody chose for it. The alerts of Prometheus itself stay in English.
+
 ## Further Resources
 
 - [Prometheus Documentation](https://prometheus.io/docs/)
