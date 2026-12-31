@@ -1,5 +1,5 @@
 ---
-- name: "🧹 Stage the hook that clears the site's pid files"
+- name: "🧹 Stage the hooks that clear the site's pid files and send its logs to stdout"
   ansible.builtin.include_tasks:
     file: "{{ lookup('path_absolute', 'roles/sys-svc-compose/tasks/utils/render_replicated_templates.yml') }}"
   vars:
@@ -7,4 +7,12 @@
       - src: "{{ lookup('path_absolute', 'roles/web-app-checkmk/files/shell/clear-runtime.sh') }}"
         dest: "{{ CHECKMK_CLEAR_RUNTIME_HOOK_HOST }}"
         mode: "0555"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-checkmk/files/shell/logs-to-stdout.sh') }}"
+        dest: "{{ CHECKMK_LOG_HOOK_HOST }}"
+        mode: "0555"
+        notify: []
+      - src: "{{ lookup('path_absolute', 'roles/web-app-checkmk/files/apache/logs-to-stdout.conf') }}"
+        dest: "{{ CHECKMK_APACHE_LOG_HOST }}"
+        mode: "0444"
         notify: []

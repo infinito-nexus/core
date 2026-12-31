@@ -3,7 +3,7 @@
 galaxy_info:
   author: Alejandro Roman Ibanez
   description: SMTP gateway that relays .onion recipients through Tor's SOCKS listener
-  license: Infinito.Nexus Community License (Non-Commercial)
+  license: Business Source License 1.1
   galaxy_tags:
     - tor
     - onion

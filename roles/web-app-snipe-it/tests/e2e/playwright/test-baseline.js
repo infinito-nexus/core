@@ -7,6 +7,7 @@ const {
   normalizeBaseUrl,
   requireDotenvValue,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const baseUrl = normalizeBaseUrl(process.env.SNIPE_IT_BASE_URL || process.env.APP_BASE_URL || "");
 const canonicalDomain = requireDotenvValue(process.env.CANONICAL_DOMAIN, "CANONICAL_DOMAIN");
@@ -16,7 +17,7 @@ test.use({ ignoreHTTPSErrors: true });
 test("baseline: Snipe-IT front page is served under the canonical domain with TLS", async ({ page }) => {
   expect(baseUrl, "SNIPE_IT_BASE_URL must be set").toBeTruthy();
   expect(canonicalDomain, "CANONICAL_DOMAIN must be set").toBeTruthy();
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 
   const response = await gotoOnion(page, `${baseUrl}/`);
   expect(response, "Expected Snipe-IT response").toBeTruthy();

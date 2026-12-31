@@ -1,0 +1,61 @@
+---
+- name: "🔧 For '{{ _database_consumer_id }}': Name its database"
+  ansible.builtin.set_fact:
+    _dedicated_database:
+      pinned: "{{ lookup('database', _database_consumer_id, 'pinned_version') | string }}"
+      major: "{{ lookup('database', _database_consumer_id, 'pinned_version') | string | regex_search('^[0-9]+') | default('', true) }}"
+      move: "{{ lookup('database', _database_consumer_id, 'move_major') }}"
+      volume: "{{ lookup('database', _database_consumer_id, 'volume') }}"
+      service: "{{ lookup('database', _database_consumer_id, 'service_name') }}"
+      swarm: "{{ (compose_mode_force | default('', true) or DEPLOYMENT_MODE) == 'swarm' }}"
+      setting: "applications.{{ _database_consumer_id }}.services.postgres"
+      versioned_since: "{{ lookup('config', 'svc-db-postgres', 'services.postgres.upgrade.versioned_data_since') }}"
+    _dedicated_data: {state: fresh, plan: {}}
+  changed_when: false
+
+- name: "🔍 For '{{ _database_consumer_id }}': Find its volume on every node"
+  ansible.builtin.command:
+    argv:
+      - container
+      - volume
+      - inspect
+      - "{{ _dedicated_database.volume }}"
+  register: _dedicated_volumes
+  changed_when: false
+  check_mode: false
+  failed_when:
+    - _dedicated_volumes.rc != 0
+    - not (_dedicated_volumes.stderr | lower is search('no such volume|volume .* not found'))
+  loop: "{{ query('node_hosts') }}"
+  loop_control:
+    loop_var: _dedicated_node
+  delegate_to: "{{ _dedicated_node }}"
+
+- name: "🔍 For '{{ _database_consumer_id }}': Find the directories with its data"
+  ansible.builtin.stat:
+    path: >-
+      {{ [DIR_VAR_LIB, _dedicated_database.volume] | path_join
+         if _dedicated_place.1 == 'nfs'
+         else (_volume.Options.device if 'bind' in ((_volume.Options or {}).o | default('')) else _volume.Mountpoint) }}
+  register: _dedicated_directories
+  loop: >-
+    {{ (_dedicated_volumes.results | selectattr('rc', 'equalto', 0) | product(['volume']) | list)
+       + (_dedicated_volumes.results | product(['nfs'] if storage.backend == 'nfs' else []) | list) }}
+  loop_control:
+    loop_var: _dedicated_place
+    label: "{{ _dedicated_place.1 }} @ {{ _dedicated_place.0._dedicated_node }}"
+  delegate_to: "{{ _dedicated_place.0._dedicated_node }}"
+  vars:
+    _volume: "{{ _dedicated_place.0.stdout | from_json | first }}"
+
+- name: "📌 For '{{ _database_consumer_id }}': Keep the major that wrote its data"
+  when: _dedicated_database.major | length > 0
+  block:
+    - name: "🔍 For '{{ _database_consumer_id }}': Read which major wrote it and where it lies"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major/read.yml') }}"
+
+    - name: "🛑 For '{{ _database_consumer_id }}': Stop when no deploy may go on with it"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major/stop.yml') }}"
+
+    - name: "📌 For '{{ _database_consumer_id }}': Pin the major and the node"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/sys-svc-rdbms/tasks/utils/keep_postgres_major/pin.yml') }}"

@@ -12,6 +12,7 @@ const {
   tokenValue,
 } = require("./design");
 const { apiGetOnion, decodeDotenvQuotedValue, gotoOnion, normalizeBaseUrl, performKeycloakLogin } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled, skipUnlessServiceDisabled, skipUnlessServiceEnabled } = require("./service-gating");
 const { isSplitRealmOidc, resolveTimeout } = require("./timeouts");
 
@@ -151,7 +152,7 @@ function galleryViews() {
       name: "login",
       url: `${b}/index.php`,
       prepare: async (p) => {
-        await p.context().clearCookies();
+        await forgetSessions(p.context());
         await openLogin(p);
       },
     },
@@ -159,7 +160,7 @@ function galleryViews() {
       name: "login-error",
       url: `${b}/index.php`,
       prepare: async (p) => {
-        await p.context().clearCookies();
+        await forgetSessions(p.context());
         await submitLogin(p, `nobody${Date.now()}`, `wrong-${randomUUID()}`);
         await ready(p, "div#window-footer");
       },
@@ -171,7 +172,7 @@ function galleryViews() {
       name: "recovery",
       url: `${b}/recovery.php`,
       prepare: async (p) => {
-        await p.context().clearCookies();
+        await forgetSessions(p.context());
         await gotoOnion(p, `${b}/recovery.php`);
         await ready(p, "body > *");
       },

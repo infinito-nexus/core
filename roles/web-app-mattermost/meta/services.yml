@@ -59,6 +59,8 @@ mattermost:
     max_idle: 10
   timeouts:
     database_connect_seconds: 10
+  signin_log:
+    field_limit: 128
   backup:
     stop_required: false
   name: mattermost
@@ -136,6 +138,11 @@ design:
       width: 280
       height: 80
       frame: true
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag — canonical:cdn alias of static-asset provider
 javascript:

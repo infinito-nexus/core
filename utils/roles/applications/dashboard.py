@@ -147,3 +147,33 @@ def card_fits_frame(
         return False
     handover = lookup_loader.get("network_handover", loader=loader, templar=templar)
     return not handover.run([application_id, host], variables=variables)[0]
+
+
+def link_fits_frame(
+    application_id: str,
+    url: str,
+    variables: dict[str, Any],
+    *,
+    loader: Any,
+    templar: Any,
+) -> bool:
+    """Return whether a menu link of a role opens in the dashboard's frame.
+
+    Args:
+        application_id: the role the link belongs to.
+        url: the link's URL.
+        variables: the templating variables.
+        loader: the DataLoader of the calling lookup.
+        templar: the templar of the calling lookup.
+
+    Returns:
+        ``True`` when the role is deployed with its dashboard service on and
+        ``card_fits_frame`` admits the URL.
+    """
+    if application_id not in variables["group_names"]:
+        return False
+    config = lookup_loader.get("config", loader=loader, templar=templar)
+    enabled = config.run([application_id, ENABLED_PATH], variables=variables)[0]
+    return boolean(enabled) and card_fits_frame(
+        application_id, url, variables, loader=loader, templar=templar
+    )

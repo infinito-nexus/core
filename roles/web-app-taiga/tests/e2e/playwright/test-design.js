@@ -127,7 +127,7 @@ async function assertFrameFocus(page, frameSelector, popupSelector, label) {
     popup: await tokenValue(page, "--design-link", "color"),
   };
   let checked = 0;
-  for (let step = 0; step < 12; step += 1) {
+  for (let step = 0; step < 40; step += 1) {
     await page.keyboard.press("Tab");
     const stop = await page.evaluate(
       ([frame, popup]) => {

@@ -94,6 +94,32 @@ class TestKeycloakClient(unittest.TestCase):
         self.assertIn("HTTP 409", str(raised.exception))
         self.assertNotIn("secret", str(raised.exception))
 
+    def test_an_http_error_names_the_rejected_fields_but_not_their_values(self):
+        token = json.dumps({"access_token": "t", "expires_in": 300}).encode()
+        email = {"field": "email", "errorMessage": "error-invalid-email"}
+        phone = {"field": "phoneNumber", "params": ["phoneNumber", "secret detail"]}
+        for body, fields in (
+            (json.dumps(email).encode(), ("email",)),
+            (json.dumps({"errors": [email, phone]}).encode(), ("email", "phoneNumber")),
+            (json.dumps({"errorMessage": "User is read only!"}).encode(), ()),
+            (b"<html>Bad Request</html>", ()),
+            (b'["email"]', ()),
+            (b"", ()),
+        ):
+            refusal = urllib.error.HTTPError(
+                "http://kc/admin/realms/r/users/u", 400, "", {}, io.BytesIO(body)
+            )
+            answers = [_Response(token), refusal]
+            with self.subTest(body=body):
+                kc = m.Keycloak("http://kc", "r", "admin", "pw")
+                with (
+                    mock.patch.object(m.urllib.request, "urlopen", side_effect=answers),
+                    self.assertRaises(m.KeycloakHTTPError) as raised,
+                ):
+                    kc.call("PUT", "users/u", {})
+                self.assertEqual(raised.exception.fields, fields)
+                self.assertNotIn("secret", str(raised.exception))
+
     def test_a_delete_carries_its_payload_and_a_read_carries_none(self):
         token = json.dumps({"access_token": "t", "expires_in": 300}).encode()
         bodies = []

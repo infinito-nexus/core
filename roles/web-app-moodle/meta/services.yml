@@ -191,11 +191,6 @@ nginx:
   ports:
     internal:
       http: 80
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "1.31-alpine"
-        until: 2026-12-31
 cron:
   name: moodle-cron
   min_storage: 1GB
@@ -226,6 +221,11 @@ design:
     logo-compact:
       width: 300
       height: 55
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 prometheus:
   bond: 1
   enabled: "{{ 'web-app-prometheus' in group_names }}"

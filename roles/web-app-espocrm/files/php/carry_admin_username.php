@@ -1,51 +1,126 @@
 <?php
-// nocheck: mirrored-unit-test - requires /var/www/html/bootstrap.php at the top level
-// and rewrites the live user table through EspoCRM's own entity manager
+
+declare(strict_types=1);
+
+namespace Infinito\Espocrm\Administrator;
+
+use Espo\Core\Application;
+use Espo\Core\InjectableFactory;
+use Espo\Core\ORM\EntityManager;
+use Espo\Core\Utils\PasswordHash;
+use Espo\Entities\User;
+use RuntimeException;
+use Throwable;
+
 /**
- * Move the administrator EspoCRM persisted at install onto the declared username.
- *
- * Env (from the container):
- *   ESPOCRM_ADMIN_USERNAME  username the deployment declares
- *
- * Exit: 0 with [CHANGED] or [UNCHANGED] on stdout, 1 with [FAIL] on stderr.
+ * @param array<string, string> $env the variables main() documents
  */
+function required(array $env, string $name): string
+{
+    if (($env[$name] ?? '') === '') {
+        throw new RuntimeException("$name is empty");
+    }
 
-require "/var/www/html/bootstrap.php";
-
-$userName = getenv('ESPOCRM_ADMIN_USERNAME');
-
-if ($userName === false || $userName === '') {
-    fwrite(STDERR, "[FAIL] ESPOCRM_ADMIN_USERNAME is empty\n");
-    exit(1);
+    return $env[$name];
 }
 
-$app = new \Espo\Core\Application();
-$app->setupSystemUser();
+/**
+ * @param object $entityManager EspoCRM's entity manager
+ * @param object $passwordHash EspoCRM's PasswordHash
+ * @param string $adminType value of the column type an administrator carries
+ * @param array<string, string> $env the variables main() documents
+ * @return string the line main() reports
+ */
+function converge(object $entityManager, object $passwordHash, string $adminType, array $env): string
+{
+    $userName = required($env, 'ESPOCRM_ADMIN_USERNAME');
+    $users = $entityManager->getRDBRepositoryByClass(User::class);
 
-$entityManager = $app->getContainer()->getByClass(\Espo\Core\ORM\EntityManager::class);
-$repository = $entityManager->getRDBRepositoryByClass(\Espo\Entities\User::class);
+    $declared = $users->where(['userName' => $userName])->findOne();
+    if ($declared?->isAdmin()) {
+        return '[UNCHANGED] the declared administrator exists';
+    }
 
-if ($repository->where(['userName' => $userName])->findOne()) {
-    echo "[UNCHANGED] an account already carries the declared username\n";
-    exit(0);
+    $formerUserName = required($env, 'ESPOCRM_FORMER_ADMIN_USERNAME');
+    $administrators = iterator_to_array($users->where(['type' => $adminType])->find(), false);
+    $installed = $users->where(['userName' => $formerUserName, 'type' => $adminType, 'isActive' => true])->findOne();
+
+    if (!$declared && $installed && count($administrators) === 1) {
+        $installed->setUserName($userName);
+        $entityManager->saveEntity($installed);
+
+        return '[CHANGED] the installed administrator was carried onto the declared username';
+    }
+
+    $closed = $entityManager->getTransactionManager()->run(
+        function () use ($entityManager, $passwordHash, $users, $adminType, $declared, $userName, $formerUserName): bool {
+            $administrator = $declared ?? $users->getNew();
+            if (!$declared) {
+                $administrator->setUserName($userName);
+                $administrator->setLastName(ucfirst($userName));
+            }
+            $administrator->setType($adminType);
+            $entityManager->saveEntity($administrator);
+
+            if (!$users->where(['userName' => $userName, 'type' => $adminType, 'isActive' => true])->findOne()) {
+                throw new RuntimeException(
+                    "EspoCRM did not make '$userName' an administrator who can sign in; "
+                    . 'when an account with that username is switched off, activate or rename it in EspoCRM, then deploy again'
+                );
+            }
+
+            $former = $users->where(['userName' => $formerUserName])->findOne();
+            if ($former) {
+                $former->set('password', $passwordHash->hash(bin2hex(random_bytes(32))));
+                $entityManager->saveEntity($former);
+            }
+
+            return $former !== null;
+        }
+    );
+
+    $report = $declared
+        ? '[CHANGED] the account with the declared username got the administrator right'
+        : '[CHANGED] the declared administrator was created beside the existing accounts';
+
+    return $closed
+        ? "$report and '$formerUserName' got a random password"
+        : "$report; no account is called '$formerUserName', so when an earlier release installed its administrator under "
+            . 'another username, close that account in EspoCRM';
 }
 
-$administrators = [];
+/**
+ * Env, passed with `container exec -e <name>`:
+ *   ESPOCRM_ROOT                   EspoCRM directory, the one holding bootstrap.php
+ *   ESPOCRM_ADMIN_USERNAME         username the deployment declares
+ *   ESPOCRM_FORMER_ADMIN_USERNAME  username the earlier release installed, gets a random password once another account is the declared administrator
+ *
+ * Exit: 0 with [CHANGED] or [UNCHANGED] on stdout, 1 with [FAIL] on stderr and no account touched.
+ */
+function main(): int
+{
+    try {
+        $application = new Application();
+        $application->setupSystemUser();
+        $container = $application->getContainer();
+        $report = converge(
+            $container->getByClass(EntityManager::class),
+            $container->getByClass(InjectableFactory::class)->create(PasswordHash::class),
+            User::TYPE_ADMIN,
+            getenv()
+        );
+    } catch (Throwable $error) {
+        fwrite(STDERR, '[FAIL] ' . $error->getMessage() . "\n");
 
-foreach ($repository->where(['type' => \Espo\Entities\User::TYPE_ADMIN])->find() as $administrator) {
-    $administrators[] = $administrator;
+        return 1;
+    }
+
+    echo $report . "\n";
+
+    return 0;
 }
 
-if (count($administrators) !== 1) {
-    fwrite(STDERR, sprintf(
-        "[FAIL] no account carries the declared username and %d administrator rows exist,"
-            . " so none of them can be carried onto it without picking one by hand\n",
-        count($administrators)
-    ));
-    exit(1);
+if (!debug_backtrace()) {
+    require getenv('ESPOCRM_ROOT') . '/bootstrap.php';
+    exit(main());
 }
-
-$administrators[0]->setUserName($userName);
-$entityManager->saveEntity($administrators[0]);
-
-echo "[CHANGED] the installed administrator was carried onto the declared username\n";

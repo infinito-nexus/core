@@ -9,6 +9,7 @@ ACCESS_REQUEST_VERSION: "{{ lookup('config', application_id, 'services.' ~ entit
 ACCESS_REQUEST_PORT: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.ports.internal.http') }}"
 ACCESS_REQUEST_FOUR_EYES: "{{ lookup('config', application_id, 'services.' ~ entity_name ~ '.four_eyes') | bool }}"
 ACCESS_REQUEST_URL: "{{ lookup('tls', application_id, 'url.base') }}"
+ACCESS_REQUEST_ORIGINS: "{{ lookup('network_urls', lookup('tls', application_id, 'url.origin')) }}"
 
 ACCESS_REQUEST_BUILD_DIR: "{{ [lookup('container', application_id, 'directories.instance'), 'access-request'] | path_join }}"
 ACCESS_REQUEST_CONFIG_HOST: "{{ [lookup('container', application_id, 'directories.instance'), 'config.json'] | path_join }}"

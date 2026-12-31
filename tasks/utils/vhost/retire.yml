@@ -1,0 +1,11 @@
+---
+# Param: former_domain - the address the application had before; it stays while the host serves it
+- name: "🗑️ Remove the web server entries of the former address {{ former_domain }}"
+  ansible.builtin.file:
+    path: "{{ [lookup('nginx', 'directories.configuration.servers'), protocol, former_domain ~ '.conf'] | path_join }}"
+    state: absent
+  loop: [http, https]
+  loop_control:
+    loop_var: protocol
+  when: former_domain not in CURRENT_PLAY_DOMAINS_ALL
+  notify: restart-openresty

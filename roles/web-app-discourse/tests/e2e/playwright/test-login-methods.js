@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 
 const { gotoOnion, normalizeBaseUrl, requireDotenvValue } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -27,7 +28,7 @@ function register() {
       return;
     }
     for (const path of ["/login", "/signup"]) {
-      await page.context().clearCookies();
+      await forgetSessions(page.context());
       await gotoOnion(page, `${base}${path}`);
       await expect
         .poll(() => page.url(), {

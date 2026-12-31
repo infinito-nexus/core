@@ -9,6 +9,7 @@ from utils.cache.files import read_text
 
 SCRIPT = PROJECT_ROOT / "roles/web-app-mediawiki/files/shell/refresh_extensions.sh"
 MARKER = ".infinito-mediawiki-version"
+UPDATED = ".infinito-mediawiki-updated"
 
 
 def _volume_file(path: Path) -> str:
@@ -49,7 +50,7 @@ class TestRefreshExtensions(unittest.TestCase):
         if version is not None:
             env["MEDIAWIKI_VERSION"] = version
         return subprocess.run(
-            ["bash", "-s", "--", str(self.html_dir), str(self.volume), MARKER],
+            ["bash", "-s", "--", str(self.html_dir), str(self.volume), MARKER, UPDATED],
             input=read_text(str(SCRIPT)),
             capture_output=True,
             text=True,

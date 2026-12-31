@@ -59,6 +59,11 @@ design:
     apple-touch-icon:
       width: 180
       height: 180
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag
 javascript:
@@ -146,11 +151,6 @@ zammad:
   mem_reservation: 1g
   mem_limit: 2g
   pids_limit: 1024
-  security:
-    suppressions:
-      # nocheck: cve upstream tag ships fixable CRITICAL CVEs; lift it once a rebuilt tag lands
-      - image_tag: "7.1.2"
-        until: 2026-12-31
 railsserver:
   healthcheck:
     flavor: connect

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from export_task import (
     FAILURES,
+    LINK_SECONDS,
     LOGIN_ENV,
     S3_ENV,
     ExportRefusedError,
@@ -28,14 +29,38 @@ if TYPE_CHECKING:
     from utils.openbao_client import OpenBaoClient
 
 ROLE = "prune-exports"
-REQUIRED_ENV = (*LOGIN_ENV, *S3_ENV)
-MAX_AGE = dt.timedelta(hours=1)
+AGE_ENV = "EXPORT_PRUNE_AGE_MINUTES"
+REQUIRED_ENV = (*LOGIN_ENV, *S3_ENV, AGE_ENV)
+LONGEST_AGE = dt.timedelta(hours=1)
 REQUEST_SECONDS = 60
 CONTENTS = re.compile(r"<Contents>(.*?)</Contents>", re.DOTALL)
 KEY = re.compile(r"<Key>(.*?)</Key>", re.DOTALL)
 MODIFIED = re.compile(r"<LastModified>(.*?)</LastModified>")
 TRUNCATED = re.compile(r"<IsTruncated>\s*true\s*</IsTruncated>")
 NEXT = re.compile(r"<NextContinuationToken>(.*?)</NextContinuationToken>", re.DOTALL)
+
+
+def prune_age(raw: str) -> dt.timedelta:
+    """
+    Args:
+        raw: ``prune_age_minutes`` as the task environment carries it.
+
+    Returns:
+        The age an object must exceed before it is deleted.
+
+    Raises:
+        ExportRefusedError: *raw* is no whole number of minutes, not longer
+            than an export link lives, or longer than ``LONGEST_AGE``.
+    """
+    if not re.fullmatch(r"[0-9]{1,4}", raw):
+        raise ExportRefusedError(f"{AGE_ENV} is no whole number of minutes")
+    age = dt.timedelta(minutes=int(raw))
+    if not dt.timedelta(seconds=LINK_SECONDS) < age <= LONGEST_AGE:
+        raise ExportRefusedError(
+            f"{AGE_ENV} must exceed the {LINK_SECONDS // 60} minutes of an export"
+            f" link and be at most {LONGEST_AGE // dt.timedelta(minutes=1)}, got {raw}"
+        )
+    return age
 
 
 def listing(text: str) -> tuple[list[tuple[str, dt.datetime]], str | None]:
@@ -128,10 +153,11 @@ def run(
         failed; one failure never stops the other deletes.
     """
     pruner = Pruner(environ, opener, bao_client(environ))
+    oldest = prune_age(pruner.env[AGE_ENV])
     pruner.login(ROLE)
     deleted, failures = [], []
     for key, modified in pruner.objects(now):
-        if now - modified <= MAX_AGE:
+        if now - modified <= oldest:
             continue
         try:
             pruner.delete(key, now)

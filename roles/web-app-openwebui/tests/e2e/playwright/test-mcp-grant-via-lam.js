@@ -2,6 +2,7 @@ const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { skipUnlessServiceEnabled } = require("./service-gating");
 const { gotoOnion, signInToLam } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 
 const LDAP_MEMBER_ATTRIBUTE = "member";
 const MEMBER_VALUE_LIST = `#attributeList_${LDAP_MEMBER_ATTRIBUTE}`;
@@ -191,7 +192,7 @@ async function discardSession(page, shared) {
   if (page.url().startsWith(base)) {
     await page.evaluate(() => window.localStorage.clear());
   }
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
 }
 
 async function pollBiberTools(page, shared, server, expectServed, resetOnMiss) {

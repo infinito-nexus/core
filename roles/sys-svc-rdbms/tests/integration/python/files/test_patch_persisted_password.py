@@ -30,6 +30,7 @@ SED_STUB = Path(__file__).parent / "fixtures" / "sed.sh"
 PASSWORD_STDIN = "NEWPW\n"
 
 CONSUMERS: ClassVar = {
+    "espocrm": "<?php\nreturn [\n  'database' => [\n    'user' => 'espocrm',\n    'password' => 'OLDPW'\n  ],\n  'smtpPassword' => NULL,\n];\n",
     "friendica": "<?php\n  'password' => 'OLDPW',\n  'database' => 'friendica',\n",
     "joomla": "<?php\nclass JConfig {\n  public $password = 'OLDPW';\n}\n",
     "kix": "[Database]\n    'DatabasePw' => 'OLDPW',\n    'DatabaseHost' => 'postgres',\n",

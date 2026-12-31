@@ -3,6 +3,7 @@ const { resolveTimeout } = require("../timeouts");
 const { skipUnlessAddonEnabled } = require("../addon-gating");
 const { skipUnlessServiceEnabled } = require("../service-gating");
 const { normalizeBaseUrl, decodeDotenvQuotedValue, performKeycloakLoginForm, gotoOnion } = require("../personas");
+const { forgetSessions } = require("../personas/consent");
 
 test.use({ ignoreHTTPSErrors: true });
 
@@ -58,7 +59,7 @@ test("discourse-akismet: spam-filtering plugin is installed and coupled to the A
   expect(adminPassword, "ADMIN_PASSWORD must be set").toBeTruthy();
 
   try {
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await signInViaOidc(page);
 
     await expect(page.locator("body")).toContainText(
@@ -90,6 +91,6 @@ test("discourse-akismet: spam-filtering plugin is installed and coupled to the A
       "anti_spam_service site setting must exist (Akismet plugin compiled into the image)",
     ).toBeTruthy();
   } finally {
-    await page.context().clearCookies().catch(() => {});
+    await forgetSessions(page.context()).catch(() => {});
   }
 });

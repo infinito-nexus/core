@@ -45,6 +45,11 @@ design:
       width: 368
       height: 127
       frame: true
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: true
 # nocheck: playwright-service-flag, dynamic-flag infrastructure backup consumer
 container_backup: # nocheck: bond-baseline backup host joins outside the variant topology
   bond: 1
@@ -120,6 +125,9 @@ indexer:
   image: wazuh/wazuh-indexer
   version: "5.0.0"
   name: wazuh.indexer
+  wait:
+    retries: 30
+    delay: 10
   # nocheck: min-storage-headroom  Reason: budgets room for the OpenSearch index data (security events/alerts Wazuh continuously ingests) to grow well beyond the base image over the service's lifetime, not just the image itself.
   min_storage: 20GB
   cpus: "2.0"

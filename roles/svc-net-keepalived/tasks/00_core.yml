@@ -1,0 +1,170 @@
+---
+- include_tasks: utils/once/flag.yml
+
+- name: "🛑 Refuse a swarm"
+  ansible.builtin.assert:
+    that: IS_COMPOSE_MODE | bool
+    fail_msg: >-
+      {{ inventory_hostname }} carries svc-net-keepalived in a swarm, which
+      this role does not support. A deploy writes the vhosts on the first
+      manager only, so no other server could answer on the shared address.
+      Take the host out of the group svc-net-keepalived.
+
+- name: "📊 Bring the network facts the first gather missed without 'ip'"
+  when: ansible_facts['interfaces'] is not defined
+  block:
+    - name: "📦 Install the program the facts of the network come from"
+      package_install: # nocheck: package-install only where Ansible found no network facts, and the batch would put it on every host
+        id: iproute
+
+    - name: "📊 Read the network facts again"
+      ansible.builtin.setup:
+        gather_subset:
+          - "!all"
+          - network
+
+- name: "✅ Check the shared address of {{ inventory_hostname }}"
+  ansible.builtin.assert:
+    that:
+      - keepalived_problems | length == 0
+      - KEEPALIVED_CARRIERS == [inventory_hostname]
+    fail_msg: >-
+      {{ inventory_hostname }} carries svc-net-keepalived and does not fit.
+      {{ keepalived_problems | join(' ') }}
+      The server also needs an inventory of its own, because a deploy writes
+      the vhosts on one server only.
+      docs/administration/shared-address.md shows the settings.
+  vars:
+    keepalived_server:
+      name: "{{ inventory_hostname }}"
+      public: "{{ networks.internet.ip4 }}"
+      interfaces: "{{ ansible_facts['interfaces'] }}"
+      addresses: "{{ ansible_facts['all_ipv4_addresses'] }}"
+    keepalived_problems: "{{ KEEPALIVED_SHARED | shared_address_problems(keepalived_server) }}"
+
+- name: "📁 Create the directories of keepalived"
+  ansible.builtin.file:
+    path: "{{ item | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ KEEPALIVED_CONF }}"
+    - "{{ KEEPALIVED_DROPIN }}"
+
+- name: "📄 Restart keepalived when it crashes"
+  ansible.builtin.copy:
+    src: keepalived.service.conf
+    dest: "{{ KEEPALIVED_DROPIN }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "🔍 Look for the program the health check runs"
+  ansible.builtin.stat:
+    path: "{{ KEEPALIVED_HEALTH_PROGRAM }}"
+  register: keepalived_health_program
+
+- name: "📦 Install the program the health check runs"
+  package_install: # nocheck: package-install only where the program is missing, because curl-minimal of Red Hat systems brings it too and conflicts with curl
+    id: curl
+  when: not keepalived_health_program.stat.exists
+
+- name: "📦 Install keepalived"
+  package_install: # nocheck: package-install the batch would put keepalived on every host, because the removal step reaches this role on hosts outside its group
+    id: keepalived
+
+- name: "🔧 Let services bind the shared address while another server holds it"
+  ansible.builtin.include_role:
+    name: sys-sysctl
+  vars:
+    sys_sysctl_owner: "{{ KEEPALIVED_SYSCTL_OWNER }}"
+    sys_sysctl_parameters: "{{ KEEPALIVED_SYSCTL_PARAMETERS }}"
+
+- name: "🔌 Load the reverse proxy the shared address leads to"
+  ansible.builtin.include_role:
+    name: sys-svc-webserver-core
+
+- name: "🔍 Look for the rules the reverse proxy loaded last"
+  ansible.builtin.stat:
+    path: "{{ KEEPALIVED_PROXY_LOADED }}"
+  register: keepalived_proxy_loaded
+
+- name: "📄 Teach the reverse proxy the health answer and the trusted proxies"
+  stack_host_template:
+    src: nginx.conf.j2
+    dest: "{{ KEEPALIVED_PROXY_CONF }}"
+  register: keepalived_proxy_conf
+
+- name: "🔍 Look at the rules it has to load now"
+  ansible.builtin.stat:
+    path: "{{ KEEPALIVED_PROXY_CONF }}"
+  register: keepalived_proxy_wanted
+
+- name: "🚿 Load the health answer and the trusted proxies"
+  block:
+    - name: "🚿 Run what the role of the reverse proxy left to do"
+      ansible.builtin.meta: flush_handlers
+
+    - name: "♻️ Reload the reverse proxy, also after a deploy that was cut off"
+      ansible.builtin.include_tasks: "{{ lookup('path_absolute', 'roles/svc-prx-openresty/handlers/reload.yml') }}"
+      when: >-
+        keepalived_proxy_conf is changed
+        or not keepalived_proxy_loaded.stat.exists
+        or keepalived_proxy_loaded.stat.checksum != keepalived_proxy_wanted.stat.checksum
+
+    - name: "📄 Keep the rules the reverse proxy loaded"
+      ansible.builtin.copy:
+        src: "{{ KEEPALIVED_PROXY_CONF }}"
+        dest: "{{ KEEPALIVED_PROXY_LOADED }}"
+        remote_src: true
+        mode: "0644"
+  rescue:
+    - name: "↩️ Put back the rules the reverse proxy loaded last" # nocheck: rescue-recovery a reload of another role must not load rules this deploy did not finish, and an operator who takes a change back must get past a broken vhost
+      ansible.builtin.copy:
+        src: "{{ KEEPALIVED_PROXY_LOADED }}"
+        dest: "{{ KEEPALIVED_PROXY_CONF }}"
+        remote_src: true
+        mode: "0644"
+      when: keepalived_proxy_loaded.stat.exists
+
+    - name: "🗑️ Remove the first rules when the reverse proxy did not load them"
+      ansible.builtin.file:
+        path: "{{ KEEPALIVED_PROXY_CONF }}"
+        state: absent
+      when: not keepalived_proxy_loaded.stat.exists
+
+    - name: "🛑 Stop the deploy with a reverse proxy that runs on old settings"
+      ansible.builtin.fail:
+        msg: >-
+          The reverse proxy did not load its new settings and runs on with the
+          old ones. The failed reload above names the reason. When it names the
+          file of an app, take your last change of svc-net-keepalived back,
+          deploy that app, and make the change again afterwards.
+
+- name: "📄 Render the shared address"
+  ansible.builtin.template: # nocheck: stack-host-template (per-host /etc/keepalived)
+    src: keepalived.conf.j2
+    dest: "{{ KEEPALIVED_CONF }}"
+    owner: root
+    group: root
+    mode: "0600"
+    validate: "keepalived --config-test --use-file=%s"
+  register: keepalived_conf
+
+- name: "🚀 Start keepalived with every boot"
+  ansible.builtin.systemd_service:
+    name: keepalived
+    enabled: true
+    daemon_reload: true
+
+- name: "🔄 Load the configuration, also when an earlier deploy stopped before it did"
+  ansible.builtin.systemd_service:
+    name: keepalived
+    state: reloaded
+  register: keepalived_unit
+  changed_when: keepalived_conf is changed or keepalived_unit.status.ActiveState != 'active'
+
+- name: "🛑 Refuse to deploy behind another server"
+  ansible.builtin.include_tasks: utils/holds.yml

@@ -36,8 +36,10 @@ SEAWEEDFS_SERVICES = load_yaml_str(
     )
 )
 DEFAULT_AGE = SERVICES["semaphore"]["workspaces"]["export"]["owner_min_age_days"]
+DEFAULT_PRUNE_AGE = SERVICES["semaphore"]["workspaces"]["export"]["prune_age_minutes"]
 RETENTION = KEYCLOAK_SERVICES["keycloak"]["events"]["admin"]["expiration_days"]
 AGE_PATH = "services.semaphore.workspaces.export.owner_min_age_days"
+PRUNE_AGE_PATH = "services.semaphore.workspaces.export.prune_age_minutes"
 RETENTION_PATH = "services.keycloak.events.admin.expiration_days"
 SEMAPHORE_SETS = {"SEMAPHORE_JWT", "SEMAPHORE_PROJECT_ID", "SEMAPHORE_TASK_ID"}
 SECRET_SOURCE = re.compile(r"secrets\.|_SECRETS\b|password")
@@ -66,12 +68,19 @@ def load_export():
     return load_task_module("export")
 
 
-def templar(age=DEFAULT_AGE, retention=RETENTION, drop=(), email=EMAIL):
+def templar(
+    age=DEFAULT_AGE,
+    retention=RETENTION,
+    drop=(),
+    email=EMAIL,
+    prune_age=DEFAULT_PRUNE_AGE,
+):
     """Args:
     age: ``owner_min_age_days`` of the inventory.
     retention: ``services.keycloak.events.admin.expiration_days``.
     drop: names removed from ``SEMAPHORE_EXPORT_VARIABLES``.
     email: what ``lookup('email', ...)`` answers.
+    prune_age: ``prune_age_minutes`` of the inventory.
 
     Returns:
         ``(templar, stubs)``: a templar over the real ``vars/main.yml`` and the
@@ -85,6 +94,7 @@ def templar(age=DEFAULT_AGE, retention=RETENTION, drop=(), email=EMAIL):
     }
     config = {
         ("web-app-semaphore", AGE_PATH): age,
+        ("web-app-semaphore", PRUNE_AGE_PATH): prune_age,
         ("web-app-keycloak", RETENTION_PATH): retention,
         ("web-svc-seaweedfs", "services.seaweedfs.region"): SEAWEEDFS_SERVICES[
             "seaweedfs"
@@ -116,17 +126,42 @@ def stubbed(stubs):
     return mock.patch.object(lookup_loader, "get", side_effect=get)
 
 
-def owner_age_task():
-    """Returns:
-    The task of ``tasks/utils/stack/guard.yml`` that asserts the owner age.
+def guard_clauses(variable):
+    """Args:
+    variable: a setting the assert of ``tasks/utils/stack/guard.yml`` checks.
+
+    Returns:
+        The clauses that name it.
     """
-    tasks = DataLoader().load_from_file(str(GUARD_TASKS), trusted_as_template=True)
-    return next(
-        task
-        for task in tasks
-        if "SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS"
-        in str((task.get("ansible.builtin.assert") or {}).get("that"))
-    )
+    (guard,) = DataLoader().load_from_file(str(GUARD_TASKS), trusted_as_template=True)
+    return [
+        clause
+        for clause in guard["ansible.builtin.assert"]["that"]
+        if variable in clause
+    ]
+
+
+def owner_age_clauses():
+    """Returns:
+    The clauses that assert the owner age.
+    """
+    return guard_clauses("SEMAPHORE_EXPORT_OWNER_MIN_AGE_DAYS")
+
+
+def prune_age_refusals(minutes):
+    """Args:
+    minutes: ``prune_age_minutes`` of the inventory.
+
+    Returns:
+        Every clause the deploy fails on.
+    """
+    engine, stubs = templar(prune_age=minutes)
+    with stubbed(stubs):
+        return [
+            clause
+            for clause in guard_clauses("SEMAPHORE_EXPORT_PRUNE_AGE_MINUTES")
+            if not engine.evaluate_conditional(clause)
+        ]
 
 
 def owner_age_refusals(age, retention=RETENTION, that=None):
@@ -138,9 +173,7 @@ def owner_age_refusals(age, retention=RETENTION, that=None):
     Returns:
         Every clause the deploy fails on.
     """
-    clauses = (
-        owner_age_task()["ansible.builtin.assert"]["that"] if that is None else that
-    )
+    clauses = owner_age_clauses() if that is None else that
     engine, stubs = templar(age=age, retention=retention)
     with stubbed(stubs):
         return [clause for clause in clauses if not engine.evaluate_conditional(clause)]
@@ -350,16 +383,38 @@ class TestOwnerAge(unittest.TestCase):
     def test_negative_control_an_assert_without_the_retention_clause_passes_the_retention(
         self,
     ):
-        clauses = owner_age_task()["ansible.builtin.assert"]["that"]
+        clauses = owner_age_clauses()
         dropped = [clause for clause in clauses if "RETENTION" not in clause]
         self.assertEqual(len(dropped), len(clauses) - 1)
         self.assertEqual(owner_age_refusals(RETENTION, that=dropped), [])
 
     def test_negative_control_an_assert_without_the_floor_passes_one_day(self):
-        clauses = owner_age_task()["ansible.builtin.assert"]["that"]
+        clauses = owner_age_clauses()
         dropped = [clause for clause in clauses if ">= 2" not in clause]
         self.assertEqual(len(dropped), len(clauses) - 1)
         self.assertEqual(owner_age_refusals(1, that=dropped), [])
+
+
+class TestPruneAge(unittest.TestCase):
+    def test_the_deploy_and_the_prune_task_accept_the_same_ages(self):
+        prune = load_task_module("prune/exports")
+        refused = load_task_module("export_task").ExportRefusedError
+        for minutes in (DEFAULT_PRUNE_AGE, 0, 15, 16, 20, 59, 60, 61, "20.5", "x"):
+            with self.subTest(minutes=minutes):
+                try:
+                    prune.prune_age(str(minutes))
+                except refused:
+                    self.assertNotEqual(prune_age_refusals(minutes), [])
+                else:
+                    self.assertEqual(prune_age_refusals(minutes), [])
+
+    def test_the_task_environment_carries_the_age_of_the_inventory(self):
+        engine, stubs = templar(prune_age=20)
+        with stubbed(stubs):
+            environment = engine.template(
+                engine.available_variables["SEMAPHORE_EXPORT_VARIABLES"]
+            )
+        self.assertEqual(environment[load_task_module("prune/exports").AGE_ENV], "20")
 
 
 if __name__ == "__main__":

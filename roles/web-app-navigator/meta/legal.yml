@@ -1,0 +1,26 @@
+---
+processing: []
+storage: []
+external_hosts:
+  - host: cdnjs.cloudflare.com
+    purpose: operation
+    country: US
+    safeguard: adequacy
+    evidence: roles/web-app-navigator/meta/csp.yml
+  - host: code.jquery.com
+    purpose: operation
+    country: US
+    safeguard: standard_clauses
+    evidence: roles/web-app-navigator/meta/csp.yml
+  - host: cdn.jsdelivr.net
+    purpose: operation
+    country: PL
+    evidence: roles/web-app-navigator/meta/csp.yml
+ai:
+  interaction: false
+  synthetic: false
+  models: none
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "Reveal.js slide deck with no footer or menu of its own; the platform bar carries the legal entries."

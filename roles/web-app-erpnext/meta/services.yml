@@ -44,6 +44,11 @@ design:
     logo:
       width: 280
       height: 80
+menu:
+  bond: 1
+  enabled: "{{ 'web-svc-menu' in group_names }}"
+  shared: "{{ 'web-svc-menu' in group_names }}"
+  folded: false
 # nocheck: dynamic-flag
 # nocheck: playwright-service-flag
 javascript:
@@ -105,6 +110,8 @@ erpnext:
   timeouts:
     backend_seconds: 120
     proxy_read_seconds: 120
+  signin_log:
+    field_max_bytes: 256
   run_after:
     - web-app-keycloak
     - web-app-email

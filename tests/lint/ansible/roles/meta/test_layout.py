@@ -28,6 +28,7 @@ from utils.cache.yaml import load_yaml_str
 from utils.roles import lifecycle
 from utils.roles.mapping import (
     ROLE_FILE_META_MAIN,
+    ROLE_FILE_META_MIGRATION,
     ROLE_FILE_META_SERVICES,
     ROLE_FILE_META_VARIANTS,
 )
@@ -411,12 +412,14 @@ def _legal_variant_roots() -> set[str]:
 
     Derived from the meta files themselves rather than restated: the loader
     maps ``meta/<topic>.yml`` onto ``applications.<app>.<topic>`` and the
-    ``meta/addons/`` directory onto ``addons``. ``main`` (galaxy metadata)
-    and ``variants`` (this file) are mechanism, not payload.
+    ``meta/addons/`` directory onto ``addons``. ``main`` (galaxy metadata),
+    ``variants`` (this file) and ``migration`` (broken CI baselines) are
+    mechanism, not payload.
     """
     mechanism = {
         Path(ROLE_FILE_META_MAIN).stem,
         Path(ROLE_FILE_META_VARIANTS).stem,
+        Path(ROLE_FILE_META_MIGRATION).stem,
     }
     roots: set[str] = set()
     for meta_dir in sorted(ROLES_DIR.glob("*/meta")):

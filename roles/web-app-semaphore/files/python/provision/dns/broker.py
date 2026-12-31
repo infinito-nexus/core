@@ -204,13 +204,13 @@ def answer(request, authorization, platform, interface):
 
     Returns:
         ``(status, headers, body)`` of Cloudflare's answer to the call,
-        forwarded with the zone token once :func:`dns_scope.check` admits it,
-        or of the broker's own read of a record id the caller's zone does not
-        hold.
+        forwarded with the zone token once :func:`dns_scope.check` admits it
+        and :func:`dns_scope.check_keys` the body, or of the broker's own read
+        of a record id the caller's zone does not hold.
 
     Raises:
         ScopeError: the call names no bearer token of a caller policy, or
-            :func:`dns_scope.check` refuses it.
+            one of the two checks refuses it.
     """
     token = authorization.removeprefix(BEARER)
     if not authorization.startswith(BEARER) or not token:
@@ -227,6 +227,8 @@ def answer(request, authorization, platform, interface):
                 return status, headers, payload
             existing = cloudflare_record(status, payload)
         dns_scope.check(request, scope, existing, interface)
+        if request["body"] is not None:
+            dns_scope.check_keys(json.loads(request["body"]))
         return platform.cloudflare(
             request["method"],
             request["zone_id"],

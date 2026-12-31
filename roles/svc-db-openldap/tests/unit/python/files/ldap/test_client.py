@@ -93,6 +93,22 @@ class LdapClientTests(ClientCase):
 
         self.assertEqual(connection.bind("cn=a", "wrong"), 49)
 
+    def test_an_external_bind_sends_an_empty_initial_response(self):
+        mod = self.mod
+        result = mod.number(mod.ENUMERATED, 0) + mod.text("") + mod.text("")
+        connection = self.connection(
+            self.response(1, mod.tlv(mod.BIND_RESPONSE, result))
+        )
+
+        self.assertEqual(connection.bind_external(), 0)
+        self.assertEqual(
+            bytes(connection.socket.sent),
+            bytes.fromhex(
+                "30 18 02 01 01 60 13 02 01 03 04 00"
+                " a3 0c 04 08 45 58 54 45 52 4e 41 4c 04 00"
+            ),
+        )
+
     def test_search_collects_entries_until_done(self):
         mod = self.mod
         attribute = mod.tlv(

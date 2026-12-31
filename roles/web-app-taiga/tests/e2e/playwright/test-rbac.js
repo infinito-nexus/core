@@ -1,6 +1,7 @@
 const { test, expect } = require("@playwright/test");
 const { resolveTimeout } = require("./timeouts");
 const { decodeDotenvQuotedValue, withLdapGroupMember } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { skipUnlessServiceDisabled } = require("./service-gating");
 
 const directory = {
@@ -73,7 +74,7 @@ exports.register = function (shared) {
       await shared.logoutFromTaiga(page, session);
     });
 
-    await page.context().clearCookies();
+    await forgetSessions(page.context());
     await shared.withBiberInGroup(browser, shared.env.userGroupPath, async () => {
       const session = await signInAsBiber(shared, page);
       expect(

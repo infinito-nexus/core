@@ -24,6 +24,11 @@ OTP_POLICY = {
     "otpPolicyPeriod": 60,
     "otpPolicyCodeReusable": True,
 }
+USER_EVENTS = {
+    "eventsEnabled": True,
+    "eventsExpiration": 86400,
+    "enabledEventTypes": ["IMPERSONATE"],
+}
 REALM = {
     "clients": [
         {"clientId": "account", "protocol": "openid-connect"},
@@ -35,8 +40,11 @@ REALM = {
     "smtpServer": SMTP,
     "verifyEmail": True,
     "loginWithEmailAllowed": True,
+    "bruteForceProtected": True,
     "duplicateEmailsAllowed": False,
+    **USER_EVENTS,
     "adminEventsEnabled": True,
+    "eventsListeners": ["jboss-logging"],
     "adminPermissionsEnabled": True,
     "organizationsEnabled": False,
     "accessTokenLifespan": 600,
@@ -65,6 +73,7 @@ def render(name: str, declared_client_ids: list[str]):
         "KEYCLOAK_DECLARED_CLIENT_IDS": declared_client_ids,
         "KEYCLOAK_PROXY_CLIENTS": [],
         "KEYCLOAK_REALM": "cymais",
+        "KEYCLOAK_APP_SCOPE_NAMES": ["nextcloud", "moodle"],
     }
     templar = Templar(loader=DataLoader(), variables={**declared, **inputs})
     return templar.template(declared[name])
@@ -111,6 +120,22 @@ class TestDeclaredClientMappersReachExistingRealms(unittest.TestCase):
         self.assertEqual([], render("KEYCLOAK_DECLARED_MAPPER_CLIENT_IDS", []))
 
 
+class TestScopeMappersReachExistingRealms(unittest.TestCase):
+    def _selected(self, *names):
+        realm = {**REALM, "clientScopes": [{"name": name} for name in names]}
+        with mock.patch.dict(globals(), {"REALM": realm}):
+            return [scope["name"] for scope in render("KEYCLOAK_CONVERGED_SCOPES", [])]
+
+    def test_email_and_app_scopes_are_converged_and_built_ins_are_not(self):
+        self.assertEqual(
+            self._selected("profile", "email", "rbac", "nextcloud", "moodle"),
+            ["email", "nextcloud", "moodle"],
+        )
+
+    def test_an_app_scope_the_realm_does_not_declare_is_left_out(self):
+        self.assertEqual(self._selected("email", "nextcloud"), ["email", "nextcloud"])
+
+
 class TestSettingsSpec(unittest.TestCase):
     def test_main_declared_and_saml_clients_are_converged_built_ins_are_not(self):
         clients = render("KEYCLOAK_SETTINGS_SPEC", ["stalwart-webui"])["clients"]
@@ -121,6 +146,8 @@ class TestSettingsSpec(unittest.TestCase):
 
     def test_both_realms_get_the_mail_settings_of_the_realm_dictionary(self):
         realms = render("KEYCLOAK_SETTINGS_SPEC", [])["realms"]
+        master = realms[1]["desired"]
+        self.assertEqual(["jboss-logging"], master.pop("eventsListeners"))
         self.assertEqual(
             realms,
             [
@@ -130,8 +157,11 @@ class TestSettingsSpec(unittest.TestCase):
                         "smtpServer": SMTP,
                         "verifyEmail": True,
                         "loginWithEmailAllowed": True,
+                        "bruteForceProtected": True,
                         "duplicateEmailsAllowed": False,
+                        **USER_EVENTS,
                         "adminEventsEnabled": True,
+                        "eventsListeners": ["jboss-logging"],
                         "adminPermissionsEnabled": True,
                         "organizationsEnabled": False,
                         "accessTokenLifespan": 600,
@@ -141,7 +171,10 @@ class TestSettingsSpec(unittest.TestCase):
                         **OTP_POLICY,
                     },
                 },
-                {"realm": "master", "desired": {"smtpServer": SMTP}},
+                {
+                    "realm": "master",
+                    "desired": {"smtpServer": SMTP, "bruteForceProtected": True},
+                },
             ],
         )
 

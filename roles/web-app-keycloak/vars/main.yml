@@ -223,6 +223,81 @@ KEYCLOAK_CONSOLE_ROLE_GRANTS: "{{ lookup('config', application_id, 'rbac.roles')
 
 KEYCLOAK_ADMIN_EVENTS_EXPIRATION_DAYS: "{{ lookup('config', application_id, 'services.keycloak.events.admin.expiration_days') }}"
 KEYCLOAK_ADMIN_EVENTS_EXPIRATION: "{{ (KEYCLOAK_ADMIN_EVENTS_EXPIRATION_DAYS | int) * 86400 }}"
+KEYCLOAK_EVENT_LOG_LEVEL: "info"
+KEYCLOAK_EVENT_LOG_TYPES: "{{ lookup('config', application_id, 'services.keycloak.events.log.types') }}"
+KEYCLOAK_EVENT_LOG_SIGN_IN_CLIENTS: "{{ lookup('config', application_id, 'services.keycloak.events.log.sign_in_clients') }}"
+KEYCLOAK_EVENT_LOG_CLIENT_IDS: "{{ (KEYCLOAK_DICTIONARY_REALM.clients | map(attribute='clientId') | list) + (lookup('applications') | kc_frontend_client_ids) }}"
+KEYCLOAK_EVENT_LOG_SILENT_CLIENTS: "{{ KEYCLOAK_EVENT_LOG_CLIENT_IDS | kc_event_log_silent_clients(KEYCLOAK_EVENT_LOG_SIGN_IN_CLIENTS) }}"
+KEYCLOAK_EVENT_LOG_FILTER: >-
+  {{ KEYCLOAK_EVENT_TYPES | kc_event_log_filter(KEYCLOAK_EVENT_LOG_TYPES, KEYCLOAK_REALM_ID, KEYCLOAK_REALM, KEYCLOAK_EVENT_LOG_SILENT_CLIENTS) }}
+KEYCLOAK_REALM_ID: ""
+KEYCLOAK_EVENT_TYPES:
+  - LOGIN
+  - REGISTER
+  - LOGOUT
+  - CODE_TO_TOKEN
+  - CLIENT_LOGIN
+  - REFRESH_TOKEN
+  - VALIDATE_ACCESS_TOKEN
+  - INTROSPECT_TOKEN
+  - FEDERATED_IDENTITY_LINK
+  - REMOVE_FEDERATED_IDENTITY
+  - UPDATE_EMAIL
+  - UPDATE_PROFILE
+  - UPDATE_PASSWORD
+  - UPDATE_TOTP
+  - VERIFY_EMAIL
+  - VERIFY_PROFILE
+  - REMOVE_TOTP
+  - GRANT_CONSENT
+  - UPDATE_CONSENT
+  - REVOKE_GRANT
+  - SEND_VERIFY_EMAIL
+  - SEND_RESET_PASSWORD
+  - SEND_IDENTITY_PROVIDER_LINK
+  - RESET_PASSWORD
+  - RESTART_AUTHENTICATION
+  - INVALID_SIGNATURE
+  - REGISTER_NODE
+  - UNREGISTER_NODE
+  - USER_INFO_REQUEST
+  - IDENTITY_PROVIDER_LINK_ACCOUNT
+  - IDENTITY_PROVIDER_LOGIN
+  - IDENTITY_PROVIDER_FIRST_LOGIN
+  - IDENTITY_PROVIDER_POST_LOGIN
+  - IDENTITY_PROVIDER_RESPONSE
+  - IDENTITY_PROVIDER_RETRIEVE_TOKEN
+  - IMPERSONATE
+  - CUSTOM_REQUIRED_ACTION
+  - EXECUTE_ACTIONS
+  - EXECUTE_ACTION_TOKEN
+  - CLIENT_INFO
+  - CLIENT_REGISTER
+  - CLIENT_UPDATE
+  - CLIENT_DELETE
+  - CLIENT_INITIATED_ACCOUNT_LINKING
+  - TOKEN_EXCHANGE
+  - OAUTH2_DEVICE_AUTH
+  - OAUTH2_DEVICE_VERIFY_USER_CODE
+  - OAUTH2_DEVICE_CODE_TO_TOKEN
+  - AUTHREQID_TO_TOKEN
+  - PERMISSION_TOKEN
+  - DELETE_ACCOUNT
+  - PUSHED_AUTHORIZATION_REQUEST
+  - USER_DISABLED_BY_PERMANENT_LOCKOUT
+  - USER_DISABLED_BY_TEMPORARY_LOCKOUT
+  - OAUTH2_EXTENSION_GRANT
+  - FEDERATED_IDENTITY_OVERRIDE_LINK
+  - UPDATE_CREDENTIAL
+  - REMOVE_CREDENTIAL
+  - INVITE_ORG
+  - USER_SESSION_DELETED
+  - VERIFIABLE_CREDENTIAL_REQUEST
+  - VERIFIABLE_CREDENTIAL_OFFER_REQUEST
+  - VERIFIABLE_CREDENTIAL_NONCE_REQUEST
+  - VERIFIABLE_CREDENTIAL_CREATE_OFFER
+  - VERIFIABLE_CREDENTIAL_PRE_AUTHORIZED_GRANT
+  - JWT_AUTHORIZATION_GRANT
 KEYCLOAK_ADMIN_PERMISSIONS_ENABLED: "{{ 'web-svc-access-request' in group_names }}"
 KEYCLOAK_ADMIN_PERMISSIONS_PLATFORM_GROUP: "/{{ lookup('rbac_group_path', application_id='web-svc-access-request', role='administrator') }}"
 KEYCLOAK_ADMIN_PERMISSIONS_SPEC:
@@ -285,6 +360,10 @@ KEYCLOAK_SETTINGS_CLIENT_IDS: >-
      | unique | list }}
 KEYCLOAK_SETTINGS_MISSING_CLIENT_IDS: "{{ KEYCLOAK_SETTINGS_CLIENT_IDS | reject('in', KEYCLOAK_DICTIONARY_REALM.clients | map(attribute='clientId') | list) | list
   }}"
+KEYCLOAK_APP_SCOPE_NAMES: "{{ lookup('config', application_id, 'services.keycloak.scopes').values() | list }}"
+KEYCLOAK_CONVERGED_SCOPES: >-
+  {{ KEYCLOAK_DICTIONARY_REALM.clientScopes
+     | selectattr('name', 'in', ['email', KEYCLOAK_WORKSPACE_ROLES_SCOPE] + KEYCLOAK_APP_SCOPE_NAMES) | list }}
 KEYCLOAK_SETTINGS_SPEC:
   clientScopes: "{{ KEYCLOAK_DICTIONARY_REALM.clientScopes }}"
   clients: "{{ KEYCLOAK_DICTIONARY_REALM.clients | selectattr('clientId', 'in', KEYCLOAK_SETTINGS_CLIENT_IDS) | list }}"
@@ -294,8 +373,13 @@ KEYCLOAK_SETTINGS_SPEC:
         smtpServer: "{{ KEYCLOAK_DICTIONARY_REALM.smtpServer }}"
         verifyEmail: "{{ KEYCLOAK_DICTIONARY_REALM.verifyEmail }}"
         loginWithEmailAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.loginWithEmailAllowed }}"
+        bruteForceProtected: "{{ KEYCLOAK_DICTIONARY_REALM.bruteForceProtected }}"
         duplicateEmailsAllowed: "{{ KEYCLOAK_DICTIONARY_REALM.duplicateEmailsAllowed }}"
+        eventsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.eventsEnabled }}"
+        eventsExpiration: "{{ KEYCLOAK_DICTIONARY_REALM.eventsExpiration }}"
+        enabledEventTypes: "{{ KEYCLOAK_DICTIONARY_REALM.enabledEventTypes }}"
         adminEventsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.adminEventsEnabled }}"
+        eventsListeners: "{{ KEYCLOAK_DICTIONARY_REALM.eventsListeners }}"
         adminPermissionsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.adminPermissionsEnabled }}"
         organizationsEnabled: "{{ KEYCLOAK_DICTIONARY_REALM.organizationsEnabled }}"
         accessTokenLifespan: "{{ KEYCLOAK_DICTIONARY_REALM.accessTokenLifespan }}"
@@ -312,7 +396,9 @@ KEYCLOAK_SETTINGS_SPEC:
         otpPolicyCodeReusable: "{{ KEYCLOAK_DICTIONARY_REALM.otpPolicyCodeReusable }}"
     - realm: master
       desired:
+        eventsListeners: "{{ KEYCLOAK_DICTIONARY_REALM.eventsListeners }}"
         smtpServer: "{{ KEYCLOAK_DICTIONARY_REALM.smtpServer }}"
+        bruteForceProtected: "{{ KEYCLOAK_DICTIONARY_REALM.bruteForceProtected }}"
 KEYCLOAK_CLIENT_FORM_PATHS:
   redirect_uris: [redirectUris]
   web_origins: [webOrigins]
@@ -382,6 +468,7 @@ KEYCLOAK_EXPORT_CLIENT_LOGIN:
     client_secret: "{{ KEYCLOAK_EXPORT_CLIENT_SECRET }}"
 KEYCLOAK_EXPORT_RECIPIENT_ATTRIBUTE: "export_recipient"
 KEYCLOAK_EXPORT_RECIPIENT_PATTERN: "^age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}$"
+KEYCLOAK_MANAGED_ATTRIBUTE: "infinito_managed"
 KEYCLOAK_STORE_FIXTURE_CLIENT_ID: "workspace-store-fixture"
 KEYCLOAK_STORE_FIXTURE_CLIENT_SECRET: "{{ lookup('config', application_id, 'secrets.credentials.store_fixture_client_secret') }}"
 KEYCLOAK_STORE_FIXTURE_ENABLED: >-

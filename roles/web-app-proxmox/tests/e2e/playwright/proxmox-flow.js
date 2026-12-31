@@ -7,6 +7,7 @@ const {
   requireDotenvValue,
   safeIsEnabled,
 } = require("./personas");
+const { forgetSessions } = require("./personas/consent");
 const { isServiceEnabled } = require("./service-gating");
 const { resolveTimeout } = require("./timeouts");
 
@@ -43,7 +44,7 @@ function realmLoginButton(page) {
 }
 
 async function signInThroughGate(page, env) {
-  await page.context().clearCookies();
+  await forgetSessions(page.context());
   await gotoOnion(page, `${env.appBaseUrl}/`, { waitUntil: "domcontentloaded" });
   await expect
     .poll(() => page.url(), {

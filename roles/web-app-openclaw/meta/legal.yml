@@ -1,0 +1,29 @@
+---
+processing:
+  - purpose: account
+    data:
+      - identity
+      - account
+    basis: contract
+    retention: account
+    recipients: []
+    evidence: roles/web-app-openclaw/README.md
+  - purpose: ai
+    data:
+      - content
+      - communication
+      - technical
+    basis: contract
+    retention: operator
+    recipients: instance
+    evidence: roles/web-app-openclaw/README.md
+storage: []
+external_hosts: []
+ai:
+  interaction: true
+  synthetic: true
+  models: provider
+publishes_user_content: false
+native_entry:
+  route: none
+  reason: "The OpenClaw control UI is a single-page operator console without footer or menu for end-user links and without an option for legal links; the platform bar carries the legal entries."

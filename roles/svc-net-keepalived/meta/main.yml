@@ -1,0 +1,27 @@
+---
+galaxy_info:
+  author: Kevin Veen-Birkenbach
+  description: Shared IPv4 address in front of several servers that moves to the next one when the server or its reverse proxy stops
+  company: |
+    Kevin Veen-Birkenbach
+    https://www.veen.world
+  license: Business Source License 1.1
+  min_ansible_version: "2.9"
+  galaxy_tags:
+    - keepalived
+    - vrrp
+    - failover
+    - network
+  issue_tracker_url: https://s.infinito.nexus/issues
+  platforms:
+    - name: ArchLinux
+      versions: [all]
+    - name: Debian
+      versions: [all]
+    - name: EL
+      versions: [all]
+    - name: Fedora
+      versions: [all]
+    - name: Ubuntu
+      versions: [all]
+dependencies: []
