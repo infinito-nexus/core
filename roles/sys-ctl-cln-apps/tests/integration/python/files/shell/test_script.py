@@ -151,6 +151,13 @@ class TestDispatcherSwarm(DispatcherCase, unittest.TestCase):
         self.assertIsNone(self.marker("swarm-app"))
         self.assertIn("swarm-app: warning: skipped", done.stdout)
 
+    def test_a_removed_service_is_skipped_with_a_warning(self) -> None:
+        self.app("swarm-app", container="gone", mode="swarm")
+        done = self.run_dispatcher("routine")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIsNone(self.marker("swarm-app"))
+        self.assertIn("swarm-app: warning: skipped", done.stdout)
+
     def test_an_empty_stack_fails_the_app_by_name(self) -> None:
         self.app("swarm-app", container="local", mode="swarm", stack="")
         done = self.run_dispatcher("routine")

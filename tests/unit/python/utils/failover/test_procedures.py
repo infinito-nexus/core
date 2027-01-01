@@ -109,7 +109,8 @@ def _without_plain(calls: list[str]) -> list[str]:
 class TestFaultProcedures(unittest.TestCase):
     def test_two_writers_heals_the_partition_before_finishing_the_checker(self):
         lab = _FakeLab()
-        result = _run(lab, "two-writers", "mariadb")
+        rounds = [Round(at_ms=1500, writers={"pg_pg-m2": False})]
+        result = _run(lab, "two-writers", "mariadb", _env(rounds))
         self.assertEqual(result.failures, [])
         self.assertEqual(
             lab.calls,
@@ -122,6 +123,18 @@ class TestFaultProcedures(unittest.TestCase):
                 "stop",
             ],
         )
+
+    def test_two_writers_fails_when_the_cut_off_writer_never_answered(self):
+        for name, rounds in {
+            "no sample": [],
+            "before the cut": [Round(at_ms=999, writers={"pg_pg-m2": True})],
+            "after it healed": [Round(at_ms=2000, writers={"pg_pg-m2": False})],
+            "unreachable": [Round(at_ms=1500, writers={"pg_pg-m2": None})],
+            "only another one": [Round(at_ms=1500, writers={"pg_pg-m1": True})],
+        }.items():
+            with self.subTest(name):
+                result = _run(_FakeLab(), "two-writers", "mariadb", _env(rounds))
+                self.assertEqual(len(result.failures), 1)
 
     def test_two_writers_fails_on_a_long_double_writer_window(self):
         rounds = [

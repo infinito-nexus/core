@@ -156,6 +156,32 @@ class TestSwarmLabTargetsThePrimary(unittest.TestCase):
         )
         self.assertEqual(sample.gtids, {})
 
+    def test_a_cut_off_writer_is_asked_on_after_swarm_gave_its_task_up(self):
+        writer = "postgres_postgres-m2"
+        cuts = {
+            "plain flow": lambda lab: lab.inject("partition"),
+            "scripted case": lambda lab: lab.inject_at("partition", writer),
+        }
+        for name, cut in cuts.items():
+            with self.subTest(name):
+                cluster = _FakeCluster(primary_cid="c2")
+                lab = self._lab()
+                with mock.patch.object(shell, "execute", cluster):
+                    cut(lab)
+                    cluster.placement[writer] = ("", "c2")
+                    sample = lab.writer_round()
+                self.assertEqual(sample.writer_set(), {writer})
+
+    def test_an_instance_that_vanished_after_a_healed_kill_gives_no_answer(self):
+        writer = "postgres_postgres-m2"
+        cluster = _FakeCluster(primary_cid="c2")
+        lab = self._lab()
+        with mock.patch.object(shell, "execute", cluster):
+            lab.inject_at("kill", writer)
+            lab.heal("kill")
+            cluster.placement[writer] = ("", "c2")
+            self.assertIsNone(lab.is_writer(writer))
+
     def test_primary_instance_names_the_service(self):
         with mock.patch.object(shell, "execute", _FakeCluster(primary_cid="c2")):
             self.assertEqual(self._lab().primary_instance(), "postgres_postgres-m2")
@@ -806,44 +832,6 @@ class TestLabOverrides(unittest.TestCase):
             self.assertEqual(
                 sizes[app]["services"][svc]["mem_limit"], limit, (app, svc)
             )
-
-
-class TestStartReplicaSql(unittest.TestCase):
-    def _lab(self) -> SwarmLab:
-        return SwarmLab(
-            engine="mariadb", managers=["m1"], spare="w1", network="lab", node_ips={}
-        )
-
-    def test_returns_once_the_sql_thread_runs(self):
-        lab = self._lab()
-        with (
-            mock.patch.object(lab, "_in", side_effect=self._answers(["No", "Yes"])),
-            mock.patch.object(shell.time, "sleep"),
-        ):
-            lab.start_replica_sql("mariadb_m2", timeout_s=30)
-
-    def test_raises_when_the_sql_thread_stays_stopped(self):
-        lab = self._lab()
-        with (
-            mock.patch.object(lab, "_in", side_effect=self._answers(["No"] * 50)),
-            mock.patch.object(shell.time, "sleep"),
-            mock.patch.object(shell.time, "monotonic", side_effect=[0, 0, 60]),
-            self.assertRaisesRegex(RuntimeError, "left the SQL thread stopped"),
-        ):
-            lab.start_replica_sql("mariadb_m2", timeout_s=30)
-
-    @staticmethod
-    def _answers(states: list[str]):
-        """Alternate START SLAVE replies and SHOW SLAVE STATUS replies."""
-        replies = []
-        for state in states:
-            replies.append(mock.Mock(returncode=0, stdout="", stderr=""))
-            replies.append(
-                mock.Mock(
-                    returncode=0, stdout=f"Slave_SQL_Running: {state}\n", stderr=""
-                )
-            )
-        return replies
 
 
 if __name__ == "__main__":

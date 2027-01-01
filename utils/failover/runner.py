@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import time
 from typing import TYPE_CHECKING, Protocol
 
@@ -16,8 +17,10 @@ from utils.failover.junit import CaseResult
 from utils.failover.sampling import (
     Round,
     Sampler,
+    answered,
     dual_writer_detail,
     dual_writer_windows,
+    epoch_ms,
 )
 from utils.failover.scenarios import ELECTOR_ENGINES
 from utils.failover.targets import Verdict, evaluate, evaluate_writer_overlap
@@ -114,6 +117,23 @@ def judge_run(engine: str, fault: str, run: CheckerRun) -> Verdict:
     return verdict
 
 
+def _judge_writers(result: CaseResult, rounds: list[Round], injected_ms: int) -> None:
+    """Judge the writer samples of one case.
+
+    Args:
+        result: case that gets the failures and notes.
+        rounds: writer samples of the case.
+        injected_ms: epoch ms since which the fault was in place.
+    """
+    overlap = evaluate_writer_overlap(dual_writer_windows(rounds))
+    result.failures.extend(overlap.failures)
+    result.notes.extend(overlap.notes)
+    if overlap.failures:
+        result.notes.append(dual_writer_detail(rounds))
+    if not answered(rounds, after_ms=injected_ms, before_ms=math.inf, name=None):
+        result.failures.append("no instance was sampled since the fault")
+
+
 def run_plain(
     lab: Lab,
     engine: str,
@@ -146,12 +166,14 @@ def run_plain(
     lab.start_checker(run_id, duration_s)
     sampler = None
     rounds: list[Round] | None = None
+    injected_ms = 0
     try:
         if scenario.injection:
             if engine in ELECTOR_ENGINES:
                 sampler = start_sampler(lab.writer_round)
             sleep(WARMUP_S)
             lab.inject(scenario.injection)
+            injected_ms = epoch_ms()
             try:
                 sleep(FAULT_HOLD_S)
             finally:
@@ -169,10 +191,6 @@ def run_plain(
         result.failures.extend(verdict.failures)
         result.notes.extend(verdict.notes)
     if rounds is not None:
-        overlap = evaluate_writer_overlap(dual_writer_windows(rounds))
-        result.failures.extend(overlap.failures)
-        result.notes.extend(overlap.notes)
-        if overlap.failures:
-            result.notes.append(dual_writer_detail(rounds))
+        _judge_writers(result, rounds, injected_ms)
     result.seconds = time.monotonic() - started
     return result

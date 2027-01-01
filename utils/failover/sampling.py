@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import threading
 import time
 from dataclasses import dataclass, field
@@ -92,6 +93,30 @@ def first_new_writer(
     return None
 
 
+def answered(
+    rounds: list[Round],
+    *,
+    after_ms: int,
+    before_ms: float,
+    name: str | None,
+) -> bool:
+    """Args:
+        rounds: samples in any order.
+        after_ms: epoch ms since which the fault was in place.
+        before_ms: epoch ms the fault began to heal.
+        name: the instance that has to answer; any of them when None.
+
+    Returns:
+        Whether the sampling saw anything of the fault.
+    """
+    return any(
+        state is not None and name in (None, instance)
+        for current in rounds
+        if after_ms <= current.at_ms < before_ms
+        for instance, state in current.writers.items()
+    )
+
+
 def gtid_total(text: str | None) -> int | None:
     """Order a GTID position the way the elector does: the sum of sequences.
 
@@ -177,7 +202,7 @@ class Sampler:
         while not self._stop.is_set():
             try:
                 self.rounds.append(self._sample())
-            except (RuntimeError, OSError) as exc:
+            except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
                 self.errors.append(str(exc))
             self._stop.wait(self._interval)
 
